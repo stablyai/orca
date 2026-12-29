@@ -1,46 +1,47 @@
-// Names a source key from the store, so renaming a project, group or workspace renames its filter row.
 import type { AppState } from '@/store/types'
 import { getActivityThreadWorkspaceTitle } from '@/lib/workspace/activity/activity-thread-display'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { getIndexedWorktreesById } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
+import { parseActivitySourceKey } from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { Bot } from '#shared/bot-types'
 import {
   getRepoExecutionHostId,
-  parseExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { getRepoIdFromWorktreeId, getWorktreePathBasenameFromId } from '#shared/worktree/id'
-import { activityBotSourceKey, parseHostedSourceId, sourceGroup } from './activity-source-keys'
+import {
+  ACTIVITY_SOURCE_KEY_FIELDS,
+  activityBotSourceKey,
+  sourceGroup
+} from './activity-source-keys'
 
-function remoteHostName(state: AppState, hostId: ExecutionHostId): string | null {
-  const host = parseExecutionHostId(hostId)
-  switch (host?.kind) {
-    case 'ssh':
-      return state.sshTargetLabels.get(host.targetId)?.trim() || host.targetId
-    case 'runtime':
-      return (
-        state.runtimeEnvironments.find((entry) => entry.id === host.environmentId)?.name.trim() ||
-        host.environmentId
-      )
-    case 'local':
-    case undefined:
-      return null
-  }
-}
+export const ACTIVITY_SOURCE_LABEL_FIELDS = [
+  ...ACTIVITY_SOURCE_KEY_FIELDS,
+  ...EXECUTION_HOST_LABEL_FIELDS,
+  'worktreesByRepo'
+] as const satisfies readonly (keyof AppState)[]
 
-/** Names the computer of a remote copy only while another host has one under the same id. */
+export type ActivitySourceLabelState = Pick<AppState, (typeof ACTIVITY_SOURCE_LABEL_FIELDS)[number]>
+
 function withHost(
-  state: AppState,
+  state: ActivitySourceLabelState,
   name: string,
   hostId: ExecutionHostId,
   copyHosts: readonly ExecutionHostId[]
 ): string {
-  const host = copyHosts.some((other) => other !== hostId) ? remoteHostName(state, hostId) : null
-  return host ? `${name} · ${host}` : name
+  return hostId !== LOCAL_EXECUTION_HOST_ID && copyHosts.some((other) => other !== hostId)
+    ? `${name} · ${selectExecutionHostDisplayLabel(state, hostId)}`
+    : name
 }
 
 function withGroup(
-  state: AppState,
+  state: ActivitySourceLabelState,
   groupId: string | null | undefined,
   hostId: ExecutionHostId,
   name: string
@@ -49,16 +50,18 @@ function withGroup(
   return group && group !== name ? `${group} / ${name}` : name
 }
 
-/** The label of a source key, or null when Orca no longer knows it. Until a project's or folder's own host lists
- *  it, another host's copy names it. */
+/** Until its own host lists a project or folder, another host's copy names it. */
 export function activitySourceLabel(
-  state: AppState,
+  state: ActivitySourceLabelState,
   bots: readonly Bot[],
   key: string
 ): string | null {
-  const split = key.indexOf(':')
-  const { id, hostId } = parseHostedSourceId(key.slice(split + 1))
-  switch (key.slice(0, split)) {
+  const source = parseActivitySourceKey(key)
+  if (!source) {
+    return null
+  }
+  const { id, hostId } = source
+  switch (source.kind) {
     case 'group': {
       const copies = state.projectGroups.filter((entry) => entry.id === id)
       const name = copies.find((entry) => getRepoExecutionHostId(entry) === hostId)?.name.trim()
@@ -90,17 +93,19 @@ export function activitySourceLabel(
         : null
     }
     case 'workspace': {
-      const worktree = state.getKnownWorktreeById(id, hostId)
+      const copies = getIndexedWorktreesById(state.worktreesByRepo, id)
+      const worktree =
+        copies.find((entry) => (entry.hostId ?? LOCAL_EXECUTION_HOST_ID) === hostId) ?? copies[0]
       const name = worktree
         ? getActivityThreadWorkspaceTitle(worktree)
         : getWorktreePathBasenameFromId(id)
       const repoId = getRepoIdFromWorktreeId(id)
-      const copies = state.repos.filter((entry) => entry.id === repoId)
-      return name && withHost(state, name, hostId, copies.map(getRepoExecutionHostId))
+      const repos = state.repos.filter((entry) => entry.id === repoId)
+      return name && withHost(state, name, hostId, repos.map(getRepoExecutionHostId))
     }
     case 'bot':
       return bots.find((bot) => activityBotSourceKey(bot) === key)?.name ?? null
-    default:
+    case 'session':
       return null
   }
 }

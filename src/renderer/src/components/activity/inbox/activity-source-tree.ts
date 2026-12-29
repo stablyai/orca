@@ -1,55 +1,66 @@
-// The Show menu's tree and the chips of Activity's sources, down to the chosen level.
-import {
-  ACTIVITY_SOURCE_LEVELS,
-  type ActivitySourceLevel
-} from '#shared/agent-status/presentation/activity-hidden-sources'
+import { uiCollator, uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
+import { activitySourceKindOf } from '#shared/agent-status/presentation/activity-hidden-sources'
+import type { ActivitySourceLevel } from '#shared/agent-status/presentation/agents-view-thread-filters'
 import type { ActivitySourceKeys } from './activity-source-keys'
-import { activityChipKey, activitySourceRank } from './activity-source-filter'
+import {
+  activityChipKey,
+  activitySourceLevel,
+  isActivitySourceLevelWithin
+} from './activity-source-filter'
 
-/** A row's source; `name` and `at` name its session, the path's last key. */
 export type ActivitySourceRow = ActivitySourceKeys & { name?: string; at?: number }
 
 export type ActivitySourceNode = {
   key: string
+  /** The hidden keys this row shows again; more than its own only on the "no longer in Orca" row. */
+  keys: readonly string[]
   label: string
   count: number
   bot: ActivitySourceKeys['bot']
-  rank: number
-  /** A session's earliest row, to tell sessions of one name apart. */
+  level: ActivitySourceLevel
   startedAt: number
   children: ActivitySourceNode[]
 }
 
-type Building = Omit<ActivitySourceNode, 'children'> & { children: Map<string, Building> }
-
 export type ActivitySourceNaming = {
-  label: (key: string) => string
-  startLabel: (at: number) => string
+  label: (key: string) => string | null
+  unknown: string
 }
 
+const GONE_SOURCES_KEY = 'gone:'
+const LABEL_ORDER: Intl.CollatorOptions = {}
+const START_FORMAT: Intl.DateTimeFormatOptions = {
+  month: 'short',
+  day: 'numeric',
+  hour: 'numeric',
+  minute: '2-digit'
+}
+
+const byLabel = (a: { label: string }, b: { label: string }): number =>
+  uiCollator(LABEL_ORDER).compare(a.label, b.label)
+
 /** Siblings by name, so rows hold still while the list reorders; sessions of one name get their start. */
-function arranged(
-  nodes: readonly ActivitySourceNode[],
-  { startLabel }: ActivitySourceNaming
-): ActivitySourceNode[] {
+function arranged<Node extends Pick<ActivitySourceNode, 'label' | 'level' | 'startedAt'>>(
+  nodes: readonly Node[]
+): Node[] {
   const uses = new Map<string, number>()
   for (const node of nodes) {
     uses.set(node.label, (uses.get(node.label) ?? 0) + 1)
   }
   return nodes
     .map((node) =>
-      node.rank === 3 && (uses.get(node.label) ?? 0) > 1 && node.startedAt < Infinity
-        ? { ...node, label: `${node.label} · ${startLabel(node.startedAt)}` }
+      node.level === 'session' && (uses.get(node.label) ?? 0) > 1 && node.startedAt < Infinity
+        ? {
+            ...node,
+            label: `${node.label} · ${uiDateTimeFormat(START_FORMAT).format(node.startedAt)}`
+          }
         : node
     )
-    .sort((a, b) => a.label.localeCompare(b.label))
+    .sort(byLabel)
 }
 
-/**
- * Every source with a row down to `level`, plus every hidden one so it can be ticked again, each with its
- * row count. Groups stand only at the Group level, or while hidden; a source with no group stands there too,
- * as its chip does.
- */
+type Building = Omit<ActivitySourceNode, 'children'> & { children: Map<string, Building> }
+
 export function activitySourceTree(
   rows: readonly ActivitySourceRow[],
   hiddenRows: readonly ActivitySourceRow[],
@@ -57,7 +68,6 @@ export function activitySourceTree(
   level: ActivitySourceLevel,
   naming: ActivitySourceNaming
 ): ActivitySourceNode[] {
-  const limit = ACTIVITY_SOURCE_LEVELS.indexOf(level)
   const roots = new Map<string, Building>()
   const known = new Set<string>()
   const add = (row: ActivitySourceRow, step: number): void => {
@@ -67,10 +77,11 @@ export function activitySourceTree(
       if (!node) {
         node = {
           key,
-          label: (index === row.path.length - 1 && row.name) || naming.label(key),
+          keys: [key],
+          label: (index === row.path.length - 1 && row.name) || naming.label(key) || naming.unknown,
           count: 0,
           bot: row.bot,
-          rank: activitySourceRank(row.path, index),
+          level: activitySourceLevel(row.path, index),
           startedAt: Infinity,
           children: new Map()
         }
@@ -84,54 +95,76 @@ export function activitySourceTree(
   }
   rows.forEach((row) => add(row, 1))
   hiddenRows.forEach((row) => add(row, 0))
-  // A hidden source Orca no longer resolves still needs a row to tick it back.
+  const gone: string[] = []
   for (const key of hidden) {
     if (!known.has(key)) {
-      add({ path: [key], bot: null }, 0)
+      const label = activitySourceKindOf(key) === 'session' ? null : naming.label(key)
+      if (label) {
+        add({ path: [key], bot: null, name: label }, 0)
+      } else {
+        gone.push(key)
+      }
     }
   }
   const kept = (node: Building, isRoot: boolean): ActivitySourceNode[] => {
     const children = arranged(
-      Array.from(node.children.values()).flatMap((child) => kept(child, false)),
-      naming
+      Array.from(node.children.values()).flatMap((child) => kept(child, false))
     )
     const isHidden = hidden.has(node.key)
-    if (node.rank === 0 && level !== 'group' && !isHidden) {
+    if (node.level === 'group' && level !== 'group' && !isHidden) {
       return children
     }
-    return node.rank <= limit || isRoot || isHidden || children.length > 0
+    return isActivitySourceLevelWithin(node.level, level) ||
+      isRoot ||
+      isHidden ||
+      children.length > 0
       ? [{ ...node, children }]
       : []
   }
-  return arranged(
-    Array.from(roots.values()).flatMap((node) => kept(node, true)),
-    naming
-  )
+  const tree = arranged(Array.from(roots.values()).flatMap((node) => kept(node, true)))
+  return gone.length > 0
+    ? [
+        ...tree,
+        {
+          key: GONE_SOURCES_KEY,
+          keys: gone,
+          label: naming.unknown,
+          count: 0,
+          bot: null,
+          level: 'project',
+          startedAt: Infinity,
+          children: []
+        }
+      ]
+    : tree
 }
 
-function flattened(nodes: readonly ActivitySourceNode[]): ActivitySourceNode[] {
-  return nodes.flatMap((node) => [node, ...flattened(node.children)])
-}
-
-/** One chip per source at `level` with rows left after the hidden ones, named as the menu names it. */
 export function activitySourceChips(
   rows: readonly ActivitySourceRow[],
-  tree: readonly ActivitySourceNode[],
   hidden: ReadonlySet<string>,
-  level: ActivitySourceLevel
+  level: ActivitySourceLevel,
+  naming: ActivitySourceNaming
 ): ActivitySourceNode[] {
-  const named = new Map(flattened(tree).map((node) => [node.key, node]))
-  const counts = new Map<string, number>()
-  for (const { path } of rows) {
-    if (!path.some((key) => hidden.has(key))) {
-      const key = activityChipKey(path, level)
-      counts.set(key, (counts.get(key) ?? 0) + 1)
+  const chips = new Map<string, ActivitySourceNode>()
+  for (const row of rows) {
+    if (row.path.some((key) => hidden.has(key))) {
+      continue
     }
+    const key = activityChipKey(row.path, level)
+    const index = row.path.indexOf(key)
+    const chip = chips.get(key) ?? {
+      key,
+      keys: [key],
+      label: (index === row.path.length - 1 && row.name) || naming.label(key) || naming.unknown,
+      count: 0,
+      bot: row.bot,
+      level: activitySourceLevel(row.path, index),
+      startedAt: Infinity,
+      children: []
+    }
+    chip.count += 1
+    chip.startedAt = Math.min(chip.startedAt, row.at ?? Infinity)
+    chips.set(key, chip)
   }
-  return Array.from(counts)
-    .flatMap(([key, count]) => {
-      const node = named.get(key)
-      return node ? [{ ...node, count }] : []
-    })
-    .sort((a, b) => a.label.localeCompare(b.label))
+  return arranged(Array.from(chips.values()))
 }

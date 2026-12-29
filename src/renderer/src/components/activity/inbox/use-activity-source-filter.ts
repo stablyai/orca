@@ -1,98 +1,67 @@
-// Activity's source filter: the persisted hidden projects and sessions, shared by every window, and the
-// source chip picked here.
-import { useCallback, useEffect, useMemo, useState, useSyncExternalStore } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import { recomputeOn } from '@/lib/recompute-on'
 import type { Bot } from '#shared/bot-types'
-import { withActivitySourceShown } from '#shared/agent-status/presentation/activity-hidden-sources'
+import {
+  activitySourceKindOf,
+  withActivitySourcesShown
+} from '#shared/agent-status/presentation/activity-hidden-sources'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
 import {
-  currentActivitySourceKeys,
-  readActivitySessionRootsVersion,
-  requestActivitySessionRoots,
-  subscribeActivitySessionRoots
-} from './activity-session-roots'
-import {
+  ACTIVITY_SOURCE_KEY_FIELDS,
+  activitySourceKeyReader,
   activitySourceKeys,
-  type ActivitySourceKeys,
+  type ActivitySourceKeyReader,
   type ActivitySourceOrigin
 } from './activity-source-keys'
+import { ACTIVITY_SOURCE_LABEL_FIELDS, activitySourceLabel } from './activity-source-label'
 import { activityEntryOrigin, filterActivityBySource } from './activity-source-filter'
-import { activityRowChats, namedActivityRow, namedActivitySourceTree } from './activity-source-rows'
-import { activitySourceChips } from './activity-source-tree'
+import { namedActivityRow } from './activity-source-rows'
+import { activitySourceChips, type ActivitySourceNaming } from './activity-source-tree'
 
-export function useActivitySourceFilter(
-  /** The rows the other filters leave, which the counts are of. */
-  rows: readonly ActivityInboxEntry[],
-  bots: readonly Bot[],
-  /** Changes when a workspace's bot can, as the rows' own bots do. */
-  botLineage: unknown
-) {
+const pickFields = <T>(fields: T): T => fields
+
+export function useActivitySourceKeyReader(): ActivitySourceKeyReader {
+  const catalog = useAppStoreFields(ACTIVITY_SOURCE_KEY_FIELDS, pickFields)
+  return useMemo(() => activitySourceKeyReader(catalog), [catalog])
+}
+
+export function useActivitySourceNaming(bots: readonly Bot[]): ActivitySourceNaming {
+  const t = useTranslate()
+  const state = useAppStoreFields(ACTIVITY_SOURCE_LABEL_FIELDS, pickFields)
+  return useMemo(() => {
+    const session = t('activityInbox.sources.session', 'Agent session')
+    return {
+      label: (key) =>
+        activitySourceLabel(state, bots, key) ??
+        (activitySourceKindOf(key) === 'session' ? session : null),
+      unknown: t('activityInbox.sources.unknown', 'No longer in Orca')
+    }
+  }, [state, bots, t])
+}
+
+export function useActivitySourceFilter(rows: readonly ActivityInboxEntry[], bots: readonly Bot[]) {
   const t = useTranslate()
   const hiddenKeys = useAppStoreKey('activityInboxHiddenSources')
-  const repos = useAppStoreKey('repos')
-  const groups = useAppStoreKey('projectGroups')
-  const sshNames = useAppStoreKey('sshTargetLabels')
-  const servers = useAppStoreKey('runtimeEnvironments')
   const level = useAppStoreKey('activityInboxSourceLevel')
   const [picked, setSelected] = useState<string | null>(null)
-  // A chat's root arriving from its host changes its key.
-  const rootsVersion = useSyncExternalStore(
-    subscribeActivitySessionRoots,
-    readActivitySessionRootsVersion
-  )
-  const hidden = useMemo(
-    () => recomputeOn([rootsVersion], () => new Set(currentActivitySourceKeys(hiddenKeys))),
-    [hiddenKeys, rootsVersion]
-  )
-  useEffect(() => requestActivitySessionRoots(activityRowChats(rows)), [rows])
+  const hidden = useMemo(() => new Set(hiddenKeys), [hiddenKeys])
+  const read = useActivitySourceKeyReader()
+  const naming = useActivitySourceNaming(bots)
 
-  // One lookup per origin: every render reads each row's keys several times.
-  const cache = useMemo(
-    () =>
-      recomputeOn(
-        [bots, repos, groups, botLineage, rootsVersion],
-        () => new Map<string, ActivitySourceKeys>()
-      ),
-    [bots, repos, groups, botLineage, rootsVersion]
-  )
-  const originKeys = useCallback(
-    (origin: ActivitySourceOrigin): ActivitySourceKeys => {
-      const known = origin.bot === undefined ? '?' : (origin.bot?.id ?? '')
-      const id = `${origin.hostId ?? ''}\0${origin.runtimeOwnerEnvironmentId ?? ''}\0${origin.worktreeId}\0${known}\0${origin.session ?? ''}`
-      let keys = cache.get(id)
-      if (!keys) {
-        keys = activitySourceKeys(useAppStore.getState(), bots, origin)
-        cache.set(id, keys)
-      }
-      return keys
-    },
-    [cache, bots]
-  )
   const listed = useMemo(
     () =>
       rows.flatMap((row) => {
         const origin = row.gone || row.openedOnly ? null : activityEntryOrigin(row)
-        return origin ? [namedActivityRow(originKeys(origin), row, t)] : []
+        return origin ? [namedActivityRow(read(origin), row, t)] : []
       }),
-    [rows, originKeys, t]
-  )
-  const unknown = t('activityInbox.sources.unknown', 'No longer in Orca')
-  const session = t('activityInbox.sources.session', 'Agent session')
-  const tree = useMemo(
-    // botLineage also changes with the workspace and folder rows the labels are read from.
-    () =>
-      recomputeOn([groups, botLineage, sshNames, servers], () =>
-        namedActivitySourceTree(listed, hidden, level, bots, { unknown, session })
-      ),
-    [listed, hidden, level, bots, groups, botLineage, sshNames, servers, unknown, session]
+    [rows, read, t]
   )
   const chips = useMemo(
-    () => activitySourceChips(listed, tree, hidden, level),
-    [listed, tree, hidden, level]
+    () => activitySourceChips(listed, hidden, level, naming),
+    [listed, hidden, level, naming]
   )
   // A pick whose chip is gone is dropped, so it can't narrow again later.
   const selected = chips.some((chip) => chip.key === picked) ? picked : null
@@ -106,22 +75,18 @@ export function useActivitySourceFilter(
         list,
         (row) => {
           const origin = originOf(row)
-          return origin && originKeys(origin).path
+          return origin && activitySourceKeys(useAppStore.getState(), bots, read, origin).path
         },
         hidden,
         level,
         selected
       ),
-    [originKeys, hidden, level, selected]
+    [read, bots, hidden, level, selected]
   )
   const setShown = useCallback(
-    (key: string, shown: boolean) =>
+    (keys: readonly string[], shown: boolean) =>
       appStoreActions.setActivityInboxHiddenSources(
-        withActivitySourceShown(
-          currentActivitySourceKeys(useAppStore.getState().activityInboxHiddenSources),
-          key,
-          shown
-        )
+        withActivitySourcesShown(useAppStore.getState().activityInboxHiddenSources, keys, shown)
       ),
     []
   )
@@ -133,7 +98,10 @@ export function useActivitySourceFilter(
   const shown = useMemo(() => apply(rows, activityEntryOrigin), [apply, rows])
 
   return {
-    tree,
+    rows: listed,
+    bots,
+    read,
+    naming,
     shown,
     chips,
     chipTotal: chips.reduce((total, chip) => total + chip.count, 0),
@@ -145,7 +113,6 @@ export function useActivitySourceFilter(
     setShown,
     showAll,
     apply,
-    /** Whether a hidden source or the picked chip leaves rows out now. */
     narrowed: shown.length < rows.length
   }
 }

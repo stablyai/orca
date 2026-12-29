@@ -1,8 +1,5 @@
-// The bot list counts a bot's news, not whose chat it is in. Mounted by the rail only while a session is hidden and
-// a bot has news: it reads those bots' items through the inbox's shared reader, to tell news only hidden chats hold.
 import React, { useEffect, useMemo, useSyncExternalStore } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { readBotNeedsYouOthersLast, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
 import {
   readBotItemsSeen,
@@ -10,20 +7,14 @@ import {
   subscribeBotItemsSeen
 } from '@/lib/bot-items-seen'
 import { recomputeOn } from '@/lib/recompute-on'
+import { botNeedsYouItemsReadFailed } from '@/components/bots/hosts/use-bot-needs-you-items'
 import type { Bot } from '#shared/bot-types'
 import { ActivityInboxBotItemsReader } from './ActivityInboxBotRows'
-import { botItemOthersLast } from './activity-inbox-bot-item-marks'
 import { buildBotItemEntries, type BotItemsByBot } from './activity-inbox-bot-item-reads'
-import {
-  activityChatSessionKey,
-  currentActivitySourceKeys,
-  readActivitySessionRootsVersion,
-  requestActivitySessionRoots,
-  subscribeActivitySessionRoots
-} from './activity-session-roots'
-import { activityRowChats } from './activity-source-rows'
+import { activityBotChatSessionKey } from './activity-source-keys'
 import { useBotItemsByBot } from './use-bot-items-by-bot'
 import { useBotsByKey } from './use-bots-by-key'
+import { setActivityInboxLoudBotKeys } from './use-activity-inbox-dot'
 
 /** The reader holds the seen mark it opened with; this check outlives a visit, so what you've seen since counts. */
 function withLatestSeen(itemsByBot: BotItemsByBot, botsByKey: ReadonlyMap<string, Bot>) {
@@ -36,72 +27,46 @@ function withLatestSeen(itemsByBot: BotItemsByBot, botsByKey: ReadonlyMap<string
   )
 }
 
-/** Whether the list read holds the bot's newest news. A failed read may also miss older news shown again since,
- *  such as an item unsnoozed on another device; a running one is judged again as it lands. */
-function holdsNewestNews(itemsByBot: BotItemsByBot, key: string, bot: Bot): boolean {
-  const state = itemsByBot.get(key)
-  if (state?.failed) {
-    return false
-  }
-  const newest = readBotNeedsYouOthersLast(bot)
-  return newest === null
-    ? state?.current === true
-    : (state?.items ?? []).some((item) => botItemOthersLast(item) >= newest)
-}
-
+/** Which bots with news in hidden chats also have news Activity shows; a failed read counts as news. */
 export default function ActivityInboxHiddenItemsCheck({
-  botKeys,
-  onQuiet
+  botKeys
 }: {
-  /** The bots with news, joined by `\u0001`. */
   botKeys: string
-  /** Told the bots whose every unread item is in a hidden chat, joined the same way. */
-  onQuiet: (botKeys: string) => void
 }): React.JSX.Element {
   const botsByKey = useBotsByKey(botKeys)
   const [itemsByBot, onItems] = useBotItemsByBot()
   const marks = useAppStoreKey('botItemActivityMarks')
-  const hidden = useAppStoreKey('activityInboxHiddenSources')
+  const hiddenKeys = useAppStoreKey('activityInboxHiddenSources')
   const seenVersion = useSyncExternalStore(subscribeBotItemsSeen, readBotItemsSeenVersion)
-  const rootsVersion = useSyncExternalStore(
-    subscribeActivitySessionRoots,
-    readActivitySessionRootsVersion
-  )
-  const newestNews = useSyncExternalStore(subscribeToBotChanges, () =>
-    Array.from(botsByKey.values(), readBotNeedsYouOthersLast).join()
-  )
-  const unread = useMemo(
+  const loud = useMemo(
     () =>
-      recomputeOn([seenVersion], () =>
-        buildBotItemEntries(withLatestSeen(itemsByBot, botsByKey), botsByKey, marks, null).filter(
-          (entry) => !entry.read
-        )
-      ),
-    [itemsByBot, botsByKey, marks, seenVersion]
-  )
-  useEffect(() => requestActivitySessionRoots(activityRowChats(unread)), [unread])
-  const quiet = useMemo(
-    () =>
-      recomputeOn([rootsVersion, newestNews], () => {
-        const keys = new Set(currentActivitySourceKeys(hidden))
-        const loud = new Set<string>()
+      recomputeOn([seenVersion], () => {
+        const hidden = new Set(hiddenKeys)
+        const shown = new Set<string>()
         const muted = new Set<string>()
+        const unread = buildBotItemEntries(
+          withLatestSeen(itemsByBot, botsByKey),
+          botsByKey,
+          marks,
+          null
+        ).filter((entry) => !entry.read)
         for (const { bot, item } of unread) {
-          const isHidden = keys.has(activityChatSessionKey(item.chat.id))
-          ;(isHidden ? muted : loud).add(botRefKey(bot))
+          const isHidden = hidden.has(activityBotChatSessionKey(bot, item.chat.id))
+          ;(isHidden ? muted : shown).add(botRefKey(bot))
         }
         return Array.from(botsByKey)
           .filter(
             ([key, bot]) =>
-              muted.has(key) && !loud.has(key) && holdsNewestNews(itemsByBot, key, bot)
+              botNeedsYouItemsReadFailed(bot) ||
+              (itemsByBot.get(key)?.landed === true && (shown.has(key) || !muted.has(key)))
           )
           .map(([key]) => key)
           .join('\u0001')
       }),
-    [unread, hidden, rootsVersion, newestNews, itemsByBot, botsByKey]
+    [itemsByBot, botsByKey, marks, hiddenKeys, seenVersion]
   )
-  useEffect(() => onQuiet(quiet), [quiet, onQuiet])
-  useEffect(() => () => onQuiet(''), [onQuiet])
+  useEffect(() => setActivityInboxLoudBotKeys(loud), [loud])
+  useEffect(() => () => setActivityInboxLoudBotKeys(''), [])
   return (
     <>
       {[...botsByKey.values()].map((bot) => (

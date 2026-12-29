@@ -1,4 +1,4 @@
-import { useEffect, useState, useSyncExternalStore } from 'react'
+import { useMemo, useState, useSyncExternalStore } from 'react'
 import { readRequests } from '@/lib/bot-access-requests'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -7,6 +7,8 @@ import type { AppState } from '@/store/types'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
+import { botRefKey } from '@/lib/bot-hosts'
+import type { Bot } from '#shared/bot-types'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import {
   createOrphanedActivityRowCheck,
@@ -22,23 +24,13 @@ import {
 } from './activity-inbox'
 import { useLiveAccessRequests } from './use-live-access-requests'
 import { botsWithItemMarkedUnread } from './activity-inbox-bot-item-marks'
-import { recomputeOn } from '@/lib/recompute-on'
-import { appStoreActions } from '@/store/actions'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import {
-  currentActivitySourceKeys,
-  readActivitySessionRootsVersion,
-  subscribeActivitySessionRoots
-} from './activity-session-roots'
-import {
-  hiddenActivityRows,
-  isHiddenBot,
-  requestHiddenChatRoots
-} from './activity-source-hidden-rows'
+import { activityChatSessionHost } from './activity-source-keys'
+import { hiddenActivityRows, isHiddenBot } from './activity-source-hidden-rows'
 
 // Same-turn heartbeats keep the epoch, so they never rerun the scan; turn and freshness changes bump it.
 function createAgentAttentionSelector() {
@@ -57,10 +49,12 @@ function createAgentAttentionSelector() {
       botWorkspaceKey: string,
       _orphanedRowsRevision: number,
       hiddenSources: readonly string[],
-      // A chat's root arriving can hide its row.
-      _rootsVersion: number,
-      // Moving a project or folder, or a workspace list landing, can hide or show rows.
-      ..._hiddenPathInputs: unknown[]
+      // Null while nothing is hidden. Moving a project, folder or group, or a workspace list landing, moves rows.
+      _repos: AppState['repos'] | null,
+      _projectGroups: AppState['projectGroups'] | null,
+      _folderWorkspaces: AppState['folderWorkspaces'] | null,
+      _worktreesByRepo: AppState['worktreesByRepo'] | null,
+      _detectedWorktreesByRepo: AppState['detectedWorktreesByRepo'] | null
     ) =>
       hasActivityInboxAgentAttention(
         {
@@ -72,19 +66,19 @@ function createAgentAttentionSelector() {
           ptyIdsByTabId
         },
         getAgentStatusEpochNow(state.agentStatusEpoch),
-        botWorkspaceKey ? (id, entry) => isBotAgentRow(state, readBots(), id, entry) : null,
-        orphanedRows.startScan(state),
-        // As the list: with Bots off, a bot's workspace is its project's.
-        hiddenActivityRows(state, botWorkspaceKey ? readBots() : [], hiddenSources)
+        {
+          isBotRow: botWorkspaceKey
+            ? (id, entry) => isBotAgentRow(state, readBots(), id, entry)
+            : null,
+          isOrphanedRow: orphanedRows.startScan(state),
+          // As the list: with Bots off, a bot's workspace is its project's.
+          isHiddenRow: hiddenActivityRows(state, botWorkspaceKey ? readBots() : [], hiddenSources)
+        }
       )
   )
-  return (
-    state: AppState,
-    botWorkspaceKey: string,
-    hiddenSources: readonly string[],
-    rootsVersion: number
-  ): boolean =>
-    select(
+  return (state: AppState, botWorkspaceKey: string, hiddenSources: readonly string[]): boolean => {
+    const hiding = hiddenSources.length > 0
+    return select(
       state,
       state.migrationUnsupportedByPtyId,
       state.acknowledgedAgentsByPaneKey,
@@ -95,17 +89,13 @@ function createAgentAttentionSelector() {
       botWorkspaceKey,
       orphanedRows.revision(state),
       hiddenSources,
-      rootsVersion,
-      ...(hiddenSources.length > 0
-        ? [
-            state.repos,
-            state.projectGroups,
-            selectFolderWorkspaces(state),
-            selectWorktreesByRepo(state),
-            selectDetectedWorktreesByRepo(state)
-          ]
-        : [])
+      hiding ? state.repos : null,
+      hiding ? state.projectGroups : null,
+      hiding ? selectFolderWorkspaces(state) : null,
+      hiding ? selectWorktreesByRepo(state) : null,
+      hiding ? selectDetectedWorktreesByRepo(state) : null
     )
+  }
 }
 
 // Unrelated store writes keep the marks map, so they never rescan it.
@@ -130,15 +120,45 @@ function joinedBotKeys(...lists: readonly string[]): string {
   return [...new Set(lists.flatMap((keys) => (keys ? keys.split('\u0001') : [])))].join('\u0001')
 }
 
+let loudBotKeys = ''
+const loudListeners = new Set<() => void>()
+
+export function setActivityInboxLoudBotKeys(keys: string): void {
+  if (keys !== loudBotKeys) {
+    loudBotKeys = keys
+    loudListeners.forEach((listener) => listener())
+  }
+}
+
+const readLoudBotKeys = (): string => loudBotKeys
+
+function subscribeLoudBotKeys(listener: () => void): () => void {
+  loudListeners.add(listener)
+  return () => loudListeners.delete(listener)
+}
+
+/** Bots with news on a host with a hidden chat must be read to tell; the rest light the dot as they are. */
+function botNewsAttention(
+  newsBotKeys: string,
+  hidden: readonly string[],
+  bots: readonly Bot[],
+  loud: string
+): { lit: boolean; checkBotKeys: string } {
+  const news = newsBotKeys ? newsBotKeys.split('\u0001') : []
+  const hosts = new Set(news.length ? hidden.map(activityChatSessionHost) : [])
+  const check = new Set(
+    bots.filter((bot) => hosts.has(bot.hostId) && news.includes(botRefKey(bot))).map(botRefKey)
+  )
+  const loudKeys = new Set(loud.split('\u0001'))
+  return {
+    lit: news.some((key) => !check.has(key) || loudKeys.has(key)),
+    checkBotKeys: [...check].join('\u0001')
+  }
+}
+
 export type ActivityInboxAttention = {
-  /** An agent waits on you, or has an outcome you haven't read. */
-  agents: boolean
-  /** An access request waits on your decision. */
-  access: boolean
-  /** The bots whose Needs you holds something new to you, or an item re-marked unread, as one key. */
-  newsBotKeys: string
-  /** A chat is hidden, so those bots' news may be only its own. */
-  hidesSessions: boolean
+  hasActivity: boolean
+  checkBotKeys: string
   /** The counted bots with an item re-marked unread, as one key; empty for none. */
   unreadMarkBotKeys: string
 }
@@ -149,25 +169,30 @@ export function readActivityInboxAttention(state: AppState): boolean {
   const bots = enabled ? readBots() : []
   const hidden = state.activityInboxHiddenSources
   const hiddenBot = isHiddenBot(hidden)
+  if (
+    hasActivityInboxAgentAttention(state, getAgentStatusEpochNow(state.agentStatusEpoch), {
+      isBotRow: bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
+      isOrphanedRow: (id, entry) => isOrphanedActivityAgentRow(state, id, entry),
+      isHiddenRow: hiddenActivityRows(state, bots, hidden)
+    })
+  ) {
+    return true
+  }
+  if (!enabled) {
+    return false
+  }
+  const news = joinedBotKeys(
+    readActivityInboxNewsBotKeys(enabled, hiddenBot),
+    createMarkedUnreadSelector()(
+      state.botItemActivityMarks,
+      readActivityInboxBotKeys(enabled, hiddenBot)
+    )
+  )
   return (
-    hasActivityInboxAgentAttention(
-      state,
-      getAgentStatusEpochNow(state.agentStatusEpoch),
-      bots.length ? (id, entry) => isBotAgentRow(state, bots, id, entry) : null,
-      (id, entry) => isOrphanedActivityAgentRow(state, id, entry),
-      hiddenActivityRows(state, bots, hidden)
-    ) ||
-    (enabled &&
-      (readActivityInboxNewsBotKeys(enabled, hiddenBot) !== '' ||
-        readRequests().some(
-          (request) =>
-            isLiveAccessRequest(request) &&
-            !hiddenBot({ hostId: request.hostId, id: request.botId })
-        ) ||
-        createMarkedUnreadSelector()(
-          state.botItemActivityMarks,
-          readActivityInboxBotKeys(enabled, hiddenBot)
-        ) !== ''))
+    readRequests().some(
+      (request) =>
+        isLiveAccessRequest(request) && !hiddenBot({ hostId: request.hostId, id: request.botId })
+    ) || botNewsAttention(news, hidden, bots, loudBotKeys).lit
   )
 }
 
@@ -183,38 +208,15 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   )
   const hiddenSources = useAppStoreKey('activityInboxHiddenSources')
   const hiddenBot = isHiddenBot(hiddenSources)
-  const rootsVersion = useSyncExternalStore(
-    subscribeActivitySessionRoots,
-    readActivitySessionRootsVersion
-  )
-  const rowOwners = useAppStoreKey('agentStatusByPaneKey', (statuses) =>
-    statuses.projection.rowOwnersRevision()
-  )
-  useEffect(
-    () =>
-      recomputeOn([rowOwners], () => requestHiddenChatRoots(useAppStore.getState(), hiddenSources)),
-    [hiddenSources, rowOwners]
-  )
-  // Saved under the root once it is known: after a later /clear only the root still names the chat.
-  useEffect(
-    () =>
-      recomputeOn([rootsVersion], () => {
-        const current = currentActivitySourceKeys(hiddenSources)
-        if (current !== hiddenSources) {
-          appStoreActions.setActivityInboxHiddenSources(current)
-        }
-      }),
-    [hiddenSources, rootsVersion]
-  )
   const agents = useAppStoreWithHostStatuses((state) =>
-    selectAgentAttention(state, botWorkspaceKey, hiddenSources, rootsVersion)
+    selectAgentAttention(state, botWorkspaceKey, hiddenSources)
   )
   // Never useBots(): it would start a bots.list. The snapshot notifies only when its lists change.
   const newsBotKeys = useSyncExternalStore(subscribeToBotsAndSeen, () =>
     readActivityInboxNewsBotKeys(botsEnabled, hiddenBot)
   )
   // An item you re-marked unread is news again, though the bot's seen cursor has passed it; only for a bot
-  // the inbox lists, as newsBotKeys counts.
+  // the inbox lists, as the news keys count.
   const [selectMarkedUnread] = useState(createMarkedUnreadSelector)
   const countedBotKeys = useSyncExternalStore(subscribeToBotChanges, () =>
     readActivityInboxBotKeys(botsEnabled, hiddenBot)
@@ -226,11 +228,20 @@ export function useActivityInboxAttention(): ActivityInboxAttention {
   const access = useLiveAccessRequests().some(
     (request) => !hiddenBot({ hostId: request.hostId, id: request.botId })
   )
+  const loud = useSyncExternalStore(subscribeLoudBotKeys, readLoudBotKeys)
+  const news = useMemo(
+    () =>
+      botNewsAttention(
+        botsEnabled ? joinedBotKeys(newsBotKeys, unreadMarkBotKeys) : '',
+        hiddenSources,
+        allBots,
+        loud
+      ),
+    [botsEnabled, newsBotKeys, unreadMarkBotKeys, hiddenSources, allBots, loud]
+  )
   return {
-    agents,
-    access: botsEnabled && access,
-    newsBotKeys: botsEnabled ? joinedBotKeys(newsBotKeys, unreadMarkBotKeys) : '',
-    hidesSessions: hiddenSources.some((key) => key.startsWith('session:')),
+    hasActivity: agents || (botsEnabled && access) || news.lit,
+    checkBotKeys: news.checkBotKeys,
     unreadMarkBotKeys: botsEnabled ? unreadMarkBotKeys : ''
   }
 }

@@ -70,7 +70,6 @@ export function isBotWorkspace(
   return unproven !== null && !homeHasTwin(state, unproven)
 }
 
-/** The workspace copy the list shows an agent's row in, so its host and bot are the list's. */
 export function activityRowWorkspace(
   state: AppState,
   worktreeId: string,

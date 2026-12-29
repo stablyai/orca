@@ -121,6 +121,8 @@ type AgentAttentionSource = Pick<
 > &
   Partial<Pick<AppState, 'ptyIdsByTabId' | 'runtimeAgentOrchestrationByPaneKey'>>
 
+type AgentRowCheck = ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null
+
 /**
  * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
  * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
@@ -129,10 +131,15 @@ type AgentAttentionSource = Pick<
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
-  isOrphanedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
-  /** A row Activity leaves out lights nothing. */
-  isHiddenRow: ((worktreeId: string, paneKey: string) => boolean) | null = null
+  {
+    isBotRow = null,
+    isOrphanedRow = null,
+    isHiddenRow = null
+  }: {
+    isBotRow?: AgentRowCheck
+    isOrphanedRow?: AgentRowCheck
+    isHiddenRow?: ((worktreeId: string, paneKey: string) => boolean) | null
+  } = {}
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
   const runtimeOrchestration =
@@ -163,7 +170,7 @@ export function hasActivityInboxAgentAttention(
       readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
     )
     const kind = paneAttention(entry, mutedAt, now)
-    // The bot, orphan and hidden checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
+    // The bot and orphan checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
     if (
       (kind === 'ask' ||
         ((kind === 'failed' || (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
@@ -214,7 +221,7 @@ export function readActivityInboxBots(botsEnabled: boolean): ActivityInboxBot[] 
 /** The counted bots' `botRefKey`s as one primitive, so a store selector can key on it. */
 export function readActivityInboxBotKeys(
   botsEnabled: boolean,
-  isHidden: (bot: Bot) => boolean = () => false
+  isHidden: (bot: Bot) => boolean
 ): string {
   return readActivityInboxBots(botsEnabled)
     .filter(({ bot }) => !isHidden(bot))
@@ -261,10 +268,9 @@ export function botHasNewNeedingYou(bot: Bot): boolean {
   return othersLast === null || othersLast > readBotItemsSeen(bot)
 }
 
-/** The `botRefKey`s of the bots whose Needs you holds something new to you, as one primitive. */
 export function readActivityInboxNewsBotKeys(
   botsEnabled: boolean,
-  isHidden: (bot: Bot) => boolean = () => false
+  isHidden: (bot: Bot) => boolean
 ): string {
   return botsEnabled
     ? readBots()

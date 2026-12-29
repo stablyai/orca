@@ -125,6 +125,11 @@ export function isBotNeedsYouItemsReadCurrent(bot: BotRef, read: BotNeedsYouItem
   )
 }
 
+export function botNeedsYouItemsReadFailed(bot: BotRef): boolean {
+  const key = botRefKey(bot)
+  return needsYouItemsRead.state(key) === 'failed' || needsYouItemsRead.refreshFailed(key)
+}
+
 export function currentBotNeedsYouItems(bot: BotRef): BotNeedsYouItemsRead | null {
   const read = needsYouItemsRead.snapshot(botRefKey(bot))
   return read && isBotNeedsYouItemsReadCurrent(bot, read) ? read : null

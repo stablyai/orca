@@ -1,12 +1,14 @@
-// What Mark all read reaches: the rows of the listed sources, never a hidden one's.
 import { useMemo } from 'react'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 import type { AgentEntry } from './activity-inbox-agent-entries'
 import type { ItemEntry } from './activity-inbox-bot-item-reads'
 import type { ActivityInboxEntry } from './activity-inbox-entries'
-import { activitySessionKey } from './activity-session-roots'
 import { activityEntryOrigin } from './activity-source-filter'
-import type { ActivitySourceOrigin } from './activity-source-keys'
+import {
+  activitySessionId,
+  worktreeSourceOrigin,
+  type ActivitySourceOrigin
+} from './activity-source-keys'
 
 export function useActivityMarkReadRows(
   agentEntries: readonly AgentEntry[],
@@ -27,10 +29,8 @@ export function useActivityMarkReadRows(
     () => [
       ...listedAgentEntries.filter((entry) => !entry.todo).map((entry) => entry.thread),
       ...applySources(hiddenUnread, (thread) => ({
-        worktreeId: thread.worktree.id,
-        hostId: thread.worktree.hostId,
-        runtimeOwnerEnvironmentId: thread.worktree.runtimeOwnerEnvironmentId,
-        session: activitySessionKey(thread.paneKey)
+        ...worktreeSourceOrigin(thread.worktree),
+        session: activitySessionId(thread.paneKey)
       }))
     ],
     [listedAgentEntries, hiddenUnread, applySources]

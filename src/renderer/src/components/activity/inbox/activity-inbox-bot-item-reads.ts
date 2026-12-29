@@ -59,7 +59,6 @@ export function withBotItemsNeedingYou(
         current.seen === value.seen &&
         current.landed === value.landed &&
         current.current === value.current &&
-        current.failed === value.failed &&
         current.source === value.source)
     ) {
       continue
