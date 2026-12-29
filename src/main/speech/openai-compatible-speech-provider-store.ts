@@ -1,4 +1,4 @@
-import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
+import { openAiCompatibleTranscriptionUrl } from '#shared/speech/openai-compatible-endpoint'
 import { createSpeechProviderFileStore } from './speech-provider-file-store'
 
 const store = createSpeechProviderFileStore({

@@ -8,8 +8,8 @@
  * no grants (the desktop browser bridge's shape), after legacy-relay-cli-caller.ts bound them.
  */
 import { createHash, randomUUID } from 'node:crypto'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { DESKTOP_BROWSER_BRIDGE_SETTING_LABEL } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { DESKTOP_BROWSER_BRIDGE_SETTING_LABEL } from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import {
@@ -26,7 +26,7 @@ import {
   stringFlag
 } from './legacy-relay-cli-args'
 import type { LegacyRelayCliServer } from '../bridge/legacy-relay-client'
-import { CONNECTOR_REPLY_UNAVAILABLE } from '../../../../shared/rpc-contract/connectors/connector-params'
+import { CONNECTOR_REPLY_UNAVAILABLE } from '#shared/rpc-contract/connectors/connector-params'
 import {
   cappedInboxLimit,
   cappedWait,
@@ -38,7 +38,7 @@ import {
 import { formatLegacyRelayCliResult } from './legacy-relay-cli-output'
 import type { LegacyRelayLivePane } from '../bridge/legacy-relay-bridge-leases'
 import { orchestrationDbClassLoading } from '../../../runtime/orchestration/db/orchestration-db-class'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const METHODS: ReadonlySet<string> = new Set([
   'orchestration.check',
@@ -185,7 +185,7 @@ async function dispatchAsCaller(
 ): Promise<RpcResponse> {
   const methods = await loadLegacyRelayOrchestrationMethods()
   // Attach verified identity because the runtime no longer hosts this legacy terminal.
-  const authority = runtime.registerOrchestrationCompatibilitySshAttachment(
+  const authority = runtime.parts.orchestration.orchestrationSshAttachments.register(
     deps.targetId,
     `legacy-relay:${randomUUID()}`,
     {
@@ -197,7 +197,7 @@ async function dispatchAsCaller(
   try {
     // Only exact committed mutations replay after assignment changes; all other calls remain scoped.
     const exactReplay = isExactLegacyRelayCliReplay(runtime, fingerprint, requestId, call, methods)
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     assertLegacyRelayCliScope(db, caller, call, deps.livePane, exactReplay)
     const launchToken = env.ORCA_AGENT_LAUNCH_TOKEN?.trim()
     return await legacyRelayCliDispatcherFor(runtime, methods, METHODS).dispatch(
@@ -219,7 +219,7 @@ async function dispatchAsCaller(
       { signal, authenticatedCallerFingerprint: fingerprint }
     )
   } finally {
-    runtime.releaseOrchestrationCompatibilitySshAttachment(authority.attachmentId)
+    runtime.parts.orchestration.orchestrationSshAttachments.release(authority.attachmentId)
   }
 }
 

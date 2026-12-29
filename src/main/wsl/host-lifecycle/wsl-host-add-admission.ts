@@ -2,19 +2,17 @@
 import type {
   WslHostAddFailureKind,
   WslHostAddResult
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
-  WSL_HOST_ADD_REFUSAL_COPY,
   wslHostAddRefusalText,
   type WslHostAddRefusalCode,
   type WslHostCopyParams
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
-import type { RelayedClientAudience } from '../../../shared/remote-runtime/relay/relayed-client-audience'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+import type { RelayedClientAudience } from '#shared/remote-runtime/relay/relayed-client-audience'
 import type { WslHostDistroCandidate } from './wsl-host-distro-list'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 
-export const WSL_HOSTS_DISABLED_MESSAGE = WSL_HOST_ADD_REFUSAL_COPY.turnedOff
 type WslHostAddRefusal = Extract<WslHostAddResult, { ok: false }>
 
 /** A refusal whose English `message` and translation code come from one table. */
@@ -70,9 +68,9 @@ export function wslHostRemovalPendingMessage(distro: string): string {
 /**
  * Why a saved host can't run now. The WSL hosts setting governs new work only (Stage 1): with it
  * off, saved hosts keep serving their projects, as in serve-only. Once the bridge is offline,
- * off means off (decisions 1 and 4): every connect is refused, the user's own Connect included.
+ * off means off: every connect is refused, the user's own Connect included.
  */
-/** With the bridge offline, the switch off refuses every connect and runtime call (decision 4). */
+/** With the bridge offline, the switch off refuses every connect and runtime call. */
 export function wslHostSwitchedOffRefusal(gate: {
   isEnabled: () => boolean
 }): WslHostAddRefusal | null {
@@ -87,7 +85,7 @@ export function wslHostRunRefusal(gate: {
   if (switchedOff) {
     return switchedOff
   }
-  // Reject missing packaged templates before C4 deploy emits an opaque deep failure.
+  // Reject missing packaged templates before the deploy emits an opaque deep failure.
   return gate.hasServerFiles()
     ? null
     : wslHostAddRefusal('server-files-missing', 'serverFilesMissing')
@@ -114,7 +112,17 @@ export function admitWslHostDistro(args: {
 }): { distro: WslHostDistroCandidate } | WslHostAddRefusal {
   const distro = args.candidates.find((candidate) => sameWslDistro(candidate.name, args.requested))
   if (!distro) {
-    return wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested })
+    // An unreadable registry lists nothing; "not installed" would send the user to reinstall a working distro.
+    if (args.candidates.length === 0) {
+      return {
+        ...wslHostAddRefusal('failed', 'distroListUnavailable'),
+        failureReason: 'wsl_not_ready'
+      }
+    }
+    return {
+      ...wslHostAddRefusal('failed', 'notRegistered', { distro: args.requested }),
+      failureReason: 'distro_missing'
+    }
   }
   if (distro.version === 1) {
     return wslHostAddRefusal('unsupported-wsl1', 'wsl1', { distro: distro.name })
@@ -127,7 +135,10 @@ export function admitWslHostDistro(args: {
   }
   // Adding may start it, so a distro WSL couldn't vouch for needs the same explicit start.
   if (distro.state === 'unverifiable' && !args.startIfStopped) {
-    return wslHostAddRefusal('failed', 'distroUnverifiable', { distro: distro.name })
+    return {
+      ...wslHostAddRefusal('failed', 'distroUnverifiable', { distro: distro.name }),
+      failureReason: 'wsl_not_ready'
+    }
   }
   return { distro }
 }

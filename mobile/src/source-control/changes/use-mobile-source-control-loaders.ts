@@ -25,6 +25,7 @@ import {
   publishGitStatusSummary,
   type GitStatusRead
 } from './mobile-git-status-query'
+import { isMobileFolderProjectStatus } from './mobile-status-read-error'
 import { useChangesBaseRefs } from './use-changes-base-refs'
 import type { MobileBranchCompareBases } from '../branches/mobile-branch-base-ref'
 import { hostQueryKey } from '../../query/host-query-key'
@@ -66,11 +67,14 @@ const changesBranchCompareQuery = defineHostQuery<ChangesCompareInput, BranchCom
 export type MobileSourceControlLoaders = {
   screenState: ScreenState
   branchCompareState: MobileBranchCompareState
+  folderProject: boolean
   mountedRef: MutableRefObject<boolean>
   setRootRef: (node: HostInstance | null) => void
   loadStatus: (options?: LoadStatusOptions) => Promise<boolean>
   // Shown rows are being re-read; feeds the header's refresh line.
   refreshing: boolean
+  statusReadAt: number
+  focused: boolean
   settings: MobileSourceControlSettings
   baseReview: SourceControlReviewBase | null
   // Desktop's rebase target; kept apart from the compare so a failed or unsupported compare keeps it.
@@ -157,8 +161,10 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
   const { data: statusRead, error: statusError, isFetching: statusFetching } = statusQuery
   const review = useShownReviewBase(hostId, client, target, statusRead)
   // A read in flight brings its own compare, so a revisit compares once, after its status lands.
+  const folderProject =
+    statusRead?.kind === 'ready' && isMobileFolderProjectStatus(statusRead.status)
   const compareEnabled =
-    statusRead?.kind === 'ready' && !statusFetching && connState === 'connected'
+    statusRead?.kind === 'ready' && !folderProject && !statusFetching && connState === 'connected'
   const { compareBases, effectiveBaseRef, baseReview, error } = useChangesBaseRefs({
     hostId,
     client,
@@ -189,6 +195,9 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     statusIdentityKey
   )
   const branchCompareState = useMemo((): MobileBranchCompareState => {
+    if (folderProject) {
+      return { kind: 'idle' }
+    }
     if (readyCompare) {
       return { kind: 'ready', result: readyCompare }
     }
@@ -198,7 +207,7 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
     return attempt?.kind === 'failed'
       ? { kind: 'error', message: attempt.message }
       : { kind: 'idle' }
-  }, [attempt, compareEnabled, outcome, readyCompare])
+  }, [attempt, compareEnabled, folderProject, outcome, readyCompare])
 
   const loadStatus = useCallback(
     async (options?: LoadStatusOptions) => {
@@ -285,11 +294,14 @@ export function useMobileSourceControlLoaders(params: Params): MobileSourceContr
 
   return {
     screenState,
+    folderProject,
     branchCompareState,
     mountedRef,
     setRootRef,
     loadStatus,
     refreshing: statusQuery.isRefetching,
+    statusReadAt: statusQuery.dataUpdatedAt,
+    focused,
     settings,
     baseReview,
     rebaseBaseRef: effectiveBaseRef ?? null

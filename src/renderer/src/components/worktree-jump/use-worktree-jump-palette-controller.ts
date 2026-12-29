@@ -20,7 +20,9 @@ import { useWorktreeJumpPaletteBotScopeEntries } from './worktree-jump-palette-b
 import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/useWorkspaceEmojiShortcodeInput'
 import { usePaletteSearchEvaluationContext } from '@/lib/workspace/search/palette/use-palette-search-evaluation-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
-import { useMemo } from 'react'
+import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
+import { pickPaletteViewFields } from './palette-view-fields'
+import { useMemo, useState } from 'react'
 
 export function useWorktreeJumpPaletteController({
   visible,
@@ -190,9 +192,11 @@ export function useWorktreeJumpPaletteController({
     ...selectionLifecycle,
     botScope
   })
+  const [pendingShortcodes] = useState(() => new PendingWorkspaceEmojiShortcodes())
   const emojiInput = useWorkspaceEmojiShortcodeInput({
     inputRef: localState.inputRef,
     onValueChange: selectionLifecycle.handleQueryChange,
+    pendingShortcodes,
     value: localState.query
   })
   const handleOpenAutoFocus = useWorktreeJumpPaletteTypedQuery({
@@ -203,6 +207,7 @@ export function useWorktreeJumpPaletteController({
     handleValueChange: emojiInput.handleValueChange
   })
   const createAction = useWorktreeJumpPaletteCreateAction({
+    pendingShortcodes,
     revealResultsNow,
     recentTabsReady: recentTabs.recentTabsReady,
     ...storeState,
@@ -217,21 +222,32 @@ export function useWorktreeJumpPaletteController({
   })
 
   return {
-    ...storeState,
-    ...localState,
-    ...taskUrl,
+    visible,
+    resultsReady: storeState.resultsReady,
+    paletteStatusInputsActive: storeState.paletteStatusInputsActive,
+    activeWorktreeId: storeState.activeWorktreeId,
+    activeWorkspaceExecutionHostId: storeState.activeWorkspaceExecutionHostId,
+    lastVisitedAtByWorktreeId: storeState.lastVisitedAtByWorktreeId,
+    settingsStatus: storeState.settingsStatus,
+    waitingForSettings: storeState.waitingForSettings,
+    settingsUnavailable: storeState.settingsUnavailable,
+    ...pickPaletteViewFields({
+      localState,
+      taskUrl,
+      filter,
+      worktrees,
+      openTabs,
+      recentTabs,
+      projectTargets,
+      quickActions,
+      extraResults,
+      sections,
+      listEntries,
+      selectionLifecycle
+    }),
     ...taskSearch,
-    ...filter,
-    ...worktrees,
-    ...openTabs,
-    ...recentTabs,
-    ...projectTargets,
-    ...quickActions,
-    ...extraResults,
-    ...sections,
-    ...listEntries,
-    ...selectionLifecycle,
-    ...selectionActions,
+    handleSelectItem: selectionActions.handleSelectItem,
+    handleSelectTask: selectionActions.handleSelectTask,
     botScope,
     botScopeNote: botScopeEntries.botScopeNote,
     paletteNowMs: worktrees.hasQuery ? paletteSearchContext.nowMs : storeState.paletteNowMs,

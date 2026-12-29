@@ -1,17 +1,17 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { getRepoExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   type WorkspaceKey,
   parseWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
-import { WORKTREE_ID_SEPARATOR } from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/workspace/identity/workspace-scope'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 export function repoPhysicalKey(
   repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>

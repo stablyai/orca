@@ -7,14 +7,16 @@ import type {
 } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslHostCopyParams } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type { WslLivenessUnverifiableReason } from './wsl-orcad-liveness-verdict'
+import type { RuntimeDownload } from '../../node-runtime/pinned-runtime-materializer'
 import type { InstallLockWait } from '../../managed-server/install/remote-install-lock'
 
-/** C7 publishes terminal verdicts proven by the distro; null leaves ownership to orcad, whose reconnect census reports surviving daemon sessions. */
+/** The WSL host service publishes terminal verdicts proven by the distro; null leaves ownership to orcad, whose reconnect census reports surviving daemon sessions. */
 export type WslOrcadConnectionStatus =
   | {
       state: 'connecting'
       /** Another install holds this server version's install lock. */
       installLockWait?: InstallLockWait
+      nodeDownload?: RuntimeDownload
       /** The step a connect publishing "Connecting" is on (no prior status, no bridge yet); main
        *  forwards it as add progress only for a distro that is not a host yet. */
       addStage?: WslHostAddStage
@@ -48,37 +50,44 @@ export type WslOrcadConnectionStatus =
       reasonCode?: string
       reasonParams?: WslHostCopyParams
       terminals: 'exited' | 'unverifiable'
+      /** Offer "Set aside old server files…". */
+      leftoverServerFiles?: true
       /** A connect the host deferred: what Update or Force would retry, since nothing serves. */
       deferredUpdate?: WslHostDeferredUpdate
     }
   | { state: 'closed' }
 
-export function wslConnectingStatus(
-  wait: InstallLockWait | null,
-  addStage?: WslHostAddStage
-): WslOrcadConnectionStatus {
-  return {
-    state: 'connecting',
-    ...(wait ? { installLockWait: wait } : {}),
-    ...(addStage ? { addStage } : {})
-  }
-}
+type WslConnectingProgress = Pick<
+  Extract<WslOrcadConnectionStatus, { state: 'connecting' }>,
+  'installLockWait' | 'nodeDownload' | 'addStage'
+>
 
-/** An Add's lock waits and steps, each published with the other's latest; a null wait (lock taken) clears it. */
+/** An Add's lock waits, Node download and steps, each published with the others' latest. */
 export function wslAddProgressReporter(publish: (status: WslOrcadConnectionStatus) => void): {
   onInstallLockWait: (wait: InstallLockWait | null) => void
+  onNodeDownload: (download: RuntimeDownload | null) => void
   onStage: (stage: WslHostAddStage) => void
 } {
-  let wait: InstallLockWait | null = null
-  let stage: WslHostAddStage | undefined
+  let progress: WslConnectingProgress = {}
+  const report = (next: WslConnectingProgress): void => {
+    progress = next
+    publish({ state: 'connecting', ...progress })
+  }
   return {
-    onInstallLockWait: (next) => {
-      wait = next
-      publish(wslConnectingStatus(wait, stage))
+    onInstallLockWait: (wait) => {
+      const { installLockWait: _ended, ...rest } = progress
+      report(wait ? { ...rest, installLockWait: wait } : rest)
     },
-    onStage: (next) => {
-      stage = next
-      publish(wslConnectingStatus(wait, stage))
+    onNodeDownload: (download) => {
+      const { nodeDownload: ended, ...rest } = progress
+      // A cached archive ends a download that never started.
+      if (download || ended) {
+        report(download ? { ...rest, nodeDownload: download } : rest)
+      }
+    },
+    onStage: (addStage) => {
+      const { nodeDownload: _ended, ...rest } = progress
+      report({ ...rest, addStage })
     }
   }
 }
@@ -88,19 +97,23 @@ export type WslOrcadConnectIntent = {
   intent?: WslHostUpdateIntent
   /** Update past live terminals, pinned to the build the user saw deferred. */
   pastLiveTerminals?: WslHostPastLiveTerminals
-  /** E9: only reconnect a distro confirmed running; a runtime call must never boot one. */
+  /** The user's "Set aside and connect": the launch may move the last server's files aside. */
+  setAsideLeftovers?: boolean
+  /** Only reconnect a distro confirmed running; a runtime call must never boot one. */
   noBoot?: boolean
   /** A poll or runtime call, not the user's act: never launches past a held lasting refusal. */
   background?: boolean
+  /** The user clicked this set-up: it may start the distro once, never again after a stop. */
+  endOnStop?: boolean
   /** #49559: the launch connect never installs a server the distro lacks. */
   requireInstalled?: boolean
   /** How a no-boot connect confirms the distro runs (set by the connector). */
   requireRunning?: (distro: string) => Promise<boolean>
   /** Ends the connect's deploy and its wsl.exe calls (a migration trial's cap). */
   signal?: AbortSignal
-  /** R38: the distro was replaced (new registry GUID); pair with its new server as an Add does. */
+  /** The distro was replaced (new registry GUID); pair with its new server as an Add does. */
   freshPairing?: boolean
-  /** R38: refuse unless the server's identity is verified (an unanswered check is not enough). */
+  /** Refuse unless the server's identity is verified (an unanswered check is not enough). */
   requireVerifiedIdentity?: boolean
 }
 

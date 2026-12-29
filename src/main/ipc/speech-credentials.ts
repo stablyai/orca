@@ -2,7 +2,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import type {
   GrokSpeechProvider,
   OpenAiCompatibleSpeechProvider
-} from '../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
 import {
   clearGrokSpeechProvider,
   summarizeGrokSpeechProvider

@@ -1,8 +1,8 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import { savedCredentialUnreadable } from '../credentials/saved-credential-readability'
-import { isSameSpeechEndpoint } from '../../shared/speech/speech-base-url'
+import { isSameSpeechEndpoint } from '#shared/speech/speech-base-url'
 
 type SpeechProvider = { baseUrl: string; model: string; apiKey: string }
 

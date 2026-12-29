@@ -1,6 +1,7 @@
 // Claim requests through journal commit before replying so competing clients cannot answer twice.
 
 import type { AgentSessionPromptResponse } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   AgentSessionPromptAnswerRejectedError,
   AgentSessionPromptUnavailableError
@@ -142,9 +143,7 @@ export class AcpStructuredPrompts {
     try {
       reply = entry.presentation.reply(input.response)
     } catch (error) {
-      throw new AgentSessionPromptAnswerRejectedError(
-        error instanceof Error ? error.message : String(error)
-      )
+      throw new AgentSessionPromptAnswerRejectedError(errorMessage(error))
     }
     entry.claimed = true
     try {

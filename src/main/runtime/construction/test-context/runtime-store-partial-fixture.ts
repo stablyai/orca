@@ -1,25 +1,22 @@
 import type { RuntimeStore } from '../runtime-store-contract'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { withInMemorySessions, type SessionStoreFake } from './in-memory-session-store-fixture'
+import { unstubbed } from './store-fake-members'
 
 type RuntimeSettings = ReturnType<RuntimeStore['getSettings']>
 
-export type PartialRuntimeStore = Partial<Omit<RuntimeStore, 'getSettings'>> & {
+export type PartialRuntimeStore = Partial<Omit<RuntimeStore, 'getSettings' | 'parts'>> & {
+  parts?: SessionStoreFake['parts']
   // Any persisted setting may be stubbed: the store returns all of them, not just the runtime's.
   getSettings?: () => Partial<RuntimeSettings> &
     Partial<Omit<GlobalSettings, keyof RuntimeSettings>>
 }
 
-function unstubbed(member: string): () => never {
-  return () => {
-    throw new Error(`runtime store fake does not stub ${member}`)
-  }
-}
-
-/** A runtime store fake: an unstubbed write or project-catalog call throws instead of passing silently. */
+/** A runtime store fake: sessions live in memory; any other unstubbed write or project-catalog call throws. */
 export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): RuntimeStore {
   const { getSettings, ...members } = overrides
-  return {
+  return withInMemorySessions({
     getRepos: () => [],
     getRepo: () => undefined,
     getAllWorktreeMeta: () => ({}),
@@ -27,6 +24,7 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
     getGitHubCache: () => ({ pr: {}, issue: {} }),
     addRepo: unstubbed('addRepo'),
     updateRepo: unstubbed('updateRepo'),
+    addRetiredWorktreeName: unstubbed('addRetiredWorktreeName'),
     setWorktreeMeta: unstubbed('setWorktreeMeta'),
     setWorktreeMetaBatch: unstubbed('setWorktreeMetaBatch'),
     removeWorktreeMeta: unstubbed('removeWorktreeMeta'),
@@ -44,6 +42,46 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
     setProjectGroupParents: unstubbed('setProjectGroupParents'),
     deleteProjectGroup: unstubbed('deleteProjectGroup'),
     moveProjectToGroup: unstubbed('moveProjectToGroup'),
+    createFolderWorkspace: unstubbed('createFolderWorkspace'),
+    updateFolderWorkspace: unstubbed('updateFolderWorkspace'),
+    removeFolderWorkspace: unstubbed('removeFolderWorkspace'),
+    removeProjectForHost: unstubbed('removeProjectForHost'),
+    reorderRepos: unstubbed('reorderRepos'),
+    mergeRetiredWorktreeNames: unstubbed('mergeRetiredWorktreeNames'),
+    getRetiredWorktreeNameRegistry: unstubbed('getRetiredWorktreeNameRegistry'),
+    getRetiredWorktreeNameRegistryForNamespace: unstubbed(
+      'getRetiredWorktreeNameRegistryForNamespace'
+    ),
+    pruneSessionlessMissingLocalWorktreeMetadataForRepo: unstubbed(
+      'pruneSessionlessMissingLocalWorktreeMetadataForRepo'
+    ),
+    getProfileStorageDirectory: () => '',
+    removeUnhostedWorktreeMeta: unstubbed('removeUnhostedWorktreeMeta'),
+    adoptWorktreeIdentity: unstubbed('adoptWorktreeIdentity'),
+    setWorktreeLineage: unstubbed('setWorktreeLineage'),
+    removeWorktreeLineage: unstubbed('removeWorktreeLineage'),
+    setWorkspaceLineage: unstubbed('setWorkspaceLineage'),
+    removeWorkspaceLineage: unstubbed('removeWorkspaceLineage'),
+    setFolderParentLineage: unstubbed('setFolderParentLineage'),
+    setCrossStoreWorkspaceLineage: unstubbed('setCrossStoreWorkspaceLineage'),
+    removeCrossStoreWorkspaceLineage: unstubbed('removeCrossStoreWorkspaceLineage'),
+    setGitHubCache: unstubbed('setGitHubCache'),
+    onGitHubCacheWritten: unstubbed('onGitHubCacheWritten'),
+    onWorktreeMetaWritten: unstubbed('onWorktreeMetaWritten'),
+    listAutomationsForScope: unstubbed('listAutomationsForScope'),
+    assertAutomationOwnerFence: unstubbed('assertAutomationOwnerFence'),
+    automationOwnerPrecondition: unstubbed('automationOwnerPrecondition'),
+    automationChangeSelector: unstubbed('automationChangeSelector'),
+    getAutomationRunsSnapshot: unstubbed('getAutomationRunsSnapshot'),
+    listAutomationRunsByAutomation: unstubbed('listAutomationRunsByAutomation'),
+    listAutomationRunsPage: unstubbed('listAutomationRunsPage'),
+    createAutomation: unstubbed('createAutomation'),
+    updateAutomation: unstubbed('updateAutomation'),
+    updateAutomations: unstubbed('updateAutomations'),
+    deleteAutomation: unstubbed('deleteAutomation'),
+    saveBot: unstubbed('saveBot'),
+    removeBot: unstubbed('removeBot'),
+    saveBotOfferDraft: unstubbed('saveBotOfferDraft'),
     ...members,
     getSettings: () => ({
       workspaceDir: '',
@@ -53,7 +91,7 @@ export function partialRuntimeStore(overrides: PartialRuntimeStore = {}): Runtim
       branchPrefixCustom: '',
       ...getSettings?.()
     })
-  }
+  })
 }
 
 /** A persisted folder workspace row as the store returns it. */

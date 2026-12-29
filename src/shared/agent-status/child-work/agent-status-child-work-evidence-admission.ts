@@ -19,6 +19,7 @@ import {
   agentChildWorkHandleAliases,
   currentAgentChildWorkAliases,
   isPreviousAgentChildWorkRun,
+  isRetiredAgentChildWorkRun,
   resolveAgentChildWorkHandle,
   resolveAgentChildWorkOwner,
   STRUCTURED_CHILD_WORK_PROVENANCE,
@@ -77,7 +78,13 @@ function nextOperation(
   if (reported === null) {
     return current?.basis === 'open' ? undefined : current
   }
-  return reported
+  // A progress report names only the tool, so the call it echoes keeps what it runs on.
+  return reported.basis === 'reported' &&
+    reported.input === undefined &&
+    current?.input !== undefined &&
+    reported.toolName === current.toolName
+    ? { ...reported, input: current.input }
+    : reported
 }
 
 /** Resolve a handle as the current run (including no stored handle), an ended run or a new provider run. */
@@ -93,7 +100,10 @@ export function agentChildWorkRunVerdict(
   if (isPreviousAgentChildWorkRun(ctx, existing, runId)) {
     return 'previous'
   }
-  return current === undefined ? 'current' : 'new'
+  if (current === undefined) {
+    return 'current'
+  }
+  return isRetiredAgentChildWorkRun(ctx, runId) ? 'previous' : 'new'
 }
 
 /** Pass only this edge's facts: admission retains labels/tokens and same-run owner/message. prior names the current run only; new runs start bare. */
@@ -124,6 +134,7 @@ function liveFields(
     ...(child.startUnsaved ? { startUnsaved: true } : {}),
     ...(operation ? { operation } : {}),
     ...(child.lastMessage !== undefined ? { lastMessage: child.lastMessage } : {}),
+    ...(child.workflow !== undefined ? { workflow: child.workflow } : {}),
     observedAt: at,
     stoppable: child.stoppable,
     provenance: STRUCTURED_CHILD_WORK_PROVENANCE

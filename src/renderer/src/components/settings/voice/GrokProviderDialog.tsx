@@ -3,7 +3,7 @@ import {
   GROK_SPEECH_BASE_URL,
   GROK_SPEECH_MODEL,
   isSameGrokSpeechEndpoint
-} from '../../../../../shared/speech/grok-speech-endpoint'
+} from '#shared/speech/grok-speech-endpoint'
 import {
   SpeechProviderDialog,
   type SpeechProviderDialogProps,

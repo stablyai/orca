@@ -1,5 +1,5 @@
 import type { BrowserWindowConstructorOptions, TitleBarOverlayOptions } from 'electron'
-import type { TitleBarOverlayColors } from '../../../shared/app-lifecycle/windows/title-bar-overlay-colors'
+import type { TitleBarOverlayColors } from '#shared/app-lifecycle/windows/title-bar-overlay-colors'
 
 export type { TitleBarOverlayColors }
 

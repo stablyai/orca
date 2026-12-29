@@ -125,7 +125,20 @@ export class SelectedAccountChats {
     return chats
   }
 
-  take(id: string, cut: chain.HostUsageLimitCut | null) {
+  /** A restart drops a pick's request, and a chat closed at the pick never had one. */
+  followsPick(id: string, cut: chain.HostUsageLimitCut): boolean {
+    const { deps, holds } = this.context
+    const { store, usageLimitAutoContinue: auto } = deps.host
+    const provider = store.getRecord(id)?.provider
+    return (
+      provider !== undefined &&
+      auto?.followsPickedAccount?.(provider) === true &&
+      this.row(id, cut, provider, auto.manualSwitchAt?.(provider) ?? 0)?.eligible === true &&
+      holds.readsRoom(id, deps.now())
+    )
+  }
+
+  take(id: string, cut: chain.HostUsageLimitCut | null, onResetGate?: Send['onResetGate']) {
     const selection = this.pending.get(id)
     if (!selection) {
       return
@@ -163,7 +176,8 @@ export class SelectedAccountChats {
           selected: () => this.pending.get(id) === selection && eligible(id, cut),
           switched: true,
           onAccepted: finish,
-          onTerminalFailure: finish
+          onTerminalFailure: finish,
+          onResetGate
         })
     }
   }

@@ -1,7 +1,8 @@
 import { z } from 'zod'
-import { KEYBINDING_DEFINITIONS } from '../../../../shared/keybindings/definitions'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import { isFloatingWorkspaceKeybindingActionId } from '../../../../shared/settings/floating-workspace-cohort'
+import { rendererKeybindings } from '../../../window/renderer-focus-mirror'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { isFloatingWorkspaceKeybindingActionId } from '#shared/settings/floating-workspace-cohort'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import {
@@ -26,8 +27,13 @@ import {
 import { runBrowserExtensionToolbarAction } from '../actions/browser-extension-toolbar'
 import { noteBrowserExtensionUserGesture } from '../permissions/browser-extension-user-gesture'
 
-function isOrcaShortcut(input: Electron.Input): boolean {
-  const overrides = browserManager.getKeybindingOverrides()
+function isOrcaShortcut(contents: Electron.WebContents, input: Electron.Input): boolean {
+  const page = browserManager.getRendererContextForGuest(contents.id)
+  const overrides = rendererKeybindings(
+    page?.renderer,
+    browserManager.getKeybindingOverrides(),
+    page && browserManager.getWorktreeIdForTab(page.browserPageId)
+  )
   const floatingActive = browserManager.getFloatingWorkspaceShortcutsActive()
   return KEYBINDING_DEFINITIONS.some(
     (definition) =>
@@ -64,7 +70,7 @@ export function observeBrowserExtensionCommands(contents: Electron.WebContents):
     const session = contents.session
     const browserProfileId = getBrowserExtensionProfileIdForSession(session)
     const match = browserProfileId ? findCommand(session, input) : null
-    if (!browserProfileId || !match || isOrcaShortcut(input)) {
+    if (!browserProfileId || !match || isOrcaShortcut(contents, input)) {
       return
     }
     event.preventDefault()

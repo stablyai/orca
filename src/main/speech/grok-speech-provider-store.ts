@@ -1,9 +1,9 @@
-import type { GrokSpeechProvider } from '../../shared/speech/speech-types'
+import type { GrokSpeechProvider } from '#shared/speech/speech-types'
 import {
   GROK_SPEECH_BASE_URL,
   GROK_SPEECH_MODEL,
   grokTranscriptionUrl
-} from '../../shared/speech/grok-speech-endpoint'
+} from '#shared/speech/grok-speech-endpoint'
 import { createSpeechProviderFileStore } from './speech-provider-file-store'
 
 const store = createSpeechProviderFileStore({

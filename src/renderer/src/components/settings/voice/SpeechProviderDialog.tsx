@@ -15,6 +15,7 @@ import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 export type SpeechProviderDialogProps = {
   open: boolean
@@ -91,6 +92,12 @@ export function SpeechProviderDialog({
   const missingKey = form.keyRequired && !keepsSavedKey && !apiKey.trim()
   const keyError = useFieldError(attempted && missingKey)
   const canSave = !pending && baseUrl.trim() !== '' && model.trim() !== '' && !missingKey
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () =>
+      baseUrl !== (saved?.baseUrl ?? form.defaultBaseUrl) ||
+      model !== (saved?.model ?? form.defaultModel) ||
+      apiKey !== ''
+  )
 
   const save = async (event: React.FormEvent): Promise<void> => {
     event.preventDefault()
@@ -117,7 +124,10 @@ export function SpeechProviderDialog({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>

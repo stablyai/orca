@@ -72,6 +72,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const verdict = createBridgeVerdictHold(readHostStatus, sendError, bypassesVerdict)
   void options.bypassesVerdictSettled?.then(() => !closed && verdict.releaseBypassing(dispatch))
   const subscriptions = new BridgeHostSubscriptions({
+    hostId: host.id,
     client,
     holdReplay: verdict.holdReplay,
     post: sendJson,
@@ -89,7 +90,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
   const snapshot = (state?: ConnectionState) => verdict.snapshot(client, state)
 
   /**
-   * Posts `init`, and answers nothing (ruling 34).
+   * Posts `init`, and answers nothing.
    *
    * Sent every time it is asked for, with the keys read every time it is sent. A page that saw a
    * `state` older than the one it holds recovers by asking again rather than by living with a
@@ -97,9 +98,8 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
    * one mount — which the fault path produces — would otherwise be primed from before its own
    * writes, and `publishPageStorage` clears the page's cache to match.
    *
-   * The frame is built synchronously, because the page refuses every member until `init` lands and
-   * the golden recorder mounts its screen in the same turn it drains one; a frame whose contents
-   * waited on a promise would change what the first render of every replay sees.
+   * The frame is built synchronously, because the page refuses every member until `init` lands; a
+   * frame whose contents waited on a promise would delay the first render.
    *
    * A refused route sends nothing at all, and a post the view would not take is one diagnostic and
    * no further attempt: nothing here holds a frame, and nothing retries one.
@@ -228,7 +228,7 @@ export function createBridgeHost(options: BridgeHostOptions): BridgeHost {
       options.onChatDismissZone?.(null)
       // Every time it is asked, not once: the page re-asks on a backoff, and each ask is answered
       // with the route the shell holds now. That is the whole repair path for a frame that never
-      // arrived (ruling 34) — nothing here waits on one, and nothing retries one.
+      // arrived — nothing here waits on one, and nothing retries one.
       sendInit()
       options.onPageReady()
       return

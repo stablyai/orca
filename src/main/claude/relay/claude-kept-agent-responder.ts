@@ -7,6 +7,7 @@ import type {
 } from '@anthropic-ai/claude-agent-sdk'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../claude-agent-ended-abort'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { errorMessage } from '../../../shared/errors/error-message'
 
 type ControlRequest = { request_id: string; request: Record<string, unknown> }
 
@@ -179,7 +180,7 @@ export class ClaudeKeptAgentResponder {
         response: {
           subtype: 'error',
           request_id: message.request_id,
-          error: error instanceof Error ? error.message : String(error)
+          error: errorMessage(error)
         }
       })
     }

@@ -5,9 +5,9 @@ import {
   useAgentPickerInventoryEntries,
   type AgentPickerInventorySource
 } from '../../agent/agent-picker-inventory-source'
-import { buildBotNewChatSearchOptions } from '../../bots/bot-new-chat-search-options'
-import { useBotNewChatLaunch } from '../../bots/use-bot-new-chat-launch'
-import type { BotNewChatAgent } from '../../../../../shared/bots/bot-agent-choices'
+import { buildBotNewChatSearchOptions } from '../../bots/chats/bot-new-chat-search-options'
+import { botNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
+import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   buildAgentPickerLaunchOptions,
@@ -60,7 +60,7 @@ function BotChatPickerEntry({
   overrides: Partial<Record<TabAgentLaunchOption['agent'], string>> | undefined
 }): React.JSX.Element {
   const t = useTranslate()
-  const { startSideChat } = useBotNewChatLaunch(bot, props.worktreeId)
+  const { startSideChat } = botNewChatLaunch(bot, props.worktreeId)
   // The offered agents are a new array on every parent render; keep them until what
   // they say changes, so only a real inventory or availability change rebuilds the options.
   const agentsKey = agents

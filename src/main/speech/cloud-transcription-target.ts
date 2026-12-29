@@ -1,4 +1,4 @@
-import type { GrokSpeechProvider, SpeechModelProvider } from '../../shared/speech/speech-types'
+import type { GrokSpeechProvider, SpeechModelProvider } from '#shared/speech/speech-types'
 import { getCatalogModel, replaceRetiredSpeechModelId } from './model-catalog'
 import {
   canReadOpenAiSpeechApiKey,
@@ -16,11 +16,8 @@ import {
   readGrokSpeechProvider
 } from './grok-speech-provider-store'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
-import { openAiCompatibleTranscriptionUrl } from '../../shared/speech/openai-compatible-endpoint'
-import {
-  GROK_SPEECH_BASE_URL,
-  grokTranscriptionUrl
-} from '../../shared/speech/grok-speech-endpoint'
+import { openAiCompatibleTranscriptionUrl } from '#shared/speech/openai-compatible-endpoint'
+import { GROK_SPEECH_BASE_URL, grokTranscriptionUrl } from '#shared/speech/grok-speech-endpoint'
 
 export const OPENAI_TRANSCRIPTION_URL = 'https://api.openai.com/v1/audio/transcriptions'
 

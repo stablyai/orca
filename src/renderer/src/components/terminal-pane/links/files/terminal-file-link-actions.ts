@@ -4,20 +4,31 @@ import {
 } from '@/lib/browser/navigation/http-link-destinations'
 import { canShowWorkspaceFileBrowserAction } from '@/lib/browser/documents/file-preview'
 import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
-import { statConfinedFile, type TerminalFileOpenDeps } from './terminal-file-open-deps'
+import {
+  isLiveCwdLink,
+  statConfinedFile,
+  type LiveCwdLink,
+  type TerminalFileOpenDeps
+} from './terminal-file-open-deps'
 import { openDetectedFilePath } from './terminal-file-open-routing'
 import {
   getTerminalFileContext,
   mapTerminalFilePath,
+  matchPanePathForm,
   shouldOpenTerminalFileWithSystemDefault,
   terminalLinkWslDistro
 } from '../../host-files/terminal-file-path-mapping'
-import { isHtmlFilePath, localHtmlFileDestinations } from './local-html-file-destinations'
+import {
+  isHtmlFilePath,
+  localHtmlFileDestinations
+} from '@/lib/files/open/local-html-file-destinations'
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { requestTerminalLinkAction } from '../terminal-link-action-request'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'
+import { findPathFromTerminalCwd } from '@/lib/files/open/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'
 import { translate } from '@/i18n/i18n'
+import { waitForPromiseWithSignal } from '../../../../../../shared/concurrency/abort-signal-reason'
 import {
   getRevealInFileManagerLabel,
   revealInFileManager
@@ -30,7 +41,7 @@ import {
 import { canOpenLinkInSourceGroup } from '@/lib/links/placement/link-open-intent'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { wslHostDefaultAppOwner } from '@/runtime/files/reads/runtime-file-wsl-host-open'
-import type { FileOpenFailure } from './terminal-file-open-failure'
+import type { FileOpenFailure } from '@/lib/files/open/terminal-file-open-failure'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { Translate } from '@/i18n/use-translate'
@@ -56,6 +67,7 @@ export type TerminalFileLinkActionDeps = {
   confineTo?: TerminalFileOpenDeps['confineTo']
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
   openInOwnerWindow?: TerminalFileOpenDeps['openInOwnerWindow']
+  wakeHost?: TerminalFileOpenDeps['wakeHost']
 }
 
 export type FileLinkActions = Pick<
@@ -84,8 +96,38 @@ export function handleTerminalFileLink(
   return requestTerminalLinkAction(event, actionContext, {
     ...actions,
     destination: actionDestination ?? actions.destination,
-    copyValue: actions.destination
+    copyValue: actions.destination,
+    ...(actions.kind === 'file' && isLiveCwdLink(deps)
+      ? { lookUpCopyValue: () => lookUpLiveCwdPath(deps, actions.destination) }
+      : {})
   })
+}
+
+// Why short: browsers drop the right to write the clipboard a few seconds after the click.
+const LIVE_CWD_LOOKUP_MS = 2_000
+
+/** Copy must name the file Open opens, so it asks for the terminal's live cwd as Open does. */
+async function lookUpLiveCwdPath(deps: LiveCwdLink, paneCwdPath: string): Promise<string> {
+  const context = getTerminalFileContext(
+    deps.worktreeId,
+    deps.worktreePath,
+    deps.runtimeEnvironmentId
+  )
+  try {
+    // Why a deadline here: the call's own timeout skips time spent queued or joining a slow host check.
+    const liveCwdPath = await waitForPromiseWithSignal(
+      findPathFromTerminalCwd(context, deps.relativeLinkPath, {
+        terminalHandle: deps.terminalHandle,
+        cwd: deps.relativeLinkCwd,
+        timeoutMs: LIVE_CWD_LOOKUP_MS
+      }),
+      AbortSignal.timeout(LIVE_CWD_LOOKUP_MS)
+    )
+    return liveCwdPath ? matchPanePathForm(liveCwdPath, paneCwdPath) : paneCwdPath
+  } catch {
+    // Why: an unreachable, slow or older host can't name it; the pane's cwd is still the best guess.
+    return paneCwdPath
+  }
 }
 
 /** The file-link popover's rows (open in Orca, default app, reveal), shared by terminal and chat. */

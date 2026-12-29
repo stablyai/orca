@@ -1,74 +1,53 @@
-import type { ComposerModel } from '../composer-model'
-
-type BranchStartPointActionsInput = Pick<
-  ComposerModel,
-  | 'applyLinkedGitLabWorkItem'
-  | 'applyLinkedWorkItem'
-  | 'baseBranch'
-  | 'baseBranchNamesWorkspace'
-  | 'branchAutoNameRef'
-  | 'handleRepoChange'
-  | 'initialProjectGroupAppliedRef'
-  | 'lastAutoNoteRef'
-  | 'noteRef'
-  | 'setBaseBranch'
-  | 'setBaseBranchNamesWorkspace'
-  | 'setBranchNameOverride'
-  | 'setBranchNameOverridePreservesNameEdits'
-  | 'setCompareBaseRef'
-  | 'setForkPushWarning'
-  | 'setNote'
-  | 'setProjectError'
-  | 'setSelectedProjectGroupId'
-  | 'setPushTarget'
-  | 'setReuseEligibleBranch'
-  | 'setReuseSelectedBranch'
-  | 'setSparseDirectories'
-  | 'setSparseEnabled'
-  | 'setSparseSelectedPresetId'
-  | 'setStartFromResetHint'
-  | 'smartSourceSelectionRef'
->
-
+import { linkedReviewNote } from '@/lib/workspace/creation/linked-review-note'
+import type { ComposerGroups } from '../composer-groups'
 import { useCallback } from 'react'
-import type { SparsePreset } from '../../../../../shared/worktree/create-types'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { GitPushTarget } from '../../../../../shared/worktree/types'
 import { resolveGitHubWorkItemIdentity } from '../../../../../shared/new-workspace/github-work-item-identity'
 import type { GitLabWorkItem } from '../../../../../shared/gitlab/gitlab-types'
+import { translate } from '@/i18n/i18n'
 
-export function useBranchStartPointActions(input: BranchStartPointActionsInput) {
+export function useBranchStartPointActions(
+  groups: Pick<
+    ComposerGroups,
+    | 'initialTargetState'
+    | 'sourceContextState'
+    | 'workspaceIdentityState'
+    | 'asyncComposerState'
+    | 'githubSourceApplication'
+    | 'sourceIdentityActions'
+    | 'targetChangeActions'
+  >
+) {
+  const { setProjectError, setSelectedProjectGroupId } = groups.initialTargetState
+  const { setNote } = groups.sourceContextState
   const {
-    applyLinkedGitLabWorkItem,
-    applyLinkedWorkItem,
     baseBranch,
     baseBranchNamesWorkspace,
-    branchAutoNameRef,
-    handleRepoChange,
-    initialProjectGroupAppliedRef,
-    lastAutoNoteRef,
-    noteRef,
     setBaseBranch,
     setBaseBranchNamesWorkspace,
     setBranchNameOverride,
     setBranchNameOverridePreservesNameEdits,
     setCompareBaseRef,
     setForkPushWarning,
-    setNote,
-    setProjectError,
-    setSelectedProjectGroupId,
     setPushTarget,
     setReuseEligibleBranch,
     setReuseSelectedBranch,
-    setSparseDirectories,
-    setSparseEnabled,
-    setSparseSelectedPresetId,
-    setStartFromResetHint,
-    smartSourceSelectionRef
-  } = input
+    setStartFromResetHint
+  } = groups.workspaceIdentityState
+  const { branchAutoNameRef, lastAutoNoteRef, noteRef, smartSourceSelectionRef } =
+    groups.asyncComposerState
+  const { applyLinkedWorkItem } = groups.githubSourceApplication
+  const { applyLinkedGitLabWorkItem } = groups.sourceIdentityActions
+  const { handleRepoChange } = groups.targetChangeActions
 
   const showProjectRequiredError = useCallback((): void => {
-    setProjectError('Choose or add a project before creating a workspace.')
+    setProjectError(
+      translate(
+        'auto.hooks.useComposerState.chooseOrAddProjectBeforeWorkspace',
+        'Choose or add a project before creating a workspace.'
+      )
+    )
     requestAnimationFrame(() => {
       document
         .querySelector<HTMLElement>(
@@ -77,21 +56,6 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
         ?.focus()
     })
   }, [setProjectError])
-
-  const handleSparseSelectPreset = useCallback(
-    (preset: SparsePreset | null): void => {
-      if (preset) {
-        setSparseEnabled(true)
-        setSparseDirectories(preset.directories.join('\n'))
-        setSparseSelectedPresetId(preset.id)
-      } else {
-        setSparseEnabled(false)
-        setSparseDirectories('')
-        setSparseSelectedPresetId(null)
-      }
-    },
-    [setSparseDirectories, setSparseEnabled, setSparseSelectedPresetId]
-  )
 
   const handleBaseBranchChange = useCallback(
     (next: string | undefined): void => {
@@ -154,7 +118,7 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
       // Replace notes only while empty or still auto-filled; preserve user instructions.
       const identity = resolveGitHubWorkItemIdentity(item)
       if (identity.type === 'pr') {
-        const suggestedNote = `PR #${identity.number} — ${item.title}`
+        const suggestedNote = linkedReviewNote('pr', identity.number, item.title)
         const currentNote = noteRef.current
         if (!currentNote.trim() || currentNote === lastAutoNoteRef.current) {
           setNote(suggestedNote)
@@ -186,21 +150,24 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
       item: GitLabWorkItem,
       nextPushTarget?: GitPushTarget,
       nextCompareBaseRef?: string,
+      nextBranchNameOverride?: string,
       options: { sourceAlreadyLinked?: boolean } = {}
     ): void => {
       setBaseBranch(nextBaseBranch)
       setBaseBranchNamesWorkspace(true)
       setCompareBaseRef(nextCompareBaseRef)
       setPushTarget(nextPushTarget)
-      setBranchNameOverride(undefined)
       branchAutoNameRef.current = ''
       setStartFromResetHint(null)
       if (!options.sourceAlreadyLinked) {
         smartSourceSelectionRef.current = null
         applyLinkedGitLabWorkItem(item)
       }
+      // After linking: applyLinkedGitLabWorkItem clears the override.
+      setBranchNameOverride(nextBranchNameOverride)
+      setBranchNameOverridePreservesNameEdits(Boolean(nextBranchNameOverride))
       if (item.type === 'mr') {
-        const suggestedNote = `MR !${item.number} — ${item.title}`
+        const suggestedNote = linkedReviewNote('mr', item.number, item.title)
         const currentNote = noteRef.current
         if (!currentNote.trim() || currentNote === lastAutoNoteRef.current) {
           setNote(suggestedNote)
@@ -216,6 +183,7 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
       setBaseBranch,
       setBaseBranchNamesWorkspace,
       setBranchNameOverride,
+      setBranchNameOverridePreservesNameEdits,
       setCompareBaseRef,
       setNote,
       setPushTarget,
@@ -226,17 +194,15 @@ export function useBranchStartPointActions(input: BranchStartPointActionsInput) 
 
   const selectAddedProjectRepo = useCallback(
     (nextRepoId: string): void => {
-      initialProjectGroupAppliedRef.current = true
       setSelectedProjectGroupId(null)
       setProjectError(null)
       handleRepoChange(nextRepoId)
     },
-    [handleRepoChange, initialProjectGroupAppliedRef, setProjectError, setSelectedProjectGroupId]
+    [handleRepoChange, setProjectError, setSelectedProjectGroupId]
   )
 
   return {
     showProjectRequiredError,
-    handleSparseSelectPreset,
     handleBaseBranchChange,
     handleBaseBranchPrSelect,
     handleBaseBranchMrSelect,

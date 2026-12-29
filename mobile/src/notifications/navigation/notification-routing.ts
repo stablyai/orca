@@ -5,7 +5,7 @@ import {
 import { HOST_GROUP_ROUTE, type HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { chatPaneKeySessionId } from '../../../../src/shared/agent-session/view/chat-pane-address'
 import { shareIdOfSharedHostEnvironment } from '../../../../src/shared/workspace/identity/shared-folder-workspace-id'
-import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/bot-notification-pane-keys'
+import { botGroupIdOfRoomPaneKey } from '../../../../src/shared/bots/chats/bot-notification-pane-keys'
 import { mobileSessionRouteTarget } from '../../session/mobile-session-route'
 import { mobileSessionAccessTarget } from '../../session/mobile-session-item-target'
 import type { HostCredentialStatus } from '../../host-catalog/host-profile'
@@ -67,7 +67,8 @@ export function getNotificationNavigationTarget(
   const invalidGroupExecutionHost =
     hasExecutionHost &&
     rawExecutionHost?.trim() !== LOCAL_EXECUTION_HOST_ID &&
-    executionHost?.kind !== 'runtime'
+    executionHost?.kind !== 'runtime' &&
+    executionHost?.kind !== 'ssh'
   const sharedEnvironmentId =
     executionHost?.kind === 'runtime' &&
     shareIdOfSharedHostEnvironment(executionHost.environmentId) !== null

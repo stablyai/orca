@@ -81,6 +81,7 @@ export class CodexTurnFailures {
     private readonly deps: {
       account?: () => AgentSessionAccountKind | undefined
       model?: (threadId: string) => string | undefined
+      compactionFailed?: (threadId: string) => boolean
       localClock?: boolean
       activeTurn: (threadId: string) => string | null
       /** When the frame being handled was received. */
@@ -213,11 +214,13 @@ export class CodexTurnFailures {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
+    const detail = providerDiagnostic(text ?? '', 'log')
     switch (info?.error ?? 'other') {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''
         return agentSessionFailureFact('modelUnavailable', {
-          detail: providerDiagnostic(model, 'log')
+          detail: providerDiagnostic(model, 'log'),
+          modelConfirmedGone: true
         })
       }
       case 'serverOverloaded':
@@ -227,14 +230,24 @@ export class CodexTurnFailures {
         return agentSessionFailureFact('providerUnavailable')
       case 'responseTooManyFailedAttempts':
         return agentSessionFailureFact(
-          info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed'
+          info?.status === 429 ? 'providerUnavailable' : 'providerResponseFailed',
+          { detail }
         )
       case 'cyberPolicy':
+      case 'bioPolicy':
       case 'misalignmentPolicyViolation':
       case 'tooManyDenials':
-        return agentSessionFailureFact('providerSafetyStopped')
+        return agentSessionFailureFact('providerSafetyStopped', {
+          detail: detail ?? providerDiagnostic(info?.error ?? '', 'log')
+        })
+      case 'contextWindowExceeded':
+        // Codex compacts only on the message after the first refusal, so that one can still recover.
+        return agentSessionFailureFact(
+          this.deps.compactionFailed?.(threadId) ? 'contextFull' : 'providerResponseFailed',
+          { detail }
+        )
       default:
-        return agentSessionFailureFact('providerResponseFailed')
+        return agentSessionFailureFact('providerResponseFailed', { detail })
     }
   }
 

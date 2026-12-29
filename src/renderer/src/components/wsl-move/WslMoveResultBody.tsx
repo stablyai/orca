@@ -6,6 +6,7 @@ import { DialogFooter } from '@/components/ui/dialog'
 import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
 import type { LazyChunkRecoveryReloadOutcome } from '@/app-shell/startup/lazy-chunk-recovery-reload'
 import { wslMoveBrowserLoginsNotCopied, wslMoveRefusalMessage } from './wsl-move-copy'
+import { wslMoveResetReason } from './wsl-move-host-copy'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
 export type WslMoveReloadState = 'idle' | 'reloading' | LazyChunkRecoveryReloadOutcome
@@ -131,9 +132,7 @@ export function WslMoveResultBody({
             </p>
             {result.detail ? (
               <p className="text-xs text-muted-foreground" data-testid="wsl-move-reset-reason">
-                {t('wslMove.result.resetReason', 'Why it stopped: {{detail}}', {
-                  detail: result.detail
-                })}
+                {wslMoveResetReason(result.detail, distro, t)}
               </p>
             ) : null}
           </>
@@ -159,7 +158,12 @@ export function WslMoveResultBody({
             ) : null}
           </div>
         ) : null}
-        {blockers.length > 0 ? <WslMoveBlockerList blockers={blockers} /> : null}
+        {blockers.length > 0 ? (
+          <WslMoveBlockerList
+            blockers={blockers}
+            usableUntilRestart={result.outcome === 'refused' && result.usableUntilRestart}
+          />
+        ) : null}
         {failure ? (
           <p className="text-destructive" role="alert">
             {failure}

@@ -1,10 +1,7 @@
 import { postCloudTranscription, redactSpeechApiKey } from './cloud-transcription-request'
 import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
-import {
-  GROK_SPEECH_BASE_URL,
-  grokTranscriptionUrl
-} from '../../shared/speech/grok-speech-endpoint'
+import { GROK_SPEECH_BASE_URL, grokTranscriptionUrl } from '#shared/speech/grok-speech-endpoint'
 
 // https://docs.grok.com/developers/rest-api-reference/inference/speech-to-text
 const MAX_KEYTERMS = 100

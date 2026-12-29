@@ -17,15 +17,21 @@ export type OrchestrationFleetAttentionCategory =
 export type OrchestrationFleetAttention = {
   categories: OrchestrationFleetAttentionCategory[]
   requiresAction: boolean
+  /** Another request can arrive while its category is already pending. */
+  pendingInputSequence?: number
+  pendingApprovalSequence?: number
 }
 
 export type OrchestrationFleetAttentionFacts = {
   isRoot: boolean
   outcome?: FleetWorkerOutcome
   pendingInput?: boolean
+  pendingInputSequence?: number
   pendingGuidance?: boolean
   pendingApproval?: boolean
+  pendingApprovalSequence?: number
   interrupted?: boolean
+  neverAttached?: boolean
   liveness: {
     verdict: 'live' | 'unverifiable' | 'exited'
     reason?: string
@@ -64,11 +70,12 @@ export function projectOrchestrationFleetAttention(
   if (facts.interrupted) {
     categories.push('interruption')
   }
-  // Unsupervised settled and handed-on dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
+  // Unsupervised settled, handed-on and never-attached dispatches have no process of their own to wait on; unverifiable adds no coordinator work.
   if (
     facts.liveness.verdict === 'unverifiable' &&
     facts.liveness.reason !== 'unsupervised_settled' &&
-    facts.liveness.reason !== 'handed_on'
+    facts.liveness.reason !== 'handed_on' &&
+    facts.liveness.reason !== 'never_attached'
   ) {
     categories.push(facts.liveness.reason === 'stale_status' ? 'stale' : 'unverifiable')
   }
@@ -85,7 +92,17 @@ export function projectOrchestrationFleetAttention(
   }
   return {
     categories,
-    requiresAction: categories.some((category) => ACTION_CATEGORIES.has(category))
+    ...(facts.pendingInputSequence !== undefined && {
+      pendingInputSequence: facts.pendingInputSequence
+    }),
+    ...(facts.pendingApprovalSequence !== undefined && {
+      pendingApprovalSequence: facts.pendingApprovalSequence
+    }),
+    // Read from the durable fact, since a release changes the liveness reason; the failure stays listed.
+    requiresAction: categories.some(
+      (category) =>
+        ACTION_CATEGORIES.has(category) && !(facts.neverAttached && category === 'failure')
+    )
   }
 }
 
@@ -100,6 +117,8 @@ export function orchestrationFleetAttentionEqual(
     return false
   }
   return (
+    left.pendingInputSequence === right.pendingInputSequence &&
+    left.pendingApprovalSequence === right.pendingApprovalSequence &&
     left.categories.length === right.categories.length &&
     left.categories.every((category, index) => right.categories[index] === category)
   )

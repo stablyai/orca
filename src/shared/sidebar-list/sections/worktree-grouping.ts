@@ -7,10 +7,10 @@ import {
   getWorkspaceStatusGroupKey
 } from '../../workspace/status/workspace-statuses'
 import {
-  compareFolderWorkspacesForDisplay,
   getFolderWorkspaceLaneKey,
   type RenderableFolderWorkspace
 } from '../folders/folder-workspace-lanes'
+import { DONE_STATUS_ID, sortDoneLane } from '../sorting/done-lane-recency'
 import { PR_GROUP_ORDER, getPRLaneKey } from '../../workspace-view/workspace-pr-groups'
 import type { OrderedGroupEntry, WorktreeGroupEntry } from './worktree-group-entry'
 import { buildProjectSections, type ProjectGroupingIndex } from './project-section-grouping'
@@ -31,6 +31,7 @@ export function buildOrderedGroups(args: {
   repoMap: Map<string, Repo>
   prGroupOf: SidebarPRGroupReader
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
+  doneLaneOrder?: readonly string[]
   projectIndex: ProjectGroupingIndex | null
   displayRootByIdentity?: ReadonlyMap<string, Worktree>
   placeholderRepoIds: ReadonlySet<string>
@@ -40,6 +41,7 @@ export function buildOrderedGroups(args: {
   repoOrder: Map<string, number> | undefined
   projectOrderBy: ProjectOrderBy
   folderWorkspaces?: readonly RenderableFolderWorkspace[]
+  activityOnlyWorktrees?: readonly Worktree[]
 }): OrderedGroupEntry[] {
   const {
     groupBy,
@@ -47,6 +49,7 @@ export function buildOrderedGroups(args: {
     repoMap,
     prGroupOf,
     workspaceStatuses,
+    doneLaneOrder,
     projectIndex,
     displayRootByIdentity,
     placeholderRepoIds,
@@ -62,11 +65,11 @@ export function buildOrderedGroups(args: {
     let noticeRepos: readonly (readonly [string, Repo])[] = EMPTY_NOTICE_REPOS
     if (importedWorktreesByRepo.size > 0 || newExternalWorktreesInboxByRepo.size > 0) {
       const pairs: (readonly [string, Repo])[] = []
-      for (const [repoId, candidate] of importedWorktreesByRepo) {
-        pairs.push([repoId, candidate.repo])
+      for (const candidate of importedWorktreesByRepo.values()) {
+        pairs.push([candidate.repo.id, candidate.repo])
       }
-      for (const [repoId, candidate] of newExternalWorktreesInboxByRepo) {
-        pairs.push([repoId, candidate.repo])
+      for (const candidate of newExternalWorktreesInboxByRepo.values()) {
+        pairs.push([candidate.repo.id, candidate.repo])
       }
       noticeRepos = pairs
     }
@@ -82,7 +85,8 @@ export function buildOrderedGroups(args: {
       noticeRepos,
       pendingRepoIds: pendingByRepo.keys(),
       repoOrder,
-      projectOrderBy
+      projectOrderBy,
+      activityOnlyItems: args.activityOnlyWorktrees
     })
   }
 
@@ -100,6 +104,12 @@ export function buildOrderedGroups(args: {
     group.items.push(w)
     group.repoIds.add(w.repoId)
   }
+  if (groupBy === 'workspace-status' && doneLaneOrder?.length) {
+    sortDoneLane(
+      grouped.get(getWorkspaceStatusGroupKey(DONE_STATUS_ID))?.items ?? [],
+      doneLaneOrder
+    )
+  }
   // Folder workspaces bypass the worktree loop; create their lanes even when they are the only occupants (#15362).
   for (const pair of folderWorkspaces) {
     const key = getFolderWorkspaceLaneKey(pair, groupBy, workspaceStatuses)
@@ -114,11 +124,6 @@ export function buildOrderedGroups(args: {
     const group = grouped.get(key)!
     group.folderWorkspaces ??= []
     group.folderWorkspaces.push(pair)
-  }
-  for (const group of grouped.values()) {
-    group.folderWorkspaces?.sort((left, right) =>
-      compareFolderWorkspacesForDisplay(left.folderWorkspace, right.folderWorkspace)
-    )
   }
   const orderedGroups: OrderedGroupEntry[] = []
   if (groupBy === 'pr-status') {

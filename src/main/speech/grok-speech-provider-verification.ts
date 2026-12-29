@@ -1,4 +1,4 @@
-import type { GrokSpeechProvider } from '../../shared/speech/speech-types'
+import type { GrokSpeechProvider } from '#shared/speech/speech-types'
 import { postCloudTranscription } from './cloud-transcription-request'
 import { grokTranscriptionTarget } from './cloud-transcription-target'
 import {
