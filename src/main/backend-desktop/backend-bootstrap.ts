@@ -1,3 +1,4 @@
+import { animationOffloadState } from '../startup/animation-offload/animation-offload-launch-state'
 import { peekBrowserClientHostId } from '../browser/client-hosts/lifecycle/browser-client-host-id'
 import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import {
@@ -105,6 +106,7 @@ export function sendBackendBootstrap(
           ...(role === 'runtime'
             ? {
                 desktopLaunchId,
+                animationOffloadState: animationOffloadState(),
                 ...(restartElevatedTerminals ? { restartElevatedTerminals } : {}),
                 browserHostClientId: peekBrowserClientHostId() ?? undefined,
                 sshHolds: backendSshHolds,

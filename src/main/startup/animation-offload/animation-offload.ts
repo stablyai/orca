@@ -1,5 +1,4 @@
 import { app } from 'electron'
-import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
 import type {
   AnimationOffloadState,
   AnimationOffloadStatus
@@ -48,8 +47,7 @@ function updateMarker(next: AnimationOffloadMarker): Promise<boolean> {
 }
 
 function isSupported(): boolean {
-  // Nothing follows the setting in the backend-owned mode, so it couldn't be turned off again.
-  return process.versions.compositorAnimationOffload === '1' && !isDesktopCoreOwnerBackend()
+  return process.versions.compositorAnimationOffload === '1'
 }
 
 export function resolveAnimationOffloadState(input: {

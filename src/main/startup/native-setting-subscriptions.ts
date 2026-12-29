@@ -50,14 +50,8 @@ export function followNativeSettingChanges(
   onTeamFeatureBlockChanged(ORCA_CLOUD_TEAM_POLICY_FLAGS.browserExtensions, () =>
     syncBrowserExtensionSupport(nativeSettings)
   )
-  const syncAnimationOffload = (): void =>
-    void syncAnimationOffloadMarker(profileId, nativeSettings.getSettings())
-  syncAnimationOffload()
-  onRolloutConfigReceived(syncAnimationOffload)
+  followAnimationOffload(nativeSettings, profileId)
   nativeSettings.onSettingsChanged((updates, settings) => {
-    if ('experimentalAnimationOffload' in updates) {
-      void syncAnimationOffloadMarker(profileId, settings, { clearPause: true })
-    }
     if ('browserExtensionsEnabled' in updates) {
       syncBrowserExtensionSupport(nativeSettings)
     }
@@ -67,4 +61,23 @@ export function followNativeSettingChanges(
       syncMacMenuBarIcon(settings.showMenuBarIcon !== false)
     }
   })
+}
+
+export function followAnimationOffload(
+  nativeSettings: NativeSettingsProjection,
+  profileId: string
+): () => void {
+  const syncAnimationOffload = (): void =>
+    void syncAnimationOffloadMarker(profileId, nativeSettings.getSettings())
+  syncAnimationOffload()
+  const stopRollout = onRolloutConfigReceived(syncAnimationOffload)
+  const stopSettings = nativeSettings.onSettingsChanged((updates, settings) => {
+    if ('experimentalAnimationOffload' in updates) {
+      void syncAnimationOffloadMarker(profileId, settings, { clearPause: true })
+    }
+  })
+  return () => {
+    stopSettings()
+    stopRollout()
+  }
 }

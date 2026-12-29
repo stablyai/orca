@@ -1,3 +1,4 @@
+import { setAnimationOffloadState } from '../startup/animation-offload/animation-offload-launch-state'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import type { BackendBootstrap } from '#shared/backend/backend-service-contract'
 import { DESKTOP_TELEMETRY_HAS_BROWSER_EXTENSIONS_METHOD } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -41,7 +42,10 @@ export type BackendTelemetryHost = {
 
 /** Starts desktop usage data inside the runtime backend; never called by standalone orcad servers. */
 export function installBackendTelemetry(args: {
-  config: Pick<BackendBootstrap, 'desktopLaunchId' | 'backendRestarted' | 'paths'>
+  config: Pick<
+    BackendBootstrap,
+    'animationOffloadState' | 'desktopLaunchId' | 'backendRestarted' | 'paths'
+  >
   store: Store
   control: Pick<BackendPortRpc, 'call'>
   registerCleanup: (cleanup: BackendServiceCleanup) => void
@@ -95,6 +99,7 @@ export function installBackendTelemetry(args: {
     fetch: (url, init) => relayFetch(url, { ...init, redirect: 'error' }),
     disableCompression: true
   })
+  setAnimationOffloadState(config.animationOffloadState ?? 'unsupported')
   initTelemetry(
     store,
     (start) => {
