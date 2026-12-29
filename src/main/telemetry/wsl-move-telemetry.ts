@@ -104,6 +104,15 @@ export function wslMoveHostFailureProps(refusal: WslMoveRefusal): Pick<Props, 'h
     : {}
 }
 
+/** What fills a `manifest_too_large` move; nothing for any other refusal. */
+export function wslMoveLargestPartProps(
+  refusal: WslMoveRefusal
+): Pick<Props, 'manifest_largest_part'> {
+  return refusal.code === 'wsl_move_manifest_too_large' && refusal.largestPart
+    ? { manifest_largest_part: refusal.largestPart }
+    : {}
+}
+
 /** Why Orca could not prepare a move, from the refusal's code; `none` when it carries none. */
 export function wslMoveRefusalReason(refusal: WslMoveRefusal): Props['reset_reason'] {
   return refusal.errorCode ? wslMoveResetReason(refusal.errorCode, refusal.errorCode) : 'none'
@@ -147,6 +156,7 @@ export function wslMoveOutcomeProps(
           : wslMoveRefusalReason(result),
         ...wslMovePauseReasonProps(result),
         ...wslMoveHostFailureProps(result),
+        ...wslMoveLargestPartProps(result),
         ...wslMoveLeftOutReasonProps(result.refused),
         ...base
       }
