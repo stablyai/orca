@@ -123,7 +123,7 @@ async function captureOnce(
     }
     const workspaceIgnored = await isWorkspaceIgnored(target, prefix)
     const captureIndex =
-      head === undefined || topLevel === undefined || sparseCheckout || workspaceIgnored
+      topLevel === undefined || sparseCheckout || workspaceIgnored
         ? undefined
         : {
             location: locateCaptureIndex({ gitCommonDir, checkpointRef, cwd: target.cwd }),
@@ -146,7 +146,7 @@ async function captureOnce(
             ...captureIndex,
             topLevel: topLevel!,
             prefix,
-            head: head!,
+            head,
             indexFile: tempIndexPath,
             env: commitEnv
           })
