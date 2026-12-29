@@ -57,10 +57,13 @@ async function callWorkspaceCleanup<TResult>(
 
 export const WORKSPACE_CLEANUP_HANDLERS: Record<string, CommandHandler> = {
   'workspace cleanup preview': async ({ client, json }) => {
+    const scopeNote =
+      'This preview includes only workspaces local to the selected Orca host. SSH-backed workspaces are excluded. Use --environment <name> to preview another paired server.'
     printResult(
       await callWorkspaceCleanup<WorkspaceCleanupPreview>(client, 'workspaceCleanup.preview'),
       json,
-      formatWorkspaceCleanupPreview
+      (preview) => `${formatWorkspaceCleanupPreview(preview)}\n\n${scopeNote}`,
+      (preview) => ({ ...preview, scopeNote })
     )
   },
   'workspace cleanup run': async ({ client, flags, json }) => {
