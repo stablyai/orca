@@ -61,3 +61,5 @@ Two things were wrong with the reader comparison in the signed app. (a) The lab 
 ## 8. The terminal daemon's helper, both chips (added after run 52409570547 was read)
 
 Part 4 passed for the servers, but every daemon had already ended by itself when it was looked at, since it held no terminal. So nothing is known about its helper. Ten servers per way, each with two terminals open and the daemon's own helper running: the server is killed with `kill -9`, then the daemon with `kill -9` or with a normal stop. Its helper is looked up 2, 10 and 30 seconds after the daemon is gone. Passed as in part 4: none left at 10 and 30 seconds, one at 2 seconds is named, at least eight per way that count (daemon alive with a helper when it was ended).
+
+**Second try of the app part.** Run 52427410977 answered the timing part. In the app part the probe failed: the app keeps `node-pty` in `Resources/node_modules`, not in its archive, so again only the `/bin/ps` way was seen. The same rule applies; the script now stops if the probe fails.

@@ -1,4 +1,4 @@
-# SCRATCH, never merged: the reader in the signed app of PR #90396 again. Rule: lab/signed/FINAL-RULE.md, part 7.
+# SCRATCH, never merged, second try with the right module path: the reader in the signed app of PR #90396 again. Rule: lab/signed/FINAL-RULE.md, part 7.
 name: scratch app reader again
 on:
   push:
