@@ -157,7 +157,8 @@ export function QuickCommandsSheet({
         setView('list')
         setDraft(null)
       } else if (ok && editorGenerationRef.current === savedEditor) {
-        setDraft((current) => (current ? { ...current, id: built.id, initial: draft } : current))
+        const initial = quickCommandToDraft(built)
+        setDraft((current) => (current ? { ...current, id: built.id, initial } : current))
       }
     } finally {
       if (saveOwnerRef.current === saveOwner) {
@@ -184,9 +185,9 @@ export function QuickCommandsSheet({
 
   const hasUnsavedText =
     draft &&
-    (draft.label !== draft.initial.label ||
-      draft.command !== draft.initial.command ||
-      draft.prompt !== draft.initial.prompt)
+    (['label', 'command', 'prompt'] as const).some(
+      (field) => draft[field].trim() !== draft.initial[field].trim()
+    )
 
   return (
     <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={onClose}>
