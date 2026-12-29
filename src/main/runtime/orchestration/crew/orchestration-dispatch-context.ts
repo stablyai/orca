@@ -180,10 +180,12 @@ export function resolveDispatchParties(
     dispatch.depth === 1 &&
     task?.created_by_run_generation != null &&
     task.created_by_run_generation < owningRun.consumer_generation
+  if (followsNewCoordinator && coordinator.paneKey) {
+    scope.takeoverPanes.add(coordinator.paneKey)
+    return { coordinator, parent: coordinator }
+  }
   const creatorSession =
-    !followsNewCoordinator && dispatch.creator_orca_session_id !== selfSession
-      ? dispatch.creator_orca_session_id
-      : null
+    dispatch.creator_orca_session_id !== selfSession ? dispatch.creator_orca_session_id : null
   const creator: CrewParty | undefined = creatorSession
     ? { paneKey: scope.resolve(creatorSession) }
     : terminalCreator && scope.resolveTerminal(terminalCreator.handle, terminalCreator.paneKey)

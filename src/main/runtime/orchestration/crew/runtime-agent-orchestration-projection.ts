@@ -77,16 +77,25 @@ export class RuntimeAgentOrchestrationProjection {
     if (raw?.db && !source) {
       return undefined
     }
-    const presented = this.presentedByPaneKey(deps, raw, source)
+    const live = this.presentedByPaneKey(deps, raw, source)
     const restored = source && this.restoredByPaneKey(deps, source)
-    if (!presented || !restored) {
-      return presented ?? restored
+    if (!live && !restored?.takeoverPanes.size) {
+      return restored?.presented
     }
     // Paired snapshots keep only the first 2,000 entries. Give live work first claim.
-    for (const [paneKey, context] of Object.entries(restored)) {
-      presented[paneKey] ??= context
+    const contexts = live?.presented ?? {}
+    if (restored) {
+      for (const [paneKey, context] of Object.entries(restored.presented)) {
+        contexts[paneKey] ??= context
+      }
     }
-    return presented
+    for (const pane of live?.takeoverPanes ?? []) {
+      breakTakeoverCycle(contexts, pane)
+    }
+    for (const pane of restored?.takeoverPanes ?? []) {
+      breakTakeoverCycle(contexts, pane)
+    }
+    return contexts
   }
 
   private restoredByPaneKey(
@@ -100,6 +109,7 @@ export class RuntimeAgentOrchestrationProjection {
         [this.deps.terminalBindingRevision?.(), this.deps.mainSurfacesRevision?.()],
         scope.records,
         scope.resolve,
+        scope.takeoverPanes,
         (row, paneKey) => {
           const run = row.legacy === null ? undefined : row
           return resolveDispatchParties(
@@ -120,7 +130,7 @@ export class RuntimeAgentOrchestrationProjection {
     deps: RuntimeAgentOrchestrationDependencies,
     raw: OrchestrationDb | null,
     source: OrchestrationProjectionFacts | undefined
-  ): Record<string, AgentStatusOrchestrationContext> | undefined {
+  ) {
     const db = source?.view ?? raw
     if (
       !db ||
@@ -240,7 +250,7 @@ export class RuntimeAgentOrchestrationProjection {
         }
       }
     }
-    return contexts
+    return { presented: contexts, takeoverPanes: scope.takeoverPanes }
   }
 
   getForPaneKey(paneKey: string): AgentStatusOrchestrationContext | undefined {
@@ -357,5 +367,32 @@ export class RuntimeAgentOrchestrationProjection {
   private getRecent(handle: string, db: OrchestrationProjectionSource | null, now: number) {
     const dispatch = db?.dispatchLookup.getLatestDispatchForTerminal(handle)
     return dispatch && isRecentPresentationDispatch(dispatch, now) ? dispatch : undefined
+  }
+}
+
+/** A helper from a separate Run can take over an ancestor's Run. Only cut a link that leads back to it. */
+function breakTakeoverCycle(
+  rows: Record<string, AgentStatusOrchestrationContext>,
+  pane: string
+): void {
+  const coordinator = rows[pane]
+  if (!coordinator) {
+    return
+  }
+  const seen = new Set<string>()
+  let parent = coordinator.parentPaneKey ?? coordinator.restoredParentPaneKey
+  while (parent && !seen.has(parent)) {
+    if (parent === pane) {
+      if (coordinator.restoredParentPaneKey) {
+        // A restored row exists only to nest it. Leave the cached snapshot intact.
+        delete rows[pane]
+      } else {
+        delete coordinator.parentPaneKey
+        delete coordinator.parentTerminalHandle
+      }
+      return
+    }
+    seen.add(parent)
+    parent = rows[parent]?.parentPaneKey ?? rows[parent]?.restoredParentPaneKey
   }
 }
