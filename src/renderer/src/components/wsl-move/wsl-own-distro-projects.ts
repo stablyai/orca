@@ -10,10 +10,10 @@ import {
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
-import { wslUncPathSubject } from '../../../../shared/file-access/wsl-paths'
-import { resolveFolderWorkspaceHost } from '../../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/execution-host/execution-host'
+import { wslUncPathSubject } from '#shared/file-access/wsl-paths'
+import { resolveFolderWorkspaceHost } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { wslBridgeOfflineMappedDistro } from './wsl-bridge-offline'
 import { readWslMappedDriveShare, wslMappedDriveLetterOf } from './wsl-mapped-drive-share-store'
 import { wslMoveOrchestratorDistroKey } from './wsl-move-orchestrator-status'

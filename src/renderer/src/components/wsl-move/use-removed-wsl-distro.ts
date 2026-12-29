@@ -2,7 +2,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { useLocalFolderWorkspace } from './use-local-folder-workspace'
 import { useWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import { wslDistroNotInstalled } from './wsl-bridge-offline'
