@@ -69,7 +69,7 @@ export type BundledSkillInstall = {
   state: BundledSkillInstallState
   /** False while the host the agents run on is unknown. */
   ready: boolean
-  /** Resolves to the settled state, or null when nothing ran. `force`: paths to Replace, asked first. */
+  /** Resolves to the settled state, or null when nothing ran. `force`: Replace these, asking first. */
   install: (
     skillNames: readonly string[],
     force?: readonly string[],
