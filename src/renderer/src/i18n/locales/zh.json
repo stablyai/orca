@@ -26852,6 +26852,7 @@
         "noCookiesForSites": "未找到 {{sites}} 的 Cookie。",
         "serverCantImportSites": "请更新此服务器上的 Orca 以导入所选网站。",
         "noRefreshSource": "此配置文件没有可刷新的浏览器导入记录。",
+        "tooManyCookies": "此浏览器的 Cookie 过多，无法一次复制。请改为选择网站",
         "blockedByTeamPolicy": "你的团队已关闭 Cookie 导入。"
       },
       "notice": {
@@ -27091,6 +27092,9 @@
         "error": "失败"
       },
       "cookiesHost": "导入到 {{host}}",
+      "cookiesFromHost": "将 {{host}} 上的登录信息复制到此设备",
+      "sourceOnHost": "{{host}} 上的 {{source}}",
+      "errorOnHost": "{{host}}：{{error}}",
       "sites": {
         "label": "网站",
         "all": "所有网站",

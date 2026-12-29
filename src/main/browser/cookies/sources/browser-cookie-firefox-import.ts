@@ -1,5 +1,8 @@
 import SyncDatabase from '../../../sqlite/sync-database'
-import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
+import {
+  browserCookieImportFailure,
+  type BrowserCookieImportFailure
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import { copyFile, mkdtemp } from 'node:fs/promises'
 import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
 import { tmpdir } from 'node:os'
@@ -16,7 +19,7 @@ import { readFirefoxSessionCookies } from './firefox-session-cookies'
 import { importValidatedCookies } from '../imports/import-validated-cookies'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { cookieImportTarget } from '../storage/browser-cookie-session-target'
-import type { CookieImportOptions } from '../imports/cookie-import-contracts'
+import type { CookieImportOptions, SourceCookieRead } from '../imports/cookie-import-contracts'
 import { databaseSameSite, deriveUrl, type ValidatedCookie } from './browser-cookie-validation'
 import type { DetectedBrowser } from './browser-cookie-source-profiles'
 import { diag } from '../browser-cookie-import-diagnostics'
@@ -61,8 +64,27 @@ export async function importCookiesFromFirefox(
   targetPartition: string,
   options: CookieImportOptions
 ): Promise<BrowserCookieImportResult> {
-  diag(`importCookiesFromFirefox: partition="${targetPartition}"`)
+  const read = await readFirefoxCookies(browser, options.sites)
+  if ('reason' in read) {
+    return read
+  }
+  try {
+    return await importValidatedCookies(
+      read.cookies,
+      read.total,
+      cookieImportTarget(targetPartition),
+      options
+    )
+  } catch (err) {
+    diag(`  Firefox import failed: ${String(err)}`)
+    return browserCookieImportFailure('importFailedTryClosing', { browser: 'Firefox' })
+  }
+}
 
+export async function readFirefoxCookies(
+  browser: DetectedBrowser,
+  sites: readonly string[] | undefined
+): Promise<SourceCookieRead | BrowserCookieImportFailure> {
   const tmpDir = await mkdtemp(join(tmpdir(), 'orca-cookie-import-'))
   const tmpCookiesPath = join(tmpDir, 'cookies.sqlite')
 
@@ -170,12 +192,12 @@ export async function importCookiesFromFirefox(
     }
 
     // Other sites' rows, valid or not, are neither imported nor counted as skipped.
-    const inSites = cookieImportSiteFilter(options.sites)
+    const inSites = cookieImportSiteFilter(sites)
     const scopedCookies = inSites
       ? sourceCookies.filter((cookie) => typeof cookie.host === 'string' && inSites(cookie.host))
       : sourceCookies
-    if (options.sites && scopedCookies.length === 0) {
-      return browserCookieImportFailure('noCookiesForSites', { sites: options.sites.join(', ') })
+    if (sites && scopedCookies.length === 0) {
+      return browserCookieImportFailure('noCookiesForSites', { sites: sites.join(', ') })
     }
     const now = Math.floor(Date.now() / 1000)
     const validated: ValidatedCookie[] = []
@@ -236,14 +258,9 @@ export async function importCookiesFromFirefox(
       return browserCookieImportFailure('noValidCookies', { browser: 'Firefox' })
     }
 
-    return await importValidatedCookies(
-      validated,
-      scopedCookies.length,
-      cookieImportTarget(targetPartition),
-      options
-    )
+    return { cookies: validated, total: scopedCookies.length }
   } catch (err) {
-    diag(`  Firefox import failed: ${String(err)}`)
+    diag(`  Firefox read failed: ${String(err)}`)
     return browserCookieImportFailure('importFailedTryClosing', { browser: 'Firefox' })
   }
 }

@@ -643,6 +643,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'browser.profileImportSitesFromBrowser': CALLERS_0,
   'browser.profileList': CALLERS_1,
   'browser.profileListSourceSites': CALLERS_0,
+  'browser.profileReadSourceCookies': CALLERS_0,
   'browser.profileRefreshCookies': CALLERS_0,
   'browser.profileSetDefault': CALLERS_0,
   'browser.readImage': CALLERS_17,

@@ -11,6 +11,7 @@ import {
   hasAnyCategorySelected,
   type BrowserImportSourceOption
 } from '@/lib/browser/cookies/browser-data-import-model'
+import { browserSourceOnHost } from '@/lib/browser/cookies/browser-profile-source-label'
 import type {
   BrowserDataImportSelection,
   BrowserImportFile,
@@ -137,18 +138,24 @@ function Progress({
   progress,
   description,
   remoteHostLabel,
+  cookiesFromHost,
   close,
   more
 }: Pick<ReviewProps, 'importer' | 'close' | 'more'> & {
   progress: ImportProgress
   description: string
   remoteHostLabel: BrowserImportSources['remoteHostLabel']
+  cookiesFromHost: boolean
 }) {
   const t = useTranslate()
   const busy = Boolean(progress.active)
   return (
     <>
-      <ImportHeader title={importResultTitle(progress, t)} description={description} busy={busy} />
+      <ImportHeader
+        title={importResultTitle(progress, remoteHostLabel, t)}
+        description={description}
+        busy={busy}
+      />
       <ImportBody>
         <BrowserDataImportResultsCard
           results={progress.results}
@@ -156,6 +163,7 @@ function Progress({
           progress={progress}
           onRetry={importer.retry}
           remoteHostLabel={remoteHostLabel}
+          cookiesFromHost={cookiesFromHost}
         />
       </ImportBody>
       <DialogFooter
@@ -298,6 +306,9 @@ export function BrowserDataImportReview(props: ReviewProps) {
     return <Approval importer={importer} back={back} />
   }
   const description = reviewDescription(props, t)
+  const onHost = source.machine === 'remote'
+  // When the server draws its own tabs, its logins stay on it.
+  const cookiesFromHost = onHost && sources.sourceMachine !== 'remote'
   if (progress) {
     return (
       <Progress
@@ -305,6 +316,7 @@ export function BrowserDataImportReview(props: ReviewProps) {
         importer={importer}
         description={description}
         remoteHostLabel={sources.remoteHostLabel}
+        cookiesFromHost={cookiesFromHost}
         close={close}
         more={more}
       />
@@ -332,7 +344,9 @@ export function BrowserDataImportReview(props: ReviewProps) {
   return (
     <>
       <ImportHeader
-        title={t('browser.import.from', 'Import from {{browser}}', { browser: browserLabel })}
+        title={t('browser.import.from', 'Import from {{browser}}', {
+          browser: browserSourceOnHost(browserLabel, onHost, sources.remoteHostLabel, t)
+        })}
         description={description}
         back={back}
       />
@@ -343,6 +357,7 @@ export function BrowserDataImportReview(props: ReviewProps) {
             sources={sources}
             selection={selected}
             available={enabled}
+            cookiesFromHost={cookiesFromHost}
             preview={preview}
             files={files.files}
             siteScope={siteScope}

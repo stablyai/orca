@@ -169,6 +169,14 @@ export const ProfileListSourceSites = lazyZodSchema(() =>
   })
 )
 
+export const ProfileReadSourceCookies = lazyZodSchema(() =>
+  z.object({
+    browserFamily: requiredString('Missing required --browser-family'),
+    browserProfile: OptionalString,
+    sites: z.array(z.string().max(253)).min(1).max(1000).optional()
+  })
+)
+
 export const ProfileCookieRefreshSource = lazyZodSchema(() =>
   z.object({ profileId: requiredString('Missing required --profile') })
 )

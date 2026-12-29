@@ -2219,7 +2219,8 @@
         "readFailed": "Could not read {{browser}} cookies.",
         "safariFullDiskAccess": "macOS denied access to Safari cookies. Grant Full Disk Access to Orca in System Settings → Privacy & Security → Full Disk Access.",
         "serverRepaired": "This server was re-paired during the import. Try again.",
-        "sshHostDisconnected": "This page is no longer connected through its SSH host. Reconnect and try again."
+        "sshHostDisconnected": "This page is no longer connected through its SSH host. Reconnect and try again.",
+        "tooManyCookies": "This browser has too many cookies to copy at once. Choose sites instead."
       },
       "notice": {
         "importedCount_one": "Imported {{countLabel}} cookie",

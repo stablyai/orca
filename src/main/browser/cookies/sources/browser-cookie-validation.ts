@@ -4,6 +4,7 @@ import {
   type SourcePartitionRead
 } from './browser-cookie-source-partition'
 import type { ImportedCookieFields } from '../browser-cookie-import-write'
+import type { CookiePriority } from '../storage/cookie-store-contracts'
 
 export type RawCookieEntry = {
   domain?: unknown
@@ -18,6 +19,7 @@ export type RawCookieEntry = {
   expires?: unknown
   hostOnly?: unknown
   session?: unknown
+  priority?: unknown
   partitionKey?: unknown
   partitionKeyOpaque?: unknown
   // Playwright exports partitionKey as the top-level site string with this bit beside it.
@@ -128,6 +130,10 @@ function readExpirationDate(raw: RawCookieEntry): number | undefined {
   return undefined
 }
 
+function isCookiePriority(raw: unknown): raw is CookiePriority {
+  return raw === 'Low' || raw === 'Medium' || raw === 'High'
+}
+
 export function validateCookieEntry(raw: RawCookieEntry): ValidatedCookie | null {
   if (typeof raw.domain !== 'string' || raw.domain.trim().length === 0) {
     return null
@@ -160,6 +166,7 @@ export function validateCookieEntry(raw: RawCookieEntry): ValidatedCookie | null
     httpOnly: raw.httpOnly === true || raw.httpOnly === 1,
     sameSite: normalizeSameSite(raw.sameSite),
     expirationDate: readExpirationDate(raw),
+    ...(isCookiePriority(raw.priority) ? { priority: raw.priority } : {}),
     partition: readJsonCookiePartition(
       typeof raw.partitionKey === 'string'
         ? {

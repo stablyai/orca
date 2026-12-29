@@ -41,7 +41,7 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
     }
   }
 
-  // Client-hosted pages import this desktop's logins; the remote runtime is usually headless.
+  // Client-hosted pages import this desktop's logins, or the server's own when the person picks them.
   ipc.handle(
     'browser:session:importFromBrowserForClientHost',
     async (
@@ -49,6 +49,7 @@ export function registerClientHostCookieImportHandlers(ipc: IpcHandleRegistrar =
       args: ClientHostCookieImportTargetArgs & {
         browserFamily: string
         browserProfile?: string
+        /** 'remote' reads the server's own browser; its cookies reach main only, never this renderer. */
         sourceMachine?: 'client' | 'remote'
         sites?: unknown
       }

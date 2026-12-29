@@ -1,6 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
-import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
-import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
+import {
+  browserCookieImportFailure,
+  type BrowserCookieImportFailure
+} from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import {
   isGoogleSourceBoundCookie,
   isNonTransplantableCookieDomain
@@ -12,19 +14,17 @@ import { diag } from '../browser-cookie-import-diagnostics'
 import type { DetectedBrowser } from '../sources/browser-cookie-source-profiles'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { ChromiumImportContext } from './import-context'
-import type { Session } from 'electron'
 import { getEncryptionKey } from '../sources/browser-cookie-key'
 import { cookieImportSiteFilter } from '../policy/cookie-import-site-filter'
 import { isMacPrivacyDenial } from '../sources/browser-cookie-macos-privacy-denial'
 
 type ChromiumImportPreparation =
   | { context: ChromiumImportContext }
-  | { result: BrowserCookieImportResult }
+  | { result: BrowserCookieImportFailure }
 
 export async function prepareChromiumCookieImport(
   browser: DetectedBrowser,
-  options: CookieImportOptions,
-  targetSession: Session
+  options: CookieImportOptions
 ): Promise<ChromiumImportPreparation> {
   let sourceSnapshot: ReturnType<typeof createChromiumCookieSnapshot>
   try {
@@ -116,7 +116,6 @@ export async function prepareChromiumCookieImport(
     const context: ChromiumImportContext = {
       browser,
       options,
-      targetSession,
       sourceSnapshot,
       sourceRows,
       nativePlan,

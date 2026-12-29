@@ -776,6 +776,7 @@
         "noCookiesForSites": "No cookies found for {{sites}}.",
         "serverCantImportSites": "Update Orca on this server to import chosen sites.",
         "noRefreshSource": "There is no browser import to refresh for this profile.",
+        "tooManyCookies": "This browser has too many cookies to copy at once. Choose sites instead.",
         "blockedByTeamPolicy": "Cookie import is turned off by your team."
       },
       "notice": {
@@ -1045,6 +1046,9 @@
       },
       "actionShort": "Import",
       "cookiesHost": "Imports into {{host}}",
+      "cookiesFromHost": "Copies logins from {{host}} to this device",
+      "sourceOnHost": "{{source}} on {{host}}",
+      "errorOnHost": "On {{host}}: {{error}}",
       "status": {
         "success": "Imported",
         "warning": "Imported with warnings",

@@ -1,3 +1,4 @@
+import type { Session } from 'electron'
 import type {
   BrowserCookieImportResult,
   BrowserCookieImportSummary
@@ -12,6 +13,7 @@ import type { ChromiumImportContext } from './import-context'
 
 export async function finalizeChromiumCookieImport(
   context: ChromiumImportContext,
+  targetSession: Session,
   targetPartition: string
 ): Promise<BrowserCookieImportResult> {
   if (context.decryptedCookies.length === 0) {
@@ -35,7 +37,7 @@ export async function finalizeChromiumCookieImport(
     }
   }
 
-  const cookieClearStore = openCookieClearStore(context.targetSession)
+  const cookieClearStore = openCookieClearStore(targetSession)
   try {
     const writable: SourceCookieToWrite[] = []
     const protectedSlots = [...context.protectedSlots]

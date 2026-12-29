@@ -127,6 +127,7 @@ export class RuntimeBrowserCommands {
   readonly browserProfileDetectBrowsers: RuntimeBrowserProfiles['browserProfileDetectBrowsers']
   readonly browserProfileImportFromBrowser: RuntimeBrowserProfiles['browserProfileImportFromBrowser']
   readonly browserProfileListSourceSites: RuntimeBrowserProfiles['browserProfileListSourceSites']
+  readonly browserProfileReadSourceCookies: RuntimeBrowserProfiles['browserProfileReadSourceCookies']
   readonly browserProfileCookieRefreshSource: RuntimeBrowserProfiles['browserProfileCookieRefreshSource']
   readonly browserProfileRefreshCookies: RuntimeBrowserProfiles['browserProfileRefreshCookies']
   readonly browserProfileClearGoogleCookies: RuntimeBrowserProfiles['browserProfileClearGoogleCookies']
@@ -162,6 +163,7 @@ export class RuntimeBrowserCommands {
     this.browserProfileDetectBrowsers = profiles.browserProfileDetectBrowsers.bind(profiles)
     this.browserProfileImportFromBrowser = profiles.browserProfileImportFromBrowser.bind(profiles)
     this.browserProfileListSourceSites = profiles.browserProfileListSourceSites.bind(profiles)
+    this.browserProfileReadSourceCookies = profiles.browserProfileReadSourceCookies.bind(profiles)
     this.browserProfileCookieRefreshSource =
       profiles.browserProfileCookieRefreshSource.bind(profiles)
     this.browserProfileRefreshCookies = profiles.browserProfileRefreshCookies.bind(profiles)

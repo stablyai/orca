@@ -192,11 +192,12 @@ export function createBrowserProfileListActions(
             const clientImportSources = await window.api.browser
               .sessionClientRouteImportSources?.({ environmentId: runtimeEnvironmentId })
               .catch((): Record<string, BrowserSessionProfileSource> => ({}))
-            const profiles = keep(result.profiles).map((profile) =>
-              !profile.source && clientImportSources?.[profile.id]
-                ? { ...profile, source: clientImportSources[profile.id] }
+            const profiles = keep(result.profiles).map((profile) => {
+              const source = clientImportSources?.[profile.id]
+              return source && source.importedAt > (profile.source?.importedAt ?? 0)
+                ? { ...profile, source }
                 : profile
-            )
+            })
             if (canLand()) {
               await landListing(hostId, profiles, result.defaultProfileId, epoch, canLand)
             }

@@ -102,7 +102,7 @@ export async function importValidatedCookies(
   let skipped = totalInput - plan.writes.length
   // Rewriting a value would import a different cookie; refuse what Chromium itself refuses.
   const writable: ValidatedCookie[] = []
-  const protectedSlots: ProtectedCookieSlot[] = []
+  const protectedSlots: ProtectedCookieSlot[] = [...(options.protectedSlots ?? [])]
   for (const cookie of plan.writes) {
     if (chromiumRejectsCookiePair(cookie.name, cookie.value)) {
       if (!isExpiredImportRow(cookie)) {

@@ -4,22 +4,16 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { BrowserCookieSourceSitesResult } from '#shared/browser/cookies/browser-cookie-source-sites'
 
-/**
- * Sites in the source profile an import would read. Pages and SSH hosts read this desktop's
- * browsers; a paired server's profile reads the server's own unless this desktop hosts its pages.
- */
+/** Sites in the source profile an import would read: this desktop's, or a paired server's own. */
 export async function listBrowserCookieImportSourceSites(args: {
   browserFamily: string
   browserProfile: string
-  /** Set when the import fills a paired server's profile from Settings. */
+  /** The paired server the browser is on. */
   environmentId?: string
 }): Promise<BrowserCookieSourceSitesResult> {
   const source = { browserFamily: args.browserFamily, browserProfile: args.browserProfile }
   const { environmentId } = args
-  if (
-    !environmentId ||
-    (await window.api.browser.sessionDetectBrowsersForClientHost({ environmentId })) !== null
-  ) {
+  if (!environmentId) {
     return window.api.browser.sessionListSourceSites(source)
   }
   try {

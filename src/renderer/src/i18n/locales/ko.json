@@ -26828,6 +26828,7 @@
         "noCookiesForSites": "{{sites}}의 쿠키를 찾을 수 없습니다.",
         "serverCantImportSites": "선택한 사이트를 가져오려면 이 서버의 Orca를 업데이트하세요.",
         "noRefreshSource": "이 프로필에 새로고침할 브라우저 가져오기가 없습니다.",
+        "tooManyCookies": "이 브라우저의 쿠키가 너무 많아 한 번에 복사할 수 없습니다. 대신 사이트를 선택하세요.",
         "blockedByTeamPolicy": "팀에서 쿠키 가져오기를 꺼 두었습니다."
       },
       "notice": {
@@ -27072,6 +27073,9 @@
         "error": "실패"
       },
       "cookiesHost": "{{host}}(으)로 가져옴",
+      "cookiesFromHost": "{{host}}의 로그인 정보를 이 기기로 복사",
+      "sourceOnHost": "{{host}}의 {{source}}",
+      "errorOnHost": "{{host}}: {{error}}",
       "sites": {
         "label": "사이트",
         "all": "모든 사이트",

@@ -1,4 +1,3 @@
-import type { Session } from 'electron'
 import type { BrowserCookieImportSummary } from '#shared/browser/workspaces/browser-workspace-types'
 import type { CookieImportOptions } from '../imports/cookie-import-contracts'
 import type { ProtectedCookieSlot } from '../browser-cookie-coordinate'
@@ -24,7 +23,6 @@ type ChromiumImportPlan = ImportWritePlanResult<{
 export type ChromiumImportContext = {
   browser: DetectedBrowser
   options: CookieImportOptions
-  targetSession: Session
   sourceSnapshot: ChromiumCookieSnapshot
   sourceRows: ChromiumSourceRow[]
   nativePlan: ChromiumImportPlan

@@ -141,15 +141,17 @@
 2 src/main/browser/cookies/chromium/finalize-import.ts
 8 src/main/browser/cookies/chromium/import-cookies.ts
 5 src/main/browser/cookies/chromium/prepare-import.ts
+4 src/main/browser/cookies/chromium/read-cookies.ts # per import click from a paired desktop: the reads a local import makes, without its writes
 1 src/main/browser/cookies/chromium/scan-source-rows.ts
-1 src/main/browser/cookies/imports/import-cookie-file.ts
+1 src/main/browser/cookies/imports/import-cookies-into-partition.ts # moved from import-cookie-file.ts
 4 src/main/browser/cookies/imports/import-validated-cookies.ts
 1 src/main/browser/cookies/route-partition/browser-route-partition-cookie-import.ts # browser cookie source detection moved here from the import IPC and client-route import
 1 src/main/browser/cookies/session-restore/browser-session-cookie-restore.ts
 1 src/main/browser/cookies/session-restore/browser-session-cookie-snapshot-file.ts
-4 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts
+5 src/main/browser/cookies/sources/browser-cookie-firefox-import.ts # +1: readFirefoxCookies split from the import, for a paired desktop that writes the cookies itself
 5 src/main/browser/cookies/sources/browser-cookie-key.ts
-5 src/main/browser/cookies/sources/browser-cookie-safari-import.ts
+6 src/main/browser/cookies/sources/browser-cookie-safari-import.ts # +1: readSafariCookies split from the import, for a paired desktop that writes the cookies itself
+4 src/main/browser/cookies/sources/read-source-browser-cookies.ts # per import click from a paired desktop: picks the source browser's reader
 3 src/main/browser/extensions/api-runtime/browser-extension-worker-shim-source.ts
 3 src/main/browser/extensions/browser-extension-management.ts
 6 src/main/browser/extensions/installation/browser-extension-load-directory.ts
@@ -983,6 +985,7 @@
 2 src/main/runtime/agent-session/records/agent-session-store-transactions.ts
 2 src/main/runtime/agent-session/runtime-bots-part.ts
 1 src/main/runtime/agent-session/status/follow-agent-changes.ts
+1 src/main/runtime/browser/commands/browser-profiles.ts # per import click from a paired desktop: hands it readSourceBrowserCookies
 1 src/main/runtime/client/settings/runtime-client-settings-hook-reconcile.ts # existing isWslHostOrcadProcess check moved here from runtime-client-settings.ts
 1 src/main/runtime/client/settings/runtime-client-settings.ts
 3 src/main/runtime/construction/desktop-workspace-services.ts

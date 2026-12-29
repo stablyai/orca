@@ -24,7 +24,7 @@ const MAX_LISTED_SITES = 100
 
 type BrowserCookieImportSitePickerProps = {
   source: { browserFamily: string; profileDirectory: string; browserLabel: string }
-  /** The paired server whose own browsers the import reads, from Settings. */
+  /** The paired server the source is on; null for this desktop's. */
   environmentId: string | null
   siteScope: BrowserCookieImportSiteScopeState
   disabled: boolean

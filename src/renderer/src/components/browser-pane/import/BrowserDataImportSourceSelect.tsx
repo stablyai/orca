@@ -1,5 +1,5 @@
 import { CircleUserRound, FolderSearch } from 'lucide-react'
-import { useLayoutEffect, useRef } from 'react'
+import { Fragment, useLayoutEffect, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
@@ -10,6 +10,7 @@ import {
   type BrowserImportGroup,
   type BrowserImportSourceOption
 } from '@/lib/browser/cookies/browser-data-import-model'
+import { browserSourceOnHost } from '@/lib/browser/cookies/browser-profile-source-label'
 import type { BrowserDataImportSelection } from '#shared/browser/import/browser-data-import-types'
 import { BrowserBrandIcon } from './BrowserBrandIcon'
 import {
@@ -66,7 +67,18 @@ export function BrowserDataImportSourceSelect({
   const t = useTranslate()
   const locale = useIntlLocale()
   const list = new Intl.ListFormat(locale.startsWith('en') ? 'en-GB' : locale)
-  const { groups, api, policy, searchFailed, detectedBrowsersLoaded, remoteHostLabel } = sources
+  const { groups, server, api, policy, searchFailed, detectedBrowsersLoaded, remoteHostLabel } =
+    sources
+  const computers = [
+    {
+      label:
+        sources.sourceMachine === 'remote' && remoteHostLabel
+          ? remoteHostLabel
+          : t('browser.import.onComputer', 'On this computer'),
+      browsers: groups
+    },
+    { label: remoteHostLabel, browsers: server.groups }
+  ].filter(({ browsers }) => browsers.length > 0)
   return (
     <>
       <ImportHeader
@@ -76,55 +88,53 @@ export function BrowserDataImportSourceSelect({
       <ImportBody>
         {sources.blockedByPolicy ? (
           <ImportPolicyNotice />
-        ) : groups.length ? (
-          <>
-            <ImportLabel>
-              {sources.sourceMachine === 'remote' && remoteHostLabel
-                ? remoteHostLabel
-                : t('browser.import.onComputer', 'On this computer')}
-            </ImportLabel>
-            <ul>
-              {groups.map((group) => {
-                const { profiles } = group
-                const single = profiles[0]
-                const multiple = profiles.length > 1
-                const names = profiles
-                  .slice(0, profiles.length > 3 ? 2 : 3)
-                  .map((option) => option.profileName)
-                if (profiles.length > 3) {
-                  names.push(
-                    t('browser.import.moreProfiles', '{{count}} more', {
-                      count: profiles.length - 2
-                    })
+        ) : computers.length ? (
+          computers.map(({ label, browsers }) => (
+            <Fragment key={label}>
+              <ImportLabel>{label}</ImportLabel>
+              <ul>
+                {browsers.map((group) => {
+                  const { profiles } = group
+                  const single = profiles[0]
+                  const multiple = profiles.length > 1
+                  const names = profiles
+                    .slice(0, profiles.length > 3 ? 2 : 3)
+                    .map((option) => option.profileName)
+                  if (profiles.length > 3) {
+                    names.push(
+                      t('browser.import.moreProfiles', '{{count}} more', {
+                        count: profiles.length - 2
+                      })
+                    )
+                  }
+                  return (
+                    <SourceRow
+                      key={group.key}
+                      icon={<BrowserBrandIcon family={group.family} className="size-5.5" />}
+                      name={group.label}
+                      aside={
+                        multiple
+                          ? t('browser.import.profilesCount', '{{count}} profiles', {
+                              count: profiles.length,
+                              defaultValue_one: '{{count}} profile'
+                            })
+                          : single.profileName
+                      }
+                      detail={
+                        multiple
+                          ? list.format(names)
+                          : categorySummary(policy, single.available, t, list)
+                      }
+                      oneLine={multiple}
+                      initial={initial === group.key}
+                      disabled={disabled}
+                      onChoose={() => choose(group)}
+                    />
                   )
-                }
-                return (
-                  <SourceRow
-                    key={group.family}
-                    icon={<BrowserBrandIcon family={group.family} className="size-5.5" />}
-                    name={group.label}
-                    aside={
-                      multiple
-                        ? t('browser.import.profilesCount', '{{count}} profiles', {
-                            count: profiles.length,
-                            defaultValue_one: '{{count}} profile'
-                          })
-                        : single.profileName
-                    }
-                    detail={
-                      multiple
-                        ? list.format(names)
-                        : categorySummary(policy, single.available, t, list)
-                    }
-                    oneLine={multiple}
-                    initial={initial === group.family}
-                    disabled={disabled}
-                    onChoose={() => choose(group)}
-                  />
-                )
-              })}
-            </ul>
-          </>
+                })}
+              </ul>
+            </Fragment>
+          ))
         ) : (
           <div
             role="status"
@@ -180,12 +190,14 @@ export function BrowserDataImportSourceSelect({
 
 export function DetectedProfiles({
   group,
+  remoteHostLabel,
   initial,
   scrollTop,
   choose,
   back
 }: {
   group: BrowserImportGroup
+  remoteHostLabel: BrowserImportSources['remoteHostLabel']
   initial?: string
   scrollTop: number
   choose: (profile: BrowserImportSourceOption, top: number) => void
@@ -211,7 +223,12 @@ export function DetectedProfiles({
   return (
     <>
       <ImportHeader
-        title={group.label}
+        title={browserSourceOnHost(
+          group.label,
+          profiles[0].machine === 'remote',
+          remoteHostLabel,
+          t
+        )}
         description={t('browser.import.chooseProfile', 'Choose one of {{count}} profiles.', {
           count: profiles.length
         })}

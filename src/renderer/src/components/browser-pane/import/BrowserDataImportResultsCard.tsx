@@ -5,6 +5,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { describeSkippedBrowserPasswords } from '@/lib/browser/browser-password-import-summary'
 import { cn } from '@/lib/class-names'
 import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
+import { browserSourceOnHost } from '@/lib/browser/cookies/browser-profile-source-label'
 import type {
   BrowserImportCategoryStatus,
   BrowserImportCategory
@@ -18,6 +19,7 @@ type ResultProps = RunBrowserDataImportResult & {
   progress?: ImportProgress
   onRetry?: (category: BrowserImportCategory) => void
   remoteHostLabel?: string | null
+  cookiesFromHost?: boolean
 }
 
 function statusLabel(status: BrowserImportCategoryStatus | 'running', t: Translate): string {
@@ -85,10 +87,15 @@ function resultCount(
   return undefined
 }
 
-export function importResultTitle(progress: ImportProgress, t: Translate): string {
+export function importResultTitle(
+  progress: ImportProgress,
+  remoteHostLabel: string | null,
+  t: Translate
+): string {
   if (progress.active) {
+    const { browserLabel, machine } = progress.run.source
     return t('browser.import.running', 'Importing from {{browser}}', {
-      browser: progress.run.source.browserLabel
+      browser: browserSourceOnHost(browserLabel, machine === 'remote', remoteHostLabel, t)
     })
   }
   if (progress.stopped) {
@@ -115,7 +122,7 @@ export function importResultTitle(progress: ImportProgress, t: Translate): strin
 }
 
 function categoryState(category: BrowserImportCategory, props: ResultProps, t: Translate) {
-  const { results, progress, remoteHostLabel } = props
+  const { results, progress, remoteHostLabel, cookiesFromHost } = props
   const result = results[category]
   const file =
     category === 'passwords' || category === 'cookies' ? progress?.run.files[category] : undefined
@@ -124,7 +131,7 @@ function categoryState(category: BrowserImportCategory, props: ResultProps, t: T
   const error = progress?.errors[category]?.message ?? result?.error
   const waiting = !result && !failed && !running
   const skipped = waiting && (!progress?.active || progress.stopped || progress.retrying)
-  const detail = categoryDescription(category, t, file, remoteHostLabel, true)
+  const detail = categoryDescription(category, t, file, remoteHostLabel, true, cookiesFromHost)
   const warning = result && 'warning' in result ? result.warning : undefined
   const skippedPasswords =
     category === 'passwords' && results.passwords

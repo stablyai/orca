@@ -35,6 +35,7 @@ describe('browser team policy controls', () => {
       'browser.profileImportFromBrowser',
       'browser.profileImportSitesFromBrowser',
       'browser.profileListSourceSites',
+      'browser.profileReadSourceCookies',
       'browser.profileCookieRefreshSource',
       'browser.profileRefreshCookies'
     ]) {
