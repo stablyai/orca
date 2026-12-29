@@ -117,7 +117,7 @@ export function editorTabsRetirement(
         placements.workspacesByEntityId.get(tab.entityId)?.has(tab.worktreeId)
       ) {
         notifyHostOfMirroredEditorClose(before, tab.worktreeId, file.id, tab.id, {
-          force: discarding
+          force: discarding || (tab.isPinned === true && !file.isDirty)
         })
       }
     }

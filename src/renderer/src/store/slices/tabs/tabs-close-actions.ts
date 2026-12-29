@@ -117,6 +117,7 @@ export function createTabsCloseActions(
             worktreeId,
             sessionId: tab.entityId,
             tabId: tab.id,
+            force: tab.isPinned,
             provisional,
             layoutOwner: state,
             // Main's frames draw this machine's chats, so main opens it again; not a moved folder's.

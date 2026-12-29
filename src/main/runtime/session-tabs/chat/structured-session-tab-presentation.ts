@@ -95,6 +95,7 @@ export async function closeMobileStructuredSessionPresentation(input: {
   tab: RuntimeMobileSessionAgentTab
   worktreeId: string
   reason?: RuntimeSessionTabCloseReason
+  force?: boolean
   local: () => boolean
   rows: () => RuntimeMobileSessionTabsSnapshot['tabs'] | undefined
   notifier: Parameters<typeof closeRenderedStructuredSessionTab>[0]
@@ -104,7 +105,12 @@ export async function closeMobileStructuredSessionPresentation(input: {
   const hostlessRaw =
     !host && (input.reason === undefined || input.reason === 'user') && input.local()
   const surface = captureInstalledStructuredSessionSurface(input.tab.sessionId, input.runtime)
-  await closeRenderedStructuredSessionTab(input.notifier, input.tab.id, input.worktreeId)
+  await closeRenderedStructuredSessionTab(
+    input.notifier,
+    input.tab.id,
+    input.worktreeId,
+    input.force
+  )
   if (hostlessRaw) {
     if (!getStructuredAgentSessionHost() && input.local()) {
       const rows = input.rows()

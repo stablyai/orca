@@ -1,5 +1,4 @@
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import type { RuntimeSessionTabCloseReason } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { closeMobileStructuredSessionPresentation } from '../../session-tabs/chat/structured-session-tab-presentation'
 import {
   closeMobileEditorSessionTab,
@@ -40,7 +39,7 @@ export class ListedDocumentClose {
     return {
       closed:
         tab.type === 'agent-session'
-          ? this.closeChat(worktreeId, tab, options.reason)
+          ? this.closeChat(worktreeId, tab, options)
           : this.closeEditor(worktreeId, tab, options.force),
       declined: delegatedMobileSessionTabClose()
     }
@@ -49,13 +48,14 @@ export class ListedDocumentClose {
   private closeChat(
     worktreeId: string,
     tab: Extract<DocumentAsk['tab'], { type: 'agent-session' }>,
-    reason: RuntimeSessionTabCloseReason | undefined
+    { reason, force }: DocumentAsk['options']
   ): Promise<boolean> {
     const { window, host, sessions, tabs } = this.deps
     return closeMobileStructuredSessionPresentation({
       tab,
       worktreeId,
       reason,
+      force,
       local: () => sessions.workspaceSessions.tryGetHostId(worktreeId) === LOCAL_EXECUTION_HOST_ID,
       rows: () => tabs.mobileSessionTabsByWorktree.get(worktreeId)?.tabs,
       notifier: window.windowNotifierFor(worktreeId),

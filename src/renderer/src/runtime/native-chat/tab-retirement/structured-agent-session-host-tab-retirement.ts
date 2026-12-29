@@ -8,6 +8,7 @@ import { retireStructuredAgentSessionReadOwner } from '@/runtime/native-chat/ses
 import { forgetStructuredSessionSelection } from '@/lib/agent-session/options/structured-agent-session-selection-controller'
 import { closeStructuredAgentSession } from '../requests/structured-agent-session-close'
 import { withLocalSessionTabCloseOwner } from '../../web-session-tabs-sync/closing/local-session-tab-close-owner'
+import { userTabCloseParams } from '../../web-session-tabs-sync/closing/web-session-user-tab-close-params'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
@@ -53,6 +54,7 @@ export function retireStructuredAgentSessionTab(args: {
   worktreeId: string
   sessionId: string
   hostTabId?: string
+  force?: boolean
   provisional?: boolean
   onError?: (error: unknown) => void
 }): Promise<boolean> {
@@ -75,11 +77,13 @@ export function retireStructuredAgentSessionTab(args: {
   }
   // Why: main echoes the host tab id it was asked to close, never this window's tab id.
   const closeHostTab = () =>
-    withLocalSessionTabCloseOwner(args.worktreeId, hostTabId, () =>
+    withLocalSessionTabCloseOwner(args.worktreeId, hostTabId, async () =>
       callRuntimeRpc<unknown>(args.target, 'session.tabs.close', {
         worktree: toRuntimeWorktreeSelector(args.worktreeId),
         tabId: hostTabId,
-        reason: 'user'
+        ...(args.target.kind === 'environment' && args.force
+          ? await userTabCloseParams(args.target.environmentId, { reason: 'user', force: true })
+          : { reason: 'user' })
       })
     )
   const run = async (): Promise<boolean> => {

@@ -7,6 +7,7 @@ import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import {
   SESSION_TAB_CLOSE_CANCELED_ERROR,
+  SESSION_TAB_CLOSE_PINNED_ERROR,
   SESSION_TAB_NOT_FOUND_ERROR
 } from '../../../../shared/workspace-layout/client-views/session-tab-close'
 import {
@@ -46,11 +47,50 @@ describe('closing unmounted host editor tabs (#72360)', () => {
     store.addRepo(repo)
     const wt = `${repo.id}::${dir}`
     const runtime = new OrcaRuntimeService(store)
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for editor rows.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closeMobileSessionTab calls only closeSessionTab on notifier for document rows.
     runtime.parts.window.setNotifier({ closeSessionTab } as RuntimeNotifier)
     await runtime.parts.graph.syncWindowGraph(HOST_WINDOW_ID, { tabs: [], leaves: [] })
     return { dir, store, wt, runtime }
   }
+
+  it('keeps a pinned host chat until the paired client confirms the close', async () => {
+    const { wt, runtime } = await createHostRuntime((_id, _worktree, options) => {
+      if (!options?.force) {
+        throw new Error(SESSION_TAB_CLOSE_PINNED_ERROR)
+      }
+    })
+    const id = 'agent-session:chat-1'
+    runtime.parts.tabs.mobileSessionTabsByWorktree.set(wt, {
+      worktree: wt,
+      publicationEpoch: 'epoch-1',
+      snapshotVersion: 1,
+      activeGroupId: null,
+      activeTabId: id,
+      activeTabType: 'agent-session',
+      tabs: [
+        {
+          type: 'agent-session',
+          id,
+          sessionId: 'chat-1',
+          agent: 'claude',
+          title: 'Chat',
+          isPinned: true,
+          isActive: true
+        }
+      ]
+    })
+    const close = (force?: boolean) =>
+      runtime.parts.tabClose.closeMobileSessionTab(`id:${wt}`, id, {
+        person: 'owner',
+        reason: 'user',
+        force
+      })
+
+    await expect(close()).rejects.toThrow(SESSION_TAB_CLOSE_PINNED_ERROR)
+    expect(runtime.parts.tabs.mobileSessionTabsByWorktree.get(wt)?.tabs).toHaveLength(1)
+    await expect(close(true)).resolves.toMatchObject({ closed: true })
+    expect(runtime.parts.tabs.mobileSessionTabsByWorktree.get(wt)?.tabs).toEqual([])
+  })
 
   it('protects unsaved drafts and live cancellations while allowing preview, concurrent split-view, and forced closes', async () => {
     let windowError = SESSION_TAB_NOT_FOUND_ERROR
