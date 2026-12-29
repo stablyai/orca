@@ -40,7 +40,7 @@ export function readBotChatsNow(
       orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     }
   },
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   all = false,
   view: 'chats' | 'sessions' = 'chats'
@@ -59,7 +59,7 @@ export function readBotChatsNow(
 /** A bot's chats on this host; with `all`, its closed ones too. */
 export async function readBotChats(
   runtime: BotChatReadRuntime,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   all = false,
   view: 'chats' | 'sessions' = 'chats'
@@ -74,7 +74,7 @@ export async function readBotChats(
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
 export async function callerBotChat(
   runtime: BotChatReadRuntime,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   caller: string
 ): Promise<{ id: string; sessionId: string } | null> {
   if (!isOrcaSessionId(caller)) {
@@ -158,7 +158,7 @@ export function botChatRecordRow(
 export function listBotChats(
   store: AgentSessionRecordReader | null,
   db: OrchestrationDb,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
   backgroundRuns: BotBackgroundRuns,
@@ -203,10 +203,13 @@ export function listBotChats(
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
+      const closed = refusal !== null
+      const hidden = !closed && bot.hiddenChats?.[row.id] !== undefined
       return {
         ...row,
         self: row.id === self,
-        closed: refusal !== null,
+        closed,
+        ...(hidden ? { hidden: true } : {}),
         ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
       }
     })

@@ -5,12 +5,15 @@ type BotSidebarPaging = {
   chatSteps: Readonly<Record<string, number>>
   /** The chats folded as older are listed. */
   showOlderChats: boolean
+  /** The chats parked in the Hidden shelf are listed. */
+  showHiddenChats: boolean
 }
 
 const initialPaging: BotSidebarPaging = {
   showAllWorkspaces: false,
   chatSteps: {},
-  showOlderChats: false
+  showOlderChats: false,
+  showHiddenChats: false
 }
 const pagingByBot = new Map<string, BotSidebarPaging>()
 
@@ -26,7 +29,12 @@ export function pruneBotSidebarPaging(liveKeys: ReadonlySet<string>): void {
 export function useBotSidebarPaging(key: string) {
   const [paging, setPaging] = useState(() => pagingByBot.get(key) ?? initialPaging)
   const update = (next: BotSidebarPaging): void => {
-    if (next.showAllWorkspaces || next.showOlderChats || Object.keys(next.chatSteps).length > 0) {
+    if (
+      next.showAllWorkspaces ||
+      next.showOlderChats ||
+      next.showHiddenChats ||
+      Object.keys(next.chatSteps).length > 0
+    ) {
       pagingByBot.set(key, next)
     } else {
       pagingByBot.delete(key)
@@ -37,6 +45,7 @@ export function useBotSidebarPaging(key: string) {
     ...paging,
     toggleWorkspaces: () => update({ ...paging, showAllWorkspaces: !paging.showAllWorkspaces }),
     toggleOlderChats: () => update({ ...paging, showOlderChats: !paging.showOlderChats }),
+    toggleHiddenChats: () => update({ ...paging, showHiddenChats: !paging.showHiddenChats }),
     setChatSteps: (chatId: string, count: number) => {
       const chatSteps = { ...paging.chatSteps }
       if (count === 0) {

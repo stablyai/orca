@@ -245,7 +245,9 @@ export function BotSidebarList({
     chatSteps,
     setChatSteps,
     showOlderChats,
-    toggleOlderChats
+    toggleOlderChats,
+    showHiddenChats,
+    toggleHiddenChats
   } = useBotSidebarPaging(entryKey)
   // Once the host answers (or can't), the rows a reveal waits for are as listed as they will get.
   useBotsRevealSettle(entryKey, chatTree.state !== 'loading')
@@ -277,6 +279,8 @@ export function BotSidebarList({
         onStep={setChatSteps}
         showOlder={showOlderChats}
         onToggleOlder={toggleOlderChats}
+        showHidden={showHiddenChats}
+        onToggleHidden={toggleHiddenChats}
         onOpen={onOpen}
         onFrontRowShown={onFrontRowShown}
         onShortcutWorkersChange={onShortcutWorkersChange}

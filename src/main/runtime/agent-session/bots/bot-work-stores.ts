@@ -18,7 +18,8 @@ export class BotWorkStores {
     deps: RuntimeBotsDeps,
     readonly bots: BotController,
     botSessions: () => BotSessionHooks,
-    changed: (scope: BotChangeScope) => void
+    changed: (scope: BotChangeScope) => void,
+    onNeedsYouChat?: (botId: string, chatId: string) => void
   ) {
     // The runtime's one bots DB worker: every bot store's SQL runs in it, off this thread.
     const db = new BotsDbWorkerClient()
@@ -32,6 +33,7 @@ export class BotWorkStores {
       bots: () => bots.list(),
       store: () => deps.host.store,
       notify: (scope) => this.journal(scope),
+      onNeedsYouChat,
       announcedQuestions: deps.events.mobileNotifications,
       sendMail: (mail) => botSessions().sendItemMail(mail),
       orchestrationDb: () => deps.orchestration.getExistingOrchestrationDb()

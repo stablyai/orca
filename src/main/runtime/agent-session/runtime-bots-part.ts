@@ -16,6 +16,12 @@ import type { BotSessionHooks } from '../../bots/turns/bot-turn-ended'
 import type { BotChatTreeIndex } from '../../bots/chat-tree/bot-chat-tree-index'
 import { BotChatTreeWorkerCache } from '../../bots/chat-tree/bot-chat-tree-worker-cache'
 import { UnsettledBotSessions } from '../../bots/chats/bot-unsettled-sessions'
+import {
+  resurfaceHiddenBotChatForDispatch,
+  resurfaceHiddenBotChatForPane,
+  resurfaceHiddenBotChatForSession,
+  resurfaceHiddenBotChats
+} from '../../bots/chats/bot-chat-hide'
 import { pairedBotRosterCache } from '../../bots/hosts/paired-bot-rosters'
 import {
   BotLookAroundStore,
@@ -137,7 +143,13 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
       }
     )
     this.pairedBotRosters = pairedBotRosterCache(orchestration)
-    this.work = new BotWorkStores(deps, this.records, botSessions, this.notifyBotsChanged)
+    this.work = new BotWorkStores(
+      deps,
+      this.records,
+      botSessions,
+      this.notifyBotsChanged,
+      (botId, chatId) => resurfaceHiddenBotChats(this, botId, [chatId])
+    )
     this.botWork = this.work.botWork
     this.botItems = this.work.botItems
     this.botItemDispatchHolds = this.work.dispatchHolds
@@ -186,10 +198,19 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
 
   /** Progress notes only touch active Dispatches, never lineage or settled workers. */
   announceBotWorkerProgress(dispatchId: string): void {
+    resurfaceHiddenBotChatForDispatch(this, this.deps.orchestration.openedDb, dispatchId)
     const owners = this.botChatTreeIndex?.knownDispatchOwners(dispatchId)
     if (owners?.size !== 0) {
       this.notifyBotsChanged({ ...(owners ? { botIds: [...owners] } : {}), kinds: ['workers'] })
     }
+  }
+
+  resurfaceHiddenChatForPane(paneKey: string): void {
+    resurfaceHiddenBotChatForPane(this, paneKey)
+  }
+
+  resurfaceHiddenChatForDispatch(dispatchId: string): void {
+    resurfaceHiddenBotChatForDispatch(this, this.deps.orchestration.openedDb, dispatchId)
   }
 
   private forgetBot(botId: string): Promise<void> {
@@ -314,6 +335,7 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   }
 
   onChatMessageAdmitted(message: AdmittedMessage): void {
+    resurfaceHiddenBotChatForSession(this, message.sessionId)
     this.externalConversations.current()?.messageAdmitted(message)
   }
 

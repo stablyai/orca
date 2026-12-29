@@ -8,6 +8,7 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import type { Bot } from '#shared/bot-types'
 import { botChatFoldKey } from '#shared/bots/chat-tree/bot-chat-tree'
+import { splitHiddenBotSidebarChats } from '#shared/bots/chats/bot-hidden-chats'
 import type { BotRowLineChat } from '#shared/bots/sidebar/bot-row-line'
 import {
   botLiveWorkspaceIds,
@@ -39,6 +40,7 @@ import {
   useBotsRevealRequest
 } from '../bots-sidebar-reveal-context'
 import { BotSidebarOlderToggle, olderRowView } from '../BotSidebarOlderChats'
+import { BotSidebarHiddenToggle, useSidebarShelfFocus } from '../BotSidebarHiddenChats'
 import {
   useBotHomeFrontTab,
   useBotSidebarOlderChats,
@@ -52,6 +54,7 @@ import { appStoreActions } from '@/store/actions'
 
 /** Not a chat id: chat ids are session ids. */
 const OLDER_TOGGLE_KEY = '\u0000older-toggle'
+const HIDDEN_TOGGLE_KEY = '\u0000hidden-toggle'
 
 /** The bot's listed chats in the panel's order, each with the workspaces its workers have, nested by
  *  indent; settled ones a day old fold under one "Show N older" link. */
@@ -68,6 +71,8 @@ export function BotSidebarChats({
   onStep,
   showOlder,
   onToggleOlder,
+  showHidden,
+  onToggleHidden,
   onOpen,
   onFrontRowShown,
   onShortcutWorkersChange
@@ -87,6 +92,8 @@ export function BotSidebarChats({
   onStep: (chatId: string, steps: number) => void
   showOlder: boolean
   onToggleOlder: () => void
+  showHidden: boolean
+  onToggleHidden: () => void
   onOpen: () => void
   /** Whether one of the rows drawn here is the chat in front. */
   onFrontRowShown?: (shown: boolean) => void
@@ -144,19 +151,16 @@ export function BotSidebarChats({
   }, [revealNonce, foldedHolder, setBotChatFold, bot.hostId, bot.id])
   const { held, ref: holdRef, handlers: holdHandlers } = useListHold()
   const front = useBotHomeFrontTab(bot.folderWorkspaceId)
-  // The older chat whose row (or portaled menu, through React's tree) holds focus, so Hide can take
-  // focus first; checked against the chats listed as older now, so a row that lifted out never counts.
-  const focusedOlderChat = useRef<string | null>(null)
-  const olderChatIds = useRef<ReadonlySet<string>>(new Set())
-  const setOlderFocused = useCallback((chatId: string | null) => {
-    focusedOlderChat.current = chatId
-  }, [])
+  const { visible: visibleViews, hidden } = useMemo(
+    () => splitHiddenBotSidebarChats(view.chats),
+    [view.chats]
+  )
   const liveLineIds = useMemo(() => botLiveWorkspaceIds(chats, lineLive), [chats, lineLive])
   const revealHeld = useMemo(() => toRevealHeld(reveal), [reveal])
   const { recent, older } = useBotSidebarOlderChats({
     bot,
     entryKey: botSidebarEntryKey(bot),
-    views: view.chats,
+    views: visibleViews,
     readChats: chats,
     workspaces: allWorkspaces,
     workspaceChats,
@@ -170,9 +174,21 @@ export function BotSidebarChats({
     changes: tree.changes,
     held
   })
+  const { setFocused: setOlderFocused, isFocused: olderFocused } = useSidebarShelfFocus(
+    older,
+    'data-bot-sidebar-older-chat',
+    holdRef
+  )
+  const { setFocused: setHiddenFocused, isFocused: hiddenFocused } = useSidebarShelfFocus(
+    hidden,
+    'data-bot-sidebar-hidden-chat',
+    holdRef
+  )
   const frontRowShown =
     front !== null &&
-    (showOlder ? [...recent, ...older] : recent).some(({ chat }) => chat.chatId === front.entityId)
+    [...recent, ...(showOlder ? older : []), ...(showHidden ? hidden : [])].some(
+      ({ chat }) => chat.chatId === front.entityId
+    )
   // Before paint, so the bot's card and the row never both draw as current.
   useLayoutEffect(() => {
     if (!frontRowShown || !onFrontRowShown) {
@@ -181,29 +197,7 @@ export function BotSidebarChats({
     onFrontRowShown(true)
     return () => onFrontRowShown(false)
   }, [frontRowShown, onFrontRowShown])
-  useLayoutEffect(() => {
-    const ids = new Set(older.map((chatView) => chatView.chat.chatId))
-    // A chat that leaves the older list no longer counts as a focused older row, even if it folds again.
-    if (focusedOlderChat.current !== null && !ids.has(focusedOlderChat.current)) {
-      focusedOlderChat.current = null
-    }
-    olderChatIds.current = ids
-  }, [older])
-  // Focus is in one of this list's older rows: its own DOM, or a portal its row opened while it is still
-  // listed as older. Another bot's list, an outside input or a lifted row never counts.
-  const olderFocused = useCallback((): boolean => {
-    const active = document.activeElement
-    if (!active || active === document.body) {
-      return false
-    }
-    const owned = [
-      ...(holdRef.current?.querySelectorAll('[data-bot-sidebar-older-chat]') ?? [])
-    ].some((row) => row.contains(active))
-    const chatId = focusedOlderChat.current
-    return owned || (chatId !== null && olderChatIds.current.has(chatId))
-  }, [holdRef])
-  // The toggle unmounting while it had focus (fewer than two left to fold) hands focus to the last chat
-  // row; focus anywhere else is left alone.
+  // The toggle unmounting while it had focus hands focus to the last chat row.
   const toggleLeftWithFocus = useRef(false)
   const markToggleLeftWithFocus = useCallback(() => {
     toggleLeftWithFocus.current = true
@@ -219,7 +213,7 @@ export function BotSidebarChats({
       ]
       rows.at(-1)?.focus()
     }
-  }, [older.length, holdRef])
+  }, [older.length, hidden.length, holdRef])
   const entryKey = botSidebarEntryKey(bot)
   const visibleRootWorkers = useMemo(
     () =>
@@ -240,17 +234,22 @@ export function BotSidebarChats({
   const down = useBotHostDown(bot.hostId)
   const workerLines = useBotWorkerLines(view.notes, tree.workspaceTasks, hostId)
 
-  const chatRow = (chatView: BotSidebarChatView<Worktree>, folded: boolean): React.JSX.Element => (
+  const chatRow = (
+    chatView: BotSidebarChatView<Worktree>,
+    shelf: 'recent' | 'older' | 'hidden'
+  ): React.JSX.Element => (
     <BotSidebarChat
       key={chatView.chat.chatId}
       bot={bot}
-      // Listed under "Hide older", a chat is its row alone: its workspace cards (and their reads) stay
+      // Listed under "Hide older" or "Hidden", a chat is its row alone: its workspace cards stay
       // unmounted until it is opened or lifts back up.
-      view={folded ? olderRowView(chatView) : chatView}
-      folded={folded}
+      view={shelf !== 'recent' ? olderRowView(chatView) : chatView}
+      shelf={shelf}
       // The list's one front-tab read marks the current row, so no row subscribes to the tabs itself.
       active={front?.entityId === chatView.chat.chatId}
-      onOlderFocus={setOlderFocused}
+      onShelfFocus={
+        shelf === 'older' ? setOlderFocused : shelf === 'hidden' ? setHiddenFocused : undefined
+      }
       workerLines={workerLines}
       others={down ? null : others}
       lineageChildrenByParentIdentity={lineageChildrenByParentIdentity}
@@ -258,10 +257,9 @@ export function BotSidebarChats({
       onOpen={onOpen}
     />
   )
-  // One keyed list, toggle included, so a chat moving between recent and older keeps its row (focus,
-  // open menu) instead of mounting again under another parent.
+  // One keyed list, toggles included, so a chat moving between recent, older, and hidden keeps its row.
   const rows = [
-    ...recent.map((chatView) => chatRow(chatView, false)),
+    ...recent.map((chatView) => chatRow(chatView, 'recent')),
     ...(older.length > 0
       ? [
           <BotSidebarOlderToggle
@@ -274,7 +272,22 @@ export function BotSidebarChats({
           />
         ]
       : []),
-    ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, true)) : [])
+    ...(older.length > 0 && showOlder ? older.map((chatView) => chatRow(chatView, 'older')) : []),
+    ...(hidden.length > 0
+      ? [
+          <BotSidebarHiddenToggle
+            key={HIDDEN_TOGGLE_KEY}
+            count={hidden.length}
+            open={showHidden}
+            onToggle={onToggleHidden}
+            onRemovedWithFocus={markToggleLeftWithFocus}
+            hiddenFocused={hiddenFocused}
+          />
+        ]
+      : []),
+    ...(hidden.length > 0 && showHidden
+      ? hidden.map((chatView) => chatRow(chatView, 'hidden'))
+      : [])
   ]
 
   if (rows.length === 0 && view.stray.length === 0) {
@@ -304,9 +317,9 @@ export function BotSidebarChats({
 function BotSidebarChat({
   bot,
   view,
-  folded,
+  shelf,
   active,
-  onOlderFocus,
+  onShelfFocus,
   workerLines,
   others,
   lineageChildrenByParentIdentity,
@@ -315,12 +328,12 @@ function BotSidebarChat({
 }: {
   bot: Bot
   view: BotSidebarChatView<Worktree>
-  /** Listed under "Hide older". */
-  folded: boolean
+  /** Which shelf lists the row: recent, older, or hidden. */
+  shelf: 'recent' | 'older' | 'hidden'
   /** The chat's tab is the one in front of the bot's home. */
   active: boolean
-  /** The row's chat id when focus enters a listed older row (or its menu), null when it leaves. */
-  onOlderFocus: (chatId: string | null) => void
+  /** The row's chat id when focus enters a shelf row (or its menu), null when it leaves. */
+  onShelfFocus?: (chatId: string | null) => void
   workerLines: BotWorkerLines
   others: BotOthersWorkScope | null
   lineageChildrenByParentIdentity: ReadonlyMap<string, Worktree[]>
@@ -351,9 +364,10 @@ function BotSidebarChat({
   return (
     <div
       className="flex flex-col gap-1"
-      data-bot-sidebar-older-chat={folded ? '' : undefined}
-      onFocus={folded ? () => onOlderFocus(chat.chatId) : undefined}
-      onBlur={folded ? () => onOlderFocus(null) : undefined}
+      data-bot-sidebar-older-chat={shelf === 'older' ? '' : undefined}
+      data-bot-sidebar-hidden-chat={shelf === 'hidden' ? '' : undefined}
+      onFocus={onShelfFocus ? () => onShelfFocus(chat.chatId) : undefined}
+      onBlur={onShelfFocus ? () => onShelfFocus(null) : undefined}
     >
       <BotChatContextMenu bot={bot} chat={chat} onOpen={() => pressRow({ detail: 1 })}>
         {/* Its label names the slot's kind and state. */}

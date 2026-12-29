@@ -1,6 +1,16 @@
 import { describe, expect, it } from 'vitest'
 import type { BotChatFold, BotChatTreeChat, BotChatTreeWorker } from '../chat-tree/bot-chat-tree'
+import { botChatListView } from '../chat-tree/bot-chat-tree-view'
+import {
+  botChatOffersHide,
+  botChatShouldResurface,
+  normalizeBotHiddenChats,
+  splitHiddenBotSidebarChats,
+  withBotHiddenChat,
+  withoutBotHiddenChats
+} from '../chats/bot-hidden-chats'
 import { botSidebarListedChats, type BotSidebarWorkspaceLike } from './bot-sidebar-chat-groups'
+import { splitOlderBotSidebarChats } from './bot-sidebar-older-chats'
 import { buildBotSidebarTree } from './bot-sidebar-tree'
 import { chatPaneKey } from '../../agent-session/view/chat-pane-address'
 
@@ -99,5 +109,131 @@ describe('buildBotSidebarTree with the viewer’s live lines', () => {
       expect(drawn(tree)).toEqual(['worker'])
       expect(tree.stray.map((l) => l.id)).toEqual(['worker'])
     }
+  })
+})
+
+describe('hidden bot chats partitioning and resurface rules', () => {
+  const baseChat = (chatId: string, overrides: Partial<BotChatTreeChat> = {}): BotChatTreeChat => ({
+    chatId,
+    title: chatId,
+    origin: 'side',
+    live: 'idle',
+    lastActiveAt: 1_000,
+    unread: false,
+    closed: false,
+    tab: true,
+    running: [],
+    runningTotal: 0,
+    finished: [],
+    finishedTotal: 0,
+    failedTotal: 0,
+    ...overrides
+  })
+
+  it('partitions hidden chats out of visible sidebar views so they do not trigger older folding', () => {
+    const home = baseChat('home', { origin: 'home', lastActiveAt: 5_000 })
+    const oldVisible = baseChat('old-visible', { lastActiveAt: 100 })
+    const oldHidden = baseChat('old-hidden', { lastActiveAt: 100, hidden: true })
+    const tree = buildBotSidebarTree({
+      chats: [home, oldVisible, oldHidden],
+      listedChats: [home, oldVisible, oldHidden],
+      workspaces: [],
+      workspaceChats: {},
+      foldOf: () => undefined,
+      stepsOf: () => 0,
+      activeLineId: null
+    })
+    const { visible, hidden } = splitHiddenBotSidebarChats(tree.chats)
+    expect(visible.map((v) => v.chat.chatId)).toEqual(['home', 'old-visible'])
+    expect(hidden.map((v) => v.chat.chatId)).toEqual(['old-hidden'])
+
+    // Only 1 visible older chat remains (< OLDER_BOT_CHATS_MIN), so nothing folds into "older".
+    const foldTimes = new Map([
+      ['home', Number.POSITIVE_INFINITY],
+      ['old-visible', 1_000]
+    ])
+    const olderSplit = splitOlderBotSidebarChats(visible, foldTimes, 2_000, null)
+    expect(olderSplit.recent.map((v) => v.chat.chatId)).toEqual(['home', 'old-visible'])
+    expect(olderSplit.older).toEqual([])
+  })
+
+  it('separates hidden chats in BotChatsPanel view while keeping them searchable', () => {
+    const home = baseChat('home', { origin: 'home' })
+    const hiddenChat = baseChat('parked', { title: 'Weekly triage', hidden: true })
+    const browsed = botChatListView([home, hiddenChat], {
+      steps: 0,
+      query: '',
+      search: null
+    })
+    expect(browsed.found.map((hit) => hit.chat.chatId)).toEqual(['home'])
+    expect(browsed.hidden.map((entry) => entry.chatId)).toEqual(['parked'])
+    expect(browsed.onlyHome).toBe(false)
+
+    const searched = botChatListView([home, hiddenChat], {
+      steps: 0,
+      query: 'triage',
+      search: {
+        hits: [{ chat: hiddenChat, matches: null }],
+        more: 0,
+        pending: false,
+        failed: false
+      }
+    })
+    expect(searched.found.map((hit) => hit.chat.chatId)).toEqual(['parked'])
+    expect(searched.hidden).toEqual([])
+  })
+
+  it('only offers hide on live non-home non-run chats and resurfaces on every real activity signal', () => {
+    expect(botChatOffersHide(baseChat('side'))).toBe(true)
+    expect(botChatOffersHide(baseChat('home', { origin: 'home' }))).toBe(false)
+    expect(botChatOffersHide(baseChat('mate', { homeOf: 'Alice' }))).toBe(false)
+    expect(botChatOffersHide(baseChat('closed', { closed: true }))).toBe(false)
+    expect(botChatOffersHide(baseChat('run:1', { run: { automationId: 'a1', runId: 'r1' } }))).toBe(
+      false
+    )
+
+    const hiddenAt = 2_000
+    expect(botChatShouldResurface(baseChat('idle', { lastActiveAt: 2_000 }), hiddenAt)).toBe(false)
+    expect(botChatShouldResurface(baseChat('reply', { live: 'replying' }), hiddenAt)).toBe(true)
+    expect(botChatShouldResurface(baseChat('ask', { live: 'needs-you' }), hiddenAt)).toBe(true)
+    expect(botChatShouldResurface(baseChat('workers', { runningTotal: 1 }), hiddenAt)).toBe(true)
+    expect(botChatShouldResurface(baseChat('msg', { lastActiveAt: 2_001 }), hiddenAt)).toBe(true)
+    expect(
+      botChatShouldResurface(baseChat('done', { turnDone: { paneKey: 'p', at: 2_001 } }), hiddenAt)
+    ).toBe(true)
+    expect(
+      botChatShouldResurface(
+        baseChat('worker-done', {
+          finished: [
+            {
+              key: 'w1',
+              title: 'w1',
+              state: 'done',
+              startedAt: 1_500,
+              settledAt: 2_001
+            }
+          ],
+          finishedTotal: 1
+        }),
+        hiddenAt
+      )
+    ).toBe(true)
+  })
+
+  it('normalizes and updates persisted hidden chat timestamps idempotently', () => {
+    const added = withBotHiddenChat(undefined, 'c1', 1000)
+    expect(added).toEqual({ c1: 1000 })
+    const addedTwo = withBotHiddenChat(added, 'c2', 2000)
+    expect(addedTwo).toEqual({ c1: 1000, c2: 2000 })
+    expect(withoutBotHiddenChats(addedTwo, ['missing'])).toEqual({
+      changed: false,
+      next: { c1: 1000, c2: 2000 }
+    })
+    expect(withoutBotHiddenChats(addedTwo, ['c1'])).toEqual({
+      changed: true,
+      next: { c2: 2000 }
+    })
+    expect(withBotHiddenChat(added, 'c1', null)).toBeUndefined()
+    expect(normalizeBotHiddenChats({ c1: 1000, bad: -1, nope: 'x' })).toEqual({ c1: 1000 })
   })
 })

@@ -272,6 +272,23 @@ export class BotChatTreeIndex {
     return this.find((entry) => entry.build.placement.has(dispatchId))
   }
 
+  /** The bot and root chat that started `dispatchId`, when indexed; null otherwise. */
+  dispatchChatOwner(dispatchId: string): { botId: string; chatId: string } | null {
+    for (const [botId, entry] of this.entries) {
+      const chatId = entry.build.placement.chatOfDispatch(dispatchId)
+      if (chatId) {
+        return { botId, chatId }
+      }
+    }
+    return null
+  }
+
+  /** Whether `botId`'s indexed base currently tracks an unsettled worker Dispatch for `chatId`. */
+  hasRunningDispatchForChat(botId: string, chatId: string): boolean | undefined {
+    const entry = this.entries.get(botId)
+    return entry ? entry.build.placement.hasRunningForChat(chatId) : undefined
+  }
+
   /** Known owners without reading unrelated bots. Undefined when an unread bot could own it. */
   knownDispatchOwners(dispatchId: string): ReadonlySet<string> | undefined {
     return this.dispatchOwners.get(dispatchId, this.entries.size, this.records.following)

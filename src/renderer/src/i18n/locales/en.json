@@ -34993,7 +34993,13 @@
         "everyone": "Everyone"
       },
       "kindConnector": "{{source}} chat",
-      "emptyHint": "New chats, automation runs, and their workers will appear here."
+      "emptyHint": "New chats, automation runs, and their workers will appear here.",
+      "hide": "Hide",
+      "unhide": "Unhide",
+      "hiddenCount": "Hidden ({{count}})",
+      "hideBlockedActive": "Wait until this chat is idle to hide it",
+      "hideUnsupportedHost": "Update this Orca host to hide chats.",
+      "hideFailed": "Could not update chat visibility."
     },
     "cloudSignIn": {
       "automationScheduledOnly": "Runs on its schedule only: its events are paused while signed out of Orca",

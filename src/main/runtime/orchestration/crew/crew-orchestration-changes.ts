@@ -44,6 +44,9 @@ function tellBotsOfDispatch(
   bots.botItems.workersWritten(dispatchId === null ? [] : [dispatchId], isDeleted)
   if (!isDeleted) {
     bots.botItems.dispatchChanged(dispatchId)
+    if (dispatchId !== null) {
+      bots.resurfaceHiddenChatForDispatch(dispatchId)
+    }
   }
   if (bots.botChatTreeIndex) {
     bots.botChatTreeIndex.dispatchLinkChanged(dispatchId, change, workerSessionId)

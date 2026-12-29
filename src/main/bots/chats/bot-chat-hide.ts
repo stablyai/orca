@@ -1,0 +1,289 @@
+// Hide/park idle bot side chats while keeping them live and reachable, and auto-resurface them
+// whenever new turns, workers, mail, automations, or Needs you activity arrive.
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionIdOfTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import type { Bot } from '#shared/bot-types'
+import { botChatShouldResurface } from '#shared/bots/chats/bot-hidden-chats'
+import type { BotChatHideOutcome } from '#shared/bots/chats/bot-chat-row'
+import { botHomeOfSession } from '#shared/bots/chats/bot-home-of'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botOfHomeWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  canonicalOrcaSessionId,
+  createChatOrcaSessionIdResolver
+} from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { structuredSessionMailReach } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
+import { resolveStructuredWorkerIdentityForSession } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-authority'
+import { isBotBackgroundRun } from '../automations/bot-background-run-records'
+import { chatLive } from '../chat-tree/bot-chat-tree-rows'
+import { botChatLastActivityAt } from './bot-finished-chat-close'
+
+const ACTIVE_REASON = 'Wait until this chat is idle to hide it.'
+const WORKERS_REASON = 'Wait until its running workers finish to hide it.'
+
+type HiddenChatResurfaceBots = Pick<
+  RuntimeBotsPart,
+  'records' | 'botChatTreeIndex' | 'notifyBotsChanged'
+>
+
+function canonicalizeChatIds(ids: readonly string[]): string[] {
+  const store = readAgentSessionRecordStore()
+  const out = new Set<string>()
+  for (const id of ids) {
+    if (!id) {
+      continue
+    }
+    out.add(id)
+    if (store && isOrcaSessionId(id)) {
+      out.add(canonicalOrcaSessionId(id, store))
+    }
+  }
+  return [...out]
+}
+
+function botHasHiddenChat(bot: Pick<Bot, 'hiddenChats'>, ids: readonly string[]): boolean {
+  const hidden = bot.hiddenChats
+  return Boolean(hidden && ids.some((id) => Object.hasOwn(hidden, id)))
+}
+
+function hasAnyHiddenChats(bots: readonly Pick<Bot, 'hiddenChats'>[]): boolean {
+  return bots.some((bot) => bot.hiddenChats && Object.keys(bot.hiddenChats).length > 0)
+}
+
+/** Clears hidden marks for `chatIds` on `botId` if any are currently hidden, notifying listeners. */
+export function resurfaceHiddenBotChats(
+  bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>,
+  botId: string,
+  chatIds: readonly string[]
+): void {
+  const bot = bots.records.list().find((entry) => entry.id === botId)
+  if (!bot?.hiddenChats || chatIds.length === 0) {
+    return
+  }
+  const candidates = canonicalizeChatIds(chatIds)
+  if (!botHasHiddenChat(bot, candidates)) {
+    return
+  }
+  void bots.records
+    .clearHiddenChats(botId, candidates)
+    .then((changed) => {
+      if (changed) {
+        bots.notifyBotsChanged({ botIds: [botId], kinds: ['chats'] })
+      }
+    })
+    .catch((error: unknown) => console.warn('[bots] failed to resurface hidden chat:', error))
+}
+
+/** Resurfaces whichever bot owns a hidden chat matching `sessionId` (or its /clear root). */
+export function resurfaceHiddenBotChatForSession(
+  bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>,
+  sessionId: string
+): void {
+  const list = bots.records.list()
+  if (!sessionId || !hasAnyHiddenChats(list)) {
+    return
+  }
+  const candidates = canonicalizeChatIds([sessionId])
+  for (const bot of list) {
+    if (botHasHiddenChat(bot, candidates)) {
+      resurfaceHiddenBotChats(bots, bot.id, candidates)
+    }
+  }
+}
+
+/** Resurfaces a hidden bot chat when its chat pane enters an active or attention phase. */
+export function resurfaceHiddenBotChatForPane(
+  bots: Pick<RuntimeBotsPart, 'records' | 'notifyBotsChanged'>,
+  paneKey: string
+): void {
+  if (!hasAnyHiddenChats(bots.records.list())) {
+    return
+  }
+  const tabId = parsePaneKey(paneKey)?.tabId
+  const sessionId = tabId ? structuredAgentSessionIdOfTab(tabId) : null
+  if (sessionId) {
+    resurfaceHiddenBotChatForSession(bots, sessionId)
+  }
+}
+
+/** Resurfaces a hidden bot chat when a worker Dispatch it started is created, updates, or settles. */
+export function resurfaceHiddenBotChatForDispatch(
+  bots: HiddenChatResurfaceBots,
+  db: OrchestrationDb | null,
+  dispatchId: string
+): void {
+  const list = bots.records.list()
+  if (!dispatchId || !hasAnyHiddenChats(list)) {
+    return
+  }
+  const indexed = bots.botChatTreeIndex?.dispatchChatOwner(dispatchId)
+  if (indexed) {
+    resurfaceHiddenBotChats(bots, indexed.botId, [indexed.chatId])
+    return
+  }
+  const row = db?.dispatches.getDispatchContextById(dispatchId)
+  if (!row) {
+    return
+  }
+  if (row.creator_orca_session_id) {
+    resurfaceHiddenBotChatForSession(bots, row.creator_orca_session_id)
+  } else if (row.creator_pane_key) {
+    resurfaceHiddenBotChatForPane(bots, row.creator_pane_key)
+  }
+}
+
+function hasRunningWorkersForChat(
+  runtime: OrcaRuntimeService,
+  botId: string,
+  rootId: string,
+  sessionIds: readonly string[]
+): boolean {
+  const indexed = runtime.parts.bots.botChatTreeIndex?.hasRunningDispatchForChat(botId, rootId)
+  if (indexed !== undefined) {
+    return indexed
+  }
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
+  if (!db) {
+    return false
+  }
+  const links = db.dispatches.listDispatchLinksCreatedByAny({
+    orcaSessionIds: [...sessionIds],
+    paneKeys: sessionIds.map(chatPaneKey)
+  })
+  return links.some(
+    (link) =>
+      link.status !== 'completed' && link.status !== 'failed' && link.status !== 'circuit_broken'
+  )
+}
+
+/** Hides (parks) or unhides `chatId` on `bot`, keeping its session live and reachable for mail. */
+export async function setBotChatHiddenOnRequest(
+  runtime: OrcaRuntimeService,
+  bot: Bot,
+  chatId: string,
+  hidden: boolean
+): Promise<BotChatHideOutcome> {
+  const host = getStructuredAgentSessionHost()
+  const store = readAgentSessionRecordStore()
+  const resolved =
+    store && isOrcaSessionId(chatId) ? resolveLineageRunningSession(store, chatId) : null
+  if (
+    !store ||
+    resolved?.kind !== 'here' ||
+    !isOrcaSessionId(resolved.sessionId) ||
+    !botOfHomeWorkspace([bot], resolved.record.location.workspaceId) ||
+    isBotBackgroundRun(runtime.parts.bots.lookAround, resolved.record)
+  ) {
+    return { chatId, title: null, status: 'refused', reason: `${bot.name} has no such chat here.` }
+  }
+  const { sessionId, record } = resolved
+  const title = record.conversationName ?? null
+  const rootId = canonicalOrcaSessionId(sessionId, store)
+  const refused = (reason: string): BotChatHideOutcome => ({
+    chatId: rootId,
+    title,
+    status: 'refused',
+    reason
+  })
+  if (!hidden) {
+    const changed = await runtime.parts.bots.records.clearHiddenChats(bot.id, [
+      ...new Set([rootId, sessionId, chatId])
+    ])
+    if (changed) {
+      runtime.parts.bots.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
+      return { chatId: rootId, title, status: 'shown' }
+    }
+    return { chatId: rootId, title, status: 'already-shown' }
+  }
+  const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
+  if (!liveBot) {
+    return refused(`${bot.name} is no longer available.`)
+  }
+  if (botHomeOfSession(liveBot, rootId, createChatOrcaSessionIdResolver(store)) !== null) {
+    return refused('It is a Home Chat.')
+  }
+  const db = runtime.parts.orchestration.getExistingOrchestrationDb()
+  if (resolveStructuredWorkerIdentityForSession(sessionId, db)) {
+    return refused('It is a worker.')
+  }
+  if (isBotGroupMemberSession(sessionId) || isBotGroupMemberSession(rootId)) {
+    return refused('It belongs to a group chat.')
+  }
+  const rootRecord = store.getRecord(rootId) ?? record
+  if (structuredSessionMailReach(store, rootRecord, db).kind === 'ended') {
+    return refused('It is closed.')
+  }
+  const summary = host?.readStatusSummary(sessionId)
+  if (
+    summary?.status === 'working' ||
+    summary?.status === 'attention' ||
+    summary?.awaitsAnswer ||
+    summary?.usageLimitContinue
+  ) {
+    return refused(ACTIVE_REASON)
+  }
+  const paneKey = chatPaneKey(sessionId)
+  const statusRow = runtime.parts.host
+    .getAgentStatusSnapshotFn?.()
+    .find((row) => row.paneKey === paneKey)
+  if (chatLive(statusRow).live !== 'idle') {
+    return refused(ACTIVE_REASON)
+  }
+  const sessionIds = [...new Set([rootId, sessionId])]
+  if (hasRunningWorkersForChat(runtime, bot.id, rootId, sessionIds)) {
+    return refused(WORKERS_REASON)
+  }
+  const turnDoneAt =
+    statusRow?.state === 'done' && statusRow.stateStartedAt ? statusRow.stateStartedAt : 0
+  const hiddenAt = Math.max(
+    Date.now(),
+    botChatLastActivityAt(record),
+    record.updatedAt ?? 0,
+    turnDoneAt
+  )
+  const alreadyHiddenAt = liveBot.hiddenChats?.[rootId]
+  if (alreadyHiddenAt !== undefined && alreadyHiddenAt >= hiddenAt) {
+    return { chatId: rootId, title, status: 'already-hidden' }
+  }
+  await runtime.parts.bots.records.setHiddenChat(bot.id, rootId, hiddenAt)
+  runtime.parts.bots.notifyBotsChanged({ botIds: [bot.id], kinds: ['chats'] })
+  return { chatId: rootId, title, status: 'hidden' }
+}
+
+/** Applies persisted hidden marks onto built tree chats and returns any chat ids whose activity
+ *  exceeds their `hiddenAt` stamp so the host can durably clear them. */
+export function applyHiddenMarksToBotChatTree<
+  T extends Parameters<typeof botChatShouldResurface>[0] & { chatId: string; hidden?: true }
+>(
+  chats: readonly T[],
+  hiddenChats: Readonly<Record<string, number>> | undefined
+): { chats: T[]; resurfacedIds: string[] } {
+  if (!hiddenChats || Object.keys(hiddenChats).length === 0) {
+    return { chats: [...chats], resurfacedIds: [] }
+  }
+  const resurfacedIds: string[] = []
+  let changed = false
+  const next = chats.map((chat) => {
+    const hiddenAt = hiddenChats[chat.chatId]
+    if (hiddenAt === undefined) {
+      return chat
+    }
+    if (botChatShouldResurface(chat, hiddenAt)) {
+      resurfacedIds.push(chat.chatId)
+      return chat
+    }
+    changed = true
+    return { ...chat, hidden: true as const }
+  })
+  return { chats: changed ? next : [...chats], resurfacedIds }
+}

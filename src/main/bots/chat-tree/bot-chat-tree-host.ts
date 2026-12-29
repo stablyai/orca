@@ -46,6 +46,7 @@ import { hasPairedServerCards } from '../../runtime/orchestration/db/federation/
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { botNewChatOptions, findReusableEmptyBotChat } from '../chats/bot-start-options'
 import type { ReusableBotChatOptions } from '../chats/bot-start-options'
+import { applyHiddenMarksToBotChatTree } from '../chats/bot-chat-hide'
 
 export type BotChatTreeHost = BotActivityHost & {
   /** The chat records, which live in the chat host that opens lazily. */
@@ -64,6 +65,8 @@ export type BotChatTreeHost = BotActivityHost & {
   homeOfChat?: (bot: Bot, chatId: string) => BotHomeOf
   /** Whether the user deleted the chat this session was part of. */
   chatDeleted?: (sessionId: string) => boolean
+  /** Clears stale hidden marks on chats whose activity auto-resurfaced them during a read. */
+  clearHiddenChats?: (botId: string, chatIds: readonly string[]) => void
 }
 
 function handedWorker(row: ReturnType<typeof handedAgentRows>[number]): BotChatTreeWorker {
@@ -258,15 +261,23 @@ export async function readBotChatTreeParts(
       }
     : built
   const folded = page ? undefined : await withFoldableRuns(tree.chats, inputs, build, store)
+  const baseChats = folded ? folded.chats : tree.chats
+  const { chats: chatsWithHidden, resurfacedIds } = applyHiddenMarksToBotChatTree(
+    baseChats,
+    bot.hiddenChats
+  )
+  if (resurfacedIds.length > 0) {
+    host.clearHiddenChats?.(bot.id, resurfacedIds)
+  }
   return {
     // `placed`, not `everyPlaced`: a deleted chat's title is gone with it. A page reads one chat only.
     tree: folded
       ? {
           ...tree,
-          chats: folded.chats,
+          chats: chatsWithHidden,
           workspaceTasks: botWorkspaceTasks(placed, host.workspaceExists)
         }
-      : tree,
+      : { ...tree, chats: chatsWithHidden },
     quietRunChatIds: folded?.quietRunChatIds,
     placed,
     workerChats,
@@ -312,6 +323,11 @@ export function runtimeBotChatTreeHost(
     homeOfChat: (bot, chatId) => botHomeOfChat(runtime, bot, chatId),
     chatDeleted: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false,
+    clearHiddenChats: (botId, chatIds) => {
+      void runtime.parts.bots.records
+        .clearHiddenChats(botId, chatIds)
+        .catch((error: unknown) => console.warn('[bots] failed to clear resurfaced chats:', error))
+    },
     ...botNewChatOptions(() => runtime.parts.host.requireStore().getSettings()),
     fellBackToAsk: (chatId) =>
       getStructuredAgentSessionHost()?.firstStartFellBackToAsk(chatId) ?? false

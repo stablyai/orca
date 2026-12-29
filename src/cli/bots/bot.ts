@@ -16,7 +16,7 @@ import {
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { callerChat } from '../automations/automation-caller-chat'
-import { formatBotChats, formatBotChatsClose } from './bot-chats-format'
+import { formatBotChats, formatBotChatsClose, formatBotChatsHide } from './bot-chats-format'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { formatBotAsks } from './bot-asks-format'
 import { readInjectedBotToken } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
@@ -93,6 +93,56 @@ export const BOT_HANDLERS: Record<string, CommandHandler> = {
       process.exitCode = 1
     }
     printResult(result, json, formatBotChatsClose)
+  },
+  'bot chats hide': async ({ flags, client, json }) => {
+    const chatIds = getRepeatedStringFlag(flags, 'chat')
+    if (chatIds.length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots(client, 'bots.chats.setHidden', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatIds,
+      hidden: true
+    }).catch((error: unknown) => {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_328)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca cannot hide chats yet. Update Orca and try again.'
+        )
+      }
+      throw error
+    })
+    if (result.result.chats.some((chat) => chat.status === 'refused')) {
+      process.exitCode = 1
+    }
+    printResult(result, json, formatBotChatsHide)
+  },
+  'bot chats unhide': async ({ flags, client, json }) => {
+    const chatIds = getRepeatedStringFlag(flags, 'chat')
+    if (chatIds.length === 0) {
+      throw new RuntimeClientError('invalid_argument', 'Missing <chat-id>')
+    }
+    const bot = getPresentStringFlag(flags, 'bot')
+    const result = await callBots(client, 'bots.chats.setHidden', {
+      ...callerChat(),
+      ...(bot ? { bot } : {}),
+      chatIds,
+      hidden: false
+    }).catch((error: unknown) => {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_328)) {
+        throw new RuntimeClientError(
+          'incompatible_runtime',
+          'This Orca cannot hide chats yet. Update Orca and try again.'
+        )
+      }
+      throw error
+    })
+    if (result.result.chats.some((chat) => chat.status === 'refused')) {
+      process.exitCode = 1
+    }
+    printResult(result, json, formatBotChatsHide)
   },
   'bot chats open': async ({ flags, client, json }) => {
     const chatId = getOptionalStringFlag(flags, 'chat')

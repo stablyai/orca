@@ -1,5 +1,6 @@
 import { sameBotAgentSetup } from '#shared/bots/settings/bot-agent-setup'
 import { withBotSharesEmailed } from '#shared/bots/sharing/bot-team-shares'
+import { withBotHiddenChat, withoutBotHiddenChats } from '#shared/bots/chats/bot-hidden-chats'
 import { botWorkChoices, type BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
 import { notifyLocalBotOwnershipGone } from '../../persistence/window-ownership-item-gone'
 import { BotShareNameChanges } from '../sharing/bot-share-name-changes'
@@ -393,6 +394,57 @@ export class BotController {
         store.saveBot({ ...rest, updatedAt: Date.now() })
         this.deps.notifyBotsWritten(false)
       }
+    })
+  }
+
+  /** Persists one chat's hidden timestamp (or clears it with null) without rewriting bot.json. */
+  setHiddenChat(botId: string, chatId: string, hiddenAt: number | null): Promise<boolean> {
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      const bot = store.getBots().find((entry) => entry.id === botId)
+      if (!bot) {
+        return false
+      }
+      const nextHidden = withBotHiddenChat(bot.hiddenChats, chatId, hiddenAt)
+      if (
+        nextHidden?.[chatId] === bot.hiddenChats?.[chatId] &&
+        Object.keys(nextHidden ?? {}).length === Object.keys(bot.hiddenChats ?? {}).length
+      ) {
+        return false
+      }
+      const { hiddenChats: _previous, ...rest } = bot
+      store.saveBot({
+        ...rest,
+        ...(nextHidden ? { hiddenChats: nextHidden } : {}),
+        updatedAt: Date.now()
+      })
+      return true
+    })
+  }
+
+  /** Clears hidden marks for `chatIds` on `botId`; returns false immediately when none are hidden. */
+  clearHiddenChats(botId: string, chatIds: readonly string[]): Promise<boolean> {
+    const existing = this.list().find((entry) => entry.id === botId)?.hiddenChats
+    if (!existing || !chatIds.some((id) => Object.hasOwn(existing, id))) {
+      return Promise.resolve(false)
+    }
+    return this.serialize(async () => {
+      const store = requireBotStore(this.deps.getStore())
+      const bot = store.getBots().find((entry) => entry.id === botId)
+      if (!bot?.hiddenChats) {
+        return false
+      }
+      const { changed, next } = withoutBotHiddenChats(bot.hiddenChats, chatIds)
+      if (!changed) {
+        return false
+      }
+      const { hiddenChats: _previous, ...rest } = bot
+      store.saveBot({
+        ...rest,
+        ...(next ? { hiddenChats: next } : {}),
+        updatedAt: Date.now()
+      })
+      return true
     })
   }
 

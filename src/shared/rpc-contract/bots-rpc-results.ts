@@ -14,7 +14,11 @@ import type {
   BotTools
 } from '../bot-tools'
 import type { BotChatTreeRead } from '../bots/chat-tree/bot-chat-tree'
-import type { BotChatCloseOutcome, BotChatRow } from '../bots/chats/bot-chat-row'
+import type {
+  BotChatCloseOutcome,
+  BotChatHideOutcome,
+  BotChatRow
+} from '../bots/chats/bot-chat-row'
 import type { BotChatSearchResult } from '../bots/chats/bot-chat-search'
 import type { BotConnectorsView } from '../bots/connectors/bot-connectors-view'
 import type { BotItemActivityMark } from '../bots/items/bot-item-activity-marks'
@@ -159,6 +163,7 @@ export type BotRpcResults = {
   }
   'bots.chats.search': BotChatSearchResult
   'bots.chats.seen': { ok: true }
+  'bots.chats.setHidden': { bot: string; chats: BotChatHideOutcome[] }
   'bots.composio.add': { added: boolean }
   'bots.composio.app': ComposioApp
   'bots.composio.apps': ComposioAppPage

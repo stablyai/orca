@@ -59,6 +59,8 @@ export type BotItemsHostDeps = {
   /** Whether an automation's run started the chat (by its /clear root). */
   automationRunChat: (chatId: string) => boolean
   notify: (scope: BotChangeScope) => void
+  /** Called when an item enters `needs_you` so any hidden owning chat resurfaces immediately. */
+  onNeedsYouChat?: (botId: string, chatId: string) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
 }
@@ -246,8 +248,16 @@ export class BotItemsHost {
 
   /** These items changed: their bots' lists re-read just them, and one that is now In progress with
    *  a worker already stopped on its usage limit waits. */
-  changed(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
+  changed(
+    items: readonly (Pick<BotItemRecord, 'uid' | 'ownerBotId'> &
+      Partial<Pick<BotItemRecord, 'status' | 'chatId'>>)[]
+  ): void {
     this.notifyChanged(items)
+    for (const item of items) {
+      if (item.status === 'needs_you' && item.chatId) {
+        this.deps.onNeedsYouChat?.(item.ownerBotId, item.chatId)
+      }
+    }
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()

@@ -147,6 +147,18 @@ export const BotChatsClose = lazyZodSchema(() =>
   })
 )
 
+/** Hide (park) or unhide one or more of a bot's idle side chats while keeping them live. */
+export const BotChatsSetHidden = lazyZodSchema(() =>
+  z.object({
+    botId: OptionalString,
+    /** The bot by id or name, resolved by the host from its roster alone. */
+    bot: OptionalString,
+    callerSessionId: OptionalString,
+    chatIds: z.array(z.string().min(1)).min(1).max(100),
+    hidden: z.boolean()
+  })
+)
+
 /** Every bot with what it is for; run from a bot's chat, that bot is marked as itself. */
 /** `allComputers`: the paired servers' bots too, after this host's own; `withoutChats`: no Chats
  *  line, so no bot's chats are read. */
@@ -196,6 +208,7 @@ export type BotHostUpdates = Omit<BotUpdateParams['updates'], 'setupEdit'> &
     | 'slackPending'
     | 'teamsCompanies'
     | 'pluginAccounts'
+    | 'hiddenChats'
   > & {
     /** Host-only: a wait of this bot's was cancelled. */
     cancelledWait?: BotCancelledWait

@@ -14,6 +14,7 @@ import { BotLaunchSchema } from '../chats/bot-launch'
 import { BotTidyUpSchema } from '../soul-memory/bot-tidy-up'
 import { BotOfferAnswerSchema } from '../requests/bot-offer-answers'
 import { BotCancelledWaitSchema } from '../automations/bot-cancelled-waits'
+import { BotHiddenChatsSchema } from '../chats/bot-hidden-chats'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
 import {
@@ -354,6 +355,8 @@ export const BotSchema = lazyZodSchema(() =>
       .catch(undefined),
     /** Its waits cancelled before they ended, newest last. */
     cancelledWaits: z.array(BotCancelledWaitSchema).optional().catch(undefined),
+    /** Parked idle side chats by canonical chat id -> epoch ms when hidden; auto-resurfaces on activity. Older hosts drop it. */
+    hiddenChats: BotHiddenChatsSchema.optional().catch(undefined),
     /** The other app's bot it was made from, so importing that bot again offers this one. */
     importedFrom: BotImportedFromSchema.optional().catch(undefined),
     /** The shared link it was made from. */

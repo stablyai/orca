@@ -21,6 +21,8 @@ export type BotChatRow = {
   self: boolean
   /** Takes no mail now: the delivery check refuses it (closed, run elsewhere, or not checkable). */
   closed: boolean
+  /** Parked in the collapsible Hidden shelf while remaining live and reachable for mail. */
+  hidden?: boolean
   /** Why a closed chat takes no mail; absent while it takes mail, and from an older host. */
   reason?: BotChatUnreachable
 }
@@ -32,5 +34,11 @@ export type BotChatUnreachable = 'ended' | 'other-host' | 'unverifiable'
  *  `tab-closed`: it answers a conversation in another app, so only its tab went. */
 export type BotChatCloseOutcome = { chatId: string; title: string | null } & (
   | { status: 'closed' | 'already-closed' | 'tab-closed' }
+  | { status: 'refused'; reason: string }
+)
+
+/** What `orca bot chats hide` / `unhide` did with one chat; `reason` says why it could not change. */
+export type BotChatHideOutcome = { chatId: string; title: string | null } & (
+  | { status: 'hidden' | 'already-hidden' | 'shown' | 'already-shown' }
   | { status: 'refused'; reason: string }
 )
