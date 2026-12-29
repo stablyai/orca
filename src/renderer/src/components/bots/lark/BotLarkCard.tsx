@@ -413,17 +413,15 @@ export function BotLarkCard(p: {
             <LarkAskPolicy bot={bot} app={app} />
           </div>
           {app.askPolicy !== 'all' ? (
-            <>
-              <div className="mt-3">
-                <BotWhoCanAskInsetList bot={bot} service={people} hideCaption />
-              </div>
-              <LarkHearAppsNote
-                bot={bot}
-                app={app}
-                className="mt-2 text-xs leading-5 text-muted-foreground"
-              />
-            </>
+            <div className="mt-3">
+              <BotWhoCanAskInsetList bot={bot} service={people} hideCaption />
+            </div>
           ) : null}
+          <LarkHearAppsNote
+            bot={bot}
+            app={app}
+            className="mt-2 text-xs leading-5 text-muted-foreground"
+          />
         </>
       }
     >

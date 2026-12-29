@@ -262,13 +262,16 @@ export async function deliverLarkTopicTurn(params: {
   const forwarded = params.routed.event.msgType === 'merge_forward'
   // Their own files are named in the text; other pictures are the quoted message's.
   const wordless = !params.text
-  const mayAnswer = canActOnLocalConversation(
-    routed.bot,
-    'lark',
-    routed.app.appId,
-    routed.app.ownerOpenId,
-    routed.event.senderOpenId
-  )
+  const answerFlags = { blocked: forwarded || wordless }
+  if (!answerFlags.blocked) {
+    answerFlags.blocked = !canActOnLocalConversation(
+      routed.bot,
+      'lark',
+      routed.app.appId,
+      routed.app.ownerOpenId,
+      routed.event.senderOpenId
+    )
+  }
   const input = {
     agent: routed.bot.agent,
     target: { kind: 'bot' as const, botId: routed.bot.id },
@@ -279,7 +282,7 @@ export async function deliverLarkTopicTurn(params: {
       ...(routed.app.installationId ? { bindingId: routed.app.installationId } : {})
     },
     ...(images.length > 0 ? { images } : {}),
-    ...(forwarded || wordless || !mayAnswer ? { notAnAnswer: true as const } : {})
+    ...(answerFlags.blocked ? { notAnAnswer: true as const } : {})
   }
   const ctxParams = { ...params, hasImages: images.length > 0, startedAt: performance.now() }
   if (routed.isGroup && !routed.event.threadId && !routed.senderName) {
@@ -293,7 +296,19 @@ export async function deliverLarkTopicTurn(params: {
       const ignoreWatermark = topicTurn !== undefined
       topicTurn = await resolveLarkTopicTurnContext({ ...ctxParams, ignoreWatermark })
     }
-    // Last, as the sender can be removed or the app disconnected during the reads.
+    // Re-read membership: sender may have been removed from allowlist during queuing.
+    if (!answerFlags.blocked) {
+      answerFlags.blocked = !canActOnLocalConversation(
+        routed.bot,
+        'lark',
+        routed.app.appId,
+        routed.app.ownerOpenId,
+        routed.event.senderOpenId
+      )
+      if (answerFlags.blocked) {
+        ;(input as Record<string, unknown>).notAnAnswer = true
+      }
+    }
     const role = params.getRouter().roleNow(params.routed)
     return role
       ? buildConnectorAsker({ ...routed, role }, topicTurn)

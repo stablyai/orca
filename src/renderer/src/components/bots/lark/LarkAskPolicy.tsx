@@ -5,7 +5,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { refreshBotHost } from '@/lib/bot-catalog'
 import { botLarkCalls } from '@/lib/bot-lark-calls'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
-import type { Bot, BotLarkApp } from '../../../../../shared/bot-types'
+import type { Bot, BotLarkApp } from '#shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 
 export function LarkAskPolicy({ bot, app }: { bot: Bot; app: BotLarkApp }) {
