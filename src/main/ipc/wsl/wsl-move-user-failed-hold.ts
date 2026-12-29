@@ -8,7 +8,11 @@ import {
   wslBridgeHeldThisRunOnly,
   wslHostFailureHolds
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
-import { wslMoveIsLeftToUser, wslMoveOpenWorkReasons } from './wsl-move-stopped-hold-online'
+import {
+  wslMoveIsLeftToUser,
+  wslMoveOpenWorkDetails,
+  wslMoveOpenWorkReasons
+} from './wsl-move-stopped-hold-online'
 
 /** A click goes on, or the cause passes by itself. */
 const NEVER_HOLDS: ReadonlySet<string> = new Set([
@@ -65,7 +69,7 @@ export async function holdingForOpenWork<T extends WslMovePreview | WslMoveResul
     return result
   }
   const thisRun = record !== undefined && wslMoveIsLeftToUser(record)
-  await noteWslMoveOpenWork(distro, reasons, thisRun)
+  await noteWslMoveOpenWork(distro, reasons, thisRun, wslMoveOpenWorkDetails(blockers))
   return thisRun && (await wslBridgeHeldThisRunOnly())
     ? { ...result, usableUntilRestart: true }
     : result

@@ -1,4 +1,4 @@
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { getControlSocketPath, type SystemSshResolvedConfig } from './ssh-control-socket'
 
 export type SystemSshBuildArgsOptions = {
@@ -49,7 +49,8 @@ export function buildSshArgs(target: SshTarget, options?: SystemSshBuildArgsOpti
     args.push('-o', 'GSSAPIAuthentication=yes')
     args.push('-o', 'PreferredAuthentications=gssapi-with-mic')
   }
-  args.push('-T')
+  // OpenSSH rejects Orca's command if ssh_config also supplies a RemoteCommand.
+  args.push('-T', '-o', 'RemoteCommand=none')
 
   // Reuse one SSH connection across execs to avoid a fresh handshake per command.
   const controlPath = getOrcaControlSocketPath(target, options)
