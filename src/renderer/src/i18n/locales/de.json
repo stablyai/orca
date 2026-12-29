@@ -28465,8 +28465,6 @@
       "title": "Claude Code an dein Orca-Design anpassen?",
       "description": "Claude Code auf diesem Computer würde deine Terminalfarben verwenden und Designänderungen folgen, auch außerhalb von Orca. Du kannst das in den Einstellungen ändern.",
       "accept": "Design anpassen",
-      "accepted": "Claude-Code-Designsynchronisierung ist aktiv",
-      "acceptedDescription": "Neue Claude-Code-Sitzungen auf diesem Computer verwenden dein Orca-Design.",
       "decline": "Nein danke",
       "failed": "Claude-Code-Designsynchronisierung konnte nicht aktiviert werden",
       "failedDescription": "Aktiviere sie in den Einstellungen."
