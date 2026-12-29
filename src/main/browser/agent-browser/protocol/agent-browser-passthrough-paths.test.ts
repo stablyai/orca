@@ -1,5 +1,9 @@
+import { join, resolve as absolutePath } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { resolveAgentBrowserPassthroughPaths } from './agent-browser-passthrough-paths'
+import {
+  resolveAgentBrowserPassthroughPaths,
+  resolveCallerPassthroughPaths
+} from './agent-browser-passthrough-paths'
 import { splitAgentBrowserCommandLine } from './agent-browser-passthrough-arguments'
 
 const resolve = (path: string): string => `/caller/${path}`
@@ -9,14 +13,6 @@ describe('resolveAgentBrowserPassthroughPaths', () => {
     [
       ['screenshot', 'shot.png'],
       ['screenshot', '/caller/shot.png']
-    ],
-    [
-      ['screenshot', '--', '--threshold', '--draft.png'],
-      ['screenshot', '--', '--threshold', '/caller/--draft.png']
-    ],
-    [
-      ['pdf', '--', '--'],
-      ['pdf', '--', '/caller/--']
     ],
     [
       ['screenshot', '#main'],
@@ -80,6 +76,18 @@ describe('resolveAgentBrowserPassthroughPaths', () => {
     ]
   ])('%j', (args, expected) => {
     expect(resolveAgentBrowserPassthroughPaths(args, resolve)).toEqual(expected)
+  })
+
+  it('resolves literal operands after -- against the caller directory', () => {
+    const cwd = absolutePath('caller')
+    expect(
+      resolveCallerPassthroughPaths(['screenshot', '--', '--threshold', '--draft.png'], { cwd })
+    ).toEqual(['screenshot', '--', '--threshold', join(cwd, '--draft.png')])
+    expect(resolveCallerPassthroughPaths(['pdf', '--', '--'], { cwd })).toEqual([
+      'pdf',
+      '--',
+      join(cwd, '--')
+    ])
   })
 
   it('keeps a lone Windows screenshot path readable as a path', () => {
