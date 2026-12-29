@@ -3,7 +3,11 @@ import {
   countLiveDaemonSessions,
   type ListSessionsResult
 } from '../../protocol/daemon-rpc-contract'
-import { countEndedDaemonRelays, countRunningDaemonWork } from '../../protocol/daemon-running-work'
+import {
+  countEndedDaemonRelays,
+  countRunningDaemonWork,
+  daemonRelayOutputCollected
+} from '../../protocol/daemon-running-work'
 import type { SessionInfo } from '../../protocol/daemon-session-info'
 
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the count reads only isAlive.
@@ -52,6 +56,22 @@ describe('daemon running work count (#57828)', () => {
     ]) {
       expect(countRunningDaemonWork({ sessions: [], ...counts })).toBeNull()
     }
+  })
+
+  it('treats a null count as unknown, never as an absent one', async () => {
+    const payloads = [
+      { sessions: [], liveRelays: null, runningRelays: null },
+      { sessions: [], liveRelays: null, runningRelays: 0 },
+      { sessions: [], liveRelays: 0, runningRelays: null }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: malformed wire payloads.
+    ] as unknown as ListSessionsResult[]
+    for (const payload of payloads) {
+      expect(countRunningDaemonWork(payload)).toBeNull()
+    }
+    const client = { request: () => Promise.reject(new Error('not asked')) }
+    expect(await daemonRelayOutputCollected(client, payloads[0])).toBe(false)
+    expect(await daemonRelayOutputCollected(client, { sessions: [] })).toBe(true)
+    expect(await daemonRelayOutputCollected(client, { sessions: [], liveRelays: 0 })).toBe(true)
   })
 
   it('is unknown for an empty or malformed payload', () => {

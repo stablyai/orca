@@ -6,6 +6,8 @@ import type { ListSessionsResult } from '../protocol/daemon-rpc-contract'
 
 const daemon = vi.hoisted(() => ({
   pid: 4242,
+  startedAtMs: 1_000,
+  launchNonce: 'nonce-a',
   listed: null as unknown,
   relays: null as unknown,
   requests: [] as string[],
@@ -21,7 +23,9 @@ vi.mock('../transport/client/daemon-client', () => ({
       return true
     }
     getDaemonIdentity() {
-      return daemon.identified ? { pid: daemon.pid } : null
+      return daemon.identified
+        ? { pid: daemon.pid, startedAtMs: daemon.startedAtMs, launchNonce: daemon.launchNonce }
+        : null
     }
     async request(type: string): Promise<unknown> {
       daemon.requests.push(type)
@@ -67,6 +71,8 @@ import { cleanupDaemonForProtocol, DaemonShutdownExitTimeoutError } from './daem
 import { DaemonEndpointOwnershipError } from './daemon-endpoint-adoption'
 import { stopStaleDaemonRunningNothing } from './daemon-stale-ended-agents-stop'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
+
+const incumbent = { pid: 4242, startedAtMs: 1_000, launchNonce: 'nonce-a' }
 
 const stop = () =>
   cleanupDaemonForProtocol('/nonexistent-runtime', PROTOCOL_VERSION, 4242, { unlessRunning: true })
@@ -134,6 +140,8 @@ beforeEach(() => {
   daemon.requests = []
   daemon.alive = true
   daemon.identified = true
+  daemon.startedAtMs = incumbent.startedAtMs
+  daemon.launchNonce = incumbent.launchNonce
   daemon.exitsOnShutdown = true
   exit.shutdownAt = Number.POSITIVE_INFINITY
   exit.lateProbes = 0
@@ -201,24 +209,28 @@ it('keeps a daemon while any ended agent has output nobody collected, or it cann
     daemon.requests = []
     listing({ liveRelays: 2, runningRelays: 0 })
     daemon.relays = relays
-    expect(
-      await stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid }),
-      name
-    ).toBe(false)
+    expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent), name).toBe(false)
     expect(daemon.requests, name).toEqual(['listSessions', 'relayList'])
   }
 })
 
-it('stops only the stale daemon its pid record names', async () => {
+it('stops only the daemon start it was given', async () => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   listing({ liveRelays: 1, runningRelays: 0 })
   expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', null)).toBe(false)
   // Another daemon now owns the endpoint: never stopped.
-  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: 7 })).toBe(false)
+  expect(
+    await stopStaleDaemonRunningNothing('/nonexistent-runtime', { ...incumbent, pid: 7 })
+  ).toBe(false)
+  // So does a successor that reuses its pid.
+  daemon.startedAtMs = 2_000
+  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent)).toBe(false)
+  daemon.startedAtMs = incumbent.startedAtMs
+  daemon.launchNonce = 'nonce-b'
+  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent)).toBe(false)
+  daemon.launchNonce = incumbent.launchNonce
   expect(daemon.requests).toEqual([])
-  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })).toBe(
-    true
-  )
+  expect(await stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent)).toBe(true)
   expect(daemon.requests).toEqual(['listSessions', 'relayList', 'shutdown'])
 })
 
@@ -231,7 +243,7 @@ it('reports a daemon that got shutdown but did not exit in time, and keeps it', 
   await expect(settle(stop())).rejects.toBeInstanceOf(DaemonShutdownExitTimeoutError)
 
   daemon.requests = []
-  const kept = stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })
+  const kept = stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent)
   expect(await settle(kept)).toBe(false)
   // Only the shutdown it already sent: no second stop and no kill.
   expect(daemon.requests).toEqual(['listSessions', 'relayList', 'shutdown'])
@@ -250,7 +262,7 @@ it.each([
   exit.reprobes = [...reprobes]
   listing({ liveRelays: 1, runningRelays: 0 })
 
-  const result = stopStaleDaemonRunningNothing('/nonexistent-runtime', { pid: daemon.pid })
+  const result = stopStaleDaemonRunningNothing('/nonexistent-runtime', incumbent)
   expect(await settle(result)).toBe(gone)
   expect(exit.reprobes).toEqual([])
   // The one shutdown it sent: never a second.

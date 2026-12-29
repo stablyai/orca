@@ -61,6 +61,7 @@ export async function replaceStaleOrMismatchedDaemon(
   if (!adoptedForCleanup) {
     params.releaseAdoptionClient()
   }
+  const incumbent = params.expectedOwner ?? adoptedForCleanup?.getDaemonIdentity() ?? null
   const incumbentPid = adoptedForCleanup?.getDaemonIdentity()?.pid ?? params.pidRecordPid
   const replacementLabel = params.stalePackagedBundle
     ? 'launched before the current app bundle was installed'
@@ -127,11 +128,7 @@ export async function replaceStaleOrMismatchedDaemon(
       if (
         handover?.status === 'declined' &&
         params.stalePackagedBundle &&
-        (await stopStaleDaemonRunningNothing(
-          params.runtimeDir,
-          incumbentPid === undefined ? null : { pid: incumbentPid },
-          params.isCanceled
-        ))
+        (await stopStaleDaemonRunningNothing(params.runtimeDir, incumbent, params.isCanceled))
       ) {
         if (params.expectedOwner) {
           params.onIncumbentReplaced?.(params.expectedOwner, { confirmedAbsentOnly: true })

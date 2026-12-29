@@ -1,3 +1,4 @@
+import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import {
   endpointIsProvenDead,
@@ -26,21 +27,22 @@ async function isEndpointGone(socketPath: string): Promise<boolean> {
 
 /**
  * Stops a stale daemon that refused idle retirement yet runs no terminal or agent: its old code
- * can hold ended agents it never settles, so it would never go idle (#57828). Only the daemon the
- * pid record names is stopped, and only once an app has collected everything those agents printed:
- * unread output, or a daemon that can't say, keeps it for the periodic recheck to try again.
+ * can hold ended agents it never settles, so it would never go idle (#57828). Only the
+ * `incumbent` start is stopped (a pid alone can be reused), and only once an app has collected
+ * everything those agents printed: unread output, or a daemon that can't say, keeps it for the
+ * periodic recheck to try again.
  */
 export async function stopStaleDaemonRunningNothing(
   runtimeDir: string,
-  pidRecord: { pid: number } | null,
+  incumbent: DaemonEndpointIdentity | null,
   isCanceled?: () => boolean
 ): Promise<boolean> {
-  if (!pidRecord || isCanceled?.()) {
+  if (!incumbent || isCanceled?.()) {
     return false
   }
   let endedRelayCount: number | undefined
   try {
-    const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, pidRecord.pid, {
+    const result = await cleanupDaemonForProtocol(runtimeDir, PROTOCOL_VERSION, incumbent, {
       unlessRunning: true,
       isCanceled
     })

@@ -23,8 +23,8 @@ export function countRunningDaemonWork(
   ) {
     return null
   }
-  const held = result.liveRelays ?? undefined
-  const running = result.runningRelays ?? undefined
+  // Only an absent count is an older daemon's; null is invalid (JSON turns NaN into it).
+  const { liveRelays: held, runningRelays: running } = result
   if (
     (held !== undefined && !isRelayCount(held)) ||
     (running !== undefined && !isRelayCount(running)) ||
@@ -58,7 +58,10 @@ export async function daemonRelayOutputCollected(
   client: Pick<DaemonClient, 'request'>,
   listed: ListSessionsResult
 ): Promise<boolean> {
-  const held = listed.liveRelays ?? 0
+  const held = listed.liveRelays === undefined ? 0 : listed.liveRelays
+  if (!isRelayCount(held)) {
+    return false
+  }
   if (held === 0) {
     return true
   }
