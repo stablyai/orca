@@ -200,6 +200,8 @@ export type PersistedUIState = {
   _deepseekStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Mistral Vibe status item. */
   _mistralVibeStatusBarDefaultAdded?: boolean
+  /** One-shot migration flag for adding the default-on TRAE status item. */
+  _traeStatusBarDefaultAdded?: boolean
   /** One-shot migration flag for adding the default-on Git blame status item. */
   _gitBlameStatusBarDefaultAdded?: boolean
   statusBarItems: StatusBarItem[]

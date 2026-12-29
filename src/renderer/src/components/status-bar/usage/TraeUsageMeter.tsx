@@ -3,6 +3,7 @@ import { TRAE_USAGE_LABEL, type TraeUsage } from '#shared/agent-usage/trae-usage
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { UsageBar, UsageValue } from './usage-meter'
+import { formatUsagePercentageLabel } from './usage-percentage-label'
 
 function traeCreditsText(usage: NonNullable<TraeUsage>, t: Translate): string {
   return usage.status === 'available'
@@ -16,10 +17,16 @@ function traeCreditsText(usage: NonNullable<TraeUsage>, t: Translate): string {
       : t('auto.components.status.bar.tooltip.f8b8dbed85', 'Usage unavailable')
 }
 
-export function formatTraeUsageSummary(usage: NonNullable<TraeUsage>, t: Translate): string {
+export function formatTraeUsageSummary(
+  usage: NonNullable<TraeUsage>,
+  display: UsagePercentageDisplay,
+  t: Translate
+): string {
   const remaining = usage.status === 'available' ? usage.remainingPercent : undefined
-  const credits = traeCreditsText(usage, t)
-  return `${TRAE_USAGE_LABEL} · ${credits}${remaining != null ? ` · ${remaining}%` : ''}`
+  const summary = `${TRAE_USAGE_LABEL} · ${traeCreditsText(usage, t)}`
+  return remaining == null
+    ? summary
+    : `${summary} · ${formatUsagePercentageLabel(100 - remaining, display, t)}`
 }
 
 export function TraeUsageMeter({

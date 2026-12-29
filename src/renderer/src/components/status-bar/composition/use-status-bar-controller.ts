@@ -1,6 +1,3 @@
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useTraeUsage } from '../usage/use-trae-usage'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useEffect, useRef, useState } from 'react'
@@ -16,6 +13,7 @@ import {
   isStatusBarItemAvailable,
   isZcodeStatusBarItemAvailable
 } from './status-bar-agent-gating'
+import { useTraeStatusBarItemAvailable } from './use-trae-status-bar-availability'
 import {
   buildStatusBarUsageSettings,
   getVisibleUsageProvider,
@@ -107,16 +105,9 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     })
 
   const traeItemEnabled = statusBarItems.includes('trae')
-  const trae = useTraeUsage(
-    statusBarVisible &&
-      traeItemEnabled &&
-      !isWebClientLocation() &&
-      !remoteOwned &&
-      usageMachine.shownHostId === LOCAL_EXECUTION_HOST_ID &&
-      settings != null &&
-      isTuiAgentEnabled('trae', settings.disabledTuiAgents)
-  )
-  const visibleTraeUsage = traeItemEnabled ? trae.usage : null
+  const traeAvailable = useTraeStatusBarItemAvailable()
+  const trae = useTraeUsage(statusBarVisible && traeItemEnabled && traeAvailable)
+  const visibleTraeUsage = traeItemEnabled && traeAvailable ? trae.usage : null
 
   if (!statusBarVisible) {
     return null
@@ -315,6 +306,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
     statusBarItems,
     statusBarUsageMode,
     toggleStatusBarItem,
+    traeAvailable,
     usageLoading,
     usageMachine,
     usageSurface,

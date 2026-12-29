@@ -76,7 +76,7 @@ export function UsagePreviewDescription(props: {
     return earlier ? `${body}. ${earlier}` : body
   })
 
-  const segments = trae ? [...text, formatTraeUsageSummary(trae, t)] : text
+  const segments = trae ? [...text, formatTraeUsageSummary(trae, display, t)] : text
   const joined = segments.filter(Boolean).join('. ')
 
   return joined ? <span className="sr-only">{joined}</span> : null

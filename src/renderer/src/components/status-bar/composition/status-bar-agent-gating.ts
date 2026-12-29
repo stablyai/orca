@@ -3,6 +3,9 @@ import type {
   ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { StatusBarItem } from '../../../../../shared/ui-chrome/ui-chrome-types'
 import { isProviderConfigured } from './status-bar-provider-visibility'
 
@@ -15,8 +18,7 @@ const CLI_GATED_ITEMS: ReadonlySet<StatusBarItem> = new Set([
   'kimi',
   'grok',
   'zcode',
-  'muse',
-  'trae'
+  'muse'
 ])
 
 export function isStatusBarItemAvailable(
@@ -44,6 +46,26 @@ export function isAntigravityStatusBarItemAvailable(
     antigravityTarget?.runtime === 'wsl' ||
     isProviderConfigured(antigravity) ||
     isStatusBarItemAvailable('antigravity', detectedAgentIds)
+  )
+}
+
+/** Local-only TRAE toggle availability; independent of whether the item is currently checked. */
+export function isTraeStatusBarItemAvailable(options: {
+  detectedAgentIds: readonly TuiAgent[] | null
+  settings: Pick<GlobalSettings, 'disabledTuiAgents'> | null | undefined
+  isWebClient: boolean
+  remoteOwned: boolean
+  isWslOwner: boolean
+  shownHostId: string | null
+}): boolean {
+  return (
+    !options.isWebClient &&
+    !options.remoteOwned &&
+    !options.isWslOwner &&
+    options.shownHostId === LOCAL_EXECUTION_HOST_ID &&
+    options.settings != null &&
+    isTuiAgentEnabled('trae', options.settings.disabledTuiAgents) &&
+    options.detectedAgentIds?.includes('trae') === true
   )
 }
 

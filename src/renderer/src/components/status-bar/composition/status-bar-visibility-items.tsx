@@ -24,7 +24,8 @@ type StatusBarVisibilityItem = {
 export function statusBarVisibilityItems(
   t: Translate,
   detectedAgentIds: TuiAgent[] | null,
-  rateLimits: RateLimitState
+  rateLimits: RateLimitState,
+  traeAvailable: boolean
 ): StatusBarVisibilityItem[] {
   const items: StatusBarVisibilityItem[] = [
     {
@@ -142,6 +143,9 @@ export function statusBarVisibilityItems(
     }
   ]
   return items.filter(({ id }) => {
+    if (id === 'trae') {
+      return traeAvailable
+    }
     if (id === 'antigravity') {
       return isAntigravityStatusBarItemAvailable(
         detectedAgentIds,
