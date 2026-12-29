@@ -2027,6 +2027,7 @@
         "tooLong": "代理 URL 過長。",
         "invalid": "請輸入有效的代理 URL。",
         "unsupportedProtocol": "請使用 http、https、socks、socks4 或 socks5 代理 URL。",
+        "unsupportedHeadlessProtocol": "SSH 主機僅支援 http 或 https 代理伺服器 URL。",
         "missingHost": "代理 URL 必須包含主機。"
       }
     },
@@ -11352,6 +11353,7 @@
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "選填。用逗號、分號或換行符分隔主機。",
           "0adfce9fa7": "支援 http、https、socks、socks4 和 socks5 URL。",
+          "headlessHttpProxyHelp": "支援 http 和 https URL。",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "留空以使用系統設定與繼承的代理伺服器變數。",
           "823e0f15b1": "用於 Orca 網路請求和本機終端機子行程的代理 URL。",

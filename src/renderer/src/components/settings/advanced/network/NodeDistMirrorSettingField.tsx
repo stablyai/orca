@@ -6,6 +6,7 @@ import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
 import { nodeDistMirrorRefusalText } from '@/ssh/ssh-host-node-download-copy'
+import { ThisComputerScopeLabel } from '../../host-scope/setting-scope-label'
 
 type MirrorDraft = { source: string; text: string; error: string | null }
 
@@ -49,12 +50,15 @@ export function NodeDistMirrorSettingField({
 
   return (
     <div className="space-y-2">
-      <Label htmlFor="settings-node-dist-mirror-url">
-        {t(
-          'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorLabel',
-          'Node.js Download Mirror'
-        )}
-      </Label>
+      <div className="flex items-center gap-1.5">
+        <Label htmlFor="settings-node-dist-mirror-url">
+          {t(
+            'auto.components.settings.AdvancedNetworkSettingsSection.nodeDistMirrorLabel',
+            'Node.js Download Mirror'
+          )}
+        </Label>
+        <ThisComputerScopeLabel />
+      </div>
       <Input
         id="settings-node-dist-mirror-url"
         value={current.text}

@@ -872,6 +872,7 @@
         "tooLong": "代理 URL 过长",
         "invalid": "请输入有效的代理 URL",
         "unsupportedProtocol": "请使用 http、https、socks、socks4 或 socks5 代理 URL",
+        "unsupportedHeadlessProtocol": "SSH 主机仅支持 http 或 https 代理 URL。",
         "missingHost": "代理 URL 必须包含主机"
       }
     },
@@ -10168,6 +10169,7 @@
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "可选，用逗号、分号或换行符分隔主机",
           "0adfce9fa7": "支持 http、https、socks、socks4 和 socks5 URL",
+          "headlessHttpProxyHelp": "支持 http 和 https URL。",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "留空以使用系统设置和继承的代理变量。",
           "823e0f15b1": "用于 Orca 网络请求和本地终端子进程的代理 URL",

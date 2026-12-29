@@ -1051,6 +1051,7 @@
         "tooLong": "プロキシ URL が長すぎます。",
         "invalid": "有効なプロキシ URL を入力してください。",
         "unsupportedProtocol": "http、https、socks、socks4、socks5 のいずれかのプロキシ URL を使用してください。",
+        "unsupportedHeadlessProtocol": "SSH ホストでは http または https のプロキシ URL を使用してください。",
         "missingHost": "プロキシ URL にはホストが必要です。"
       }
     },
@@ -10166,6 +10167,7 @@
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "任意。ホストはカンマ、セミコロン、または改行で区切ります。",
           "0adfce9fa7": "http、https、socks、socks4、socks5 の URL をサポートします。",
+          "headlessHttpProxyHelp": "http および https の URL に対応しています。",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "空欄にすると、システム設定と継承したプロキシ変数を使います。",
           "823e0f15b1": "Orca ネットワークリクエストとローカルターミナルの子のプロキシ URL。",

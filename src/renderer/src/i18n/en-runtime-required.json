@@ -3930,6 +3930,7 @@
         "invalid": "Enter a valid proxy URL.",
         "missingHost": "Proxy URL must include a host.",
         "tooLong": "Proxy URL is too long.",
+        "unsupportedHeadlessProtocol": "Use an http or https proxy URL on SSH hosts.",
         "unsupportedProtocol": "Use an http, https, socks, socks4, or socks5 proxy URL."
       }
     },

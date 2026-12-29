@@ -118,6 +118,10 @@ export class RuntimeClientSettingsController {
     }
   }
 
+  usesHeadlessProxyRules(): boolean {
+    return this.isHeadless()
+  }
+
   async update(updates: RuntimeClientSettingsUpdate) {
     if (!this.store?.getSettings || !this.store.updateSettings) {
       throw new Error('runtime_unavailable')
@@ -140,7 +144,9 @@ export class RuntimeClientSettingsController {
     const pending = hookReconcile.loadAgentHookEdit(this.store, updates, heldProof)
     const hooks = pending ? await pending : null
     let beforeSettings = this.store.getSettings()
-    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform)
+    const patch = buildRuntimeClientSettingsPatch(beforeSettings, updates, process.platform, {
+      headless: this.isHeadless()
+    })
     if (hooks) {
       const saved = await hooks.saveAgentHookEdit(this.store, patch)
       hookReconcile.trackHookSetting(saved.before, saved.result, updates)

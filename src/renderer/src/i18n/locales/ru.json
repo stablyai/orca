@@ -2132,6 +2132,7 @@
         "tooLong": "Слишком длинный URL прокси.",
         "invalid": "Введите корректный URL прокси.",
         "unsupportedProtocol": "Используйте URL прокси с протоколом http, https, socks, socks4 или socks5.",
+        "unsupportedHeadlessProtocol": "Для узлов SSH используйте URL прокси http или https.",
         "missingHost": "URL прокси должен содержать адрес сервера."
       }
     },
@@ -11861,6 +11862,7 @@
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "Необязательно. Разделяйте серверы запятыми, точками с запятой или переносами строк.",
           "0adfce9fa7": "Поддерживаются URL http, https, socks, socks4 и socks5.",
+          "headlessHttpProxyHelp": "Поддерживаются URL http и https.",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "Оставьте пустым для использования системных настроек и унаследованных переменных прокси.",
           "823e0f15b1": "URL прокси для сетевых запросов Orca и дочерних процессов локальных терминалов.",

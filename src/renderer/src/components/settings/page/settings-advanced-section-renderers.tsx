@@ -37,7 +37,11 @@ export function renderAdvancedSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('advanced')}
     >
       {view.isSectionMounted('advanced') ? (
-        <AdvancedPane settings={model.settings} updateSettings={model.updateSettings} />
+        <AdvancedPane
+          settings={model.settings}
+          updateSettings={model.updateSettings}
+          hostScope={model.settingsHostScope}
+        />
       ) : null}
     </SettingsSection>
   ) : null

@@ -2207,6 +2207,7 @@
         "tooLong": "Die Proxy-URL ist zu lang.",
         "invalid": "Eine gültige Proxy-URL eingeben.",
         "unsupportedProtocol": "Eine Proxy-URL mit http, https, socks, socks4 oder socks5 verwenden.",
+        "unsupportedHeadlessProtocol": "Für SSH-Hosts nur eine http- oder https-Proxy-URL verwenden.",
         "missingHost": "Die Proxy-URL muss einen Host enthalten."
       }
     },
@@ -11353,6 +11354,7 @@
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "Optional. Hosts durch Kommas, Semikolons oder Zeilenumbrüche trennen.",
           "0adfce9fa7": "Unterstützt http-, https-, socks-, socks4- und socks5-URLs.",
+          "headlessHttpProxyHelp": "Unterstützt http- und https-URLs.",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "Leer lassen, um Systemeinstellungen und übernommene Proxy-Variablen zu verwenden.",
           "823e0f15b1": "Proxy-URL für Orca-Netzwerkanfragen und lokale Terminal-Unterprozesse.",

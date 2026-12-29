@@ -137,7 +137,9 @@ export async function consumeCodexRateLimitResetCredit(options: {
   } catch (error) {
     // Older Codex CLIs lack account/rateLimitResetCredit/consume; fall back to HTTP (#5494).
     if (error instanceof CodexRpcMethodUnsupportedError) {
-      return consumeCodexRateLimitResetCreditFromBackend(options, requestCodexBackend)
+      return consumeCodexRateLimitResetCreditFromBackend(options, (url, init) =>
+        requestCodexBackend(url, init, options.networkProxySettings)
+      )
     }
     throw error
   }

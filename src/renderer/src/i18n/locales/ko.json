@@ -850,6 +850,7 @@
         "tooLong": "프록시 URL이 너무 깁니다.",
         "invalid": "유효한 프록시 URL을 입력하세요.",
         "unsupportedProtocol": "http, https, socks, socks4 또는 socks5 프록시 URL을 사용하세요.",
+        "unsupportedHeadlessProtocol": "SSH 호스트에서는 http 또는 https 프록시 URL만 사용하세요.",
         "missingHost": "프록시 URL에는 호스트가 포함되어야 합니다."
       }
     },
@@ -10168,6 +10169,7 @@
           "3e431564b5": "localhost, 127.0.0.1, *.internal",
           "33ee3ca3af": "선택 사항. 쉼표, 세미콜론 또는 새 줄로 호스트를 구분합니다.",
           "0adfce9fa7": "http, https, SOCKS, SOCKS4, SOCKS5 URL을 지원합니다.",
+          "headlessHttpProxyHelp": "http 및 https URL을 지원합니다.",
           "476f302aca": "http://proxy.example.com:8080",
           "1e214e265a": "시스템 설정과 상속된 프록시 변수를 사용하려면 비워 두세요.",
           "823e0f15b1": "Orca 네트워크 요청 및 로컬 터미널의 자식 프로세스에 사용할 프록시 URL입니다.",
