@@ -30569,7 +30569,6 @@
     "contactGroup": "ボットグループ",
     "contactBot": "ボット",
     "reasoning": "推論",
-    "openInTerminal": "ターミナルで開く",
     "commandNotRunnable": "コマンドを実行できません",
     "otherAgents": "その他の Agent",
     "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
@@ -37290,6 +37289,8 @@
     "noMatchesHelp": "キーワードを減らすか、リンクを貼り付けてください。",
     "showClosedIssues": "クローズ済みの Issue を表示",
     "showClosedPullRequests": "マージ済みとクローズ済みを表示",
-    "noTypedSources": "Issue や PR はまだありません"
+    "noTypedSources": "Issue や PR はまだありません",
+    "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
+    "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
   }
 }
