@@ -54,6 +54,7 @@ def holds(by):
 
 t = collections.Counter()
 lost = {}
+quiet = {}
 seen = collections.Counter()
 events = collections.defaultdict(list)
 asks, back = (collections.defaultdict(lambda: collections.defaultdict(list)) for _ in range(2))
@@ -114,6 +115,10 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
                 t[arm, 'repeats'] += more > own; t[arm, 'missing'] += r1['missing'] > (x['check'] == 'missing'); t[arm, 'changed'] += r1['changed'] > 0
                 t[arm, 'repeats in the self-test'] += more
             lost.setdefault(arm, [0, []]); lost[arm][0] += size; lost[arm][1] += [(m or {}).get('losses', []) for m in n['meters']]
+            # A program that misses an answer prints nothing for 13 s: 12 s of waiting for it and 1 s for a second one. That is no hold.
+            answered = iter(n['asked'])
+            silent = [i % 3 != 0 and next(answered).split(' ')[:2] != ['11', '11'] for i in range(size)]
+            v = quiet.setdefault(f'{arm}, floods whose program got every answer', [0, []]); v[0] += silent.count(False); v[1] += [(m or {}).get('losses', []) for m, x in zip(n['meters'], silent) if not x]
             for x in r:
                 if 'stands still' in x['step']: print('  APP STANDS STILL', os.path.basename(job), os.path.basename(d), x['ok'], x.get('error'), json.dumps({k: v for k, v in x['notes'].items() if k != 'reads'}))
             for m in n['meters']:
@@ -181,5 +186,6 @@ for a in ARMS:
 if '--five' in sys.argv:
     for a in FIXED: checks[f'{a}: no gap sent, not even one that a picture covered later'] = t[a, 'gaps, also when a picture covered them later'] == 0
 holds(lost)
+holds(quiet)
 for k, v in checks.items(): print('pass' if v else 'MISS', k)
 print('PASS' if all(checks.values()) else 'MISSED')

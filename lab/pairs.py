@@ -4,7 +4,7 @@ KIND, DIR, TRIAL = sys.argv[1], sys.argv[2], '--trial' in sys.argv
 MIXED = KIND == 'mixed'
 BASE = 'plain' if MIXED else 'old'
 OTHERS = ('newhost', 'newapp') if MIXED else ('new',)
-SERVERS = {'node-ab': 18, 'bun-daemon-ab': 18} if MIXED else {'node-ab': 8, 'bun-ab': 8, 'bun-daemon-ab': 8}
+SERVERS = {'node-ab': 18, 'bun-daemon-ab': 18} if MIXED else {'node-ab': 8, 'bun-ab': 8, 'bun-daemon-ab': 16 if '--five' in sys.argv else 8}
 MEASURES = ('unfinished', 'lasting', 'froze')
 floods = collections.Counter()
 still = collections.defaultdict(list)

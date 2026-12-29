@@ -121,3 +121,13 @@ The app stood still: queue at most 255,146 bytes, connection closed after 53 s, 
 
 ADDED TO THE COUNTED RUN'S RULE, before it starts: in the natural part the median of the longest still moment with both must not be above main's in the same run.
 Its builds: both PRs on the main that has #92215, with "hold output behind one block too large for the snapshot buffer" (04cb060e265), after one short trial of them.
+
+
+BUILDS FOR TRIAL 5 AND THE COUNTED RUN (sides.json revision 13): main c8f48c7bbe9, which has #92215; both PRs merged with it (997343053c9 and df2dc59fe83, together 8884fa57189).
+Trial 5: natural parts 1 and 2, forced part 1. If clean, the counted run follows without a change.
+COUNTED RUN, SIZE (fixed now, before trial 5): forced 4 jobs for each server, 45 floods a session. Natural 8 jobs for Node and for Bun with a Node daemon, and 16 for Bun
+with a Bun daemon, because trial 4 showed +3.7% output time there from two jobs. 120 floods a session, 4 sessions a job. In every job both builds of main and of the PRs run
+in turn against the same kind of server and daemon, and output time is compared inside the job. All limits stay: at most 5% at the upper end for each server alone, and the
+pause limit. The 16 jobs also weigh double in the freeze difference over all servers.
+Holds of about 13 s in the forced part, trial 4: all 34 were in floods whose program missed an answer, none of the 117 floods with all answers had a hold over 2 s. The program waits 12 s for the
+answer and 1 s for a second one and prints nothing. The holds are therefore shown a second time for floods whose program got every answer.
