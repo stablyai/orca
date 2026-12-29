@@ -81,5 +81,9 @@ describe('createTerminalEscapeScanner', () => {
       text: 'A\nB\nC',
       csiCalls: [['', '31', 'm']]
     })
+    expect(scan('\x1b\t\x1b', ']0;hidden\x07visible\x1b\t\x1b', '[31m!')).toEqual({
+      text: 'visible!',
+      csiCalls: [['', '31', 'm']]
+    })
   })
 })
