@@ -294,7 +294,7 @@ function HarnessSwitcherBody({
     const apply = () => writes.forEach(([row, next]) => onSetOption(row, next))
     const switched = harnessSwitch.switchTo(agent)
     // Nothing staged: apply now, even before the chat can switch agents; the host clear still runs.
-    if (!harnessSwitch.pickedTargetSelection) {
+    if (!harnessSwitch.pickedTargetSelection && !harnessSwitch.clearingPick) {
       apply()
       lastSwitch.current = Promise.resolve(true)
       return

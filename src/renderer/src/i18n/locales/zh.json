@@ -11188,7 +11188,7 @@
           "c94cfa634c": "端口",
           "47e082bc17": "部署",
           "dc1dc52aaa": "用户名",
-          "2ee9bcd2e8": "服务器，部署@服务器：2222，ssh：//服务器",
+          "2ee9bcd2e8": "server, deploy@server:2222, ssh://server",
           "ce370ce674": "主机或别名 *",
           "298de87a88": "标签",
           "8c922dffba": "复用 SSH 连接以加快设置",
@@ -17514,8 +17514,7 @@
             "fileCount_other": "{{value0}} 个文件",
             "databaseCount_one": "{{value0}} 个数据库",
             "databaseCount_other": "{{value0}} 个数据库",
-            "scanning": "正在扫描 {{value0}}",
-            "checking": "正在检查 {{value0}}",
+            "loadingSessions": "正在加载会话：{{value0}}",
             "agentCheckedCount_other": "{{agent}}：已检查 {{settled}} / {{total}} 个历史记录候选项",
             "historyRefreshed": "历史记录已刷新",
             "agentCheckedCount_one": "{{agent}}：已检查 {{settled}} / {{total}} 个历史候选项"
@@ -18277,9 +18276,6 @@
           "FeatureWallModal": {
             "33dca8bbbe": "Orca 的一个简短的、逐个工作流程的浏览",
             "3567e147c8": "了解 Orca"
-          },
-          "FeatureWallPreview": {
-            "a666384798": "也在这个工作流程中"
           },
           "FeatureWallRail": {
             "69ea857689": "已完成",
@@ -19717,8 +19713,6 @@
           "912e136cd9": "发送",
           "a743da52ff": "展开详情",
           "a41fb5376e": "折叠详情",
-          "5ae84475cc": "关闭",
-          "b06e13fcf7": "关闭智能体",
           "0272969e28": "发送给该智能体",
           "justNow": "刚刚",
           "timeAgo": "{{duration}} 前",
@@ -23100,7 +23094,6 @@
         "paused": "目标已暂停",
         "blocked": "目标受阻",
         "limited": "目标受限",
-        "attachmentsUnsupported": "在设定目标之前删除附件",
         "checks_other": "{{count}} 次检查",
         "last-check": "上次目标检查",
         "set": "目标",
@@ -26243,6 +26236,12 @@
         "addedCount_other": "已添加 {{count}} 个文件",
         "moreFailures": "…还有 {{count}} 个"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "关闭",
+        "closeAgent": "关闭 Agent"
+      }
     }
   },
   "dashboardPopout": {
@@ -28074,6 +28073,7 @@
       "sortResultsAriaLabel": "结果排序：{{value0}}",
       "remoteDisabled": "此计算机上的搜索已关闭，请在该计算机上启用会话记录索引，才能搜索其会话",
       "titleOnly": "此计算机上的全文搜索已关闭，因此仅匹配会话标题",
+      "listIncomplete": "会话列表正在加载，结果可能不完整",
       "notReady": "搜索索引尚未就绪，请稍后重试",
       "noService": "此计算机无法使用搜索，可能需要更新 Orca，或使用支持搜索的运行时",
       "failed": "无法搜索此计算机，请检查连接后重试",
@@ -30503,6 +30503,7 @@
     "contactBot": "Bot",
     "reasoning": "推理",
     "openInTerminal": "在终端中打开",
+    "terminalIgnoresModel": "{{agent}} 在终端中使用自己的模型。你的选择仅适用于聊天。",
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜索 Bots 和模型",
@@ -31274,44 +31275,6 @@
         "name": "借助 AI 交付",
         "description": "让 AI 为你准备提交和 PR 草稿"
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "并行工作区编排"
-      },
-      "tile02": {
-        "title": "Ghostty 级终端"
-      },
-      "tile03": {
-        "title": "原生集成 GitHub 与 Linear"
-      },
-      "tile04": {
-        "title": "支持的 CLI 智能体"
-      },
-      "tile05": {
-        "title": "内嵌浏览器 + 设计模式"
-      },
-      "tile06": {
-        "title": "远程工作区"
-      },
-      "tile07": {
-        "title": "Monaco 编辑器，拖给智能体"
-      },
-      "tile08": {
-        "title": "行内评审，反馈给智能体"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "键盘优先"
-      },
-      "tile11": {
-        "title": "掌握用量与速率限制"
-      },
-      "tile12": {
-        "title": "PDF、图片、CSV、Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -31660,14 +31623,10 @@
   },
   "bots": {
     "workIntro": {
-      "title": "工作者智能体和任务跟踪现在是可选功能",
-      "body": "你的 bots 也可以自行处理工作，并让任务和问题只出现在聊天中。",
-      "openSettings": "打开设置",
-      "keep": "保持不变",
-      "exampleRequest": "修复登录问题",
-      "exampleTask": "找出原因并修复",
-      "exampleWorker": "登录修复",
-      "exampleQuestion": "要停止支持 Node 18 吗？"
+      "eyebrow": "Bots 新功能",
+      "title": "Bots 现在可以不使用工作者智能体",
+      "body": "你的 bots 可以自行处理代码工作。任务跟踪也是可选的。",
+      "openSettings": "打开设置"
     },
     "connectorBrowser": {
       "openIn": "打开方式…",
@@ -31742,7 +31701,7 @@
       "telegram": "在 Telegram 群组、论坛话题和私信中与 bot 聊天。",
       "lark": "在飞书或 Lark 群组和私信中与 bot 聊天。",
       "title": "连接器",
-      "teams": "在 Microsoft Teams 频道、话题和私信中与助手聊天"
+      "teams": "在 Microsoft Teams 频道、话题和私信中与 bot 聊天"
     },
     "files": {
       "tab": "文件"
@@ -35015,6 +34974,9 @@
       "orca": {
         "only": "仅连接 {{name}}",
         "already": "{{workspace}} 的 Slack 已有 Orca。请在 Slack 中点击“允许”以添加 {{name}}。",
+        "first": "请在 Slack 中批准 Orca 以添加 {{name}}。只需操作一次。",
+        "unopened": "请在 Slack 中批准 Orca 以添加 {{name}}。",
+        "declined": "Orca 未在 Slack 中获得批准。",
         "waitingDetail": "请在 Slack 中完成操作。如果需要管理员批准 Orca，请在批准后返回此处。",
         "continue": "在 Slack 中继续",
         "adding": "正在将 {{name}} 添加到 Slack…",
@@ -35898,8 +35860,12 @@
         "rateLimited": "尝试次数过多。请等待一分钟，然后重试",
         "signedOut": "登录 Orca Cloud 以连接 Microsoft Teams",
         "unreachable": "无法连接到 Orca Cloud。请检查网络连接，然后重试",
-        "unknownBot": "Orca Cloud 不认识这个助手。请一分钟后重试。",
-        "otherHost": "这个助手属于另一台电脑。请在那台电脑上连接。"
+        "unknownBot": "Orca Cloud 不认识这个 bot。请一分钟后重试。",
+        "otherHost": "这个 bot 属于另一台电脑。请在那台电脑上连接。",
+        "ownerSetsUp": "目前只有这个 bot 的所有者可以在 Teams 中设置它。",
+        "signInBusy": "其他人正在这个 bot 所有者的电脑上登录。请几分钟后重试。",
+        "ownerUpdates": "这个 bot 的所有者需要先更新 Orca。",
+        "signInReplaced": "由于这位所有者的 bot 开始了另一次登录，你的登录已结束。请几分钟后重试。"
       },
       "status": {
         "attention": "需要处理",
@@ -35940,7 +35906,7 @@
       },
       "itsMe": {
         "title": "连接你的 Microsoft 账户",
-        "why": "让你的助手在 Teams 中认出你",
+        "why": "让你的 bot 在 Teams 中认出你",
         "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
         "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
         "goBack": "回到 Teams，再问一次。",
@@ -35957,6 +35923,12 @@
       "unreadable": {
         "team": "{{name}} 无法读取 {{team}} 中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。",
         "unnamed": "{{name}} 无法读取某个团队中较早的消息。团队所有者可以解决：将 {{name}} 从该团队移除，再重新添加。"
+      },
+      "owner": {
+        "signIn": "请登录一次 Microsoft，让 {{name}} 可以回答。",
+        "hasTo": "{{owner}} 需要登录一次 Microsoft。",
+        "ask": "请让 {{owner}} 登录一次 Microsoft。在此之前，{{name}} 无法在 Teams 中回答。",
+        "unnamed": "这个 bot 的所有者需要登录一次 Microsoft。在此之前，{{name}} 无法在 Teams 中回答。"
       }
     }
   },

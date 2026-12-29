@@ -67,11 +67,14 @@ export function AiVaultPanelSearch({
   search,
   noAgents,
   listed,
+  listIncomplete,
   children
 }: {
   search: ReturnType<typeof useAiVaultPanelSearch>
   noAgents: boolean
   listed: boolean
+  /** Only listed sessions are matched, and the list is still refreshing. */
+  listIncomplete: boolean
   children: ReactNode
 }) {
   const t = useTranslate()
@@ -202,6 +205,17 @@ export function AiVaultPanelSearch({
           ) : null}
         </div>
       )}
+      {/* Its own live region, so a refresh doesn't re-announce the notice above. */}
+      <div role="status" className="text-xs text-muted-foreground">
+        {listIncomplete && !noAgents && (
+          <p className="px-3 py-2">
+            {t(
+              'sessionSearch.panel.listIncomplete',
+              'Session list loading; results may be incomplete.'
+            )}
+          </p>
+        )}
+      </div>
       {children}
       {response?.kind === 'results' && response.page.hasMore && (
         <div className="border-t border-sidebar-border p-2">

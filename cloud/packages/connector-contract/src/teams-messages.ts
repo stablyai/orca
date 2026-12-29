@@ -13,9 +13,14 @@ export const TEAMS_ID_PATTERN = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/
 // only then. Kept out of CONNECTOR_CLOUD_FEATURES: only the code that serves Teams lists it.
 export const CONNECTOR_CLOUD_TEAMS_FEATURE = 'teams'
 
+// Listed beside it by a cloud that serves `${bots}/<bot id>/teams/teammate-setup`.
+export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
+
 // POST `${bots}/<bot id>/teams/setup`: Microsoft's sign-in, which starts the assistant's app in that
 // person's company, goes on after a stop, or hands a declined one in again. It ends as a connect trip
 // does, and only its redeem (`${teams}/connect/redeem`) by the same Orca account makes anything.
+// `…/teams/teammate-setup` takes and answers the same for a teammate of a shared assistant, who signs in
+// as themselves: it links nobody to the account.
 export const ConnectorBotTeamsSetupRequestSchema = z
   .object(ConnectStartFields)
   .refine(loopbackIsWhole, LOOPBACK_NOT_WHOLE)
@@ -65,7 +70,9 @@ export const ConnectorBotTeamsCompanySchema = z.object({
   // no other team is said to be fine. No name when Microsoft doesn't say it in time.
   unreadableTeams: z
     .array(z.object({ id: z.string().min(1), name: z.string().trim().min(1).optional() }))
-    .optional()
+    .optional(),
+  // The assistant's owner hasn't signed in to Microsoft in this company: until then it answers nobody there.
+  needsOwner: z.literal(true).optional().catch(undefined)
 })
 
 // GET `${bots}/<bot id>/teams`: each company the assistant is in or being set up in, oldest first.

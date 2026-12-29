@@ -102,7 +102,8 @@ export async function dispatchLocalConnectorAction(
   }
   const { runtime } = context
   const target =
-    runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
+    runtime.parts.bots.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ??
+    null
   const { text } = input.args
   const args = text ? { ...input.args, text: redactPostText(text) } : input.args
   const answer = await adapter.act(
