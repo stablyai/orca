@@ -1,10 +1,1 @@
-[
-  {
-    "name": "split",
-    "ref": "385ab6ddd5bfd2e367fb2cb20004873e0d647c58"
-  },
-  {
-    "name": "both",
-    "ref": "841863604a3098c27fb7dd73da04185873f2e8f7"
-  }
-]
+[{ "name": "plain", "ref": "7839321016184071f48036bc6424e03ce646cbb7" }]
