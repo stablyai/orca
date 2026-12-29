@@ -37,11 +37,11 @@ export async function recordGroupWorker(
     groups.changed()
     for (const handle of bound.mailboxes) {
       if (restoredMailNeedsRunningAgent(handle)) {
-        groups.runtime.redriveVerifiedGroupMail(bound.session, new Set([handle]))
+        groups.runtime.parts.bots.redriveVerifiedGroupMail(bound.session, new Set([handle]))
       } else {
-        groups.runtime.deliverPendingMessagesForHandle(handle)
+        groups.runtime.parts.mail.deliverPendingMessagesForHandle(handle)
       }
     }
-    groups.runtime.notifyMessageArrived(`orca_session_id:${bound.session}`, 'message')
+    groups.runtime.parts.mail.notifyMessageArrived(`orca_session_id:${bound.session}`, 'message')
   }
 }

@@ -1,5 +1,5 @@
 import type { RuntimeLeafRecord } from '../records/runtime-terminal-state-records'
-import { isMainLayoutCacheOracleEnabled } from '../surface/layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import {
   buildPlainPatchedLeaves,
   patchPartitionedSingleWorkspace,

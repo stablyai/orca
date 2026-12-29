@@ -224,13 +224,14 @@ async function senderOf(
   source: ConnectorSource,
   { runtime, replyId, target }: SendInput
 ): Promise<((files: readonly OutboundFileItem[]) => Promise<OutboundFileSendResult>) | null> {
+  const { bots } = runtime.parts
   const [liveHost, lifecycle] =
     source === 'lark'
-      ? [runtime.larkHost, runtime.larkHostLifecycle]
+      ? [bots.larkHost, bots.larkHostLifecycle]
       : source === 'telegram'
-        ? [runtime.telegramHost, runtime.telegramHostLifecycle]
+        ? [bots.telegramHost, bots.telegramHostLifecycle]
         : source === 'imessage'
-          ? [runtime.imessageHost, null]
+          ? [bots.imessageHost, null]
           : [null, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
   return host ? (files) => host.bridge.sendFiles(target.key.externalId, replyId, files) : null
@@ -239,13 +240,15 @@ async function senderOf(
 /** Validates files, drains earlier queued words via the connector, and sends files synchronously. */
 export async function sendLocalFiles(input: {
   runtime: ReplyDrainers & {
-    larkHost?: SenderHost | null
-    larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
-    telegramHost?: SenderHost | null
-    telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
-    imessageHost?: SenderHost | null
-    parts?: {
-      bots?: { chatAppHostLifecycle?: { filesTo(id: string): LocalFileWay | null } | null }
+    parts: {
+      bots: {
+        larkHost?: SenderHost | null
+        larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        telegramHost?: SenderHost | null
+        telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        imessageHost?: SenderHost | null
+        chatAppHostLifecycle?: { filesTo(id: string): LocalFileWay | null } | null
+      }
     }
   }
   journal: ConnectorReplyJournal | null | undefined
@@ -261,7 +264,7 @@ export async function sendLocalFiles(input: {
   const { key, place, turnId } = input.target
   const { source, externalId } = key
   const plugin =
-    source === 'plugin' ? runtime.parts?.bots?.chatAppHostLifecycle?.filesTo(externalId) : undefined
+    source === 'plugin' ? runtime.parts.bots.chatAppHostLifecycle?.filesTo(externalId) : undefined
   if (!isLocal(source) && source !== 'plugin') {
     throw localTextOnlyRefusal(source)
   }

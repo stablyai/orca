@@ -1,3 +1,5 @@
+import { botWorkChoiceTexts } from '#shared/bots/settings/bot-work-choice-texts'
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -121,7 +123,10 @@ describe('bot item reassignment', () => {
     expect(mails).toHaveLength(1)
     expect(mails[0]!.ownerBotId).toBe(BOT_B.id)
     expect(mails[0]!.chatId).toBe(BOT_B.chatSessionId)
-    const wakeText = botItemChangeMail(mails[0]!.changes)
+    const wakeText = botItemChangeMail(
+      mails[0]!.changes,
+      botWorkChoiceTexts(BOT_WORK_CHOICE_DEFAULTS)
+    )
     expect(wakeText?.subject).toContain('reassigned it to you')
     expect(wakeText?.body).toContain('Release team owns this check.')
     expect(wakeText?.body).toContain('orca bot item show 1')
