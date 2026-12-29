@@ -45,3 +45,6 @@ TRIAL. Written before any build of it exists. It is not counted, but the counted
 At most 16 jobs at once.
 Judges: together.py for part 1 (made from forced.py), pairs.py drop for part 2.
 Each part is judged once, when all its jobs have ended.
+
+BUILDS, before any of them exists: main 074cf7e0e6e; both 5abf5c74922 = that main with #91471 (0ec233a18a5) and #89021 (8a9bbe579f2), merged without a conflict; mainslow and bothslow the same with the server's
+output 40 ms late. Random floods on the app code of #91471 before that merge: 0 of 5,000 with lost lines.

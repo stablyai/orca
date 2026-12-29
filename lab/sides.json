@@ -1,23 +1,23 @@
 {
-  "commit": "4991226f2e0deb26c4b2e9f6758880c740d8fa40",
-  "version": "1.4.326-hourly.202612282130",
-  "revision": 8,
+  "commit": "074cf7e0e6ebba04f82e2c7afd5b54acc73e7718",
+  "version": "1.4.327-hourly.202612290600",
+  "revision": 9,
   "sides": [
     "main",
-    "fix",
+    "both",
     "mainslow",
-    "fixslow"
+    "bothslow"
   ],
   "appSides": [
     "main",
-    "fix",
+    "both",
     "mainslow",
-    "fixslow"
+    "bothslow"
   ],
   "commits": {
-    "main": "4991226f2e0deb26c4b2e9f6758880c740d8fa40",
-    "fix": "8a9bbe579f2a6c333986c010cf47d088d373e823",
-    "mainslow": "4991226f2e0deb26c4b2e9f6758880c740d8fa40",
-    "fixslow": "8a9bbe579f2a6c333986c010cf47d088d373e823"
+    "main": "074cf7e0e6ebba04f82e2c7afd5b54acc73e7718",
+    "both": "5abf5c749220f139b4169745e0f7cf55e335e7ea",
+    "mainslow": "074cf7e0e6ebba04f82e2c7afd5b54acc73e7718",
+    "bothslow": "5abf5c749220f139b4169745e0f7cf55e335e7ea"
   }
 }
