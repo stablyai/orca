@@ -28,6 +28,8 @@ export type RuntimeServerRowState = {
   effectiveDetails: RuntimeHostDetails | undefined
   connectionState: RuntimeServerConnectionState
   isReachable: boolean
+  /** As in the status bar: a server too old to use still answers, and is asked again until disconnected. */
+  canDisconnect: boolean
   accessRevoked: boolean
   repairRoute: RuntimePairingRepairRoute
   /** What went wrong, in full; the row truncates it to one line. */
@@ -99,6 +101,7 @@ export function useRuntimeServerRowState(
     effectiveDetails,
     connectionState,
     isReachable,
+    canDisconnect: isReachable || entryReachable,
     accessRevoked,
     repairRoute,
     problem: accessRevoked

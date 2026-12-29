@@ -231,9 +231,9 @@ function VisibleRecoveryBanner({
   )
 }
 
-// Why not while unreachable: then the usual cards say so and offer Reconnect.
+// Why only a current answer: an unreachable server may have been updated, and a recovery card can offer Reconnect.
 const answersAsTooOld = (entry: RuntimeEnvironmentStatus | undefined): boolean =>
-  isRuntimeServerTooOld(entry) && entry?.snapshot?.verification !== 'unavailable'
+  isRuntimeServerTooOld(entry) && (entry?.snapshot?.verification ?? 'verified') === 'verified'
 
 function ServerTooOldCard({ environmentId }: { environmentId: string | null }): React.JSX.Element {
   const t = useTranslate()
