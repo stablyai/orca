@@ -23218,13 +23218,11 @@
         "percentLabel": "コンテキストを {{percent}}% 使用",
         "title": "コンテキスト",
         "estimated": "最後の応答から推定。",
-        "deferredNote": "必要時に読み込まれます。使用量には含まれません。",
+        "onDemand": "必要時に読み込み・使用量に含まず",
         "categories": {
           "systemPrompt": "システムプロンプト",
           "systemTools": "システムツール",
-          "deferredSystemTools": "システムツール（必要時）",
           "mcpTools": "MCP ツール",
-          "deferredMcpTools": "MCP ツール（必要時）",
           "mcpInstructions": "MCP の指示",
           "customAgents": "カスタム Agent",
           "memoryFiles": "メモリーファイル",
@@ -30571,7 +30569,6 @@
     "contactGroup": "ボットグループ",
     "contactBot": "ボット",
     "reasoning": "推論",
-    "openInTerminal": "ターミナルで開く",
     "commandNotRunnable": "コマンドを実行できません",
     "otherAgents": "その他の Agent",
     "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
@@ -37292,6 +37289,8 @@
     "noMatchesHelp": "キーワードを減らすか、リンクを貼り付けてください。",
     "showClosedIssues": "クローズ済みの Issue を表示",
     "showClosedPullRequests": "マージ済みとクローズ済みを表示",
-    "noTypedSources": "Issue や PR はまだありません"
+    "noTypedSources": "Issue や PR はまだありません",
+    "alwaysStartNew": "常に新規ワークスペースで開始しますか？",
+    "alwaysStartLast": "常に前回のワークスペースで開始しますか？"
   }
 }
