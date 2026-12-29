@@ -33,10 +33,12 @@ function stateLabel(state: HostedMergeQueueEntryState, t: Translate): string {
 
 function EntryRow({
   repo,
-  entry
+  entry,
+  pollKey
 }: {
   repo: Repo
   entry: HostedMergeQueueEntry
+  pollKey: number
 }): React.JSX.Element {
   const t = useTranslate()
   const eta = formatMergeQueueEta(entry.etaSeconds, t)
@@ -74,7 +76,12 @@ function EntryRow({
       {entry.testCommitSha && (
         <CollapsibleContent>
           <div className="ms-4 border-s border-border/60">
-            <MergeQueueEntryJobs key={entry.testCommitSha} repo={repo} sha={entry.testCommitSha} />
+            <MergeQueueEntryJobs
+              key={entry.testCommitSha}
+              repo={repo}
+              sha={entry.testCommitSha}
+              pollKey={pollKey}
+            />
           </div>
         </CollapsibleContent>
       )}
@@ -185,7 +192,7 @@ export function MergeQueuePopoverContent({
       </div>
       <div className="flex max-h-[min(60vh,28rem)] flex-col overflow-y-auto py-1 scrollbar-sleek">
         {mine.map((entry) => (
-          <EntryRow key={entry.prNumber} repo={repo} entry={entry} />
+          <EntryRow key={entry.prNumber} repo={repo} entry={entry} pollKey={snapshot.readAt} />
         ))}
         {[...removed, ...merged].map((departure) => (
           <DepartureRow key={`d-${departure.prNumber}`} repo={repo} departure={departure} />
@@ -196,7 +203,7 @@ export function MergeQueuePopoverContent({
               <div className="mx-2 my-1 border-t border-border/60" />
             )}
             {others.map((entry) => (
-              <EntryRow key={entry.prNumber} repo={repo} entry={entry} />
+              <EntryRow key={entry.prNumber} repo={repo} entry={entry} pollKey={snapshot.readAt} />
             ))}
           </>
         )}

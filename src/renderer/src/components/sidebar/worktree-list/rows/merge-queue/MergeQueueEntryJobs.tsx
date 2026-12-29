@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import { Circle, CircleCheck, CircleMinus, CircleX, ExternalLink, Loader2 } from 'lucide-react'
 import { CheckJobLogTail } from '@/components/right-sidebar/checks-panel/logs/check-job-log-tail'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
@@ -37,8 +37,21 @@ function jobMinutes(job: HostedMergeQueueJob): number | null {
   return Number.isFinite(ms) && ms >= 0 ? Math.max(1, Math.round(ms / 60_000)) : null
 }
 
+function hasUnfinished(jobs: HostedMergeQueueJob[]): boolean {
+  return jobs.length === 0 || jobs.some((job) => job.status !== 'completed')
+}
+
 /** CI jobs of the commit the queue tests for one entry; a failed job opens its log excerpt. */
-export function MergeQueueEntryJobs({ repo, sha }: { repo: Repo; sha: string }): React.JSX.Element {
+export function MergeQueueEntryJobs({
+  repo,
+  sha,
+  pollKey
+}: {
+  repo: Repo
+  sha: string
+  /** Changes on each queue read, so unfinished jobs are read again while expanded. */
+  pollKey: number
+}): React.JSX.Element {
   const t = useTranslate()
   // null while loading; 'failed' when the read failed, which differs from no jobs yet.
   const [jobs, setJobs] = useState<HostedMergeQueueJob[] | 'failed' | null>(null)
@@ -58,6 +71,31 @@ export function MergeQueueEntryJobs({ repo, sha }: { repo: Repo; sha: string }):
       live = false
     }
   }, [repo.id, repo.path, sha, attempt])
+
+  const jobsRef = useRef(jobs)
+  useEffect(() => {
+    jobsRef.current = jobs
+  }, [jobs])
+  const lastPollKey = useRef(pollKey)
+  useEffect(() => {
+    if (lastPollKey.current === pollKey) {
+      return
+    }
+    lastPollKey.current = pollKey
+    const current = jobsRef.current
+    if (!Array.isArray(current) || !hasUnfinished(current)) {
+      return
+    }
+    let live = true
+    // Refresh in place: keep the shown jobs if this read fails.
+    void window.api.mergeQueue
+      ?.jobs({ repoPath: repo.path, repoId: repo.id, sha })
+      .then((next) => live && Array.isArray(next) && setJobs(next))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [pollKey, repo.id, repo.path, sha])
 
   const openLog = (job: HostedMergeQueueJob, key: string): void => {
     if (opened?.key === key) {

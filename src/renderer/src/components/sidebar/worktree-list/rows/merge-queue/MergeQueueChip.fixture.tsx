@@ -73,6 +73,8 @@ function snapshot(
 }
 
 function seed(value: HostedMergeQueueSnapshot, open = false): void {
+  // Why: the fixture page is reused, so each fixture installs its own api stub.
+  stubMergeQueueApi(value)
   useMergeQueueStore.setState({
     byRepo: { [repo.id]: { status: 'ok', snapshot: value } },
     openRepoId: open ? repo.id : null
@@ -129,10 +131,6 @@ function stubMergeQueueApi(value: HostedMergeQueueSnapshot): void {
 
 export const popoverOpen = defineFixture({
   width: 480,
-  setup: () => {
-    const value = snapshot(queue, [removed])
-    stubMergeQueueApi(value)
-    seed(value, true)
-  },
+  setup: () => seed(snapshot(queue, [removed]), true),
   render: () => <HeaderRow />
 })
