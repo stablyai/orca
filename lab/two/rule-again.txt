@@ -39,3 +39,4 @@ THE PHONE'S KNOWN CASE, told apart by positions, not by the look of a line. The 
   Every other repeat, and any missing or changed line, fails as before. A repeat that is found only in the rows at the end, with no joint or text that says after which picture it came, counts as an ordinary failure.
   VOID if a phone round has no block with a position.
 From the start of the counted run nothing changes any more: no code in the two PRs, no driver, no rule, no judge.
+TRIAL 2, not counted, older builds, one job with a phone: only to see that the phone's positions are recorded and that the changed quiet round works.

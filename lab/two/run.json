@@ -1,22 +1,10 @@
 {
- "name": "again-trial",
+ "name": "again-trial2",
  "appRun": 52560112864,
  "serverRun": 52560112890,
  "jobs": [
   {
    "server": "node",
-   "second": "window"
-  },
-  {
-   "server": "node",
-   "second": "phone"
-  },
-  {
-   "server": "bun",
-   "second": "window"
-  },
-  {
-   "server": "bun",
    "second": "phone"
   }
  ],
@@ -32,7 +20,7 @@
  },
  "size": {
   "control": 0,
-  "still": 0,
+  "still": 1,
   "natural": 0,
   "resize": 0,
   "leave": 2,
