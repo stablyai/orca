@@ -1,9 +1,14 @@
+import { spawn } from 'node:child_process'
+import { once } from 'node:events'
 import * as fsPromises from 'node:fs/promises'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
+import * as inProcessSessions from '../../../providers/pty/kill-all'
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
 import { listLocalProcessesForExitProofFromRuntimeController } from '../../../ipc/pty/runtime/inventory-operations'
@@ -327,8 +332,18 @@ it('requires confirmation when a restart joins startup after a live session impo
 })
 
 it.each(['failed', 'timed out'])(
-  'restarts into a daemon after the startup launch %s, and survives a second failure',
+  'restarts into a daemon after the startup launch %s, and a second failure ends no local terminal',
   async (startup) => {
+    const localTerminals = new Set(['local-terminal'])
+    using _list = vi
+      .spyOn(LocalPtyProvider.prototype, 'listProcesses')
+      .mockImplementation(async () => [...localTerminals].map((id) => ({ id, cwd: '', title: '' })))
+    using _stop = vi
+      .spyOn(LocalPtyProvider.prototype, 'shutdown')
+      .mockImplementation(async (id) => void localTerminals.delete(id))
+    using _inProcess = vi
+      .spyOn(inProcessSessions, 'hasInProcessTerminalSessions')
+      .mockImplementation(() => localTerminals.size > 0)
     const fallback = getLocalPtyProvider()
     const servers: DaemonServer[] = []
     const held = Promise.withResolvers<void>()
@@ -370,12 +385,14 @@ it.each(['failed', 'timed out'])(
       held.resolve()
       await startFailed
       await expect(restartDaemon()).rejects.toThrow('daemon did not start')
+      expect(localTerminals.size).toBe(1)
       expect(await listSessions()).toMatchObject({ degraded: true })
       // New terminals open in the app at once instead of waiting for another launch.
       expect(createLocalPtyStartupPromises().getLocalPtyStartupPromise()).toBeUndefined()
 
       failing = false
-      await expect(restartDaemon()).resolves.toMatchObject({ status: 'restarted' })
+      await expect(restartDaemon()).resolves.toEqual({ status: 'restarted', killedCount: 1 })
+      expect(localTerminals.size).toBe(0)
       expect(await listSessions()).toMatchObject({ degraded: false })
       expect(getLocalPtyProvider()).toBe(getDaemonProvider())
     } finally {
@@ -453,6 +470,94 @@ it('answers a restart asked for during the startup launch once that launch ended
     await Promise.all(servers.map((server) => server.shutdown()))
   }
 })
+
+it.each([
+  ['silent', 'createServer(() => {}).listen(process.argv[2], ready)'],
+  ['unreachable', 'createServer(() => {}).listen(0, ready)'],
+  ['non-accepting', 'createServer(() => {}).listen(process.argv[2], ready)', true]
+])(
+  'asks before replacing a %s daemon that startup kept, then replaces it',
+  async (_, listen, holdsConnects = false) => {
+    const fallback = getLocalPtyProvider()
+    const dir = getDaemonRuntimeDir()
+    const servers: DaemonServer[] = []
+    const launchNonce = 'silent'
+    await rm(getDaemonSocketPath(dir), { force: true })
+    // ast-grep-ignore: test-no-wall-clock -- must match the real start time of the process below
+    const startedAtMs = Date.now()
+    const silent = spawn(
+      process.execPath,
+      [
+        '-e',
+        `const ready = () => console.log('ready'); require('node:net').${listen}`,
+        'daemon-entry',
+        getDaemonSocketPath(dir),
+        getDaemonTokenPath(dir),
+        '--launch-nonce',
+        launchNonce
+      ],
+      { stdio: ['ignore', 'pipe', 'inherit'] }
+    )
+    // The exit event can trail the exit, so ask the system.
+    const isRunning = () => {
+      try {
+        return process.kill(silent.pid!, 0)
+      } catch {
+        return false
+      }
+    }
+    const connect = Socket.prototype.connect
+    // Like a Windows pipe without a free instance: the connect neither succeeds nor fails.
+    using _connects = vi.spyOn(Socket.prototype, 'connect').mockImplementation(function (
+      this: Socket,
+      ...args: unknown[]
+    ) {
+      const isHeld =
+        holdsConnects &&
+        JSON.stringify(args).includes(JSON.stringify(getDaemonSocketPath(dir))) &&
+        isRunning()
+      return isHeld ? this : Reflect.apply(connect, this, args)
+    })
+    using _launch = vi
+      .spyOn(launcher, 'createOutOfProcessLauncher')
+      .mockImplementation(() => async ({ launchNonce: next, restartOwner }) => {
+        // Only a confirmed owner lets the real preflight end a live daemon.
+        if (isRunning() && restartOwner?.launchNonce === launchNonce) {
+          silent.kill('SIGKILL')
+          await once(silent, 'exit')
+        }
+        if (isRunning()) {
+          throw new DaemonEndpointOwnershipError('The running daemon did not answer')
+        }
+        await serveDaemon(servers, PROTOCOL_VERSION, next!)
+        return { launchNonce: next, shutdown: () => servers.at(-1)!.shutdown() }
+      })
+    try {
+      await once(silent.stdout, 'data')
+      await writeFile(getDaemonTokenPath(dir), 'token', { mode: 0o600 })
+      await writeFile(
+        getDaemonPidPath(dir),
+        JSON.stringify({ pid: silent.pid, startedAtMs, launchNonce })
+      )
+      registerDeferredDaemonProviderInitializer((ctx) => initDaemonPtyProvider(ctx.signal, ctx))
+      const asked = await restartDaemon()
+      expect(asked).toMatchObject({ status: 'confirmation-required', adopted: { launchNonce } })
+      expect(isRunning()).toBe(true)
+
+      await expect(restartDaemon({ confirmedDaemon: asked.adopted })).resolves.toMatchObject({
+        status: 'restarted'
+      })
+      expect(isRunning()).toBe(false)
+      expect(getLocalPtyProvider()).toBe(getDaemonProvider())
+    } finally {
+      silent.kill('SIGKILL')
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await Promise.all(servers.map((server) => server.shutdown()))
+    }
+  },
+  60_000
+)
 
 async function serveDaemon(
   servers: DaemonServer[],

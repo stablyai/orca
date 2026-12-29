@@ -103,6 +103,8 @@ export type DaemonLaunchPolicy = {
   disableRustDaemon?: boolean
   macLaunchdLabelSuffix?: string
   entryFileName?: 'daemon-entry.js' | 'daemon-relay-entry.js'
+  /** Keep a silent daemon that may still run work; only where the user can confirm a Restart. */
+  preserveUnresponsiveWork?: boolean
 }
 
 export type IdleDaemonCleanupOutcome = 'retired' | 'busy' | 'replaced' | 'retiring-timeout'
@@ -161,6 +163,7 @@ export type ReplacementPreflightOptions = {
   restartOwnerStopped?: boolean
   isRestartCanceled?: () => boolean
   isRestartInFlight?: () => boolean
+  preserveUnresponsiveWork?: boolean
   adoptionIdentity: DaemonEndpointIdentity | null
   releaseAdoptionClient: () => void
   takeAdoptionClient: () => DaemonClient | null

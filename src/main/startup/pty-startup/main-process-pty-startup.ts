@@ -63,7 +63,8 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
     // Only GUI macOS daemons follow login-session death; serve must survive SSH disconnect.
     try {
       await startDesktopDaemonProvider(options, {
-        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode
+        macosLoginSessionWatch: process.platform === 'darwin' && !state.isServeMode,
+        preserveUnresponsiveWork: !state.isServeMode
       })
     } finally {
       // Failed and unscoped launches still need standalone provider isolation.

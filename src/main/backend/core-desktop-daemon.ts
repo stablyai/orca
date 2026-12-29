@@ -31,6 +31,7 @@ export function prepareDesktopDaemon(
     async (options) => {
       try {
         await startDesktopDaemonProvider(options, {
+          preserveUnresponsiveWork: true,
           beforeDaemonSpawn: helperRuntime?.beforeDaemonSpawn,
           macosLoginSessionWatch: helperRuntime?.macosLoginSessionWatch,
           onMacDaemonProgress:

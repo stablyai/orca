@@ -46,7 +46,7 @@ export async function installOrcadConnectorHost(
 /** Only the desktop host can start browser sign-in here. */
 export function installOrcadOrcaAccount(
   runtime: {
-    bots: Pick<BotController, 'list'>
+    parts: { bots: { records: Pick<BotController, 'list'> } }
     serveOrcaProfile: (profileId: string) => void
     getConnectorCloud: () => Pick<
       ConnectorCloud,
@@ -71,7 +71,7 @@ export function installOrcadOrcaAccount(
         )
       }),
     accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => runtime.bots,
+      bots: () => runtime.parts.bots.records,
       profileId: () => profileId
     }),
     // A sign-out or switch on this server stops its relay and connector at once, as on the desktop.

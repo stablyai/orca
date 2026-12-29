@@ -33,6 +33,8 @@ export function startDesktopDaemonProvider(
     ...policy,
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     manualRestart: options.manualRestart,
+    onDemand: options.lazy,
+    restartOwner: options.restartOwner,
     shouldInstall: options.shouldInstall,
     shouldKillOnAbort: options.shouldKillOnAbort,
     onCommitted: options.lazy ? options.onCommitted : undefined,

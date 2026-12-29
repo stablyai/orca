@@ -35,7 +35,8 @@ export type DesktopMetrics = {
 export type AppProcessMetric = {
   pid: number
   type?: string
-  cpu?: { percentCPUUsage?: number }
+  creationTime?: number
+  cpu?: { percentCPUUsage?: number; cumulativeCPUUsage?: number }
   memory?: { workingSetSize?: number; privateBytes?: number }
   [key: string]: unknown
 }

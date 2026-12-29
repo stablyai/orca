@@ -113,7 +113,7 @@ async function installMainWindowCoreServices(
           await import('../../providers/accounts/agent-auth-restart-preservation')
         await Promise.all([
           preserveAgentAuthBeforeRestart({ codexRuntimeHome, store }),
-          state.core.runtime?.bots.slackIcons.shownRecords.finalSave()
+          state.core.runtime?.parts.bots.records.slackIcons.shownRecords.finalSave()
         ])
       },
       onQuit: quitFromUserCommand,

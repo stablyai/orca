@@ -69,7 +69,7 @@ export async function recordedStatusSender(
   const sessionId =
     creatorSession(runtime.parts.orchestration.getOrchestrationDb(), sender).sessionId ??
     callerSessionId
-  const bot = sessionId ? botOfSession(runtime.bots, sessionId) : null
+  const bot = sessionId ? botOfSession(runtime.parts.bots.records, sessionId) : null
   return bot && isRecordedStatus(mail, sessionId) ? bot : null
 }
 
@@ -101,19 +101,19 @@ export async function statusNoteInstead(
   if (!bot || !sessionId || !isRecordedStatus(mail, sessionId)) {
     return null
   }
-  const target = runtime.bots.list().find((entry) => entry.id === receiving.bot.id)
+  const target = runtime.parts.bots.records.list().find((entry) => entry.id === receiving.bot.id)
   const refusal = target
     ? botRequestRefusal({
-        enabled: runtime.bots.enabled(),
+        enabled: runtime.parts.bots.records.enabled(),
         target,
         senderBotId: bot.id,
         toOtherChat: toOtherChat(receiving, sessionId),
         type: 'status',
         fromWorker: acting.worker !== undefined
       })
-    : botNotFound(receiving.bot.name, runtime.bots.list())
+    : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
   if (refusal || !target) {
-    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.bots.list()))
+    return refuse(refusal ?? botNotFound(receiving.bot.name, runtime.parts.bots.records.list()))
   }
   const sameBot = target.id === bot.id
   const askerSessionId = sameBot ? (receiving.chat ?? target.chatSessionId) : null
@@ -154,7 +154,8 @@ async function recordBotStatusNote(
   const item = await statusItem(runtime, store, acting, mail.item)
   const text = `Status from ${acting.bot.name} for ${target.name}: ${mail.subject}${mail.body?.trim() ? `\n\n${mail.body}` : ''}`
   await store.orcaComment(item.uid, text, 'bot-status')
-  const owner = runtime.bots.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
+  const owner =
+    runtime.parts.bots.records.list().find((bot) => bot.id === item.ownerBotId)?.name ?? 'its bot'
   const n = item.number
   // The bot's own other chat is the reader there, not the bot by name.
   const reader = target.id === acting.bot.id ? 'your other chat' : target.name

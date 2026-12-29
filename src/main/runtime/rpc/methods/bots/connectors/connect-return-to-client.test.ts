@@ -36,7 +36,7 @@ fake.forced.set(LINEAR_START, {
 const context = {
   caller: { kind: 'mobile' },
   runtime: {
-    bots: { assertEnabled: () => {} },
+    parts: { bots: { records: { assertEnabled: () => {} } } },
     notifyConnectorStatusChanged: () => {},
     getConnectorCloud: () =>
       new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)

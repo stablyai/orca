@@ -267,7 +267,7 @@ export async function activateBackendRuntime(
   const { createOrcadPairedEnvironmentOptions } =
     await import('../orcad/host-runtime/orcad-paired-environment-options')
   const pairedEnvironments = createOrcadPairedEnvironmentOptions(
-    isDesktop,
+    host.desktopProfile ? null : { userDataPath: runtimeUserDataPath, store: profileStore },
     host.desktopPairing?.onEnvironmentVerified
   )
   // A headless host runs its connectors and automations from startup.
@@ -408,6 +408,7 @@ export async function activateBackendRuntime(
   const connector = await installOrcadConnectorHost(
     runtime,
     profileStore,
+    pairedEnvironments.sharedHosts,
     registerCleanup,
     host.desktopProfile ? 'desktop' : 'serve'
   )
@@ -441,7 +442,7 @@ export async function activateBackendRuntime(
     : undefined
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
-  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.getRuntimeId())
+  clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
   if (host.startDesktopConnections) {
     await host.startDesktopConnections(runtime, profileStore, connector.lifetime)
   }
@@ -457,7 +458,7 @@ export async function activateBackendRuntime(
       ),
     () => ({
       pid: process.pid,
-      runtimeId: runtime.getRuntimeId(),
+      runtimeId: runtime.parts.host.getRuntimeId(),
       boundEndpoint: rpc.getWebSocketEndpoint()
     })
   )
@@ -486,7 +487,7 @@ export async function activateBackendRuntime(
 
   const readiness = await buildOrcadServeReadiness({
     options: host.options,
-    runtime,
+    host: runtime.parts.host,
     rpc,
     collectHealth
   })

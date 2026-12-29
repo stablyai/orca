@@ -20,7 +20,7 @@ import {
 import { structuredWorkerIdentities } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import type { ChatHostRuntime } from '../../../../session-tabs/chat/structured-chat-host-contract'
 import type { PaneAgentsPart } from '../../../../agent-session/status/pane-agents-part'
@@ -68,11 +68,11 @@ export const ORCHESTRATION_SESSION_WORKERS_METHODS = [
   })
 ]
 
-export type SessionWorkersRuntime = Pick<OrcaRuntimeService, 'getAgentStatusSnapshotFn'> &
-  ChatHostRuntime &
+export type SessionWorkersRuntime = ChatHostRuntime &
   FederatedFleetRuntime &
   PartialTerminalPresenceReads & {
     parts: {
+      host: Pick<RuntimeHostPart, 'getAgentStatusSnapshotFn'>
       orchestration: Pick<
         RuntimeOrchestrationPart,
         'getOrchestrationDb' | 'getOrchestrationFleetAgentStatusSnapshot'
@@ -248,7 +248,10 @@ export function readDispatchFleetEvidence(
   runtime: SessionWorkersRuntime,
   workerRows?: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
 ): DispatchFleetEvidence {
-  const rows = filterDispatchFleetStatusRows(runtime.getAgentStatusSnapshotFn?.() ?? [], workerRows)
+  const rows = filterDispatchFleetStatusRows(
+    runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
+    workerRows
+  )
   return {
     statuses: runtime.parts.orchestration.getOrchestrationFleetAgentStatusSnapshot(undefined, rows),
     chatStatusRows: latestLiveAgentStatusRowsByPaneKey(rows)

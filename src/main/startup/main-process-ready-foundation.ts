@@ -230,7 +230,7 @@ export async function initializeReadyFoundation(): Promise<void> {
   logStartupMilestone('store-loaded')
   followHttp1CompatibilityMode(nativeSettings, canonicalUserDataPath, profile.profile.id)
   setDefaultWslDistroOverride(store.getSettings().terminalWindowsWslDistro ?? null)
-  followNativeSettingChanges(nativeSettings, hangWatchdog)
+  followNativeSettingChanges(nativeSettings, hangWatchdog, profile.profile.id)
   store.onSettingsChanged((updates, settings) => {
     if ('terminalWindowsWslDistro' in updates) {
       setDefaultWslDistroOverride(settings.terminalWindowsWslDistro ?? null)
