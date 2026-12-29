@@ -263,7 +263,7 @@ export function writeKeybindingOverride(
   const blockingConflict = findKeybindingConflicts(
     keybindingPlatform,
     resolveKeybindingOverrides(platform, candidateOverrides, defaultOverrides, ignoredActionIds),
-    { includeMainProcessInterception: true, ignoredActionIds }
+    { includeMainProcessInterception: true, includeWorkspaceCapture: true, ignoredActionIds }
   ).find((conflict) =>
     keybindingConflictBlocksSave(
       conflict,
