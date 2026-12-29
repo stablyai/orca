@@ -109,6 +109,18 @@ export function refreshedGitHubRow(
     : refreshedGitHubTask(row, read)
 }
 
+export function matchesGitLabDetail(
+  source: GitLabWorkItem,
+  read?: Partial<Pick<GitLabWorkItem, 'number' | 'type' | 'url'>>
+): boolean {
+  return (
+    (read?.number === undefined || read.number === source.number) &&
+    (read?.type === undefined || read.type === source.type) &&
+    // glab can map the project's web host and port to a different configured host.
+    (!read?.url || !source.url || read.url === source.url)
+  )
+}
+
 export function refreshedGitLabTask(
   task: HostedTask<'gitlab'>,
   read: Partial<Pick<GitLabWorkItem, (typeof ROW_FIELDS)[number] | 'mergeable'>>,

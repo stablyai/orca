@@ -102,13 +102,14 @@ function runProbe(
   client: HostStatusClient,
   listener: ProbeListener
 ): { retryNow: () => void; stop: () => void } {
-  const epoch = hostConnectionEpoch(client)
   let cancelled = false
   let retryTimer: ReturnType<typeof setTimeout> | null = null
   let failureRetries = 0
 
   function attempt(): void {
     retryTimer = null
+    // A cutover retry reads the replacement connection, so the answer is recorded under its epoch.
+    const epoch = hostConnectionEpoch(client)
     void sendHostStatusRead(client).then(
       (reply) => {
         if (cancelled) {
