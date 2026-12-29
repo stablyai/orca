@@ -132,7 +132,7 @@ function readableTextblock(
   const emphasis = block.children.flatMap((node, index) =>
     isCode(node) ? node.marks.filter(isEmphasis).map(({ type }) => `${index} ${type.name}`) : []
   )
-  if (!emphasis.length || block.content.size > MAX_TRIED_CODE_UNITS || isClearlyReadable(block)) {
+  if (!emphasis.length || isClearlyReadable(block)) {
     return block
   }
   const withEmphasis = (kept: string[]): ProseMirrorNode => {
