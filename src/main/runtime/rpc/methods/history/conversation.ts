@@ -28,9 +28,20 @@ export const CONVERSATION_METHODS = [
     handler: (params, context) => {
       const host = parseExecutionHostId(params.executionHostId)
       const forward = getRuntimeDesktopSurface().forwardConversationReferenceCreate
-      return host?.kind === 'runtime' && forward
-        ? forward(params)
-        : hostOperations(context).create(params)
+      if (host?.kind !== 'runtime' || !forward) {
+        return hostOperations(context).create(params)
+      }
+      const { signal, callerScope, pairedDeviceParentId } = context
+      if (callerScope && callerScope.kind !== 'owner') {
+        if (callerScope.kind !== 'runtime-paired' || pairedDeviceParentId !== undefined) {
+          throw new Error('The referenced conversation is not available on this host.')
+        }
+        return forward(params, {
+          ownWslHostsOnly: true,
+          ...(signal ? { signal } : {})
+        })
+      }
+      return signal ? forward(params, { signal }) : forward(params)
     }
   }),
   defineMethod({

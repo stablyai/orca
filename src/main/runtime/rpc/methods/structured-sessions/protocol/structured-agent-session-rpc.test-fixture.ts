@@ -18,6 +18,7 @@ import type { StructuredAgentSessionStatusSubscriber } from '../../../../../nati
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { ChatTabsPart } from '../../../../session-tabs/chat/chat-tabs-part'
 import type { RpcAnyMethodDeclaration, RpcContext, RpcResponse } from '../../../core'
+import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../../dispatcher'
 import { STRUCTURED_AGENT_SESSION_METHODS } from '../structured-agent-session'
 import { recordingStructuredAgentSessionLogger } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
@@ -151,7 +152,8 @@ type RuntimeOverrides = Record<string, unknown> & { parts?: object }
 
 export function dispatcher(
   runtimeOverrides: RuntimeOverrides = {},
-  methods: readonly RpcAnyMethodDeclaration[] = STRUCTURED_AGENT_SESSION_METHODS
+  methods: readonly RpcAnyMethodDeclaration[] = STRUCTURED_AGENT_SESSION_METHODS,
+  callerScope?: RpcCallerScope
 ): RpcDispatcher {
   reset(chatHostCalls)
   Object.assign(chatHostCalls, {
@@ -227,7 +229,11 @@ export function dispatcher(
     ...overrides
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this partial runtime supplies the dispatcher methods under test and runtimeOverrides; a missing access fails the test.
-  return new RpcDispatcher({ runtime: runtime as unknown as OrcaRuntimeService, methods })
+  return new RpcDispatcher({
+    runtime: runtime as unknown as OrcaRuntimeService,
+    methods,
+    callerScope
+  })
 }
 
 /** Reply transport carries the negotiated client identity the capability gate reads. */

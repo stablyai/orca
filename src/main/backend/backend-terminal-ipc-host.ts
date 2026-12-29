@@ -63,7 +63,7 @@ export type BackendTerminalIpcHost = {
  * and dispatches Row 5 terminal identity, spawn/attach, inspection and restoration calls.
  */
 export function createBackendTerminalIpcHost(
-  callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  callHost?: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
 ): BackendTerminalIpcHost {
   const invokeHandlers = new Map<string, PtyInvokeListener>()
   const onListeners = new Map<string, PtyOnListener[]>()
@@ -116,16 +116,26 @@ export function createBackendTerminalIpcHost(
     isResourceViewVisible: (rendererId) => (admittedResourceViewCounts.get(rendererId) ?? 0) > 0,
     ...(callHost
       ? {
-          forwardConversationReference: (method, request) =>
-            callHost({ op: 'conversationReference', method, request }).then((result) =>
-              ConversationReferencePageSchema.parse(result)
-            ),
-          forwardConversationReferenceCreate: (request) =>
-            callHost({
-              op: 'conversationReference',
-              method: 'conversation.createReference',
-              request
-            }).then((result) => ConversationReferenceSchema.parse(result))
+          forwardConversationReference: (method, request, options) =>
+            callHost(
+              {
+                op: 'conversationReference',
+                method,
+                request,
+                ...(options?.ownWslHostsOnly ? { options: { ownWslHostsOnly: true } } : {})
+              },
+              options?.signal
+            ).then((result) => ConversationReferencePageSchema.parse(result)),
+          forwardConversationReferenceCreate: (request, options) =>
+            callHost(
+              {
+                op: 'conversationReference',
+                method: 'conversation.createReference',
+                request,
+                ...(options?.ownWslHostsOnly ? { options: { ownWslHostsOnly: true } } : {})
+              },
+              options?.signal
+            ).then((result) => ConversationReferenceSchema.parse(result))
         }
       : {})
   })

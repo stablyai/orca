@@ -320,7 +320,8 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
     z.object({
       op: z.literal('conversationReference'),
       method: z.enum(['conversation.createReference', 'conversation.read']),
-      request: z.unknown()
+      request: z.unknown(),
+      options: z.object({ ownWslHostsOnly: z.boolean().optional() }).optional()
     })
   ])
 )

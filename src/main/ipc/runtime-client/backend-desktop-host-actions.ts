@@ -230,12 +230,14 @@ export async function handleDesktopHostAction(
     if (parsed.method === 'conversation.read') {
       return forwardConversationReference(
         parsed.method,
-        ConversationReferenceReadParams.parse(parsed.request)
+        ConversationReferenceReadParams.parse(parsed.request),
+        { ...parsed.options, ...(signal ? { signal } : {}) }
       )
     }
     return forwardConversationReference(
       parsed.method,
-      ConversationReferenceCreateParams.parse(parsed.request)
+      ConversationReferenceCreateParams.parse(parsed.request),
+      { ...parsed.options, ...(signal ? { signal } : {}) }
     )
   }
   await applySavedProxySettings(parsed)

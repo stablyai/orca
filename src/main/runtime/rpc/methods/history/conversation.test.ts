@@ -104,6 +104,53 @@ describe('conversation reference RPC', () => {
     }
   })
 
+  it('applies paired caller authorization to create forwarding before contacting the source', async () => {
+    const original = getRuntimeDesktopSurface()
+    const forwardCreate = vi.fn(async () => ({
+      uri: 'orca-conversation://reference/12345678-1234-4234-8234-123456789abc?host=runtime%3Asource',
+      title: 'Source',
+      agent: 'codex' as const
+    }))
+    const params = {
+      source: { kind: 'transcript' as const, agent: 'codex' as const, sessionId: 'source' },
+      executionHostId: 'runtime:source',
+      title: 'Source'
+    }
+    try {
+      setRuntimeDesktopSurface({
+        ...original,
+        forwardConversationReferenceCreate: forwardCreate
+      })
+      const paired = structuredDispatcher({}, CONVERSATION_METHODS, {
+        kind: 'runtime-paired',
+        grants: []
+      })
+      expect(
+        await paired.dispatch({
+          id: 'paired-create',
+          authToken: 'test',
+          method: 'conversation.createReference',
+          params
+        })
+      ).toMatchObject({ ok: true })
+      expect(forwardCreate).toHaveBeenCalledWith(params, { ownWslHostsOnly: true })
+      expect(
+        await paired.dispatch(
+          {
+            id: 'child-paired-create',
+            authToken: 'test',
+            method: 'conversation.createReference',
+            params
+          },
+          { pairedDeviceParentId: 'parent-device' }
+        )
+      ).toMatchObject({ ok: false })
+      expect(forwardCreate).toHaveBeenCalledTimes(1)
+    } finally {
+      setRuntimeDesktopSurface(original)
+    }
+  })
+
   it('reads a native conversation through its journal without resuming its agent', async () => {
     const root = await mkdtemp(join(tmpdir(), 'orca-native-reference-'))
     roots.push(root)

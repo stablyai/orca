@@ -20,7 +20,8 @@ export function forwardConversationReference(
 ): Promise<ConversationReferencePage>
 export function forwardConversationReference(
   method: 'conversation.createReference',
-  request: ConversationReferenceCreate
+  request: ConversationReferenceCreate,
+  options?: ConversationReferenceForwardOptions
 ): Promise<ConversationReference>
 export async function forwardConversationReference(
   method: 'conversation.createReference' | 'conversation.read',

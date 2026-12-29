@@ -6,6 +6,12 @@ const remote = vi.hoisted(() => ({ call: vi.fn() }))
 vi.mock('../runtime/environments/requests/runtime-environment-transport-routing', () => ({
   callRuntimeEnvironment: remote.call
 }))
+vi.mock('../runtime/environments/mobile-relay/relayable-runtime-environments', () => ({
+  findRelayableEnvironment: vi.fn(async () => ({
+    reach: {},
+    environment: { pairingRevision: 1 }
+  }))
+}))
 
 const reference = conversationReferenceUri(
   '12345678-1234-4234-8234-123456789abc',
@@ -87,5 +93,47 @@ describe('remote conversation references', () => {
         reference: conversationReferenceUri('12345678-1234-4234-8234-123456789abc')
       })
     ).rejects.toThrow('not available on this host')
+  })
+
+  it('forwards WSL-only and cancellation controls to the target runtime for reads and creates', async () => {
+    const controller = new AbortController()
+    remote.call.mockResolvedValue({
+      ok: true,
+      result: {
+        reference: { uri: reference, title: 'Source', agent: 'codex' },
+        messages: [],
+        nextCursor: null,
+        warnings: []
+      }
+    })
+    await forwardConversationReference(
+      'conversation.read',
+      { reference },
+      { ownWslHostsOnly: true, signal: controller.signal }
+    )
+    expect(remote.call.mock.calls.at(-1)?.at(-1)).toEqual({
+      signal: controller.signal,
+      background: true,
+      preparation: { wslStart: 'never', background: true }
+    })
+
+    remote.call.mockResolvedValue({
+      ok: true,
+      result: { uri: reference, title: 'Source', agent: 'codex' }
+    })
+    await forwardConversationReference(
+      'conversation.createReference',
+      {
+        source: { kind: 'structured', sessionId: 'source', workspaceId: 'workspace' },
+        executionHostId: 'runtime:source-host',
+        title: 'Source'
+      },
+      { ownWslHostsOnly: true, signal: controller.signal }
+    )
+    expect(remote.call.mock.calls.at(-1)?.at(-1)).toEqual({
+      signal: controller.signal,
+      background: true,
+      preparation: { wslStart: 'never', background: true }
+    })
   })
 })

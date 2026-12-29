@@ -49,7 +49,7 @@ export type RegisterBackendCoreIpcOptions = {
     args: unknown[]
   ) => Promise<void> | void
   hostTrash: (path: string) => Promise<void>
-  callHost?: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  callHost?: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
   onSenderCleanupRegistered?: (cb: (senderId: number) => void) => void
 }
 
