@@ -220,7 +220,9 @@ function useComposerLaunch(
   )
   const busy = cardProps.creating || page.handingOver || submission.waiting
   useEffect(() => onBusyChange?.(busy), [busy, onBusyChange])
-  useEffect(() => onUnsavedDraftChange?.(typed), [typed, onUnsavedDraftChange])
+  // After "Create more" the form is empty, though it differs from what the dialog opened with.
+  const losesDraft = typed && hasComposerModalUnsavedDraft(cardProps, {}, pickerDraft)
+  useEffect(() => onUnsavedDraftChange?.(losesDraft), [losesDraft, onUnsavedDraftChange])
   return { agent, typed, page, submission, addProject, addingProject, folder, setFolder }
 }
 
@@ -308,7 +310,7 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
   })
 
   // The start page stays mounted behind Settings, so nothing typed there is lost.
-  const hasUnsavedDraft = !renderPage && typed
+  const hasUnsavedDraft = !renderPage && (typed || cardProps.smartNameSelection !== null)
   const handleManageProjects = useManageProjectsSettingsAction(hasUnsavedDraft)
   const handleManageHosts = useManageHostsSettingsAction(hasUnsavedDraft)
   const composerExecutionHostId =
