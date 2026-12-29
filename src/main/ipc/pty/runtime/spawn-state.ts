@@ -39,6 +39,7 @@ import { localProvider } from '../../../providers/pty/registry'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { SessionOptionValue } from '../../../../shared/native-chat/input/native-chat-session-options'
+import type { ExpectedCheckoutIdentity } from '../../../runtime/orchestration/workers/checkout-identity'
 import type { TerminalWorkspaceLaunchScope } from '../../../runtime/orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
 
 export type RuntimePtySpawnState = {
@@ -130,6 +131,7 @@ export type RuntimePtySpawnState = {
 
 export type RuntimePtySpawnArgs = {
   resolvedWorkspace?: TerminalWorkspaceLaunchScope
+  expectedCheckout?: ExpectedCheckoutIdentity
   cols: number
   rows: number
   /** The grid is a default nothing measured; the pane must not save it. */

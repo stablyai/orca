@@ -1,3 +1,7 @@
+import {
+  verifyCheckoutIdentity,
+  type ExpectedCheckoutIdentity
+} from '../../orchestration/workers/checkout-identity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { WorktreeTerminalLeases } from './worktree-terminal-leases'
 import {
@@ -66,6 +70,14 @@ export class ProjectTerminalSpawnAdmission {
       release()
       throw new Error('repo_not_found')
     }
+    if (opts.expectedCheckout) {
+      try {
+        await assertExpectedCheckoutUnderLease(this.getStore(), target, opts)
+      } catch (error) {
+        release()
+        throw error
+      }
+    }
     return release
   }
 
@@ -84,4 +96,51 @@ export class ProjectTerminalSpawnAdmission {
       (row) => getConnectionExecutionHostId(getRepoSshConnectionId(row)) === spawnHostId
     )
   }
+}
+
+export function assertExpectedCheckoutMeta(
+  store: Pick<RuntimeStore, 'peekWorktreeMetaForHost'> | null | undefined,
+  target: HostWorktreeTarget | undefined,
+  expectedCheckout: ExpectedCheckoutIdentity,
+  fallbackWorkspace?: { instanceId?: string | null; createdAt?: number } | null
+): void {
+  if (!target) {
+    throw new Error('checkout_identity_changed')
+  }
+  const meta = store?.peekWorktreeMetaForHost?.(target.id, target.hostId)
+  const workspace = expectedCheckout.recordedInstanceId
+    ? meta
+      ? { instanceId: meta.instanceId }
+      : null
+    : fallbackWorkspace
+      ? {
+          ...fallbackWorkspace,
+          ...(meta?.instanceId !== undefined ? { instanceId: meta.instanceId } : {})
+        }
+      : null
+  if (
+    verifyCheckoutIdentity({
+      recordedInstanceId: expectedCheckout.recordedInstanceId,
+      recordedCreatedAt: expectedCheckout.recordedCreatedAt,
+      workspace
+    }) !== 'exact'
+  ) {
+    throw new Error('checkout_identity_changed')
+  }
+}
+
+async function assertExpectedCheckoutUnderLease(
+  store: RuntimeStore | null,
+  target: HostWorktreeTarget | undefined,
+  opts: WorktreeTerminalSpawnLeaseOptions
+): Promise<void> {
+  const expected = opts.expectedCheckout!
+  if (expected.recordedInstanceId) {
+    assertExpectedCheckoutMeta(store, target, expected)
+    return
+  }
+  const workspace = target
+    ? await opts.resolveExpectedCheckoutWorkspace?.().catch(() => null)
+    : null
+  assertExpectedCheckoutMeta(store, target, expected, workspace ?? null)
 }

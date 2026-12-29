@@ -35,6 +35,9 @@ import { getLocalPtyProvider } from '../../../providers/pty/registry'
 import { settledDaemonRestart } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { assertExpectedCheckoutMeta } from '../../../runtime/terminal/stop/project-terminal-spawn-admission'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
 
 export async function executePtySpawn(
@@ -119,6 +122,18 @@ export async function executePtySpawn(
       if (!facts.attachOnlyView && ctx.spawnOptions.attachOnly !== true) {
         assertNoMoveMetPtyStart(ctx.deps.store, args, ctx.startAdmission)
         ctx.validateCodexResumeDispatch?.()
+      }
+      if (args.expectedCheckout) {
+        const checkoutTarget = spawnWorktreeTarget(
+          args.worktreeId && physicalWorkspaceOf(args.worktreeId),
+          args.connectionId
+        )
+        assertExpectedCheckoutMeta(
+          ctx.deps.store,
+          checkoutTarget,
+          args.expectedCheckout,
+          args.resolvedWorkspace ?? null
+        )
       }
       facts.beforeProviderSpawn?.()
       ctx.applyTeamRules?.(ctx.spawnOptions)

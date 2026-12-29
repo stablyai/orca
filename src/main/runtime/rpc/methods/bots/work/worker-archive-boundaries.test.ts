@@ -121,6 +121,46 @@ describe('worker archive execution boundaries (#88729)', () => {
     ).toBe('inst-fed')
   })
 
+  it.each([58, 59])(
+    'adds missing worktree_instance_id on open for v%i-stamped DBs while keeping existing rows NULL',
+    (stamp) => {
+      const { db: seeded, path } = openFileDb()
+      seeded.db.prepare(`INSERT INTO runs (id, objective) VALUES ('run-mig', 'Mig')`).run()
+      seeded.db
+        .prepare(
+          `INSERT INTO tasks (id, run_id, task_title, display_name, spec, status)
+           VALUES ('task-mig', 'run-mig', 'Mig', 'Mig', 'spec', 'completed')`
+        )
+        .run()
+      seeded.db
+        .prepare(
+          `INSERT INTO dispatch_contexts (id, run_id, task_id, creator_orca_session_id, status)
+           VALUES ('disp-mig', 'run-mig', 'task-mig', 'sess-creator', 'completed')`
+        )
+        .run()
+      seeded.db
+        .prepare(
+          `INSERT INTO worker_terminal_resources (
+            id, origin_dispatch_id, owner_dispatch_id, worktree_id, worktree_instance_id,
+            terminal_handle, pane_key, process_incarnation, host_scope, ownership_state, release_state
+          ) VALUES (
+            'res-mig', 'disp-mig', 'disp-mig', 'repo::/wt/mig', 'inst-before-drop',
+            'term-mig', 'pane-mig', 'pty-m:1', '{"kind":"local","hostId":"local"}', 'released', 'released'
+          )`
+        )
+        .run()
+      seeded.db.exec('ALTER TABLE worker_terminal_resources DROP COLUMN worktree_instance_id')
+      seeded.db.pragma(`user_version = ${stamp}`)
+      dbs.pop()?.close()
+
+      const reopened = new OrchestrationDb(path)
+      dbs.push(reopened)
+      const row = reopened.workerTerminals.getWorkerTerminalResourceByOwner('disp-mig')
+      expect(row?.worktree_id).toBe('repo::/wt/mig')
+      expect(row?.worktree_instance_id).toBeNull()
+    }
+  )
+
   it('serves v3 remote attachment structured_journal archive via reader snapshot with zero main-thread SQLite SELECTs', async () => {
     const f = createWorkerReleaseFixture()
     const { db, path } = openFileDb()

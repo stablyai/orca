@@ -70,16 +70,7 @@ export class TerminalCreation {
         opts,
         evidence
       )
-      if (
-        opts.expectedCheckout &&
-        verifyCheckoutIdentity({
-          recordedInstanceId: opts.expectedCheckout.recordedInstanceId,
-          recordedCreatedAt: opts.expectedCheckout.recordedCreatedAt,
-          workspace
-        }) !== 'exact'
-      ) {
-        throw new Error('checkout_identity_changed')
-      }
+      assertExpectedScope(workspace, opts.expectedCheckout)
       const agentOpts = await this.starts.launches.resolveCreateOptions(workspace, {
         ...opts,
         cwd: floatingCreateCwd(this.host.getStore(), workspace, opts.cwd)
@@ -148,6 +139,16 @@ export class TerminalCreation {
           agentTeamsPlan?.env
         )
         assertCallerConnected(launchOpts.signal)
+        const refreshedWorkspace = opts.expectedCheckout
+          ? await reverifyExpectedScope(
+              this.host.resolveLaunchScope,
+              selector,
+              opts,
+              evidence,
+              workspace,
+              releaseStablePaneCreate
+            )
+          : workspace
         try {
           launchOpts.onPtySpawnDispatched?.({
             launchConfig: effectiveLaunchConfig,
@@ -176,15 +177,17 @@ export class TerminalCreation {
             resumeProviderSession: launchOpts.resumeProviderSession,
             ...(launchOpts.resumeOrigin ? { resumeOrigin: launchOpts.resumeOrigin } : {}),
             telemetry: launchOpts.telemetry,
-            connectionId: workspace.connectionId,
+            connectionId: refreshedWorkspace.connectionId,
             worktreeId: list,
-            resolvedWorkspace: workspace,
+            resolvedWorkspace: refreshedWorkspace,
             preAllocatedHandle,
             tabId,
             leafId,
             ...terminalSpawnOptions({
-              launchOpts,
-              workspace,
+              launchOpts: opts.expectedCheckout
+                ? { ...launchOpts, expectedCheckout: opts.expectedCheckout }
+                : launchOpts,
+              workspace: refreshedWorkspace,
               preAllocatedHandle,
               tabId,
               leafId,
@@ -324,4 +327,42 @@ export class TerminalCreation {
     opts.onPtySpawnDispatched?.()
     return this.host.createInWindow(opts, presentation)
   }
+}
+
+function assertExpectedScope(
+  workspace: { instanceId?: string | null; createdAt?: number },
+  expected: TerminalCreateOptions['expectedCheckout']
+): void {
+  if (
+    expected &&
+    verifyCheckoutIdentity({
+      recordedInstanceId: expected.recordedInstanceId,
+      recordedCreatedAt: expected.recordedCreatedAt,
+      workspace
+    }) !== 'exact'
+  ) {
+    throw new Error('checkout_identity_changed')
+  }
+}
+
+async function reverifyExpectedScope(
+  resolve: TerminalCreationHost['resolveLaunchScope'],
+  selector: string,
+  opts: TerminalCreateOptions,
+  evidence: TerminalWorkspaceCreationEvidence,
+  initial: { id: string; connectionId: string | null },
+  releaseClaim: () => void
+) {
+  const refreshed = await resolveTerminalCreateScope(resolve, selector, opts, evidence)
+  if (refreshed.id !== initial.id || refreshed.connectionId !== initial.connectionId) {
+    releaseClaim()
+    throw new Error('checkout_identity_changed')
+  }
+  try {
+    assertExpectedScope(refreshed, opts.expectedCheckout)
+  } catch (error) {
+    releaseClaim()
+    throw error
+  }
+  return refreshed
 }

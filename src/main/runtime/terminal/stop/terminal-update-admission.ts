@@ -1,3 +1,4 @@
+import type { ExpectedCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
 import type { PtyList } from '../records/runtime-terminal-state-records'
 /** Close per-runtime spawn admission between update census and server stop; time-bound it so vanished desktops cannot lock users out. */
 export const TERMINAL_UPDATE_ADMISSION_CLOSED_MESSAGE =
@@ -12,6 +13,12 @@ export class TerminalUpdateAdmissionClosedError extends Error {
 
 export type WorktreeTerminalSpawnLeaseOptions = {
   refuseSleptWorktree?: boolean
+  expectedCheckout?: ExpectedCheckoutIdentity
+  /** Authoritative workspace lookup for legacy createdAt-only checkout checks under the spawn lease. */
+  resolveExpectedCheckoutWorkspace?: () => Promise<{
+    instanceId?: string | null
+    createdAt?: number
+  } | null>
   /** Whose list the spawn opens in: it wakes, or is refused by, that list's sleep alone. */
   list?: PtyList
   reattachSessionId?: string

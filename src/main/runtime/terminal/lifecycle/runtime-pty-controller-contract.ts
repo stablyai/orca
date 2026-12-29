@@ -37,6 +37,7 @@ import type { TerminalProcessInspection as PtyProcessInspection } from '../../..
 import type { WriteSettlement } from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
 import type { StartupCwdFallback } from '../../../../shared/shell/launch/startup-cwd-fallback'
 import type { TerminalInputKind } from '../../../../shared/terminal/input/terminal-input-kind'
+import type { ExpectedCheckoutIdentity } from '../../orchestration/workers/checkout-identity'
 import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
 
 export type PtyInventoryRefreshOptions = {
@@ -141,6 +142,7 @@ export type RuntimePtyController = {
     spawnIntent?: SpawnIntent
     signal?: AbortSignal
     refuseSleptWorktree?: boolean
+    expectedCheckout?: ExpectedCheckoutIdentity
     onPtySpawnCommitted?: () => void
     /** Whether a fresh start resumed its agent, told before its bind is written. */
     onResumeOutcome?: (ptyId: string, outcome: PaneResumeOutcome) => void

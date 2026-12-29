@@ -98,6 +98,7 @@ export function terminalSpawnOptions({
     ...(launchOpts.sessionId ? { sessionId: launchOpts.sessionId } : {}),
     ...(launchOpts.isNewSession ? { isNewSession: true } : {}),
     ...(launchOpts.historySeed ? { historySeed: launchOpts.historySeed } : {}),
+    ...(launchOpts.expectedCheckout ? { expectedCheckout: launchOpts.expectedCheckout } : {}),
     ...BACKGROUND_TERMINAL_SPAWN_FLAGS
   }
 }
