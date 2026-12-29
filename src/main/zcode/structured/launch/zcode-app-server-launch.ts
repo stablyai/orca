@@ -1,5 +1,6 @@
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import { prepareZcodeAccount } from '../credentials/zcode-account-config-push'
+import { unknownZcodePreferences } from './zcode-runtime-preferences'
 import { resolveZcodeRuntime } from './zcode-runtime-resolution'
 
 // Safe ZCODE_* env vars preserved when spawning a ZCode app-server child.
@@ -41,6 +42,9 @@ export async function resolveZcodeAppServer(
     runtimeKind: runtime.kind,
     env: { ...env, ...prepared.env },
     envToDelete,
-    account: prepared.account
+    account: prepared.account,
+    unknownPreferences: await unknownZcodePreferences(
+      runtime.bundlePath ?? runtime.prefixArgs[0] ?? runtime.command
+    )
   }
 }

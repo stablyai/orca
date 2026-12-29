@@ -121,18 +121,51 @@ const everyday = (claude: Parameters<typeof entry>[3] = {}): AgentPickerEntry[] 
   entry('amp', 'Amp', [], { surfaces: ['terminal'] })
 ]
 
+const withUnavailable = (
+  row: AgentPickerEntry,
+  reason: 'notSignedIn' | 'cliMissing'
+): AgentPickerEntry => ({ ...row, catalog: { origin: 'unknown', unavailable: { reason } } })
+
+const providers = (): AgentPickerEntry[] => [
+  ...everyday().filter((row) => row.agent !== 'opencode'),
+  withUnavailable(entry('copilot', 'GitHub Copilot', []), 'cliMissing'),
+  entry(
+    'opencode2',
+    'OpenCode 2',
+    models(
+      [
+        ['opencode/big-pickle', 'OpenCode API / Big Pickle'],
+        [
+          'amazon-bedrock/eu.mistral.pixtral-large-2502-v1:0',
+          'Amazon Bedrock / Pixtral Large (25.02) (EU)'
+        ],
+        [
+          'amazon-bedrock/us.mistral.pixtral-large-2502-v1:0',
+          'Amazon Bedrock / Pixtral Large (25.02) (US)'
+        ],
+        ['a/kimi-k3', 'Moonshot / Kimi K3'],
+        ['a/kimi-k3-0711', 'Moonshot / Kimi K3']
+      ],
+      LEVELS.slice(0, 3)
+    )
+  ),
+  withUnavailable(entry('pi', 'Pi', []), 'notSignedIn')
+]
+
 const noop = (): void => {}
 
 function Picker({
   claude,
+  listed,
   agent = 'claude',
   surface
 }: {
   claude?: Parameters<typeof entry>[3]
+  listed?: () => AgentPickerEntry[]
   agent?: TuiAgent
   surface?: AgentPickerDraft['surface']
 }): React.JSX.Element {
-  const entries = useMemo(() => everyday(claude), [claude])
+  const entries = useMemo(() => listed?.() ?? everyday(claude), [listed, claude])
   const [pick, setPick] = useState<{
     agent: TuiAgent | null
     draft?: AgentPickerDraft
@@ -273,4 +306,24 @@ export const ultracode = defineFixture({
     document.querySelector<HTMLElement>('[data-agent-model-setup] [role=switch]')?.click()
     await settle()
   }
+})
+export const searchSignedOut = defineFixture({
+  width: 960,
+  render: () => <Picker listed={providers} />,
+  interact: () => open('pi')
+})
+export const searchNotInstalled = defineFixture({
+  width: 960,
+  render: () => <Picker listed={providers} />,
+  interact: () => open('copilot')
+})
+export const searchSameName = defineFixture({
+  width: 960,
+  render: () => <Picker listed={providers} />,
+  interact: () => open('kimi')
+})
+export const terminalOwnModel = defineFixture({
+  width: 960,
+  render: () => <Picker listed={providers} agent="opencode2" surface="terminal" />,
+  interact: () => open()
 })

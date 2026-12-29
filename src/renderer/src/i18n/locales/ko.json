@@ -30585,6 +30585,7 @@
     "contactBot": "봇",
     "reasoning": "추론",
     "openInTerminal": "터미널에서 열기",
+    "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
     "bots": "봇",
     "models": "모델",
     "searchBotsAndModels": "봇 및 모델 검색",

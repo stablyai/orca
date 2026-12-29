@@ -1,7 +1,7 @@
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { shallow } from '@/store/shallow'
 import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { ComponentProps, ComponentType, ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { Terminal } from 'lucide-react'
@@ -196,6 +196,14 @@ export const AgentLaunchPicker = memo(
       },
       [inline, onOpenChange, leading, getPendingEntries, setInitialQuery]
     )
+    // Opened before the agents were known, it turns into the model picker once they are.
+    const modelsReady = usesModelPicker && menu === 'pending' && !getPendingEntries
+    useLayoutEffect(() => {
+      if (modelsReady) {
+        setInitialQuery(searchInput.current?.value ?? '')
+        setMenu('open')
+      }
+    }, [modelsReady, setInitialQuery])
     const [selected, setSelected] = useState<AgentPickerEntry['agent']>()
     const observedEntries = useAgentLaunchPickerInventory(
       worktreeId,

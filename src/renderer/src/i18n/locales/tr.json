@@ -35919,6 +35919,7 @@
     "contactBot": "Bot",
     "reasoning": "Akıl yürütme",
     "openInTerminal": "Terminalde aç",
+    "terminalIgnoresModel": "{{agent}} terminalde kendi modelini kullanır. Seçiminiz sohbetler için geçerlidir.",
     "bots": "Botlar",
     "models": "Modeller",
     "searchBotsAndModels": "Bot ve model ara",

@@ -30503,6 +30503,7 @@
     "contactBot": "Bot",
     "reasoning": "推理",
     "openInTerminal": "在终端中打开",
+    "terminalIgnoresModel": "{{agent}} 在终端中使用自己的模型。你的选择仅适用于聊天。",
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜索 Bots 和模型",

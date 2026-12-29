@@ -31082,6 +31082,7 @@
     "contactBot": "Bot",
     "reasoning": "Raciocínio",
     "openInTerminal": "Abrir no terminal",
+    "terminalIgnoresModel": "{{agent}} usa o próprio modelo no terminal. Sua escolha se aplica aos chats.",
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots e modelos",

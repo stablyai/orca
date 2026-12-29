@@ -27,6 +27,8 @@ import {
   structuredAgentSessionShownSnapshot
 } from '#shared/agent-session/options/view/structured-agent-session-option-view'
 
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
+
 type LaunchSeedSettings = Parameters<typeof structuredLaunchSeedOptions>[0]
 
 function createLaunchSeedSelector(agent: TuiAgent | null) {
@@ -72,6 +74,7 @@ export function useNewChatOptionSnapshot({
   const [catalog, setCatalog] = useState<{
     key: string
     state: StructuredAgentSessionOptionState
+    unavailable?: AgentSessionUnavailable
   } | null>(null)
   const [demand, setDemand] = useState(0)
   // A local chat seeds the saved selection and permission default, as its launch will; a paired host names its own.
@@ -147,6 +150,12 @@ export function useNewChatOptionSnapshot({
         }
         setCatalog((previous) => ({
           key,
+          // A failed re-read says nothing about whether the agent can start.
+          unavailable: answer
+            ? answer.unavailable
+            : previous?.key === key
+              ? previous.unavailable
+              : undefined,
           state: answer
             ? applyStructuredAgentSessionModelCatalog(
                 seed,
@@ -238,5 +247,11 @@ export function useNewChatOptionSnapshot({
     [locked, launchSeed, picks, state]
   )
   const demandModelCatalog = useCallback(() => setDemand((count) => count + 1), [])
-  return { target, snapshot, demandModelCatalog, chosenModel: picks?.model ?? launchSeed?.model }
+  return {
+    target,
+    snapshot,
+    demandModelCatalog,
+    chosenModel: picks?.model ?? launchSeed?.model,
+    unavailable: catalog?.key === key ? catalog.unavailable : undefined
+  }
 }
