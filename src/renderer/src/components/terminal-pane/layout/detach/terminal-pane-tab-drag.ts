@@ -122,9 +122,6 @@ export function beginTerminalPaneTabDrag(args: {
         overlayKind: 'elsewhere',
         drop: () => {
           preview.restore()
-          if (hovered.spot?.opening) {
-            return
-          }
           if (hovered.spot) {
             void moveTo(hovered.spot)
           } else {

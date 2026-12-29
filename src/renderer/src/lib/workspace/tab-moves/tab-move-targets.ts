@@ -1,0 +1,79 @@
+import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
+import { isWorkspacePausedForMove } from '@/lib/workspace/sleep/move-paused-workspaces'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
+import { useAppStore } from '@/store/index'
+import type { AppState } from '@/store/types'
+import { isTopLevelBotWorkspace } from '#shared/bots/workspaces/bot-homes'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { parseExactHostId } from '#shared/window-ownership/window-claim-codec'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import type { Worktree } from '#shared/worktree/types'
+import { workspaceTabCanLeave } from './move-tab-to-workspace'
+
+export type TabMoveTarget = Worktree & { project?: string }
+
+function* targetsFrom(state: AppState, from: WindowWorkspaceRef): Generator<Worktree> {
+  const takesTabs = (row: Worktree): boolean =>
+    row.id !== from.workspaceKey &&
+    !row.isArchived &&
+    !row.isBare &&
+    !isWorktreeRetiredByRemoval(row) &&
+    !isTopLevelBotWorkspace(row) &&
+    !isWorkspacePausedForMove(row.id)
+  for (const rows of Object.values(selectWorktreesByRepo(state))) {
+    for (const row of rows) {
+      const hostId =
+        parseExactHostId(row.hostId) ?? getResolvedExecutionHostIdForWorktree(state, row.id)
+      if (hostId === from.hostId && takesTabs(row)) {
+        yield row
+      }
+    }
+  }
+  for (const folder of selectFolderWorkspaces(state)) {
+    const row = getFolderWorkspaceWorktree(folder)
+    const hostId =
+      folder.executionHostId ?? getResolvedExecutionHostIdForWorktree(state, row.id) ?? row.hostId
+    if (hostId === from.hostId && takesTabs(row)) {
+      yield row
+    }
+  }
+}
+
+/** Stops at the first one, so a menu can ask without listing every workspace. */
+export function canMoveTabToAnotherWorkspace(worktreeId: string, tabId: string): boolean {
+  const from = workspaceTabCanLeave(worktreeId, tabId)
+  return from !== null && !targetsFrom(useAppStore.getState(), from).next().done
+}
+
+/** The workspaces on its host a tab can go to, last visited first. */
+export function listTabMoveTargets(worktreeId: string, tabId: string): TabMoveTarget[] {
+  const from = workspaceTabCanLeave(worktreeId, tabId)
+  if (!from) {
+    return []
+  }
+  const state = useAppStore.getState()
+  const names = new Map(state.repos.map(({ id, displayName }) => [id, displayName]))
+  const groupNames = new Map(state.projectGroups.map(({ id, name }) => [id, name]))
+  const groupOfFolder = new Map(
+    selectFolderWorkspaces(state).map((folder) => [
+      getFolderWorkspaceWorktree(folder).id,
+      folder.projectGroupId
+    ])
+  )
+  const visits = state.lastVisitedAtByWorktreeId
+  const visitedAt = (row: Worktree): number => getWorktreeVisitTimestamp(visits, row) ?? 0
+  const targets = new Map(
+    [...targetsFrom(state, from)].map((row): [string, TabMoveTarget] => {
+      const project = names.get(row.repoId) ?? groupNames.get(groupOfFolder.get(row.id) ?? '')
+      return [row.id, project && project !== row.displayName ? { ...row, project } : row]
+    })
+  )
+  return [...targets.values()].sort(
+    (a, b) => visitedAt(b) - visitedAt(a) || a.displayName.localeCompare(b.displayName)
+  )
+}

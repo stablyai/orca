@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { isBotChatTab } from '@/lib/bots/workspaces/bot-workspace'
+import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { workspaceRefForRenderer } from '@/lib/workspace/ownership/window-ownership-client'
@@ -128,6 +129,28 @@ export async function moveTabToWorkspace(
   }
   captureWorkspaceEmptiedReaction(worktreeId)()
   // It was put on screen, so it shows there; the drag keeps this window's focus.
-  void window.api?.ownership?.select(workspace, { focus: false, tabId: moved.tabId })
+  void showMovedTab(workspace, moved.tabId, inOtherWindow)
   return true
+}
+
+async function showMovedTab(
+  { hostId, workspaceKey }: WindowWorkspaceRef,
+  tabId: string,
+  inOtherWindow: boolean
+): Promise<void> {
+  const shown = await window.api?.ownership
+    ?.select(
+      { hostId, workspaceKey },
+      // The tab is all a workspace opened for it gets.
+      { focus: false, tabId, providesInitialSurface: true }
+    )
+    .catch(() => null)
+  // A web client has no windows to ask.
+  if (!shown?.ok && !inOtherWindow) {
+    activateAndRevealWorkspace(workspaceKey, {
+      executionHostId: hostId,
+      providesInitialSurface: true
+    })
+    useAppStore.getState().activateTab(tabId, { worktreeId: workspaceKey })
+  }
 }
