@@ -373,28 +373,29 @@ async function openProjectlessTab(
   )
   const isCurrentRequest = () => !left && stillHere()
   const release = holdEmptyWorkspaceDefaultSurfaceForLaunch(worktreeId)
+  let opened = false
   try {
     const state = useAppStore.getState()
     const groupId =
       state.activeGroupIdByWorktree[worktreeId] ?? state.ensureWorktreeRootGroup(worktreeId)
     if (tab === 'file') {
-      const opened = await state.openNewMarkdownInActiveWorkspace(groupId, { isCurrentRequest })
-      if (!opened && isCurrentRequest()) {
-        release()
-        reseedGatedEmptyWorkspace(worktreeId, {
-          callerProvidesSurface: false,
-          seedUserDefaultSurface: true
-        })
-      }
-      return opened
+      opened = await state.openNewMarkdownInActiveWorkspace(groupId, { isCurrentRequest })
+    } else {
+      await state.openNewBrowserTabInActiveWorkspace(groupId, undefined, {
+        isCurrentRequest,
+        selectWorktree: false
+      })
+      opened = isCurrentRequest()
     }
-    await state.openNewBrowserTabInActiveWorkspace(groupId, undefined, {
-      isCurrentRequest,
-      selectWorktree: false
-    })
-    return isCurrentRequest()
+    return opened
   } finally {
     stop()
     release()
+    if (!opened && isCurrentRequest()) {
+      reseedGatedEmptyWorkspace(worktreeId, {
+        callerProvidesSurface: false,
+        seedUserDefaultSurface: true
+      })
+    }
   }
 }

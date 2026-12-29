@@ -11,7 +11,6 @@ import { getEditorFileOperationContext } from '@/lib/editor/file-operations/edit
 import type { UntitledMarkdownFileInfo } from '@/lib/editor/file-operations/create-untitled-markdown'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { EditorFileOperationProvenance } from '@/lib/editor/file-operations/editor-file-operation-provenance'
-import { deleteUntouchedUntitledFile } from '../tabs/untitled-file-cleanup'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import type { EditorSlice } from '../types/editor-slice'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
@@ -87,35 +86,23 @@ async function openCreatedFile(
   groupId: string | undefined,
   isCurrentRequest?: () => boolean
 ): Promise<boolean> {
-  if (!file) {
+  // A stat followed by delete can erase a concurrent writer's changes (#23772).
+  if (!file || isCurrentRequest?.() === false) {
     return false
   }
-  if (isCurrentRequest?.() !== false) {
-    const opened = await get().openFile(
-      file,
-      {
-        preview: false,
-        targetGroupId: groupId,
-        focusEditor: true,
-        suppressActiveRuntimeFallback: file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID,
-        requireShownForResult: true,
-        newlyCreated: true
-      },
-      isCurrentRequest
-    )
-    if (opened) {
-      return true
-    }
-  }
-  if (file.deleteUntouchedOnClose !== false) {
-    deleteUntouchedUntitledFile(get, {
-      ...file,
-      id: file.filePath,
-      isDirty: false,
-      runtimeEnvironmentId: file.operationProvenance?.generation.route.runtimeEnvironmentId
-    })
-  }
-  return false
+  const opened = await get().openFile(
+    file,
+    {
+      preview: false,
+      targetGroupId: groupId,
+      focusEditor: true,
+      suppressActiveRuntimeFallback: file.worktreeId === FLOATING_TERMINAL_WORKTREE_ID,
+      requireShownForResult: true,
+      newlyCreated: true
+    },
+    isCurrentRequest
+  )
+  return Boolean(opened)
 }
 
 /** Floating files live in this app's own scratch directory, never on the focused runtime. */

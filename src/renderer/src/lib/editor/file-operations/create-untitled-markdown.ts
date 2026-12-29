@@ -105,12 +105,10 @@ export async function createUntitledMarkdownFile(
               filename: fileName,
               now: options.now
             }))
-      // Return a canceled placeholder to the caller for guarded empty-file cleanup.
-      const canceled = options.isCurrentRequest?.() === false
-      if (!canceled && content !== null) {
+      assertCurrent()
+      if (content !== null) {
         let written: Awaited<ReturnType<typeof writeRuntimeFile>>
         try {
-          assertCurrent()
           // Why guarded: only the empty file this create made may be filled, never another writer's.
           written = await writeRuntimeFile(
             context,
@@ -124,11 +122,12 @@ export async function createUntitledMarkdownFile(
         } catch (error) {
           assertCurrent()
           // Why: recovered text must never cost a file that replaced ours; a template leftover may go.
-          if (!recovered) {
+          if (!recovered && !options.isCurrentRequest) {
             await deleteRuntimePath(context, filePath).catch(() => undefined)
           }
           throw error
         }
+        assertCurrent()
         if (!written.ok) {
           continue
         }
@@ -141,8 +140,7 @@ export async function createUntitledMarkdownFile(
         language: detectLanguage(fileName),
         isUntitled: true,
         deleteUntouchedOnClose:
-          !canceled &&
-          (recovered?.content !== undefined || templateContent !== null || newFile?.content)
+          recovered?.content !== undefined || templateContent !== null || newFile?.content
             ? false
             : undefined,
         operationProvenance: options.operationProvenance,
@@ -171,9 +169,9 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
   expectedSshTargetId?: string,
   expectedExecutionHostId?: 'local' | `ssh:${string}`,
   assertOperationCurrent?: () => void,
-  isCurrentRequest: () => boolean = () => true
+  isCurrentRequest?: () => boolean
 ): Promise<UntitledMarkdownFileInfo | null> {
-  if (!isCurrentRequest()) {
+  if (isCurrentRequest?.() === false) {
     return null
   }
   if (operationProvenance) {
@@ -189,12 +187,12 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
     expectedSshConnectionGeneration
   }
   const templates = await listMarkdownDocumentTemplates(context, worktreePath)
-  if (!isCurrentRequest()) {
+  if (isCurrentRequest?.() === false) {
     return null
   }
   const selection = await requestMarkdownTemplateSelection(templates)
 
-  if (selection.type === 'cancel' || !isCurrentRequest()) {
+  if (selection.type === 'cancel' || isCurrentRequest?.() === false) {
     return null
   }
 

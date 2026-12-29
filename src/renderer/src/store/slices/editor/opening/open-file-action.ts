@@ -119,14 +119,15 @@ export function createOpenFileAction(
     // Why after: a new tab is drawn only with main's frame.
     afterPendingTab(editorItemViewStateId, (shownId) => {
       settled.ran = true
-      if (shownId === null || isCurrentRequest?.() === false) {
+      if (shownId === null) {
         onShown?.(null)
         return
       }
       if (scratch.recordPreviewMainReplaced) {
         set(scratch.recordPreviewMainReplaced)
       }
-      if (options?.focusEditor) {
+      // Once the owner has drawn a tab, navigation leaves it open in the background.
+      if (options?.focusEditor && isCurrentRequest?.() !== false) {
         set({
           pendingEditorFocusRequest: createEditorFocusRequest({
             fileId: scratch.editorItemFileId,
