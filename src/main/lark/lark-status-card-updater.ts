@@ -60,7 +60,13 @@ export async function deliverLarkTurnReply(params: {
   stateStore: LarkStateStore
   appId: string
   target: LarkDeliveryTarget
-  fill: { outcome: string; answerDeliveryId: string; tookMs?: number; filledAt: number }
+  fill: {
+    outcome: string
+    answerDeliveryId: string
+    tookMs?: number
+    filledAt: number
+    turnStartedAt?: number
+  }
   /** Null when the turn left nothing to say: only its card folds. */
   markdown: string | null
   /** A quiet turn left work running, which the group's stream says. */
