@@ -152,9 +152,16 @@ export class ServeBrowserTabs {
   }
 
   /** A saved tab follows its page; a page whose tab was closed is not saved again. */
-  navigated(page: ServeBrowserPageState): void {
+  /** False when a windowless workspace's saved page already has this address and title, so no row changed. */
+  navigated(page: ServeBrowserPageState): boolean {
     page = redactBrowserMetadata(page)
+    const current = this.deps.windowless() ? this.deps.session(page.worktreeId) : null
+    const saved = current && findSavedBrowserPage(current, page.worktreeId, page.pageId)
+    if (saved && saved.page.url === page.url && saved.page.title === page.title) {
+      return false
+    }
     this.write(page.worktreeId, (_hostId, session) => withServeBrowserPageState(session, page))
+    return true
   }
 
   /** A saved tab follows its page into another profile, so the page wakes in it. */
