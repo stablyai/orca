@@ -409,6 +409,23 @@ describe('foreground Step Code process identity verification', () => {
         readProcessArgv: async () => [runtime, stepScript, '--prompt', wrapper]
       })
     ).resolves.toBeNull()
+    for (const argv of [['/opt/step'], ['/bin/node', '/opt/step.mjs']]) {
+      const shared = [
+        ...wrappedRows,
+        { ...wrappedRows[1], pid: 806, ppid: 805, command: argv.join(' '), startTime: '1001' }
+      ]
+      const competing = {
+        ...wrapped,
+        readProcessArgv: async (pid: number) => (pid === 806 ? argv : wrapped.readProcessArgv()),
+        readFreshSnapshot: async () => shared
+      }
+      await expect(
+        resolveVerifiedTtyGroupForegroundAgentProof(shared, 805, competing)
+      ).resolves.toBeNull()
+      await expect(
+        resolveVerifiedPosixForegroundAgentProof(wrappedRows, 100, competing)
+      ).resolves.toBeNull()
+    }
     await writeFile(wrapper, SMALLSTEP_LINES.join('\n'), 'utf8')
     await expect(
       resolveVerifiedPosixForegroundAgentProof(wrappedRows, 100, wrapped)

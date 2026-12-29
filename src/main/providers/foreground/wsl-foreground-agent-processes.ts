@@ -8,8 +8,9 @@ import { isShellProcess } from '#shared/agent-status/process/shell-process-detec
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isLiveProcessState,
+  matchesStepScriptArgv,
   matchVerificationAgentInCommandTokens
-} from './foreground-agent-identity'
+} from './foreground-agent-identity-selection'
 
 const BEGIN = 'ORCA_WSL_FOREGROUND_BEGIN'
 const END = 'ORCA_WSL_FOREGROUND_END'
@@ -186,9 +187,10 @@ function trimCommandTokens(
   if (!first) {
     return []
   }
-  const wrapperPrefix = stepScriptTarget
-    ? matchStepScriptTarget(first, tokens.slice(1), stepScriptTarget)
-    : resolveWrapperProbePrefixArgs(executablePath, tokens.slice(1))
+  const args = tokens.slice(1)
+  const wrapperPrefix =
+    (stepScriptTarget && matchStepScriptTarget(first, args, stepScriptTarget)) ??
+    resolveWrapperProbePrefixArgs(executablePath, args)
   return wrapperPrefix ? [first, ...wrapperPrefix] : [first]
 }
 
@@ -251,9 +253,6 @@ export function selectWslForegroundAgentCandidate(
     return null
   }
   const matches = foreground.flatMap((row) => {
-    if (stepScriptTarget && row.executablePath !== stepScriptTarget.executablePath) {
-      return []
-    }
     const agent = matchVerificationAgentInCommandTokens(
       row.commandTokens,
       'linux',
@@ -269,6 +268,13 @@ export function selectWslForegroundAgentCandidate(
     return null
   }
   const row = selected.row
+  if (
+    stepScriptTarget &&
+    (row.executablePath !== stepScriptTarget.executablePath ||
+      !matchesStepScriptArgv(row.commandTokens, stepScriptTarget))
+  ) {
+    return null
+  }
   if (
     !row.startToken ||
     !row.executablePath.startsWith('/') ||

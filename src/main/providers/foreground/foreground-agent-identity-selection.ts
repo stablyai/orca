@@ -49,15 +49,20 @@ export function isLiveProcessState(state: string): boolean {
   return head !== undefined && /^[A-Za-z]$/.test(head) && !/[TtZXx]/.test(head)
 }
 
+export function matchesStepScriptArgv(
+  tokens: readonly string[],
+  target: StepScriptTarget
+): boolean {
+  return !!tokens[0] && matchStepScriptTarget(tokens[0], tokens.slice(1), target) !== null
+}
+
 export function matchVerificationAgentInCommandTokens(
   tokens: readonly string[],
   platform: NodeJS.Platform,
   stepScriptTarget?: StepScriptTarget
 ): TuiAgent | null {
-  if (stepScriptTarget) {
-    return tokens[0] && matchStepScriptTarget(tokens[0], tokens.slice(1), stepScriptTarget)
-      ? 'step'
-      : null
+  if (stepScriptTarget && matchesStepScriptArgv(tokens, stepScriptTarget)) {
+    return 'step'
   }
   const commandLine = tokens.map((token) => `"${token.replace(/(["\\])/g, '\\$1')}"`).join(' ')
   return matchVerificationAgentInCommand(commandLine, platform)
@@ -68,12 +73,11 @@ export function matchVerificationAgentInCommand(
   platform: NodeJS.Platform,
   stepScriptTarget?: StepScriptTarget
 ): TuiAgent | null {
-  if (stepScriptTarget) {
-    return matchVerificationAgentInCommandTokens(
-      splitForegroundCommandTokens(command, platform),
-      platform,
-      stepScriptTarget
-    )
+  if (
+    stepScriptTarget &&
+    matchesStepScriptArgv(splitForegroundCommandTokens(command, platform), stepScriptTarget)
+  ) {
+    return 'step'
   }
   const recognized = recognizeAgentProcessFromCommandLine(command)
   if (
@@ -102,9 +106,11 @@ export function matchVerificationAgentInCommand(
 }
 
 export function hasLikelyStepPathBoundary(command: string, target?: StepScriptTarget): boolean {
-  return target
-    ? command.includes(target.scriptPath) || command.includes(target.executablePath)
-    : LIKELY_STEP_PATH_BOUNDARY_RE.test(command)
+  return (
+    LIKELY_STEP_PATH_BOUNDARY_RE.test(command) ||
+    (target !== undefined &&
+      (command.includes(target.scriptPath) || command.includes(target.executablePath)))
+  )
 }
 
 /** Drop agent arguments: only executable/wrapper tokens through the script target can prove identity. */
@@ -116,9 +122,10 @@ export function trimExactForegroundArgv(
   if (!first) {
     return null
   }
-  const wrapperPrefix = target
-    ? matchStepScriptTarget(first, tokens.slice(1), target)
-    : resolveWrapperProbePrefixArgs(first, tokens.slice(1))
+  const args = tokens.slice(1)
+  const wrapperPrefix =
+    (target && matchStepScriptTarget(first, args, target)) ??
+    resolveWrapperProbePrefixArgs(first, args)
   return wrapperPrefix ? [first, ...wrapperPrefix] : [first]
 }
 
@@ -149,10 +156,21 @@ export function withProcessDepths<Row extends { pid: number; ppid: number }>(
   })
 }
 
-function selectUniqueVerificationMatch<T extends { depth?: number }>(
+function selectUniqueVerificationMatch<T extends { command: string; depth?: number }>(
   matches: readonly VerificationRowMatch<T>[],
+  platform: NodeJS.Platform,
+  target?: StepScriptTarget,
   rejectDepthTies = false
 ): VerificationRowMatch<T> | null {
+  // A pinned wrapper cannot prove exclusive ownership while another Step shares its input.
+  if (target) {
+    if (matches.length !== 1) {
+      return null
+    }
+    const [only] = matches
+    const tokens = only.exactArgv ?? splitForegroundCommandTokens(only.row.command, platform)
+    return matchesStepScriptArgv(tokens, target) ? only : null
+  }
   if (matches.length === 0 || new Set(matches.map((entry) => entry.agent)).size > 1) {
     return null
   }
@@ -176,7 +194,7 @@ export function selectVerificationRow<T extends { pid: number; command: string; 
     const agent = matchVerificationAgentInCommand(row.command, platform, stepScriptTarget)
     return agent ? [{ agent, row }] : []
   })
-  const selected = selectUniqueVerificationMatch(matches)
+  const selected = selectUniqueVerificationMatch(matches, platform, stepScriptTarget)
   return selected ? { agent: selected.agent, row: selected.row } : null
 }
 
@@ -212,7 +230,7 @@ export async function selectVerificationRowWithArgv<
       matches.push({ agent, row })
     }
   }
-  return selectUniqueVerificationMatch(matches, true)
+  return selectUniqueVerificationMatch(matches, platform, stepScriptTarget, true)
 }
 
 export type PosixForegroundSelection = {

@@ -510,6 +510,24 @@ describe('WSL guest foreground Step Code identity', () => {
       "_orca_static_script='/home/u/app/step-wrapper.mjs'"
     )
 
+    for (const commandTokens of [['/opt/step'], ['/bin/node', '/opt/step.mjs']]) {
+      const child = tableRow({
+        pid: 301,
+        ppid: 300,
+        pgid: 300,
+        tpgid: 300,
+        start: '701',
+        comm: 'step',
+        exe: commandTokens[0],
+        commandTokens
+      })
+      const shared = parseWslForegroundProcessRows(
+        tableOutput([wrapperShell, pinned, child]),
+        target
+      )!
+      expect(selectWslForegroundAgentCandidate(shared, 'pane:node', target)).toBeNull()
+    }
+
     const rows = parseWslForegroundProcessRows(tableOutput([wrapperShell, wrapperRow]))
     expect(rows).not.toBeNull()
     const candidate = selectWslForegroundAgentCandidate(rows!, 'pane:node')
