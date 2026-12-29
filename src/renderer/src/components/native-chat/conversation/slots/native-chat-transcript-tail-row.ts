@@ -215,7 +215,9 @@ export function useNativeChatLiveStep(
   if (step !== seen) {
     setSeen(step)
   }
-  useEffect(() => write(step), [write, step])
+  // A hold may be long over when the chat returns, so it must not count as what came just before.
+  const held = tail.kind === 'quiet' && source.heldUp
+  useEffect(() => write(held ? undefined : step), [write, held, step])
   const call = tail.kind === 'running' ? tail.call : undefined
   const { startedAt } = step
   // What another visit showed says nothing about this one.
