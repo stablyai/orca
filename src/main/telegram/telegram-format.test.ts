@@ -9,8 +9,11 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
-  it('keeps both quoted recursive globs in a search command', () => {
-    const command = 'rg --glob "**/*.ts" --glob "**/*.tsx"'
+  it.each([
+    'rg --glob "**/*.ts" --glob "**/*.tsx"',
+    'rg --glob "**/src/*.ts" --glob "**/test/*.ts"',
+    `paths: ['src/**', 'lib/**']`
+  ])('keeps the stars of quoted recursive globs: %s', (command) => {
     expect(markdownToTelegramHtml(command)).toBe(command)
   })
 
