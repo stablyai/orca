@@ -308,7 +308,8 @@ describe('TelegramRouter', () => {
       { id: '-1001', name: 'Launch', kind: 'group', ...inScout },
       { id: '700007', name: 'Pip', kind: 'app', ...inScout }
     ])
-    const { router, stateStore, recentContext, nowRef } = createRouter([bot])
+    const bots = [bot]
+    const { router, stateStore, recentContext, nowRef } = createRouter(bots)
     const date = Math.floor(nowRef.value / 1000)
     const chat = { id: -1001, type: 'supergroup' as const, title: 'Launch' }
     const maya = { id: 500001, is_bot: false, first_name: 'Maya' }
@@ -347,19 +348,19 @@ describe('TelegramRouter', () => {
       again.push((await say(pip, `${name} and now?`, i % 2 ? {} : underAnswer)).kind)
     }
     expect(again.filter((kind) => kind === 'message')).toHaveLength(5)
-    bot.botAsksInARow = 7
+    bots[0] = { ...bot, botAsksInARow: 7 }
     expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('message')
     expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('ignore')
-    bot.botAsksInARow = 1
+    bots[0] = { ...bots[0], botAsksInARow: 1 }
     expect((await say(maya, 'go on', underAnswer)).kind).toBe('message')
     expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('message')
     expect((await say(pip, `${name} again?`, underAnswer)).kind).toBe('ignore')
 
     expect((await say({ ...pip, id: 700008 }, `${name} hi`)).kind).toBe('ignore')
     // Off the list, what it wrote before is nobody's who may ask, though the group is allowed.
-    bot.members = bot.members.filter((member) => member.kind === 'group')
+    bots[0].members = bots[0].members.filter((member) => member.kind === 'group')
     const kinds = recentContext
-      .readContextItems(scoutId, chat.id, undefined, undefined, bot, '500001')
+      .readContextItems(scoutId, chat.id, undefined, undefined, bots[0], '500001')
       .map((item) => ('userId' in item ? `${item.userId} ${item.kind}` : item.kind))
     expect([...new Set(kinds)].toSorted()).toEqual(['500001 earlier', '700007 no_access'])
     expect((await say(pip, `${name} hi`, { chat: { id: 700007, type: 'private' } })).kind).toBe(

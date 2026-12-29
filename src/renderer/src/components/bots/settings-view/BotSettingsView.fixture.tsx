@@ -136,6 +136,18 @@ function stub(bot: Bot = builder): void {
         : {})
     }),
     'bots.memory.history': () => ({ rows: [] }),
+    'bots.telegram.state': () => ({
+      ok: true,
+      value: {
+        bots:
+          bot.telegramBots?.map((link) => ({
+            ...link,
+            botId: bot.id,
+            pollState: 'connected',
+            canReadAllGroupMessages: true
+          })) ?? []
+      }
+    }),
     'bots.list': () => ({ bots: [bot] }),
     'bots.share.status': () => ({ status: 'ok', value: [] }),
     'bots.groups.list': () => ({ groups: [] })
@@ -261,6 +273,20 @@ export const soul = at('panel', 'soul')
 export const memory = at('panel', 'memory')
 export const connectors = at('panel', 'connectors')
 export const whoCanAsk = at('panel', 'who-can-ask')
+export const whoCanAskBotLimit = at('panel', 'who-can-ask', 380, {
+  ...builder,
+  github: null,
+  telegramBots: [
+    {
+      telegramBotId: '777001',
+      botUsername: 'builder_demo_bot',
+      botName: 'Bot builder',
+      ownerTelegramUserId: '5001',
+      ownerName: 'Maya Lin'
+    }
+  ],
+  members: [{ id: '700007', name: 'Scout', kind: 'app', source: 'telegram', workspaceId: '777001' }]
+})
 export const tools = at('panel', 'tools')
 // The tools it gets from its agent, open: each with its brand's logo where one is known.
 export const toolsInherited = {

@@ -9,8 +9,8 @@ import {
 } from '@/components/bots/settings-view/BotSettingsRows'
 import { Switch } from '@/components/ui/switch'
 import { type Translate, useTranslate } from '@/i18n/use-translate'
-import { useBotWorkSaves } from '@/lib/bot-catalog'
-import { botWorkSaveKey } from '@/lib/bot-catalog-snapshot'
+import { useBotSettingSaves } from '@/lib/bot-catalog'
+import { botSettingSaveKey } from '@/lib/bot-catalog-snapshot'
 import { useLitBotWorkPlace } from '@/lib/bots/settings/bot-settings-place'
 import type { Bot } from '#shared/bot-types'
 import {
@@ -99,7 +99,7 @@ export function BotWorkChoiceRows({
     }
   }, [lit])
   // One save at a time per choice: a second would take the first's unsaved answer for the saved one.
-  const saves = useBotWorkSaves()
+  const saves = useBotSettingSaves()
   const choices = listedBotWorkChoices(bot)
   if (!choices) {
     return null
@@ -110,7 +110,7 @@ export function BotWorkChoiceRows({
         const Icon = ICONS[key]
         const { title } = botWorkChoiceCopy(key, t)
         const own = bot[key] !== undefined
-        const busy = saves.has(botWorkSaveKey(bot, key))
+        const busy = saves.has(botSettingSaveKey(bot, key))
         return (
           <SettingsInsetRow
             key={key}

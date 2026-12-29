@@ -1,4 +1,9 @@
 // Who can ask the bot, every connector at once: each Slack workspace, Linear workspace, Discord server, Telegram bot, Feishu/Lark app and GitHub org's own whole list.
+import { useContext } from 'react'
+import { useBotSettingSaves } from '@/lib/bot-catalog'
+import { botSettingSaveKey } from '@/lib/bot-catalog-snapshot'
+import { useBotHostHas } from '@/lib/bot-host-status'
+import { BOTS_ASKS_IN_A_ROW_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   Select,
   SelectContent,
@@ -12,7 +17,7 @@ import {
   DEFAULT_BOT_ASKS_IN_A_ROW,
   MAX_BOT_ASKS_IN_A_ROW
 } from '#shared/bots/core/bot-record-schemas'
-import { SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
+import { SettingsControlsOffContext, SettingsInsetGroup, SettingsInsetRow } from './BotSettingsRows'
 import { updateBotReporting } from './bot-update-reporting'
 import type {
   Bot,
@@ -147,6 +152,8 @@ function GitHubPeople({
 
 function BotAskLimit({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
+  const controlsOff = useContext(SettingsControlsOffContext)
+  const busy = useBotSettingSaves().has(botSettingSaveKey(bot, 'botAsksInARow'))
   const title = t('bots.settingsView.botAsks.title', 'Consecutive requests from other bots')
   return (
     <SettingsInsetGroup>
@@ -160,6 +167,7 @@ function BotAskLimit({ bot }: { bot: Bot }): React.JSX.Element {
         wrapEnd="select"
         end={
           <Select
+            disabled={controlsOff || busy}
             value={String(bot.botAsksInARow ?? DEFAULT_BOT_ASKS_IN_A_ROW)}
             onValueChange={(value) => {
               const limit = Number(value)
@@ -191,6 +199,7 @@ function BotAskLimit({ bot }: { bot: Bot }): React.JSX.Element {
 
 export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
   const shared = useIsSharedBotHost(bot.hostId)
+  const supportsLimit = useBotHostHas(bot.hostId, BOTS_ASKS_IN_A_ROW_RUNTIME_CAPABILITY)
   const entries = useBotConnectorEntries(bot).filter(
     (entry): entry is PeopleEntry =>
       entry.kind === 'slack' ||
@@ -206,9 +215,11 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
   }
   return (
     <>
-      {!shared && entries.some(({ kind }) => kind === 'lark' || kind === 'telegram') && (
-        <BotAskLimit bot={bot} />
-      )}
+      {!shared &&
+        supportsLimit &&
+        entries.some(({ kind }) => kind === 'lark' || kind === 'telegram') && (
+          <BotAskLimit bot={bot} />
+        )}
       {entries.map((entry) => {
         switch (entry.kind) {
           case 'slack':

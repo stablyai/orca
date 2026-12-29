@@ -27,8 +27,9 @@ import {
   readBotPairedServerAsk,
   readBotWebhooks,
   readBotWorkIntros,
-  readBotWorkSaves,
-  markBotWorkSaves,
+  readBotSettingSaves,
+  markBotSettingSaves,
+  botSettingSaveKey,
   readBotHostConnectorStatus,
   readConnectorNeedsSignIn,
   type BotHostConnectorStatus,
@@ -269,9 +270,9 @@ export function useConnectorNeedsSignIn(hostId: ExecutionHostId): boolean {
 export const useBotWorkIntros = (): ReturnType<typeof readBotWorkIntros> =>
   useSyncExternalStore(subscribeToBotChanges, readBotWorkIntros)
 
-/** The work choices being saved, in every view of the bot. */
-export const useBotWorkSaves = (): ReturnType<typeof readBotWorkSaves> =>
-  useSyncExternalStore(subscribeToBotChanges, readBotWorkSaves)
+/** The settings being saved, in every view of the bot. */
+export const useBotSettingSaves = (): ReturnType<typeof readBotSettingSaves> =>
+  useSyncExternalStore(subscribeToBotChanges, readBotSettingSaves)
 
 /** The host's link to Orca Cloud, from its last bots.list; undefined from an older host or without Orca Cloud. */
 export function useBotHostConnectorStatus(
@@ -325,6 +326,13 @@ export async function createBot(
 /** Shown at once, so a second change made before the first lands builds on it. */
 export async function updateBot(target: BotRef, updates: BotUpdateParams['updates']): Promise<Bot> {
   const { hostId } = target
+  if (
+    updates.botAsksInARow !== undefined &&
+    readBotSettingSaves().has(botSettingSaveKey(target, 'botAsksInARow'))
+  ) {
+    throw new Error('The limit on requests from other bots is already being saved.')
+  }
+  markBotSettingSaves(target, updates, true)
   const before = readHostBots(hostId).find((entry) => entry.id === target.id)
   publish(
     readHostBots(hostId).map((entry) =>
@@ -333,7 +341,6 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     undefined,
     hostId
   )
-  markBotWorkSaves(target, updates, true)
   const endUpdate = beginBotHostUpdate(hostId)
   try {
     const { bot } = await callBotRpc(target, 'bots.update', {
@@ -358,7 +365,7 @@ export async function updateBot(target: BotRef, updates: BotUpdateParams['update
     )
     throw error
   } finally {
-    markBotWorkSaves(target, updates, false)
+    markBotSettingSaves(target, updates, false)
     await endUpdate()
   }
 }

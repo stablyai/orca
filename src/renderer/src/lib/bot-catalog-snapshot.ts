@@ -11,12 +11,8 @@ import { botHostKey } from '#shared/bots/hosts/bot-host-key'
 import type { BotRef } from './bot-hosts'
 import { keepBotHostList } from './bot-host-kept-lists'
 import { reuseEqualJson } from '../../../shared/reuse-equal-json'
-import {
-  BOT_WORK_TOPICS,
-  type BotWorkIntro,
-  type BotWorkTopic
-} from '#shared/bots/settings/bot-work-intro'
-import type { BotWorkChoicesEdit } from '#shared/bots/settings/bot-work-choices'
+import { BOT_WORK_TOPICS, type BotWorkIntro } from '#shared/bots/settings/bot-work-intro'
+import type { BotUpdateParams } from '#shared/rpc-contract/bots-params'
 import type { BotNeedsYouCounts } from '../../../shared/bots/core/bot-change-scope'
 import {
   botHostEntryFacts,
@@ -151,21 +147,26 @@ export function publishBots(
   listeners.notify()
 }
 
-let workSaves: ReadonlySet<string> = new Set()
+const SAVE_FIELDS = [...BOT_WORK_TOPICS, 'botAsksInARow'] as const
+let settingSaves: ReadonlySet<string> = new Set()
 
-export const botWorkSaveKey = (bot: BotRef, topic: BotWorkTopic): string =>
+export const botSettingSaveKey = (bot: BotRef, topic: (typeof SAVE_FIELDS)[number]): string =>
   `${botHostKey(bot.hostId, bot.id)} ${topic}`
 
-/** The work choices whose shown answer isn't saved yet, by `botWorkSaveKey`; a new set per change. */
-export const readBotWorkSaves = (): ReadonlySet<string> => workSaves
+/** The settings whose shown answer isn't saved yet, by `botSettingSaveKey`; a new set per change. */
+export const readBotSettingSaves = (): ReadonlySet<string> => settingSaves
 
-export function markBotWorkSaves(bot: BotRef, updates: BotWorkChoicesEdit, saving: boolean): void {
-  const keys = BOT_WORK_TOPICS.filter((topic) => updates[topic] !== undefined).map((topic) =>
-    botWorkSaveKey(bot, topic)
+export function markBotSettingSaves(
+  bot: BotRef,
+  updates: BotUpdateParams['updates'],
+  saving: boolean
+): void {
+  const keys = SAVE_FIELDS.filter((topic) => updates[topic] !== undefined).map((topic) =>
+    botSettingSaveKey(bot, topic)
   )
   if (keys.length > 0) {
-    const others = [...workSaves].filter((key) => !keys.includes(key))
-    workSaves = new Set(saving ? [...others, ...keys] : others)
+    const others = [...settingSaves].filter((key) => !keys.includes(key))
+    settingSaves = new Set(saving ? [...others, ...keys] : others)
     listeners.notify()
   }
 }
