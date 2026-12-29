@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify desktop build reuse with private Linux file copies
+run-name: Check desktop cache copies on Btrfs and native fallbacks
 on:
   workflow_dispatch:
 
@@ -30,8 +30,8 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 503ff854770706604b41d2c76af0ef3c0bc69cb5
-          fetch-depth: 2
+          ref: 37b8454b366168cbf276ab77890ab351ddda202f
+          fetch-depth: 3
       - uses: actions/setup-node@v6
         if: runner.os != 'Linux'
         with:
@@ -47,8 +47,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 503ff854770706604b41d2c76af0ef3c0bc69cb5
-          test "$(git rev-parse HEAD^)" = dc85db101f77da0402d8c11a9ac3e484e8f774da
+          test "$(git rev-parse HEAD)" = 37b8454b366168cbf276ab77890ab351ddda202f
+          test "$(git rev-parse HEAD~2)" = dc85db101f77da0402d8c11a9ac3e484e8f774da
           export RUNDIR="$RUNNER_TEMP/copy-comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
@@ -153,6 +153,7 @@ jobs:
            return h.digest('hex')
           }
           try{
+           const btrfs=linux&&fs.statfsSync(scratch).type===0x9123683e
            const original=await cache('before')
            const candidate=await cache('after')
            const root=join(scratch,'fixture')
@@ -195,7 +196,7 @@ jobs:
            fs.rmSync(join(root,'out'),{recursive:true})
            assert(open(wrapped).restore())
            assert.equal(digest(out),originalBytes)
-           assert.equal(calls,linux?2:0)
+           assert.equal(calls,btrfs?2:0)
            fs.writeFileSync(buildFile,'modified')
            write(join(out,'orphan'),'x')
            assert.equal(digest(stored),originalBytes)
@@ -220,18 +221,20 @@ jobs:
            original.copyTree(source,oldCopy)
            wrapped.copyTree(source,newCopy)
            assert.equal(digest(oldCopy),digest(newCopy))
-           assert.equal(calls,linux?2:0)
-           if(linux) {
+           assert.equal(calls,btrfs?2:0)
+           if(btrfs) {
+            let attempted=false
             const fault=await cache('after',(_p,args)=>{
+             attempted=true
              const dest=args.at(-1)
              write(join(dest,'partial'),'not a complete copy')
              throw new Error('unsupported clone')
             })
             const retried=join(scratch,'fallback')
             fault.copyTree(stored,retried)
-            assert.equal(digest(retried),originalBytes)
+            assert(attempted);assert.equal(digest(retried),originalBytes)
            }
-           console.log('PASS store, cross-version restore, missing parent, mode, Unicode, spaces, symbols, independent edits, restamp, failing clone, invalidation')
+           console.log('PASS',btrfs?'Btrfs':'standard','store, cross-version restore, missing parent, mode, Unicode, spaces, symbols, independent edits, restamp, failing clone, invalidation')
           }finally{fs.rmSync(scratch,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/artifacts.py" <<'PROBE'
@@ -310,8 +313,8 @@ jobs:
           d=$RUNDIR
           export TESTDIR="$d"
           cache=config/scripts/desktop-build/execution/build-output-cache.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$cache"
-          git show "HEAD^:$cache" > "$d/before.mjs"
+          test "$(git diff --name-only HEAD~2 HEAD)" = "$cache"
+          git show "HEAD~2:$cache" > "$d/before.mjs"
           git show "HEAD:$cache" > "$d/after.mjs"
           node "$d/contract.mjs"
           if [ "$RUNNER_OS" != Linux ];then exit 0;fi
@@ -344,6 +347,7 @@ jobs:
            sudo -n chown "$(id -u):$(id -g)" "$temporary"
            test "$(stat -f -c %T "$temporary")" = btrfs
            export TESTDIR="$temporary"
+           node "$d/contract.mjs"
            cp -R out/renderer "$temporary/renderer"
            compare_disk btrfs "$temporary/renderer"
            cleanup_disk
