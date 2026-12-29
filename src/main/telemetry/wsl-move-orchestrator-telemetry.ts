@@ -83,6 +83,8 @@ const EVENT_TRANSITION: Record<WslMoveOrchestratorEvent['kind'], Props['transiti
   'notice-shown': 'notice_shown',
   'notice-seen': 'notice_seen',
   'host-unverified': 'host_unverified',
+  'distro-stopped': 'distro_stopped',
+  'host-kept-disconnected': 'host_kept_disconnected',
   'host-failed': 'host_failed',
   'backoff-over-a-day': 'backoff_over_24h'
 }
@@ -116,7 +118,11 @@ export function wslMoveOrchestratorEventProps(
         : 'none'
   return {
     trigger:
-      trigger === 'project-opened' || trigger === 'project-restored' ? 'project_opened' : trigger,
+      trigger === 'project-opened' || trigger === 'project-restored'
+        ? 'project_opened'
+        : trigger === 'launch-check'
+          ? 'launch_check'
+          : trigger,
     transition: event ? EVENT_TRANSITION[event.kind] : transition(record),
     ...(event?.kind === 'away-wait' ? { presence: PRESENCE[event.presence] } : {}),
     refusal,

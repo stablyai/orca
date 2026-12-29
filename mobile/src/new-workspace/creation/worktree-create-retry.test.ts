@@ -9,6 +9,66 @@ afterEach(() => {
 })
 
 describe('createWorktreeWithNameRetry', () => {
+  it('retains the task when a legacy reply only confirms terminal startup', async () => {
+    const result = await createWorktreeWithNameRetry({
+      client: {
+        ...createFakeRpcClient(),
+        sendRequest: async () => ({
+          id: 'create',
+          ok: true,
+          result: {
+            worktree: { id: 'repo:one' },
+            startupTerminal: { spawned: true, handle: 'terminal-1' }
+          }
+        })
+      },
+      baseName: 'one',
+      buildParams: (name) => ({ repo: 'id:repo', name }),
+      worktreeCreateIdempotency: false,
+      agentLaunch: {
+        agent: 'aider',
+        supported: false,
+        prompt: { delivery: 'submit', text: 'Review this' }
+      }
+    })
+    expect(result).toMatchObject({ worktreeId: 'repo:one', promptUnconfirmed: true })
+  })
+
+  it('keeps the prompt when a journal receipt omits the committed message id', async () => {
+    const result = await createWorktreeWithNameRetry({
+      client: {
+        ...createFakeRpcClient(),
+        sendRequest: async () => ({
+          id: 'launch',
+          ok: true,
+          result: { worktreeId: 'repo:one', prompt: { delivery: 'submit', outcome: 'journaled' } }
+        })
+      },
+      baseName: 'one',
+      buildParams: (name) => ({ repo: 'id:repo', name }),
+      worktreeCreateIdempotency: false,
+      agentLaunch: {
+        agent: 'codex',
+        supported: { replay: false },
+        prompt: { delivery: 'submit', text: 'Review this' }
+      }
+    })
+    expect(result).toMatchObject({ worktreeId: 'repo:one', promptUnconfirmed: true })
+  })
+
+  it('reports a possible create when a successful reply lacks a routable workspace', async () => {
+    const result = await createWorktreeWithNameRetry({
+      client: {
+        ...createFakeRpcClient(),
+        sendRequest: async () => ({ id: 'create', ok: true, result: { worktree: {} } })
+      },
+      baseName: 'one',
+      buildParams: (name) => ({ repo: 'id:repo', name }),
+      worktreeCreateIdempotency: false
+    })
+    expect(result).toMatchObject({ outcomeUnknown: true })
+  })
+
   it('sends clientMutationReplayOnly on ambiguous delivery retries when supported', async () => {
     let state: ReturnType<RpcClient['getState']> = 'connected'
     const listeners = new Set<(next: ReturnType<RpcClient['getState']>) => void>()

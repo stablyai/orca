@@ -2496,6 +2496,16 @@
           "projects": "proyectos",
           "archive": "archivar"
         }
+      },
+      "newAgentLoader": {
+        "title": "Nuevo indicador de agente",
+        "description": "Muestra puntos en movimiento en lugar de un anillo giratorio mientras un agente trabaja.",
+        "kw": {
+          "loader": "indicador",
+          "spinner": "spinner",
+          "animation": "animación",
+          "working": "trabajando"
+        }
       }
     },
     "recoverServer": {
@@ -23872,7 +23882,9 @@
         "toggleBaselineUnknown": "Se desconoce el valor actual; usa la acción «Alternar».",
         "afterStartOnly": "Esta opción solo está disponible después de iniciar la sesión.",
         "valueRequired": "Esta opción requiere un valor.",
-        "toggleValueKnown": "Esta opción tiene un valor conocido; elige «Activado» o «Desactivado»."
+        "toggleValueKnown": "Esta opción tiene un valor conocido; elige «Activado» o «Desactivado».",
+        "unsentTerminalText": "El terminal tiene texto sin enviar que se borraría. Envíalo o bórralo y luego cambia el esfuerzo.",
+        "unreadableTerminalInput": "Cambiar el esfuerzo aquí podría borrar texto sin enviar en el terminal. Cámbialo en el terminal."
       },
       "composerErrors": {
         "goalObjectiveMissing": "Describe el objetivo después de /goal.",
@@ -37696,6 +37708,14 @@
     "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
     "closeError": "No se pudo cerrar el hilo.",
     "deleteError": "No se pudo eliminar el hilo.",
+    "deleteMenu": "Eliminar hilo",
+    "deleteCountMenu": "Eliminar {{count}} hilos",
+    "deleteCount": "Eliminar {{count}} hilos",
+    "deleteCountTitle": "¿Eliminar {{count}} hilos?",
+    "deleteWorkspace": "Se cerrarán todas las pestañas, se detendrán las tareas en curso y se descartarán los mensajes sin enviar. Se conservarán las sesiones guardadas.",
+    "filesKept": "Los archivos creados aquí se conservan.",
+    "showFiles": "Mostrar archivos",
+    "filesStayOnHost": "Los archivos en {{hosts}} se conservan.",
     "doneError": "No se pudo guardar el estado del hilo.",
     "closed": "Cerrado",
     "open": "Abierto",
