@@ -1,0 +1,39 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { useAppStore } from '@/store'
+import type { AppStoreGet } from '../types'
+import { withoutWslMovedLocalRows } from './wsl-moved-local-session-rows'
+import { movedProjectForKey } from './wsl-moved-projects'
+
+/** Draws the saved chats of moved repos that startup left out. A workspace with tabs drawn is left alone. */
+export async function showKeptWslMovedChats(get: AppStoreGet): Promise<void> {
+  await startupSessionHydrated()
+  const session = withoutWslMovedLocalRows(await window.api.session.get(), get().wslMovedProjects)
+  const { wslMovedProjects, unifiedTabsByWorktree, hydrateTabsSession } = get()
+  const keys = Object.entries(session.unifiedTabs ?? {}).flatMap(([key, tabs]) =>
+    tabs.length > 0 &&
+    movedProjectForKey(wslMovedProjects, key)?.kind === 'repo' &&
+    !unifiedTabsByWorktree[key]?.length &&
+    isWorkspaceOwnedByThisWindow(key, LOCAL_EXECUTION_HOST_ID)
+      ? [key]
+      : []
+  )
+  if (keys.length > 0) {
+    hydrateTabsSession(session, { replaceWorkspaceKeys: keys, wslMovedChatWorkspaceKeys: keys })
+  }
+}
+
+function startupSessionHydrated(): Promise<void> {
+  return new Promise((resolve) => {
+    if (useAppStore.getState().startupSessionHydrated) {
+      resolve()
+      return
+    }
+    const stop = useAppStore.subscribe((state) => {
+      if (state.startupSessionHydrated) {
+        stop()
+        resolve()
+      }
+    })
+  })
+}

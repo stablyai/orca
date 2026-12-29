@@ -47,9 +47,24 @@ export function hydrateStartupSessionStores(
       actions.hydrateTabsSession(sessionRead.session, sessionHydrationOptions)
       actions.hydrateEditorSession(sessionRead.session, sessionHydrationOptions)
       actions.hydrateBrowserSession(sessionRead.session, sessionHydrationOptions)
-      seedHydratedMainOwnedSessionBaselines(sessionRead.hydratedMainOwnedSessionsByHost)
+      seedHydratedMainOwnedSessionBaselines(
+        sessionRead.hydratedMainOwnedSessionsByHost,
+        workspacesHeldNow()
+      )
       layoutStreams.startHydratedWorkspaceLayoutStreams()
     })
   )
   useAppStore.setState({ startupSessionHydrated: true })
+}
+
+/** Whether the window holds any tab or file of a workspace, as of now. */
+function workspacesHeldNow(): (key: string) => boolean {
+  const { tabsByWorktree, unifiedTabsByWorktree, browserTabsByWorktree, openFiles } =
+    useAppStore.getState()
+  const withFiles = new Set(openFiles.map((file) => file.worktreeId))
+  return (key) =>
+    withFiles.has(key) ||
+    [tabsByWorktree, unifiedTabsByWorktree, browserTabsByWorktree].some(
+      (tabs) => (tabs[key]?.length ?? 0) > 0
+    )
 }
