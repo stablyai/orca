@@ -56,6 +56,7 @@ export type ConversationChat = StructuredAgentTurnHost &
           asyncQuestionsSkippedThrough?: string
           conversationName?: string
           conversationNameSource?: 'user'
+          providerContextBoundary?: unknown
         } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }

@@ -104,6 +104,7 @@ export class TelegramHostService {
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
       onStateChange: () => deps.onStateChanged?.(),
+      onCaughtUp: (...poll) => this.bridge.topicTitles.noteCaughtUp(...poll),
       onUpdate: async ({ telegramBotId }, received, signal) => {
         const cred = this.botsCache.get(telegramBotId)
         const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)

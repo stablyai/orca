@@ -14,6 +14,8 @@ import { telegramConnectorOn } from './telegram-switch'
 
 export const TELEGRAM_POLL_ALLOWED_UPDATES = ['message', 'callback_query'] as const
 
+// Telegram's default; a full batch may have more behind it.
+const TELEGRAM_POLL_BATCH_LIMIT = 100
 const MAX_DIAGNOSTIC_HISTORY = 20
 const MAX_HANDLER_ATTEMPTS = 3
 
@@ -64,6 +66,8 @@ export type TelegramPollerManagerOptions = {
   stateStore: TelegramStateStore
   onUpdate: (t: TelegramPollerTarget, u: TelegramUpdate, signal: AbortSignal) => Promise<void>
   onStateChange?: (telegramBotId: string, state: TelegramPollState, lastError?: string) => void
+  /** False while updates are still to be handled or polling fails, true once none is waiting. */
+  onCaughtUp?: (telegramBotId: string, caughtUp: boolean) => void
   pollTimeoutSec?: number
   baseBackoffMs?: number
   maxBackoffMs?: number
@@ -76,6 +80,7 @@ export class TelegramPollerManager {
   private readonly stateStore: TelegramStateStore
   private readonly onUpdate: TelegramPollerManagerOptions['onUpdate']
   private readonly onStateChange: TelegramPollerManagerOptions['onStateChange']
+  private readonly onCaughtUp: TelegramPollerManagerOptions['onCaughtUp']
   private readonly pollTimeoutSec: number
   private readonly baseBackoffMs: number
   private readonly maxBackoffMs: number
@@ -86,6 +91,7 @@ export class TelegramPollerManager {
     this.stateStore = options.stateStore
     this.onUpdate = options.onUpdate
     this.onStateChange = options.onStateChange
+    this.onCaughtUp = options.onCaughtUp
     this.pollTimeoutSec = options.pollTimeoutSec ?? 30
     this.baseBackoffMs = options.baseBackoffMs ?? 1000
     this.maxBackoffMs = options.maxBackoffMs ?? 30_000
@@ -164,6 +170,8 @@ export class TelegramPollerManager {
     let attempt = 0
     let consecutiveFailures = 0
     let hasConnected = false
+    let lastPoll: { offset: number; at: number } | undefined
+    let checkForMore = false
     let albumWaits: TelegramAlbumWaits = new Map()
     // Telegram repeats these while an open album holds the offset below them.
     const handled = new Set<number>()
@@ -173,9 +181,14 @@ export class TelegramPollerManager {
           // The saved offset is unknown until the state file is read.
           await this.stateStore.load()
           const offset = this.stateStore.getOffset(entry.target.telegramBotId)
+          const at = performance.now()
+          // Telegram may answer this one with a single update however many wait (see ALBUM_POLL_MS).
+          const mayBePartial =
+            !lastPoll || (lastPoll.offset === offset && at - lastPoll.at < ALBUM_POLL_MS)
+          lastPoll = { offset, at }
           const updates = await entry.client.getUpdates({
             ...(offset > 0 ? { offset } : {}),
-            timeout: this.pollTimeoutSec,
+            timeout: checkForMore ? 0 : this.pollTimeoutSec,
             timeoutMs: (this.pollTimeoutSec + 15) * 1000,
             allowedUpdates: TELEGRAM_POLL_ALLOWED_UPDATES,
             signal: entry.controller.signal
@@ -198,6 +211,9 @@ export class TelegramPollerManager {
           const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
           albumWaits = waits
           let acknowledged = 0
+          if (updates.length > 0 && !entry.controller.signal.aborted) {
+            this.onCaughtUp?.(entry.target.telegramBotId, false)
+          }
           for (const update of ready) {
             if (entry.controller.signal.aborted) {
               break
@@ -239,6 +255,13 @@ export class TelegramPollerManager {
           if (open.size === 0 && !retry) {
             handled.clear()
           }
+          const gotAll =
+            updates.length === 0 || (!mayBePartial && updates.length < TELEGRAM_POLL_BATCH_LIMIT)
+          checkForMore = !gotAll
+          const drained = gotAll && !retry && open.size === 0
+          if (drained && !entry.controller.signal.aborted) {
+            this.onCaughtUp?.(entry.target.telegramBotId, true)
+          }
           if (retry || open.size > 0) {
             const pauseMs = retry ? this.baseBackoffMs : ALBUM_POLL_MS
             await abortableDelay(pauseMs, entry.controller.signal)
@@ -247,6 +270,7 @@ export class TelegramPollerManager {
           if (entry.controller.signal.aborted) {
             break
           }
+          this.onCaughtUp?.(entry.target.telegramBotId, false)
           if (error instanceof TelegramApiError) {
             this.recordApiError(entry.target.telegramBotId, error)
             if (error.kind === 'conflict') {

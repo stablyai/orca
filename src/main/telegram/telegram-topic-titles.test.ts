@@ -24,7 +24,10 @@ describe('Telegram private topic titles', () => {
   let fake: FakeTelegramServer
   let host: TelegramHostService
   let started: string[]
-  let chats: Map<string, { conversationName?: string; conversationNameSource?: 'user' }>
+  let chats: Map<
+    string,
+    { conversationName?: string; conversationNameSource?: 'user'; providerContextBoundary?: object }
+  >
   /** Set to keep rename requests waiting; resolves once one is canceled. */
   let holdRenames: (() => void) | null
   let emitStatus: ((event: AgentSessionStatusEvent) => void) | null
@@ -320,6 +323,25 @@ describe('Telegram private topic titles', () => {
     await ask(998)
     expect(canceled).not.toHaveBeenCalled()
     holdRenames = null
+    expect(await settleWithProbe()).toEqual([])
+  })
+
+  it('keeps a name the user gave while Orca was away, when the queued updates arrive', async () => {
+    await host.detachBot('800101')
+    createTopic(77, true)
+    chats.set(topicId(77), { conversationName: 'Orca title' })
+    push({ ...inTopic(77), text: 'hello' })
+    push({ ...inTopic(77), forum_topic_edited: { name: 'My own name' } })
+    await attach()
+    await vi.waitFor(() => expect(started).toContain(topicId(77)))
+    expect(await settleWithProbe()).toEqual([])
+  })
+
+  it('does not send a title set after the chat was cleared', async () => {
+    createTopic(77, true)
+    await ask(77)
+    chats.set(topicId(77), { conversationName: 'Typed in Orca', providerContextBoundary: {} })
+    emitStatus?.({ type: 'snapshot', sessions: [], conversationNames: [] })
     expect(await settleWithProbe()).toEqual([])
   })
 

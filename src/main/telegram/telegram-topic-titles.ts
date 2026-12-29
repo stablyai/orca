@@ -15,6 +15,8 @@ const MAX_TOPIC_NAME_LENGTH = 128
 const RENAME_TIMEOUT_MS = 5_000
 // Telegram drops unread updates after a day, so an older topic may hold a rename Orca never saw.
 const FOLLOW_MS = 24 * 60 * 60 * 1000
+// Longer than one long poll; an older answer (the computer slept) says nothing about waiting updates.
+const CAUGHT_UP_MS = 60_000
 
 type AutomaticTopic = {
   createdAt: number
@@ -29,6 +31,9 @@ type AutomaticTopic = {
 export class TelegramTopicTitles {
   // In memory only: a user's rename while Orca was closed could be missed, so a restart follows none.
   private readonly topics = new Map<string, AutomaticTopic>()
+
+  /** When each bot last had no Telegram update waiting: a waiting one may be the user's rename. */
+  private readonly caughtUpAt = new Map<string, number>()
 
   constructor(
     private readonly deps: {
@@ -65,6 +70,19 @@ export class TelegramTopicTitles {
     }
   }
 
+  noteCaughtUp(telegramBotId: string, caughtUp: boolean): void {
+    if (!caughtUp) {
+      this.caughtUpAt.delete(telegramBotId)
+      return
+    }
+    this.caughtUpAt.set(telegramBotId, this.deps.now())
+    for (const id of this.topics.keys()) {
+      if (id.startsWith(`telegram:${telegramBotId}:`)) {
+        this.follow(id)
+      }
+    }
+  }
+
   watch(): () => void {
     const { chat } = this.deps.host()
     return chat
@@ -94,6 +112,7 @@ export class TelegramTopicTitles {
   }
 
   clearBot(telegramBotId?: string): void {
+    void (telegramBotId ? this.caughtUpAt.delete(telegramBotId) : this.caughtUpAt.clear())
     for (const id of this.topics.keys()) {
       if (!telegramBotId || id.startsWith(`telegram:${telegramBotId}:`)) {
         this.end(id)
@@ -106,6 +125,9 @@ export class TelegramTopicTitles {
     this.topics.delete(externalId)
   }
 
+  private caughtUp = (telegramBotId: string): boolean =>
+    this.deps.now() - (this.caughtUpAt.get(telegramBotId) ?? -Infinity) < CAUGHT_UP_MS
+
   private expired = (topic: AutomaticTopic): boolean =>
     this.deps.now() - topic.createdAt >= FOLLOW_MS
 
@@ -117,7 +139,10 @@ export class TelegramTopicTitles {
       while (!topic.ended.signal.aborted && !this.expired(topic)) {
         const name = this.title(externalId)
         const client = target && this.deps.getClient(target.telegramBotId)
-        if (!client || !target.threadId || !name || name === topic.name || name === topic.failed) {
+        if (!client || !this.caughtUp(target.telegramBotId)) {
+          return
+        }
+        if (!target.threadId || !name || name === topic.name || name === topic.failed) {
           return
         }
         try {
@@ -154,6 +179,10 @@ export class TelegramTopicTitles {
       : null
     // A name typed in Orca stays there: the topic may be a teammate's.
     if (!chat?.conversationName || chat.conversationNameSource === 'user') {
+      return null
+    }
+    // After a /clear or rewind, the title can come from a message typed in Orca, not in the topic.
+    if (chat.providerContextBoundary) {
       return null
     }
     // Masked before the cut, which could leave part of a key unrecognized.
