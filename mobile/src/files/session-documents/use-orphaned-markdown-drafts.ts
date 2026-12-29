@@ -2,6 +2,7 @@ import type { OrphanedMarkdownDraftsScope } from './orphaned-markdown-drafts-sco
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   discardMarkdownTabDraft,
+  getDocumentEditDraftSnapshot,
   hasActiveDocumentEditDraft,
   loadOrphanedWorkspaceMarkdownDrafts,
   markdownTabDraftKey,
@@ -18,6 +19,7 @@ import {
   mergeDiscoveredOrphanedDrafts,
   orphanedMarkdownDraftTabs,
   persistedDraftsEqual,
+  removeMarkdownDocFromScope,
   removeOrphanedTabFromScope,
   selectFirstOrphanedTab
 } from './orphaned-markdown-draft-tabs'
@@ -285,6 +287,16 @@ export function useOrphanedMarkdownDrafts(scope: OrphanedMarkdownDraftsScope) {
         return false
       }
       if (ctrlRef.current.gen !== gen) {
+        return true
+      }
+      const older = getDocumentEditDraftSnapshot(markdownTabDraftKey(draftScope, tabId))
+      if (older) {
+        // The tab stays for the older draft; its live text was the draft just discarded.
+        removeMarkdownDocFromScope(scopeRef.current, tabId)
+        persistedRef.current = persistedRef.current.map((d) =>
+          d.tabId === tabId ? { ...d, older: undefined, ...older } : d
+        )
+        setState({ scope: draftScope, ids: orphanedIdsRef.current, drafts: persistedRef.current })
         return true
       }
       const wasOrphaned = orphanedIdsRef.current.has(tabId)

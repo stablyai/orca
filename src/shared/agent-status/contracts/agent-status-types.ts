@@ -93,8 +93,23 @@ export type AgentStatusEntry = {
   stateObservedAt?: number
   /** Host-stamped lead turn opening; older hosts/writers without turn clocks fall back to stateStartedAt. */
   turnStartedAt?: number
-  /** Structured chats only: when a person last sent a message, which may join a running turn. */
+  /** When a person last sent a message, which may join a running turn. Zero means no personal sends. */
   personSentAt?: number
+  /** Paired clients receive only the digest of an unstamped interaction key. */
+  promptInteractionDigest?: string
+  /** A tool update can omit the working turn's prompt without starting another turn. */
+  workingPromptDigest?: string
+  /** The host can see a submission while the client still owns the displayed terminal state. */
+  mirroredSubmission?: {
+    sentAt?: number
+    promptId?: string
+    promptAt?: number
+    promptInteractionId?: string
+  }
+  /** Outstanding structured chat questions and approvals, including async questions. */
+  pendingPromptIds?: readonly string[]
+  /** The interrupted turn's key or the host's fault timestamp, even while a question is pending. */
+  turnFaultId?: string | number
   /** The host's turn-end stamp; see `AgentStatusIpcPayload.turnEndedAt`. */
   turnEndedAt?: number
   /** How the host identified that end; see `TurnEndDisposition`. */
