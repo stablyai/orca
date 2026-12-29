@@ -37242,6 +37242,8 @@
     "noProject": "プロジェクトなし",
     "command": "実行するコマンド",
     "commandPlaceholder": "実行するコマンド（任意）",
+    "openBrowser": "ブラウザを開く",
+    "newFile": "新規ファイル",
     "disconnected": "{{name}} は切断されています。",
     "branchInUse": "別のワークスペースがすでに {{branch}} を使用しています。",
     "taskPlaceholder": "タスクを入力（/ でスキル、@ でファイル）",

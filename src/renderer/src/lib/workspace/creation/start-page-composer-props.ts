@@ -13,6 +13,9 @@ import type { StartPageContact } from './start-page-contact-pick'
 import type { StartPageHostUpdate } from './start-page-host-update'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
+/** A plain tab opened from the page, which leaves the task as a draft. */
+export type StartPageQuickTab = 'terminal' | 'file' | 'browser'
+
 export type StartPageTaskBoxProps = {
   disabled: boolean
   agent: TuiAgent
@@ -84,6 +87,11 @@ export type StartPageComposerProps = {
   /** The sidebar lists threads alone, so it starts a chat and the placement chip says where. */
   threadListOnly: boolean
   starting: boolean
+  /** The buttons that open a plain tab in place of starting the task. */
+  quickOpen?: {
+    disabled: boolean
+    onOpen: (tab: StartPageQuickTab) => void
+  }
   /** The task's files are on their way to the machine it runs on. */
   uploading: boolean
   placement: ((options: StartPageWorkspaceOptions) => ReactNode) | null

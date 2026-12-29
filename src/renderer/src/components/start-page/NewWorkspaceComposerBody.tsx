@@ -383,6 +383,10 @@ export function NewWorkspaceComposerBody(props: ComposerBodyProps): React.JSX.El
           page.composerProps && {
             ...page.composerProps,
             projectChips: composer.projectChips,
+            quickOpen: page.composerProps.quickOpen && {
+              ...page.composerProps.quickOpen,
+              disabled: addingProject || submission.waiting
+            },
             Composer: StartPageComposer
           }
         }
