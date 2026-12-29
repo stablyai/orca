@@ -34978,7 +34978,8 @@
         "settingUp": "Configuration en cours",
         "reconnectAccount": "Reconnecter {{email}}",
         "chooseAccounts": "Choisir des comptes…",
-        "accounts": "Comptes"
+        "accounts": "Comptes",
+        "whoNoteOwner": "Toute personne autorisée à solliciter {{name}} peut lui faire consulter et envoyer les e-mails, l’agenda et les fichiers de {{owner}}."
       },
       "copied": "Copié. Envoyez-le à votre administrateur Google.",
       "share": {
@@ -36664,6 +36665,11 @@
         "ask": "Demandez à {{owner}} de se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams.",
         "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams."
       }
+    },
+    "member": {
+      "askAdmin": "Seul un administrateur peut faire cela. Demandez à {{names}}.",
+      "adminOnly": "Seul un administrateur peut faire cela.",
+      "teamPaused": "L’ordinateur de cet agent ne peut pas vérifier votre équipe pour le moment. Vous pourrez de nouveau utiliser l’agent dès qu’il le pourra."
     }
   },
   "plugins": {

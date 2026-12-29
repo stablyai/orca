@@ -34846,7 +34846,8 @@
         "settingUp": "Wird eingerichtet",
         "reconnectAccount": "{{email}} erneut verbinden",
         "chooseAccounts": "Konten auswählen…",
-        "accounts": "Konten"
+        "accounts": "Konten",
+        "whoNoteOwner": "Wer {{name}} fragen darf, kann den Bot E-Mails, Kalender und Dateien von {{owner}} lesen und senden lassen."
       },
       "copied": "Kopiert. Sende es an deinen Google-Administrator.",
       "share": {
@@ -35881,6 +35882,11 @@
         "ask": "Bitte {{owner}}, sich einmal bei Microsoft anzumelden. Bis dahin kann {{name}} in Teams nicht antworten.",
         "unnamed": "Der Eigentümer dieses Bots muss sich einmal bei Microsoft anmelden. Bis dahin kann {{name}} in Teams nicht antworten."
       }
+    },
+    "member": {
+      "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
+      "adminOnly": "Das kann nur ein Admin.",
+      "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
     }
   },
   "plugins": {

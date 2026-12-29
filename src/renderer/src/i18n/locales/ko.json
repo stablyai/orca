@@ -34983,7 +34983,8 @@
         "settingUp": "설정 중",
         "reconnectAccount": "{{email}} 다시 연결",
         "chooseAccounts": "계정 선택…",
-        "accounts": "계정"
+        "accounts": "계정",
+        "whoNoteOwner": "{{name}}에게 요청할 수 있는 사람은 누구나 {{owner}} 님의 메일, 캘린더, 파일을 읽고 보내도록 시킬 수 있습니다."
       },
       "copied": "복사했습니다. Google 관리자에게 보내세요.",
       "share": {
@@ -36018,6 +36019,11 @@
         "ask": "{{owner}} 님에게 Microsoft에 한 번 로그인해 달라고 요청하세요. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다.",
         "unnamed": "이 봇의 소유자가 Microsoft에 한 번 로그인해야 합니다. 그때까지 {{name}}은(는) Teams에서 답할 수 없습니다."
       }
+    },
+    "member": {
+      "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
+      "adminOnly": "관리자만 할 수 있습니다.",
+      "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
     }
   },
   "plugins": {
