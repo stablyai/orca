@@ -161,7 +161,7 @@ export async function updateCalendarEvent(
     // A day alone would drop a timed event's time, so making it all-day takes --all-day.
     checkAllDayStart(start, args.allDay, wasAllDay)
     const switched = (start.kind === 'day') !== wasAllDay
-    const end = args.end ? parseEventTime(args.end, endTimeZone, '--end') : null
+    const end = args.end ? parseEventTime(args.end, timeZone, '--end') : null
     const minutes = args.duration ? parseDuration(args.duration) : null
     // A moved start keeps the event's length; a switch to or from all-day takes the default one.
     const kept =
