@@ -69,17 +69,32 @@ export function useMobileTasksProjectLoadingActions(
   const projectAddRef = useRef(0)
   // The same for table loads: only the latest load writes the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
+  // Catalog replies may land in any order: only the newest load reports an error, and only a newer good list replaces a list.
+  const projectListLoadRef = useRef({ started: 0, landed: 0 })
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported) {
       return
     }
+    const loads = projectListLoadRef.current
+    const load = ++loads.started
     setGithubProjectError('')
     setGithubProjectPartialFailures([])
-    const reply = await githubProjectListRead.request(client, {})
-    const result = githubProjectListRead.interpret(reply)
-    if (!result.ok) {
-      throw new Error(result.error.message)
+    let result: ReturnType<typeof githubProjectListRead.interpret>
+    try {
+      result = githubProjectListRead.interpret(await githubProjectListRead.request(client, {}))
+      if (!result.ok) {
+        throw new Error(result.error.message)
+      }
+    } catch (err) {
+      if (load < loads.started) {
+        return
+      }
+      throw err
     }
+    if (load < loads.landed) {
+      return
+    }
+    loads.landed = load
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema requires the owner/ownerType/number a project is keyed by plus the `title` the picker search lowercases, and types the rest; `id`, `url` and `source` are declared non-optional by GitHubProjectSummary but absent from the reply main records, so defaulting them here would put bytes in the picker's state the host never sent.
     setGithubProjects(result.projects as GitHubProjectSummary[])
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same shape rule for the per-org banner rows.
