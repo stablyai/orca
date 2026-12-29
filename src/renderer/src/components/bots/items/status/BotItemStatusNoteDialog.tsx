@@ -110,7 +110,7 @@ function BotItemStatusNoteDialog({
         scrollable
         className="max-w-[min(420px,calc(100%-2rem))] scroll-py-3"
         onInteractOutside={preventOutsideDismissWhenDirty(
-          () => note.trim() !== (shown?.startText ?? '')
+          () => note.trim() !== (shown?.startText ?? '').trim()
         )}
         {...(item ? {} : { 'aria-describedby': undefined })}
       >
