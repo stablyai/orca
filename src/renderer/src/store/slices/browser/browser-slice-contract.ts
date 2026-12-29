@@ -171,7 +171,11 @@ export type BrowserSlice = {
   openNewBrowserTabInActiveWorkspace: (
     groupId: string,
     splitDirection?: TabSplitDirection,
-    options?: { isCurrentRequest?: () => boolean; selectWorktree?: boolean }
+    options?: {
+      isCurrentRequest?: () => boolean
+      canActivateBrowser?: (browserTabId: string) => boolean
+      selectWorktree?: boolean
+    }
   ) => Promise<void>
   /** `profileId: null` uses the workspace default profile. */
   openBrowserProfileTabInActiveWorkspace: (

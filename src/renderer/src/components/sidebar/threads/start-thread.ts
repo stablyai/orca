@@ -365,10 +365,29 @@ async function openProjectlessTab(
   }
   // Closing the start page ends its navigation watch. Track subsequent navigation from here.
   let left = false
+  const previous = selectFrontTab(useAppStore.getState())?.id
+  const selected = new Set<string>()
+  const trackSelection = () => {
+    const front = selectFrontTab(useAppStore.getState())
+    if (front && front.id !== previous) {
+      selected.add(front.entityId)
+    }
+  }
   const stop = subscribeAppStoreKeys(
-    ['activeWorktreeId', 'activeView', 'activeWorkspaceExecutionHostId', 'activeOrcaProfileId'],
+    [
+      'activeWorktreeId',
+      'activeView',
+      'activeWorkspaceExecutionHostId',
+      'activeOrcaProfileId',
+      'activeGroupIdByWorktree',
+      'groupsByWorktree',
+      'unifiedTabsByWorktree'
+    ],
     () => {
       left ||= !stillHere()
+      if (tab === 'browser') {
+        trackSelection()
+      }
     }
   )
   const isCurrentRequest = () => !left && stillHere()
@@ -383,6 +402,13 @@ async function openProjectlessTab(
     } else {
       await state.openNewBrowserTabInActiveWorkspace(groupId, undefined, {
         isCurrentRequest,
+        canActivateBrowser: (browserTabId) => {
+          trackSelection()
+          return (
+            isCurrentRequest() &&
+            (selected.size === 0 || (selected.size === 1 && selected.has(browserTabId)))
+          )
+        },
         selectWorktree: false
       })
       opened = isCurrentRequest()

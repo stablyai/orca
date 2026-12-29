@@ -20,8 +20,6 @@ import {
   loadPairedBrowserTabCreator
 } from './paired-browser-tab-creator'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
-import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
-import { selectFrontTab } from '../../tabs/active-tab-selection'
 import { resolveCreationTarget } from '../../tabs/tab-group-state'
 import { openBrowserTabThroughLayoutOwner } from './browser-tab-open-through-layout-owner'
 import { browserTabOpenView } from './browser-tab-open-view'
@@ -271,7 +269,8 @@ function createOpenNewBrowserTabAction(
           worktreeId,
           environmentId: runtimeEnvironmentId,
           url: defaultUrl,
-          ...options,
+          isCurrentRequest: options?.isCurrentRequest,
+          selectWorktree: options?.selectWorktree,
           ...resolveWebRuntimeBrowserClientTargetGroup(
             get(),
             { workspaceId: worktreeId, targetGroupId: target.groupId, split },
@@ -296,35 +295,15 @@ function createOpenNewBrowserTabAction(
       throw new Error('The paired runtime could not create a managed browser tab.')
     }
     const current = options?.isCurrentRequest
-    const previous = current ? selectFrontTab(state)?.id : undefined
-    let superseded = false
-    const canActivate = (browserTabId: string): boolean => {
-      const front = selectFrontTab(get())
-      return !superseded && (front?.id === previous || front?.entityId === browserTabId)
-    }
     const browser = get().createBrowserTab(worktreeId, defaultUrl, {
-      isCurrentRequest: current
-        ? (browserTabId) => current() && canActivate(browserTabId)
-        : undefined,
+      isCurrentRequest: options?.canActivateBrowser ?? current,
       title: translate('auto.store.slices.browser.d175274b6d', 'New Browser Tab'),
       focusAddressBar: true,
       browserRuntimeEnvironmentId: null,
       ...(split ? { split } : { targetGroupId: target.groupId })
     })
     if (current) {
-      const stop = subscribeAppStoreKeys(
-        ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
-        () => {
-          superseded ||= !canActivate(browser.id)
-        }
-      )
-      try {
-        await new Promise<void>((resolve) =>
-          afterPendingEntityTabs(worktreeId, browser.id, resolve)
-        )
-      } finally {
-        stop()
-      }
+      await new Promise<void>((resolve) => afterPendingEntityTabs(worktreeId, browser.id, resolve))
       if (!current()) {
         return
       }
