@@ -150,8 +150,8 @@ export function FontAutocomplete({
     setPrevHighlightedValue(value)
     if (!open || visibleSuggestions.length === 0) {
       setHighlightedIndex(-1)
-    } else if (commitMode === 'blur' && !query.trim()) {
-      // Why: an empty blur-mode draft has no pick yet, so Enter commits the draft rather than the saved font.
+    } else if (!query.trim()) {
+      // Why: an empty draft has no pick yet, so Enter must not commit the first suggestion.
       // Opening alone keeps the index: closing resets it to -1, so only an arrow key that opened the menu set one.
       if (visibleSuggestions !== prevVisibleSuggestions || value !== prevHighlightedValue) {
         setHighlightedIndex(-1)
@@ -289,6 +289,9 @@ export function FontAutocomplete({
                 } else if (e.key === 'Enter' && commitMode === 'blur') {
                   e.preventDefault()
                   void commitValue(query)
+                } else if (e.key === 'Enter' && open && !query.trim()) {
+                  e.preventDefault()
+                  handleOpenChange(false)
                 }
               }}
               placeholder={placeholder}
