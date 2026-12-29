@@ -1,15 +1,30 @@
 import { randomUUID } from 'node:crypto'
+import { z } from 'zod'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { oweRemoteDispatchStop, remoteStopKey } from '../../db/remote-owned/remote-dispatch-records'
-import { getOpenRemoteRunLink, type RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
-import { settleRemoteAttemptHere } from '../../db/remote-owned/remote-placements'
+import type { RemoteRunLinkRow } from '../../db/remote-owned/remote-run-links'
+import {
+  retireNeverSentReservation,
+  settleLostRemoteRetry,
+  settleRemoteAttemptHere,
+  type StartedDispatch
+} from '../../db/remote-owned/remote-placements'
 import { OrchestrationError } from '../../orchestration-error'
 import type { RemoteForwardKey } from './remote-forward-caller'
-import { inServerTerms, serverNeverAnswered, stringField } from './remote-owned-answers'
+import { failedStartOutcome, inServerTerms, serverNeverAnswered } from './remote-owned-answers'
 import { sendOwedRemoteStop } from './remote-owed-actions'
 import { remoteServerName } from './remote-owned-reads'
 
-const ENDED_WITHOUT_RESULT = ['failed', 'stopped', 'abandoned']
+const EndedWithoutResult = lazyZodSchema(() =>
+  z.object({ state: z.enum(['failed', 'stopped', 'abandoned']) })
+)
+const StartRequest = lazyZodSchema(() =>
+  z.object({ method: z.literal('orchestration.workerStart'), receipt: z.unknown() })
+)
+const NamedDispatch = lazyZodSchema(() => z.object({ dispatchId: z.string().min(1) }))
+// The receipt of a start still running there.
+const AcceptedStart = lazyZodSchema(() => z.object({ accepted: NamedDispatch }))
 
 /** A stop is owed until the server proves it; the ordinary stop answers when it can, and the pull loop resends otherwise. */
 export async function stopRemoteWorker(
@@ -37,47 +52,95 @@ export async function stopRemoteWorker(
       link
     })
   } catch (error) {
-    if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, link.conversation_id)) {
+    // Unanswered, the Task half runs here at once, as a local stop's does, and the stop stays owed until the server proves it.
+    if (!serverNeverAnswered(error) || !settleRemoteAttemptHere(db, dispatchId, 'stopped')) {
       throw inServerTerms(error, { server, forward: stopKey, link })
     }
-    return await settleUnansweredStop(runtime, link, dispatchId)
+    return {
+      dispatchId,
+      state: 'stop_requested',
+      server,
+      next: `${server} did not answer, so its worker may still run there. Its Task is settled here, so it can be retried, and the stop is owed: this Orca sends it again until ${server} confirms the worker stopped.`
+    }
   }
 }
 
-/** The server did not answer a stop: the Task half runs here at once, as a local stop's does, and the stop stays owed until the server proves it. */
-async function settleUnansweredStop(
-  runtime: OrcaRuntimeService,
-  link: RemoteRunLinkRow,
-  dispatchId: string
-) {
-  const server = await remoteServerName(runtime, link.environment_id)
-  settleRemoteAttemptHere(runtime.parts.orchestration.getOrchestrationDb(), dispatchId, 'stopped')
-  return {
-    dispatchId,
-    state: 'stop_requested',
-    server,
-    next: `${server} did not answer, so its worker may still run there. Its Task is settled here, so it can be retried, and the stop is owed: this Orca sends it again until ${server} confirms the worker stopped.`
+type CallServer = (
+  method: string,
+  values: Record<string, unknown>,
+  forward?: RemoteForwardKey
+) => Promise<unknown>
+
+/**
+ * What became of a lost retry of `dispatch`: the Dispatch the server started for it, 'never', or
+ * undefined when still unknown. The abandon goes out under the retry's own key: the server takes a
+ * key once, so its answer proves the retry never starts there, even if it arrives later, and a
+ * mismatch proves the server already took it.
+ */
+async function askAboutLostRetry(
+  callServer: CallServer,
+  dispatch: string,
+  key: string
+): Promise<StartedDispatch | 'never' | undefined> {
+  try {
+    await callServer('orchestration.workerAbandon', { dispatch }, { key, requestId: key })
+    return 'never'
+  } catch (error) {
+    if (!(error instanceof OrchestrationError && error.code === 'request_mismatch')) {
+      throw error
+    }
   }
+  const request = StartRequest.safeParse(
+    await callServer('orchestration.requestShow', { request: key })
+  )
+  const receipt = request.data?.receipt
+  const running = AcceptedStart.safeParse(receipt)
+  const named = running.success ? running.data.accepted : NamedDispatch.safeParse(receipt).data
+  return named && { dispatchId: named.dispatchId, ...failedStartOutcome(receipt) }
 }
 
 /**
  * As a local abandon, nothing is stopped and the Task half runs here at once, so the Task can be
- * retried: when the server did not answer (`answer` undefined), or when it answered that the worker
- * ended without a result, which its queue may never bring home.
+ * retried: when the server did not answer, or when it answered that the worker ended without a
+ * result, which its queue may never bring home. A lost retry of the Dispatch is settled first.
  */
-export async function settleRemoteAbandon(
+export async function abandonRemoteWorker(
   runtime: OrcaRuntimeService,
   link: RemoteRunLinkRow,
-  dispatchId: string,
-  answer: unknown
+  { dispatch_id: dispatchId, task_id: taskId }: { dispatch_id: string; task_id: string },
+  forward: RemoteForwardKey | undefined,
+  callServer: CallServer
 ): Promise<unknown> {
-  const answered = answer !== undefined
-  const state = answer && typeof answer === 'object' ? stringField({ ...answer }, 'state') : ''
-  if (!answered || (state && ENDED_WITHOUT_RESULT.includes(state))) {
-    const db = runtime.parts.orchestration.getOrchestrationDb()
-    settleRemoteAttemptHere(db, dispatchId, 'abandoned', { onlyWhileWaiting: answered })
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  let retry = retireNeverSentReservation(db, taskId, dispatchId)
+  let answer: unknown
+  let unanswered: unknown
+  try {
+    if (retry) {
+      const outcome = await askAboutLostRetry(callServer, dispatchId, retry.request_key)
+      if (outcome) {
+        settleLostRemoteRetry(db, retry, outcome)
+      }
+      if (outcome === 'never') {
+        retry = undefined
+      }
+    }
+    answer = await callServer('orchestration.workerAbandon', { dispatch: dispatchId }, forward)
+  } catch (error) {
+    // A retry that may be running there keeps the Task.
+    if (!serverNeverAnswered(error) || retry) {
+      throw error
+    }
+    unanswered = error
   }
-  if (answered) {
+  if (unanswered || EndedWithoutResult.safeParse(answer).success) {
+    const onlyWhileWaiting = !unanswered
+    const settled = settleRemoteAttemptHere(db, dispatchId, 'abandoned', { onlyWhileWaiting })
+    if (unanswered && !settled) {
+      throw unanswered
+    }
+  }
+  if (!unanswered) {
     return answer
   }
   const server = await remoteServerName(runtime, link.environment_id)

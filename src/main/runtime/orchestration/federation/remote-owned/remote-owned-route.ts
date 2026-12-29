@@ -36,7 +36,6 @@ import {
   isSessionAddress,
   numberField,
   paramsForServer,
-  serverNeverAnswered,
   stringField
 } from './remote-owned-answers'
 import { remoteWorkerShow, remoteServerName } from './remote-owned-reads'
@@ -51,7 +50,7 @@ import {
   unlinkedOnPairedComputer,
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { settleRemoteAbandon, stopRemoteWorker } from './remote-owned-stop'
+import { abandonRemoteWorker, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -117,18 +116,16 @@ export async function routeRemoteOwnedCall(
       result: await stopRemoteWorker(runtime, subject.link, subject.dispatchId, forward)
     }
   }
-  if (request.method === 'orchestration.workerAbandon' && subject.dispatchId) {
-    let answer: unknown
-    try {
-      answer = await forwardToLink(runtime, subject, request.method, access, values, forward)
-    } catch (error) {
-      if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, subject.link.conversation_id)) {
-        throw error
-      }
-    }
+  if (request.method === 'orchestration.workerAbandon' && record) {
     return {
       handled: true,
-      result: await settleRemoteAbandon(runtime, subject.link, subject.dispatchId, answer)
+      result: await abandonRemoteWorker(
+        runtime,
+        subject.link,
+        record,
+        forward,
+        (method, sent, sentAs) => forwardToLink(runtime, subject, method, access, sent, sentAs)
+      )
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
