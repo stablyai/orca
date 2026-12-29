@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure importer selection time and peak RSS
+run-name: Profile Git query engines for import names
 on:
   workflow_dispatch:
 
@@ -9,21 +9,18 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare importer selection on ${{ matrix.os }}
+    name: Profile preflight query on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
-          - os: ubuntu-24.04-arm
-            order: head-first
           - os: ubuntu-24.04
             order: parent-first
           - os: macos-15
             order: parent-first
-          - os: windows-2022
-            order: head-first
+
     timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
@@ -39,7 +36,7 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: b5cf2054e30cfed3abece4b53ac7695f9bceeab1
+          ref: 41c5ef21955a1a97381960c189a7e5c0801a2ec8
           fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
@@ -49,8 +46,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b5cf2054e30cfed3abece4b53ac7695f9bceeab1
-          test "$(git rev-parse HEAD^)" = 72cedc99e6206800791d099030b71d35b41ef4e2
+          test "$(git rev-parse HEAD)" = 41c5ef21955a1a97381960c189a7e5c0801a2ec8
           export RUNDIR="$RUNNER_TEMP/test-choices"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/plan.mjs" <<'PROBE'
@@ -70,140 +66,71 @@ jobs:
           console.log(tracked.length,tests.length,code.length,broad.length,leaf[0],wide.length)
           writeFileSync(join(process.env.RUNDIR,'plans.json'),JSON.stringify(plans))
           PROBE
-          cat > "$RUNDIR/edge.mjs" <<'PROBE'
-          import {execFileSync} from 'node:child_process'
-          import {readFileSync,writeFileSync,mkdtempSync,mkdirSync,rmSync} from 'node:fs'
-          import {registerHooks} from 'node:module'
-          import {resolve,join,dirname} from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {strict as assert} from 'node:assert'
-          const d=process.env.RUNDIR
-          const url=pathToFileURL(resolve('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')).href
-          const alternate=url+'?before'
-          const root=mkdtempSync(join(d,'find tests-論-'))
-          const git=(...args)=>execFileSync('git',args,{cwd:root,stdio:'pipe'})
-          const write=(file,source='')=>{const f=join(root,file);mkdirSync(dirname(f),{recursive:true});writeFileSync(f,source)}
-          try {
-           registerHooks({load(name,c,next){return name===alternate?{shortCircuit:true,format:'module',source:readFileSync(join(d,'original.mjs'),'utf8')}:next(name,c)}})
-           const a=await import(alternate),b=await import(url)
-           const one='src/shared/p.a+th/index.ts',two='src/renderer/src/café hello.ts',three='mobile/src/m.ts'
-           const tests=['src/d.test.ts','src/e.test.cts','src/f.test.mjs','src/renderer/src/i.test.jsx','mobile/src/mobile.test.tsx','src/untracked.test.js']
-           const support='config/wiring.test.mts'
-           const changed='src/explicit.test.ts'
-           for(const f of [one,two,three,changed,support,'src/unused.ts'])write(f,'export const x = 1')
-           write(tests[0],"import {x} from './shared/p.a+th'")
-           write(tests[1],"require('#shared/p.a+th/index.js')")
-           write(tests[2],"vi.mock('@/café hello.ts')")
-           write(tests[3],"import('@renderer/café hello')")
-           write(tests[4],"import {x} from './m.js'")
-           write('src/unrelated.test.ts',"import {x} from './wrong/p.a+th/index'")
-           write('src/comment.test.ts',"const token = '/p.a+th/index'")
-           write('src/excluded.ts',"require('#shared/p.a+th/index.js')")
-           git('init','-q');git('add','.')
-           write(tests[5],"vi.doMock('#shared/p.a+th')")
-           let count=0
-           const compare=(paths,expected,options={},colocated=[],failed=false)=>{
-            const inputs={related:paths,colocated}
-            const before=a.selectUnitTests(root,inputs,options),after=b.selectUnitTests(root,inputs,options)
-            assert.deepEqual(after,before)
-            assert.equal(Boolean(after.error),failed)
-            assert.deepEqual(after.explicit,[...expected].sort());count++
-           }
-           compare([one],tests.slice(0,2));compare([two],tests.slice(2,4));compare([three],[tests[4]])
-           compare([one,two,three],tests.slice(0,5))
-           compare([one,two,three],[tests[4]],{transitive:true})
-           compare([one,two,three],tests,{includeUntracked:true})
-           compare([one,one,changed,'gone.ts'],[tests[0],tests[1],changed,support],{},[support,support,changed,'missing'])
-           compare(['src/unused.ts'],[])
-           compare([changed],[changed])
-           compare([],[])
-           rmSync(join(root,'.git'),{recursive:true,force:true})
-           compare([one,changed],[changed],{},[],true)
-           console.log('PASS',count,'selector fixtures. Same aliases, mobile-only, mock, paths, explicit, ignored candidates, untracked, missing, duplicates and git failure fallback.')
-          } finally {
-           rmSync(root,{recursive:true,force:true})
-          }
-          PROBE
-          cat > "$RUNDIR/probe.mjs" <<'PROBE'
-          import {readFileSync,writeFileSync,appendFileSync} from 'node:fs'
+          cat > "$RUNDIR/modes.mjs" <<'PROBE'
+          import {readFileSync,appendFileSync} from 'node:fs'
           import {registerHooks} from 'node:module'
           import {resolve,join} from 'node:path'
           import {pathToFileURL} from 'node:url'
           import {createHash} from 'node:crypto'
           import {strict as assert} from 'node:assert'
+          import {spawnSync,execFileSync} from 'node:child_process'
           const d=process.env.RUNDIR
-          const [kind,label]=process.argv.slice(2)
           const url=pathToFileURL(resolve('config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs')).href
           registerHooks({load(name,c,next){
-           if(name===url){let src=readFileSync(kind==='before'?join(d,'original.mjs'):new URL(name),'utf8')
-           src=src.replace("  const candidates = (grep.stdout", "  globalThis.totalCandidates=grep.stdout.split('\\0').filter(Boolean).length; globalThis.grepEnd=performance.now()\n  const candidates = (grep.stdout")
+           if(name===url){const src=readFileSync(new URL(name),'utf8')+"\nexport {importerPattern, moduleKey, selectImportingTests, SCRIPT_EXTENSION}"
            return {shortCircuit:true,format:'module',source:src}}
            return next(name,c)}})
-          const {selectUnitTests}=await import(url)
-          const related=JSON.parse(readFileSync(join(d,'plans.json')))[label]
-          assert.ok(related.length>0)
-          const base=process.cpuUsage()
-          const begin=performance.now()
-          const plan=selectUnitTests(process.cwd(),{related,colocated:[]})
-          const end=performance.now()
-          const {user,system}=process.cpuUsage(base)
-          const peak=process.resourceUsage().maxRSS/1024
-          assert.equal(plan.error,null)
-          assert.deepEqual(plan.related,related)
-          assert.ok(Number.isInteger(globalThis.totalCandidates))
-          const digest=createHash('sha256').update(JSON.stringify(plan)).digest('hex')
-          writeFileSync(join(d,kind+'-'+label+'.json'),JSON.stringify(plan))
-          console.log(label,kind,'sources',related.length,'candidates',globalThis.totalCandidates,'selected',plan.explicit.length,'grep',Math.round(globalThis.grepEnd-begin),'read',Math.round(end-globalThis.grepEnd),'peak',Math.round(process.resourceUsage().maxRSS/1024),digest.slice(0,14))
-          appendFileSync(join(d,'timing.jsonl'),JSON.stringify({label,kind,changed:related.length,candidates:globalThis.totalCandidates,selected:plan.explicit.length,digest,wall:end-begin,cpu:(user+system)/1000,peak})+'\n')
-          PROBE
-          cat > "$RUNDIR/results.mjs" <<'PROBE'
-          import {readFileSync,appendFileSync} from 'node:fs'
-          import {join} from 'node:path'
-          import assert from 'node:assert/strict'
-          const all=readFileSync(join(process.env.RUNDIR,'timing.jsonl'),'utf8').trim().split('\n').map(v=>JSON.parse(v)).slice(2)
-          assert.equal(all.length,24)
-          const lines=['','### Preflight test selection','','Each revision gets four warm working tree samples per fixture with reversed ordering. The plans must match byte for byte, including their order. Node peak RSS comes from process.resourceUsage(). CPU covers the Node parent, wall includes Git.','','| Input | Revision | Changed | Candidate files | Selected tests | Wall ms | Node CPU ms | Peak MiB |','| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |']
-          for(const mode of ['leaf','sample','wide']){
-           const group=all.filter(r=>r.label===mode)
-           assert.equal(new Set(group.map(s=>s.digest)).size,1)
-           assert.equal(new Set(group.map(s=>s.candidates)).size,1)
-           for(const phase of ['before','after']){
-            const samples=group.filter(r=>r.kind===phase)
-            assert.equal(samples.length,4)
-            const r=samples[0]
-            const median=k=>{const a=samples.map(s=>s[k]).sort((a,b)=>a-b);return ((a[1]+a[2])/2).toFixed(1)}
-            lines.push('| '+[mode,phase,r.changed,r.candidates,r.selected,median('wall'),median('cpu'),median('peak')].join(' | ')+' |')
+          const {isUnitTestFile,importerPattern,moduleKey,selectImportingTests,SCRIPT_EXTENSION}=await import(url)
+          const plans=JSON.parse(readFileSync(join(d,'plans.json')))
+          const paths=['*.test.ts','*.test.tsx','*.test.mts','*.test.cts','*.test.js','*.test.mjs','*.test.cjs','*.test.jsx']
+          const root=process.cwd()
+          const mode=process.argv[2]
+          const git=execFileSync('git',['version'],{encoding:'utf8'}).trim()
+          const {posix:path}=await import('node:path')
+          const report=['','### '+process.platform+' '+git+' '+process.arch,'','| Scope | Method | Git ms | Read ms | Total ms | Initial candidates | Verified | Selected | Peak MiB |','|---|---|---:|---:|---:|---:|---:|---:|---:|']
+          const rows=[]
+          for(const [label,related] of Object.entries(plans).reverse()){
+           const sources=related.filter(f=>!isUnitTestFile(f))
+           const pattern=importerPattern(sources)
+           const names=[...new Set(sources.flatMap(f=>[path.basename(moduleKey(f)),path.basename(f).replace(SCRIPT_EXTENSION,'')]))]
+           const quoted=['-F','-e',"'",'-e','"']
+           const todo=[
+           ['extended',['-E','-e',pattern]],
+           ['C locale',['-E','-e',pattern],{env:{...process.env,LC_ALL:'C'}}],
+           ['PCRE',['-P','-e',pattern]],
+           ['fixed',['-F','-f','-'],{input:names.join('\n')+'\n'},true],
+           ['quote',quoted,{},true],
+           ['suffix',['-F','-f','-'],{input:names.flatMap(n=>[n+'.',n+"'",n+'"']).join('\n')+'\n'},true],
+           ]
+           let reference
+           for (const [which,args,options={},predicate=false] of todo){
+            const start=performance.now()
+            const res=spawnSync('git',['grep','--no-color','-l','-z',...args,'--',...paths],{encoding:'utf8',maxBuffer:64<<20,timeout:65000,...options})
+            const gt=performance.now()
+            if(which==='PCRE'&&res.status===128){console.log('unavailable',which,res.stderr.slice(0,135));continue}
+            assert.ok([0,1].includes(res.status),[which,res.status,res.error,res.stderr?.slice(0,180)].join(' '))
+            const candidates=res.stdout.split('\0').filter(isUnitTestFile)
+            const p=new RegExp(pattern)
+            const verified=predicate?candidates.filter(f=>p.test(readFileSync(f,'utf8'))):candidates
+            const selected=[...related.filter(isUnitTestFile),...selectImportingTests(root,sources,verified)].sort()
+            const end=performance.now()
+            const digest=createHash('sha256').update(JSON.stringify([verified,selected])).digest('hex')
+            reference??=digest
+            const peak=Math.round(process.resourceUsage().maxRSS/1024)
+            const row='| '+[label,which,Math.round(gt-start),Math.round(end-gt),Math.round(end-start),candidates.length,verified.length,selected.length,peak].join(' | ')+' |'
+            console.log(row,digest===reference?'equal':'DIFFERENT')
+            rows.push({label,which,total:end-start,candidates:candidates.length,verified:verified.length,selected:selected.length,equal:digest===reference})
+            report.push(row)
            }
           }
-          const result=lines.join('\n')+'\n'
-          console.log(result)
-          appendFileSync(process.env.GITHUB_STEP_SUMMARY,result)
+          assert.ok(rows.every(r=>r.equal),'Expected ordered candidate and final lists to match')
+          appendFileSync(process.env.GITHUB_STEP_SUMMARY,report.join('\n')+'\n')
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
-          d="$RUNDIR"
-          file=config/scripts/preflight/changed-checks/check-changed-direct-tests.mjs
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
-          git show "HEAD^:$file" >"$d/original.mjs"
           export GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=grep.threads GIT_CONFIG_VALUE_0=2
-          node "$d/edge.mjs" |tee -a "$GITHUB_STEP_SUMMARY"
-          node "$d/plan.mjs"
-          if [[ "$PAIR" = head-first ]];then a=after;b=before;else a=before;b=after;fi
-          # Warm the working tree for both revisions.
-          node "$d/probe.mjs" "$b" sample
-          node "$d/probe.mjs" "$a" sample
-          cmp "$d/before-sample.json" "$d/after-sample.json"
-          for mode in leaf sample wide;do
-           for phase in "$a" "$b" "$b" "$a" "$b" "$a" "$a" "$b";do
-            node "$d/probe.mjs" "$phase" "$mode"
-            if [[ -f "$d/ref-$mode.json" ]];then
-             cmp "$d/$phase-$mode.json" "$d/ref-$mode.json"
-            else
-             cp "$d/$phase-$mode.json" "$d/ref-$mode.json"
-            fi
-           done
-          done
-          node "$d/results.mjs"
+          node "$RUNDIR/plan.mjs"
+          node "$RUNDIR/modes.mjs"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
