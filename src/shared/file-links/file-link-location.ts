@@ -80,8 +80,8 @@ const LINE_RANGE_END = String.raw`\d+(?::\d+)?`
 // With the Unicode flag, keep dates and partial ranges (`:12-18:10text`) out of a link in prose.
 export const PROSE_LINE_RANGE_END = String.raw`-${LINE_RANGE_END}(?![\p{L}\p{N}\p{M}_\\/-]|:\d|\.[\p{L}\p{N}_])`
 
-// The offset in a timestamp filename like 2026-12-28T10:30:00-0500 is part of the name.
-const TIMESTAMP = String.raw`\d{4}-\d\d-\d\d(?:[Tt_ ]|%20)\d\d:\d\d(?::\d\d)?[+-]\d\d:?\d\d`
+// The offset in a timestamp filename like 2026-12-28T10:30:00-0500 or 2026-12-28T10:30:00.123-05:00 is part of the name.
+const TIMESTAMP = String.raw`\d{4}-\d\d-\d\d(?:[Tt_ ]|%20)\d\d:\d\d(?::\d\d(?:\.\d+)?)?[+-]\d\d:?\d\d`
 const LINE_SUFFIX_SOURCE = String.raw`:(\d+)(?::(\d+))?(?:-${LINE_RANGE_END})?`
 const FILE_LINK_LOCATION_REGEX = new RegExp(
   `^(.*?(?:${TIMESTAMP})?)(?:${LINE_SUFFIX_SOURCE})?$`,
