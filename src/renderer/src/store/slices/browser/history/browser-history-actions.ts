@@ -1,11 +1,14 @@
 import {
   filterBrowserHistory,
   removalCovers,
-  type BrowserHistoryRemoval
+  type BrowserHistoryRemoval,
+  type BrowserHistoryRemovalScope,
+  type BrowserHistoryRows,
+  type RemovedBrowserHistory
 } from '#shared/workspace-session/browser-history-edit'
 import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 import type { BrowserHistoryEntry } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserSlice, RemovedBrowserHistory } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 import {
@@ -21,6 +24,7 @@ import {
   workspaceDocHistoryEntriesEqual
 } from '../../../../../../shared/workspace-session/workspace-doc-history'
 import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -50,7 +54,7 @@ export function createBrowserHistoryActions(
       removedUrls.delete(oldest)
     }
   }
-  const takeOut = (removal: BrowserHistoryRemoval): RemovedBrowserHistory => {
+  const takeOut = (removal: BrowserHistoryRemoval): BrowserHistoryRows => {
     const { browserUrlHistory, workspaceDocHistory } = get()
     const history = { browserUrlHistory, workspaceDocHistory }
     const removed = filterBrowserHistory(history, (row) => removalCovers(removal, row))
@@ -60,10 +64,11 @@ export function createBrowserHistoryActions(
     }
     return removed
   }
-  const remove = (removal: BrowserHistoryRemoval): RemovedBrowserHistory => {
+  const remove = (scope: BrowserHistoryRemovalScope): RemovedBrowserHistory => {
+    const removal = { ...scope, id: createNonSecureContextUuid(), at: Date.now() }
     void window.api.session?.editBrowserHistory?.({ removed: removal })
     // This window drops every match, also one dated ahead because the clock was set back.
-    return takeOut({ ...removal, at: Infinity })
+    return { ...takeOut({ ...removal, at: Infinity }), removalId: removal.id }
   }
   return {
     recordWorkspaceDocVisit: (docLocation, title, options) => {
@@ -250,8 +255,7 @@ export function createBrowserHistoryActions(
       return retainedImportedCount
     },
 
-    removeBrowserHistoryEntry: (normalizedUrl) =>
-      remove({ normalizedUrl, at: Date.now() }).browserUrlHistory[0] ?? null,
+    removeBrowserHistoryEntry: (normalizedUrl) => remove({ normalizedUrl }),
 
     applyBrowserHistoryEdit: (edit) => {
       if ('removed' in edit) {
@@ -289,11 +293,11 @@ export function createBrowserHistoryActions(
     },
 
     removeWorkspaceDocHistoryEntry: (docLocation) => {
-      remove({ docLocation, at: Date.now() })
+      remove({ docLocation })
     },
 
     // One clear for both sources: the dropdown presents them as one history.
-    clearBrowserHistory: (since = 0) => remove({ since, at: Date.now() }),
+    clearBrowserHistory: (since = 0) => remove({ since }),
 
     setBrowserHistoryPageId: (pageId) => set({ browserHistoryPageId: pageId })
   }

@@ -1,6 +1,6 @@
 import type {
   BrowserHistoryEdit,
-  BrowserHistoryRows
+  RemovedBrowserHistory
 } from '#shared/workspace-session/browser-history-edit'
 import type { BrowserPageLoadingOwner } from '@/lib/browser/browser-page-loading-ownership'
 import type { ManagedBrowserProfileOwner } from '../../../../../shared/browser/profiles/browser-profile-scope'
@@ -114,8 +114,6 @@ export type RemoteBrowserPageHandle = {
   /** This desktop itself asked the server to place the page here. Set locally, kept across republishes, never read from a snapshot. */
   placedHere?: true
 }
-
-export type RemovedBrowserHistory = BrowserHistoryRows
 
 export type BrowserCookieImportExecutionResult = BrowserCookieImportResult & {
   executionHostId: ExecutionHostId
@@ -352,8 +350,8 @@ export type BrowserSlice = {
   ) => void
   /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
   mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
-  /** Returns the removed entry so an Undo can put it back with its visit count. */
-  removeBrowserHistoryEntry: (normalizedUrl: string) => BrowserHistoryEntry | null
+  /** Returns what it removed so an Undo can put it back with its visit count. */
+  removeBrowserHistoryEntry: (normalizedUrl: string) => RemovedBrowserHistory
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */
   restoreBrowserHistory: (removed: RemovedBrowserHistory, options?: { share?: boolean }) => void
   /** Follows a removal or an Undo made in another window. */

@@ -140,18 +140,18 @@ function BrowserNewTabPageLayout({
 
   const removeSuggestion = (entry: BrowserHistoryEntry): void => {
     const removed = removeBrowserHistoryEntry(entry.normalizedUrl)
-    if (!removed) {
+    const [removedEntry] = removed.browserUrlHistory
+    if (!removedEntry) {
       return
     }
     toast(
       t('browser.newTab.removedFromHistory', 'Removed “{{title}}” from history', {
-        title: suggestionLabel(removed)
+        title: suggestionLabel(removedEntry)
       }),
       {
         action: {
           label: t('browser.newTab.undo', 'Undo'),
-          onClick: () =>
-            restoreBrowserHistory({ browserUrlHistory: [removed], workspaceDocHistory: [] })
+          onClick: () => restoreBrowserHistory(removed)
         }
       }
     )

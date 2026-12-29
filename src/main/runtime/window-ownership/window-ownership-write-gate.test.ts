@@ -541,13 +541,14 @@ describe('multi-window ownership write gates and writer attribution', () => {
     })
     const main = registerWindow('main', MAIN_WINDOW_KEY, 101)
     const other = registerWindow('bot', 'win-bot', 202)
+    let otherWindowOpen = true
     const runtime = {
       parts: {
         window: {
           windowOwnership: {
             ready: Promise.resolve(),
             ownerOf: () => MAIN_WINDOW_KEY,
-            hasSecondaryClaims: () => true,
+            hasSecondaryClaims: () => otherWindowOpen,
             getWindowView: () => ({ activeWorkspace: null, activeRepoId: null }),
             updateWindowView: () => {}
           }
@@ -568,15 +569,24 @@ describe('multi-window ownership write gates and writer attribution', () => {
     }
     const edit = 'session:edit-browser-history'
 
-    expect(await savedTitles(edit, main, { removed: { since: 0, at: 50 } })).toEqual([])
+    expect(await savedTitles(edit, main, { removed: { id: 'all', since: 0, at: 50 } })).toEqual([])
     const lateSave = { browserUrlHistory: [visit('alpha', 20), visit('beta', 10)] }
     expect(await savedTitles('session:patch', other, lateSave)).toEqual([])
     const entriesSave = { fields: lateSave, entries: {} }
     expect(await savedTitles('session:patch-entries', other, entriesSave)).toEqual([])
     const revisit = { browserUrlHistory: [visit('alpha', 60), visit('beta', 10)] }
     expect(await savedTitles('session:patch', other, revisit)).toEqual(['alpha'])
-    const undo = { restored: { browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] } }
-    expect(await savedTitles(edit, main, undo)).toEqual(['alpha', 'beta'])
+    const undoOf = (removalId: string) => ({
+      restored: { removalId, browserUrlHistory: [visit('alpha', 20)], workspaceDocHistory: [] }
+    })
+    expect(await savedTitles(edit, main, undoOf('all'))).toEqual(['alpha', 'beta'])
     expect(await savedTitles('session:patch', other, lateSave)).toEqual(['alpha', 'beta'])
+
+    const { normalizedUrl } = visit('alpha', 60)
+    await savedTitles(edit, main, { removed: { id: 'one', normalizedUrl, at: 70 } })
+    expect(await savedTitles(edit, other, { removed: { id: 'all', since: 0, at: 80 } })).toEqual([])
+    expect(await savedTitles(edit, main, undoOf('one'))).toEqual(['alpha'])
+    otherWindowOpen = false
+    expect(await savedTitles('session:patch', main, lateSave)).toEqual(['alpha'])
   })
 })

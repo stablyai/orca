@@ -3,6 +3,7 @@ import {
   removalCovers,
   type BrowserHistoryEdit,
   type BrowserHistoryRemoval,
+  type BrowserHistoryRow,
   type BrowserHistoryRows
 } from '#shared/workspace-session/browser-history-edit'
 import { normalizeWorkspaceDocHistoryEntries } from '#shared/workspace-session/workspace-doc-history'
@@ -30,6 +31,12 @@ function joinHistory(parts: BrowserHistoryRows[]): BrowserHistoryRows {
   }
 }
 
+function pageKey(row: BrowserHistoryRow): string {
+  return 'docLocation' in row
+    ? JSON.stringify([row.docLocation.worktreeId, row.docLocation.filePath])
+    : row.normalizedUrl
+}
+
 /** Carries one window's history removals and undos into the saved session and the other windows. */
 export function registerBrowserHistoryEdits(
   store: Pick<Store, 'getWorkspaceSession'>,
@@ -41,6 +48,10 @@ export function registerBrowserHistoryEdits(
   let recent: RecentRemoval[] = []
   const isRecent = ({ receivedAt }: RecentRemoval): boolean =>
     Date.now() - receivedAt < LATE_SAVE_MS
+  const savedHistory = (): BrowserHistoryRows => {
+    const { browserUrlHistory = [], workspaceDocHistory = [] } = store.getWorkspaceSession()
+    return { browserUrlHistory, workspaceDocHistory }
+  }
   const publish = (
     windowKey: string,
     saved: BrowserHistoryRows,
@@ -55,12 +66,15 @@ export function registerBrowserHistoryEdits(
     if (!windowKey || isFenced()) {
       return
     }
-    const { browserUrlHistory = [], workspaceDocHistory = [] } = store.getWorkspaceSession()
-    const saved = { browserUrlHistory, workspaceDocHistory }
+    const saved = savedHistory()
     if ('removed' in edit) {
       const { removed: removal } = edit
       const dropped = filterBrowserHistory(saved, (row) => removalCovers(removal, row))
-      recent = [...recent.filter(isRecent), { removal, windowKey, receivedAt: Date.now(), dropped }]
+      // Undo of a clear has no time limit, so each window's newest clear outlives LATE_SAVE_MS.
+      const canStillUndo = (entry: RecentRemoval): boolean =>
+        'since' in entry.removal && !('since' in removal && entry.windowKey === windowKey)
+      recent = recent.filter((entry) => isRecent(entry) || canStillUndo(entry))
+      recent.push({ removal, windowKey, receivedAt: Date.now(), dropped })
       publish(
         windowKey,
         filterBrowserHistory(saved, (row) => !removalCovers(removal, row)),
@@ -68,21 +82,33 @@ export function registerBrowserHistoryEdits(
       )
       return
     }
-    const rows = [...edit.restored.browserUrlHistory, ...edit.restored.workspaceDocHistory]
-    const undone = recent.filter(({ removal }) => rows.some((row) => removalCovers(removal, row)))
+    const { removalId } = edit.restored
+    const undone = recent.filter(({ removal }) => removal.id === removalId)
     recent = recent.filter((entry) => !undone.includes(entry))
     // Rows that only another window listed went with the removal, so they come back with it.
     const restored = joinHistory([edit.restored, ...undone.map(({ dropped }) => dropped)])
-    publish(windowKey, joinHistory([restored, saved]), { restored })
+    publish(windowKey, joinHistory([restored, saved]), {
+      restored: { ...restored, removalId }
+    })
   })
 
   return {
     /** A save without the rows that another window removed while this one was on its way. */
     withoutRemoved: <T extends WorkspaceSessionPatch>(patch: T, windowKey: string | null): T => {
       const others = recent.filter((entry) => entry.windowKey !== windowKey && isRecent(entry))
+      if (others.length === 0) {
+        return patch
+      }
+      const isRemoved = (row: BrowserHistoryRow): boolean =>
+        others.some(({ removal }) => removalCovers(removal, row))
+      // A saved row that a removal covers came back through the Undo of another removal.
+      const { browserUrlHistory, workspaceDocHistory } = savedHistory()
+      const restoredPages = new Set(
+        [...browserUrlHistory, ...workspaceDocHistory].filter(isRemoved).map(pageKey)
+      )
       return filterBrowserHistory(
         patch,
-        (row) => !others.some(({ removal }) => removalCovers(removal, row))
+        (row) => !isRemoved(row) || restoredPages.has(pageKey(row))
       )
     }
   }

@@ -10,21 +10,25 @@ export type BrowserHistoryRows = {
   workspaceDocHistory: WorkspaceDocHistoryEntry[]
 }
 
-/** What a window took out of the history: visits up to `at`, so later ones stay. */
-export type BrowserHistoryRemoval = { at: number } & (
+export type BrowserHistoryRemovalScope =
   | { since: number }
   | { normalizedUrl: string }
   | { docLocation: BrowserPageDocLocation }
-)
+
+/** What a window took out of the history: visits up to `at`, so later ones stay. */
+export type BrowserHistoryRemoval = { id: string; at: number } & BrowserHistoryRemovalScope
+
+/** The rows of one removal; its id keeps an Undo from reverting any other removal. */
+export type RemovedBrowserHistory = BrowserHistoryRows & { removalId: string }
 
 /** A removal or an Undo that the saved history and the other windows follow. */
 export type BrowserHistoryEdit =
   | { removed: BrowserHistoryRemoval }
-  | { restored: BrowserHistoryRows }
+  | { restored: RemovedBrowserHistory }
 
-type HistoryRow = BrowserHistoryEntry | WorkspaceDocHistoryEntry
+export type BrowserHistoryRow = BrowserHistoryEntry | WorkspaceDocHistoryEntry
 
-export function removalCovers(removal: BrowserHistoryRemoval, row: HistoryRow): boolean {
+export function removalCovers(removal: BrowserHistoryRemoval, row: BrowserHistoryRow): boolean {
   if (row.lastVisitedAt > removal.at) {
     return false
   }
@@ -38,7 +42,7 @@ export function removalCovers(removal: BrowserHistoryRemoval, row: HistoryRow): 
 
 export function filterBrowserHistory<T extends Partial<BrowserHistoryRows>>(
   history: T,
-  keep: (row: HistoryRow) => boolean
+  keep: (row: BrowserHistoryRow) => boolean
 ): T {
   const { browserUrlHistory: urls, workspaceDocHistory: docs } = history
   return {
