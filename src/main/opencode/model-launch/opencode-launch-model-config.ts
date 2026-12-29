@@ -1,7 +1,6 @@
 import { z } from 'zod'
 import { isRecord } from '#shared/validation/record'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import { OPENCODE_LAUNCH_EFFORTS } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-opencode'
 
 const launchConfig = lazyZodSchema(() =>
   z
@@ -9,8 +8,9 @@ const launchConfig = lazyZodSchema(() =>
     .passthrough()
 )
 
+/** A model's own config can name its levels, so any name fit for `model#level` counts. */
 export function isOpenCodeLaunchEffort(value: unknown): value is string {
-  return OPENCODE_LAUNCH_EFFORTS.some((effort) => effort === value)
+  return typeof value === 'string' && /^[^\s#]{1,64}$/.test(value)
 }
 
 export function resolveOpenCodeLaunchModelConfig(options: {
