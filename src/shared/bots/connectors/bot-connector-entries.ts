@@ -26,6 +26,7 @@ import { BOT_MCP_APPS, type BotMcpApp } from './bot-mcp-apps'
 import { botToolSubtitle, botToolTitle, isBotUrlTool } from '../tools/bot-tool-labels'
 import {
   botConnectorTitles,
+  teamsTitleParts,
   type BotConnectorTitle,
   type BotConnectorTitleParts
 } from './bot-connector-titles'
@@ -232,7 +233,8 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
       { service: 'Discord', place: server.guildName }
     )
   }
-  for (const company of botTeamsCompanies(bot)) {
+  const companies = botTeamsCompanies(bot)
+  for (const company of companies) {
     add(
       {
         kind: 'teams',
@@ -240,7 +242,7 @@ export function botConnectorEntries<Connection extends ComposioSignIn, Tool exte
         teams: company,
         needsOwner: facts.teamsNeedsOwner?.(company) ?? false
       },
-      { service: 'Microsoft Teams', place: company.domain ?? null, hints: [company.companyId] }
+      teamsTitleParts(company, companies)
     )
   }
   for (const tg of botTelegramBots(bot)) {

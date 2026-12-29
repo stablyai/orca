@@ -116,8 +116,6 @@ export type TabWorkspaceSpot = WindowWorkspaceRef & {
   /** Null for the front of the group; absent for its end. */
   readonly afterTabId?: string | null
   readonly splitSide?: GroupSide
-  /** Its row was reached but it is not open yet: a release now leaves the tab where it was. */
-  readonly opening?: true
 }
 
 /** Asks the window under the pointer, in its own coordinates; null once the tab left it. */
