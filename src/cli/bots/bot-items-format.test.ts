@@ -19,7 +19,7 @@ it('shows the open questions of an older ask beside the newest one', () => {
 
 it.each(BOT_QUESTIONS)('takes every status a bot is told to set: %s', (questions) => {
   const { rule, unanswered } = botWorkChoiceTexts({ codeWork: 'workers', questions }).questions
-  const told = `${rule(true)} ${unanswered('orca')}`.matchAll(/--status ([\w|-]+)/g)
+  const told = `${rule(true, 'claude')} ${unanswered('orca')}`.matchAll(/--status ([\w|-]+)/g)
   const words = [...told].flatMap(([, status]) => status!.split('|'))
   expect(words.length).toBeGreaterThan(0)
   expect(words.filter((word) => botItemStatusFromCli(word) === null)).toEqual([])
