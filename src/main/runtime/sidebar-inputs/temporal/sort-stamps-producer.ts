@@ -59,6 +59,8 @@ export type SortStampsSources = {
   ) => boolean
   /** A record's stamps or unread flag changed; clients re-list it. */
   onStampsWritten: (worktreeId: string) => void
+  /** Skips bells from panes outside the owner's host lists (e.g. teammate terminal workers). */
+  isHostListPane?: (paneKey: string, worktreeId: string | null | undefined) => boolean
   now: () => number
 }
 
@@ -169,7 +171,10 @@ export class SortStampsProducer {
 
   private noteTerminalSideEffects(batch: TerminalSideEffectBatch): void {
     const { worktreeId, paneKey } = batch
-    if (!worktreeId) {
+    if (
+      !worktreeId ||
+      (paneKey && this.sources.isHostListPane && !this.sources.isHostListPane(paneKey, worktreeId))
+    ) {
       return
     }
     const workspace = agentPaneWorkspace(worktreeId, batch.connectionId)

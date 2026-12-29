@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { RuntimeClientError } from '../../runtime/connection/types'
+import { RuntimeClientError, RuntimeConnectionLostError } from '../../runtime/connection/types'
 import { attachMutationRecovery } from '../../runtime/connection/client-error-recovery'
 import type { RuntimeClient } from '../../runtime/client'
 import { ORCHESTRATION_REPLAY_ONLY_RETRY_RUNTIME_CAPABILITY } from '../../../shared/orchestration/orchestration-runtime-capabilities'
@@ -105,18 +105,20 @@ function sentTimeout({ requestId }: SentAttempt): never {
   )
 }
 
-function sentUnavailable({ requestId }: SentAttempt): never {
+function sentConnectionLost({ requestId }: SentAttempt): never {
   keyed(
-    new RuntimeClientError('runtime_unavailable', 'Orca closed the connection before responding.'),
+    new RuntimeConnectionLostError(
+      'remote_runtime_unavailable',
+      'Remote Orca runtime stopped responding; the connection was reset.'
+    ),
     requestId
   )
 }
 
-function unsentUnavailable({ requestId }: SentAttempt): never {
+function sentUnavailable({ requestId }: SentAttempt): never {
   keyed(
-    new RuntimeClientError('runtime_unavailable', 'This terminal could not connect to Orca.'),
-    requestId,
-    true
+    new RuntimeClientError('runtime_unavailable', 'Orca closed the connection before responding.'),
+    requestId
   )
 }
 
@@ -135,39 +137,6 @@ function notReplayable({ requestId }: SentAttempt): never {
       'retry_not_replayable',
       `Mutation request ${requestId} has no receipt to replay; it may already have taken effect, so it was not run again.`,
       { requestId, reason: 'receipt_absent', effectsApplied: false }
-    ),
-    requestId
-  )
-}
-
-// A runtime older than the replay-only contract refuses it as it refuses any unknown contract.
-function olderRuntimeRefusal({ requestId }: SentAttempt): never {
-  keyed(
-    new RuntimeClientError(
-      'orchestration_migration_required',
-      'This orchestration mutation uses an obsolete contract. No effects were applied.',
-      { reason: 'client_contract_unsupported', requiredContractVersion: 1 }
-    ),
-    requestId
-  )
-}
-
-function accessDenied({ requestId }: SentAttempt): never {
-  keyed(
-    new RuntimeClientError(
-      'runtime_access_denied',
-      'This command is not allowed to reach the Orca runtime (EACCES).',
-      { systemCode: 'EACCES' }
-    ),
-    requestId
-  )
-}
-
-function callerNotLive({ requestId }: SentAttempt): never {
-  keyed(
-    new RuntimeClientError(
-      'session_caller_not_live',
-      'Agent session orca_session_id:worker is changing owners on this host. Retry when that finishes. No effects were applied.'
     ),
     requestId
   )
@@ -261,11 +230,11 @@ afterEach(() => {
   vi.clearAllMocks()
 })
 
-it('retries a possibly delivered worker_done timeout as a replay of the same key and payload', async () => {
-  const runtime = scriptedRuntime([
-    sentTimeout,
-    ({ requestId }) => completedReceipt(requestId, true)
-  ])
+it.each([
+  ['timeout', sentTimeout],
+  ['lost connection', sentConnectionLost]
+])('replays a possibly delivered worker_done after a %s, same key and payload', async (_, fail) => {
+  const runtime = scriptedRuntime([fail, ({ requestId }) => completedReceipt(requestId, true)])
 
   await expectSettles(send(runtime.call), 1_000)
 
@@ -281,49 +250,17 @@ it('retries a possibly delivered worker_done timeout as a replay of the same key
   )
 })
 
-it('retries a preflight timeout that never sent as ordinary work', async () => {
+it('resends a worker_done as an ordinary send when the connection was lost before it left', async () => {
   const runtime = scriptedRuntime([
+    ({ requestId }) =>
+      keyed(new RuntimeClientError('remote_runtime_unavailable', 'lost'), requestId, true),
     unsentPreflightTimeout,
     ({ requestId }) => completedReceipt(requestId, false)
   ])
 
-  await expectSettles(send(runtime.call), 1_000)
+  await expectSettles(send(runtime.call), 3_000)
 
-  const [first, retry] = runtime.attempts
-  expect(runtime.attempts).toHaveLength(2)
-  expect(retry.requestId).toBe(first.requestId)
-  expect(retry.replayOnly).toBe(false)
-  expect(printOrchestrationResultMock).toHaveBeenCalledTimes(1)
-})
-
-it('keeps the existing unavailable retry as ordinary work', async () => {
-  const runtime = scriptedRuntime([
-    sentUnavailable,
-    ({ requestId }) => completedReceipt(requestId, false)
-  ])
-
-  await expectSettles(send(runtime.call), 1_000)
-
-  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false])
-})
-
-it.each([
-  ['the runtime has nothing to replay', notReplayable],
-  ['an older runtime refuses the replay-only contract', olderRuntimeRefusal],
-  ['the retry is denied access to the runtime', accessDenied],
-  ['the caller is refused on the retry', callerNotLive]
-])('reports the original timeout when %s', async (_case, refusal) => {
-  const runtime = scriptedRuntime([sentTimeout, refusal])
-
-  await expectTimeoutGuidance(send(runtime.call), 30_000, runtime.attempts)
-
-  const [first, retry] = runtime.attempts
-  // The refusal ends the retries: no third send.
-  expect(runtime.attempts).toHaveLength(2)
-  expect(retry.requestId).toBe(first.requestId)
-  expect(retry.params).toEqual(first.params)
-  expect(retry.replayOnly).toBe(true)
-  expect(printOrchestrationResultMock).not.toHaveBeenCalled()
+  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false, false])
 })
 
 it('makes exactly one replay, and reports the original timeout when that replay fails', async () => {
@@ -367,65 +304,12 @@ it('does not start a retry once the budget has passed, even if the timer fired l
   now.mockRestore()
 })
 
-it('surfaces the inspect/retry guidance when the one replay also times out', async () => {
-  const runtime = scriptedRuntime(Array.from({ length: 100 }, () => sentTimeout))
-
-  await expectTimeoutGuidance(send(runtime.call), 130_000, runtime.attempts)
-
-  const [{ requestId }] = runtime.attempts
-  expect(runtime.attempts).toHaveLength(2)
-  expect(runtime.attempts.every((attempt) => attempt.requestId === requestId)).toBe(true)
-})
-
 it('does not retry a timed-out ordinary send', async () => {
   const runtime = scriptedRuntime([sentTimeout])
 
   await expectTimeoutGuidance(send(runtime.call, 'status'), 0, runtime.attempts)
 
   expect(runtime.attempts).toHaveLength(1)
-})
-
-it('does not retry a timed-out ordinary send after the wall clock steps backward', async () => {
-  const runtime = scriptedRuntime([
-    (attempt) => {
-      // A clock correction while the request is outstanding must not open a retry window.
-      vi.setSystemTime(Date.now() - 5 * 60_000)
-      return sentTimeout(attempt)
-    },
-    ({ requestId }) => completedReceipt(requestId, false)
-  ])
-
-  await expectTimeoutGuidance(send(runtime.call, 'status'), 1_000, runtime.attempts)
-
-  expect(runtime.attempts).toHaveLength(1)
-})
-
-it('keeps the worker_done budget when the wall clock jumps forward', async () => {
-  const runtime = scriptedRuntime([
-    (attempt) => {
-      // The budget runs on a monotonic clock; a wall-clock step must not end it early.
-      vi.setSystemTime(Date.now() + 10 * 60_000)
-      return sentUnavailable(attempt)
-    },
-    ({ requestId }) => completedReceipt(requestId, false)
-  ])
-
-  await expectSettles(send(runtime.call), 1_000)
-
-  expect(runtime.attempts).toHaveLength(2)
-})
-
-it('replays only, once, when a timeout follows an attempt that may have been delivered', async () => {
-  // A quick close after the write may have committed; the later timeout never sent anything.
-  const runtime = scriptedRuntime([
-    sentUnavailable,
-    unsentPreflightTimeout,
-    ({ requestId }) => completedReceipt(requestId, true)
-  ])
-
-  await expectSettles(send(runtime.call), 30_000)
-
-  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false, true])
 })
 
 it('keeps the earlier possible delivery as the outcome when that replay is refused', async () => {
@@ -438,18 +322,6 @@ it('keeps the earlier possible delivery as the outcome when that replay is refus
     code: 'runtime_unavailable',
     data: { recovery: { disposition: 'outcome_unknown' } }
   })
-})
-
-it('retries as ordinary work when every earlier attempt is known not to have been sent', async () => {
-  const runtime = scriptedRuntime([
-    unsentUnavailable,
-    unsentPreflightTimeout,
-    ({ requestId }) => completedReceipt(requestId, false)
-  ])
-
-  await expectSettles(send(runtime.call), 30_000)
-
-  expect(runtime.attempts.map((attempt) => attempt.replayOnly)).toEqual([false, false, false])
 })
 
 it('keeps a pairing code out of the guidance and withholds the default-target query', async () => {

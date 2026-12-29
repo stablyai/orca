@@ -4,7 +4,7 @@ import {
   type GrabDocumentScope
 } from './grab-guest-execution'
 import { GRAB_GUEST_ARM_SCRIPT } from './grab-guest-script'
-import type { BrowserGrabLabelAvoidArea } from '../../../shared/browser/element-grab/browser-grab-types'
+import type { BrowserGrabLabelAvoidArea } from '#shared/browser/element-grab/browser-grab-types'
 
 export function runGrabOverlayScript(
   guest: Electron.WebContents,

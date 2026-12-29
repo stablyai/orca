@@ -1,20 +1,18 @@
 import { z } from 'zod'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { readRemoteBrowserEvalJson } from './remote-browser-page-input-model'
 import {
-  readRemoteBrowserEvalJson,
-  type RemoteBrowserRuntimeTarget
-} from './remote-browser-page-input-model'
+  CLIP_SELECT_LABEL,
+  MAX_SELECT_POPUP_LABEL_LENGTH,
+  READ_SELECT_ACCESSIBLE_NAME
+} from './remote-browser-select-accessible-name'
 
 // Why: a <select>'s option list is a browser widget outside the page's compositor surface, so
 // the screencast never shows it. The pane draws the list itself from what the page reports.
 
 const MAX_SELECT_POPUP_OPTIONS = 2_000
-const MAX_SELECT_POPUP_LABEL_LENGTH = 500
 // The read leaves the opened <select> here so the choice acts on that element, not on whatever has focus.
 const OPENED_SELECT_KEY = `Symbol.for('orca.remote-browser-opened-select')`
-// Page-side copy of sliceAtCodeUnitLimit: a cut through an emoji would leave a lone surrogate.
-const CLIP_SELECT_LABEL = `
-  const clipLabel = (label) => label.slice(0, ${MAX_SELECT_POPUP_LABEL_LENGTH} - (label.length > ${MAX_SELECT_POPUP_LABEL_LENGTH} && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) >= 0xd800 && label.charCodeAt(${MAX_SELECT_POPUP_LABEL_LENGTH - 1}) <= 0xdbff ? 1 : 0));`
 
 // Walks to the focused element through shadow roots and same-origin frames, adding each frame's
 // content offset so the rect is in top-level viewport CSS pixels.
@@ -57,13 +55,15 @@ export function readRemoteSelectListOpenedResult(result: unknown): RemoteSelectL
 }
 
 /** Reads the open <select> list the last press or key opened, and closes the host's invisible copy. */
-export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}${CLIP_SELECT_LABEL}
+export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_SELECT}${CLIP_SELECT_LABEL}${READ_SELECT_ACCESSIBLE_NAME}
   if (!nativeListOpen) { return JSON.stringify({ selectFocused: Boolean(select), popup: null }); }
   window[${OPENED_SELECT_KEY}] = new WeakRef(select);
   // Why: the host's list would stay open unseen and take a later click; blurring closes it.
   select.blur();
   select.focus({ preventScroll: true });
   const rect = select.getBoundingClientRect();
+  let label = '';
+  try { label = readSelectAccessibleName(select); } catch { label = ''; }
   const hiddenGroups = new Map();
   const isHiddenGroup = (group) => {
     if (!hiddenGroups.has(group)) { hiddenGroups.set(group, group.hidden || getComputedStyle(group).display === 'none'); }
@@ -82,6 +82,7 @@ export const REMOTE_OPEN_SELECT_POPUP_EXPRESSION = `(() => {${FIND_NATIVE_OPEN_S
     selectFocused: true,
     popup: {
       rect: { x: offsetX + rect.left, y: offsetY + rect.top, width: rect.width, height: rect.height },
+      ...(label ? { label } : {}),
       selectedIndex: select.selectedIndex,
       optionCount: select.options.length,
       options
@@ -119,6 +120,14 @@ const RemoteSelectPopupResult = z.object({
     width: z.number(),
     height: z.number()
   }),
+  label: z
+    .string()
+    .transform(
+      (value) =>
+        sliceAtCodeUnitLimit(value.trim(), MAX_SELECT_POPUP_LABEL_LENGTH).trim() || undefined
+    )
+    .optional()
+    .catch(undefined),
   selectedIndex: z.number().int(),
   optionCount: z.number().int().nonnegative(),
   options: z.array(
@@ -168,51 +177,4 @@ export function groupRemoteSelectPopupOptions(
     }
   })
   return groups
-}
-
-export type RemoteBrowserPress = {
-  target: RemoteBrowserRuntimeTarget
-  pageId: string
-  operationToken: RemoteBrowserOperationToken
-}
-
-export type RemoteSelectPopupState = RemoteSelectPopup &
-  RemoteBrowserPress & {
-    clientRect: { left: number; top: number; width: number; height: number }
-  }
-
-// Script can move focus unseen (a dialog, a reload, an agent), so "not a select" holds only briefly.
-const NOT_SELECT_TRUSTED_MS = 2_000
-
-/** Whether the page's focused element was a select when last read, so keys typed in a text field cost no read. */
-export class RemotePageSelectFocus {
-  private known: { page: string; selectFocused: boolean; at: number } | null = null
-  private epoch = 0
-
-  /** A press, Tab or Escape may have moved focus; reads already in flight no longer count. */
-  forget(): void {
-    this.epoch += 1
-    this.known = null
-  }
-
-  currentEpoch(): number {
-    return this.epoch
-  }
-
-  note(page: string, epoch: number, selectFocused: boolean): void {
-    if (epoch === this.epoch) {
-      this.known = { page, selectFocused, at: performance.now() }
-    }
-  }
-
-  /** Steady typing in a text field reads at most once per trust window. */
-  ruledOut(page: string): boolean {
-    const known = this.known
-    return Boolean(
-      known &&
-      !known.selectFocused &&
-      known.page === page &&
-      performance.now() - known.at < NOT_SELECT_TRUSTED_MS
-    )
-  }
 }

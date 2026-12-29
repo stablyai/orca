@@ -7,6 +7,7 @@ import type { Worktree } from '../../worktree/workspace-list/workspace-list-type
 import { hostScreenStylesSheet } from '../host-screen-styles'
 import { useWorkspaceDeleteLoss, type WorkspaceDeleteLoss } from './workspace-delete-loss'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { shortBranchName } from '../../worktree/row-presentation/worktree-display-name'
 
 type Translate = ReturnType<typeof useMobileTranslation>
 
@@ -71,6 +72,7 @@ export function WorkspaceDeleteConfirmSheet(props: {
   hostId: string
   rowClient: RpcClient | null
   routeHost: ExecutionHostId | undefined
+  computer?: string
   onCancel: () => void
   onDelete: () => void
 }) {
@@ -102,10 +104,11 @@ export function WorkspaceDeleteConfirmSheet(props: {
                 'Delete "{{name}}" ({{branch}})?',
                 {
                   name,
-                  branch: row.branch
+                  branch: shortBranchName(row.branch)
                 }
               )}
         </Text>
+        {props.computer ? <Text style={styles.confirmMessage}>{props.computer}</Text> : null}
         {row.recipeEnvironment ? (
           <Text style={styles.confirmMessage}>
             {row.recipeEnvironment.destroys === false
@@ -125,6 +128,14 @@ export function WorkspaceDeleteConfirmSheet(props: {
         {detail ? (
           <Text style={styles.confirmDetail} numberOfLines={2}>
             {detail}
+          </Text>
+        ) : null}
+        {loss.kind === 'known' && loss.ignoredFiles?.archiveHookOnlyInCheckout ? (
+          <Text style={styles.confirmDetail}>
+            {t(
+              'hostScreen.deleteConfirm.archiveHookOnlyInCheckout',
+              "The archive script won't run: it's in the checkout's orca.yaml, but the project root has no orca.yaml."
+            )}
           </Text>
         ) : null}
       </View>

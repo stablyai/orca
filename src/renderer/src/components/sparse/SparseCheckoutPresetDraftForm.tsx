@@ -11,6 +11,8 @@ import { normalizeSparseDirectoryLines } from '../../../../shared/worktree/creat
 import type { SparsePresetDirectoryParseResult } from '@/components/sparse/sparse-preset-draft'
 
 export type SparsePresetDraft = {
+  /** A new preset stays selected on save even after its first save assigns an ID. */
+  editSession?: symbol
   mode: 'new' | 'edit'
   presetId?: string
   name: string

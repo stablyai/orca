@@ -8,13 +8,13 @@ import {
 } from '../../execution-host/execution-host'
 import { buildExecutionHostRegistry } from '../../execution-host/execution-host-registry'
 import type { FolderWorkspace } from '../../folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../folder-workspaces/folder-workspace-worktree'
 import type { Repo } from '../../repository/repo-types'
 import {
   getWorktreeHostIdentity,
   type HostScopedWorktreeKey
 } from '../../worktree/host-qualified-identity'
 import type { Worktree } from '../../worktree/types'
-import { isWorktreeHidden } from '../../worktree/visibility/hidden-worktrees'
 import type { HostSectionOption } from '../hosts/host-section-rows'
 import type { SidebarFeedDomains } from './sidebar-feed-domains'
 import type { SidebarFeedView } from './sidebar-feed-rows'
@@ -24,6 +24,8 @@ import {
   type SidebarFeedWorkspace
 } from './sidebar-feed-worktrees'
 import { sortWorktreesByStamps } from '../sorting/smart-sort'
+import { getFolderWorkspaceSortRow } from '../folders/folder-workspace-order'
+import { recencyRankedDoneRows, type StatusLaneView } from '../sorting/done-lane-recency'
 import type { WorkspaceSortBy as SortBy } from '../../workspace-view/workspace-row-sort'
 import type { PairedServerWorkspaceRow } from '../feed-facts/paired-server-rows'
 import type { WorkspaceRow } from '../feed-facts/workspace-rows'
@@ -193,50 +195,59 @@ export function indexSidebarFeed(
   }
 }
 
-/** The feed's worktrees by id (first copy wins), by repo, and by host identity as lineage ancestors,
- *  which an archived or hidden worktree never is. */
-export function groupFeedWorktrees(worktrees: readonly Worktree[]): {
-  worktreeMap: Map<string, Worktree>
-  ancestorByIdentity: Map<string, Worktree>
-  worktreesByRepo: Record<string, Worktree[]>
-} {
-  const worktreeMap = new Map<string, Worktree>()
-  const ancestorByIdentity = new Map<string, Worktree>()
-  const worktreesByRepo: Record<string, Worktree[]> = {}
-  for (const worktree of worktrees) {
-    if (!worktreeMap.has(worktree.id)) {
-      worktreeMap.set(worktree.id, worktree)
-    }
-    if (!worktree.isArchived && !isWorktreeHidden(worktree)) {
-      ancestorByIdentity.set(getWorktreeHostIdentity(worktree), worktree)
-    }
-    const repoWorktrees = worktreesByRepo[worktree.repoId]
-    if (repoWorktrees) {
-      repoWorktrees.push(worktree)
-    } else {
-      worktreesByRepo[worktree.repoId] = [worktree]
-    }
-  }
-  return { worktreeMap, ancestorByIdentity, worktreesByRepo }
-}
-
 /** Host identities in the owning hosts' stamp order for the sort mode; reads no clock. */
 export function rankSidebarFeedWorktrees(
   index: SidebarFeedIndex,
   sortBy: SortBy
 ): HostScopedWorktreeKey[] {
   return sortWorktreesByStamps(
-    index.worktrees.filter((worktree) => !worktree.isArchived),
+    [
+      ...index.worktrees.filter((worktree) => !worktree.isArchived),
+      ...index.folderWorkspaces.map(getFolderWorkspaceSortRow)
+    ],
     sortBy,
     index.repoMap
   ).map(getWorktreeHostIdentity)
 }
 
-/** Keep prior Recent stamps for existing rows during project recency hold; new rows retain live stamps. */
-export function withHeldProjectRecency(
-  live: SidebarFeedIndex,
-  heldFrom: SidebarFeedIndex
-): SidebarFeedIndex {
+/** The Done lane's own order, apart from the rank above; see planSidebarRows' doneLaneOrder. */
+export function rankSidebarFeedDoneLane(
+  index: SidebarFeedIndex,
+  view: StatusLaneView
+): HostScopedWorktreeKey[] {
+  return sortWorktreesByStamps(
+    recencyRankedDoneRows(index.worktrees, view),
+    'recent',
+    index.repoMap
+  ).map(getWorktreeHostIdentity)
+}
+
+/** The rows whose stamps rank projects and groups under Recent order. */
+export type ProjectRecencyRows = Pick<SidebarFeedIndex, 'worktrees'> & {
+  folderWorkspaces?: readonly FolderWorkspace[]
+}
+
+/** Rows that arrive during a hold join it at their first-seen stamps, so later activity can't move them. */
+export function withHeldArrivals<T extends ProjectRecencyRows>(heldFrom: T, live: T): T {
+  const known = new Set(heldFrom.worktrees.map(getWorktreeHostIdentity))
+  const arrivals = live.worktrees.filter(
+    (worktree) => !known.has(getWorktreeHostIdentity(worktree))
+  )
+  const knownFolders = new Set(heldFrom.folderWorkspaces?.map(getFolderWorkspaceHostIdentity))
+  const folderArrivals = (live.folderWorkspaces ?? []).filter(
+    (folder) => !knownFolders.has(getFolderWorkspaceHostIdentity(folder))
+  )
+  return arrivals.length === 0 && folderArrivals.length === 0
+    ? heldFrom
+    : {
+        ...heldFrom,
+        worktrees: [...heldFrom.worktrees, ...arrivals],
+        folderWorkspaces: [...(heldFrom.folderWorkspaces ?? []), ...folderArrivals]
+      }
+}
+
+/** Keep the held snapshot's Recent stamps during project recency hold; rows outside it retain live stamps. */
+export function withHeldProjectRecency<T extends ProjectRecencyRows>(live: T, heldFrom: T): T {
   const heldAt = new Map(
     heldFrom.worktrees.map((worktree) => [
       getWorktreeHostIdentity(worktree),
@@ -252,5 +263,20 @@ export function withHeldProjectRecency(
     changed = true
     return { ...worktree, lastActivityAt }
   })
-  return changed ? { ...live, worktrees } : live
+  const heldFolderAt = new Map(
+    heldFrom.folderWorkspaces?.map((folder) => [
+      getFolderWorkspaceHostIdentity(folder),
+      folder.lastActivityAt
+    ])
+  )
+  const folderWorkspaces = live.folderWorkspaces?.map((folder) => {
+    const lastActivityAt =
+      heldFolderAt.get(getFolderWorkspaceHostIdentity(folder)) ?? folder.lastActivityAt
+    if (lastActivityAt === folder.lastActivityAt) {
+      return folder
+    }
+    changed = true
+    return { ...folder, lastActivityAt }
+  })
+  return changed ? { ...live, worktrees, ...(folderWorkspaces && { folderWorkspaces }) } : live
 }

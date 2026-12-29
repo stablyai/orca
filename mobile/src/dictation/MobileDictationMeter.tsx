@@ -1,6 +1,6 @@
 import { memo, useSyncExternalStore } from 'react'
 import { Text, View } from 'react-native'
-import type { MobileDictationMeter } from '../hooks/mobile-dictation-meter'
+import type { MobileDictationMeter } from './recording/mobile-dictation-meter'
 import { useNow } from '../hooks/use-now'
 import { useReduceMotion } from '../platform/accessibility/use-reduced-motion'
 import { typography } from '../theme/mobile-theme'

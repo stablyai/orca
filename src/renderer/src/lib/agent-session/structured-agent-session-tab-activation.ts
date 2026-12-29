@@ -1,6 +1,6 @@
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../workspace/ownership/worktree-runtime-owner'
-import { requestNativeChatComposerFocus } from '@/components/native-chat/composer/focus/native-chat-composer-focus-intent'
-import { flashChatPaneRim } from '@/components/terminal-pane/input/focus/focused-pane-rim-flash'
+import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
+import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { useAppStore } from '@/store/index'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -36,6 +36,7 @@ export function findStructuredAgentSessionTab(
 export function activateStructuredAgentSessionTab(args: {
   worktreeId: string
   tabId: string
+  sessionId?: string
   target?: RuntimeClientTarget
   /** Rim-flash the chat's pane, as locating a terminal pane flashes it. */
   flashPane?: boolean
@@ -44,6 +45,7 @@ export function activateStructuredAgentSessionTab(args: {
   const tab = (state.unifiedTabsByWorktree[args.worktreeId] ?? []).find(
     (candidate) =>
       candidate.id === args.tabId &&
+      (!args.sessionId || candidate.entityId === args.sessionId) &&
       candidate.contentType === 'agent-session' &&
       (!args.target ||
         structuredAgentSessionOwnerForTab(state, candidate) ===

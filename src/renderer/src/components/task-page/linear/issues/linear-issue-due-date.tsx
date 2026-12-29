@@ -3,6 +3,7 @@ import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { useNowSnapshot } from '@/lib/window-activity/use-now'
+import { LINEAR_CLOSED_STATE_TYPES } from '../../../../../../shared/linear/issue-types'
 
 const MONTH_DAY: Intl.DateTimeFormatOptions = { month: 'short', day: 'numeric' }
 const WITH_YEAR: Intl.DateTimeFormatOptions = { ...MONTH_DAY, year: 'numeric' }
@@ -30,7 +31,7 @@ function linearIssueDueDate(
   return {
     value,
     label: uiDateTimeFormat(format, locale).format(date),
-    isOverdue: date.getTime() < today && stateType !== 'completed' && stateType !== 'canceled'
+    isOverdue: date.getTime() < today && !LINEAR_CLOSED_STATE_TYPES.includes(stateType)
   }
 }
 

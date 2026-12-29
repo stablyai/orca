@@ -101,7 +101,6 @@ export function acpModelCatalogDiscovery(
   }
   const probeDeps: AcpModelCatalogProbeDeps = {
     resolveEnvironment: environment.resolveBaseEnvironment,
-    resolveSavedEnvironment: () => environment.resolveBaseEnvironment(true),
     refreshEnvironmentAfterMiss: environment.refreshAfterMissingProgram,
     dataDirectory: deps.stateDirectory,
     ...(deps.resolveAgentLaunchEnv ? { resolveLaunchEnv: deps.resolveAgentLaunchEnv } : {}),

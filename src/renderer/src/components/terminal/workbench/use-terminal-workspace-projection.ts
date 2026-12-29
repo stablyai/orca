@@ -1,14 +1,19 @@
 import { useCallback, useEffect, useMemo } from 'react'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import { setForegroundTerminalTabIds } from '@/components/terminal-pane/parking/retention/foreground-terminal-tabs'
+import { setForegroundTerminalTabIds } from '@/store/terminals/parking/foreground-terminal-tabs'
 import { useClientHostedBrowserRows } from '@/runtime/browser/client-hosting/client-hosted-browser-row-state'
 import { useTerminalProviderSnapshotCapability } from '../provider-snapshots/use-terminal-provider-snapshot-capability'
-import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '../workspace-mounting/split-group-mount'
+import { getEffectiveLayoutForWorktree as getEffectiveLayout } from '@/store/terminals/mounting/split-group-mount'
 import { useContextualTour } from '../../contextual-tours/use-contextual-tour'
 import { findFocusedSplitLandingGroup } from '@/store/slices/tabs/split-landing-groups'
 import type { TerminalWorkspaceStoreController } from './use-terminal-workspace-store-bindings'
 import { useWorktreeFiles } from '../workspace-files/use-worktree-files'
+
+// Read every render: the titlebar strip can mount after this host. A hook result is never memoized.
+function useTitlebarTabsTarget(): HTMLElement | null {
+  return document.getElementById('titlebar-tabs')
+}
 
 export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStoreController) {
   const {
@@ -54,6 +59,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   const terminalProviderSnapshotCapabilityRevision = useTerminalProviderSnapshotCapability(
     workspaceSessionReady && hydrationSucceeded
   )
+  const titlebarTabsTarget = useTitlebarTabsTarget()
 
   useEffect(() => {
     if (!activeWorktreeId) {
@@ -122,6 +128,7 @@ export function useTerminalWorkspaceProjection(controller: TerminalWorkspaceStor
   return {
     foregroundTerminalTabIds,
     tabs,
+    titlebarTabsTarget,
     worktreeFiles,
     worktreeBrowserTabs,
     worktreeClientHostedBrowserRows,

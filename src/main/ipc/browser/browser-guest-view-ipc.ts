@@ -1,9 +1,11 @@
+import type { BrowserFrameSpellingSelection } from '#shared/browser/guest-lifecycle/browser-guest-events'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { ipcMain, webContents, type IpcMainInvokeEvent } from 'electron'
 import { browserManager } from '../../browser/guest-lifecycle/manager/browser-manager'
 import { recordWindowPageAudioMuted } from '../../browser/guest-lifecycle/manager/window-page-rows'
 import { isTrustedBrowserRenderer } from './browser-renderer-trust'
+import { replaceFrameMisspelling } from '../../browser/guest-lifecycle/input/browser-guest-context-menu'
 import { registerBrowserSiteDisplayHandlers } from './browser-site-display-ipc'
-import { registerLazyIpcHandleGroup, type IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
 import {
   isBrowserViewportDimension,
@@ -77,7 +79,7 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
       if (!isTrustedBrowserRenderer(event.sender)) {
         return false
       }
-      return browserManager.openDevTools(
+      return browserManager.devTools.open(
         args.browserPageId,
         isPagePoint(args.inspectAt) ? args.inspectAt : undefined,
         { detach: args.detach === true }
@@ -87,7 +89,7 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
 
   registrar.handle('browser:closeDevTools', (event, args: { browserPageId: unknown }): void => {
     if (isTrustedBrowserRenderer(event.sender) && typeof args?.browserPageId === 'string') {
-      browserManager.closeDevTools(args.browserPageId)
+      browserManager.devTools.close(args.browserPageId)
     }
   })
 
@@ -100,11 +102,19 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
       if (!isTrustedBrowserRenderer(event.sender) || typeof args?.browserPageId !== 'string') {
         return null
       }
-      return browserManager.setDevToolsDockBounds(
+      return browserManager.devTools.setDockBounds(
         args.browserPageId,
         isValidBrowserGrabRect(args.bounds) ? args.bounds : null,
         args.snapshot === true
       )
+    }
+  )
+
+  registrar.handle(
+    'browser:replaceFrameMisspelling',
+    (event, args: BrowserFrameSpellingSelection) => {
+      const guest = pageGuest(event, args?.browserPageId)
+      return guest ? replaceFrameMisspelling(guest, event.sender.id, args) : undefined
     }
   )
 
@@ -156,7 +166,7 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
           return false
         }
       }
-      return browserManager.setViewportOverride(args.browserPageId, args.override, {
+      return browserManager.viewports.setViewportOverride(args.browserPageId, args.override, {
         source: args.reapplyOnLoad === true ? 'load' : 'user'
       })
     }
@@ -231,21 +241,11 @@ export function registerBrowserGuestViewHandlers(registrar: IpcHandleRegistrar):
     }
   )
 
-  registerLazyIpcHandleGroup(
-    ['browser:publishClientPageMetadata'],
-    async (ipc) => {
-      const { registerBrowserClientPageMetadataHandler } =
-        await import('./browser-client-page-metadata-ipc')
-      registerBrowserClientPageMetadataHandler(ipc)
-    },
-    registrar
-  )
-
   registrar.handle('browser:cancelDownload', (event, args: { downloadId: string }) => {
     if (!isTrustedBrowserRenderer(event.sender)) {
       return false
     }
-    return browserManager.cancelDownload({
+    return browserManager.downloads.cancelForRenderer({
       downloadId: args.downloadId,
       senderWebContentsId: event.sender.id
     })

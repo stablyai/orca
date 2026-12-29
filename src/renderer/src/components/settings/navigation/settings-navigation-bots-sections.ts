@@ -1,14 +1,20 @@
-import { Bot as BotIcon } from 'lucide-react'
+import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
+import { BotFaceIcon } from '@/components/icons/BotFaceIcon'
 import { translate } from '@/i18n/i18n'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
-import { botAgentLabel } from '@/components/bots/bot-presentation'
-import { ACCOUNT_CONNECTORS } from '@/components/bots/bot-connectors'
+import { botWorkChoiceCopy } from '@/components/settings/bots/BotWorkChoiceRows'
+import { BOT_WORK_SWITCHES } from '#shared/bots/settings/bot-work-switches'
+import { botAgentLabel } from '@/components/bots/core/bot-presentation'
+import { ACCOUNT_CONNECTORS } from '@/components/bots/connectors/bot-connectors'
 import {
   BOTS_SETTINGS_SECTION_ID,
   botSettingsSectionId
 } from '@/components/settings/bots/bot-settings-section-ids'
 import type { SettingsNavigationBuildOptions } from './settings-navigation-build-options'
-import { getWorkspaceCleanupSettingsSearchParts } from '../workspace-cleanup/workspace-cleanup-settings-search'
+import {
+  botsSearchKeywords,
+  getWorkspaceCleanupSettingsSearchParts
+} from '../workspace-cleanup/workspace-cleanup-settings-search'
 
 // Bots live on this computer; a web client has none of its own.
 
@@ -28,7 +34,8 @@ export function buildBotsPageSettingsSections({
         'settings.bots.description',
         'Your AI teammate with a name, memory and automations.'
       ),
-      icon: BotIcon,
+      icon: BotFaceIcon,
+      searchKeywords: botsSearchKeywords(),
       searchEntries: [
         {
           title: translate('settings.bots.title', 'Bots'),
@@ -39,8 +46,13 @@ export function buildBotsPageSettingsSections({
           description: translate(
             'settings.bots.queueFollowUpsDescription',
             'Wait until the bot finishes. When off, it reads follow-ups at its next step. Slack is unaffected.'
-          )
+          ),
+          keywords: botsSearchKeywords()
         },
+        ...BOT_WORK_SWITCHES.map(({ key }) => ({
+          ...botWorkChoiceCopy(key, translate),
+          keywords: botsSearchKeywords()
+        })),
         getWorkspaceCleanupSettingsSearchParts().botWorkspaces
       ],
       group: 'setup'
@@ -58,10 +70,10 @@ export function buildBotSettingsSections({
     return []
   }
   return bots.map((bot) => ({
-    id: botSettingsSectionId(bot.id),
+    id: botSettingsSectionId(botSettingsKey(bot)),
     title: bot.name,
     description: botAgentLabel(bot.agent),
-    icon: BotIcon,
+    icon: BotFaceIcon,
     searchEntries: [
       {
         title: bot.name,
@@ -76,6 +88,7 @@ export function buildBotSettingsSections({
             (connector) =>
               connector.available &&
               connector.id !== 'discord' &&
+              connector.id !== 'teams' &&
               connector.id !== 'telegram' &&
               connector.id !== 'lark'
           ).map((connector) => connector.label),

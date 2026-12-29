@@ -1,4 +1,5 @@
 import { ownRetainedString } from '../../../text/own-retained-string'
+import { terminalModeScanTail } from '../escape/terminal-mode-scan-tail'
 import { parseTerminalKittyKeyboardFlags } from './terminal-kitty-keyboard-flags'
 
 // Carry split PTY/SSH escapes while bounding malformed streams.
@@ -281,15 +282,8 @@ export class TerminalKittyKeyboardModeTracker {
   }
 
   private extractScanTail(input: string): string {
-    const start = Math.max(input.lastIndexOf('\x1b'), input.lastIndexOf('\x9b'))
-    if (start === -1) {
-      return ''
-    }
-    const tail = input.slice(start)
-    if (tail.length > KITTY_SCAN_TAIL_LIMIT) {
-      return ''
-    }
-    if (tail === '\x1b' || tail === '\x1b[' || tail === '\x9b') {
+    const tail = terminalModeScanTail(input, KITTY_SCAN_TAIL_LIMIT)
+    if (!tail || tail === '\x1b' || tail === '\x1b[' || tail === '\x9b') {
       return tail
     }
     const body = tail.startsWith('\x1b[')

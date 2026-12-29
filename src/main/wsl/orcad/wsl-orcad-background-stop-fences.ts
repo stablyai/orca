@@ -1,13 +1,15 @@
 /**
- * E9 for the wsl.exe a background (no-boot) sequence starts after its deploy: its connect's listener
- * dials (pairing check, recovery's census), a pairing repair, and recovery's arm. Each sequence
- * holds its stop fence here until it ends; those spawns check every fence held for their distro.
+ * Never boots a stopped distro through the wsl.exe a background (no-boot) sequence starts after its
+ * deploy: its connect's listener dials (pairing check, recovery's census), a pairing repair, and
+ * recovery's arm. Each sequence holds its stop fence here until it ends; those spawns check every
+ * fence held for their distro.
  */
 import type { RemoteCommandChannel } from '../../managed-server/install/remote-install-transport'
 import type { OrcadHostTransport } from '../../managed-server/install/orcad-host-transport'
 import {
   noteWslDistroMayHaveStopped,
-  onWslDistroGateNote
+  onWslDistroGateNote,
+  readWslDistroRunningState
 } from '../discovery/wsl-background-distro-gate'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { isWslUserActFor } from '../discovery/wsl-user-act-scope'
@@ -17,6 +19,13 @@ import {
   WslDistroUnverifiableConnectError
 } from './wsl-orcad-connection-errors'
 import { guardTransportCommands } from './wsl-orcad-transport-guard'
+import { trackWslChannelAskedEnd } from '../execution/wsl-channel-asked-end'
+import {
+  endWslRunningWitnessDemand,
+  isWslDistroWitnessedRunning,
+  settleQueuedWslExits,
+  setWslRunningWitnessDemand
+} from '../execution/wsl-running-witness'
 
 /** The part of a connect stop fence this registry uses. */
 export type HeldBackgroundStopFence = {
@@ -74,6 +83,7 @@ export function holdBackgroundStopFence(distro: string, fence: HeldBackgroundSto
     held.delete(fence)
     if (held.size === 0 && heldBackgroundFences.get(key) === held) {
       heldBackgroundFences.delete(key)
+      endWslRunningWitnessDemand(distro)
     }
   })
 }
@@ -109,6 +119,9 @@ export function isBackgroundFenced(distro: string): boolean {
   return !exempt(distro) && heldBackgroundFences.has(wslDistroHolderKey(distro))
 }
 
+// A held fence's spawns need no list while a loop lives: keep one warm meanwhile.
+setWslRunningWitnessDemand(isBackgroundFenced)
+
 /**
  * Throws once a background sequence on `distro` heard a stop. A user act or user connect on it may
  * start it, so a check made inside or during one passes.
@@ -131,6 +144,83 @@ export function noteBackgroundSpawnDiedUnasked(distro: string): void {
   if (heldBackgroundFences.has(key)) {
     refreshDeathsOnStopNotes()
     unaskedDeaths.set(key, performance.now())
+  }
+}
+
+/**
+ * A stop note that proves nothing (a link or loop into the distro ended, a holder exited): like a
+ * wsl.exe dying unasked, the next background spawn first proves the distro runs past it.
+ */
+export function noteUnprovenWslStop(distro: string): void {
+  refreshDeathsOnStopNotes()
+  unaskedDeaths.set(wslDistroHolderKey(distro), performance.now())
+}
+
+/**
+ * Synchronous spawn gates can't read the running list: one refuses while a death awaits its proof.
+ * Unverifiable, not stopped: a command's own async proof (`assertRunningPastUnaskedDeaths`) decides.
+ */
+export function assertNoUnprovenWslStop(distro: string): void {
+  if (!exempt(distro) && unaskedDeaths.has(wslDistroHolderKey(distro))) {
+    throw new WslDistroUnverifiableConnectError(distro)
+  }
+}
+
+/** A sync spawn gate for background work: a held fence's proven stop, or a stop not yet proven past. */
+export function assertNoBackgroundStopAtSpawn(distro: string): void {
+  assertNoHeldBackgroundStop(distro)
+  assertNoUnprovenWslStop(distro)
+}
+
+/**
+ * `assertBackgroundStillRunning`, then a running list probed after `requestedAt`. Why: a stop
+ * nothing reported yet (`wsl --terminate` with no Orca wsl.exe in the distro) leaves no note or mark
+ * to prove past, and its own notes land after the next spawn. Inside a user act or connect it reads
+ * nothing.
+ */
+export async function proveBackgroundRunningNow(
+  distro: string,
+  requestedAt = performance.now()
+): Promise<void> {
+  await assertBackgroundStillRunning(distro)
+  await assertListedRunningSince(distro, requestedAt)
+}
+
+/**
+ * Before a wsl.exe starts for a held background sequence: a running list probed after the spawn
+ * was asked for. A probe already shared by another spawn asked for no later passes at once.
+ */
+export async function proveFencedRunningSince(distro: string, requestedAt: number): Promise<void> {
+  if (isBackgroundFenced(distro)) {
+    await assertListedRunningSince(distro, requestedAt)
+  }
+}
+
+/**
+ * A list probed after `requestedAt`, unless an Orca-owned wsl.exe lives (wsl-running-witness).
+ * Windows QA: owned wsl.exe exit within ~5 ms of a terminate, always before the list drops it.
+ */
+async function assertListedRunningSince(distro: string, requestedAt: number): Promise<void> {
+  if (exempt(distro)) {
+    return
+  }
+  const key = wslDistroHolderKey(distro)
+  if (isWslDistroWitnessedRunning(distro)) {
+    // Then trust only a witness still alive with no death since.
+    await settleQueuedWslExits()
+    if (exempt(distro) || (isWslDistroWitnessedRunning(distro) && !unaskedDeaths.has(key))) {
+      return
+    }
+  }
+  const diedAt = unaskedDeaths.get(key)
+  const startedAfter = diedAt === undefined ? requestedAt : Math.max(requestedAt, diedAt)
+  const state = await readWslDistroRunningState(distro, { startedAfter })
+  if (state === 'unverifiable') {
+    throw new WslDistroUnverifiableConnectError(distro)
+  }
+  if (state === 'stopped') {
+    noteWslDistroMayHaveStopped(distro, { seen: true })
+    throw new WslDistroConfirmedStoppedError(distro)
   }
 }
 
@@ -187,7 +277,7 @@ async function confirmRunningPastDeath(distro: string, key: string, diedAt: numb
   }
   unverifiedDeaths.delete(key)
   if (state === 'stopped') {
-    noteWslDistroMayHaveStopped(distro)
+    noteWslDistroMayHaveStopped(distro, { seen: true })
     throw new WslDistroConfirmedStoppedError(distro)
   }
   // A later death keeps its own claim on the next spawn.
@@ -197,29 +287,14 @@ async function confirmRunningPastDeath(distro: string, key: string, diedAt: numb
 }
 
 /**
- * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop had neither
- * closed it nor ended its stdin when it first showed its death (its output ended, or it exited): a
- * terminate kills it before its stop note lands. Latched then, because the listener's teardown
- * (output end, socket end, the client's close) closes the channel before the exit arrives.
+ * Reports a command's wsl.exe that exits non-zero or by a signal though the desktop had not asked
+ * it to end when it first showed its death (wsl-channel-asked-end): a terminate kills it before its
+ * stop note lands.
  */
 function observeUnaskedDeath(distro: string, channel: RemoteCommandChannel): RemoteCommandChannel {
-  let asked = false
-  let askedAtDeath: boolean | null = null
-  const close = channel.close.bind(channel)
-  channel.close = () => {
-    asked = true
-    close()
-  }
-  // Our own destroy (an operation abort) asks for the end; a failed write's destroy does not.
-  const destroy = channel.destroy.bind(channel)
-  channel.destroy = (error?: Error) => {
-    asked ||= error === undefined || error.name === 'AbortError'
-    return destroy(error)
-  }
-  const latch = (): boolean => (askedAtDeath ??= asked || channel.writableEnded)
-  channel.once('end', latch)
+  const askedEnd = trackWslChannelAskedEnd(channel)
   channel.once('exit', (code: number | null, signal: NodeJS.Signals | null) => {
-    if (latch() || (code === 0 && !signal)) {
+    if (askedEnd() || (code === 0 && !signal)) {
       return
     }
     noteBackgroundSpawnDiedUnasked(distro)
@@ -230,17 +305,33 @@ function observeUnaskedDeath(distro: string, channel: RemoteCommandChannel): Rem
 /**
  * The loopback listener (and a liveness read) serves user and background work alike: each command
  * checks the background fences held for `distro` right before it starts, and its wsl.exe dying
- * unasked makes the next one prove the distro runs. Why not `gateSpawns`: the listener's transport
- * is also its connect's deploy transport, which a later user connect must not inherit a refusal on;
- * a dial is `exec`, one wsl.exe started right after this check.
+ * unasked makes the next one prove the distro runs. While a background sequence holds a fence, each
+ * wsl.exe also waits for a running list probed after it was asked for. Why that proof at the spawn
+ * and no sync gate: the listener's transport is also its connect's deploy transport, which a later
+ * user connect must not inherit a refusal on, and its fence's own spawn proof shares the probe.
  */
 export function gateTransportOnBackgroundStops<T extends OrcadHostTransport>(
   transport: T,
   distro: string
 ): T {
+  let spawnsProvable = false
+  if ('gateSpawns' in transport && typeof transport.gateSpawns === 'function') {
+    spawnsProvable = true
+    transport.gateSpawns(
+      () => {},
+      (requestedAt: number) => proveFencedRunningSince(distro, requestedAt)
+    )
+  }
   return guardTransportCommands(
     transport,
-    () => assertBackgroundStillRunning(distro),
+    async () => {
+      const requestedAt = performance.now()
+      await assertBackgroundStillRunning(distro)
+      // A transport that can't prove its own spawns proves here, just before the command's spawn.
+      if (!spawnsProvable) {
+        await proveFencedRunningSince(distro, requestedAt)
+      }
+    },
     (channel) => observeUnaskedDeath(distro, channel)
   )
 }

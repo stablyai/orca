@@ -1,9 +1,12 @@
 import { acpBeforeResumeReplacementReason } from '../launch/acp-conversation-backend-contract'
+import { assertAcpFullAccessAllowed } from '../launch/acp-launch-invocation'
+import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { takeAcpKeptVersionSkip } from '../launch/acp-launch-version'
 import { acpKeptToolsDiffer, acpLaunchNote } from './acp-kept-launch-permission'
 import {
   launchRelayedProviderProcess,
   type ProviderRelayLaunch,
+  type ProviderRelayWorkMarkers,
   type RelayedProviderProcess
 } from '../../provider-relay/app-provider-relays'
 import { readProcessStartTimeMs } from '../../runtime/agent-session/ownership/agent-session-process-identity-probe'
@@ -18,12 +21,7 @@ import type { AcpStructuredLaunch } from '../launch/acp-structured-launch-resolu
 import { acpKeptAgent, acpRelayKeep, restorableAcpSession } from './acp-kept-agent-state'
 import { splitAccountNote, withAccountNote } from '../session/start/acp-restart-account'
 
-export {
-  acpKeptAgent,
-  restorableAcpSession,
-  type AcpKeptAgent,
-  type AcpKeptUpdate
-} from './acp-kept-agent-state'
+export { acpKeptAgent, restorableAcpSession } from './acp-kept-agent-state'
 
 /** A pid's start time; a kept agent that ended while Orca was closed still hands on its output,
  *  under a start time no live process has, so recovery never mistakes another one for it. */
@@ -72,6 +70,21 @@ export function acpKeptLaunchStale(
           acpBeforeResumeReplacementReason(launch.spec.conversationBackend, launch, launch.resume)
         )))
   )
+}
+
+export function acpRelayLaunchIdentity(
+  spec: Pick<AcpLaunchSpec, 'agent' | 'fullAccessEnv'>,
+  launch: Pick<AcpStructuredLaunch, 'fullAccess' | 'toolsKey'>,
+  launchAccountKey?: string
+): { markers: ProviderRelayWorkMarkers; note: string } {
+  const envGrant = launch.fullAccess && spec.fullAccessEnv !== undefined
+  return {
+    markers: acpRelayWorkMarkers(spec.agent, envGrant),
+    note: withAccountNote(
+      acpLaunchNote(launch.fullAccess, launch.toolsKey, envGrant),
+      launchAccountKey
+    )
+  }
 }
 
 /**
@@ -123,23 +136,24 @@ export async function launchRelayedAcpAgent(
   }
   // Answers to this app's own requests pass a reattach's hold; everything else waits for the chat.
   let floor = Number.POSITIVE_INFINITY
-  const { turns, continuation, ackFloor } = acpRelayFloors(Boolean(spec.dialect.childSessionStop))
+  const { turns, continuation, ackFloor } = acpRelayFloors(
+    Boolean(spec.dialect.childSessionStop),
+    spec.dialect.messageRowId
+  )
+  const { markers, note } = acpRelayLaunchIdentity(spec, launch, input.launchAccountKey)
   const relay: ProviderRelayLaunch = {
     chatKey: input.acquire.identity.sessionId,
-    markers: { ...acpRelayWorkMarkers(spec.agent), ackFloor, continuation },
-    keep: {
-      ...acpRelayKeep(spec.dialect),
-      note: withAccountNote(
-        acpLaunchNote(launch.fullAccess, launch.toolsKey),
-        input.launchAccountKey
-      )
-    },
+    markers: { ...markers, ackFloor, continuation },
+    keep: { ...acpRelayKeep(spec.dialect), note },
+    // The team's rule can arrive while the relay prepares.
+    assertBeforeSpawn: () => assertAcpFullAccessAllowed(launch),
     passWhileHeld: (line) => isJsonRpcAnswerAbove(line, floor),
     // Without its program only the kept agent can run.
     ...(appBound || launch.kept === 'only' ? { only: 'reattach' as const } : {})
   }
   try {
     input.assertRestart?.()
+    assertAcpFullAccessAllowed(launch)
   } catch (error) {
     return refuse(error)
   }

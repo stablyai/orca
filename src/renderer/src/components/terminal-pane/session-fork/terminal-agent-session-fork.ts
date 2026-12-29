@@ -1,3 +1,4 @@
+import { refreshGitBashBeforeCreate } from '@/lib/workspace/creation/setup/refresh-git-bash-before-create'
 import { toast } from 'sonner'
 import { buildAgentSessionForkPrompt } from '../../../../../shared/agent-session/conversation-context/agent-session-fork-context'
 import { readTerminalContextText } from '@/lib/agent-session/context/terminal-context-text'
@@ -7,6 +8,7 @@ import {
   resolveCreatedWorkspaceOtherOwner
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
+import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
 import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
@@ -130,8 +132,12 @@ function forkCreationHostId(
 }
 
 export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Promise<boolean> {
+  refreshGitBashBeforeCreate()
   const store = useAppStore.getState()
-  const sourceWorktree = store.getKnownWorktreeById(fork.worktreeId)
+  const creationHostId = forkCreationHostId(store, fork.worktreeId)
+  const sourceWorktree =
+    store.getKnownWorktreeById(fork.worktreeId, creationHostId) ??
+    store.getKnownWorktreeById(fork.worktreeId)
   if (!sourceWorktree) {
     toast.error(
       translate(
@@ -141,8 +147,16 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     )
     return false
   }
-  const sourceRepo = store.repos.find((repo) => repo.id === sourceWorktree.repoId)
-  const sourceProjectRuntime = getLocalProjectExecutionRuntimeContext(store, fork.worktreeId)
+  const sourceRepo = findRepoOfTwinSafeWorktree(store.repos, {
+    ...sourceWorktree,
+    hostId: sourceWorktree.hostId ?? creationHostId
+  })
+  const sourceProjectRuntime =
+    sourceRepo &&
+    getLocalProjectExecutionRuntimeContext(store, fork.worktreeId, undefined, undefined, {
+      worktree: sourceWorktree,
+      repo: sourceRepo
+    })
   const sourceBranch = getUsableForkBase(sourceWorktree, sourceRepo, fork.worktreeId)
   if (!sourceBranch) {
     toast.error(
@@ -154,7 +168,6 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
-  const creationHostId = forkCreationHostId(store, fork.worktreeId)
   const confirmedSetup = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
     sourceWorktree.repoId,
@@ -181,35 +194,17 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   )
   let created: Awaited<ReturnType<typeof store.createWorktree>>
   try {
-    created = await store.createWorktree(
-      sourceWorktree.repoId,
-      forkName,
-      sourceBranch,
-      confirmedSetup.setupDecision,
-      undefined,
-      'terminal_context_menu',
-      forkDisplayName,
-      undefined,
-      undefined,
-      undefined,
-      fork.agent ?? undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
-      undefined,
+    created = await store.createWorktree({
+      repoId: sourceWorktree.repoId,
+      name: forkName,
+      baseBranch: sourceBranch,
+      setupDecision: confirmedSetup.setupDecision,
+      telemetrySource: 'terminal_context_menu',
+      displayName: forkDisplayName,
+      createdWithAgent: fork.agent ?? undefined,
       // Why: a project two hosts publish refuses a host-less create; the fork belongs on its source's host.
-      { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
-    )
+      options: { executionHostId: creationHostId, ...pickApprovedSetupHashes(confirmedSetup) }
+    })
   } catch (error) {
     toast.error(
       readIpcErrorDetail(error) ??
@@ -249,7 +244,10 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   }
 
   if (!fork.agent) {
-    activateAndRevealWorktree(forkWorktreeId, { sidebarRevealBehavior: 'auto' })
+    activateAndRevealWorktree(forkWorktreeId, {
+      sidebarRevealBehavior: 'auto',
+      ...(creationHostId ? { executionHostId: creationHostId } : {})
+    })
     return copyAgentSessionForkContext(fork)
   }
   const launchPlatform = getForkAgentLaunchPlatform({
@@ -260,17 +258,11 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
   return await launchSessionForkInWindow({
     requestId: createNonSecureContextUuid(),
     worktreeId: forkWorktreeId,
+    ...(creationHostId ? { executionHostId: creationHostId } : {}),
     agent: fork.agent,
     prompt: fork.prompt,
     launchPlatform,
     activate: true,
     focusSource: fork.focusSource
   }).completion
-}
-
-export async function forkAgentSessionFromPane(args: ForkAgentSessionFromPaneArgs): Promise<void> {
-  const fork = prepareAgentSessionForkFromPane(args)
-  if (fork) {
-    await startAgentSessionFork(fork)
-  }
 }

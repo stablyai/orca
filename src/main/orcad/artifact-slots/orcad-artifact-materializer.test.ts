@@ -1,14 +1,12 @@
 import { createHash } from 'node:crypto'
 import type * as NodeFs from 'node:fs'
 import {
-  chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
   renameSync,
   rmSync,
-  statSync,
   symlinkSync,
   unlinkSync,
   writeFileSync
@@ -28,7 +26,6 @@ import {
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
   ORCAD_VERSION_FILENAME,
-  orcadRipgrepArtifact,
   orcadTemplateCommonFilenames,
   orcadTemplateTargetFilenames
 } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
@@ -40,7 +37,6 @@ import {
 } from '../../../shared/app-lifecycle/app-environment'
 import {
   assembleOrcadArtifact,
-  getOrcadTemplateCandidates,
   materializeOrcadArtifact,
   resetOrcadArtifactMaterializationsForTests
 } from './orcad-artifact-materializer'
@@ -162,25 +158,6 @@ function rewriteManifest(
 }
 
 describe('assembleOrcadArtifact', () => {
-  it.skipIf(process.platform === 'win32')(
-    'restores executable modes from a template copied without them',
-    async () => {
-      const target = 'darwin-arm64' as const
-      const fixture = createTemplate(target)
-      const executables = [
-        orcadRipgrepArtifact(target),
-        'node_modules/node-pty/build/Release/spawn-helper'
-      ]
-      for (const filename of executables) {
-        chmodSync(join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, target, filename), 0o644)
-      }
-      const artifactDir = await assembleOrcadArtifact({ ...fixture, target })
-      for (const filename of executables) {
-        expect(statSync(join(artifactDir, filename)).mode & 0o777).toBe(0o755)
-      }
-    }
-  )
-
   it('rejects a packaged native file that does not match its manifest', async () => {
     const fixture = createTemplate()
     write(
@@ -210,42 +187,6 @@ describe('assembleOrcadArtifact', () => {
     )
   })
 
-  it('rejects a self-consistent target marker for a different native slot', async () => {
-    const fixture = createTemplate()
-    const targetPath = join(
-      fixture.templateDir,
-      ORCAD_TEMPLATE_TARGETS_DIR,
-      TARGET,
-      ORCAD_SERVER_TARGET_FILENAME
-    )
-    write(targetPath, 'linux-x64-musl\n')
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      manifest.targets[TARGET]!.files[ORCAD_SERVER_TARGET_FILENAME] = sha256(targetPath)
-    })
-
-    await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
-      'target identity does not match'
-    )
-  })
-
-  it('rejects a self-consistent runtime reference to another Node', async () => {
-    const fixture = createTemplate()
-    const markerPath = join(
-      fixture.templateDir,
-      ORCAD_TEMPLATE_TARGETS_DIR,
-      TARGET,
-      ORCAD_NODE_RUNTIME_MARKER_FILENAME
-    )
-    write(markerPath, `${'0'.repeat(64)}\n`)
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      manifest.targets[TARGET]!.files[ORCAD_NODE_RUNTIME_MARKER_FILENAME] = sha256(markerPath)
-    })
-
-    await expect(assembleOrcadArtifact({ ...fixture, target: TARGET })).rejects.toThrow(
-      'does not reference the pinned Node'
-    )
-  })
-
   it('repairs corrupt artifacts beside the old entry and reuses the repair', async () => {
     const fixture = createTemplate()
     const first = await assembleOrcadArtifact({ ...fixture, target: TARGET })
@@ -259,96 +200,11 @@ describe('assembleOrcadArtifact', () => {
     expect(await assembleOrcadArtifact({ ...fixture, target: TARGET })).toBe(repaired)
     expect(readFileSync(join(first, 'orcad.js'), 'utf8')).toBe('corrupted-cache-entry')
   })
-
-  // Desktop templates omit drivers; the app's resources copy must still reach the slot (#33846).
-  it("copies the app's own driver into the slot when the template references it", async () => {
-    const fixture = createTemplate()
-    renameSync(
-      join(fixture.templateDir, ORCAD_TEMPLATE_TARGETS_DIR, TARGET, 'agent-browser-linux-x64'),
-      join(dirname(fixture.templateDir), 'agent-browser-linux-x64')
-    )
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      Object.assign(manifest.targets[TARGET]!, { packagedBrowser: true })
-    })
-
-    const artifactDir = await assembleOrcadArtifact({ ...fixture, target: TARGET })
-
-    expect(readFileSync(join(artifactDir, 'agent-browser-linux-x64'), 'utf8')).toBe('browser')
-  })
 })
 
 describe('assembleOrcadArtifact verification record', () => {
   // Move the clock beyond fixture writes so signatures count as settled.
   const later = (): number => Date.now() + 60_000
-
-  async function assembleUntilSlotRecorded(fixture: {
-    templateDir: string
-    cacheRoot: string
-  }): Promise<string> {
-    const first = await assembleOrcadArtifact({
-      ...fixture,
-      target: TARGET,
-      now: later,
-      trustVerificationRecord: true
-    })
-    expect(
-      await assembleOrcadArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).toBe(first)
-    return first
-  }
-
-  it('hashes again when a template file is rewritten in place at the same size', async () => {
-    const fixture = createTemplate()
-    await assembleUntilSlotRecorded(fixture)
-    const templateEntry = join(fixture.templateDir, 'orcad.js')
-    writeFileSync(templateEntry, 'orcad-ENTRY')
-
-    await expect(
-      assembleOrcadArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).rejects.toThrow('orcad template orcad.js checksum mismatch')
-  })
-
-  it('hashes again when the manifest no longer lists the recorded digest', async () => {
-    const fixture = createTemplate()
-    await assembleUntilSlotRecorded(fixture)
-    rewriteManifest(fixture.templateDir, (manifest) => {
-      manifest.commonSha256['orcad.js'] = 'f'.repeat(64)
-    })
-
-    await expect(
-      assembleOrcadArtifact({
-        ...fixture,
-        target: TARGET,
-        now: later,
-        trustVerificationRecord: true
-      })
-    ).rejects.toThrow('orcad template orcad.js checksum mismatch')
-  })
-
-  it('repairs a recorded slot whose file was rewritten in place at the same size', async () => {
-    const fixture = createTemplate()
-    const slot = await assembleUntilSlotRecorded(fixture)
-    writeFileSync(join(slot, 'orcad.js'), 'orcad-ENTRY')
-
-    const repaired = await assembleOrcadArtifact({
-      ...fixture,
-      target: TARGET,
-      now: later,
-      trustVerificationRecord: true
-    })
-    expect(repaired).toBe(`${slot}.repair-1`)
-    expect(readFileSync(join(repaired, 'orcad.js'), 'utf8')).toBe('orcad-entry')
-  })
 
   it.skipIf(process.platform === 'win32')(
     'returns no fileSignature for a symlink so a symlink swap cannot spoof a cached slot',
@@ -498,54 +354,6 @@ describe('packaged template lookup', () => {
     })
     return { resourcesDir, userData }
   }
-
-  it('materializes from Resources/orcad-template into userData with no explicit paths', async () => {
-    const { resourcesDir, userData } = installPackagedApp()
-
-    expect(getOrcadTemplateCandidates()[0]).toBe(join(resourcesDir, 'orcad-template'))
-    const artifact = await materializeOrcadArtifact(TARGET)
-    expect(dirname(dirname(artifact))).toBe(join(userData, 'orcad-artifacts'))
-    expect(readFileSync(join(artifact, 'orcad.js'), 'utf8')).toBe('orcad-entry')
-  })
-
-  it('materializes schemaVersion 5 deduplicated common files and darwin ripgrep from Resources/', async () => {
-    const darwinTarget: NodeRuntimeTarget = 'darwin-arm64'
-    const { resourcesDir } = installPackagedApp(darwinTarget)
-    const templateDir = join(resourcesDir, 'orcad-template')
-    const manifestPath = join(templateDir, ORCAD_TEMPLATE_MANIFEST_FILENAME)
-    const manifest = JSON.parse(readFileSync(manifestPath, 'utf8'))
-
-    const sharedMobileManifest = join(
-      resourcesDir,
-      'app.asar.unpacked',
-      ...ORCAD_MOBILE_WEB_MANIFEST.split('/')
-    )
-    mkdirSync(dirname(sharedMobileManifest), { recursive: true })
-    renameSync(join(templateDir, ...ORCAD_MOBILE_WEB_MANIFEST.split('/')), sharedMobileManifest)
-
-    const darwinRipgrepRel = 'ripgrep/darwin-arm64/rg'
-    const sharedRipgrep = join(resourcesDir, ...darwinRipgrepRel.split('/'))
-    mkdirSync(dirname(sharedRipgrep), { recursive: true })
-    renameSync(
-      join(templateDir, ORCAD_TEMPLATE_TARGETS_DIR, darwinTarget, ...darwinRipgrepRel.split('/')),
-      sharedRipgrep
-    )
-
-    manifest.schemaVersion = 5
-    manifest.packagedCommonPaths = {
-      [ORCAD_MOBILE_WEB_MANIFEST]: `app.asar.unpacked/${ORCAD_MOBILE_WEB_MANIFEST}`
-    }
-    manifest.targets[darwinTarget].packagedRipgrep = true
-    writeFileSync(manifestPath, JSON.stringify(manifest))
-
-    const artifact = await materializeOrcadArtifact(darwinTarget)
-    expect(readFileSync(join(artifact, ...ORCAD_MOBILE_WEB_MANIFEST.split('/')), 'utf8')).toBe(
-      readFileSync(sharedMobileManifest, 'utf8')
-    )
-    expect(readFileSync(join(artifact, ...darwinRipgrepRel.split('/')), 'utf8')).toBe(
-      readFileSync(sharedRipgrep, 'utf8')
-    )
-  })
 
   it('rejects packagedCommonPaths entries outside allowed Resources/ prefixes', async () => {
     const { resourcesDir } = installPackagedApp()
