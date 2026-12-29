@@ -17512,8 +17512,7 @@
             "fileCount_other": "{{value0}} 個のファイル",
             "databaseCount_one": "{{value0}} 個のデータベース",
             "databaseCount_other": "{{value0}} 件のデータベース",
-            "scanning": "{{value0}}をスキャン中",
-            "checking": "{{value0}} を確認中",
+            "loadingSessions": "セッションを読み込み中: {{value0}}",
             "agentCheckedCount_other": "{{agent}}: 履歴候補 {{total}} 件中 {{settled}} 件を確認済み",
             "historyRefreshed": "履歴を更新しました",
             "agentCheckedCount_one": "{{agent}}：履歴候補 {{total}} 件中 {{settled}} 件を確認済み"
@@ -19711,8 +19710,6 @@
           "912e136cd9": "送信",
           "a743da52ff": "詳細を展開",
           "a41fb5376e": "詳細を折りたたむ",
-          "5ae84475cc": "閉じる",
-          "b06e13fcf7": "Agent を閉じる",
           "0272969e28": "この Agent に送信",
           "justNow": "たった今",
           "timeAgo": "{{duration}}前",
@@ -23203,7 +23200,6 @@
         "paused": "目標が一時停止中",
         "blocked": "目標がブロック中",
         "limited": "目標が制限に到達",
-        "attachmentsUnsupported": "目標を設定する前に添付ファイルを削除してください。",
         "checks_other": "チェック {{count}} 回",
         "last-check": "前回の目標チェック",
         "set": "目標",
@@ -26231,6 +26227,12 @@
         "addedCount_other": "{{count}} 個のファイルを追加しました",
         "moreFailures": "…他 {{count}} 件"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "閉じる",
+        "closeAgent": "Agent を閉じる"
+      }
     }
   },
   "dashboardPopout": {
@@ -28051,6 +28053,7 @@
       "sortResultsAriaLabel": "結果の並べ替え: {{value0}}",
       "remoteDisabled": "このコンピュータでは検索が無効になっています。そのコンピュータ上でトランスクリプトのインデックス作成を有効にして、セッションを検索します。",
       "titleOnly": "このコンピュータでは全文検索がオフのため、セッションのタイトルのみが照合されます。",
+      "listIncomplete": "セッション一覧を読み込み中のため、結果は不完全な場合があります。",
       "notReady": "検索インデックスはまだ準備ができていません。しばらくしてからもう一度お試しください。",
       "noService": "このコンピュータでは検索を利用できません。 Orca アップデートまたは検索サポートを備えたランタイムが必要な場合があります。",
       "failed": "このコンピュータを検索できませんでした。接続を確認して、再試行してください。",
@@ -30587,6 +30590,9 @@
     "contactBot": "ボット",
     "reasoning": "推論",
     "openInTerminal": "ターミナルで開く",
+    "commandNotRunnable": "コマンドを実行できません",
+    "otherAgents": "その他の Agent",
+    "terminalIgnoresModel": "{{agent}} はターミナルでは独自のモデルを使用します。選択したモデルはチャットに適用されます。",
     "bots": "ボット",
     "models": "モデル",
     "searchBotsAndModels": "ボットとモデルを検索",
@@ -31839,7 +31845,7 @@
       "telegram": "Telegram のグループ、フォーラムトピック、ダイレクトメッセージからボットとチャットできます。",
       "lark": "Feishu または Lark のグループやダイレクトメッセージからボットとチャットできます。",
       "title": "コネクター",
-      "teams": "Microsoft Teams のチャンネル、スレッド、ダイレクトメッセージからアシスタントとチャットできます。"
+      "teams": "Microsoft Teams のチャンネル、スレッド、ダイレクトメッセージからボットとチャットできます。"
     },
     "files": {
       "tab": "ファイル"
@@ -35270,7 +35276,7 @@
       "shareWithTeammates": "チームメイトと共有…",
       "addLabel": "メンバーを追加",
       "done": "完了",
-      "emailNotSent": "メールは未送信です",
+      "emailNotSent": "メールは送信されていません",
       "invite": "{{email}} を招待",
       "inviteActions": "{{name}} の招待操作",
       "invited": "招待済み",
@@ -35998,8 +36004,12 @@
         "rateLimited": "試行回数が多すぎます。1 分ほど待ってから、もう一度お試しください。",
         "signedOut": "Microsoft Teams に接続するには、Orca Cloud にサインインしてください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
-        "unknownBot": "Orca Cloud はこのアシスタントを認識していません。1 分後にもう一度お試しください。",
-        "otherHost": "このアシスタントは別のコンピューターのものです。そちらで接続してください。"
+        "unknownBot": "Orca Cloud はこのボットを認識していません。1 分後にもう一度お試しください。",
+        "otherHost": "このボットは別のコンピューターのものです。そちらで接続してください。",
+        "ownerSetsUp": "今のところ、Teams で設定できるのはこのボットのオーナーだけです。",
+        "signInBusy": "このボットのオーナーのコンピューターで、別の人がサインインしています。数分後にもう一度お試しください。",
+        "ownerUpdates": "先に、このボットのオーナーが Orca を更新する必要があります。",
+        "signInReplaced": "このオーナーのボットのために別のサインインが始まったため、あなたのサインインは終了しました。数分後にもう一度お試しください。"
       },
       "status": {
         "attention": "対応が必要",
@@ -36040,7 +36050,7 @@
       },
       "itsMe": {
         "title": "Microsoft アカウントを接続",
-        "why": "アシスタントが Teams であなたを認識できるように",
+        "why": "ボットが Teams であなたを認識できるように",
         "which": "「It’s me」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
         "again": "「It’s me」は 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
         "goBack": "Teams に戻って、もう一度依頼してください。",
@@ -36057,6 +36067,12 @@
       "unreadable": {
         "team": "{{name}} は {{team}} の以前のメッセージを読めません。チームの所有者が {{name}} をチームから削除して、もう一度追加すると直ります。",
         "unnamed": "{{name}} はあるチームの以前のメッセージを読めません。チームの所有者が {{name}} をチームから削除して、もう一度追加すると直ります。"
+      },
+      "owner": {
+        "signIn": "{{name}} が回答できるように、Microsoft に一度サインインしてください。",
+        "hasTo": "{{owner}} さんが Microsoft に一度サインインする必要があります。",
+        "ask": "{{owner}} さんに、Microsoft に一度サインインするよう頼んでください。それまで {{name}} は Teams で回答できません。",
+        "unnamed": "このボットのオーナーが Microsoft に一度サインインする必要があります。それまで {{name}} は Teams で回答できません。"
       }
     }
   },

@@ -32,7 +32,7 @@ async function coldRuntime() {
   const db = new OrchestrationDb(':memory:')
   runtime.parts.crew.setOrchestrationDb(db)
   onTestFinished(() => {
-    runtime.botChatTreeIndex?.dispose()
+    runtime.parts.bots.botChatTreeIndex?.dispose()
     runtime.parts.orchestration.stopOrchestrationFederationRelay()
     db.close()
   })

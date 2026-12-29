@@ -99,7 +99,7 @@ function TeamsItsMeFlow({ pressed, title }: { pressed: string; title: string }):
       <ConnectorSetupHeader
         connector={TEAMS}
         title={done ? t('bots.teams.itsMe.done', 'Your Microsoft account is connected') : title}
-        intro={done ? '' : t('bots.teams.itsMe.why', 'so your assistants know you in Teams')}
+        intro={done ? '' : t('bots.teams.itsMe.why', 'so your bots know you in Teams')}
         done={done}
       />
       <div className="space-y-4">{body}</div>
