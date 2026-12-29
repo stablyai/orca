@@ -26026,6 +26026,9 @@
           "threads": "Agent のフラットなリスト",
           "workspaces": "git worktree ごとにまとめた Agent",
           "example": "例",
+          "exampleRedirectTask": "リダイレクトループを修正",
+          "exampleTestsTask": "ログインのテストを追加",
+          "exampleThemeTask": "テーマの色を更新",
           "done": "完了"
         }
       }
@@ -27376,7 +27379,7 @@
         "settingPath": "設定 › 実験的機能 › 統合サイドバー",
         "close": "閉じる",
         "failed": "新しいサイドバーを保存できませんでした。もう一度お試しください。",
-        "laterTitle": "いつでも試せます"
+        "laterTitle": "いつでもスレッドビューへ"
       }
     }
   },

@@ -28552,6 +28552,9 @@
           "threads": "Lista simples de agentes",
           "workspaces": "Agentes agrupados por worktree do git",
           "example": "Exemplo",
+          "exampleRedirectTask": "Corrigir o loop de redirecionamento",
+          "exampleTestsTask": "Adicionar testes de login",
+          "exampleThemeTask": "Atualizar as cores do tema",
           "done": "Concluir"
         }
       }
