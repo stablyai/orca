@@ -114,8 +114,17 @@ export class WslHookRelayManager {
   }
   /** Resume only running distros: wsl -d would boot one the user shut down. */
   resumeStoppedRelays(): void {
-    resumeWslStoppedRelays(this.stoppedByHooksOff, this.deps, (distro, home) =>
-      this.ensureForDistro(distro, home)
+    const { isDistroRunning, deferUntilRunning } = this.deps
+    const isAllowed = () => !this.disposed && isWslHookRelayAllowed(this.deps)
+    resumeWslStoppedRelays(
+      this.stoppedByHooksOff,
+      { isDistroRunning, deferUntilRunning, isAllowed },
+      (distro, home) => {
+        // A terminal may have started a newer relay while this one waited; keep its settings.
+        if (!this.states.has(wslHookRelayStateKey(distro))) {
+          void this.ensureForDistro(distro, home)
+        }
+      }
     )
   }
   private async ensureInternal(
