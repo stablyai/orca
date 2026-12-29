@@ -19,6 +19,7 @@ import {
   type HostedReviewMergeTone
 } from '../../../../../shared/github/pull-requests/merge/pull-request-merge-state'
 import { getBrokenChecks } from '../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+import { summarizeProviderChecks } from '#shared/source-control/checks/provider-check-summary'
 import { useTranslate } from '@/i18n/use-translate'
 import { getPullRequestMergeMethodLabel } from '@/components/github/pull-request-confirmation-copy'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
@@ -62,7 +63,14 @@ export function PRStatusStrip({
   onFixChecks: () => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const actionItem = { ...item, state: localState }
+  const brokenCount = getBrokenChecks(checks).length
+  const actionItem = {
+    ...item,
+    state: localState,
+    // Why: fallback check reads have no summary, and cancelled checks would then read as able to merge.
+    checksSummary:
+      item.checksSummary ?? (brokenCount > 0 ? summarizeProviderChecks(checks) : undefined)
+  }
   const { canMutateState, canMergeWithRepoContext, mergeMethods } = actions
 
   // Why: merged, closed and draft reuse the header chip's fill so both read as the same state.
@@ -70,7 +78,6 @@ export function PRStatusStrip({
   let label: string
   let tooltip: string | null = null
   let trailing: React.ReactNode = null
-  const brokenCount = getBrokenChecks(checks).length
   const fixChecksButton = (variant: 'default' | 'outline'): React.JSX.Element => (
     <Button
       type="button"
