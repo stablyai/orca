@@ -1,5 +1,9 @@
 import { constants as bufferConstants } from 'node:buffer'
-import { runCheckpointGit, type CheckpointGitTarget } from './git-checkpoint-env'
+import {
+  checkpointWslDistro,
+  runCheckpointGit,
+  type CheckpointGitTarget
+} from './git-checkpoint-env'
 
 export class CheckpointUnreadFileError extends Error {
   constructor(file: string) {
@@ -7,44 +11,71 @@ export class CheckpointUnreadFileError extends Error {
   }
 }
 
-// Every Git call runs with English output. A folder deleted during the scan holds nothing to miss.
-const UNOPENED_FOLDER = /could not open directory '(.*)': (?!No such file or directory)/i
+// Every Git call runs with English output.
+const UNOPENED_FOLDER = /^warning: could not open directory '(.+\/)': (.+)$/
 
 /**
  * Git skips what it can't look at, as in a folder without access, warns on stderr and still exits 0.
- * Throws if that happened; `stderr` with anything else in it only costs the extra look.
+ * Returns the folders it could not open, relative to the top level. Throws if one holds a tracked
+ * file, or if Git skipped another one: a checkpoint would have the wrong content for it.
  */
-export async function assertGitReadEveryFile(input: {
+export async function listUnopenedFolders(input: {
   target: CheckpointGitTarget
   env: NodeJS.ProcessEnv
   gitArgs: readonly string[]
   stderr: string
-}): Promise<void> {
-  if (!input.stderr.trim()) {
-    return
+  /** `env` has the index that `git add` just wrote. */
+  added?: boolean
+}): Promise<string[]> {
+  const windowsGit =
+    process.platform === 'win32' && !checkpointWslDistro(input.target.cwd, input.target.wslDistro)
+  const folders = new Set<string>()
+  let otherOutput = false
+  for (const line of input.stderr.split(/\r?\n/)) {
+    if (!/could not open directory/i.test(line)) {
+      otherOutput ||= line.trim() !== ''
+      continue
+    }
+    const [, folder, reason] = UNOPENED_FOLDER.exec(line) ?? []
+    // Git prints "?" for a control character, and U+FFFD stands for a byte the path has lost.
+    if (!folder || /[?\uFFFD]/.test(folder)) {
+      throw new CheckpointUnreadFileError(folder ?? line)
+    }
+    // Git for Windows also says this about a folder without access.
+    if (windowsGit || reason !== 'No such file or directory') {
+      folders.add(folder)
+    }
   }
-  const folder = UNOPENED_FOLDER.exec(input.stderr)?.[1]
-  if (folder !== undefined) {
-    throw new CheckpointUnreadFileError(folder)
+  if (!otherOutput && folders.size === 0) {
+    return []
   }
-  const list = async (args: readonly string[]): Promise<string[]> => {
+  const inFolders = [...folders].map((folder) => `:(top,literal)${folder}`)
+  const list = async (args: readonly string[], pathspecs: readonly string[]) => {
     const listed = await runCheckpointGit(
       input.target,
-      [...input.gitArgs, ...args, '-z', '--', '.'],
+      [...input.gitArgs, '-c', 'diff.relative=false', ...args, '-z', '--', ...pathspecs],
       { env: input.env, maxBuffer: bufferConstants.MAX_STRING_LENGTH }
     )
     return listed.stdout.split('\0').filter((file) => file.length > 0)
   }
+  // Git for Windows stages a file as deleted when it could not open the folder.
+  if (windowsGit && input.added && folders.size > 0) {
+    const args = ['diff-index', '--cached', '--name-only', '--diff-filter=D', 'HEAD']
+    const [file] = await list(args, inFolders)
+    if (file !== undefined) {
+      throw new CheckpointUnreadFileError(file)
+    }
+  }
+  const searched = otherOutput ? ['.', ...inFolders] : inFolders
   // `ls-files` counts files it can't look at as deleted; `diff-files` does not.
-  const missing = await list(['ls-files', '--deleted', '--full-name'])
-  if (missing.length === 0) {
-    return
+  const missing = await list(['ls-files', '--deleted', '--full-name'], searched)
+  if (missing.length > 0) {
+    const args = ['diff-files', '--name-only', '--diff-filter=D']
+    const deleted = new Set(await list(args, searched))
+    const unread = missing.find((file) => !deleted.has(file))
+    if (unread !== undefined) {
+      throw new CheckpointUnreadFileError(unread)
+    }
   }
-  const deleted = new Set(
-    await list(['-c', 'diff.relative=false', 'diff-files', '--name-only', '--diff-filter=D'])
-  )
-  const unread = missing.find((file) => !deleted.has(file))
-  if (unread !== undefined) {
-    throw new CheckpointUnreadFileError(unread)
-  }
+  return [...folders]
 }

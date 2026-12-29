@@ -11,7 +11,7 @@ import {
   isGitAttributesPath,
   listLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
-import { assertGitReadEveryFile } from './git-checkpoint-unread-files'
+import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -116,6 +116,8 @@ export async function isCaptureIndexUnchanged(input: {
   prefix: string
   head: string
   tree: string
+  /** The folders Git could not open for the checkpoint that would be used again. */
+  readUnopenedFolders: () => Promise<string[]>
   onDiffersFromHead?: () => void
 }): Promise<boolean> {
   try {
@@ -155,7 +157,18 @@ export async function isCaptureIndexUnchanged(input: {
       ],
       { env, maxBuffer: LIST_MAX_BUFFER }
     )
-    await assertGitReadEveryFile({ target: input.target, env, gitArgs, stderr: status.stderr })
+    const unopened = await listUnopenedFolders({
+      target: input.target,
+      env,
+      gitArgs,
+      stderr: status.stderr
+    })
+    if (unopened.length > 0) {
+      const known = new Set(await input.readUnopenedFolders())
+      if (unopened.some((folder) => !known.has(folder))) {
+        return false
+      }
+    }
     // A file as last captured, but not as in HEAD. Only the clean-tree check updates a changed submodule.
     if (
       lfsFilters.length === 0 &&

@@ -12,13 +12,14 @@ import { isGitAutocrlfActive, lastGitConfigValue } from './git-checkpoint-captur
 import { disableLfsFilterConfigArgs, listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { hasFlaggedIndexEntries } from './git-checkpoint-repo-probe'
 import { commitCheckpointTree } from './git-checkpoint-tree'
-import { assertGitReadEveryFile } from './git-checkpoint-unread-files'
+import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 const FLAGGED_INDEX_ENTRIES_MAX_BYTES = 1024 * 1024
 
 export type CleanHeadCapture = {
   head: string
   lfsFilters: string[]
+  unopenedFolders: string[]
 }
 
 /** HEAD commit and configured LFS filters when the working tree matches HEAD with zero modifications, untracked, or flagged entries. */
@@ -44,6 +45,7 @@ export async function resolveCleanHead(
   let head: string | null = null
   let dirty = false
   let buffer = ''
+  let unopenedFolders: string[] = []
   const env = buildCheckpointEnv({ GIT_OPTIONAL_LOCKS: '0' })
   try {
     const { stderr } = await gitStreamStdout(
@@ -87,7 +89,12 @@ export async function resolveCleanHead(
       }
     )
     if (!dirty) {
-      await assertGitReadEveryFile({ target, env, gitArgs: CHECKPOINT_INDEX_CONFIG, stderr })
+      unopenedFolders = await listUnopenedFolders({
+        target,
+        env,
+        gitArgs: CHECKPOINT_INDEX_CONFIG,
+        stderr
+      })
     }
   } catch {
     return null
@@ -102,15 +109,14 @@ export async function resolveCleanHead(
   if (!head || !/^[0-9a-f]{40,64}$/.test(head)) {
     return null
   }
-  return (await hasFlaggedIndexEntries(target)) ? null : { head, lfsFilters }
+  return (await hasFlaggedIndexEntries(target)) ? null : { head, lfsFilters, unopenedFolders }
 }
 
 /** Snapshot a clean repository directly from HEAD^{tree} without staging any files. */
 export async function captureHeadCheckpoint(
   target: CheckpointGitTarget,
   checkpointRef: string,
-  head: string,
-  lfsFilters: readonly string[] = []
+  { head, lfsFilters, unopenedFolders }: CleanHeadCapture
 ): Promise<string> {
   const commitOid = await commitCheckpointTree({
     target,
@@ -118,6 +124,7 @@ export async function captureHeadCheckpoint(
     tree: `${head}^{tree}`,
     parent: head,
     lfsFilters,
+    unopenedFolders,
     env: buildCheckpointEnv(CHECKPOINT_IDENTITY_ENV)
   })
   await runCheckpointGit(target, ['update-ref', checkpointRef, commitOid])

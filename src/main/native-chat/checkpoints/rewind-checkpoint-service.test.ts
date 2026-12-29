@@ -379,6 +379,7 @@ describe('RewindCheckpointService', () => {
       await chmod(folder, 0o755)
       // Renews the change time, so the file no longer looks older than the checkpoint.
       await chmod(file, 0o600)
+      await writeFile(path.join(repo, 'tracked.txt'), 'agent\n', 'utf8')
 
       const restored = await service.restoreForRewind({
         sessionId: 'sess-1',
@@ -386,8 +387,15 @@ describe('RewindCheckpointService', () => {
         operationId: 'op-1',
         isWorkspaceBusy: notBusy
       })
-      expect(restored).toEqual({ ok: false, reason: 'checkpoint-unavailable' })
+      expect(restored).toEqual(
+        kind === 'tracked'
+          ? { ok: false, reason: 'checkpoint-unavailable' }
+          : { ok: true, keptFilesOfUnknownAge: true }
+      )
       expect(await readFile(file, 'utf8')).toBe('user text\n')
+      expect(await readFile(path.join(repo, 'tracked.txt'), 'utf8')).toBe(
+        kind === 'tracked' ? 'agent\n' : 'v1\n'
+      )
     }
   )
 

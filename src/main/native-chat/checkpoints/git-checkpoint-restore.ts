@@ -44,7 +44,7 @@ export type RestoreGitCheckpointOptions = {
    * Null when unknown: any of them may be the user's, so all are kept.
    */
   capturedAtMs?: number | null
-  /** Called when files were kept only because `capturedAtMs` is null. */
+  /** Called when files were kept because nobody knows whether they are older than the checkpoint. */
   onKeptFilesOfUnknownAge?: () => void
 }
 
@@ -288,6 +288,7 @@ async function restoreGitCheckpointWithContext(
       backup: options.backup,
       assertFolderHolds: options.assertFolderHolds,
       recreateWorkspace,
+      unopened: { paths: ctx.unopenedFolders, onKeptFiles: options.onKeptFilesOfUnknownAge },
       findOlderFiles: findOlderFiles && ((files) => findFilesToKeep(files, findOlderFiles))
     })
     for (const sub of submodulesToRestore) {

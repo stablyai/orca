@@ -14,7 +14,7 @@ import {
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
-import { readCheckpointLfsFilters } from './git-checkpoint-commit-metadata'
+import { readCheckpointCommitMetadata } from './git-checkpoint-commit-metadata'
 import { readLfsFilterConfig, type LfsFilterConfig } from './git-checkpoint-lfs-filters'
 import type { CheckpointCoreAttributesResult } from './git-checkpoint-core-attributes'
 import {
@@ -48,6 +48,8 @@ export type SeededRestoreContext = {
   /** Configured and capture-time LFS filters, plus `lfs` when `<gitCommonDir>/lfs` survives an uninstall; guards untracked/colliding paths. */
   lfsFilters: string[]
   lfsFilterConfig: LfsFilterConfig
+  /** Folders below the target that Git could not open at capture, so nobody knows what they held. */
+  unopenedFolders: readonly string[]
   liveAttrsTracker: LiveGitAttributesTracker
   prevalidatedCheckpoint?: {
     commitOid: string
@@ -136,7 +138,7 @@ export async function prepareSeededRestoreContext(
   const localCommonDir = wslDistro ? null : await resolveLocalGitCommonDir(target.cwd)
   const scratch = createRestoreScratchPaths(localCommonDir ?? target.cwd, token, wslDistro)
   try {
-    const [topLevelResult, lfsFilterConfig, capturedLfsFilters] = await Promise.all([
+    const [topLevelResult, lfsFilterConfig, captured] = await Promise.all([
       runCheckpointGit(target, [
         'rev-parse',
         '--git-common-dir',
@@ -144,7 +146,7 @@ export async function prepareSeededRestoreContext(
         '--show-prefix'
       ]),
       readLfsFilterConfig(target),
-      readCheckpointLfsFilters(target, options.commitOid)
+      readCheckpointCommitMetadata(target, options.commitOid)
     ])
     const [rawCommonDir = '', rawTopLevel = '', cwdPrefix = ''] =
       topLevelResult.stdout.split(/\r?\n/)
@@ -158,7 +160,7 @@ export async function prepareSeededRestoreContext(
       wslDistro
     })
     // Keep capture-time LFS filters guarded even if later removed or reconfigured as non-LFS, since capture omitted their paths.
-    const mergedLfsFilters = new Set([...lfsFilterConfig.lfsFilters, ...capturedLfsFilters])
+    const mergedLfsFilters = new Set([...lfsFilterConfig.lfsFilters, ...captured.lfsFilters])
     if (
       lfsFilterConfig.lfsFilters.length === 0 &&
       !mergedLfsFilters.has('lfs') &&
@@ -200,6 +202,13 @@ export async function prepareSeededRestoreContext(
       topTarget,
       lfsFilters,
       lfsFilterConfig,
+      unopenedFolders: captured.unopenedFolders.flatMap((folder) =>
+        cwdPrefix.startsWith(folder)
+          ? ['']
+          : folder.startsWith(cwdPrefix)
+            ? [folder.slice(cwdPrefix.length)]
+            : []
+      ),
       liveAttrsTracker
     }
   } catch (error) {
