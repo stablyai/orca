@@ -42,14 +42,11 @@ export function ProviderHostScopeControl({
           type="button"
           variant="ghost"
           size="sm"
-          className="h-auto min-h-8 max-w-full text-left whitespace-normal"
+          className="shrink-0"
           onClick={openHostsSettings}
         >
           <ServerCog className="size-3.5" />
-          {t(
-            'auto.components.settings.ProviderHostScopeControl.change_host',
-            'Remote server settings'
-          )}
+          {t('settings.pages.remoteHosts', 'Remote hosts')}
         </Button>
       </div>
     </div>

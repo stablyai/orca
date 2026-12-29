@@ -12128,8 +12128,7 @@
           "b036c7a409": "Os títulos vêm do primeiro prompt do agente, a menos que você renomeie a aba."
         },
         "ProviderHostScopeControl": {
-          "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Configurações de servidores remotos"
+          "scope_label": "{{value0}}: {{value1}}"
         },
         "ShortcutRemoveButton": {
           "9e29aff18b": "Remover atalho {{value1}} de {{value0}}",

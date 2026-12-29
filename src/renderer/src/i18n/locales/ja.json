@@ -13621,8 +13621,7 @@
           "6f7a8b9cad": "プロジェクトごとの場所には .orca/worktrees のような相対パス、共有フォルダーには絶対パスを使います。"
         },
         "ProviderHostScopeControl": {
-          "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "リモートサーバー設定"
+          "scope_label": "{{value0}}: {{value1}}"
         },
         "providerAccountScope": {
           "remoteServer": "リモートサーバー: {{value0}}",

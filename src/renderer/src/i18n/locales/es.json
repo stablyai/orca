@@ -13843,8 +13843,7 @@
           "6f7a8b9cad": "Usa una ruta relativa como .orca/worktrees por proyecto o una ruta absoluta para una carpeta compartida."
         },
         "ProviderHostScopeControl": {
-          "scope_label": "{{value0}}: {{value1}}",
-          "change_host": "Configuración de servidores remotos"
+          "scope_label": "{{value0}}: {{value1}}"
         },
         "providerAccountScope": {
           "remoteServer": "Servidor remoto: {{value0}}",
