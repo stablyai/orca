@@ -10,6 +10,7 @@ import { runtimeChatHost } from '../../../../external-conversations/external-con
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { memberOfTurn } from '../bots/access/member-turn'
 import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
@@ -58,18 +59,18 @@ function isSeatBotChat(
   return bot?.id === botId && botHomeOfChat(runtime, bot, caller) === 'owner'
 }
 
-/** An automation made from a teammate's chat of its agent is theirs, whatever it runs in: stamped with
- *  their account, so its runs use their Home and act for them. The owner's are left as they are. */
-export function withCallerHome(
+/** An automation made from a teammate's chat of its agent, or by a team Member writing in any chat of
+ *  it, is theirs, whatever it runs in: stamped with their account, so its runs use their Home and act for them. The owner's are left as they are. */
+export async function withCallerHome(
   runtime: OrcaRuntimeService,
   caller: string | undefined,
   target: AutomationBotTarget
-): AutomationBotTarget {
+): Promise<AutomationBotTarget> {
   const bot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
   if (!caller || bot?.id !== target.botId) {
     return target
   }
-  const home = botHomeOfChat(runtime, bot, caller)
+  const home = (await memberOfTurn(runtime, caller)) ?? botHomeOfChat(runtime, bot, caller)
   return home === 'owner' ? target : { ...target, home: home.accountId }
 }
 

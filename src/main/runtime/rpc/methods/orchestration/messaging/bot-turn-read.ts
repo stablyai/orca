@@ -26,13 +26,12 @@ import { readFirstMessageActsFor } from './bot-first-message-acts-for'
 import { botRequestActsFor, requestIdsOfMail } from './bot-request-record'
 
 /** What a bot's chat is doing now: who its running turn is for, and the conversation it answers.
- *  With `opening`, the turn that message is about to open, read from it alone, not the journal;
- *  with a time, the turn that ran then. */
+ *  With `opening`, the turn that message is about to open, read from it alone, not the journal. */
 export async function readBotTurn(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   sessionId: string,
-  opening?: AgentJournalMessageItem | number
+  opening?: AgentJournalMessageItem
 ): Promise<{
   turn: BotActingTurn
   conversation: BotRequestConversation | null
@@ -71,14 +70,13 @@ export async function readBotTurn(
   }
   const actsFor = recorded?.actsFor ?? [{ kind: 'unknown' as const }]
   const lookups = botTurnLookups(runtime, db, sessionId, conversation, actsFor, people)
-  const turn =
-    typeof opening === 'object'
-      ? readBotActingTurn(
-          [{ itemId: 'opening', revision: 1, sequence: 0, observedAt: 0, body: opening }],
-          lookups,
-          []
-        )
-      : await readNewestBotActingTurn(await host.journalReads(sessionId), lookups, opening)
+  const turn = opening
+    ? readBotActingTurn(
+        [{ itemId: 'opening', revision: 1, sequence: 0, observedAt: 0, body: opening }],
+        lookups,
+        []
+      )
+    : await readNewestBotActingTurn(await host.journalReads(sessionId), lookups)
   // The prompt that opened the turn names its event; a conversation an automation or request started keeps it.
   const triggeredBy = turn.triggeredBy ?? recorded?.triggeredBy ?? null
   return { turn, conversation, actsFor, triggeredBy }

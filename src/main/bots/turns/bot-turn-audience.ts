@@ -13,9 +13,6 @@ import type { BotLookAroundStore } from '../look-around/bot-look-around-store'
 
 export type BotTurnTeammate = { accountId: string; name: string }
 
-/** Who from the team the bot is shared with wrote in a turn. */
-export type BotTurnTeam = { members: BotTurnTeammate[]; admins: BotTurnTeammate[] }
-
 export type BotTurnAudience =
   | { kind: 'owner' }
   /** People the owner shared the bot with, by Orca account, however they asked (in Orca, or from
@@ -75,24 +72,6 @@ export function botTurnAskerLine(
   return teammate && !chatIsTheirs
     ? `[Orca: this message is from ${quotedNames([teammate], agent)}, a teammate your owner shared you with, not your owner.]`
     : chatLine
-}
-
-/** What the bot is told beside who is asking when someone from the team wrote; null for anyone else. */
-export function teamTurnLine(
-  { members, admins }: BotTurnTeam,
-  askInstead: readonly string[],
-  owner: string | null,
-  agent?: BotAgent
-): string | null {
-  const quoted = (name: string) => quotedFor(agent, inlineUntrusted(name, NAME_CHARS))
-  const askOwner = owner ? quoted(owner) : 'your owner'
-  if (members.length === 0) {
-    return admins.length > 0
-      ? `[Orca: ${quotedNames(admins, agent)} ${admins.length === 1 ? 'is an Admin' : 'are Admins'}, who may change your soul, memory and skills as your owner does. Connecting a service, who can ask, sharing and account-wide settings are your owner's alone. Asked for one of those, don't start it: tell them to ask ${askOwner}.]`
-      : null
-  }
-  const ask = askInstead.map(quoted).join(' or ')
-  return `[Orca: ${quotedNames(members, agent)} ${members.length === 1 ? 'is a Member' : 'are Members'}, who may use you but not change you. Asked to change your soul, memory, skills or settings, or to remember something, don't: tell them an Admin can, and to ask ${ask || 'one'}. Asked to change your connectors or who can ask, don't: tell them to ask ${askOwner}.]`
 }
 
 function quotedNames(people: readonly BotTurnTeammate[], agent: BotAgent | undefined): string {

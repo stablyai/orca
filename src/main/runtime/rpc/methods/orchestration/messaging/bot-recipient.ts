@@ -152,20 +152,12 @@ const MAX_CREATOR_HOPS = 8
 
 export function creatorSession(
   db: OrchestrationDb,
-  sender: Pick<OrchestrationCallerIdentity, 'address' | 'paneKey'>,
-  /** Also a worker that already reported. */
-  settledToo = false
-): {
-  sessionId: string | null
-  dispatchId: string | null
-  terminalCreated: boolean
-  /** When that chat started the line. */
-  startedAt?: string
-} {
-  const assignee = [sender.address, sender.paneKey ?? undefined] as const
-  let dispatch = settledToo
-    ? db.dispatchLookup.getLatestDispatchForTerminal(...assignee)
-    : db.dispatchLookup.getActiveDispatchForIdentity(...assignee)
+  sender: OrchestrationCallerIdentity
+): { sessionId: string | null; dispatchId: string | null; terminalCreated: boolean } {
+  let dispatch = db.dispatchLookup.getActiveDispatchForIdentity(
+    sender.address,
+    sender.paneKey ?? undefined
+  )
   if (!dispatch) {
     return { sessionId: null, dispatchId: null, terminalCreated: false }
   }
@@ -180,7 +172,6 @@ export function creatorSession(
   return {
     sessionId: dispatch.creator_orca_session_id,
     dispatchId,
-    startedAt: dispatch.dispatched_at ?? dispatch.created_at,
     terminalCreated: dispatch.creator_orca_session_id === null && dispatch.creator_handle !== null
   }
 }

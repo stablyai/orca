@@ -167,7 +167,8 @@ export function readTurnWindow(
         ...carried
       ]),
       askedBy: requestTurnAskedBy(records, window, sends, typedByAnother),
-      ...(carried.length > 0 ? { carried } : {}),
+      // A person's message that joined the request counts as theirs.
+      ...(carried.length + stamped.length > 0 ? { carried: [...carried, ...stamped] } : {}),
       request: null,
       actingOnRequestId: requestIds[0] ?? null,
       requestIds,

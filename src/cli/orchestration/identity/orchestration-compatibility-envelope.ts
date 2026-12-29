@@ -5,6 +5,7 @@ import {
   BOT_ITEM_READ_METHOD_NAMES,
   BOT_ITEM_WRITE_METHOD_NAMES
 } from '../../../shared/bots/items/bot-items'
+import { memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { CONNECTOR_POST_METHOD_NAMES } from '../../../shared/connectors/connector-action-metadata'
 import type { RuntimeOrchestrationEnvelope } from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 
@@ -51,13 +52,12 @@ const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'settings.update'
 ])
 
-/** What changes a bot, its automations or this computer's accounts, which a teammate's worker may not. */
-const NAMES_CALLER_IF_ANY = /^(accounts|automation|bots(?!\.items)|google|skills|webhooks)\./
-
 const BOT_ITEM_READS: ReadonlySet<string> = new Set(BOT_ITEM_READ_METHOD_NAMES)
 
 function namesChatCaller(method: string): boolean {
-  return SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.')
+  return (
+    SESSION_EVIDENCE_METHODS.has(method) || method.startsWith('browser.') || memberMayNotRun(method)
+  )
 }
 
 function namesDesktopBridgeCaller(method: string): boolean {
@@ -128,12 +128,8 @@ export class OrchestrationRequestEvidence {
     if (namesDesktopBridgeCaller(method) && !request.remote && this.bridgeCaller) {
       return { orchestrationCompatibilityEvidence: this.bridgeCaller }
     }
-    if (namesChatCaller(method) && !request.remote && this.chatCaller) {
-      return { orchestrationCompatibilityEvidence: this.chatCaller }
-    }
-    const evidence = this.orchestration.orchestrationCompatibilityEvidence
-    return NAMES_CALLER_IF_ANY.test(method) && !request.remote && evidence
-      ? { orchestrationCompatibilityEvidence: evidence }
+    return namesChatCaller(method) && !request.remote && this.chatCaller
+      ? { orchestrationCompatibilityEvidence: this.chatCaller }
       : {}
   }
 }

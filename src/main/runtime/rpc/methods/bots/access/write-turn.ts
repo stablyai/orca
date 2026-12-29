@@ -10,8 +10,8 @@ export async function readBotWriteTurn(
   runtime: OrcaRuntimeService,
   callerSessionId: string | undefined,
   pairedDeviceId: string | undefined,
-  /** The turn this message is about to open, or that ran at this time, instead of the running one. */
-  opening?: AgentJournalMessageItem | number
+  /** The turn this message is about to open, instead of the running one. */
+  opening?: AgentJournalMessageItem
 ): Promise<BotWriteTurn | null> {
   if (!callerSessionId || pairedDeviceId !== undefined || !runtime.parts.bots.records.enabled()) {
     return null

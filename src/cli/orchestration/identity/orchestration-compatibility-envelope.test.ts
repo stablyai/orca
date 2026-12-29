@@ -36,13 +36,7 @@ describe('the session a connector call names', () => {
 
   it('names the assistant or worker behind a change only the owner may make', () => {
     const opts = { remote: false, mutation: true, requestId: undefined }
-    for (const method of [
-      'bots.update',
-      'settings.update',
-      'bots.memory.forget',
-      'automation.delete',
-      'accounts.selectCodex'
-    ]) {
+    for (const method of ['bots.update', 'settings.update']) {
       expect(
         new OrchestrationRequestEvidence({ ORCA_AGENT_SESSION_ID: CHAT }).envelopeFor(method, opts)
           .orchestrationCompatibilityEvidence

@@ -1,7 +1,6 @@
 // The notes Orca adds to a bot chat's turns, each scoped by whom the chat is for (botTurnScope): a
 // turn lists only its own person's items, the owner's other chats, workers and questions go only
 // where the owner may hear them, and a teammate's turn is told who is asking.
-import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentMessageSource } from '#shared/agent-session/journal/agent-session-message-source'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { type BotActiveWorkSection, NOTHING_LIVE_KEY } from '../chats/bot-active-work'
@@ -15,13 +14,7 @@ import {
 } from '../items/bot-item-access'
 import type { BotTurnLists } from './bot-turn-lists'
 import type { BotRecentChatsSection } from '../chats/bot-recent-chats'
-import {
-  type BotTurnAudience,
-  type BotTurnTeam,
-  botTurnAskerLine,
-  botTurnScope,
-  teamTurnLine
-} from './bot-turn-audience'
+import { type BotTurnAudience, botTurnAskerLine, botTurnScope } from './bot-turn-audience'
 import { botMessageTypist } from './bot-typed-in-orca'
 import type { Bot, BotAgent } from '#shared/bot-types'
 import type { BotWorkChoices } from '#shared/bots/settings/bot-work-choices'
@@ -56,15 +49,6 @@ export type BotTurnNoteSources = {
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
   /** The items this turn's mail is about (`mailItemUids`). */
   mailItemUids?: (from: AgentMessageSource) => readonly string[]
-  /** Who from the team wrote this turn's message. */
-  team?: (
-    botId: string,
-    sessionId: string,
-    message: AgentJournalMessageItem
-  ) => Promise<BotTurnTeam>
-  /** Whom a Member asks for a change, by name. */
-  adminNames?: (botId: string) => string[]
-  ownerName?: () => string | null
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -158,21 +142,6 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         botMessageTypist(sources.bot(botId), message?.typedBy),
         agent
       )
-      // A failed read drops this line, never the note; the bot's commands are checked again as they run.
-      const team =
-        message &&
-        (await sources.team?.(botId, sessionId, message).catch((error: unknown) => {
-          console.warn('[bots] could not read who from the team wrote in a turn', error)
-          return null
-        }))
-      const role = team
-        ? teamTurnLine(
-            team,
-            sources.adminNames?.(botId) ?? [],
-            sources.ownerName?.() ?? null,
-            agent
-          )
-        : null
       const items = work?.idle
       const lookItems = clientMessageId && work?.idleLookItems?.length ? work.idleLookItems : null
       let idle: ReturnType<typeof botIdleItemsNote> = null
@@ -201,11 +170,11 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
         lookItems && clientMessageId && sources.isLookOpening?.(botId, sessionId, clientMessageId)
           ? lookAroundIdleItemFacts(lookItems, agent)
           : null
-      if (!unanswered && !needsYou && !idle && !lookFacts && !asker && !role) {
+      if (!unanswered && !needsYou && !idle && !lookFacts && !asker) {
         return null
       }
       return {
-        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker, role]
+        text: [unanswered?.text, needsYou?.text, idle?.text, lookFacts, asker]
           .filter(Boolean)
           .join('\n\n'),
         ...(idle?.idleKey ? { idleKey: idle.idleKey } : {}),

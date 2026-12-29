@@ -46,7 +46,8 @@ import {
   teammateAgentRefusal
 } from '../../../bots/team-share/teammate-call-admission'
 import { rpcCallContext } from '../rpc-call-context'
-import { memberTurnRefusal } from '../methods/bots/access/member-turn'
+import { BOT_MEMBER_REFUSED, botMemberRefusalText } from '#shared/bots/sharing/bot-share-role'
+import { memberTurnRefuses } from '../methods/bots/access/member-turn'
 import { teammateHomeFirst } from '../../../bots/team-share/teammate-home-first'
 
 const HOST_WINDOW_REFUSAL =
@@ -131,19 +132,20 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
     }
     const admitted = { method, request, caller, params: parsedParams.value }
     if (callerScope.kind !== 'bot-share') {
-      const refusal = memberTurnRefusal(runtime, method, admitted.params, {
-        ...options,
-        evidence: request.orchestrationCompatibilityEvidence
-      })
-      return refusal
-        ? refusal.then(
-            (refused) =>
-              refused
-                ? reject(
-                    errorResponse(request.id, meta, 'forbidden', refused.message, refused.data)
-                  )
-                : admitted,
-            (error) => reject(mapDispatcherError(request, meta, error))
+      const refuses = memberTurnRefuses(
+        runtime,
+        method.name,
+        admitted.params,
+        request.orchestrationCompatibilityEvidence?.agentSessionId,
+        options
+      )
+      // Names nobody: the bot may repeat it where people outside the team read.
+      const data = { reason: BOT_MEMBER_REFUSED, admins: [] }
+      return refuses
+        ? refuses.then((refused) =>
+            refused
+              ? reject(errorResponse(request.id, meta, 'forbidden', botMemberRefusalText([]), data))
+              : admitted
           )
         : admitted
     }

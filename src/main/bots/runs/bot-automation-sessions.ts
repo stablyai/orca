@@ -215,7 +215,14 @@ export function runtimeBotAutomationSessions(
       }),
     sendToGroupRoom: (bot, sessionId, text, run) =>
       sendBotGroupAutomationRun(runtimeBotGroups(runtime), bot, sessionId, text, run),
-    homeOf: (bot, target) => automationHome(runtime, bot, target)
+    homeOf: (bot, target) => {
+      const { shareRoles } = runtime.parts.bots.records
+      const access = target?.home && shareRoles.accessOf({ botId: bot.id, accountId: target.home })
+      if (access === 'none' || access === 'paused') {
+        throw new Error('The person this automation is for no longer has this bot.')
+      }
+      return automationHome(runtime, bot, target)
+    }
   })
   return {
     ...sessions,

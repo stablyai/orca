@@ -3,15 +3,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { TeamRole } from '#shared/bots/sharing/bot-share-role'
+import type { AutomationBotTarget } from '#shared/automation-bot-target'
 import type { BotShare } from '#shared/bots/sharing/bot-team-shares'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { BotShareRoles } from '../../../../../bots/team-share/bot-share-roles'
+import {
+  type BotWriterLines,
+  createBotWriterLines
+} from '../../../../../bots/turns/bot-writer-line'
+import { withCallerHome } from '../../automations/runs-in-caller-chat'
 import { LOCAL_CLI_RPC_CALLER } from '../../../callers/rpc-caller-identity'
 import { defineMethod } from '../../../core'
 import { RpcDispatcher } from '../../../dispatcher'
-import type { DispatchCreator } from '../../../../orchestration/db/dispatch-depth'
-import { memberTurnRefusal } from './member-turn'
-import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
+import { memberTurnRefuses } from './member-turn'
 import { createOrchestrationRpcHarness } from '../../orchestration/rpc-test-harness'
 import {
   journals,
@@ -66,9 +70,9 @@ const leasChat = [
 ]
 
 let folder = ''
-let run: (method: string, sessionId?: string, terminalHandle?: string) => Promise<string>
-let startWorker: (handle: string, creator: DispatchCreator) => string
-let report: (dispatchId: string) => void
+let run: (method: string, sessionId?: string) => Promise<string>
+let withHome: (chat: string) => Promise<AutomationBotTarget>
+let lines: BotWriterLines
 let refusedAutomation: (method: string, sessionId: string, params: object) => Promise<boolean>
 let saved: object
 let saveTeam: (roles: Record<string, TeamRole>) => Promise<void>
@@ -135,37 +139,20 @@ beforeEach(async () => {
   )
   const dispatcher = new RpcDispatcher({ runtime, methods })
   vi.spyOn(runtime, 'showAutomation').mockImplementation(() => JSON.parse(JSON.stringify(saved)))
-  refusedAutomation = async (name, agentSessionId, params) =>
-    (await memberTurnRefusal(runtime, { name, permission: 'workspace' }, params, {
-      caller: LOCAL_CLI_RPC_CALLER,
-      evidence: { agentSessionId }
-    })) !== null
-  startWorker = (handle, creator) => {
-    const { id: runId } = db.runs.createRun({
-      objective: 'Ranger run',
-      coordinatorHandle: null,
-      coordinatorPaneKey: null,
-      coordinatorOrcaSessionId: testOrcaSessionId(RANGER_THREAD)
+  refusedAutomation = async (name, chat, params) =>
+    memberTurnRefuses(runtime, name, { callerSessionId: chat, ...params }, chat, {
+      caller: LOCAL_CLI_RPC_CALLER
     })
-    const { id: taskId } = db.tasks.createTask({ runId, spec: 'tidy the memory' })
-    const { id } = db.dispatches.createDispatchContext({
-      taskId,
-      assigneeHandle: handle,
-      creator,
-      maxDepth: 9
-    })
-    return id
-  }
-  report = (id) => db.dispatchCompletion.completeDispatch(id)
-  run = async (method, sessionId = RANGER_THREAD, terminalHandle) => {
+  lines = createBotWriterLines(runtime)
+  withHome = (chat) =>
+    withCallerHome(runtime, chat, { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' })
+  run = async (method, sessionId = RANGER_THREAD) => {
     const reply = await dispatcher.dispatch(
       {
         id: 'r',
         authToken: 't',
         method,
-        orchestrationCompatibilityEvidence: terminalHandle
-          ? { terminalHandle }
-          : { agentSessionId: sessionId }
+        orchestrationCompatibilityEvidence: { agentSessionId: sessionId }
       },
       { caller: LOCAL_CLI_RPC_CALLER }
     )
@@ -177,7 +164,7 @@ afterEach(() => {
   rmSync(folder, { recursive: true, force: true })
 })
 
-const REFUSED = expect.stringMatching(/^forbidden: Only an Admin can do this\. Ask .*Ben\.$/)
+const REFUSED = expect.stringMatching(/^forbidden: Only an Admin can do this\.$/)
 
 it('refuses what changes the bot in a Member’s turn, a method nobody decided on too, and nothing else', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
@@ -195,12 +182,14 @@ it.each<[string, Record<string, unknown>[], refused: boolean, chat?: string]>([
   ['someone it was shared with by hand', [typed('ana')], false],
   ['someone without Orca who may ask in Slack', [slack('U_DANA')], false],
   ['a Member in Slack, by their linked login', [slack('U_LEA', 'lea')], true],
-  ['an Admin with a Member who wrote while it ran', [typed('ben'), typed('lea')], true],
+  ['an Admin with a Member who wrote while it ran', [typed('ben'), typed('lea')], false],
   [
     'several people’s queued messages sent as one',
     [{ typedBy: { by: 'device', deviceId: 'd-lea', own: false } }],
-    true
+    false
   ],
+  ['a continue Orca sent for a Member', [{ origin: 'restart-continuation' }], false, RANGER_CHAT],
+  ['a Member’s own automation', [{ automationRun: { home: 'lea' }, memorySource: 'x' }], true],
   ['an Admin in a Member’s chat', [typed('ben')], false, RANGER_CHAT],
   ['the owner in a Member’s chat', [typed()], false, RANGER_CHAT]
 ])('reads who wrote in the turn: %s', async (_who, bodies, refused, chat = RANGER_THREAD) => {
@@ -222,56 +211,54 @@ it('reads the role as it is when the command runs', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('ben'))]
   await saveTeam({ lea: 'member', ben: 'member' })
   expect(await run('bots.memory.forget')).toMatch(/^forbidden/)
-  journals[RANGER_CHAT] = [message('m2', typed('lea'))]
-  shares = shares.filter((entry) => entry.shareId !== 'team-t1-lea')
-  expect(await run('bots.memory.forget', RANGER_CHAT)).toMatch(/^forbidden/)
+  await saveTeam({ lea: 'member', ben: 'admin' })
+  expect(await run('bots.memory.forget')).toBe('ran')
 })
 
-it('leaves a Member their own automations and the chat’s one-time waits, not anyone else’s', async () => {
+it('saves a Member’s automation as theirs in anyone’s chat, and leaves them only their own', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
-  journals[RANGER_CHAT] = [message('m2', typed('lea'))]
   const bot = { botId: 'ranger', runsIn: 'new', resultsTo: 'chat' }
-  const once = { by: 1 }
-  const creates = (chat: string, params: object) =>
-    refusedAutomation('automation.create', chat, params)
-  // The owner's chat is RANGER_THREAD; RANGER_CHAT is Lea's.
-  expect(await creates(RANGER_CHAT, { bot })).toBe(false)
-  expect(await creates(RANGER_THREAD, { bot })).toBe(true)
-  expect(await creates(RANGER_THREAD, { bot, once })).toBe(false)
-  expect(await creates(RANGER_CHAT, {})).toBe(true)
+  // RANGER_THREAD is the owner's chat.
+  expect(await withHome(RANGER_THREAD)).toEqual({ ...bot, home: 'lea' })
+  expect(await refusedAutomation('automation.create', RANGER_THREAD, { bot })).toBe(false)
+  expect(await refusedAutomation('automation.create', RANGER_THREAD, {})).toBe(true)
   const removes = (automation: object) => {
     saved = { bot, ...automation }
     return refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })
   }
   expect(await removes({ bot: { ...bot, home: 'lea' } })).toBe(false)
   expect(await removes({ bot: { ...bot, home: 'ben' } })).toBe(true)
-  expect(await removes({})).toBe(true)
-  expect(await removes({ once, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } })).toBe(false)
-  expect(await removes({ once })).toBe(true)
+  const wait = { once: { by: 1 }, bot: { ...bot, chat: { sessionId: RANGER_THREAD } } }
+  expect(await removes(wait)).toBe(true)
+  journals[RANGER_THREAD] = [message('m2', typed('ben'))]
+  expect(await withHome(RANGER_THREAD)).toEqual(bot)
 })
 
-it('holds a worker, and a worker it starts, to who asked for it, whoever writes later', async () => {
-  const at = (id: string, who: string | undefined, seconds: number) => ({
-    ...message(id, typed(who)),
-    observedAt: Date.now() + seconds * 1000
-  })
-  const byChat = { kind: 'session' as const, orcaSessionId: testOrcaSessionId(RANGER_THREAD) }
-  const forget = (handle: string) => run('bots.memory.forget', undefined, handle)
-  journals[RANGER_THREAD] = [
-    at('m1', undefined, -60),
-    at('m2', 'lea', -30),
-    at('m3', undefined, 30)
-  ]
-  const worker = startWorker('term_lea', byChat)
-  startWorker('term_helper', { kind: 'terminal', handle: 'term_lea' })
-  expect(await forget('term_lea')).toEqual(REFUSED)
-  expect(await forget('term_helper')).toEqual(REFUSED)
-  report(worker)
-  expect(await forget('term_lea')).toEqual(REFUSED)
-  expect(await run('terminal.create', undefined, 'term_lea')).toBe('ran')
-
-  journals[RANGER_THREAD] = [at('m4', 'lea', -60), at('m5', undefined, -30), at('m6', 'lea', 30)]
-  startWorker('term_maya', byChat)
-  expect(await forget('term_maya')).toBe('ran')
-  expect(await forget('term_nobody')).toBe('ran')
+it('tells the bot who writes once, holds a turn a Member joins to their rule, and names no email', async () => {
+  const says = async (body: Record<string, unknown>, joins = false) => {
+    const item = message('new', body)
+    const said = await lines.line(RANGER_THREAD, item.body as never, joins)
+    said?.given()
+    journals[RANGER_THREAD] = joins ? [...(journals[RANGER_THREAD] ?? []), item] : [item]
+    return said?.text ?? null
+  }
+  expect(await says(typed())).toBeNull()
+  expect(await says(typed('ben'))).toContain('an Admin writes here: "Ben"')
+  expect(await says(typed('ben'))).toBeNull()
+  const member = await says(typed('lea'), true)
+  expect(member).toContain('a Member writes here: "Lea"')
+  expect(member).toContain('holds for the whole turn')
+  expect(member).not.toContain('@')
+  // The Admin joins the same turn: the rule stays.
+  expect(await says(typed('ben'), true)).toBeNull()
+  expect(await says({ from: { agent: 'claude', orchestration: { message: 'other' } } })).toBeNull()
+  expect(await says(typed())).toContain('from your owner')
+  expect(await says(typed())).toBeNull()
+  // Outside Orca nobody but the writer is named.
+  const outside = await says(slack('U_LEA', 'lea'))
+  expect(outside).toContain('a Member writes here')
+  expect(outside).not.toContain('Ben')
+  // After a restart the agent hears it again, and the owner still gets the turn back.
+  lines.forget(RANGER_THREAD)
+  expect(await says({ origin: 'restart-continuation' })).toContain('a Member writes here')
 })
