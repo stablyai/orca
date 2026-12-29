@@ -31,7 +31,7 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneAttachAttempt, PaneSessionBase } from '../pane-session-field-groups'
 
 export type MainPaneAttach = {
-  mainStartAttach?: object | null
+  mainStartAttach?: { keepsOutput?: boolean } | null
   paneStartOwnerWait?: (() => void) | null
 }
 
@@ -87,6 +87,7 @@ export type MainPaneAttachSession = PaneAttachAttempt &
     ConnectPanePtySession,
     | 'claimPendingReplacedPtyId'
     | 'resetFreshSpawnFollowOutput'
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'
