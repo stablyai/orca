@@ -10,6 +10,7 @@ import {
 import { botHome, botHomeOfSession, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeCommandsPart } from '../../runtime/construction/runtime-commands-part'
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../runtime/orchestration/db/messages/message-orca-provenance'
 import { handOverCoordinatorChatRuns } from '../../runtime/orchestration/db/runs/run-coordinator-handover'
@@ -93,7 +94,7 @@ export function prepareClosingBotSideChatHandover(
 }
 
 async function retargetAutos(
-  rt: OrcaRuntimeService,
+  rt: { parts: { commands: Pick<RuntimeCommandsPart, 'automations'> } },
   autos: readonly Automation[],
   homeOf: BotHomeOf
 ) {
