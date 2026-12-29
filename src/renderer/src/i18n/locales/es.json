@@ -1534,7 +1534,12 @@
       "signInFailedDetail": "Tu navegador la abrió de todos modos. Inicia sesión allí para continuar."
     },
     "mobile": {
-      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN."
+      "teamDisabledRelay": "Tu equipo desactivó Orca Relay. Usa LAN.",
+      "viewsBanner": {
+        "title": "Los hilos llegarán pronto al móvil",
+        "body": "Los espacios de trabajo y los bots ya funcionan en el móvil. Los hilos llegarán en la próxima actualización de la app.",
+        "eta": "Previsto: {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Tu equipo desactivó Computer Use."
@@ -16782,7 +16787,6 @@
             "panel": {
               "content": {
                 "755be805f6": "Sin comentarios",
-                "751f7c6e5c": "Mostrando los primeros 100 comentarios por fuente",
                 "94557d68e2": "Comentarios",
                 "3fff651d32": "Añadir un comentario de PR",
                 "ea9fd5ed6a": "Iniciar conversación...",
@@ -16797,7 +16801,6 @@
                 "d3923d18fe": "Ir al comentario",
                 "1abb17aac9": "Más",
                 "74c6885b8a": "Más acciones de comentarios",
-                "cbcc4ab3db": "Mostrando los primeros 100 checks",
                 "0dca6bfab5": "Abrir detalles del check",
                 "991f50c7e4": "No hay checks configurados",
                 "e15a8b77ef": "No hay detalles de este check para mostrar aquí.",
@@ -26508,6 +26511,9 @@
           "threads": "Lista plana de agentes",
           "workspaces": "Agentes agrupados por worktree de git",
           "example": "Ejemplo",
+          "exampleRedirectTask": "Corregir el bucle de redirección",
+          "exampleTestsTask": "Añadir pruebas de inicio de sesión",
+          "exampleThemeTask": "Actualizar los colores del tema",
           "done": "Listo"
         }
       }
@@ -26941,6 +26947,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Este espacio de trabajo se ejecuta en un servidor emparejado. Usa las pestañas del navegador de ese servidor.",
+      "pairedServerWorkspaceCreate": "Este espacio de trabajo se ejecuta en un servidor emparejado. Usa las pestañas del navegador de ese servidor o pasa --on-this-device para abrir la página en la red de este equipo.",
+      "wslHostNotRunning": "El host WSL de este espacio de trabajo no está en ejecución. Abre el espacio de trabajo en Orca para iniciarlo.",
+      "notOnThisDevice": "Este espacio de trabajo no puede abrir una pestaña en este dispositivo. Omite --on-this-device para usar su propia configuración de navegador.",
+      "noWorkspaceForWslFolder": "Orca no muestra ningún espacio de trabajo que contenga {{folder}}. Pasa --worktree para indicar uno.",
       "floatingWorkspaceDisabled": "El espacio de trabajo flotante está desactivado en este escritorio."
     },
     "managedProfile": {
@@ -28675,7 +28685,23 @@
       "filter": "Filtro",
       "doneThreads": "Hilos marcados como hechos",
       "plainTerminals": "Terminales simples",
-      "closedThreads": "Hilos cerrados"
+      "closedThreads": "Hilos cerrados",
+      "intro": {
+        "title": "Empieza donde quieras, sigue todo en Hilos",
+        "body": "Escribe una tarea y elige dónde ejecutarla. La nueva vista Hilos muestra los chats de todos tus espacios de trabajo.",
+        "task": "Corregir el error del pago",
+        "workspace": "checkout-fix",
+        "otherTask": "Mostrar la cantidad del carrito",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Novedad: vista Hilos",
+        "threadsBody": "Todos tus chats en una sola lista.",
+        "seeThreads": "Mostrar hilos",
+        "backTitle": "Vuelve atrás cuando quieras",
+        "settingPath": "Ajustes › Experimental › Barra lateral unificada",
+        "close": "Cerrar",
+        "failed": "No se pudo guardar la nueva barra lateral. Inténtalo de nuevo.",
+        "laterTitle": "Prueba la vista Hilos cuando quieras"
+      }
     }
   },
   "rendererRecovery": {
@@ -31319,7 +31345,16 @@
       "windowNotSaved": "No se movió nada, porque una ventana de Orca no pudo guardar a tiempo su texto sin guardar. Inténtalo de nuevo.",
       "windowNotPaused": "No se movió nada, porque Orca no pudo pausar su ventana «{{window}}». Inténtalo de nuevo. Si sigue ocurriendo, cierra antes esa ventana.",
       "distroReplaced": "{{distro}} se reemplazó, restauró o volvió a importar desde la última vez que Orca la usó, así que no se movió nada. Para seguir con ella tal como está ahora, elige Mover al host en el host {{distro}} en Ajustes.",
-      "distroUnverified": "Orca no pudo comprobar con Windows si {{distro}} sigue siendo la misma distribución, así que no se movió nada. Vuelve a intentarlo."
+      "distroUnverified": "Orca no pudo comprobar con Windows si {{distro}} sigue siendo la misma distribución, así que no se movió nada. Vuelve a intentarlo.",
+      "tooLargeRunHistory": "El historial de ejecución de automatizaciones de estos proyectos es demasiado grande para moverlo en un solo paso ({{size}}, límite {{limit}}).",
+      "tooLargeProjects_one": "El estado guardado de este proyecto es demasiado grande para moverlo en un solo paso ({{size}}, límite {{limit}}).",
+      "tooLargeProjects_other": "El estado guardado de estos {{count}} proyectos es demasiado grande para moverlos en un solo paso ({{size}}, límite {{limit}}).",
+      "tooLargeProjects_many": "El estado guardado de estos {{count}} proyectos es demasiado grande para moverlos en un solo paso ({{size}}, límite {{limit}}).",
+      "tooLargeMostlyRunHistory": "La mayor parte es el historial de ejecución de automatizaciones.",
+      "tooLargeRunHistoryStep": "Mueve menos proyectos a la vez o elimina las automatizaciones que ya no necesites: su historial de ejecución se eliminará con ellas.",
+      "tooLargeDetailsStep": "La mayor parte son detalles del espacio de trabajo, como notas y comentarios de revisión. Mueve menos proyectos a la vez o elimina primero los espacios de trabajo que ya no necesites.",
+      "tooLargeTabsStep": "Mueve menos proyectos a la vez o cierra primero las pestañas sin usar y borra el historial antiguo de la terminal.",
+      "tooLargeStep": "Mueve menos proyectos a la vez."
     },
     "step": {
       "preparing": "Preparando",
@@ -37715,6 +37750,7 @@
     "openElsewhere": "Este espacio de trabajo está abierto en otra ventana. Inicia el hilo allí.",
     "loading": "Espera a que se cargue la configuración y vuelve a intentarlo.",
     "host": "Los hilos sin proyecto no están disponibles en este host. Empieza en un espacio de trabajo abierto.",
+    "hostPending": "Espera a que Orca verifique este host y vuelve a intentarlo.",
     "homeError": "No se pudo iniciar un hilo sin proyecto.",
     "noAgent": "Para iniciar un hilo, elige un agente predeterminado disponible en Ajustes.",
     "moved": "El host del espacio de trabajo ha cambiado. Vuelve a intentarlo.",
@@ -37727,6 +37763,29 @@
     "status": "Indicador de estado",
     "limited": "Limitado",
     "unconfirmed": "Sin confirmar",
+    "snooze": {
+      "until": "Posponer hasta",
+      "time": "Hora",
+      "pickLater": "Elige una hora posterior",
+      "untilTime": "Posponer hasta {{time}}",
+      "action": "Posponer hilo",
+      "menu": "Posponer",
+      "pick": "Elegir hora…",
+      "forHours_one": "{{count}} hora",
+      "forHours_other": "{{count}} horas",
+      "forHours_many": "{{count}} horas",
+      "tomorrow": "Mañana",
+      "nextWeek": "La próxima semana",
+      "now": "ahora",
+      "inMinutes": "en {{minutes}} min",
+      "inHours": "en {{hours}} h",
+      "inDays": "en {{days}} d",
+      "wake": "Reactivar hilo",
+      "woke": "Reactivado",
+      "section": "Pospuestos",
+      "wokeFrom": "Reactivado tras posponerse",
+      "quarterHour": "15 minutos"
+    },
     "newChat": "Nuevo chat",
     "options": "Opciones de hilos",
     "optionsActiveFilters_one": "Opciones de hilos ({{count}} filtro activo)",
@@ -38007,6 +38066,10 @@
     "showClosedIssues": "Mostrar issues cerrados",
     "showClosedPullRequests": "Mostrar fusionados y cerrados",
     "noTypedSources": "Aún no hay issues ni pull requests",
+    "hostNeedsProject": "Necesita un proyecto",
+    "hostChanged": "Este host cambió. Vuelve a elegir un host antes de enviar.",
+    "chooseDraftHost": "Elige un host para este borrador antes de enviarlo.",
+    "hostUnavailable": "Este host no está disponible. Elige otro host.",
     "hostUpdate": {
       "updateAndSend": "Actualizar y enviar",
       "updateAndStart": "Actualizar e iniciar",

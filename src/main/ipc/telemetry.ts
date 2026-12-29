@@ -27,6 +27,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'sidebar_choice_snapshot',
   'agent_dashboard_enabled',
   'unified_sidebar_changed',
+  'new_agent_loader_changed',
   'agent_token_usage_daily',
   'native_chat_picker_accepts_daily',
   'browser_extension_installed',
