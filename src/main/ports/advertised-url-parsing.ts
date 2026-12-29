@@ -19,6 +19,7 @@ const URL_CANDIDATE_LIMIT = 2048
 
 // Add cursor-move guards to runtime-style ANSI stripping so skipped cells cannot fuse URL fragments.
 const OSC_PATTERN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+const UNTERMINATED_OSC_PATTERN = /\x1b\][^\x07\x1b]*$/
 // Cursor moves skip existing cells; insert a URL-invalid guard rather than splice fragments.
 const CURSOR_MOVE_PATTERN = /\x1b\[[0-?]*[ -/]*[CDGHf]/g
 const CURSOR_MOVE_URL_GUARD = '['
@@ -68,13 +69,14 @@ export class PtyBuffer {
 
   /** Retain incomplete URL/ANSI tails across PTY chunks; finalize through the last newline. */
   ingest(chunk: string): string {
-    // A terminal title can span the split. Strip controls once, with both parts together.
     let prefix = ''
     // Finish the pending line before a large burst evicts its URL prefix.
     if (this.raw && this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
       const end = chunk.slice(0, PER_PTY_BUFFER_LIMIT).search(/[\r\n]/)
-      if (end !== -1) {
-        prefix = this.raw + chunk.slice(0, end + 1)
+      const line = this.raw + chunk.slice(0, end + 1)
+      // A line break inside an open terminal title does not finish the line.
+      if (end !== -1 && !UNTERMINATED_OSC_PATTERN.test(line)) {
+        prefix = line
         this.raw = ''
         chunk = chunk.slice(end + 1)
       }
@@ -82,13 +84,6 @@ export class PtyBuffer {
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
-      // A BEL or ESC in the discarded gap breaks the OSC match across the two pieces.
-      if (prefix && chunk.length > PER_PTY_BUFFER_LIMIT) {
-        const osc = prefix.search(/\x1b\][^\x07\x1b]*$/)
-        if (osc !== -1 && /[\x07\x1b]/.test(chunk.slice(0, -PER_PTY_BUFFER_LIMIT))) {
-          prefix = `${prefix.slice(0, osc)}\n`
-        }
-      }
       const suffix = chunk.slice(-PER_PTY_BUFFER_LIMIT)
       if (chunkHasLineBreak && (suffix.endsWith('\n') || suffix.endsWith('\r'))) {
         this.raw = ''
