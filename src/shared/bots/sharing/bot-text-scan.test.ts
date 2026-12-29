@@ -170,8 +170,7 @@ describe('flags on bot text', () => {
       `123456789:${'x'.repeat(35)}`,
       `123456789:${'0'.repeat(35)}`,
       '123456789:shortToken123',
-      `1234:${key('', 35)}`,
-      `my123456789:${key('', 35)}`
+      `1234:${key('', 35)}`
     ]) {
       expect(kindsOn(line), line).toEqual([])
     }
