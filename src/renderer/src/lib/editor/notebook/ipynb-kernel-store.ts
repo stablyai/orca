@@ -87,6 +87,13 @@ export const store = createStore<{
   sessions: Record<string, NotebookKernelSession & { binding: NotebookBinding }>
 }>(() => ({ environments: loadEnvironments(), sessions: {} }))
 
+// Another window saved a choice: read it, or this window's next save would drop it.
+window.addEventListener('storage', ({ key }) => {
+  if (key === ENVIRONMENTS_STORAGE_KEY) {
+    store.setState({ environments: loadEnvironments() })
+  }
+})
+
 /** Every session's binding by kernel, so a kernel frame finds its notebook without a scan. */
 const bindingsByKernel = new Map<string, NotebookBinding>()
 
