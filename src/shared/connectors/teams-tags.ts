@@ -1,3 +1,4 @@
+import type { ConnectorAsker } from '../connector-asker-contract'
 import type { ConnectorMessageAsker } from '../connector-message-asker'
 import { TEAMS_ID } from '../connector-bot-teams-contract'
 import { shownConnectorName } from './connector-file-line'
@@ -7,21 +8,17 @@ export const TEAMS_TAG = `@${TEAMS_ID}`
 const TAG = new RegExp(`<${TEAMS_TAG}>`, 'g')
 const MOST_PEOPLE = 100
 
-type Person = { userId: string; name?: string | undefined }
-type Asked = Person & { via?: Person | undefined; context: readonly object[] }
-
 /** The people of a delivered request, as the agent is told their ids: who asked and whoever wrote
  *  before them in the thread. */
-export function teamsPeopleIn(askers: readonly (Asked | undefined)[]): [string, string][] {
-  const people = askers.flatMap((asker) =>
-    asker ? [...asker.context, asker.via ?? {}, asker] : []
-  )
+export function teamsPeopleIn(askers: readonly (ConnectorAsker | undefined)[]): [string, string][] {
   const names = new Map<string, string>()
-  for (const person of people) {
-    const { userId, name } = person as Partial<Person>
-    const shown = shownConnectorName(name)
-    if (userId && shown) {
-      names.set(userId, shown)
+  for (const asker of askers) {
+    const earlier = (asker?.context ?? []).flatMap((item) => ('userId' in item ? [item] : []))
+    for (const person of [...earlier, asker?.via, asker]) {
+      const name = shownConnectorName(person?.name)
+      if (person && name) {
+        names.set(person.userId, name)
+      }
     }
   }
   return [...names].slice(-MOST_PEOPLE)
@@ -35,7 +32,8 @@ export function teamsNamesOf(asker: TeamsAsker | undefined): readonly [string, s
     return null
   }
   const name = shownConnectorName(asker.name)
-  return [...(asker.people ?? []), ...(name ? [[asker.userId, name] as [string, string]] : [])]
+  const people = asker.people ?? []
+  return name ? [...people, [asker.userId, name]] : people
 }
 
 /** An answer's Teams tags as names, for a preview or a notification. Only for a chat Teams asked in:
