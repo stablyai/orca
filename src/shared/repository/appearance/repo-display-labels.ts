@@ -65,3 +65,12 @@ export function getRepoDisplayLabelsByPath(
 
   return labels
 }
+
+/** One repo's label from getRepoDisplayLabelsByPath over `repos`. */
+export function getRepoDisplayLabel(
+  repo: RepoDisplayLabelItem,
+  repos: Iterable<RepoDisplayLabelItem>
+): string {
+  const sameNamed = [...repos].filter((other) => other.displayName === repo.displayName)
+  return getRepoDisplayLabelsByPath(sameNamed).get(getRepoDisplayLabelKey(repo)) ?? repo.displayName
+}

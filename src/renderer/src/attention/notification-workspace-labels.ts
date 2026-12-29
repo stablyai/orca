@@ -23,6 +23,7 @@ import { folderRowOnHost } from '../store/slices/workspace-attention/workspace-u
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { Worktree } from '../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { getRepoDisplayLabel } from '#shared/repository/appearance/repo-display-labels'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -113,7 +114,7 @@ export function getNotificationWorkspaceLabels(
     ? findNotificationRepo(state, worktreeId, worktree.repoId, hostId)
     : undefined
   return {
-    repoLabel: repo?.displayName,
+    repoLabel: repo && getRepoDisplayLabel(repo, state.repos),
     worktreeLabel: worktree?.displayName || worktree?.branch || fallback
   }
 }

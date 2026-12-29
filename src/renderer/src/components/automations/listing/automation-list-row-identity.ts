@@ -22,6 +22,7 @@ import {
   resolveWorktreeExecutionHost
 } from '../../../../../shared/execution-host/worktree-execution-host-resolution'
 import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getRepoDisplayLabel } from '#shared/repository/appearance/repo-display-labels'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
@@ -77,10 +78,8 @@ export function automationProjectName(
   repoMap: ReadonlyMap<string, Repo>,
   leftover: boolean
 ): string | undefined {
-  return (
-    repo?.displayName ??
-    (leftover ? repoMap.get(getAutomationRunRepoId(automation))?.displayName : undefined)
-  )
+  const project = repo ?? (leftover ? repoMap.get(getAutomationRunRepoId(automation)) : undefined)
+  return project && getRepoDisplayLabel(project, repoMap.values())
 }
 
 export function automationRepoForRow(
