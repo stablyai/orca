@@ -198,6 +198,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z.object({
       op: z.literal('send'),
+      documentId: z.string().optional(),
       senderId: z.number().int().nonnegative().nullable(),
       channel: z.enum(BACKEND_CORE_IPC_HOST_SEND_CHANNELS),
       args: z.array(z.unknown()).max(4)
