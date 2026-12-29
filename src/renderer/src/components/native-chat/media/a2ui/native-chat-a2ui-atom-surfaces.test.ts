@@ -2,8 +2,8 @@
 // delivered delete ends a generation and the ended write leaves live delivery, and pruning a path
 // discovered after the save copies an array branch as an array.
 import { describe, expect, it, vi } from 'vitest'
-import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
-import type { A2uiTranscriptRank } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-order'
+import type { A2uiWireMessage } from '#shared/native-chat/a2ui/native-chat-a2ui-schemas'
+import type { A2uiTranscriptRank } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import {
   a2uiSessionGeneration,
   recordA2uiAtomFence,
@@ -148,8 +148,10 @@ describe('a2ui atom surface delivery', () => {
 
     const handle = { feed: vi.fn(), post: vi.fn() }
     registerA2uiAtomFrame('array-prune-session', 'order_summary', handle)
-    const feed = handle.feed.mock.calls[0]![0] as A2uiWireMessage[]
+    const feed: A2uiWireMessage[] = handle.feed.mock.calls[0]![0]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the feed's last entry is the root restore the prune path wrote.
     const restore = feed.at(-1) as A2uiWireMessage & { updateDataModel?: { value?: unknown } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the prune path restores the { items, metadata } root model; the next line asserts that shape.
     const value = restore.updateDataModel?.value as { items: unknown }
     expect(Array.isArray(value.items)).toBe(true)
     expect(value).toEqual({ items: [{ draft: 'edited' }], metadata: {} })

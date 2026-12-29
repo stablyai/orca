@@ -273,8 +273,10 @@ function prunePaths(model: unknown, discovered: readonly Entry[]): unknown {
         // copies as an array — an object spread would key it numerically and the root restore would
         // write the changed type back.
         const child = current[segment]
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the segment is unknown JSON; the Record spread copies the object branch, non-objects spread to {} as before.
         const copy = Array.isArray(child) ? [...child] : { ...(child as Record<string, unknown>) }
         current[segment] = copy
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the walk descends through the copy; an array segment indexes like an object.
         current = copy as Record<string, unknown>
       }
       const last = segments.at(-1) as string

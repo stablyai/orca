@@ -4,8 +4,8 @@
 // rebuilds the feed against the newer snapshot instead of posting the stale restore on top of it.
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { A2uiWireMessage } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-schemas'
-import type { A2uiTranscriptRank } from '../../../../../../shared/native-chat/a2ui/native-chat-a2ui-order'
+import type { A2uiWireMessage } from '#shared/native-chat/a2ui/native-chat-a2ui-schemas'
+import type { A2uiTranscriptRank } from '#shared/native-chat/a2ui/native-chat-a2ui-order'
 import { A2uiAtomSurfaceFrame } from './A2uiAtomSurfaceFrame'
 import {
   a2uiSessionGeneration,
@@ -14,10 +14,15 @@ import {
   saveA2uiClientModel
 } from './native-chat-a2ui-atom-surfaces'
 
-const mocks = vi.hoisted(() => ({
-  post: vi.fn(),
-  deliver: undefined as ((data: unknown) => void) | undefined
-}))
+const mocks = vi.hoisted(
+  (): {
+    post: ReturnType<typeof vi.fn>
+    deliver: ((data: unknown) => void) | undefined
+  } => ({
+    post: vi.fn(),
+    deliver: undefined
+  })
+)
 
 // The link is the frame's only window into the document: post carries the feed, and deliver hands
 // the document's messages back. Capturing both drives the handshake by hand.
@@ -91,6 +96,7 @@ describe('A2uiAtomSurfaceFrame initialization', () => {
     mocks.deliver?.({ method: 'ui/notifications/initialized' })
 
     const posted = mocks.post.mock.calls.flatMap(([result]) => {
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: mock calls type as any; the cast gives the tool result's shape.
       const toolResult = result as {
         params: { structuredContent: { messages: A2uiWireMessage[] } }
       }
@@ -98,11 +104,13 @@ describe('A2uiAtomSurfaceFrame initialization', () => {
     })
     const restores = posted.filter(
       (message) =>
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the updateDataModel member carries a model path; the rest write none.
         (message as { updateDataModel?: { path?: string } }).updateDataModel?.path === '/'
     )
     // The effective restore is B's model: the buffered replay's stale restore-A did not land on top
     // of it, and the genuine agent write rode the rebuild.
     expect(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the effective restore is the updateDataModel member; only it carries a value.
       (restores.at(-1) as { updateDataModel?: { value?: unknown } } | undefined)?.updateDataModel
         ?.value
     ).toEqual({ x: 'b-model' })
