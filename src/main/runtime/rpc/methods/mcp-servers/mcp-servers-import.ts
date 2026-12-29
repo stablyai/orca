@@ -18,7 +18,7 @@ import {
 } from '../../../../mcp-servers/agent-configs/agent-mcp-import'
 import { AgentMcpConfigEditError } from '../../../../mcp-servers/agent-configs/agent-mcp-config-removal'
 import { hasMcpAgentProblem } from '../../../../mcp-servers/mcp-agent-problems'
-import { thisAppOrcaCliLauncher } from '../../../../cli/launchers/this-app-orca-cli-launcher'
+import { lastingOrcaCliLauncher } from '../../../../cli/launchers/this-app-orca-cli-launcher'
 import { terminalMcpAdapterFor } from '../../../../mcp-servers/terminal/terminal-mcp-adapters'
 import { addMcpServers } from '../../../../mcp-servers/mcp-host-list-add'
 import {
@@ -43,7 +43,7 @@ async function hostListReaches(agents: readonly string[]): Promise<AgentMcpReach
   // The consent is read only when a file-based agent is asked about.
   const asksFiles = agents.some((agent) => MCP_FILE_AGENTS.some((fileAgent) => fileAgent === agent))
   const hasLauncher = asksFiles
-    ? thisAppOrcaCliLauncher(getAppEnvironment().getPath('userData')) !== null
+    ? lastingOrcaCliLauncher(getAppEnvironment().getPath('userData')) !== null
     : false
   const agentFiles = asksFiles && hasLauncher ? await readMcpAgentFiles() : null
   return (agent) => {

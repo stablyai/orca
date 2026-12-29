@@ -12,9 +12,13 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { parse } from 'jsonc-parser'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { agentMcpImportHost } from '../../runtime/rpc/methods/mcp-servers/mcp-servers-import'
 import { listAgentMcpServers, moveAgentMcpServer } from '../agent-configs/agent-mcp-import'
 import { setMcpAgentFileAllowed } from '../mcp-host-list'
+import { mcpHostListFolder } from '../mcp-host-list-folder'
 import { addMcpServers } from '../mcp-host-list-add'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { McpAgentFileLedger } from './mcp-agent-file-ledger'
 import { syncMcpAgentFiles, type McpAgentFileSyncDeps } from './mcp-agent-file-sync'
 
@@ -84,6 +88,7 @@ const CURSOR_BEFORE = `{
 const GROK_BEFORE = 'model = "grok-4"\r\n\r\n[mcp_servers.github]\r\ncommand = "gh-mcp"'
 
 afterEach(() => {
+  vi.restoreAllMocks()
   diskFull.on = false
   noHardLinks.on = false
   createFailsAfterPeer.path = null
@@ -150,6 +155,42 @@ describe("Orca's servers in agents' own MCP files", () => {
 
     expect(serverKeys(parse(read(paths.cursor)), 'wiki')).toHaveLength(1)
     expect(read(`${paths.cursor}.bak`)).toBe(original)
+  })
+
+  it.each([
+    ['/Applications/Orca.app', false],
+    [
+      '/private/var/folders/ab/example/T/AppTranslocation/01234567-89AB-CDEF-0123-456789ABCDEF/d/Orca.app',
+      true
+    ]
+  ])('Move from %s keeps the agent’s own entry: %s', async (bundle, kept) => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+    const { homeDir, paths } = await setUp()
+    const userDataPath = tempDir('mcp-agent-files-user-data-')
+    setAppEnvironment({
+      getPath: () => userDataPath,
+      getAppPath: () => userDataPath,
+      getVersion: () => '0.0.0',
+      isPackaged: () => true,
+      getCliLauncherPath: () => `${bundle}/Contents/Resources/bin/orca`,
+      onWillQuit: () => {},
+      exit: () => {},
+      getAppMetrics: () => []
+    })
+    const folder = mcpHostListFolder()
+    await setMcpAgentFileAllowed('cursor', true, folder)
+    const host = {
+      ...instance(folder, homeDir, userDataPath),
+      workspaceFor: async () => () => null,
+      isOrcaProject: () => false,
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reach never reads the runtime.
+      listReaches: agentMcpImportHost({} as OrcaRuntimeService).listReaches
+    }
+    const row = (await listAgentMcpServers(host)).find((entry) => entry.name === 'context7')!
+    await moveAgentMcpServer(host, row.key, (server) =>
+      addMcpServers([server], { nameGiven: true }, folder)
+    )
+    expect('context7' in parse(read(paths.cursor)).mcpServers).toBe(kept)
   })
 
   it('withdrawing consent leaves each file as it was plus only the user’s own edits', async () => {
