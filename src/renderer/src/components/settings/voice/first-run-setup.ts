@@ -30,13 +30,18 @@ export function speechCatalogKey(voice: VoiceSettings, uiLanguage?: string): str
   return JSON.stringify([voice.dictationLanguage, voice.speechGpu, uiLanguage])
 }
 
+const loading = new Map<string, Promise<Model[]>>()
+
 export function createSpeechCatalogLoader(): (key: string) => Promise<Model[]> {
   let current: { key: string; promise: Promise<Model[]> } | undefined
   return (key) => {
     if (current?.key === key) {
       return current.promise
     }
-    const promise = window.api.speech.getCatalog({ recommend: true })
+    const promise =
+      loading.get(key) ??
+      window.api.speech.getCatalog({ recommend: true }).finally(() => loading.delete(key))
+    loading.set(key, promise)
     current = { key, promise }
     void promise.catch(() => {
       if (current?.promise === promise) {
