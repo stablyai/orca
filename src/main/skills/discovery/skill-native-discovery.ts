@@ -37,7 +37,10 @@ import { wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { buildRemoteRepoSkillSources } from './skill-remote-repo-sources'
 import { discoverPluginSkillSources } from './plugin-skill-sources'
 import { resolveClaudeConfigDir } from './claude-plugin-skill-sources'
-import { resolveEnvironmentSkillProviderRoots } from '../providers/skill-provider-runtime-roots'
+import {
+  resolveEnvironmentSkillProviderRoots,
+  withHermesSkillProviderRoot
+} from '../providers/skill-provider-runtime-roots'
 import { findSkillFiles } from './skill-root-file-walk'
 import { loadableSkillFolders, skillFoldersCopy } from './skill-loadable-folders'
 import { skillRootExists } from './skill-root-unreadable'
@@ -284,7 +287,13 @@ export async function discoverSkills(args: {
   const pluginCwd = args.cwd && args.includeCwd !== false && includePlugins ? args.cwd : undefined
   const gateStopped = args.readStoppedWslRootsFor !== 'all'
   const mayReadStopped = stoppedRootReader(args.readStoppedWslRootsFor)
-  const providerRootOverrides = args.providerRootOverrides ?? resolveEnvironmentSkillProviderRoots()
+  const providerRootOverrides =
+    args.providerRootOverrides ??
+    (await withHermesSkillProviderRoot(
+      resolveEnvironmentSkillProviderRoots(process.env, homeDir),
+      homeDir,
+      { followActiveProfile: false }
+    ))
   // CLAUDE_CONFIG_DIR may relocate Claude's plugin metadata into a WSL distro.
   const claudeConfigDir = resolveClaudeConfigDir(homeDir, providerRootOverrides.claude)
   const stoppedMetadata = await stoppedPluginMetadataDirs(

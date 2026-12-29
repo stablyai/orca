@@ -1,6 +1,6 @@
 import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { bundledSkillNudgeEntries } from '#shared/skills/bundled/bundled-skill-summary'
 
 import {
@@ -8,11 +8,14 @@ import {
   type BundledSkillFilesystem
 } from './bundled-skill-filesystem'
 import { installBundledSkills, previewBundledSkillInstall } from './bundled-skill-installation'
+import { localBundledSkillInput } from './bundled-skill-local-host'
+import { discoverSkills } from '../discovery/skill-native-discovery'
 import {
   linkDirectory,
   leftoverSiblings,
   makeSkillHome,
   NAME,
+  NEW_SOURCE,
   NEW_TEXT,
   OLD_TEXT,
   previewAndInstall,
@@ -24,6 +27,7 @@ import {
 } from './testing/bundled-skill-home'
 
 afterEach(async () => {
+  vi.unstubAllEnvs()
   await removeSkillHomes()
 })
 
@@ -280,5 +284,69 @@ describe('the disk changing under a plan', () => {
     const backup = result.skills[0].ops[0].backupPath ?? ''
     expect(await readFile(join(backup, 'SKILL.md'), 'utf8')).toBe('raced\n')
     expect(await snapshot(home.shared)).toBe(`dir[SKILL.md]:${NEW_TEXT}`)
+  })
+})
+
+describe('Hermes active profile and HERMES_HOME skill roots', () => {
+  it('installs into the sticky active profile folder and matches discovery without duplicate roots', async () => {
+    vi.stubEnv('HERMES_HOME', '')
+    vi.stubEnv('LOCALAPPDATA', '')
+    const home = await makeSkillHome()
+    const profileHome = join(home.home, '.hermes', 'profiles', 'work')
+    await mkdir(profileHome, { recursive: true })
+    await writeFile(join(home.home, '.hermes', 'active_profile'), 'work\n')
+
+    const input = await localBundledSkillInput({
+      userDataPath: home.state,
+      destination: { scope: 'global', homeDirectory: home.home },
+      agents: ['hermes'],
+      selection: { names: [NAME] }
+    })
+    await previewAndInstall({ ...input, sources: [NEW_SOURCE], lockTimeoutMs: 200 })
+
+    const activeProfileSkill = join(profileHome, 'skills', NAME)
+    expect(await readFile(join(activeProfileSkill, 'SKILL.md'), 'utf8')).toBe(NEW_TEXT)
+    expect(await snapshot(join(home.home, '.hermes', 'skills', NAME))).toBe('missing')
+
+    const discovered = await discoverSkills({
+      homeDir: home.home,
+      refresh: true,
+      sourceKinds: ['home'],
+      names: [NAME]
+    })
+    const hermesSources = discovered.sources.filter((source) => source.id === 'home-hermes')
+    expect(hermesSources).toHaveLength(1)
+    expect(hermesSources[0]?.path).toBe(join(profileHome, 'skills'))
+    expect(discovered.skills[0]?.rootPaths).toContain(join(profileHome, 'skills'))
+  })
+
+  it('honors a valid HERMES_HOME and rejects HERMES_HOME pointing at the user home', async () => {
+    vi.stubEnv('LOCALAPPDATA', '')
+    const home = await makeSkillHome()
+    const customHermes = join(home.root, 'custom-hermes')
+    vi.stubEnv('HERMES_HOME', customHermes)
+
+    const relocatedInput = await localBundledSkillInput({
+      userDataPath: home.state,
+      destination: { scope: 'global', homeDirectory: home.home },
+      agents: ['hermes'],
+      selection: { names: [NAME] }
+    })
+    await previewAndInstall({ ...relocatedInput, sources: [NEW_SOURCE], lockTimeoutMs: 200 })
+    expect(await readFile(join(customHermes, 'skills', NAME, 'SKILL.md'), 'utf8')).toBe(NEW_TEXT)
+
+    // Rejecting userHome as HERMES_HOME prevents writes directly under ~/skills.
+    vi.stubEnv('HERMES_HOME', home.home)
+    const fallbackInput = await localBundledSkillInput({
+      userDataPath: home.state,
+      destination: { scope: 'global', homeDirectory: home.home },
+      agents: ['hermes'],
+      selection: { names: [NAME] }
+    })
+    await previewAndInstall({ ...fallbackInput, sources: [NEW_SOURCE], lockTimeoutMs: 200 })
+    expect(await snapshot(join(home.home, 'skills', NAME))).toBe('missing')
+    expect(await readFile(join(home.home, '.hermes', 'skills', NAME, 'SKILL.md'), 'utf8')).toBe(
+      NEW_TEXT
+    )
   })
 })

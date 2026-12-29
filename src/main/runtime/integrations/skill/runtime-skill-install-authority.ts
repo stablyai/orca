@@ -15,7 +15,8 @@ import type { SkillInstallDestinationAuthority } from '../../../skills/install/s
 import {
   resolveEnvironmentSkillProviderRoots,
   resolveWslSkillProviderRoots,
-  withClaudeSkillProviderRoot
+  withClaudeSkillProviderRoot,
+  withHermesSkillProviderRoot
 } from '../../../skills/providers/skill-provider-runtime-roots'
 import type { SkillInstallRequest } from '../../../../shared/skills/installation/skill-install-contract'
 import type { SkillProviderRootOverrides } from '../../../skills/providers/skill-provider-destinations'
@@ -71,6 +72,35 @@ export async function isSkillSshDestination(
   return Boolean(folders[0]) && parseExecutionHostId([...folderHosts][0])?.kind === 'ssh'
 }
 
+async function resolveBaseSkillProviderRoots(
+  host: RuntimeSkillCommandHost,
+  destination: {
+    scope: 'global' | 'workspace'
+    homeDirectory: string
+    workspaceDirectory?: string
+    wslDistro?: string
+  },
+  followHermesActiveProfile: boolean
+): Promise<SkillProviderRootOverrides> {
+  if (destination.scope !== 'global') {
+    return {}
+  }
+  const roots = destination.wslDistro
+    ? await resolveWslSkillProviderRoots(destination.wslDistro)
+    : resolveEnvironmentSkillProviderRoots(process.env, destination.homeDirectory)
+  const config = host.getClaudeConfigDirectory?.(
+    destination.wslDistro
+      ? { runtime: 'wsl', wslDistro: destination.wslDistro }
+      : { runtime: 'host' }
+  )
+  const withClaude = withClaudeSkillProviderRoot(roots, config)
+  return destination.wslDistro
+    ? withClaude
+    : withHermesSkillProviderRoot(withClaude, destination.homeDirectory, {
+        followActiveProfile: followHermesActiveProfile
+      })
+}
+
 export async function resolveSkillProviderRoots(
   host: RuntimeSkillCommandHost,
   destination: {
@@ -80,18 +110,7 @@ export async function resolveSkillProviderRoots(
     wslDistro?: string
   }
 ): Promise<SkillProviderRootOverrides> {
-  if (destination.scope !== 'global') {
-    return {}
-  }
-  const roots = destination.wslDistro
-    ? await resolveWslSkillProviderRoots(destination.wslDistro)
-    : resolveEnvironmentSkillProviderRoots()
-  const config = host.getClaudeConfigDirectory?.(
-    destination.wslDistro
-      ? { runtime: 'wsl', wslDistro: destination.wslDistro }
-      : { runtime: 'host' }
-  )
-  return withClaudeSkillProviderRoot(roots, config)
+  return resolveBaseSkillProviderRoots(host, destination, true)
 }
 
 export async function resolveSkillDiscoveryProviderRoots(
@@ -101,11 +120,15 @@ export async function resolveSkillDiscoveryProviderRoots(
     distro?: string
   }
 ) {
-  const roots = await resolveSkillProviderRoots(host, {
-    scope: 'global',
-    homeDirectory: homedir(),
-    ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
-  })
+  const roots = await resolveBaseSkillProviderRoots(
+    host,
+    {
+      scope: 'global',
+      homeDirectory: homedir(),
+      ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
+    },
+    false
+  )
   return target.kind === 'wsl'
     ? Object.fromEntries(
         Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])
