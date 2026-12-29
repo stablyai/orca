@@ -27,6 +27,11 @@ import {
   resolveQuickWorkspaceAgentSelection
 } from '#shared/agent-launch/catalog/quick-workspace-agent-selection'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import {
+  pickForCopy,
+  selectComposerAgent,
+  type ComposerAgentSelection
+} from './composer-agent-selection'
 import type { ComposerAgentPick, ComposerModalData } from './composer-modal-data'
 import { useComposerAgentPreferences } from './use-composer-agent-preferences'
 
@@ -60,31 +65,13 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
   return detected && new Set(detected)
 }
 
-/** Rebuild the inputs for this copy and let its own default decide the surface. */
-function pickForCopy(
-  agent: TuiAgent,
-  agentCopy: string | null,
-  target: NonNullable<ComposerAgentPick['target']>,
-  draft: AgentPickerDraft | undefined
-): ComposerAgentPick {
-  const launch =
-    draft &&
-    quickWorkspacePickerInputs(
-      draft,
-      undefined,
-      parseRoutableExecutionHostId(target.hostId)?.id,
-      agentCopy
-    )
-  return { agent, agentCopy, target, draft, launch }
-}
-
 /** Which agent the create form would start, from the user's pick or the settled default. */
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
   modalData: ComposerModalData,
   noProject: { active: boolean; selected: boolean; agentRows: ComposerAgentRows | null }
 ) {
-  const [selection, setSelection] = useState(() => {
+  const [selection, setSelection] = useState<ComposerAgentSelection>(() => {
     const saved = modalData.resumed?.agent
     const pick: ComposerAgentPick | undefined = saved
       ? { ...saved, target: saved.target ?? savedTarget(modalData) }
@@ -152,9 +139,9 @@ export function useComposerQuickAgent(
   // Older drafts can only identify their host once the saved project appears in the catalog.
   useEffect(() => {
     if (pickIsForTarget && target && quickAgentPick && (!original?.hostId || pairing.updated)) {
-      setSelection({ saved, pick: { ...quickAgentPick, target } })
+      setSelection({ ...selection, pick: { ...quickAgentPick, target } })
     }
-  }, [original?.hostId, pairing.updated, pickIsForTarget, quickAgentPick, saved, target])
+  }, [original?.hostId, pairing.updated, pickIsForTarget, quickAgentPick, selection, target])
   // Detection can briefly omit the picked CLI; selectionFor blocks Create until it returns.
   const pickedForTarget = !saved && pickIsForTarget
   // Derived, never stored: a fallback must not erase the pick.
@@ -217,26 +204,18 @@ export function useComposerQuickAgent(
       entry?: AgentPickerEntry
     ) => {
       const copy = agent === quickAgent ? agentCopy : null
-      const launch =
-        draft &&
-        target &&
-        quickWorkspacePickerInputs(
-          draft,
-          entry,
-          parseRoutableExecutionHostId(target.hostId)?.id,
-          copy
+      setSelection(
+        selectComposerAgent(
+          {
+            agent,
+            agentCopy: copy,
+            surface,
+            target: target ?? (copy ? { projectId } : undefined),
+            draft
+          },
+          entry
         )
-      setSelection({
-        pick: {
-          agent,
-          agentCopy: copy,
-          surface,
-          target: target ?? (copy ? { projectId } : undefined),
-          draft,
-          launch
-        },
-        saved: false
-      })
+      )
     },
     [target, agentCopy, quickAgent, projectId]
   )
@@ -270,10 +249,14 @@ export function useComposerQuickAgent(
       if (!quickAgent) {
         return
       }
-      setSelection({
-        pick: pickForCopy(quickAgent, copy, target ?? { projectId }, activePick?.draft),
-        saved: false
-      })
+      setSelection(
+        pickForCopy(pickIsForTarget ? selection : undefined, {
+          agent: quickAgent,
+          agentCopy: copy,
+          target: target ?? { projectId },
+          draft: activePick?.draft
+        })
+      )
     },
     agentSurfaceRows: agentRows
       ? {
