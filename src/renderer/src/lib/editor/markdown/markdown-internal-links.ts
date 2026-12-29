@@ -2,7 +2,8 @@ import {
   escapeLiteralPercent,
   filesystemPathHrefToFileUri,
   filesystemPathToFileUri,
-  fileUriToFilesystemPath
+  fileUriToFilesystemPath,
+  resolveHrefFromFilesystemPath
 } from '../../../../../shared/file-links/file-uri-path'
 import {
   encodeLocalPathHashes,
@@ -78,9 +79,9 @@ function resolveRelativeToSource(rawHref: string, sourceFilePath: string): URL |
       // Convert Windows drive paths to file URLs before URL mistakes the drive letter for a scheme.
       return new URL(filesystemPathHrefToFileUri(rawHref))
     }
-    return new URL(
+    return resolveHrefFromFilesystemPath(
       encodeLocalPathHashes(toSameFolderFileLinkHref(rawHref)),
-      toFileUrl(sourceFilePath)
+      sourceFilePath
     )
   } catch {
     return null
