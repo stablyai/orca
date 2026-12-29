@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -31,11 +31,12 @@ import { AgentDashboardSidebarHost, MainSidebarBotsSection } from './sidebar-laz
 import { LoadingMarker, SidebarLoadingBoundary } from './SidebarLoadingStatus'
 import { SidebarActivityBody, ThreadsSection } from './sidebar-activity-body'
 import { ThreadRowsVisible } from './threads/unified/unified-threads-store'
-import { ThreadListSection, UnifiedThreads, showsThreadListOnly } from './threads/unified/sections'
+import { ThreadListSection, showsThreadListOnly } from './threads/unified/sections'
 import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchainScanBanner'
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { UnkeptTerminalsBanner } from '../maintenance/terminal-daemon/UnkeptTerminalsBanner'
+import { LazySidebarViewExample } from './view-example/LazySidebarViewExample'
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
@@ -102,6 +103,7 @@ function Sidebar({
   // Retain scroll geometry across Agents-list unmounts.
   const agentsScrollTopRef = React.useRef(0)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const [exampleShown, setExampleShown] = useState(false)
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
@@ -224,7 +226,14 @@ function Sidebar({
           <SidebarProjectsListSlot
             botsShown={sections.bots.shown || sections.threads.shown}
             collapsed={sections.projects.collapsed}
+            covered={exampleShown}
           >
+            {unified ? (
+              <LazySidebarViewExample
+                workspaces={!threadListOnly}
+                onShownChange={setExampleShown}
+              />
+            ) : null}
             {threadListOnly ? (
               <ThreadListSection visible={projectsVisible} collapseTarget={collapseTarget} />
             ) : (
@@ -268,7 +277,6 @@ function Sidebar({
 
   return (
     <TooltipProvider>
-      {unified ? <UnifiedThreads visible={projectsVisible} onOpen={closeWorkspaceBoard} /> : null}
       {/* Why: the handle lives outside the clipped sidebar so its outer half isn't cut off. */}
       <div className="relative flex min-h-0 flex-shrink-0 scrollbar-sleek-parent">
         <div
