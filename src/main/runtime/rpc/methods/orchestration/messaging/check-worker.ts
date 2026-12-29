@@ -79,11 +79,7 @@ export async function checkWorkerMailbox(args: WorkerMailboxCheckInput) {
       })
     )
   }
-  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal, () => {
-    if (readCurrentGeneration() !== workerMailbox.generation) {
-      throw dispatchFenced()
-    }
-  })
+  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const revalidateWorkerMailbox = async (): Promise<void> => {
     if (activeDispatch) {
       const current = readCheckedDispatch()

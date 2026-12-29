@@ -62,6 +62,7 @@ export async function checkRunMailbox(
     revalidateLegacyCoordinator,
     orchestrationCompatibilityEvidence
   } = args
+  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal)
   const run = resolveRunScope(runtime, {
     runId: params.run,
     callerTerminalHandle: handle,
@@ -73,6 +74,20 @@ export async function checkRunMailbox(
   })
   const generation = run.consumer_generation
   const address = `run:${run.id}`
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
+  await routeDirectSnapshot(run.id, handle, (throughSequence) =>
+    db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
+  )
+  const coordinatorHandle = run.coordinator_handle
+  if (coordinatorHandle && coordinatorHandle !== handle) {
+    await routeDirectSnapshot(run.id, coordinatorHandle, (throughSequence) =>
+      db.directMail.routeUnreadDirectMessagesToRunMailbox(
+        run.id,
+        coordinatorHandle,
+        throughSequence
+      )
+    )
+  }
   const revalidateConsumer = (): void => {
     args.revalidateCaller()
     revalidateLegacyCoordinator?.()
@@ -91,21 +106,6 @@ export async function checkRunMailbox(
         'This mailbox consumer was replaced while routing pending mail.'
       )
     }
-  }
-  const routeDirectSnapshot = createDirectMailSnapshotRouter(db, signal, revalidateConsumer)
-  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
-  await routeDirectSnapshot(run.id, handle, (throughSequence) =>
-    db.directMail.routeUnreadDirectMessagesToRunMailbox(run.id, handle, throughSequence)
-  )
-  const coordinatorHandle = run.coordinator_handle
-  if (coordinatorHandle && coordinatorHandle !== handle) {
-    await routeDirectSnapshot(run.id, coordinatorHandle, (throughSequence) =>
-      db.directMail.routeUnreadDirectMessagesToRunMailbox(
-        run.id,
-        coordinatorHandle,
-        throughSequence
-      )
-    )
   }
   revalidateConsumer()
 
