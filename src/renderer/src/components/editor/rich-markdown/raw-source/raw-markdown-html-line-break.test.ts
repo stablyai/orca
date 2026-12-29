@@ -90,7 +90,10 @@ it.each([
   '- see <a href="x"\n     title="t">docs</a>\n- b',
   '10. see <a href="x"\n    title="t">docs</a>\n11. b',
   '- [ ] see <a href="x"\n     title="t">docs</a>\n- [x] b',
-  '- a\n  - see <a href="x"\n    title="t">docs</a>\n- b'
+  '- a\n  - see <a href="x"\n    title="t">docs</a>\n- b',
+  '> - see <a href="x"\n>      title="t">docs</a>\n> - b',
+  '> - use Map<K\n>   more text\n> - b',
+  '> - use Map<K\n> - b\n> - see x > y'
 ])('keeps the indentation of a tag over two lines in a list: %j', (markdown) => {
   const editor = createEditor(markdown)
   expect(editor.getMarkdown()).toBe(markdown)
