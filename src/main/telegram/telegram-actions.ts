@@ -328,15 +328,16 @@ function resolveTarget(
 /** A group by name or ref, checked as `post` checks it: the bot is in it, and its owner is or chose it. */
 async function telegramResultPlace(
   runtime: LocalChatActionRuntime,
-  bot: Bot,
+  savedBot: Bot,
   written: string
 ): Promise<LocalResultPlace> {
-  const { value: ref } = await telegramTriggerRef(runtime, bot, 'place', written)
+  const { value: ref } = await telegramTriggerRef(runtime, savedBot, 'place', written)
   const host = await resolveTelegramHost(runtime)
-  const links = host ? activeLinks(host, bot) : 'Telegram is not running on this host.'
+  const links = host ? activeLinks(host, savedBot) : 'Telegram is not running on this host.'
   if (!host || typeof links === 'string') {
     throw new Error(String(links))
   }
+  const bot = host.stateStore.withGroupsNow(savedBot)
   const known = resolveTarget(host, knownGroups(host, bot, links), ref)
   const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
   const group = 'ok' in known ? known : await checkGroup(bot, known.entry, signal)

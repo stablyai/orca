@@ -604,6 +604,13 @@ describe('orca telegram actions via connector.act', () => {
       expect(await act('post', target, { text: 'hi' })).toMatchObject({ result: { ok: true } })
     }
     expect(sendCalls()).toMatchObject([{ chat_id: now }, { chat_id: now }, { chat_id: now }])
+    const noSlack = async () => {
+      throw new Error('looked in Slack')
+    }
+    // The owner isn't in it: only Who can ask, saved with the older id, allows it.
+    expect(await resultPlaceLookup(runtime)(bot, undefined, old, noSlack)).toMatchObject({
+      label: 'Launch (Telegram group)'
+    })
     // Message 77 of before is another one there.
     await host.router.routeUpdate(host.getCredential(SCOUT)!, {
       update_id: 77,
