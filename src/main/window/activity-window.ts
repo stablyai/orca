@@ -27,7 +27,7 @@ export function createOrFocusActivityWindow(
   nativeSettings: NativeSettingsProjection,
   getKeybindings?: () => KeybindingOverrides | undefined
 ): BrowserWindow {
-  let stopFollowing: (() => void) | null = null
+  const stopFollowing: (() => void)[] = []
   return openAppWindow({
     kind: 'activity',
     html: 'index.html',
@@ -52,8 +52,33 @@ export function createOrFocusActivityWindow(
           window.webContents.reload()
         }
       })
-      stopFollowing = onAppWindowsChanged(({ type, entry }) => {
-        if (type !== 'unregistered' || entry.trust !== 'full' || window.isDestroyed()) {
+      const closeWhenAloneOnScreen = (): void =>
+        void setImmediate(() => {
+          if (
+            !window.isDestroyed() &&
+            window.isVisible() &&
+            fullAppWindows().every((entry) => !entry.window.isVisible())
+          ) {
+            window.close()
+          }
+        })
+      const followHide = (full: BrowserWindow): void => {
+        full.on('hide', closeWhenAloneOnScreen)
+        stopFollowing.push(() => {
+          if (!full.isDestroyed()) {
+            full.off('hide', closeWhenAloneOnScreen)
+          }
+        })
+      }
+      for (const entry of fullAppWindows()) {
+        followHide(entry.window)
+      }
+      const stopWatchingWindows = onAppWindowsChanged(({ type, entry }) => {
+        if (entry.trust !== 'full' || window.isDestroyed()) {
+          return
+        }
+        if (type === 'registered') {
+          followHide(entry.window)
           return
         }
         if (!hasFullTrustWindow()) {
@@ -62,9 +87,12 @@ export function createOrFocusActivityWindow(
           publisherGone(entry.windowKey)
         }
       })
+      stopFollowing.push(stopWatchingWindows)
     },
     onClosed: () => {
-      stopFollowing?.()
+      for (const stop of stopFollowing.splice(0)) {
+        stop()
+      }
       stopMirror()
     }
   })
