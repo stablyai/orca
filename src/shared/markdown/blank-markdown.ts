@@ -16,35 +16,45 @@ export const MARKDOWN_CODE: readonly Nodes['type'][] = ['code', 'inlineCode']
 
 const LINK_DATA: readonly Nodes['type'][] = ['definition', 'image', 'imageReference']
 
+type SourceRange = readonly [start: number, end: number]
+
 /** `reply` with its Markdown code (fenced, indented, inline) and block quotes, or other `types`,
- *  blanked in place, lines and offsets kept; text with no `@` or `<` names no one. Without `types`
- *  its link targets and images lose only their `@`: their marks still bound the words beside them. */
+ *  blanked in place, lines and offsets kept; text with no `@` or `<` names no one. */
 export async function blankMarkdown(
   reply: string,
   types?: readonly Nodes['type'][]
 ): Promise<string> {
+  return (await readMarkdownProse(reply, types)).prose
+}
+
+/** `blankMarkdown`'s text, and where in it link targets and images sit, in order. Those stay in the
+ *  text, as their marks still bound the words beside them. */
+export async function readMarkdownProse(
+  reply: string,
+  types: readonly Nodes['type'][] = [...MARKDOWN_CODE, 'blockquote']
+): Promise<{ prose: string; linkData: SourceRange[] }> {
   if (!/[@<]/.test(reply)) {
-    return reply
+    return { prose: reply, linkData: [] }
   }
   const markdown = await loadMarkdownParser()
-  const blanked = types ?? [...MARKDOWN_CODE, 'blockquote']
-  const ranges: [start: number, end: number, blank: RegExp][] = []
+  const ranges: [number, number][] = []
+  const linkData: SourceRange[] = []
   const pending: Nodes[] = [markdown.parse(reply)]
   for (let node = pending.pop(); node; node = pending.pop()) {
-    const start = node.position?.start.offset
-    const end = node.position?.end.offset
-    if (start === undefined || end === undefined) {
+    const { start, end } = node.position ?? {}
+    if (types.includes(node.type) && start?.offset !== undefined && end?.offset !== undefined) {
+      ranges.push([start.offset, end.offset])
       continue
     }
-    if (blanked.includes(node.type)) {
-      ranges.push([start, end, /[^\n]/g])
-    } else if (!types && LINK_DATA.includes(node.type)) {
-      ranges.push([start, end, /@/g])
-    } else if ('children' in node) {
-      // In [@Eve][@Bob] only Eve is named. Keep walking the label for code inside it.
-      if (!types && (node.type === 'link' || node.type === 'linkReference')) {
-        ranges.push([node.children.at(-1)?.position?.end.offset ?? start, end, /@/g])
+    if (start?.offset !== undefined && end?.offset !== undefined) {
+      if (LINK_DATA.includes(node.type)) {
+        linkData.push([start.offset, end.offset])
+      } else if (node.type === 'link' || node.type === 'linkReference') {
+        // In [@Eve][@Bob] only Eve is shown.
+        linkData.push([node.children.at(-1)?.position?.end.offset ?? start.offset, end.offset])
       }
+    }
+    if ('children' in node) {
       for (const child of node.children) {
         pending.push(child)
       }
@@ -53,11 +63,19 @@ export async function blankMarkdown(
   // Masked nodes never nest (their children are not walked), so one pass in source order builds it.
   const parts: string[] = []
   let cursor = 0
-  for (const [start, end, blank] of ranges.toSorted((left, right) => left[0] - right[0])) {
+  for (const [start, end] of ranges.toSorted((left, right) => left[0] - right[0])) {
     // One space per UTF-16 unit, so masked offsets index the original reply.
-    parts.push(reply.slice(cursor, start), reply.slice(start, end).replace(blank, ' '))
+    const blank = reply
+      .slice(start, end)
+      .split('\n')
+      .map((line) => ' '.repeat(line.length))
+      .join('\n')
+    parts.push(reply.slice(cursor, start), blank)
     cursor = end
   }
   parts.push(reply.slice(cursor))
-  return parts.join('')
+  return {
+    prose: parts.join(''),
+    linkData: linkData.toSorted((left, right) => left[0] - right[0])
+  }
 }
