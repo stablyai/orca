@@ -6,7 +6,7 @@ import {
   getFileExplorerOwnerUnresolvedMessage
 } from '@/lib/files/explorer/file-explorer-operation-owner'
 import { readWslMappedDriveShare } from '@/components/wsl-move/wsl-mapped-drive-share-store'
-import { isWslUncPath } from '../../../../../../shared/file-access/wsl-paths'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 
 export function needsRemoteDeleteConfirmation(node: TreeNode): boolean {

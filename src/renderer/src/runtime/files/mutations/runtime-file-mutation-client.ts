@@ -9,7 +9,7 @@ import {
   withSshMutationExpectation,
   localAccess
 } from '../runtime-file-routing'
-import { isWslDeleteUnconfirmed } from '../../../../../shared/file-access/trash-delete-failure'
+import { isWslDeleteUnconfirmed } from '#shared/file-access/trash-delete-failure'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
 import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
