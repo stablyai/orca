@@ -110,7 +110,10 @@ async function previewPrepared(
     prepared.scope.workspaceIds
   )
   if (unreadable.length > 0) {
-    return refusal('wsl_move_export_incomplete', { reasons: unreadable })
+    return refusal('wsl_move_export_incomplete', {
+      exportReason: unreadable[0].exportReason,
+      reasons: unreadable.map(({ text }) => text)
+    })
   }
   const { plan, host } = prepared
   return {
