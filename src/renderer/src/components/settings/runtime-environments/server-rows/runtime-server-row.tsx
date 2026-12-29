@@ -122,7 +122,7 @@ export function RuntimeServerRow({
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const row = useRuntimeServerRowState(environment, details)
+  const row = useRuntimeServerRowState(environment, details, managed?.statusError ?? null)
   const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
@@ -162,6 +162,7 @@ export function RuntimeServerRow({
       accessRevoked: row.accessRevoked,
       compatibilityBlocked: row.compatibilityBlocked,
       probeFailed: row.probeFailed,
+      sshDisconnected: row.sshDisconnected,
       connecting,
       disconnecting,
       remoteUpdate,
@@ -182,7 +183,7 @@ export function RuntimeServerRow({
       environment,
       row,
       remoteUpdate,
-      managedStatusError: managed?.statusError ?? null,
+      managedStatusError: row.managedStatusError,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
       managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
@@ -298,7 +299,9 @@ export function RuntimeServerRow({
             sshRoute={sshRoute}
             unreachable={row.probeFailed}
           >
-            {managed ? <ManagedServerDetailLines lifecycle={managed} /> : null}
+            {managed && (!row.sshDisconnected || managed.status || row.managedStatusError) ? (
+              <ManagedServerDetailLines lifecycle={managed} statusError={row.managedStatusError} />
+            ) : null}
           </RuntimeServerRowDetails>
         ) : null}
       </>

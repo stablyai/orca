@@ -31,6 +31,7 @@ export type RuntimeServerStatusInput = {
   compatibilityBlocked: boolean
   /** The latest probe failed with an error rather than being a user disconnect. */
   probeFailed: boolean
+  sshDisconnected: boolean
   connecting: boolean
   disconnecting: boolean
   remoteUpdate: RemoteServerUpdateEntry | undefined
@@ -86,6 +87,12 @@ export function getRuntimeServerStatusIndicator(
     return {
       label: t('auto.components.settings.serverList.needsUpdate', 'Needs update'),
       tone: 'destructive'
+    }
+  }
+  if (input.sshDisconnected) {
+    return {
+      label: t('auto.components.WorktreeJumpPalette.63c2be1914', 'SSH disconnected'),
+      tone: 'muted'
     }
   }
   // Revoked/updating/connecting/incompatible states take priority over Not running.

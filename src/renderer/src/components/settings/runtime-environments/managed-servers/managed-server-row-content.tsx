@@ -60,12 +60,14 @@ export function getManagedServerSummary(
 }
 
 export function ManagedServerDetailLines({
-  lifecycle
+  lifecycle,
+  statusError
 }: {
   lifecycle: ManagedServerLifecycle
+  statusError: string | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const { status, statusError, recovery } = lifecycle
+  const { status, recovery } = lifecycle
   return (
     <div className="space-y-0.5 text-xs text-muted-foreground">
       <p>
