@@ -89,10 +89,23 @@ export const mspInitializeResultSchema = lazyZodSchema(() =>
 export type MspInitializeResult = z.infer<typeof mspInitializeResultSchema>
 
 export const mspModelEffortVariantSchema = lazyZodSchema(() =>
-  z.looseObject({
-    effort: z.string(),
-    description: z.string().nullish()
-  })
+  z
+    .looseObject({
+      effort: z.string().optional(),
+      tier: z.string().optional(),
+      description: z.string().nullish()
+    })
+    .refine((variant) => typeof variant.effort === 'string' || typeof variant.tier === 'string', {
+      message: 'Expected effort or tier'
+    })
+    .transform((variant) => {
+      const { tier, effort, ...rest } = variant
+      return {
+        ...rest,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: refine() above guarantees tier is a string whenever effort is absent.
+        effort: effort ?? (tier as string)
+      }
+    })
 )
 
 export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
@@ -108,7 +121,8 @@ export const mspModelCatalogEntrySchema = lazyZodSchema(() =>
     isDefault: z.boolean().optional(),
     defaultReasoningEffort: z.string().nullish(),
     variants: z.array(z.string()).nullish(),
-    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish()
+    // Falls back to `variants`, so one odd entry does not hide every model.
+    reasoningEffortVariants: z.array(mspModelEffortVariantSchema).nullish().catch(undefined)
   })
 )
 export type MspModelCatalogEntry = z.infer<typeof mspModelCatalogEntrySchema>

@@ -250,8 +250,11 @@ function ActivityThreadHoverCardContent({
           canJumpToWorkspace={canJumpToWorkspace}
         />
         {/* Pull Request / Review */}
-        <Collapse open={Boolean(secondary.hoverReview)} className="!mt-0">
-          <div className="pt-2">
+        <Collapse
+          open={Boolean(secondary.hoverReview)}
+          className={facts ? '-mt-3 flow-root' : '-mt-2 flow-root'}
+        >
+          <div className={facts ? 'pt-3' : 'pt-2'}>
             <WorktreeCardReviewDetailSection
               review={secondary.hoverReview}
               stale={hostOff}
@@ -270,9 +273,9 @@ function ActivityThreadHoverCardContent({
           open={Boolean(
             secondary.hoverIssue || secondary.hoverLinearIssue || secondary.hoverJiraIssue
           )}
-          className="!mt-0"
+          className={facts ? '-mt-3 flow-root' : '-mt-2 flow-root'}
         >
-          <div className="pt-2">
+          <div className={facts ? 'pt-3' : 'pt-2'}>
             <WorktreeCardTaskDetailSection
               issue={secondary.hoverIssue}
               linearIssue={secondary.hoverLinearIssue}

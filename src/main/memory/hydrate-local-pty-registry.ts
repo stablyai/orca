@@ -7,7 +7,7 @@ import {
   waitForPromiseWithSignal
 } from '../../shared/concurrency/abort-signal-reason'
 import { mapSettledWithConcurrency } from '../../shared/concurrency/map-with-concurrency'
-import { parsePtySessionId } from '../../shared/terminal/pty/lifecycle/pty-session-id-format'
+import { workspaceOfPtyId } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { parsePaneKey } from '../../shared/workspace-layout/stable-pane-id'
 import { isFolderRepo } from '../../shared/repository/repo-kind'
 import type { Repo } from '../../shared/repository/repo-types'
@@ -117,7 +117,7 @@ async function hydrateLocalPtyRegistry(
       if (alreadyRegistered.has(info.sessionId)) {
         continue
       }
-      const parsed = splitWorktreeId(parsePtySessionId(info.sessionId).worktreeId ?? '')
+      const parsed = splitWorktreeId(workspaceOfPtyId(info.sessionId) ?? '')
       if (!parsed || resolvedRepoIds.has(parsed.repoId)) {
         continue
       }
@@ -201,7 +201,7 @@ async function hydrateLocalPtyRegistry(
     if (alreadyRegistered.has(info.sessionId)) {
       continue
     }
-    const { worktreeId } = parsePtySessionId(info.sessionId)
+    const worktreeId = workspaceOfPtyId(info.sessionId)
     if (!worktreeId || !isVerifiedLocalWorktree(worktreeId)) {
       continue
     }

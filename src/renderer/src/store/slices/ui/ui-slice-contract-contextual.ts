@@ -91,6 +91,7 @@ export type UISliceContextual = {
     | 'create-worktree'
     | 'edit-meta'
     | 'delete-worktree'
+    | 'delete-thread'
     | 'delete-perforce-copy'
     | 'copy-up-perforce-copy'
     | 'perforce-copies'
@@ -120,6 +121,7 @@ export type UISliceContextual = {
     | 'agent-session-history'
     | 'chat-account-usage'
     | 'node-dist-mirror'
+    | 'move-tab-to-workspace'
     | 'agent-cli-update-failed'
   modalData: Record<string, unknown>
   openModal: (modal: UISliceContextual['activeModal'], data?: Record<string, unknown>) => void
@@ -137,7 +139,7 @@ export type UISliceContextual = {
   /** Set while what a page sent is on its way, so New opens another page. */
   markStartPageHandingOver: (id: number, handingOver: boolean) => void
   /** What a draft asked for is there, so the draft goes unless it was changed since. */
-  finishStartPageDraft: (link: StartPageDraftLink) => void
+  finishStartPageDraft: (link: StartPageDraftLink, delivery?: Promise<boolean>) => void
   showStartPage: (id: number) => void
   reportStartPageDraft: (id: number, draft: StartPageDraft) => void
   /** Adds an earlier run's drafts, each one asleep until it is opened. */
@@ -206,7 +208,6 @@ export type UISliceContextual = {
   setupScriptPromptDismissedRepoIds: readonly string[]
   dismissSetupScriptPrompt: (repoHostIdentity: string) => void
   setupGuideSidebarDismissed: boolean
-  setSetupGuideSidebarDismissed: (dismissed: boolean) => void
   setupGuideBrowserMilestoneMigrated: boolean
   setupGuideBrowserMilestoneLegacyComplete: boolean
   markSetupGuideBrowserMilestoneMigrated: (legacyComplete: boolean) => void

@@ -13,12 +13,12 @@ import { projectIdentityRows, toIdentityRow } from './windows-process-identity-r
 
 /** Shared Windows snapshots: serialized native identity/command-line views, with CIM fallback only when no usable binding exists. Both views request creation times, which the addon reads from its process snapshot without opening any process; Memory stays off. */
 
-/** PID/parent/name identity, with native creation time when available. */
+/** PID/parent/name identity, with creation time when available. */
 export type WindowsProcessIdentityRow = {
   pid: number
   ppid: number
   name: string
-  /** Process creation time in Unix milliseconds, when the native snapshot provides it. */
+  /** Process creation time in Unix milliseconds, when the snapshot provides it. */
   creationTimeMs?: number
 }
 
