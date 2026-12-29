@@ -31,6 +31,7 @@ export type HostAgentLaunchArgs = {
   activate?: boolean
   viewMode?: Tab['viewMode']
   suppressStartupUpdatePrompt?: boolean
+  codexChatRecovery?: true
 }
 
 function stringSessionOptions(options: Record<string, SessionOptionValue> | undefined): {
@@ -78,6 +79,7 @@ export function launchAgentThroughHost(args: HostAgentLaunchArgs): {
       launchAgent: args.agent,
       agentLaunch: {
         launch: launchParams(args),
+        ...(args.codexChatRecovery ? { codexChatRecovery: true } : {}),
         ...(args.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
       }
     }

@@ -37,6 +37,7 @@ export type CreateWebRuntimeSessionTerminalArgs = {
   /** The command already encodes the complete agent startup and prompt-delivery plan. */
   preparedAgentCommand?: boolean
   agentSessionKind?: 'fresh' | 'resume'
+  codexChatRecovery?: true
   prompt?: string
   promptDelivery?: AgentPromptDelivery
   /** Explicit CLI override; omission leaves the remote host's defaults authoritative. */

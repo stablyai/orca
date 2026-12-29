@@ -139,7 +139,7 @@ export function useNativeChatHostCommandTerminal(input: {
               targetGroupId: groupId,
               ...(typeof start === 'string'
                 ? { command, env }
-                : { agent: start.agent, launchAgent: start.agent }),
+                : { agent: start.agent, launchAgent: start.agent, codexChatRecovery: true }),
               viewMode: 'terminal',
               activate: true
             },
@@ -155,6 +155,7 @@ export function useNativeChatHostCommandTerminal(input: {
         } else if (typeof start !== 'string') {
           const { tabId } = launchAgentThroughHost({
             agent: start.agent,
+            codexChatRecovery: true,
             worktreeId,
             groupId,
             prompt: '',

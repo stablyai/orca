@@ -223,6 +223,7 @@ export const CreateAgentSessionParams: z.ZodType<RuntimeCreateAgentSessionReques
           ),
         worktree: WorktreeSelector,
         agent: z.string().refine(isTuiAgent, 'Unknown agent preset'),
+        codexChatRecovery: z.literal(true).optional(),
         prompt: z
           .string()
           .refine(

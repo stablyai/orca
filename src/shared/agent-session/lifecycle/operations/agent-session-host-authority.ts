@@ -138,6 +138,7 @@ export type RuntimeEnsureAgentSessionResult = {
 
 export type RuntimeCreateAgentSessionRequest = {
   clientOperationId: string
+  codexChatRecovery?: true
   terminalKittyKeyboardProtocol?: boolean
   worktree: string
   agent: TuiAgent

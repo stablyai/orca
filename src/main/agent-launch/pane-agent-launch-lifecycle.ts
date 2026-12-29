@@ -132,6 +132,9 @@ export async function beginPaneAgentLaunch(args: {
     worktree: intent.target.worktree,
     options: {
       startupAgent: intent.agent,
+      ...(request && 'codexChatRecovery' in request && request.codexChatRecovery === true
+        ? { codexChatRecovery: true }
+        : {}),
       ...(intent.agentArgs !== undefined ? { agentArgs: intent.agentArgs } : {}),
       ...(request && 'extraAgentArgs' in request && typeof request.extraAgentArgs === 'string'
         ? { extraAgentArgs: request.extraAgentArgs }

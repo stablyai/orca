@@ -96,7 +96,8 @@ export async function createWebRuntimeSessionTerminalResult(
       const keyboardProtocol = buildDefaultTerminalOptions().vtExtensions?.kittyKeyboard
       const terminalOptions = createAgentSessionTerminalOptions(
         keyboardProtocol,
-        publishedTerminalColorQueryReplyColors()
+        publishedTerminalColorQueryReplyColors(),
+        args.agentSessionKind !== 'resume' && args.codexChatRecovery === true
       )
       const trustOptions = createAgentSessionTrustWorktreeOptions(args.trustWorktreeId)
       let legacyAlreadyPlacedInGroup = false
