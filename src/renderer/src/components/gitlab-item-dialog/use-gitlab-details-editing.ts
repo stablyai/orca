@@ -30,6 +30,7 @@ export function useGitLabDetailsEditing(
     bodyDraft,
     claimDetailsOwner,
     details,
+    editingDetails,
     labelDraft,
     labelOptions,
     labelOptionsLoading,
@@ -228,10 +229,23 @@ export function useGitLabDetailsEditing(
     titleDraft
   ])
 
+  const hasUnsavedChanges = (): boolean => {
+    const editStart = editStartRef.current
+    return (
+      editingDetails &&
+      editStart !== null &&
+      (titleDraft.trim() !== editStart.title ||
+        bodyDraft !== editStart.body ||
+        formatGitLabLabelDraft(parseGitLabLabelDraft(labelDraft)) !==
+          formatGitLabLabelDraft(editStart.labels))
+    )
+  }
+
   return {
     handleCancelDetailsEdit,
     handleSaveDetails,
     handleStartDetailsEdit,
+    hasUnsavedChanges,
     loadGitLabLabelOptions
   }
 }

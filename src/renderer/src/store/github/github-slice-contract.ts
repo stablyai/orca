@@ -248,7 +248,9 @@ export type GitHubSlice = {
     displayLimit: number,
     query: string,
     page: number,
-    options?: Pick<FetchOptions, 'noCache' | 'requireComplete' | 'wakeWslDistro'>
+    options?: Pick<FetchOptions, 'noCache' | 'requireComplete' | 'wakeWslDistro'> & {
+      skipExhausted?: boolean
+    }
   ) => Promise<
     | {
         items: GitHubWorkItem[]
