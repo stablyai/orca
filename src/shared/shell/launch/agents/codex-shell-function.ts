@@ -27,6 +27,8 @@ export const CODEX_COMMAND_IDENTITY_ENV_KEYS = [
 // Blank Orca's clipboard marker for commands Codex runs: agy reads SSH_CONNECTION as a remote host and ignores its local login (#37723).
 // Why set, not exclude: -c exclude would replace the user's own exclude list. Real SSH never reports port 0.
 const CLEAR_SSH_MARKER_ARG = "shell_environment_policy.set.SSH_CONNECTION=''"
+// Managed homes own auth.json; force file store inside the isolate gate (-c opts out of shared daemon, which reads config.toml).
+const MANAGED_HOME_FILE_AUTH_STORE_ARG = 'cli_auth_credentials_store=file'
 
 // Skip apostrophes: TOML literals cannot hold them and Codex parse fallback may truncate paths; missing identity is safer than wrong identity.
 const identitySetArg = (key: string, value: string): string =>
@@ -61,6 +63,7 @@ if ! typeset -f codex >/dev/null 2>&1 && [[ -n "\${__orca_codex_binary:-}" && -x
     if [[ "$__orca_codex_identity" != 0 ]]; then
 ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      [[ -z "\${${key}:-}" || "\${${key}}" == *"'"* ]] || set -- -c "${identitySetArg(key, `\${${key}}`)}" "$@"`).join('\n')}
       [[ "\${SSH_CONNECTION:-}" != '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' ]] || set -- -c "${CLEAR_SSH_MARKER_ARG}" "$@"
+      [[ -z "\${ORCA_CODEX_HOME:-}" ]] || set -- -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" "$@"
     fi
     # Why probe every launch: a cached answer goes stale across an upgrade, and 0.155 and older exit 2 on the flag.
     if [[ "$__orca_codex_isolate" != 0 ]]; then
@@ -93,6 +96,7 @@ ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `      test -n "$${key}"; and not
       if test "$SSH_CONNECTION" = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}'; or begin; test "$${REMOTE_VIEWER_CLIPBOARD_ENV}" = 1; and not set -q SSH_CONNECTION; and not set -q SSH_TTY; end
         set argv -c "${CLEAR_SSH_MARKER_ARG}" $argv
       end
+      test -n "$ORCA_CODEX_HOME"; and set argv -c "${MANAGED_HOME_FILE_AUTH_STORE_ARG}" $argv
     end
     if test "$ORCA_CODEX_ISOLATE" != 0; and not string match -qr -- '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}' $argv; and command codex --help 2>/dev/null </dev/null | string match -q -- '*--no-daemon*'
       set argv --no-daemon $argv
@@ -112,11 +116,9 @@ set -e __orca_codex_type`
 
 // Keep the identity loop compact to share PowerShell’s command-line budget with startup commands.
 export function getPowerShellCodexShellLaunchPreflight(): string {
-  return `$orcaCodexCommand = Get-Command codex -ErrorAction SilentlyContinue | Select-Object -First 1
-if ($orcaCodexCommand -and
-    $orcaCodexCommand.CommandType -in @("Application", "ExternalScript")) {
+  return `if (Get-Command codex -ea 0 | Select-Object -First 1 | Where-Object CommandType -in Application, ExternalScript) {
     function Global:codex {
-        $exe = Get-Command codex -CommandType Application,ExternalScript -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source
+        $exe = Get-Command codex -CommandType Application,ExternalScript -ea 0 | Select-Object -First 1 -ExpandProperty Source
         if (-not $exe) {
             Write-Error "codex executable not found"
             $global:LASTEXITCODE = 127
@@ -137,7 +139,8 @@ if ($orcaCodexCommand -and
             } catch {
             }
         }
-        if ($env:ORCA_CODEX_ISOLATE -ne '0' -and -not (@($args) -cmatch '${CODEX_NO_DAEMON_SKIP_ARG_PATTERN}')) {
+        $isolate = $env:ORCA_CODEX_ISOLATE -ne '0' -and -not (@($args) -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')
+        if ($isolate -and @($args) -cnotcontains '--no-daemon') {
             try {
                 if ((& $exe @flags --help 2>$null) -match '--no-daemon') {
                     $flags += '--no-daemon'
@@ -147,9 +150,10 @@ if ($orcaCodexCommand -and
         }
         $remoteClip = $env:${REMOTE_VIEWER_CLIPBOARD_ENV} -eq '1' -and -not (Test-Path Env:SSH_CONNECTION) -and -not (Test-Path Env:SSH_TTY)
         $identity = @()
-        if ($env:ORCA_CODEX_ISOLATE -ne '0' -and -not (@($args) -cmatch '${CODEX_SHARED_SERVER_ARG_PATTERN}')) {
+        if ($isolate) {
             foreach ($k in ${CODEX_COMMAND_IDENTITY_ENV_KEYS.map((key) => `'${key}'`).join(',')}) { $v = [Environment]::GetEnvironmentVariable($k); if ($v -and -not $v.Contains("'")) { $identity += '-c', "${identitySetArg('$k', '$v')}" } }
             if ($remoteClip -or $env:SSH_CONNECTION -ceq '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}') { $identity += '-c', "${CLEAR_SSH_MARKER_ARG}" }
+            if ($env:ORCA_CODEX_HOME) { $identity += '-c', '${MANAGED_HOME_FILE_AUTH_STORE_ARG}' }
         }
         $argv = @(__OrcaEscapeNativeArgs $exe (@($identity) + @($args)))
         if ($remoteClip) { $env:SSH_CONNECTION = '${CODEX_REMOTE_VIEWER_SSH_CONNECTION}' }
@@ -168,6 +172,5 @@ if ($orcaCodexCommand -and
         }
         $global:LASTEXITCODE = $LASTEXITCODE
     }
-}
-Remove-Variable orcaCodexCommand -ErrorAction SilentlyContinue`
+}`
 }

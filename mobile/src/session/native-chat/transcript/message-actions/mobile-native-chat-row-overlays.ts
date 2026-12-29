@@ -34,6 +34,12 @@ export type MobileNativeChatRowOverlays = {
   openRewind: (itemId: string) => void
   /** Reads host image paths the phone cannot load itself. */
   imageSource?: MobileNativeChatImageSource
+  /** Opens a tapped link by the chat's link setting; `ask` shows the choices where the caller can. */
+  routeLink?: (url: string, ask: (url: string) => void) => void
+  /** Absent where the host can't open a browser tab for this chat. */
+  openLinkInOrca?: (url: string) => void
+  /** Whether the chat's composer is shown and editable, so Select text may quote into its draft. */
+  reportComposerPresent?: (present: boolean) => void
 }
 
 export const MobileNativeChatRowOverlaysContext = createContext<MobileNativeChatRowOverlays>({

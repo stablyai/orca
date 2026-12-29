@@ -31,6 +31,11 @@ export function recordSwitchWrites(writes: SwitchWrites, updates: Partial<Global
   }
 }
 
+export const shouldRollbackSettingsOnIndeterminate = (
+  updates: Partial<GlobalSettings>,
+  enablingRail: boolean
+): boolean => enablingRail || 'agentCliUpdateMode' in updates || 'agentHookAdmission' in updates
+
 /** Restores the keys a failed flush wrote unless a later write already replaced them. */
 export function createSettingsFlushRollback(
   runtime: { state: { settings: GlobalSettings } },
@@ -73,6 +78,14 @@ export function createSettingsFlushRollback(
         restoredSettings,
         { deleteOrcaChatsWithWorkspace: restoredSettings.deleteOrcaChatsWithWorkspace }
       ).deleteChatHistoryWithWorkspace
+    }
+    if (
+      !('computerAwakeMode' in restoredUpdates) &&
+      'keepComputerAwakeWhileAgentsRun' in restoredUpdates &&
+      restoredSettings.computerAwakeMode !== undefined
+    ) {
+      restoredSettings.keepComputerAwakeWhileAgentsRun =
+        restoredSettings.computerAwakeMode !== 'off'
     }
     createAgentModelCatalogSettingsExpiry(agentModelCatalogStore, runtime.state.settings)(
       restoredUpdates,

@@ -3,8 +3,8 @@
  * (`/mnt/` by default) and applies `wsl.conf` changes on its next start, so the guest resolves the
  * drive's mount directory itself at the moment of use; the host keeps no copy that can go stale.
  */
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
-import { fromWindowsWslNameChars, parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
+import { fromWindowsWslNameChars, parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { runWslProcess } from '../execution/wsl-runner'
 
 const DRIVE_PATH = /^([A-Za-z]):[/\\](.*)$/
@@ -65,11 +65,6 @@ export function wslGuestShellPaths(
 /** A WSL UNC path as its Linux path; a literal `//wsl$/x` off Windows is an ordinary directory. */
 export function guestUncPath(path: string): string {
   return (process.platform === 'win32' ? parseWslUncPath(path)?.linuxPath : null) ?? path
-}
-
-/** True when any value needs the guest to resolve a drive mount. */
-export function hasWindowsDrivePath(paths: readonly string[]): boolean {
-  return paths.some((path) => DRIVE_PATH.test(path))
 }
 
 /**

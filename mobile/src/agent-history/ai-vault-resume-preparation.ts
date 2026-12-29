@@ -45,11 +45,14 @@ export async function prepareMobileAiVaultSessionResume(
         )
     )
   }
+  const result = aiVaultResumePreparationRun.interpret(response)
   // Why: old resumes kept the recorded home for sessions that need no readying.
   if (!aiVaultSessionNeedsResumePreparation(session)) {
-    return session
+    return aiVaultSessionAfterResumePreparation(session, {
+      useRealCodexHome: false,
+      installedAgentCommand: result?.installedAgentCommand
+    })
   }
-  const result = aiVaultResumePreparationRun.interpret(response)
   return aiVaultSessionAfterResumePreparation(session, {
     useRealCodexHome: result?.useRealCodexHome === true,
     substituteCodexHome: result?.substituteCodexHome
@@ -66,13 +69,13 @@ export function aiVaultResumeRefusalText(
     case 'agent_session_conflict':
       return translate(
         'session.aiVaultResumePreparation.openInChat',
-        'This {{agent}} conversation is open in a chat. Refresh Session History to open it.',
+        'This {{agent}} conversation is open in a chat. Refresh Agent history to open it.',
         options
       )
     case 'agent_session_ownership_unknown':
       return translate(
         'session.aiVaultResumePreparation.ownershipUnknown',
-        'Orca could not confirm who owns this {{agent}} conversation. Refresh Session History and try again.',
+        'Orca could not confirm who owns this {{agent}} conversation. Refresh Agent history and try again.',
         options
       )
     case 'execution_owner_reconciling':

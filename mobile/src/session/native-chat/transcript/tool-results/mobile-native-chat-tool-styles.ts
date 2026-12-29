@@ -1,5 +1,5 @@
 import { StyleSheet } from 'react-native'
-import { radii, spacing, type as typeRoles, typography } from '../../../../theme/mobile-theme'
+import { radii, spacing, typography } from '../../../../theme/mobile-theme'
 import {
   chatMetaType,
   chatRowType,
@@ -35,7 +35,7 @@ export function diffGutterWidth(gutterChars: number, fontSize: number): number {
   )
 }
 
-export const toolStylesSheet = themedStyleSheet((colors) => ({
+export const toolStylesSheet = themedStyleSheet((colors, scheme) => ({
   run: {},
   viewedImages: {
     flexDirection: 'row',
@@ -69,6 +69,11 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   headerMarks: {
     flexShrink: 0
   },
+  // Flat runs skip the header, so keep the interrupted-step count aligned on the text column.
+  flatInterrupted: {
+    paddingLeft: TRANSCRIPT_TEXT_INDENT,
+    paddingTop: spacing.xs
+  },
   // The rule runs down the middle of the header's glyph slot; member glyphs start on the words' column.
   members: {
     marginLeft: TRANSCRIPT_GLYPH_SLOT / 2,
@@ -92,25 +97,10 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
     flexShrink: 0,
     color: colors.textMuted
   },
-  lineName: {
-    flexShrink: 0,
-    maxWidth: '60%'
-  },
+  // A step's words sit a shade under the agent's prose, so the answer leads the screen.
   lineTarget: {
     flexShrink: 1,
-    color: colors.textPrimary
-  },
-  // A command shown for want of a description: the code face, muted, so words outrank it.
-  lineCommand: {
-    fontFamily: typeRoles.code.fontFamily,
     color: colors.textSecondary
-  },
-  // A failed step's last output line, under its words.
-  failureLine: {
-    marginTop: -spacing.xs,
-    paddingLeft: TRANSCRIPT_TEXT_INDENT,
-    color: colors.statusRed,
-    fontFamily: typeRoles.code.fontFamily
   },
   lineLink: {
     textDecorationLine: 'underline'
@@ -129,10 +119,27 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   caretOpen: {
     transform: [{ rotate: '90deg' }]
   },
+  // Every disclosure chevron sits at its row's end, past the words.
+  rowEnd: {
+    marginLeft: 'auto'
+  },
+  // An edit's +/− counts, pushed into the right column.
+  counts: {
+    marginLeft: 'auto'
+  },
   detail: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,
     paddingVertical: spacing.xs,
     gap: 6
+  },
+  // The drawer already insets its content 16; the detail sits on that edge.
+  detailInSheet: {
+    marginLeft: 0
+  },
+  // "Command" and "Output" over their boxes in a step's sheet.
+  sheetSection: {
+    color: colors.textMuted,
+    marginTop: spacing.sm
   },
   codeBox: {
     borderRadius: radii.surface,
@@ -231,16 +238,20 @@ export const toolStylesSheet = themedStyleSheet((colors) => ({
   countAdded: {
     color: colors.gitDecorationAdded
   },
+  // Dark's decoration red is under 4.5:1 as text on the chat.
   countRemoved: {
-    color: colors.gitDecorationDeleted
+    color: scheme === 'dark' ? colors.diffDeletedSign : colors.gitDecorationDeleted
   },
+  // The list's 8 pt between a row and its card; the coloured lines run to the card's edges on every side.
   diffBody: {
     marginLeft: TRANSCRIPT_TEXT_INDENT,
-    marginTop: spacing.xs,
-    marginBottom: spacing.xs,
+    marginTop: spacing.sm,
+    marginBottom: spacing.sm,
     maxHeight: 288,
     flexGrow: 0,
-    paddingHorizontal: 0
+    paddingHorizontal: 0,
+    paddingVertical: 0,
+    overflow: 'hidden'
   },
   diffRow: {
     flexDirection: 'row',

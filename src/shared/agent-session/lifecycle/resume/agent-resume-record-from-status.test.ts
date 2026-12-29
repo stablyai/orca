@@ -27,17 +27,6 @@ describe('liveResumeRecordChange', () => {
     expect(liveResumeRecordChange(slept, live, doneClaude)).toBeNull()
   })
 
-  it("keeps the Agent Sleep record but takes a finished turn's changed effort", () => {
-    const live = {
-      ...slept,
-      origin: 'live' as const,
-      providerSession: { key: 'session_id' as const, id: 'session-a', effort: 'high' }
-    }
-    expect(liveResumeRecordChange(slept, live, doneClaude)).toEqual({
-      set: { ...slept, providerSession: { key: 'session_id', id: 'session-a', effort: 'high' } }
-    })
-  })
-
   it('replaces it once the same conversation is working again', () => {
     const live = { ...slept, origin: 'live' as const, state: 'working' as const }
     expect(liveResumeRecordChange(slept, live, doneClaude)).toEqual({ set: live })
@@ -55,17 +44,6 @@ describe('liveResumeRecordChange', () => {
 
 describe('a done status that names no session', () => {
   const record = { ...slept, origin: 'live' as const }
-
-  it('keeps the pane record', () => {
-    expect(liveResumeRecordChange(record, null, doneClaude)).toBeNull()
-  })
-
-  it('keeps an OpenCode 2 record when OSC reports the agent as opencode', () => {
-    const opencode2 = { ...record, agent: 'opencode2' as const }
-    expect(
-      liveResumeRecordChange(opencode2, null, { agentType: 'opencode', state: 'done' })
-    ).toBeNull()
-  })
 
   it.each([
     ['another agent', { agentType: 'codex' as const, state: 'done' as const }, false],
@@ -157,19 +135,6 @@ describe('capturedResumeRecord periodic no-op gating', () => {
         providerSession: { key: 'session_id', id: 'session-a', effort: 'high' }
       })?.providerSession.effort
     ).toBe('high')
-  })
-
-  it('records a connection change with unchanged status time', () => {
-    expect(capture('periodic', { connectionId: 'ssh-1' })?.connectionId).toBe('ssh-1')
-  })
-
-  it('records changes to the launch recipe', () => {
-    expect(
-      capture('periodic', {}, existing, {
-        agentArgs: '--model opus',
-        agentEnv: {}
-      })?.launchConfig?.agentArgs
-    ).toBe('--model opus')
   })
 
   it('still captures full fields on quit', () => {

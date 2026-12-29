@@ -1,3 +1,5 @@
+import type { RuntimeKey } from '../../construction/runtime-key'
+import { structuredWorkerProcessIncarnation } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-incarnation'
 import { readActingSessionWorkspaceKey } from '../../rpc/orchestration/callers/orchestration-session-caller'
 import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import {
@@ -10,10 +12,12 @@ import {
 } from '../../../../shared/agent-session/view/chat-pane-address'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { WorkspaceBotOwner } from '../../../../shared/worktree/types'
-import { readHostBotWorkspacePlace } from '../../../bots/bot-workspace-place'
-import { loadedBotGroupHomeFolderIds, groupHomeMemberBot } from '../../../bots/bot-group-runtime'
+import { readHostBotWorkspacePlace } from '../../../bots/workspaces/bot-workspace-place'
+import {
+  loadedBotGroupHomeFolderIds,
+  groupHomeMemberBot
+} from '../../../bots/groups/bot-group-runtime-registry'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import {
   botCreatedLineage,
   resolveBotCaller,
@@ -36,8 +40,6 @@ type BotLineageDeps = LineageDeps & {
   ) => { botId: string; folderWorkspaceId: string } | undefined
   resolveOriginChatSessionId?: (sessionId: string) => string | undefined
 }
-
-const MAX_ORIGIN_CHAT_HOPS = 8
 
 function chatClearChainSessionIds(rootId: string, extraSessionId?: string): string[] {
   const store = readAgentSessionRecordStore()
@@ -97,23 +99,30 @@ function resolveVisibleOriginChatSessionId(
   }
   const seen = new Set<string>([current])
   let pendingPaneKey: string | null = null
-  for (let hop = 0; hop < MAX_ORIGIN_CHAT_HOPS; hop += 1) {
+  while (true) {
     let row: unknown
     if (pendingPaneKey === null) {
-      const sessions = chatClearChainSessionIds(current, hop === 0 ? sessionId : undefined)
+      const sessions = chatClearChainSessionIds(current, seen.size === 1 ? sessionId : undefined)
       const panes = sessions.map(chatPaneKey)
-      // `partitionWorkerChats` keeps a worker chat visible once it starts a non-deleted dispatch.
-      if (isStarter(sessions, panes)) {
-        return current
-      }
+      // Later assignments do not change which chat started a structured worker.
       row = db.db
-        .prepare(
-          `SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+        .prepare(`SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
+           WHERE assignee_orca_session_id = ? AND process_incarnation = ?
+           ORDER BY rowid LIMIT 1`)
+        .get(current, structuredWorkerProcessIncarnation(current))
+      if (!row) {
+        if (isStarter(sessions, panes)) {
+          return current
+        }
+        row = db.db
+          .prepare(
+            `SELECT creator_orca_session_id, creator_pane_key FROM dispatch_contexts
            WHERE assignee_orca_session_id IN (SELECT value FROM json_each(?1))
               OR assignee_pane_key IN (SELECT value FROM json_each(?2))
            ORDER BY rowid DESC LIMIT 1`
-        )
-        .get(JSON.stringify(sessions), JSON.stringify(panes))
+          )
+          .get(JSON.stringify(sessions), JSON.stringify(panes))
+      }
       if (!row || typeof row !== 'object') {
         return current
       }
@@ -159,7 +168,6 @@ function resolveVisibleOriginChatSessionId(
     seen.add(`pane:${creatorPane}`)
     pendingPaneKey = creatorPane
   }
-  return undefined
 }
 
 /** Lineage + durable `botOwner` stamping from the actor issuing a create. */
@@ -168,20 +176,17 @@ export class BotWorktreeLineageController extends RuntimeWorktreeLineageControll
 
   /** A runtime's controller reads session claims as acting sessions, refusing other hosts' ids. */
   static forRuntime(
-    runtime: Parameters<typeof readActingSessionWorkspaceKey>[0],
+    runtime: Parameters<typeof readActingSessionWorkspaceKey>[0] & RuntimeKey,
     deps: LineageDeps
   ): BotWorktreeLineageController {
     return new BotWorktreeLineageController({
       ...deps,
       readBotWorkspacePlace: (id, host) =>
         readHostBotWorkspacePlace(deps.getStore(), id, host, () =>
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-          loadedBotGroupHomeFolderIds(runtime as unknown as OrcaRuntimeService)
+          loadedBotGroupHomeFolderIds(runtime)
         ),
       getSessionWorkspaceKey: (id) => readActingSessionWorkspaceKey(runtime, id, 'worktree.create'),
-      groupHomeMemberBot: (key, sessionId) =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forRuntime is called only on OrcaRuntimeService.
-        groupHomeMemberBot(runtime as unknown as OrcaRuntimeService, key, sessionId),
+      groupHomeMemberBot: (key, sessionId) => groupHomeMemberBot(runtime, key, sessionId),
       resolveOriginChatSessionId: (sessionId) =>
         resolveVisibleOriginChatSessionId(sessionId, deps.getDb)
     })

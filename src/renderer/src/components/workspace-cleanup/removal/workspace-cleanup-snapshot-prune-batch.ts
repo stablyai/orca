@@ -1,8 +1,13 @@
-import type { WorkspaceCleanupBackgroundRemovalArgs } from './settlement/workspace-cleanup-background-removal'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
+export type WorkspaceCleanupSnapshotPruneBatch = {
+  batchId: string
+  begin: () => Promise<void>
+  finish: () => Promise<void>
+}
+
 export function createWorkspaceCleanupSnapshotPruneBatch():
-  | WorkspaceCleanupBackgroundRemovalArgs['snapshotPruneBatch']
+  | WorkspaceCleanupSnapshotPruneBatch
   | undefined {
   const begin = window.api.workspaceCleanup.beginRemovalSnapshotPruneBatch
   const record = window.api.workspaceCleanup.recordRemovalSnapshotPrune
@@ -15,5 +20,18 @@ export function createWorkspaceCleanupSnapshotPruneBatch():
     batchId,
     begin: () => begin({ batchId }),
     finish: () => finish({ batchId })
+  }
+}
+
+export async function trySnapshotPruneBatchStep(
+  batch: WorkspaceCleanupSnapshotPruneBatch,
+  step: 'begin' | 'finish'
+): Promise<boolean> {
+  try {
+    await batch[step]()
+    return true
+  } catch (error) {
+    console.warn(`Failed to ${step} workspace cleanup snapshot prune batch:`, error)
+    return false
   }
 }

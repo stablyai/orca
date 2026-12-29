@@ -7,11 +7,13 @@ import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/q
 /** One question's unsent picks (Other… is -1) and typed words. */
 export type MobileNativeChatAskDraft = { picks: readonly number[]; other: string }
 
-/** Unsent answers kept by question key outside the card: `saved` seeds it, and `onChange` gets every
- *  shown question's answer after each edit, so the kept copy is always the whole card. */
+/** Each edit reports all shown answers and the key of the question that changed. */
 export type MobileNativeChatAskDrafts = {
   saved?: Readonly<Record<string, MobileNativeChatAskDraft>>
-  onChange: (questions: Record<string, MobileNativeChatAskDraft>) => void
+  onChange: (questions: Record<string, MobileNativeChatAskDraft>, editedKey?: string) => void
+  /** The question a several-question card was left on, and each move to another. */
+  step?: number
+  onStep?: (index: number) => void
 }
 
 export function useMobileNativeChatAskAnswers(
@@ -66,7 +68,8 @@ export function useMobileNativeChatAskAnswers(
     })
     latest.current[key] = { ...shown(qi), ...latest.current[key], ...change }
     currentDrafts.onChange(
-      Object.fromEntries(keys.map((k, at) => [k, latest.current[k] ?? shown(at)]))
+      Object.fromEntries(keys.map((k, at) => [k, latest.current[k] ?? shown(at)])),
+      key
     )
     return true
   }

@@ -1,11 +1,14 @@
 // A remote host's Dispatches live on it, so its worker lineage is read from it and stored under it.
 
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  isRestoredLineage,
+  type AgentStatusOrchestrationContext
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import { parseOrchestration } from '../../../../shared/agent-status/store/agent-status-store-status-codec'
 import {
   AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS,
@@ -13,11 +16,12 @@ import {
 } from '../../../../shared/rpc-contract/agent-activity/agent-activity-params'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 type HostRead = {
   reading: boolean
   queued: boolean
-  /** The connection that answered method_not_found; a host only gains the method by restarting. */
+  /** The connection that said it lacks the method; a host only gains the method by restarting. */
   unsupportedAt: number | null
   /** Last revision applied from this host on `revisionAt`'s connection; reset on reconnect or store clear. */
   revision: number | null
@@ -88,26 +92,28 @@ function hostRemoved(environmentId: string): boolean {
   return removed !== undefined && isRemovedRuntimeEnvironmentId(environmentId, removed)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** Only well-formed contexts under bounded keys, at most the host-side cap; a malformed reply reads as none. */
 export function parseRemoteAgentOrchestration(
   result: unknown
 ): Record<string, AgentStatusOrchestrationContext> {
   const contexts: Record<string, AgentStatusOrchestrationContext> = Object.fromEntries([])
-  const raw = isRecord(result) ? result.contexts : undefined
-  if (!isRecord(raw)) {
+  if (!isPlainRecord(result) || !isPlainRecord(result.contexts)) {
     return contexts
   }
+  const restored = isPlainRecord(result.restoredContexts) ? result.restoredContexts : {}
   let count = 0
-  for (const [key, value] of Object.entries(raw)) {
-    if (count >= AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS) {
-      break
-    }
-    const context = key.length <= MAX_PANE_KEY_LENGTH ? parseOrchestration(value) : null
-    if (context) {
+  for (const source of [result.contexts, restored]) {
+    for (const [key, value] of Object.entries(source)) {
+      if (count >= AGENT_ACTIVITY_ORCHESTRATION_MAX_CONTEXTS) {
+        return contexts
+      }
+      const context = key.length <= MAX_PANE_KEY_LENGTH ? parseOrchestration(value) : null
+      if (
+        !context ||
+        (source === restored && (Object.hasOwn(contexts, key) || !isRestoredLineage(context)))
+      ) {
+        continue
+      }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: parseOrchestration checked every field of the context type.
       contexts[key] = context as AgentStatusOrchestrationContext
       count += 1
@@ -117,7 +123,7 @@ export function parseRemoteAgentOrchestration(
 }
 
 function parseRevision(result: unknown): number | null {
-  if (!isRecord(result)) {
+  if (!isPlainRecord(result)) {
     return null
   }
   return typeof result.revision === 'number' &&
@@ -155,7 +161,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
     // A host removed mid-read must not leave its lineage behind.
     if (!hostRemoved(environmentId)) {
       const revision = parseRevision(result)
-      const unchanged = isRecord(result) && result.unchanged === true
+      const unchanged = isPlainRecord(result) && result.unchanged === true
       if (unchanged && sinceRevision !== undefined) {
         if (revision !== null) {
           read.revision = revision
@@ -171,7 +177,7 @@ async function readHost(environmentId: string, read: HostRead, attempt: number):
     }
   } catch (error) {
     // An older host has no such method; its rows stay flat as before rather than being asked again.
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_278)) {
       read.unsupportedAt = getRuntimeEnvironmentConnectionGeneration(environmentId)
       watchUnsupportedHosts()
     } else {

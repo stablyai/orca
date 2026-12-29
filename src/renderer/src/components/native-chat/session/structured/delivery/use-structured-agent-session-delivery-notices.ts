@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef } from 'react'
+import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -6,7 +7,7 @@ import type {
 import { dispatchWasWithdrawn } from '../../../../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { structuredAgentSessionCommandItemIds } from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
 import { structuredAgentSessionDeliveryNotices } from './structured-agent-session-delivery-notices'
-import type { StructuredAgentSessionPendingSend } from './structured-agent-session-pending-sends'
+import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import { useStructuredAgentSessionStartFailureFacts } from '../../../messages/notices/use-structured-agent-session-start-failure-facts'
 import type { NativeChatDeliveryNotice } from '../../../messages/rows/NativeChatMessageRow'
 import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
@@ -35,6 +36,7 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
   const startFailures = args.startFailures ?? loadedFailures
   const commandItemIds = useCommandItemIds(args.journalItems, hasRejected)
   const held = args.heldNotices
+  const languageRevision = useUiLanguageRevision()
   const own = useMemo(
     () =>
       structuredAgentSessionDeliveryNotices({
@@ -44,7 +46,8 @@ export function useStructuredAgentSessionDeliveryNotices(args: {
         startFailures,
         commandItemIds
       }),
-    [pending, submissions, agentName, startFailures, commandItemIds]
+    // oxlint-disable-next-line react-hooks/exhaustive-deps -- notice text is translated.
+    [pending, submissions, agentName, startFailures, commandItemIds, languageRevision]
   )
   const notices = useMemo(() => (held?.size ? new Map([...held, ...own]) : own), [own, held])
   // Reuse unchanged notices/maps across submission batches to avoid rerendering rows.

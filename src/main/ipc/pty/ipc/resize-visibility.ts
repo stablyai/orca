@@ -1,5 +1,5 @@
 import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
-import { getPtyIpc } from '../pty-host-bindings'
+import { getPtyIpc } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { installTerminalViewAttributesIpc } from './terminal-view-attributes-ipc'
 import { installPtyDeliveryAckIpc } from './delivery-ack-ipc'
@@ -10,15 +10,20 @@ import {
   shouldDropHiddenRendererPtyData,
   shouldVisibleViewRevealHiddenRendererPty
 } from '../delivery/pty-hidden-delivery-gate'
-import { tryGetProviderForPty, closeStartupQueryAuthorityForPty } from '../provider/registry'
+import {
+  tryGetProviderForPty,
+  closeStartupQueryAuthorityForPty
+} from '../../../providers/pty/registry'
 import {
   activeRendererPtys,
   invalidatePendingPtyDrainPolicy,
   invalidatePendingPtyDrainPriority,
   ptySizes,
   rendererVisibilityKnownPtys,
-  visibleRendererPtys
+  visibleRendererPtys,
+  visibleRendererPtySince
 } from '../delivery/visibility-state'
+import { prioritizeRestore } from '../../../providers/pty/restore-priority'
 import { mainDeliveryBreadcrumbs } from '../delivery/debug'
 import {
   invalidateHiddenRendererPtyTail,
@@ -47,15 +52,18 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     // Fit overrides remeasure all panes; suppress the cascade so background full-width measurements cannot resize PTYs.
-    if (runtime?.isResizeSuppressed()) {
+    if (runtime?.parts.views.isResizeSuppressed()) {
       return
     }
-    // Enforce viewer-owned geometry in main too; renderer presence state lags by one IPC hop (docs/mobile-presence-lock.md).
-    const mobileOwnsResize = runtime?.getDriver(args.id).kind === 'mobile'
-    const remoteDesktopOwnsResize = runtime?.isRemoteDesktopResizeDriven?.(args.id) === true
+    // Enforce viewer-owned geometry in main too; renderer presence state lags by one IPC hop.
+    const mobileOwnsResize =
+      runtime?.parts.views.getDriver(args.id).kind === 'mobile' ||
+      !!runtime?.parts.views.getTerminalFitOverride(args.id)
+    const remoteDesktopOwnsResize =
+      runtime?.parts.views.isRemoteDesktopResizeDriven(args.id) === true
     if (mobileOwnsResize || remoteDesktopOwnsResize) {
       if (remoteDesktopOwnsResize) {
-        runtime?.recordRemoteDesktopHostReclaimTarget(args.id, args.cols, args.rows)
+        runtime?.parts.views.recordRemoteDesktopHostReclaimTarget(args.id, args.cols, args.rows)
       }
       return
     }
@@ -73,10 +81,10 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     if (previousSize && (previousSize.cols !== args.cols || previousSize.rows !== args.rows)) {
       invalidateHiddenRendererPtyTail(session, args.id)
     }
-    runtime?.onExternalPtyResize(args.id, args.cols, args.rows)
+    runtime?.parts.views.onExternalPtyResize(args.id, args.cols, args.rows)
   })
 
-  // Measurement-only reports update desktop restore geometry while viewer-owned resizing is blocked (docs/mobile-fit-hold.md).
+  // Measurement-only reports update desktop restore geometry while viewer-owned resizing is blocked.
   ipcMain.removeAllListeners('pty:reportGeometry')
   ipcMain.on('pty:reportGeometry', (event, args: { id: string; cols: number; rows: number }) => {
     if (
@@ -86,7 +94,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     ) {
       return
     }
-    runtime?.recordRendererGeometry(args.id, args.cols, args.rows)
+    runtime?.parts.views.recordRendererGeometry(args.id, args.cols, args.rows)
   })
 
   // Painted-restore acknowledgement clears daemon cold-restore cache without a response.
@@ -100,7 +108,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       return
     }
     acknowledgePaintedColdRestore(args, (pane, ptyId) =>
-      Boolean(runtime?.isRestoredPaneBoundTo(pane, ptyId))
+      Boolean(runtime?.parts.restoredPanes.isRestoredPaneBoundTo(pane, ptyId))
     )
   })
 
@@ -157,6 +165,9 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     // Preserve hidden-at-production origin through batching even if visibility changes before flush.
     rendererVisibilityKnownPtys.add(args.id)
     if (args.visible) {
+      if (!visibleRendererPtys.has(args.id)) {
+        visibleRendererPtySince.set(args.id, performance.now())
+      }
       visibleRendererPtys.add(args.id)
       closeStartupQueryAuthorityForPty(args.id)
       // Panes release main's runtime mark only on their own claim release or first gate sync; a pane
@@ -173,8 +184,16 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
       }
     } else {
       visibleRendererPtys.delete(args.id)
+      visibleRendererPtySince.delete(args.id)
     }
     session.syncPtyBackgroundedDelivery(args.id, 'visibility-report')
+  })
+
+  ipcMain.removeAllListeners('pty:prioritizeRestore')
+  ipcMain.on('pty:prioritizeRestore', (event, id: unknown) => {
+    if (typeof id === 'string' && ptyWindowHolders.isHoldingWindowEvent(event, id)) {
+      prioritizeRestore(id)
+    }
   })
 
   ipcMain.removeAllListeners('pty:setHiddenRendererPty')
@@ -238,7 +257,7 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.clearBuffer(args.id)
       .catch(() => {})
-    runtime?.clearHeadlessTerminalBuffer(args.id).catch(() => {})
+    runtime?.parts.screens.clearHeadlessTerminalBuffer(args.id).catch(() => {})
   })
 
   ipcMain.removeAllListeners('pty:resetInputModes')
@@ -255,6 +274,6 @@ export function installPtyResizeVisibilityIpc(session: PtyIpcSession): void {
     tryGetProviderForPty(args.id)
       ?.resetInputModes(args.id)
       .catch(() => {})
-    runtime?.resetHeadlessTerminalInputModes(args.id).catch(() => {})
+    runtime?.parts.screens.resetHeadlessTerminalInputModes(args.id).catch(() => {})
   })
 }

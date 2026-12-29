@@ -1,12 +1,9 @@
-import {
-  MAIN_WINDOW_KEY,
-  type WindowOwnershipView
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSessionEntriesPatch } from '../../../shared/workspace-session/workspace-session-entries-patch'
+import { MAIN_WINDOW_KEY, type WindowOwnershipView } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import { CloseIntentProvenanceTracker } from './window-view-close-intent-provenance'
 import {
   resolveSessionWriteOwnerGate,
@@ -24,7 +21,7 @@ import {
 
 export type WindowSessionOwnershipAdapter = {
   readonly ownerOf: WorkspaceOwnerLookup
-  /** Stage 2: a split workspace's view is written per group (§3.3). */
+  /** A split workspace's view is written per group. */
   readonly shareOf?: WorkspaceShareLookup
   readonly hasSecondaryClaims: () => boolean
   readonly updateWindowView: (windowKey: string, update: Partial<WindowOwnershipView>) => void

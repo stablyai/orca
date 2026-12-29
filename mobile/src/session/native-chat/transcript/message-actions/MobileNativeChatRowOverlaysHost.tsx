@@ -1,4 +1,13 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
+import {
+  useCallback,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type Dispatch,
+  type SetStateAction
+} from 'react'
 import type { AgentSessionRewindSurface } from '../../../../../../src/shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
 import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
@@ -41,6 +50,7 @@ export function MobileNativeChatRowOverlaysHost({
   linkOpenMode,
   rewind,
   rewindUnavailable = null,
+  editDraft,
   children
 }: {
   conversation: MobileNativeChatConversation
@@ -51,6 +61,8 @@ export function MobileNativeChatRowOverlaysHost({
   /** The chat's "Rewind to here"; absent where it can't rewind. */
   rewind?: AgentSessionRewindSurface
   rewindUnavailable?: MobileNativeChatRewindUnavailable | null
+  /** The chat composer's draft, which Select text can quote into; absent where there is no composer. */
+  editDraft?: Dispatch<SetStateAction<string>>
   children?: React.ReactNode
 }): React.JSX.Element {
   const t = useMobileTranslation()
@@ -74,6 +86,17 @@ export function MobileNativeChatRowOverlaysHost({
     link?: string
   }>(conversation)
   const images = useMemo(() => createMobileNativeChatImageSet(), [])
+  // Absent until a shown composer slot reports in, so no view state can quote into a hidden draft.
+  const [composerPresent, setComposerPresent] = useState(false)
+  // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
+  const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
+  useLayoutEffect(() => {
+    linkRouteRef.current = { linkOpenMode, onOpenUrlInOrca }
+  }, [linkOpenMode, onOpenUrlInOrca])
+  const routeLink = useCallback((url: string, ask: (url: string) => void) => {
+    const route = linkRouteRef.current
+    openMobileWebLink(url, route.linkOpenMode, route.onOpenUrlInOrca, ask)
+  }, [])
   const overlays = useMemo(
     () => ({
       openImage: (image: MobileNativeChatViewedImage) => setShown({ image }),
@@ -90,23 +113,16 @@ export function MobileNativeChatRowOverlaysHost({
         setShown({ actionsFor: { message, ...(options?.rewindable ? { rewindable: true } : {}) } })
       },
       openRewind,
-      imageSource
+      imageSource,
+      routeLink,
+      openLinkInOrca: onOpenUrlInOrca,
+      reportComposerPresent: setComposerPresent
     }),
-    [setShown, openRewind, imageSource, images]
+    [setShown, openRewind, imageSource, images, routeLink, onOpenUrlInOrca]
   )
-  // Why a ref: every markdown block reads openLink, so a reconnect must not change its identity.
-  const linkRouteRef = useRef({ linkOpenMode, onOpenUrlInOrca })
-  useLayoutEffect(() => {
-    linkRouteRef.current = { linkOpenMode, onOpenUrlInOrca }
-  }, [linkOpenMode, onOpenUrlInOrca])
   const openLink = useCallback(
-    (url: string) => {
-      const route = linkRouteRef.current
-      openMobileWebLink(url, route.linkOpenMode, route.onOpenUrlInOrca, (link) =>
-        setShown({ link })
-      )
-    },
-    [setShown]
+    (url: string) => routeLink(url, (link) => setShown({ link })),
+    [routeLink, setShown]
   )
   // Memoize overlay callbacks so streamed words cannot rebuild them.
   const opened = useMemo(() => {
@@ -123,12 +139,13 @@ export function MobileNativeChatRowOverlaysHost({
         message={shown.actionsFor.message}
         rewindable={shown.actionsFor.rewindable}
         rewindUnavailableMessage={unavailableLine}
+        editDraft={composerPresent ? editDraft : undefined}
         onClose={close}
       />
     ) : shown?.link ? (
       <MobileLinkActionSheet url={shown.link} onClose={close} openInOrca={onOpenUrlInOrca} />
     ) : null
-  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine])
+  }, [shown, setShown, images, onOpenUrlInOrca, unavailableLine, editDraft, composerPresent])
   return (
     <MobileNativeChatRowOverlaysContext.Provider value={overlays}>
       <MarkdownLinkHandlerContext.Provider value={openLink}>

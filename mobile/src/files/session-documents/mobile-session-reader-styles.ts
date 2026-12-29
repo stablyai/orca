@@ -117,5 +117,8 @@ export const mobileSessionReaderStylesSheet = themedStyleSheet((colors) => ({
   },
   diffPrefixDeleted: {
     color: colors.gitDecorationDeleted
+  },
+  diffNoteText: {
+    color: colors.textSecondary
   }
 }))

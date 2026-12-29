@@ -1,6 +1,6 @@
-import { agentSessionRecordFixture } from '../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionProviderHandle } from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { agentSessionRecordFixture } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import Database from '../../../sqlite/sync-database'
 import { JOURNAL_DOMAIN_SCHEMA_001 } from '../../../native-chat/agent-session-journal/database/journal-domain-schema-001'
 import { ensureJournalTextTailTable } from '../../../native-chat/agent-session-journal/database/journal-text-tail-schema'
@@ -67,6 +67,8 @@ export function makeRecord(overrides: {
 export function seedJournalDb(dbPath: string, chats: readonly SeedChat[]): void {
   const db = new Database(dbPath)
   try {
+    db.pragma('synchronous = OFF')
+    db.exec('BEGIN')
     db.exec(JOURNAL_DOMAIN_SCHEMA_001)
     ensureJournalTextTailTable(db)
     for (const chat of chats) {
@@ -121,6 +123,14 @@ export function seedJournalDb(dbPath: string, chats: readonly SeedChat[]): void 
         }
       }
     }
+    db.exec('COMMIT')
+  } catch (err) {
+    try {
+      db.exec('ROLLBACK')
+    } catch {
+      // Ignore rollback errors if no transaction is active.
+    }
+    throw err
   } finally {
     db.close()
   }

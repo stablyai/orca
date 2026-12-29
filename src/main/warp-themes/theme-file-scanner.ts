@@ -1,8 +1,8 @@
 import type { Dirent } from 'node:fs'
 import path from 'node:path'
-import type { WarpThemeImportSkippedFile } from '../../shared/terminal-themes/terminal-custom-themes'
+import type { WarpThemeImportSkippedFile } from '#shared/terminal-themes/terminal-custom-themes'
 import { sortDirectoryEntriesByName } from './directory-entry-order'
-import { openDirectory } from '../../shared/open-directory'
+import { openDirectory } from '#shared/open-directory'
 import { translateMain } from '../i18n/main-i18n'
 
 export const MAX_THEME_FILES = 200
