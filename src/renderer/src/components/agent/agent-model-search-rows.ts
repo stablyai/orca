@@ -19,6 +19,7 @@ export function agentModelSearchSections({
   query,
   currentKey,
   currentEffort,
+  edited,
   choices,
   blankTerminal,
   agentRow,
@@ -30,6 +31,8 @@ export function agentModelSearchSections({
   query: string
   currentKey: string | undefined
   currentEffort: string | undefined
+  /** The row whose level was changed since, so it names the new one. */
+  edited: string | undefined
   choices: readonly AgentPickerChoice[]
   blankTerminal: AgentPickerChoice | undefined
   agentRow: (entry: AgentPickerEntry) => Row
@@ -55,19 +58,20 @@ export function agentModelSearchSections({
   const models = setups.map((setup): Row => {
     const { name, provider } = pickerModelName(setup.entry, setup.model)
     const source = (shownNames.get(shownName(setup)) ?? 0) > 1 ? setup.model.id : provider
-    const level = setup.model.efforts.find(
-      (effort) => effort.value === setup.choices.options?.effort
-    )?.label
+    const key = setupRowKey(setup)
+    const named = setup.choices.options?.effort
+    const effort = named && key === edited ? currentEffort : named
+    const level = setup.model.efforts.find(({ value }) => value === effort)?.label
     return {
       ...agentRow(setup.entry),
-      key: setupRowKey(setup),
+      key,
       label: name,
       // The agent before the provider, which gives way first: two agents can list one model.
       detail: rowDetail(level, setup.entry.label, source),
       // A row that names a level is the pick only while that level is.
       current:
         agentPickerModelRowKey(setup.entry.agent, setup.model.id) === currentKey &&
-        (!level || setup.choices.options?.effort === currentEffort),
+        (!level || effort === currentEffort),
       legacy: setup.model.isLegacy,
       setup: { entry: setup.entry, patch: setup.choices },
       onSelect: () => pick(setup.entry, setup.choices)

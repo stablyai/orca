@@ -63,16 +63,27 @@ function preloadRegisteredAgents(
   )
 }
 
-/** Reload after local answers drop; never read older runtimes here because missing saved lists would start listing. */
-async function preloadLocal(again: boolean): Promise<void> {
+/** `changed`: reload just these agents, whose answers were dropped; never read older runtimes for them because missing saved lists would start listing. */
+async function preloadLocal(changed?: readonly string[]): Promise<void> {
   const { settings } = useAppStore.getState()
   if (!(await localStructuredChatsInUse(settings))) {
     return
   }
   const capabilities = await ensureLocalRuntimeCapabilities()
   if (hostReadsSavedModelCatalogsOnly(capabilities)) {
-    await preloadRegisteredAgents(LOCAL, LOCAL_EXECUTION_HOST_ID, null, again)
-  } else if (capabilities && !again) {
+    if (!changed) {
+      await preloadRegisteredAgents(LOCAL, LOCAL_EXECUTION_HOST_ID, null, false)
+      return
+    }
+    const registered = readHostStructuredAgentsForRuntime(LOCAL_EXECUTION_HOST_ID, null) ?? []
+    await preloadHostModelCatalogSnapshots(
+      LOCAL,
+      registered
+        .map((row) => row.agent)
+        .filter((agent) => changed.includes(optionCatalogAgent(agent))),
+      { savedOnly: true }
+    )
+  } else if (capabilities && !changed) {
     await preloadHostModelCatalogSnapshots(
       LOCAL,
       agentsWithSavedModelPick(settings?.nativeChatSessionOptions)
@@ -146,8 +157,8 @@ function agentsWithChangedLists(state: AppState, previous: AppState): string[] {
 
 /** Preload host-saved lists before chat pickers render, without starting CLIs: local after runtime/agent discovery, paired at connect/reconnect. Older hosts permit only saved-pick local agents or previously answered paired agents. Account/launch-setting changes invalidate and reload local lists. Returns unsubscribe. */
 export function installHostModelCatalogSnapshotsSync(): () => void {
-  void preloadLocal(false)
-  const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal(false))
+  void preloadLocal()
+  const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal())
   const stopAgents = subscribeHostStructuredAgents(preloadHostsWithNewAgents)
   const stopInventoryRefreshed = subscribeAgentInventoryRefreshed((target) =>
     forgetHostModelCatalogSnapshots(target, undefined, {
@@ -200,7 +211,7 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
     const changed = agentsWithChangedLists(state, previous)
     if (changed.length) {
       forgetHostModelCatalogSnapshots(LOCAL, changed)
-      void preloadLocal(true)
+      void preloadLocal(changed)
     }
   })
   return () => {

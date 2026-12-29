@@ -30,6 +30,7 @@ export function agentModelHomeSections({
   grouped,
   current,
   kept,
+  startModels,
   expanded,
   choices,
   blankTerminal,
@@ -45,6 +46,8 @@ export function agentModelHomeSections({
   current: AgentModelIdentity | undefined
   /** A row that stays listed where it was, though another is picked since. */
   kept: AgentModelIdentity | undefined
+  /** The model each agent starts with while nothing is picked, where that is known. */
+  startModels: ReadonlyMap<TuiAgent, string | undefined>
   expanded: ReadonlySet<string>
   choices: readonly AgentPickerChoice[]
   blankTerminal: AgentPickerChoice | undefined
@@ -81,6 +84,7 @@ export function agentModelHomeSections({
     // Its group's heading says why the agent can't start.
     detail: undefined,
     current: isCurrent(entry.agent),
+    setup: { entry, patch: null },
     onSelect: () => onPick(entry)
   })
   /** `inLine`: under the agent's own row, which already has the agent's key. */
@@ -89,15 +93,18 @@ export function agentModelHomeSections({
     const { top, more } = agentPickerGroupModels(entry, keptModel)
     const open = expanded.has(entry.agent)
     const known = [...top, ...more]
-    const namesDefault = known.some((model) => model.isDefault)
+    // The agent's own pick, where neither its list nor a saved pick says which model that is.
+    const offersDefault =
+      startModels.get(entry.agent) === undefined &&
+      (inLine ||
+        !known.some((model) => model.isDefault) ||
+        (kept?.agent === entry.agent && !kept.model))
     // Saved picks the list lacks; one that was picked on opening keeps its row, so nothing moves up.
     const unlisted = [...new Set([keptModel, isIn(entry) ? current?.model : undefined])].filter(
       (id): id is string => id !== undefined && !known.some((model) => model.id === id)
     )
     return [
-      // The agent's own pick, wherever its list doesn't say which model that is.
-      ...(inLine ||
-      (known.length && (!namesDefault || (kept?.agent === entry.agent && !kept.model)))
+      ...(known.length && (offersDefault || isCurrent(entry.agent))
         ? [{ ...defaultRow(entry), ...(inLine ? { key: `default:${entry.agent}` } : {}) }]
         : []),
       ...unlisted.map((model): Row => ({
@@ -140,17 +147,14 @@ export function agentModelHomeSections({
         entry.label,
         rows.length ? agentUnavailableLabel(entry.catalog.unavailable, t) : undefined
       ),
-      rows:
-        rows.length || loading ? rows : [{ ...agentRow(entry), current: isCurrent(entry.agent) }],
+      rows: rows.length || loading ? rows : [agentRow(entry)],
       loading
     }
   }
   /** One row for good: models that load later open under it instead of moving the rows below. */
   const line = (entry: AgentPickerEntry): Row[] => {
     if (!agentPickerListsModels(entry) || agentStartBlocked(entry)) {
-      return [
-        { ...agentRow(entry), current: isCurrent(entry.agent), onSelect: () => onPick(entry) }
-      ]
+      return [agentRow(entry)]
     }
     const key = `line:${entry.agent}`
     const open = expanded.has(key)

@@ -18,8 +18,8 @@ export type AgentModelPickerRow = {
   disabled?: boolean
   /** Shows or hides further rows in place, rather than picking anything. */
   toggles?: 'open' | 'closed'
-  /** The agent this row starts, and what the row chooses for it. */
-  setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices }
+  /** The agent this row starts, and what the row chooses for it; `null` drops any choice. */
+  setup?: { entry: AgentPickerEntry; patch?: AgentDedicatedChoices | null }
   onSelect: (close: boolean) => void
 }
 

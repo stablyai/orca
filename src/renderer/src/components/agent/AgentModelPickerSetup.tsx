@@ -364,6 +364,14 @@ const CARD_SLIDE_TRANSITION =
   'transform 120ms cubic-bezier(0.22, 1, 0.36, 1), opacity 90ms ease-out'
 const CARD_FADE_TRANSITION = 'opacity 90ms ease-out'
 
+/** Popper parks what it has yet to place at -200%. */
+const unplaced = (element: HTMLElement): boolean =>
+  Boolean(
+    element
+      .closest<HTMLElement>('[data-radix-popper-content-wrapper]')
+      ?.style.transform.includes('-200%')
+  )
+
 /** False while the menu itself has no place yet: a card put beside it now would fly in from there. */
 function syncSetupCardPosition(
   card: HTMLDivElement | null,
@@ -379,7 +387,7 @@ function syncSetupCardPosition(
   }
   const rootRect = root.getBoundingClientRect()
   const originTop = card.parentElement?.getBoundingClientRect().top ?? rootRect.top
-  if (rootRect.top < -100 || originTop < -100) {
+  if (unplaced(root) || unplaced(card)) {
     wasVisible.current = false
     return false
   }
@@ -421,38 +429,23 @@ export function AgentModelPickerSetupDock({
   onClose: () => void
   children: ReactNode
 }): React.JSX.Element | null {
-  const cardRef = useRef<HTMLDivElement>(null)
+  // Its popover mounts it a commit late, so placing it waits for the element itself.
+  const [card, setCard] = useState<HTMLDivElement | null>(null)
   const wasVisible = useRef(false)
-  const setCardNode = (node: HTMLDivElement | null): void => {
-    cardRef.current = node
-    if (node && beside) {
-      syncSetupCardPosition(node, rootRef.current, anchorRef.current, wasVisible, false)
-    } else if (!node) {
-      wasVisible.current = false
-    }
-  }
   useLayoutEffect(() => {
-    if (!beside) {
+    if (!beside || !card) {
       wasVisible.current = false
       return
     }
     let frame = 0
     const place = (animate: boolean): void => {
-      if (
-        !syncSetupCardPosition(
-          cardRef.current,
-          rootRef.current,
-          anchorRef.current,
-          wasVisible,
-          animate
-        )
-      ) {
+      if (!syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, animate)) {
         frame = requestAnimationFrame(() => place(false))
       }
     }
     place(true)
     return () => cancelAnimationFrame(frame)
-  }, [beside, rootRef, anchorRef, anchorKey, children])
+  }, [beside, card, rootRef, anchorRef, anchorKey, children])
   useEffect(() => {
     if (!beside) {
       return
@@ -462,11 +455,11 @@ export function AgentModelPickerSetupDock({
       return
     }
     const onScroll = (): void => {
-      syncSetupCardPosition(cardRef.current, rootRef.current, anchorRef.current, wasVisible, false)
+      syncSetupCardPosition(card, rootRef.current, anchorRef.current, wasVisible, false)
     }
     list.addEventListener('scroll', onScroll, { passive: true })
     return () => list.removeEventListener('scroll', onScroll)
-  }, [beside, rootRef, anchorRef])
+  }, [beside, card, rootRef, anchorRef])
   if (beside) {
     return (
       <Popover open>
@@ -491,7 +484,7 @@ export function AgentModelPickerSetupDock({
           }}
         >
           <div
-            ref={setCardNode}
+            ref={setCard}
             data-agent-model-setup-card=""
             className={cn(
               'pointer-events-auto w-52 overflow-hidden will-change-transform has-[[data-agent-model-setup]:empty]:pointer-events-none has-[[data-agent-model-setup]:empty]:opacity-0',

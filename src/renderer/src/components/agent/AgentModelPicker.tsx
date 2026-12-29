@@ -28,11 +28,12 @@ import { agentLaunchSetupState } from './agent-launch-setup-state'
 import { AGENT_SETTINGS_CHOICE, type AgentPickerChoice } from './agent-picker-search-rows'
 import { isTypedCharacterKey } from './use-agent-launch-picker-typed-query'
 import { usePickerHighlight } from './use-picker-highlight'
-import { usePickerRowDraft } from './use-picker-row-draft'
+import { agentPickerRowDraft, usePickerRowDraft } from './use-picker-row-draft'
 import type { AgentLaunchPickerDropdownPick } from './AgentLaunchPickerDropdown'
 import { applyAgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import {
   agentPickerGroupedAgents,
+  agentPickerListsModels,
   agentPickerModelRowKey,
   orderAgentPickerGroups
 } from '#shared/agent-launch/picker/agent-launch-picker-groups'
@@ -151,6 +152,17 @@ export function AgentModelPicker({
     [entries, agent]
   )
   const grouped = useGroupedAgents(listed, agent, loading)
+  const startModels = useMemo(
+    () =>
+      new Map(
+        listed.filter(agentPickerListsModels).map((row) => {
+          const { surface } = ownDraft(row, value, draftScope)
+          const unpicked = agentPickerDraft(row, surface)
+          return [row.agent, agentLaunchSetupState(row, unpicked, disabled, false).currentModel]
+        })
+      ),
+    [listed, value, draftScope, disabled]
+  )
 
   const take = (next: AgentPickerEntry, picked: AgentPickerDraft): void => {
     if (disabled) {
@@ -160,16 +172,8 @@ export function AgentModelPicker({
     keepOpenedSurface(draftScope, next.agent, picked.surface)
     onPick(next.agent, picked, next, picked.surface)
   }
-  const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices): void => {
-    const base = ownDraft(next, value, draftScope)
-    // Without a model the agent picks its own, over a saved one and anything picked before.
-    take(
-      next,
-      applyAgentPickerEdit(next, patch ? base : agentPickerDraft(next, base.surface), {
-        kind: 'choice',
-        patch: patch ?? { model: null }
-      })
-    )
+  const pick = (next: AgentPickerEntry, patch?: AgentDedicatedChoices | null): void => {
+    take(next, agentPickerRowDraft(next, patch, value, draftScope))
     // A row picked from the list stays where it was; a searched one joins its agent's first rows.
     setKeptFrom((from) => (searching ? undefined : (from ?? current)))
     setEdited(undefined)
@@ -181,6 +185,7 @@ export function AgentModelPicker({
     detail: agentStartDetail(row, t),
     disabled: agentPickBlocked(row, ownDraft(row, value, draftScope).surface),
     setup: { entry: row },
+    current: row.agent === entry?.agent,
     onSelect: () => pick(row)
   })
   const choiceRow = (choice: AgentPickerChoice, detail?: string): Row => ({
@@ -208,6 +213,7 @@ export function AgentModelPicker({
         query,
         currentKey,
         currentEffort: draft?.choices.options?.effort,
+        edited,
         choices,
         blankTerminal,
         agentRow,
@@ -221,13 +227,14 @@ export function AgentModelPicker({
           grouped,
           current,
           kept: keptFrom ?? current,
+          startModels,
           expanded,
           choices,
           blankTerminal,
           agentRow,
           choiceRow: (choice) => choiceRow(choice),
           onToggle: toggle,
-          onPick: (next, model) => pick(next, model === undefined ? undefined : { model }),
+          onPick: (next, model) => pick(next, model === undefined ? null : { model }),
           t
         })
       : []
@@ -241,7 +248,7 @@ export function AgentModelPicker({
   const shown = rows.find((row) => (beside ? row.key === highlight.lit : row.current))
   const shownEntry = shown?.disabled ? undefined : shown?.setup?.entry
   const shownPatch =
-    shown?.setup?.patch && shown.key !== currentKey && shown.key !== edited
+    shown?.setup?.patch !== undefined && !shown.current && shown.key !== edited
       ? JSON.stringify(shown.setup.patch)
       : undefined
   const shownDraft = usePickerRowDraft(shownEntry, shownPatch, value, draftScope)
@@ -263,6 +270,10 @@ export function AgentModelPicker({
     setEdited(undefined)
     browsed.current = false
   }
+  /** False inside a menu the card opened, whose keys only bubble through here. */
+  const isOurs = (target: EventTarget): boolean =>
+    target instanceof Node &&
+    Boolean(root.current?.contains(target) || setupPanel.current?.contains(target))
   const focusSearch = (): void =>
     root.current?.querySelector<HTMLElement>('[cmdk-input]')?.focus({ preventScroll: true })
 
@@ -291,6 +302,8 @@ export function AgentModelPicker({
       row.onSelect(close)
       return
     }
+    // A tap moves no pointer over the row first.
+    highlight.move(row.key)
     if (!row.current) {
       row.onSelect(close)
     }
@@ -319,24 +332,31 @@ export function AgentModelPicker({
       onClose()
     }
   }
+  // Before the card's own popover, which would keep Tab inside the card.
+  const onKeyDownCapture = (event: KeyboardEvent): void => {
+    clearTimeout(leaving.current)
+    if (event.key !== 'Tab' || isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
+      return
+    }
+    const stops = [
+      ...(root.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []),
+      // Beside the list, the card is in a popover of its own.
+      ...(beside ? (setupPanel.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []) : [])
+    ].filter((stop) => stop.tabIndex >= 0 && !stop.matches(':disabled, [aria-disabled="true"]'))
+    const at = event.target instanceof HTMLElement ? stops.indexOf(event.target) : -1
+    event.preventDefault()
+    event.stopPropagation()
+    stops.at((at + (event.shiftKey ? -1 : 1)) % stops.length)?.focus({ preventScroll: true })
+  }
   const onKeyDown = (event: KeyboardEvent): void => {
     highlight.endKey()
-    // The menu around this has its own typeahead, arrows and Tab.
+    // The menu around this has its own typeahead and arrows.
     event.stopPropagation()
-    if (isImeOwnedKeyboardEvent(event)) {
+    if (isImeOwnedKeyboardEvent(event) || !isOurs(event.target)) {
       return
     }
     const { target } = event
-    if (event.key === 'Tab' && !event.defaultPrevented) {
-      const stops = [
-        ...(root.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []),
-        // Beside the list, the card is in a popover of its own.
-        ...(beside ? (setupPanel.current?.querySelectorAll<HTMLElement>(TAB_STOPS) ?? []) : [])
-      ].filter((stop) => stop.tabIndex >= 0 && !stop.matches(':disabled, [aria-disabled="true"]'))
-      const at = target instanceof HTMLElement ? stops.indexOf(target) : -1
-      event.preventDefault()
-      stops.at((at + (event.shiftKey ? -1 : 1)) % stops.length)?.focus({ preventScroll: true })
-    } else if (event.key === 'Escape' && query) {
+    if (event.key === 'Escape' && query) {
       search('')
       focusSearch()
     } else if (target instanceof HTMLElement && target.matches('[role="slider"]')) {
@@ -371,7 +391,7 @@ export function AgentModelPicker({
       >
         <AgentModelPickerSetup
           draftScope={draftScope}
-          immediate={shown?.key === currentKey || shown?.key === edited}
+          immediate={shown?.current || shown?.key === edited}
           entry={shownEntry}
           draft={shownDraft}
           disabled={disabled}
@@ -392,6 +412,7 @@ export function AgentModelPicker({
       data-agent-launch-picker="true"
       data-agent-launch-setup=""
       className="flex min-h-0 flex-1 flex-col"
+      onKeyDownCapture={onKeyDownCapture}
       onKeyDown={onKeyDown}
     >
       <Command
@@ -405,8 +426,13 @@ export function AgentModelPicker({
             event.stopPropagation()
             return
           }
+          const row = event.target instanceof Element && event.target.closest('[cmdk-item]')
           // The card is about to change models, so keys must stop acting on it.
-          if (setupPanel.current?.contains(document.activeElement)) {
+          if (
+            row &&
+            row !== shownRow.current &&
+            setupPanel.current?.contains(document.activeElement)
+          ) {
             focusSearch()
           }
           highlight.command.onPointerMoveCapture()
