@@ -13,6 +13,8 @@ import {
   type PerforceWorkspaceTarget
 } from '../../../runtime/runtime-perforce-client'
 import { translate } from '@/i18n/i18n'
+import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
+import { perforceAsk } from './perforce-confirm'
 
 export type PerforceChordFile = {
   target: PerforceWorkspaceTarget
@@ -66,7 +68,10 @@ async function openForEdit(file: PerforceChordFile): Promise<void> {
   }
 }
 
-async function revertFile(file: PerforceChordFile): Promise<void> {
+async function revertFile(
+  file: PerforceChordFile,
+  confirm: ConfirmationDialogContextValue
+): Promise<void> {
   const status = await runPerforceOperation(file.target, 'status', {}, { wake: true })
   const entry = status.entries.find((candidate) => candidate.path === file.relativePath)
   if (!entry) {
@@ -78,16 +83,19 @@ async function revertFile(file: PerforceChordFile): Promise<void> {
     return
   }
   const settings = normalizePerforceSettings(useAppStore.getState().settings?.perforce)
-  if (
-    settings.confirmDestructiveActions &&
-    !window.confirm(
-      translate(
-        'perforce.ui.revertFileConfirm',
-        'Revert changes to {{path}}? This cannot be undone.',
-        { path: file.relativePath }
-      )
-    )
-  ) {
+  const confirmed = await perforceAsk(confirm)(
+    translate(
+      'perforce.ui.revertFileConfirm',
+      'Revert changes to {{path}}? This cannot be undone.',
+      {
+        path: file.relativePath
+      }
+    ),
+    settings.confirmDestructiveActions,
+    translate('perforce.ui.revertChanges', 'Revert changes'),
+    true
+  )
+  if (!confirmed) {
     return
   }
   const result = await runPerforceOperation(
@@ -109,10 +117,11 @@ async function revertFile(file: PerforceChordFile): Promise<void> {
 
 export async function runPerforceChordAction(
   action: PerforceChordAction,
-  file: PerforceChordFile
+  file: PerforceChordFile,
+  confirm: ConfirmationDialogContextValue
 ): Promise<void> {
   try {
-    await (action === 'edit' ? openForEdit(file) : revertFile(file))
+    await (action === 'edit' ? openForEdit(file) : revertFile(file, confirm))
   } catch (error) {
     toast.error(error instanceof Error ? error.message : String(error))
   }

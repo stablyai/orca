@@ -14,6 +14,8 @@ import {
 } from '../../../runtime/runtime-perforce-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { perforceActionMessages as actionMessages } from './perforce-action-messages'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { perforceAsk } from './perforce-confirm'
 
 type Run = (
   operation: () => Promise<PerforceOperationResult>,
@@ -39,7 +41,7 @@ export function usePerforceChangelistActions({
   const t = useTranslate()
   // Why wake: every p4 here is the user's own act, which may wake an idle-stopped host.
   const p4 = perforceOperationsFor(target, { wake: true })
-  const ask = (question: string, enabled: boolean): boolean => !enabled || window.confirm(question)
+  const ask = perforceAsk(useConfirmationDialog())
 
   const generateDescription = async (
     changelist: 'default' | 'new' | number,
@@ -195,46 +197,53 @@ export function usePerforceChangelistActions({
         actionMessages.unshelvedFile()
       ),
     onDeleteWithFiles: () => {
-      if (
-        ask(
-          actionMessages.deleteWithFilesConfirm(changelist.id),
-          settings.confirmDestructiveActions
-        )
-      ) {
-        void run(
-          () =>
-            p4('deleteChangelistWithFiles', {
-              changelist: changelist.id
-            }),
-          actionMessages.deletedChangelist(changelist.id)
-        )
-      }
+      void ask(
+        actionMessages.deleteWithFilesConfirm(changelist.id),
+        settings.confirmDestructiveActions,
+        t('perforce.ui.deleteChangelist', 'Delete changelist'),
+        true
+      ).then((confirmed) => {
+        if (confirmed) {
+          void run(
+            () => p4('deleteChangelistWithFiles', { changelist: changelist.id }),
+            actionMessages.deletedChangelist(changelist.id)
+          )
+        }
+      })
     },
     onCopyNumber: () => void window.navigator.clipboard.writeText(String(changelist.id)),
     onDeleteShelf: () => {
-      if (
-        ask(actionMessages.deleteShelfConfirm(changelist.id), settings.confirmDestructiveActions)
-      ) {
-        void run(
-          () =>
-            p4('deleteShelf', {
-              changelist: changelist.id
-            }),
-          actionMessages.shelfDeleted()
-        )
-      }
+      void ask(
+        actionMessages.deleteShelfConfirm(changelist.id),
+        settings.confirmDestructiveActions,
+        t('common.delete', 'Delete'),
+        true
+      ).then((confirmed) => {
+        if (confirmed) {
+          void run(
+            () => p4('deleteShelf', { changelist: changelist.id }),
+            actionMessages.shelfDeleted()
+          )
+        }
+      })
     },
-    onSubmit: () => {
+    onSubmit: async () => {
       const shelvedOnly = files.length + outsideCount === 0
+      const submitLabel = t('perforce.ui.submitChange', 'Submit change')
       const confirmed = shelvedOnly
-        ? ask(
+        ? await ask(
             actionMessages.submitShelvedConfirm(
               changelist.id,
               settings.shelfAfterSubmit === 'keep-copy'
             ),
-            settings.confirmShelvedOnlySubmit
+            settings.confirmShelvedOnlySubmit,
+            submitLabel
           )
-        : ask(actionMessages.submitChangelistConfirm(changelist.id), settings.confirmSubmit)
+        : await ask(
+            actionMessages.submitChangelistConfirm(changelist.id),
+            settings.confirmSubmit,
+            submitLabel
+          )
       if (!confirmed) {
         return
       }

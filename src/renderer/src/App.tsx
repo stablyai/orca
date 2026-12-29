@@ -44,7 +44,7 @@ import {
   type FloatingWorkspacePanelState
 } from './components/floating-terminal/workspace/use-floating-workspace-panel'
 import { useGlobalKeybindings } from '@/app-shell/app-commands/use-global-keybindings'
-import { usePerforceFileChords } from './app-shell/use-perforce-file-chords'
+import { PerforceFileChords } from './app-shell/use-perforce-file-chords'
 import { useOnboardingAndFeatureTips } from './app-shell/startup/use-onboarding-and-feature-tips'
 import { usePersistedUIWriter } from './app-shell/storage/use-persisted-ui-writer'
 import { useRuntimeGraphSync } from './runtime/sync-runtime-graph/use-runtime-graph-sync'
@@ -143,7 +143,6 @@ function App(): React.JSX.Element {
   useRuntimeGraphSync()
   useDocumentAppearance()
   useWindowVisibilityEffects()
-  usePerforceFileChords()
   // App owns active-selection removal; the Space window only mirrors selection.
   useEffect(() => installActiveWorktreeRemovalSuccessor(), [])
 
@@ -200,6 +199,7 @@ function App(): React.JSX.Element {
             <ConfirmationDialogProvider>
               {desktop && <BrowserPagePrompts />}
               <AddToChatPointMenuHost />
+              <PerforceFileChords />
               <LinkRoutingPreferenceDialogProvider>
                 <AppBackgroundServices />
                 {showsDockBadge && (

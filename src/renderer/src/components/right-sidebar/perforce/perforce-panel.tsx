@@ -84,15 +84,16 @@ export function PerforcePanel({
     }
   }
 
-  const confirmDiscard = (entries: PerforceEntry[]): void => {
+  const confirmDiscard = async (entries: PerforceEntry[]): Promise<void> => {
     if (
-      ask(actionMessages.revertEntriesConfirm(paths(entries)), settings.confirmDestructiveActions)
-    ) {
-      void run(() =>
-        p4('discard', {
-          entries
-        })
+      await ask(
+        actionMessages.revertEntriesConfirm(paths(entries)),
+        settings.confirmDestructiveActions,
+        t('perforce.ui.revertChanges', 'Revert changes'),
+        true
       )
+    ) {
+      void run(() => p4('discard', { entries }))
     }
   }
 
@@ -130,7 +131,7 @@ export function PerforcePanel({
                   })
                 )
               }
-              onDiscard={() => confirmDiscard([entry])}
+              onDiscard={() => void confirmDiscard([entry])}
             />
           }
         />
@@ -162,7 +163,7 @@ export function PerforcePanel({
             )
           }
           onMoveToNewChangelist={() => setNewChangelistPaths(paths(targets))}
-          onRevert={() => confirmDiscard(targets)}
+          onRevert={() => void confirmDiscard(targets)}
           onShelveChanges={() => shelveChanges(targets)}
         >
           {row}
@@ -337,9 +338,11 @@ export function PerforcePanel({
             className="flex-1"
             disabled={busy || !canSubmit}
             onClick={() => {
-              if (ask(actionMessages.submitDefaultConfirm(), settings.confirmSubmit)) {
-                void submitDefault()
-              }
+              void ask(
+                actionMessages.submitDefaultConfirm(),
+                settings.confirmSubmit,
+                t('perforce.ui.submitChange', 'Submit change')
+              ).then((confirmed) => (confirmed ? submitDefault() : undefined))
             }}
           >
             {t('perforce.ui.submitChange2', 'Submit Change')}
