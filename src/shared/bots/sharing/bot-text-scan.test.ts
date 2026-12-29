@@ -198,7 +198,9 @@ describe('flags on bot text', () => {
       `From https://user:$TOKEN@example.com to https://user:${pass}@example.com`,
       `Default https://user:\${TOKEN:-${pass}}@example.com`,
       `Clone https://$env:U:${pass}@example.com`,
-      `Clone https://user:$env:T-${pass}@example.com`
+      `Clone https://user:$env:T-${pass}@example.com`,
+      `Clone https://o'brien:it's-${pass}@example.com`,
+      `MCP at https://user:${pass}@sha256:8443/mcp`
     ]) {
       expect(kindsOn(line), line).toEqual([['secret', 2]])
     }
@@ -223,6 +225,7 @@ describe('flags on bot text', () => {
       'Clone https://x-access-token:YOUR_TOKEN@example.com/repo.git',
       'Connect to postgres://user:password@localhost:5432/app',
       `Uses docker://alpine:3.18@sha256:${'0'.repeat(64)}`,
+      `Hosts ['https://localhost:8080','alice@example.com']`,
       'Contact mailto:alice@example.com',
       'Repo git@github.com:org/repo.git',
       'Profile https://example.com/users/alice:bob@example.com',
