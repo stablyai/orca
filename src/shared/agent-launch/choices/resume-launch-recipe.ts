@@ -2,13 +2,19 @@ import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
 } from '../../agent-session/lifecycle/agent-session-resume'
+import { findAgentCopy, type AgentCopySettings } from '../catalog/agent-copies'
 import type { TuiAgent } from '../catalog/tui-agent'
 import { YOLO_TUI_AGENT_ARGS } from '../permissions/tui-agent-permissions'
 import type { AgentLaunchProfileSettings } from './tui-agent-launch-defaults'
 
 const CLAUDE_BYPASS_ARGS = YOLO_TUI_AGENT_ARGS.claude ?? ''
 
-type ConfiguredAgentEnv = Pick<AgentLaunchProfileSettings, 'agentDefaultEnv'> | null | undefined
+export class UnknownResumeCopyError extends Error {}
+
+type ConfiguredAgentEnv =
+  | (Pick<AgentLaunchProfileSettings, 'agentDefaultEnv'> & Pick<AgentCopySettings, 'agentCopies'>)
+  | null
+  | undefined
 
 // Any case, as on Windows: the agent's host is not always this one, and POSIX tools ignore other spellings.
 const CONNECTION_ENV_NAME =
@@ -43,7 +49,17 @@ export function resolveResumeLaunchRecipe(
       agentEnv: configuredConnectionEnv(agent, settings)
     }
   }
+  const { agentCopy } = launchConfig
+  // Only the execution host knows its copies. A paired client passes null.
+  if (
+    agentCopy !== undefined &&
+    settings !== null &&
+    findAgentCopy(settings, agentCopy)?.agent !== agent
+  ) {
+    throw new UnknownResumeCopyError(`Unknown agent copy "${agentCopy}"`)
+  }
   return {
+    ...(agentCopy ? { agentCopy } : {}),
     agentArgs: launchConfig.agentArgs,
     agentEnv: launchConfig.agentEnv,
     ...(launchConfig.agentCommand ? { agentCommand: launchConfig.agentCommand } : {}),

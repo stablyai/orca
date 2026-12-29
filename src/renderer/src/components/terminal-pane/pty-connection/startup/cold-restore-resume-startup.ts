@@ -19,7 +19,11 @@ import {
   agentResumeOriginNamesAnotherExecutionHost,
   sleepingRecordNamesAnotherExecutionHost
 } from '@/lib/agent-session/resume/sleeping-record-execution-host-scope'
-import { resolveResumeLaunchRecipe } from '../../../../../../shared/agent-launch/choices/resume-launch-recipe'
+import { toast } from 'sonner'
+import {
+  resolveResumeLaunchRecipe,
+  UnknownResumeCopyError
+} from '../../../../../../shared/agent-launch/choices/resume-launch-recipe'
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
@@ -133,17 +137,27 @@ export function bindBuildColdRestoreAgentResumeStartup(
         session.executionHostId
       )
     })
-    const startupPlan = buildAgentResumeStartupPlan({
-      agent,
-      providerSession,
-      cmdOverrides: state.settings?.agentCmdOverrides ?? {},
-      ...resolveResumeLaunchRecipe(
+    let recipe
+    try {
+      recipe = resolveResumeLaunchRecipe(
         launchConfig,
         agent,
         providerSession,
         // Why null: this client's proxy and CA paths are wrong on a paired server.
         session.runtimeEnvironmentId ? null : state.settings
-      ),
+      )
+    } catch (error) {
+      if (!(error instanceof UnknownResumeCopyError)) {
+        throw error
+      }
+      toast.error(error.message, { id: session.cacheKey })
+      return null
+    }
+    const startupPlan = buildAgentResumeStartupPlan({
+      agent,
+      providerSession,
+      cmdOverrides: state.settings?.agentCmdOverrides ?? {},
+      ...recipe,
       platform: resumeTarget.platform,
       agentHostPlatform: resumeTarget.agentHostPlatform,
       shell: resumeTarget.shell,

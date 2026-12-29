@@ -1,3 +1,6 @@
+import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { sleepingAgentSessionRecordSchema } from '#shared/workspace-session/workspace-session-sleeping-agents'
 import { expect, it } from 'vitest'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
@@ -8,6 +11,7 @@ import {
 import { registerBoundPty, storeOf } from '../layout/bind-first-pane.test-fixture'
 import {
   hookStatusResumeCommand,
+  quitResumeRecords,
   resumeStatusFromHookRow,
   type PaneLaunchConfigOf
 } from './hook-status-resume-records'
@@ -184,4 +188,56 @@ it('keeps a live report naming another launch off the held launch settings', () 
   )
   expect(withoutSaved).toMatchObject({ type: 'sleep', records: [{ paneKey }] })
   expect(withoutSaved).not.toHaveProperty('records.0.launchConfig')
+})
+
+it('restores the same terminal copy after its process and launch note are gone', () => {
+  const copy = {
+    id: 'claude.gateway',
+    name: 'Gateway',
+    agent: 'claude' as const,
+    args: '--verbose',
+    env: { GATEWAY: 'yes' }
+  }
+  const settings = { agentCopies: [copy] }
+  const plan = buildAgentStartupPlan({
+    ...resolveAgentStartupPlanInputs({
+      agent: 'claude',
+      settings,
+      sessionOptions: { agentCopy: copy.id },
+      platform: 'linux',
+      shell: 'posix',
+      isRemote: false
+    }),
+    prompt: '',
+    allowEmptyPromptLaunch: true
+  })!
+  const providerSession = { key: 'session_id' as const, id: 'session-a' }
+  const live = commandFor({ state: 'working', providerSession }, () => plan.launchConfig)
+  if (live?.type !== 'sleep' || !live.records[0]) {
+    throw new Error('No checkpoint')
+  }
+  const checkpoint = live.records[0]
+  const [quit] = quitResumeRecords({
+    session: { ...session, sleepingAgentSessionsByPaneKey: { [paneKey]: checkpoint } },
+    statuses: [{ ...checkpoint, agentType: 'claude' }],
+    worktreeIdOf: () => 'wt-a',
+    launchConfigOf: () => null,
+    capturedAt: 3
+  })
+  const record = sleepingAgentSessionRecordSchema.parse(
+    JSON.parse(JSON.stringify(quit ?? checkpoint))
+  )
+  const { runtime, store } = setupLayoutOwnerRuntime()
+  const resume = () =>
+    runtime.parts.launches.resolveMobileSessionResumeCommand(
+      { id: 'wt-a', path: '/workspace', connectionId: null, repo: null, folderWorkspace: null },
+      record
+    )
+  Object.assign(store, { getSettings: () => settings })
+  const restored = resume()
+  expect(restored?.command).toContain('--verbose')
+  expect(restored?.env).toMatchObject({ GATEWAY: 'yes' })
+  expect(restored?.launchConfig).toMatchObject({ agentCopy: 'claude.gateway' })
+  settings.agentCopies = []
+  expect(resume).toThrow('Unknown agent copy "claude.gateway"')
 })

@@ -45,8 +45,10 @@ function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
   if (!isRecord(config)) {
     return null
   }
-  const { agentArgs, agentEnv, agentCommand, ompResumeFilePath, forkParentSessionId } = config
+  const { agentCopy, agentArgs, agentEnv, agentCommand, ompResumeFilePath, forkParentSessionId } =
+    config
   if (
+    (agentCopy !== undefined && !isString(agentCopy)) ||
     !isString(agentArgs) ||
     !isStringRecord(agentEnv) ||
     (agentCommand !== undefined && !isString(agentCommand)) ||
@@ -58,6 +60,7 @@ function parseDaemonLaunchNote(raw: unknown): DaemonLaunchNote | null {
   return {
     launchToken,
     launchConfig: {
+      ...(agentCopy ? { agentCopy } : {}),
       agentArgs,
       agentEnv: { ...agentEnv },
       ...(agentCommand ? { agentCommand } : {}),

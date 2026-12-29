@@ -195,6 +195,7 @@ export class RuntimeAgentSessionResumption {
           ...(installedCommand ? { [request.agent]: installedCommand } : {})
         },
         ...(restored ?? {
+          agentCopy: copyId,
           agentArgs:
             request.agentArgs !== undefined
               ? request.agentArgs

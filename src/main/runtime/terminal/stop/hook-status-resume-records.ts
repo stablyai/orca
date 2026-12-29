@@ -76,8 +76,7 @@ function statusLaunchConfig(
     : (statement ?? undefined)
 }
 
-/** A sleep's snapshot of this session waits for its wake; a status from no Orca launch neither
- *  replaces it nor inherits its recipe. */
+/** A retired process cannot erase the same conversation's sleep snapshot or copy identity. */
 function keepsSleepSnapshot(
   statement: SleepingAgentLaunchConfig | null | undefined,
   existing: SleepingAgentSessionRecord | undefined,
@@ -86,7 +85,7 @@ function keepsSleepSnapshot(
   return (
     statement === null &&
     existing !== undefined &&
-    isPaneSleepRecord(existing) &&
+    (isPaneSleepRecord(existing) || existing.launchConfig?.agentCopy !== undefined) &&
     recordLaunchConfigForStatus(existing, status) !== undefined
   )
 }

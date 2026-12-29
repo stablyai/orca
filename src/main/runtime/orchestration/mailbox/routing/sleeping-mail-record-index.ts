@@ -42,6 +42,7 @@ function sameWake(a: SleepingAgentSessionRecord, b: SleepingAgentSessionRecord):
       pa.cwd === pb.cwd &&
       pa.effort === pb.effort &&
       pa.permissionMode === pb.permissionMode &&
+      la?.agentCopy === lb?.agentCopy &&
       la?.agentCommand === lb?.agentCommand &&
       la?.agentArgs === lb?.agentArgs &&
       la?.ompResumeFilePath === lb?.ompResumeFilePath &&

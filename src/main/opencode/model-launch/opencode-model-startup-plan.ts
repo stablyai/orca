@@ -164,6 +164,7 @@ export async function prepareOpenCodeModelStartupInputs(
       sessionOptions: undefined
     },
     launchConfig: buildSleepingAgentLaunchConfig({
+      agentCopy: inputs.agentCopy,
       agentCommand: command,
       agentArgs: inputs.agentArgs,
       agentEnv: inputs.agentEnv

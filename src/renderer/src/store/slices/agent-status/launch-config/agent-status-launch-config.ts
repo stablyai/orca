@@ -150,7 +150,16 @@ export function invocationLaunchConfig(args: {
 }): SleepingAgentLaunchConfig | undefined {
   const { record, agentType, providerSession } = args
   if (args.statement !== undefined || args.launchAttested === false) {
-    return args.statement ?? undefined
+    // A retired PTY no longer owns a launch, but the same saved conversation still owns its copy.
+    return (
+      args.statement ??
+      (record?.launchConfig?.agentCopy &&
+      record.agent === agentType &&
+      providerSession &&
+      agentProviderSessionsEqual(agentType, record.providerSession, providerSession)
+        ? record.launchConfig
+        : undefined)
+    )
   }
   if (args.registry || !record?.launchConfig || record.agent !== agentType) {
     return args.registry
@@ -194,7 +203,7 @@ export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): Pa
     patch.agentLaunchConfigByPaneKey = rest
   }
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
-  if (record?.launchConfig) {
+  if (record?.launchConfig && !record.launchConfig.agentCopy) {
     const { launchConfig: _note, ...withoutNote } = record
     patch.sleepingAgentSessionsByPaneKey = {
       ...state.sleepingAgentSessionsByPaneKey,
