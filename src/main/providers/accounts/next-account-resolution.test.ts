@@ -15,6 +15,8 @@ import {
   clearFallbackCooldownsAfterReadings
 } from '../../../shared/settings/account-fallback-cooldowns'
 import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import { nativeChatShellEnvironmentPolicy } from '#shared/native-chat/settings/native-chat-shell-environment'
+import { createStructuredAgentEnvironmentResolvers } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { makeReading } from './automatic-switch.test-fixture'
 import { switchManagedAccountBeforeLaunch } from './switch-before-launch'
 import { resolveNextHostAccount, selectNextHostAccount } from './next-account-resolution'
@@ -135,16 +137,27 @@ it('switches at launch only when Claude external billing is disabled', async (ct
         settings.activeClaudeManagedAccountId = id
       }
     }
-    const env = Object.fromEntries(CLAUDE_NON_SUBSCRIPTION_ENV.map((name) => [name, '']))
-    const launch = async (bedrock: string, key = '') => {
+    for (const name of CLAUDE_NON_SUBSCRIPTION_ENV) {
+      vi.stubEnv(name, undefined)
+    }
+    ctx.onTestFinished(() => {
+      vi.unstubAllEnvs()
+    })
+    const environment = createStructuredAgentEnvironmentResolvers({
+      processEnvironment: {},
+      resolveEnvironment: async () => ({ CLAUDE_CODE_USE_BEDROCK: '1' }),
+      resolveShellEnvironmentPolicy: () => nativeChatShellEnvironmentPolicy(settings)
+    })
+    const launch = async (bedrock?: string, key = '') => {
+      settings.activeClaudeManagedAccountId = 'a'
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only launch, usage and selection ports are used.
       await switchManagedAccountBeforeLaunch('claude', {
         settings: () => settings,
         hostAccountSelection: () => selection,
         usageRateLimits: () => usage,
+        hostAgentBaseEnvironment: () => environment.resolveBaseEnvironment(),
         structuredAgentLaunchEnv: () => ({
-          ...env,
-          CLAUDE_CODE_USE_BEDROCK: bedrock,
+          ...(bedrock === undefined ? {} : { CLAUDE_CODE_USE_BEDROCK: bedrock }),
           ANTHROPIC_API_KEY: key
         }),
         hostLaunchHome: async () => ({ variable: 'CLAUDE_CONFIG_DIR', path: homeOf('a') })
@@ -154,6 +167,16 @@ it('switches at launch only when Claude external billing is disabled', async (ct
     expect(await launch(' YES ')).toBe('a')
     expect(await launch('0', 'fixture')).toBe('a')
     expect(await launch('0')).toBe('b')
+    const childFlag = async () =>
+      (await environment.resolveAgentEnvironment('claude')).CLAUDE_CODE_USE_BEDROCK
+    expect(await childFlag()).toBe('1')
+    const inherited = await launch()
+    settings.nativeChatInheritShellEnvironment = false
+    expect(await childFlag()).toBeUndefined()
+    expect(await launch()).toBe('b')
+    expect(inherited).toBe('a')
+    settings.nativeChatShellEnvironmentVariables = ['CLAUDE_CODE_USE_BEDROCK']
+    expect(await launch()).toBe('a')
   })
 })
 

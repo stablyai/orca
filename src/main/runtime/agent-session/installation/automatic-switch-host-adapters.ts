@@ -64,6 +64,7 @@ export type HostAutomaticSwitchAdapterDeps = {
     since: number,
     now: number
   ) => boolean
+  hostAgentBaseEnvironment: (settings: AccountSwitchSettings) => Promise<NodeJS.ProcessEnv>
   structuredAgentLaunchEnv: (
     provider: OrderedAccountProvider,
     settings: AccountSwitchSettings

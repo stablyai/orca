@@ -1,3 +1,4 @@
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import { hostCooldownPayer } from '#shared/agent-accounts/account-cooldown-codec'
 import { isLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import {
@@ -105,10 +106,15 @@ export async function switchManagedAccountBeforeLaunch(
   if (!earlySwitchIds.size) {
     return
   }
-  const launchEnv = { ...process.env, ...deps.structuredAgentLaunchEnv(provider, settings) }
-  if (initialSwitchStop(provider, launchEnv, false) === 'external_login') {
-    return
+  const overlay = deps.structuredAgentLaunchEnv(provider, settings)
+  if (provider === 'claude') {
+    const base = await deps.hostAgentBaseEnvironment(settings)
+    const billingEnv = overlayEnvironmentVariables(base, overlay, process.platform)
+    if (initialSwitchStop(provider, billingEnv, false) === 'external_login') {
+      return
+    }
   }
+  const launchEnv = { ...process.env, ...overlay }
   const home = await deps.hostLaunchHome(provider)
   if (
     !home ||
@@ -123,6 +129,10 @@ export async function switchManagedAccountBeforeLaunch(
     return (
       Date.now() < deadline &&
       compatible() &&
+      (provider !== 'claude' ||
+        (latest.nativeChatInheritShellEnvironment === settings.nativeChatInheritShellEnvironment &&
+          latest.nativeChatShellEnvironmentVariables ===
+            settings.nativeChatShellEnvironmentVariables)) &&
       deps.hostAccountSelection(provider) === selection &&
       deps.usageRateLimits() === service &&
       service.cachedUsageRevision() === revision &&
