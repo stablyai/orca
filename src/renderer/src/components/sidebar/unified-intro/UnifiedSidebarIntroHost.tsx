@@ -64,7 +64,7 @@ export function UnifiedSidebarIntroHost(): React.JSX.Element | null {
   if (outro && !blocked) {
     return (
       <Suspense fallback={null}>
-        <UnifiedSidebarOutroCard outro={outro} />
+        <UnifiedSidebarOutroCard />
       </Suspense>
     )
   }
@@ -122,7 +122,7 @@ async function answer(accept: boolean): Promise<void> {
       return
     }
     if (!accept) {
-      useLauncherIntro.setState({ outro: 'later' })
+      useLauncherIntro.setState({ outro: true })
       return
     }
     if (
