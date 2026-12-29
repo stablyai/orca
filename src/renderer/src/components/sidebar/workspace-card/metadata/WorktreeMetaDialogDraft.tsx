@@ -35,6 +35,7 @@ import {
   isImeOwnedKeyboardEvent,
   useImeEnterGestureOwnership
 } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { appStoreActions } from '@/store/actions'
 import { WorktreeAccountField } from './WorktreeAccountField'
@@ -116,6 +117,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
   const mountedRef = useMountedRef()
   const commentIme = useImeEnterGestureOwnership()
 
+  const attachmentEdits = buildWorkspaceAttachmentEdits({ initial: initial.items, draft: items })
   const handleSave = async (): Promise<void> => {
     if (!worktreeId || !worktree || saving) {
       return
@@ -134,10 +136,7 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
         const updates = {
           ...(displayNameEdited || displayName !== initial.displayName ? { displayName } : {}),
           ...(commentInput.trim() !== initial.comment ? { comment: commentInput.trim() } : {}),
-          ...buildWorkspaceAttachmentEdits({
-            initial: initial.items,
-            draft: items
-          }),
+          ...attachmentEdits,
           ...changedAgentAccountPins(initial.accountPins, accountPins)
         }
         const result =
@@ -202,6 +201,12 @@ const WorktreeMetaDialogDraft = React.memo(function WorktreeMetaDialogDraft() {
       <DialogContent
         ref={setDialogElement}
         className="max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] sm:max-w-[640px]"
+        onInteractOutside={preventOutsideDismissWhenDirty(
+          () =>
+            displayNameInput !== initial.displayName ||
+            commentInput !== initial.comment ||
+            attachmentEdits.linkedItems !== undefined
+        )}
         onEscapeKeyDown={(event) => {
           const search = linkInputRef.current
           if (

@@ -3,7 +3,8 @@ import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/hos
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { create } from 'zustand'
 import { createContext, useSyncExternalStore } from 'react'
-import type { SidebarThread } from '../thread-record'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { SavedThread, SidebarThread } from '../thread-record'
 import type { ThreadRecords } from './thread-sort'
 
 export type UnifiedThreadActions = {
@@ -11,7 +12,10 @@ export type UnifiedThreadActions = {
   archive: (paneKey: string, options?: { undoToast?: boolean }) => void
   restore: (paneKey: string) => void
   remove: (thread: SidebarThread) => void
+  undo?: (choice: SavedThread, before: SavedThread, reopen?: SidebarThread) => void
 }
+
+export type ThreadPaneState = 'open' | 'waiting' | 'closing'
 
 export type UnifiedThreads = {
   projection: AgentStatusProjection | null
@@ -21,8 +25,8 @@ export type UnifiedThreads = {
   actions: UnifiedThreadActions | null
   /** Panes of archived threads. A running thread is never in here. */
   archivedPanes: ReadonlyMap<string, ReadonlySet<string>>
-  /** Panes with a saved record, so Archive applies to them. */
-  threadPanes: ReadonlySet<string>
+  /** Worker requests and pending closes may have no live agent status. */
+  threadPanes: ReadonlyMap<string, ThreadPaneState>
   /** Saved records by pane, for the times the list sorts by. */
   records: ThreadRecords
   /** Closed, unarchived threads by workspace host identity, newest first. */
@@ -41,6 +45,10 @@ export type UnifiedThreads = {
 
 export type CardThreads = {
   terminals: readonly SidebarThread[]
+  /** Every open tab of a thread without a project, when no agent speaks for it. */
+  tabs: readonly Tab[]
+  /** Nobody named the thread, so each tab gets a card instead of a row under a title. */
+  replacesTitle: boolean
   /** Closed threads, only on the card of the workspace you are in. */
   earlier: readonly SidebarThread[]
   /** How the card draws the agents above these rows; the summary panel insets its rows. */
@@ -53,7 +61,7 @@ export const NO_UNIFIED_THREADS: UnifiedThreads = {
   present: (row) => row,
   actions: null,
   archivedPanes: new Map(),
-  threadPanes: new Set(),
+  threadPanes: new Map(),
   records: new Map(),
   earlier: new Map(),
   threads: [],

@@ -32,7 +32,7 @@ import {
 } from '../../../../../bots/items/bot-items-input'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { Automation } from '../../../../../../shared/automations/automation-definition'
+import type { RuntimeAutomationCommands } from '../../../../integrations/automations/runtime-automation-commands'
 import {
   itemWaitFacts,
   type ItemWaitFacts
@@ -296,7 +296,7 @@ const LINK = defineMethod({
 
 /** Each linked automation's name and triggers, kept on the item for when it is gone. */
 function linkedAutomationFacts(
-  runtime: { showAutomation: (id: string) => Pick<Automation, 'id' | 'name' | 'on'> },
+  runtime: { parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'show'> } } },
   links: readonly BotItemLinkInput[]
 ): ItemWaitFacts[] {
   return links.flatMap((link) => {
@@ -304,7 +304,7 @@ function linkedAutomationFacts(
       return []
     }
     try {
-      return [itemWaitFacts(runtime.showAutomation(link.ref))]
+      return [itemWaitFacts(runtime.parts.commands.automations.show(link.ref))]
     } catch {
       // Already gone: the link keeps only its id, as before.
       return []

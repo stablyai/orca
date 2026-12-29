@@ -154,7 +154,8 @@ export function useMobileNativeChatPlaceKeeper<S extends MobileNativeChatScrollN
       }
       const view = s.getBoundingClientRect()
       const rowBox = getRowBox()
-      const sampled = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view)
+      const diagram = place.current?.[0]?.diagram
+      const sampled = mobileNativeChatReadingPlace(s, rowKeys, rowBox, view, diagram)
       const top = s.scrollTop
       if (readerFrom !== undefined) {
         carryFractionalDrift(place.current, sampled, top - readerFrom)

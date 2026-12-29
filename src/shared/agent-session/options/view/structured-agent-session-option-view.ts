@@ -273,6 +273,7 @@ export function structuredAgentSessionSendSelection(
 const MESSAGE_SELECTION_OPTION_IDS = [
   'model',
   'effort',
+  'ultracode',
   'fastMode',
   'serviceTier',
   'interactionMode'

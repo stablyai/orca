@@ -63,9 +63,8 @@ export function installExternalConversations(
       })
     | null,
   runtime: ChatHostRuntime & {
-    listAutomationRuns: BotConversationActsForSources['listAutomationRuns']
-    showAutomation: BotConversationActsForSources['showAutomation']
     parts: {
+      commands: BotConversationActsForSources['parts']['commands']
       bots: {
         onConversationLinked?: () => void
         onConversationUnlinked?: (dropped: UnlinkedConversation) => void

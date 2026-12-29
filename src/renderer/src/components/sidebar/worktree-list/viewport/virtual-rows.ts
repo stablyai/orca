@@ -22,7 +22,9 @@ export function shouldUseHeaderTopSpacing(args: {
   const previousRenderRow = args.rows[args.index - 1]
   const followsCollapsedPinnedHeader =
     previousRenderRow?.type === 'header' && previousRenderRow.key === PINNED_GROUP_KEY
-  return args.index !== args.firstHeaderIndex && !followsCollapsedPinnedHeader
+  // Threads without a project come before the first heading.
+  const followsCard = previousRenderRow?.type === 'folder-workspace'
+  return (args.index !== args.firstHeaderIndex || followsCard) && !followsCollapsedPinnedHeader
 }
 
 export function estimateRenderRowSize(

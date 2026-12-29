@@ -27,7 +27,8 @@ import { buildLaunchProxyEnv } from '../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
 import type { BuildPtyHostEnvOptions } from './types'
-import { stripInheritedOrcaCodexHomeOverride } from './codex-home'
+import { getSystemCodexHomePath } from '../../codex/configuration/homes/codex-home-path-resolution'
+import { codexHomePathsEqual, stripInheritedOrcaCodexHomeOverride } from './codex-home'
 import {
   clearPiAgentShadowEnv,
   exposePiManagedExtensionEnv,
@@ -274,6 +275,7 @@ export function buildPtyHostEnv(
   }
 
   // Keep managed Codex home selection PTY-scoped across dev/prod instances.
+  delete baseEnv.ORCA_CODEX_FILE_AUTH
   if (opts.skipCodexHomeEnv) {
     delete baseEnv.CODEX_HOME
     delete baseEnv.ORCA_CODEX_HOME
@@ -282,6 +284,9 @@ export function buildPtyHostEnv(
     baseEnv.CODEX_HOME = opts.selectedCodexHomePath
     // Startup files may re-export CODEX_HOME; wrappers restore this pane's selected runtime home.
     baseEnv.ORCA_CODEX_HOME = opts.selectedCodexHomePath
+    // Classify the pin before shell profiles can change HOME. WSL does this in the guest.
+    const systemHome = codexHomePathsEqual(opts.selectedCodexHomePath, getSystemCodexHomePath())
+    baseEnv.ORCA_CODEX_FILE_AUTH = systemHome ? '0' : '1'
     const preflightCommand = resolveCodexShellLaunchPreflightCommand({
       hooksEnabled:
         opts.agentStatusHooksEnabled &&
