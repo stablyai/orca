@@ -1,4 +1,4 @@
-import { ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
+import { app, ipcMain, Menu, type IpcMainEvent, type IpcMainInvokeEvent } from 'electron'
 import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
 import { windowOfSender, type AppWindowEntry } from './app-window-registry'
 import { syncWindowChrome } from './main-window/main-window-visual-lifecycle'
@@ -111,4 +111,12 @@ export function ensureAppWindowChromeIpcInstalled(): void {
     const entry = fullSenderWindow(event)
     return entry !== null && entry.window.isMaximized()
   })
+
+  ipcMain.removeHandler?.('ui:isAccessibilitySupportEnabled')
+  ipcMain.handle(
+    'ui:isAccessibilitySupportEnabled',
+    (event): boolean =>
+      fullSenderWindow(event) !== null &&
+      app.getAccessibilitySupportFeatures().includes('webContents')
+  )
 }

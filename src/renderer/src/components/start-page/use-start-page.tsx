@@ -17,7 +17,10 @@ import {
   type ComposerAgentPick,
   type ComposerModalData
 } from '../new-workspace/composer/composer-modal-data'
-import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  parseRoutableExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type {
   StartPageComposerProps,
   StartPageSourceMenuState
@@ -125,11 +128,16 @@ function useStartPageInputs({
   // A project group's create cannot pass a plain terminal command, and offers no existing workspaces.
   const showsCommand = noProject.selected || contacts.picked !== null || !projectGroupId
   const terminalCommand = agent === null && showsCommand ? command.trim() : ''
+  // A contact hides Run on. Leave its saved chat host and pairing out of quick tabs.
+  const useChatHost = contacts.picked === null && noProject.active
   const placement = useStartPagePlacement({
     enabled: taskBox !== undefined,
     projectless: noProject.selected,
-    projectlessHostId: noProject.blockedReason ? null : noProject.hostId,
-    projectlessPairing: noProject.projectlessPairing,
+    projectlessHostId: useChatHost ? noProject.threadHostId : null,
+    projectlessPairing:
+      useChatHost && noProject.threadHostId === noProject.draftHostId
+        ? noProject.projectlessPairing
+        : undefined,
     cardProps,
     startsWorkspace: asksForNewWorkspace(modalData),
     started: hasTask || terminalCommand !== '',
@@ -285,6 +293,29 @@ function showsHost(cardProps: StartPageArgs['composer']['cardProps']): boolean {
   )
 }
 
+function quickOpenProps(
+  { noProject, composer: { cardProps } }: StartPageArgs,
+  hasContact: boolean,
+  open: ReturnType<typeof useStartPagePlacement>['openQuickTab']
+): StartPageComposerProps['quickOpen'] {
+  if (!noProject.offered) {
+    return undefined
+  }
+  // Quick tabs need a fresh thread folder even when a project supplies the host.
+  const host = parseRoutableExecutionHostId(
+    hasContact
+      ? noProject.defaultChatHost
+      : noProject.active
+        ? noProject.threadHostId
+        : cardProps.selectedEphemeralVmRecipeId
+          ? null
+          : cardProps.selectedRepoExecutionHostId
+  )
+  return host && host.kind !== 'ssh'
+    ? { disabled: false, onOpen: (tab) => open(tab, host.id) }
+    : undefined
+}
+
 /** What the create form needs to be the start page; inert while it is today's dialog. */
 export function useStartPage(args: StartPageArgs) {
   const t = useTranslate()
@@ -329,10 +360,7 @@ export function useStartPage(args: StartPageArgs) {
   }
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
-        quickOpen:
-          noProject.offered && !noProject.blockedReason
-            ? { disabled: false, onOpen: placement.openQuickTab }
-            : undefined,
+        quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
         draftScopeKey: taskBox.draftScopeKey,
         startsThread,
         threadListOnly: taskBox.threadListOnly,

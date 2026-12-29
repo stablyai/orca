@@ -133,6 +133,7 @@ type NotForSheets =
   | 'setGithubProjectPartialFailures'
   | 'setGithubProjectPasteBusy'
   | 'setGithubProjects'
+  | 'setGithubProjectsLoad'
   | 'setGithubProjectSettings'
   | 'setGithubProjectViews'
 

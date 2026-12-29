@@ -140,18 +140,18 @@ function BrowserNewTabPageLayout({
 
   const removeSuggestion = (entry: BrowserHistoryEntry): void => {
     const removed = removeBrowserHistoryEntry(entry.normalizedUrl)
-    if (!removed) {
+    const [removedEntry] = removed.browserUrlHistory
+    if (!removedEntry) {
       return
     }
     toast(
       t('browser.newTab.removedFromHistory', 'Removed “{{title}}” from history', {
-        title: suggestionLabel(removed)
+        title: suggestionLabel(removedEntry)
       }),
       {
         action: {
           label: t('browser.newTab.undo', 'Undo'),
-          onClick: () =>
-            restoreBrowserHistory({ browserUrlHistory: [removed], workspaceDocHistory: [] })
+          onClick: () => restoreBrowserHistory(removed)
         }
       }
     )
@@ -249,7 +249,7 @@ function BrowserNewTabSection({
 }): React.JSX.Element {
   return (
     <section className="flex flex-col gap-2">
-      <h2 className="px-2 text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
+      <h2 className="px-2 text-center text-2xs font-semibold tracking-[0.05em] text-muted-foreground uppercase">
         {label}
       </h2>
       {children}
@@ -258,7 +258,7 @@ function BrowserNewTabSection({
 }
 
 function BrowserNewTabTileGrid({ children }: { children: React.ReactNode }): React.JSX.Element {
-  return <div className="grid grid-cols-2 gap-2 @md:grid-cols-4">{children}</div>
+  return <div className="flex flex-wrap justify-center gap-2">{children}</div>
 }
 
 function suggestionLabel(entry: BrowserHistoryEntry): string {
