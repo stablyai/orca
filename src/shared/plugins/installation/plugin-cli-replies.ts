@@ -3,13 +3,8 @@ import type { PluginInstallSourceInfo } from './plugin-install-source-info'
 
 export type PluginCliApprovalOutcome = 'content-only' | 'approve-flag' | 'already-approved'
 
-/** `kept`: the update asked for nothing new; `dev-shadowed`: an approved development folder still
- *  overrides the installed copy, so approval cannot be checked or carried. */
-export type PluginCliInstallApproval =
-  | PluginCliApprovalOutcome
-  | 'kept'
-  | 'not-approved'
-  | 'dev-shadowed'
+/** `kept`: an update that asks for nothing new keeps the running version's approval. */
+export type PluginCliInstallApproval = PluginCliApprovalOutcome | 'kept' | 'not-approved'
 
 export type PluginCliInstallOutcome = {
   pluginKey: string
@@ -18,6 +13,8 @@ export type PluginCliInstallOutcome = {
   contentHash: string
   resolvedCommit: string | null
   approval: PluginCliInstallApproval
+  /** An approved development copy hid the installed one, so `approval` does not describe it. */
+  approvedDevCopy?: true
   source: PluginInstallSourceInfo
 }
 

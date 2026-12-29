@@ -161,12 +161,9 @@ export async function settlePluginCliCandidate(
   const { service, applyConsent } = deps
   const { pluginKey } = candidate
   const previous = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey] ?? null
-  // Why before install: "still overrides" describes the copy present when the update starts.
   const discovered = service.findValidPlugin(pluginKey)
   const predecessor = readApprovedPredecessor(service.options, discovered)
-  // Why approved only: a pending or disabled dev copy was not enabled before either.
-  const devShadowed =
-    action === 'update' &&
+  const approvedDevCopy =
     discovered?.isDev === true &&
     livePluginActivationState(service.options, discovered) === 'approved'
   const repositoryMoved = previous ? pluginInstallMove(previous.source, candidate.location) : null
@@ -213,14 +210,11 @@ export async function settlePluginCliCandidate(
   if (!outcome.ok) {
     throw installFailed(`Could not install ${pluginKey}: ${outcome.error}`, { pluginKey })
   }
-  // Why kept first: needsReview === false requires a non-dev predecessor (CLI passes no enableIfData).
   const approval: PluginCliInstallApproval =
     outcome.needsReview === false
       ? 'kept'
       : !grants
-        ? devShadowed
-          ? 'dev-shadowed'
-          : 'not-approved'
+        ? 'not-approved'
         : await approvePluginFromCli({
             service,
             applyConsent,
@@ -236,6 +230,7 @@ export async function settlePluginCliCandidate(
     contentHash: outcome.contentHash,
     resolvedCommit: outcome.resolvedCommit,
     approval,
+    ...(approvedDevCopy ? { approvedDevCopy } : {}),
     source: candidate.source
   }
 }
