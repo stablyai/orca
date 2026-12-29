@@ -50,6 +50,13 @@ function validRow(
 
 const MAX_EXPIRED_ROWS = 200
 
+/** What stays of a snooze whose time ran out. */
+function endedSnooze(row: ThreadNotificationSnooze): ThreadNotificationSnooze {
+  const { until, revision, setAt, agent, provider, seen } = row
+  const returnedAt = 'cleared' in row ? row.returnedAt : until
+  return { cleared: true, until, revision, setAt, agent, provider, returnedAt, seen }
+}
+
 /** Expired rows keep their revision, so a late write cannot restart a mute; the newest are enough. */
 function retainedRows(rows: ReturnType<typeof threadSnoozes>, now: number) {
   const kept = new Map<string, ThreadNotificationSnooze | number>()
@@ -59,9 +66,7 @@ function retainedRows(rows: ReturnType<typeof threadSnoozes>, now: number) {
       if (row.until > now) {
         kept.set(pane, row)
       } else {
-        const { until, revision, setAt } = row
-        const wokeAt = 'cleared' in row ? row.wokeAt : until
-        expired.push([pane, { cleared: true, until, revision, setAt, wokeAt }])
+        expired.push([pane, endedSnooze(row)])
       }
     } else if (typeof row === 'number' && Number.isSafeInteger(row) && row > 0) {
       expired.push([pane, row])
@@ -91,7 +96,7 @@ function refusal(
 export function setThreadNotificationSnooze(
   store: Store,
   { paneKey, revision, snooze, clearForMs = 0 }: SetThreadSnoozeRequest,
-  wokeAt?: number
+  returnedAt?: number
 ): SetThreadSnoozeResult {
   if (!store.updateUI) {
     return { applied: false }
@@ -119,7 +124,9 @@ export function setThreadNotificationSnooze(
       until: Math.max(prior?.until ?? 0, now + clearForMs),
       revision,
       setAt: now,
-      wokeAt
+      agent: prior?.agent,
+      provider: prior?.provider,
+      returnedAt
     })
   }
   store.updateUI({ threadNotificationSnoozes: Object.fromEntries(next) })
@@ -157,8 +164,8 @@ export function isPhoneFinishSnoozed(
     return true
   }
   const { revision } = snooze
-  const wokeAt = hasNewThreadMessage(snooze, news) ? undefined : now
-  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, wokeAt)
+  const returnedAt = hasNewThreadMessage(snooze, news) ? undefined : now
+  setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, returnedAt)
   return false
 }
 
@@ -175,64 +182,114 @@ function agentRowNews(row: AgentStatusIpcPayload, dispatch?: string): ThreadNoti
   }
 }
 
+type Thread = { agent: string; provider?: string }
+/** A chat's row, with the prompts its summary names. */
+export type ThreadRow = AgentStatusIpcPayload & { pendingPromptIds?: readonly string[] }
+export type ThreadSnoozeState = { until: number } | { returnedAt: number; seen?: true } | undefined
+
+/** After this long a thread that woke no longer calls for attention. */
+const WOKE_FOR_MS = 7 * 24 * 60 * 60 * 1000
+
+/** One pane can run several sessions in turn; its snooze is one's alone. */
+export function isSnoozeOf(
+  saved: ThreadNotificationSnooze | number | undefined,
+  { agent, provider }: Thread
+): saved is ThreadNotificationSnooze {
+  return (
+    validRow(saved) &&
+    (!saved.agent || saved.agent === agent) &&
+    (!saved.provider || !provider || saved.provider === provider)
+  )
+}
+
 /** What a thread's saved snooze comes to now. `row`: its agent's current status, if it still has one. */
 export function threadSnoozeState(
   saved: ThreadNotificationSnooze | number | undefined,
-  row: AgentStatusIpcPayload | undefined,
+  thread: Thread,
+  row: ThreadRow | undefined,
   now: number
-): { until: number } | { wokeAt: number } | undefined {
-  if (!validRow(saved)) {
+): ThreadSnoozeState {
+  if (!isSnoozeOf(saved, thread)) {
     return undefined
   }
+  const back = (returnedAt: number, seen?: true): ThreadSnoozeState => ({
+    returnedAt,
+    // A person who wrote to it since has seen it.
+    ...(seen || (row?.personSentAt ?? 0) > returnedAt || now - returnedAt > WOKE_FOR_MS
+      ? { seen: true }
+      : {})
+  })
   if ('cleared' in saved) {
-    return saved.wokeAt === undefined ? undefined : wokenAt(saved.wokeAt, row)
+    return saved.returnedAt === undefined ? undefined : back(saved.returnedAt, saved.seen)
   }
   if (row) {
     const news = agentRowNews(row)
     const baseline = sinceSnoozed(saved, row, news)
     if (!isQuietThreadFinish(baseline, news)) {
-      const ownDoing =
-        hasNewThreadMessage(baseline, news) ||
-        (!!news.agent && news.agent !== saved.agent) ||
-        (!!news.provider && !!saved.provider && news.provider !== saved.provider)
-      return ownDoing ? undefined : wokenAt(Math.min(now, saved.until), row)
+      return hasNewThreadMessage(baseline, news)
+        ? undefined
+        : back(Math.min(row.receivedAt, saved.until))
     }
   }
-  return saved.until > now ? { until: saved.until } : wokenAt(saved.until, row)
-}
-
-/** A person who wrote to it since has seen it. */
-function wokenAt(wokeAt: number, row: AgentStatusIpcPayload | undefined) {
-  return (row?.personSentAt ?? 0) > wokeAt ? undefined : { wokeAt }
+  return saved.until > now ? { until: saved.until } : back(saved.until)
 }
 
 /** What stood when the host took the snooze is not news, even where its sender could not name it. */
 function sinceSnoozed(
   saved: Exclude<ThreadNotificationSnooze, { cleared: true }>,
-  row: AgentStatusIpcPayload,
+  row: ThreadRow,
   news: ThreadNotification
 ) {
   const setAt = saved.setAt ?? Infinity
+  const standing = row.stateStartedAt <= setAt ? (news.requests ?? []) : []
   return {
     ...saved,
     sentAt: Math.max(saved.sentAt, setAt),
-    requests: saved.requests ?? (row.stateStartedAt <= setAt ? news.requests : undefined),
+    // A sender may name a chat's prompts where this row only has the clock of its wait.
+    requests: saved.requests
+      ? [...saved.requests, ...standing.filter((id) => id.startsWith('state:'))]
+      : standing,
     faultAt: saved.faultAt ?? ((news.faultAt ?? Infinity) <= setAt ? news.faultAt : undefined)
   }
 }
 
 /** Ends the pane's snooze for good once its agent has news, which a later status may no longer show. */
-export function endThreadSnoozeOnNews(store: Store, row: AgentStatusIpcPayload): void {
-  const saved = threadSnoozes(store)?.[row.paneKey]
+export function endThreadSnoozeOnNews(store: Store, row: ThreadRow): void {
+  const { paneKey, agentType, providerSession } = row
+  const saved = threadSnoozes(store)?.[paneKey]
   const now = Date.now()
-  if (!validRow(saved) || 'cleared' in saved || saved.until <= now) {
+  if (!validRow(saved) || 'cleared' in saved || saved.until <= now || !agentType) {
     return
   }
-  const state = threadSnoozeState(saved, row, now)
-  if (!state || 'wokeAt' in state) {
-    const { paneKey } = row
+  const state = threadSnoozeState(
+    saved,
+    { agent: agentType, provider: providerSession?.id },
+    row,
+    now
+  )
+  if (!state || 'returnedAt' in state) {
     const { revision } = saved
-    setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.wokeAt)
+    setThreadNotificationSnooze(store, { paneKey, revision, snooze: null }, state?.returnedAt)
+  }
+}
+
+/** Opening or reading a thread that woke ends its Woke mark. */
+export function markThreadsSeen(store: Store, paneKeys: readonly string[]): void {
+  const saved = threadSnoozes(store)
+  const now = Date.now()
+  const woke = paneKeys.filter((pane) => {
+    const row = saved?.[pane]
+    return validRow(row) && !row.seen && (endedSnooze(row).returnedAt ?? Infinity) <= now
+  })
+  if (woke.length) {
+    const rows = retainedRows(saved, now)
+    for (const pane of woke) {
+      const row = rows.get(pane)
+      if (typeof row === 'object') {
+        rows.set(pane, { ...row, seen: true })
+      }
+    }
+    store.updateUI?.({ threadNotificationSnoozes: Object.fromEntries(rows) })
   }
 }
 

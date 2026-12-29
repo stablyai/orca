@@ -1,13 +1,18 @@
-import type { ThreadNotificationSnooze } from '#shared/notifications/thread-snooze'
 import {
   parseThreadRecords,
   putThreadRecord,
+  type ThreadIdentity,
   type ThreadRecord,
   type ThreadRecords
 } from '#shared/threads/thread-record'
 import { activityMarkRegistryForStore } from '../client/activity-marks/activity-mark-registry'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
-import { threadSnoozes } from '../push/notifications/thread-notification-snoozes'
+import {
+  threadSnoozes,
+  threadSnoozeState,
+  type ThreadRow,
+  type ThreadSnoozeState
+} from '../push/notifications/thread-notification-snoozes'
 
 /** This host's saved threads: done and closed ones, and their snoozes. */
 export class ThreadRecordStore {
@@ -31,14 +36,28 @@ export class ThreadRecordStore {
     this.host.store?.updateUI?.({ threadRecords: putThreadRecord(this.records(), record) })
   }
 
-  snooze(pane: string): ThreadNotificationSnooze | number | undefined {
-    return this.host.store ? threadSnoozes(this.host.store)?.[pane] : undefined
+  hasSnooze(pane: string): boolean {
+    return !!this.host.store && threadSnoozes(this.host.store)?.[pane] !== undefined
   }
 
-  /** Opening or reading a thread that woke is what ends its Woke mark. */
-  hasSeenWake(pane: string, wokeAt: number): boolean {
-    const marks = activityMarkRegistryForStore(this.host.store)?.marks()
-    return (marks?.acknowledgedAgentsByPaneKey[pane] ?? 0) >= wokeAt
+  snoozeState(
+    thread: Pick<ThreadIdentity, 'pane' | 'agent' | 'provider'>,
+    row: ThreadRow | undefined,
+    now: number
+  ): ThreadSnoozeState {
+    const { store } = this.host
+    const state = threadSnoozeState(
+      store ? threadSnoozes(store)?.[thread.pane] : undefined,
+      thread,
+      row,
+      now
+    )
+    if (!state || 'until' in state || state.seen) {
+      return state
+    }
+    const marks = activityMarkRegistryForStore(store)?.marks()
+    const readAt = marks?.acknowledgedAgentsByPaneKey[thread.pane] ?? 0
+    return readAt >= state.returnedAt ? { ...state, seen: true } : state
   }
 
   onChanged(listener: () => void): void {

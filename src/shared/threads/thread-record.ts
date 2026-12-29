@@ -17,6 +17,8 @@ export type ThreadChoice = {
   at: number
   /** The newest turn it covers. A later turn ends it. */
   turn?: number
+  /** Set when the person took Done back, for the thread to list where it came back. */
+  returnedAt?: number
 }
 
 export type ThreadRecord = ThreadIdentity & {
@@ -106,13 +108,14 @@ export function putThreadRecord(records: ThreadRecords, record: ThreadRecord): T
 /** A closed thread nobody touched for a week counts as done. */
 export function closedThreadDoneAt(
   { choice, closed }: ThreadRecord,
-  now: number
+  now: number,
+  returnedAt = 0
 ): number | undefined {
   const held = choiceHolds(choice, closed?.turn) ? choice : undefined
   if (held?.state === 'done') {
     return held.at
   }
-  const settledAt = Math.max(closed?.at ?? 0, held?.at ?? 0) + SETTLE_AFTER_MS
+  const settledAt = Math.max(closed?.at ?? 0, held?.at ?? 0, returnedAt) + SETTLE_AFTER_MS
   return now >= settledAt ? settledAt : undefined
 }
 
@@ -140,7 +143,8 @@ function isThreadRecord(value: unknown): boolean {
         isRecord(saved) &&
         (saved.state === 'open' || saved.state === 'done') &&
         isClock(saved.at) &&
-        optional(saved.turn, isClock)
+        optional(saved.turn, isClock) &&
+        optional(saved.returnedAt, isClock)
     ) &&
     optional(
       closed,
