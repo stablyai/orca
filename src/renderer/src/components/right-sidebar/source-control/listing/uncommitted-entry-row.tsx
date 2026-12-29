@@ -272,6 +272,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <ActionButton
               icon={Plus}
               title={t('auto.components.right.sidebar.SourceControl.8cde1a2fb0', 'Stage')}
+              rowAction="stage"
               onClick={(event) => {
                 event.stopPropagation()
                 void onStage(entry.path)
@@ -282,6 +283,7 @@ export const UncommittedEntryRow = React.memo(function UncommittedEntryRow({
             <ActionButton
               icon={Minus}
               title={t('auto.components.right.sidebar.SourceControl.df5040e3c3', 'Unstage')}
+              rowAction="unstage"
               onClick={(event) => {
                 event.stopPropagation()
                 void onUnstage(entry.path, entry.status === 'renamed' ? entry.oldPath : undefined)

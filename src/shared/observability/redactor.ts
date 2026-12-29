@@ -3,40 +3,45 @@ import {
   redactCredentialAssignments,
   redactShortPasswordAssignments
 } from './credential-assignment-redaction'
-import { replaceJwts } from './jwt-redaction'
+import { replaceSecretKeys } from './secret-key-shapes'
 import { isServerPathKey, redactServerPaths } from './server-path-redaction'
 
 // Apply idempotent redaction at sink write, bundle collection and server ingest.
 // Server mode also strips product-telemetry identity keys.
 // Envelope bounds limit size; truncating attributes would lose diagnostic stack tails.
 
-const STANDALONE_BEARER = /\bBearer\s+[A-Za-z0-9._~+/=-]+/gi
+// With what is left of a value the shared key list took a part of.
+const STANDALONE_BEARER =
+  /\bBearer\s+(?:\[redacted:[\w-]+\](?=\.*[\w~+/=-]))?[A-Za-z0-9._~+/=-]+(?:\[redacted:[\w-]+\][A-Za-z0-9._~+/=-]*)*/gi
 
 // Classic 20+-char GitLab PATs (including trailing -/_) and GitLab 17.5+ routable PATs (.01.<crc>).
 const GITLAB_PAT_RE =
   /(?<![A-Za-z0-9])glpat-([A-Za-z0-9_-]{20,}(?:\.[0-9a-zA-Z]{2}\.[0-9a-zA-Z]{7,})?)/g
 
-// Require mixed case or letters with digits so worded/repeated placeholders (glpat-xxxx..., glpat-your-token-...) stay readable.
-function replaceGitLabTokens(input: string, marker: string): string {
-  return input.replace(GITLAB_PAT_RE, (match, body: string) => {
-    const hasLower = /[a-z]/.test(body)
-    const hasUpper = /[A-Z]/.test(body)
-    const hasDigit = /\d/.test(body)
-    return (hasLower && hasUpper) || (hasDigit && (hasLower || hasUpper)) ? marker : match
-  })
+// Require mixed case or letters with digits so worded/repeated placeholders stay readable.
+function hasMixedTokenChars(body: string): boolean {
+  const hasLower = /[a-z]/.test(body)
+  const hasUpper = /[A-Z]/.test(body)
+  const hasDigit = /\d/.test(body)
+  return (hasLower && hasUpper) || (hasDigit && (hasLower || hasUpper))
+}
+
+function replaceMixedToken(pattern: RegExp): (input: string, marker: string) => string {
+  return (input, marker) =>
+    input.replace(pattern, (match, body: string) => (hasMixedTokenChars(body) ? marker : match))
 }
 
 type ProviderPattern =
   | { tag: string; re: RegExp }
   | { tag: string; replace: (input: string, marker: string) => string }
 
-// Match specific providers first so sk-ant- retains its Anthropic tag.
+// Looser than the shared key list, which runs first. sk-ant- before sk-, so it keeps its tag.
 const PROVIDER_PATTERNS: ProviderPattern[] = [
   { tag: 'anthropic-key', re: /sk-ant-[a-zA-Z0-9_-]{40,}/g },
   { tag: 'openai-key', re: /sk-(?:proj-)?[a-zA-Z0-9_-]{32,}/g },
   { tag: 'github-token', re: /gh[pousr]_[A-Za-z0-9]{36,}/g },
   { tag: 'github-token', re: /github_pat_[A-Za-z0-9_]{22,}/g },
-  { tag: 'gitlab-token', replace: replaceGitLabTokens },
+  { tag: 'gitlab-token', replace: replaceMixedToken(GITLAB_PAT_RE) },
   {
     tag: 'aws-access-key-id',
     re: /AKIA[0-9A-Z]{16}|(?<![A-Za-z0-9])ASIA[0-9A-Z]{16}(?![A-Za-z0-9])/g
@@ -45,9 +50,6 @@ const PROVIDER_PATTERNS: ProviderPattern[] = [
     tag: 'aws-secret-access-key',
     re: /aws_secret_access_key\s*[:=]\s*[A-Za-z0-9/+=]{40}/gi
   },
-  // Same matches as /eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/g, without its
-  // rescan of a long run from every "eyJ" inside it.
-  { tag: 'jwt', replace: replaceJwts },
   { tag: 'slack-token', re: /xox[baprsoe]-[A-Za-z0-9-]{10,}/g },
   { tag: 'slack-token', re: /(?<![A-Za-z0-9])xapp-\d-[A-Za-z0-9-]{10,}/g },
   {
@@ -123,17 +125,21 @@ function shouldDropAttributeKey(key: string, mode: RedactorMode): boolean {
   return false
 }
 
-/** Redacts concrete provider tokens, Bearer values, and URL credentials without rewriting prose or .env lines. */
-export function redactProviderTokens(input: string): string {
-  if (typeof input !== 'string' || input.length === 0) {
-    return input
-  }
-  let out = input
+function redactProviderShapes(input: string): string {
+  let out = replaceSecretKeys(input, (kind) => `[redacted:${kind}]`)
   for (const pattern of PROVIDER_PATTERNS) {
     const marker = `[redacted:${pattern.tag}]`
     out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
   }
   return out
+}
+
+/** Redacts concrete provider tokens, Bearer values, and URL credentials without rewriting prose or .env lines. */
+export function redactProviderTokens(input: string): string {
+  if (typeof input !== 'string' || input.length === 0) {
+    return input
+  }
+  return redactProviderShapes(input)
     .replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
     .replace(URL_USERINFO, '$1[redacted]@')
 }
@@ -143,14 +149,9 @@ export function redactString(input: string, mode: RedactorMode = 'client'): stri
   if (typeof input !== 'string' || input.length === 0) {
     return input
   }
-  let out = input
-
   // Assignment rewrites can otherwise erase the markers identifying whole credentials.
   // Redaction tags are stable identifiers used by external NDJSON tools.
-  for (const pattern of PROVIDER_PATTERNS) {
-    const marker = `[redacted:${pattern.tag}]`
-    out = 're' in pattern ? out.replace(pattern.re, marker) : pattern.replace(out, marker)
-  }
+  let out = redactProviderShapes(input)
 
   out = redactCredentialAssignments(out).replace(STANDALONE_BEARER, '[redacted:labeled-kv]')
 

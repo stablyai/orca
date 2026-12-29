@@ -126,7 +126,7 @@ export function AutomationBotTargetFields({
               </SelectItem>
               {/* A channel post goes through the bot's Slack app, so it needs one. */}
               <SelectItem value="channel" disabled={!bot?.slack && choice !== 'channel'}>
-                {bot?.slack
+                {bot?.slack || choice === 'channel'
                   ? t('automations.botTarget.resultsToChannel', 'A channel')
                   : t(
                       'automations.botTarget.resultsToChannelNeedsSlack',
@@ -183,7 +183,7 @@ export function AutomationBotTargetFields({
           </Collapse>
           {/* A run in the Chat itself already left its result there for the bot. */}
           <Collapse open={choice === 'chat' && target.runsIn === 'new'}>
-            <div className="pt-2.5">
+            <div className="pt-1.5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 flex-col gap-0.5">
                   <label htmlFor={reactId} className="text-sm">

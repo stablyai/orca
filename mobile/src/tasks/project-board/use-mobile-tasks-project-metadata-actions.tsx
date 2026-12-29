@@ -1,6 +1,6 @@
 import { translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
-import type { ProjectThreadReplyActionsModel } from './use-mobile-tasks-project-thread-reply-actions'
+import type { ProjectRowEditorsModel } from './use-project-row-editors'
 import { useCallback } from 'react'
 import type {
   GitHubIssueType,
@@ -18,7 +18,7 @@ import {
 } from './mobile-task-project-board-operations'
 import { projectRowTaskItem, useProjectBoardTaskSync } from './use-project-board-task-sync'
 
-export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyActionsModel) {
+export function useMobileTasksProjectMetadataActions(model: ProjectRowEditorsModel) {
   const {
     activeGitHubProjectHost,
     client,
@@ -58,7 +58,12 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
         )
         return
       }
-      const syncTaskLists = captureProjectBoardTaskSync()
+      const type = projectRowType(row)
+      const repo = findProjectRowRepo(row, activeGitHubProjectHost)
+      const mutatedItem = type
+        ? projectRowTaskItem(row, repo, type, activeGitHubProjectHost)
+        : undefined
+      const syncTaskLists = captureProjectBoardTaskSync(mutatedItem, repo?.id)
       setProjectMutating(true)
       try {
         const reply = await githubProjectIssueUpdate.request(
@@ -79,15 +84,6 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
               translate('tasks.projectBoard.updateGitHubItemFailed', 'Failed to update GitHub item')
           )
         }
-        const type = projectRowType(row)
-        const mutatedItem = type
-          ? projectRowTaskItem(
-              row,
-              findProjectRowRepo(row, activeGitHubProjectHost),
-              type,
-              activeGitHubProjectHost
-            )
-          : undefined
         syncTaskLists(mutatedItem ? { mutatedItem } : undefined)
         const applyContentUpdate = (candidate: GitHubProjectRow): GitHubProjectRow => {
           const labels = new Map(candidate.content.labels.map((label) => [label.name, label]))
@@ -328,11 +324,8 @@ export function useMobileTasksProjectMetadataActions(model: ProjectThreadReplyAc
     [activeGitHubProjectHost, client, projectMutating]
   )
   return {
-    ...model,
     mutateProjectRowMetadata,
     mutateProjectRowField,
     mutateProjectRowIssueType
   }
 }
-
-export type ProjectMetadataActionsModel = ReturnType<typeof useMobileTasksProjectMetadataActions>
