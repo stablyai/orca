@@ -37290,10 +37290,12 @@
     "taskPlaceholderFiles": "Describe a task, @ for files",
     "baseBranchLookupFailedHelp": "Try again, or pick another branch to start from in Options.",
     "missingBaseBranchHelp": "Create an initial commit (for example on main), or pick another branch to start from in Options, then try again.",
+    "moreProjects": "+{{count}} more",
     "projectOrFolder": "Project or folder",
     "clearProject": "Work without a project",
     "startFrom": "Start from",
     "whereSearch": "Search workspaces",
+    "recentPlaces": "Recent",
     "namedPlace": "{{place}} “{{name}}”",
     "findSource": "Search issues, PRs and branches",
     "findGroupSource": "Search issues and PRs",
@@ -37374,5 +37376,13 @@
     },
     "alwaysStartNew": "Always start in a new workspace?",
     "alwaysStartLast": "Always start in your last workspace?"
+  },
+  "tabMove": {
+    "busy": "This tab is still starting. Try again in a moment.",
+    "stays": "This tab belongs to its workspace.",
+    "unsaved": "Save this file before moving it to another window.",
+    "alreadyOpen": "This file is already open in that workspace.",
+    "failed": "Could not move the tab to that workspace.",
+    "otherHost": "Tabs can only move between workspaces on the same host."
   }
 }
