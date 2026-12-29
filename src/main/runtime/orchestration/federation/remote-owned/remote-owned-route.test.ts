@@ -62,6 +62,16 @@ describe('worker-start --item --on', () => {
       getTerminalAuthority: () => undefined,
       bots: { assertEnabled: () => {}, list: () => [] },
       parts: {
+        bots: {
+          records: { assertEnabled: () => {}, list: () => [] },
+          botItems: { store: () => remote, owningChat: () => ({ title: 'Home' }) },
+          getExternalConversationSeam: () => undefined
+        },
+        host: {
+          requireStore: () => ({ getSettings: () => null }),
+          readMachineName: () => 'home',
+          getRuntimeId: () => 'runtime_home'
+        },
         projects: {},
         orchestration: {
           getOrchestrationDb: () => db,

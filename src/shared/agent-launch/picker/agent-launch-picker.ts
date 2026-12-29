@@ -3,6 +3,7 @@ import type { TextActionPickerCatalog } from './agent-launch-picker-text-action'
 import { codexChatPickDefaults } from './agent-launch-picker-codex-defaults'
 import { agentPickerPanelArguments } from './agent-launch-picker-arguments'
 import { agentPickerArgumentsKnown } from './agent-launch-picker-authority'
+import { agentPickerEffectiveChoices } from './agent-launch-picker-effective-choices'
 
 import { agentPickerOptions } from './agent-launch-picker-catalog'
 import { projectAgentLaunchInputViews } from '../choices/agent-launch-profile'
@@ -139,6 +140,27 @@ export function agentPickerLaunchInputs(draft: AgentPickerDraft, entry?: AgentPi
   })
 }
 
+/** A chat that names its model replaces the whole saved selection, so the saved options still shown for that model go with it. */
+function savedChatPickOptions(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft
+): Record<string, string> {
+  const saved = Object.entries(agentPickerEffectiveChoices(entry, draft).options ?? {})
+  if (!saved.length) {
+    return {}
+  }
+  // The host reads the saved Arguments itself, so what they set stays theirs.
+  const { opaqueKeys, occurrences } = agentPickerPanelArguments(entry, {
+    ...draft,
+    arguments: undefined,
+    pendingArguments: undefined,
+    argumentsOwner: undefined
+  }).context.analysis
+  return Object.fromEntries(
+    saved.filter(([key]) => !opaqueKeys.has(key) && !occurrences.some((item) => item.key === key))
+  )
+}
+
 export function agentPickerFreshLaunchInputs(
   draft: AgentPickerDraft,
   destination: { surface: AgentPickerSurface; executionHostId: ExecutionHostId | undefined },
@@ -152,8 +174,11 @@ export function agentPickerFreshLaunchInputs(
     // Why: choosing a control can materialize settings text without authoring Arguments.
     return agentPickerLaunchInputs({ ...draft, arguments: undefined })
   }
-  if (destination.surface === 'chat' && entry && draft.agent === 'codex' && draft.choices.model) {
-    const defaults = codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
+  if (destination.surface === 'chat' && entry && draft.choices.model) {
+    const defaults =
+      draft.agent === 'codex'
+        ? codexChatPickDefaults(entry, { ...draft, surface: 'chat' })
+        : savedChatPickOptions(entry, { ...draft, surface: 'chat' })
     if (Object.keys(defaults).length) {
       return agentPickerLaunchInputs(
         {

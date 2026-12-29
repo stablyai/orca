@@ -154,6 +154,27 @@ export class BotItemOrcaWrites {
     assertBotItemText('text', text)
     return this.transactions.run(() => {
       this.tables.requireItem(uid)
+      // A replayed terminal fallback names the same dispatch. Keep the first note.
+      if (why === 'worker-start') {
+        const marker = /^Worker dispatch:(\S+) started in a terminal\./.exec(text)
+        if (marker) {
+          const prefix = `Worker dispatch:${marker[1]} started in a terminal.`
+          const existing = this.db
+            .prepare(
+              `SELECT id FROM item_events
+               WHERE item_uid = ? AND kind = 'commented'
+                 AND json_extract(actor, '$.kind') = 'orca'
+                 AND json_extract(actor, '$.why') = 'worker-start'
+                 AND substr(json_extract(data, '$.text'), 1, ?) = ?
+               LIMIT 1`
+            )
+            // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the SELECT returns the event id column.
+            .get(uid, prefix.length, prefix) as { id: number } | undefined
+          if (existing) {
+            return { uid, eventId: existing.id }
+          }
+        }
+      }
       const eventId = this.transactions.appendEvent(
         uid,
         'commented',

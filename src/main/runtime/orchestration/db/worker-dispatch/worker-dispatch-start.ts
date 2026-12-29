@@ -17,6 +17,7 @@ import {
 } from '../dispatch-context/worker-follow-up-lineage'
 import { assertAnswerContinuesWorker } from '../dispatch-context/answered-worker-continuation'
 import { requireRetainedWorkerTerminal } from '../worker-terminal/worker-terminal-transfer'
+import { recordHandoffWorker } from '../../dock/worker-dock-delegations'
 import { isQuestionLinkInferred } from '../questions/inferred-question-link'
 import type { StartingWorkerDispatchParams } from './starting-worker-dispatch-params'
 import { RETAINED_CHAT_BEFORE_BRIEF_STAGE } from './restart-cut-worker-start'
@@ -205,6 +206,8 @@ export class WorkerStartStore extends OrchestrationStore {
               )
             : undefined
         ])
+        const handoffMessageId =
+          params.handoffMessageId ?? earlierDispatches[0]?.handoff_message_id ?? null
         insertStartingDispatchContextRow(this.db, {
           id,
           runId: task.run_id,
@@ -227,8 +230,10 @@ export class WorkerStartStore extends OrchestrationStore {
           forMessageId: params.forMessageId ?? earlierLink?.for_message_id ?? null,
           chatLineage:
             params.chatLineage === true || earlierDispatches.some((row) => row.chat_lineage === 1),
+          handoffMessageId,
           ...creator
         })
+        recordHandoffWorker(this.orchestration, handoffMessageId, creator.creatorOrcaSessionId)
         if (params.takesMailOf) {
           takeFollowUpMail(this.orchestration, params.takesMailOf, id)
         }

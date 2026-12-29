@@ -8,8 +8,9 @@ type Caller = Parameters<typeof startsInChatLineage>[3]
 function runtimeWithBotHome(): Runtime {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this test only reads the bot home list and conversation seam.
   return {
-    bots: { list: () => [{ folderWorkspaceId: 'home-1' }] },
-    getExternalConversationSeam: () => undefined
+    parts: {
+      bots: { records: { list: () => [{ folderWorkspaceId: 'home-1' }] } }
+    }
   } as unknown as Runtime
 }
 

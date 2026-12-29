@@ -57,5 +57,6 @@ export async function detectInstalledBrowsers(): Promise<DetectedBrowser[]> {
     detected.push(safari)
   }
 
-  return detected
+  // Pickers preselect the first browser, so ones macOS blocks go last.
+  return detected.sort((a, b) => Number(a.privacyDenied ?? 0) - Number(b.privacyDenied ?? 0))
 }

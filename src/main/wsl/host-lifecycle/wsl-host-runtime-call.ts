@@ -198,7 +198,12 @@ async function wakeIdleStoppedHost(
     if (!pending) {
       throw wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle')
     }
-    return pending
+    // The wake's own caller hears why it failed; one that only joined waits for the next wake.
+    return pending.catch((error: unknown) => {
+      throw isWslHostIdleStopped(environmentId)
+        ? wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle')
+        : error
+    })
   }
   assertWslHostRunAllowed(port.deps, port.removing, environmentId)
   await admitConnectToPendingHost(port.deps.userDataPath(), record, false)

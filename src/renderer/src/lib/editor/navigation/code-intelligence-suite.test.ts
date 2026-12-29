@@ -142,4 +142,23 @@ describe('Honest Definition-Signature Hover & Markdown injection safety', () => 
     expect(blocks[2]).toContain('my\\_module')
     expect(blocks[2]).toContain('\\!\\[x\\]')
   })
+
+  it('reads C++ doc comments above [[...]] attributes without crossing attribute-prefixed declarations', () => {
+    const stacked = [
+      '/// Computes a 64-bit hash.',
+      '[[nodiscard]]',
+      '[[deprecated("see a[0]]"),',
+      '  gnu::pure]] // keep',
+      'uint64_t computeHash(const uint8_t* data, size_t len);'
+    ].join('\n')
+    expect(extractDeclarationSnippet(stacked, 5, 'cpp')?.docComment).toBe('Computes a 64-bit hash.')
+
+    const siblingDecl = ['/// Previous doc.', '[[nodiscard]] int prev = 1;', 'int next();'].join(
+      '\n'
+    )
+    expect(extractDeclarationSnippet(siblingDecl, 3, 'cpp')?.docComment).toBeNull()
+
+    const localDoc = ['/// Outer doc.', '[[nodiscard]]', '/// Local [0]', 'int foo();'].join('\n')
+    expect(extractDeclarationSnippet(localDoc, 4, 'cpp')?.docComment).toBe('Local [0]')
+  })
 })

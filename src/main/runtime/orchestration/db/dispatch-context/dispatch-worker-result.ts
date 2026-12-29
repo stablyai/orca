@@ -55,7 +55,8 @@ export const REMOTE_DISPATCH_WORKER_RESULT_SQL = `COALESCE(
      FROM message_dispatch_provenance p
      JOIN messages m ON m.id = p.message_id
     WHERE p.dispatch_id = rd.dispatch_id AND m.type = 'worker_done'
-      AND json_type(m.payload, '$._orcaLifecycleRejection.code') IS NOT 'text'
+      AND CASE WHEN json_valid(m.payload)
+        THEN json_type(m.payload, '$._orcaLifecycleRejection.code') END IS NOT 'text'
     ORDER BY m.rowid DESC
     LIMIT 1),
   rd.last_report)`

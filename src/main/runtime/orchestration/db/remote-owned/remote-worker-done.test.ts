@@ -230,7 +230,7 @@ describe('worker_done from a worker on a paired server', () => {
     deliverWorkerDone(dispatchId, { taskId: TASK, dispatchId })
     expect(getRemoteDispatch(home, dispatchId)?.origin_ref).toBeNull()
 
-    ensureRemoteDispatchRecord(home, link, { dispatchId: 'ctx_retry', taskId: TASK })
+    ensureRemoteDispatchRecord(home, link, { dispatchId: 'ctx_retry', taskId: TASK }, undefined)
     expect(getRemoteDispatch(home, 'ctx_retry')?.origin_ref).toBe('bot-item:uid_1')
   })
 

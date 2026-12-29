@@ -38,8 +38,8 @@ function runtimeAfter(
   const redriveRestoredStructuredMail = vi.fn()
   return {
     runtime: {
-      bots: { list: () => [], enabled },
       parts: {
+        bots: { records: { list: () => [], enabled } },
         orchestration: {
           // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
           getOrchestrationDb: () => ({}) as never
