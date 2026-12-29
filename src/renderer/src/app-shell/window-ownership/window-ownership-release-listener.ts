@@ -23,7 +23,7 @@ import {
 } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownership/files-given-away'
 import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
 export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850

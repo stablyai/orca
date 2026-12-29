@@ -1,6 +1,6 @@
 // Files whose tab this window handed to another one, until its frames show the move: it may miss that frame, and a text discarded there must not come back here.
 
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 
 type GivenFile = { readonly workspace: WorkspaceIdentity; readonly filePath: string }
 

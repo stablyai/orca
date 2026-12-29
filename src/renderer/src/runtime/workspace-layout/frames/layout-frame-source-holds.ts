@@ -21,7 +21,7 @@ import { isDrawnGroupLayoutHeld, isDrawnTabHeld } from '../intents/layout-owner-
 import { hostedTabsHiddenBy } from './other-desktop-browser-tabs'
 import type { DrawnFilesElsewhere } from './drawn-files-elsewhere'
 import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
-import type { WorkspaceIdentity } from '../../../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type { LayoutFrameSource } from './layout-frame-stream'
 import type { LayoutFrameBuildHolds } from './workspace-layout-frame-builds'
 
