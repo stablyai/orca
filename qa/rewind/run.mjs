@@ -337,7 +337,7 @@ if (PHASE === 'blist') {
   await guarded('blist home', async () => {
     const p = PLACES.home + '/bl'; make(p); sh(`cd ${p}; printf '*.flt filter=qa\n' > .gitattributes; echo tracked > z.flt; git config filter.qa.clean cat; git config filter.qa.smudge cat; ln -s sub tl; git add .; git commit -qm two; sleep 2.3`); const c = chat(unc(p)); await c.capture()
     sh(`cd ${p}; echo 'agent a' > a.txt; echo 'agent b' > sub/b.txt; echo 'agent z' > z.flt; echo 'agent new' > agent-new.txt; mkdir 'new dir'; echo 'agent ü' > 'new dir/ü 1.txt'; rm tl; echo 'exit 1' > /home/u/bl.sh; git config filter.qa.smudge 'sh /home/u/bl.sh'; git config filter.qa.required true`)
-    const agent = Object.fromEntries(sh(`cd ${p}; find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum`).trim().split('\n').map((l) => [l.slice(68), l.slice(0, 12)])), res = await c.restore(); check('kept backup in /home: files.txt names every file', res, agent, (x) => p + '/' + x)
+    const agent = Object.fromEntries(sh(`cd ${p}; find . -name .git -prune -o -type f -print0 | xargs -0 sha256sum`).trim().split('\n').map((l) => [l.slice(68), l.slice(0, 12)])), res = await c.restore(); check('kept backup in /home: files.txt names every file', res, agent, (x) => unc(p + '/' + x))
   })
   await guarded('blist windows', async () => {
     const p = 'C:\\qarw\\win-' + BUILD + '\\bl', real = join(p, 'real'), other = join(p, 'other'), d = join(p, 'd'); fs.rmSync(p, { recursive: true, force: true }); mkdirSync(real, { recursive: true }); mkdirSync(other); winGit(p, 'init', '-q', '-b', 'main'); for (const [k, v] of [['user.name', 'qa'], ['user.email', 'qa@example.invalid'], ['core.autocrlf', 'false']]) winGit(p, 'config', k, v)
