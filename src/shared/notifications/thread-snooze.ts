@@ -24,6 +24,8 @@ export type ThreadNotificationIdentity = {
 export type ThreadNotificationSnooze = {
   until: number
   revision: number
+  /** When this host took the choice. Its age orders choices of computers whose clocks disagree. */
+  setAt?: number
 } & (ThreadNotificationIdentity | { cleared: true })
 
 export type ThreadNotification = Partial<ThreadNotificationIdentity> & {
