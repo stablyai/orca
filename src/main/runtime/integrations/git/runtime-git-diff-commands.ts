@@ -200,7 +200,7 @@ export class RuntimeGitDiffCommands {
 
   async getRuntimeGitRemoteRepoLink(worktreeSelector: string): Promise<RemoteRepoWebLink | null> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
-    // Looked up when the row menu opens, so it must not boot a stopped WSL distro (E9).
+    // Looked up when the row menu opens, so it must not boot a stopped WSL distro.
     return readRuntimeGitUnlessWslStopped(target, () =>
       requireRuntimeGitProvider(target, { forgeRemotes }).getRemoteRepoLink(target.worktree.path)
     )
