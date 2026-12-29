@@ -1,7 +1,11 @@
 import { memo, type CSSProperties } from 'react'
 import { useHighlightedSyntax } from '@/lib/syntax-highlighting/use-highlighted-syntax'
 import type { SyntaxLine } from '@/lib/syntax-highlighting/incremental-syntax-tokenizer'
-import { SYNTAX_FONT_STYLE, type SyntaxToken } from '@/lib/syntax-highlighting/syntax-highlighter'
+import {
+  SYNTAX_FONT_STYLE,
+  type SyntaxTheme,
+  type SyntaxToken
+} from '@/lib/syntax-highlighting/syntax-highlighter'
 
 function tokenStyle(token: SyntaxToken): CSSProperties {
   const style: CSSProperties = token.color ? { color: token.color } : {}
@@ -48,13 +52,15 @@ const HighlightedLine = memo(function HighlightedLine({ line }: { line: SyntaxLi
 export const NativeChatHighlightedCode = memo(function NativeChatHighlightedCode({
   code,
   language,
+  theme,
   streaming = false
 }: {
   code: string
   language: string
+  theme?: SyntaxTheme
   streaming?: boolean
 }): React.ReactNode {
-  const progress = useHighlightedSyntax(code, language, streaming)
+  const progress = useHighlightedSyntax(code, language, streaming, theme)
   if (!progress) {
     return code
   }

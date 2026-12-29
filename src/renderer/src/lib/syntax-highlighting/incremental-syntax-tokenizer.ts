@@ -1,5 +1,9 @@
-import type { SyntaxColorScheme } from './syntax-color-scheme'
-import type { SyntaxHighlighter, SyntaxHighlightState, SyntaxToken } from './syntax-highlighter'
+import type {
+  SyntaxHighlighter,
+  SyntaxHighlightState,
+  SyntaxTheme,
+  SyntaxToken
+} from './syntax-highlighter'
 
 export type SyntaxLine = {
   start: number
@@ -79,7 +83,7 @@ function matchingPreservedPrefix(
 /** Tokenize line batches until budgetMs, resuming after the last completed line and preserving its identity. */
 export function createIncrementalSyntaxTokenizer(
   highlight: SyntaxHighlighter,
-  theme: SyntaxColorScheme
+  theme: SyntaxTheme
 ): IncrementalSyntaxTokenizer {
   let completed = ''
   let state: SyntaxHighlightState | undefined

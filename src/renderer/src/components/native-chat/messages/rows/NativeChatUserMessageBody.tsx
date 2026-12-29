@@ -3,7 +3,7 @@ import { useMemo, type ReactNode } from 'react'
 import type { NativeChatBlock } from '#shared/native-chat/native-chat-types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
-import { NativeChatCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
+import { NativeChatMessageCodeBlock } from '../../markdown/code/NativeChatCodeBlock'
 import { NativeChatImageAttachments } from '../../media/images/NativeChatImageAttachments'
 import {
   AttachmentButton,
@@ -104,7 +104,7 @@ export function NativeChatUserMessageBody({
               variant="document"
               slackMentions={drawnMarkdown !== undefined}
               className="text-sm"
-              renderCodeBlock={NativeChatCodeBlock}
+              renderCodeBlock={NativeChatMessageCodeBlock}
               linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}
             />
           )}
