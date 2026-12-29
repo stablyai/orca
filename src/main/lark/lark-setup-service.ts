@@ -15,7 +15,9 @@ import {
   pollLarkRegistration,
   type LarkRegistrationSession
 } from './lark-register-client'
+import { larkEndpointSettingFailure } from './lark-probe-error'
 import { LarkRestClient } from './lark-rest-client'
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 
 type UpdateBotRecord = (
   botId: string,
@@ -40,6 +42,9 @@ type PendingQrEntry = {
 
 const qrSessions = new Map<string, PendingQrEntry>()
 
+export const larkQrBotId = (sessionId: string): string | undefined =>
+  qrSessions.get(sessionId)?.botId
+
 function sweepExpiredQrSessions(now: number = Date.now()): void {
   for (const [id, entry] of qrSessions) {
     if (!entry.completed && now >= entry.session.expiresAt) {
@@ -49,15 +54,20 @@ function sweepExpiredQrSessions(now: number = Date.now()): void {
 }
 
 export async function startLarkQrSession(
-  botId: string,
-  botName: string,
-  region: LarkRegion
+  bot: Pick<Bot, 'id' | 'name'>,
+  region: LarkRegion,
+  host?: { domainOverride?: string } | null
 ): Promise<ConnectorLarkResult<ConnectorLarkQrStartResult>> {
   sweepExpiredQrSessions()
+  // Only the save after the scan uses these endpoints: check now, before registration creates an app.
+  const misconfigured = larkEndpointSettingFailure(region, host?.domainOverride)
+  if (misconfigured) {
+    return misconfigured
+  }
   try {
-    const session = await beginLarkRegistration({ region, botName })
+    const session = await beginLarkRegistration({ region, botName: bot.name })
     const sessionId = randomUUID()
-    qrSessions.set(sessionId, { botId, session, controller: new AbortController() })
+    qrSessions.set(sessionId, { botId: bot.id, session, controller: new AbortController() })
     const expiresInSec = Math.max(1, Math.round((session.expiresAt - Date.now()) / 1_000))
     return {
       ok: true,
@@ -162,6 +172,11 @@ export function cancelLarkQrSession(sessionId: string): void {
   qrSessions.delete(sessionId)
 }
 
+type AppAdds<Field extends keyof ConnectorLarkAppStatus> = AddedReplyField<
+  ConnectorLarkAppStatus,
+  Field
+>
+
 export function toLarkAppStatus(
   state: Awaited<ReturnType<LarkHostService['listAppStates']>>[number]
 ): ConnectorLarkAppStatus {
@@ -169,21 +184,37 @@ export function toLarkAppStatus(
     appId: state.appId,
     region: state.region,
     botId: state.botId,
-    ...(state.botName ? { botName: state.botName } : {}),
-    ...(state.botOpenId ? { botOpenId: state.botOpenId } : {}),
-    ...(state.tenantName ? { tenantName: state.tenantName } : {}),
-    ...(state.ownerOpenId ? { ownerOpenId: state.ownerOpenId } : {}),
-    ...(state.ownerName ? { ownerName: state.ownerName } : {}),
-    ...(state.groupMsgStatus ? { groupMsgStatus: state.groupMsgStatus } : {}),
-    ...(state.appEnabled !== undefined ? { appEnabled: state.appEnabled } : {}),
-    ...(state.canSendReplies !== undefined ? { canSendReplies: state.canSendReplies } : {}),
+    ...(state.botName ? ({ botName: state.botName } satisfies AppAdds<'botName'>) : {}),
+    ...(state.botOpenId ? ({ botOpenId: state.botOpenId } satisfies AppAdds<'botOpenId'>) : {}),
+    ...(state.tenantName ? ({ tenantName: state.tenantName } satisfies AppAdds<'tenantName'>) : {}),
+    ...(state.ownerOpenId
+      ? ({ ownerOpenId: state.ownerOpenId } satisfies AppAdds<'ownerOpenId'>)
+      : {}),
+    ...(state.ownerName ? ({ ownerName: state.ownerName } satisfies AppAdds<'ownerName'>) : {}),
+    ...(state.groupMsgStatus
+      ? ({ groupMsgStatus: state.groupMsgStatus } satisfies AppAdds<'groupMsgStatus'>)
+      : {}),
+    ...(state.appEnabled !== undefined
+      ? ({ appEnabled: state.appEnabled } satisfies AppAdds<'appEnabled'>)
+      : {}),
+    ...(state.canSendReplies !== undefined
+      ? ({ canSendReplies: state.canSendReplies } satisfies AppAdds<'canSendReplies'>)
+      : {}),
+    ...(state.overQuota ? ({ overQuota: true } satisfies AppAdds<'overQuota'>) : {}),
     wsState: state.wsState,
-    ...(state.wsFailureReason ? { wsFailureReason: state.wsFailureReason } : {}),
-    ...(state.wsFailureDetail ? { wsFailureDetail: state.wsFailureDetail } : {}),
-    ...(state.pairingCode ? { pairingCode: state.pairingCode } : {}),
-    ...(state.lastInboundMessageAt !== undefined && {
-      lastInboundMessageAt: state.lastInboundMessageAt
-    })
+    ...(state.wsFailureReason
+      ? ({ wsFailureReason: state.wsFailureReason } satisfies AppAdds<'wsFailureReason'>)
+      : {}),
+    ...(state.wsFailureDetail
+      ? ({ wsFailureDetail: state.wsFailureDetail } satisfies AppAdds<'wsFailureDetail'>)
+      : {}),
+    ...(state.pairingCode
+      ? ({ pairingCode: state.pairingCode } satisfies AppAdds<'pairingCode'>)
+      : {}),
+    ...(state.lastInboundMessageAt !== undefined &&
+      ({
+        lastInboundMessageAt: state.lastInboundMessageAt
+      } satisfies AppAdds<'lastInboundMessageAt'>))
   }
 }
 
@@ -248,6 +279,9 @@ export async function saveAndConnectLarkApp(
     botOpenId: probe.botOpenId,
     botName: probe.botName,
     groupMsgStatus: probe.groupMsgStatus,
+    ...(sameInstallation && existing?.installationId
+      ? { installationId: existing.installationId }
+      : {}),
     ...(probe.appEnabled !== undefined && { appEnabled: probe.appEnabled }),
     ...(probe.canSendReplies !== undefined && { canSendReplies: probe.canSendReplies })
   }

@@ -36,7 +36,13 @@ export async function runFolderWorkspaceTitleAutoRename(
     generateBranchNameFromContext,
     resolveCommitMessageSettings: resolveTextGenerationParams
   } = await import('../../text-generation/commit-message-text-generation')
-  const resolvedParams = resolveTextGenerationParams(settings, 'local', 'branchName', null)
+  const resolvedParams = resolveTextGenerationParams(
+    settings,
+    'local',
+    'branchName',
+    null,
+    attempt.workspaceAgent
+  )
   if (!resolvedParams.ok) {
     deps.setRenameError(worktreeId, resolvedParams.error)
     return failed(`no generation agent: ${resolvedParams.error}`, true)
@@ -79,7 +85,7 @@ export async function runFolderWorkspaceTitleAutoRename(
     return defer('project-moving', 'a WSL move started during generation')
   }
   if (!generated.success) {
-    return failedGenerationVerdict(worktreeId, generated, deps, verdicts)
+    return failedGenerationVerdict(worktreeId, generated, deps)
   }
   if (!deps.getSettings().autoRenameBranchFromWork) {
     return {

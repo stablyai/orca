@@ -14,12 +14,12 @@ export type GitBlameCommit = {
 export type GitBlameResult =
   | {
       kind: 'ready'
-      /** HEAD's oid, marked when the repo is shallow; echoed back as `knownHeadOid`. */
+      /** Opaque committed-baseline and blame-input identity; echoed back as `knownHeadOid`. */
       headOid: string
       commits: GitBlameCommit[]
       ranges: number[]
       /** The HEAD blob, the baseline unsaved and uncommitted edits are mapped against. */
       headText: string
     }
-  /** `unchanged`: HEAD still matches the caller's `knownHeadOid`, so nothing is resent. */
+  /** `unchanged`: the baseline and blame inputs still match `knownHeadOid`, so nothing is resent. */
   | { kind: 'untracked' | 'too-large' | 'unavailable' | 'unchanged' }

@@ -17,6 +17,7 @@ import {
   normalizeHostedReviewHeadRef
 } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-refs'
 import { hostedReviewProviderSupportsDraft } from '../../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import { errorMessage } from '../../../../../../src/shared/errors/error-message'
 import {
   hostedReviewCopy,
   mobileHostedReviewCreateIntentProgressMessage
@@ -93,6 +94,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   const [seeded, setSeeded] = useState<Fields | null>(null)
   const [seedError, setSeedError] = useState<string | null>(null)
   const fields = kept ?? seeded
+  const hasBase = !!fields?.base.trim()
   const [pickingBase, setPickingBase] = useState(false)
   const [generating, setGenerating] = useState(false)
   const [message, setMessage] = useState<{ text: string; error: boolean } | null>(null)
@@ -124,7 +126,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         title: loaded.title,
         body: loaded.body,
         base: loaded.base,
-        draft: false,
+        draft: loaded.draft,
         provider: loaded.prefill.provider
       }),
     onError: setSeedError
@@ -173,7 +175,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   )
 
   const writeWithAi = async () => {
-    if (!client || !fields || generating) {
+    if (!client || !fields || !hasBase || generating) {
       return
     }
     const generation = ++generationRef.current
@@ -191,7 +193,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       }
     } catch (err) {
       if (generation === generationRef.current) {
-        setMessage({ text: err instanceof Error ? err.message : String(err), error: true })
+        setMessage({ text: errorMessage(err), error: true })
       }
     } finally {
       if (generation === generationRef.current) {
@@ -203,7 +205,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
   // A second tap can land before `creating` re-renders, so a ref guards the push-and-create.
   const createInFlightRef = useRef(false)
   const create = async () => {
-    if (!client || !gitBranch || !fields || creating || createInFlightRef.current) {
+    if (!client || !gitBranch || !fields || !hasBase || creating || createInFlightRef.current) {
       return
     }
     createInFlightRef.current = true
@@ -260,7 +262,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
       tab.closeSheetThen(() => tab.onCreateSettled?.({ created, committed: outcome.committed }))
     } catch (err) {
       triggerError()
-      setMessage({ text: err instanceof Error ? err.message : String(err), error: true })
+      setMessage({ text: errorMessage(err), error: true })
     } finally {
       createInFlightRef.current = false
       setCreating(false)
@@ -297,7 +299,7 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
                 label: t('pullRequest.createSheet.create', 'Create'),
                 onPress: () => void create(),
                 busy: creating,
-                disabled: fields.title.trim().length === 0 || !fields.base.trim() || generating
+                disabled: fields.title.trim().length === 0 || !hasBase || generating
               }
             }
           : {})}
@@ -350,14 +352,18 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
               }
               onPress={() => void writeWithAi()}
               busy={generating}
-              disabled={creating}
+              disabled={creating || !hasBase}
             />
           </ListGroup>
           <ListGroup>
             <ListRow
               key="base"
               title={t('pullRequest.createSheet.base', 'Base')}
-              value={hostedReviewBaseLabel(fields.base)}
+              value={
+                hasBase
+                  ? hostedReviewBaseLabel(fields.base)
+                  : t('pullRequest.createSheet.searchBranches', 'Search branches')
+              }
               picker
               onPress={() => setPickingBase(true)}
               // Generated text describes the base it was asked about, so the base waits for it.

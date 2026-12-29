@@ -5,7 +5,6 @@ import type { WorkspaceStatus } from '../../../../../../shared/worktree/types'
 import type { HostSectionRow } from '../../../../../../shared/sidebar-list/hosts/host-section-rows'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
 import { WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP } from '../viewport/virtual-rows'
-import '../../workspace-status/presentation/workspace-status'
 import { getWorkspaceStatusGroupKey } from '../../../../../../shared/workspace/status/workspace-statuses'
 import { expandDraggedWorktreeIdsForVisibleLineage } from './worktree-manual-order'
 import type { WorktreeRowGeometry } from '../viewport/use-row-geometry'
@@ -137,7 +136,7 @@ export function useWorktreeDragSession(args: {
     },
     [getUnits]
   )
-  const { groupKeyByRowKey, groupIndexByRowKey } = geometry.indexes
+  const { groupKeyByRowKey } = geometry
   const refreshWorktreeDragSession = useCallback((): boolean => {
     const session = worktreeDragSessionRef.current
     const container = scrollRef.current
@@ -182,6 +181,7 @@ export function useWorktreeDragSession(args: {
         localY: sidebarContentY(container, dropArgs.pointerY),
         rects: dropArgs.rects,
         groupIds: group.worktreeIds,
+        lifts: worktreeDragSessionRef.current?.lifts,
         draggedIds: dropArgs.draggedIds,
         draggingWorktreeId: dropArgs.draggingWorktreeId,
         fallbackGap: WORKTREE_SIDEBAR_VIRTUAL_ROW_GAP,
@@ -283,7 +283,6 @@ export function useWorktreeDragSession(args: {
       getWorktreeDragUnitGroups,
       hasSidebarDropTarget,
       groupKeyByRowKey,
-      groupIndexByRowKey,
       getReorderDraggedIds,
       getReorderDraggedCopies,
       getReorderUnitDraggedKeys,
@@ -298,7 +297,6 @@ export function useWorktreeDragSession(args: {
       getReorderDraggedCopies,
       getReorderDraggedIds,
       getReorderUnitDraggedKeys,
-      groupIndexByRowKey,
       groupKeyByRowKey,
       hasSidebarDropTarget,
       refreshWorktreeDragSession,

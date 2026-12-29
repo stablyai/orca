@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import { getOpenFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
 import { getEditorHeaderCopyState } from './header/editor-header'
 
@@ -45,26 +46,22 @@ export function useEditorCopyPathToast(activeFile: OpenFile | null): {
     if (!copyState.copyText) {
       return
     }
-    try {
-      const owner = getOpenFileRevealOwner(useAppStore.getState(), activeFile)
-      await window.api.ui.writeClipboardText(formatClipboardFilePath(copyState.copyText, owner))
-      if (!pathCopyMountedRef.current) {
-        return
-      }
-      clearCopiedPathToastResetTimer()
-      const nextToast = { fileId: activeFile.id, token: Date.now() }
-      setCopiedPathToast(nextToast)
-      copiedPathToastResetTimerRef.current = window.setTimeout(() => {
-        copiedPathToastResetTimerRef.current = null
-        setCopiedPathToast((current) => (current?.token === nextToast.token ? null : current))
-      }, 1500)
-    } catch {
-      if (!pathCopyMountedRef.current) {
-        return
-      }
-      clearCopiedPathToastResetTimer()
-      setCopiedPathToast(null)
+    const owner = getOpenFileRevealOwner(useAppStore.getState(), activeFile)
+    const copied = await copyPathText(formatClipboardFilePath(copyState.copyText, owner))
+    if (!pathCopyMountedRef.current) {
+      return
     }
+    clearCopiedPathToastResetTimer()
+    if (!copied) {
+      setCopiedPathToast(null)
+      return
+    }
+    const nextToast = { fileId: activeFile.id, token: Date.now() }
+    setCopiedPathToast(nextToast)
+    copiedPathToastResetTimerRef.current = window.setTimeout(() => {
+      copiedPathToastResetTimerRef.current = null
+      setCopiedPathToast((current) => (current?.token === nextToast.token ? null : current))
+    }, 1500)
   }, [activeFile, clearCopiedPathToastResetTimer])
 
   return {

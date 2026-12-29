@@ -11,6 +11,8 @@ import {
   HOST_MODEL_CATALOG_ACCOUNT_SETTINGS,
   hostReadsSavedModelCatalogsOnly
 } from '../../../../../shared/agent-session/options/model-catalog/host-model-catalog-snapshot-rules'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import {
@@ -30,6 +32,7 @@ import {
 import { localStructuredChatsInUse } from '../local-sessions/local-structured-chats'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { subscribeRuntimeHostContactRegained } from '../../hosts/connections/runtime-host-contact-regained'
+import { subscribeAgentInventoryRefreshed } from '@/store/slices/agent-inventory/agent-inventory-refresh-events'
 import {
   type RuntimeStatuses,
   subscribeStoreWithStatuses,
@@ -60,16 +63,27 @@ function preloadRegisteredAgents(
   )
 }
 
-/** Reload after local answers drop; never read older runtimes here because missing saved lists would start listing. */
-async function preloadLocal(again: boolean): Promise<void> {
+/** `changed`: reload just these agents, whose answers were dropped; never read older runtimes for them because missing saved lists would start listing. */
+async function preloadLocal(changed?: readonly string[]): Promise<void> {
   const { settings } = useAppStore.getState()
   if (!(await localStructuredChatsInUse(settings))) {
     return
   }
   const capabilities = await ensureLocalRuntimeCapabilities()
   if (hostReadsSavedModelCatalogsOnly(capabilities)) {
-    await preloadRegisteredAgents(LOCAL, LOCAL_EXECUTION_HOST_ID, null, again)
-  } else if (capabilities && !again) {
+    if (!changed) {
+      await preloadRegisteredAgents(LOCAL, LOCAL_EXECUTION_HOST_ID, null, false)
+      return
+    }
+    const registered = readHostStructuredAgentsForRuntime(LOCAL_EXECUTION_HOST_ID, null) ?? []
+    await preloadHostModelCatalogSnapshots(
+      LOCAL,
+      registered
+        .map((row) => row.agent)
+        .filter((agent) => changed.includes(optionCatalogAgent(agent))),
+      { savedOnly: true }
+    )
+  } else if (capabilities && !changed) {
     await preloadHostModelCatalogSnapshots(
       LOCAL,
       agentsWithSavedModelPick(settings?.nativeChatSessionOptions)
@@ -114,20 +128,44 @@ function preloadHostsWithNewAgents(): void {
   }
 }
 
-function accountSettingsChanged(state: AppState, previous: AppState): boolean {
-  return (
-    state.settings !== previous.settings &&
-    HOST_MODEL_CATALOG_ACCOUNT_SETTINGS.some(
-      (key) => state.settings?.[key] !== previous.settings?.[key]
-    )
-  )
+/** The agents whose lists an account, command or environment change makes stale. */
+function agentsWithChangedLists(state: AppState, previous: AppState): string[] {
+  const { settings } = state
+  const before = previous.settings
+  if (settings === before) {
+    return []
+  }
+  const agents = new Set<string>()
+  for (const key of HOST_MODEL_CATALOG_ACCOUNT_SETTINGS) {
+    if (settings?.[key] === before?.[key]) {
+      continue
+    }
+    if (key === 'agentDefaultEnv' || key === 'agentCmdOverrides') {
+      const next = settings?.[key] ?? {}
+      const last = before?.[key] ?? {}
+      for (const [agent] of [...Object.entries(next), ...Object.entries(last)]) {
+        if (!structuralValuesEqual(Reflect.get(next, agent), Reflect.get(last, agent))) {
+          agents.add(optionCatalogAgent(agent))
+        }
+      }
+    } else {
+      agents.add(key.toLowerCase().includes('codex') ? 'codex' : 'claude')
+    }
+  }
+  return [...agents]
 }
 
 /** Preload host-saved lists before chat pickers render, without starting CLIs: local after runtime/agent discovery, paired at connect/reconnect. Older hosts permit only saved-pick local agents or previously answered paired agents. Account/launch-setting changes invalidate and reload local lists. Returns unsubscribe. */
 export function installHostModelCatalogSnapshotsSync(): () => void {
-  void preloadLocal(false)
-  const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal(false))
+  void preloadLocal()
+  const stopLocal = subscribeLocalRuntimeCapabilitiesKnown(() => void preloadLocal())
   const stopAgents = subscribeHostStructuredAgents(preloadHostsWithNewAgents)
+  const stopInventoryRefreshed = subscribeAgentInventoryRefreshed((target) =>
+    forgetHostModelCatalogSnapshots(target, undefined, {
+      invalidateMenus: true,
+      refreshChats: true
+    })
+  )
   const contactStops = new Map<string, () => void>()
   const watchHosts = (
     state: AppState,
@@ -153,7 +191,9 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
         stop()
         contactStops.delete(environmentId)
         // A same-id re-add is a new host: its first status must not inherit these lists.
-        forgetHostModelCatalogSnapshots({ kind: 'environment', environmentId })
+        forgetHostModelCatalogSnapshots({ kind: 'environment', environmentId }, undefined, {
+          evictHost: true
+        })
         preloadedFrom.delete(toRuntimeExecutionHostId(environmentId))
       }
     }
@@ -168,14 +208,16 @@ export function installHostModelCatalogSnapshotsSync(): () => void {
     if (state.removedRuntimeEnvironmentIds !== previous.removedRuntimeEnvironmentIds) {
       watchPairedHosts(state, statuses)
     }
-    if (accountSettingsChanged(state, previous)) {
-      forgetHostModelCatalogSnapshots(LOCAL)
-      void preloadLocal(true)
+    const changed = agentsWithChangedLists(state, previous)
+    if (changed.length) {
+      forgetHostModelCatalogSnapshots(LOCAL, changed)
+      void preloadLocal(changed)
     }
   })
   return () => {
     stopLocal()
     stopAgents()
+    stopInventoryRefreshed()
     stopStatuses()
     stopStore()
     contactStops.forEach((stop) => stop())

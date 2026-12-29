@@ -1,8 +1,4 @@
-import { protocol } from 'electron'
-import {
-  PLUGIN_IMAGE_SCHEME,
-  parsePluginImageUrl
-} from '../../../shared/plugins/images/plugin-image-url'
+import { parsePluginImageUrl } from '../../../shared/plugins/images/plugin-image-url'
 import { pluginThemeBackgroundFile } from '../contributions/plugin-theme-background-image'
 import { readCheckedPluginImage, type CheckedPluginImage } from './plugin-image-read'
 import { readCheckedPluginThemeVideo } from './plugin-theme-video-read'
@@ -112,10 +108,4 @@ export function createPluginImageRequestHandler(
       return new Response(null, { status: 404 })
     }
   }
-}
-
-export function installPluginImageProtocolHandler(
-  dependencies: PluginImageProtocolDependencies
-): void {
-  protocol.handle(PLUGIN_IMAGE_SCHEME, createPluginImageRequestHandler(dependencies))
 }

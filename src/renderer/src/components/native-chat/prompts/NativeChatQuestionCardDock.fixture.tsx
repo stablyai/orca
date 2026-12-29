@@ -1,5 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../appearance/native-chat-appearance-style'
+import { NativeChatComposer } from '../composer/NativeChatComposer'
 import { NativeChatDock, NativeChatDockTranscript } from '../pane/dock/NativeChatDock'
 import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 
@@ -28,19 +29,21 @@ const CONTEXT_OPTIONS = [
   }
 ]
 
-function scrollToEnd(element: HTMLDivElement | null): void {
-  if (element) {
-    element.scrollTop = element.scrollHeight
-  }
-}
+// An async question leaves the composer below it, so both share what the transcript leaves.
+const RELEASE_QUESTION =
+  'Publish the 4.2 docs (https://example.com/docs/pull/128)? They drop the visible Retry button from the guide; failed uploads would then be retried from the command line or by an agent. Readers will notice this change, so it needs your approval before the release notes go out.'
+
+const RELEASE_OPTIONS = [
+  { label: 'Publish the 4.2 docs' },
+  { label: 'Keep the Retry button and publish' },
+  { label: 'Hold until the next release' }
+]
 
 function SampleTranscript({ detailed = false }: { detailed?: boolean }) {
   return (
-    <div
-      ref={scrollToEnd}
-      className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto text-sm text-chat-foreground"
-    >
-      <div className="mt-auto mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-3 px-4 pt-6 pb-5">
+    // Reversed so it stays at its latest line as the dock takes room, as the app's transcript does.
+    <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col-reverse overflow-y-auto text-sm text-chat-foreground">
+      <div className="mx-auto flex w-full max-w-(--chat-content-max-width) flex-col gap-3 px-4 pt-6 pb-5">
         {detailed ? (
           <>
             <div className="self-end rounded-xl bg-foreground/8 px-3 py-2 text-chat-foreground-strong">
@@ -77,12 +80,16 @@ function ConstrainedPane({
   width,
   height,
   question = LONG_QUESTION,
-  detailed = false
+  detailed = false,
+  options,
+  composer = false
 }: {
   width: number
   height: number
   question?: string
   detailed?: boolean
+  options?: { label: string; description?: string }[]
+  composer?: boolean
 }) {
   return (
     <div
@@ -100,23 +107,25 @@ function ConstrainedPane({
               {
                 question,
                 multiSelect: false,
-                options: detailed
-                  ? CONTEXT_OPTIONS
-                  : [
-                      {
-                        label: 'Narrow the ignore file',
-                        description: 'Sign off only the rule ids this needs.'
-                      },
-                      {
-                        label: 'Keep the whole sign-off',
-                        description: 'Add a comment on why it stays.'
-                      },
-                      {
-                        label: 'Ask the reviewer first',
-                        description: 'Post a thread before editing.'
-                      },
-                      { label: 'Something else', description: 'Type another approach below.' }
-                    ]
+                options:
+                  options ??
+                  (detailed
+                    ? CONTEXT_OPTIONS
+                    : [
+                        {
+                          label: 'Narrow the ignore file',
+                          description: 'Sign off only the rule ids this needs.'
+                        },
+                        {
+                          label: 'Keep the whole sign-off',
+                          description: 'Add a comment on why it stays.'
+                        },
+                        {
+                          label: 'Ask the reviewer first',
+                          description: 'Post a thread before editing.'
+                        },
+                        { label: 'Something else', description: 'Type another approach below.' }
+                      ])
               }
             ]
           }}
@@ -126,6 +135,14 @@ function ConstrainedPane({
           // The card takes focus as it opens, so the digits and arrows below reach it.
           shouldFocus
         />
+        {composer ? (
+          <NativeChatComposer
+            terminalTabId="question-dock-fixture-tab"
+            paneKey="question-dock-fixture-pane"
+            targetPtyId={null}
+            agent="claude"
+          />
+        ) : null}
       </NativeChatDock>
     </div>
   )
@@ -151,6 +168,20 @@ export const splitPaneWithQuestion = defineFixture({
       height={420}
       question="How would you like to handle the OpenAPI breaking-change sign-off files?"
       detailed
+    />
+  )
+})
+
+export const longQuestionAboveComposer = defineFixture({
+  width: 640,
+  render: () => (
+    <ConstrainedPane
+      width={640}
+      height={500}
+      question={RELEASE_QUESTION}
+      options={RELEASE_OPTIONS}
+      detailed
+      composer
     />
   )
 })

@@ -16,23 +16,10 @@ import { isTopLevelView } from '../../../../../shared/ui-chrome/top-level-view'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { resolveVisibleWorkspaceHostIds } from '../../../../../shared/workspace-view/workspace-host-visibility'
 import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
-import '../../../../../shared/orca-profiles/constants'
 import type { UISlice } from './ui-slice-contract'
 import { isSafePersistedRecordKey } from '../../../../../shared/agent-session/view/pane-key-timestamp-record'
 import { clampSidebarWidth } from '../../../../../shared/ui-chrome/window-chrome-ui-state'
-import { isBundledPetId, DEFAULT_PET_ID } from '../../../components/pet/pet-model-ids'
-
-export {
-  sanitizeActivityBarArrangement,
-  sanitizeActivityBarPosition
-} from './ui-slice-hydration-activity-bar'
-export { preserveStringArrayIdentity } from './ui-slice-hydration-array-identity'
-
-export function isPlainPersistedRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value)
-}
-
-export { isSafePersistedRecordKey }
+import { isPlainRecord } from '../../../../../shared/validation/plain-record'
 
 export function sanitizePersistedRepoIds(value: unknown): string[] {
   if (!Array.isArray(value)) {
@@ -42,12 +29,12 @@ export function sanitizePersistedRepoIds(value: unknown): string[] {
 }
 
 export function sanitizeTrustedOrcaHooks(trust: unknown): PersistedTrustedOrcaHooks {
-  if (!isPlainPersistedRecord(trust)) {
+  if (!isPlainRecord(trust)) {
     return {}
   }
   const next: PersistedTrustedOrcaHooks = {}
   for (const [repoId, entry] of Object.entries(trust)) {
-    if (!isSafePersistedRecordKey(repoId) || !isPlainPersistedRecord(entry)) {
+    if (!isSafePersistedRecordKey(repoId) || !isPlainRecord(entry)) {
       continue
     }
     next[repoId] = entry as PersistedTrustedOrcaHooks[string]
@@ -72,7 +59,7 @@ export function hydrateTrustedOrcaHooks(
   return next
 }
 
-export function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
+function sanitizeShowDotfilesByWorktree(value: unknown): Record<string, boolean> {
   if (value === null || typeof value !== 'object' || Array.isArray(value)) {
     return {}
   }
@@ -180,23 +167,6 @@ export function clampPetSize(
     return defaults.fallback
   }
   return Math.max(defaults.min, Math.min(defaults.max, Math.round(size)))
-}
-
-// Why: fall back to default when the persisted id is unknown (e.g. custom pet removed elsewhere) so the overlay renders.
-export function resolveHydratedPetId(
-  id: string | null | undefined,
-  customPets: readonly { id: string }[]
-): string {
-  if (typeof id !== 'string') {
-    return DEFAULT_PET_ID
-  }
-  if (isBundledPetId(id)) {
-    return id
-  }
-  if (customPets.some((m) => m.id === id)) {
-    return id
-  }
-  return DEFAULT_PET_ID
 }
 
 export function hydrateUnexpectedSignoutDismissal(

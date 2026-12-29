@@ -7,6 +7,8 @@ import {
   gitHubSetupOwner,
   type GitHubInstallRecord
 } from '@/lib/bot-github-install-record'
+import { useRunPendingGitHubAccess } from '@/lib/bot-github-pending-access'
+import { useBotGitHubRead } from '@/lib/bot-github-state'
 import { hasConnectorResume, useConnectorConnect } from '@/lib/connector-connect-state'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { BotGitHubSetupDialog } from './BotGitHubSetupDialog'
@@ -19,10 +21,11 @@ export function GitHubInstallSurface({
   record: GitHubInstallRecord
 }): React.JSX.Element | null {
   // Minimized still counts: an "Open Orca" return lands here instead of sending the owner to Settings.
-  useConnectorSetupOpen(true)
+  useConnectorSetupOpen('github', true)
   const bot = useBots().find(
     (candidate) => candidate.id === record.bot.id && candidate.hostId === record.bot.hostId
   )
+  useRunPendingGitHubAccess(bot, useBotGitHubRead(record.bot.hostId))
   // Its host listed its bots without it: the bot was deleted, so its setup ends too.
   const hostListed = useSyncExternalStore(subscribeToBotChanges, () =>
     readBotHostListed(record.bot.hostId)

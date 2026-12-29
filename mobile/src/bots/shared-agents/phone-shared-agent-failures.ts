@@ -1,7 +1,7 @@
 // What a page's call to a shared agent answers when the phone can't take it to the host live.
-import { SHARED_BOT_HOST_ERRORS } from '../../../../src/shared/bots/shared-bot-hosts'
+import { SHARED_BOT_HOST_ERRORS } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
 import type { RpcFailure } from '../../../../src/shared/remote-runtime/rpc/rpc-response-shape'
-import { sharedBotHeldRefusal } from '../../../../src/shared/bots/shared-bot-held-routing'
+import { sharedBotHeldRefusal } from '../../../../src/shared/bots/shared-with-me/shared-bot-held-routing'
 import { translate } from '../../i18n/mobile-i18n'
 import type { HoldResult } from './phone-shared-agent-held'
 import type { PhoneSharedAgent } from './phone-shared-agent-store'

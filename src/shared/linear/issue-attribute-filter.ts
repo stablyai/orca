@@ -1,9 +1,12 @@
+import { isPlainRecord } from '../validation/plain-record'
+
 // Share Linear facet wire/cache identity. Parse unknown IPC/RPC input and canonicalize renderer state; omit empty filters for equivalent unfiltered requests.
 
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_ID_MAX_LENGTH = 256
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_STATE_IDS = 100
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_LABEL_IDS = 100
 export const LINEAR_ISSUE_ATTRIBUTE_FILTER_MAX_PRIORITIES = 5
+export const LINEAR_ISSUE_LIST_MAX_TEAM_IDS = 100
 
 export type LinearIssueAttributeAssignee = { kind: 'user'; id: string } | { kind: 'unassigned' }
 
@@ -14,18 +17,7 @@ export type LinearIssueAttributeFilter = {
   labelIds: string[]
 }
 
-export const EMPTY_LINEAR_ISSUE_ATTRIBUTE_FILTER: LinearIssueAttributeFilter = Object.freeze({
-  stateIds: Object.freeze([]) as unknown as string[],
-  priorities: Object.freeze([]) as unknown as number[],
-  assignee: null,
-  labelIds: Object.freeze([]) as unknown as string[]
-}) as LinearIssueAttributeFilter
-
 const ATTRIBUTE_FILTER_KEYS = new Set(['stateIds', 'priorities', 'assignee', 'labelIds'])
-
-function isPlainObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
 
 function compareStrings(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0
@@ -196,7 +188,7 @@ function assertAssignee(value: unknown): LinearIssueAttributeAssignee | null {
   if (value === null) {
     return null
   }
-  if (!isPlainObject(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('Invalid Linear attribute filter: assignee must be an object or null')
   }
   const keys = Object.keys(value)
@@ -220,7 +212,7 @@ export function parseLinearIssueAttributeFilter(value: unknown): LinearIssueAttr
   if (value === undefined || value === null) {
     throw new Error('Invalid Linear attribute filter: value is required when present')
   }
-  if (!isPlainObject(value)) {
+  if (!isPlainRecord(value)) {
     throw new Error('Invalid Linear attribute filter: expected an object')
   }
   for (const key of Object.keys(value)) {

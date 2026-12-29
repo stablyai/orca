@@ -2,7 +2,7 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import { makePersistedUI } from '@/store/slices/ui/ui-slice-test-harness'
+import { getDefaultUIState } from '#shared/orca-profiles/constants'
 import { SidebarZoomControl } from './SidebarZoomControl'
 
 const ui = {
@@ -20,7 +20,7 @@ afterEach(() => {
 })
 
 it('starts a profile saved before the setting at its UI zoom and changes only the sidebar', () => {
-  useAppStore.getState().hydratePersistedUI(makePersistedUI({ uiZoomLevel: 1 }))
+  useAppStore.getState().hydratePersistedUI({ ...getDefaultUIState(), uiZoomLevel: 1 })
   render(<SidebarZoomControl />)
   expect(screen.getByText('120%')).toBeTruthy()
 
@@ -32,7 +32,7 @@ it('starts a profile saved before the setting at its UI zoom and changes only th
 })
 
 it('restores a saved sidebar zoom apart from UI zoom', () => {
-  const saved = makePersistedUI({ uiZoomLevel: 1, sidebarZoomLevel: -1 })
+  const saved = { ...getDefaultUIState(), uiZoomLevel: 1, sidebarZoomLevel: -1 }
   useAppStore.getState().hydratePersistedUI(saved)
   render(<SidebarZoomControl />)
   expect(screen.getByText('83%')).toBeTruthy()

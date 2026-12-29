@@ -2,7 +2,7 @@
 import { act, fireEvent, render } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { measureSidebarBotsMaxHeight } from '../SidebarBotsSplit'
+import { measureSidebarBotsMaxHeight } from '../sidebar-section-measurements'
 import { useWorkspaceSidebarResize } from './use-workspace-sidebar-resize'
 
 const ZOOM = 1.25

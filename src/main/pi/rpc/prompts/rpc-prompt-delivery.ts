@@ -1,7 +1,6 @@
 import { liveInputNotDelivered } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import {
   agentSessionFailureFact,
-  providerDiagnostic,
   type SubmissionRejectionFact
 } from '../../../../shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '../../../../shared/agent-session/failures/agent-session-failure-words'
@@ -10,6 +9,7 @@ import type { ProviderTimelineEvent } from '../../../native-chat/agent-session-t
 import type { JsonlRpcRecord } from '../../../jsonl-rpc/peer'
 import { piRpcPromptReplySchema } from '../rpc-protocol'
 import { PI_RPC_PEER_OPTIONS } from './rpc-prompt'
+import { MISSING_KEY_PREFIX, piRpcFailureFact } from './rpc-provider-failure'
 
 type Submission = {
   id: string
@@ -17,6 +17,7 @@ type Submission = {
   frame?: JsonlRpcRecord
   bytes: number
   accepted: boolean
+  writeStarted?: true
   /** Rows Pi sent while running this prompt's command, before its reply; they follow its opener. */
   held: ProviderTimelineEvent[]
   retries: number
@@ -26,6 +27,7 @@ type Submission = {
 }
 type DeliveryDeps = {
   send: (frame: JsonlRpcRecord) => Promise<void>
+  rootExited?: () => boolean
   accepted: (id: string, at: number, held: readonly ProviderTimelineEvent[]) => void
   commandOnly: () => void
   rejectedAfterAcceptance: (fact: SubmissionRejectionFact) => void
@@ -36,64 +38,15 @@ type DeliveryDeps = {
   refused?: (held: readonly ProviderTimelineEvent[]) => void
 }
 
-const MISSING_KEY_PREFIX = 'No API key found for '
-const OAUTH_REFRESH_PREFIX = 'OAuth refresh failed for '
-const DEAD_OAUTH_GRANT = /invalid_grant|invalid_token|unauthorized_client|\brevoked\b/i
-const TEMPORARY_OAUTH_FAILURE =
-  /timeout|network|fetch failed|ECONN(?:REFUSED|RESET)|ETIMEDOUT|ETIMEOUT|ENOTFOUND|ENETUNREACH|EHOSTUNREACH|FailedToOpenSocket|EAI_AGAIN|socket hang up|\b(?:408|425|429|5\d{2})\b|rate.?limit|too many requests|temporar|unavailable|forbidden|permission_denied|cloudflare|captcha/i
-
-function hasExpiredRefreshToken(error: string): boolean {
-  let refreshToken = false
-  // Consume bounded tokens once rather than searching the remaining suffix at every token.
-  for (const [part] of error.matchAll(/refresh[\s_]?token|expired|[\r\n\u2028\u2029]/gi)) {
-    if (part.toLowerCase() === 'expired') {
-      if (refreshToken) {
-        return true
-      }
-    } else {
-      refreshToken = part.length > 1
-    }
-  }
-  return false
-}
-
-function piHttpErrorStatus(error: string): number | undefined {
-  // Provider SDKs put status in the outer envelope; numbers in the body are not auth evidence.
-  const status =
-    /^([1-5]\d{2})(?:[ \t:]|$)/.exec(error)?.[1] ??
-    /^[^\r\n:()]+ error \(([1-5]\d{2})\):/i.exec(error)?.[1] ??
-    /^[^\r\n:()]+: ([1-5]\d{2}):/.exec(error)?.[1]
-  return status === undefined ? undefined : Number(status)
-}
-
-/** A provider's HTTP 401 proves Pi sign-out only when Pi's /login saved that provider's credential. */
-export function isPiProviderUnauthorized(error: string): boolean {
-  return !error.startsWith(OAUTH_REFRESH_PREFIX) && piHttpErrorStatus(error) === 401
-}
-
-export function piRpcFailureFact<K extends 'providerRejected' | 'providerResponseFailed'>(
-  error: string,
-  fallback: K,
-  externalCredential = false
-) {
-  const signInRequired =
-    error.startsWith(MISSING_KEY_PREFIX) ||
-    (error.startsWith('Authentication failed for ') && error.includes("Run '/login ")) ||
-    (error.startsWith(OAUTH_REFRESH_PREFIX) &&
-      (DEAD_OAUTH_GRANT.test(error) ||
-        hasExpiredRefreshToken(error) ||
-        (/\b401\b/.test(error) && !TEMPORARY_OAUTH_FAILURE.test(error)))) ||
-    (!externalCredential && isPiProviderUnauthorized(error))
-  return agentSessionFailureFact(signInRequired ? 'notSignedIn' : fallback, {
-    detail: providerDiagnostic(error, signInRequired ? 'log' : 'person')
-  })
-}
-
 function piRejection(fact: SubmissionRejectionFact): AgentSessionDispatchOutcome {
   return {
     state: 'rejected',
     ...agentSessionFailureWords(fact, { agentName: 'Pi', surface: 'rejection' })
   }
+}
+
+export function piExitedBeforeDispatch(): AgentSessionDispatchOutcome {
+  return piRejection(agentSessionFailureFact('providerExited', { neverReachedAgent: true }))
 }
 
 export class PiRpcPromptDelivery {
@@ -148,14 +101,16 @@ export class PiRpcPromptDelivery {
     this.heldBytes += bytes
     try {
       await before?.()
-      if (this.ended) {
-        throw new Error('Pi ended before writing the prompt')
+      if (this.ended || this.deps.rootExited?.()) {
+        this.remove(submission)
+        return piExitedBeforeDispatch()
       }
       if (canWrite && !canWrite()) {
         this.remove(submission)
         return liveInputNotDelivered()
       }
       this.deps.beforeWrite?.()
+      submission.writeStarted = true
       this.acknowledgements.push(submission)
       this.waiting.push(submission)
       await this.deps.send(frame)
@@ -201,7 +156,7 @@ export class PiRpcPromptDelivery {
         this.removeWaiting(submission)
         const timer = setTimeout(() => {
           this.retries.delete(timer)
-          if (this.ended) {
+          if (this.ended || this.deps.rootExited?.()) {
             return
           }
           const frame = submission.frame
@@ -269,6 +224,8 @@ export class PiRpcPromptDelivery {
             neverReachedAgent: true
           })
         )
+      } else if (!submission.writeStarted) {
+        this.deps.settled(submission.id, piExitedBeforeDispatch())
       } else if (!submission.accepted) {
         this.deps.settled(submission.id, {
           state: 'unknown',
