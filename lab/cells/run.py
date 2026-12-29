@@ -15,6 +15,8 @@ ONLY = json.loads(os.environ.get('ONLY') or 'null')
 if ONLY:
     ROUNDS = {k: v for k, v in ROUNDS.items() if k in ONLY}
 WARM, PASSES = 6, 12
+# Traced run only: ONLY='{"page":""}' runs every desktop row and keeps each collection.
+TRACE, COLLECTIONS = os.environ.get('TRACE') == '1', []
 LOGS = os.path.join(HERE, 'logs')
 os.makedirs(LOGS, exist_ok=True)
 
@@ -57,6 +59,7 @@ def turns(runtime, arms):
                     os.mkdir(folder)
                     cmd, env = command(runtime, arm, 'cpu', 'all', folder)
                     env.update({'OPS': ONLY[runtime]} if ONLY else {})
+                    env.update({'TRACE_OUT': os.path.join(folder, 'trace.json')} if TRACE else {})
                     env['BENCH_PORT'] = str(server.getsockname()[1])
                     # Outside the temporary folder, so a failed job still has it.
                     log = open(os.path.join(LOGS, f'{runtime}-{arm}.log'), 'wb')
@@ -88,6 +91,8 @@ def turns(runtime, arms):
                 except subprocess.TimeoutExpired:
                     p.kill()
                     p.wait()
+            if TRACE:
+                COLLECTIONS.append({arm: json.load(open(os.path.join(d, arm, 'trace.json'))) for arm in P})
 
 
 if __name__ == '__main__':
@@ -96,7 +101,7 @@ if __name__ == '__main__':
     order = sorted((((r + random.random()) / ROUNDS[runtime], runtime, r) for runtime in RUNTIMES for r in range(ROUNDS.get(runtime, 0))))
     for _, runtime, r in order:
         for arm, passes in turns(runtime, arms).items():
-            out.append(dict(r=r, runtime=runtime, mode='cpu', arm=arm, passes=passes))
+            out.append(dict(r=r, runtime=runtime, mode='cpu', arm=arm, passes=passes, **({'trace': COLLECTIONS[-1][arm]} if TRACE else {})))
     for r in range(memory_rounds):
         for runtime in RUNTIMES:
             for kind in ('idle', 'seq', 'logs', 'marks', 'read', 'linkrow', 'accents'):
