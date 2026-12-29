@@ -58,3 +58,44 @@ it('keeps fields saved elsewhere, and its own edits until a save succeeds', asyn
   rerender(host)
   expect(result.current.hookSettingsDraft.scripts.setup).toBe('theirs')
 })
+
+it('keeps an undo to the text of a save that is still on its way', async () => {
+  vi.stubGlobal('api', { app: { onAutomaticUnload: () => () => {} } })
+  let host: RepoHookSettings = { mode: 'auto', scripts: { setup: 'old', archive: '' } }
+  const answers: (() => void)[] = []
+  const save: SaveHookSettings = (_settings, changes) =>
+    new Promise((resolve) => {
+      answers.push(() => {
+        host = applyHookSettingsChanges(host, changes)
+        resolve(true)
+      })
+    })
+  const { result, rerender } = renderHook(
+    (hookSettings: RepoHookSettings) =>
+      useRepositoryHookSettingsDraft({
+        repo: { hookSettings },
+        repoHostIdentity: 'local r',
+        onUpdateHookSettings: save,
+        keepsFailedChanges: true
+      }),
+    { initialProps: host }
+  )
+  const answerNext = async (): Promise<void> => {
+    await act(async () => answers.shift()?.())
+    rerender(host)
+  }
+
+  act(() => result.current.updateScriptDraft('setup', 'A'))
+  act(() => result.current.commitScriptDraft())
+  act(() => result.current.updateScriptDraft('setup', 'B'))
+  act(() => result.current.commitScriptDraft())
+  act(() => result.current.updateScriptDraft('setup', 'A'))
+  await answerNext()
+  await answerNext()
+  expect(host.scripts.setup).toBe('B')
+  expect(result.current.hookSettingsDraft.scripts.setup).toBe('A')
+
+  act(() => result.current.commitScriptDraft())
+  await answerNext()
+  expect(host.scripts.setup).toBe('A')
+})
