@@ -26,7 +26,6 @@ import {
   decodeWorkerOutputCursor,
   encodeWorkerOutputCursor
 } from '../../../../../orchestration/workers/transcripts/worker-output-cursor'
-import type { StructuredWorkerIdentity } from '../../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import type { WorkerStructuredJournalArchive } from '../../../../../orchestration/workers/archives/structured-worker-journal-archive'
 import { readArchivedStructuredJournal } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 
@@ -34,7 +33,6 @@ const ARCHIVED_TERMINAL_PAGE_LINES = 2_000
 
 type WorkerArchiveReadRequest = Omit<ReleasedWorkerReadArgs, 'resource' | 'liveness'> & {
   resource: WorkerTerminalResourceRow
-  prefetchedArchive?: WorkerTerminalArchiveRow | null
 }
 
 export async function readReleasingOrReleasedWorkerOutput(
@@ -61,10 +59,7 @@ export async function readReleasingOrReleasedWorkerOutput(
 export async function readSettledMissingWorkerOutput(
   request: WorkerArchiveReadRequest
 ): Promise<OrchestrationWorkerReadResult | null> {
-  const archive =
-    request.prefetchedArchive !== undefined
-      ? request.prefetchedArchive
-      : request.db.terminalArchives.getWorkerTerminalArchive(request.dispatchId)
+  const archive = request.db.terminalArchives.getWorkerTerminalArchive(request.dispatchId)
   if (archive) {
     if (
       request.source === 'terminal' &&
@@ -99,13 +94,8 @@ export async function readArchivedWorkerOutput(args: {
   limit?: number
   /** Process evidence is separate from the fact that output was archived. */
   liveness?: PtyLivenessVerdict['status']
-  prefetchedArchive?: WorkerTerminalArchiveRow | null
-  prefetchedStructuredIdentity?: StructuredWorkerIdentity | null
 }): Promise<OrchestrationWorkerReadResult> {
-  const archive =
-    args.prefetchedArchive !== undefined
-      ? args.prefetchedArchive
-      : args.db.terminalArchives.getWorkerTerminalArchive(args.dispatchId)
+  const archive = args.db.terminalArchives.getWorkerTerminalArchive(args.dispatchId)
   if (!archive) {
     throw new OrchestrationError(
       'archive_unavailable',

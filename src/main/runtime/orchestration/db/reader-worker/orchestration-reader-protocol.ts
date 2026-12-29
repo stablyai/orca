@@ -31,7 +31,6 @@ import type {
   readAutomationRunsDailyOutcomes,
   readOrchestrationDailyOutcomes
 } from '../telemetry/orchestration-outcomes-daily-read'
-import type { readFederationArchiveSnapshot } from '../archives/federation-archive-read-snapshot'
 
 /** Each read the thread runs, by name, with its arguments and answer. */
 export type OrchestrationReads = {
@@ -120,10 +119,6 @@ export type OrchestrationReads = {
   automationRunsDailyOutcomes: {
     args: Parameters<typeof readAutomationRunsDailyOutcomes>[1]
     value: ReturnType<typeof readAutomationRunsDailyOutcomes>
-  }
-  federationArchiveReadSnapshot: {
-    args: Parameters<typeof readFederationArchiveSnapshot>[1]
-    value: ReturnType<typeof readFederationArchiveSnapshot>
   }
 }
 

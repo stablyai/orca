@@ -32,6 +32,9 @@ function readOpenErrorData(error: unknown): unknown {
   if ('data' in error && error.data !== undefined) {
     return error.data
   }
+  if ('details' in error && error.details !== undefined) {
+    return error.details
+  }
   if (
     'response' in error &&
     error.response !== null &&

@@ -27,17 +27,8 @@ type PendingOpen = {
 // Taken before any await, so opens that overlap (desktop and phone) share one request and get one terminal.
 const pending = new Map<string, PendingOpen>()
 
-function isBlockedByPending(key: string, entry?: PendingOpen): boolean {
-  const current = pending.get(key)
-  if (!current) {
-    return entry !== undefined
-  }
-  return (
-    (entry !== undefined && current !== entry) ||
-    current.uncertain ||
-    current.hasOpened ||
-    current.reopening > 0
-  )
+function isBlockedByPending(entry: PendingOpen): boolean {
+  return entry.uncertain || entry.hasOpened || entry.reopening > 0
 }
 
 function isPreSpawnCheckoutMismatch(error: unknown): boolean {
@@ -59,7 +50,7 @@ async function isOriginalCheckout(
     return false
   }
   const workspace = await runtime.parts.catalog
-    .showManagedTerminalWorkspace(`id:${resource.worktree_id}`)
+    .showManagedTerminalWorkspace(`id:${resource.worktree_id}`, undefined, undefined, true)
     .catch(() => null)
   return (
     verifyCheckoutIdentity({
@@ -98,9 +89,6 @@ export async function openClosedWorkerTerminal(
   ) {
     return null
   }
-  if (!(await isOriginalCheckout(runtime, resource))) {
-    throw checkoutIdentityChangedError(!isBlockedByPending(resource.id))
-  }
   let entry = pending.get(resource.id)
   if (!entry) {
     entry = {
@@ -114,18 +102,17 @@ export async function openClosedWorkerTerminal(
   }
   entry.active += 1
   try {
+    // Reuse an existing live tab holding this conversation even if its original checkout is gone.
     const held = await userTabHoldingSession(runtime, session)
     if (held) {
-      // Record confirmation immediately for this entry's lifetime; clear uncertain only with no reopen in flight.
       entry.hasOpened = true
       if (entry.reopening === 0) {
         entry.uncertain = false
       }
       return { kind: 'terminal', handle: held }
     }
-    // Revalidate immediately before spawning so a checkout swap during lookup cannot resume in a replacement.
     if (!(await isOriginalCheckout(runtime, resource))) {
-      throw checkoutIdentityChangedError(!isBlockedByPending(resource.id, entry))
+      throw checkoutIdentityChangedError(!isBlockedByPending(entry))
     }
     entry.reopening += 1
     let reopened
@@ -147,8 +134,8 @@ export async function openClosedWorkerTerminal(
         entry.uncertain = true
         throw error
       }
-      // Never report effectsApplied=false or clear mutationId while an attempt is uncertain or in flight.
-      if (isBlockedByPending(resource.id, entry)) {
+      // Never report effectsApplied=false or clear mutationId while an attempt is uncertain, opened, or in flight.
+      if (isBlockedByPending(entry)) {
         throw checkoutIdentityChangedError(false)
       }
       throw error

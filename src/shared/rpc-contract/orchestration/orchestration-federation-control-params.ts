@@ -30,14 +30,6 @@ export const FederationOutputReadParams = lazyZodSchema(() =>
   })
 )
 
-export const FederationArchiveReadParams = lazyZodSchema(() =>
-  FederationDispatchParams.extend({
-    cursor: z.union([z.number().int().nonnegative(), z.string().min(1).max(2_048)]).optional(),
-    limit: OptionalFiniteNumber,
-    source: z.enum(ORCHESTRATION_WORKER_READ_SOURCES).optional()
-  })
-)
-
 export const FederationFleetSnapshotParams = lazyZodSchema(() =>
   z.object({
     dispatchIds: z.array(requiredString('Missing Dispatch ID')).min(1).max(100),

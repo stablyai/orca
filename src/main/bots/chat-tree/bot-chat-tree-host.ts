@@ -6,7 +6,6 @@ import {
   placeBotChatDispatches,
   type BotChatFacts,
   type BotChatHostTree,
-  type BotChatTreeDispatch,
   type BotChatTreeExtra
 } from '../../../shared/bots/chat-tree/bot-chat-tree-model'
 import { botWorkspaceTasks } from '../../../shared/bots/work/bot-worker-title'
@@ -116,52 +115,6 @@ export async function readBotChatTree(
   params: BotChatTreeParams
 ): Promise<BotChatHostTree> {
   return (await readBotChatTreeParts(host, params)).tree
-}
-
-/**
- * Resolves a single dispatch within one bot's chat tree without loading live worker statuses.
- * Used by archived worker reads to enforce bot scope and deleted-chat checks.
- */
-/** Minimal host for `resolveBotPlacedDispatch`: avoids `pairedServerCards` and live terminal reads. */
-export function runtimeBotPlacedDispatchHost(runtime: OrcaRuntimeService): BotChatTreeHost {
-  return {
-    ...runtimeBotActivityHost(runtime),
-    sessionRecords: async () => {
-      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
-      return readAgentSessionRecordStore()
-    },
-    db: () => runtime.parts.orchestration.getOrchestrationDb(),
-    dispatchWorkers: async () => [],
-    backgroundRuns: runtime.parts.bots.lookAround,
-    ...(runtime.parts.bots.botChatTreeIndex ? { index: runtime.parts.bots.botChatTreeIndex } : {}),
-    chatDeleted: (sessionId) =>
-      getStructuredAgentSessionHost()?.deps.store.deletedChats.hasSession(sessionId) ?? false
-  }
-}
-
-export async function resolveBotPlacedDispatch(
-  host: BotChatTreeHost,
-  botId: string,
-  dispatchId: string
-): Promise<
-  | { kind: 'found'; dispatch: BotChatTreeDispatch }
-  | { kind: 'chat_deleted' }
-  | { kind: 'not_found' }
-  | { kind: 'bot_not_found' }
-> {
-  const bot = host.bots().find((entry) => entry.id === botId)
-  if (!bot) {
-    return { kind: 'bot_not_found' }
-  }
-  const { build } = await readBotChatBase(host, bot)
-  const dispatch = build.placement.dispatches().find((entry) => entry.id === dispatchId)
-  if (!dispatch) {
-    return { kind: 'not_found' }
-  }
-  if (dispatch.workerSessionId && host.chatDeleted?.(dispatch.workerSessionId)) {
-    return { kind: 'chat_deleted' }
-  }
-  return { kind: 'found', dispatch }
 }
 
 /** The tree with what it was built from: every Dispatch placed under its chat, each worker chat

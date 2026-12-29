@@ -146,7 +146,6 @@ type DesktopInteractionOptions = {
   deps?: StructuredSessionOpenAdapterDeps
   current?: () => boolean
   locate?: StructuredSessionOpenDeps['locate']
-  fallbackOnForbidden?: boolean
   initialize?: () => boolean
   onGroupMember?: (member: LocatedBotGroupMember) => void
   present: (result: StructuredSessionOpenResult, owner: RuntimeClientTarget) => void
@@ -295,9 +294,9 @@ async function executeDesktopStructuredSession(
   source: StructuredSessionOpenSource,
   owner: RuntimeClientTarget,
   deps: StructuredSessionOpenAdapterDeps,
-  options: Pick<DesktopInteractionOptions, 'locate' | 'fallbackOnForbidden' | 'onGroupMember'>
+  options: Pick<DesktopInteractionOptions, 'locate' | 'onGroupMember'>
 ): Promise<StructuredSessionOpenResult> {
-  const { locate, fallbackOnForbidden, onGroupMember } = options
+  const { locate, onGroupMember } = options
   const hostId = executionHostIdForStructuredTarget(owner)
   let minimumReceivedFrame: number | undefined
   let ownerWindowTab: StructuredSessionOpenTab | undefined
@@ -342,7 +341,6 @@ async function executeDesktopStructuredSession(
       ? wrapLocateForBotGroupMember(baseLocate, owner, onGroupMember)
       : party('orchestration.partyLocation'),
     ...(locate ? {} : { open: party('orchestration.partyOpen') }),
-    ...(fallbackOnForbidden !== undefined ? { fallbackOnForbidden } : {}),
     tabs: (target) => {
       if (captureBotGroupMemberTarget(target, owner, onGroupMember)) {
         return []

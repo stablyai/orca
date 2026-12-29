@@ -66,10 +66,12 @@ export class TabWorkspaceMoves {
         },
         onTabMoved: (moved) => {
           landed = true
-          rehomeMovedPanes(this.owners(), moved, to)
+          const fromInstanceId = this.deps.catalog.worktreeCatalog.fromId(from)?.instanceId ?? null
+          const toInstanceId = this.deps.catalog.worktreeCatalog.fromId(to)?.instanceId ?? null
+          rehomeMovedPanes(this.owners(), moved, to, toInstanceId)
           return () => {
             landed = false
-            rehomeMovedPanes(this.owners(), moved, from)
+            rehomeMovedPanes(this.owners(), moved, from, fromInstanceId)
           }
         }
       })

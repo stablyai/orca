@@ -5,7 +5,7 @@ import { useBots } from '@/lib/bot-catalog'
 import { useBotGroups } from '@/lib/bot-group-list'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import { useRelayedWslCopies } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-copies-in-use'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -20,6 +20,7 @@ import {
   projectGroupIdFromRepoId
 } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { isThreadHomeRequestOrGroup } from '#shared/folder-workspaces/thread-home'
+import { useTranslate } from '@/i18n/use-translate'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import {
   indexHiddenProjects,
@@ -41,6 +42,7 @@ import {
   type ActivityScopeFilter
 } from '../../../activity/thread-list/activity-scope-filter'
 import { useEmptyProjectPlaceholderRepoIds } from '../../worktree-list/listing/use-empty-project-placeholders'
+import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import { useListedThreadHomes } from '../../worktree-list/listing/use-no-project-rows'
 import type { SidebarThread } from '../thread-record'
 import { useKeptWorkspace } from '../use-kept-workspace'
@@ -49,6 +51,7 @@ import { createAwakeSelector, createSnoozeScope } from '../snooze/closed-snoozes
 import { isSectionKey } from './unified-thread-rows'
 import { threadAgentStatus, threadCornerMark, threadMark } from './thread-mark'
 import { threadDoneAt, threadSortTime } from './thread-sort'
+import { createPlainThreadHomesSelector } from './plain-thread-homes'
 import {
   changedClosedRecords,
   inWorkspaceOf,
@@ -392,22 +395,58 @@ export function useListedThreads(
     }
     return hosts.size > 1
   }, [homeHosts, active, shownSnoozed, shownArchived])
+  // Snoozed and Done already stand for the threads they hold.
+  const setAside = useMemo(
+    () =>
+      new Set(
+        [...shownSnoozed.visible, ...shownArchived].flatMap(({ worktree, saved }) =>
+          // A closed thread has no tab left; what is still open there is something else.
+          !saved && isThreadHomeWorktree(worktree) ? [getWorktreeHostIdentity(worktree)] : []
+        )
+      ),
+    [shownSnoozed, shownArchived]
+  )
+  const selectPlainHomes = useMemo(() => {
+    const homes = workspaces
+      .filter(
+        (worktree) =>
+          isThreadHomeWorktree(worktree) && !setAside.has(getWorktreeHostIdentity(worktree))
+      )
+      .toSorted((a, b) => (b.createdAt ?? 0) - (a.createdAt ?? 0))
+    return createPlainThreadHomesSelector(homes)
+  }, [workspaces, setAside])
+  const plainHomes = useAppStoreFields(
+    ['folderWorkspaces', 'unifiedTabsByWorktree', 'tabsByWorktree'],
+    useShallow(selectPlainHomes)
+  )
+  const t = useTranslate()
+  const noProject = t('startPage.noProject', 'No project')
+  const hasTabs = useAppStoreEntry('unifiedTabsByWorktree', activeId, (tabs) => !!tabs?.length)
   const currentWorkspace = useMemo(
     () =>
       workspaces.find(
         (worktree) =>
           worktree.id === activeId &&
+          // Only its tabs may list the shared folder.
+          (hasTabs || !isSharedThreadHome(worktree, noProject)) &&
           (activeHostId === null ||
             getWorktreeExecutionHostId(worktree, repoOf(worktree)) === activeHostId)
       ),
-    [workspaces, activeId, activeHostId, repoOf]
+    [workspaces, hasTabs, activeId, activeHostId, repoOf, noProject]
+  )
+  // A thread without a project has no heading to find it under, so its open tabs keep it listed.
+  const shownWorkspaces = useMemo(
+    () => new Set(currentWorkspace ? [...plainHomes, currentWorkspace] : plainHomes),
+    [plainHomes, currentWorkspace]
   )
   const listedWorkspaces = useMemo(
-    () =>
-      currentWorkspace && !placeholders.includes(currentWorkspace)
-        ? [...placeholders, currentWorkspace]
-        : placeholders,
-    [placeholders, currentWorkspace]
+    () => [
+      ...new Set([
+        ...placeholders.filter((worktree) => !isThreadHomeWorktree(worktree)),
+        ...shownWorkspaces
+      ])
+    ],
+    [placeholders, shownWorkspaces]
   )
   const visibleWorktrees = useMemo(
     () => [...activeWorkspaces.values(), ...workspaces],
@@ -436,6 +475,7 @@ export function useListedThreads(
     snoozed: shownSnoozed,
     archived: shownArchived,
     workspaces: listedWorkspaces,
+    shownWorkspaces,
     namesHomeHosts,
     visibleWorktrees,
     emptyRepoIds,

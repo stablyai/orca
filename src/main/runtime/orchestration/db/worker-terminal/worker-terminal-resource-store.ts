@@ -272,25 +272,46 @@ export class WorkerTerminalStore extends OrchestrationStore {
   }
 
   /** The pane moved to another workspace; where the worker was created stays on its dispatch. */
-  refileWorkerTerminalResources(params: { paneKey: string; worktreeId: string }): number {
+  refileWorkerTerminalResources(params: {
+    paneKey: string
+    worktreeId: string
+    worktreeInstanceId?: string | null
+  }): number {
     return this.notifyCrewAfter('refileWorkerTerminalResources', params, () =>
-      this.refilePaneResources(params.paneKey, params.paneKey, params.worktreeId)
+      this.refilePaneResources(
+        params.paneKey,
+        params.paneKey,
+        params.worktreeId,
+        params.worktreeInstanceId
+      )
     )
   }
 
   private refilePaneResources(
     fromPaneKey: string,
     toPaneKey: string,
-    worktreeId: string | null
+    worktreeId: string | null,
+    worktreeInstanceId?: string | null
   ): number {
+    // Only workspace moves touch worktree_instance_id; pane-only rekeys preserve it.
+    const updateInstance = worktreeId !== null && worktreeInstanceId !== undefined
     return Number(
       this.db
         .prepare(
           `UPDATE worker_terminal_resources
-          SET pane_key = ?, worktree_id = COALESCE(?, worktree_id), updated_at = datetime('now')
+          SET pane_key = ?,
+              worktree_id = COALESCE(?, worktree_id),
+              worktree_instance_id = CASE WHEN ? THEN ? ELSE worktree_instance_id END,
+              updated_at = datetime('now')
         WHERE pane_key = ? AND release_state != 'released'`
         )
-        .run(toPaneKey, worktreeId, fromPaneKey).changes
+        .run(
+          toPaneKey,
+          worktreeId,
+          updateInstance ? 1 : 0,
+          updateInstance ? worktreeInstanceId : null,
+          fromPaneKey
+        ).changes
     )
   }
 }

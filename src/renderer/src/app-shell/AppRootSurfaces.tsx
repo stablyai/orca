@@ -2,7 +2,7 @@ import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface
 import { LazyBackgroundService } from './LazyBackgroundService'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
 import { useLanguageReadiness } from '../i18n/language-readiness'
-import { lazy, memo, Suspense, useCallback, useEffect, useState } from 'react'
+import { memo, Suspense, useCallback, useEffect, useState } from 'react'
 import { listenForDictationSetup } from '../components/dictation/dictation-control-events'
 import { createPortal } from 'react-dom'
 import { useTranslate } from '@/i18n/use-translate'
@@ -46,7 +46,6 @@ import { NewWorkspaceComposerSurface } from './root-surfaces/NewWorkspaceCompose
 import { WorktreeJumpPaletteLoading } from './root-surfaces/WorktreeJumpPaletteLoading'
 import { useWorkspaceDialogPreloads } from './root-surfaces/use-workspace-dialog-preloads'
 import { AiVaultSessionHistoryDialog } from '../components/right-sidebar/ai-vault/session-list/agent-session-history-dialog-preload'
-const BotWorkerArchiveDialog = lazy(() => import('../components/bots/work/BotWorkerArchiveDialog'))
 import { usePrefetchAvatarCapability } from '../components/bots/avatars/avatar-generation-capability-store'
 import { useLocalAgentCliUpdateCheck } from '../components/agent-cli-update/use-local-agent-cli-update-check'
 import * as surfaceSettings from './root-surfaces/app-root-surface-settings'
@@ -190,11 +189,6 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         {activeModal === 'agent-session-history' ? (
           <ModalBoundary boundaryId="modal.agent-session-history" resetKey>
             <AiVaultSessionHistoryDialog />
-          </ModalBoundary>
-        ) : null}
-        {activeModal === 'bot-worker-archive' ? (
-          <ModalBoundary boundaryId="modal.bot-worker-archive" resetKey>
-            <BotWorkerArchiveDialog />
           </ModalBoundary>
         ) : null}
         {activeModal === 'chat-account-usage' ? (

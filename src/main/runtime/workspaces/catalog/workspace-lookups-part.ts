@@ -301,13 +301,15 @@ export class WorkspaceLookupsPart implements Lookups {
   async showManagedTerminalWorkspace(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    readOnly?: boolean
   ): Promise<ResolvedWorktree> {
     const { managedWorktree } = await this.resolveManagedTerminalWorkspaceTarget(
       worktreeSelector,
       requiredHostId,
       true,
-      reads
+      reads,
+      readOnly
     )
     if (!managedWorktree) {
       throw new Error(WORKSPACE_SELECTOR_NOT_FOUND)

@@ -62,7 +62,8 @@ export class TerminalWorkspaceTargets {
     selector: string,
     requiredHostId?: ExecutionHostId,
     checkPath = true,
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    readOnly?: boolean
   ): Promise<ResolvedTerminalWorkspaceLaunchTarget> {
     const key = selector.startsWith('id:') ? selector.slice(3) : selector
     const isFolder = parseWorkspaceKey(key)?.type === 'folder'
@@ -77,7 +78,14 @@ export class TerminalWorkspaceTargets {
           ? // The Git row the launch target would resolve, through the batch's reads; a miss throws as there.
             await this.sources.resolveGitWorktree(gitSelector, undefined, reads)
           : undefined
-    return this.targetOf(selector, undefined, {}, worktree, folder ?? undefined, checkPath)
+    return this.targetOf(
+      selector,
+      undefined,
+      readOnly ? { readOnly: true } : {},
+      worktree,
+      folder ?? undefined,
+      checkPath
+    )
   }
 
   private async targetOf(

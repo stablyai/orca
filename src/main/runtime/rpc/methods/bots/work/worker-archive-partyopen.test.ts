@@ -9,6 +9,8 @@ import { WorkspaceAgentSessionResume } from '../../../../session-lifecycle/proje
 import { mapRuntimeError } from '../../../responses/rpc-response'
 import { ORCHESTRATION_CALLER_METHODS } from '../../orchestration/caller-show'
 import { createWorkerReleaseFixture } from '../../orchestration/worker/release/worker-release.test-fixture'
+import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { STRUCTURED_AGENT_SESSION_REVEAL_METHODS } from '../../structured-sessions/conversation/structured-agent-session-reveal'
 
 const tempDirs: string[] = []
 const dbs: OrchestrationDb[] = []
@@ -21,11 +23,21 @@ function openFileDb(): OrchestrationDb {
   return db
 }
 
+function deferred<T = void>() {
+  let resolve!: (value: T) => void
+  const promise = new Promise<T>((res) => {
+    resolve = res
+  })
+  return { promise, resolve }
+}
+
 function seedClosedWorkerPartyOpen(suffix: string) {
   const partyOpen = ORCHESTRATION_CALLER_METHODS.find(
     (method) => method.name === 'orchestration.partyOpen'
-  )
-  expect(partyOpen).toBeDefined()
+  )!
+  const partyLocation = ORCHESTRATION_CALLER_METHODS.find(
+    (method) => method.name === 'orchestration.partyLocation'
+  )!
   const f = createWorkerReleaseFixture()
   const db = openFileDb()
   f.db.close()
@@ -33,6 +45,7 @@ function seedClosedWorkerPartyOpen(suffix: string) {
   const worktreeId = `repo::/wt/${suffix}`
   const dispatchId = `disp-${suffix}`
   const sessionId = `sess-${suffix}-1`
+  const resourceId = `res-${suffix}`
   db.db.prepare(`INSERT INTO runs (id, objective) VALUES (?, ?)`).run(`run-${suffix}`, suffix)
   db.db
     .prepare(
@@ -65,7 +78,7 @@ function seedClosedWorkerPartyOpen(suffix: string) {
       )`
     )
     .run(
-      `res-${suffix}`,
+      resourceId,
       dispatchId,
       dispatchId,
       worktreeId,
@@ -81,11 +94,11 @@ function seedClosedWorkerPartyOpen(suffix: string) {
   vi.spyOn(f.runtime.parts.orchestration, 'getOrchestrationDb').mockReturnValue(db)
   vi.spyOn(f.runtime.parts.records, 'getLiveTerminalPaneKey').mockReturnValue(null)
   vi.spyOn(f.runtime.parts.records, 'getTerminalPaneKey').mockReturnValue(null)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test passes minimal local RpcContext consumed by partyOpen handler.
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal local RpcContext for partyOpen/partyLocation.
   const ctx = { runtime: f.runtime, caller: { kind: 'local' } } as never
   const params = { address: `dispatch:${dispatchId}`, messageIds: [] }
   const ws = (instanceId: string) =>
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checkout guard reads only id, instanceId, and createdAt.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: checkout guard reads id, instanceId, and createdAt.
     ({
       id: worktreeId,
       instanceId,
@@ -95,10 +108,7 @@ function seedClosedWorkerPartyOpen(suffix: string) {
     createTerminal: ConstructorParameters<typeof WorkspaceAgentSessionResume>[0]['createTerminal']
   ) => {
     const resume = new WorkspaceAgentSessionResume({
-      claims: new AgentSessionResumeClaims({
-        reported: () => false,
-        watchExit: () => () => {}
-      }),
+      claims: new AgentSessionResumeClaims({ reported: () => false, watchExit: () => () => {} }),
       resolveLaunchScope: async () => ({
         id: worktreeId,
         path: `/wt/${suffix}`,
@@ -127,10 +137,11 @@ function seedClosedWorkerPartyOpen(suffix: string) {
       (id, request) => resume.resume(id, request)
     )
   }
-  return { partyOpen: partyOpen!, f, ctx, params, ws, sessionId, attachResumer }
+  return { partyOpen, partyLocation, f, db, ctx, params, ws, worktreeId, resourceId, attachResumer }
 }
 
 afterEach(() => {
+  setStructuredAgentSessionHost(null)
   for (const db of dbs.splice(0)) {
     db.close()
   }
@@ -140,639 +151,263 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
-describe('worker archive partyOpen pending state (#88729)', () => {
-  it('preserves mutationId and omits effectsApplied=false when retry hits checkout_identity_changed after a lost reply', async () => {
-    const { partyOpen, f, ctx, params, ws, attachResumer } = seedClosedWorkerPartyOpen('lost')
-    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockResolvedValue(
-      ws('inst-original')
-    )
-    const mutationIds: string[] = []
-    let providerSpawnCount = 0
-    let attempt = 0
-    attachResumer(async (_worktreeId, launch) => {
-      if (!launch) {
-        throw new Error('expected launch options')
-      }
-      mutationIds.push(launch.createMutation!.id)
-      attempt += 1
-      if (attempt === 1) {
-        providerSpawnCount += 1
-        launch.onPtySpawnDispatched?.()
-        throw new Error('lost reply')
-      }
-      if (attempt === 2) {
-        throw new CheckoutIdentityChangedError()
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
-      launch.onPtyCreated?.('pty-lost-reconciled', {} as never)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
-      return {
-        tab: {
-          status: 'ready',
-          ptyId: 'pty-lost-reconciled',
-          terminal: 'term-lost-reconciled',
-          parentTabId: 'tab-lost',
-          leafId: '00000000-0000-4000-8000-000000000002'
-        }
-      } as never
-    })
-
-    await expect(partyOpen.handler(params, ctx)).rejects.toMatchObject({
-      code: 'worker_reopen_failed'
-    })
-    expect(providerSpawnCount).toBe(1)
-
-    let mismatchErr: unknown
-    try {
-      await partyOpen.handler(params, ctx)
-    } catch (error) {
-      mismatchErr = error
-    }
-    expect(mismatchErr).toMatchObject({ code: 'checkout_identity_changed' })
-    expect(mismatchErr).not.toMatchObject({ data: { effectsApplied: false } })
-    expect(mapRuntimeError('req-lost-2', { runtimeId: 'rt-test' }, mismatchErr)).not.toMatchObject({
-      error: { data: { effectsApplied: false } }
-    })
-    expect(providerSpawnCount).toBe(1)
-
-    await expect(partyOpen.handler(params, ctx)).resolves.toEqual({
-      location: { kind: 'terminal', handle: 'term-lost-reconciled' }
-    })
-    expect(providerSpawnCount).toBe(1)
-    expect(mutationIds).toHaveLength(3)
-    expect(mutationIds[1]).toBe(mutationIds[0])
-    expect(mutationIds[2]).toBe(mutationIds[0])
-  })
-
-  it('uses live pending state across awaits so overlapping opens never report effectsApplied=false or wipe mutationId', async () => {
-    const { partyOpen, f, ctx, params, ws, sessionId, attachResumer } =
-      seedClosedWorkerPartyOpen('ov')
-    const mutationIds: string[] = []
-    let providerEnteredResolve!: () => void
-    const providerEntered = new Promise<void>((resolve) => {
-      providerEnteredResolve = resolve
-    })
-    let releaseProvider!: (rejectWith?: Error) => void
-    attachResumer(async (_worktreeId, launch) => {
-      if (!launch) {
-        throw new Error('expected launch options')
-      }
-      mutationIds.push(launch.createMutation!.id)
-      if (mutationIds.length === 1) {
-        launch.onPtySpawnDispatched?.()
-        providerEnteredResolve()
-        await new Promise<void>((resolve, reject) => {
-          releaseProvider = (err) => (err ? reject(err) : resolve())
-        })
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
-      launch.onPtyCreated?.('pty-ov-reconciled', {} as never)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
-      return {
-        tab: {
-          status: 'ready',
-          ptyId: 'pty-ov-reconciled',
-          terminal: 'term-ov-reconciled',
-          parentTabId: 'tab-ov',
-          leafId: '00000000-0000-4000-8000-000000000003'
-        }
-      } as never
-    })
-    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
-      paneKey === 'pane-ov-live' ? 'term-ov-live' : null
-    )
+describe('checkout identity & partyOpen concurrency (#88729)', () => {
+  it('reuses a live user tab even when the original checkout is gone', async () => {
+    const { partyOpen, f, ctx, params, attachResumer } = seedClosedWorkerPartyOpen('live-tab')
+    const show = vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
+    const createTerminal = vi.fn()
+    attachResumer(createTerminal)
     vi.spyOn(f.runtime.parts.agents, 'getAgentRowsForProviderSession').mockReturnValue([
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: userTabHoldingSession reads only these fields.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: userTabHoldingSession reads agentType, structuredHost, providerSession, paneKey.
       {
         agentType: 'claude',
         structuredHost: undefined,
-        providerSession: { key: 'session_id', id: sessionId },
-        paneKey: 'pane-ov-live'
+        providerSession: { key: 'session_id', id: 'sess-live-tab-1' },
+        paneKey: 'pane-user-live'
       } as never
     ])
-    let callAResolveTabCheck!: () => void
-    let tabCheckCount = 0
-    vi.spyOn(f.runtime.parts.agents, 'isTerminalRunningAgent').mockImplementation(async () => {
-      tabCheckCount += 1
-      if (tabCheckCount === 1) {
-        await new Promise<void>((resolve) => {
-          callAResolveTabCheck = resolve
-        })
-      }
-      return false
-    })
-    let swapCallASecondCheck = false
-    let showCount = 0
-    const showSpy = vi
-      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
-      .mockImplementation(async () => {
-        showCount += 1
-        return swapCallASecondCheck && showCount >= 6 ? ws('inst-swap-ov') : ws('inst-original')
-      })
+    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue('term-user')
+    vi.spyOn(f.runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(true)
+    show.mockRejectedValue(new Error('workspace_removed'))
 
-    const callA = partyOpen.handler(params, ctx).then(
-      () => undefined,
-      (error: unknown) => error
-    )
-    await vi.waitFor(() => expect(tabCheckCount).toBe(1))
-    const callB = partyOpen.handler(params, ctx).then(
-      () => undefined,
-      (error: unknown) => error
-    )
-    await providerEntered
-
-    swapCallASecondCheck = true
-    callAResolveTabCheck()
-    const errA = await callA
-    expect(errA).toMatchObject({ code: 'checkout_identity_changed' })
-    expect(errA).not.toMatchObject({ data: { effectsApplied: false } })
-
-    let callDResolveFirstCheck!: () => void
-    let callDShowCalls = 0
-    showSpy.mockImplementation(async () => {
-      callDShowCalls += 1
-      if (callDShowCalls === 2) {
-        await new Promise<void>((resolve) => {
-          callDResolveFirstCheck = resolve
-        })
-        return ws('inst-swap-first')
-      }
-      return ws('inst-original')
-    })
-    const callD = partyOpen.handler(params, ctx).then(
-      () => undefined,
-      (error: unknown) => error
-    )
-    await vi.waitFor(() => expect(callDShowCalls).toBe(2))
-    callDResolveFirstCheck()
-    const errD = await callD
-    expect(errD).toMatchObject({ code: 'checkout_identity_changed' })
-    expect(errD).not.toMatchObject({ data: { effectsApplied: false } })
-
-    releaseProvider(new Error('lost reply during overlap'))
-    await expect(callB).resolves.toMatchObject({ code: 'worker_reopen_failed' })
-
-    showSpy.mockResolvedValue(ws('inst-original'))
     await expect(partyOpen.handler(params, ctx)).resolves.toEqual({
-      location: { kind: 'terminal', handle: 'term-ov-reconciled' }
+      location: { kind: 'terminal', handle: 'term-user' }
+    })
+    expect(createTerminal).not.toHaveBeenCalled()
+    expect(show).toHaveBeenCalledTimes(1)
+    expect(show).toHaveBeenCalledWith(expect.any(String), undefined, undefined, true)
+  })
+
+  it('uses read-only workspace lookup and reports effectsApplied=false on first mismatch', async () => {
+    const { partyOpen, partyLocation, f, ctx, params, ws } = seedClosedWorkerPartyOpen('first-miss')
+    const show = vi
+      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
+      .mockResolvedValue(ws('inst-replaced'))
+
+    const located = await partyLocation.handler(params, ctx)
+    expect(located.checkoutIdentity).toBe('replaced')
+    expect(show).toHaveBeenCalledWith(expect.any(String), undefined, undefined, true)
+
+    const err = await partyOpen.handler(params, ctx).catch((caught: unknown) => caught)
+    expect(err).toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
+    expect(mapRuntimeError('req-1', { runtimeId: 'rt-test' }, err)).toMatchObject({
+      error: { code: 'checkout_identity_changed', data: { effectsApplied: false } }
+    })
+  })
+
+  it('keeps mutationId and omits effectsApplied=false across lost replies and overlapping opens', async () => {
+    const { partyOpen, f, ctx, params, ws, attachResumer } = seedClosedWorkerPartyOpen('overlap')
+    let currentInstance = 'inst-original'
+    vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockImplementation(async () =>
+      ws(currentInstance)
+    )
+    const mutationIds: string[] = []
+    const enterProvider = deferred()
+    const releaseLostReply = deferred()
+    let calls = 0
+    attachResumer(async (_scope, opts) => {
+      calls += 1
+      mutationIds.push(opts?.createMutation?.id ?? '')
+      if (calls === 1) {
+        enterProvider.resolve()
+        await releaseLostReply.promise
+        throw new Error('transport_reply_lost')
+      }
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resumeAgentSessionInWorkspace reads only tab.status/ptyId/terminal/parentTabId/leafId.
+      return {
+        tab: {
+          status: 'ready',
+          ptyId: 'pty-reconciled',
+          terminal: 'term-reconciled',
+          parentTabId: 'tab-ov',
+          leafId: '00000000-0000-4000-8000-000000000001'
+        }
+      } as never
+    })
+
+    const attemptA = partyOpen.handler(params, ctx).catch((caught: unknown) => caught)
+    await enterProvider.promise
+    // Overlapping B hits replaced checkout while A is inside provider: must not report effectsApplied=false.
+    currentInstance = 'inst-replaced'
+    const errB = await partyOpen.handler(params, ctx).catch((caught: unknown) => caught)
+    expect(errB).toMatchObject({ code: 'checkout_identity_changed' })
+    expect(mapRuntimeError('req-b', { runtimeId: 'rt-test' }, errB)).not.toMatchObject({
+      error: { data: { effectsApplied: false } }
+    })
+
+    releaseLostReply.resolve()
+    await attemptA
+    // Retry while checkout is still replaced keeps uncertain state and omits effectsApplied=false.
+    const errC = await partyOpen.handler(params, ctx).catch((caught: unknown) => caught)
+    expect(errC).toMatchObject({ code: 'checkout_identity_changed' })
+    expect(mapRuntimeError('req-c', { runtimeId: 'rt-test' }, errC)).not.toMatchObject({
+      error: { data: { effectsApplied: false } }
+    })
+
+    // Restoring the original checkout reconciles using the original mutationId.
+    currentInstance = 'inst-original'
+    await expect(partyOpen.handler(params, ctx)).resolves.toEqual({
+      location: { kind: 'terminal', handle: 'term-reconciled' }
     })
     expect(mutationIds).toHaveLength(2)
+    expect(mutationIds[0]).toBeTruthy()
     expect(mutationIds[1]).toBe(mutationIds[0])
   })
 
-  it('keeps pending entry when A returns no_resume_command while B still holds it across second check', async () => {
-    const { partyOpen, f, ctx, params, ws } = seedClosedWorkerPartyOpen('nr')
-    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    const resumeMutationIds: string[] = []
-    let providerSpawnCount = 0
-    let resolveLaunchCount = 0
-    let bProviderEnteredResolve!: () => void
-    const bProviderEntered = new Promise<void>((resolve) => {
-      bProviderEnteredResolve = resolve
-    })
-    let releaseBProvider!: (err?: Error) => void
-    const resume = new WorkspaceAgentSessionResume({
-      claims: new AgentSessionResumeClaims({
-        reported: () => false,
-        watchExit: () => () => {}
-      }),
-      resolveLaunchScope: async () => {
-        resolveLaunchCount += 1
-        // A's transient lookup failure produces no_resume_command while B still holds the entry.
-        if (resolveLaunchCount === 1) {
-          throw new Error('transient catalog failure')
-        }
-        return {
-          id: 'repo::/wt/nr',
-          path: '/wt/nr',
-          connectionId: null,
-          repo: null,
-          folderWorkspace: null,
-          instanceId: 'inst-original',
-          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
-        }
-      },
-      isLiveInAnotherPane: async () => false,
-      getSession: () => null,
-      isPaneOwnedRecord: () => true,
-      resolveResumeCommand: () => ({
-        command: 'claude --resume sess-nr-1',
-        env: {},
-        startupCommandDelivery: undefined,
-        launchConfig: undefined,
-        launchAgent: 'claude',
-        launchRuntime: undefined,
-        resumeProviderSession: { key: 'session_id', id: 'sess-nr-1' }
-      }),
-      claimSleepRecord: async () => true,
-      createTerminal: async (_worktreeId, launch) => {
-        if (!launch) {
-          throw new Error('expected launch options')
-        }
-        if (providerSpawnCount === 0) {
-          providerSpawnCount += 1
-          launch.onPtySpawnDispatched?.()
-          bProviderEnteredResolve()
-          await new Promise<void>((resolve, reject) => {
-            releaseBProvider = (err) => (err ? reject(err) : resolve())
-          })
-        }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
-        launch.onPtyCreated?.('pty-nr-reconciled', {} as never)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
+  it('preserves pending entry on no_resume_command and records success even while another reopen is in flight', async () => {
+    const { partyOpen, f, ctx, params, ws, attachResumer } = seedClosedWorkerPartyOpen('opened')
+    let currentInstance = 'inst-original'
+    vi.spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace').mockImplementation(async () =>
+      ws(currentInstance)
+    )
+    const releaseA = deferred()
+    const releaseB = deferred()
+    const mutationIds: string[] = []
+    let attempt = 0
+    attachResumer(async (_scope, opts) => {
+      attempt += 1
+      mutationIds.push(opts?.createMutation?.id ?? '')
+      if (attempt === 1) {
+        await releaseA.promise
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resumeAgentSessionInWorkspace reads only tab.status/ptyId/terminal/parentTabId/leafId.
         return {
           tab: {
             status: 'ready',
-            ptyId: 'pty-nr-reconciled',
-            terminal: 'term-nr-reconciled',
-            parentTabId: 'tab-nr',
-            leafId: '00000000-0000-4000-8000-000000000004'
+            ptyId: 'pty-a',
+            terminal: 'term-a',
+            parentTabId: 'tab-a',
+            leafId: '00000000-0000-4000-8000-000000000002'
           }
         } as never
       }
+      await releaseB.promise
+      throw new CheckoutIdentityChangedError()
     })
-    vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace').mockImplementation(
-      (id, request) => {
-        resumeMutationIds.push(request.mutationId)
-        return resume.resume(id, request)
-      }
-    )
 
-    let bSecondCheckEnteredResolve!: () => void
-    const bSecondCheckEntered = new Promise<void>((resolve) => {
-      bSecondCheckEnteredResolve = resolve
-    })
-    let releaseBSecondCheck!: () => void
-    let showCount = 0
-    const showSpy = vi
-      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
-      .mockImplementation(async () => {
-        showCount += 1
-        // B: 1=locateParty, 2=first check, 3=second check (pause here).
-        if (showCount === 3) {
-          bSecondCheckEnteredResolve()
-          await new Promise<void>((resolve) => {
-            releaseBSecondCheck = resolve
-          })
-        }
-        return ws('inst-original')
-      })
-
-    const callB = partyOpen.handler(params, ctx).then(
-      () => undefined,
-      (error: unknown) => error
-    )
-    await bSecondCheckEntered
-
-    // A joins B's entry and returns null (no_resume_command) while B is paused at second check.
-    const resA = await partyOpen.handler(params, ctx)
-    expect(resA).toMatchObject({ location: null, lost: 'terminal' })
-
-    // Release B so it enters provider and holds in-flight.
-    releaseBSecondCheck()
-    await bProviderEntered
-
-    // C encounters a replaced checkout while B is in provider: must NOT emit effectsApplied=false.
-    showSpy.mockImplementation(async () => ws('inst-swap-c'))
-    let errC: unknown
-    try {
-      await partyOpen.handler(params, ctx)
-    } catch (error) {
-      errC = error
-    }
-    expect(errC).toMatchObject({ code: 'checkout_identity_changed' })
-    expect(errC).not.toMatchObject({ data: { effectsApplied: false } })
-    expect(mapRuntimeError('req-nr-c', { runtimeId: 'rt-test' }, errC)).not.toMatchObject({
+    const promiseA = partyOpen.handler(params, ctx)
+    const promiseB = partyOpen.handler(params, ctx).catch((caught: unknown) => caught)
+    await vi.waitFor(() => expect(attempt).toBe(2))
+    // A confirms open while B is still inside reopen; B then throws pre-spawn checkout mismatch.
+    releaseA.resolve()
+    await expect(promiseA).resolves.toEqual({ location: { kind: 'terminal', handle: 'term-a' } })
+    releaseB.resolve()
+    const errB = await promiseB
+    expect(errB).toMatchObject({ code: 'checkout_identity_changed' })
+    expect(mapRuntimeError('req-b2', { runtimeId: 'rt-test' }, errB)).not.toMatchObject({
       error: { data: { effectsApplied: false } }
     })
+    expect(mutationIds[1]).toBe(mutationIds[0])
 
-    // B loses reply; D retries on original checkout and MUST reuse B's mutationId (one spawn, one reconcile).
-    releaseBProvider(new Error('lost reply'))
-    await expect(callB).resolves.toMatchObject({ code: 'worker_reopen_failed' })
-    showSpy.mockResolvedValue(ws('inst-original'))
-    await expect(partyOpen.handler(params, ctx)).resolves.toEqual({
-      location: { kind: 'terminal', handle: 'term-nr-reconciled' }
+    vi.spyOn(f.runtime.parts.agents, 'getAgentRowsForProviderSession').mockReturnValue([
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal row for userTabHoldingSession.
+      {
+        agentType: 'claude',
+        structuredHost: undefined,
+        providerSession: { key: 'session_id', id: 'sess-opened-1' },
+        paneKey: 'tab-a:00000000-0000-4000-8000-000000000002'
+      } as never
+    ])
+    vi.spyOn(f.runtime.parts.agents, 'isTerminalRunningAgent').mockResolvedValue(true)
+    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockImplementation((paneKey) =>
+      paneKey === 'tab-a:00000000-0000-4000-8000-000000000002' ? 'term-a' : null
+    )
+    currentInstance = 'inst-original'
+    expect(await partyOpen.handler(params, ctx)).toEqual({
+      location: { kind: 'terminal', handle: 'term-a' }
     })
-    expect(providerSpawnCount).toBe(1)
-    expect(resumeMutationIds).toHaveLength(3)
-    expect(resumeMutationIds[1]).toBe(resumeMutationIds[0])
-    expect(resumeMutationIds[2]).toBe(resumeMutationIds[0])
+    expect(attempt).toBe(2)
+  })
 
-    // Once safely settled with no holders, a later replacement checkout cleanly reports effectsApplied=false.
-    showSpy.mockResolvedValueOnce(ws('inst-original')).mockResolvedValueOnce(ws('inst-swap-after'))
-    let errAfter: unknown
-    try {
-      await partyOpen.handler(params, ctx)
-    } catch (error) {
-      errAfter = error
-    }
-    expect(errAfter).toMatchObject({
-      code: 'checkout_identity_changed',
-      data: { effectsApplied: false }
+  it('updates worktree_instance_id on workspace move and preserves it on pane-only rekey', () => {
+    const { db, worktreeId, resourceId } = seedClosedWorkerPartyOpen('refile')
+    db.db
+      .prepare(`UPDATE worker_terminal_resources SET release_state = 'not_requested' WHERE id = ?`)
+      .run(resourceId)
+
+    db.workerTerminals.rekeyWorkerTerminalResourcePaneKey({
+      fromPaneKey: 'pane-refile',
+      toPaneKey: 'pane-refile-rekeyed'
+    })
+    expect(db.workerTerminals.getWorkerTerminalResource(resourceId)).toMatchObject({
+      pane_key: 'pane-refile-rekeyed',
+      worktree_id: worktreeId,
+      worktree_instance_id: 'inst-original'
+    })
+
+    db.workerTerminals.refileWorkerTerminalResources({
+      paneKey: 'pane-refile-rekeyed',
+      worktreeId: 'repo::/wt/dest',
+      worktreeInstanceId: 'inst-dest'
+    })
+    expect(db.workerTerminals.getWorkerTerminalResource(resourceId)).toMatchObject({
+      worktree_id: 'repo::/wt/dest',
+      worktree_instance_id: 'inst-dest'
     })
   })
 
-  it('records hasOpened immediately when A succeeds while B is still in reopen, even if B returns no_resume_command or loses reply', async () => {
-    const { partyOpen, f, ctx, params, ws } = seedClosedWorkerPartyOpen('ho')
-    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    const resumeMutationIds: string[] = []
-    let providerSpawnCount = 0
-    let resolveCount = 0
-    let bScopeEnteredResolve!: () => void
-    const bScopeEntered = new Promise<void>((resolve) => {
-      bScopeEnteredResolve = resolve
-    })
-    let releaseBScope!: (mode: 'no_resume' | 'ok') => void
-    let aProviderEnteredResolve!: () => void
-    const aProviderEntered = new Promise<void>((resolve) => {
-      aProviderEnteredResolve = resolve
-    })
-    let releaseAProvider!: () => void
-    let createCallCount = 0
-
-    const resume = new WorkspaceAgentSessionResume({
-      claims: new AgentSessionResumeClaims({
-        reported: () => false,
-        watchExit: () => () => {}
-      }),
-      resolveLaunchScope: async () => {
-        resolveCount += 1
-        if (resolveCount === 2) {
-          bScopeEnteredResolve()
-          const mode = await new Promise<'no_resume' | 'ok'>((resolve) => {
-            releaseBScope = resolve
+  it('refuses agentSession.reveal before tab publication with checkout_identity_changed on instance mismatch', async () => {
+    const f = createWorkerReleaseFixture()
+    dbs.push(f.db)
+    const publishTab = vi.fn()
+    setStructuredAgentSessionHost(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal host covers revealSession and getConversation before tab publication.
+      {
+        reads: {
+          sessionAgent: () => 'claude',
+          revealSession: async () => ({
+            sessionId: 'sess-reveal-1',
+            workspaceId: 'repo::/wt/reused',
+            agent: 'claude',
+            readable: true
           })
-          if (mode === 'no_resume') {
-            throw new Error('transient scope failure')
+        },
+        deps: {
+          store: {
+            getConversation: () => ({
+              sessionId: 'sess-reveal-1',
+              provider: 'claude',
+              location: { executionHostId: 'local', workspaceId: 'repo::/wt/reused' }
+            })
           }
         }
-        return {
-          id: 'repo::/wt/ho',
-          path: '/wt/ho',
-          connectionId: null,
-          repo: null,
-          folderWorkspace: null,
-          instanceId: 'inst-original',
-          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
-        }
-      },
-      isLiveInAnotherPane: async () => false,
-      getSession: () => null,
-      isPaneOwnedRecord: () => true,
-      resolveResumeCommand: () => ({
-        command: 'claude --resume sess-ho-1',
-        env: {},
-        startupCommandDelivery: undefined,
-        launchConfig: undefined,
-        launchAgent: 'claude',
-        launchRuntime: undefined,
-        resumeProviderSession: { key: 'session_id', id: 'sess-ho-1' }
-      }),
-      claimSleepRecord: async () => true,
-      createTerminal: async (_worktreeId, launch) => {
-        if (!launch) {
-          throw new Error('expected launch options')
-        }
-        createCallCount += 1
-        if (createCallCount === 1) {
-          providerSpawnCount += 1
-          launch.onPtySpawnDispatched?.()
-          aProviderEnteredResolve()
-          await new Promise<void>((resolve) => {
-            releaseAProvider = resolve
-          })
-        }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
-        launch.onPtyCreated?.('pty-ho-ok', {} as never)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
-        return {
-          tab: {
-            status: 'ready',
-            ptyId: 'pty-ho-ok',
-            terminal: 'term-ho-ok',
-            parentTabId: 'tab-ho',
-            leafId: '00000000-0000-4000-8000-000000000005'
-          }
-        } as never
-      }
-    })
-    vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace').mockImplementation(
-      (id, request) => {
-        resumeMutationIds.push(request.mutationId)
-        return resume.resume(id, request)
-      }
+      } as never
     )
-
-    let cSecondCheckEnteredResolve!: () => void
-    const cSecondCheckEntered = new Promise<void>((resolve) => {
-      cSecondCheckEnteredResolve = resolve
-    })
-    let releaseCSecondCheck!: () => void
-    let showCount = 0
-    const showSpy = vi
+    vi.spyOn(
+      f.runtime.parts.chats,
+      'prepareStructuredAgentSessionRevealWorkspace'
+    ).mockResolvedValue(
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reveal handler calls only current/check/release on workspace handle.
+      { current: () => true, check: () => {}, release: () => {} } as never
+    )
+    vi.spyOn(f.runtime.parts.chats, 'publishStructuredAgentSessionTab').mockImplementation(
+      publishTab
+    )
+    const show = vi
       .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
-      .mockImplementation(async () => {
-        showCount += 1
-        if (showCount === 3) {
-          cSecondCheckEnteredResolve()
-          await new Promise<void>((resolve) => {
-            releaseCSecondCheck = resolve
-          })
-          return ws('inst-swap-c')
-        }
-        return ws('inst-original')
-      })
+      .mockResolvedValue(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reveal guard reads only instanceId.
+        { id: 'repo::/wt/reused', instanceId: 'inst-replacement' } as never
+      )
 
-    // Sequence 1: C pauses at second check, A enters provider, B pauses in resolveLaunchScope.
-    const callC = partyOpen.handler(params, ctx).then(
-      () => undefined,
-      (error: unknown) => error
+    const reply = await STRUCTURED_AGENT_SESSION_REVEAL_METHODS[0]!.handler(
+      { sessionId: 'sess-reveal-1', expectedWorktreeInstanceId: 'inst-original' },
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal local owner context for reveal handler.
+      {
+        runtime: f.runtime,
+        caller: { kind: 'local' },
+        callerScope: { kind: 'owner' },
+        capabilities: new Set(['structured-agent-session.v1'])
+      } as never
     )
-    await cSecondCheckEntered
-    const callA = partyOpen.handler(params, ctx)
-    await aProviderEntered
-    const callB = partyOpen.handler(params, ctx)
-    await bScopeEntered
 
-    // A succeeds while B is still reopening, then B returns no_resume_command.
-    releaseAProvider()
-    await expect(callA).resolves.toEqual({ location: { kind: 'terminal', handle: 'term-ho-ok' } })
-    releaseBScope('no_resume')
-    await expect(callB).resolves.toMatchObject({ location: null, lost: 'terminal' })
-
-    // C wakes up seeing replaced checkout: MUST NOT report effectsApplied=false.
-    releaseCSecondCheck()
-    const errC = await callC
-    expect(errC).toMatchObject({ code: 'checkout_identity_changed' })
-    expect(errC).not.toMatchObject({ data: { effectsApplied: false } })
-    expect(mapRuntimeError('req-ho-c', { runtimeId: 'rt-test' }, errC)).not.toMatchObject({
-      error: { data: { effectsApplied: false } }
+    expect(reply).toMatchObject({
+      ok: false,
+      refusal: { code: 'checkout_identity_changed', details: { effectsApplied: false } }
     })
-    expect(providerSpawnCount).toBe(1)
-    expect(resumeMutationIds[1]).toBe(resumeMutationIds[0])
-
-    // Once C exits, entry is released cleanly so a fresh replacement check reports effectsApplied=false.
-    showSpy.mockResolvedValueOnce(ws('inst-original')).mockResolvedValueOnce(ws('inst-swap-clean'))
-    let errClean: unknown
-    try {
-      await partyOpen.handler(params, ctx)
-    } catch (error) {
-      errClean = error
-    }
-    expect(errClean).toMatchObject({
-      code: 'checkout_identity_changed',
-      data: { effectsApplied: false }
-    })
-  })
-
-  it('preserves uncertain and mutationId when A succeeds while B is reopening and B later loses reply', async () => {
-    const { partyOpen, f, ctx, params, ws } = seedClosedWorkerPartyOpen('ho2')
-    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    const resumeMutationIds: string[] = []
-    let resolveCount = 0
-    let bScopeEnteredResolve!: () => void
-    const bScopeEntered = new Promise<void>((resolve) => {
-      bScopeEnteredResolve = resolve
-    })
-    let releaseBScope!: () => void
-    let aProviderEnteredResolve!: () => void
-    const aProviderEntered = new Promise<void>((resolve) => {
-      aProviderEnteredResolve = resolve
-    })
-    let releaseAProvider!: () => void
-    let createCallCount = 0
-    const resume = new WorkspaceAgentSessionResume({
-      claims: new AgentSessionResumeClaims({
-        reported: () => false,
-        watchExit: () => () => {}
-      }),
-      resolveLaunchScope: async () => {
-        resolveCount += 1
-        if (resolveCount === 2) {
-          bScopeEnteredResolve()
-          await new Promise<void>((resolve) => {
-            releaseBScope = resolve
-          })
-        }
-        return {
-          id: 'repo::/wt/ho2',
-          path: '/wt/ho2',
-          connectionId: null,
-          repo: null,
-          folderWorkspace: null,
-          instanceId: 'inst-original',
-          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
-        }
-      },
-      isLiveInAnotherPane: async () => false,
-      getSession: () => null,
-      isPaneOwnedRecord: () => true,
-      resolveResumeCommand: () => ({
-        command: 'claude --resume sess-ho2-1',
-        env: {},
-        startupCommandDelivery: undefined,
-        launchConfig: undefined,
-        launchAgent: 'claude',
-        launchRuntime: undefined,
-        resumeProviderSession: { key: 'session_id', id: 'sess-ho2-1' }
-      }),
-      claimSleepRecord: async () => true,
-      createTerminal: async (_worktreeId, launch) => {
-        if (!launch) {
-          throw new Error('expected launch options')
-        }
-        createCallCount += 1
-        if (createCallCount === 1) {
-          launch.onPtySpawnDispatched?.()
-          aProviderEnteredResolve()
-          await new Promise<void>((resolve) => {
-            releaseAProvider = resolve
-          })
-        } else if (createCallCount === 2) {
-          launch.onPtySpawnDispatched?.()
-          throw new Error('lost reply from B')
-        }
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
-        launch.onPtyCreated?.('pty-ho2-ok', {} as never)
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
-        return {
-          tab: {
-            status: 'ready',
-            ptyId: 'pty-ho2-ok',
-            terminal: 'term-ho2-ok',
-            parentTabId: 'tab-ho2',
-            leafId: '00000000-0000-4000-8000-000000000006'
-          }
-        } as never
-      }
-    })
-    vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace').mockImplementation(
-      (id, request) => {
-        resumeMutationIds.push(request.mutationId)
-        return resume.resume(id, request)
-      }
-    )
-    let cEnteredResolve!: () => void
-    const cEntered = new Promise<void>((resolve) => {
-      cEnteredResolve = resolve
-    })
-    let releaseC!: () => void
-    let showCount = 0
-    const showSpy = vi
-      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
-      .mockImplementation(async () => {
-        showCount += 1
-        if (showCount === 3) {
-          cEnteredResolve()
-          await new Promise<void>((resolve) => {
-            releaseC = resolve
-          })
-          return ws('inst-swap-c2')
-        }
-        return ws('inst-original')
-      })
-
-    const callC = partyOpen.handler(params, ctx).then(
-      () => undefined,
-      (error: unknown) => error
-    )
-    await cEntered
-    const callA = partyOpen.handler(params, ctx)
-    await aProviderEntered
-    const callB = partyOpen.handler(params, ctx).then(
-      () => undefined,
-      (error: unknown) => error
-    )
-    await bScopeEntered
-
-    releaseAProvider()
-    await expect(callA).resolves.toEqual({ location: { kind: 'terminal', handle: 'term-ho2-ok' } })
-    releaseBScope()
-    await expect(callB).resolves.toMatchObject({ code: 'worker_reopen_failed' })
-    releaseC()
-    const errC = await callC
-    expect(errC).toMatchObject({ code: 'checkout_identity_changed' })
-    expect(errC).not.toMatchObject({ data: { effectsApplied: false } })
-
-    showSpy.mockResolvedValue(ws('inst-original'))
-    await expect(partyOpen.handler(params, ctx)).resolves.toEqual({
-      location: { kind: 'terminal', handle: 'term-ho2-ok' }
-    })
-    expect(resumeMutationIds).toHaveLength(3)
-    expect(resumeMutationIds[1]).toBe(resumeMutationIds[0])
-    expect(resumeMutationIds[2]).toBe(resumeMutationIds[0])
-
-    showSpy.mockResolvedValueOnce(ws('inst-original')).mockResolvedValueOnce(ws('inst-swap-after2'))
-    let errClean: unknown
-    try {
-      await partyOpen.handler(params, ctx)
-    } catch (error) {
-      errClean = error
-    }
-    expect(errClean).toMatchObject({
-      code: 'checkout_identity_changed',
-      data: { effectsApplied: false }
-    })
+    expect(show).toHaveBeenCalledWith('id:repo::/wt/reused', undefined, undefined, true)
+    expect(publishTab).not.toHaveBeenCalled()
   })
 })

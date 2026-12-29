@@ -137,7 +137,8 @@ export type WorkspaceLookups = {
   showManagedTerminalWorkspace(
     worktreeSelector: string,
     requiredHostId?: ExecutionHostId,
-    reads?: ScopedWorktreeReads
+    reads?: ScopedWorktreeReads,
+    readOnly?: boolean
   ): Promise<ResolvedWorktree>
   resolveFloatingWorkspacePath(): Promise<string>
   floatingWorkspaceToResolvedWorktree(path: string): ResolvedWorktree

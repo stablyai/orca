@@ -89,7 +89,7 @@ async function attachCheckoutIdentity(
     return located
   }
   const workspace = await runtime.parts.catalog
-    .showManagedTerminalWorkspace(`id:${worktreeId}`)
+    .showManagedTerminalWorkspace(`id:${worktreeId}`, undefined, undefined, true)
     .catch(() => null)
   return {
     ...located,

@@ -58,28 +58,25 @@ export class ProjectTerminalSpawnAdmission {
     target: HostWorktreeTarget | undefined,
     opts: WorktreeTerminalSpawnLeaseOptions
   ): Promise<() => void> {
-    const release = await this.leases.acquireSpawn(target, opts)
-    const repoId = target ? getRepoIdFromWorktreeId(target.id) : null
-    const removedHosts = repoId ? this.removedProjectHosts.get(repoId) : undefined
-    // Recheck removal under the lease after queued spawns; another host's same-id repo cannot admit this host's spawn.
-    if (
-      target &&
-      repoId &&
-      removedHosts &&
-      !this.removedProjectAdmitsSpawn(repoId, removedHosts, target.hostId)
-    ) {
-      release()
-      throw new Error('repo_not_found')
-    }
-    if (opts.expectedCheckout) {
-      try {
-        await assertExpectedCheckoutUnderLease(this.getStore(), target, opts)
-      } catch (error) {
-        release()
-        throw error
+    return this.leases.acquireSpawn(target, {
+      ...opts,
+      beforeWake: async () => {
+        const repoId = target ? getRepoIdFromWorktreeId(target.id) : null
+        const removedHosts = repoId ? this.removedProjectHosts.get(repoId) : undefined
+        // Recheck removal and checkout identity under the lease before clearing sleep state.
+        if (
+          target &&
+          repoId &&
+          removedHosts &&
+          !this.removedProjectAdmitsSpawn(repoId, removedHosts, target.hostId)
+        ) {
+          throw new Error('repo_not_found')
+        }
+        if (opts.expectedCheckout) {
+          await assertExpectedCheckoutUnderLease(this.getStore(), target, opts)
+        }
       }
-    }
-    return release
+    })
   }
 
   /** Only a surviving row on the spawn's own host, or any row when no removal touched it. */

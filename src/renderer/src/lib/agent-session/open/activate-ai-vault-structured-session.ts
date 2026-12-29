@@ -51,8 +51,6 @@ export type StructuredSessionOpenFeedback = {
   gone: (agent?: string) => void
   hostCannotOpen: (agent?: string) => void
   terminalGone?: () => void
-  workspaceMissing?: () => void
-  checkoutChanged?: () => void
   notLocated?: (agent?: string) => void
   ended?: (agent?: string) => void
 }
@@ -144,7 +142,6 @@ type DesktopStructuredSessionOpenOptions = {
   allowPairedRedirect?: boolean
   deps?: StructuredSessionActivationDeps
   locate?: StructuredSessionOpenDeps['locate']
-  fallbackOnForbidden?: boolean
   feedback?: StructuredSessionOpenFeedback
   retry?: 'open' | (() => Promise<unknown>)
 }
@@ -170,15 +167,7 @@ async function openDesktopStructuredSessionWhileCurrent(
   options: DesktopStructuredSessionOpenOptions,
   current: () => boolean
 ): Promise<StructuredSessionOpenResult> {
-  const {
-    target,
-    deps,
-    locate,
-    fallbackOnForbidden,
-    feedback,
-    retry,
-    allowPairedRedirect = true
-  } = options
+  const { target, deps, locate, feedback, retry, allowPairedRedirect = true } = options
   const agent = source.kind === 'sender' ? source.displayName : source.agent
   const base = feedback ?? deps ?? structuredSessionOpenFeedback
   // Read when the open starts: the selection may move before it settles.
@@ -191,7 +180,6 @@ async function openDesktopStructuredSessionWhileCurrent(
     deps,
     current,
     locate,
-    fallbackOnForbidden,
     onGroupMember: (found) => {
       groupMember = found
     },
@@ -274,10 +262,6 @@ function presentDesktopStructuredSession(
   } else if (result.kind === 'failed') {
     const agent = source.kind === 'sender' ? (source.displayName ?? '') : (source.agent ?? '')
     if (result.failure.reason === 'workspace-missing') {
-      if (deps.workspaceMissing) {
-        deps.workspaceMissing()
-        return
-      }
       toast.error(
         result.failure.workspaceKind === 'folder'
           ? translate(
@@ -294,12 +278,6 @@ function presentDesktopStructuredSession(
                 'The worktree was deleted.'
               )
       )
-    } else if (result.failure.reason === 'checkout-changed') {
-      if (deps.checkoutChanged) {
-        deps.checkoutChanged()
-        return
-      }
-      toast.error(structuredSessionOpenFeedbackText.gone())
     } else if (
       deps.ended &&
       (result.failure.reason === 'gone' ||

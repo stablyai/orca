@@ -4,6 +4,7 @@ import { callerTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import { holdAgentSessionPublicationFence } from '../../../../agent-session/agent-session-publication-fence'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { StructuredWorkspaceUnavailable } from '../../../../session-tabs/chat/structured-workspace-authority'
+import { CheckoutIdentityChangedError } from '../../../../orchestration/workers/checkout-identity'
 import type { StructuredSessionWorkspaceRemovedDetails } from '../../../../../../shared/agent-session/view/open-structured-agent-session'
 // Republish an existing host-owned record's tab for history entries holding only session id; unpublished tabs disappear on sync.
 // Unlike ensure, read workspace/provider from host state so callers cannot redirect publication.
@@ -117,10 +118,10 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         )
         if (params.expectedWorktreeInstanceId) {
           const shown = await ctx.runtime.parts.catalog
-            .showManagedTerminalWorkspace(`id:${revealed.workspaceId}`)
+            .showManagedTerminalWorkspace(`id:${revealed.workspaceId}`, undefined, undefined, true)
             .catch(() => null)
           if (!shown || shown.instanceId !== params.expectedWorktreeInstanceId) {
-            throw new StructuredWorkspaceUnavailable('obsolete')
+            throw new CheckoutIdentityChangedError()
           }
         }
         const location = JSON.stringify(record.location)
@@ -200,6 +201,16 @@ export const STRUCTURED_AGENT_SESSION_REVEAL_METHODS = [
         const { sessionId, workspaceId, agent, readable } = revealed
         return { ok: true as const, sessionId, workspaceId, agent, readable }
       } catch (error) {
+        if (!effects && error instanceof CheckoutIdentityChangedError) {
+          return {
+            ok: false as const,
+            refusal: {
+              code: 'checkout_identity_changed',
+              message: 'This workspace changed before opening the chat.',
+              details: { effectsApplied: false }
+            }
+          }
+        }
         if (!effects && !(error instanceof StructuredWorkspaceUnavailable)) {
           throw error
         }

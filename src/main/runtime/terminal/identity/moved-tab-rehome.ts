@@ -42,7 +42,8 @@ export function isPaneSettling(
 export function rehomeMovedPanes(
   owners: RehomeOwners,
   panes: readonly MovedTabPane[],
-  worktreeId: string
+  worktreeId: string,
+  worktreeInstanceId?: string | null
 ): void {
   for (const { paneKey, ptyId } of panes) {
     const attempt = (what: string, run: () => void): void => {
@@ -73,7 +74,11 @@ export function rehomeMovedPanes(
     attempt('worker record', () =>
       owners.orchestration
         .getExistingOrchestrationDb()
-        ?.workerTerminals.refileWorkerTerminalResources({ paneKey, worktreeId })
+        ?.workerTerminals.refileWorkerTerminalResources({
+          paneKey,
+          worktreeId,
+          ...(worktreeInstanceId !== undefined ? { worktreeInstanceId } : {})
+        })
     )
   }
 }

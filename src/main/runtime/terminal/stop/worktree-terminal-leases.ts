@@ -54,9 +54,16 @@ export class WorktreeTerminalLeases {
   /** `target` is the spawn's own workspace copy: the host whose provider runs it. */
   async acquireSpawn(
     target: HostWorktreeTarget | undefined,
-    opts: { refuseSleptWorktree?: boolean; list?: PtyList }
+    opts: {
+      refuseSleptWorktree?: boolean
+      list?: PtyList
+      beforeWake?: () => Promise<void> | void
+    }
   ): Promise<() => void> {
     if (!target) {
+      if (opts.beforeWake) {
+        await opts.beforeWake()
+      }
       return () => {}
     }
     const worktreeId = target.id
@@ -67,6 +74,14 @@ export class WorktreeTerminalLeases {
     if (sleepState && opts.refuseSleptWorktree) {
       release()
       throw new Error(WORKTREE_TERMINALS_SLEEPING_ERROR)
+    }
+    if (opts.beforeWake) {
+      try {
+        await opts.beforeWake()
+      } catch (error) {
+        release()
+        throw error
+      }
     }
     if (sleepState?.phase === 'sleeping' || sleepState?.phase === 'partial') {
       this.sleepStates.delete(key)

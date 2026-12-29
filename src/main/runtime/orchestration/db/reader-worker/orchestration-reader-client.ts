@@ -103,9 +103,6 @@ const IN_PLACE: {
   },
   automationRunsDailyOutcomes: () => {
     throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
-  },
-  federationArchiveReadSnapshot: () => {
-    throw new Error('federationArchiveReadSnapshot must run on the reader worker thread')
   }
 }
 

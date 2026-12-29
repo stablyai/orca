@@ -211,6 +211,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Cet espace de travail s'exécute sur un serveur appairé. Utilisez les onglets de navigateur de ce serveur.",
+      "pairedServerWorkspaceCreate": "Cet espace de travail s’exécute sur un serveur appairé. Utilisez les onglets de navigateur de ce serveur, ou passez --on-this-device pour ouvrir la page sur le réseau de cet ordinateur.",
+      "wslHostNotRunning": "L’hôte WSL de cet espace de travail n’est pas en cours d’exécution. Ouvrez l’espace de travail dans Orca pour le démarrer.",
+      "notOnThisDevice": "Cet espace de travail ne peut pas ouvrir d’onglet sur cet appareil. Omettez --on-this-device pour utiliser son propre paramètre de navigateur.",
+      "noWorkspaceForWslFolder": "Orca ne répertorie aucun espace de travail contenant {{folder}}. Passez --worktree pour en indiquer un.",
       "floatingWorkspaceDisabled": "L’espace de travail flottant est désactivé sur cet ordinateur."
     },
     "managedProfile": {
@@ -2194,7 +2198,12 @@
       "signInFailedDetail": "Votre navigateur l’a ouverte malgré tout. Connectez-vous-y pour continuer."
     },
     "mobile": {
-      "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN."
+      "teamDisabledRelay": "Orca Relay est désactivé par votre équipe. Utilisez le LAN.",
+      "viewsBanner": {
+        "title": "Les fils arrivent bientôt sur mobile",
+        "body": "Les espaces de travail et les bots fonctionnent déjà sur mobile. Les fils arriveront dans la prochaine mise à jour de l’app.",
+        "eta": "Prévu : {{date}}"
+      }
     },
     "computerUse": {
       "teamDisabled": "Computer Use est désactivé par votre équipe."
@@ -28071,7 +28080,23 @@
       "filter": "Filtrer",
       "doneThreads": "Fils marqués comme terminés",
       "plainTerminals": "Terminaux simples",
-      "closedThreads": "Fils fermés"
+      "closedThreads": "Fils fermés",
+      "intro": {
+        "title": "Commencez n’importe où, suivez tout dans Fils",
+        "body": "Saisissez une tâche et choisissez où l’exécuter. La nouvelle vue Fils regroupe les chats de tous vos espaces de travail.",
+        "task": "Corriger le bug de paiement",
+        "workspace": "checkout-fix",
+        "otherTask": "Afficher le nombre d’articles du panier",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "Nouveau : vue Fils",
+        "threadsBody": "Tous vos chats dans une seule liste.",
+        "seeThreads": "Afficher les fils",
+        "backTitle": "Revenez en arrière à tout moment",
+        "settingPath": "Paramètres › Expérimental › Barre latérale unifiée",
+        "close": "Fermer",
+        "failed": "Impossible d’enregistrer la nouvelle barre latérale. Réessayez.",
+        "laterTitle": "Essayez la vue Fils à tout moment"
+      }
     }
   },
   "editor": {
@@ -31319,7 +31344,16 @@
       "windowNotSaved": "Rien n'a été déplacé, car une fenêtre Orca n'a pas pu sauvegarder à temps son texte non enregistré. Réessayez.",
       "windowNotPaused": "Rien n'a été déplacé, car Orca n'a pas pu mettre en pause sa fenêtre « {{window}} ». Réessayez. Si cela se reproduit, fermez d'abord cette fenêtre.",
       "distroReplaced": "{{distro}} a été remplacée, restaurée ou réimportée depuis qu’Orca l’a utilisée pour la dernière fois, donc rien n’a été déplacé. Pour continuer avec elle telle qu’elle est maintenant, choisissez Déplacer vers l’hôte sur l’hôte {{distro}} dans les Paramètres.",
-      "distroUnverified": "Orca n’a pas pu vérifier avec Windows si {{distro}} est toujours la même distro, donc rien n’a été déplacé. Réessayez."
+      "distroUnverified": "Orca n’a pas pu vérifier avec Windows si {{distro}} est toujours la même distro, donc rien n’a été déplacé. Réessayez.",
+      "tooLargeRunHistory": "L’historique d’exécution des automatisations de ces projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_one": "L’état enregistré de ce projet est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_other": "L’état enregistré de ces {{count}} projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeProjects_many": "L’état enregistré de ces {{count}} projets est trop volumineux pour être déplacé en une seule étape ({{size}}, limite {{limit}}).",
+      "tooLargeMostlyRunHistory": "La majeure partie correspond à l’historique d’exécution des automatisations.",
+      "tooLargeRunHistoryStep": "Déplacez moins de projets à la fois ou supprimez les automatisations dont vous n’avez plus besoin : leur historique d’exécution sera supprimé avec elles.",
+      "tooLargeDetailsStep": "La majeure partie correspond aux détails des espaces de travail, comme les notes et les commentaires de revue. Déplacez moins de projets à la fois ou supprimez d’abord les espaces de travail dont vous n’avez plus besoin.",
+      "tooLargeTabsStep": "Déplacez moins de projets à la fois ou fermez d’abord les onglets inutilisés et effacez l’ancien historique du terminal.",
+      "tooLargeStep": "Déplacez moins de projets à la fois."
     },
     "step": {
       "preparing": "Préparation",
@@ -37715,6 +37749,7 @@
     "openElsewhere": "Cet espace de travail est ouvert dans une autre fenêtre. Démarrez-y le fil.",
     "loading": "Attendez le chargement des paramètres, puis réessayez.",
     "host": "Les fils sans projet ne sont pas disponibles sur cet hôte. Commencez plutôt dans un espace de travail ouvert.",
+    "hostPending": "Attendez qu’Orca vérifie cet hôte, puis réessayez.",
     "homeError": "Impossible de démarrer un fil sans projet.",
     "noAgent": "Pour démarrer un fil, choisissez un agent par défaut disponible dans les paramètres.",
     "moved": "L’hôte de l’espace de travail a changé. Réessayez.",
@@ -37727,6 +37762,29 @@
     "status": "Indicateur d’état",
     "limited": "Limité",
     "unconfirmed": "Non confirmé",
+    "snooze": {
+      "until": "Reporter jusqu’à",
+      "time": "Heure",
+      "pickLater": "Choisissez une heure ultérieure",
+      "untilTime": "Reporter jusqu’à {{time}}",
+      "action": "Reporter le fil",
+      "menu": "Reporter",
+      "pick": "Choisir l’heure…",
+      "forHours_one": "{{count}} heure",
+      "forHours_other": "{{count}} heures",
+      "forHours_many": "{{count}} heures",
+      "tomorrow": "Demain",
+      "nextWeek": "La semaine prochaine",
+      "now": "maintenant",
+      "inMinutes": "dans {{minutes}} min",
+      "inHours": "dans {{hours}} h",
+      "inDays": "dans {{days}} j",
+      "wake": "Réactiver le fil",
+      "woke": "Réactivé",
+      "section": "Reportés",
+      "wokeFrom": "Réactivé après un report",
+      "quarterHour": "15 minutes"
+    },
     "newChat": "Nouveau chat",
     "options": "Options des fils",
     "optionsActiveFilters_one": "Options des fils ({{count}} filtre actif)",
@@ -38007,6 +38065,10 @@
     "showClosedIssues": "Afficher les issues fermées",
     "showClosedPullRequests": "Afficher fusionnées et fermées",
     "noTypedSources": "Aucune issue ni pull request pour l’instant",
+    "hostNeedsProject": "Nécessite un projet",
+    "hostChanged": "Cet hôte a changé. Choisissez de nouveau un hôte avant l’envoi.",
+    "chooseDraftHost": "Choisissez un hôte pour ce brouillon avant l’envoi.",
+    "hostUnavailable": "Cet hôte n’est pas disponible. Choisissez un autre hôte.",
     "alwaysStartNew": "Toujours démarrer dans un nouvel espace de travail ?",
     "alwaysStartLast": "Toujours démarrer dans le dernier espace de travail ?",
     "hostUpdate": {

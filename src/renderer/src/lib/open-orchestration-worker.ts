@@ -35,12 +35,6 @@ import { useAppStore } from '@/store'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
 import type { RuntimeClientTarget } from '../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { OrchestrationSessionWorker } from '../../../shared/orchestration-session-workers'
-import {
-  openOrchestrationWorkerWithArchivePreview,
-  type BotWorkerArchivedPreviewContext
-} from './open-orchestration-worker-archive'
-
-export type { BotWorkerArchivedPreviewContext }
 
 /** Opens a worker's workspace on its own pane; `hostId` names a paired computer's workspace. */
 export function revealWorkerPane(
@@ -115,22 +109,10 @@ function revealWorkspaceOfGoneTerminal(
 export async function openOrchestrationWorker(
   worker: OpenableWorker,
   target: RuntimeClientTarget,
-  signal?: AbortSignal,
-  archivedPreview?: BotWorkerArchivedPreviewContext
+  signal?: AbortSignal
 ): Promise<boolean> {
   if (signal?.aborted) {
     return false
-  }
-  if (archivedPreview) {
-    return openOrchestrationWorkerWithArchivePreview({
-      worker,
-      target,
-      archivedPreview,
-      revealGoneWorkspace: () => revealWorkspaceOfGoneTerminal(worker, target),
-      openTranscript: openWorkerTranscript,
-      retry: () => openOrchestrationWorker(worker, target, undefined, archivedPreview),
-      signal
-    })
   }
   if (worker.host !== 'remote' && worker.chatSessionId && worker.worktreeId) {
     return activateAiVaultStructuredSession(

@@ -1,9 +1,6 @@
 import { OrchestrationError } from '../orchestration-error'
 import type { RemoteDispatchAttachmentRow } from '../db/orchestration-records'
-import {
-  defineLocalOnlyOrchestrationMethod,
-  defineOrchestrationMethod
-} from '../../rpc/methods/orchestration/access/orchestration-method-access'
+import { defineOrchestrationMethod } from '../../rpc/methods/orchestration/access/orchestration-method-access'
 import { isUserKeptWorkerTerminalOwner } from '../db/worker-terminal/worker-terminal-user-keep'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { readExactWorkerOutput } from '../../rpc/methods/orchestration/worker/output/worker-output'
@@ -17,17 +14,8 @@ import {
 } from './federation-attachment-observation'
 import { releaseRemoteAttachment } from './federated-worker-release-host'
 import { readRemoteAttachmentArchive } from './remote-attachment-archive-read'
-import {
-  readArchivedWorkerOutput,
-  readSettledMissingWorkerOutput
-} from '../../rpc/methods/orchestration/worker/output/worker-archive-read'
-import { assertArchiveSessionsNotDeleted } from '../../rpc/methods/orchestration/worker/output/worker-archive-deletion'
-import { orchestrationReader } from '../db/reader-worker/orchestration-reader-client'
-import { WORKER_SETTLED_STATE_SET } from '../terminal-authority/release/worker-terminal-ownership'
-import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { readWorkerModelWaitStall } from '../workers/turn-stops/worker-model-wait-stalls'
 import {
-  FederationArchiveReadParams,
   FederationDispatchParams,
   FederationFleetSnapshotParams,
   FederationOutputReadParams,
@@ -211,107 +199,6 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       }
     }
   }),
-  defineLocalOnlyOrchestrationMethod({
-    name: 'orchestration.federationReadArchive',
-    access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
-    permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
-    params: FederationArchiveReadParams,
-    handler: async (params, { runtime, authenticatedCallerFingerprint }) => {
-      if (!authenticatedCallerFingerprint) {
-        throw new OrchestrationError(
-          'dispatch_not_found',
-          `Remote Dispatch ${params.dispatchId} was not found for this Run home.`
-        )
-      }
-      const db = runtime.parts.orchestration.getOrchestrationDb()
-      const snapshot = await orchestrationReader().read(db, 'federationArchiveReadSnapshot', {
-        dispatchId: params.dispatchId,
-        callerFingerprint: authenticatedCallerFingerprint
-      })
-      if (snapshot.kind === 'not_found') {
-        throw new OrchestrationError(
-          'dispatch_not_found',
-          `Remote Dispatch ${params.dispatchId} was not found for this Run home.`
-        )
-      }
-      await assertArchiveSessionsNotDeleted(
-        runtime,
-        params.dispatchId,
-        snapshot.candidateSessionIds
-      )
-      if (snapshot.kind === 'attachment') {
-        const output = await readRemoteAttachmentArchive({
-          runtime,
-          attachment: snapshot.attachment,
-          source: params.source,
-          cursor: params.cursor,
-          limit: params.limit,
-          liveness: snapshot.attachment.stage === 'released' ? 'exited' : 'unverifiable',
-          prefetchedArchive: snapshot.archive,
-          prefetchedStructuredIdentity: snapshot.structuredIdentity
-        })
-        if (!output || output.archived !== true) {
-          throw new OrchestrationError(
-            'archive_unavailable',
-            `Dispatch ${params.dispatchId} was released without a preserved output archive.`
-          )
-        }
-        return {
-          dispatchId: params.dispatchId,
-          runtimeEpoch: runtime.parts.host.getRuntimeId(),
-          output
-        }
-      }
-      if (snapshot.neverStartedWithoutOutput) {
-        throw new OrchestrationError(
-          'worker_never_started',
-          `Worker Dispatch ${params.dispatchId} never started.`
-        )
-      }
-      const { resource } = snapshot
-      const workerState = snapshot.worker?.state ?? 'unsupervised'
-      const readCommon = {
-        dispatchId: params.dispatchId,
-        workerState,
-        source: params.source,
-        cursor: params.cursor,
-        limit: params.limit,
-        prefetchedArchive: snapshot.archive,
-        prefetchedStructuredIdentity: snapshot.structuredIdentity
-      }
-      let output = null
-      if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
-        if (isStructuredWorkerHandle(resource.terminal_handle)) {
-          await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
-        }
-        output = await readArchivedWorkerOutput({
-          db,
-          resource,
-          ...readCommon,
-          liveness: resource.release_state === 'released' ? 'exited' : 'unverifiable'
-        })
-      } else if (
-        resource &&
-        WORKER_SETTLED_STATE_SET.has(workerState) &&
-        runtime.parts.records.getLiveTerminalPaneKey(resource.terminal_handle) === null
-      ) {
-        output = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
-      }
-      if (!output || output.archived !== true) {
-        throw new OrchestrationError(
-          'archive_unavailable',
-          `Dispatch ${params.dispatchId} was released without a preserved output archive.`
-        )
-      }
-      return {
-        dispatchId: params.dispatchId,
-        runtimeEpoch: runtime.parts.host.getRuntimeId(),
-        output
-      }
-    }
-  }),
   defineOrchestrationMethod({
     name: 'orchestration.federationReadOutput',
     access: { kind: 'localOnly', targets: { dispatchId: 'dispatch' } },
@@ -323,13 +210,14 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
       params,
       { runtime, authenticatedCallerFingerprint }
     ): Promise<RpcResultByMethod['orchestration.federationReadOutput']> => {
-      const db = runtime.parts.orchestration.getOrchestrationDb()
       const attachment = requireHomeAttachment(
         runtime,
         params.dispatchId,
         authenticatedCallerFingerprint
       )
-      const storedArchive = db.terminalArchives.getWorkerTerminalArchive(attachment.dispatch_id)
+      const storedArchive = runtime.parts.orchestration
+        .getOrchestrationDb()
+        .terminalArchives.getWorkerTerminalArchive(attachment.dispatch_id)
       if (storedArchive) {
         const archivedObservation =
           attachment.stage === 'released'

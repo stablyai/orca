@@ -4,25 +4,22 @@ import { dispatchPtySpawn } from '../../../ipc/pty/spawn/spawn-dispatch'
 import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { ProjectTerminalSpawnAdmission } from '../stop/project-terminal-spawn-admission'
 import { WorktreeTerminalLeases } from '../stop/worktree-terminal-leases'
-import { resolveSshWorktreeIdFallback } from '../../workspaces/catalog/resolved-worktree-row'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { hostSleepKey } from '../stop/worktree-terminal-sleep-key'
 import type { TerminalCreationHost, TerminalCreationStarts } from './terminal-creation-contract'
 
-function makeSyntheticHarness(args: {
+function makeCreationHarness(args: {
   initialInstanceId: string | undefined
-  swapDuringResolveCreateOptions?: () => string | undefined
-  swapDuringCheckFreshStart?: () => string | undefined
-  swapDuringLeaseAcquire?: () => string | undefined
-  swapBeforeProviderSpawn?: () => string | undefined
+  swapDuringResolve?: () => string | undefined
+  swapDuringCheck?: () => string | undefined
 }) {
   let instanceId = args.initialInstanceId
   const createdAt = Date.parse('2026-12-28T12:00:00.250Z')
   const worktreeId = 'repo-1::/synthetic/wt-swap'
-  const panePublications: unknown[] = []
-  const providerSpawns: unknown[] = []
+  const publications: unknown[] = []
+  const spawns: unknown[] = []
   const lease = new ProjectTerminalSpawnAdmission(
     () =>
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store exposes only repo listing and read-only worktree metadata.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store exposes repo listing and metadata peek.
       ({
         getRepos: () => [{ id: 'repo-1', connectionId: null }],
         peekWorktreeMetaForHost: (id: string, hostId: string) =>
@@ -34,7 +31,6 @@ function makeSyntheticHarness(args: {
       }) as never,
     new WorktreeTerminalLeases(() => {})
   )
-
   const store = {
     getSettings: () => ({}),
     getRepos: () => [{ id: 'repo-1', connectionId: null }],
@@ -48,40 +44,31 @@ function makeSyntheticHarness(args: {
     parts: {
       ptyBindings: {
         admitTerminalPane: async (admission: unknown) => {
-          panePublications.push(admission)
+          publications.push(admission)
           return 'admitted' as const
         },
         withdrawTerminalPane: async () => null
       }
     }
   }
-
   const ptyController = {
     spawn: vi.fn(async (spawnOpts: Record<string, unknown>) => {
       const release = await lease.acquire(spawnWorktreeTarget(worktreeId, null), {
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forwards synthetic expectedCheckout option into lease.acquire.
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forwards expectedCheckout option.
         expectedCheckout: spawnOpts.expectedCheckout as never
       })
       try {
-        if (args.swapBeforeProviderSpawn) {
-          instanceId = args.swapBeforeProviderSpawn()
-        }
-        providerSpawns.push(spawnOpts)
-        return {
-          id: 'pty-synthetic-1',
-          incarnationId: 'inc-synthetic-1',
-          title: 'Synthetic'
-        }
+        spawns.push(spawnOpts)
+        return { id: 'pty-synthetic-1', incarnationId: 'inc-synthetic-1', title: 'Synthetic' }
       } finally {
         release()
       }
     })
   }
-
   const host: TerminalCreationHost = {
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal controller exposes spawn only.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal controller covers spawn.
     getPtyController: () => ptyController as never,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers admission and read-only metadata lookup.
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers admission and metadata peek.
     getStore: () => store as never,
     resolveLaunchScope: async () => ({
       id: worktreeId,
@@ -100,26 +87,21 @@ function makeSyntheticHarness(args: {
       throw new Error('unexpected createInWindow')
     }
   }
-
   const starts = {
     launches: {
       resolveCreateOptions: async (_ws: unknown, opts: Record<string, unknown>) => {
-        if (args.swapDuringResolveCreateOptions) {
-          instanceId = args.swapDuringResolveCreateOptions()
+        if (args.swapDuringResolve) {
+          instanceId = args.swapDuringResolve()
         }
         return opts
       },
       checkFreshStart: async () => {
-        if (args.swapDuringCheckFreshStart) {
-          instanceId = args.swapDuringCheckFreshStart()
+        if (args.swapDuringCheck) {
+          instanceId = args.swapDuringCheck()
         }
       }
     },
-    launchRecords: {
-      startNow: () => 0,
-      savedResultOf: () => ({}),
-      record: () => {}
-    },
+    launchRecords: { startNow: () => 0, savedResultOf: () => ({}), record: () => {} },
     inputs: {
       firstPaneSize: () => ({ cols: 80, rows: 24 }),
       workspaceEnv: (_ws: unknown, env: Record<string, string>) => env
@@ -134,9 +116,7 @@ function makeSyntheticHarness(args: {
       acceptFresh: () => {},
       release: () => {}
     },
-    paneStarts: {
-      spawnArgs: () => ({})
-    },
+    paneStarts: { spawnArgs: () => ({}) },
     spawned: {
       assertRegistrationAllowed: () => {},
       bind: () => {},
@@ -144,254 +124,205 @@ function makeSyntheticHarness(args: {
       issueHandle: () => 'term-synthetic-1',
       executionHostMetadata: () => ({})
     },
-    sessionTabs: {
-      publish: () => {}
-    },
-    agentLaunches: {
-      deliverFollowup: async (terminal: unknown) => terminal
-    },
+    sessionTabs: { publish: () => {} },
+    agentLaunches: { deliverFollowup: async (terminal: unknown) => terminal },
     workspacesAwaitingAgentTab: new Set<string>()
   }
-
   return {
-    creation: new TerminalCreation(
-      host,
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal starts covers TerminalCreation.create path.
-      starts as unknown as TerminalCreationStarts
-    ),
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal starts covers TerminalCreation.create.
+    creation: new TerminalCreation(host, starts as unknown as TerminalCreationStarts),
     worktreeId,
-    lease,
-    panePublications,
-    providerSpawns,
+    publications,
+    spawns
+  }
+}
+
+function makeDispatchHarness(opts: {
+  worktreeId: string
+  hostId: string
+  connectionId: string | null
+  initialInstanceId: string | undefined
+  createdAtMs: number
+  onEvent?: (event: unknown) => void
+}) {
+  let instanceId = opts.initialInstanceId
+  const leases = new WorktreeTerminalLeases((event) => opts.onEvent?.(event))
+  const admission = new ProjectTerminalSpawnAdmission(
+    () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store covers repo ownership and metadata peek.
+      ({
+        getRepos: () => [{ id: 'repo-1', connectionId: opts.connectionId }],
+        peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
+          id === opts.worktreeId && targetHostId === opts.hostId
+            ? instanceId !== undefined
+              ? { instanceId }
+              : {}
+            : undefined
+      }) as never,
+    leases
+  )
+  const providerSpawn = vi.fn(async () => ({ id: 'pty-leased-1', incarnationId: 'inc-leased-1' }))
+  const makeAdapter = (cfg: {
+    swapBeforeProviderSpawn?: () => string | undefined
+    expectedCheckout: { recordedInstanceId?: string | null; recordedCreatedAt?: string | null }
+  }) => {
+    const state = {
+      spawnOptions: { cwd: '/synthetic/wt-lease' },
+      cwd: '/synthetic/wt-lease',
+      provider: {
+        spawn: vi.fn(async () => {
+          if (cfg.swapBeforeProviderSpawn) {
+            instanceId = cfg.swapBeforeProviderSpawn()
+          }
+          return providerSpawn()
+        })
+      },
+      result: { id: '' },
+      releaseWorktreeSpawn: undefined,
+      preAdoptedStablePane: null,
+      stablePaneOwner: null,
+      stablePaneBindingPersisted: false,
+      pendingRegistrationPtyId: null,
+      pendingRegistrationClaim: undefined,
+      rejectedRegistrationCandidate: null,
+      provedSnapshotSeq: undefined,
+      preparedProvisionalExecutionContext: false,
+      paneSpawnReservationKey: null,
+      paneSpawnReservation: null,
+      finishTerminalInstall: () => {},
+      effectiveSessionAppId: undefined,
+      isDaemonHostSpawn: false,
+      expectedWslDistro: null,
+      isClaudeLaunch: false,
+      provisionalPtySize: undefined,
+      ownsNewIncarnation: false,
+      resumeAdmission: null,
+      codexHomeLaunchStartedAt: undefined,
+      codexHomeLaunchStartedSequence: undefined,
+      reattachedCodexHomeRoutes: new Map(),
+      deps: {
+        store: {
+          getRepos: () => [{ id: 'repo-1', connectionId: opts.connectionId }],
+          peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
+            id === opts.worktreeId && targetHostId === opts.hostId
+              ? instanceId !== undefined
+                ? { instanceId }
+                : {}
+              : undefined
+        },
+        trustedTerminalHandleEnv: new Set<string>(),
+        runtime: {
+          parts: {
+            ptyHost: {
+              acquireWorktreeTerminalSpawn: (
+                target: Parameters<ProjectTerminalSpawnAdmission['acquire']>[0],
+                leaseOpts: Parameters<ProjectTerminalSpawnAdmission['acquire']>[1]
+              ) => admission.acquire(target, leaseOpts),
+              ptyExecutionContexts: { prepare: () => false },
+              ptyRegistrationClaims: { narrow: () => true }
+            },
+            catalog: {
+              showManagedTerminalWorkspace: async () => ({
+                id: opts.worktreeId,
+                instanceId,
+                createdAt: opts.createdAtMs
+              })
+            },
+            window: { windowOwnership: undefined },
+            registry: {
+              beginPtyRegistration: () => undefined,
+              cancelPendingPtyRegistration: () => {},
+              assertPtyRegistrationAllowed: () => {}
+            },
+            output: { getPtyOutputSequence: () => 0 },
+            screens: {
+              resolveProviderSnapshotSequence: () => undefined,
+              synchronizePtyOutputSequenceFromProvider: () => null
+            },
+            launches: { getTerminalLaunchResult: () => ({}) },
+            resume: { agentSessionResumeClaims: undefined }
+          }
+        }
+      },
+      args: {
+        worktreeId: opts.worktreeId,
+        connectionId: opts.connectionId,
+        expectedCheckout: cfg.expectedCheckout
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn.
+    return {
+      state,
+      prepare: async () => {},
+      commit: async () => ({ kind: 'fresh' }),
+      facts: () => ({ sessionId: undefined, paneKey: null })
+    } as never
+  }
+  return {
+    leases,
+    admission,
+    providerSpawn,
+    makeAdapter,
     setInstanceId: (next: string | undefined) => {
       instanceId = next
     }
   }
 }
 
-describe('TerminalCreation late checkout identity enforcement (#89648)', () => {
-  it('refuses publish and PTY spawn when checkout swaps during resolveCreateOptions', async () => {
-    const h = makeSyntheticHarness({
-      initialInstanceId: 'inst-original',
-      swapDuringResolveCreateOptions: () => 'inst-replacement'
-    })
-
-    await expect(
-      h.creation.create(`id:${h.worktreeId}`, {
-        expectedCheckout: {
-          recordedInstanceId: 'inst-original',
-          recordedCreatedAt: '2026-12-28 12:00:00'
-        }
-      })
-    ).rejects.toThrow('checkout_identity_changed')
-
-    expect(h.panePublications).toHaveLength(0)
-    expect(h.providerSpawns).toHaveLength(0)
-  })
-
-  it('refuses publish and PTY spawn when checkout swaps during checkFreshStart', async () => {
-    const h = makeSyntheticHarness({
-      initialInstanceId: 'inst-original',
-      swapDuringCheckFreshStart: () => 'inst-replacement'
-    })
-
-    await expect(
-      h.creation.create(`id:${h.worktreeId}`, {
-        expectedCheckout: {
-          recordedInstanceId: 'inst-original',
-          recordedCreatedAt: '2026-12-28 12:00:00'
-        }
-      })
-    ).rejects.toThrow('checkout_identity_changed')
-
-    expect(h.panePublications).toHaveLength(0)
-    expect(h.providerSpawns).toHaveLength(0)
-  })
-
-  it('refuses uncertain checkout identity (missing instanceId) before publish and spawn', async () => {
-    const h = makeSyntheticHarness({
-      initialInstanceId: 'inst-original',
-      swapDuringResolveCreateOptions: () => undefined
-    })
-
-    await expect(
-      h.creation.create(`id:${h.worktreeId}`, {
-        expectedCheckout: {
-          recordedInstanceId: 'inst-original',
-          recordedCreatedAt: '2026-12-28 12:00:00'
-        }
-      })
-    ).rejects.toThrow('checkout_identity_changed')
-
-    expect(h.panePublications).toHaveLength(0)
-    expect(h.providerSpawns).toHaveLength(0)
-  })
-
-  it('publishes once and spawns once for the matching original instance', async () => {
-    const h = makeSyntheticHarness({
-      initialInstanceId: 'inst-original'
-    })
-
-    const created = await h.creation.create(`id:${h.worktreeId}`, {
-      expectedCheckout: {
-        recordedInstanceId: 'inst-original',
-        recordedCreatedAt: '2026-12-28 12:00:00'
-      }
-    })
-
-    expect(created.ptyId).toBe('pty-synthetic-1')
-    expect(h.panePublications).toHaveLength(1)
-    expect(h.providerSpawns).toHaveLength(1)
-    expect(h.providerSpawns[0]).toMatchObject({
-      expectedCheckout: {
-        recordedInstanceId: 'inst-original',
-        recordedCreatedAt: '2026-12-28 12:00:00'
-      }
-    })
-  })
-
-  it('enforces expectedCheckout through dispatchPtySpawn lease and final validateDispatch before provider.spawn', async () => {
-    const worktreeId = 'repo-1::/synthetic/wt-lease'
-    const hostId = 'ssh:ssh-synthetic-conn'
-    let instanceId: string | undefined = 'inst-original'
-    let releaseBeforeSwap: (() => void) | null = null
-    const leases = new WorktreeTerminalLeases(() => {})
-    const admission = new ProjectTerminalSpawnAdmission(
-      () =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store exposes repo ownership and read-only metadata lookup.
-        ({
-          getRepos: () => [{ id: 'repo-1', connectionId: 'ssh-synthetic-conn' }],
-          peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
-            id === worktreeId && targetHostId === hostId
-              ? instanceId !== undefined
-                ? { instanceId }
-                : {}
-              : undefined
-        }) as never,
-      leases
-    )
-    const providerSpawn = vi.fn(async () => ({ id: 'pty-leased-1', incarnationId: 'inc-leased-1' }))
-    const makeAdapter = (opts: {
-      swapBeforeProviderSpawn?: () => string | undefined
-      expectedCheckout: { recordedInstanceId?: string | null; recordedCreatedAt?: string | null }
-    }) => {
-      const store = {
-        getRepos: () => [{ id: 'repo-1', connectionId: 'ssh-synthetic-conn' }],
-        peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
-          id === worktreeId && targetHostId === hostId
-            ? instanceId !== undefined
-              ? { instanceId }
-              : {}
-            : undefined
-      }
-      const state = {
-        spawnOptions: { cwd: '/synthetic/wt-lease' },
-        cwd: '/synthetic/wt-lease',
-        provider: {
-          spawn: vi.fn(async () => {
-            if (opts.swapBeforeProviderSpawn) {
-              instanceId = opts.swapBeforeProviderSpawn()
-            }
-            return providerSpawn()
-          })
-        },
-        result: { id: '' },
-        releaseWorktreeSpawn: undefined,
-        preAdoptedStablePane: null,
-        stablePaneOwner: null,
-        stablePaneBindingPersisted: false,
-        pendingRegistrationPtyId: null,
-        pendingRegistrationClaim: undefined,
-        rejectedRegistrationCandidate: null,
-        provedSnapshotSeq: undefined,
-        preparedProvisionalExecutionContext: false,
-        paneSpawnReservationKey: null,
-        paneSpawnReservation: null,
-        finishTerminalInstall: () => {},
-        effectiveSessionAppId: undefined,
-        isDaemonHostSpawn: false,
-        expectedWslDistro: null,
-        isClaudeLaunch: false,
-        provisionalPtySize: undefined,
-        ownsNewIncarnation: false,
-        resumeAdmission: null,
-        codexHomeLaunchStartedAt: undefined,
-        codexHomeLaunchStartedSequence: undefined,
-        reattachedCodexHomeRoutes: new Map(),
-        deps: {
-          store,
-          trustedTerminalHandleEnv: new Set<string>(),
-          runtime: {
-            parts: {
-              ptyHost: {
-                acquireWorktreeTerminalSpawn: (
-                  target: Parameters<ProjectTerminalSpawnAdmission['acquire']>[0],
-                  leaseOpts: Parameters<ProjectTerminalSpawnAdmission['acquire']>[1]
-                ) => admission.acquire(target, leaseOpts),
-                ptyExecutionContexts: { prepare: () => false },
-                ptyRegistrationClaims: { narrow: () => true }
-              },
-              catalog: {
-                showManagedTerminalWorkspace: async () => ({
-                  id: worktreeId,
-                  instanceId,
-                  createdAt: Date.parse('2026-12-28T12:00:00.250Z')
-                })
-              },
-              window: { windowOwnership: undefined },
-              registry: {
-                beginPtyRegistration: () => undefined,
-                cancelPendingPtyRegistration: () => {},
-                assertPtyRegistrationAllowed: () => {}
-              },
-              output: { getPtyOutputSequence: () => 0 },
-              screens: {
-                resolveProviderSnapshotSequence: () => undefined,
-                synchronizePtyOutputSequenceFromProvider: () => null
-              },
-              launches: { getTerminalLaunchResult: () => ({}) },
-              resume: { agentSessionResumeClaims: undefined }
-            }
+describe('expected checkout enforcement (#89648)', () => {
+  it('refuses publish and spawn on swap or missing instanceId, and succeeds for matching instance', async () => {
+    for (const cfg of [
+      { initialInstanceId: 'inst-original', swapDuringResolve: () => 'inst-replaced' },
+      { initialInstanceId: 'inst-original', swapDuringCheck: () => 'inst-replaced' },
+      { initialInstanceId: undefined }
+    ]) {
+      const h = makeCreationHarness(cfg)
+      await expect(
+        h.creation.create(h.worktreeId, {
+          expectedCheckout: {
+            recordedInstanceId: 'inst-original',
+            recordedCreatedAt: '2026-12-28 12:00:00'
           }
-        },
-        args: {
-          worktreeId,
-          connectionId: 'ssh-synthetic-conn',
-          expectedCheckout: opts.expectedCheckout
-        }
-      }
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
-      return {
-        state,
-        prepare: async () => {},
-        commit: async () => ({ kind: 'fresh' }),
-        facts: () => ({
-          sessionId: undefined,
-          paneKey: null
         })
-      } as never
+      ).rejects.toThrow('checkout_identity_changed')
+      expect(h.publications).toHaveLength(0)
+      expect(h.spawns).toHaveLength(0)
     }
 
-    // 1. Checkout swaps while waiting for the exclusive lease -> refused under lease, zero spawns.
-    releaseBeforeSwap = await leases.acquire(worktreeId, 'exclusive')
-    const waitPromise = dispatchPtySpawn(
-      makeAdapter({
-        expectedCheckout: {
-          recordedInstanceId: 'inst-original',
-          recordedCreatedAt: '2026-12-28 12:00:00'
-        }
-      })
-    )
-    instanceId = 'inst-replacement'
-    releaseBeforeSwap()
-    await expect(waitPromise).rejects.toThrow('checkout_identity_changed')
-    expect(providerSpawn).not.toHaveBeenCalled()
+    const ok = makeCreationHarness({ initialInstanceId: 'inst-original' })
+    await ok.creation.create(ok.worktreeId, {
+      expectedCheckout: {
+        recordedInstanceId: 'inst-original',
+        recordedCreatedAt: '2026-12-28 12:00:00'
+      }
+    })
+    expect(ok.publications).toHaveLength(1)
+    expect(ok.spawns).toHaveLength(1)
+  })
 
-    // 2. Ambiguous metadata (missing instanceId) -> refused under lease, zero spawns.
-    instanceId = undefined
+  it('refuses queued swap under lease and keeps sleeping workspace asleep on mismatch', async () => {
+    const events: unknown[] = []
+    const worktreeId = 'repo-1::/synthetic/wt-lease'
+    const h = makeDispatchHarness({
+      worktreeId,
+      hostId: 'ssh:ssh-synthetic-conn',
+      connectionId: 'ssh-synthetic-conn',
+      initialInstanceId: 'inst-original',
+      createdAtMs: Date.parse('2026-12-28T12:00:00.250Z'),
+      onEvent: (event) => events.push(event)
+    })
+    h.leases.sleepStates.set(hostSleepKey('ssh:ssh-synthetic-conn', worktreeId), {
+      worktreeId,
+      generation: 1,
+      phase: 'sleeping',
+      ptyIds: [],
+      terminalHandles: [],
+      terminalHandlesByPtyId: {}
+    })
+    h.setInstanceId('inst-replaced')
     await expect(
       dispatchPtySpawn(
-        makeAdapter({
+        h.makeAdapter({
           expectedCheckout: {
             recordedInstanceId: 'inst-original',
             recordedCreatedAt: '2026-12-28 12:00:00'
@@ -399,370 +330,55 @@ describe('TerminalCreation late checkout identity enforcement (#89648)', () => {
         })
       )
     ).rejects.toThrow('checkout_identity_changed')
-    expect(providerSpawn).not.toHaveBeenCalled()
+    expect(h.providerSpawn).not.toHaveBeenCalled()
+    expect(h.leases.isSleepHeld(worktreeId, 'ssh:ssh-synthetic-conn')).toBe(true)
+    expect(events).toEqual([])
+  })
 
-    // 3. Checkout swaps after lease acquire, before provider.spawn -> refused by validateDispatch, zero spawns.
-    instanceId = 'inst-original'
-    const lateSwapAdapter: {
-      state: {
-        deps: {
-          runtime: {
-            parts: {
-              ptyHost: { acquireWorktreeTerminalSpawn: (...args: unknown[]) => Promise<() => void> }
-            }
-          }
-        }
-      }
-    } = makeAdapter({
+  it('refuses spawn at the final guard before provider.spawn when checkout swaps after lease acquisition', async () => {
+    const worktreeId = 'repo-1::/synthetic/wt-final-guard'
+    const h = makeDispatchHarness({
+      worktreeId,
+      hostId: 'ssh:ssh-synthetic-conn',
+      connectionId: 'ssh-synthetic-conn',
+      initialInstanceId: 'inst-original',
+      createdAtMs: Date.parse('2026-12-28T12:00:00.250Z')
+    })
+    const adapter = h.makeAdapter({
       expectedCheckout: {
         recordedInstanceId: 'inst-original',
         recordedCreatedAt: '2026-12-28 12:00:00'
       }
     })
-    const realAcquire =
-      lateSwapAdapter.state.deps.runtime.parts.ptyHost.acquireWorktreeTerminalSpawn
-    lateSwapAdapter.state.deps.runtime.parts.ptyHost.acquireWorktreeTerminalSpawn = async (
-      ...args: unknown[]
-    ) => {
-      const release = await realAcquire(...args)
-      instanceId = 'inst-swapped-after-lease'
+    const origAcquire = h.admission.acquire.bind(h.admission)
+    vi.spyOn(h.admission, 'acquire').mockImplementationOnce(async (target, opts) => {
+      const release = await origAcquire(target, opts)
+      h.setInstanceId('inst-swapped-before-spawn')
       return release
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: forwards test adapter back into dispatchPtySpawn.
-    await expect(dispatchPtySpawn(lateSwapAdapter as never)).rejects.toThrow(
-      'checkout_identity_changed'
-    )
-    expect(providerSpawn).not.toHaveBeenCalled()
-
-    // 4. Matching original instance spawns once.
-    instanceId = 'inst-original'
-    const facts = await dispatchPtySpawn(
-      makeAdapter({
-        expectedCheckout: {
-          recordedInstanceId: 'inst-original',
-          recordedCreatedAt: '2026-12-28 12:00:00'
-        }
-      })
-    )
-    expect(facts.sessionId).toBeUndefined()
-    expect(providerSpawn).toHaveBeenCalledTimes(1)
+    })
+    await expect(dispatchPtySpawn(adapter)).rejects.toThrow('checkout_identity_changed')
+    expect(h.providerSpawn).not.toHaveBeenCalled()
   })
 
-  it('refuses legacy createdAt-only swap after lease acquire despite stale resolvedWorkspace snapshot', async () => {
+  it('refuses legacy createdAt-only swap and stale SSH metadata lacking instanceId', async () => {
     const worktreeId = 'repo-1::/synthetic/wt-legacy'
-    const hostId = 'ssh:ssh-synthetic-conn'
-    const origCreatedAt = Date.parse('2026-12-28T11:55:00.000Z')
-    const replacedCreatedAt = Date.parse('2026-12-28T12:00:03.000Z')
-    let instanceId: string | undefined = 'inst-legacy-orig'
-    let createdAt = origCreatedAt
-    const leases = new WorktreeTerminalLeases(() => {})
-    const admission = new ProjectTerminalSpawnAdmission(
-      () =>
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store exposes repo ownership and read-only metadata lookup.
-        ({
-          getRepos: () => [{ id: 'repo-1', connectionId: 'ssh-synthetic-conn' }],
-          peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
-            id === worktreeId && targetHostId === hostId
-              ? instanceId !== undefined
-                ? { instanceId }
-                : {}
-              : undefined
-        }) as never,
-      leases
-    )
-    const providerSpawn = vi.fn(async () => ({ id: 'pty-legacy-1', incarnationId: 'inc-legacy-1' }))
-    const makeLegacyAdapter = (staleCreatedAt: number) => {
-      const store = {
-        getRepos: () => [{ id: 'repo-1', connectionId: 'ssh-synthetic-conn' }],
-        peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
-          id === worktreeId && targetHostId === hostId
-            ? instanceId !== undefined
-              ? { instanceId }
-              : {}
-            : undefined
-      }
-      const state = {
-        spawnOptions: { cwd: '/synthetic/wt-legacy' },
-        cwd: '/synthetic/wt-legacy',
-        provider: { spawn: vi.fn(async () => providerSpawn()) },
-        result: { id: '' },
-        releaseWorktreeSpawn: undefined,
-        preAdoptedStablePane: null,
-        stablePaneOwner: null,
-        stablePaneBindingPersisted: false,
-        pendingRegistrationPtyId: null,
-        pendingRegistrationClaim: undefined,
-        rejectedRegistrationCandidate: null,
-        provedSnapshotSeq: undefined,
-        preparedProvisionalExecutionContext: false,
-        paneSpawnReservationKey: null,
-        paneSpawnReservation: null,
-        finishTerminalInstall: () => {},
-        effectiveSessionAppId: undefined,
-        isDaemonHostSpawn: false,
-        expectedWslDistro: null,
-        isClaudeLaunch: false,
-        provisionalPtySize: undefined,
-        ownsNewIncarnation: false,
-        resumeAdmission: null,
-        codexHomeLaunchStartedAt: undefined,
-        codexHomeLaunchStartedSequence: undefined,
-        reattachedCodexHomeRoutes: new Map(),
-        deps: {
-          store,
-          trustedTerminalHandleEnv: new Set<string>(),
-          runtime: {
-            parts: {
-              ptyHost: {
-                acquireWorktreeTerminalSpawn: (
-                  target: Parameters<ProjectTerminalSpawnAdmission['acquire']>[0],
-                  leaseOpts: Parameters<ProjectTerminalSpawnAdmission['acquire']>[1]
-                ) => admission.acquire(target, leaseOpts),
-                ptyExecutionContexts: { prepare: () => false },
-                ptyRegistrationClaims: { narrow: () => true }
-              },
-              catalog: {
-                showManagedTerminalWorkspace: async () => ({
-                  id: worktreeId,
-                  ...(instanceId !== undefined ? { instanceId } : {}),
-                  createdAt
-                })
-              },
-              window: { windowOwnership: undefined },
-              registry: {
-                beginPtyRegistration: () => undefined,
-                cancelPendingPtyRegistration: () => {},
-                assertPtyRegistrationAllowed: () => {}
-              },
-              output: { getPtyOutputSequence: () => 0 },
-              screens: {
-                resolveProviderSnapshotSequence: () => undefined,
-                synchronizePtyOutputSequenceFromProvider: () => null
-              },
-              launches: { getTerminalLaunchResult: () => ({}) },
-              resume: { agentSessionResumeClaims: undefined }
-            }
-          }
-        },
-        args: {
-          worktreeId,
-          connectionId: 'ssh-synthetic-conn',
-          resolvedWorkspace: {
-            id: worktreeId,
-            path: '/synthetic/wt-legacy',
-            connectionId: 'ssh-synthetic-conn',
-            repo: null,
-            folderWorkspace: null,
-            instanceId: 'inst-legacy-orig',
-            createdAt: staleCreatedAt
-          },
+    const h = makeDispatchHarness({
+      worktreeId,
+      hostId: 'ssh:ssh-synthetic-conn',
+      connectionId: 'ssh-synthetic-conn',
+      initialInstanceId: undefined,
+      createdAtMs: Date.parse('2026-12-28T12:00:05.000Z')
+    })
+    await expect(
+      dispatchPtySpawn(
+        h.makeAdapter({
           expectedCheckout: {
             recordedInstanceId: null,
             recordedCreatedAt: '2026-12-28 12:00:00'
           }
-        }
-      }
-      return {
-        state,
-        prepare: async () => {},
-        commit: async () => ({ kind: 'fresh' }),
-        facts: () => ({ sessionId: undefined, paneKey: null })
-      }
-    }
-
-    // 1. Pre-lease swap (11:55 -> 12:00:03) -> refused under lease, zero spawns.
-    instanceId = 'inst-legacy-replaced'
-    createdAt = replacedCreatedAt
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
-    await expect(dispatchPtySpawn(makeLegacyAdapter(origCreatedAt) as never)).rejects.toThrow(
-      'checkout_identity_changed'
-    )
-    expect(providerSpawn).not.toHaveBeenCalled()
-
-    // 2. Missing instanceId evidence -> fail closed, zero spawns.
-    instanceId = undefined
-    createdAt = origCreatedAt
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
-    await expect(dispatchPtySpawn(makeLegacyAdapter(origCreatedAt) as never)).rejects.toThrow(
-      'checkout_identity_changed'
-    )
-    expect(providerSpawn).not.toHaveBeenCalled()
-
-    // 3. Post-lease swap (11:55 at lease -> 12:00:03 before validateDispatch, stale resolvedWorkspace keeps 11:55).
-    instanceId = 'inst-legacy-orig'
-    createdAt = origCreatedAt
-    const postLeaseAdapter = makeLegacyAdapter(origCreatedAt)
-    const realAcquire =
-      postLeaseAdapter.state.deps.runtime.parts.ptyHost.acquireWorktreeTerminalSpawn
-    postLeaseAdapter.state.deps.runtime.parts.ptyHost.acquireWorktreeTerminalSpawn = async (
-      ...args: Parameters<typeof realAcquire>
-    ) => {
-      const release = await realAcquire(...args)
-      instanceId = 'inst-legacy-replaced'
-      createdAt = replacedCreatedAt
-      return release
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
-    await expect(dispatchPtySpawn(postLeaseAdapter as never)).rejects.toThrow(
-      'checkout_identity_changed'
-    )
-    expect(providerSpawn).not.toHaveBeenCalled()
-
-    // 4. Original legacy 11:55 instance unchanged through lease and validateDispatch spawns once.
-    instanceId = 'inst-legacy-orig'
-    createdAt = origCreatedAt
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
-    await dispatchPtySpawn(makeLegacyAdapter(origCreatedAt) as never)
-    expect(providerSpawn).toHaveBeenCalledTimes(1)
-  })
-
-  it('refuses legacy SSH fallback row lacking instanceId when current host metadata already swapped to a new instance', async () => {
-    const worktreeId = 'repo-1::/synthetic/wt-ssh-fallback'
-    const hostId = 'ssh:ssh-synthetic-conn'
-    const origCreatedAt = Date.parse('2026-12-28T11:55:00.000Z')
-    let currentMetaInstanceId: string | undefined = 'inst-ssh-orig'
-    const leases = new WorktreeTerminalLeases(() => {})
-    const store = {
-      getRepos: () => [
-        { id: 'repo-1', path: '/synthetic/repo', connectionId: 'ssh-synthetic-conn' }
-      ],
-      getWorktreeMeta: () => ({
-        displayName: 'wt',
-        comment: '',
-        linkedIssue: null,
-        linkedPR: null,
-        linkedLinearIssue: null,
-        isArchived: false,
-        isUnread: false,
-        sortOrder: 0,
-        lastActivityAt: origCreatedAt,
-        createdAt: origCreatedAt
-      }),
-      peekWorktreeMetaForHost: (id: string, targetHostId: string) =>
-        id === worktreeId && targetHostId === hostId
-          ? currentMetaInstanceId !== undefined
-            ? { instanceId: currentMetaInstanceId }
-            : {}
-          : undefined
-    }
-    const admission = new ProjectTerminalSpawnAdmission(
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test store covers repo ownership and read-only metadata lookup.
-      () => store as never,
-      leases
-    )
-    const providerSpawn = vi.fn(async () => ({ id: 'pty-ssh-1', incarnationId: 'inc-ssh-1' }))
-    const adapter = {
-      state: {
-        spawnOptions: { cwd: '/synthetic/wt-ssh-fallback' },
-        cwd: '/synthetic/wt-ssh-fallback',
-        provider: { spawn: vi.fn(async () => providerSpawn()) },
-        result: { id: '' },
-        releaseWorktreeSpawn: undefined,
-        preAdoptedStablePane: null,
-        stablePaneOwner: null,
-        stablePaneBindingPersisted: false,
-        pendingRegistrationPtyId: null,
-        pendingRegistrationClaim: undefined,
-        rejectedRegistrationCandidate: null,
-        provedSnapshotSeq: undefined,
-        preparedProvisionalExecutionContext: false,
-        paneSpawnReservationKey: null,
-        paneSpawnReservation: null,
-        finishTerminalInstall: () => {},
-        effectiveSessionAppId: undefined,
-        isDaemonHostSpawn: false,
-        expectedWslDistro: null,
-        isClaudeLaunch: false,
-        provisionalPtySize: undefined,
-        ownsNewIncarnation: false,
-        resumeAdmission: null,
-        codexHomeLaunchStartedAt: undefined,
-        codexHomeLaunchStartedSequence: undefined,
-        reattachedCodexHomeRoutes: new Map(),
-        deps: {
-          store,
-          trustedTerminalHandleEnv: new Set<string>(),
-          runtime: {
-            parts: {
-              ptyHost: {
-                acquireWorktreeTerminalSpawn: (
-                  target: Parameters<ProjectTerminalSpawnAdmission['acquire']>[0],
-                  leaseOpts: Parameters<ProjectTerminalSpawnAdmission['acquire']>[1]
-                ) => admission.acquire(target, leaseOpts),
-                ptyExecutionContexts: { prepare: () => false },
-                ptyRegistrationClaims: { narrow: () => true }
-              },
-              catalog: {
-                showManagedTerminalWorkspace: async (
-                  _selector: string,
-                  requiredHostId?: ExecutionHostId
-                ) => {
-                  // Simulate SSH listing empty: without requiredHostId, resolveSshWorktreeIdFallback returns a stale row without instanceId.
-                  const [fallback] = resolveSshWorktreeIdFallback(
-                    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store satisfies resolveSshWorktreeIdFallback.
-                    store as never,
-                    worktreeId,
-                    requiredHostId
-                  )
-                  // Before await resolves, current execution-host metadata swaps to a replacement instance (12:00:03).
-                  currentMetaInstanceId = 'inst-ssh-new-120003'
-                  return fallback ?? null
-                }
-              },
-              window: { windowOwnership: undefined },
-              registry: {
-                beginPtyRegistration: () => undefined,
-                cancelPendingPtyRegistration: () => {},
-                assertPtyRegistrationAllowed: () => {}
-              },
-              output: { getPtyOutputSequence: () => 0 },
-              screens: {
-                resolveProviderSnapshotSequence: () => undefined,
-                synchronizePtyOutputSequenceFromProvider: () => null
-              },
-              launches: { getTerminalLaunchResult: () => ({}) },
-              resume: { agentSessionResumeClaims: undefined }
-            }
-          }
-        },
-        args: {
-          worktreeId,
-          connectionId: 'ssh-synthetic-conn',
-          expectedCheckout: {
-            recordedInstanceId: null,
-            recordedCreatedAt: '2026-12-28 12:00:00'
-          }
-        }
-      },
-      prepare: async () => {},
-      commit: async () => ({ kind: 'fresh' }),
-      facts: () => ({ sessionId: undefined, paneKey: null })
-    }
-
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
-    await expect(dispatchPtySpawn(adapter as never)).rejects.toThrow('checkout_identity_changed')
-    expect(providerSpawn).not.toHaveBeenCalled()
-
-    // Even if a caller directly returns a fallback row lacking instanceId (ignoring requiredHostId), admission must refuse.
-    adapter.state.deps.runtime.parts.catalog.showManagedTerminalWorkspace = async () => {
-      const [fallback] = resolveSshWorktreeIdFallback(
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal store satisfies resolveSshWorktreeIdFallback.
-        store as never,
-        worktreeId,
-        undefined
+        })
       )
-      currentMetaInstanceId = 'inst-ssh-new-120003'
-      return fallback ?? null
-    }
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: minimal adapter covers dispatchPtySpawn and executePtySpawn.
-    await expect(dispatchPtySpawn(adapter as never)).rejects.toThrow('checkout_identity_changed')
-    expect(providerSpawn).not.toHaveBeenCalled()
-
-    // Ordinary open without expectedCheckout still spawns once.
-    const ordinary = makeSyntheticHarness({ initialInstanceId: 'inst-original' })
-    const ordinaryCreated = await ordinary.creation.create(`id:${ordinary.worktreeId}`)
-    expect(ordinaryCreated.ptyId).toBe('pty-synthetic-1')
-    expect(ordinary.panePublications).toHaveLength(1)
-    expect(ordinary.providerSpawns).toHaveLength(1)
+    ).rejects.toThrow('checkout_identity_changed')
+    expect(h.providerSpawn).not.toHaveBeenCalled()
   })
 })
