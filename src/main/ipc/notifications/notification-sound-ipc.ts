@@ -2,9 +2,11 @@ import { ipcMain } from 'electron'
 import { readFile, stat } from 'node:fs/promises'
 import { extname, normalize } from 'node:path'
 import type { Store } from '../../persistence/loading-store/store'
-import type {
-  NotificationSoundDataResult,
-  NotificationSoundPathResult
+import {
+  getEffectiveNotificationSoundId,
+  type NotificationSettings,
+  type NotificationSoundDataResult,
+  type NotificationSoundPathResult
 } from '#shared/notifications/notification-settings-types'
 import {
   getSelectedNotificationSoundPath,
@@ -15,26 +17,19 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 
 const MAX_NOTIFICATION_SOUND_BYTES = 10 * 1024 * 1024
 
-async function inspectNotificationSound(
+async function getNotificationSoundRevision(
+  settings: NotificationSettings,
   path: string
-): Promise<
-  | { ok: true; revision: string }
-  | { ok: false; reason: 'invalid-path' | 'too-large' | 'read-failed' }
-> {
+): Promise<string | undefined> {
+  // Bundled sounds never change, and asar stats are not stable between calls.
+  if (getEffectiveNotificationSoundId(settings) !== 'custom') {
+    return 'built-in'
+  }
   try {
     const file = await stat(path, { bigint: true })
-    if (!file.isFile()) {
-      return { ok: false, reason: 'invalid-path' }
-    }
-    if (file.size > MAX_NOTIFICATION_SOUND_BYTES) {
-      return { ok: false, reason: 'too-large' }
-    }
-    return {
-      ok: true,
-      revision: `${file.dev}:${file.ino}:${file.size}:${file.mtimeNs}:${file.ctimeNs}`
-    }
+    return `${file.size}:${file.mtimeNs}:${file.ctimeNs}`
   } catch {
-    return { ok: false, reason: 'read-failed' }
+    return undefined
   }
 }
 
@@ -42,7 +37,7 @@ export function registerNotificationSoundHandlers(
   store: Store,
   ipc: IpcHandleRegistrar = ipcMain
 ): void {
-  // Return file metadata so unchanged sounds avoid repeat audio transfers.
+  // Return paths and revisions so preload caching avoids repeat 10MB sound transfers.
   if (ipc === ipcMain) {
     ipcMain.removeHandler('notifications:resolveSoundPath')
   }
@@ -53,7 +48,8 @@ export function registerNotificationSoundHandlers(
       if (options?.force !== true && (await isOrcaSilencedByFocus())) {
         return { ok: false, reason: 'focus-active' }
       }
-      const selectedSound = getSelectedNotificationSoundPath(store.getSettings().notifications)
+      const settings = store.getSettings().notifications
+      const selectedSound = getSelectedNotificationSoundPath(settings)
       if (!selectedSound.path) {
         return { ok: false, reason: selectedSound.reason ?? 'missing-path' }
       }
@@ -61,8 +57,8 @@ export function registerNotificationSoundHandlers(
       if (!NOTIFICATION_SOUND_MIME_BY_EXTENSION.has(extname(normalizedPath).toLowerCase())) {
         return { ok: false, reason: 'unsupported-type' }
       }
-      const file = await inspectNotificationSound(normalizedPath)
-      return file.ok ? { ...file, path: normalizedPath } : file
+      const revision = await getNotificationSoundRevision(settings, normalizedPath)
+      return { ok: true, path: normalizedPath, revision }
     }
   )
 
@@ -70,7 +66,8 @@ export function registerNotificationSoundHandlers(
     ipcMain.removeHandler('notifications:loadSound')
   }
   ipc.handle('notifications:loadSound', async (): Promise<NotificationSoundDataResult> => {
-    const selectedSound = getSelectedNotificationSoundPath(store.getSettings().notifications)
+    const settings = store.getSettings().notifications
+    const selectedSound = getSelectedNotificationSoundPath(settings)
     if (!selectedSound.path) {
       return { ok: false, reason: selectedSound.reason ?? 'missing-path' }
     }
@@ -82,19 +79,19 @@ export function registerNotificationSoundHandlers(
       return { ok: false, reason: 'unsupported-type' }
     }
 
-    const file = await inspectNotificationSound(normalizedPath)
-    if (!file.ok) {
-      return file
-    }
-
     try {
-      const data = await readFile(normalizedPath)
-      const afterRead = await inspectNotificationSound(normalizedPath)
-      // A replacement during the read must not be cached under the wrong revision.
-      if (!afterRead.ok || afterRead.revision !== file.revision) {
-        return { ok: false, reason: 'read-failed' }
+      const fileStat = await stat(normalizedPath)
+      if (!fileStat.isFile()) {
+        return { ok: false, reason: 'invalid-path' }
       }
-      return { ...file, data: new Uint8Array(data), mimeType, path: normalizedPath }
+      if (fileStat.size > MAX_NOTIFICATION_SOUND_BYTES) {
+        return { ok: false, reason: 'too-large' }
+      }
+
+      // Taken before the read, so a file replaced meanwhile reloads on the next play.
+      const revision = await getNotificationSoundRevision(settings, normalizedPath)
+      const data = await readFile(normalizedPath)
+      return { ok: true, data: new Uint8Array(data), mimeType, path: normalizedPath, revision }
     } catch {
       return { ok: false, reason: 'read-failed' }
     }
