@@ -244,7 +244,7 @@ export async function prepareBotAgentSetupUpdate(
   const fail = (ok: boolean, reason: bo.BotAgentSwitchFailure) =>
     ok ? onStage?.({ kind: 'failed', reason }) : undefined
   const reqAgent = updates.setupEdit?.agent ?? updates.agent
-  const snapshot = runtime.bots.list().find((entry) => entry.id === botId)
+  const snapshot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!snapshot) {
     fail(reqAgent !== undefined, 'bot_not_found')
     throw new Error('bot_not_found')

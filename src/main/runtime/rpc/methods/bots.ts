@@ -62,7 +62,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 /** New Home Chat: from Orca, a script, or the bot's own Home Chat, whatever started its turn. */
 async function newHomeChat(params: BotChatResetParams, context: RpcContext) {
   const { runtime } = context
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   const { bot, caller, callerBot } = namedOrCallerBot(params, context)
   const of = newHomeChatOf({
     scope: botShareScopeOf(context),
@@ -93,24 +93,24 @@ export const BOT_METHODS = [
       }
       // A session id names a chat only on its own host, so a paired client's claim names none.
       const sid = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-      const caller = sid ? botOfSession(runtime.bots, sid) : null
+      const caller = sid ? botOfSession(runtime.parts.bots.records, sid) : null
       // A worker in the bot's home is not the bot: its owner's choices are not for it.
       const isChat =
         sid && !isWorkerSession(sid, () => runtime.parts.orchestration.getOrchestrationDb())
       const callerChoices =
-        caller && isChat ? { choices: runtime.bots.workChoices(caller) } : undefined
+        caller && isChat ? { choices: runtime.parts.bots.records.workChoices(caller) } : undefined
       const records = params.withoutChats
         ? null
-        : new Map(runtime.bots.list().map((bot) => [bot.id, bot]))
+        : new Map(runtime.parts.bots.records.list().map((bot) => [bot.id, bot]))
       // A paired client reads each server itself, so only a host's own callers fan out.
       const paired =
         params.allComputers && context.pairedDeviceId === undefined
           ? readPairedBotRosters(runtime.parts.orchestration).then((rosters) => {
-              runtime.pairedBotRosters.remember(rosters, { complete: true })
+              runtime.parts.bots.pairedBotRosters.remember(rosters, { complete: true })
               return rosters
             })
           : null
-      const roster = await runtime.bots.roster()
+      const roster = await runtime.parts.bots.records.roster()
       if (records && roster.some((entry) => records.has(entry.id))) {
         await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       }
@@ -162,7 +162,7 @@ export const BOT_METHODS = [
     params: BotSkillProjectsScan,
     handler: async (params, { runtime }) => {
       const bot = params.botId
-        ? runtime.bots.list().find((entry) => entry.id === params.botId)
+        ? runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
         : undefined
       const [projects, own] = await Promise.all([
         botSkillProjectViews(params.repoIds, runtime.parts.catalog.listRepos()),
@@ -181,7 +181,7 @@ export const BOT_METHODS = [
     handler: async (params, context) =>
       changedBotAnswer(
         context,
-        await context.runtime.bots.setAvatarImage(
+        await context.runtime.parts.bots.records.setAvatarImage(
           params.botId,
           Buffer.from(params.png, 'base64'),
           params.expectedAvatarRevision,
@@ -197,13 +197,13 @@ export const BOT_METHODS = [
     params: BotAvatarRead,
     handler: async (params, { runtime }) => {
       if (params.catalogRevision !== undefined) {
-        return runtime.bots.generationRevision(
+        return runtime.parts.bots.records.generationRevision(
           params.botId,
           params.catalogRevision,
           params.catalogEpoch
         )
       }
-      const { png, avatar } = await runtime.bots.readAvatarUpload(params.botId)
+      const { png, avatar } = await runtime.parts.bots.records.readAvatarUpload(params.botId)
       return {
         png: png ? png.toString('base64') : null,
         avatar
@@ -215,7 +215,8 @@ export const BOT_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotSlackIconWanted,
-    handler: (params, { runtime }) => runtime.bots.slackIcons.wanted(params.botId, params.look)
+    handler: (params, { runtime }) =>
+      runtime.parts.bots.records.slackIcons.wanted(params.botId, params.look)
   }),
   defineMethod({
     name: 'bots.avatar.slackIcon.upload',
@@ -223,7 +224,7 @@ export const BOT_METHODS = [
     callers: { phone: 'refused', teammate: 'refused' },
     params: BotSlackIconUpload,
     handler: async (params, { runtime }) => ({
-      stored: await runtime.bots.slackIcons.store(
+      stored: await runtime.parts.bots.records.slackIcons.store(
         params.botId,
         params.look,
         Buffer.from(params.png, 'base64')
@@ -272,8 +273,8 @@ export const BOT_METHODS = [
     params: BotSessionStart,
     handler: async (params, context) => {
       const { runtime } = context
-      runtime.bots.assertEnabled()
-      const bot = runtime.bots.list().find((entry) => entry.id === params.botId)
+      runtime.parts.bots.records.assertEnabled()
+      const bot = runtime.parts.bots.records.list().find((entry) => entry.id === params.botId)
       if (!bot) {
         throw new Error('bot_not_found')
       }

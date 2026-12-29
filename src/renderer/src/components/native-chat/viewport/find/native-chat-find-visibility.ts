@@ -140,8 +140,8 @@ export function visibleTextScope(
       }
       return reject
     },
-    // Highlighted code and fading reply words split text into spans; match across them.
-    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}`,
+    // A single run can contain highlighted code spans, fading words or detected file links.
+    joinedTextSelector: `code, ${WORD_GROUP_SELECTOR}, [data-native-chat-file-text]`,
     matchOptions: { foldSearchVariants },
     reuse
   }

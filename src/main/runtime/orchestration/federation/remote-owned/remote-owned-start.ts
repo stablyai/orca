@@ -180,7 +180,7 @@ export async function startRemoteOwnedWorker(
       orcaSessionId: coordinator?.orcaSessionId ?? null,
       creatorDispatchId: helperCreator?.id ?? null
     },
-    (sessionId) => botOfSession(runtime.bots, sessionId) !== null
+    (sessionId) => botOfSession(runtime.parts.bots.records, sessionId) !== null
   )
   const baseParams = {
     ...options,

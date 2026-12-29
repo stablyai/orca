@@ -105,7 +105,7 @@ export async function createExistingWorktreeWorkerTerminal(args: {
       "This worker's starter doesn't share this agent, so Orca can't open its terminal in the agent's Home. Start it from a chat or terminal of someone the agent is shared with."
     )
   }
-  const list = homeTabListOf(args.person, args.worktreeId, args.runtime.bots.list())
+  const list = homeTabListOf(args.person, args.worktreeId, args.runtime.parts.bots.records.list())
   const terminal = await args.runtime.parts.launches.createTerminal(`id:${args.worktreeId}`, {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.

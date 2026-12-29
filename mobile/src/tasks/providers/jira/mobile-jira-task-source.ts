@@ -8,6 +8,7 @@ import {
   type JiraInputSearchResult
 } from '../../../../../src/shared/jira/jira-issue-input-search'
 import { buildJiraTextMatchJql } from '../../../../../src/shared/jira/jira-search-input-jql'
+import { translate } from '../../../i18n/mobile-i18n'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 import { toJiraDetailComments } from './jira-mobile-issue-read'
 import {
@@ -111,7 +112,7 @@ export async function fetchJiraIssueDetail(
   ])
   const issue = jiraIssueRead.interpret(issueReply)
   if (!issue) {
-    throw new Error('Details not found')
+    throw new Error(translate('tasks.itemDetail.notFound', 'Details not found'))
   }
   let comments: ReturnType<typeof toJiraDetailComments> = []
   try {

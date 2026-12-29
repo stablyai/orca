@@ -296,8 +296,10 @@ export function runtimeBotRunResults(runtime: OrcaRuntimeService): BotRunResults
             chatTookRunResult(chats.sendToChat(bot.id, home, text, from, { messageId }), messageId),
           noteToChat: resultNote.runtimeNoteToChat(runtime, chats),
           homeOf: (bot, target) => automationHome(runtime, bot, target),
-          postAsBot: (bot, body) => runtime.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
-          cloudSignedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
+          postAsBot: (bot, body) =>
+            runtime.parts.bots.getConnectorCloud()?.postAsBot(bot.id, body) ?? null,
+          cloudSignedOut: () =>
+            orcaCloudNeedsSignIn(runtime.parts.bots.getConnectorCloud()?.status()),
           signInServer: () => orcaSignInServer(runtime.parts.host),
           noteToRun: async (sessionId, noteId, text) =>
             writeStructuredAgentSessionOrcaNote(

@@ -37,7 +37,7 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   followAgentChanges(parts)
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
-  parts.window.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => parts.bots.bots))
+  parts.window.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => parts.bots.records))
   parts.records.terminalIdentity.handleTouches.listenPty((ptyId) =>
     parts.layout.workspaceLayoutStream.markRemoteHandlesDirty(ptyId ?? undefined)
   )
@@ -97,7 +97,7 @@ function publishHostChanges({ host, catalog, events, commands, bots }: RuntimePa
   // Every listed bot carries these, and a computer without bots still tells its other windows.
   onSettingsChanged?.((updates) => {
     if (updates.botCodeWork ?? updates.botQuestions ?? updates.botWorkIntro) {
-      service.notifyConnectorStatusChanged()
+      service.parts.bots.notifyConnectorStatusChanged()
     }
   })
   watchManualAccountSwitches(service, store)

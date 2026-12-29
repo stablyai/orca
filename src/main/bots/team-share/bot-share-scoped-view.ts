@@ -23,6 +23,8 @@ import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
+import type { TeamsOffered } from '#shared/connector-bot-teams-contract'
+import { takesTeamsTeammateSetup } from '#shared/connector-cloud-features'
 import {
   botShareComposioConnections,
   botShareComposioStatus,
@@ -69,6 +71,8 @@ export type BotShareScopedView = EveryScopedMethod<{
   /** This computer's Telegram and Feishu/Lark links, kept to the shared agent's. */
   'bots.telegram.state': (state: ConnectorTelegramState) => ConnectorTelegramState
   'bots.lark.state': (state: ConnectorLarkState) => ConnectorLarkState
+  /** Whether the owner's cloud takes a teammate's Teams setup. */
+  'bots.teams.offered': (features: ReadonlySet<string>) => TeamsOffered
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
   /** By bot: the teammate's own Activity, built from their chats alone. */
@@ -101,12 +105,13 @@ export function botShareScopedView(
     return null
   }
   const { runtime } = context
-  const sharedBot = (): Bot | undefined => runtime.bots.list().find((bot) => bot.id === scope.botId)
+  const sharedBot = (): Bot | undefined =>
+    runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
   return {
     'bots.list': (bots) => botShareListedBots(bots, scope, hostOwnerName()),
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.
     'bots.roster': () =>
-      botShareListedBots(runtime.bots.list(), scope).map((bot) => ({
+      botShareListedBots(runtime.parts.bots.records.list(), scope).map((bot) => ({
         ...botRosterFields(bot),
         specialty: null
       })),
@@ -128,10 +133,13 @@ export function botShareScopedView(
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
-    'google.status': sharedGoogleStatus(runtime.bots.list(), scope.botId),
+    'bots.teams.offered': (features) =>
+      takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
+    'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
-    'bots.teams.state': botShareTeamsState,
+    'bots.teams.state': (state) =>
+      botShareTeamsState(state, runtime.parts.bots.getConnectorCloud()?.origin()),
     'bots.composio.status': botShareComposioStatus,
     'bots.tools.list': botShareTools,
     'bots.tools.problems': botShareToolProblems,
@@ -180,5 +188,7 @@ export function changedBotAnswer(
   bot: Bot
 ): { bot: Bot } {
   const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
-  return { bot: { ...shown, workChoiceDefaults: context.runtime.bots.workChoices(null) } }
+  return {
+    bot: { ...shown, workChoiceDefaults: context.runtime.parts.bots.records.workChoices(null) }
+  }
 }
