@@ -1,7 +1,53 @@
 {
-  "note": "second trial of the CLI, plugin and service steps, not counted",
+  "note": "main with the smaller programs: 1.4.326 and 1.4.327 to the 22:01 hourly, Linux and Windows",
   "jobs": [
-    { "os": "ubuntu-24.04", "rounds": "6599", "kinds": "up327", "control": "6599" },
-    { "os": "windows-2025", "rounds": "6599", "kinds": "up327", "control": "6599" }
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6601 6602 6603 6604 6605",
+      "kinds": "upgrade up327",
+      "control": "6601 6603"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6606 6607 6608 6609 6610",
+      "kinds": "upgrade up327",
+      "control": "6606"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6611 6612 6613 6614 6615",
+      "kinds": "upgrade up327",
+      "control": "6611"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6616 6617 6618 6619 6620",
+      "kinds": "upgrade up327",
+      "control": "6616"
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6701 6702 6703 6704 6705",
+      "kinds": "upgrade up327",
+      "control": "6701 6703"
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6706 6707 6708 6709 6710",
+      "kinds": "upgrade up327",
+      "control": "6706"
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6711 6712 6713 6714 6715",
+      "kinds": "upgrade up327",
+      "control": "6711"
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6716 6717 6718 6719 6720",
+      "kinds": "upgrade up327",
+      "control": "6716"
+    }
   ]
 }

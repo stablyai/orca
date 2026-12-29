@@ -202,3 +202,6 @@ Round 6600, on the hourly before it, is a trial of the new steps. It is not coun
 Trial (52621793098), not counted: every new step works; the one failure is the first plugin start after the switch, which ran on Node on both systems.
 Orca remembers per update channel that a profile uses the compiled programs, and 1.4.327 to an hourly changes the channel, so the first start goes
 without them. A stable to stable update doesn't. Every profile therefore now starts with both channels remembered. Round 6599 tries that, not counted.
+
+Second trial (52624040042): every step passed on Linux and Windows. NEW is 1.4.328-hourly.202612292201, built from facd138da6146d47c8fb1c5fae7709991af3d646,
+which contains 897dcdf96f6, 8a4ddbab317, 08698921d62 and 4a67fbe1bc4. Counted rounds: Linux 6601 to 6620, Windows 6701 to 6720, Mac 6801 to 6820.
