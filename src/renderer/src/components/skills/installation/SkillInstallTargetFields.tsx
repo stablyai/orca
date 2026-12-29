@@ -109,6 +109,8 @@ export function SkillInstallTargetFields(props: {
             onChange={changeEnvironment}
             options={machineOptions}
             className="min-w-0"
+            // Cancel goes to the chosen machine, so it must stay the one installing.
+            disabled={props.busy}
           />
         </div>
         <div className="space-y-2">
@@ -117,6 +119,7 @@ export function SkillInstallTargetFields(props: {
           </Label>
           <Select
             value={props.scope}
+            disabled={props.busy}
             onValueChange={(value) => props.onScopeChange(value as 'global' | 'workspace')}
           >
             <SelectTrigger id={`${fieldId}-destination`} className="w-full min-w-0">
@@ -134,7 +137,11 @@ export function SkillInstallTargetFields(props: {
         </div>
       </section>
       {props.hostBlock ? (
-        <SkillInstallHostBlockNotice block={props.hostBlock} onLeave={props.onLeave} />
+        <SkillInstallHostBlockNotice
+          block={props.hostBlock}
+          busy={props.busy === true}
+          onLeave={props.onLeave}
+        />
       ) : null}
 
       {props.scope === 'global' && wslDistros.length > 0 ? (
@@ -147,6 +154,7 @@ export function SkillInstallTargetFields(props: {
           </Label>
           <Select
             value={props.executionTarget?.distro ?? 'host'}
+            disabled={props.busy}
             onValueChange={(value) => {
               const host = hostOfDistro(value)
               if (host) {

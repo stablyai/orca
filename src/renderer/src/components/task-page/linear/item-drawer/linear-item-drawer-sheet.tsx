@@ -166,6 +166,7 @@ export function renderLinearItemDrawerSheet(
 
             {editState && (
               <LinearIssueEditSection
+                key={displayed.id}
                 issue={displayed}
                 editState={editState}
                 sourceContext={sourceContext}

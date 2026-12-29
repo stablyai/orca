@@ -7,7 +7,7 @@ import { selectConnectableHostProfiles } from '../host-catalog/host-catalog-sele
 import { loadHostCatalog } from '../host-catalog/host-store'
 import type { HostProfile } from '../host-catalog/host-profile'
 
-// Keep picker and loading drawer in the overlay’s window so the load can start as selection leaves.
+// Present the next native drawer only after iOS has dismissed the picker.
 export function NewWorkspaceHostPicker({
   hostIds,
   onPick
@@ -19,7 +19,7 @@ export function NewWorkspaceHostPicker({
   const router = useRouter()
   const hosts = useOfferedHosts(hostIds)
   const [open, setOpen] = useState(true)
-  const pickedRef = useRef(false)
+  const pickedRef = useRef<string | null>(null)
   // Exit if no usable desktop remains; otherwise an invisible overlay would block Home.
   const nothingToPick = hosts !== null && hosts.length === 0
   useEffect(() => {
@@ -29,17 +29,18 @@ export function NewWorkspaceHostPicker({
   }, [nothingToPick, router])
   return (
     <PickerModal
-      title={t('newWorkspace.hostPicker.newWorkspaceOn', 'New workspace on')}
+      title={t('newWorkspace.hostPicker.startOn', 'Start on')}
       visible={hosts !== null && !nothingToPick && open}
       options={hostPickerOptions(t, hosts ?? [])}
       selected=""
       onSelect={(hostId) => {
-        pickedRef.current = true
-        onPick(hostId)
+        pickedRef.current = hostId
       }}
       onClose={() => setOpen(false)}
       onAfterClose={() => {
-        if (!pickedRef.current) {
+        if (pickedRef.current) {
+          onPick(pickedRef.current)
+        } else {
           router.back()
         }
       }}

@@ -9,7 +9,7 @@ Local development uses two processes:
 
 Unless a command says otherwise, run mobile app commands from the `mobile/` directory.
 
-The Node commands `pnpm rpc:diff` and `pnpm rpc:record` use a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so these command wrappers do not require a desktop install or package build. Keep that source directory in sparse checkouts. The recording suites still need root dependencies when they exercise desktop modules. The React Native app does not import this host package.
+The Node command `pnpm android:check` uses a development dependency linked to `../src/packages/process-host`. Mobile's install supplies the link, and `tsx` runs its source with the `orca-source` condition, so this command does not require a desktop install or package build. Keep that source directory in sparse checkouts. The React Native app does not import this host package.
 
 ## Prerequisites
 
@@ -68,6 +68,37 @@ generated from older inputs. Expo caches iOS Simulator builds only, not physical
 
 `pnpm native fingerprint` prints the current hashes. On pull requests, the `Mobile native fingerprint`
 job reports in its summary whether the PR changes them, which means dev clients need a native rebuild.
+
+## Run checks on a temporary Android emulator
+
+Choose an existing Android virtual device (AVD) from `emulator -list-avds`. Set `ANDROID_HOME` to
+the SDK directory or put `emulator` and `adb` on your path. Replace `Pixel_API_36` with the AVD name.
+
+```bash
+pnpm android:check Pixel_API_36 -- adb shell getprop ro.build.version.sdk
+```
+
+The command boots a headless, read-only instance, waits for Android, and runs the program after
+`--` with `ANDROID_SERIAL` set to that device. It returns the program's exit code and closes the
+instance on completion, cancellation or timeout. Changes to the guest are discarded. The timeout
+includes boot and defaults to 600 seconds. Set `--seconds` before `--` to change it.
+
+Use a current emulator with `-id` support. The wrapper checks the instance ID before running your
+program, so another copy of the same AVD can run at the same time. Choose a foreground command
+that honors `ANDROID_SERIAL`. On macOS and Linux the command inherits standard input but has no
+controlling terminal, so prompts that open `/dev/tty` will fail. A command that starts a background
+service must manage that service itself. On cancellation, the wrapper allows up to 30 seconds for
+cleanup and reports an error if it cannot confirm shutdown.
+
+To share one boot across several checks on macOS or Linux, put `adb` on your path and pass a script.
+Use `adb shell -n` so each command leaves the rest of the script on standard input.
+
+```bash
+pnpm android:check Pixel_API_36 --seconds 300 -- sh -eu <<'CHECKS'
+adb shell -n getprop ro.build.version.sdk
+adb shell -n wm size
+CHECKS
+```
 
 ## Pair With Desktop Orca
 

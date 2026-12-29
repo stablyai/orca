@@ -22,6 +22,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.cjs': 'javascript',
   '.json': 'json',
   '.jsonc': 'json',
+  '.code-workspace': 'json',
+  '.geojson': 'json',
+  '.webmanifest': 'json',
   // Excalidraw scenes are JSON documents; Source shows them as such.
   '.excalidraw': 'json',
   // Dedicated jsonl coloring avoids whole-document JSON diagnostics flagging every record after the first.
@@ -51,6 +54,9 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.twig': 'twig',
   '.xml': 'xml',
   '.svg': 'xml',
+  '.resx': 'xml',
+  '.wsdl': 'xml',
+  '.rss': 'xml',
   '.entitlements': 'xml',
   '.storyboard': 'xml',
   '.xib': 'xml',
@@ -272,8 +278,8 @@ export function detectLanguage(filePath: string, content?: string): string {
       ? 'dockerfile'
       : undefined) ??
     (lowerFilename === '.env' || lowerFilename.startsWith('.env.') ? 'dotenv' : 'plaintext')
-  // Why: only extensionless names fall back to the shebang; unmapped extensions like .txt stay plaintext.
-  if (language === 'plaintext' && ext === '' && content !== undefined) {
+  // Why: only extensionless names and dotfiles like .pre-commit use the shebang; unmapped extensions like .txt stay plaintext.
+  if (language === 'plaintext' && (ext === '' || ext === lowerFilename) && content !== undefined) {
     return detectShebangLanguage(content) ?? 'plaintext'
   }
   return language

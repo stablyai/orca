@@ -70,6 +70,16 @@ export class LoadedCohortMigrationOperations {
         }
       }
     }
+    if (!existingProfile && state.settings?.unifiedSidebarIntro === undefined) {
+      this.runtime.load.requestSave()
+      state = {
+        ...state,
+        settings: {
+          ...state.settings,
+          unifiedSidebarIntro: NEW_PROFILE_COHORT_SEEDS.unifiedSidebarIntro
+        }
+      }
+    }
     if (!fileExistedOnLoad) {
       state = {
         ...state,

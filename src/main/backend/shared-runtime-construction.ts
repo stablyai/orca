@@ -1,3 +1,4 @@
+import { readMovedPtysFrom } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
 import { join } from 'node:path'
 import type { StatsCollector } from '../stats/collector'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
@@ -9,6 +10,7 @@ import { dropUnhostedClientBrowserTabs } from '../runtime/browser/client-pages/c
 import type { RuntimeConstructionDependencies } from '../runtime/construction/runtime-construction-dependencies'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { endsInClaudeDialog } from '../runtime/terminal/wait/claude-open-dialog-hold'
 import { installWindowlessWorktreeChangeCheck } from '../runtime/workspaces/catalog/windowless-worktree-change-check'
 import { setFreshLocalPtysPersistentCheck } from '../runtime/hosts/runtime-status-degradations'
 import {
@@ -120,13 +122,19 @@ export function createSharedOrcaRuntime(
   options: SharedRuntimeConstructionOptions
 ): SharedRuntimeConstructionResult {
   const { deps, observedPaneIdentities } = buildSharedRuntimeConstructionDeps(options)
+  const { store } = options
+  readMovedPtysFrom(() =>
+    (store?.getWorkspaceSessionHostIds() ?? []).map((hostId) => store!.getWorkspaceSession(hostId))
+  )
   const runtime = new OrcaRuntimeService(options.store, options.stats, deps)
   // Fixed at startup: orcad has no desktop host, and Electron serve says so.
   if (!options.desktopHost || options.desktopHost.headlessServer) {
-    runtime.markHeadlessServer()
+    runtime.parts.window.markHeadlessServer()
   }
   if (options.ptyHost?.awaitLocalPtyProviderStartup) {
-    runtime.setLocalPtyProviderStartupAwaiter(options.ptyHost.awaitLocalPtyProviderStartup)
+    runtime.parts.ptyHost.setLocalPtyProviderStartupAwaiter(
+      options.ptyHost.awaitLocalPtyProviderStartup
+    )
   }
   if (options.ptyHost?.areFreshLocalPtysPersistent) {
     setFreshLocalPtysPersistentCheck(runtime, options.ptyHost.areFreshLocalPtysPersistent)
@@ -142,6 +150,15 @@ export function bindSharedRuntimeAgentHooks(
 ): () => void {
   agentHookServer.setCliWriterExecutionMatcher(observedPaneIdentities, runtime)
   agentHookServer.setClaudePermissionHolds(runtime.parts.workers.terminalWorkerApprovals)
+  agentHookServer.setOpenDialogReader(async (paneKey) => {
+    const { records, screens } = runtime.parts
+    const ptyId = records.getLivePtyIdForPaneKey(paneKey)
+    if (!ptyId) {
+      return false
+    }
+    await screens.trustedScreens.catchUp(ptyId)
+    return endsInClaudeDialog(screens.trustedScreens.read(ptyId)?.lines ?? [])
+  })
   // Both desktop main and headless orcad record live resume state for their own panes so crashes preserve agent resume.
   const recordResume = (enriched: Parameters<typeof toAgentStatusIpcPayload>[0]): void =>
     runtime.parts.resume.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
@@ -157,8 +174,8 @@ export function bindSharedRuntimeAgentHooks(
   )
   const stopAgentTurnActivity = installAgentTurnWorktreeActivity(agentHookServer)
   const stopWorktreeChangeCheck = installWindowlessWorktreeChangeCheck({
-    getRepos: () => runtime.listRepos(),
-    repoScans: runtime.repoScans,
+    getRepos: () => runtime.parts.catalog.listRepos(),
+    repoScans: runtime.parts.catalog.repoScans,
     announce: (repoId) => runtime.parts.events.workspaceChanges.notifyWorktreesChanged(repoId)
   })
   return () => {
@@ -176,12 +193,12 @@ export function attachSharedRuntimeHostPorts(
   options: SharedRuntimeHostAttachmentOptions
 ): void {
   // Rehydrate before clients attach so restarted runtimes can return their owned pages.
-  runtime.rehydrateClientHostedBrowserPages()
+  runtime.parts.browser.rehydrateClientHostedBrowserPages()
   dropUnhostedClientBrowserTabs(runtime)
   options.desktopHost?.attachBrowserHost?.(runtime)
   if (options.desktopHost?.systemAppearance) {
     const { prefersDark, onUpdated } = options.desktopHost.systemAppearance
-    runtime.followSystemAppearance(prefersDark, (changed) => {
+    runtime.parts.tabs.followSystemAppearance(prefersDark, (changed) => {
       onUpdated(changed)
     })
   }
@@ -197,13 +214,13 @@ export function configureSharedCloudServices(
     new ArtifactCloudService(
       userDataPath,
       () => isArtifactSharingEnabled(getSettings()),
-      () => runtime.publishingServerName()
+      () => runtime.parts.host.publishingServerName()
     )
   )
   runtime.setSkillCloudService(
-    new SkillCloudService(userDataPath, () => runtime.publishingServerName())
+    new SkillCloudService(userDataPath, () => runtime.parts.host.publishingServerName())
   )
-  runtime.setBotShareClient(
+  runtime.parts.bots.setBotShareClient(
     async () =>
       (await import('../bots/sharing/bot-share-client')).BotShareClient.forProfile(userDataPath),
     {

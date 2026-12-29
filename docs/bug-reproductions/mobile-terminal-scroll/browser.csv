@@ -1,0 +1,373 @@
+browser,added_rtt_ms,agent,scenario,metric,before,after
+chromium,320,claude,fullscreen 3,batches,0,2
+chromium,320,claude,fullscreen 3,largestBatch,0,2
+chromium,320,claude,fullscreen 3,movedRows,0,3
+chromium,320,claude,fullscreen 3,changes,0,2
+chromium,320,claude,fullscreen 3,firstMs,,325
+chromium,320,claude,fullscreen 3,maxGapMs,,37
+chromium,320,claude,fullscreen 3,lastAfterReleaseMs,,329
+chromium,320,claude,fullscreen 3,reports,0,3
+chromium,320,claude,fullscreen 3,opens,1,1
+chromium,320,claude,fullscreen 24,batches,13,8
+chromium,320,claude,fullscreen 24,largestBatch,12,4
+chromium,320,claude,fullscreen 24,movedRows,24,24
+chromium,320,claude,fullscreen 24,changes,13,8
+chromium,320,claude,fullscreen 24,firstMs,324,321
+chromium,320,claude,fullscreen 24,maxGapMs,208,61
+chromium,320,claude,fullscreen 24,lastAfterReleaseMs,327,328
+chromium,320,claude,fullscreen 24,reports,24,24
+chromium,320,claude,fullscreen 24,opens,1,1
+chromium,320,claude,fullscreen 16 reverse,batches,9,7
+chromium,320,claude,fullscreen 16 reverse,largestBatch,8,3
+chromium,320,claude,fullscreen 16 reverse,movedRows,16,12
+chromium,320,claude,fullscreen 16 reverse,changes,9,7
+chromium,320,claude,fullscreen 16 reverse,firstMs,324,322
+chromium,320,claude,fullscreen 16 reverse,maxGapMs,207,41
+chromium,320,claude,fullscreen 16 reverse,lastAfterReleaseMs,413,289
+chromium,320,claude,fullscreen 16 reverse,oldDirectionAfterCorrection,8,0
+chromium,320,claude,fullscreen 16 reverse,lastOldDirectionMs,90,
+chromium,320,claude,fullscreen 16 reverse,reports,16,12
+chromium,320,claude,fullscreen 16 reverse,opens,1,1
+chromium,320,opencode,fullscreen 3,batches,0,2
+chromium,320,opencode,fullscreen 3,largestBatch,0,2
+chromium,320,opencode,fullscreen 3,movedRows,0,3
+chromium,320,opencode,fullscreen 3,changes,0,2
+chromium,320,opencode,fullscreen 3,firstMs,,325
+chromium,320,opencode,fullscreen 3,maxGapMs,,50
+chromium,320,opencode,fullscreen 3,lastAfterReleaseMs,,343
+chromium,320,opencode,fullscreen 3,reports,0,3
+chromium,320,opencode,fullscreen 3,opens,1,1
+chromium,320,opencode,fullscreen 24,batches,13,7
+chromium,320,opencode,fullscreen 24,largestBatch,12,4
+chromium,320,opencode,fullscreen 24,movedRows,24,24
+chromium,320,opencode,fullscreen 24,changes,13,7
+chromium,320,opencode,fullscreen 24,firstMs,324,323
+chromium,320,opencode,fullscreen 24,maxGapMs,207,67
+chromium,320,opencode,fullscreen 24,lastAfterReleaseMs,326,334
+chromium,320,opencode,fullscreen 24,reports,24,24
+chromium,320,opencode,fullscreen 24,opens,1,1
+chromium,320,opencode,fullscreen 16 reverse,batches,9,5
+chromium,320,opencode,fullscreen 16 reverse,largestBatch,8,4
+chromium,320,opencode,fullscreen 16 reverse,movedRows,16,12
+chromium,320,opencode,fullscreen 16 reverse,changes,9,5
+chromium,320,opencode,fullscreen 16 reverse,firstMs,323,322
+chromium,320,opencode,fullscreen 16 reverse,maxGapMs,205,61
+chromium,320,opencode,fullscreen 16 reverse,lastAfterReleaseMs,413,317
+chromium,320,opencode,fullscreen 16 reverse,oldDirectionAfterCorrection,8,0
+chromium,320,opencode,fullscreen 16 reverse,lastOldDirectionMs,91,
+chromium,320,opencode,fullscreen 16 reverse,reports,16,12
+chromium,320,opencode,fullscreen 16 reverse,opens,1,1
+chromium,320,shell,local 3,batches,0,0
+chromium,320,shell,local 3,largestBatch,0,0
+chromium,320,shell,local 3,movedRows,3,3
+chromium,320,shell,local 3,changes,3,3
+chromium,320,shell,local 3,firstMs,6,2
+chromium,320,shell,local 3,maxGapMs,33,27
+chromium,320,shell,local 3,lastAfterReleaseMs,23,13
+chromium,320,shell,local 3,reports,0,0
+chromium,320,shell,local 3,opens,0,1
+chromium,320,shell,local 24,batches,0,0
+chromium,320,shell,local 24,largestBatch,0,0
+chromium,320,shell,local 24,movedRows,24,24
+chromium,320,shell,local 24,changes,24,24
+chromium,320,shell,local 24,firstMs,15,1
+chromium,320,shell,local 24,maxGapMs,33,20
+chromium,320,shell,local 24,lastAfterReleaseMs,32,5
+chromium,320,shell,local 24,reports,0,0
+chromium,320,shell,local 24,opens,0,1
+chromium,320,claude,chat,taps,2,1
+chromium,320,claude,chat,returnTaps,2,1
+chromium,320,claude,chat,openMs,762,479
+chromium,320,claude,chat,subscriptionsBeforeOpen,0,0
+chromium,320,claude,chat,streams,full → input → full,full → input → full
+chromium,320,claude,chat,movedPx,288,288
+chromium,320,claude,chat,firstScrollMs,3,3
+chromium,320,claude,chat,peekPages,1,0
+chromium,320,claude,chat,peekBytes,13481,0
+chromium,320,claude,chat,fastTargetPx,3610,3610
+chromium,320,claude,chat,fastMovedPx,3611,3612
+chromium,320,claude,chat,fastBlockedMs,0,0
+chromium,320,claude,chat,fastPages,1,1
+chromium,320,claude,chat,reports,0,0
+chromium,320,opencode,chat edit,taps,2,1
+chromium,320,opencode,chat edit,returnTaps,2,1
+chromium,320,opencode,chat edit,openMs,750,479
+chromium,320,opencode,chat edit,subscriptionsBeforeOpen,0,0
+chromium,320,opencode,chat edit,streams,full → input → full,full → input → full
+chromium,320,opencode,chat edit,movedPx,288,288
+chromium,320,opencode,chat edit,firstScrollMs,10,2
+chromium,320,opencode,chat edit,peekPages,1,0
+chromium,320,opencode,chat edit,peekBytes,12200,0
+chromium,320,opencode,chat edit,fastTargetPx,3610,3610
+chromium,320,opencode,chat edit,fastMovedPx,3607,3613
+chromium,320,opencode,chat edit,fastBlockedMs,0,0
+chromium,320,opencode,chat edit,fastPages,1,1
+chromium,320,opencode,chat edit,beforeY,230,230
+chromium,320,opencode,chat edit,afterY,-2028,230
+chromium,320,opencode,chat edit,verificationReads,2,1
+chromium,320,opencode,chat edit,reports,0,0
+chromium,320,opencode,chat delete,taps,2,1
+chromium,320,opencode,chat delete,returnTaps,2,1
+chromium,320,opencode,chat delete,openMs,758,497
+chromium,320,opencode,chat delete,subscriptionsBeforeOpen,0,0
+chromium,320,opencode,chat delete,streams,full → input → full,full → input → full
+chromium,320,opencode,chat delete,movedPx,288,288
+chromium,320,opencode,chat delete,firstScrollMs,6,8
+chromium,320,opencode,chat delete,peekPages,1,0
+chromium,320,opencode,chat delete,peekBytes,12200,0
+chromium,320,opencode,chat delete,fastTargetPx,3610,3610
+chromium,320,opencode,chat delete,fastMovedPx,3611,3609
+chromium,320,opencode,chat delete,fastBlockedMs,0,0
+chromium,320,opencode,chat delete,fastPages,1,1
+chromium,320,opencode,chat delete,beforeY,230,230
+chromium,320,opencode,chat delete,afterY,-1940,230
+chromium,320,opencode,chat delete,verificationReads,2,1
+chromium,320,opencode,chat delete,reports,0,0
+webkit,320,claude,fullscreen 3,batches,0,2
+webkit,320,claude,fullscreen 3,largestBatch,0,2
+webkit,320,claude,fullscreen 3,movedRows,0,3
+webkit,320,claude,fullscreen 3,changes,0,2
+webkit,320,claude,fullscreen 3,firstMs,,343
+webkit,320,claude,fullscreen 3,maxGapMs,,32
+webkit,320,claude,fullscreen 3,lastAfterReleaseMs,,341
+webkit,320,claude,fullscreen 3,reports,0,3
+webkit,320,claude,fullscreen 3,opens,1,1
+webkit,320,claude,fullscreen 24,batches,13,9
+webkit,320,claude,fullscreen 24,largestBatch,12,4
+webkit,320,claude,fullscreen 24,movedRows,24,24
+webkit,320,claude,fullscreen 24,changes,12,9
+webkit,320,claude,fullscreen 24,firstMs,345,340
+webkit,320,claude,fullscreen 24,maxGapMs,217,66
+webkit,320,claude,fullscreen 24,lastAfterReleaseMs,341,388
+webkit,320,claude,fullscreen 24,reports,24,24
+webkit,320,claude,fullscreen 24,opens,1,1
+webkit,320,claude,fullscreen 16 reverse,batches,9,8
+webkit,320,claude,fullscreen 16 reverse,largestBatch,8,2
+webkit,320,claude,fullscreen 16 reverse,movedRows,16,13
+webkit,320,claude,fullscreen 16 reverse,changes,7,8
+webkit,320,claude,fullscreen 16 reverse,firstMs,351,342
+webkit,320,claude,fullscreen 16 reverse,maxGapMs,215,49
+webkit,320,claude,fullscreen 16 reverse,lastAfterReleaseMs,425,335
+webkit,320,claude,fullscreen 16 reverse,oldDirectionAfterCorrection,8,0
+webkit,320,claude,fullscreen 16 reverse,lastOldDirectionMs,89,
+webkit,320,claude,fullscreen 16 reverse,reports,16,13
+webkit,320,claude,fullscreen 16 reverse,opens,1,1
+webkit,320,opencode,fullscreen 3,batches,0,2
+webkit,320,opencode,fullscreen 3,largestBatch,0,2
+webkit,320,opencode,fullscreen 3,movedRows,0,3
+webkit,320,opencode,fullscreen 3,changes,0,2
+webkit,320,opencode,fullscreen 3,firstMs,,344
+webkit,320,opencode,fullscreen 3,maxGapMs,,49
+webkit,320,opencode,fullscreen 3,lastAfterReleaseMs,,359
+webkit,320,opencode,fullscreen 3,reports,0,3
+webkit,320,opencode,fullscreen 3,opens,1,1
+webkit,320,opencode,fullscreen 24,batches,13,8
+webkit,320,opencode,fullscreen 24,largestBatch,12,4
+webkit,320,opencode,fullscreen 24,movedRows,24,24
+webkit,320,opencode,fullscreen 24,changes,12,8
+webkit,320,opencode,fullscreen 24,firstMs,343,340
+webkit,320,opencode,fullscreen 24,maxGapMs,217,69
+webkit,320,opencode,fullscreen 24,lastAfterReleaseMs,340,387
+webkit,320,opencode,fullscreen 24,reports,24,24
+webkit,320,opencode,fullscreen 24,opens,1,1
+webkit,320,opencode,fullscreen 16 reverse,batches,9,5
+webkit,320,opencode,fullscreen 16 reverse,largestBatch,8,3
+webkit,320,opencode,fullscreen 16 reverse,movedRows,16,12
+webkit,320,opencode,fullscreen 16 reverse,changes,7,5
+webkit,320,opencode,fullscreen 16 reverse,firstMs,342,341
+webkit,320,opencode,fullscreen 16 reverse,maxGapMs,217,66
+webkit,320,opencode,fullscreen 16 reverse,lastAfterReleaseMs,419,318
+webkit,320,opencode,fullscreen 16 reverse,oldDirectionAfterCorrection,8,0
+webkit,320,opencode,fullscreen 16 reverse,lastOldDirectionMs,83,
+webkit,320,opencode,fullscreen 16 reverse,reports,16,12
+webkit,320,opencode,fullscreen 16 reverse,opens,1,1
+webkit,320,shell,local 3,batches,0,0
+webkit,320,shell,local 3,largestBatch,0,0
+webkit,320,shell,local 3,movedRows,3,3
+webkit,320,shell,local 3,changes,2,2
+webkit,320,shell,local 3,firstMs,37,20
+webkit,320,shell,local 3,maxGapMs,19,18
+webkit,320,shell,local 3,lastAfterReleaseMs,23,5
+webkit,320,shell,local 3,reports,0,0
+webkit,320,shell,local 3,opens,0,1
+webkit,320,shell,local 24,batches,0,0
+webkit,320,shell,local 24,largestBatch,0,0
+webkit,320,shell,local 24,movedRows,24,24
+webkit,320,shell,local 24,changes,22,22
+webkit,320,shell,local 24,firstMs,34,12
+webkit,320,shell,local 24,maxGapMs,34,27
+webkit,320,shell,local 24,lastAfterReleaseMs,32,10
+webkit,320,shell,local 24,reports,0,0
+webkit,320,shell,local 24,opens,0,1
+webkit,320,claude,chat,taps,2,1
+webkit,320,claude,chat,returnTaps,2,1
+webkit,320,claude,chat,openMs,875,725
+webkit,320,claude,chat,subscriptionsBeforeOpen,0,0
+webkit,320,claude,chat,streams,full → input → full,full → input → full
+webkit,320,claude,chat,movedPx,288,288
+webkit,320,claude,chat,firstScrollMs,16,16
+webkit,320,claude,chat,peekPages,1,0
+webkit,320,claude,chat,peekBytes,13481,0
+webkit,320,claude,chat,fastTargetPx,3610,3610
+webkit,320,claude,chat,fastMovedPx,3585,3582
+webkit,320,claude,chat,fastBlockedMs,0,0
+webkit,320,claude,chat,fastPages,1,1
+webkit,320,claude,chat,reports,0,0
+webkit,320,opencode,chat edit,taps,2,1
+webkit,320,opencode,chat edit,returnTaps,2,1
+webkit,320,opencode,chat edit,openMs,1038,739
+webkit,320,opencode,chat edit,subscriptionsBeforeOpen,0,0
+webkit,320,opencode,chat edit,streams,full → input → full,full → input → full
+webkit,320,opencode,chat edit,movedPx,288,288
+webkit,320,opencode,chat edit,firstScrollMs,16,2
+webkit,320,opencode,chat edit,peekPages,1,0
+webkit,320,opencode,chat edit,peekBytes,12200,0
+webkit,320,opencode,chat edit,fastTargetPx,3610,3610
+webkit,320,opencode,chat edit,fastMovedPx,3581,3591
+webkit,320,opencode,chat edit,fastBlockedMs,0,0
+webkit,320,opencode,chat edit,fastPages,1,1
+webkit,320,opencode,chat edit,beforeY,230,230
+webkit,320,opencode,chat edit,afterY,-2074,230
+webkit,320,opencode,chat edit,verificationReads,2,1
+webkit,320,opencode,chat edit,reports,0,0
+webkit,320,opencode,chat delete,taps,2,1
+webkit,320,opencode,chat delete,returnTaps,2,1
+webkit,320,opencode,chat delete,openMs,1050,742
+webkit,320,opencode,chat delete,subscriptionsBeforeOpen,0,0
+webkit,320,opencode,chat delete,streams,full → input → full,full → input → full
+webkit,320,opencode,chat delete,movedPx,288,288
+webkit,320,opencode,chat delete,firstScrollMs,17,9
+webkit,320,opencode,chat delete,peekPages,1,0
+webkit,320,opencode,chat delete,peekBytes,12200,0
+webkit,320,opencode,chat delete,fastTargetPx,3610,3610
+webkit,320,opencode,chat delete,fastMovedPx,3588,3584
+webkit,320,opencode,chat delete,fastBlockedMs,0,0
+webkit,320,opencode,chat delete,fastPages,1,2
+webkit,320,opencode,chat delete,beforeY,230,230
+webkit,320,opencode,chat delete,afterY,-1984,230
+webkit,320,opencode,chat delete,verificationReads,2,1
+webkit,320,opencode,chat delete,reports,0,0
+chromium,0,claude,fullscreen 3,batches,3,3
+chromium,0,claude,fullscreen 3,largestBatch,1,1
+chromium,0,claude,fullscreen 3,movedRows,3,3
+chromium,0,claude,fullscreen 3,changes,3,3
+chromium,0,claude,fullscreen 3,firstMs,6,10
+chromium,0,claude,fullscreen 3,maxGapMs,18,17
+chromium,0,claude,fullscreen 3,lastAfterReleaseMs,3,5
+chromium,0,claude,fullscreen 3,reports,3,3
+chromium,0,claude,fullscreen 3,opens,1,1
+chromium,0,claude,fullscreen 24,batches,24,24
+chromium,0,claude,fullscreen 24,largestBatch,1,1
+chromium,0,claude,fullscreen 24,movedRows,24,24
+chromium,0,claude,fullscreen 24,changes,24,24
+chromium,0,claude,fullscreen 24,firstMs,4,3
+chromium,0,claude,fullscreen 24,maxGapMs,19,19
+chromium,0,claude,fullscreen 24,lastAfterReleaseMs,2,3
+chromium,0,claude,fullscreen 24,reports,24,24
+chromium,0,claude,fullscreen 24,opens,1,1
+chromium,0,claude,fullscreen 16 reverse,batches,16,13
+chromium,0,claude,fullscreen 16 reverse,largestBatch,1,1
+chromium,0,claude,fullscreen 16 reverse,movedRows,16,13
+chromium,0,claude,fullscreen 16 reverse,changes,13,13
+chromium,0,claude,fullscreen 16 reverse,firstMs,3,3
+chromium,0,claude,fullscreen 16 reverse,maxGapMs,50,50
+chromium,0,claude,fullscreen 16 reverse,lastAfterReleaseMs,9,12
+chromium,0,claude,fullscreen 16 reverse,oldDirectionAfterCorrection,0,0
+chromium,0,claude,fullscreen 16 reverse,lastOldDirectionMs,,
+chromium,0,claude,fullscreen 16 reverse,reports,16,13
+chromium,0,claude,fullscreen 16 reverse,opens,1,1
+chromium,0,opencode,fullscreen 3,batches,3,3
+chromium,0,opencode,fullscreen 3,largestBatch,1,1
+chromium,0,opencode,fullscreen 3,movedRows,3,3
+chromium,0,opencode,fullscreen 3,changes,3,3
+chromium,0,opencode,fullscreen 3,firstMs,7,4
+chromium,0,opencode,fullscreen 3,maxGapMs,17,16
+chromium,0,opencode,fullscreen 3,lastAfterReleaseMs,6,3
+chromium,0,opencode,fullscreen 3,reports,3,3
+chromium,0,opencode,fullscreen 3,opens,1,1
+chromium,0,opencode,fullscreen 24,batches,24,24
+chromium,0,opencode,fullscreen 24,largestBatch,1,1
+chromium,0,opencode,fullscreen 24,movedRows,24,24
+chromium,0,opencode,fullscreen 24,changes,24,24
+chromium,0,opencode,fullscreen 24,firstMs,4,2
+chromium,0,opencode,fullscreen 24,maxGapMs,18,18
+chromium,0,opencode,fullscreen 24,lastAfterReleaseMs,5,2
+chromium,0,opencode,fullscreen 24,reports,24,24
+chromium,0,opencode,fullscreen 24,opens,1,1
+chromium,0,opencode,fullscreen 16 reverse,batches,16,14
+chromium,0,opencode,fullscreen 16 reverse,largestBatch,1,1
+chromium,0,opencode,fullscreen 16 reverse,movedRows,16,14
+chromium,0,opencode,fullscreen 16 reverse,changes,14,14
+chromium,0,opencode,fullscreen 16 reverse,firstMs,2,3
+chromium,0,opencode,fullscreen 16 reverse,maxGapMs,53,47
+chromium,0,opencode,fullscreen 16 reverse,lastAfterReleaseMs,21,12
+chromium,0,opencode,fullscreen 16 reverse,oldDirectionAfterCorrection,0,0
+chromium,0,opencode,fullscreen 16 reverse,lastOldDirectionMs,,
+chromium,0,opencode,fullscreen 16 reverse,reports,16,14
+chromium,0,opencode,fullscreen 16 reverse,opens,1,1
+chromium,0,shell,local 3,batches,0,0
+chromium,0,shell,local 3,largestBatch,0,0
+chromium,0,shell,local 3,movedRows,3,3
+chromium,0,shell,local 3,changes,3,3
+chromium,0,shell,local 3,firstMs,15,2
+chromium,0,shell,local 3,maxGapMs,34,28
+chromium,0,shell,local 3,lastAfterReleaseMs,31,14
+chromium,0,shell,local 3,reports,0,0
+chromium,0,shell,local 3,opens,0,1
+chromium,0,shell,local 24,batches,0,0
+chromium,0,shell,local 24,largestBatch,0,0
+chromium,0,shell,local 24,movedRows,24,24
+chromium,0,shell,local 24,changes,24,24
+chromium,0,shell,local 24,firstMs,13,1
+chromium,0,shell,local 24,maxGapMs,34,18
+chromium,0,shell,local 24,lastAfterReleaseMs,32,1
+chromium,0,shell,local 24,reports,0,0
+chromium,0,shell,local 24,opens,0,1
+chromium,0,claude,chat,taps,2,1
+chromium,0,claude,chat,returnTaps,2,1
+chromium,0,claude,chat,openMs,471,158
+chromium,0,claude,chat,subscriptionsBeforeOpen,0,0
+chromium,0,claude,chat,streams,full → input → full,full → input → full
+chromium,0,claude,chat,movedPx,288,288
+chromium,0,claude,chat,firstScrollMs,8,11
+chromium,0,claude,chat,peekPages,1,0
+chromium,0,claude,chat,peekBytes,13481,0
+chromium,0,claude,chat,fastTargetPx,3610,3610
+chromium,0,claude,chat,fastMovedPx,3610,3611
+chromium,0,claude,chat,fastBlockedMs,0,0
+chromium,0,claude,chat,fastPages,1,1
+chromium,0,claude,chat,reports,0,0
+chromium,0,opencode,chat edit,taps,2,1
+chromium,0,opencode,chat edit,returnTaps,2,1
+chromium,0,opencode,chat edit,openMs,685,157
+chromium,0,opencode,chat edit,subscriptionsBeforeOpen,0,0
+chromium,0,opencode,chat edit,streams,full → input → full,full → input → full
+chromium,0,opencode,chat edit,movedPx,288,288
+chromium,0,opencode,chat edit,firstScrollMs,8,6
+chromium,0,opencode,chat edit,peekPages,1,0
+chromium,0,opencode,chat edit,peekBytes,12200,0
+chromium,0,opencode,chat edit,fastTargetPx,3610,3610
+chromium,0,opencode,chat edit,fastMovedPx,3612,3611
+chromium,0,opencode,chat edit,fastBlockedMs,0,0
+chromium,0,opencode,chat edit,fastPages,1,1
+chromium,0,opencode,chat edit,beforeY,230,230
+chromium,0,opencode,chat edit,afterY,-2028,230
+chromium,0,opencode,chat edit,verificationReads,2,1
+chromium,0,opencode,chat edit,reports,0,0
+chromium,0,opencode,chat delete,taps,2,1
+chromium,0,opencode,chat delete,returnTaps,2,1
+chromium,0,opencode,chat delete,openMs,449,178
+chromium,0,opencode,chat delete,subscriptionsBeforeOpen,0,0
+chromium,0,opencode,chat delete,streams,full → input → full,full → input → full
+chromium,0,opencode,chat delete,movedPx,288,288
+chromium,0,opencode,chat delete,firstScrollMs,11,10
+chromium,0,opencode,chat delete,peekPages,1,0
+chromium,0,opencode,chat delete,peekBytes,12200,0
+chromium,0,opencode,chat delete,fastTargetPx,3610,3610
+chromium,0,opencode,chat delete,fastMovedPx,3611,3611
+chromium,0,opencode,chat delete,fastBlockedMs,0,0
+chromium,0,opencode,chat delete,fastPages,1,1
+chromium,0,opencode,chat delete,beforeY,230,230
+chromium,0,opencode,chat delete,afterY,-1940,230
+chromium,0,opencode,chat delete,verificationReads,2,1
+chromium,0,opencode,chat delete,reports,0,0
