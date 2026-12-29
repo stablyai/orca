@@ -40,16 +40,12 @@ export function useBotNewChatLaunch(
   return {
     startSideChat: (agent) => {
       const resolved = resolveWorkspaceAction(bot, workspaceId)
+      const params =
+        resolved.isOwnWorkspace && resolved.workspaceId === workspaceId && groupId
+          ? { agent, tabGroupId: groupId }
+          : { agent }
       opened(
-        () =>
-          startWorkspaceAgentSession(
-            resolved.agent,
-            {
-              agent,
-              ...(resolved.isOwnWorkspace && groupId ? { tabPlacement: { groupId } } : {})
-            },
-            resolved.workspaceId
-          ),
+        () => startWorkspaceAgentSession(resolved.agent, params, resolved.workspaceId),
         resolved
       )
     }

@@ -292,7 +292,6 @@ export async function createStructuredAgentSessionForWorktree(args: {
   optionsMode?: 'replace-model-selection'
   options?: Readonly<Record<string, string>>
   tabId?: string
-  /** Where the creating client opens the chat, in this host's ids. */
   tabPlacement?: ChatTabPlacement
   /** Create without starting the agent; its first message starts it. */
   atRest?: true

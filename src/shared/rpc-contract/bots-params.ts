@@ -20,7 +20,7 @@ import {
 } from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
-import { CREATE_TAB_FIELDS } from './structured-agent-session/structured-agent-session-create-tab-params'
+import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -164,8 +164,8 @@ export const BotRoster = lazyZodSchema(() =>
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: z.enum(BOT_AGENTS).optional(),
-    newChatId: z.string().min(1).max(128).optional(),
-    tabPlacement: CREATE_TAB_FIELDS.tabPlacement
+    tabGroupId: Identifier('Invalid group id').optional(),
+    newChatId: z.string().min(1).max(128).optional()
   })
 )
 

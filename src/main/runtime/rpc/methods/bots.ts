@@ -290,11 +290,12 @@ export const BOT_METHODS = [
         }
         return { sessionId: await startBotShareSession(runtime, onAgent, share, params.newChatId) }
       }
-      // Like a blank page: an empty chat already open is the new chat, not one more.
+      // Reuse an empty chat only in the pane that asked for one.
       const empty = await openEmptyBotChat(
         runtimeBotChatTreeHost(runtime),
         onAgent,
-        emptyChatReusableBy(runtime, null)
+        emptyChatReusableBy(runtime, null),
+        params.tabGroupId
       ).catch((error: unknown) => {
         console.error('[bots] failed to look for an empty chat to reuse:', error)
         return null
@@ -302,19 +303,15 @@ export const BOT_METHODS = [
       // The owner's own chat, as Home Chat is: recorded so a /clear never leaves it unattributed.
       const actsFor = { actsFor: [...OWNER_ACTS_FOR] }
       if (empty === null) {
-        return {
-          sessionId: await startBotSession(runtime, onAgent, {
-            actsFor,
-            ...(params.tabPlacement ? { tabPlacement: params.tabPlacement } : {})
-          })
-        }
+        const sessionId = await startBotSession(runtime, onAgent, {
+          actsFor,
+          tabGroupId: params.tabGroupId
+        })
+        return { sessionId }
       }
-      await showBotSessionTab(
-        runtime.parts.chats,
-        onAgent,
-        empty,
-        params.tabPlacement ? { placement: params.tabPlacement } : undefined
-      ).catch((error: unknown) => console.error('[bots] reused chat tab was not opened:', error))
+      await showBotSessionTab(runtime.parts.chats, onAgent, empty, {
+        placement: params.tabGroupId ? { groupId: params.tabGroupId } : undefined
+      }).catch((error: unknown) => console.error('[bots] reused chat tab was not opened:', error))
       return { sessionId: empty }
     }
   })
