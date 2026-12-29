@@ -1,7 +1,7 @@
 // A comment's images and files on the phone, as the desktop draws them: images fitted to the card (one
 // at its own shape, two side by side, more in rows of three; past six, five and a "+N"), read from the
 // bot's host, opening the image viewer over all of them; files as buttons that open like file links.
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import {
   Image,
   Platform,
@@ -58,26 +58,6 @@ function Tile({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [aspect, setAspect] = useState<number | null>(null)
-  // React Native Web's load event has no source dimensions. Measure only a lone image.
-  const singleUri = height === null ? uri : null
-  useEffect(() => {
-    if (!singleUri) {
-      return
-    }
-    let live = true
-    Image.getSize(
-      singleUri,
-      (w, h) => {
-        if (live && w > 0 && h > 0) {
-          setAspect(w / h)
-        }
-      },
-      () => {}
-    )
-    return () => {
-      live = false
-    }
-  }, [singleUri])
   // One image keeps its own shape, up to the card's width and 220 pt tall.
   const size =
     height !== null
@@ -106,7 +86,31 @@ function Tile({
       accessibilityLabel={image.label}
       accessibilityHint={t('chat.nativeChatProse.openImageHint', 'Opens the image full size')}
     >
-      <Image source={{ uri }} style={styles.image} resizeMode="cover" />
+      {/* React Native Web forwards a detached load event without the image dimensions. */}
+      {Platform.OS === 'web' && height === null ? (
+        <img
+          src={uri}
+          alt=""
+          draggable={false}
+          style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          onLoad={({ currentTarget: { naturalWidth, naturalHeight } }) => {
+            if (naturalWidth && naturalHeight) {
+              setAspect(naturalWidth / naturalHeight)
+            }
+          }}
+        />
+      ) : (
+        <Image
+          source={{ uri }}
+          style={styles.image}
+          resizeMode="cover"
+          onLoad={({ nativeEvent: { source } }) => {
+            if (source?.height && source.width) {
+              setAspect(source.width / source.height)
+            }
+          }}
+        />
+      )}
     </Pressable>
   )
 }
