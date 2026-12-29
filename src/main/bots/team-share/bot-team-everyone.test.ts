@@ -475,7 +475,17 @@ describe('Everyone on the team', () => {
     await host.everyone.set('scout', SEEN, true)
     await host.answer('ben', 'accepted')
     const lea = host.offered()[0]!
+    // Asked again after declining: saved, and not accepted.
+    const again = { ...byHand('mia'), shareId: `${lea.shareId}-again` }
+    const told = () =>
+      withTeamOffers(
+        [{ ...r.state.bots[0]!, shares: [...r.state.bots[0]!.shares!, again] }],
+        (id) => host.roles.offeringTeam(id)
+      )[0]!.shares!.map((share) => share.email.split('@')[0])
+    expect(told()).toEqual(['zoe', 'ben', 'mia', 'lea'])
     const nobodyNew = async () => {
+      expect(told()).toEqual(['zoe', 'ben'])
+      expect(() => renewedTeamShareId(host.roles.offeringTeam('scout'), 'acct-lea')).toThrow()
       expect([host.access('ben'), host.access('zoe'), host.offered()]).toEqual([
         'paused',
         'full',
