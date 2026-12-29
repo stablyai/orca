@@ -7,7 +7,8 @@ const WEBHOOK_URL =
   /(?:https?(?::|%3[Aa])(?:\/|\\\/|%2[Ff])(?:\/|\\\/|%2[Ff])[A-Za-z0-9.-]+(?::\d+)?)?(?:\/|\\\/|%2[Ff])hooks(?:\/|\\\/|%2[Ff])wh_[A-Za-z0-9]{16}(?:\/|\\\/|%2[Ff])[^\s"\x27<>|()[\]{}\x60*]*[^\s"\x27<>|()[\]{}\x60*.,;:!?]/g
 const WEBHOOK_KEY = /orcawh_[\w-]+/g
 const AWS_KEY = /(?<![A-Za-z0-9])(?:AKIA|ASIA)[A-Z0-9]{16}(?![A-Za-z0-9])/g
-// Taken out only with a digit in them, so worded placeholders and names stay.
+// Taken out only with a digit in them, so worded placeholders and names stay. A GitLab token also
+// goes with mixed case alone, as in the log redactor: at 20 characters, some have no digit.
 const KEYS: readonly [RegExp, string][] = [
   [
     /(?<![A-Za-z0-9])(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{21,}[A-Za-z0-9])(?![A-Za-z0-9])/g,
@@ -24,7 +25,8 @@ const KEYS: readonly [RegExp, string][] = [
   [
     /(?<![A-Za-z0-9-])sk-(?:(?:ant|proj|svcacct|admin)-[A-Za-z0-9_-]{19,}[A-Za-z0-9]|[A-Za-z0-9]{32,})(?![A-Za-z0-9])/g,
     '[API key removed]'
-  ]
+  ],
+  [/(?<![A-Za-z0-9-])AIza[A-Za-z0-9_-]{35}(?![A-Za-z0-9-])/g, '[API key removed]']
 ]
 // A JWT anywhere in its run of characters. The lookahead checks a run once, so long runs stay linear.
 const JWT =
@@ -41,7 +43,9 @@ export function redactPostText(text: string): string {
     .replace(WEBHOOK_KEY, '[orca webhook key]')
     .replace(AWS_KEY, '[AWS key removed]')
   for (const [key, marker] of KEYS) {
-    out = out.replace(key, (match) => (/\d/.test(match) ? marker : match))
+    out = out.replace(key, (match) =>
+      /\d/.test(match) || /^glpat-(?=.*[a-z]).*[A-Z]/.test(match) ? marker : match
+    )
   }
   return out.replace(JWT, '$1[login token removed]').replace(BEARER, '$1$2[login token removed]')
 }

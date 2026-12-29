@@ -1206,7 +1206,6 @@
       "clear": "Ziel entfernen",
       "expand": "Vollständiges Ziel anzeigen",
       "collapse": "Vollständiges Ziel ausblenden",
-      "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
       "checks_one": "{{count}} Prüfung",
@@ -1248,7 +1247,7 @@
       "timeout": "Der Chat wurde nach dem Zurücksetzen zu dieser Nachricht nicht aktualisiert. Erneut öffnen, um den neuesten Stand zu sehen.",
       "pending": "Warten, bis das Gespräch zur früheren Nachricht zurückgesetzt wurde.",
       "folderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Es wurde nichts geändert. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
-      "folderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",
+      "folderChanged": "Orca kann nicht bestätigen, dass dieser Pfad noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",
       "checkpointUnavailable": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar. Es wurde nichts geändert.",
       "workspaceBusy": "Ein anderer Chat ist in diesem Arbeitsbereich aktiv. Stoppe ihn zuerst, um Dateien zurückzusetzen, oder behalte die Dateiänderungen.",
       "gitIndexLocked": "Git ist in diesem Arbeitsbereich beschäftigt (.git/index.lock ist gesperrt). Warte, bis der andere Git-Vorgang abgeschlossen ist, und versuche es erneut.",
@@ -1258,7 +1257,7 @@
       "unavailableCaptureFailed": "Der Datei-Snapshot für diese Nachricht konnte nicht gespeichert werden.",
       "unavailableNoCheckpoint": "Für diese Nachricht wurde kein Datei-Snapshot gespeichert.",
       "unavailableFolderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
-      "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
+      "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Pfad noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
       "unavailableExpired": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar.",
       "confirmationBase": "Verwirft diese Nachricht und alles danach. Die Nachricht kehrt ins Eingabefeld zurück, damit du sie bearbeiten und erneut senden kannst.",
       "confirmWithFiles": "Chat & Dateien zurücksetzen",
@@ -2249,20 +2248,14 @@
       "blankTerminal": "Leeres Terminal"
     },
     "newWorktreeFormSheet": {
-      "agent": "Agent",
-      "connectTarget": "Mit Ziel verbinden",
-      "options": "Optionen",
       "startFrom": "Ausgangspunkt",
       "loadingProjects": "Projekte werden geladen…",
-      "newWorkspace": "Neuer Arbeitsbereich",
-      "create": "Erstellen",
-      "connectTargetFirst": "Zuerst mit dem Ziel verbinden",
       "noProjectsFound": "Keine Projekte gefunden",
       "note": "Notiz",
       "notePlaceholder": "Notiz schreiben",
-      "workspaceName": "Name des Arbeitsbereichs",
       "branchChoiceNeedsNewerOrca": "Die Auswahl eines Branches erfordert eine neuere Version.",
-      "noProjectsYet": "Noch keine Projekte"
+      "noProjectsYet": "Noch keine Projekte",
+      "connectTargetFirst": "Zuerst mit dem Ziel verbinden"
     },
     "newWorktreeModal": {
       "remoteRepository": "Entferntes Repository",
@@ -2270,17 +2263,11 @@
       "agentDetectionPending": "Installierte Agenten werden überprüft…"
     },
     "newWorktreeModalDrawers": {
-      "agent": "Agent",
-      "project": "Projekt",
       "runOn": "Ausführen auf",
       "addProject": "Projekt hinzufügen…"
     },
     "newWorktreeProjectTargetFields": {
-      "project": "Projekt",
-      "runOn": "Ausführen auf",
-      "selectProject": "Projekt auswählen",
-      "selectRunTarget": "Ausführungsziel auswählen",
-      "where": "Ort"
+      "selectProject": "Projekt auswählen"
     },
     "prSidebar": {
       "loading": "Pull Request wird geladen…",
@@ -2357,7 +2344,7 @@
       "branchName": "Branch-Name",
       "derivedFromName": "Vom Namen abgeleitet",
       "name": "Name",
-      "workspaceName": "Name des Arbeitsbereichs"
+      "automaticName": "Automatisch"
     },
     "smartWorkspaceSourceDrawer": {
       "connectRepository": "Repository verbinden, um Quellen zu durchsuchen.",
@@ -2372,8 +2359,6 @@
     },
     "smartWorkspaceSourceField": {
       "openSelectedSource": "Ausgewählte Quelle öffnen",
-      "searchPlaceholder": "Namen eingeben oder Quelle suchen",
-      "optionalLabel": "Optional",
       "clearSelectedSource": "Ausgewählte Quelle zurücksetzen"
     },
     "smartWorkspaceSourceRow": {
@@ -2486,6 +2471,9 @@
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
+      "reasoning": "Denkprozess",
+      "thought": "Nachgedacht",
+      "thoughtForDuration": "{{duration}} nachgedacht",
       "botRuns": {
         "today": "Heute",
         "yesterday": "Gestern",
@@ -3317,9 +3305,6 @@
       "removeComputerMessage": "„{{name}}“ entfernen? Eine erneute Kopplung ist später möglich.",
       "sameNetworkOnly": "Verbindet sich im selben WLAN oder über Tailscale. Um von überall eine Verbindung herzustellen, auf dem Computer bei Orca anmelden und erneut koppeln."
     },
-    "bottomBar": {
-      "newWorkspace": "Neuer Arbeitsbereich"
-    },
     "sections": {
       "tasks": "Aufgaben"
     },
@@ -3391,7 +3376,10 @@
       "pinsNotSaved": "Anheftungen konnten nicht gespeichert werden",
       "unpinnedOne": "Anheftung von {{name}} aufgehoben",
       "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
-      "allBots": "Alle Bots"
+      "allBots": "Alle Bots",
+      "viewAll": "Alle anzeigen",
+      "viewAllNeedsYou": "Alle anzeigen: {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "„Braucht dich“ durchsuchen"
     },
     "computers": {
       "pairComputer": "Computer koppeln"
@@ -3405,19 +3393,20 @@
     "search": {
       "placeholder": "Suchen oder neu starten",
       "start": "Starten",
-      "newWorkspace": "Neuer Arbeitsbereich",
       "newBot": "Neuer Bot",
       "workspaces": "Arbeitsbereiche",
       "agents": "Agenten",
       "noResults": "Keine Bots, Arbeitsbereiche oder Agenten passen zu „{{query}}“.",
-      "hint": "Bots, Arbeitsbereiche und Agenten auf allen Computern durchsuchen."
+      "hint": "Bots, Arbeitsbereiche und Agenten auf allen Computern durchsuchen.",
+      "newThreadOrWorkspace": "Neuer Thread oder Arbeitsbereich"
     },
     "start": {
       "title": "Starten",
       "sideChatWith": "Nebenchat mit",
       "allBots": "Alle Bots",
       "search": "Suchen",
-      "noBots": "Keine Bots"
+      "noBots": "Keine Bots",
+      "hold": "Für Bots gedrückt halten"
     },
     "more": {
       "tasksNeedsComputer": "Verbinde einen Computer, um seine Aufgaben zu sehen",
@@ -3449,6 +3438,9 @@
         "useTool": "Möchte {{tool}} verwenden"
       },
       "moreWaiting": "Noch {{count}} wartend"
+    },
+    "bottomBar": {
+      "new": "Neu"
     }
   },
   "hooks": {
@@ -3714,7 +3706,7 @@
       "activeFilters_one": "Arbeitsbereichsoptionen ({{count}} Filter aktiv)",
       "activeFilters_other": "Arbeitsbereichsoptionen ({{count}} Filter aktiv)",
       "search": "Suchen",
-      "newWorkspace": "Neuer Arbeitsbereich"
+      "new": "Neu"
     },
     "identity": {
       "hostNotFound": "Host nicht gefunden"
@@ -3761,9 +3753,6 @@
     }
   },
   "newWorkspace": {
-    "hostPicker": {
-      "newWorkspaceOn": "Arbeitsbereich auf Host erstellen"
-    },
     "loadingDrawer": {
       "downloadProgress": "Wird heruntergeladen… {{progress}}",
       "downloading": "Wird heruntergeladen",
@@ -3789,6 +3778,57 @@
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
+    },
+    "hostPicker": {
+      "startOn": "Starten auf"
+    },
+    "launcher": {
+      "draftLoadFailed": "Dein Entwurf konnte nicht geladen werden",
+      "taskUnconfirmed": "Orca konnte nicht bestätigen, dass die Aufgabe gesendet wurde. Vor dem erneuten Senden den Arbeitsbereich prüfen.",
+      "draftSaveFailed": "Änderungen am Entwurf konnten nicht gespeichert werden. Prüfe vor dem erneuten Senden den Arbeitsbereich.",
+      "draftKept": "Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
+      "promptNeedsUpdate": "Aktualisiere Orca auf diesem Computer, um beim Start eine Aufgabe zu senden.",
+      "taskNotSent": "Die Aufgabe wurde nicht gesendet. Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
+      "newWorkspace": "Neuer Arbeitsbereich",
+      "messageBot": "Nachricht an {{name}}",
+      "terminalTakesNoTask": "Öffnet ein leeres Terminal",
+      "prompt": "Aufgabe beschreiben",
+      "promptOrBot": "Aufgabe beschreiben oder Bot mit @ wählen",
+      "allProjects": "Alle Projekte",
+      "placeGone": "Arbeitsbereich auswählen",
+      "noteTag": "Notiz: {{note}}",
+      "placeGoneNotice": "Diesen Arbeitsbereich gibt es nicht mehr. Wähle aus, wo du starten möchtest.",
+      "searchProjects": "Projekte suchen",
+      "searchWorkspaces": "Arbeitsbereiche suchen",
+      "projectLabel": "Projekt: {{name}}",
+      "runsOn": "Läuft auf {{name}}",
+      "startIn": "Starten in: {{name}}",
+      "detailsChanged": "Arbeitsbereichseinstellungen, geändert",
+      "details": "Arbeitsbereichseinstellungen",
+      "removeTag": "{{name}} entfernen",
+      "add": "Dateien, Issues und mehr hinzufügen",
+      "gitlab": "GitLab-Issues und -MRs",
+      "branches": "Branches",
+      "attachmentHostChanged": "Diese Dateien liegen auf einem anderen Computer. Wechsle zurück oder entferne sie und hänge sie erneut an.",
+      "agent": "Agent und Modell: {{name}}",
+      "setupAsk": "Einrichtungsskript ausführen?",
+      "setupRun": "Ausführen",
+      "setupSkip": "Überspringen",
+      "defaultBranch": "Standard-Branch",
+      "bot": "Bot",
+      "searchModelsAndBots": "Modelle und Bots suchen",
+      "searchModels": "Modelle suchen",
+      "bots": "Bots",
+      "defaultModel": "Standardmodell",
+      "noAgent": "Kein Agent",
+      "noMatches": "Keine Treffer für „{{query}}“",
+      "mainCheckout": "Haupt-Checkout",
+      "projectFolder": "Projektordner",
+      "messageABot": "Einem Bot schreiben",
+      "threadNeedsNewerOrca": "Das Starten eines Agenten in einem vorhandenen Arbeitsbereich erfordert eine neuere Version.",
+      "botGone": "Dieser Bot ist nicht mehr verfügbar. Wähle aus, wer das übernehmen soll.",
+      "mayHaveOpened": "Der Thread wurde möglicherweise geöffnet. Prüfe den Arbeitsbereich, bevor du es erneut versuchst.",
+      "start": "Starten"
     }
   },
   "notifications": {
@@ -7652,7 +7692,8 @@
       "itemMissing": "Dieses Element ist nicht auf diesem Computer."
     },
     "activity": {
-      "loading": "Aktivität wird geladen…"
+      "loading": "Aktivität wird geladen…",
+      "waitsOnBackground": "Wartet auf seine Hintergrundaufgabe"
     },
     "settings": {
       "remove": "Entfernen",
@@ -9924,6 +9965,9 @@
       "orca": {
         "only": "Nur {{name}} verbinden",
         "already": "{{workspace}} hat Orca bereits in Slack. Klicke dort auf „Zulassen“, um {{name}} hinzuzufügen.",
+        "first": "Genehmige Orca in Slack, um {{name}} hinzuzufügen. Das ist nur einmal nötig.",
+        "unopened": "Genehmige Orca in Slack, um {{name}} hinzuzufügen.",
+        "declined": "Orca wurde in Slack nicht genehmigt.",
         "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn ein Admin Orca genehmigen muss, komm danach hierher zurück.",
         "continue": "In Slack fortfahren",
         "adding": "{{name}} wird zu Slack hinzugefügt…",

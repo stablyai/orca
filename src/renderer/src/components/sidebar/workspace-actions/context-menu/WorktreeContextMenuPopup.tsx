@@ -94,24 +94,27 @@ export function WorktreeContextMenuPopup({
     sleepableWorktrees,
     subtreeSleepableWorktrees,
     suppressOpeningPointerEvent,
+    threadDeleteCount,
     worktree,
     workspaceStatuses
   } = model
   const t = useTranslate()
   const markerMenu = windowMarker && !isMultiContext
-  // Closing its threads takes the "No project" card away, so it is not pinned, filed or removed.
+  // Closing its threads takes a "No project" card away, so it is not pinned or filed.
   const isThreadHome = !isMultiContext && isThreadHomeWorktree(worktree)
+  // The folder that older threads share holds several of them, so only a thread of its own is deleted.
+  const deletable = !isThreadHome || threadDeleteCount > 0
   useWorktreeContextMenuDeleteShortcut({
     enabled:
       menuOpen &&
       !openedFromAgentRow &&
       !markerMenu &&
-      !isThreadHome &&
+      deletable &&
       !contextDeletePending &&
       shouldShowWorktreeContextMenuDeleteShortcut({
         isMultiContext,
         worktree,
-        batchDeleteCount: batchDeleteWorktrees.length
+        batchDeleteCount: batchDeleteWorktrees.length + threadDeleteCount
       }),
     onDelete: handleDelete
   })
@@ -200,7 +203,7 @@ export function WorktreeContextMenuPopup({
               )}
               {!openedFromAgentRow && (
                 <>
-                  {isThreadHome ? null : <WorktreeContextMenuDeleteItems model={model} />}
+                  {deletable ? <WorktreeContextMenuDeleteItems model={model} /> : null}
                   <DropdownMenuSeparator />
                 </>
               )}

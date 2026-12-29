@@ -121,6 +121,26 @@ describe('rich markdown round trip', () => {
     )
   })
 
+  it.each([
+    ['one two three', 'one two', 'two three', '**one *two*** *three*'],
+    // Inside a word or beside punctuation the markers would pair up differently.
+    ['onetwothree', 'onetwo', 'twothree', '**one*two***<em>three</em>'],
+    ['one two, three', 'one two', 'two, three', '**one *two***<em>, three</em>']
+  ])('saves bold and italic that partly overlap in %j', (content, bold, italic, saved) => {
+    const editor = createTestEditor(content)
+    try {
+      const end = 1 + content.length
+      editor.commands.setTextSelection({ from: 1, to: 1 + bold.length })
+      editor.commands.toggleBold()
+      editor.commands.setTextSelection({ from: end - italic.length, to: end })
+      editor.commands.toggleItalic()
+      expect(editor.getMarkdown().trimEnd()).toBe(saved)
+    } finally {
+      editor.destroy()
+    }
+    expect(roundTripMarkdown(saved)).toBe(saved)
+  })
+
   it('keeps typed backticks inside code next to a linked code span', () => {
     const saved = markdownAfterTextReplace(
       'Use [`key`](https://example.org)`value`.',
@@ -201,6 +221,19 @@ describe('rich markdown round trip', () => {
     const list = '- ```js\n  a()\n  ```'
     const source = `<details>\n<summary>Toggle</summary>\n\n${list}\n\n<div align="center">Centered</div>\n\n\`\`\`js\nrun()\n\`\`\`\n\n</details>\n\nBody`
     expect(markdownAfterTextReplace(source, 'Body', 'Text')).toContain('<div align="center">')
+  })
+
+  it('keeps paragraph and break tags in indented code inside a collapsible section', () => {
+    for (const code of [
+      '    <p>hello</p>',
+      '    const a = 1\n    <p>hello</p>',
+      '    const a = 1\n    line1<br>line2',
+      '\t<p>tabbed</p>'
+    ]) {
+      const source = `<details>\n<summary>Title</summary>\n\n${code}\n\n</details>`
+      expect(roundTripMarkdown(source)).toBe(source)
+      expect(getMarkdownRichModeUnsupportedReason(source)).toBeNull()
+    }
   })
 
   it('keeps inline formatting and HTML after a fenced block in a tight list', () => {

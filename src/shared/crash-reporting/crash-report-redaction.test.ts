@@ -276,3 +276,46 @@ it('never shows a secret that follows or is glued to a path', () => {
     expect(sanitizeCrashReportString(input)).toBe(expected)
   }
 })
+
+it('redacts Google and Gemini API keys without touching lookalikes', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${key}&alt=json`
+  const expected =
+    'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted-secret]&alt=json'
+  expect(containsSecretLike(url)).toBe(true)
+  expect(redactSecretLike(url)).toBe(expected)
+  expect(sanitizeCrashReportString(url)).toBe(expected)
+
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts xAI API keys without touching lookalikes', () => {
+  const key = ['xai', 'a1B2c3D4e5F6g7H8i9J0'.repeat(4)].join('-')
+  const text = `grok failed with ${key}.`
+  const expected = 'grok failed with [redacted-secret].'
+  expect(containsSecretLike(text)).toBe(true)
+  expect(redactSecretLike(text)).toBe(expected)
+  expect(sanitizeCrashReportString(text)).toBe(expected)
+
+  const prose = `@xai-official/grok xai-grok-cli my${key}`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+})
+
+it('redacts bare JWTs in crash reports and secret checks without touching lookalikes', () => {
+  const jwt = ['eyJFAKEheader01', 'eyJFAKEpayload2', 'FAKE_signature-03'].join('.')
+  const url = `https://example.com/callback?jwt=${jwt}&next=home`
+  const expected = 'https://example.com/callback?jwt=[redacted-secret]&next=home'
+  expect(containsSecretLike(url)).toBe(true)
+  expect(redactSecretLike(url)).toBe(expected)
+  expect(sanitizeCrashReportString(url)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+
+  const prose = 'A JWT starts with eyJ and reads eyJshort.payload.sig'
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
