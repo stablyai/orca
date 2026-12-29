@@ -23692,6 +23692,18 @@
       "splitDown": "向下拆分",
       "newRowsAnnouncement": "你离开期间有新消息",
       "newRowsMarker": "新消息",
+      "turnBoundary": {
+        "user": "用户回合",
+        "automation": "自动化回合",
+        "automationScheduled": "定时自动化",
+        "automationEvent": "事件自动化",
+        "agent-mail": "Agent 邮件",
+        "task": "跨 Bot 任务",
+        "cross-bot": "跨 Bot 回合",
+        "system": "系统回合",
+        "agent": "Agent 回合",
+        "reply": "系统唤醒"
+      },
       "dock": {
         "label": "消息框和提示"
       },

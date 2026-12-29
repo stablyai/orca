@@ -11,6 +11,8 @@ import { NativeChatTranscriptRow } from '../../messages/rows/NativeChatTranscrip
 import { workerDockFixturePane } from '../../tools/tasks/dock/worker-dock-pane-fixture'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { AGENT_SESSION_REPLY_BOUNDARY_FRAME } from '#shared/agent-session/journal/agent-session-reply-boundary'
 import {
   BOT_GROUP_TRANSCRIPT_COLUMN_CLASS,
   NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
@@ -379,6 +381,119 @@ function PromptWithNewLine() {
 
 /** A prompt, then the "New" line above the reply under it. */
 export const promptNewLine = defineFixture({ width: 560, render: () => <PromptWithNewLine /> })
+
+const provenanceSessionId = createOrcaSessionId(() => '00000000-0000-4000-8000-000000000270')
+
+function provenanceSender(name: string): NonNullable<NativeChatMessage['from']> {
+  return {
+    kind: 'agent',
+    senders: [
+      {
+        party: {
+          address: `orca_session_id:${provenanceSessionId}`,
+          terminalHandle: null,
+          orcaSessionId: provenanceSessionId
+        },
+        name
+      }
+    ],
+    orchestration: {
+      message: 'mail-notice',
+      mailbox: 'fixture-mailbox',
+      dispatchId: null,
+      messages: []
+    }
+  }
+}
+
+const provenanceMessages: NativeChatMessage[] = [
+  row('boundary-manual', 'user', [text('Review the parser change.')]),
+  row('boundary-manual-answer', 'assistant', [text('The parser review is complete.')]),
+  {
+    ...row('boundary-scheduled', 'user', [text('Run the nightly review.')]),
+    automationRun: {
+      runId: 'fixture-run',
+      automation: {
+        id: 'fixture-automation',
+        name: 'Nightly review',
+        enabled: true,
+        nextRunAt: 86400000,
+        updatedAt: 0,
+        dtstart: 0,
+        rrule: 'FREQ=DAILY',
+        workspaceId: null
+      },
+      trigger: 'scheduled',
+      instructionsLength: 0
+    }
+  },
+  row('boundary-scheduled-answer', 'assistant', [
+    text('The scheduled review found no regressions.')
+  ]),
+  {
+    ...row('boundary-mail-alpha', 'user', [text('Alpha sent a review result.')]),
+    from: provenanceSender('Alpha bot')
+  },
+  row('boundary-mail-alpha-answer', 'assistant', [text('Alpha’s result is recorded.')]),
+  {
+    ...row('boundary-mail-beta', 'user', [text('Beta sent a follow-up in the same session.')]),
+    from: provenanceSender('Beta bot')
+  },
+  row('boundary-provider-answer', 'assistant', [text('This turn resumed without a user bubble.')]),
+  row('boundary-reply-wake', 'system', [
+    {
+      type: 'text',
+      text: 'orca · reply-boundary',
+      providerFrame: {
+        ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+        payload: { head: '', byteLength: 0, digest: '', truncated: false }
+      }
+    }
+  ]),
+  row('boundary-provider-resumed', 'assistant', [text('A system wake resumed the same turn.')])
+]
+
+function TurnProvenance() {
+  const slots = buildNativeChatTranscriptSlots({
+    messages: provenanceMessages,
+    turnKeys: [
+      'boundary-manual',
+      'boundary-manual',
+      'boundary-scheduled',
+      'boundary-scheduled',
+      'boundary-mail-alpha',
+      'boundary-mail-alpha',
+      'boundary-mail-beta',
+      'provider-turn',
+      'provider-turn',
+      'provider-turn'
+    ],
+    liveTurnKey: undefined,
+    receipts: new Map(),
+    turnStatuses: {
+      active: null,
+      completedByTurn: {
+        'provider-turn': {
+          startedAt: Date.parse('2026-12-04T15:52:00Z'),
+          thinking: false,
+          workedSeconds: 45
+        }
+      }
+    },
+    turnDiffs: new Map(),
+    expandedTurnKeys: new Set(),
+    isWorking: false,
+    lifecycleWorking: false
+  })
+  return (
+    <div className="native-chat-appearance bg-chat-pane p-4">
+      <NativeChatTranscriptRowStack slots={slots} context={staticContext} />
+    </div>
+  )
+}
+
+/** Manual, automation, cross-bot, provider-opened and in-turn wake boundaries. */
+export const turnProvenance = defineFixture({ width: 760, render: () => <TurnProvenance /> })
 
 // A group chat's column as BotGroupChat draws it: clipped sideways, in a scroller with no gutter.
 function GroupChatColumn({ fontSize }: { fontSize?: number }) {
