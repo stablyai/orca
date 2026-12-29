@@ -191,8 +191,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     questionAnswerInputRef,
     transcriptRef: submits.messageListRef,
     fileLinkContext: imageOwner?.wslMovedFileLinkContext ?? fileLinkContext,
-    composerReady: composerShown && install.unavailableHint === undefined,
-    surfaceReady: !composerShown || install.unavailableHint !== undefined,
+    // A held box is not ready, so it claims focus once the card above it is answered.
+    composerReady: composerShown && !imeHoldsComposer && install.unavailableHint === undefined,
+    surfaceReady: !composerShown || imeHoldsComposer || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
     ...paneCommands
   })
@@ -367,6 +368,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                       props.isVisible &&
                       props.isFocusedGroup
                     }
+                    takesFocusedKeys={imeHoldsComposer}
                     answerInputRef={questionAnswerInputRef}
                     attachTo={{
                       target: props.target,
