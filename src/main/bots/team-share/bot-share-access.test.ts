@@ -194,7 +194,9 @@ describe('teammate access from the share list', () => {
     const actor = ownerActor(
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: ownerActor reads caller, callerScope, and runtime.bots only.
       {
-        runtime: { bots: { assertEnabled: () => {}, list: () => [shared] } },
+        runtime: {
+          parts: { bots: { records: { assertEnabled: () => {}, list: () => [shared] } } }
+        },
         caller: { kind: 'paired-device', deviceId: 'dev-carol' },
         callerScope: { kind: 'bot-share', botId: 'bot-1', accountId: 'acct-carol' }
       } as never
@@ -209,10 +211,10 @@ describe('teammate access from the share list', () => {
       const server = new OrcaRuntimeRpcServer({
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: pairedDeviceTypist reads only runtime.bots.list().
         runtime: {
-          bots: { list: () => [shared] },
           configureNotificationDismissalStore: () => {},
           onBotsWritten: () => () => {},
           parts: {
+            bots: { records: { list: () => [shared] } },
             host: { setHasPairedRemoteClients: () => {} },
             browser: { republishClientHostedBrowserRows: () => {} },
             sidebar: {},
