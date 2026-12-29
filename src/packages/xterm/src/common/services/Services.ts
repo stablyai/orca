@@ -93,9 +93,8 @@ export interface ICoreService {
   /**
    * Triggers the onBinary event in the public API.
    * @param data The data that is being emitted.
-   * @param keepsSelection Orca: whether this binary mouse report preserves a dragged selection.
    */
-  triggerBinaryEvent(data: string, keepsSelection: boolean): void;
+  triggerBinaryEvent(data: string): void;
 }
 
 export const ICharsetService = createDecorator<ICharsetService>('CharsetService');
