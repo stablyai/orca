@@ -26,6 +26,7 @@ import { feedbackApi } from './api/diagnostics/feedback-bridge'
 import { crashReportsApi } from './api/diagnostics/crash-reports-bridge'
 import { exportApi } from './api/document-preview/export-bridge'
 import { ghApi } from './api/github/gh-bridge'
+import { mergeQueueApi } from './api/github/merge-queue-bridge'
 import { hostedReviewApi } from './api/hosted-review/hosted-review-bridge'
 import { glApi } from './api/gitlab/gitlab'
 import { bitbucketApi } from './api/hosted-review/bitbucket-bridge'
@@ -143,6 +144,7 @@ const api = {
   crashReports: crashReportsApi,
   export: exportApi,
   gh: ghApi,
+  mergeQueue: mergeQueueApi,
   hostedReview: hostedReviewApi,
   gl: glApi,
   bitbucket: bitbucketApi,

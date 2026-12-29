@@ -36,6 +36,7 @@ import type { GitInspectionApi } from './api/source-control/git-inspection-api'
 import type { GitOperationApi } from './api/source-control/git-operation-api'
 import type { GithubAccountApi } from './api/github/github-account-api'
 import type { GithubPullRequestApi } from './api/github/github-pull-request-api'
+import type { MergeQueueApi } from './api/github/merge-queue-bridge'
 import type { GithubWorkItemApi } from './api/github/github-work-item-api'
 import type { GitLabApi } from './api/gitlab/gitlab-api'
 import type { BitbucketApi, HostedReviewApi } from './api/hosted-review/hosted-review-api'
@@ -208,6 +209,8 @@ export type PreloadApi = {
   backgroundWorker?: BackgroundWorkerApi
   /** Desktop only: multi-window workspace ownership snapshot and cross-window selection. */
   ownership?: WindowOwnershipApi
+  /** Desktop only: read-only hosted merge queue for local, WSL and SSH repos. */
+  mergeQueue?: MergeQueueApi
   automations: AutomationsApi
   wsl: RuntimeApi['wsl']
   wslMove: WslMoveApi
