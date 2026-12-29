@@ -14,12 +14,11 @@ import {
   creditAckWindow,
   releaseAckPendingHoldbackIfDrained
 } from './terminal-multiplex-ack-window'
-import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import {
-  cutFrameAtSnapshot,
-  markYieldedQueriesDiscardedInFrames,
-  replaySnapshotCoveredQueries
-} from './terminal-multiplex-yielded-queries'
+  dropQueuedOutputShownBySnapshot,
+  noteOutputLostAfterSnapshot
+} from './terminal-multiplex-recovery-image'
+import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
 
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
@@ -95,6 +94,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       if (!isMultiplexStreamAttached(state, stream)) {
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
+      let droppedThroughSeq = serialized.seq
       if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
         stream.recoveryImage = {
@@ -102,18 +102,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           pendingEscapeTailAnsi: serialized.pendingEscapeTailAnsi,
           numbering
         }
-        const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
-          typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
-        markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
-        const retained = stream.ackPendingOutput
-          .filter((chunk) => !isCovered(chunk))
-          .map((chunk) => cutFrameAtSnapshot(stream, chunk, snapshotSeq))
-        stream.ackPendingOutput = retained
-        stream.ackPendingOutputBytes = retained.reduce(
-          (total, chunk) => total + chunk.bytes.byteLength,
-          0
-        )
-        releaseAckPendingHoldbackIfDrained(state, stream)
+        dropQueuedOutputShownBySnapshot(state, stream, snapshotSeq)
+        droppedThroughSeq = noteOutputLostAfterSnapshot(stream, snapshotSeq)
       }
       stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
       stream.ackRecoveryHistoryOwed = !carriesHistory
@@ -121,7 +111,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         state,
         stream,
         [],
-        serialized.seq,
+        droppedThroughSeq,
         serialized.pendingEscapeTailAnsi
       )
     } catch (error) {

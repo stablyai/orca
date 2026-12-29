@@ -20,9 +20,11 @@ import {
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
+import { dropQueuedOutputShownBySnapshot } from './terminal-multiplex-recovery-image'
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
+  replayQueriesDroppedBehindRequestedSnapshot,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 import {
@@ -280,6 +282,8 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
                 pendingEscapeTailAnsi: sentSnapshotEscapeTail,
                 numbering
               }
+              dropQueuedOutputShownBySnapshot(state, stream, sentSnapshotOutputSeq)
+              stream.droppedThroughSeq = 0
             }
             replaySnapshotCoveredQueries(
               state,
@@ -288,6 +292,8 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               sentSnapshotOutputSeq,
               sentSnapshotEscapeTail
             )
+          } else {
+            replayQueriesDroppedBehindRequestedSnapshot(state, stream, sentSnapshotEscapeTail)
           }
           for (const chunk of pendingOutput) {
             // Untagged snapshots reset live high-water, so suppress covered bytes; tagged side-consumer snapshots still owe live every chunk.

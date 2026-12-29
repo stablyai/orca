@@ -167,10 +167,13 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
       !state.canSendAckGatedOutput(stream, chunk.bytes.byteLength)
     ) {
       stream.ackOutputWaited = true
-      markYieldedQueriesDiscardedInFrames(
+      const dropped = appendAckPendingOutput(
         stream,
-        appendAckPendingOutput(stream, chunk, ackPendingOutputBudgetBytes(state, stream))
+        chunk,
+        ackPendingOutputBudgetBytes(state, stream)
       )
+      stream.droppedThroughSeq = dropped.findLast(({ seq }) => seq)?.seq ?? stream.droppedThroughSeq
+      markYieldedQueriesDiscardedInFrames(stream, dropped)
       return
     }
     state.sendAckGatedOutput(stream, chunk)

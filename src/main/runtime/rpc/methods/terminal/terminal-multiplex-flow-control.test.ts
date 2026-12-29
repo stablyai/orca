@@ -600,6 +600,133 @@ it.each([
   ])
 })
 
+it.each([
+  ['nothing waits', 8 * 1024 * 1024],
+  ['older output waits', 6]
+])(
+  'hands back queries dropped behind a requested image once, in order, while %s',
+  async (_when, window) => {
+    const { state, runtime, open, receive } = connectionWithSixBytesOfCredit()
+    state.ackTotalWindowBytes = window
+    const stream = await open(1)
+    markHiddenRendererPty(stream.ptyId)
+    const print = (text: string) =>
+      runtime.parts.ingestion.onPtyData(stream.ptyId, text, Date.now())
+    let output = ''
+    const { sendFrame } = state
+    state.sendFrame = (streamId, opcode, payload, ...rest) => {
+      if (opcode === TerminalStreamOpcode.Output) {
+        output += decodeTerminalStreamText(payload!)
+      }
+      return sendFrame(streamId, opcode, payload, ...rest)
+    }
+    print('abcdef')
+    stream.outputBatcher.flush()
+    print('\x1b[5n')
+    const { screens } = runtime.parts
+    const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+    const duringReads = [`\x1b[c${numberedLines(0, 5_000)}`, 'kept \x1b[5n']
+    vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+      async (...args) => {
+        const image = await serialize(...args)
+        print(duringReads.shift() ?? '')
+        return image
+      }
+    )
+    await state.sendRequestedSnapshot(stream, { requestId: 7 })
+    print('later \x1b[c')
+    stream.outputBatcher.flush()
+    while (stream.ackInFlightBytes > 0) {
+      receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+    }
+
+    expect(duringReads).toEqual([])
+    expect(output).toBe('abcdef\x1b[5n\x1b[ckept \x1b[5nlater \x1b[c')
+  }
+)
+
+/** What the app takes in: not what an untagged image shows, nor the first frame after a gap, for which it asks for a new image. */
+function readAsApp(
+  { state }: ReturnType<typeof connectionWithSixBytesOfCredit>,
+  stream: TerminalMultiplexStream
+) {
+  const taken = { output: '', askedForImage: false }
+  let imageSeq = 0
+  let expectedSeq = 0
+  const { sendFrame } = state
+  state.sendFrame = (streamId, opcode, payload, seq) => {
+    const text = payload ? decodeTerminalStreamText(payload) : ''
+    if (opcode === TerminalStreamOpcode.SnapshotStart) {
+      imageSeq = expectedSeq = JSON.parse(text).seq
+      taken.askedForImage = false
+    } else if (opcode === TerminalStreamOpcode.Output && !seq) {
+      taken.output += text
+    } else if (opcode === TerminalStreamOpcode.Output && seq! > imageSeq) {
+      if (seq! - text.length > expectedSeq && !taken.askedForImage) {
+        taken.askedForImage = true
+        queueMicrotask(() => void state.sendRequestedSnapshot(stream, {}))
+      } else {
+        taken.output += text
+        expectedSeq = seq!
+      }
+    }
+    return sendFrame(streamId, opcode, payload, seq)
+  }
+  return taken
+}
+
+it('hands back queries in queued output that the viewer drops after asking for a new image', async () => {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, open, receive } = connection
+  const stream = await open(1)
+  const taken = readAsApp(connection, stream)
+  markHiddenRendererPty(stream.ptyId)
+  const print = (text: string) => {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, text, Date.now())
+    stream.outputBatcher.flush()
+  }
+  print('abcdef')
+  print('\x1b[5n')
+  print('more\x1b[c')
+  await state.sendRequestedSnapshot(stream, {})
+  print('later')
+  while (stream.ackInFlightBytes > 0) {
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  }
+
+  expect(taken.output).toBe('abcdef\x1b[5n\x1b[clater')
+})
+
+it('hands back queries around output dropped while a recovery image was on its way', async () => {
+  // Every frame holds some, so the one after the gap does too.
+  const queries = Array.from({ length: 50 }, (_, i) => (i % 2 === 0 ? '\x1b[5n' : '\x1b[c'))
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, open } = connection
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const taken = readAsApp(connection, stream)
+  markHiddenRendererPty(stream.ptyId)
+  runtime.parts.ingestion.onPtyData(stream.ptyId, '$ ', Date.now())
+  stream.outputBatcher.flush()
+  const { screens } = runtime.parts
+  const serialize = screens.serializeAuthoritativeTerminalBuffer.bind(screens)
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementationOnce(
+    async (...args) => {
+      const image = await serialize(...args)
+      const flood = queries.map((query, i) => `${query}${numberedLines(i * 100, (i + 1) * 100)}`)
+      runtime.parts.ingestion.onPtyData(stream.ptyId, flood.join(''), Date.now())
+      return image
+    }
+  )
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  await vi.waitFor(() => expect(stream.buffering).toBe(true))
+  await vi.waitFor(() => expect(stream.buffering).toBe(false))
+
+  const taking = taken.output.split('\x1b[').slice(1)
+  expect(taking.map((text) => (text.startsWith('5n') ? '\x1b[5n' : '\x1b[c'))).toEqual(queries)
+})
+
 // The image was taken at 500, but the server lost the connection after 300; the lost 200 never arrive.
 it.each([
   ['reattaches to it', { value: 520, generation: 'continued', connection: 2 }],

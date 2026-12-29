@@ -1,9 +1,11 @@
 import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
+import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
   cutFrameAtSnapshot,
   markYieldedQueriesDiscardedInFrames,
+  outputGapFrame,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 
@@ -45,4 +47,38 @@ export function takeOutputAfterRecoveryImage(
     replaySnapshotCoveredQueries(connection, stream, [], image.seq, image.pendingEscapeTailAnsi)
   }
   return rest
+}
+
+/** Output still queued that a snapshot already shows would be drawn twice, or dropped by the viewer with its queries. */
+export function dropQueuedOutputShownBySnapshot(
+  connection: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream,
+  snapshotSeq: number
+): void {
+  const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
+    typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
+  markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
+  const retained = stream.ackPendingOutput
+    .filter((chunk) => !isCovered(chunk))
+    .map((chunk) => cutFrameAtSnapshot(stream, chunk, snapshotSeq))
+  stream.ackPendingOutput = retained
+  stream.ackPendingOutputBytes = retained.reduce(
+    (total, chunk) => total + chunk.bytes.byteLength,
+    0
+  )
+  releaseAckPendingHoldbackIfDrained(connection, stream)
+}
+
+/** Marks output dropped that is newer than the image just sent. Returns how far output is shown or gone. */
+export function noteOutputLostAfterSnapshot(
+  stream: TerminalMultiplexStream,
+  snapshotSeq: number
+): number {
+  const lostThrough = stream.droppedThroughSeq
+  stream.droppedThroughSeq = 0
+  if (lostThrough <= snapshotSeq) {
+    return snapshotSeq
+  }
+  stream.ackPendingOutput.unshift(outputGapFrame(lostThrough))
+  return lostThrough
 }
