@@ -2,6 +2,10 @@ import { translate } from '@/i18n/i18n'
 import { BOT_SLACK_DESKTOP_ERRORS } from '#shared/connector-bot-slack-contract'
 import { hostSetupErrorMessage } from '@/lib/host-copy/bot-host-copy'
 
+/** Where a company's Teams admin publishes, uploads and allows apps. */
+export const TEAMS_ADMIN_APPS_URL = 'https://admin.teams.microsoft.com/policies/manage-apps'
+export const TEAMS_URL = 'https://teams.microsoft.com/'
+
 /** What to tell the owner for a Teams error code, the cloud's or the host's; `hostName` names a server. */
 export function botTeamsErrorMessage(code: string, hostName: string | null): string {
   return (
@@ -9,6 +13,14 @@ export function botTeamsErrorMessage(code: string, hostName: string | null): str
     translate('bots.errors.generic', 'Something went wrong. Try again.')
   )
 }
+
+/** What an update can cost, said before the file is saved and once Teams shows the new name. */
+export const teamsAddAgainNote = (name: string): string =>
+  translate(
+    'bots.teams.update.addAgain',
+    'After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads.',
+    { name }
+  )
 
 /** Whether a sign-in ended for a reason signing in again can't help with. */
 export const isTeamsHostError = (code: string, hostName: string | null): boolean =>

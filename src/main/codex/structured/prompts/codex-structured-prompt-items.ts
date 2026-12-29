@@ -54,6 +54,9 @@ function codexApprovalOption(
   }
 }
 
+/** Codex names no tool, so this is what tells that the detail is a command. */
+export const CODEX_COMMAND_TITLE = 'Run a command?'
+
 const PENDING = {
   state: 'pending',
   selectedOptionId: null,
@@ -128,7 +131,7 @@ export function codexApprovalItem(input: {
   return {
     kind: 'approval',
     title:
-      input.method === CODEX_COMMAND_APPROVAL_METHOD ? 'Run a command?' : 'Approve this action?',
+      input.method === CODEX_COMMAND_APPROVAL_METHOD ? CODEX_COMMAND_TITLE : 'Approve this action?',
     detail: boundNullablePromptText(approvalDetail(params) ?? input.detail),
     options: codexApprovalOptions(input.params),
     resolution: { ...PENDING }
