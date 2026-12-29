@@ -131,7 +131,7 @@ export async function readSessionModels(
       cleanupRegistered = true
     }
     if (launchedModel !== undefined) {
-      list.noteAttempt(launchedModel)
+      list.attemptedModels.push(launchedModel)
       const running = options.read().current.model
       // An unresolved --model leaves OMP on its default with a menu that is not that model's.
       if (running !== launchedModel) {

@@ -25,7 +25,7 @@ export type AcpSessionModelProgress = {
 /** The models one listing session reported, and what it has learned about their effort menus. */
 export class AcpSessionModelList {
   private readonly indices: ReadonlyMap<string, number>
-  private readonly attempted: string[] = []
+  readonly attemptedModels: string[] = []
   offlineFallback = false
 
   constructor(public models: AgentSessionModelOption[]) {
@@ -63,13 +63,9 @@ export class AcpSessionModelList {
     )
   }
 
-  noteAttempt(id: string): void {
-    this.attempted.push(id)
-  }
-
   snapshot = (): AcpSessionModelProgress => ({
     models: [...this.models],
-    attemptedModels: [...this.attempted],
+    attemptedModels: [...this.attemptedModels],
     ...(this.offlineFallback ? { offlineFallback: true } : {})
   })
 }
@@ -110,7 +106,7 @@ export async function probeAcpModelEfforts(
     if (!list.row(id)) {
       // A verified choice can be absent during startup. Reopening it must not relaunch DSH.
       if (list.offlineFallback) {
-        list.noteAttempt(id)
+        list.attemptedModels.push(id)
       }
       continue
     }
@@ -123,7 +119,7 @@ export async function probeAcpModelEfforts(
     }
     // Retry a provisional menu on a healthy listing, but keep refusals bounded.
     if (!list.offlineFallback || !list.knowsEfforts(id)) {
-      list.noteAttempt(id)
+      list.attemptedModels.push(id)
     }
     if (deferred?.demanded().has(id)) {
       publish()
