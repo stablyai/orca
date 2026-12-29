@@ -59,6 +59,16 @@ export const getAccountsLocationSearchEntries = createLocalizedCatalog(() => [
   }
 ])
 
+const getAutomaticSwitchingSearchEntries = createLocalizedCatalog(() => [
+  {
+    title: translate('accounts.automaticSwitch.title', 'Switch accounts automatically'),
+    keywords: searchKeywords([
+      ['auto.components.settings.accounts.search.06662af91e', 'account'],
+      ['auto.components.settings.accounts.search.5b3f18ef4a', 'switch']
+    ])
+  }
+])
+
 export const getAccountsCodexSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('auto.components.settings.accounts.search.54c541fc6e', 'Codex accounts'),
@@ -223,6 +233,7 @@ export const getAccountsCursorSearchEntries = createLocalizedCatalog(() => [
 function buildAccountsPaneSearchEntries(includeZcodeCliSetup: boolean): SettingsSearchEntry[] {
   return [
     ...getAccountsLocationSearchEntries(),
+    ...getAutomaticSwitchingSearchEntries(),
     ...getAccountsClaudeSearchEntries(),
     ...getAccountsCodexSearchEntries(),
     ...getAccountsOpencodeSearchEntries(),
