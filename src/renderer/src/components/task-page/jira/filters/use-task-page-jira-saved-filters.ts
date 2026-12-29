@@ -109,8 +109,11 @@ export function useTaskPageJiraSavedFilters(
           setPendingLifetime(lifetime)
           setSnapshot({ owner, state: { ...next, activeFilterId: null } })
           setLoading(false)
-          const cleared = await mutateJiraSavedFilters(target, { kind: 'select', id: null })
-          if (!isCurrent()) {
+          // On failure the clear stays recorded, so the next search edit retries it.
+          const cleared = await mutateJiraSavedFilters(target, { kind: 'select', id: null }).catch(
+            () => null
+          )
+          if (!isCurrent() || !cleared) {
             return
           }
           lifetime.state = cleared
@@ -131,9 +134,7 @@ export function useTaskPageJiraSavedFilters(
         if (isCurrent()) {
           setError(
             readIpcErrorDetail(reason) ??
-              (clearingSelection
-                ? translate('jira.savedFilters.saveFailed', 'Could not save Jira filters.')
-                : translate('jira.savedFilters.loadFailed', 'Could not load saved Jira filters.'))
+              translate('jira.savedFilters.loadFailed', 'Could not load saved Jira filters.')
           )
         }
       } finally {
@@ -175,7 +176,10 @@ export function useTaskPageJiraSavedFilters(
         return false
       }
       lifetime.state = next
-      setSnapshot({ owner, state: next })
+      // Until the host saves the clear, only an explicit pick may bring its old selection back.
+      const activeFilterId =
+        lifetime.clearSelectionAfterRead && mutation.kind !== 'select' ? null : next.activeFilterId
+      setSnapshot({ owner, state: { ...next, activeFilterId } })
       if (mutation.kind === 'select') {
         const active = next.filters.find(
           (filter) => filter.id === mutation.id && filter.id === next.activeFilterId
@@ -186,7 +190,7 @@ export function useTaskPageJiraSavedFilters(
           return false
         }
         lifetime.clearSelectionAfterRead = false
-      } else if (mutation.kind === 'save' && next.activeFilterId === mutation.filter.id) {
+      } else if (mutation.kind === 'save' && activeFilterId === mutation.filter.id) {
         setQuery(mutation.filter.jql)
       } else if (mutation.kind === 'delete' && state.activeFilterId === mutation.id) {
         setQuery('')
