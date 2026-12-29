@@ -2,7 +2,7 @@ import {
   captureAgentCliPolicy,
   onTeamCapabilitiesInvalidated
 } from '../orca-profiles/cloud-auth/active-team-capabilities'
-import type { LocalAgent } from './agent-cli-local-update'
+import type { AutoUpdateAgent } from '../../shared/updater/agent-cli-update-mode'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
 import { consentWrite } from './agent-cli-consent'
 import { localHint } from './agent-cli-installed-version'
@@ -13,7 +13,7 @@ export function createAgentCliSchedule(
   store: Pick<RuntimeStore, 'onSettingsChanged'>,
   automatic: (fence: Fence) => boolean,
   busy: () => boolean,
-  evaluate: (fence: Fence, row?: undefined, agent?: LocalAgent) => Promise<unknown>,
+  evaluate: (fence: Fence, row?: undefined, agent?: AutoUpdateAgent) => Promise<unknown>,
   queued: () => AbortController | undefined,
   idle: () => void,
   start: () => Promise<void>
@@ -66,6 +66,16 @@ export function createAgentCliSchedule(
         for (const agent of ['codex', 'opencode2'] as const) {
           if (due === timer && automatic(fence) && localHint(agent).version) {
             await evaluate(fence, undefined, agent)
+          }
+        }
+        for (const agent of ['omp', 'copilot'] as const) {
+          if (due !== timer || !automatic(fence)) {
+            break
+          }
+          try {
+            await evaluate(fence, undefined, agent)
+          } catch (error) {
+            console.warn('[agent-cli-update] Scheduled check failed', error)
           }
         }
       } catch (error) {

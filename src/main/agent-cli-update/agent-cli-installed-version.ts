@@ -1,5 +1,8 @@
 import type { LocalAgent, LocalBinding } from './agent-cli-local-update'
-import { compareAppVersions } from '../../shared/app-lifecycle/identity/app-version'
+import {
+  compareAppVersions,
+  parseCliVersion
+} from '../../shared/app-lifecycle/identity/app-version'
 import { latestReleaseFor } from './agent-cli-update-plan'
 import { homedir } from 'node:os'
 import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
@@ -15,7 +18,18 @@ const UNREAD_RETRY_MS = 10 * 60_000
 // Each --version starts a full CLI runtime (often Node); a dozen at once spikes memory and CPU.
 const versionReads = new PrioritySemaphore(3)
 type VersionRead = { stamp: string; file: string | null; version: string | null; at: number }
-const versions = new Map<string, VersionRead>()
+const brands = {
+  omp: /^omp\/(\d+\.\d+\.\d+)\r?\n/,
+  copilot: /^GitHub Copilot CLI (\d+\.\d+\.\d+)\.?\r?\n/
+}
+type Brand = keyof typeof brands | 'unread'
+type Observation = VersionRead & { brand?: Brand }
+const versions = new Map<string, Observation>()
+
+function reusable(prior: Observation, recheck: boolean | 'fresh', direct: boolean, now: number) {
+  const unread = !prior.version || (direct && prior.brand === 'unread')
+  return recheck !== 'fresh' && ((!unread && !recheck) || now - prior.at < UNREAD_RETRY_MS)
+}
 
 /** The version last read for this program, without running it; null unless `file` is still the one read. */
 export function knownCliVersion(program: string, file: string | null): string | null {
@@ -57,30 +71,50 @@ export async function installedVersion(
   const installed = await fileIdentity(cli.realPath)
   const stamp = JSON.stringify([installed?.stamp ?? cli.realPath, programStamp])
   const { parseVersion } = agentCliUpdateDefinition(agent)
-  const known = recheck === 'fresh' ? undefined : versions.get(cli.program)
-  const unchanged = known?.stamp === stamp
-  if (unchanged && ((known.version && !recheck) || Date.now() - known.at < UNREAD_RETRY_MS)) {
-    return known.version
+  const known = versions.get(cli.program)
+  const prior = known?.stamp === stamp ? known : undefined
+  const direct = cli.resolveDirect
+  if (prior && reusable(prior, recheck, !!direct, Date.now())) {
+    return direct && (prior.brand !== agent || !(await direct('cached'))) ? null : prior.version
   }
+  let brand: Brand | undefined
   const release = await versionReads.acquire(0)
   let read: Awaited<ReturnType<typeof readAgentCliVersion>>
   try {
-    if (local && (!(await local.current()) || (valid && !valid()))) {
+    const revalidate = local?.current ?? direct
+    if (revalidate && (!(await revalidate()) || (valid && !valid()))) {
       return null
     }
-    read = parseVersion
-      ? await readAgentCliVersion(input, parseVersion)
-      : await readAgentCliVersion(input)
+    read = await readAgentCliVersion(
+      input,
+      agent === 'omp' || agent === 'copilot'
+        ? (output) => {
+            const version = parseCliVersion(output)
+            const named = brands[agent].exec(output ?? '')?.[1]
+            if (version && named === version && !/(^|\.)0\d/.test(version)) {
+              brand = agent
+            }
+            return version
+          }
+        : parseVersion
+    )
+    if (direct && !(await direct('stamp'))) {
+      return null
+    }
   } finally {
     release()
   }
   // Hermes' --version can outlast the probe while it checks for updates itself.
-  const version = read.version ?? (unchanged ? known.version : null)
+  const version = read.version ?? (recheck === 'fresh' && !direct ? null : (prior?.version ?? null))
+  if (!read.version && prior?.brand) {
+    brand = 'unread'
+  }
   if (local && ((local.version && local.version !== version) || !(await local.current()))) {
     return null
   }
-  versions.set(cli.program, { stamp, file, version, at: Date.now() })
-  return version
+  versions.set(cli.program, { stamp, file, version, at: Date.now(), brand })
+  // Losing idle authority invalidates the offer, not the observation a waiting check needs.
+  return direct && (brand !== agent || !cli.directCurrent?.()) ? null : version
 }
 
 export function forgetInstalledVersion(cli: OwnAgentCli, aliases = false): void {

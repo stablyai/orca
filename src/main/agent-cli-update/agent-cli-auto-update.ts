@@ -1,7 +1,12 @@
 import { createAgentCliSchedule } from './agent-cli-schedule'
-import { ReceiptHistory } from './agent-cli-receipt-history'
+import { ReceiptHistory, supportsRetry } from './agent-cli-receipt-history'
 import { admitLocal } from './agent-cli-local-update'
-import { agentCliAutoUpdateOffer, cachedTarget, localOffer } from './agent-cli-auto-update-offer'
+import {
+  agentCliAutoUpdateOffer,
+  cachedTarget,
+  directAutoOffer,
+  localOffer
+} from './agent-cli-auto-update-offer'
 import { allowed, consentWrite } from './agent-cli-consent'
 import type { AutoRunRequest } from '../../shared/rpc-contract/host-management/agent-cli-update-params'
 import type { RuntimeStore } from '../runtime/construction/runtime-store-contract'
@@ -79,7 +84,7 @@ export function createAgentCliAutoUpdate(
     request: AutoRunRequest,
     fence = captureAgentCliPolicy()
   ): Promise<Receipt> {
-    if (request.agent !== 'claude') {
+    if (!supportsRetry(request.agent)) {
       throw new Error('Unsupported automatic update')
     }
     const flight = flights.get(request.requestId)
@@ -103,7 +108,8 @@ export function createAgentCliAutoUpdate(
         return retained
       }
       const row: Receipt = { ...request, retryUsed: false, outcome: 'deferred' }
-      const terminal = collision ? row : await evaluate(fence, row)
+      const agent = collision ? undefined : await history.requestedAgent(row)
+      const terminal = agent ? await evaluate(fence, row, agent) : undefined
       if (terminal && (terminal.outcome === 'failed' || terminal.outcome === 'succeeded')) {
         return terminal
       }
@@ -147,10 +153,14 @@ export function createAgentCliAutoUpdate(
         return
       }
       const settings = store.getSettings()
+      const current = () =>
+        !signal.aborted && authorized() && !busy(agent) && store.getSettings() === settings
       const eligible =
         agent === 'claude'
           ? await agentCliAutoUpdateOffer(settings, !!row)
-          : await localOffer(settings, agent)
+          : agent === 'omp' || agent === 'copilot'
+            ? await directAutoOffer(settings, agent, current)
+            : await localOffer(settings, agent)
       if (
         !eligible ||
         signal.aborted ||
@@ -162,11 +172,7 @@ export function createAgentCliAutoUpdate(
       const { targetVersion, channel, program } = eligible
       const install = { root: history.root, program, channel }
       const valid = () =>
-        !signal.aborted &&
-        authorized() &&
-        !busy(agent) &&
-        store.getSettings() === settings &&
-        (agent !== 'claude' || cachedTarget(channel) === targetVersion)
+        current() && (agent !== 'claude' || cachedTarget(channel) === targetVersion)
       const attempt = {
         outcome: 'pending' as const,
         highestTargetVersion: targetVersion,
@@ -217,7 +223,9 @@ export function createAgentCliAutoUpdate(
                   cli: current,
                   installedVersion
                 }))
-              : await admitLocal(source.local, installedVersion, targetVersion)) ||
+              : 'admit' in source
+                ? await source.admit(installedVersion)
+                : await admitLocal(source.local, installedVersion, targetVersion)) ||
             !valid()
           ) {
             return false
