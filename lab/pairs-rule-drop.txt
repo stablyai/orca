@@ -95,3 +95,14 @@ BEFORE THE COUNTED RUNS, after the sixth trial (52426469778; its numbers are not
 Limit 1 (100%), limit 2 (5 points) and all others are unchanged.
 Counted: part 1 is run "forced" (12 jobs, four pairs, 45 floods) and run "forcedold" (12 jobs: main, oldapp, oldmain). Part 2 is run "drop" (24 jobs, in two halves), after a short trial of its two
 pairs. Each is judged once, when all its jobs have ended.
+
+ADDED 2026-12-29 02:28 UTC, by decision of the coordinator, before any counted result was read. The old app's own repeats (correction 2 above) stay on their own line under two conditions:
+1. PROOF FOR EACH SPOT. A joint goes on that line only if the record of the positions that the server sent shows that all output of that very spot, from the first block drawn that the picture already
+   showed up to the joint, was sent once and in order (forced.py, proven()). No proof, for whatever reason: it counts as a repeat of the build under test. The same check holds in every arm, so also for
+   v1.4.324 on main's server. On the sixth trial's records it accepts the one such joint, and refuses it when a block is doubled, left out, swapped or crosses the picture, and refuses main's three real repeats.
+   The record holds positions and lengths, not the text.
+2. NO MORE OF THEM THAN ON MAIN'S SERVER. In the 12 "forcedold" jobs, where both servers run side by side, v1.4.324's own repeats in 100 floods are compared: oldapp must not have more than oldmain, whichever
+   side draws them. There is no margin: any excess is a MISS. All repeats together are shown beside it, since on main's server a joint without proof counts as an ordinary repeat.
+In part 2 the app is main's, which should have no such joint. Any there is counted as a repeat without asking for proof, and is shown.
+The first start of the counted part "forced" (run 52432566956) was cancelled minutes after it began and none of it was read: it kept no record of these joints, so condition 1 could not have been judged.
+It is started again in full with the same builds, sizes and limits; only the saving of that record is new.

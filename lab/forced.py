@@ -4,6 +4,26 @@ import collections, glob, json, math, os, statistics as st, sys
 DIR, TRIAL = sys.argv[1], '--trial' in sys.argv
 ARMS, FIXED = ('main', 'fix', 'oldapp', 'oldserver', 'oldmain'), ('fix', 'oldapp')
 SETS = {'forced': {'main', 'fix', 'oldapp', 'oldserver'}, 'forcedold': {'main', 'oldapp', 'oldmain'}}
+def proven(log, i):
+    """Entry i is a joint where the app drew held output over a newer picture. True only if the record shows that the server sent all of that spot once and in order:
+    from the first block drawn that the picture already showed, up to the joint, each block starts where the last one or a picture ended."""
+    pic = next((k for k in range(i, -1, -1) if log[k][1] == 'picture'), None)
+    if pic is None or not isinstance(log[pic][2], int): return False
+    over = [x[2] for x in log[pic:i] if x[1] == 'held, now drawn' and isinstance(x[2], int) and x[2] <= log[pic][2] and not (x[3] is not None and x[3] >= x[2])]
+    first = next((k for k in range(pic) if over and log[k][1] == 'output' and log[k][3] == over[0]), None)
+    if first is None: return False
+    at, ends = log[first][2], []
+    for x in log[first:i]:
+        if x[1] in ('across', 'shown', 'gaps'): return False
+        # Blocks without a position may hold nothing but queries that the server handed back.
+        if x[1] == 'no position' and (x[2] != len(x[3]) or x[3].replace('\x1b[5n', '').replace('\x1b[c', '')): return False
+        if x[1] == 'picture': ends.append(x[2])
+        if x[1] == 'output':
+            if x[2] != at and x[2] not in ends: return False
+            at = x[3]
+    return True
+
+
 t = collections.Counter()
 seen = collections.Counter()
 events = collections.defaultdict(list)
@@ -25,14 +45,23 @@ for mode in ('node-ab', 'bun-ab', 'bun-daemon-ab'):
             assert (TRIAL or size == 45) and size == len(n['lines']) == len(n['pos']) and len(n['asked']) == size - (size + 2) // 3, f'void: {d}'
             t[arm, 'floods'] += size
             assert n['checks']['repeats']['repeats'] == n['checks']['missing']['missing'] == 1, f'void: {d}'
-            for q, w in zip(n['lines'], n['pos']):
-                for k, v in zip(('repeats', 'missing', 'changed'), (q[1] + w[6], q[2] + w[7], q[3])):
+            for i, (q, w) in enumerate(zip(n['lines'], n['pos'])):
+                own = 0
+                if w[13]:
+                    log = json.load(open(f'{d}/behind-{i}.json'))['log']
+                    own = sum(proven(log, k) for k, x in enumerate(log) if x[1] == 'nearBehind')
+                    print('  OVERDRAWN', os.path.basename(job), os.path.basename(d), 'flood', i, f'{own} of {w[13]} proven', [x[2] for x in log if x[1] == 'nearBehind'])
+                unproven = max(0, w[13] - own)
+                t[arm, 'overdrawn by the app, proven'] += own
+                t[arm, 'overdrawn, no proof: counted as repeats'] += unproven
+                if kind == 'forcedold': t[arm, 'forcedold floods'] += 1; t[arm, 'forcedold own'] += own; t[arm, 'forcedold all'] += own + unproven + w[6] + q[1]
+                for k, v in zip(('repeats', 'missing', 'changed'), (q[1] + w[6] + unproven, q[2] + w[7], q[3])):
                     t[arm, k] += v > 0
                     t[arm, mode, k] += v > 0
                 t[arm, 'of these at the end'] += sum(q[1:4]) > 0
                 for k, v in zip(('pictures', 'across', 'shown', 'gaps', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away', 'crossings drawn', 'crossings already in a newer picture', 'crossings that the app threw away', 'joints where the app drew held output over a newer picture'), w):
                     t[arm, k] += v
-                if len(w) > 10 and w[10]: t[arm, 'floods with a crossing drawn'] += 1; t[arm, '  and a repeat read there'] += w[6] > 0
+                if len(w) > 10 and w[10]: t[arm, 'floods with a crossing drawn'] += 1; t[arm, '  and a repeat read there'] += w[6] + unproven > 0
                 t[arm, mode, 'pictures'] += w[0]
                 t[arm, mode, 'across'] += w[1]
             for q in n['queries']:
@@ -89,5 +118,8 @@ for a in FIXED:
         checks[f'{a}: no {k}'] = t[a, k] == 0
     checks[f'{a}: answers no worse than main (upper end at most 5 points)'] = worse[a] <= 0.05
     checks[f'{a}: new output shown after every event'] = all(all(v) for (x, e), v in events.items() if x == a)
+own = {a: t[a, 'forcedold own'] / max(1, t[a, 'forcedold floods']) for a in ('oldapp', 'oldmain')}
+print('lines repeated by the old app itself, in 100 floods:', {a: round(100 * v, 2) for a, v in own.items()}, 'and with all other repeats:', {a: round(100 * t[a, 'forcedold all'] / max(1, t[a, 'forcedold floods']), 2) for a in own})
+checks['oldapp: the old app repeats no more by itself than with the server of main'] = own['oldapp'] <= own['oldmain']
 for k, v in checks.items(): print('pass' if v else 'MISS', k)
 print('PASS' if all(checks.values()) else 'MISSED')

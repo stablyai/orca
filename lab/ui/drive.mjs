@@ -1234,6 +1234,8 @@ if (MODE.endsWith('-ab')) {
         // Each lost query or answer leaves its record, so its place can be read and not guessed.
         if (s !== 6 || a !== 5 || so !== 6 || ao !== 5) fs.writeFileSync(`${OUT}/asks-${i}.json`, JSON.stringify({ id, queries: n.queries.at(-1), log: await p().evaluate(() => __meter.at.log) }))
       }
+      // The record of every joint where the app drew held output over a newer picture: the judge needs it as proof for that very spot.
+      if (n.pos.at(-1)[13]) fs.writeFileSync(`${OUT}/behind-${i}.json`, JSON.stringify({ id, r, log: await p().evaluate(() => __meter.at.log) }))
       const near = n.pos.at(-1)[6] + n.pos.at(-1)[7] + n.pos.at(-1)[3]
       if (count(r) || wrong || near) {
         const log = await p().evaluate(() => __meter.at.log)

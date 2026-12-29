@@ -37,11 +37,11 @@ for mode, want in SERVERS.items():
                 assert size == len(n['lines']) == len(n['pos']), f'void: {d} has floods without a line check'
                 assert n['checks']['repeats']['repeats'] == n['checks']['missing']['missing'] == 1, f'void: {d}'
                 for q, w in zip(n['lines'], n['pos']):
-                    for k, v in zip(('floods with repeats', 'floods with missing lines', 'floods with changed lines'), (q[1] + w[6], q[2] + w[7], q[3])):
+                    for k, v in zip(('floods with repeats', 'floods with missing lines', 'floods with changed lines'), (q[1] + w[6] + w[13], q[2] + w[7], q[3])):
                         c[k] += v > 0
                     c['floods with odd lines at the end'] += sum(q[1:4]) > 0
                 for q in n['pos']:
-                    for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away'), q):
+                    for k, v in zip(('pictures', 'blocks across a picture', 'blocks shown already', 'gaps in positions', 'blocks', 'joints read', '', '', 'joints after output that the app threw away', 'times the app threw held output away', 'crossings drawn', 'crossings already in a newer picture', 'crossings that the app threw away', 'joints where the app drew held output over a newer picture'), q):
                         c[k] += v
                 for o in n['odd']:
                     print('  ODD', os.path.basename(p), os.path.basename(d), json.dumps(o)[:500])
