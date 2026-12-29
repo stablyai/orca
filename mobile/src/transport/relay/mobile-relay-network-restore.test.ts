@@ -37,10 +37,11 @@ function host(firstFailure: () => Error = networkDrop, slowDialMs = 0) {
   let dials = 0
   let inFlight = false
   let holdNext = false
+  let jitter = [0xff, 0xff]
   const reconnect: RelayReconnectController = new RelayReconnectController(
     {
       now: Date.now,
-      randomBytes: () => new Uint8Array([0xff, 0xff]),
+      randomBytes: () => new Uint8Array(jitter),
       setTimer: (handler, ms) => setTimeout(handler, ms),
       clearTimer: clearTimeout
     },
@@ -80,6 +81,9 @@ function host(firstFailure: () => Error = networkDrop, slowDialMs = 0) {
       holdNext = true
     },
     inFlight: () => inFlight,
+    jitter: (bytes: number[]) => {
+      jitter = bytes
+    },
     failWith: (next: () => Error) => {
       failure = next
     },
@@ -117,6 +121,17 @@ describe('Relay recovery on a connectivity handoff', () => {
     // That one dial failing books the escalated wait again, not another immediate dial.
     vi.advanceTimersByTime(9_000)
     expect(dials() - before).toBe(1)
+  })
+
+  it('retries on the new network when its cooldown expires before the old network timer', () => {
+    const { reconnect, holdNextDial, inFlight, jitter } = host()
+    vi.advanceTimersByTime(1_000)
+    jitter([0x20, 0x00])
+    // The handoff dial fails at once; its few-second backoff must not wait out the old ~30 s timer.
+    handoff(reconnect, 'wifi')
+    holdNextDial()
+    vi.advanceTimersByTime(5_000)
+    expect(inFlight()).toBe(true)
   })
 
   it('sustained flapping for 30 s gives a host at most four dials', () => {
