@@ -129,6 +129,7 @@ function Section({
   activeId?: string | null
 }): React.JSX.Element {
   const { dialog, setDialog, restoreAddFocus } = useRuntimeServersPage()
+  const canMakeDefaultFromComputerCard = !web && activeId !== null && environments.length > 0
   return (
     <SettingsSection
       id="servers"
@@ -138,7 +139,12 @@ function Section({
       fullWidthDescriptionOnNarrow
     >
       <div className="space-y-6">
-        {web ? null : <RuntimeShareComputerSection />}
+        {web ? null : (
+          <RuntimeShareComputerSection
+            isDefault={activeId === null && environments.length > 0}
+            onMakeDefault={canMakeDefaultFromComputerCard ? () => {} : undefined}
+          />
+        )}
         <div className="space-y-2">
           <RuntimeServerListHeader />
           <RuntimeServerList
@@ -166,11 +172,10 @@ function Section({
             onChanged={() => {}}
           />
           <RuntimeDefaultHostFallback
-            allowLocalRuntime={!web}
             activeValue={activeId ?? (web ? NO_RUNTIME_VALUE : LOCAL_RUNTIME_VALUE)}
             environments={environments}
             isBusy={false}
-            onUseThisComputer={() => {}}
+            onUseThisComputer={!web && !canMakeDefaultFromComputerCard ? () => {} : undefined}
           />
         </div>
         <RuntimeAddServerDialog

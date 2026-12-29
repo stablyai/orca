@@ -34,6 +34,7 @@ export const removeWithUnsavedFiles = defineFixture({
       removingId={null}
       removeError={null}
       removingActiveServer={false}
+      allowLocalRuntime
       onOpenChange={() => {}}
       onCancel={() => {}}
       onConfirm={() => {}}

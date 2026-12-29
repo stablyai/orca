@@ -5,16 +5,14 @@ import { Button } from '../../../ui/button'
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './runtime-environment-selection'
 
 type RuntimeDefaultHostFallbackProps = {
-  allowLocalRuntime: boolean
   activeValue: string
   environments: PublicKnownRuntimeEnvironment[]
   isBusy: boolean
-  onUseThisComputer: (trigger: HTMLButtonElement) => void
+  onUseThisComputer?: (trigger: HTMLButtonElement) => void
 }
 
 /** Listed defaults show a Default tag on their row; this line covers a default the list omits. */
 export function RuntimeDefaultHostFallback({
-  allowLocalRuntime,
   activeValue,
   environments,
   isBusy,
@@ -48,7 +46,7 @@ export function RuntimeDefaultHostFallback({
       <span className="min-w-0 truncate" title={label}>
         {label}
       </span>
-      {allowLocalRuntime ? (
+      {onUseThisComputer ? (
         <>
           <span aria-hidden>·</span>
           <Button

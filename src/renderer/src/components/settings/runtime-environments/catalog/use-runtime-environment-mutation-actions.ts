@@ -142,10 +142,15 @@ export function useRuntimeEnvironmentMutationActions({
       if (isRuntimeEnvironmentRemovalBlocked(settings.activeRuntimeEnvironmentId, environment.id)) {
         if (mountedRef.current) {
           setRemoveError(
-            t(
-              'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
-              'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
-            )
+            allowLocalRuntime
+              ? t(
+                  'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerDesktopBlocked',
+                  'This server is the default host for new projects. Choose Make default on the This computer card before removing it.'
+                )
+              : t(
+                  'auto.components.settings.RuntimeEnvironmentsPane.removeDefaultServerRowMenuBlocked',
+                  'This server is the default host for new projects. Change the default from a server’s ⋯ menu before removing it.'
+                )
           )
         }
         return false

@@ -19,12 +19,15 @@ import { RuntimePairingUrlGenerator } from './RuntimePairingUrlGenerator'
 import { useThisComputerName } from '../../../machine-identity/use-published-machine-name'
 import { runtimePairingLinkCache } from './runtime-pairing-link-state'
 
-/** Desktop only: this computer's row, named as others see it, with Share or Manage on the right. */
 export function RuntimeShareComputerSection({
-  isDefault = false
+  isDefault = false,
+  isBusy = false,
+  onMakeDefault
 }: {
   /** Tag only when remote servers are listed; alone, this computer is the default by elimination. */
   isDefault?: boolean
+  isBusy?: boolean
+  onMakeDefault?: (trigger: HTMLButtonElement) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
@@ -131,13 +134,26 @@ export function RuntimeShareComputerSection({
               </div>
             )}
           </div>
-          <DialogTrigger asChild>
-            <Button type="button" variant="outline" size="xs" className="shrink-0">
-              {activeLinkCount
-                ? t('auto.components.settings.serverList.manageShare', 'Manage')
-                : t('auto.components.settings.serverList.share', 'Share')}
-            </Button>
-          </DialogTrigger>
+          <div className="flex min-w-0 flex-wrap items-center justify-end gap-1">
+            {onMakeDefault ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                disabled={isBusy}
+                onClick={(event) => onMakeDefault(event.currentTarget)}
+              >
+                {t('auto.components.settings.serverList.makeComputerDefault', 'Make default')}
+              </Button>
+            ) : null}
+            <DialogTrigger asChild>
+              <Button type="button" variant="outline" size="xs">
+                {activeLinkCount
+                  ? t('auto.components.settings.serverList.manageShare', 'Manage')
+                  : t('auto.components.settings.serverList.share', 'Share')}
+              </Button>
+            </DialogTrigger>
+          </div>
         </div>
       </div>
       <DialogContent className="sm:max-w-xl" scrollable>
