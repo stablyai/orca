@@ -58,7 +58,7 @@ export const STRUCTURED_AGENT_SESSION_MCP_METHODS = [
           : null
       const workspaceKey = isBot
         ? resolveBotMcpWorkspaceKey(
-            botOfHomeWorkspace(ctx.runtime.bots.list(), saved.location.workspaceId),
+            botOfHomeWorkspace(ctx.runtime.parts.bots.records.list(), saved.location.workspaceId),
             ctx.runtime
           )
         : mcpServerWorkspaceKeyOf(saved.location.workspaceId)

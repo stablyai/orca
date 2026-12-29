@@ -192,10 +192,15 @@ async function readScroll(page) {
 }
 
 async function assertEdges(page, label, edges) {
-  const read = await readScroll(page)
   // A small screen with large text can overflow even with a folded command.
-  const expected = edges ?? (read.overflows ? 'bottom' : '')
-  assert.equal(read.edges, expected, `${label}: faded edges`)
+  const expectedEdges = ({ overflows }) => edges ?? (overflows ? 'bottom' : '')
+  let read = await readScroll(page)
+  // The web scroll view reports a scroll soon after another one only once scrolling stops.
+  const deadline = Date.now() + 2_000
+  while (read.edges !== expectedEdges(read) && Date.now() < deadline) {
+    read = await readScroll(page)
+  }
+  assert.equal(read.edges, expectedEdges(read), `${label}: faded edges`)
   assert.ok(read.surfaceOnly, `${label}: fade colors ${read.colors.join(' ')}`)
   assert.ok(read.barWidth <= 12, `${label}: ${read.barWidth}px scroll bar`)
 }

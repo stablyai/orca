@@ -168,7 +168,7 @@ export function runtimeBotItemAnswerDeps(runtime: OrcaRuntimeService): BotItemAn
   return {
     accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
-    bot: (botId) => runtime.bots.list().find((entry) => entry.id === botId),
+    bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
     linkOfChat: origin.linkOfChat,
     get: (uid) => store.get(uid),
     itemSlackOrigin: (uid) => store.itemSlackOrigin(uid),

@@ -147,7 +147,7 @@ function setupOnHost(cloud: ConnectorCloud) {
   const params = { botId: 'bot-1', teamId: 'T1', expectedAccountId: 'owner' } as never
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {} },
+      parts: { bots: { records: { assertEnabled: () => {} } } },
       notifyConnectorStatusChanged: () => {},
       getConnectorCloud: () => cloud
     }

@@ -7,13 +7,20 @@ import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 type BotsRead = {
-  bots: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] }
+  parts: {
+    bots: {
+      records: { enabled(): boolean; list(): readonly Pick<Bot, 'id' | 'name' | 'paused'>[] }
+    }
+  }
 }
 
 /** Whether this computer listens for asks from capable paired servers: some agent here can take one.
  *  With a server's switch off its asks prompt a person. */
 export function listensForPairedServerAsks(runtime: BotsRead): boolean {
-  return runtime.bots.enabled() && runtime.bots.list().some((bot) => !bot.paused)
+  return (
+    runtime.parts.bots.records.enabled() &&
+    runtime.parts.bots.records.list().some((bot) => !bot.paused)
+  )
 }
 
 type ListeningRuntime = BotsRead & {
