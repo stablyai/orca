@@ -4,7 +4,11 @@ import {
   iterateAgentDraftPasteContentChunks,
   measureSanitizedUtf8ByteLength
 } from '../../../../shared/terminal/input/agent-draft-paste-chunks'
-import { normalizeTerminalPasteLineEndings } from '../../../../shared/terminal/input/terminal-bracketed-paste-text'
+import {
+  BRACKETED_PASTE_END,
+  BRACKETED_PASTE_START,
+  normalizeTerminalPasteLineEndings
+} from '#shared/terminal/input/terminal-bracketed-paste-text'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground-verdict'
@@ -155,6 +159,14 @@ export function pasteStartupDraftInCustody(
       }
       const verifiedOnly = requiresVerifiedForegroundAgent(draft.agent)
       const stepGuard = verifiedOnly ? createStepDraftGuard(host, draft.agent) : null
+      let pasteOpen = false
+      const write = (data: string): void => {
+        assertOriginal()
+        if (host.isStopRequested(target.ptyId)) {
+          throw new Error('terminal_not_writable')
+        }
+        host.readiness.write(target.ptyId, data, 'launch')
+      }
       try {
         if (stepGuard) {
           // Pin the verified process at readiness before any delayed hook or write.
@@ -218,25 +230,31 @@ export function pasteStartupDraftInCustody(
           for (const chunk of iterateAgentDraftPasteContentChunks(finalText)) {
             if (stepGuard) {
               await stepGuard.beforeWrite(target.ptyId)
-              assertOriginal()
-              if (host.isStopRequested(target.ptyId)) {
-                throw new Error('terminal_not_writable')
-              }
             }
-            host.readiness.write(target.ptyId, chunk, 'launch')
+            if (chunk === BRACKETED_PASTE_END) {
+              pasteOpen = false
+            }
+            write(chunk)
+            if (chunk === BRACKETED_PASTE_START) {
+              pasteOpen = true
+            }
           }
         }
         if (shouldSubmit) {
           if (stepGuard) {
             await stepGuard.beforeWrite(target.ptyId)
-            assertOriginal()
-            if (host.isStopRequested(target.ptyId)) {
-              throw new Error('terminal_not_writable')
-            }
           }
-          host.readiness.write(target.ptyId, submitInput, 'launch')
+          write(submitInput)
         }
       } finally {
+        if (stepGuard && pasteOpen) {
+          try {
+            await stepGuard.beforeWrite(target.ptyId)
+            write(BRACKETED_PASTE_END)
+          } catch {
+            // Never close a partial paste on a replacement process or mask the original failure.
+          }
+        }
         stepGuard?.dispose()
       }
     }

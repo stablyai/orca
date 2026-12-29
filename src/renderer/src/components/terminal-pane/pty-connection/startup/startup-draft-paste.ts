@@ -16,7 +16,10 @@ import {
   writeTerminalPastePtyInput,
   writeTerminalPastePtyInputBatch
 } from '../../input/paste/terminal-pty-paste-writer'
-import { createPasteReadinessTimeoutNotice } from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
+import {
+  createPasteReadinessTimeoutNotice,
+  notifyStartupDraftPasteInterrupted
+} from '@/lib/agent-session/launch/prompt/launch-agent-paste-timeout-notice'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneStartupDraft, PaneSessionBase } from '../pane-session-field-groups'
 
@@ -184,12 +187,14 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
     }
     startupDraftPasteInFlight = true
     const prompt = session.startupDraftPrompt ?? ''
+    let claimed = !ownershipAgent
     let promptChangedBeforeClaim = false
     const claimPrompt = (): boolean => {
       if (prompt !== (session.startupDraftPrompt ?? '')) {
         promptChangedBeforeClaim = true
         return false
       }
+      claimed = true
       return true
     }
     const ownership = verifiedAgent
@@ -225,8 +230,11 @@ export function bindStartupDraftPaste(session: StartupDraftPasteSession): void {
       beforeEachWrite
     )
       .catch(() => false)
-      .then(() => {
+      .then((pasted) => {
         startupDraftPasteInFlight = false
+        if (claimed && !pasted) {
+          notifyStartupDraftPasteInterrupted(prompt)
+        }
         if (startupDraftPasteSettled) {
           return
         }

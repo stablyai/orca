@@ -76,6 +76,7 @@
     "updateAllCount_other": "Update all ({{count}})"
   },
   "agentLaunch": {
+    "draftPasteInterrupted": "Orca could not confirm that all your notes were pasted. Check the terminal before pasting them again.",
     "opencode": {
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
       "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice.",

@@ -1,3 +1,4 @@
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
@@ -97,9 +98,11 @@ export function pinLaunchedAgentWriteOwnership(
 export async function pinVerifiedLaunchedAgentForeground(
   runtime: LaunchedAgentForegroundPinRuntime,
   terminalHandle: string,
-  agent: TuiAgent
+  agent: TuiAgent,
+  signal?: AbortSignal
 ): Promise<LaunchedAgentWriteOwnership | null> {
   try {
+    signal?.throwIfAborted()
     const ptyId = runtime.parts.records.getTerminalPtyIdForHandle(terminalHandle)
     if (!ptyId) {
       return null
@@ -109,9 +112,11 @@ export async function pinVerifiedLaunchedAgentForeground(
       return null
     }
     const exact: ExactAgentName = { named: false }
-    const foreground = await runtime.parts.agents
-      .readLaunchedAgentForeground(ptyId, agent, exact)
-      .catch(() => 'unknown' as const)
+    const foreground = await waitForPromiseWithSignal(
+      runtime.parts.agents.readLaunchedAgentForeground(ptyId, agent, exact),
+      signal
+    )
+    signal?.throwIfAborted()
     const after = launchedAgentTerminalBinding(runtime, ptyId)
     if (
       foreground !== 'agent' ||

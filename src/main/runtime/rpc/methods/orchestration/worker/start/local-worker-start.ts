@@ -349,11 +349,20 @@ function workerReadinessWithOwnership(args: {
   return {
     readiness: {
       ...readiness,
-      onStartedAgentReady: async () => {
+      onStartedAgentReady: async ({ deadline, signal }) => {
         if (initialOwnership) {
           return
         }
-        const ownership = await pinVerifiedLaunchedAgentForeground(runtime, handle, verifiedAgent)
+        const ownership = await pinVerifiedLaunchedAgentForeground(
+          runtime,
+          handle,
+          verifiedAgent,
+          signal
+        )
+        signal.throwIfAborted()
+        if (Date.now() >= deadline) {
+          throw new Error('timeout')
+        }
         if (!ownership) {
           throw new Error('agent_not_in_foreground')
         }

@@ -1,8 +1,8 @@
 import {
   ALL_TUI_AGENTS,
   TUI_AGENT_DISPLAY_NAMES
-} from '#shared/agent-launch/catalog/tui-agent-display-names'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+} from '../../agent-launch/catalog/tui-agent-display-names'
+import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
 /** Fixed host fallback; the renderer replaces it with localized copy when it can. */
 export const STARTUP_PROMPT_RECOVERY_WARNING =

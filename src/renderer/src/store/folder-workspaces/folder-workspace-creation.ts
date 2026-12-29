@@ -1,3 +1,4 @@
+import { requiresVerifiedForegroundAgent } from '#shared/agent-status/process/agent-process-recognition'
 import { THREAD_HOME_REQUEST } from '../../../../shared/folder-workspaces/thread-home'
 import { translate } from '@/i18n/i18n'
 import { getRuntimeEnvironmentRegistration } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
@@ -47,6 +48,8 @@ export function createFolderWorkspaceCreateAction(
       if (stale()) {
         return null
       }
+      // The host awaits verified prompt delivery before returning the workspace and any recovery warning.
+      const awaitsPrompt = args.startupPrompt && requiresVerifiedForegroundAgent(args.startupAgent)
       const result =
         target.kind === 'local'
           ? await window.api.folderWorkspaces.create(args)
@@ -55,7 +58,7 @@ export function createFolderWorkspaceCreateAction(
                 timeoutMs: 120_000
               })
             : await callRuntimeRpc(target, 'folderWorkspace.create', args, {
-                timeoutMs: args.agentLaunchMode === 'structured' ? 120_000 : 15_000,
+                timeoutMs: args.agentLaunchMode === 'structured' || awaitsPrompt ? 120_000 : 15_000,
                 ...(args.agentLaunchMode === 'structured'
                   ? { signal: options.signal ?? new AbortController().signal }
                   : {})

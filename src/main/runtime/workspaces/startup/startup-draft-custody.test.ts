@@ -217,6 +217,16 @@ describe('pasteStartupDraftInCustody Step process ownership', () => {
     expect((await runStepDraft({ keys: [undefined], hook: false })).writes).toEqual([])
   })
 
+  it('closes an interrupted paste only if the same Step regains foreground proof', async () => {
+    const interrupted = (next: string) =>
+      runStepDraft({ keys: ['step-a', 'step-a', undefined, next], hook: true })
+    expect((await interrupted('step-a')).writes.map(({ data }) => data)).toEqual([
+      '\x1b[200~',
+      '\x1b[201~'
+    ])
+    expect((await interrupted('step-b')).writes.map(({ data }) => data)).toEqual(['\x1b[200~'])
+  })
+
   it('withholds Step hooked Enter when another verified instance replaced it after the paste', async () => {
     expect(
       (await runStepDraft({ keys: ['step-a', 'step-a', 'step-a', 'step-a', 'step-b'], hook: true }))
