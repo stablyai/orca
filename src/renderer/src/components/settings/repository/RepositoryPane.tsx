@@ -42,7 +42,7 @@ import {
   getRepositoryFormatterSearchEntry
 } from './RepositoryFormatterSection'
 import { isHomeProject } from '@/runtime/hosts/container/move-project-to-container'
-import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
+import { useContainerHostSupport } from '@/runtime/hosts/container/use-container-host-support'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_WSL_DISTROS: string[] = []
@@ -108,9 +108,9 @@ export function RepositoryPane({
       updateRepo(repoId, updates, { hostId: selectedHostId }),
     [updateRepo, selectedHostId]
   )
-  const containerHostsAvailable = useContainerHostsAvailable()
+  const containerHostSupport = useContainerHostSupport()
   const canRunInContainer =
-    containerHostsAvailable &&
+    containerHostSupport === 'ready' &&
     project !== null &&
     !isHomeProject(repo) &&
     selectedHostId === LOCAL_EXECUTION_HOST_ID

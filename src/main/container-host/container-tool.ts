@@ -1,13 +1,15 @@
 import { access } from 'node:fs/promises'
 import { runProcess } from '@orca/process-host'
+import type { ContainerHostSupport } from '#shared/container-host/container-host-types'
 
 // An app that starts from the Finder has no /usr/local/bin in its PATH.
 const CONTAINER_TOOL = '/usr/local/bin/container'
 
-export async function containerHostsAvailable(): Promise<boolean> {
-  return (
-    process.platform === 'darwin' && process.arch === 'arm64' && (await pathExists(CONTAINER_TOOL))
-  )
+export async function readContainerHostSupport(): Promise<ContainerHostSupport> {
+  if (process.platform !== 'darwin' || process.arch !== 'arm64') {
+    return 'unsupported'
+  }
+  return (await pathExists(CONTAINER_TOOL)) ? 'ready' : 'needs-tool'
 }
 
 export function pathExists(path: string): Promise<boolean> {

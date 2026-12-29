@@ -24,7 +24,7 @@ export const BITBUCKET_IPC_CHANNELS = [
 ] as const
 
 export const CONTAINER_HOST_IPC_CHANNELS = [
-  'containerHosts:available',
+  'containerHosts:support',
   'containerHosts:create'
 ] as const
 

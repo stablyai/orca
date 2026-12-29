@@ -184,7 +184,7 @@ function createWebPreloadApi(): Omit<
     },
     // Desktop-only: a web client starts no containers.
     containerHosts: {
-      available: () => Promise.resolve(false),
+      support: () => Promise.resolve('unsupported'),
       create: () => Promise.reject(new Error('Containers need the desktop app.'))
     },
     // Desktop-only: a web client never owns a WSL move's desktop stores.

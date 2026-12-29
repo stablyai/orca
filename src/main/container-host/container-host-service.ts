@@ -29,9 +29,9 @@ import { readGitAuthor, readMembers, readProjectFolders } from './container-proj
 import { CONTAINER_READY_FILE, containerRunArgs, projectMounts } from './container-run-args'
 import { readContainerServer } from './container-server'
 import {
-  containerHostsAvailable,
   ensureContainerService,
   pathExists,
+  readContainerHostSupport,
   readContainerState,
   runContainerTool
 } from './container-tool'
@@ -68,7 +68,7 @@ async function create(
   store: Pick<Store, 'getProjects' | 'getProjectHostSetups' | 'getRepos' | 'getSettings'>,
   projectId: string
 ): Promise<ContainerHostCreateResult> {
-  if (!(await containerHostsAvailable())) {
+  if ((await readContainerHostSupport()) !== 'ready') {
     throw new Error("Install Apple's container tool first.")
   }
   const project = store.getProjects().find((entry) => entry.id === projectId)
@@ -183,7 +183,7 @@ export async function removeContainerHost(environmentId: string): Promise<void> 
 }
 
 export async function startContainerHosts(): Promise<void> {
-  if (!(await containerHostsAvailable())) {
+  if ((await readContainerHostSupport()) !== 'ready') {
     return
   }
   for (const { environmentId, containerName } of await readContainerHosts(userData())) {

@@ -12,13 +12,18 @@ import {
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import RunTargetCombobox from './RunTargetCombobox'
-import { ConnectHostButton, NeedsSetupHostIcon, SetLocationButton } from './RunTargetRowActions'
+import {
+  ConnectHostButton,
+  InstallButton,
+  NeedsSetupHostIcon,
+  SetLocationButton
+} from './RunTargetRowActions'
 import type { EphemeralVmRecipeOption, RunTargetHostOption } from './run-target-options'
 import type { WslHostDistro } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
 
 export type NewContainerRow =
-  | { selected?: boolean; onSelect: () => void; unavailable?: undefined }
-  | { selected?: undefined; onSelect?: undefined; unavailable: string }
+  | { selected?: boolean; needsInstall?: boolean; onSelect: () => void; unavailable?: undefined }
+  | { selected?: undefined; needsInstall?: undefined; onSelect?: undefined; unavailable: string }
 
 const NEW_CONTAINER_ID = 'new-container'
 
@@ -127,7 +132,7 @@ export default function WorkspaceRunTargetCombobox({
     }
   })
   if (newContainer) {
-    const { unavailable } = newContainer
+    const { unavailable, needsInstall } = newContainer
     options.push({
       id: NEW_CONTAINER_ID,
       hostId: LOCAL_EXECUTION_HOST_ID,
@@ -136,14 +141,18 @@ export default function WorkspaceRunTargetCombobox({
         'containerHost.newContainerDetail',
         'Runs this project in a Linux container that sees only the files of this project.'
       ),
-      available: !unavailable,
+      available: !unavailable && !needsInstall,
       group: 'ready',
       icon: <Box className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />,
-      description: unavailable,
+      description: needsInstall
+        ? t('containerHost.needsTool', "Install Apple's container tool first.")
+        : unavailable,
       onSelect: newContainer.onSelect,
       trailing: unavailable
         ? () => <span className="ml-2 shrink-0 text-xs text-muted-foreground">{unavailable}</span>
-        : undefined
+        : needsInstall
+          ? (select) => <InstallButton onInstall={select} />
+          : undefined
     })
   }
 

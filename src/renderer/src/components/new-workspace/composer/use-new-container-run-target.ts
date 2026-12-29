@@ -1,12 +1,15 @@
 import { useTranslate } from '@/i18n/use-translate'
+import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { getProjectHostSetupSelectionKey } from '@/lib/workspace/creation/project-host-setup-options'
 import { isHomeProject } from '@/runtime/hosts/container/move-project-to-container'
-import { useContainerHostsAvailable } from '@/runtime/hosts/container/use-container-hosts-available'
+import { useContainerHostSupport } from '@/runtime/hosts/container/use-container-host-support'
 import { useConfirmContainer } from '@/runtime/hosts/container/use-move-project-to-container'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { NewContainerRow } from '../run-target/WorkspaceRunTargetCombobox'
 import type { NewWorkspaceComposerCardProps } from './new-workspace-composer-card-props'
+
+const INSTALLER_URL = 'https://github.com/apple/container/releases/latest'
 
 /** The "Container" row of Run on. The container starts when the user creates the workspace. */
 export function useNewContainerRunTarget({
@@ -21,14 +24,14 @@ export function useNewContainerRunTarget({
   onNestedDialogOpenChange
 }: NewWorkspaceComposerCardProps): NewContainerRow | undefined {
   const t = useTranslate()
-  const available = useContainerHostsAvailable()
+  const support = useContainerHostSupport()
   const projects = useAppStoreKey('projects')
   const confirmContainer = useConfirmContainer()
   const project = projects.find((entry) => entry.id === selectedRepoProjectId)
   const local = projectHostSetupOptions?.find(
     (option) => option.kind === 'ready' && option.hostId === LOCAL_EXECUTION_HOST_ID
   )
-  if (!available || !(noProjectRunOn || local)) {
+  if (support === 'unsupported' || !(noProjectRunOn || local)) {
     return undefined
   }
   if (noProjectRunOn || !local || !project || !selectedRepo) {
@@ -36,6 +39,12 @@ export function useNewContainerRunTarget({
   }
   if (isHomeProject(selectedRepo)) {
     return { unavailable: t('containerHost.homeUnavailable', 'Unavailable for Home') }
+  }
+  if (support === 'needs-tool') {
+    return {
+      needsInstall: true,
+      onSelect: () => void openAppHttpLink(INSTALLER_URL, { destination: 'system' })
+    }
   }
   const onSelect = async (): Promise<void> => {
     if (newContainerSelected) {

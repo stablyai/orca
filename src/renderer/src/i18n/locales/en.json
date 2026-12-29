@@ -37881,6 +37881,8 @@
     "newContainer": "Container",
     "newContainerDetail": "Runs this project in a Linux container that sees only the files of this project.",
     "homeUnavailable": "Unavailable for Home",
+    "needsTool": "Install Apple's container tool first.",
+    "install": "Install",
     "confirmOldWorkspaces": "Orca does not show the old workspaces there, but their files and branches stay."
   }
 }
