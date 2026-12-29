@@ -5,7 +5,11 @@ import type {
 } from '../../../../orchestration/db/orchestration-records'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
-import { runBoundToCoordinator } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import {
+  mailboxAddressOf,
+  runBoundToCoordinator,
+  runCoordinatorKey
+} from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import type { SendRecipientWarning } from './recipient-routing'
 import { localOrchestrationCliCommand } from '../../../../orchestration/workers/launch/orchestration-cli-command'
@@ -97,8 +101,8 @@ function isTaskMailToWorker(
   ) {
     return true
   }
-  // The Run's binding moves on run-use; the Dispatch keeps who started it.
-  if (isDispatchCreator(worker, from, mail.sender_pane_key)) {
+  // The Run's binding moves on run-use; its address history and the Dispatch keep who led it.
+  if (hasLedRun(db, run.id, from) || isDispatchCreator(worker, from, mail.sender_pane_key)) {
     return true
   }
   // Mail addressed to a Dispatch records no sender Dispatch, so find it by the sender's terminal.
@@ -112,6 +116,10 @@ function isTaskMailToWorker(
     worker.assignee_handle !== null &&
     isDispatchAssignee(senderParent, worker.assignee_handle, worker.assignee_pane_key)
   )
+}
+
+function hasLedRun(db: OrchestrationDb, runId: string, address: string | null): boolean {
+  return address !== null && db.runs.getRunMailboxOwnerIdsForHandle(address, null).includes(runId)
 }
 
 function isDispatchCreator(
@@ -139,7 +147,7 @@ function creatorDispatch(
     : undefined
 }
 
-/** Whether `mailbox` is this worker's Run, or a Run its parent worker leads. */
+/** Whether `mailbox` is this worker's Run, or a Run led by its coordinator or parent worker. */
 function isWorkersCoordinatorMailbox(
   db: OrchestrationDb,
   dispatchId: string,
@@ -154,9 +162,21 @@ function isWorkersCoordinatorMailbox(
     return true
   }
   const run = db.runs.getRun(runId)
+  if (!run) {
+    return false
+  }
+  if (
+    hasLedRun(db, worker.run_id, mailboxAddressOf(runCoordinatorKey(run))) ||
+    runBoundToCoordinator(run, {
+      terminalHandle: worker.creator_handle,
+      paneKey: worker.creator_pane_key,
+      orcaSessionId: worker.creator_orca_session_id
+    })
+  ) {
+    return true
+  }
   const parent = creatorDispatch(db, worker)
   return (
-    !!run &&
     !!parent &&
     runBoundToCoordinator(run, {
       terminalHandle: parent.assignee_handle,
