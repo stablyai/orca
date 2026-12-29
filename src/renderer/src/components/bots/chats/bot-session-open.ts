@@ -41,6 +41,7 @@ import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-sur
 import { useAppStore } from '@/store'
 import { requestNativeChatComposerFocus } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { structuredAgentSessionTabId } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+import type { BotRpcResults } from '#shared/rpc-contract/bots-rpc-results'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotChatTreeChat } from '../../../../../shared/bots/chat-tree/bot-chat-tree'
 import { openAgentSessionHistoryModal } from '../../right-sidebar/ai-vault/panel/agent-session-history-modal'
@@ -51,6 +52,7 @@ import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/wor
 
 /** A bot's home as the catalog stamps it: on the host that listed the bot, not only this computer. */
 type BotHome = Pick<Bot, 'folderWorkspaceId'> & BotOnHost
+type BotChat = string | (BotRpcResults['bots.session.start'] & { bestEffort?: true })
 
 /** Why the open stopped, as the toast's one body line: the Home lives on the bot's host. */
 function homeDidNotLoad(): string {
@@ -109,16 +111,22 @@ function clickBotOpen(): ChatOpenIntent {
  * Opens one of the bot's chats as a focused tab, on the host that runs the bot. `intent` starts at the
  * user's click (a new chat's starts before the host made it); absent, the click is now. Retry is a
  * new click that repeats both steps for this same chat, so a home that failed to load gets another
- * try and nothing starts anew. A caller that does more than open the chat passes its own `retry`.
+ * try and nothing starts anew. A caller that does more than open the chat passes its own `callerRetry`.
  */
 export async function openBotChatTab(
   bot: BotHome,
-  sessionId: string,
+  chat: BotChat,
   intent: ChatOpenIntent = clickBotOpen(),
   signal?: AbortSignal,
-  retry: () => Promise<unknown> = () => openBotChatTab(bot, sessionId),
+  callerRetry?: () => Promise<unknown>,
   report?: ChatOpenReport
 ): Promise<boolean> {
+  const { sessionId, tabGroupId, bestEffort } =
+    typeof chat === 'string' ? { sessionId: chat } : chat
+  const retry =
+    callerRetry ??
+    (() =>
+      openBotChatTab(bot, tabGroupId ? { sessionId, tabGroupId, bestEffort: true } : sessionId))
   if (signal?.aborted) {
     intent.stop()
     return false
@@ -167,9 +175,10 @@ export async function openBotChatTab(
   ).finally(intent.stop)
   if (home !== 'opened') {
     if (home === 'refused') {
+      const retryHome = callerRetry ?? (() => openBotChatTab(bot, chat))
       showChatOpenUnavailable({
         message: homeDidNotLoad(),
-        retry: () => void retry().catch(() => {})
+        retry: () => void retryHome().catch(() => {})
       })
     }
     return false
@@ -180,9 +189,17 @@ export async function openBotChatTab(
   }
   const target = botTarget(bot)
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
+  const placement = tabGroupId
+    ? {
+        environmentId: runtimeTargetEnvironmentId(target),
+        sessionId,
+        worktreeId: workspaceId,
+        tabPlacement: { groupId: tabGroupId, bestEffort }
+      }
+    : undefined
   return activateAiVaultStructuredSession(
     { structuredSession: { sessionId, workspaceId } },
-    { retry, deps: sessionOpenDeps(signal), report },
+    { retry, deps: sessionOpenDeps(signal, placement), report },
     target
   )
 }
@@ -205,12 +222,12 @@ export async function openReviewedBotChat(
  *  workspace while the host starts it keeps the window where the user put it. */
 export function startAndOpenBotChat(
   bot: BotHome,
-  start: () => Promise<string>,
+  start: () => Promise<BotChat>,
   onError: (error: unknown) => void
 ): void {
   const intent = clickBotOpen()
   void start()
-    .then((sessionId) => openBotChatTab(bot, sessionId, intent))
+    .then((chat) => openBotChatTab(bot, chat, intent))
     .catch(onError)
     .finally(intent.stop)
 }

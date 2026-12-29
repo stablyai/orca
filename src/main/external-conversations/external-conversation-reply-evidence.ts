@@ -78,7 +78,11 @@ export async function readReplyEvidence(
   // them) to the head, without tool output: the whole journal can be hundreds of MB.
   const reads = await chat.journalReads(sessionId)
   const { snapshot } = await reads.operationWindow({
-    operationIds: [...new Set(rows.flatMap((r) => [r.messageId, ...(r.claimMessageId ?? [])]))],
+    operationIds: [
+      ...new Set(
+        rows.flatMap((r) => (r.claimMessageId ? [r.messageId, r.claimMessageId] : r.messageId))
+      )
+    ],
     withoutToolOutput: true
   })
   const { openerIds } = await readJournalTurnOpenerRows(reads, snapshot.items)
@@ -93,6 +97,10 @@ export async function readReplyEvidence(
         (item.body.connectorDelivery.deliveryId === row.deliveryId ||
           item.body.connectorDelivery.carried?.includes(row.deliveryId) === true)
     )
+  const claimMessageOf = ({ claimMessageId: claim }: Unfilled) =>
+    claim === undefined
+      ? undefined
+      : snapshot.items.find((item) => item.itemId === agentJournalSubmissionKey(claim))
   const submissionByKey = (key: string | undefined) =>
     key === undefined
       ? undefined
@@ -185,7 +193,10 @@ export async function readReplyEvidence(
     isSupersededEmpty: supersededEmptyChecker(snapshot, turnRowOf, openerIdOf, openerIds),
     // Only turns that could have answered a row still unfilled.
     turns: () => {
-      const placed = rows.map((row) => messageOf(row)?.sequence ?? 0).filter((at) => at > 0)
+      // A row whose request is not in this journal starts at the continuation that claimed it.
+      const placed = rows
+        .map((row) => (messageOf(row) ?? claimMessageOf(row))?.sequence ?? 0)
+        .filter((at) => at > 0)
       const since = placed.length > 0 ? Math.min(...placed) : Number.POSITIVE_INFINITY
       return snapshot.items.filter((i) => i.sequence >= since && readAgentJournalTurn(i.body))
     }

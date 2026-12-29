@@ -3144,7 +3144,6 @@
       "emptyState": "Файлы не найдены",
       "loadFailed": "Не удалось загрузить файлы",
       "title": "Файлы",
-      "truncatedList": "{{worktreeLabel}} — показаны первые 5000",
       "loading": "Загрузка файлов…",
       "searching": "Поиск…",
       "searchPlaceholder": "Поиск файлов",
@@ -3882,7 +3881,8 @@
       "chooseSetupScript": "Выберите, нужно ли запускать скрипт настройки.",
       "projectUnavailableOnHost": "Проект этого элемента недоступен на этом хосте.",
       "searchFailed": "Ошибка поиска",
-      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием."
+      "selectedAgentDisabled": "Выбранный агент отключён. Выберите включённого агента перед созданием.",
+      "jiraLinkFailed": "Не удалось загрузить эту ссылку Jira. Очистите поле и вставьте её снова."
     },
     "projectTargets": {
       "hostsConfigured": "Настроено хостов: {{count}}"
@@ -4564,7 +4564,7 @@
     },
     "failure": {
       "accountSwitchInProgress": "Настройка {{agent}} на этом сервере меняется. Дождитесь завершения и повторите попытку.",
-      "agentCommandNotRunnable": "В поле «Команда» для {{agent}} в разделе «Настройки → Агенты» нужно указать путь к программе или её имя, по которому Orca сможет её найти, без аргументов и переменных. Измените или сбросьте значение этого поля.",
+      "agentCommandNotRunnable": "Значение поля «Команда» для {{agent}} в разделе «Настройки → Агенты» должно начинаться с имени программы, которую Orca может найти, или с пути к ней. Переменные, конвейеры и другой синтаксис оболочки не поддерживаются; для переменных используйте поле «Переменные окружения». Измените или сбросьте команду.",
       "agentCommandFailed": "Поле «Команда» для {{agent}} в разделе «Настройки → Агенты» не запустило {{agent}}: {{detail}}. Измените или сбросьте значение этого поля.",
       "antigravityAccountTypeUnsupported": "Antigravity не поддерживает выбранный тип учётной записи. Обновите Antigravity или измените тип учётной записи в разделе «Настройки».",
       "antigravityCloudProjectMissing": "Для Google Agent Platform нужен проект Google Cloud. Выполните `gcloud config set project <id>` или укажите проект в разделе «Настройки».",
@@ -6385,9 +6385,6 @@
       "comments_many": "{{count}} комментариев",
       "comments_one": "{{count}} комментарий",
       "comments_other": "{{count}} комментария",
-      "reopenThread": "Возобновить обсуждение",
-      "reply": "Ответить",
-      "resolveThread": "Закрыть обсуждение",
       "resolvedCommentBy": "Закрытый комментарий от {{author}}",
       "resolvedThreadBy": "Закрытое обсуждение от {{author}}",
       "sendComment": "Отправить комментарий",
@@ -6466,8 +6463,6 @@
       "addReviewCommentFailed": "Не удалось добавить комментарий ревью",
       "copyLinkFailed": "Не удалось скопировать ссылку",
       "copyTextFailed": "Не удалось скопировать текст",
-      "createLinearSubIssueFailed": "Не удалось создать подзадачу Linear",
-      "createSubIssueFailed": "Не удалось создать подзадачу",
       "githubMergeConflicts": "GitHub сообщает о конфликтах слияния. Откройте в GitHub, чтобы продолжить.",
       "linearSubIssueNotFound": "Подзадача не найдена",
       "loadAssigneesFailed": "Не удалось загрузить исполнителей",
@@ -6485,8 +6480,6 @@
       "resolveThreadFailed": "Не удалось закрыть обсуждение",
       "syncViewedStateFailed": "Не удалось синхронизировать статус просмотра с GitHub.",
       "syncViewedStateUnavailable": "Невозможно синхронизировать статус просмотра для этого пул-реквеста.",
-      "updateGitHubIssueFailed": "Не удалось обновить задачу GitHub",
-      "updateGitHubPullRequestFailed": "Не удалось обновить пул-реквест GitHub",
       "updateGitLabItemFailed": "Не удалось обновить элемент GitLab",
       "updateLinearIssueFailed": "Не удалось обновить задачу Linear",
       "updateReviewThreadFailed": "Не удалось обновить обсуждение ревью",
@@ -6510,39 +6503,10 @@
       "checksUnresolved": "Не определено"
     },
     "itemFieldEditors": {
-      "addLabels": "Метки для добавления (через запятую)",
-      "addUsernames": "Логины для добавления (через запятую)",
-      "assignees": "Исполнители",
-      "labels": "Метки",
-      "loadingAssignees": "Загрузка исполнителей…",
-      "loadingLabels": "Загрузка меток…",
-      "noAssignableUsers": "В этом репозитории не найдены пользователи, которых можно назначить исполнителями.",
-      "noLabels": "В этом репозитории нет меток.",
-      "none": "Нет",
-      "removeLabels": "Метки для удаления (через запятую)",
-      "removeUsernames": "Логины для удаления (через запятую)",
-      "saveTitle": "Сохранить заголовок",
-      "title": "Заголовок",
-      "updateAssignees": "Обновить исполнителей",
-      "updateLabels": "Обновить метки"
+      "none": "Нет"
     },
     "itemReviewSections": {
-      "binaryFile": "Двоичный файл.",
-      "changedFilesTitle": "Изменённые файлы",
-      "descriptionPlaceholder": "Описание",
-      "fileContentsUnavailable": "Содержимое файла недоступно.",
-      "hideFile": "Скрыть",
-      "loadingReviewers": "Загрузка рецензентов…",
-      "markUnviewed": "Отметить непросмотренным",
-      "markViewed": "Отметить просмотренным",
-      "noDescription": "Описания нет.",
-      "noReviewerSuggestions": "Кандидаты в рецензенты не найдены.",
-      "noReviewersRequested": "Проверка ещё ни у кого не запрошена.",
-      "requestReview": "Запросить проверку",
-      "reviewersPlaceholder": "Пригласить рецензентов",
-      "reviewersTitle": "Рецензенты",
-      "saveDescription": "Сохранить описание",
-      "viewFile": "Просмотреть"
+      "noDescription": "Описания нет."
     },
     "legacySurface": {
       "loadIssuesFailed": "Не удалось загрузить задачи из {{source}}.",
@@ -6771,7 +6735,9 @@
       "create": "Создать",
       "fileInRow": "Где создать",
       "connectLinear": "Подключить Linear",
-      "source": "Создать в"
+      "source": "Создать в",
+      "linearTeamsFailed": "Не удалось загрузить команды Linear.",
+      "linearTeamsEmpty": "Команды Linear не найдены. Проверьте подключение к Linear на компьютере."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "Пустой терминал"
@@ -6982,7 +6948,8 @@
       "loadLinearContextFailed": "Не удалось загрузить контекст Linear",
       "loadMoreGitHubTasksFailed": "Не удалось загрузить больше задач GitHub",
       "loadTasksFailed": "Не удалось загрузить задачи",
-      "updateIssueSourceFailed": "Не удалось обновить источник задач"
+      "updateIssueSourceFailed": "Не удалось обновить источник задач",
+      "selectLinearTeam": "Сначала выберите команду Linear."
     },
     "projectBoard": {
       "addProjectFailed": "Не удалось добавить проект.",
@@ -7353,7 +7320,6 @@
       "actionFailed": "Не удалось выполнить действие на хосте. Обновите и повторите попытку.",
       "dispatched": "Отправлен",
       "skippedPrecheck": "Пропущен · предварительная проверка",
-      "skippedMissedSchedule": "Пропущен · время упущено",
       "skippedHostUnavailable": "Пропущен · хост недоступен",
       "skippedSignInNeeded": "Пропущен · требуется вход",
       "unknownResult": "Неизвестный результат",
@@ -7471,6 +7437,7 @@
       "botFolderMissing": "Папка бота больше недоступна.",
       "botPaused": "{{bot}} приостановлен, поэтому Orca пропустила этот запуск.",
       "earlierRunQueued": "Предыдущий запланированный запуск ещё ждал старта, поэтому Orca пропустила этот.",
+      "mailSenderNotConfirmed": "Новое письмо подошло под это правило, но Orca не смогла подтвердить отправителя по проверкам Gmail, поэтому письмо пропущено.",
       "sessionBusy": "Сеанс занят",
       "precheckDidNotExit": "Предварительная проверка не завершилась за {{seconds}} с.",
       "newWorkspaceDidNotStart": "Новое рабочее пространство и его агент не запустились за {{seconds}} с.",
@@ -7529,6 +7496,7 @@
       "resultsToLinear": "В задачу Linear",
       "resultsToNone": "Никуда",
       "channelPlaceholder": "#канал или ссылка Slack",
+      "anyChannelPlaceholder": "Название канала или группы",
       "channelLabel": "Канал",
       "linearIssuePlaceholder": "Ключ задачи (например, ENG-123) или ссылка Linear",
       "channelMissing": "Введите канал для отправки результатов.",
@@ -9891,6 +9859,10 @@
       },
       "telegram": {
         "message": "При сообщении в Telegram"
+      },
+      "teams": {
+        "mentioned": "Когда вас упомянут в Microsoft Teams",
+        "message": "При сообщении в Microsoft Teams"
       }
     },
     "chatStartFailed": "Не удалось начать чат",
@@ -10237,7 +10209,8 @@
     },
     "settingsView": {
       "sharing": "Общий доступ",
-      "sharingOn": "Включено"
+      "sharingOn": "Включено",
+      "effort": "Усилие"
     },
     "memory": {
       "cancel": "Отмена",
@@ -10649,6 +10622,13 @@
         "groupsHeading": "Группы {{service}}",
         "peopleIn": "Пользователи в {{org}}",
         "noMatchWithGroups": "По запросу «{{query}}» не найдено ни групп, ни пользователей"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "командах {{name}}",
+        "notYet": "Сначала завершите настройку, чтобы выбрать, кто может обращаться к {{name}} в Teams.",
+        "noMatchDetail": "Можно добавить только людей из команды, где состоите и вы, и {{name}}. Остальные получают личное сообщение с просьбой обратиться к вам."
       }
     }
   },
