@@ -191,13 +191,13 @@ export class ChatAppQuestions {
    *  answers nothing that is decided with buttons elsewhere. */
   typed(
     externalId: string,
-    { id, chat, replyTo, sender, text, files, forwarded }: ChatIncoming
+    { id, chat, thread, replyTo, sender, text, files, forwarded }: ChatIncoming
   ): ChatPress | string | null {
     const message = replyTo?.id
     const card = this.cards
       .under(externalId)
       .find(({ isTyped, at }) => isTyped && at.message === message && at.chat === chat.id)
-    if (!card || !message) {
+    if (!card || !message || !isPressedAt(card.at, { chat: chat.id, thread, message })) {
       return null
     }
     if (files?.length || forwarded.length > 0) {
@@ -206,7 +206,7 @@ export class ChatAppQuestions {
     const choice = typedChoice(card.options ?? [], text)
     const button = card.buttons?.[card.options?.findIndex((it) => it.id === choice) ?? -1]
     return button
-      ? { id, at: { chat: chat.id, message }, button: button.id, sender }
+      ? { id, at: { ...card.at, message }, button: button.id, sender }
       : 'That is none of the choices. Reply with a number or the words.'
   }
 

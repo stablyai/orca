@@ -865,24 +865,22 @@ it('starts something new for a message with the number of one from before the mo
 // Else whoever joins reads what the bot tells one person, and can ask without being allowed there.
 it('takes a chat of two that somebody joined for a group, for good', async () => {
   await startOrca()
-  await dm()
+  await dm({ id: 'q1' })
   await world.plugin.last.input.listener.grew({ id: 'dm', kind: 'group' })
-  // An old message, or a plugin that counts people again.
-  await dm()
+  await dm({ addressed: 'me' })
+  await dm({ id: 'q1', chat: { id: 'dm', kind: 'group' }, addressed: 'me' })
   expect(taken).toHaveLength(1)
-  await write({ chat: { id: 'dm', kind: 'group' } })
+  await write({ chat: { id: 'dm', kind: 'group' }, replyTo: { id: 'q1', text: 'a private plan' } })
+  expect(taken[1]!.text).not.toContain('private')
   expect(new Set(taken.map(({ session }) => session)).size).toBe(2)
 })
 
 it('moves no chat of two, and nothing into a chat that is known', async () => {
   bot.members = [...bot.members, { ...member(MAYA), id: 'room:1', kind: 'group' }]
   await startOrca()
-  await write()
-  await write({ chat: { id: 'room:3', kind: 'group' } })
-  await dm({ id: 'd1' })
-  const { listener } = world.plugin.last.input
-  await listener.moved('dm', 'room:9')
-  await listener.moved('room:1', 'room:3')
+  await Promise.all([write(), write({ chat: { id: 'room:3', kind: 'group' } }), dm()])
+  await world.plugin.last.input.listener.moved('dm', 'room:9')
+  await world.plugin.last.input.listener.moved('room:1', 'room:3')
   await write({ sender: BEN, chat: { id: 'room:3', kind: 'group' } })
   await write({ sender: BEN, chat: { id: 'room:9', kind: 'group' } })
   expect(taken).toHaveLength(3)

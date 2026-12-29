@@ -20,8 +20,6 @@ export type ChatAppSending = {
   now?: () => number
 }
 
-const GROWN = 'Somebody joined this chat of two, so what was private stays in Orca.'
-
 /** One post, to where its conversation is now. `before`: right before it goes, when no other post
  *  of the chat is under way; false keeps it. `alone`: without the question and its thread, which
  *  are gone. `sentTo`: the thread it went to. Null when it did not go, also because the connection
@@ -50,9 +48,6 @@ export async function sendInChat(
     // Asked only now: the post before may have opened it. In a chat of two it is that answer's own.
     const place = placeNow(state, externalId, options.thread)
     const { chat, kind } = place
-    if (kind === 'direct' && state.hasGrown(account.id, chat)) {
-      return { kind: 'never' as const, why: 'refused' as const, text: GROWN, chat }
-    }
     const thread = options.alone ? options.thread : place.thread
     // A message of before the chat got its new id is not there any more.
     const asked = replyTo?.chat === chat ? replyTo.message : place.root

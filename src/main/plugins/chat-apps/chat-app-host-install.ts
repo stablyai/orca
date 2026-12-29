@@ -106,7 +106,7 @@ export function installChatAppHost(options: {
       actions = new ChatAppActions({ state, outbox, bot: deps.bot })
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
-      const presses = new ChatAppPresses({ ...deps, outbox, questions, working })
+      const presses = new ChatAppPresses({ ...deps, state, outbox, questions, working })
       const press = presses.pressed.bind(presses)
       return new ChatAppConnectionKeeper({
         ...deps,

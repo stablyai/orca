@@ -26,20 +26,21 @@ const CHAT_APPS_SWITCH =
 /** The compiler has no defines, so a dark test build gets its switch here, and the mark that keeps it
  *  out of a release. */
 async function applyDarkBuildSwitches(outDir) {
-  for (const fileName of darkBuildMarkerFileNames()) {
-    await rm(join(outDir, 'cli', fileName), { force: true })
-  }
-  if (process.env.ORCA_CHAT_APP_PLUGINS !== 'main') {
-    return
-  }
   const file = join(outDir, CHAT_APPS)
   const code = await readFile(file, 'utf8')
   if (!CHAT_APPS_SWITCH.test(code)) {
-    throw new Error(`${CHAT_APPS} has no switch to turn on`)
+    throw new Error(`${CHAT_APPS} does not have its switch, so nobody can tell whether it is on`)
   }
-  await writeFile(file, code.replace(CHAT_APPS_SWITCH, 'true'))
-  for (const { fileName, text } of darkBuildMarkers()) {
-    await writeFile(join(outDir, 'cli', fileName), text)
+  // The mark is there for as long as the switched-on file can be.
+  if (process.env.ORCA_CHAT_APP_PLUGINS === 'main') {
+    for (const { fileName, text } of darkBuildMarkers()) {
+      await writeFile(join(outDir, 'cli', fileName), text)
+    }
+    await writeFile(file, code.replace(CHAT_APPS_SWITCH, 'true'))
+    return
+  }
+  for (const fileName of darkBuildMarkerFileNames()) {
+    await rm(join(outDir, 'cli', fileName), { force: true })
   }
 }
 

@@ -78,9 +78,6 @@ beforeEach(() => {
       busy: nothing,
       download: nothing,
       history: nothing,
-      get can() {
-        return app.can
-      },
       openDirect: (...asked) => app.openDirect(...asked),
       find: (...asked) => app.find(...asked),
       isMember: (...asked) => app.isMember(...asked),
@@ -99,6 +96,8 @@ afterEach(() => {
   state.close()
   rmSync(folder, { recursive: true, force: true })
 })
+
+const setCan = (...can: string[]) => app.can.splice(0, Infinity, ...can)
 
 async function answerTo(
   verb: 'find' | 'post',
@@ -141,7 +140,7 @@ it('posts only to groups that the owner is in or chose, whatever the app finds',
   group('garden', 'Garden')
   group('strangers', 'Strangers')
   inside = { garden: ['noor'], new: ['noor'] }
-  app.can = ['isMember', 'find']
+  setCan('isMember', 'find')
   const chat = (id: string) => ({ id, kind: 'group' as const, name: `Launch ${id}` })
   app.find = async () => ({ kind: 'done', chats: [chat('new'), chat('strangers')] })
   expect(await refs('launch')).toEqual(['new:group'])
@@ -156,7 +155,7 @@ it('posts only to groups that the owner is in or chose, whatever the app finds',
   app.isMember = async () => ({ kind: 'unknown' })
   expect(await act('post', 'Garden')).toBe('failed')
   // Who was seen there may have left long ago, and a tag proves nothing at all.
-  app.can = []
+  setCan()
   state.metIn(ID, 'garden', NOOR)
   expect(await act('post', 'Garden')).toBe('no_permission')
   bot.members = [listed('strangers', 'group')]
@@ -176,7 +175,7 @@ it('reaches for somebody who may only ask no group that they are not in', async 
     inside[id] = people
   }
   bot.members = [listed('ben'), listed('room4', 'group')]
-  app.can = ['isMember', 'openDirect']
+  setCan('isMember', 'openDirect')
   expect(await refs('launch')).toEqual(['room4:group', 'room2:group', 'room1:group'])
   whom = { kind: 'person', source: 'plugin', userId: 'ben', workspaceId: ID }
   expect(await refs('launch')).toEqual(['room1:group'])
@@ -219,7 +218,7 @@ it('writes to the owner and to who may ask, and never into a chat that is not th
   expect(await actions.ownerPlace(bot, true)).toMatchObject({ externalId: `${ID}:dm-1:direct` })
   bot.members = [listed('eve')]
   expect(await act('post', 'eve')).toBe('refused')
-  app.can = ['openDirect']
+  setCan('openDirect')
   group('dm-eve')
   expect(await act('post', 'eve')).toBe('refused')
   app.openDirect = async () => ({ kind: 'done', chat: 'dm-1' })
@@ -233,7 +232,7 @@ it('writes to the owner and to who may ask, and never into a chat that is not th
 })
 
 it('opens a chat with the owner only for a post', async () => {
-  app.can = ['openDirect']
+  setCan('openDirect')
   expect(await actions.ownerPlace(bot, false)).toBeNull()
   expect(await actions.ownerPlace(bot, true)).toMatchObject({ externalId: `${ID}:dm-noor:direct` })
   expect(await actions.ownerPlace(bot, false)).toMatchObject({ lastUsedAt: 0 })

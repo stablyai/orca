@@ -451,7 +451,7 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       },
       grew: async (record, chat) => {
         const id = listedId(record)
-        await (id && this.deps.inbox.grew(id, chat))
+        await (id && this.deps.inbox.grew(id, chat.id))
       },
       pressed: async (record, press) => {
         const account = talker(record)

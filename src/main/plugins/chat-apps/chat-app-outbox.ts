@@ -42,6 +42,7 @@ import {
   type Row
 } from './chat-app-answer-rows'
 import { halvePost, toPosts } from './chat-app-post-text'
+import { toOpenChats } from './chat-app-open-chats'
 import { sendInChat, type ChatAppOpen, type ChatAppSending } from './chat-app-post-sending'
 import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
 import { takeTags } from './chat-app-tags'
@@ -95,7 +96,8 @@ export class ChatAppOutbox {
   }
 
   connected(account: ChatAppInboxAccount, connection: PluginChatConnection): void {
-    this.open.set(account.id, { account, connection })
+    const out = toOpenChats(connection, this.deps.state, account.id)
+    this.open.set(account.id, { account, connection: out })
     this.bindings.bind(account.id, account.binding)
     this.drain(account.id)
   }

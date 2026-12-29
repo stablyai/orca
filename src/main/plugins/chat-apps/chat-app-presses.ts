@@ -18,13 +18,16 @@ export class ChatAppPresses {
   constructor(
     private readonly deps: Pick<
       ChatAppInboxDeps,
-      'bot' | 'seam' | 'host' | 'outbox' | 'questions' | 'working'
+      'bot' | 'seam' | 'host' | 'outbox' | 'questions' | 'state' | 'working'
     >
   ) {}
 
   /** Never rejects. */
-  async pressed(account: ChatAppInboxAccount, press: ChatPress): Promise<ChatPressed> {
-    const { at, button, sender } = press
+  async pressed(account: ChatAppInboxAccount, told: ChatPress): Promise<ChatPressed> {
+    const { state } = this.deps
+    const { button, sender } = told
+    const at = { ...told.at, chat: state.idInOrca(account.id, told.at.chat) }
+    const press = { ...told, at }
     const key = [account.id, at.chat, press.id].join('\0')
     const same = JSON.stringify([account.binding, at.message, at.thread, button, sender.id])
     const known = this.answers.get(key)
@@ -45,6 +48,10 @@ export class ChatAppPresses {
         const isOpen = live && this.deps.outbox.connectionOf(account.id) === live
         return post && isOpen && live.can.includes('edit') ? live.edit(at, post) : undefined
       })
+    }
+    if (state.inApp(account.id, at.chat) === null) {
+      // Somebody joined meanwhile: what it changes in the post is not for them.
+      return {}
     }
     return soon ?? { note: 'This takes longer. Orca has not confirmed it yet.' }
   }

@@ -394,14 +394,14 @@ it('changes a post one step at a time, and never after it was taken away', async
 })
 
 it('gives up after a few tries, until the app connects again', async () => {
-  const { ask, answer, connect, outbox, connection } = await startOrca()
+  const { ask, answer, working, outbox, connection } = await startOrca()
   ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
   let tries = 0
   app = (call) => (call === 'remove' && ++tries ? Promise.resolve({ kind: 'unknown' }) : undefined)
   answer('q1')
   for (let again = 0; again < 8; again += 1) {
-    connect()
+    working.clean(ID)
     await settled()
   }
   expect(tries).toBe(5)

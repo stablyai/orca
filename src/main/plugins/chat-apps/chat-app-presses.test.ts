@@ -89,6 +89,8 @@ async function ask(
     ready: async () => undefined,
     datesAll: () => true,
     chatNow: (_account: string, chat: string) => chat,
+    idInOrca: (_account: string, id: string) => id,
+    inApp: (_account: string, id: string) => id,
     asked: () => undefined,
     saved: async () => undefined,
     wasQuestion: () => true

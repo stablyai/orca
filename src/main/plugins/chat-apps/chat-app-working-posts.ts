@@ -152,11 +152,18 @@ export class ChatAppWorkingPosts {
   }
 
   /** The press that a "stop" in reply to the post stands for, in an app without buttons. */
-  typed(externalId: string, { id, chat, replyTo, sender, text }: ChatIncoming): ChatPress | null {
+  typed(
+    externalId: string,
+    { id, chat, thread, replyTo, sender, text, files, forwarded }: ChatIncoming
+  ): ChatPress | null {
     const { at, stop, isTyped } = this.posts.get(externalId) ?? {}
-    return isTyped && at && stop && at.message === replyTo?.id && /^\W*stop\W*$/i.test(text)
-      ? { id, at: { chat: chat.id, message: at.message }, button: stop.id, sender }
-      : null
+    // Signs around it, but no word in any script.
+    const isStop = /^[\s\p{P}]*stop[\s\p{P}]*$/iu.test(text)
+    if (!isTyped || !at || !stop || !isStop || files?.length || forwarded.length > 0) {
+      return null
+    }
+    const isReply = at.message === replyTo?.id && isPressedAt(at, { ...at, chat: chat.id, thread })
+    return isReply ? { id, at, button: stop.id, sender } : null
   }
 
   /** Somebody who may stop it pressed the button. */
@@ -212,8 +219,7 @@ export class ChatAppWorkingPosts {
       this.turns.delete(externalId)
     }
     const live = post && this.deps.outbox.connectionOf(account)
-    const { chat } = parsePluginConversation(externalId)
-    if (live && event.kind === 'activity' && !this.deps.state.hasGrown(account, chat)) {
+    if (live && event.kind === 'activity') {
       const status = shownText(post, escapePostText(turnStatusText(event)))
       const [text] = cutPosts(status, live.limits.text)
       const { at } = post

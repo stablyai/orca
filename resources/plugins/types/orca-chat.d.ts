@@ -73,7 +73,7 @@ declare module 'orca/chat' {
   }
 
   export interface Incoming {
-    id: string // the lasting id the app gives the message
+    id: string // the lasting id the app gives the message, its own in the whole chat
     chat: Place
     thread?: string
     sender: Person
@@ -87,7 +87,9 @@ declare module 'orca/chat' {
     // By the sender's own words; in a direct chat 'me'. In a group Orca answers only 'me', and what goes
     // on in a thread or as a reply to the bot.
     addressed: 'me' | 'others' | 'nobody'
-    replyTo?: Quote // the message it answers, only if the person picked it
+    // The message it answers, only if the person picked it. Its id must be stated: only a reply that
+    // names the post of Orca can allow, deny or stop where the app has no buttons.
+    replyTo?: Quote & { id: string | undefined }
     threadStart?: Quote & { id: string } // the first message of its thread; the bot reads it once
   }
   export interface Outgoing {
@@ -100,13 +102,16 @@ declare module 'orca/chat' {
     // so that names ring nobody. Empty only if the post has files.
     text: string
   }
-  // A direct chat is one of two people. If somebody joins it, say `group` from the next message on, or at
-  // once with `chatChanged`: from then on the bot answers only if it is named, in new conversations, and
-  // what was private stays in Orca. A group never becomes direct again, also if only two are left.
+  // A direct chat is one that nobody else can read. Once somebody joins, tell Orca at once with
+  // `chatChanged`, and say `group` with each message from then on, also when only two are left. For Orca
+  // the direct chat is over then and a new group begins: nothing private goes there any more, and the
+  // bot answers only if it is named. What Orca has handed to `send` or `edit` by then it cannot take
+  // back, so look once more who is there right before you post, and answer `never` if it changed. If
+  // the app does not say who joins, call every chat that can grow a group from the start.
   export interface Place {
     id: string
     kind: 'direct' | 'group'
-    name?: string
+    name?: string // of a group: without it people and the bot can only name it by its id
   }
   export interface Person {
     id: string
@@ -137,7 +142,7 @@ declare module 'orca/chat' {
     key: string
     title: string
     description?: string
-    secret?: boolean
+    secret?: boolean // set it for each token and password: Orca shows every other field again later
   }
 
   // later: it was not sent for sure, or the app knows `Outgoing.id` and never posts it twice.
