@@ -38,7 +38,9 @@ export async function loadCanonicalGitHubTaskDetails(
   target: GitHubTaskTarget,
   accepts: () => boolean
 ): Promise<GitHubWorkItemDetails | null> {
-  const loaded: { details: GitHubWorkItemDetails | null; refusal?: unknown } = { details: null }
+  const loaded: { details: GitHubWorkItemDetails | null; errorToRethrow?: unknown } = {
+    details: null
+  }
   const accepted = await cache.readCanonical(target.item, binding, async (owned) => {
     // A failed required read is a failed Refresh, never an empty conversation or a raw message.
     loaded.details = await lookupGitHubWorkItemDetailsForSource({
@@ -54,16 +56,18 @@ export async function loadCanonicalGitHubTaskDetails(
       rpcOptions: githubTaskRpcOptions(readRuntimeStatuses, binding.observation.fence),
       wakeWslDistro: true
     }).catch((error: unknown) => {
-      // Only a WSL refusal keeps its text, so Refresh can say why instead of a generic failure.
-      loaded.refusal = isWslDistroNotRunningRefusal(error) ? error : undefined
+      // Keep the target error for draft recovery when Refresh retries an error pane.
+      if (error instanceof GitHubWorkItemTargetError || isWslDistroNotRunningRefusal(error)) {
+        loaded.errorToRethrow = error
+      }
       return null
     })
     return loaded.details && accepts() && owned()
       ? { ...target.item, ...loaded.details.item }
       : null
   })
-  if (loaded.refusal) {
-    throw loaded.refusal
+  if (loaded.errorToRethrow) {
+    throw loaded.errorToRethrow
   }
   // Stored as read; the dialog adds pending edits when it renders.
   return accepted && loaded.details
@@ -95,7 +99,7 @@ export async function loadOrdinaryWorkItemDetails(
 }
 
 type FetchAcceptance = {
-  /** A user-started read reports its own failure, so it never installs an inline load error. */
+  /** A failed manual refresh preserves any displayed details. */
   userAction?: boolean
   target?: GitHubWorkItemTarget | null
   isCurrent?: () => boolean
@@ -142,19 +146,18 @@ export async function settleWorkItemDetailsFetch(
     result = null
   }
   if (error || result === null) {
-    // An ordinary unavailable response keeps existing detail without introducing an error.
-    touchWorkItemDetailsCache(detailsCacheKey, {
-      ...prev,
-      pending: undefined,
-      ...(targetError ? { details: null, fetchedAt: 0 } : {}),
-      ...(args.userAction
-        ? {}
-        : error
-          ? { error, errorCode: undefined }
-          : prev.details
-            ? { error: undefined, errorCode: undefined }
-            : { error: WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE, errorCode: 'unavailable' as const })
-    })
+    const failed: WorkItemDetailsCacheEntry = { ...prev, pending: undefined }
+    // Refresh keeps a readable conversation, but a retry from the error pane must update recovery.
+    if (targetError && (!args.userAction || !prev.details)) {
+      failed.details = null
+      failed.fetchedAt = 0
+      failed.error = error
+      failed.errorCode = 'targetUnavailable'
+    } else if (!args.userAction || prev.errorCode === 'targetUnavailable') {
+      failed.error = error ?? (prev.details ? undefined : WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE)
+      failed.errorCode = !error && !prev.details ? 'unavailable' : undefined
+    }
+    touchWorkItemDetailsCache(detailsCacheKey, failed)
     return { status: 'failed', error: error ?? WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE } as const
   }
   const details = keepLoadedDescription(result, prev.details)
@@ -245,7 +248,7 @@ export function getAcceptedWorkItemDetails({
   workItem: GitHubWorkItem | null
   opt: PRComment[]
 }): GitHubWorkItemDetails | null {
-  if (resource && cachedEntry?.error === new GitHubWorkItemTargetError(resource).message) {
+  if (resource && cachedEntry?.errorCode === 'targetUnavailable') {
     return null
   }
   if (workItem && resource && !matchesGitHubWorkItemTarget(workItem, resource)) {

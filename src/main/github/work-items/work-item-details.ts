@@ -127,7 +127,12 @@ export async function getWorkItemDetails(
             type === 'pr' ? 'pr' : 'issue',
             connectionId,
             localGitOptions,
-            { issueDetails: { fresh: canonical }, includeChecksSummary: false }
+            {
+              issueDetails: { fresh: canonical },
+              includeChecksSummary: false,
+              // A null issue means the target is unavailable. Keep transient failures distinct.
+              rejectOnFailure: type === 'issue'
+            }
           )
         : await getWorkItemWithRepository(
             repoPath,

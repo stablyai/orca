@@ -26,7 +26,7 @@ export type WorkItemDetailsCacheEntry = {
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null> & { isCurrent?: () => boolean }
   error?: string
-  errorCode?: 'unavailable'
+  errorCode?: 'unavailable' | 'targetUnavailable'
   // Why: invalidation keeps the shown details but owes one fresh read; the read's start clears it.
   rereadOwed?: true
   viewed?: { requests: Map<string, object>; paths: ReadonlySet<string> }

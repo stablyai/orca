@@ -132,13 +132,8 @@ export function useGitHubWorkItemDetails({
     !!resource &&
     !matchesGitHubWorkItemTarget(cachedEntry.details.item, resource)
   const loading = !!cachedEntry?.pending && !details
-  const error = resolveWorkItemDetailsError(
-    invalidOpenedItem || rejectedCache,
-    resource,
-    details,
-    cachedEntry,
-    t
-  )
+  const invalidTarget = invalidOpenedItem || rejectedCache
+  const error = resolveWorkItemDetailsError(invalidTarget, resource, details, cachedEntry, t)
   const detailsLoaded = Boolean(details)
   // Why: an uncached item's first commit precedes the effect below that marks its read pending.
   // Count a read that effect will start as pending, so empty copy never paints before a read confirms it.
@@ -316,6 +311,8 @@ export function useGitHubWorkItemDetails({
     details,
     loading,
     error,
+    issueTargetUnavailable:
+      isIssuePage && !invalidTarget && !loading && cachedEntry?.errorCode === 'targetUnavailable',
     detailsLoaded,
     detailsPending,
     displayWorkItem,

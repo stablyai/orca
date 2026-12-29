@@ -15,6 +15,7 @@ import { GitHubItemDialogIssueBody } from './github-item-dialog-issue-body'
 import { GitHubItemDialogIssueHeader } from './github-item-dialog-issue-header'
 import { GitHubItemDialogPRHeader } from './github-item-dialog-pr-header'
 import { GitHubItemDialogPRTabs } from './github-item-dialog-pr-tabs'
+import { MissingCommentDrafts } from '../discuss-item/issue-comment-body'
 import { GHEditSection } from '../edit-item-fields/gh-edit-section'
 import { useGitHubWorkItemDetails } from '../load-item-details/use-github-work-item-details'
 import { WorkItemDetailsErrorPane } from '../load-item-details/work-item-details-error-pane'
@@ -113,6 +114,7 @@ function GitHubItemDialogItem({
     details,
     loading,
     error,
+    issueTargetUnavailable,
     detailsLoaded,
     displayWorkItem,
     addressedWorkItem,
@@ -243,7 +245,10 @@ function GitHubItemDialogItem({
 
       <div className="min-h-0 flex-1">
         {error ? (
-          <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
+          <div className="h-full overflow-y-auto scrollbar-sleek">
+            <WorkItemDetailsErrorPane error={error} onRetryStartingWsl={retryStartingWsl} />
+            {issueTargetUnavailable && <MissingCommentDrafts comments={[]} />}
+          </div>
         ) : isIssuePage ? (
           <GitHubItemDialogIssueBody
             workItem={addressedWorkItem ?? workItem}
