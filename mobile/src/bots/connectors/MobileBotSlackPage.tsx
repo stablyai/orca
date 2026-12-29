@@ -74,7 +74,7 @@ export function MobileBotSlackPage(props: {
     ownerRows: installed ? (
       <MobileWhoCanAskOwnerRow
         bot={bot}
-        account={installed.needsOwner ? undefined : installed.poster}
+        account={installed.needsOwner || !installed.poster?.userId ? undefined : installed.poster}
       />
     ) : undefined,
     // As the desktop: requests wait on an installed workspace, where granting lets them ask.

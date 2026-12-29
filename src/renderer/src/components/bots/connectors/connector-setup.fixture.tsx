@@ -397,7 +397,7 @@ const slackState = (): unknown => ({
     botUserId: 'UB',
     installerUserId: 'U-dana',
     installerName: 'Dana Lee',
-    poster: { name: 'Dana Lee' }
+    poster: { userId: 'U-dana', name: 'Dana Lee' }
   }
 })
 

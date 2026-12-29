@@ -58,7 +58,7 @@ function host(bot: Bot, options: { requests?: boolean } = {}): void {
     members: async () => ({ ok: false, error: 'fixture' }),
     state: async () => ({
       ok: true,
-      value: installed({ poster: { name: 'Alice', avatarUrl: PHOTO } })
+      value: installed({ poster: { userId: 'U-alice', name: 'Alice', avatarUrl: PHOTO } })
     })
   })
   const call = window.api.runtime.call

@@ -20,7 +20,7 @@ export function slackOwnerFace(
       : { kind: 'link' }
   }
   const { poster } = slack
-  return poster?.name
+  return poster?.userId
     ? { kind: 'person', ...poster, known: true, unlinked: false }
     : { kind: 'person', name: owner, known: false, unlinked: false }
 }

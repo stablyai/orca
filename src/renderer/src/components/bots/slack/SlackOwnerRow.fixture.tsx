@@ -90,7 +90,7 @@ export const memberPage = page({
 
 // Every state its own bot: the panel keeps a bot's Slack by its id.
 const { needsOwner: _, ...offered } = installed
-const linked = { ...offered, poster: { name: 'Maya Chen' } }
+const linked = { ...offered, poster: { userId: 'U-maya', name: 'Maya Chen' } }
 /** The cloud doesn't offer linking: the owner is You, as on every connector. */
 export const notOfferedPage = page({ ...scout, id: 'bot-not-offered' }, offered)
 export const linkedPage = page({ ...scout, id: 'bot-linked' }, linked)
