@@ -2,7 +2,8 @@ import type { TaskPageGroups } from '../task-page-groups'
 import { RailPageScroll } from '@/components/rail-page/RailPage'
 import { cn } from '@/lib/class-names'
 import { LIST_TABLE_SPAN_TRACKS_CLASS } from '@/lib/list-interaction/list-table-layout'
-import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
+import { GitLabUpdatedTime } from './GitLabUpdatedTime'
 import { useAppStore } from '@/store'
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import { Button } from '@/components/ui/button'
@@ -22,7 +23,6 @@ export function TaskPageGitLabItemList({
   groups: Pick<TaskPageGroups, 'gitlabPage' | 'codeHostDetail' | 'gitlabList' | 'workspaceActions'>
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const intlLocale = useIntlLocale()
   const hasReachableBot = useHasReachableBot(useBotsEnabled())
   const { gitlabEmptyState } = groups.gitlabPage
   const { openGitLabDetailPage } = groups.codeHostDetail
@@ -121,9 +121,7 @@ export function TaskPageGitLabItemList({
                   : t('auto.components.TaskPage.b1eaa18ace', 'Issue')}{' '}
                 · {item.state}
               </span>
-              <span className="text-xs text-muted-foreground">
-                {item.updatedAt ? new Date(item.updatedAt).toLocaleDateString(intlLocale) : ''}
-              </span>
+              <GitLabUpdatedTime at={item.updatedAt} />
               <div className="flex items-center justify-end gap-1">
                 <IconTaskStartSplit
                   menu={
