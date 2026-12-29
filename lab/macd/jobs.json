@@ -1,5 +1,11 @@
 {
   "adhoc": "1.4.327",
   "helper_run": "",
-  "check": [{ "os": "macos-15", "part": "look" }]
+  "commits": "cad4a2036755ed0c7100b2642d7b674f1fbc6067 cb2aeb770eedac2521c7d53ac695cc37cb4e493b",
+  "check": [
+    {
+      "os": "macos-15",
+      "part": "whodeadline"
+    }
+  ]
 }
