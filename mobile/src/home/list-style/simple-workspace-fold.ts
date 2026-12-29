@@ -153,7 +153,23 @@ export function splitInactiveWorkspaces(
   }
   // A project never folds away everything: its most recent workspace stays in view.
   if (shown.length === 0 && folded.length > 0) {
-    shown.push(...folded.splice(0, subtreeEnd(folded, 0)))
+    let bestStart = 0
+    let bestEnd = 0
+    let bestAt = -Infinity
+    for (let start = 0; start < folded.length;) {
+      const end = subtreeEnd(folded, start)
+      let at = -Infinity
+      for (let i = start; i < end; i += 1) {
+        at = Math.max(at, workspaceActivityAt(folded[i]!.row) ?? -Infinity)
+      }
+      if (at > bestAt) {
+        bestAt = at
+        bestStart = start
+        bestEnd = end
+      }
+      start = end
+    }
+    shown.push(...folded.splice(bestStart, bestEnd - bestStart))
   }
   return { shown, folded }
 }
