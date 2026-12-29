@@ -89,7 +89,10 @@ function useThreadHomeTabs(card: WorktreeCardController, listed: boolean): reado
 }
 
 /** The rows a card draws under its agents, or null when it has none; always null while the Unified sidebar is off. */
-export function useCardThreadRows(card: WorktreeCardController): CardThreads | null {
+export function useCardThreadRows(
+  card: WorktreeCardController,
+  { standalone = false } = {}
+): CardThreads | null {
   const { worktree } = card
   const identity = getWorktreeHostIdentity(worktree)
   const { showTerminals, showClosedThreads } = useAppStoreKey(
@@ -148,6 +151,7 @@ export function useCardThreadRows(card: WorktreeCardController): CardThreads | n
   const drawsAgents =
     card.showInlineAgentList && !card.compactCards && card.inlineAgentRows.length > 0
   const canFold =
+    !standalone &&
     hasRows &&
     drawsAgents &&
     card.agentActivityDisplayMode === 'compact' &&
