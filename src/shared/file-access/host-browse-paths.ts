@@ -123,9 +123,6 @@ function splitUncBrowsePath(
     return null
   }
   const parts = p.replaceAll('\\', '/').split('/').filter(Boolean)
-  if (parts.length < 2) {
-    return null
-  }
   const separator = p.includes('\\') ? '\\' : '/'
   return {
     kind: 'drive',
