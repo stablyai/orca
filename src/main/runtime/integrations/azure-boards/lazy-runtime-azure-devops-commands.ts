@@ -4,12 +4,12 @@ import type {
 } from './runtime-azure-boards-commands'
 import type { RuntimeAzureDevOpsReviewCommands } from './runtime-azure-devops-review-commands'
 
-export type AzureBoardsCommandSurface = Pick<
+type AzureBoardsCommandSurface = Pick<
   RuntimeAzureBoardsCommands,
   Exclude<keyof RuntimeAzureBoardsCommands, 'constructor'>
 >
 
-export type AzureDevOpsReviewCommandSurface = Pick<
+type AzureDevOpsReviewCommandSurface = Pick<
   RuntimeAzureDevOpsReviewCommands,
   Exclude<keyof RuntimeAzureDevOpsReviewCommands, 'constructor'>
 >

@@ -20,7 +20,8 @@ export const AZURE_BOARDS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsRepo,
-    handler: async (params, { runtime }) => runtime.getAzureBoardsConnection(params.repo)
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.azureBoards.getAzureBoardsConnection(params.repo)
   }),
   defineMethod({
     name: 'azureBoards.workItem',
@@ -28,7 +29,8 @@ export const AZURE_BOARDS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsWorkItem,
-    handler: async (params, { runtime }) => runtime.getAzureBoardsWorkItem(params.repo, params.id)
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.azureBoards.getAzureBoardsWorkItem(params.repo, params.id)
   }),
   defineMethod({
     name: 'azureBoards.workItemComments',
@@ -37,7 +39,11 @@ export const AZURE_BOARDS_METHODS = [
     share: 'not-shared',
     params: AzureBoardsWorkItemComments,
     handler: async (params, { runtime }) =>
-      runtime.listAzureBoardsWorkItemComments(params.repo, params.id, params.limit)
+      runtime.parts.commands.reviews.azureBoards.listAzureBoardsWorkItemComments(
+        params.repo,
+        params.id,
+        params.limit
+      )
   }),
   defineMethod({
     name: 'azureBoards.search',
@@ -46,7 +52,11 @@ export const AZURE_BOARDS_METHODS = [
     share: 'not-shared',
     params: AzureBoardsSearch,
     handler: async (params, { runtime }) =>
-      runtime.searchAzureBoardsWorkItems(params.repo, params.wiql, params.limit)
+      runtime.parts.commands.reviews.azureBoards.searchAzureBoardsWorkItems(
+        params.repo,
+        params.wiql,
+        params.limit
+      )
   }),
   defineMethod({
     name: 'azureBoards.assigned',
@@ -54,7 +64,8 @@ export const AZURE_BOARDS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsRepo,
-    handler: async (params, { runtime }) => runtime.listAzureBoardsAssignedWorkItems(params.repo)
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.azureBoards.listAzureBoardsAssignedWorkItems(params.repo)
   }),
   defineMethod({
     name: 'azureBoards.teams',
@@ -62,7 +73,8 @@ export const AZURE_BOARDS_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     params: AzureBoardsRepo,
-    handler: async (params, { runtime }) => runtime.listAzureBoardsTeams(params.repo)
+    handler: async (params, { runtime }) =>
+      runtime.parts.commands.reviews.azureBoards.listAzureBoardsTeams(params.repo)
   }),
   defineMethod({
     name: 'azureBoards.addComment',
@@ -71,7 +83,11 @@ export const AZURE_BOARDS_METHODS = [
     share: 'not-shared',
     params: AzureBoardsWorkItemCommentAdd,
     handler: async (params, { runtime }) =>
-      runtime.addAzureBoardsWorkItemComment(params.repo, params.id, params.text)
+      runtime.parts.commands.reviews.azureBoards.addAzureBoardsWorkItemComment(
+        params.repo,
+        params.id,
+        params.text
+      )
   }),
   defineMethod({
     name: 'azureBoards.setState',
@@ -80,7 +96,12 @@ export const AZURE_BOARDS_METHODS = [
     share: 'not-shared',
     params: AzureBoardsWorkItemStateSet,
     handler: async (params, { runtime }) =>
-      runtime.setAzureBoardsWorkItemState(params.repo, params.id, params.state, params.expectedRev)
+      runtime.parts.commands.reviews.azureBoards.setAzureBoardsWorkItemState(
+        params.repo,
+        params.id,
+        params.state,
+        params.expectedRev
+      )
   }),
   defineMethod({
     name: 'azureBoards.setAssignee',
@@ -89,7 +110,7 @@ export const AZURE_BOARDS_METHODS = [
     share: 'not-shared',
     params: AzureBoardsWorkItemAssigneeSet,
     handler: async (params, { runtime }) =>
-      runtime.setAzureBoardsWorkItemAssignee(
+      runtime.parts.commands.reviews.azureBoards.setAzureBoardsWorkItemAssignee(
         params.repo,
         params.id,
         params.assignee,

@@ -1,5 +1,4 @@
 import { RuntimeSessionSearchSettingsController } from '../integrations/ai-vault/runtime-session-search-settings'
-import { installRuntimeAzureDevOpsCommandSurface } from '../integrations/azure-boards/runtime-azure-devops-command-surface'
 import { installRuntimeGitCommandSurface } from '../integrations/git/runtime-git-command-surface'
 import { installRuntimeSkillCommandSurface } from '../integrations/skill/runtime-skill-command-contract'
 import type { OrcaRuntimeService } from '../orca-runtime'
@@ -24,7 +23,6 @@ export function installCommandSurfaces(
     repositoryIssueCommand: commands.repositoryIssueCommand
   })
   installRuntimeReviewCommandSurface(service, commands.reviews)
-  installRuntimeAzureDevOpsCommandSurface(service, commands.reviews)
   installRuntimeServiceCommandSurface(service, {
     aiVault: commands.aiVault,
     sessionSearchSettings: new RuntimeSessionSearchSettingsController(
