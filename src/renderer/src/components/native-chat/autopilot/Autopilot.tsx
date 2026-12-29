@@ -162,7 +162,7 @@ function Panel({
     if (!id || !turn || turn.itemId === before) {
       return
     }
-    const outcome = result(turn, id, c.liveJournalItems, pick.stage)
+    const outcome = result(turn, id, c.liveJournalItems, pick.stage, pick.remaining.length === 0)
     if (outcome === undefined) {
       if (turn.turn.state !== 'running') {
         stop()
@@ -181,7 +181,7 @@ function Panel({
       ...previous,
       `${status} · ${t('autopilot.reported', 'Last response tokens')} ${outcome.tokens || '—'}`
     ])
-    if (run.phases.length === 1) {
+    if (pick.remaining.length === 0) {
       finish(`${t('autopilot.done', 'Finished')} · ≈ ${spent} / ${run.policy.limit}`)
       return
     }
@@ -192,7 +192,8 @@ function Panel({
       ...run,
       first: run.first ?? pick.chosen.key,
       spent,
-      phases: run.phases.slice(1),
+      phases: pick.remaining,
+      previous: pick.chosen.key,
       facts: { ...run.facts, [pick.stage]: outcome.fact }
     })
   })
