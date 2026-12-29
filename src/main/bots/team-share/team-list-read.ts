@@ -32,7 +32,7 @@ const TeamMembers = lazyZodSchema(() =>
 /** `not-on-it`: the service does not see the owner on that team, or no such team. `unread`: it said
  *  nothing sure, or a list without the owner. `at` is when it was asked. */
 export type TeamListRead = { at: number } & (
-  | { kind: 'team'; people: BotTeam['people'] }
+  | ({ kind: 'team' } & Pick<BotTeam, 'people' | 'withoutAccount'>)
   | { kind: 'not-on-it' }
   | { kind: 'unread' }
 )
@@ -61,7 +61,10 @@ export function teamListOf({ status, body }: Answer, ownerId: string, at: number
       })
     }
   }
-  return { kind: 'team', people: [...people.values()], at }
+  const withoutAccount = members.flatMap(({ userId, email, role }) =>
+    !userId && email ? [{ email, role }] : []
+  )
+  return { kind: 'team', people: [...people.values()], withoutAccount, at }
 }
 
 export async function askForTeam(
