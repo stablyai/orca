@@ -166,7 +166,8 @@ print('PASS' if all(checks.values()) else 'MISSED')
 # The merge criterion of the coordinator, apart from the verdict above.
 print('MERGE CRITERION a, forced part (part 2 is judged by pairs.py):', 'met' if all(v for k, v in checks.items() if k.startswith(('fix', 'repeats are'))) else 'NOT MET')
 sent = {k: t['oldapp', k] for k in ('missing', 'not exactly once at the app', 'across', 'gaps')}
-print('MERGE CRITERION b, first half:', 'met' if not any(sent.values()) else 'NOT MET', sent)
+print('MERGE CRITERION b, what the server sent and missing lines:', 'met' if not any(sent.values()) else 'NOT MET', sent)
+print('MERGE CRITERION b, answers of the old app no worse than main (upper end at most 5 points):', 'met' if worse['oldapp'] <= 0.05 else 'NOT MET', f"{worse['oldapp']:+.1%}")
 d = [v['oldapp'] - v['oldmain'] for v in every.values()]
 if len(d) > 1:
     m, df = st.mean(d), len(d) - 1

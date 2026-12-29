@@ -124,3 +124,8 @@ b. The old app: nothing missing, no query lost, no crossing or gap sent by the f
    self-test) are in one flood on average not more with the fixed server (oldapp) than with main's (oldmain).
 c. If b comes out higher, but too rare to tell from chance, one larger run of the old app decides, with its size committed first. No other reruns. "Too rare to tell" = the lower end of the one-sided 95% interval of
    the mean difference over the jobs is not above 0. If it is above 0, b is not met.
+
+ADDED TO THE MERGE CRITERION 2026-12-29 03:42 UTC, by decision of the coordinator, still before any counted flood result was read.
+b. also needs: the old app's answers are no worse than main within 5 points, as in limit 2 above (all 24 jobs, upper end of the one-sided 95% interval). A program that no longer gets an answer it used to
+   get is a regression, whichever side drops it.
+c. If the larger run is unclear too, b is not met. There is no third run.
