@@ -27,6 +27,7 @@ export function PrBasePicker({
   const { client, worktreeId } = tab
   const [query, setQuery] = useState('')
   const [results, setResults] = useState<string[] | null>(null)
+  const [answeredQuery, setAnsweredQuery] = useState('')
   const [failed, setFailed] = useState(false)
 
   useEffect(() => {
@@ -44,6 +45,7 @@ export function PrBasePicker({
         .then((refs) => {
           if (!stale) {
             setResults(refs)
+            setAnsweredQuery(trimmed)
             setFailed(false)
           }
         })
@@ -61,6 +63,7 @@ export function PrBasePicker({
   }, [client, query, worktreeId])
 
   const options = results ?? (current ? [current] : null)
+  const searching = answeredQuery !== query.trim()
   const currentBranch = hostedReviewBaseLabel(current)
   return (
     <View>
@@ -80,7 +83,11 @@ export function PrBasePicker({
             {t('pullRequest.createSheet.branchSearchFailed', 'Branch search failed.')}
           </Text>
         ) : !options ? null : options.length === 0 ? (
-          <Text style={sheetStyles.note}>
+          // Hidden, not removed, while a newer search runs, so the sheet keeps its height.
+          <Text
+            style={[sheetStyles.note, searching && sheetStyles.noteHidden]}
+            aria-hidden={searching}
+          >
             {t('pullRequest.createSheet.noBranches', 'No matching branches')}
           </Text>
         ) : (
