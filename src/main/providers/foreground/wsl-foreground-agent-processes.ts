@@ -1,5 +1,9 @@
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
-import { resolveWrapperProbePrefixArgs } from '#shared/agent-launch/catalog/agent-executable-identity'
+import {
+  matchStepScriptTarget,
+  resolveWrapperProbePrefixArgs,
+  type StepScriptTarget
+} from '#shared/agent-launch/catalog/agent-executable-identity'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
@@ -29,6 +33,7 @@ export type WslForegroundProcessRow = {
 }
 
 export type WslForegroundAgentCandidate = {
+  stepScriptTarget?: StepScriptTarget
   agent: TuiAgent
   paneKey: string
   pid: number
@@ -84,7 +89,10 @@ function decodeBase64Tokens(raw: string): string[] | null {
   return tokens
 }
 
-export function parseWslForegroundProcessRows(stdout: string): WslForegroundProcessRow[] | null {
+export function parseWslForegroundProcessRows(
+  stdout: string,
+  stepScriptTarget?: StepScriptTarget
+): WslForegroundProcessRow[] | null {
   const lines = stdout.split('\n').map((line) => line.replace(/\r$/, ''))
   const begin = lines.indexOf(BEGIN)
   const end = lines.lastIndexOf(END)
@@ -150,7 +158,7 @@ export function parseWslForegroundProcessRows(stdout: string): WslForegroundProc
     if (!commandTokens) {
       return null
     }
-    const trimmedTokens = trimCommandTokens(commandTokens, executablePath)
+    const trimmedTokens = trimCommandTokens(commandTokens, executablePath, stepScriptTarget)
     seenPids.add(pid)
     rows.push({
       pid,
@@ -169,18 +177,25 @@ export function parseWslForegroundProcessRows(stdout: string): WslForegroundProc
   return rows
 }
 
-function trimCommandTokens(tokens: readonly string[], executablePath: string): string[] {
+function trimCommandTokens(
+  tokens: readonly string[],
+  executablePath: string,
+  stepScriptTarget?: StepScriptTarget
+): string[] {
   const first = tokens[0]
   if (!first) {
     return []
   }
-  const wrapperPrefix = resolveWrapperProbePrefixArgs(executablePath, tokens.slice(1))
+  const wrapperPrefix = stepScriptTarget
+    ? matchStepScriptTarget(first, tokens.slice(1), stepScriptTarget)
+    : resolveWrapperProbePrefixArgs(executablePath, tokens.slice(1))
   return wrapperPrefix ? [first, ...wrapperPrefix] : [first]
 }
 
 export function selectWslForegroundAgentCandidate(
   rows: readonly WslForegroundProcessRow[],
-  paneKey: string
+  paneKey: string,
+  stepScriptTarget?: StepScriptTarget
 ): WslForegroundAgentCandidate | null {
   if (!paneKey) {
     return null
@@ -236,7 +251,14 @@ export function selectWslForegroundAgentCandidate(
     return null
   }
   const matches = foreground.flatMap((row) => {
-    const agent = matchVerificationAgentInCommandTokens(row.commandTokens, 'linux')
+    if (stepScriptTarget && row.executablePath !== stepScriptTarget.executablePath) {
+      return []
+    }
+    const agent = matchVerificationAgentInCommandTokens(
+      row.commandTokens,
+      'linux',
+      stepScriptTarget
+    )
     return agent ? [{ agent, row }] : []
   })
   if (matches.length !== 1) {
@@ -264,6 +286,7 @@ export function selectWslForegroundAgentCandidate(
     tpgid: row.tpgid,
     executablePath: row.executablePath,
     cwd: row.cwd,
-    commandTokens: trimCommandTokens(row.commandTokens, row.executablePath)
+    commandTokens: trimCommandTokens(row.commandTokens, row.executablePath, stepScriptTarget),
+    ...(stepScriptTarget ? { stepScriptTarget } : {})
   }
 }

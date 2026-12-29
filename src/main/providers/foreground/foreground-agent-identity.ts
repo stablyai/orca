@@ -54,7 +54,13 @@ export async function resolveVerifiedPosixForegroundAgentProof(
 ): Promise<VerifiedForegroundProcessProof | null> {
   const platform = deps.platform ?? process.platform
   const readArgv = exactArgvReader(deps, platform)
-  const selected = await selectPosixForegroundAgent(rows, rootPid, platform, readArgv)
+  const selected = await selectPosixForegroundAgent(
+    rows,
+    rootPid,
+    platform,
+    readArgv,
+    deps.stepScriptTarget
+  )
   if (!selected) {
     return null
   }
@@ -72,7 +78,13 @@ export async function resolveVerifiedPosixForegroundAgentProof(
   if (!freshRows) {
     return null
   }
-  const fresh = await selectPosixForegroundAgent(freshRows, rootPid, platform, readArgv)
+  const fresh = await selectPosixForegroundAgent(
+    freshRows,
+    rootPid,
+    platform,
+    readArgv,
+    deps.stepScriptTarget
+  )
   return fresh && samePosixSelection(selected, fresh)
     ? verifiedForegroundProcessProof(
         fresh.agent,
@@ -101,7 +113,8 @@ async function resolveVerifiedTtyGroupForegroundAgentProofCore(
   const matched = await selectVerificationRowWithArgv(
     foreground,
     platform,
-    exactArgvReader(deps, platform)
+    exactArgvReader(deps, platform),
+    deps.stepScriptTarget
   )
   if (!matched) {
     return null
@@ -168,14 +181,15 @@ export async function resolveVerifiedWindowsForegroundAgentProof(
       anchorRow: null,
       ...(root.creationTimeMs !== undefined ? { rootCreationTimeMs: root.creationTimeMs } : {})
     },
-    (candidate) => matchVerificationAgentInCommand(candidate.command, 'win32') !== null,
+    (candidate) =>
+      matchVerificationAgentInCommand(candidate.command, 'win32', deps.stepScriptTarget) !== null,
     readConsole
   ).catch(() => null)
   if (!consoleProcessIds) {
     return null
   }
   const attached = candidates.filter((row) => consoleProcessIds.has(row.pid))
-  const matched = selectVerificationRow(attached, 'win32')
+  const matched = selectVerificationRow(attached, 'win32', deps.stepScriptTarget)
   if (
     !matched ||
     matched.row.creationTimeMs === undefined ||

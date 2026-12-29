@@ -183,7 +183,8 @@ export function createDaemonPtySubprocessHandle(args: {
     ...(args.startupCommandDeliveredInShellArgs
       ? { startupCommandDeliveredInShellArgs: true }
       : {}),
-    observeForeground: () => observePtyForeground(proc, () => !dead && !ioFailed && !masterRetired),
+    observeForeground: (target) =>
+      observePtyForeground(proc, () => !dead && !ioFailed && !masterRetired, undefined, target),
     getForegroundProcess: foreground.getForegroundProcess,
     confirmForegroundProcess: foreground.confirmForegroundProcess,
     confirmShellForeground: foreground.confirmShellForeground,

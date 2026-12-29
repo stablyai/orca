@@ -19,7 +19,7 @@ import {
 import { ptyPaneKey } from '../../pty/pane/key-state'
 import { resolveVerifiedWslForegroundAgentProof } from '../foreground/wsl-foreground-agent-identity'
 import type { VerifiedForegroundProcessOutcome } from '../foreground/verified-foreground-process-proof'
-import { ptyShellPath, ptyWslDistroById } from './local-pty-provider-state'
+import { ptyShellPath, ptyStepScriptTargets, ptyWslDistroById } from './local-pty-provider-state'
 
 function foregroundNeedsVerification(foregroundProcess: string | null): boolean {
   return (
@@ -36,6 +36,7 @@ export async function resolveLocalPtyVerifiedForegroundProof(args: {
   procPid: number
   shellPid: number
 }): Promise<VerifiedForegroundProcessOutcome> {
+  const stepScriptTarget = ptyStepScriptTargets.get(args.id)
   if (process.platform === 'win32') {
     const distro = ptyWslDistroById.get(args.id)
     const isWsl = Boolean(distro) || isWslShellName(ptyShellPath.get(args.id))
@@ -43,16 +44,21 @@ export async function resolveLocalPtyVerifiedForegroundProof(args: {
       // Windows only sees wsl.exe, so the guest decides whether the pane's foreground agent is verified.
       const guestForegroundHidden =
         args.foregroundProcess === null || isWslShellName(args.foregroundProcess)
-      if (!guestForegroundHidden && !foregroundNeedsVerification(args.foregroundProcess)) {
+      if (
+        !stepScriptTarget &&
+        !guestForegroundHidden &&
+        !foregroundNeedsVerification(args.foregroundProcess)
+      ) {
         return undefined
       }
       return resolveVerifiedWslForegroundAgentProof({
         distro: distro || undefined,
-        paneKey: ptyPaneKey.get(args.id)
+        paneKey: ptyPaneKey.get(args.id),
+        stepScriptTarget
       })
     }
   }
-  if (!foregroundNeedsVerification(args.foregroundProcess)) {
+  if (!stepScriptTarget && !foregroundNeedsVerification(args.foregroundProcess)) {
     return undefined
   }
   if (process.platform === 'win32') {
@@ -60,7 +66,9 @@ export async function resolveLocalPtyVerifiedForegroundProof(args: {
       const rows = args.steadyState
         ? await readWindowsProcessTable()
         : await readWindowsProcessTableFresh()
-      return await resolveVerifiedWindowsForegroundAgentProof(rows, args.shellPid)
+      return await resolveVerifiedWindowsForegroundAgentProof(rows, args.shellPid, {
+        stepScriptTarget
+      })
     } catch {
       return null
     }
@@ -69,7 +77,7 @@ export async function resolveLocalPtyVerifiedForegroundProof(args: {
     const rows = args.steadyState
       ? await getProcessTableSnapshot()
       : await getFreshProcessTableSnapshot()
-    return await resolveVerifiedPosixForegroundAgentProof(rows, args.procPid)
+    return await resolveVerifiedPosixForegroundAgentProof(rows, args.procPid, { stepScriptTarget })
   } catch {
     return null
   }

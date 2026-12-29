@@ -2,6 +2,7 @@ import path from 'node:path'
 import {
   getAgentExecutableStaticIdentity,
   isScriptWrapperRuntime,
+  matchStepScriptTarget,
   normalizeCommandBasename,
   resolveWrapperProbePrefixArgs
 } from '#shared/agent-launch/catalog/agent-executable-identity'
@@ -125,11 +126,14 @@ export function buildWslForegroundVerificationScript(
     `_orca_verify_tpgid=${quotePosixShell(String(args.tpgid))}`,
     ...buildLiveCheckLines()
   ]
-  if (isScriptWrapperRuntime(args.executablePath)) {
-    const wrapperPrefix = resolveWrapperProbePrefixArgs(
-      args.executablePath,
-      args.commandTokens.slice(1)
-    )
+  const target = args.stepScriptTarget
+  if (target && target.executablePath !== args.executablePath) {
+    return null
+  }
+  if (target || isScriptWrapperRuntime(args.executablePath)) {
+    const wrapperPrefix = target
+      ? matchStepScriptTarget(args.commandTokens[0], args.commandTokens.slice(1), target)
+      : resolveWrapperProbePrefixArgs(args.executablePath, args.commandTokens.slice(1))
     const scriptToken = wrapperPrefix?.at(-1)
     const argvHead = args.commandTokens[0]
     if (!wrapperPrefix || !scriptToken || !argvHead) {
@@ -143,7 +147,7 @@ export function buildWslForegroundVerificationScript(
       return null
     }
     const staticScript =
-      normalizeCommandBasename(args.executablePath) === 'bun'
+      (target?.runtime ?? base) === 'bun'
         ? scriptToken
         : normalizeNodeEntryScript(scriptToken, args.cwd)
     if (!staticScript) {

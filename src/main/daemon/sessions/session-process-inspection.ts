@@ -1,3 +1,4 @@
+import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import type {
   ChildProcessVerdictRead,
@@ -35,7 +36,10 @@ export abstract class SessionProcessInspection {
   abstract get isAlive(): boolean
   abstract getAppliedSize(): { cols: number; rows: number } | null
 
-  constructor(protected readonly subprocess: SubprocessHandle) {
+  constructor(
+    protected readonly subprocess: SubprocessHandle,
+    readonly stepScriptTarget?: StepScriptTarget
+  ) {
     this.processNameIsSpawnFile = subprocess.processNameIsSpawnFile === true
     this.shellIsRootChild = subprocess.shellIsRootChild === true
   }
@@ -183,7 +187,7 @@ export abstract class SessionProcessInspection {
 
   observeForeground(): Promise<TerminalForegroundSample> {
     return (
-      this.subprocess.observeForeground?.() ??
+      this.subprocess.observeForeground?.(this.stepScriptTarget) ??
       Promise.resolve({ verdict: 'unverifiable', reason: 'source_unavailable' })
     )
   }

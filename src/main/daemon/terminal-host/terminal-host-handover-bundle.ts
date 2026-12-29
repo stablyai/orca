@@ -212,6 +212,7 @@ export function adoptHandoverSessionRecord(params: {
       rows: record.rows,
       ...(record.terminalHandle ? { terminalHandle: record.terminalHandle } : {}),
       ...(record.launchAgent ? { launchAgent: record.launchAgent } : {}),
+      stepScriptTarget: record.stepScriptTarget,
       ...(record.wslDistro ? { wslDistro: record.wslDistro } : {}),
       uncHost: pty.shellCwd ? extractUncShareHost(pty.shellCwd) : undefined,
       ...(record.ownerBackend ? { ownerBackend: record.ownerBackend } : {}),

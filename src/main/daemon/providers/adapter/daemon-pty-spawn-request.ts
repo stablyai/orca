@@ -106,6 +106,7 @@ export class DaemonPtySpawnRequest {
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
         launchAgent: context.attachOnly ? undefined : opts.launchAgent,
+        stepScriptTarget: context.attachOnly ? undefined : opts.stepScriptTarget,
         ...(context.attachOnly && !context.emulateLegacyAttachOnly ? { attachOnly: true } : {}),
         shellOverride: shellRequest?.shellOverride,
         terminalShellArgs: context.attachOnly ? undefined : opts.terminalShellArgs,

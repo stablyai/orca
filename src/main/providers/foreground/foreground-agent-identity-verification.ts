@@ -3,7 +3,9 @@ import {
   getAgentExecutableStaticIdentity,
   isScriptWrapperRuntime,
   normalizeCommandBasename,
-  resolveWrapperProbePrefixArgs
+  resolveWrapperProbePrefixArgs,
+  matchStepScriptTarget,
+  type StepScriptTarget
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { collectRuntimeEnvFileArguments } from '#shared/agent-launch/catalog/agent-runtime-env-files'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
@@ -31,6 +33,7 @@ import {
 } from './foreground-agent-identity-selection'
 
 export type ForegroundIdentityVerificationDeps = {
+  stepScriptTarget?: StepScriptTarget
   platform?: NodeJS.Platform
   readExecutablePath?: (pid: number, command: string) => Promise<string | null>
   readProcessCwd?: (pid: number) => Promise<string | null>
@@ -67,26 +70,28 @@ function sameTokens(left: readonly string[], right: readonly string[]): boolean 
 async function resolveVerificationTokens(
   candidate: ForegroundIdentityCandidate,
   platform: NodeJS.Platform,
-  readArgv: ForegroundArgvReader | undefined
+  readArgv: ForegroundArgvReader | undefined,
+  stepScriptTarget?: StepScriptTarget
 ): Promise<{ tokens: readonly string[]; exact: boolean } | null> {
   const displayTokens = (): readonly string[] =>
     splitForegroundCommandTokens(candidate.command, platform)
   if (platform !== 'linux' && platform !== 'darwin') {
     return { tokens: displayTokens(), exact: false }
   }
-  const suspected = hasLikelyStepPathBoundary(candidate.command)
+  const suspected = hasLikelyStepPathBoundary(candidate.command, stepScriptTarget)
   const exactTokens = candidate.exactArgv
-    ? trimExactForegroundArgv(candidate.exactArgv)
+    ? trimExactForegroundArgv(candidate.exactArgv, stepScriptTarget)
     : suspected && readArgv
       ? await readArgv(candidate.pid)
           .catch(() => null)
-          .then((raw) => (raw ? trimExactForegroundArgv(raw) : null))
+          .then((raw) => (raw ? trimExactForegroundArgv(raw, stepScriptTarget) : null))
       : null
   if (!candidate.exactArgv && !suspected) {
     return { tokens: displayTokens(), exact: false }
   }
   return exactTokens &&
-    matchVerificationAgentInCommandTokens(exactTokens, platform) === candidate.agent
+    matchVerificationAgentInCommandTokens(exactTokens, platform, stepScriptTarget) ===
+      candidate.agent
     ? { tokens: exactTokens, exact: true }
     : null
 }
@@ -151,16 +156,22 @@ async function verifyForegroundProcessAgentIdentityCore(
     return false
   }
   const readArgv = exactArgvReader(deps, platform)
-  const resolvedTokens = await resolveVerificationTokens(candidate, platform, readArgv)
+  const target = deps.stepScriptTarget
+  if (target && executablePath !== target.executablePath) {
+    return false
+  }
+  const resolvedTokens = await resolveVerificationTokens(candidate, platform, readArgv, target)
   if (!resolvedTokens) {
     return false
   }
   const { tokens, exact } = resolvedTokens
-  const isScriptWrapper = isScriptWrapperRuntime(executablePath)
-  const wrapperPrefix = isScriptWrapper
-    ? resolveWrapperProbePrefixArgs(executablePath, tokens.slice(1))
-    : null
-  if (isScriptWrapper && (!wrapperPrefix || !wrapperPrefix.at(-1))) {
+  const runtime = target?.runtime ?? executablePath
+  const wrapperPrefix = target
+    ? matchStepScriptTarget(tokens[0], tokens.slice(1), target)
+    : isScriptWrapperRuntime(executablePath)
+      ? resolveWrapperProbePrefixArgs(executablePath, tokens.slice(1))
+      : null
+  if ((target || isScriptWrapperRuntime(runtime)) && !wrapperPrefix?.at(-1)) {
     return false
   }
   let cwd: string | undefined
@@ -174,7 +185,7 @@ async function verifyForegroundProcessAgentIdentityCore(
   }
   const verdict = await verifyLocalExecutableStaticIdentity({
     agent: candidate.agent,
-    executablePath,
+    executablePath: runtime,
     wrapperPrefixArgs: wrapperPrefix ?? [],
     ...(cwd !== undefined ? { cwd } : {}),
     platform
@@ -196,7 +207,7 @@ async function verifyForegroundProcessAgentIdentityCore(
   }
   if (exact) {
     const rawAfter = readArgv ? await readArgv(candidate.pid).catch(() => null) : null
-    const tokensAfter = rawAfter ? trimExactForegroundArgv(rawAfter) : null
+    const tokensAfter = rawAfter ? trimExactForegroundArgv(rawAfter, target) : null
     if (!tokensAfter || !sameTokens(tokensAfter, tokens)) {
       return false
     }

@@ -122,6 +122,7 @@ export async function spawnAndPublishSession(
     rows: size.rows,
     terminalHandle: opts.env?.ORCA_TERMINAL_HANDLE,
     launchAgent: opts.launchAgent,
+    stepScriptTarget: opts.stepScriptTarget,
     subprocess,
     ownerBackend: resolvePtyOwnerBackend({
       platform: process.platform,

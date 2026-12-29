@@ -482,6 +482,34 @@ describe('WSL guest foreground Step Code identity', () => {
         'prompt\nwith\ttab'
       ]
     })
+    const target = {
+      runtime: 'node',
+      executablePath: '/usr/bin/node-real',
+      scriptPath: '/home/u/app/step-wrapper.mjs'
+    }
+    const pinned = tableRow({
+      pid: 300,
+      ppid: 100,
+      pgid: 300,
+      tpgid: 300,
+      start: '700',
+      comm: 'node-real',
+      exe: target.executablePath,
+      commandTokens: [target.executablePath, target.scriptPath, '--', 'private prompt']
+    })
+    const pinnedRows = parseWslForegroundProcessRows(tableOutput([wrapperShell, pinned]), target)!
+    const selected = selectWslForegroundAgentCandidate(pinnedRows, 'pane:node', target)
+    expect(selected?.commandTokens).toEqual([target.executablePath, target.scriptPath])
+    expect(
+      selectWslForegroundAgentCandidate(pinnedRows, 'pane:node', {
+        ...target,
+        scriptPath: '/home/u/app/other.mjs'
+      })
+    ).toBeNull()
+    expect(buildWslForegroundVerificationScript(selected!)).toContain(
+      "_orca_static_script='/home/u/app/step-wrapper.mjs'"
+    )
+
     const rows = parseWslForegroundProcessRows(tableOutput([wrapperShell, wrapperRow]))
     expect(rows).not.toBeNull()
     const candidate = selectWslForegroundAgentCandidate(rows!, 'pane:node')

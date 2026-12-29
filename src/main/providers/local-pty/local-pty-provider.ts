@@ -29,6 +29,7 @@ import {
   advanceLoadGeneration,
   getLoadGeneration,
   ptyIncarnations,
+  ptyStepScriptTargets,
   ptyLoadGeneration,
   ptyProcesses,
   ptyShellPath,
@@ -182,7 +183,9 @@ export class LocalPtyProvider implements IPtyProvider {
       const requestedAt = Date.now()
       const sample = await observePtyForeground(
         proc,
-        () => ptyProcesses.get(id) === proc && ptyIncarnations.get(id) === incarnation
+        () => ptyProcesses.get(id) === proc && ptyIncarnations.get(id) === incarnation,
+        undefined,
+        ptyStepScriptTargets.get(id)
       )
       return {
         foregroundProcess: sample.verdict === 'observed' ? sample.processName : null,

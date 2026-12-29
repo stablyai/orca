@@ -1,3 +1,4 @@
+import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
@@ -38,7 +39,7 @@ export type SubprocessHandle = {
   readonly rustPtyMeta?: RustPtySubprocessMeta
   /** Detach listeners/resources without killing the underlying PTY (used after live handover). */
   detachWithoutKilling?(): void
-  observeForeground?(): Promise<TerminalForegroundSample>
+  observeForeground?(stepScriptTarget?: StepScriptTarget): Promise<TerminalForegroundSample>
   pid: number
   processNameIsSpawnFile?: boolean
   /** The job-control shell is the root's only child (macOS login(1) wrapper), not the root itself. */

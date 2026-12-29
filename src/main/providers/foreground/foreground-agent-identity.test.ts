@@ -376,6 +376,44 @@ describe('foreground Step Code process identity verification', () => {
     expectStepProcessKey(ttyGroupProof)
     expect(readArgv.mock.calls.every(([pid]) => pid === 801)).toBe(true)
 
+    const wrapper = path.join(spacedDir, 'step-wrapper.mjs')
+    await writeFile(wrapper, STEP_CODE_LINES.join('\n'), 'utf8')
+    const runtime = path.join(spacedDir, 'node-real')
+    const target = { runtime: 'node', executablePath: runtime, scriptPath: wrapper }
+    const wrappedRows = makePosixPaneRows({
+      pid: 805,
+      command: `${runtime} --no-warnings ${wrapper} --hold`,
+      startTime: '1000'
+    })
+    const wrapped = {
+      ...posixStepDeps(runtime),
+      stepScriptTarget: target,
+      readProcessArgv: async () => [runtime, '--no-warnings', wrapper, '--hold'],
+      readFreshSnapshot: async () => wrappedRows
+    }
+    await expect(
+      readAgentName(resolveVerifiedPosixForegroundAgentProof, wrappedRows, 100, wrapped)
+    ).resolves.toBe('step')
+    await expect(
+      readAgentName(resolveVerifiedTtyGroupForegroundAgentProof, wrappedRows, 805, wrapped)
+    ).resolves.toBe('step')
+    await expect(
+      resolveVerifiedPosixForegroundAgentProof(wrappedRows, 100, {
+        ...wrapped,
+        readExecutablePath: async () => process.execPath
+      })
+    ).resolves.toBeNull()
+    await expect(
+      resolveVerifiedPosixForegroundAgentProof(wrappedRows, 100, {
+        ...wrapped,
+        readProcessArgv: async () => [runtime, stepScript, '--prompt', wrapper]
+      })
+    ).resolves.toBeNull()
+    await writeFile(wrapper, SMALLSTEP_LINES.join('\n'), 'utf8')
+    await expect(
+      resolveVerifiedPosixForegroundAgentProof(wrappedRows, 100, wrapped)
+    ).resolves.toBeNull()
+
     const unreadableRows = makePosixPaneRows({
       pid: 802,
       command: `node ${stepScript} --hold`,

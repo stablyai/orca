@@ -1,3 +1,4 @@
+import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
   isWslDistroRunning,
@@ -51,7 +52,8 @@ function canStartWslForegroundRead(distro: string | undefined): Promise<boolean>
 
 async function readWslForegroundRows(
   distro: string | undefined,
-  paneKey: string
+  paneKey: string,
+  stepScriptTarget?: StepScriptTarget
 ): Promise<WslForegroundProcessRow[] | null> {
   try {
     const result = await runWslProcess({
@@ -65,7 +67,7 @@ async function readWslForegroundRows(
     if (result.code !== 0 || result.timedOut || result.outputTruncated) {
       return null
     }
-    return parseWslForegroundProcessRows(result.stdout)
+    return parseWslForegroundProcessRows(result.stdout, stepScriptTarget)
   } catch {
     return null
   }
@@ -101,16 +103,17 @@ async function verifyWslForegroundCandidate(
 
 async function resolveWslForegroundProof(
   distro: string | undefined,
-  paneKey: string
+  paneKey: string,
+  stepScriptTarget?: StepScriptTarget
 ): Promise<VerifiedForegroundProcessProof | null> {
   if (!(await canReadWslDistro(distro))) {
     return null
   }
-  const rows = await readWslForegroundRows(distro, paneKey)
+  const rows = await readWslForegroundRows(distro, paneKey, stepScriptTarget)
   if (!rows) {
     return null
   }
-  const candidate = selectWslForegroundAgentCandidate(rows, paneKey)
+  const candidate = selectWslForegroundAgentCandidate(rows, paneKey, stepScriptTarget)
   if (!candidate) {
     return null
   }
@@ -126,6 +129,7 @@ async function resolveWslForegroundProof(
 export function resolveVerifiedWslForegroundAgentProof(args: {
   distro?: string | null
   paneKey?: string | null
+  stepScriptTarget?: StepScriptTarget
 }): Promise<VerifiedForegroundProcessProof | null> {
   const paneKey = args.paneKey?.trim()
   if (!paneKey) {
@@ -133,12 +137,12 @@ export function resolveVerifiedWslForegroundAgentProof(args: {
   }
   const distro = args.distro?.trim() || undefined
   // WSL resolves distro names case-insensitively.
-  const key = `${(distro ?? '').toLowerCase()}\0${paneKey}`
+  const key = JSON.stringify([(distro ?? '').toLowerCase(), paneKey, args.stepScriptTarget])
   const existing = readsInFlight.get(key)
   if (existing) {
     return existing
   }
-  const read = resolveWslForegroundProof(distro, paneKey)
+  const read = resolveWslForegroundProof(distro, paneKey, args.stepScriptTarget)
     .catch(() => null)
     .finally(() => {
       readsInFlight.delete(key)

@@ -55,7 +55,8 @@ export class HostForeground {
     this.verified = await resolveTerminalHostVerifiedPosixForeground(
       rows,
       this.session.pid,
-      posixForeground
+      posixForeground,
+      this.session.stepScriptTarget
     )
   }
 
@@ -86,20 +87,27 @@ export async function resolveTerminalHostVerifiedWindowsForeground(
   const isWslPane = Boolean(session.wslDistro) || isWslShellName(session.shellPath)
   if (isWslPane) {
     const guestForegroundHidden = foregroundProcess === null || isWslShellName(foregroundProcess)
-    if (!guestForegroundHidden && !foregroundNeedsExecutableVerification(foregroundProcess)) {
+    if (
+      !session.stepScriptTarget &&
+      !guestForegroundHidden &&
+      !foregroundNeedsExecutableVerification(foregroundProcess)
+    ) {
       return undefined
     }
     return resolveVerifiedWslForegroundAgentProof({
       distro: session.wslDistro,
-      paneKey: readSessionSpawnPaneKey(session)
+      paneKey: readSessionSpawnPaneKey(session),
+      stepScriptTarget: session.stepScriptTarget
     })
   }
-  if (!foregroundNeedsExecutableVerification(foregroundProcess)) {
+  if (!session.stepScriptTarget && !foregroundNeedsExecutableVerification(foregroundProcess)) {
     return undefined
   }
   try {
     const rows = fresh ? await readWindowsProcessTableFresh() : await readWindowsProcessTable()
-    return await resolveVerifiedWindowsForegroundAgentProof(rows, session.pid)
+    return await resolveVerifiedWindowsForegroundAgentProof(rows, session.pid, {
+      stepScriptTarget: session.stepScriptTarget
+    })
   } catch {
     return null
   }
@@ -108,11 +116,16 @@ export async function resolveTerminalHostVerifiedWindowsForeground(
 export async function resolveTerminalHostVerifiedPosixForeground(
   rows: readonly ProcessTableRow[],
   rootPid: number,
-  foregroundProcess: string | null
+  foregroundProcess: string | null,
+  stepScriptTarget?: Session['stepScriptTarget']
 ): Promise<VerifiedForegroundProcessOutcome> {
-  const verified = await resolveVerifiedPosixForegroundAgentProof(rows, rootPid)
+  const verified = await resolveVerifiedPosixForegroundAgentProof(rows, rootPid, {
+    stepScriptTarget
+  })
   if (verified) {
     return verified
   }
-  return foregroundNeedsExecutableVerification(foregroundProcess) ? null : undefined
+  return stepScriptTarget || foregroundNeedsExecutableVerification(foregroundProcess)
+    ? null
+    : undefined
 }

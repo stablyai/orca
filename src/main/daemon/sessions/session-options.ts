@@ -1,3 +1,4 @@
+import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { SubprocessHandle } from './session-subprocess-handle'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyStartupIngressIntent } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-intent'
@@ -17,6 +18,7 @@ export type SessionOptions = {
   rows: number
   terminalHandle?: string
   launchAgent?: TuiAgent
+  stepScriptTarget?: StepScriptTarget
   subprocess: SubprocessHandle
   shellReadySupported: boolean
   shellReadyTimeoutMs?: number

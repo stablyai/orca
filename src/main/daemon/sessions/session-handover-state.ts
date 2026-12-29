@@ -1,3 +1,4 @@
+import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
@@ -56,6 +57,7 @@ export type HandoverSessionRecord = {
   incarnationId: string
   terminalHandle?: string
   launchAgent?: TuiAgent
+  stepScriptTarget?: StepScriptTarget
   /** Null for none or an unproven one; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
   wslDistro?: string
@@ -200,6 +202,7 @@ export function buildHandoverSessionRecord(params: {
   incarnationId: string
   terminalHandle: string | null
   launchAgent: TuiAgent | null
+  stepScriptTarget?: StepScriptTarget
   launchNote: DaemonLaunchNote | null
   wslDistro: string | null
   ownerBackend?: PtyOwnerBackend
@@ -216,6 +219,7 @@ export function buildHandoverSessionRecord(params: {
     incarnationId: params.incarnationId,
     ...(params.terminalHandle ? { terminalHandle: params.terminalHandle } : {}),
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
+    ...(params.stepScriptTarget ? { stepScriptTarget: params.stepScriptTarget } : {}),
     launchNote: params.launchNote,
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),
     ...(params.ownerBackend ? { ownerBackend: params.ownerBackend } : {}),

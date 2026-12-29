@@ -1,3 +1,4 @@
+import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import type { PtyForegroundGroupReader } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import {
   getCommandTokenPathBasename,
@@ -124,7 +125,8 @@ export async function readPtyForegroundGroupLive(
 export async function observePtyForeground(
   proc: { pid: number },
   owns: () => boolean,
-  deadlineMs = Date.now() + 3_000
+  deadlineMs = Date.now() + 3_000,
+  stepScriptTarget?: StepScriptTarget
 ): Promise<TerminalForegroundSample> {
   const unknown = (reason: string): TerminalForegroundSample => ({
     verdict: 'unverifiable',
@@ -194,7 +196,10 @@ export async function observePtyForeground(
     const sample = resolvePtyForegroundMembers(rows, before)
     const verified =
       sample.verdict === 'observed'
-        ? await resolveVerifiedTtyGroupForegroundAgentProof(rows, before, { deadlineMs })
+        ? await resolveVerifiedTtyGroupForegroundAgentProof(rows, before, {
+            deadlineMs,
+            stepScriptTarget
+          })
         : null
     if (!alive() || Date.now() > deadlineMs) {
       return unknown('session_changed')

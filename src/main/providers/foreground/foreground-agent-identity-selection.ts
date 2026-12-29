@@ -2,7 +2,9 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   isScriptWrapperRuntime,
-  resolveWrapperProbePrefixArgs
+  matchStepScriptTarget,
+  resolveWrapperProbePrefixArgs,
+  type StepScriptTarget
 } from '#shared/agent-launch/catalog/agent-executable-identity'
 import {
   recognizeAgentProcess,
@@ -49,16 +51,30 @@ export function isLiveProcessState(state: string): boolean {
 
 export function matchVerificationAgentInCommandTokens(
   tokens: readonly string[],
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  stepScriptTarget?: StepScriptTarget
 ): TuiAgent | null {
+  if (stepScriptTarget) {
+    return tokens[0] && matchStepScriptTarget(tokens[0], tokens.slice(1), stepScriptTarget)
+      ? 'step'
+      : null
+  }
   const commandLine = tokens.map((token) => `"${token.replace(/(["\\])/g, '\\$1')}"`).join(' ')
   return matchVerificationAgentInCommand(commandLine, platform)
 }
 
 export function matchVerificationAgentInCommand(
   command: string,
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  stepScriptTarget?: StepScriptTarget
 ): TuiAgent | null {
+  if (stepScriptTarget) {
+    return matchVerificationAgentInCommandTokens(
+      splitForegroundCommandTokens(command, platform),
+      platform,
+      stepScriptTarget
+    )
+  }
   const recognized = recognizeAgentProcessFromCommandLine(command)
   if (
     recognized &&
@@ -85,17 +101,24 @@ export function matchVerificationAgentInCommand(
     : null
 }
 
-export function hasLikelyStepPathBoundary(command: string): boolean {
-  return LIKELY_STEP_PATH_BOUNDARY_RE.test(command)
+export function hasLikelyStepPathBoundary(command: string, target?: StepScriptTarget): boolean {
+  return target
+    ? command.includes(target.scriptPath) || command.includes(target.executablePath)
+    : LIKELY_STEP_PATH_BOUNDARY_RE.test(command)
 }
 
 /** Drop agent arguments: only executable/wrapper tokens through the script target can prove identity. */
-export function trimExactForegroundArgv(tokens: readonly string[]): readonly string[] | null {
+export function trimExactForegroundArgv(
+  tokens: readonly string[],
+  target?: StepScriptTarget
+): readonly string[] | null {
   const first = tokens[0]
   if (!first) {
     return null
   }
-  const wrapperPrefix = resolveWrapperProbePrefixArgs(first, tokens.slice(1))
+  const wrapperPrefix = target
+    ? matchStepScriptTarget(first, tokens.slice(1), target)
+    : resolveWrapperProbePrefixArgs(first, tokens.slice(1))
   return wrapperPrefix ? [first, ...wrapperPrefix] : [first]
 }
 
@@ -146,10 +169,11 @@ function selectUniqueVerificationMatch<T extends { depth?: number }>(
 
 export function selectVerificationRow<T extends { pid: number; command: string; depth?: number }>(
   rows: readonly T[],
-  platform: NodeJS.Platform
+  platform: NodeJS.Platform,
+  stepScriptTarget?: StepScriptTarget
 ): { agent: TuiAgent; row: T } | null {
   const matches = rows.flatMap((row) => {
-    const agent = matchVerificationAgentInCommand(row.command, platform)
+    const agent = matchVerificationAgentInCommand(row.command, platform, stepScriptTarget)
     return agent ? [{ agent, row }] : []
   })
   const selected = selectUniqueVerificationMatch(matches)
@@ -162,27 +186,28 @@ export async function selectVerificationRowWithArgv<
 >(
   rows: readonly T[],
   platform: NodeJS.Platform,
-  readArgv?: ForegroundArgvReader
+  readArgv?: ForegroundArgvReader,
+  stepScriptTarget?: StepScriptTarget
 ): Promise<VerificationRowMatch<T> | null> {
   if (platform !== 'linux' && platform !== 'darwin') {
-    const selected = selectVerificationRow(rows, platform)
+    const selected = selectVerificationRow(rows, platform, stepScriptTarget)
     return selected ? { agent: selected.agent, row: selected.row } : null
   }
   const matches: VerificationRowMatch<T>[] = []
   for (const row of rows) {
-    if (hasLikelyStepPathBoundary(row.command)) {
+    if (hasLikelyStepPathBoundary(row.command, stepScriptTarget)) {
       const raw = readArgv ? await readArgv(row.pid).catch(() => null) : null
-      const exactArgv = raw ? trimExactForegroundArgv(raw) : null
+      const exactArgv = raw ? trimExactForegroundArgv(raw, stepScriptTarget) : null
       if (!exactArgv) {
         return null
       }
-      const agent = matchVerificationAgentInCommandTokens(exactArgv, platform)
+      const agent = matchVerificationAgentInCommandTokens(exactArgv, platform, stepScriptTarget)
       if (agent) {
         matches.push({ agent, row, exactArgv })
       }
       continue
     }
-    const agent = matchVerificationAgentInCommand(row.command, platform)
+    const agent = matchVerificationAgentInCommand(row.command, platform, stepScriptTarget)
     if (agent) {
       matches.push({ agent, row })
     }
@@ -201,7 +226,8 @@ export async function selectPosixForegroundAgent(
   rows: readonly ProcessTableRow[],
   rootPid: number,
   platform: NodeJS.Platform,
-  readArgv?: ForegroundArgvReader
+  readArgv?: ForegroundArgvReader,
+  stepScriptTarget?: StepScriptTarget
 ): Promise<PosixForegroundSelection | null> {
   const index = getProcessTableIndex(rows)
   const root = index.byPid.get(rootPid)
@@ -230,7 +256,12 @@ export async function selectPosixForegroundAgent(
   ) {
     return null
   }
-  const matched = await selectVerificationRowWithArgv(foreground, platform, readArgv)
+  const matched = await selectVerificationRowWithArgv(
+    foreground,
+    platform,
+    readArgv,
+    stepScriptTarget
+  )
   if (!matched) {
     return null
   }
