@@ -149,7 +149,6 @@ export async function readSessionModels(
         deferred,
         publish
       })
-      stopped = true
     }
     const configured = await readConfiguredDefault(request, started, list, openedOn)
     return { ...list.snapshot(), ...(configured ? { configured } : {}) }
