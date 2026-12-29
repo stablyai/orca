@@ -28360,6 +28360,9 @@
       "system": "系统默认",
       "remove": "移除",
       "removeTitle": "移除托管账户？",
+      "removeFilesInUse": "另一个程序仍在使用此账号的文件。请关闭该程序后重试。",
+      "removeOpenCode": "此账号上正在运行的 OpenCode 聊天将停止。聊天会保留，并使用其他登录账号继续。",
+      "systemHistory": "届时，OpenCode 会将这些聊天保存到本机的历史记录中。",
       "removeDescription": "请先停止使用此配置的智能体，移除将删除其保存的凭据和对话数据，系统登录不受影响",
       "cancel": "取消"
     },

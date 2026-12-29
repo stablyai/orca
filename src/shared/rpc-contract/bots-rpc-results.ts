@@ -255,7 +255,7 @@ export type BotRpcResults = {
     clients?: BotRosterClient[]
   }
   'bots.sendRunAgain': { sessionId: string }
-  'bots.session.start': { sessionId: string }
+  'bots.session.start': { sessionId: string; tabGroupId?: string }
   'bots.share.prepare': { candidate: BotShareCandidateSummary; last?: BotSharePicks }
   'bots.share.publish': SkillCloudOperation<BotSharePublished>
   'bots.share.review': { review: BotShareReview | null }
