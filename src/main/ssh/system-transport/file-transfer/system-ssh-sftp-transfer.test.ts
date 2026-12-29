@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { createSshLookupReceipt } from '../system-ssh-host-key-args'
+import { writeSshTestClient } from '../testing/ssh-client.test-fixture'
 import { runSftpBatch } from './system-ssh-sftp-transfer'
 
 const target: SshTarget = {
@@ -34,18 +35,16 @@ it.skipIf(process.platform === 'win32')(
     const resume = join(dir, 'resume')
     const lookupReceipt = createSshLookupReceipt(join(dir, 'known_hosts'))
     // The child closes the inherited pipes, so only the process group shows that it is still running.
-    writeFileSync(
+    writeSshTestClient(
       sftp,
-      `#!/bin/sh
-(
+      `(
   exec >/dev/null 2>&1
   while [ ! -e "$RESUME" ]; do sleep 0.05; done
   : > "$RECEIPT"
 ) &
 echo $! > "$STARTED.tmp" && mv "$STARTED.tmp" "$STARTED"
 wait
-`,
-      { mode: 0o700 }
+`
     )
     vi.stubEnv('ORCA_SYSTEM_SFTP_PATH', sftp)
     const controller = new AbortController()

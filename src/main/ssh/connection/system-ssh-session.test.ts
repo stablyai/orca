@@ -9,6 +9,7 @@ import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-security-key-identity.test-fixture'
 import { silentSystemSshForwardBuildArgsOptions } from '../port-forwarding/system-ssh-port-forward-provider'
 import { buildSshArgs } from '../system-transport/system-ssh-args'
+import { writeSshTestClient } from '../system-transport/testing/ssh-client.test-fixture'
 import { SshConnection } from './ssh-connection'
 
 const SSH = 'ssh -F /dev/null -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "$@"'
@@ -35,10 +36,9 @@ it.runIf(process.platform !== 'win32').each([true, false])(
       vi.stubEnv('ORCA_SYSTEM_SSH_PATH', sshPath)
       writeFileSync(identityFile, createOpenSshPrivateKeyFixture(['sk-ssh-ed25519@openssh.com']))
       // Only the selected client's probe includes the actual target overrides.
-      writeFileSync(
+      writeSshTestClient(
         sshPath,
-        `#!/bin/sh
-case " $* " in
+        `case " $* " in
   *" -G "*)
     case " $* " in
       *" -p 2222 "*) echo 'hostname selected'; echo 'port 2222'; ${supportsProvider ? "echo 'securitykeyprovider internal'" : ':'} ;;
@@ -47,8 +47,7 @@ case " $* " in
   *ORCA-SYSTEM-SSH-OK*) echo ORCA-SYSTEM-SSH-OK ;;
   *) exit 1 ;;
 esac
-`,
-        { mode: 0o700 }
+`
       )
       await connection.connect()
       const options = silentSystemSshForwardBuildArgsOptions(connection)
@@ -143,10 +142,9 @@ describe.runIf(process.platform !== 'win32')('commands after a lost connection',
 
   /** Real OpenSSH, which runs `whenSharing` first if it is asked to share its login. */
   function installSsh(whenSharing = ':'): void {
-    writeFileSync(
+    writeSshTestClient(
       join(scratch, 'ssh'),
-      `#!/bin/sh\ncase "$*" in *ControlMaster=auto*) ${whenSharing} ;; esac\nexec ${SSH}\n`,
-      { mode: 0o700 }
+      `case "$*" in *ControlMaster=auto*) ${whenSharing} ;; esac\nexec ${SSH}\n`
     )
   }
 

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { connect, createServer } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -16,6 +16,7 @@ import {
 } from '../../managed-server/lifecycle/orcad-stdio-bridge-script'
 import { spawnLocalBridgeChannel } from '../../managed-server/lifecycle/orcad-stdio-bridge-test-channel'
 import { OrcadStdioBridgeUnavailableError } from '../../orcad/diagnostics/orcad-host-unavailable'
+import { writeSshTestClient } from '../system-transport/testing/ssh-client.test-fixture'
 import { FAKE_SSH, fakeForwardConnection } from './system-ssh-port-forward-provider.test-fixture'
 import { checkForwardChannel } from './ssh-tcp-forwarding-probe'
 import type { StartedPortForward } from './ssh-port-forward-provider'
@@ -34,7 +35,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
     // period. Use one warmed client, with each test's state next to its symlink.
     bin = mkdtempSync(join(tmpdir(), 'orca-muxed-client-'))
     const client = join(bin, 'ssh')
-    writeFileSync(client, FAKE_SSH, { mode: 0o755 })
+    writeSshTestClient(client, FAKE_SSH)
     execFileSync(client, ['-G', 'host'], { timeout: 5_000 })
   })
   afterAll(() => rmSync(bin, { recursive: true, force: true }))
@@ -42,7 +43,7 @@ describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH 
   beforeEach(() => {
     folder = mkdtempSync(join(tmpdir(), 'orca-muxed-forward-'))
     sshPath = join(folder, 'ssh')
-    symlinkSync(join(bin, 'ssh'), sshPath)
+    writeSshTestClient(sshPath, FAKE_SSH)
   })
 
   afterEach(() => rmSync(folder, { recursive: true, force: true }))

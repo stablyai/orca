@@ -6,6 +6,7 @@ import type { ServerConnectionListener } from 'ssh2'
 import { initSshHostKeyStoreFile, trustHostKey } from './ssh-host-key-store'
 import { loadSsh2 } from '../authentication/ssh2-module-load'
 import { createOpenSshPrivateKeyFixture } from '../authentication/testing/ssh-security-key-identity.test-fixture'
+import { writeSshTestClient } from '../system-transport/testing/ssh-client.test-fixture'
 
 export type TestKey = 'server-key' | 'other-key'
 
@@ -388,16 +389,12 @@ ECDSA key fingerprint is SHA256:${'A'.repeat(43)}.
 Are you sure you want to continue connecting (yes/no/[fingerprint])?" >/dev/null || exit 1
 fi\n`
     : ''
-  writeFileSync(
+  writeSshTestClient(
     wrapper,
-    `#!/bin/sh
-query=no
+    `query=no
 for arg in "$@"; do if [ "$arg" = -G ]; then query=yes; break; fi; done
 ${legacy}${original}${noConfig}${transient}${jump}${race}if [ "$1" = "-F" ]; then exec "${realSsh}" "$@"; fi
-exec "${realSsh}" -F "${config}" "$@"\n`,
-    {
-      mode: 0o700
-    }
+exec "${realSsh}" -F "${config}" "$@"\n`
   )
   return wrapper
 }

@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { createConnection } from 'node:net'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -12,6 +12,7 @@ import {
   supportsSystemSshAskpass
 } from './system-ssh-askpass'
 import { findSystemSshForKeyType, findSystemSshForSecurityKey } from './system-ssh-binary'
+import { writeSshTestClient } from './testing/ssh-client.test-fixture'
 
 vi.mock('@orca/process-host', async (importOriginal) => {
   const actual = await importOriginal<typeof ProcessHost>()
@@ -237,20 +238,16 @@ describe('findSystemSshForKeyType', () => {
       const dir = makeTempDir('orca-ssh-provider-')
       const started = join(dir, 'started')
       const candidates = [join(dir, 'preferred'), join(dir, 'fallback')]
-      writeFileSync(
+      writeSshTestClient(
         candidates[0]!,
-        `#!/bin/sh
-if [ ! -f "${started}" ]; then
+        `if [ ! -f "${started}" ]; then
   : > "${started}"
   exec /bin/sleep 30
 fi
 echo securitykeyprovider internal
-`,
-        { mode: 0o700 }
+`
       )
-      writeFileSync(candidates[1]!, '#!/bin/sh\necho securitykeyprovider internal\n', {
-        mode: 0o700
-      })
+      writeSshTestClient(candidates[1]!, 'echo securitykeyprovider internal\n')
       const controller = new AbortController()
       const first = findSystemSshForSecurityKey({ candidates, signal: controller.signal })
       const cancelled = expect(first).rejects.toThrow('SSH connection attempt was cancelled')
@@ -270,7 +267,7 @@ echo securitykeyprovider internal
     async () => {
       const [older, newer] = ['ssh-ed25519', 'ssh-ed25519\\nssh-orca-test-key'].map((keyTypes) => {
         const dir = makeTempDir('orca-ssh-key-type-')
-        writeFileSync(join(dir, 'ssh'), `#!/bin/sh\nprintf '${keyTypes}\\n'\n`, { mode: 0o700 })
+        writeSshTestClient(join(dir, 'ssh'), `printf '${keyTypes}\\n'\n`)
         return dir
       })
       vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
@@ -285,7 +282,7 @@ echo securitykeyprovider internal
     async () => {
       const [hanging, next] = [makeTempDir('orca-ssh-hang-'), makeTempDir('orca-ssh-next-')]
       for (const dir of [hanging, next]) {
-        writeFileSync(join(dir, 'ssh'), '#!/bin/sh\nexit 1\n', { mode: 0o700 })
+        writeSshTestClient(join(dir, 'ssh'), 'exit 1\n')
       }
       vi.stubEnv('ORCA_SYSTEM_SSH_PATH', undefined)
       vi.stubEnv('PATH', `${hanging}:${next}`)

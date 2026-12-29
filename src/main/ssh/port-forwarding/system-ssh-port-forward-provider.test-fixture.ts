@@ -1,8 +1,7 @@
 import type { SshConnection } from '../connection/ssh-connection'
 
 // A jump host that refuses every new login, with a master that already logged in. A pipe, when made, holds that step.
-export const FAKE_SSH = `#!/bin/sh
-echo "$*" >> "$0.log"
+export const FAKE_SSH = `echo "$*" >> "$0.log"
 case " $* " in
   *" -G "*) echo 'hostname host'; echo 'controlpath /tmp/user%master' ;;
   *" ORCA-SYSTEM-SSH-OK "*)
