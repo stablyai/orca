@@ -53,6 +53,11 @@ export function useMobileSessionStoredChatTab(
       paneKey: shellPaneKey ?? (shellIntent ? null : urlPaneKey)
     }
   })
+  const explicitEmptyPaneRequest =
+    (paneRequest !== null && requestedPaneKey === null) ||
+    (paneRequest === null &&
+      initialShellRoute.intent !== null &&
+      initialShellRoute.paneKey === null)
   const activeIntentRef = useRef<string | null>(initialShellRoute.intent)
   const lastShellPaneKeyRef = useRef<string | null>(initialShellRoute.paneKey)
   const lastUrlIntentRef = useRef<string | null>(urlIntent)
@@ -61,9 +66,10 @@ export function useMobileSessionStoredChatTab(
   const latestPaneRequestRef = useRef(paneRequest)
   const sawPaneRequestRef = useRef(paneRequest !== null)
   const restoredTabIdRef = useRef<string | null>(null)
-  const storedActiveTab = sessionViewReady
-    ? storedSessionTabForPane(sessionTabs, requestedPaneKey)
-    : null
+  const storedActiveTab =
+    sessionViewReady && !explicitEmptyPaneRequest
+      ? storedSessionTabForPane(sessionTabs, requestedPaneKey)
+      : null
   const storedChat =
     storedActiveTab &&
     (storedActiveTab.type === 'agent-session' || isTabChatView(storedActiveTab.id))
@@ -130,8 +136,8 @@ export function useMobileSessionStoredChatTab(
         setActiveSessionTabId(null)
       }
     }
-    // Wait for a guarded request to be admitted instead of falling back to the strip's active tab.
-    if (paneRequest === null && sawPaneRequestRef.current) {
+    // Wait for live reconciliation on an explicit empty pane request or an unadmitted guarded request.
+    if (explicitEmptyPaneRequest || (paneRequest === null && sawPaneRequestRef.current)) {
       clearRestoredTab()
       return
     }
@@ -175,12 +181,6 @@ export function useMobileSessionStoredChatTab(
           selectedSessionTabIdRef.current === previousRestoredId)
       ) {
         selectedSessionTabIdRef.current = storedChatTabId
-      } else if (
-        requestedPaneKey === null &&
-        previousRestoredId !== null &&
-        selectedSessionTabIdRef.current === previousRestoredId
-      ) {
-        selectedSessionTabIdRef.current = null
       }
       restoredTabIdRef.current = storedChatTabId
       setActiveSessionTabId(storedChatTabId)
@@ -201,6 +201,7 @@ export function useMobileSessionStoredChatTab(
     activeSessionTabIdRef,
     activeSessionTabTypeRef,
     appliedSnapshotMarkerRef,
+    explicitEmptyPaneRequest,
     paneRequest,
     pendingSelectionRef,
     requestedPaneKey,

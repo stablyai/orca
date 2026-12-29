@@ -386,26 +386,16 @@ function mountSessionHarness(args: {
   return () => handle
 }
 
+function agentTab(id: string, sessionId: string, isActive = false, title = id): MobileSessionTab {
+  return { type: 'agent-session', id, sessionId, agent: 'claude', title, isActive }
+}
+
 describe('useMobileSessionStoredChatTab notification pane restore', () => {
   it('opens a cached inactive agent-session tab before terminalsLoaded/connected and holds it across live reconciliation', async () => {
     const { rows, store } = createMemoryStore()
     publishPageDeviceStore(store)
-    const tabA: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-a-1',
-      sessionId: 'session-a-1',
-      agent: 'claude',
-      title: 'A',
-      isActive: true
-    }
-    const tabB: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-b-1',
-      sessionId: 'session-b-1',
-      agent: 'claude',
-      title: 'B',
-      isActive: false
-    }
+    const tabA = agentTab('tab-a-1', 'session-a-1', true, 'A')
+    const tabB = agentTab('tab-b-1', 'session-b-1', false, 'B')
     await seedTranscript(rows, 'h-case1', 'w-case1', tabB, structuredTranscript())
     const paneKey = chatPaneKey('session-b-1')
     mockState.shellParams = { paneKey }
@@ -440,14 +430,7 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
   it('keeps activeSessionTabId null for an unknown paneKey even when the active tab is cached', async () => {
     const { rows, store } = createMemoryStore()
     publishPageDeviceStore(store)
-    const tabA: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-a-2',
-      sessionId: 'session-a-2',
-      agent: 'claude',
-      title: 'A',
-      isActive: true
-    }
+    const tabA = agentTab('tab-a-2', 'session-a-2', true, 'A')
     await seedTranscript(rows, 'h-case2', 'w-case2', tabA, structuredTranscript())
     mockState.shellParams = { paneKey: chatPaneKey('session-missing-2') }
 
@@ -465,14 +448,7 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
   it('activates a cached inactive terminal chat tab once live tabs arrive even if its PTY is already subscribed', async () => {
     const { rows, store } = createMemoryStore()
     publishPageDeviceStore(store)
-    const tabA: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-a-3',
-      sessionId: 'session-a-3',
-      agent: 'claude',
-      title: 'A',
-      isActive: true
-    }
+    const tabA = agentTab('tab-a-3', 'session-a-3', true, 'A')
     const termLeafB = '00000000-0000-4000-8000-000000000013'
     const termB: MobileSessionTab = {
       type: 'terminal',
@@ -550,14 +526,7 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
     act(() => renderer?.unmount())
     renderer = undefined
 
-    const groupMember: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'group-4',
-      sessionId: 'bot-group-member-4',
-      agent: 'claude',
-      title: 'Group member',
-      isActive: false
-    }
+    const groupMember = agentTab('group-4', 'bot-group-member-4', false, 'Group member')
     await seedTranscript(rows, 'h-case4', 'w-case4', groupMember, structuredTranscript())
     mockState.shellParams = { paneKey: chatPaneKey('bot-group-member-4') }
 
@@ -571,14 +540,7 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
     act(() => renderer?.unmount())
     renderer = undefined
 
-    const scopedTab: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'scoped-4',
-      sessionId: 'session-scoped-4',
-      agent: 'claude',
-      title: 'Scoped',
-      isActive: false
-    }
+    const scopedTab = agentTab('scoped-4', 'session-scoped-4', false, 'Scoped')
     await seedTranscript(rows, 'h-origin-4', 'w-origin-4', scopedTab, structuredTranscript())
     mockState.shellParams = { paneKey: chatPaneKey('session-scoped-4') }
 
@@ -604,30 +566,9 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
   it('ignores pending B and clears restored B when superseded by an uncached request C before terminalsLoaded', async () => {
     const { rows, store, deferKey } = createMemoryStore()
     publishPageDeviceStore(store)
-    const tabA: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-a-5',
-      sessionId: 'session-a-5',
-      agent: 'claude',
-      title: 'A',
-      isActive: true
-    }
-    const tabB: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-b-5',
-      sessionId: 'session-b-5',
-      agent: 'claude',
-      title: 'B',
-      isActive: false
-    }
-    const tabC: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-c-5',
-      sessionId: 'session-missing-5',
-      agent: 'claude',
-      title: 'C',
-      isActive: false
-    }
+    const tabA = agentTab('tab-a-5', 'session-a-5', true, 'A')
+    const tabB = agentTab('tab-b-5', 'session-b-5', false, 'B')
+    const tabC = agentTab('tab-c-5', 'session-missing-5', false, 'C')
     const keyB = await seedTranscript(rows, 'h-case5', 'w-case5', tabB, structuredTranscript())
     const gateB = deferKey(keyB)
     mockState.shellParams = { paneKey: chatPaneKey('session-b-5'), paneIntent: 'intent-b-5' }
@@ -660,22 +601,8 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
     act(() => renderer?.unmount())
     renderer = undefined
 
-    const tabAB: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-a-5b',
-      sessionId: 'session-a-5b',
-      agent: 'claude',
-      title: 'A',
-      isActive: true
-    }
-    const tabBB: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-b-5b',
-      sessionId: 'session-b-5b',
-      agent: 'claude',
-      title: 'B',
-      isActive: false
-    }
+    const tabAB = agentTab('tab-a-5b', 'session-a-5b', true, 'A')
+    const tabBB = agentTab('tab-b-5b', 'session-b-5b', false, 'B')
     await seedTranscript(rows, 'h-case5b', 'w-case5b', tabBB, structuredTranscript())
     mockState.shellParams = { paneKey: chatPaneKey('session-b-5b'), paneIntent: 'intent-b-5b' }
 
@@ -700,30 +627,9 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
   it('switches to cached C and ignores late B completion when C supersedes pending B', async () => {
     const { rows, store, deferKey } = createMemoryStore()
     publishPageDeviceStore(store)
-    const tabA: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-a-6',
-      sessionId: 'session-a-6',
-      agent: 'claude',
-      title: 'A',
-      isActive: true
-    }
-    const tabB: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-b-6',
-      sessionId: 'session-b-6',
-      agent: 'claude',
-      title: 'B',
-      isActive: false
-    }
-    const tabC: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-c-6',
-      sessionId: 'session-c-6',
-      agent: 'claude',
-      title: 'C',
-      isActive: false
-    }
+    const tabA = agentTab('tab-a-6', 'session-a-6', true, 'A')
+    const tabB = agentTab('tab-b-6', 'session-b-6', false, 'B')
+    const tabC = agentTab('tab-c-6', 'session-c-6', false, 'C')
     const keyB = await seedTranscript(rows, 'h-case6', 'w-case6', tabB, structuredTranscript())
     await seedTranscript(rows, 'h-case6', 'w-case6', tabC, structuredTranscript())
     const gateB = deferKey(keyB)
@@ -767,22 +673,8 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
   it('does not cancel pending B on a route-clear echo carrying the same paneIntent', async () => {
     const { rows, store, deferKey } = createMemoryStore()
     publishPageDeviceStore(store)
-    const tabA: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-a-7',
-      sessionId: 'session-a-7',
-      agent: 'claude',
-      title: 'A',
-      isActive: true
-    }
-    const tabB: MobileSessionTab = {
-      type: 'agent-session',
-      id: 'tab-b-7',
-      sessionId: 'session-b-7',
-      agent: 'claude',
-      title: 'B',
-      isActive: false
-    }
+    const tabA = agentTab('tab-a-7', 'session-a-7', true, 'A')
+    const tabB = agentTab('tab-b-7', 'session-b-7', false, 'B')
     const keyB = await seedTranscript(rows, 'h-case7', 'w-case7', tabB, structuredTranscript())
     const gateB = deferKey(keyB)
     mockState.shellParams = { paneKey: chatPaneKey('session-b-7'), paneIntent: 'intent-b-7' }
@@ -800,5 +692,95 @@ describe('useMobileSessionStoredChatTab notification pane restore', () => {
 
     expect(get().activeSessionTabId).toBe('tab-b-7')
     expect(get().selectedSessionTabIdRef.current).toBe('tab-b-7')
+  })
+
+  it('cancels restored or pending B on a superseding no-pane intent without falling back to active tab A', async () => {
+    const { rows, store, deferKey } = createMemoryStore()
+    publishPageDeviceStore(store)
+    const tabA = agentTab('tab-a-8', 'session-a-8', true, 'A')
+    const tabB = agentTab('tab-b-8', 'session-b-8', false, 'B')
+    await seedTranscript(rows, 'h-case8', 'w-case8', tabA, structuredTranscript())
+    await seedTranscript(rows, 'h-case8', 'w-case8', tabB, structuredTranscript())
+    mockState.shellParams = { paneKey: chatPaneKey('session-b-8'), paneIntent: 'intent-b-8' }
+
+    const getRestored = mountSessionHarness({
+      hostId: 'h-case8',
+      worktreeId: 'w-case8',
+      initialTabs: [tabA, tabB]
+    })
+    await act(flushAsync)
+    expect(getRestored().activeSessionTabId).toBe('tab-b-8')
+    expect(getRestored().selectedSessionTabIdRef.current).toBe('tab-b-8')
+
+    await act(async () => {
+      emitRouteUpdate({ paneIntent: 'intent-clear-8' })
+      await flushAsync()
+    })
+
+    expect(getRestored().activeSessionTabId).toBeNull()
+    expect(getRestored().selectedSessionTabIdRef.current).toBeNull()
+    expect(getRestored().observedActiveTabIds).not.toContain('tab-a-8')
+
+    act(() => renderer?.unmount())
+    renderer = undefined
+
+    const tabAB = agentTab('tab-a-8b', 'session-a-8b', true, 'A')
+    const tabBB = agentTab('tab-b-8b', 'session-b-8b', false, 'B')
+    await seedTranscript(rows, 'h-case8b', 'w-case8b', tabAB, structuredTranscript())
+    const keyBB = await seedTranscript(rows, 'h-case8b', 'w-case8b', tabBB, structuredTranscript())
+    const gateBB = deferKey(keyBB)
+    mockState.shellParams = { paneKey: chatPaneKey('session-b-8b'), paneIntent: 'intent-b-8b' }
+
+    const getPending = mountSessionHarness({
+      hostId: 'h-case8b',
+      worktreeId: 'w-case8b',
+      initialTabs: [tabAB, tabBB]
+    })
+    await act(async () => {
+      emitRouteUpdate({ paneIntent: 'intent-clear-8b' })
+      gateBB.release()
+      await flushAsync()
+    })
+
+    expect(getPending().activeSessionTabId).toBeNull()
+    expect(getPending().selectedSessionTabIdRef.current).toBeNull()
+    expect(getPending().observedActiveTabIds).not.toContain('tab-a-8b')
+    expect(getPending().observedActiveTabIds).not.toContain('tab-b-8b')
+  })
+
+  it('cancels initial explicit no-pane intent while preserving active-tab restore with no request', async () => {
+    const { rows, store } = createMemoryStore()
+    publishPageDeviceStore(store)
+    const tabA = agentTab('tab-a-9', 'session-a-9', true, 'A')
+    await seedTranscript(rows, 'h-case9', 'w-case9', tabA, structuredTranscript())
+    mockState.shellParams = { paneIntent: 'intent-empty-9' }
+
+    const getEmpty = mountSessionHarness({
+      hostId: 'h-case9',
+      worktreeId: 'w-case9',
+      initialTabs: [tabA]
+    })
+    await act(flushAsync)
+
+    expect(getEmpty().activeSessionTabId).toBeNull()
+    expect(getEmpty().selectedSessionTabIdRef.current).toBeNull()
+
+    act(() => renderer?.unmount())
+    renderer = undefined
+
+    const tabAB = agentTab('tab-a-9b', 'session-a-9b', true, 'A')
+    await seedTranscript(rows, 'h-case9b', 'w-case9b', tabAB, structuredTranscript())
+    mockState.shellParams = undefined
+    mockState.urlParams = {}
+
+    const getOrdinary = mountSessionHarness({
+      hostId: 'h-case9b',
+      worktreeId: 'w-case9b',
+      initialTabs: [tabAB]
+    })
+    await act(flushAsync)
+
+    expect(getOrdinary().activeSessionTabId).toBe('tab-a-9b')
+    expect(getOrdinary().selectedSessionTabIdRef.current).toBeNull()
   })
 })
