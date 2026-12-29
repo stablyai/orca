@@ -37,6 +37,30 @@ let attempt: SwitchAttempt | null = null
 /** Seeded once from settings, then the only word on whether today's first attempt was taken. */
 let claimedDay: number | undefined
 
+// A fixed eighth of installs, so successes and failures come from the same ones.
+const isOutcomeSampledInstall = (): boolean =>
+  /^[01]/.test(telemetrySettings()?.installId ?? '') && isTelemetryEnabled()
+
+const outcomeAgentKind = (agent: string) =>
+  isTuiAgent(agent) ? tuiAgentToAgentKind(agent) : 'other'
+
+export function recordLateModelOutcome(
+  agent: string,
+  result: EventProps<'native_chat_late_model_outcome'>['result']
+): void {
+  try {
+    if (isOutcomeSampledInstall()) {
+      track('native_chat_late_model_outcome', {
+        agent_kind: outcomeAgentKind(agent),
+        result,
+        sample_rate: 0.125
+      })
+    }
+  } catch {
+    // Telemetry must never break or delay a chat send.
+  }
+}
+
 function finish(ended: SwitchAttempt, result: SwitchResult): void {
   if (attempt !== ended) {
     return
@@ -44,7 +68,7 @@ function finish(ended: SwitchAttempt, result: SwitchResult): void {
   attempt = null
   try {
     track('native_chat_switch_outcome', {
-      agent_kind: isTuiAgent(ended.target) ? tuiAgentToAgentKind(ended.target) : 'other',
+      agent_kind: outcomeAgentKind(ended.target),
       result,
       sample_rate: 0.125
     })
@@ -71,8 +95,7 @@ export function watchChatSwitchSend<T>(
   let ledgerAnswered = false
   let started: SwitchAttempt | null = null
   try {
-    // A fixed eighth of installs, so successes and failures come from the same ones.
-    eligible = !!pick && /^[01]/.test(telemetrySettings()?.installId ?? '') && isTelemetryEnabled()
+    eligible = !!pick && isOutcomeSampledInstall()
   } catch {
     // Telemetry must never break or delay a switch.
   }

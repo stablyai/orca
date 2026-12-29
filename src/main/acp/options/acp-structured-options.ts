@@ -22,6 +22,7 @@ import type {
 } from '../generated/acp-protocol.generated'
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
+const LATE_MODEL_WAIT_MS = 3_000
 
 export class AcpStructuredOptions {
   constructor(readonly dialect: AcpDialect = {}) {}
@@ -54,6 +55,8 @@ export class AcpStructuredOptions {
 
   // Native controls a withdrawn send stopped waiting for; their call deadline bounds each one.
   private readonly unsettled = new Set<Promise<unknown>>()
+  private openedAt: number | null = null
+  private modelWait: ((ended: boolean) => void) | null = null
 
   /** Later controls and prompts wait for it, and its key is re-sent once it settles. */
   holdUntilSettled(native: Promise<unknown>, key: string): void {
@@ -93,6 +96,7 @@ export class AcpStructuredOptions {
     },
     origin: 'new' | 'loaded' = 'loaded'
   ): void {
+    this.openedAt = this.dialect.waitsForLateModel ? performance.now() : null
     this.configOptions = response.configOptions ?? []
     this.models = response.models ?? null
     this.modes = this.dialect.interactionModes?.useSetMode ? (response.modes ?? null) : null
@@ -211,6 +215,7 @@ export class AcpStructuredOptions {
     }
     const applied = this.dialect.requiresModelWrite ? this.appliedInput.get('model') : undefined
     this.configOptions = configOptions
+    this.modelWait?.(false)
     if (
       applied &&
       this.currentValues().model !== (this.dialect.chatModelIds?.get(applied) ?? applied)
@@ -264,6 +269,56 @@ export class AcpStructuredOptions {
       this.selectorProof = null
       this.appliedInput.delete('model')
     }
+  }
+
+  endModelWait(): void {
+    this.openedAt = null
+    this.modelWait?.(true)
+  }
+
+  /** Waits up to 3s from open for `model` (wire id or base before `#`); `null` past 3s. */
+  whenModelListed(model: string, signal?: AbortSignal): Promise<boolean | null> {
+    const left = () =>
+      this.openedAt === null ? 0 : LATE_MODEL_WAIT_MS - (performance.now() - this.openedAt)
+    const ms = left()
+    if (ms <= 0) {
+      return Promise.resolve(null)
+    }
+    if (this.listsModel(model)) {
+      return Promise.resolve(true)
+    }
+    this.modelWait?.(true)
+    return new Promise((resolve) => {
+      const done = (listed: boolean) => {
+        clearTimeout(timer)
+        signal?.removeEventListener('abort', onAbort)
+        if (this.modelWait === wake) {
+          this.modelWait = null
+        }
+        resolve(listed)
+      }
+      const onAbort = () => done(false)
+      const wake = (ended: boolean) => {
+        if (ended || left() <= 0) {
+          done(false)
+        } else if (this.listsModel(model)) {
+          done(true)
+        }
+      }
+      const timer = setTimeout(() => done(false), ms)
+      signal?.addEventListener('abort', onAbort, { once: true })
+      this.modelWait = wake
+    })
+  }
+
+  private listsModel(model: string): boolean {
+    const hash = model.indexOf('#')
+    const base = hash > 0 ? model.slice(0, hash) : undefined
+    const wire = base ? `${base}/${model.slice(hash + 1)}` : undefined
+    return menu.acpSelectHasValue(
+      this.select('model'),
+      (value) => value === model || value === base || value === wire
+    )
   }
 
   adoptModel(modelId: string): void {

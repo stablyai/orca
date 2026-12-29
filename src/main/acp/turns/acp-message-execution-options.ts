@@ -30,6 +30,7 @@ import {
   acpPromptErrorDetail,
   acpSignInRequiredFailure
 } from './acp-prompt-failure'
+import { recordLateModelOutcome } from '../../telemetry/native-chat-switch-outcome'
 
 export type AcpStaleModelRecycle = {
   /** Claims the one recycle a send's message, or with `model` the chat's model, allows. */
@@ -161,15 +162,21 @@ export async function prepareAcpMessageOptions(
       } else if (write && session.options.adoptSatisfiedWrite(key, value, write)) {
         continue
       } else {
-        await setOption(key, value).catch((error: unknown) =>
-          key === 'model' &&
-          modelCommand &&
-          error instanceof AcpAgentError &&
-          session.spec.dialect.modelCommand?.refusedByOption(error) &&
-          isCurrent()
-            ? modelCommand(value)
-            : Promise.reject(error)
-        )
+        await setOption(key, value).catch(async (error: unknown) => {
+          if (key === 'model' && isCurrent() && error instanceof AcpAgentError) {
+            if (modelCommand && session.spec.dialect.modelCommand?.refusedByOption(error)) {
+              return modelCommand(value)
+            }
+            if (
+              !signal?.aborted &&
+              session.spec.dialect.waitsForLateModel &&
+              session.spec.dialect.unknownModelOption?.(error)
+            ) {
+              return retryLateModelOption(session, value, error, setOption, isCurrent, signal)
+            }
+          }
+          throw error
+        })
       }
     } catch (error) {
       signal?.throwIfAborted()
@@ -233,6 +240,33 @@ export async function prepareAcpMessageOptions(
   }
   assertAcpConfirmedModel(session, options.model)
   return { applied: true, ...(options.model ? { confirmedModel: options.model } : {}) }
+}
+
+async function retryLateModelOption(
+  session: AcpStructuredSession,
+  model: string,
+  error: AcpAgentError,
+  setOption: SetMessageOption,
+  isCurrent: () => boolean,
+  signal?: AbortSignal
+): Promise<void> {
+  const listed = await session.options.whenModelListed(model, signal)
+  if (listed === null) {
+    throw error
+  }
+  const report = (fallback: 'recovered' | 'not_listed' | 'refused_again') =>
+    recordLateModelOutcome(session.spec.agent, !isCurrent() || signal?.aborted ? 'ended' : fallback)
+  if (!listed || !isCurrent()) {
+    report('not_listed')
+    throw error
+  }
+  try {
+    await setOption('model', model)
+    report('recovered')
+  } catch (retryError) {
+    report('refused_again')
+    throw retryError
+  }
 }
 
 function currentVariant(session: AcpStructuredSession, selected: string | undefined) {

@@ -15,6 +15,23 @@ import type {
 
 type SelectOption = Extract<SessionConfigOption, { type: 'select' }>
 
+/** Raw membership check on a select option without building menu entries. */
+export function acpSelectHasValue(
+  option: SelectOption | null | undefined,
+  matches: (value: string) => boolean
+): boolean {
+  return Boolean(
+    option?.options.some((row) =>
+      typeof row.group === 'string' && Array.isArray(row.options)
+        ? row.options.some(
+            (choice: SessionConfigSelectOption | null) =>
+              typeof choice?.value === 'string' && matches(choice.value)
+          )
+        : typeof row.value === 'string' && matches(row.value)
+    )
+  )
+}
+
 /** The chat server's id for a model value, so one write sets a `#variant` model and its effort. */
 export function acpChatModel(
   dialect: Pick<AcpDialect, 'chatModelIds' | 'chatModelSplitsVariant'>,
@@ -29,12 +46,7 @@ export function acpChatModel(
   }
   // A config update only needs to recognize a literal id, without rebuilding the model catalog.
   const literal =
-    listed?.some(({ id }) => id === model) ??
-    modelOption?.options.some((row) =>
-      typeof row.group === 'string' && Array.isArray(row.options)
-        ? row.options.some((option: SessionConfigSelectOption | null) => option?.value === model)
-        : row.value === model
-    )
+    listed?.some(({ id }) => id === model) ?? acpSelectHasValue(modelOption, (v) => v === model)
   return literal ? model : `${model.slice(0, hash)}/${model.slice(hash + 1)}`
 }
 

@@ -285,6 +285,7 @@ export const OPENCODE_REACTIVE_ACP_DIALECT: AcpDialect = {
   // A plugin permission hook's `message`.
   permissionContentIsReason: true,
   pinInitialModel: true,
+  waitsForLateModel: true,
   reactiveWakeups: true,
   // Settle pinned shells on reactive wake until upstream adds completion notices (anomalyco/opencode#67647).
   wakeSettlesBackgroundTasks: true,

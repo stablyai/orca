@@ -91,6 +91,7 @@ export function closeAcpSessionJournal(
   disposeAcpPermissionMode(session)
   session.historyCatchUp?.abort()
   session.journalClosed = reason
+  session.options?.endModelWait()
   session.prompts.clear()
   session.turns.end(reason, cause)
   session.lane.apply([{ type: 'session.ended', verdict, endedAt }])
