@@ -1,5 +1,5 @@
 import { isAbsolute, join, resolve } from 'node:path'
-import { ownRetainedString } from '../../../shared/text/own-retained-string'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import { gitHomeDirectories } from '../../git/source-control/input-stamps/stamped-git-config-parser'
 
 function resolveGitHomeConfigPath(includePath: string, baseDir: string): string {

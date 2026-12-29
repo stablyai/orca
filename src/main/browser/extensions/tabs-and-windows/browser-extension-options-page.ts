@@ -1,4 +1,4 @@
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import { openBrowserExtensionTab } from './browser-extension-tab-open'
 import type { BrowserExtensionTabPlacement } from './browser-extension-agent-caller'

@@ -130,8 +130,12 @@ function buildPosixSetupScript(
 
   return [
     `rm -f ${marker} ${tmp} 2>/dev/null`,
+    // A closed Setup tab must end the agent's wait. Not INT: after Ctrl+C, Setup can run again there.
+    'trap : HUP TERM',
     setupCommand,
     'status=$?',
+    // A closing terminal signals more than once, and `mv` would die of it.
+    "trap '' HUP TERM",
     `printf '%s:%s\\n' ${nonceValue} "$status" > ${tmp}`,
     `mv -f ${tmp} ${marker}`,
     ...(completionToken

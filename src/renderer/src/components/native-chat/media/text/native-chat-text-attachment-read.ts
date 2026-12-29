@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useAppStore } from '@/store/index'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { encodeBase64Bytes } from '@/lib/base64-bytes'
@@ -17,7 +18,6 @@ import {
   statRuntimeReadTarget
 } from '@/runtime/files/reads/runtime-file-range-client'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { AttachmentTextRead } from '../../../../../../shared/attachment-text/attachment-text-source'
 import { AGENT_SESSION_ATTACHMENT_MAX_BYTES } from '../../../../../../shared/agent-session/agent-session-attachments'
 import { AttachmentOverSizeLimitError } from '../../../../../../shared/agent-session/agent-session-attachment-paged-read'
@@ -191,7 +191,7 @@ export function createChatAttachmentReader(
     owner.kind === 'environment'
       ? captureRuntimeEnvironmentRequestRevision(owner.environmentId)
       : undefined
-  let status: Promise<RuntimeStatus> | undefined
+  let status: Promise<RpcResultByMethod['status.get']> | undefined
   const assertCurrent = () => {
     if (
       owner.kind === 'environment' &&
@@ -207,7 +207,7 @@ export function createChatAttachmentReader(
       if (!request.expectedSnapshot) {
         status = undefined
       }
-      status ??= callRuntimeRpc<RuntimeStatus>(owner, 'status.get', undefined, {
+      status ??= callRuntimeRpc(owner, 'status.get', undefined, {
         expectedEnvironmentPairingRevision,
         signal,
         timeoutMs: 15_000

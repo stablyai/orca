@@ -1,9 +1,9 @@
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import * as runtime from '../../../agent-session/records/agent-session-runtime-attribution'
 import { continueStructuredAgentSessionsAtLaunch } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { workerRestartChats } from './interrupted-chat-worker'
-import { beforeEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { worker } from './chat-worker-move.test-fixture'
 import { rig } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
@@ -13,18 +13,31 @@ import {
 } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { reportWorkerStopsAcrossRestart } from './restart-worker-stop-report'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  daemon,
+  INSTANCE,
+  relay,
+  relayed
+} from '../../../../native-chat/agent-session-wire/host/testing/provider-relay-kept-run.test-fixture'
+import { installProviderRelayRoute } from '../../../../provider-relay/app-provider-relays'
 
 let incarnation = 0
 function nextRuntime() {
   vi.spyOn(runtime, 'agentSessionRuntimeIncarnation').mockReturnValue(`runtime-${++incarnation}`)
 }
 beforeEach(nextRuntime)
+afterEach(() => {
+  installProviderRelayRoute(null)
+  setStructuredAgentSessionHost(null)
+})
 
 async function restart(w: Awaited<ReturnType<typeof worker>>, beforeReport?: () => Promise<void>) {
   rig.host.stopDelivery()
   nextRuntime()
   await rig.crashRestartHostFromDisk()
   const { host, store } = rig
+  setStructuredAgentSessionHost(host)
   const launch = await continueStructuredAgentSessionsAtLaunch({
     restartResume: host.restartResume,
     store,
@@ -35,6 +48,7 @@ async function restart(w: Awaited<ReturnType<typeof worker>>, beforeReport?: () 
   await beforeReport?.()
   await reportWorkerStopsAcrossRestart({
     db: w.db,
+    runtimeId: 'restarted',
     reportDeps: w.deps,
     reportRestingPane: async () => {},
     reportUnconfirmedStart: async () => {},
@@ -42,6 +56,63 @@ async function restart(w: Awaited<ReturnType<typeof worker>>, beforeReport?: () 
   })
   return launch.cutByLastRun.has(id)
 }
+
+async function closeWithoutNotification() {
+  const w = await worker({ resting: true, durable: true })
+  await rig.host.flushAllStreamedEvents({ trigger: 'quit' })
+  await rig.store.setSessionTabVisibility(id, true)
+  await rig.store.backfillBackgroundSessions(() => false)
+  await rig.store.setSessionTabVisibility(id, false)
+  expect(rig.store.isSessionExplicitlyClosed(id)).toBe(true)
+  return w
+}
+
+it('settles an explicitly closed worker once when the close notification was lost', async () => {
+  const w = await closeWithoutNotification()
+  const read = () => w.db.dispatches.getDispatchContextById(w.dispatch.id)
+  expect(read()?.status).toBe('dispatched')
+  await restart(w)
+  expect(read()?.status).toBe('failed')
+  await restart(w)
+  expect(read()).toMatchObject({ failure_count: 1, termination_reason: 'operator_close' })
+  expect(w.mail()).toHaveLength(1)
+})
+
+/** Quit hands the agent to the terminal daemon, which releases the lease as if the agent had exited. */
+function keepAgentInDaemon() {
+  const { store } = rig
+  const read = store.getConversation.bind(store)
+  vi.spyOn(store, 'getConversation').mockImplementation((key) => {
+    const record = read(key)
+    return record && { ...record, lastRunPlacement: { ...relayed(1, 2), outcomeLost: true } }
+  })
+  const client = daemon(INSTANCE, () => [relay('r-1')])
+  installProviderRelayRoute({
+    appVersion: '1.0.0',
+    idleStopMs: () => null,
+    current: async () => client,
+    all: async () => [client]
+  })
+}
+
+it.each(['reassigned', 'still running in the daemon'])(
+  'leaves a worker %s alone after a missed close',
+  async (scenario) => {
+    const w = await closeWithoutNotification()
+    await restart(w, async () => {
+      if (scenario === 'reassigned') {
+        w.reassign()
+      } else {
+        keepAgentInDaemon()
+      }
+    })
+    expect(w.db.dispatches.getDispatchContextById(w.dispatch.id)).toMatchObject({
+      status: 'dispatched',
+      failure_count: 0
+    })
+    expect(w.mail()).toEqual([])
+  }
+)
 
 it.each([
   'gap',
@@ -114,7 +185,7 @@ it.each([
     let message: string | undefined
     const inLastRun = await restart(w, async () => {
       if (phase === 'new message') {
-        await rig.host.revealSession(id)
+        await rig.host.reads.revealSession(id)
         message = await rig.workingSend({
           fence: rig.store.requireWritableRecord(id).lease.runtimeFence
         })

@@ -1,6 +1,9 @@
-import type { IpcMainEvent, IpcMainInvokeEvent, WebContents } from 'electron'
-import { getPtyHostBindings } from '../pty-host-bindings'
-import type { PtyRendererDelivery } from '../session'
+import {
+  getPtyHostBindings,
+  type PtyIpcEvent,
+  type PtyRendererDelivery,
+  type PtyWebContents
+} from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { RendererNavigationDetails } from '../provider/listener-lifecycle'
 import {
   clearSlotTimers,
@@ -97,7 +100,7 @@ export class PtyWindowHolderRegistry {
     return isPtyWindowSlotLive(slot) ? slot.window : null
   }
 
-  isHoldingWindowEvent(event: IpcMainEvent | IpcMainInvokeEvent, ptyId: string): boolean {
+  isHoldingWindowEvent(event: PtyIpcEvent, ptyId: string): boolean {
     const slot = this.resolveLiveSlot(ptyId)
     return slot !== null && event.sender === slot.webContents
   }
@@ -106,10 +109,7 @@ export class PtyWindowHolderRegistry {
    * True when the sender is the PTY's live holding window, or any live full-trust window when
    * the PTY currently has no live holder.
    */
-  isHoldingOrUnheldFullWindowEvent(
-    event: IpcMainEvent | IpcMainInvokeEvent,
-    ptyId: string
-  ): boolean {
+  isHoldingOrUnheldFullWindowEvent(event: PtyIpcEvent, ptyId: string): boolean {
     const slot = this.resolveLiveSlot(ptyId)
     if (slot) {
       return event.sender === slot.webContents
@@ -118,7 +118,7 @@ export class PtyWindowHolderRegistry {
   }
 
   /** Resolves a registered delivery slot or lazily registers a live full-trust window. */
-  resolveSlotForSender(sender: WebContents): PtyWindowDeliverySlot | null {
+  resolveSlotForSender(sender: PtyWebContents): PtyWindowDeliverySlot | null {
     if (!isWebContentsLive(sender)) {
       return null
     }
@@ -294,4 +294,4 @@ export {
   type HeldInputRefusedNotice,
   type MainHeldPtyInputSegment,
   type MovePtyToWindowOptions
-} from './pty-window-holder-bridge'
+} from '../../../runtime/terminal/pty/pty-window-holder-bridge'

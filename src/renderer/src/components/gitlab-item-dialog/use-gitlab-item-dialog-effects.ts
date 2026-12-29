@@ -69,14 +69,11 @@ export function useGitLabItemScopeResetEffect(
   const {
     setActionInFlight,
     setBodyDraft,
-    setCommentSubmitting,
     setDetailsSaving,
     setEditingDetails,
     setExpandedJobId,
-    setInlineCommentBody,
     setInlineCommentFilePath,
     setInlineCommentLine,
-    setInlineCommentSubmitting,
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,
@@ -86,15 +83,15 @@ export function useGitLabItemScopeResetEffect(
     setReviewerOptions,
     setReviewerOptionsLoading,
     setReviewerUpdating,
+    setResolvingThreadId,
     setTitleDraft
   } = state
-  // Reset item-scoped provider state here; render already resets the top-level draft before paint.
+  // Reset item-scoped provider state here; unsent comments are stored per item instead.
   // Busy flags too: a write for the previous target no longer releases them once the target changes.
   useEffect(() => {
     setEditingDetails(false)
     setDetailsSaving(false)
     setActionInFlight(null)
-    setCommentSubmitting(false)
     setTitleDraft('')
     setBodyDraft('')
     setLabelDraft('')
@@ -106,23 +103,19 @@ export function useGitLabItemScopeResetEffect(
     setReviewerDraftId('')
     setInlineCommentFilePath('')
     setInlineCommentLine('')
-    setInlineCommentBody('')
-    setInlineCommentSubmitting(false)
     setExpandedJobId(null)
     setJobTraceById({})
     setRetryingJobId(null)
+    setResolvingThreadId(null)
   }, [
     detailsOwner,
     setActionInFlight,
     setBodyDraft,
-    setCommentSubmitting,
     setDetailsSaving,
     setEditingDetails,
     setExpandedJobId,
-    setInlineCommentBody,
     setInlineCommentFilePath,
     setInlineCommentLine,
-    setInlineCommentSubmitting,
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,
@@ -132,6 +125,7 @@ export function useGitLabItemScopeResetEffect(
     setReviewerOptions,
     setReviewerOptionsLoading,
     setReviewerUpdating,
+    setResolvingThreadId,
     setTitleDraft
   ])
 }

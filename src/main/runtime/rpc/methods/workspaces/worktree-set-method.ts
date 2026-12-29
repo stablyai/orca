@@ -1,6 +1,9 @@
 import { WorktreeSet } from '../../../../../shared/rpc-contract/workspaces/worktree-params'
 import { displayNameUpdatePinsLabel } from '../../../../../shared/worktree/metadata/display-name-provenance'
-import { getWorkspaceStatusWarning } from '../../../../../shared/workspace/status/workspace-status-warning'
+import {
+  getWorkspaceStatusWarning,
+  resolveWorkspaceStatusInput
+} from '../../../../../shared/workspace/status/workspace-status-warning'
 import { defineMethod } from '../../core'
 
 export const WORKTREE_SET_METHOD = defineMethod({
@@ -12,7 +15,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
   handler: async (params, { runtime, callerScope, pairedDeviceId }) => {
     const acknowledgement =
       params.acknowledgeAttention === true && params.isUnread === false
-        ? await runtime.workspaceChatRecords
+        ? await runtime.parts.chats.workspaceChatRecords
             .attentionAcknowledgement(params.worktree)
             .catch((error: unknown) => {
               console.warn('[notifications] Could not capture workspace read boundary', error)
@@ -24,10 +27,12 @@ export const WORKTREE_SET_METHOD = defineMethod({
       callerScope?.kind !== 'bot-share' &&
       params.botOwner?.how === 'handed-over' &&
       params.botOwner.installationId !==
-        (await runtime.readStoreInstallationId().catch(() => undefined))
+        (await runtime.parts.host.readStoreInstallationId().catch(() => undefined))
         ? params.botOwner
         : undefined
-    const worktree = await runtime
+    const readStatuses = (): unknown => runtime.parts.commands.getUIState().workspaceStatuses
+    const workspaceStatus = resolveWorkspaceStatusInput(params.workspaceStatus, readStatuses)
+    const worktree = await runtime.parts.workspaces
       .updateManagedWorktreeMeta(
         params.worktree,
         {
@@ -71,7 +76,7 @@ export const WORKTREE_SET_METHOD = defineMethod({
           sparseBaseRef: params.sparseBaseRef,
           sparsePresetId: params.sparsePresetId,
           baseRef: params.baseRef,
-          workspaceStatus: params.workspaceStatus,
+          workspaceStatus,
           pushTarget: params.pushTarget,
           diffComments: params.diffComments,
           ...(params.diffCommentsBase !== undefined
@@ -104,19 +109,18 @@ export const WORKTREE_SET_METHOD = defineMethod({
         // A moved chat's workspace has no row to write once its retained row is gone; the read still counts.
         if (
           acknowledgement &&
-          runtime.structuredSessionLocations.isRowlessWslMovedWorkspace(params.worktree)
+          runtime.parts.chatHost.structuredSessionLocations.isRowlessWslMovedWorkspace(
+            params.worktree
+          )
         ) {
-          runtime.acknowledgeNotificationAttention(acknowledgement, callerScope)
+          runtime.parts.events.acknowledgeOwnerAttention(acknowledgement, callerScope)
         }
         throw error
       })
     if (acknowledgement) {
-      runtime.acknowledgeNotificationAttention(acknowledgement, callerScope)
+      runtime.parts.events.acknowledgeOwnerAttention(acknowledgement, callerScope)
     }
-    const warning = getWorkspaceStatusWarning(
-      params.workspaceStatus,
-      () => runtime.getUIState().workspaceStatuses
-    )
+    const warning = getWorkspaceStatusWarning(workspaceStatus, readStatuses)
     return { worktree, ...(warning ? { warnings: [warning] } : {}) }
   }
 })

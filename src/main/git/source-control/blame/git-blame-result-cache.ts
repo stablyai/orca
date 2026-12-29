@@ -1,5 +1,5 @@
-import { unrefTimer } from '../../../../shared/timers/unref-timer'
-import type { GitBlameResult } from '../../../../shared/git/blame/git-blame-types'
+import { unrefTimer } from '#shared/timers/unref-timer'
+import type { GitBlameResult } from '#shared/git/blame/git-blame-types'
 
 const MAX_ENTRIES = 64
 // Head text dominates retained size; bound it like the settled diff cache does.

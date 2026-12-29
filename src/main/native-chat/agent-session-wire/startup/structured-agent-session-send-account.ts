@@ -1,4 +1,4 @@
-import type { AgentSessionAccountHome as Home } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome as Home } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { StructuredAgentSessionAttachContext as Context } from '../acquisition/structured-agent-session-attach-context'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 

@@ -14,6 +14,7 @@ import {
   type BackendCoreIpcInvokeChannel,
   type BackendCoreIpcNotifyChannel
 } from '../../../shared/backend/backend-runtime-contract'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { PR_REFRESH_BACKEND_INCARNATION } from '../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { backendRoleMessages } from '../../backend-desktop/backend-supervisor-state'
 import {
@@ -102,7 +103,11 @@ export function createBackendCoreIpcForwarder(
         'pid' in request &&
         request.pid === process.pid
       ) {
-        return { ok: false, reason: 'Orca cannot stop its own process.' }
+        return {
+          ok: false,
+          reason: HOST_COPY.workspacePortCannotStopSelf,
+          reasonCode: 'workspacePortCannotStopSelf'
+        }
       }
     }
     if (channel === 'gh:reportVisiblePRRefreshCandidates') {
@@ -171,13 +176,22 @@ export function createBackendCoreIpcForwarder(
       return
     }
     options.trackSender(event.sender)
+    const lifetime = channel === 'nativeChat:subscribe' ? abortWhenRendererGone(event.sender) : null
     void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        args,
-        senderId: event.sender.id
-      })
+      .callRuntimeControl(
+        BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+        {
+          channel,
+          args,
+          senderId: event.sender.id
+        },
+        undefined,
+        lifetime ? { waitSignal: lifetime.signal } : undefined
+      )
       .catch(() => {})
+      .finally(() => {
+        lifetime?.dispose()
+      })
   }
 
   const removeHandlers = (): void => {

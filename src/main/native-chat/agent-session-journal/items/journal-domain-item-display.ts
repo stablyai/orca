@@ -1,6 +1,6 @@
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
 import type Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
 import { JOURNAL_COMPRESSED_WIRE_VERSION } from './journal-domain-item-wire'
 import { projectJournalStopNoteForTurnState } from '../context-epochs/journal-stop-note-projection'
