@@ -385,6 +385,7 @@ describe('a planned move whose saved state can not all be exported', () => {
     expect(await run({}, { repoIds: ['a', 'b'] })).toEqual({
       outcome: 'refused',
       code: 'wsl_move_export_incomplete',
+      exportReason: 'unsupported_rows',
       reasons: ["b name: 1 automations can't move with this project yet."]
     })
   })
@@ -478,6 +479,7 @@ describe('a planned move whose saved state can not all be exported', () => {
     expect(await run()).toEqual({
       outcome: 'refused',
       code: 'wsl_move_export_incomplete',
+      exportReason: 'scrollback_over_limit',
       reasons: ['more saved terminal history than one move carries: close some terminal tabs']
     })
   })
