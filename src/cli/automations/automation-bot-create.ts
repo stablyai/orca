@@ -1,5 +1,6 @@
 import {
   EVENT_ONLY_SCHEDULE,
+  hasAutomationSchedule,
   hostAnswersThreads,
   isConnectorTrigger,
   THREAD_REPLIES_UNSUPPORTED,
@@ -37,6 +38,9 @@ import { callerChat } from './automation-caller-chat'
 import { automationItemFlag, linkAutomationToItem } from './automation-item-link'
 import { BOT_CHAT_ID_PREFIX } from '../../shared/bots/chats/bot-chat-row'
 import type { AutomationOnce } from '../../shared/automation-once'
+import { takesBotResultNote } from '#shared/automation-bot-target'
+import { AUTOMATION_SKIP_NOTE_RUNTIME_CAPABILITY } from '#shared/automations/automation-runtime-capabilities'
+import { readAutomationHostCapabilities } from './automation-host-support'
 
 // A bot brings its own folder and session, so these flags have nothing to set.
 const NOT_WITH_BOT_FLAGS = [
@@ -115,6 +119,42 @@ function withAgentSetup(
   return next
 }
 
+function noteFlag(
+  flags: Map<string, string | boolean>
+): Pick<AutomationBotTarget, 'skipNoteOnNoReply'> {
+  const value = getPresentStringFlag(flags, 'skip-note-on-no-reply')
+  if (value === undefined) {
+    return {}
+  }
+  if (value !== 'on' && value !== 'off') {
+    throw new RuntimeClientError('invalid_argument', '--skip-note-on-no-reply must be on or off')
+  }
+  return { skipNoteOnNoReply: value === 'on' }
+}
+
+export async function assertNoteFlagSupported(
+  client: HandlerContext['client'],
+  target: AutomationBotTarget,
+  schedule: Pick<Automation, 'dtstart'>
+): Promise<void> {
+  if (!target.skipNoteOnNoReply) {
+    return
+  }
+  if (!takesBotResultNote(target) || !hasAutomationSchedule(schedule)) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      '--skip-note-on-no-reply on needs a schedule, --runs-in new, --results-to chat and Let the bot react off.'
+    )
+  }
+  const capabilities = await readAutomationHostCapabilities(client)
+  if (!capabilities.includes(AUTOMATION_SKIP_NOTE_RUNTIME_CAPABILITY)) {
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      "Update the host's Orca before using --skip-note-on-no-reply on."
+    )
+  }
+}
+
 type RunsInChoice = Pick<AutomationBotTarget, 'runsIn' | 'chat'>
 
 /** new, chat (the Home Chat), or chat:<id> for one of the bot's chats as `orca bot chats` prints it. */
@@ -181,7 +221,11 @@ export async function getBotTargetFlags(
 ): Promise<{ bot: Bot; target: AutomationBotTarget } | null> {
   const selector = getPresentStringFlag(flags, 'bot')
   const agentEdit = getBotAgentSetupEdit(flags)
+  const note = noteFlag(flags)
   if (!selector) {
+    if (note.skipNoteOnNoReply !== undefined) {
+      throw new RuntimeClientError('invalid_argument', '--skip-note-on-no-reply needs --bot')
+    }
     // Only a bot's automations start on events.
     if (flags.has('runs-in') || flags.has('results-to') || flags.has('on') || once) {
       throw new RuntimeClientError(
@@ -225,17 +269,23 @@ export async function getBotTargetFlags(
   }
   const resultsTo =
     asked ?? (once ? 'chat' : defaultResultsTo(runsIn, on, schedule, bot.threadReplies))
-  return {
-    bot,
-    target: withAgentSetup({ botId: bot.id, ...runsInChoice, resultsTo }, agentEdit, bot)
-  }
+  const target = withAgentSetup(
+    { botId: bot.id, ...runsInChoice, resultsTo, ...note },
+    agentEdit,
+    bot
+  )
+  await assertNoteFlagSupported(client, target, schedule)
+  return { bot, target }
 }
 
-/** What an edit's --runs-in and --results-to change; parsed before any host call, so a bad one fails first. */
-export function getBotTargetEditFlags(
-  flags: Map<string, string | boolean>
-): Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>> {
+type BotTargetEdits = Partial<
+  Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo' | 'skipNoteOnNoReply'>
+>
+
+/** Parse target changes before any host call, so a bad one fails first. */
+export function getBotTargetEditFlags(flags: Map<string, string | boolean>): BotTargetEdits {
   return {
+    ...noteFlag(flags),
     // A new --runs-in replaces the saved chat, so one without chat:<id> clears it.
     ...(flags.has('runs-in')
       ? { chat: undefined, ...parseRunsIn(getRequiredStringFlag(flags, 'runs-in'), 'new') }
@@ -257,17 +307,17 @@ export function editNeedsBot(
 /** The saved bot target with an edit's changes; undefined when the edit changes none of them. */
 export function editedBotTarget(
   automation: Pick<Automation, 'bot'>,
-  edits: Partial<Pick<AutomationBotTarget, 'runsIn' | 'chat' | 'resultsTo'>>,
+  edits: BotTargetEdits,
   agentEdit?: BotAgentSetupEdit,
   bot?: Pick<Bot, 'agent' | 'launch'>
 ): AutomationBotTarget | undefined {
-  if (edits.runsIn === undefined && edits.resultsTo === undefined && !agentEdit) {
+  if (Object.keys(edits).length === 0 && !agentEdit) {
     return undefined
   }
   if (!automation.bot) {
     throw new RuntimeClientError(
       'invalid_argument',
-      "--runs-in, --results-to, --agent, --model and --effort apply only to a bot's automation"
+      "--runs-in, --results-to, --skip-note-on-no-reply, --agent, --model and --effort apply only to a bot's automation"
     )
   }
   return withAgentSetup({ ...automation.bot, ...edits }, agentEdit, bot)

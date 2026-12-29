@@ -10,10 +10,26 @@ import { parseAskFromToolInput } from '../../native-chat/input/native-chat-ask'
 import { rootAssistantProse } from './structured-agent-session-latest-request'
 import { journalItemHasSideEffects } from './tool-call-side-effects'
 import { extendTaskTeardown, type TaskTeardownSuffix } from './turn-reply-task-teardown'
-import { isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
+import { BOT_QUIET_MARKER, isQuietBotResult, stripQuietBotMarker } from '../../bot-quiet-result'
 
 /** `question`: on a question asked without waiting, its words without the choices. */
 type ReplyPart = { text: string; question?: string }
+
+const LAST_MARKER_LINE = new RegExp(`\\n${BOT_QUIET_MARKER}(?:\\r?\\n[ \\t]*)*$`)
+
+/** Joining blocks inserts line breaks. A marker in its own block cannot silence another block. */
+function markedSummary(item: AgentJournalRenderItem, said: string, question?: string): boolean {
+  if (
+    question !== undefined ||
+    item.shortened ||
+    item.body.kind !== 'message' ||
+    !LAST_MARKER_LINE.test(said)
+  ) {
+    return false
+  }
+  const last = item.body.blocks.findLast((block) => block.type === 'text')
+  return !!last && LAST_MARKER_LINE.test(last.text) && !isQuietBotResult(last.text)
+}
 
 function questionAskedWithoutWaiting(body: AgentJournalItemBody): string | undefined {
   if (body.kind !== 'message') {
@@ -98,17 +114,19 @@ function repeatedAfterReplyBoundary(
  *  those when nothing else was said, so the turn stays quiet. An exact repeat across a reply
  *  boundary counts once. A question asked without waiting is
  *  never commentary: it stays in, wherever it was asked.
+ *  markedBotReply: the original text if one marked message accounts for the entire answer.
  *  toolsRan: work inside the turn, a child's included, may have changed something
  *  (journalItemHasSideEffects); readers use it only for a turn with no answer, so once both answers
  *  are found it may stay false. */
 export function structuredAgentSessionTurnReply(
   items: readonly AgentJournalRenderItem[],
   turnItemId: string
-): { prose: string; botProse: string; toolsRan: boolean } {
+): { prose: string; botProse: string; toolsRan: boolean; markedBotReply?: string } {
   let prose = ''
   let stepProse = ''
   const parts: ReplyPart[] = []
   let hasAnswer = false
+  let markedBotReply: string | undefined
   let settled = false
   let quiet = ''
   let answered = false
@@ -192,7 +210,11 @@ export function structuredAgentSessionTurnReply(
         } else {
           // A later copy skipped as commentary was never sent, so this one still counts.
           if (!hasAnswer || !repeatedAfterReplyBoundary(items, index, turnItemId)) {
-            addPart(said, questionAskedWithoutWaiting(body))
+            const question = questionAskedWithoutWaiting(body)
+            if (!hasAnswer && !quiet && markedSummary(item, said, question)) {
+              markedBotReply = said
+            }
+            addPart(said, question)
           }
           hasAnswer = true
         }
@@ -204,6 +226,7 @@ export function structuredAgentSessionTurnReply(
   return {
     prose: hasAnswer ? stepProse : prose,
     botProse: joinReplyParts(parts.toReversed()) || quiet,
-    toolsRan
+    toolsRan,
+    ...(markedBotReply && parts.length === 1 ? { markedBotReply } : {})
   }
 }

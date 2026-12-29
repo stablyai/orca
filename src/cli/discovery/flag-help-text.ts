@@ -123,6 +123,8 @@ export const FLAG_HELP_TEXT: Record<string, string> = {
     '--timezone <tz>       IANA timezone its times are in on every host (default: host clock)',
   enabled: '--enabled              Enable the automation',
   disabled: '--disabled             Disable the automation',
+  'skip-note-on-no-reply':
+    '--skip-note-on-no-reply on|off  Let scheduled summaries ending in a bare NO_REPLY line skip the Home Chat note',
   current: '--current              Use the current Orca worktree linked Linear issue',
   comments: '--comments             Include threaded Linear comments',
   children: '--children             Include recursive child issues',

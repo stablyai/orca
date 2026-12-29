@@ -1,5 +1,6 @@
 import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { describe, expect, it } from 'vitest'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import type { AutomationResultNote } from '#shared/bots/automations/bot-automation-result-note'
@@ -12,6 +13,7 @@ import { createAutomationLaunchGate } from '../../automations/launch/automation-
 import type { Automation } from '#shared/automations/automation-definition'
 import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { automationRunOperationId } from '../../automations/launch/automation-run-operation'
+import { resolveRunBackgroundWork } from './bot-run-background-work'
 import {
   deliverBotRunResult,
   type BotRunDeliveryDependencies,
@@ -82,6 +84,47 @@ function makeResult(overrides?: {
 }
 
 describe('deliverBotRunResult status table', () => {
+  it('keeps a marked summary in history without silencing a separate answer or example', async () => {
+    const h = harness()
+    const target = {
+      botId: BOT.id,
+      runsIn: 'new',
+      resultsTo: 'chat',
+      skipNoteOnNoReply: true
+    } as const
+    const deliver = async (...texts: string[]) => {
+      const items = texts.map<AgentJournalRenderItem>((text, sequence) => ({
+        itemId: `reply-${sequence}`,
+        revision: 1,
+        sequence,
+        observedAt: 0,
+        turnScope: { kind: 'turn', turnItemId: 't' },
+        body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] }
+      }))
+      const ended = resolveRunBackgroundWork(
+        { items, submissions: [], cursor: { epoch: 'e', sequence: items.length } },
+        { itemId: 't', turn: { turnId: 't', state: 'completed', outcome: 'success' } },
+        [],
+        false
+      )
+      if ('waitingSince' in ended) {
+        throw new Error('Expected a settled turn')
+      }
+      return deliverBotRunResult(h.deps, makeResult({ automation: { bot: target }, target, ended }))
+    }
+
+    expect(await deliver('All checks passed.\r\n\r\nNO_REPLY\r\n')).toMatchObject({
+      status: 'completed',
+      outputSnapshot: { content: 'All checks passed.' }
+    })
+    await deliver('The service is down.', 'NO_REPLY')
+    await deliver('Example:\n```text\nNO_REPLY')
+    expect(h.notes.map((note) => note.result)).toEqual([
+      'The service is down.',
+      'Example:\n```text\nNO_REPLY'
+    ])
+  })
+
   const triggers = [{ id: 'hook-1', source: 'webhook', event: 'call', rev: 0 }]
   const call = {
     triggerId: 'hook-1',

@@ -8,6 +8,7 @@ import { getAutomationLegacyRepoId } from '../../shared/automations/history/auto
 import { formatAutomationPrecheckTimeout } from '../../shared/automations/launch/automation-precheck'
 import { formatAutomationSchedule } from '../../shared/automations/scheduling/automation-schedules'
 import { hasAutomationSchedule } from '../../shared/automation-event-triggers'
+import { takesBotResultNote } from '#shared/automation-bot-target'
 import {
   describeAutomationEventTrigger,
   formatAutomationEventTrigger
@@ -170,7 +171,14 @@ export function formatAutomationShow(result: AutomationShowPayload): string {
     ...(automation.bot
       ? [
           formatRunsInChat(automation) ?? `runs in: ${automation.bot.runsIn}`,
-          formatAutomationResultsTo(automation.bot)
+          formatAutomationResultsTo(automation.bot),
+          ...(automation.bot.skipNoteOnNoReply
+            ? [
+                hasAutomationSchedule(automation) && takesBotResultNote(automation.bot)
+                  ? 'skip-note-on-no-reply: on'
+                  : 'skip-note-on-no-reply: on (inactive for this schedule or destination)'
+              ]
+            : [])
         ]
       : []),
     ...(automation.once ? [`once: ${formatOnce(automation)}`] : []),

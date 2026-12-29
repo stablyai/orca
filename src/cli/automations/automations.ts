@@ -51,6 +51,7 @@ import { assertAutomationSetupMode, getAutomationSetupFlag } from './automation-
 import { getTimezoneFlags } from './automation-timezone-flag'
 import { AUTOMATION_RUN_CANCEL_HANDLERS } from './automation-run-cancel-cli'
 import {
+  assertNoteFlagSupported,
   createBotAutomation,
   editedBotTarget,
   editNeedsBot,
@@ -218,6 +219,9 @@ export const AUTOMATION_HANDLERS: Record<string, CommandHandler> = {
         ? await findBot(client, current.bot.botId)
         : undefined
     const bot = editedBotTarget(current, botEdits, agentEdit, liveBot)
+    if (bot && botEdits.skipNoteOnNoReply) {
+      await assertNoteFlagSupported(client, bot, schedule ?? current)
+    }
     // Owner fencing covers the source host; moves must fence the destination too.
     const destination = await resolveAutomationDestination(client, target)
     const result = await client.call('automation.update', {

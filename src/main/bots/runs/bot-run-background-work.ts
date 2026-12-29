@@ -18,7 +18,6 @@ import {
   type LiveBackgroundWorkListener,
   type LiveBackgroundWorkSummary
 } from '#shared/agent-status/child-work/agent-background-work'
-import type { AgentJournalTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn-outcome'
 import { awakeNow } from '../../power/awake-clock'
 import { awakeClock, type BackgroundRunPower } from '../automations/bot-background-run'
 
@@ -159,10 +158,6 @@ export function resolveRunBackgroundWork(
     sent,
     closedItsChat
   )
-  const replyOf = (id: string, o: AgentJournalTurnOutcome) => {
-    const r = structuredAgentSessionTurnReply(items, id)
-    return (o === 'success' ? r.botProse : undefined) || r.prose || ''
-  }
   /** How a turn that did not succeed ends the run; null when it did, or has no such verdict. */
   const failureOf = (entry: RunTurn) => {
     const outcome = readAgentJournalTurnOutcome(entry.turn)
@@ -173,7 +168,10 @@ export function resolveRunBackgroundWork(
     }
     return {
       outcome,
-      message: isMixed(entry) || isJoined(entry) ? '' : replyOf(entry.itemId, outcome),
+      message:
+        isMixed(entry) || isJoined(entry)
+          ? ''
+          : structuredAgentSessionTurnReply(items, entry.itemId).prose,
       ...(outcome === 'failure'
         ? {
             error: structuredAgentSessionTurnFailureLine(items, entry.itemId),
@@ -214,9 +212,17 @@ export function resolveRunBackgroundWork(
       if (failure) {
         return failure
       }
-      const text = replyOf(entry.itemId, 'success')
+      const { botProse, prose, markedBotReply } = structuredAgentSessionTurnReply(
+        items,
+        entry.itemId
+      )
+      const text = botProse || prose
       if (text.trim()) {
-        return { outcome: 'success' as const, message: text }
+        return {
+          outcome: 'success' as const,
+          message: text,
+          ...(outcome === 'success' && markedBotReply ? { markedBotReply } : {})
+        }
       }
     }
     return joined ?? { outcome: 'success' as const, message: '' }

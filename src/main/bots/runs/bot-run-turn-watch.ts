@@ -45,6 +45,8 @@ export type BotTurnEnd =
   | {
       outcome: AgentJournalTurnOutcome
       message: string
+      /** Original summary, before removing a possible last-line marker. */
+      markedBotReply?: string
       error?: string
       /** The provider's redacted words behind a failed turn. */
       providerDetail?: string
@@ -167,6 +169,9 @@ async function readRunTurn(
   return {
     outcome,
     message: (outcome === 'success' ? reply?.botProse : undefined) || reply?.prose || '',
+    ...(verdict === 'success' && reply?.markedBotReply
+      ? { markedBotReply: reply.markedBotReply }
+      : {}),
     ...(outcome === 'failure'
       ? {
           error: structuredAgentSessionTurnFailureLine(items, sent.itemId),

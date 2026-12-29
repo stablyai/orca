@@ -70,6 +70,7 @@ export async function watchAndDeliverBotRun({
         ...(threadPost ? { threadPost } : {})
       },
       sessionId: send.sessionId,
+      isOpen: () => !signal?.aborted && (!isOpen || isOpen()),
       ended
     })
     completionSucceeded = 'outcome' in ended ? delivered.status === 'completed' : undefined
