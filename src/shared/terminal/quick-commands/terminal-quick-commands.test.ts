@@ -203,6 +203,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'curl localhost   -d \'{\n    "name": "Ann",\n\n    "age": 3\n  }\'; ls'
   ],
   [
+    'quote inside a substitution inside quotes',
+    'linux',
+    ["printf '%s' \"$(echo '\"')\"", 'echo "done"'],
+    'printf \'%s\' "$(echo \'"\')"; echo "done"'
+  ],
+  [
     'fish blocks',
     'linux',
     ['switch x', 'case x in', 'b', 'end', 'function f', '{ c }', 'end', 'echo x=(', 'd', 'e', ')'],

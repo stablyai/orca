@@ -16,8 +16,6 @@ const WINDOWS_STOP_PARSING_RE = /(?<=\s)--%(?=\s|$)/y
 const ENDS_WITH_ESCAPE_RE = /(?<!\\)(?:\\\\)*\\$/
 const ENDS_WITH_BACKTICK_ESCAPE_RE = /(?<!`)(?:``)*`$/
 const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
-// A line break inside quotes is text, such as a JSON body or a prompt, so the line goes on after it.
-const POSIX_LINE_RE = /(?:\\[\s\S]|\$'(?:\\[\s\S]|[^'\\])*'|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|[^\n])+/g
 const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
 // Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
 const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
@@ -298,6 +296,25 @@ function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] 
   })
 }
 
+/** A line break inside quotes is text, such as a JSON body or a prompt, so its line goes on after it. */
+function splitOutsideQuotes(script: string): string[] {
+  const rawLines = script.split('\n')
+  const openSyntax = findOpenSyntax(rawLines)
+  // A quote that never closes was misread, such as fish's `\'` in single quotes.
+  if (QUOTES.has(openSyntax.at(-1))) {
+    return rawLines
+  }
+  const lines: string[] = []
+  rawLines.forEach((line, index) => {
+    if (index > 0 && QUOTES.has(openSyntax[index - 1])) {
+      lines[lines.length - 1] += `\n${line}`
+    } else {
+      lines.push(line)
+    }
+  })
+  return lines
+}
+
 /** One line that runs the same commands as the saved ones; only quoted text keeps its line breaks. */
 export function joinShellLines(
   rawLines: string[],
@@ -318,7 +335,7 @@ export function joinShellLines(
         )
   const lines = (
     isPosixHost
-      ? (script.replace(LINE_CONTINUATION_RE, '$1').match(POSIX_LINE_RE) ?? [])
+      ? splitOutsideQuotes(script.replace(LINE_CONTINUATION_RE, '$1'))
       : script.split('\n')
   )
     .map((line) => {
