@@ -337,6 +337,8 @@ export function NativeChatComposerField({
             onChooseMention={onChooseMentionFile}
             onHoverMention={onHoverMentionOption}
           />
+          {/* The dictation pill's place in the dock, which dictation-pill-anchor finds. */}
+          {docked ? <div data-dictation-pill-slot="" /> : null}
           <NativeChatComposerNotices
             notices={notices.map((notice) =>
               // A dismissed row takes its focused × with it; the message box gets focus back.
