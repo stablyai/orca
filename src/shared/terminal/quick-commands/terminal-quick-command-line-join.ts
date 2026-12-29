@@ -56,6 +56,7 @@ const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
 const HOLDS_TEXT = new Set([...QUOTES, '{', '"${'])
+const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', 'case'])
 
 /**
  * The innermost quote, array, `case` or bracket still open at the end of each line, or `<<` where the
@@ -142,39 +143,44 @@ function findOpenSyntax(
       } else if (inside === '[[' && startsDoubleBracketClose(line, index)) {
         open.pop()
         index += 1
-      } else if (
-        doubleBracketStarts.has(index) &&
-        (inside === undefined ||
-          inside === '(' ||
-          inside === '((' ||
-          inside === '`' ||
-          inside === 'case')
-      ) {
+      } else if (doubleBracketStarts.has(index) && HOLDS_COMMANDS.has(inside)) {
         open.push('[[')
         index += 1
       } else if (char === '<' && !open.includes('((')) {
         // Inside `((`, `<<` shifts a number.
         hereDocuments.push(...readHereDocumentStart(line, index))
       } else if (char === '(') {
-        const opensArithmetic = inside === '(' && line[index - 1] === '('
-        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
-        open.push(
-          inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : opensArithmetic ? '((' : '('
-        )
+        open.push(readOpenParenthesis(line, index, inside, arrayStarts))
       } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
     }
     // The text starts below the whole command line; that of a second here-document below the first.
     if (!isContinued && !HOLDS_TEXT.has(open.at(-1))) {
-      for (const hereDocument of hereDocuments) {
-        const after = Math.max(lineIndex, hereDocumentEnd)
-        hereDocumentEnd = findHereDocumentEnd(lines, after, hereDocument) ?? hereDocumentEnd
-      }
+      hereDocumentEnd = hereDocuments.reduce(
+        (after, hereDocument) => findHereDocumentEnd(lines, after, hereDocument) ?? after,
+        lineIndex
+      )
       hereDocuments = []
     }
     return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
+}
+
+function readOpenParenthesis(
+  line: string,
+  index: number,
+  inside: string | undefined,
+  arrayStarts: Set<number>
+): string {
+  // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules.
+  if (inside === '[[') {
+    return '[['
+  }
+  if (arrayStarts.has(index)) {
+    return 'array'
+  }
+  return inside === '(' && line[index - 1] === '(' ? '((' : '('
 }
 
 type HereDocument = { endWord: string; isQuoted: boolean; stripsTabs: boolean }
