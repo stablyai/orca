@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { ActivityIndicator, Alert, Pressable, StyleSheet, Text, View } from 'react-native'
 import { Eye, Laptop, Mail, Moon, UserRound, Users, type LucideIcon } from 'lucide-react-native'
+import { isTeamShareId } from '../../../../src/shared/bots/sharing/bot-share-role'
 import type { SharedBotPhoneRequest } from '../../../../src/shared/bots/sharing/bot-share-phone'
 import type { AgentCardService } from '../../../../src/shared/bots/sharing/agent-card-contract'
 import {
@@ -61,10 +62,11 @@ const FACT_ICONS: readonly LucideIcon[] = [Laptop, Eye, Moon]
 function inviteFacts(
   t: ReturnType<typeof useMobileTranslation>,
   owner: string,
-  { botName: agent, asMember }: SharedBotPhoneRequest
+  { botName: agent, shareId }: SharedBotPhoneRequest
 ): string[] {
   return [
-    asMember
+    // A team's Members get chats alone, and no role is known yet.
+    isTeamShareId(shareId)
       ? t(
           'bots.share.invite.ownChats',
           'You get your own chats on {{owner}}’s computer, using {{owner}}’s accounts.',

@@ -67,10 +67,12 @@ export const dialog = defineFixture({
   interact: (frame) => rows(frame)[0]?.click()
 })
 
-/** The same through the team, where a Member gets chats alone. */
-export const memberDialog = defineFixture({
+/** The same through the team, whose Members get chats alone. */
+export const teamDialog = defineFixture({
   width: 340,
-  render: () => <Sidebar requests={[{ ...BUILDER, ownerName: 'Maya Torres', asMember: true }]} />,
+  render: () => (
+    <Sidebar requests={[{ ...BUILDER, shareId: 'team-builder', ownerName: 'Maya Torres' }]} />
+  ),
   interact: (frame) => rows(frame)[0]?.click()
 })
 

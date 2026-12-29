@@ -41,12 +41,6 @@ export function getActiveOrcaProfileAccount(): string | null {
   return active?.profile.cloud?.userId ?? null
 }
 
-/** Whether the signed-in account is an owner or admin of every team it is on, as last read; false on none. */
-export function isAdminOfEveryTeam(): boolean {
-  const teams = getActiveCloudSession()?.organizations ?? []
-  return teams.length > 0 && teams.every(({ role }) => /^(owner|admin)$/i.test(role ?? ''))
-}
-
 export function getActiveTeamCapabilities(): OrcaCloudCapabilities | undefined {
   return getGoverningTeamCapabilities(getActiveCloudSession()?.capabilities)
 }

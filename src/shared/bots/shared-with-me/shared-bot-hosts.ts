@@ -113,8 +113,6 @@ export type SharedBotRequestView = {
   botPurpose?: string
   /** Its mascot and services from its owner's hello; absent from an older host or cloud. */
   agentCard?: AgentCard
-  /** Offered through a team, where a Member gets chats alone; absent when it surely gives more. */
-  asMember?: true
 }
 
 // A new chat started while the host is away: its id until the host starts it from the first held message.

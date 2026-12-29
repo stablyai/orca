@@ -177,8 +177,7 @@ describe('the shared agents file a newer Orca wrote', () => {
     expect(
       sharedBotRequests(
         store,
-        new Map([['share-2', { ...listed, state: 'needs-accept' as const }]]),
-        false
+        new Map([['share-2', { ...listed, state: 'needs-accept' as const }]])
       )
     ).toEqual([])
   })
