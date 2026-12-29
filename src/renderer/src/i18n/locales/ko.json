@@ -27364,7 +27364,23 @@
       "filter": "필터",
       "doneThreads": "완료로 표시된 스레드",
       "plainTerminals": "일반 터미널",
-      "closedThreads": "닫힌 스레드"
+      "closedThreads": "닫힌 스레드",
+      "intro": {
+        "title": "어디서든 시작하고 스레드에서 이어보세요",
+        "body": "작업을 입력하고 실행할 위치를 선택하세요. 새 스레드 보기에는 모든 워크스페이스의 채팅이 나열됩니다.",
+        "task": "결제 버그 수정",
+        "workspace": "checkout-fix",
+        "otherTask": "장바구니 수 표시",
+        "otherWorkspace": "cart-badge",
+        "threadsTitle": "새 기능: 스레드 보기",
+        "threadsBody": "모든 채팅을 한 목록에.",
+        "seeThreads": "스레드 보기",
+        "backTitle": "언제든지 다시 전환할 수 있습니다",
+        "settingPath": "설정 › 실험 기능 › 통합 사이드바",
+        "close": "닫기",
+        "failed": "새 사이드바를 저장하지 못했습니다. 다시 시도하세요.",
+        "laterTitle": "언제든지 사용해 볼 수 있습니다"
+      }
     }
   },
   "editor": {
@@ -37034,6 +37050,7 @@
     "openElsewhere": "이 워크스페이스는 다른 창에서 열려 있습니다. 그 창에서 스레드를 시작하세요.",
     "loading": "설정을 모두 불러온 후 다시 시도하세요.",
     "host": "이 호스트에서는 프로젝트 없는 스레드를 사용할 수 없습니다. 열려 있는 워크스페이스에서 시작하세요.",
+    "hostPending": "Orca가 이 호스트를 확인할 때까지 기다린 후 다시 시도하세요.",
     "homeError": "프로젝트 없는 스레드를 시작할 수 없습니다.",
     "noAgent": "스레드를 시작하려면 설정에서 사용 가능한 기본 에이전트를 선택하세요.",
     "moved": "워크스페이스 호스트가 변경되었습니다. 다시 시도하세요.",
@@ -37315,6 +37332,10 @@
     "showClosedIssues": "닫힌 이슈 표시",
     "showClosedPullRequests": "병합됨 및 닫힘 표시",
     "noTypedSources": "아직 이슈나 PR 없음",
+    "hostNeedsProject": "프로젝트가 필요합니다",
+    "hostChanged": "이 호스트가 변경되었습니다. 보내기 전에 호스트를 다시 선택하세요.",
+    "chooseDraftHost": "보내기 전에 이 초안의 호스트를 선택하세요.",
+    "hostUnavailable": "이 호스트를 사용할 수 없습니다. 다른 호스트를 선택하세요.",
     "hostUpdate": {
       "updateAndSend": "업데이트하고 보내기",
       "updateAndStart": "업데이트하고 시작",
