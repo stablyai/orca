@@ -1,4 +1,4 @@
-import { startTransition, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import { startTransition, useEffect, useLayoutEffect, useMemo, useRef, type RefObject } from 'react'
 import { usePageBridgeClientIfPresent } from '../transport/connection/client-context.web'
 import { readReduceMotion } from '../platform/accessibility/use-reduced-motion.web'
 import {
@@ -25,6 +25,8 @@ const CANCEL_WAIT_MS = 200
 
 /** A committed swipe, for the pop it causes to carry on from where the finger let go. */
 export type StackRelease = { readonly drag: StackDrag; readonly screens: StackDragScreens }
+
+type PendingRelease = StackRelease & { readonly key: string; readonly underKey: string }
 
 type Drag = {
   readonly topKey: string
@@ -56,9 +58,7 @@ export function useHostStackBackSwipe(args: {
   })
   const drag = useRef<Drag | null>(null)
   const declined = useRef(false)
-  const release = useRef<
-    (StackRelease & { readonly key: string; readonly underKey: string }) | null
-  >(null)
+  const release = useRef<PendingRelease | null>(null)
   const settling = useRef<{ finish: (handOnUnder?: boolean) => void; underKey: string } | null>(
     null
   )
@@ -204,20 +204,18 @@ export function useHostStackBackSwipe(args: {
       }, POP_WAIT_MS)
     }
     // A page suspended mid-swipe may never hear its end, which would leave the tap cover up.
-    const dropHidden = () => {
+    const hidden = () => {
       const held = drag.current
-      if (document.visibilityState === 'hidden' && held !== null) {
+      if (held !== null) {
         drag.current = null
         drop(held)
       }
     }
-    document.addEventListener('visibilitychange', dropHidden)
     const stop = client.followBackSwipe(follow)
-    const stopTouches = listenToTouches({ start: ready, end: unready, cancel: unreadyLater })
+    const stopPage = listenToPage({ start: ready, end: unready, cancel: unreadyLater, hidden })
     return () => {
       stop()
-      stopTouches()
-      document.removeEventListener('visibilitychange', dropHidden)
+      stopPage()
       clearAll()
       settling.current?.finish()
       const held = drag.current ?? release.current
@@ -252,7 +250,11 @@ export function useHostStackBackSwipe(args: {
     }
   }, [topKey, idle])
 
-  // For the pop of `leavingKey`: where its swipe let go, if one did.
+  return useReleaseTake(release)
+}
+
+// For the pop of `leavingKey`: where its swipe let go, if one did.
+function useReleaseTake(release: RefObject<PendingRelease | null>) {
   return useMemo(
     () => ({
       take: (leavingKey: string) => {
@@ -264,7 +266,7 @@ export function useHostStackBackSwipe(args: {
         return pending
       }
     }),
-    []
+    [release]
   )
 }
 
@@ -287,18 +289,26 @@ function ownedTimers() {
   }
 }
 
-function listenToTouches(on: {
+function listenToPage(on: {
   start: (event: TouchEvent) => void
   end: () => void
   cancel: () => void
+  hidden: () => void
 }): () => void {
+  const visibility = () => {
+    if (document.visibilityState === 'hidden') {
+      on.hidden()
+    }
+  }
   const listen = { capture: true, passive: true }
   document.addEventListener('touchstart', on.start, listen)
   document.addEventListener('touchend', on.end, listen)
   document.addEventListener('touchcancel', on.cancel, listen)
+  document.addEventListener('visibilitychange', visibility)
   return () => {
     document.removeEventListener('touchstart', on.start, listen)
     document.removeEventListener('touchend', on.end, listen)
     document.removeEventListener('touchcancel', on.cancel, listen)
+    document.removeEventListener('visibilitychange', visibility)
   }
 }
