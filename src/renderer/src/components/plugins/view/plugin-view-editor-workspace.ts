@@ -121,15 +121,20 @@ export async function showWorkspaceForFile(
   let addedRepoId: string | undefined
   if (!found) {
     const state = useAppStore.getState()
-    const startedAt = Date.now()
+    let created = false
     // Why local: plugin open resolves paths on the Orca that runs it, which is this one.
-    const repo = await state.addRepoPath(fallbackFolder, 'folder', { runtimeEnvironmentId: null })
+    const repo = await state.addRepoPath(fallbackFolder, 'folder', {
+      runtimeEnvironmentId: null,
+      onProjectCreated: () => {
+        created = true
+      }
+    })
     if (!repo) {
       return null
     }
     await useAppStore.getState().fetchWorktrees(repo.id)
     // A registered project whose workspace is archived or not listed yet comes back as it was.
-    addedRepoId = repo.addedAt >= startedAt ? repo.id : undefined
+    addedRepoId = created ? repo.id : undefined
     found = find()
   }
   if (!found || found === 'removing') {

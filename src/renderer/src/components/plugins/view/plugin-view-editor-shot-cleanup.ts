@@ -1,6 +1,8 @@
 import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
+import { isEditorModelDirty } from '@/components/editor/save/queue/editor-save-disk-precondition'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useAppStore } from '@/store'
 import { getKnownRepoWorktreeIds } from '@/store/repos/repo-worktree-ids'
 
@@ -39,6 +41,14 @@ function projectInUse(repoId: string, shotWorktreeId: string, closedFileId: stri
   )
 }
 
+/** Whether the file has unsaved edits, or an editor that did not hand over what it holds. */
+async function hasUnsavedEdits(fileId: string): Promise<boolean> {
+  const flushed = await flushEditorFrames(useAppStore.getState(), fileId)
+  const state = useAppStore.getState()
+  const file = state.openFiles.find((open) => open.id === fileId)
+  return !flushed || (file !== undefined && isEditorModelDirty(state, file))
+}
+
 /** Closes the tab the shot opened and removes the project it added; the author's file is never
  *  written, since only a copy ever takes `--act` input unless the caller asked for in-place. */
 export async function runEditorShotCleanup(captureId: string | undefined): Promise<void> {
@@ -49,9 +59,13 @@ export async function runEditorShotCleanup(captureId: string | undefined): Promi
   if (!cleanup) {
     return
   }
-  const state = useAppStore.getState()
   const { fileId, scratch, worktreeId, temporaryRepoId } = cleanup
-  const closedFileId = cleanup.openedByShot || (scratch && temporaryRepoId) ? fileId : null
+  const closes = cleanup.openedByShot || (scratch && temporaryRepoId !== null)
+  // Edits a person made in the added project keep their tab, and so the project.
+  const keepsEdits =
+    closes && !scratch && temporaryRepoId && fileId ? await hasUnsavedEdits(fileId) : false
+  const closedFileId = closes && !keepsEdits ? fileId : null
+  const state = useAppStore.getState()
   if (closedFileId) {
     // Why the store's close: a copy's acted buffer is thrown away with the copy, never prompted.
     state.closeFile(closedFileId)

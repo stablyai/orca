@@ -31,7 +31,6 @@ vi.mock('@/store/plugins/file-editors/plugin-custom-editors', async (importOrigi
   collectActivePluginCustomEditors: () => [{ pluginKey: 'p.draw', id: 'draw', key: 'p.draw/draw' }]
 }))
 
-const NOW = 1_000
 const HOME = 'home::/home'
 const DRAWINGS = 'drawings::/drawings'
 
@@ -48,11 +47,12 @@ const workspace = (id: string) =>
 
 /** The projects main has saved: what `orca repo list` prints. */
 let saved: Repo[]
+let saysExisted: boolean
 let tabs: TabsDrawnFromMain
 
 beforeEach(async () => {
-  vi.useFakeTimers({ toFake: ['Date'], now: NOW })
   saved = [repo('home', 1)]
+  saysExisted = true
   vi.spyOn(toast, 'success').mockReturnValue('added')
   vi.spyOn(toast, 'info').mockReturnValue('already added')
   vi.stubGlobal('window', {
@@ -60,9 +60,9 @@ beforeEach(async () => {
       repos: {
         add: async ({ path }: { path: string }) => {
           const existing = saved.find((entry) => entry.path === path)
-          const added = existing ?? repo(path.slice(1), NOW)
+          const added = existing ?? repo(path.slice(1), 2)
           saved = existing ? saved : [...saved, added]
-          return { repo: added }
+          return { repo: added, ...(saysExisted ? { alreadyExisted: existing !== undefined } : {}) }
         },
         removeForHost: async ({ repoId }: { repoId: string }) => {
           saved = saved.filter((entry) => entry.id !== repoId)
@@ -101,7 +101,6 @@ afterEach(() => {
   usePluginPanelsStore.setState(usePluginPanelsStore.getInitialState(), true)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
-  vi.useRealTimers()
 })
 
 async function openEditor(file: string, capture?: Partial<PluginViewEditorCapture>) {
@@ -141,11 +140,19 @@ it.each([
 })
 
 it('keeps a registered project this window had not listed yet', async () => {
-  saved = [...saved, repo('drawings', 2)]
+  // Added before the clock was set back, so its time looks newer than the shot.
+  saved = [...saved, repo('drawings', Date.UTC(2100, 0))]
   expect(await openEditor('a.draw', {})).toMatchObject({ ok: true })
   await endCapture()
   expect(projects()).toEqual(['home', 'drawings'])
   expect(openFiles()).toEqual([])
+})
+
+it('keeps the project when main does not say whether it is new', async () => {
+  saysExisted = false
+  await openEditor('a.draw', {})
+  await endCapture()
+  expect(projects()).toEqual(['home', 'drawings'])
 })
 
 it.each([
@@ -164,6 +171,16 @@ it('keeps the project while another file is open in it', async () => {
   await endCapture()
   expect(projects()).toEqual(['home', 'drawings'])
   expect(openFiles()).toEqual(['/drawings/mine.draw'])
+})
+
+it('keeps the project and the tab when the person edited the file during the shot', async () => {
+  await openEditor('a.draw', {})
+  const { openFiles: files, setEditorDraft, markFileDirty } = useAppStore.getState()
+  setEditorDraft(files[0].id, 'typed')
+  markFileDirty(files[0].id, true)
+  await endCapture()
+  expect(projects()).toEqual(['home', 'drawings'])
+  expect(Object.values(useAppStore.getState().editorDrafts)).toEqual(['typed'])
 })
 
 it('leaves the project to the last of two overlapping shots', async () => {
