@@ -178,6 +178,18 @@ describe('an answer whose words Lark refuses', () => {
     expect(posts.every(({ body }) => body.includes('"reply_in_thread":true'))).toBe(true)
   })
 
+  it('leaves a topic that takes no cards, so a formatted answer is not lost', async () => {
+    owe('**Packed**')
+    const { drain } = run({
+      refuses: ({ body }) =>
+        body.includes('"msg_type":"interactive"') && body.includes('"reply_in_thread":true'),
+      refusal: typeRefusal
+    })
+    await drain()
+    expect(replies()).toHaveLength(1)
+    expect(cardText(0)).toBe('**Packed**')
+  })
+
   it('uploads and tries a long answer once in a chat that takes no cards', async () => {
     owe(`Run \`cmd\` ${'x'.repeat(28 * 1024)}`)
     const { drain, posts } = run({
@@ -185,13 +197,14 @@ describe('an answer whose words Lark refuses', () => {
       refusal: typeRefusal
     })
     await drain()
-    expect(typesOf(posts)).toEqual(['interactive'])
+    // In the topic, then outside it.
+    expect(typesOf(posts)).toEqual(['interactive', 'interactive'])
     expect(server.uploads).toHaveLength(1)
   })
 
   it.each([
     ['plain', 'SF1234567890', ['text', 'interactive', 'interactive']],
-    ['formatted', '**Run** `cmd`', ['interactive', 'text', 'interactive']]
+    ['formatted', '**Run** `cmd`', ['interactive', 'text', 'text', 'interactive']]
   ])('changes the type of a %s answer once, then says it was refused', async (_, prose, types) => {
     owe(prose)
     const { drain, posts } = run({

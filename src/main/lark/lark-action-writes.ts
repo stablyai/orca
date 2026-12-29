@@ -116,7 +116,10 @@ export async function sendLarkToDestination(
     },
     host.bridge?.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    false,
+    // Plain words then go into the topic as a card.
+    msgType === 'text'
   )
 }
 

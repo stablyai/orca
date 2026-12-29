@@ -135,8 +135,7 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
   error.httpStatus !== 401 &&
-  !isLarkCardContentRefusal(error) &&
-  !isLarkTypeRefusal(error)
+  !isLarkCardContentRefusal(error)
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
 export async function replyPreferringThread<T>(
@@ -144,7 +143,8 @@ export async function replyPreferringThread<T>(
   replyInThreadDisabled: Set<string> | undefined,
   appId: string,
   chatId: string,
-  handlesTextRefusal = false
+  handlesTextRefusal = false,
+  handlesTypeRefusal = false
 ): Promise<T> {
   const key = chatKey(appId, chatId)
   if (replyInThreadDisabled?.has(key)) {
@@ -153,7 +153,11 @@ export async function replyPreferringThread<T>(
   try {
     return await reply(true)
   } catch (error) {
-    if (!isReplyInThreadRejection(error) || (handlesTextRefusal && isLarkTextRefusal(error))) {
+    if (
+      !isReplyInThreadRejection(error) ||
+      (handlesTextRefusal && isLarkTextRefusal(error)) ||
+      (handlesTypeRefusal && isLarkTypeRefusal(error))
+    ) {
       throw error
     }
     // The 4xx may come from the root message itself (recalled, deleted), which fails a plain reply too.
@@ -197,6 +201,8 @@ type LarkSendOptions = {
   uuid?: string
   /** The caller sends refused words another way, so no plain reply is tried with them. */
   handlesTextRefusal?: boolean
+  /** The caller sends another type in the topic instead. */
+  handlesTypeRefusal?: boolean
 }
 
 /** Delivers a card/file, falling back from reply_in_thread when rejected, and throwing on transient errors. */
@@ -236,7 +242,8 @@ export async function deliverLarkMessage(
       options.replyInThreadDisabled,
       target.appId,
       target.chatId,
-      options.handlesTextRefusal
+      options.handlesTextRefusal,
+      options.handlesTypeRefusal
     )
   try {
     return await replyTo(replyToMessageId)
@@ -307,7 +314,12 @@ export async function deliverLarkCard(
   const sent = await sendLarkWords(
     { card, text: options.text },
     options.uuid,
-    (type, content, uuid) => deliverLarkMessage(client, target, type, content, { ...options, uuid })
+    (type, content, uuid) =>
+      deliverLarkMessage(client, target, type, content, {
+        ...options,
+        uuid,
+        handlesTypeRefusal: type === 'text'
+      })
   )
   return sent.messageId || undefined
 }
