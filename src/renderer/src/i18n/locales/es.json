@@ -3567,7 +3567,8 @@
       "composerCreateHandoff": {
         "reopen": "Reabrir",
         "preparationTimedOut": "Se agotó el tiempo de preparación del worktree.",
-        "needsInput": "No se creó el worktree porque necesita más información."
+        "needsInput": "No se creó el worktree porque necesita más información.",
+        "needsSetupChoice": "No se creó ningún espacio de trabajo para {{project}}. Vuelve a seleccionarlo y elige si se debe ejecutar su configuración."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Extrayendo archivos… {{percent}}%",
@@ -31771,6 +31772,7 @@
       "resultsToThreadUnsupported": "El hilo del evento (Orca Cloud aún no admite esto)",
       "resultsToNone": "Ningún sitio",
       "channelPlaceholder": "#canal o un enlace de Slack",
+      "anyChannelPlaceholder": "Nombre de un canal o grupo",
       "channelLabel": "Canal",
       "prompt": "¿Qué debe hacer?",
       "when": "Cuándo",
