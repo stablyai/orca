@@ -9,7 +9,10 @@ import {
 import { collectRuntimeEnvFileArguments } from '#shared/agent-launch/catalog/agent-runtime-env-files'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { buildPosixStaticMarkerCheckLines } from '../../agent-executable/agent-executable-posix-markers'
-import type { WslForegroundAgentCandidate } from './wsl-foreground-agent-processes'
+import {
+  buildWslForegroundProcessScript,
+  type WslForegroundAgentCandidate
+} from './wsl-foreground-agent-processes'
 
 export const WSL_FOREGROUND_VERIFIED = 'ORCA_WSL_FOREGROUND_VERIFIED'
 
@@ -169,6 +172,7 @@ export function buildWslForegroundVerificationScript(
   lines.push(
     '_orca_verify_live || exit 1',
     ...buildPosixStaticMarkerCheckLines(identity),
+    buildWslForegroundProcessScript(args.paneKey),
     '_orca_verify_live || exit 1',
     `echo ${WSL_FOREGROUND_VERIFIED}`,
     'exit 0'

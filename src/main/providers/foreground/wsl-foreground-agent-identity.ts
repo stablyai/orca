@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util'
 import type { StepScriptTarget } from '#shared/agent-launch/catalog/agent-executable-identity'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import {
@@ -8,8 +9,7 @@ import {
   buildWslForegroundProcessScript,
   parseWslForegroundProcessRows,
   selectWslForegroundAgentCandidate,
-  type WslForegroundAgentCandidate,
-  type WslForegroundProcessRow
+  type WslForegroundAgentCandidate
 } from './wsl-foreground-agent-processes'
 import {
   WSL_FOREGROUND_VERIFIED,
@@ -50,55 +50,39 @@ function canStartWslForegroundRead(distro: string | undefined): Promise<boolean>
   return canReadWslDistro(distro, { startedAfter: performance.now() })
 }
 
-async function readWslForegroundRows(
+async function readWslForegroundCandidate(
   distro: string | undefined,
   paneKey: string,
-  stepScriptTarget?: StepScriptTarget
-): Promise<WslForegroundProcessRow[] | null> {
-  try {
-    const result = await runWslProcess({
-      ...(distro ? { distro } : {}),
-      script: buildWslForegroundProcessScript(paneKey),
-      loginPath: 'none',
-      timeoutMs: FOREGROUND_TABLE_TIMEOUT_MS,
-      maxOutputBytes: 1_048_576,
-      canStart: () => canStartWslForegroundRead(distro)
-    })
-    if (result.code !== 0 || result.timedOut || result.outputTruncated) {
-      return null
-    }
-    return parseWslForegroundProcessRows(result.stdout, stepScriptTarget)
-  } catch {
+  stepScriptTarget?: StepScriptTarget,
+  verify?: WslForegroundAgentCandidate
+): Promise<WslForegroundAgentCandidate | null> {
+  if (!(await canReadWslDistro(distro))) {
     return null
   }
-}
-
-async function verifyWslForegroundCandidate(
-  distro: string | undefined,
-  candidate: WslForegroundAgentCandidate
-): Promise<boolean> {
-  const script = buildWslForegroundVerificationScript(candidate)
+  const script = verify
+    ? buildWslForegroundVerificationScript(verify)
+    : buildWslForegroundProcessScript(paneKey)
   if (!script) {
-    return false
+    return null
   }
-  try {
-    const result = await runWslProcess({
-      ...(distro ? { distro } : {}),
-      script,
-      loginPath: 'none',
-      timeoutMs: FOREGROUND_VERIFY_TIMEOUT_MS,
-      maxOutputBytes: 32_768,
-      canStart: () => canStartWslForegroundRead(distro)
-    })
-    return (
-      !result.timedOut &&
-      !result.outputTruncated &&
-      result.code === 0 &&
-      result.stdout.split(/\r?\n/).includes(WSL_FOREGROUND_VERIFIED)
-    )
-  } catch {
-    return false
+  const result = await runWslProcess({
+    ...(distro ? { distro } : {}),
+    script,
+    loginPath: 'none',
+    timeoutMs: verify ? FOREGROUND_VERIFY_TIMEOUT_MS : FOREGROUND_TABLE_TIMEOUT_MS,
+    maxOutputBytes: 1_048_576,
+    canStart: () => canStartWslForegroundRead(distro)
+  })
+  if (
+    result.code !== 0 ||
+    result.timedOut ||
+    result.outputTruncated ||
+    (verify && !result.stdout.split(/\r?\n/).includes(WSL_FOREGROUND_VERIFIED))
+  ) {
+    return null
   }
+  const rows = parseWslForegroundProcessRows(result.stdout, stepScriptTarget)
+  return rows && selectWslForegroundAgentCandidate(rows, paneKey, stepScriptTarget)
 }
 
 async function resolveWslForegroundProof(
@@ -106,21 +90,13 @@ async function resolveWslForegroundProof(
   paneKey: string,
   stepScriptTarget?: StepScriptTarget
 ): Promise<VerifiedForegroundProcessProof | null> {
-  if (!(await canReadWslDistro(distro))) {
-    return null
-  }
-  const rows = await readWslForegroundRows(distro, paneKey, stepScriptTarget)
-  if (!rows) {
-    return null
-  }
-  const candidate = selectWslForegroundAgentCandidate(rows, paneKey, stepScriptTarget)
+  const candidate = await readWslForegroundCandidate(distro, paneKey, stepScriptTarget)
   if (!candidate) {
     return null
   }
-  if (!(await canReadWslDistro(distro))) {
-    return null
-  }
-  return (await verifyWslForegroundCandidate(distro, candidate))
+  // The verification script samples the group again in the same guest invocation.
+  const fresh = await readWslForegroundCandidate(distro, paneKey, stepScriptTarget, candidate)
+  return isDeepStrictEqual(candidate, fresh)
     ? verifiedForegroundProcessProof(candidate.agent, 'wsl', candidate.pid, candidate.startToken)
     : null
 }

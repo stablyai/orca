@@ -72,6 +72,10 @@ function tableOutput(rows: readonly string[]): string {
   return [BEGIN, ...rows, END].join('\n')
 }
 
+function verifiedTable(rows: readonly string[]): string {
+  return `${tableOutput(rows)}\n${VERIFIED}\n`
+}
+
 const SHELL_ROW = tableRow({
   pid: 100,
   ppid: 1,
@@ -141,7 +145,7 @@ describe('WSL guest foreground Step Code identity', () => {
 
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
-      .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
+      .mockResolvedValueOnce(wslResult(0, verifiedTable([SHELL_ROW, STEP_ROW])))
     await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBe(
       'step'
     )
@@ -166,7 +170,7 @@ describe('WSL guest foreground Step Code identity', () => {
   it('accepts Step Code and rejects Smallstep through the guest static marker check', async () => {
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
-      .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
+      .mockResolvedValueOnce(wslResult(0, verifiedTable([SHELL_ROW, STEP_ROW])))
     await expect(
       resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:smallstep' })
     ).resolves.toBe('step')
@@ -179,7 +183,7 @@ describe('WSL guest foreground Step Code identity', () => {
     ).resolves.toBeNull()
   })
 
-  it('rejects background jobs sharing tpgid but not pgid and ambiguous foreground matches', () => {
+  it('rejects background jobs and ambiguous foreground matches, including during verification', async () => {
     const backgroundRows = parseWslForegroundProcessRows(
       tableOutput([SHELL_ROW, BACKGROUND_STEP_ROW])
     )
@@ -205,6 +209,17 @@ describe('WSL guest foreground Step Code identity', () => {
       tableOutput([SHELL_ROW, STEP_ROW, secondStep])
     )
     expect(selectWslForegroundAgentCandidate(ambiguousRows!, 'pane:one')).toBeNull()
+    for (const fresh of [
+      [SHELL_ROW, STEP_ROW, secondStep],
+      [SHELL_ROW, secondStep]
+    ]) {
+      vi.mocked(runWslProcess)
+        .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
+        .mockResolvedValueOnce(wslResult(0, verifiedTable(fresh)))
+      await expect(
+        resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })
+      ).resolves.toBeNull()
+    }
   })
 
   it('requires live state, positive tty and matching foreground group for shells and roots', () => {
@@ -412,13 +427,15 @@ describe('WSL guest foreground Step Code identity', () => {
 
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
-      .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`, { outputTruncated: true }))
+      .mockResolvedValueOnce(
+        wslResult(0, verifiedTable([SHELL_ROW, STEP_ROW]), { outputTruncated: true })
+      )
     await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
 
     // Missing the verified fence marker after code 0 still fails closed.
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
-      .mockResolvedValueOnce(wslResult(0, ''))
+      .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
     await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:one' })).resolves.toBeNull()
   })
 
@@ -544,7 +561,7 @@ describe('WSL guest foreground Step Code identity', () => {
 
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([wrapperShell, wrapperRow])))
-      .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
+      .mockResolvedValueOnce(wslResult(0, verifiedTable([wrapperShell, wrapperRow])))
     await expect(resolveWslAgentName({ distro: 'Ubuntu', paneKey: 'pane:node' })).resolves.toBe(
       'step'
     )
@@ -582,7 +599,7 @@ describe('WSL guest foreground Step Code identity', () => {
       })
       vi.mocked(runWslProcess)
         .mockResolvedValueOnce(wslResult(0, tableOutput([shell, step])))
-        .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
+        .mockResolvedValueOnce(wslResult(0, verifiedTable([shell, step])))
       return resolveVerifiedWslForegroundAgentProof({
         distro: 'Ubuntu',
         paneKey: `pane:${pid}:${start}`
@@ -610,7 +627,7 @@ describe('WSL guest foreground Step Code identity', () => {
   it('propagates one shared in-flight proof to concurrent callers', async () => {
     vi.mocked(runWslProcess)
       .mockResolvedValueOnce(wslResult(0, tableOutput([SHELL_ROW, STEP_ROW])))
-      .mockResolvedValueOnce(wslResult(0, `${VERIFIED}\n`))
+      .mockResolvedValueOnce(wslResult(0, verifiedTable([SHELL_ROW, STEP_ROW])))
     const firstRead = resolveVerifiedWslForegroundAgentProof({
       distro: 'Ubuntu',
       paneKey: 'pane:shared'
