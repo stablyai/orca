@@ -135,7 +135,8 @@ function buildParentPrChecksRow(
     outcome,
     hasFallbackReview: fallbackDisplay !== null
   })
-  const checkDetails = getCheckDetails(args, review, branch)
+  const readChecks = getReadChecks(args, review, branch)
+  const checkDetails = readChecks ?? []
   const detailNames = getCheckDetailNames(checkDetails, status)
 
   return {
@@ -159,6 +160,7 @@ function buildParentPrChecksRow(
     summary: getRowSummary(status, review, checkDetails),
     detailNames,
     checks: checkDetails,
+    checksRead: readChecks !== null,
     isRefreshing: outcome?.kind === 'loading',
     hasLinkedReview: hasLinkedReview(args.worktree)
   }
@@ -222,15 +224,15 @@ function getReviewLabel(
   return provider === 'gitlab' ? `!${number}` : `#${number}`
 }
 
-function getCheckDetails(
+function getReadChecks(
   args: ParentPrChecksRowSourceArgs & { repo: Repo | null },
   review: HostedReviewInfo | null | undefined,
   branch: string | null
-): PRCheckDetail[] {
+): PRCheckDetail[] | null {
   if (!args.repo || !branch || review?.provider !== 'github') {
-    return []
+    return null
   }
-  return getGitHubChecksEntry({ ...args, repo: args.repo }, review)?.data ?? []
+  return getGitHubChecksEntry({ ...args, repo: args.repo }, review)?.data ?? null
 }
 
 function getCheckDetailNames(

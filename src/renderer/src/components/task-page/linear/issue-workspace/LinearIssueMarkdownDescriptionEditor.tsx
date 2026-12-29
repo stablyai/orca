@@ -10,6 +10,7 @@ import { LoaderCircle } from 'lucide-react'
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown/images/rich-markdown-image-context'
 import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { keepLoadedCodeEmphasis } from '@/components/editor/rich-markdown/document/rich-markdown-code-emphasis'
 import {
   createRichMarkdownEditorCodec,
   type RichMarkdownEditorCodec
@@ -53,12 +54,17 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
   ]
 }
 
+function readLoadedDescription(editor: Editor, value: string) {
+  keepLoadedCodeEmphasis(editor.state.doc)
+  return { value, markdown: editor.getMarkdown() }
+}
+
 function loadDescription(editor: Editor, value: string, codec: RichMarkdownEditorCodec) {
   editor.commands.setContent(encodeLoadedMarkdownForRichEditor(value, codec), {
     contentType: 'markdown',
     emitUpdate: false
   })
-  return { value, markdown: editor.getMarkdown() }
+  return readLoadedDescription(editor, value)
 }
 
 export function LinearIssueMarkdownDescriptionEditor({
@@ -193,7 +199,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   useEffect(() => {
     editorRef.current = editor
     if (editor) {
-      loadedRef.current = { value: lastEditorMarkdownRef.current, markdown: editor.getMarkdown() }
+      loadedRef.current = readLoadedDescription(editor, lastEditorMarkdownRef.current)
     }
   }, [editor])
 
