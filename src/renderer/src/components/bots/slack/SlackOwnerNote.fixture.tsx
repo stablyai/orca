@@ -9,6 +9,7 @@ import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-e
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { useAppStore } from '@/store'
 import type { Bot } from '#shared/bot-types'
+import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
 import { AccountLinkMount } from '../connectors/AccountLinkMount'
 import { closeAccountLink, openAccountLink, openSlackSignIn } from '../connectors/account-link-open'
 import {
@@ -20,13 +21,14 @@ import {
   stub
 } from '../connectors/bot-connectors-host-fixture'
 import { BotSlackSetupDialog } from './BotSlackSetupDialog'
+import { SlackOwnerNote } from './SlackOwnerNote'
 
 const scout: Bot = { ...empty, id: 'bot-scout', slack: { appId: 'A1', teamId: 'T1' } }
 const shared: Bot = {
   ...scout,
   shareViewer: { accountId: 'ben', ownerName: 'Maya', teammates: [] }
 }
-const installed = {
+const installed: ConnectorBotSlackState = {
   state: 'installed',
   teamId: 'T1',
   teamName: 'Acme',
@@ -100,7 +102,7 @@ const setupEnd = (bot: Bot) =>
 export const ownerSetupEnd = setupEnd(scout)
 export const teammateSetupEnd = setupEnd(shared)
 
-const signIn = (source: 'slack' | 'teams', trip?: Trip) =>
+const signIn = (source: 'slack' | 'teams', trip?: Trip, fromPage = false) =>
   defineFixture({
     width: 700,
     setup: () => {
@@ -109,10 +111,19 @@ const signIn = (source: 'slack' | 'teams', trip?: Trip) =>
       const cloud = { userId: 'maya', email: 'maya@acme.example' }
       Reflect.apply(useAppStore.setState, null, [{ orcaProfileAuthStatus: { ...status, cloud } }])
     },
-    render: () => <AccountLinkMount />,
+    render: () => (
+      <>
+        {fromPage ? <SlackOwnerNote bot={scout} slack={installed} /> : null}
+        <AccountLinkMount />
+      </>
+    ),
     interact: async () => {
-      await openAccountLink(source, 'sealed')
+      await (fromPage ? clickWhenShown(named('Link')) : openAccountLink(source, 'sealed'))
       await settle(300)
+      if (fromPage) {
+        await clickWhenShown(named('Cancel'))
+        await settle(300)
+      }
       if (trip) {
         await clickWhenShown(named('Continue with Slack'))
         await settle(300)
@@ -120,6 +131,8 @@ const signIn = (source: 'slack' | 'teams', trip?: Trip) =>
     }
   })
 export const slackSignIn = signIn('slack')
+/** From Link on the Slack page, after Cancel: Link itself opens the browser at once. */
+export const slackSignInFromPage = signIn('slack', undefined, true)
 export const slackSignInWaiting = signIn('slack', 'waiting')
 export const slackSignInDone = signIn('slack', 'linked')
 export const slackSignInFailed = signIn('slack', 'failed')

@@ -34259,15 +34259,15 @@
         "why": "botlarınız sizi Slack’te tanısın diye",
         "which": "“Link Orca account” düğmesine bastığınız çalışma alanında kullandığınız hesapla oturum açın.",
         "whichIn": "{{place}} içinde kullandığınız hesapla oturum açın.",
-        "to": "Hesap, Orca hesabınıza bağlanır.",
-        "toNamed": "Hesap, {{email}} Orca hesabınıza bağlanır.",
+        "to": "Hesap, Orca hesabınıza bağlanacak.",
+        "toNamed": "Hesap, {{email}} Orca hesabınıza bağlanacak.",
         "continue": "Slack ile devam et",
         "waiting": "Slack oturumunu açma işlemini tarayıcınızda tamamlayın…",
         "stopped": "Bu bağlantı artık geçerli değil.",
         "again": "Her “Link Orca account” düğmesi bir kez geçerlidir. Yenisini almak için Slack’te botunuza yeniden sorun.",
         "goBack": "Slack’e dönüp yeniden sorun.",
         "done": "Slack hesabınız bağlandı",
-        "toHost": "Hesap, {{host}} üzerinde oturum açılmış Orca hesabı {{email}} ile bağlanır."
+        "toHost": "Hesap, {{host}} üzerinde oturum açılmış Orca hesabı {{email}} ile bağlanacak."
       },
       "owner": {
         "title": "Slack hesabınız",

@@ -32106,15 +32106,15 @@
         "why": "so your bots know you in Slack",
         "which": "Sign in with the account you use in the workspace where you pressed Link Orca account.",
         "whichIn": "Sign in with the account you use in {{place}}.",
-        "to": "It is linked to your Orca account.",
-        "toNamed": "It is linked to your Orca account {{email}}.",
+        "to": "It will be linked to your Orca account.",
+        "toNamed": "It will be linked to your Orca account {{email}}.",
         "continue": "Continue with Slack",
         "waiting": "Finish signing in to Slack in your browser…",
         "stopped": "This link is no longer valid.",
         "again": "Each Link Orca account button works once. Ask your bot again in Slack to get a new one.",
         "goBack": "Go back to Slack and ask again.",
         "done": "Your Slack account is linked",
-        "toHost": "It is linked to {{email}}, the Orca account {{host}} is signed in to."
+        "toHost": "It will be linked to {{email}}, the Orca account {{host}} is signed in to."
       },
       "owner": {
         "title": "Your Slack account",

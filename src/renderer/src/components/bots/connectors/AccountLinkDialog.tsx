@@ -80,12 +80,14 @@ function useAccountLinkWords(link: AccountLink, hostEmail: string | undefined): 
     link.hostId !== LOCAL_EXECUTION_HOST_ID
       ? t(
           'bots.slack.link.toHost',
-          'It is linked to {{email}}, the Orca account {{host}} is signed in to.',
+          'It will be linked to {{email}}, the Orca account {{host}} is signed in to.',
           { email: hostEmail ?? '…', host: hostName }
         )
       : email
-        ? t('bots.slack.link.toNamed', 'It is linked to your Orca account {{email}}.', { email })
-        : t('bots.slack.link.to', 'It is linked to your Orca account.')
+        ? t('bots.slack.link.toNamed', 'It will be linked to your Orca account {{email}}.', {
+            email
+          })
+        : t('bots.slack.link.to', 'It will be linked to your Orca account.')
   return {
     Icon: SlackIcon,
     title: t('bots.slack.link.title', 'Link your Slack account'),
