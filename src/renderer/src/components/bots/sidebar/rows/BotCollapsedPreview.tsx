@@ -108,7 +108,10 @@ function botPreviewFaceRing(fact: BotPreviewFact): BotPreviewFaceRing {
   if (botPreviewSignal(fact) === 'attention') {
     return 'attention'
   }
-  return fact.status === 'working' || fact.status === 'monitoring' ? 'working' : null
+  // A down host's status is its last known one, so it must not spin.
+  return !fact.hostDown && (fact.status === 'working' || fact.status === 'monitoring')
+    ? 'working'
+    : null
 }
 
 function botPreviewLabel(fact: BotPreviewFact, t: Translate): string {
