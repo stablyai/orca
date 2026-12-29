@@ -13,7 +13,7 @@ export const CHAT_COMMAND_SPECS: CommandSpec[] = [
     notes: [
       'Run inside a structured child chat on its own host. Uses the single open chat in its recorded parent workspace. Use --parent to name an exact chat, including for a sibling or a chat without a workspace parent.',
       'The parent accepts the summary into its conversation or queue. After acceptance the child title gets a Handed back prefix, or --close closes it instead. The receipt does not mean the parent has read the message.',
-      'This does not complete a managed dispatch. Workers still report worker_done. A retry replays the original request only.'
+      'This does not complete a managed dispatch. Workers still report worker_done. Retry with the same summary and --retry-request to recover the original send even if the parent has closed. A retry never selects a new parent.'
     ],
     examples: ['orca chat hand-back --summary-file result.md --close']
   },

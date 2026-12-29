@@ -1,3 +1,4 @@
+import { isRecord } from '#shared/validation/record'
 import type { AgentSendReceipt } from '#shared/agent-conversations/agent-conversation-contracts'
 import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
@@ -42,6 +43,51 @@ async function parentChat(client: RuntimeClient, childWorkspace: string) {
   return { address: chats[0].orcaSessionId, workspace: id }
 }
 
+async function liveParent(client: RuntimeClient, workspace: string, explicit?: string) {
+  const target = explicit
+    ? { address: normalizeAgentReference(explicit), workspace: undefined }
+    : await parentChat(client, workspace)
+  const parent = (await client.call('agent.show', { id: target.address })).result
+  if (
+    parent.kind !== 'chat' ||
+    !parent.places.some(
+      (place) =>
+        place.kind === 'chat' && (!target.workspace || place.worktreeId === target.workspace)
+    )
+  ) {
+    refuse('The destination must be a different open chat.')
+  }
+  return parent.orcaSessionId
+}
+
+async function replayParent(client: RuntimeClient, request: string, explicit?: string) {
+  const { result } = await client.call('orchestration.requestShow', { request })
+  if (result.requestId !== request || result.method !== 'agent.send' || !isRecord(result.receipt)) {
+    refuse(
+      'Cannot identify the original send. Check the request before retrying. Nothing was sent.'
+    )
+  }
+  // Pending sends store the target directly. Completed sends wrap it in the result.
+  const target = result.state === 'pending' ? result.receipt : result.receipt.receipt
+  if (
+    !isRecord(target) ||
+    target.kind !== 'chat' ||
+    target.v !== 1 ||
+    typeof target.orcaSessionId !== 'string' ||
+    !target.orcaSessionId ||
+    (result.state !== 'pending' &&
+      (result.state !== 'completed' ||
+        result.receipt.status !== 'accepted' ||
+        target.requestId !== request))
+  ) {
+    refuse('No saved chat destination for this request. Check its status before retrying.')
+  }
+  if (explicit && bare(normalizeAgentReference(explicit)) !== bare(target.orcaSessionId)) {
+    refuse('The requested parent does not match the original send.')
+  }
+  return target.orcaSessionId
+}
+
 export const handBackChat: CommandHandler = async ({ flags, client, cwd, json }) => {
   const injected = readInjectedAgentSessionId()
   if (client.isRemote || !injected) {
@@ -64,25 +110,17 @@ export const handBackChat: CommandHandler = async ({ flags, client, cwd, json })
   if (child?.kind !== 'chat' || child.sessionId !== injected) {
     refuse('This chat is no longer the active child session.')
   }
-  const target = explicit
-    ? { address: normalizeAgentReference(explicit), workspace: undefined }
-    : await parentChat(client, child.worktreeId)
-  const parent = (await client.call('agent.show', { id: target.address })).result
-  if (
-    parent.kind !== 'chat' ||
-    bare(parent.orcaSessionId) === bare(address) ||
-    !parent.places.some(
-      (place) =>
-        place.kind === 'chat' && (!target.workspace || place.worktreeId === target.workspace)
-    )
-  ) {
-    refuse('The destination must be a different open chat.')
+  const parentId = retry
+    ? await replayParent(client, retry, explicit)
+    : await liveParent(client, child.worktreeId, explicit)
+  if (bare(parentId) === bare(address)) {
+    refuse('The destination must be a different chat.')
   }
   const response = await client
     .call(
       'agent.send',
       {
-        id: parent.orcaSessionId,
+        id: parentId,
         text: `Summary from child chat ${address}\n\n${summary}`
       },
       retry ? { orchestrationRequestId: retry, orchestrationReplayOnly: true } : {}
@@ -95,7 +133,7 @@ export const handBackChat: CommandHandler = async ({ flags, client, cwd, json })
     throw new RuntimeClientError(result.code, result.message)
   }
   const receipt = result.receipt
-  verifyReceipt(receipt, parent.orcaSessionId, child.sessionId, retry)
+  verifyReceipt(receipt, parentId, child.sessionId, retry)
   let marked = false
   let closed = false
   let warning: string | undefined
