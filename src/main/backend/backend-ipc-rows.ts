@@ -31,6 +31,7 @@ import type { BackendServiceCleanup } from './service-composition'
 export type RegisterBackendIpcRowsOptions = {
   windowRestore?: BackendWindowRestore
   userDataPath: string
+  desktopPid?: number
   coreIpcHost: BackendCoreIpcHost
   runtime: OrcaRuntimeService
   store: Store
@@ -53,6 +54,7 @@ export async function registerBackendIpcRows(
 ): Promise<(senderId: number) => void> {
   const {
     userDataPath,
+    desktopPid,
     coreIpcHost,
     runtime,
     store,
@@ -115,7 +117,7 @@ export async function registerBackendIpcRows(
   })
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
-  registerCleanup(registerBackendTerminalServiceIpcHandlers(ipcOptions))
+  registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
   const relays = installBackendWindowRelays({
     runtime,
     coreIpcHost,
