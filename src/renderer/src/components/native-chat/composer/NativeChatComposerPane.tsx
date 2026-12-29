@@ -18,6 +18,7 @@ import { useNativeChatComposerAttachments } from '../attachments/chips/use-nativ
 import { nativeChatComposerSendState } from './submit/native-chat-composer-send-state'
 import { useNativeChatSteerChordPreview } from './controls/use-native-chat-steer-chord-preview'
 import { useNativeChatComposerHandle } from './editor/use-native-chat-composer-handle'
+import { useBotMentionDrop } from './editor/use-bot-mention-drop'
 import { useNativeChatFileDrops } from '../attachments/intake/use-native-chat-file-drops'
 import { useNativeChatComposerKeyDown } from './editor/use-native-chat-composer-keydown'
 import { useNativeChatSendLifecycle } from '../session/terminal/send/use-native-chat-send-lifecycle'
@@ -192,7 +193,13 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
+    const insertBotMention = useBotMentionDrop(
+      textareaRef,
+      imeEnterGesture.isComposing,
+      room || inputOwnedByCard || disabled ? undefined : structuredTransport?.sessionId
+    )
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
+      insertBotMention,
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
       attachmentScopeKey: draftScopeKey,
       acceptsImages,

@@ -27,6 +27,7 @@ import { captureBotSortSwitchGuard } from './bot-manual-sort-switch'
 import { previewBotOrder } from './bot-order-preview'
 import { canSaveBotOrder, saveBotOrder } from './bot-order-save'
 import type { BotSidebarSelectionEntry } from './use-bot-sidebar-selection'
+import { dropSidebarBot, useBotChatDrag } from './bot-sidebar-mention-drag'
 
 const NO_KEYS: readonly string[] = []
 
@@ -175,9 +176,13 @@ export function useBotSidebarReorder(
     return drop
   }
 
-  const drag = useFloatingProjectGroupHeaderDrag({
+  const groups = {
     sidebarProjectGroupHeaderIdsByBucket: botIdsByBucket,
-    projectGroupById: dragItemById,
+    projectGroupById: dragItemById
+  }
+  const onChatPointerDown = useBotChatDrag(entries, listRef, groups)
+  const drag = useFloatingProjectGroupHeaderDrag({
+    ...groups,
     onCommitHeaderOrder: canReorder && !folderDrag ? commitOrder : () => {},
     getWindowDropSource: getBotDropSource,
     placeDrag: (point) => {
@@ -185,8 +190,11 @@ export function useBotSidebarReorder(
       return multi.placeDrag(point)
     },
     onWindowDrop:
-      folderDrag || pins.length || window.api?.ownership?.dropTarget
+      canReorder || pins.length || window.api?.ownership?.dropTarget
         ? (event, id) => {
+            if (batchRef.current.keys.length === 1 && dropSidebarBot(event, entries, id)) {
+              return true
+            }
             if (folderDrag || pins.includes(id)) {
               const drop = window.api?.ownership?.dropTarget && outside(event, id)
               if (drop) {
@@ -269,6 +277,7 @@ export function useBotSidebarReorder(
     isDragArmed: () => drag.sessionRef.current !== null,
     draggedKeys: shownKeys,
     onHandlePointerDown,
+    onChatPointerDown,
     listDrag: multi.listDrag,
     offsets: canReorder && !folderDrag && !multi.outside ? state.previewOffsetsById : undefined,
     dropIndicatorY: canReorder && !pinDrag && !multi.outside ? state.dropIndicatorY : null

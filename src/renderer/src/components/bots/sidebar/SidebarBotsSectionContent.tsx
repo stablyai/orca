@@ -23,6 +23,7 @@ import { selectSidebarCycleOrigin } from '@/components/sidebar/worktree-list/nav
 import { botGroupMemberBots } from '../../../../../shared/bots/groups/bot-group-roster'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import { BotSidebarDragFrame, BotSidebarDragContext } from './ordering/BotSidebarDragFrame'
+import { BotChatDragContext } from './ordering/bot-sidebar-mention-drag'
 import { BotGroupRow } from './rows/BotGroupRow'
 import { SharedBotRequestRows } from '../sharing/SharedBotRequestRows'
 import { useSharedBotRequests } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -410,5 +411,11 @@ export function SidebarBotsSectionContent({
       </div>
     </BotFolderProvider>
   )
-  return <BotSidebarDragContext value={canReorder ? drag : null}>{section}</BotSidebarDragContext>
+  return (
+    <BotSidebarDragContext value={canReorder ? drag : null}>
+      <BotChatDragContext value={canReorder ? drag.onChatPointerDown : null}>
+        {section}
+      </BotChatDragContext>
+    </BotSidebarDragContext>
+  )
 }

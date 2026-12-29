@@ -53,6 +53,14 @@ function settle(reads: CallerReads, entry: Entry, read: BotMentionChatsRead): vo
   changed(reads)
 }
 
+export function readBotMentionChats(ref: BotRef, caller: string | null) {
+  return callBotRpc(ref, 'bots.chats', {
+    botId: ref.id,
+    ...(caller ? { callerSessionId: caller } : {}),
+    all: true
+  })
+}
+
 /** Reads the bot's chats again; a read already running is followed by one more. */
 export function requestBotMentionChats(ref: BotRef, caller: string | null): void {
   const reads = readsOf(caller)
@@ -76,11 +84,7 @@ export function requestBotMentionChats(ref: BotRef, caller: string | null): void
   }
   entry.inFlight = true
   const asked = entry
-  void callBotRpc(asked.ref, 'bots.chats', {
-    botId: ref.id,
-    ...(caller ? { callerSessionId: caller } : {}),
-    all: true
-  })
+  void readBotMentionChats(asked.ref, caller)
     .then(
       ({ chats }) =>
         live(reads, key, asked) && settle(reads, asked, { status: 'ready', rows: chats }),

@@ -1,9 +1,11 @@
 import type { OrchestrationAgentReference } from '../../../../../shared/orchestration/mailbox/orchestration-agent-reference'
+import type { BotRef } from '@/lib/bot-hosts'
 
 /** What a mounted message box offers code that does not draw it. */
 export type NativeChatComposerHandle = {
   resend?: (text: string, imagePaths?: string[]) => boolean
   insertAgentReferences: (references: OrchestrationAgentReference[]) => boolean
+  insertBotMention?: (bot: BotRef, chatId?: string) => void
   isComposing?: () => boolean
   /** `caretAtEnd` puts the caret after text already in the box; `glow` flashes the box once. */
   focus: (options?: { caretAtEnd?: boolean; glow?: boolean }) => boolean

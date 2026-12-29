@@ -20,6 +20,7 @@ import { useBotWorkerLines, type BotWorkerLines } from '../../work/use-bot-worke
 import { BotChatStatusSlot } from '../../chats/BotChatOriginIcon'
 import { BotWorkerPaging } from '../../work/BotWorkerPaging'
 import { useBotChatPress } from '../../chat-tree/BotChatRowControls'
+import { BotChatDragContext } from '../ordering/bot-sidebar-mention-drag'
 import { useConfirmedBotOthersWorkScope } from '@/lib/bot-own-work'
 import type { BotOthersWorkScope } from '#shared/bots/sharing/bot-others-work'
 import { useBotChatAsks } from '../../chats/use-bot-chat-asks'
@@ -330,6 +331,8 @@ function BotSidebarChat({
   const t = useTranslate()
   const { chat, foldable, open, lines, paging, steps } = view
   const { toggle, highlight } = useBotChatPress(bot, chat.chatId)
+  const startDrag = React.useContext(BotChatDragContext)
+  const draggable = startDrag && !bot.paused && !chat.closed && !chat.run
   const title = chat.origin === 'home' ? t('bots.chats.home', 'Home Chat') : chat.title
   const { waiting, running, beside, label } = useBotChatAsks(bot, view, title, others)
   // A press only switches to the chat; only the chevron shows or hides its workers. Pressed while
@@ -360,6 +363,8 @@ function BotSidebarChat({
         <div
           role="button"
           data-bot-sidebar-chat={chat.chatId}
+          data-project-group-header-drag-handle={draggable ? '' : undefined}
+          onPointerDown={draggable ? (event) => startDrag(event, bot, chat.chatId) : undefined}
           aria-label={label}
           // The chat whose tab is in front reads as the current row, as the open workspace's does.
           aria-current={active ? 'true' : undefined}
@@ -368,6 +373,7 @@ function BotSidebarChat({
           className={cn(
             'group/bot-chat flex h-6 min-w-0 cursor-pointer items-center gap-1.5 rounded-md pl-1 text-xs text-muted-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50',
             BOT_ROW_END_CLASS_NAME.line,
+            draggable && 'select-none',
             active ? 'bg-worktree-sidebar-foreground/10' : 'worktree-sidebar-card-hover'
           )}
           onClick={pressRow}
