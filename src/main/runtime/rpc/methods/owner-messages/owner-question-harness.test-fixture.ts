@@ -8,15 +8,10 @@ import { OWNER_MESSAGE_METHODS } from './owner-message-methods'
 export const PANE_A = 'tab_a:11111111-1111-4111-8111-111111111111'
 export const PANE_B = 'tab_b:22222222-2222-4222-8222-222222222222'
 
-/** Agents asking from two panes and an owner answering, over an in-memory database. Change the maps in
- *  place to put another process or launch in a pane. */
 export function createOwnerQuestionHarness() {
   const db = new OrchestrationDb(':memory:')
-  // The terminal each pane holds now, which is not the one a question recorded.
   const liveHandles: Record<string, string> = { [PANE_A]: 'term_live_a', [PANE_B]: 'term_live_b' }
-  // The process behind each pane now; a question records the one that asked.
   const liveProcesses: Record<string, string> = { [PANE_A]: 'pty_a:inc_1', [PANE_B]: 'pty_b:inc_1' }
-  // The agent launch running in each pane's process now; a question records the one that asked.
   const liveLaunches: Record<string, string> = { [PANE_A]: 'launch_a1', [PANE_B]: 'launch_b1' }
   const notifyMessageArrived: Mock = vi.fn()
 
@@ -41,7 +36,6 @@ export function createOwnerQuestionHarness() {
           recheckEndedProcessAskers: () => {},
           getOrchestrationDb: () => db,
           getExistingOrchestrationDb: () => db,
-          // A pane's launch secret is the terminal's own proof; here the evidence names the pane.
           verifyOrchestrationCompatibilityCaller: (proof?: OrchestrationCompatibilityEvidence) =>
             proof?.paneKey
               ? {
@@ -53,7 +47,6 @@ export function createOwnerQuestionHarness() {
                 }
               : null,
           orchestrationCallerVerifier: {
-            // Orca's own check is tested in asking-agent-confirmation.test.ts; here it answers from the maps above.
             confirmAgent: (
               paneKey: string,
               identity: { processIncarnation: string; launchTokenHash: string | null }
@@ -82,7 +75,6 @@ export function createOwnerQuestionHarness() {
       ctx
     )
   }
-  // A call that throws synchronously still reads as a rejected promise.
   const attempt = (name: string, params: Record<string, unknown>, ctx: RpcContext) =>
     Promise.resolve().then(() => call(name, params, ctx))
 
@@ -103,14 +95,12 @@ export function createOwnerQuestionHarness() {
     Result.parse(await call('ownerMessages.add', { kind: 'question', title }, asAgentIn(paneKey)))
       .message
   const stored = (id: string) => db.ownerMessages.get(id)
-  // The answer mail still out to an agent; mail taken back stays only as read history.
   const answerMails = () =>
     db.db
       .prepare(
         "SELECT to_handle, subject, body, payload FROM messages WHERE from_handle = 'orca:questions' AND read = 0"
       )
       .all()
-  // The mail that carries a question's answer now, if any.
   const mailIdOf = (id: string): string | null => {
     const row = db.db
       .prepare('SELECT answer_mail_id AS mailId FROM owner_messages WHERE id = ?')

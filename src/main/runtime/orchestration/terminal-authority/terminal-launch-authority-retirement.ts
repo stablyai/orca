@@ -30,7 +30,6 @@ export function retireTerminalLaunchAuthority(
   // A restored receipt whose launch already finished retires nothing; an agent typed since is
   // the launchless mark's to prove.
   if (!pty || (!launch && (!receipt || finishedBefore))) {
-    // Its agent ended, perhaps while Orca was down: an answer it never read reopens for the owner.
     takeBackUnreadAnswers(authority.openedDb, {}, receipt)
     authority.forgetRestoredAuthority(ptyId)
     daemonLaunchNotes.noticeLaunchlessMark(ptyId, confirmedExit)
@@ -39,7 +38,6 @@ export function retireTerminalLaunchAuthority(
   // Collected before the receipt is dropped, which a receipt-only pane's key comes from.
   const paneKeys = records.ptyPaneKeys.collect(ptyId)
   const heldLaunchIdentity = Boolean(pty.launchToken || pty.launchIncarnationId)
-  // Before the token goes: an owner's answer this launch never read is for it alone.
   takeBackUnreadAnswers(authority.openedDb, pty, receipt)
   authority.forgetRestoredAuthority(ptyId)
   records.terminalIdentity.setPtyLaunchIdentity(pty, null, null)

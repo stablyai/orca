@@ -451,7 +451,6 @@ export default function ActivityInbox({
         ref={attachScrollElement}
         data-activity-inbox-scroll={readFilter}
         tabIndex={-1}
-        // Hidden rather than unmounted under the archive, so the list keeps its scroller and place.
         className={cn(
           'flex min-h-0 flex-1 flex-col overflow-y-auto px-1.5 pt-1.5 pb-2 outline-none scrollbar-sleek',
           archiveShown && 'hidden'

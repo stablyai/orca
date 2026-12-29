@@ -32,13 +32,11 @@ export type PtyLaunchFacts = {
 
 type HeldLaunch = { agent: TuiAgent; token: string; config: SleepingAgentLaunchConfig }
 
-/** The Orca launch main holds for this PTY's current process, fresh or proved again by a reattach. */
 export function heldLaunchOf(
   pty: PtyLaunchFacts | null | undefined
 ): Extract<LaunchEvidence, { kind: 'held' }> | null {
   const evidence = pty?.launchEvidence
   return evidence?.kind === 'held' &&
-    // A launch recorded before its process id was known belongs to the process until a replacement.
     (evidence.incarnationId === null || evidence.incarnationId === pty?.incarnationId)
     ? evidence
     : null

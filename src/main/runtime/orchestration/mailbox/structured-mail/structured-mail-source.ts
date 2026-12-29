@@ -61,7 +61,6 @@ export function structuredMailMessage(given: {
   provenanceCache?: StructuredMailProvenanceCache
   precomputedFrom?: StructuredMailSourceResult
 }): { body: AgentJournalMessageItem; whole: boolean } {
-  // The chat that asked the owner reads the answer its mail only announces.
   const input = { ...given, message: answerMailForChat(given.db, given.message, given.sessionId) }
   const from = input.precomputedFrom ?? structuredMailSource({ ...input, batch: [input.message] })
   if (input.allowWhole !== false) {

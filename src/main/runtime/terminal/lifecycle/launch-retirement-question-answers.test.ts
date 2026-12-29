@@ -107,8 +107,6 @@ describe('an owner answer its asking agent never read', () => {
     expect(db.ownerMessages.get(question.id)).toMatchObject({ state: 'open', answerText: null })
   })
 
-  // Anyone holding the terminal's handle can run a check on its mailbox: a shell in the pane, a script,
-  // another agent. Only the launch that asked reads the answer.
   it('shows the answer to the asking launch alone, never to another reader of its mailbox', async () => {
     const question = answerAskedByThisLaunch()
     const check = ORCHESTRATION_CHECK_METHODS[0]
@@ -125,7 +123,6 @@ describe('an owner answer its asking agent never read', () => {
       for (const mode of modes) {
         const params = check.params.parse({ terminal: 'term_c', ...mode })
         const receipt = await check.handler(params, context)
-        // What the check's durable receipt keeps, and a replay returns, never holds the answer.
         expect(JSON.stringify(receipt)).not.toContain('Wait')
         results.push(await check.presentReply!(receipt, params, context))
       }
@@ -142,7 +139,6 @@ describe('an owner answer its asking agent never read', () => {
       expect(seen).not.toContain('Wait')
     }
     const asker = { paneKey: PANE, terminalHandle: 'term_c', launchToken: TOKEN }
-    // Only a consuming check keeps a durable receipt; it takes the mail, so it reads last.
     for (const seen of [await read(asker), await read(asker, [{}])]) {
       expect(seen).toContain('Wait')
       expect(seen).not.toContain(notice)

@@ -110,7 +110,6 @@ export class OrchestrationCallerVerifier {
       : null
   }
 
-  /** The terminal of the agent `identity` proved, if it still runs in `paneKey`; see `confirmAskingAgent`. */
   confirmAgent(
     paneKey: string,
     identity: AskingAgentIdentity,

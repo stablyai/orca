@@ -146,8 +146,6 @@ function settleClear(hostId: ExecutionHostId, ids: readonly string[], cleared: b
   hostReads.readOne(hostId)
 }
 
-/** Sends the owner's answer to the wording they read, on the computer that holds the question. Taken,
- *  the question leaves the list; refused, it stays, and a reworded one is read again. */
 export async function answerOwnerQuestion(
   hostId: ExecutionHostId,
   question: OwnerMessage,

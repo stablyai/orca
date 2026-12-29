@@ -396,7 +396,6 @@ export class QuestionStore extends OrchestrationStore {
           { kind: 'orca' }
         )
       }
-      // Every settlement passes here, so transfer helper mail to the Run here too, answers aside.
       keepAnswerMailWithAsker(this.orchestration, dispatchId)
       handHelperMailToRun(this.orchestration, dispatchId, continuesWorker)
       const questionIds = this.listPendingQuestionIdsForDispatch(dispatchId)

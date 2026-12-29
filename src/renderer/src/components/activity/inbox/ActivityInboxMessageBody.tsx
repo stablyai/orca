@@ -23,7 +23,6 @@ export function ActivityInboxMessageBody({
   worktreeId: string | null
   hostId: ExecutionHostId | null
   markdownClassName?: string
-  /** The text is only the start of a longer one. */
   cut?: boolean
   onToggle?: () => void
 }): React.JSX.Element {

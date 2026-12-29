@@ -49,8 +49,6 @@ function coordinatorAliasSql(runIdSql: string, addressSql: string): string {
   )`
 }
 
-/** An owner's answer to an agent that no longer coordinates the Run it is filed under: the Run's mailbox has
- *  another reader now, so it stays at the asker's own address. */
 export function answerStaysWithAskerSql(messageSql: string): string {
   return `(${messageSql}.from_handle = '${QUESTION_MAIL_SENDER}' AND NOT EXISTS (
     SELECT 1 FROM runs AS seat

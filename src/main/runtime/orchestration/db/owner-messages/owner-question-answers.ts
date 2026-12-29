@@ -1,10 +1,8 @@
-// The owner's answer to an agent's question: the first answer to the wording the owner read wins and closes it.
 import type { OwnerMessage } from '#shared/owner-messages/owner-message'
 import { OrchestrationError } from '../../orchestration-error'
 import { OrchestrationStore } from '../orchestration-store'
 import { withdrawLaunchAnswers, type EndedLaunch } from './owner-answer-withdrawal'
 
-/** The refusal for an owner who read an earlier wording of a question that is still open. */
 export function questionChanged(question: OwnerMessage): OrchestrationError {
   return new OrchestrationError(
     'question_changed',
@@ -20,8 +18,6 @@ export function questionNotFound(id: string): OrchestrationError {
 }
 
 export class OwnerQuestionAnswerStore extends OrchestrationStore {
-  /** A waiting question takes the answer and the id of the mail that carries it; the same text for the
-   *  same revision again is a no-op, any other is refused. `first` says this call recorded it. */
   answer(
     id: string,
     text: string,
@@ -61,7 +57,6 @@ export class OwnerQuestionAnswerStore extends OrchestrationStore {
     )
   }
 
-  /** The agent that asked was shown these questions' answers, so they no longer reopen when it ends. */
   noteRead(ids: readonly string[]): void {
     this.db
       .prepare(
@@ -72,7 +67,6 @@ export class OwnerQuestionAnswerStore extends OrchestrationStore {
       .run(Date.now(), JSON.stringify(ids))
   }
 
-  /** Takes back every answer the ended launch was mailed; returns how many questions reopened. */
   withdrawLaunch(launch: EndedLaunch): number {
     return withdrawLaunchAnswers(this.orchestration, launch)
   }

@@ -78,7 +78,6 @@ export function handHelperMailToRun(
   offerMailAfterCommit(db, handBack)
 }
 
-/** Wakes a mailbox mail was moved to, once the moving transaction ends. */
 export function offerMailAfterCommit(db: OrchestrationDb, handBack: MailHandBack): void {
   db.pendingMailHandBacks.push(handBack)
   if (db.pendingMailHandBacks.length === 1) {

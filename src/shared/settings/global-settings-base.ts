@@ -147,7 +147,6 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     legacyOpencodeGoApiKeySupersededHash?: string
     /** Experimental: run Desktop helper processes via the compiled Bun AOT runtime. */
     experimentalBunAotRuntime?: boolean
-    /** Days Activity keeps archived agent messages; null keeps them. Unset: 90. */
     ownerMessageArchiveRetentionDays?: number | null
     /** Recorded when a user explicitly disables Bun AOT so staged rollouts never re-enable it. */
     experimentalBunAotRuntimeOptOut?: boolean

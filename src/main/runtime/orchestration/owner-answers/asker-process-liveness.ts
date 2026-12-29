@@ -11,7 +11,6 @@ export function ptyIdOfIncarnation(incarnation: string): string {
   return incarnation.slice(0, Math.max(0, incarnation.lastIndexOf(':')))
 }
 
-/** Undefined when the process cannot be read. */
 export async function askerProcessRuns(asker: AskerProcess): Promise<boolean | undefined> {
   const observed = await readAgentProcess(asker.pid).catch(() => null)
   if (!observed || observed.verdict === 'unverifiable') {
@@ -56,7 +55,6 @@ function recheckAnswerAskers(db: OrchestrationDb | null, which: AskerFilter): vo
   }
 }
 
-/** `exited`: the terminal's own process is proven gone, with every agent in it. */
 export function takeBackAnswersOfFinishedTerminal(
   db: OrchestrationDb | null,
   ptyId: string,
@@ -79,7 +77,6 @@ export function takeBackAnswersOfFinishedTerminal(
   }
 }
 
-/** A shell without command marks never says that an agent in it ended. */
 export function recheckEndedProcessAskers(db: OrchestrationDb | null): void {
   recheckAnswerAskers(db, isProcessAsker)
 }

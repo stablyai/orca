@@ -85,7 +85,6 @@ export function structuredMailBatchMessage(
   }
 ): AgentJournalMessageItem | null {
   // Priority picks the card's mail; within it, a later message supersedes an earlier one.
-  // The chat that asked reads each answer its mail only announces, as on a card of its own.
   const members = input.members
     .toSorted((a, b) => a.message.sequence - b.message.sequence)
     .map((member) => ({

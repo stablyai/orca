@@ -1,4 +1,3 @@
-// Day headings of a list ordered by time: Today, Yesterday, a weekday within the week, then the date.
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { getUiWeekdayNames } from '@/i18n/weekday-names'
 import { useNow } from '@/lib/window-activity/use-now'
@@ -13,7 +12,6 @@ export function useActivityDayLabel(): (at: number) => string {
   const today = startOfLocalDay(useNow(60_000))
   return (at) => {
     const day = new Date(at)
-    // Rounded, so a day that a clock change made 23 or 25 hours long still counts as one.
     const back = Math.round((today - startOfLocalDay(at)) / DAY_MS)
     if (back === 0) {
       return t('activityInbox.today', 'Today')

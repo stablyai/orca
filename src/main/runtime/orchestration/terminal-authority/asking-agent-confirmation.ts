@@ -14,8 +14,6 @@ type AskingAgentReaders = TerminalLaunchProofReaders & {
   heldLaunchTokenHash: (ptyId: string) => string | null
 }
 
-/** The terminal handle of the agent `identity` proved, or null; an agent known by its process alone is
- *  checked against the process table by its caller. */
 export function confirmAskingAgent(
   read: AskingAgentReaders,
   paneKey: string,

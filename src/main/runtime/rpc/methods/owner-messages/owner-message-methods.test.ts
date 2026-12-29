@@ -87,14 +87,12 @@ describe('answering an agent question from Activity', () => {
         {
           to_handle: 'term_live_a',
           subject: 'Answer: Merge now?',
-          // Never the answer: anyone reading this mailbox sees the mail.
           body: questionAnswerNotice(question.id),
           payload: JSON.stringify({ questionId: question.id })
         }
       ])
       expect(h.notifyMessageArrived).toHaveBeenCalledTimes(1)
       expect(h.notifyMessageArrived).toHaveBeenCalledWith('term_live_a', 'status')
-      // Answered, it leaves the owner's feed but stays on the asker's until it removes it.
       expect(await h.call('ownerMessages.owner.list', {}, owner)).toEqual({
         omitted: 0,
         messages: []
@@ -144,7 +142,6 @@ describe('answering an agent question from Activity', () => {
       const first = await h.answer(question.id, 'After lunch', owner, 2)
       expect(await h.answer(question.id, 'After lunch', owner, 2)).toEqual(first)
       expect(h.answerMails()).toHaveLength(1)
-      // The answered wording is not the one an older read names.
       await refused(
         'ownerMessages.owner.answer',
         { id: question.id, text: 'After lunch', revision: 1 },

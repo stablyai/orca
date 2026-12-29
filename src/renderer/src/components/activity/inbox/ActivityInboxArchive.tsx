@@ -1,4 +1,3 @@
-// The archive of agent messages: what the owner cleared, or an agent took back, newest first.
 import React, { useCallback, useMemo, useState, useSyncExternalStore } from 'react'
 import { ArrowLeft } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -29,7 +28,6 @@ type ArchiveListRow =
   | { key: string; day: number }
   | { key: string; message: ArchivedOwnerMessage; isFirst: boolean }
 
-// A row with a 12-line preview; rows measure themselves once mounted.
 const ROW_HEIGHT_ESTIMATE_PX = 180
 const rowKey = (row: ArchiveListRow): string => row.key
 
@@ -47,7 +45,6 @@ function withDayHeadings(messages: readonly ArchivedOwnerMessage[]): ArchiveList
   return rows
 }
 
-/** Which computer's archive shows; one that can't be read now is listed but not picked. */
 function ArchiveComputer({
   host,
   hosts,

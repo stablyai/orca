@@ -3,12 +3,10 @@ import type { OwnerMessageStore } from './owner-message-store'
 const DAY = 24 * 60 * 60_000
 
 export type OwnerMessageRetention = {
-  /** Null keeps them. */
   days: () => number | null
   deleted: () => void
 }
 
-/** Once a day, and on the next maintenance pass after the setting changes. Never throws. */
 export function createOwnerMessageRetentionPrune(
   retention: OwnerMessageRetention | undefined
 ): (messages: OwnerMessageStore) => void {

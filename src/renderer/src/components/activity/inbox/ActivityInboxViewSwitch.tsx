@@ -15,7 +15,6 @@ export function ActivityInboxViewSwitch({
 }: {
   view: ActivityInboxView
   onChange: (view: ActivityInboxView) => void
-  /** Present under Messages, the only view with an archive. */
   onOpenArchive?: () => void
 }): React.JSX.Element {
   const t = useTranslate()

@@ -9,7 +9,6 @@ import {
 } from './removed-orchestration-work-read'
 import { OWE_REMOTE_RUN_CANCELS_SQL } from '../remote-owned/remote-run-links'
 
-// The owner's answers go with the mail: one its agent never read reopens its question for the owner.
 const REOPEN_UNREAD_ANSWERS_SQL = `
     UPDATE owner_messages
       SET state = 'open', answer_text = NULL, closed_at = NULL, closed_by = NULL,

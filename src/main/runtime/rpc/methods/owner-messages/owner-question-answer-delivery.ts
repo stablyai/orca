@@ -35,7 +35,6 @@ function chatIsReachable(runtime: OrcaRuntimeService, sessionId: string): boolea
   )
 }
 
-/** A terminal agent's process, when it recorded one, is checked by `confirmProcessAsker`. */
 export function askerHandleOf(
   runtime: OrcaRuntimeService,
   asker: Pick<
@@ -83,7 +82,6 @@ function askerHandle(runtime: OrcaRuntimeService, question: OwnerMessage): strin
   throw askerUnavailable(question)
 }
 
-/** The terminal outlives its agent, so an asker that recorded its process must still be that process. */
 export async function confirmProcessAsker(
   runtime: OrcaRuntimeService,
   question: OwnerMessage
@@ -96,7 +94,6 @@ export async function confirmProcessAsker(
   }
 }
 
-/** A Run coordinator's mailbox is its Run's. */
 function mailboxOf(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -106,7 +103,6 @@ function mailboxOf(
   return found.ok ? { to: found.to, runId: found.runId } : { to: handle, runId: undefined }
 }
 
-/** `first` is false when the same answer was already recorded. */
 export function answerQuestionAndMailAsker(
   runtime: OrcaRuntimeService,
   existing: OwnerMessage,

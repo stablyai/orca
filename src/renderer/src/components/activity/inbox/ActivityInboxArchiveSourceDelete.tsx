@@ -1,4 +1,3 @@
-// Delete everything the archive holds from one source, loaded or not. A source is a workspace; the row turns into the confirm.
 import React, { useState } from 'react'
 import { Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -78,16 +77,13 @@ export function ActivityInboxArchiveSourceDelete({
   disabled,
   onDelete
 }: {
-  /** The computer whose archive this deletes from. */
   host: OwnerMessageHost
   disabled: boolean
   onDelete: (source: OwnerMessageArchiveSource) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  // Read as the menu opens, across the whole archive; null while that read is on its way.
   const [sources, setSources] = useState<readonly OwnerMessageArchiveSource[] | null>(null)
   const [failed, setFailed] = useState(false)
-  // Counted as the confirm opened: messages archived meanwhile are not deleted unseen.
   const [confirm, setConfirm] = useState<OwnerMessageArchiveSource | null>(null)
   const onOpenChange = (open: boolean): void => {
     setConfirm(null)

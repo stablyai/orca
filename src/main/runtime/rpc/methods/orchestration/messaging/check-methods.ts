@@ -50,7 +50,6 @@ export const ORCHESTRATION_CHECK_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: CheckParams,
-    // Outside the receipt: a replay proves its own reader, and the stored receipt never holds an answer.
     presentReply: (result, params, context) =>
       revealOwnAnswers(
         context,

@@ -16,7 +16,6 @@ import { SettingsRow } from '../../settings/form-controls/SettingsFormControls'
 
 const NEVER = 'never'
 
-/** How long the Activity archive keeps agent messages on this computer. */
 export function OwnerMessageRetentionSetting({
   settings,
   updateSettings

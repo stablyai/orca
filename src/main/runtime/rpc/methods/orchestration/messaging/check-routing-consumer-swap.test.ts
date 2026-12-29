@@ -7,8 +7,6 @@ import {
 } from '../../../../orchestration/db/root-dispatch-test-fixture'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 
-// A check files its reader's owner answers under the Run it reads and routes them page by page, yielding
-// between pages. A consumer that takes the mailbox over in a yield must not get the rest of them.
 const harness = createOrchestrationRpcHarness()
 afterEach(() => {
   vi.restoreAllMocks()
@@ -17,7 +15,6 @@ afterEach(() => {
 
 const MAIL = ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1
 
-// Answers to questions the reader asked in another Run reach it as direct mail there.
 function answersTo(db: ReturnType<typeof harness.setup>['db'], handle: string): void {
   const { id: runId } = db.runs.createRun({
     objective: 'Asked here',

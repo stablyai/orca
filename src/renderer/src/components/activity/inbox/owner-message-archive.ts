@@ -56,7 +56,6 @@ const olderThan = (message: ArchivedOwnerMessage, cursor: ArchivedOwnerMessage):
   message.closedAt < cursor.closedAt ||
   (message.closedAt === cursor.closedAt && message.id > cursor.id)
 
-/** A change lands among the newest, so only the first page is read again; older pages stay as read. */
 function withNewest(held: LoadedArchive | null, page: OwnerMessageArchive): LoadedArchive {
   const last = page.messages.at(-1)
   if (!page.truncated || !last) {
@@ -71,7 +70,6 @@ export const archivedBodyKey = ({ id, closedAt }: ArchivedOwnerMessage): string 
 
 type GoneSource = OwnerMessageArchiveSource & { kept: ReadonlySet<string> }
 
-/** One computer's archive; mount it anew for another. */
 export function useOwnerMessageArchive(host: OwnerMessageHost): OwnerMessageArchiveView {
   const t = useTranslate()
   const [loaded, setLoaded] = useState<LoadedArchive | null>(null)

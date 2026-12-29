@@ -34,7 +34,6 @@ export function BotItemClampedText({
   onToggle?: () => void
   /** Visual style of the toggle: 'default' for the item description, 'underlined' for plain comments. */
   variant?: 'default' | 'underlined'
-  /** The text is only the start of a longer one: always offer Show more. */
   cut?: boolean
 }): React.JSX.Element {
   const t = useTranslate()

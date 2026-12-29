@@ -46,7 +46,6 @@ export function readUnreadAnswerAskers(db: OrchestrationDb): AnsweredAsker[] {
   return askersWhere(db, 'q.answer_read_at IS NULL')
 }
 
-/** Returns how many questions reopened. */
 function retireAnswerMail(db: OrchestrationDb, rows: readonly AnsweredAsker[]): number {
   const now = Date.now()
   let reopened = 0
@@ -92,7 +91,6 @@ function askersOfLaunch(db: OrchestrationDb, launch: EndedLaunch): AnsweredAsker
       )
 }
 
-/** Read or not: the next agent in its pane has the same handle. Returns how many questions reopened. */
 export function withdrawLaunchAnswers(db: OrchestrationDb, launch: EndedLaunch): number {
   const askers = askersOfLaunch(db, launch)
   if (askers.length === 0) {
@@ -120,7 +118,6 @@ export function withdrawAnswersOfGoneAskers(
   return reopened
 }
 
-/** Inside the write that gives a Run a new coordinator, or none. */
 export function withdrawRunAnswersFromOthers(
   db: OrchestrationDb,
   runId: string,
@@ -145,7 +142,6 @@ export function withdrawRunAnswersFromOthers(
   announceReopened(db, retireAnswerMail(db, others))
 }
 
-/** Inside a settlement: never on to the coordinator or a follow-up. */
 export function keepAnswerMailWithAsker(db: OrchestrationDb, dispatchId: string): void {
   const mailbox = `dispatch:${dispatchId}`
   const asker = db.db
@@ -176,7 +172,6 @@ export function keepAnswerMailWithAsker(db: OrchestrationDb, dispatchId: string)
 
 const owedWithdrawals = new WeakMap<OrchestrationDb, Map<string, EndedLaunch>>()
 
-/** A failure is retried on the next check, never thrown into the reading agent's check. */
 export function withdrawOwedQuestionAnswers(db: OrchestrationDb): void {
   const owed = owedWithdrawals.get(db)
   for (const [key, launch] of owed ?? []) {

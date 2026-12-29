@@ -67,8 +67,6 @@ function recommendedIndex(value: string, optionCount: number): number {
   return index - 1
 }
 
-/** `--option` and `--recommended` as one question's quick replies, outside any --ask; undefined with
- *  no --option. */
 export function askRepliesFromFlags(
   flags: HandlerContext['flags']
 ): Omit<AskQuestion, 'prompt' | 'multi'> | undefined {

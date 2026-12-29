@@ -139,7 +139,6 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
   }
   switch (a.kind) {
     case 'message':
-      // A reworded question must show its new words and drop an answer typed for the old ones.
       return (
         b.kind === 'message' &&
         a.message.id === b.message.id &&

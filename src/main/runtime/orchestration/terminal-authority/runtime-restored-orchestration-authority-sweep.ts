@@ -11,7 +11,6 @@ export type TerminalInventoryScope = {
   connectionId?: string | null
 }
 
-/** Whether this listing answered for the terminals on `hostId`. */
 export function inventoryListedHost(
   { queriedHostIds, connectionId }: TerminalInventoryScope,
   hostId: string
@@ -26,8 +25,6 @@ export function inventoryListedHost(
   )
 }
 
-/** Retire only from completed provider absence proofs; failed listings cannot revoke handles the relay may
- *  still reach. Returns the receipts it retired. */
 export function retireOrchestrationAuthorityAbsentFromInventory(
   receiptsByPtyId: Map<string, RestoredOrchestrationAuthorityReceipt>,
   inventory: TerminalInventoryScope & { allLivePtyIds: ReadonlySet<string> }

@@ -1,5 +1,3 @@
-// The owner's answer to an agent's question, in its Activity row: the agent's quick replies, the
-// recommended one first and starred, an Other… field, and Send. The answer reaches only the agent that asked.
 import React, { useMemo, useRef, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
@@ -63,13 +61,11 @@ export function ActivityQuestionReplies({
   hostId
 }: {
   question: OwnerMessage
-  /** The computer that holds the question: only there does the asking agent run. */
   hostId: ExecutionHostId
 }): React.JSX.Element {
   const t = useTranslate()
   const draftKey = questionDraftKey(hostId, question.id)
   const [text, setText] = useState(() => questionDraft(draftKey)?.text ?? '')
-  // The wording the owner has read, or was told to read again; any later one is held back again.
   const [reviewed, setReviewed] = useState<number>(
     () => questionDraft(draftKey)?.revision ?? question.revision
   )
@@ -96,8 +92,6 @@ export function ActivityQuestionReplies({
     if (!answer || sending) {
       return
     }
-    // An answer to another wording is held back, so the owner reads the new one first; never lowered,
-    // so a row not yet showing the wording a refusal named does not warn again once it does.
     const acknowledged = Math.max(reviewed, question.revision)
     rebaseQuestionDraft(draftKey, acknowledged)
     setReviewed(acknowledged)
@@ -139,14 +133,12 @@ export function ActivityQuestionReplies({
               return
             }
             changeText([text.trim(), reply.label].filter(Boolean).join(' '))
-            // After the words are in the field, so the caret lands behind them.
             requestAnimationFrame(() => focusAtEnd(rows.current?.querySelector('textarea') ?? null))
           }}
           other={text}
           onOtherChange={changeText}
           onOther={(words) => {
             send(words)
-            // The words stay until the answer is taken, so a refused send costs no retyping.
             return false
           }}
         />
@@ -162,7 +154,6 @@ export function ActivityQuestionReplies({
   )
 }
 
-/** A question without quick replies: Enter sends (Shift+Enter breaks the line), as does Send. */
 function AnswerField({
   value,
   onChange,

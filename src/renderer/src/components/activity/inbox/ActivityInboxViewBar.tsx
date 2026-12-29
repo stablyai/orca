@@ -1,4 +1,3 @@
-// Above the list: the All / Messages / Chats switch and the Messages archive.
 import React from 'react'
 import { appStoreActions } from '@/store/actions'
 import type { ActivityInboxView } from '#shared/agent-status/presentation/agents-view-thread-filters'
@@ -11,7 +10,6 @@ export function ActivityInboxViewBar({
   onArchiveOpenChange
 }: {
   view: ActivityInboxView
-  /** The archive stands in for the list and its toolbar. */
   archiveShown: boolean
   onArchiveOpenChange: (open: boolean) => void
 }): React.JSX.Element {

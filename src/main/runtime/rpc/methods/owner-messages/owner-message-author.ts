@@ -93,7 +93,6 @@ function heldLaunchAgentOf({
     : null
 }
 
-/** So a later program in the same shell, which inherits the launch token, is not the agent that asked. */
 async function launchedAgentProcess(
   context: AuthorContext,
   callerPid: number | undefined,

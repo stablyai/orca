@@ -1,6 +1,3 @@
-// The one step that says a terminal's current launch is the one a launch-token hash names: the live
-// runtime's own token, or, after a reattach left it none, the restored receipt and the hook server's
-// commitment. Shared by the caller check and by the check that an asker is still the agent it proved.
 import type {
   OrchestrationCompatibilityTerminalAuthority,
   RestoredOrchestrationAuthorityReceipt
@@ -20,7 +17,6 @@ export type TerminalLaunchProofReaders = {
   }) => { paneKey: string } | null
 }
 
-/** The pane key the terminal's launch is proved for, or null. `claimedPaneKey` is the one the claimant names. */
 export function proveTerminalLaunch(
   read: TerminalLaunchProofReaders,
   terminal: OrchestrationCompatibilityTerminalAuthority,
@@ -57,7 +53,6 @@ export function proveTerminalLaunch(
     terminalProvenance === 'current_runtime' &&
     claimedPaneKey === terminal.paneKey
   ) {
-    // Only an exact live-pane match may skip hook attestation after PTY, host and launch-secret checks.
     return claimedPaneKey
   }
   const attestation = read.attest({

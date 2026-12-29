@@ -104,7 +104,6 @@ const IN_PLACE: {
   automationRunsDailyOutcomes: () => {
     throw new Error('automationRunsDailyOutcomes must run on the reader worker thread')
   },
-  // Why: the archive holds up to megabytes of bodies; its reads never run on the runtime's thread.
   ownerMessageArchivePage: () => {
     throw new Error('ownerMessageArchivePage must run on the reader worker thread')
   },

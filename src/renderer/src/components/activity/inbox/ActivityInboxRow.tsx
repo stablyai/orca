@@ -92,9 +92,7 @@ export function ActivityInboxRow({
   title: string
   timestamp?: number
   line: string | null
-  /** Never cut the line short. */
   lineInFull?: boolean
-  /** Below the row's button, for text with its own links and buttons. */
   detail?: React.ReactNode
   contextIcon: React.ReactNode
   context: React.ReactNode

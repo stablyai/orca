@@ -1,4 +1,3 @@
-// One archived message: what it said, how it ended, and deleting it.
 import React from 'react'
 import { CircleHelp, StickyNote, Trash2 } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
@@ -16,7 +15,6 @@ import { MESSAGE_SOURCE_KEYS, selectProvenMessageHostId } from './activity-inbox
 import { openOwnerMessageAgent } from './open-owner-message-agent'
 import { useOwnerMessageSourceLabel } from './owner-message-source-label'
 
-/** How it ended; an answer is shown first. */
 function useArchivedOutcome({ kind, closedBy, answerText }: ArchivedOwnerMessage): string {
   const t = useTranslate()
   if (answerText !== null) {
@@ -40,18 +38,15 @@ export function ActivityInboxArchiveRow({
   onReadBody
 }: {
   message: ArchivedOwnerMessage
-  /** The computer that holds the message. */
   hostId: ExecutionHostId
   isFirst: boolean
   deleting: boolean
   onDelete: () => void
-  /** Read on Show more when the listed body is only a preview. */
   wholeBody: string | undefined
   onReadBody: (message: ArchivedOwnerMessage) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const source = useOwnerMessageSourceLabel(message.worktreeId, hostId)
-  // A file opens only on a computer proven to hold it.
   const fileHostId = useAppStoreFields(MESSAGE_SOURCE_KEYS, (s) =>
     message.worktreeId && hostId === LOCAL_EXECUTION_HOST_ID
       ? selectProvenMessageHostId(s, message.worktreeId, null)

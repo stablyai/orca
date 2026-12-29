@@ -5,8 +5,6 @@ import {
 } from '../../rpc/methods/owner-messages/owner-question-harness.test-fixture'
 import { askerStillRuns, sweepEndedAskers, type AskerReaders } from './owner-answer-askers'
 
-// An asker can end while Orca is down, so no exit takes its answer back. The next terminal listing must:
-// an answer its launch never read is for that launch alone.
 describe('the answer of an asker that ended unseen', () => {
   let h: ReturnType<typeof createOwnerQuestionHarness>
   let readers: AskerReaders
@@ -59,7 +57,6 @@ describe('the answer of an asker that ended unseen', () => {
     h.db.runBindings.bindRun({ runId: run.id, ...seat })
     expect(h.db.inbox.getUnreadMessages(`run:${run.id}`)).toHaveLength(1)
 
-    // After a restart the pane's terminal has a new handle, and the agent now in it binds the Run.
     h.liveLaunches[PANE_A] = 'launch_a2'
     h.db.runBindings.bindRun({
       runId: run.id,

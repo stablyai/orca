@@ -71,7 +71,6 @@ it('pages newest closed first, then by id, and never deletes an open message', (
     })
   ).toEqual(one)
   expect(db.ownerMessages.deleteArchived({ closedBefore: 200 })).toEqual(one)
-  // A source's delete stops at the newest message its confirm counted.
   expect(db.ownerMessages.deleteArchived({ worktreeId: 'wt_1', closedAtMost: 300 })).toEqual(one)
   expect(page(db, 10).messages.map((message) => message.id)).toEqual([ids[4], ids[3]])
   expect(db.ownerMessages.listOpen(1_000_000).messages.map((message) => message.id)).toEqual([open])

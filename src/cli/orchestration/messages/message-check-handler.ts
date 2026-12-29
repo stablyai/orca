@@ -74,7 +74,6 @@ export const ORCHESTRATION_CHECK_HANDLER: Record<string, CommandHandler> = {
         ack,
         wait: wait ? true : undefined,
         timeoutMs,
-        // Lets an agent Orca cannot confirm by its launch read an answer it asked for.
         callerProcessId: process.pid
       }
       result = await callOrchestrationMutation(

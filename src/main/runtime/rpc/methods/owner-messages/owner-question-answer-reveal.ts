@@ -10,7 +10,6 @@ const BANNER = '──── From: '
 const fromOrca = (message: ReceiptLike) =>
   (message.from_handle ?? message.from) === QUESTION_MAIL_SENDER
 
-/** Only inside a banner from orca:questions, so another sender's mail quoting the notice stays as sent. */
 function revealInBanner(formatted: string, notice: string, body: string): string {
   for (let at = formatted.indexOf(notice); at >= 0; at = formatted.indexOf(notice, at + 1)) {
     const banner = formatted.lastIndexOf(BANNER, at)

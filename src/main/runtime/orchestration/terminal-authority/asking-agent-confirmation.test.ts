@@ -65,7 +65,6 @@ describe('the agent that asked, still running in its pane', () => {
   })
 
   it('is not an agent started in the same terminal after the first one ended', () => {
-    // Same PTY process, so the process alone matches; the first agent's launch is gone and left no receipt.
     expect(confirm({ processIncarnation: PROCESS, launchTokenHash: null })).toBe(null)
     expect(confirm({ processIncarnation: PROCESS, launchTokenHash: 'hash_of_second_agent' })).toBe(
       null
@@ -85,7 +84,6 @@ describe('the agent that asked, still running in its pane', () => {
   })
 
   it('stays the same agent across a restart by the launch main holds again, with no hook commitment', () => {
-    // A dev build relaunched from another folder reads another hook-server save, so nothing is committed.
     const reattached = { processIncarnation: PROCESS, launchTokenHash: null, restored: true }
     expect(confirm({ ...reattached, heldHash: LAUNCH })).toBe('term_1')
     expect(confirm({ ...reattached, heldHash: 'hash_of_second_agent' })).toBe(null)

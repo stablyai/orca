@@ -2,8 +2,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationMailboxOwner } from '../../../orchestration/mailbox/routing/mailbox-owner'
 import { createOwnerQuestionHarness, PANE_A, PANE_B } from './owner-question-harness.test-fixture'
 
-// An answer is read only by the launch that asked: it never moves to another reader, and an unread one
-// reopens its question.
 describe('an owner answer its asking agent never read', () => {
   let h: ReturnType<typeof createOwnerQuestionHarness>
   let db: ReturnType<typeof createOwnerQuestionHarness>['db']
@@ -55,15 +53,12 @@ describe('an owner answer its asking agent never read', () => {
     await h.answer(unread.id, 'Wait', owner)
     await h.answer(read.id, 'Yes', owner)
     await h.answer(removed.id, 'No', owner)
-    // The agent removes a question without having read its mail.
     await h.call('ownerMessages.remove', { kind: 'question', id: removed.id }, h.asAgentIn(PANE_A))
     db.ownerQuestionAnswers.noteRead([read.id])
 
-    // The launch that asked ends: another agent now runs in the same pane and handle.
     expect(db.ownerQuestionAnswers.withdrawLaunch({ launchTokenHash: 'launch_a1' })).toBe(1)
     h.liveLaunches[PANE_A] = 'launch_a2'
 
-    // Read answer mail goes too: the next agent's `check --all` selects by handle.
     expect(
       db.inbox.getAllMessagesForHandle('term_live_a').every((mail) => /taken back/.test(mail.body))
     ).toBe(true)
@@ -85,7 +80,6 @@ describe('an owner answer its asking agent never read', () => {
     const owner = h.context('owner')
     await h.answer(taken.id, 'Wait', owner)
     await h.answer(listed.id, 'Yes', owner)
-    // A plain shell's check in the pane takes the mail and sees only its notice.
     db.inbox.markAsRead([h.mailIdOf(taken.id)!], { kind: 'terminal', handle: 'term_live_a' })
     await h.call('ownerMessages.list', { kind: 'question', all: true }, h.asAgentIn(PANE_B))
 
@@ -129,7 +123,6 @@ describe('an owner answer its asking agent never read', () => {
     await h.answer(question.id, 'Wait', h.context('owner'))
     const mailbox = `dispatch:${dispatch.id}`
     expect(db.inbox.getUnreadMessages(mailbox)).toHaveLength(1)
-    // A federated Dispatch reaches the move with no settlement here.
     expect(
       db.directMail.routeUnreadDispatchMailboxToRunMailbox(dispatch.id, run.id).routedCount
     ).toBe(0)
@@ -138,13 +131,11 @@ describe('an owner answer its asking agent never read', () => {
     db.directMail.routeUnreadDispatchMailboxToRunMailbox(dispatch.id, run.id)
 
     expect(db.inbox.getAllMessagesForHandle(`run:${run.id}`)).toEqual([])
-    // What the asker's own check reads once it works no Dispatch.
     const own = db.inbox.getUnreadMessages('term_live_a', undefined, {
       excludeRunOwnedDirect: true
     })
     expect(own.map((mail) => mail.id)).toEqual([h.mailIdOf(question.id)])
 
-    // Nor into the Run's mailbox, and still in its own check, once its address had also coordinated that Run.
     db.db
       .prepare('INSERT INTO run_coordinator_handles (run_id, terminal_handle) VALUES (?, ?)')
       .run(run.id, 'term_live_a')
@@ -216,7 +207,6 @@ describe('an owner answer its asking agent never read', () => {
     await h.answer(unread.id, 'Wait', h.context('owner'))
     await h.answer(read.id, 'Yes', h.context('owner'))
     db.ownerQuestionAnswers.noteRead([read.id])
-    // The same coordinator binding again keeps its answers.
     db.runBindings.bindRun({
       runId: run.id,
       coordinatorHandle: 'term_new_a',

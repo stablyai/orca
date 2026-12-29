@@ -49,7 +49,6 @@ export class CheckMailReconciliation {
     readonly taker: MailTaker,
     private readonly signal?: AbortSignal
   ) {
-    // Before any read, so a withdrawal that failed at launch end cannot reach this caller.
     withdrawOwedQuestionAnswers(db)
   }
 

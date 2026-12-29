@@ -27,7 +27,6 @@ export type AskerReaders = {
   handleForPane(paneKey: string): string | null
 }
 
-/** Undefined while the chats cannot be read yet. */
 export function askingChatEnded(sessionId: string): boolean | undefined {
   const host = getStructuredAgentSessionHost()
   if (host?.deps.store.deletedChats.hasSession(sessionId)) {
@@ -68,7 +67,6 @@ export type TerminalListing = {
   livePtyIds: ReadonlySet<string>
 }
 
-/** A pane Orca has not restored yet proves nothing. */
 function terminalAskerEnded(read: AskerReaders, asker: AnsweredAsker, listing: TerminalListing) {
   if (!listing.hostListed(asker.asker_host ?? LOCAL_EXECUTION_HOST_ID)) {
     return false

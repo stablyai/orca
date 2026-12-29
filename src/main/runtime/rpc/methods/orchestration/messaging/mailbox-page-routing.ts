@@ -5,7 +5,6 @@ import { OrchestrationError } from '../../../../orchestration/orchestration-erro
 export async function routeAllMailboxPages(
   routePage: () => { routedCount: number; hasMore: boolean },
   signal?: AbortSignal,
-  /** Throws when the reader was replaced during a yield, so no later page routes for it. */
   revalidate?: () => void
 ): Promise<void> {
   while (true) {

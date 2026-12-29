@@ -37,7 +37,6 @@ export function BotItemQuickReplyOtherField({
   dictation: ReturnType<typeof useBotItemOtherDictation>
   sendDisabled: boolean
   onSend: () => void
-  /** Absent where there is no comment box to answer in. */
   onSendToBox?: () => void
 }): React.JSX.Element {
   const t = useTranslate()

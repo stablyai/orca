@@ -126,7 +126,6 @@ const NULL_SELECTION: ActivityInboxSelection = {
   setPickable: () => {}
 }
 
-/** A note is marked read; a question is set aside without an answer, which mails its agent nothing. */
 function OwnerMessageAction({
   entry,
   onDone

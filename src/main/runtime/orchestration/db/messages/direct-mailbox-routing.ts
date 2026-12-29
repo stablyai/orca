@@ -36,7 +36,6 @@ export class DirectMailStore extends OrchestrationStore {
     return row?.sequence
   }
 
-  /** A chat's card keeps the Run it was sent with, so only a terminal's answers move. */
   fileOwnerAnswersUnderRun(runId: string, directHandle: string): void {
     if (
       directHandle.startsWith(ORCA_SESSION_ADDRESS_PREFIX) ||
