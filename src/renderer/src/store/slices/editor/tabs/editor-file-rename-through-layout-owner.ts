@@ -4,7 +4,15 @@ import {
   isTwinWorkspace,
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
+import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
+import {
+  currentWindowKey,
+  getWindowOwnershipSnapshot,
+  isWorkspaceOwnedByThisWindow,
+  workspaceIdentityForRenderer
+} from '@/lib/workspace/ownership/window-ownership-client'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
+import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
 import {
   expectContentRekey,
@@ -14,7 +22,11 @@ import {
 import type { EditorFileRename } from '../../../../../../shared/workspace-layout/workspace-layout-command-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import type { OpenFile } from '../types/open-file'
-import type { OpenFilePathRekey, RekeyOpenFilesResult } from '../types/open-file-path-rekey'
+import type {
+  EditorFilePlacement,
+  OpenFilePathRekey,
+  RekeyOpenFilesResult
+} from '../types/open-file-path-rekey'
 import { isEditorTabContentType } from './editor-tab-content-type'
 import { restorableEditorFile } from './editor-tab-layout-owner'
 import { layoutEditorViewOfOpenFile } from './open-file-layout-view'
@@ -80,7 +92,8 @@ export function renameEditorFilesThroughLayoutOwner(
     state: AppState,
     rekeys: readonly OpenFilePathRekey[],
     moveOperationId: string | undefined
-  ) => { ok: true; patch: Partial<AppState> } | Extract<RekeyOpenFilesResult, { ok: false }>
+  ) => { ok: true; patch: Partial<AppState> } | Extract<RekeyOpenFilesResult, { ok: false }>,
+  renamedInOtherWindows?: readonly EditorFilePlacement[]
 ): RekeyOpenFilesResult {
   const state = get()
   const planned = rekeyOpenFilesPatch(state, rekeys, moveOperationId)
@@ -103,6 +116,7 @@ export function renameEditorFilesThroughLayoutOwner(
     return next.patch
   }
   const byWorktree = new Map<string, OpenFilePathRekey[]>()
+  const elsewhere: OpenFilePathRekey[] = []
   for (const rekey of rekeys) {
     const ownerId = before.get(rekey.oldFileId)?.worktreeId
     if (ownerId === undefined) {
@@ -113,8 +127,21 @@ export function renameEditorFilesThroughLayoutOwner(
       rekey.oldFileId,
       ownerId
     )) {
+      const isRenamedElsewhere =
+        !renamedInOtherWindows ||
+        !hasShareOfWorkspace(state, worktreeId) ||
+        renamedInOtherWindows.some(
+          (placement) => placement.worktreeId === worktreeId && placement.fileId === rekey.oldFileId
+        )
+      if (isRenamedElsewhere && isTabInAnotherWindow(state, worktreeId, rekey.oldFileId)) {
+        elsewhere.push(rekey)
+        continue
+      }
       byWorktree.set(worktreeId, [...(byWorktree.get(worktreeId) ?? []), rekey])
     }
+  }
+  if (elsewhere.length > 0) {
+    set(rekeyHere(elsewhere)(get()))
   }
   const mains: RenamePart[] = []
   const remoteByEnv = new Map<string, RenamePart[]>()
@@ -144,6 +171,41 @@ export function renameEditorFilesThroughLayoutOwner(
     send(mains)
   }
   return { ok: true }
+}
+
+/** Only the window that draws a file's tab may rename it: no other one holds its unsaved text. */
+function isTabInAnotherWindow(state: AppState, worktreeId: string, fileId: string): boolean {
+  return (
+    isShownInAnotherWindow(worktreeId, windowHostId(state, worktreeId)) &&
+    !state.unifiedTabsByWorktree[worktreeId]?.some(
+      (tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType)
+    )
+  )
+}
+
+/** Main refuses a rename from a window that draws no part of the workspace. */
+function hasShareOfWorkspace(state: AppState, worktreeId: string): boolean {
+  const hostId = windowHostId(state, worktreeId)
+  const split =
+    getWindowOwnershipSnapshot().splitByWorkspace?.[
+      workspaceIdentityForRenderer(worktreeId, hostId)
+    ]
+  return (
+    isWorkspaceOwnedByThisWindow(worktreeId, hostId) ||
+    Boolean(split?.some(({ windowKey }) => windowKey === currentWindowKey()))
+  )
+}
+
+/** The placements this window renames itself when it follows another window's rename. */
+export function placementsRenamedHere(
+  state: AppState,
+  files: readonly OpenFile[]
+): EditorFilePlacement[] {
+  return files.flatMap(({ id, worktreeId: ownerId }) =>
+    [...editorFileWorkspaces(state.unifiedTabsByWorktree, id, ownerId)]
+      .filter((worktreeId) => !isTabInAnotherWindow(state, worktreeId, id))
+      .map((worktreeId) => ({ worktreeId, fileId: id }))
+  )
 }
 
 type RenamePart = { worktreeId: string; own: OpenFilePathRekey[] }

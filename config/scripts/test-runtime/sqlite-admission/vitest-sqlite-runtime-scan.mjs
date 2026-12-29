@@ -9,7 +9,7 @@ import {
   writeFileSync
 } from 'node:fs'
 import { createRequire } from 'node:module'
-import { basename, dirname, isAbsolute, join, posix, relative, resolve } from 'node:path'
+import { basename, dirname, join, posix, resolve } from 'node:path'
 import { UNIT_INCLUDE } from '../../ci/unit-selection/dependency-graph/ci-unit-files.mjs'
 
 const require = createRequire(new URL('../../vitest-sqlite-runtime-scan.mjs', import.meta.url))
@@ -22,6 +22,7 @@ const CACHE_FILE = join(
   '.cache',
   `orca-vitest-sqlite-runtime-${createHash('sha256').update(root).digest('hex').slice(0, 16)}.json`
 )
+const REQUIRES_TEST_SUFFIX = UNIT_INCLUDE.every((pattern) => /\.test\.\w+$/.test(pattern))
 const SOURCE_EXTENSION = /\.[cm]?[jt]sx?$/
 const SQLITE_HARNESSES = new Set([
   'persistence-test-harness',
@@ -32,6 +33,7 @@ const SQLITE_HARNESSES = new Set([
   'terminal-topology-profile-fixture',
   'last-status.test-fixtures',
   'structured-agent-session-tab-authority.test-support',
+  'teammate-tabs.test-support',
   // Opens the index read-only after the indexer closes; Bun's macOS SQLite refuses a WAL file then.
   'session-search-indexer-test-fixture',
   'session-search-index-test-fixture'
@@ -137,23 +139,10 @@ export function walkUnitRoots() {
 
 /** UNIT_INCLUDE files as repo-relative paths; a plain walk is several times faster than fs.globSync. */
 export function listUnitTestFiles(files = walkUnitRoots()) {
-  return files.filter((file) => UNIT_INCLUDE.some((pattern) => posix.matchesGlob(file, pattern)))
-}
-
-// Match Vitest's case-insensitive path substrings, also stripping :line so the scan never misses selected tests.
-export function matchesRunFilter(file, filters) {
-  const testFile = file.toLowerCase()
-  const absolute = resolve(root, file).replaceAll('\\', '/')
-  return filters.some((raw) =>
-    [raw, raw.replace(/(?::\d+)+$/, '')].some((filter) => {
-      const slashed = filter.replaceAll('\\', '/')
-      const relativePath = relative(process.cwd(), filter).replaceAll('\\', '/')
-      return (
-        (isAbsolute(filter) && absolute.startsWith(slashed)) ||
-        testFile.includes(slashed.toLowerCase()) ||
-        testFile.includes(relativePath.toLowerCase())
-      )
-    })
+  return files.filter(
+    (file) =>
+      (!REQUIRES_TEST_SUFFIX || /\.test\./i.test(file)) &&
+      UNIT_INCLUDE.some((pattern) => posix.matchesGlob(file, pattern))
   )
 }
 

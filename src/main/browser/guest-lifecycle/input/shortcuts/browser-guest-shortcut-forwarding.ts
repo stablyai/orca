@@ -1,3 +1,7 @@
+import {
+  hasAgentShortcutContexts,
+  rendererKeybindings
+} from '../../../../window/renderer-focus-mirror'
 import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
 import { isAgentInjectingInput } from '../../../cdp/input/agent-input-injection'
 import {
@@ -156,7 +160,16 @@ export function setupGuestShortcutForwarding(args: {
     isLocalRenderer,
     shouldForwardDictationShortcut,
     isMobileEmulatorEnabled,
-    getKeybindings,
+    getKeybindings: () => {
+      const overrides = getKeybindings?.()
+      return hasAgentShortcutContexts()
+        ? rendererKeybindings(
+            resolveRenderer(browserTabId),
+            overrides,
+            resolveWorktreeId?.(browserTabId)
+          )
+        : overrides
+    },
     getFloatingWorkspaceShortcutsActive,
     resolveWorktreeId,
     resolveWorkspaceId,
@@ -204,7 +217,7 @@ export function setupGuestShortcutForwarding(args: {
       return
     }
     const forwardContext = currentContext()
-    const keybindings = getKeybindings?.()
+    const keybindings = forwardContext?.getKeybindings?.()
     if (sequences.handle(forwardContext, event, input, keybindings)) {
       doubleTapDetector.reset()
       return
@@ -257,7 +270,8 @@ export function setupGuestShortcutForwarding(args: {
           resolveWindowShortcutAction(doubleTapInput, process.platform, keybindings, {
             context: 'app',
             floatingWorkspaceShortcutsActive: floatingWorkspaceShortcutsActive()
-          })
+          }),
+          keybindings
         )
         return
       }
@@ -270,7 +284,7 @@ export function setupGuestShortcutForwarding(args: {
     const action = resolveWindowShortcutAction(input, process.platform, keybindings, {
       floatingWorkspaceShortcutsActive: floatingWorkspaceShortcutsActive()
     })
-    forwardGuestShortcutInput(forwardContext, event, input, action)
+    forwardGuestShortcutInput(forwardContext, event, input, action, keybindings)
   }
 
   const zoomCommandHandler = (

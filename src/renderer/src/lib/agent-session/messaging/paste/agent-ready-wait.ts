@@ -78,8 +78,13 @@ export async function waitForAgentReady(
         return { ready: true, reason: 'foreground-match' }
       }
 
-      // Non-shell children can be startup ls/git; delay this weakest signal and reject it while foreground remains a shell.
-      if (attempt >= 4 && !isShellProcess(foreground) && process.hasChildProcesses) {
+      // Non-shell children can be startup ls/git; delay this weakest signal and reject it while foreground is a shell or unread.
+      if (
+        attempt >= 4 &&
+        foreground.trim() &&
+        !isShellProcess(foreground) &&
+        process.hasChildProcesses
+      ) {
         return { ready: true, reason: 'child-process' }
       }
     } catch {

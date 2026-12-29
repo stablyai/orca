@@ -1,10 +1,11 @@
 // Non-blocking agent questions bridged through the connector prompt slot with byReply + outlivesTurn.
-import type { AgentSessionAwaitedQuestion } from '../../shared/agent-session/agent-session-wire'
-import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
-import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { structuredAgentSessionAwaitsAnswer } from '../../shared/agent-session/view/structured-agent-session-async-questions'
-import { formatAskAnswer } from '../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
+import type { PendingPrompt } from '#shared/agent-status/contracts/agent-pending-prompt'
+import type { ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
+import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { structuredAgentSessionAwaitsAnswer } from '#shared/agent-session/view/structured-agent-session-async-questions'
+import { formatAskAnswer } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { refusalOf } from './external-conversation-chain'
 import { currentChat, type ConversationChat } from './external-conversation-chat'
 import type { ExternalConversationHost } from './external-conversation-host'
@@ -228,7 +229,8 @@ export async function openAsyncQuestionForConversation(
   ) {
     return null
   }
-  return { itemId: q.itemId, text: q.text, ...(q.header ? { header: q.header } : {}) }
+  const { itemId, text, header } = q
+  return redactPostStrings({ itemId, text, ...(header ? { header } : {}) })
 }
 
 export async function answerAsyncQuestion(

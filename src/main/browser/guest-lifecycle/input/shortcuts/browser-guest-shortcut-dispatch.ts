@@ -1,6 +1,5 @@
 import {
   getWindowShortcutActionId,
-  resolveWindowShortcutAction,
   type WindowShortcutAction,
   type WindowShortcutInput
 } from '#shared/keybindings/window-shortcut-policy'
@@ -42,7 +41,6 @@ export type GuestShortcutForwardContext = {
   shouldForwardDictationShortcut?: ShouldForwardDictationShortcut
   isMobileEmulatorEnabled?: IsMobileEmulatorEnabled
   getKeybindings?: () => KeybindingOverrides | undefined
-  /** Read per key; absent = the floating chords stay with the page. */
   getFloatingWorkspaceShortcutsActive?: () => boolean
   resolveWorktreeId?: (browserTabId: string) => string | null
   resolveWorkspaceId?: (browserTabId: string) => string | null
@@ -246,13 +244,11 @@ export function forwardGuestShortcutInput(
   ctx: GuestShortcutForwardContext,
   event: Electron.Event,
   input: GuestShortcutInput,
-  action = resolveWindowShortcutAction(input, process.platform, ctx.getKeybindings?.(), {
-    floatingWorkspaceShortcutsActive: ctx.getFloatingWorkspaceShortcutsActive?.() === true
-  })
+  action: WindowShortcutAction | null,
+  keybindings: KeybindingOverrides | undefined
 ): boolean {
   const { browserTabId, resolveRenderer } = ctx
   const page = ctx.browserPage !== false
-  const keybindings = ctx.getKeybindings?.()
   const workspaceId = () => ctx.resolveWorkspaceId?.(browserTabId) || undefined
   // Why lazy: held keys with no Orca action never pay for the page-chord match.
   let matchedChord: BrowserPageChord | null | undefined

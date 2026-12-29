@@ -7,8 +7,8 @@ import {
   cleanupClaimedCloneTarget,
   type ClaimedCloneTarget
 } from './repo-clone-path'
-import { hasErrorCode, isFileMissing } from '../../../../shared/errors/errno-code'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const CLONE_TARGET_ALREADY_EXISTS_ERROR =
   'The clone folder already exists. Choose a different folder name.'

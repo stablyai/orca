@@ -1,16 +1,16 @@
-import { extractCompleteRendererQueryData } from '../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { extractCompleteRendererQueryData } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import {
   INITIAL_MODE_2031_REPLY_SCAN_STATE,
   scanMode2031ReplyDecision,
   type Mode2031ReplyScanState
-} from '../../../../shared/terminal/protocol/queries/terminal-color-scheme-protocol'
+} from '#shared/terminal/protocol/queries/terminal-color-scheme-protocol'
 import {
   INITIAL_SYNCHRONIZED_OUTPUT_LATCH_STATE,
   advanceDroppedSynchronizedOutputLatch
-} from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+} from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import { recordCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
-import { terminalOutputBacklogCapChars } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
+import { terminalOutputBacklogCapChars } from '#shared/terminal/replay/terminal-scrollback-policy'
 import { isHiddenPtyDeliveryGateEnabled } from './pty-hidden-delivery-gate'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 import type { PtyEscapeBoundary } from './pty-escape-boundary'

@@ -78,8 +78,7 @@ export type PtyReplayDataMeta = {
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
-  /** The boundary `kittyKeyboardFlags` describes, recorded as the renderer's
-   *  ordered high-water so a quiet pane can still publish a coherent snapshot. */
+  /** The output seq this image shows the terminal at; absent from hosts that do not number output. */
   snapshotSeq?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
@@ -193,7 +192,8 @@ export type PtyTransportRecoveryState = {
 }
 
 /** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
-export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
+/** `held`: main just refused the pane again. */
+export type PaneOwnerRetryOutcome = boolean | 'held' | 'running-elsewhere'
 
 export type PtyTransport = {
   getPendingEscapeTailAnsi?: () => string
@@ -291,9 +291,13 @@ export type PtyTransport = {
   hasUndeliveredInput?: () => boolean
   /** Input sent now is held and delivered to this pane's terminal once it connects. */
   isHoldingInput?: () => boolean
+  /** Input sent now goes out, even while a reattach still waits for its snapshot to be connected. */
+  takesInput?: () => boolean
   /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
   notifyErrorSurfaceDismissed?: () => void
   getPtyId: () => string | null
+  /** The process behind the PTY id, once its host named it; a reattach can change either one. */
+  getPtyIncarnationId?: () => string | null
   /** A connect (spawn or reattach) is still awaiting its PTY id. */
   isConnectPending?: () => boolean
   getConnectionId?: () => string | null | undefined

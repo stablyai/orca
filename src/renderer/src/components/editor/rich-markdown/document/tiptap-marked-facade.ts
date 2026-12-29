@@ -17,27 +17,16 @@ import {
   type TokensList,
   marked
 } from 'marked'
-import { ORDERED_LIST_MARKER_PATTERN } from '../lists/rich-markdown-ordered-list-lines'
+import {
+  expandColumns,
+  getItemContentIndent,
+  ORDERED_LIST_MARKER_PATTERN
+} from '../lists/rich-markdown-ordered-list-lines'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
-
-function expandColumns(text: string, startColumn = 0): number {
-  let column = startColumn
-  for (const char of text) {
-    column = char === '\t' ? column + 4 - (column % 4) : column + 1
-  }
-  return column
-}
-
-// Marked's rule: tabs expand to 4-column stops; a gap wider than 4 means marker + 1.
-function getItemContentIndent(item: RegExpExecArray): number {
-  const markerEnd = expandColumns(item[1])
-  const contentStart = expandColumns(item[2], markerEnd)
-  return contentStart - markerEnd > 4 ? markerEnd + 1 : contentStart
-}
 
 // Stop before shallower quote lines or Tiptap incorrectly nests the outer quote in the current list item.
 function sliceBeforeOuterQuote(source: string): string {
@@ -48,7 +37,7 @@ function sliceBeforeOuterQuote(source: string): string {
     const item = TIPTAP_LIST_ITEM.exec(line)
     const lineIndent = expandColumns(/^\s*/.exec(line)?.[0] ?? '')
     if (item && (index === 0 || lineIndent < contentIndent)) {
-      contentIndent = getItemContentIndent(item)
+      contentIndent = getItemContentIndent(item[1], item[2])
       outerQuoteLine = new RegExp(`^ {0,${Math.max(0, Math.min(3, contentIndent - 1))}}>`)
     } else if (index > 0 && outerQuoteLine.test(line)) {
       return lines.slice(0, index).join('\n')
@@ -240,6 +229,23 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
+    inlineTokens(source: string, tokens?: Token[]): Token[] {
+      const previous = this.options.extensions
+      // Nested links and marks parse a new string, even when the parent has active cursors.
+      const starts = this.registeredExtensions?.startInline
+      const startInline =
+        source.length > 4096 ? starts?.map(createMarkdownTokenizerStartCursor) : starts
+      if (!previous || !startInline || startInline === previous.startInline) {
+        return super.inlineTokens(source, tokens)
+      }
+      this.options.extensions = { ...previous, startInline }
+      try {
+        return super.inlineTokens(source, tokens)
+      } finally {
+        this.options.extensions = previous
+      }
+    }
+
     blockTokens(source: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[]
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {

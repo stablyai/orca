@@ -289,7 +289,7 @@ function runWindowSequenceAction(
 }
 
 export function createGlobalSequenceActionRunner(
-  readShortcutState: () => AppShortcutState
+  readShortcutState: (target: EventTarget | null) => AppShortcutState
 ): SequenceActionRegistration {
   const findPlugin = (state: AppShortcutState, actionId: KeybindingActionId) =>
     state.pluginCommands.find(
@@ -301,8 +301,8 @@ export function createGlobalSequenceActionRunner(
           state.floatingWorkspaceShortcutsActive
         )
     )
-  const canRun = (actionId: KeybindingActionId): boolean => {
-    const state = readShortcutState()
+  const canRun = (actionId: KeybindingActionId, context: SequenceActionContext): boolean => {
+    const state = readShortcutState(context.target)
     if (
       !state.floatingWorkspaceShortcutsActive &&
       (actionId === 'floatingTerminal.toggle' ||
@@ -323,7 +323,7 @@ export function createGlobalSequenceActionRunner(
   return {
     canRun,
     run: (actionId, context) => {
-      const state = readShortcutState()
+      const state = readShortcutState(context.target)
       const pluginMatch = findPlugin(state, actionId)
       if (pluginMatch) {
         runPluginCommandFromKeybinding(pluginMatch)
@@ -341,7 +341,7 @@ export function createGlobalSequenceActionRunner(
 export function createGlobalSequenceKeyDownHandler(args: {
   sequenceMatcher: KeybindingSequenceMatcher
   shortcutPlatform: NodeJS.Platform
-  readShortcutState: () => AppShortcutState
+  readShortcutState: (target: EventTarget | null) => AppShortcutState
 }): (event: KeyboardEvent) => void {
   const { sequenceMatcher, shortcutPlatform, readShortcutState } = args
   return (event: KeyboardEvent): void => {
@@ -371,7 +371,7 @@ export function createGlobalSequenceKeyDownHandler(args: {
       }
       return
     }
-    const state = readShortcutState()
+    const state = readShortcutState(event.target)
     const context = getKeybindingContext(event.target)
     const dispatchInput = shortcutDispatchInputFromKeyDown(event)
     const matchOptions = { context, terminalShortcutPolicy: state.terminalShortcutPolicy }

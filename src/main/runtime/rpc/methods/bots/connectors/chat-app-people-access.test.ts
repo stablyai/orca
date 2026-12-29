@@ -1,6 +1,6 @@
 // Who may read a chat app's people: the owner's phone, never a teammate; and iMessage setup stays on the Mac.
 import { beforeEach, expect, it, vi } from 'vitest'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RpcCallerScope } from '../../../callers/rpc-caller-scope'
 import { RpcDispatcher } from '../../../dispatcher'
@@ -79,7 +79,7 @@ it('still refuses a teammate the people of the owner’s chat apps', async () =>
     accountId: 'acct-mate'
   }
   for (const capabilities of [[], [BOTS_SHARE_WORKSPACES_CAPABILITY]]) {
-    const teammate = botShareCallerScopeOf(device, capabilities)
+    const teammate = botShareCallerScopeOf(device, capabilities, 'full')
     for (const [method, params] of PEOPLE_CALLS) {
       expect(await callFrom(teammate, method, params), method).toMatchObject({
         ok: false,

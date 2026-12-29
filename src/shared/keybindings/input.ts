@@ -16,7 +16,7 @@ import { accentedLetterKeyToken, hasModifier } from './parser'
 import { keybindingValidationFailure } from './keybinding-diagnostic-copy'
 
 export * from './input-key-identities'
-import { keyTokenFromInput } from './input-key-identities'
+import { isWindowsAltCodeDigit, keyTokenFromInput } from './input-key-identities'
 
 // Why: the platform primary modifier canonicalizes to Mod (Cmd on macOS / Ctrl elsewhere), mirroring normal capture.
 export function canonicalDoubleTapToken(
@@ -86,6 +86,12 @@ export function keybindingFromInputForAction(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): KeybindingValidationResult {
+  // Matching ignores Alt code digits, so a recorded one would never fire.
+  if (isWindowsAltCodeDigit(input, platform)) {
+    return keybindingValidationFailure(
+      isDigitIndexActionId(actionId) ? 'digitKeyRequired' : 'invalidFormat'
+    )
+  }
   const result = keybindingFromInputWithOptions(
     input,
     platform,
@@ -102,7 +108,7 @@ export function keybindingContinuationFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): KeybindingValidationResult {
-  if (input.doubleTapModifier) {
+  if (input.doubleTapModifier || isWindowsAltCodeDigit(input, platform)) {
     return keybindingValidationFailure('invalidFormat')
   }
   const meta = hasModifier(input, 'meta')

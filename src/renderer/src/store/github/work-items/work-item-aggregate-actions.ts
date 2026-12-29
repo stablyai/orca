@@ -9,7 +9,10 @@ import type { GitHubSlice, GitHubWorkItemRepoArg } from '../github-slice-contrac
 import type { ClassifiedError } from '../../../../../shared/errors/classified-error'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import { isGitHubWorkItemsSshRemoteRequiredError } from '../../../../../shared/github/work-items/work-item-ssh-error'
-import { sortWorkItemsByRecency } from '../../../../../shared/work-items/work-item-order'
+import {
+  limitWorkItems,
+  sortWorkItemsByRecency
+} from '../../../../../shared/work-items/work-item-order'
 import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
 import { isGitHubWorkItemsQueryTooLarge } from '../../../../../shared/github/work-items/work-items-query-bounds'
 import { workItemsCacheKey } from '../cache/cache-identity'
@@ -105,10 +108,13 @@ export const createWorkItemAggregateActions = (
     if (perProjectResults.some((result) => result === undefined)) {
       return undefined
     }
-    const merged = sortWorkItemsByRecency(
-      perProjectResults.flatMap((result) => result ?? []),
-      (item) => item
-    ).slice(0, displayLimit)
+    const merged = limitWorkItems(
+      sortWorkItemsByRecency(
+        perProjectResults.flatMap((result) => result ?? []),
+        (item) => item
+      ),
+      displayLimit
+    )
     // Why: only claim global unavailability when every eligible source failed for a reachability reason; skipped SSH repos aren't GitHub sources here.
     const githubUnavailable =
       requestFailureCount > 0 &&

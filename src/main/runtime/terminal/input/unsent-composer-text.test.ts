@@ -74,7 +74,7 @@ const shown: string[] = []
 
 async function runtimeShowing(panes: [ptyId: string, agent: TuiAgent, screen: string][]) {
   runtime = new ComposerRuntime()
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: () => true,
     kill: () => true,
     getForegroundProcess: async () => 'claude',

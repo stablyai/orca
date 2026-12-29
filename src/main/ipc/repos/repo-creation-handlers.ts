@@ -28,7 +28,7 @@ import {
 } from '../../../shared/repository/creation/repo-create-failure-copy'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { emitRepoAdded } from './repo-added-telemetry'
-import { notifyReposChanged } from './repos-changed-notification'
+import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { restoreOrphanedChats } from '../../runtime/repositories/orphaned-chat-restore'
 import { initializeCreatedGitRepo } from '../../runtime/repositories/repository-git-init'

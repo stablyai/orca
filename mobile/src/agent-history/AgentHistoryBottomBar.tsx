@@ -112,8 +112,8 @@ function AgentHistoryFilterSheet({
     { value: 'all', label: t('agentHistory.panel.all', 'All') }
   ]
   const sessionKinds: { value: AiVaultSessionKind; label: string }[] = [
-    { value: 'all', label: t('agentHistory.filterSheet.allSessions', 'All sessions') },
-    { value: 'main', label: t('agentHistory.filterSheet.mainSessions', 'Main sessions only') },
+    { value: 'all', label: t('agentHistory.filterSheet.allSessions', 'All threads') },
+    { value: 'main', label: t('agentHistory.filterSheet.mainSessions', 'Main threads only') },
     { value: 'subagents', label: t('agentHistory.filterSheet.subagents', 'Sub-agents only') }
   ]
   const sortOptions: { value: AiVaultSort; label: string }[] = [
@@ -138,7 +138,7 @@ function AgentHistoryFilterSheet({
           trailing={{ label: t('agentHistory.filterSheet.done', 'Done'), onPress: onClose }}
         />
       </View>
-      <SectionHeader title={t('agentHistory.filterSheet.scope', 'Sessions from')} first />
+      <SectionHeader title={t('agentHistory.filterSheet.scope', 'Threads from')} first />
       <ListGroup>
         {scopeOptions.map((option) => (
           <ListRow
@@ -149,7 +149,7 @@ function AgentHistoryFilterSheet({
           />
         ))}
       </ListGroup>
-      <SectionHeader title={t('agentHistory.filterSheet.sessionType', 'Session type')} />
+      <SectionHeader title={t('agentHistory.filterSheet.sessionType', 'Thread type')} />
       <ListGroup>
         {sessionKinds.map((option) => (
           <ListRow
