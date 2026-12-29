@@ -1,15 +1,15 @@
-import { createHash } from 'node:crypto'
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
+import {
+  decodeMembership,
+  encodeMembership,
+  membershipSha256,
+  normalizeMembership,
+  type CellAdmissionMembership
+} from './cell-admission-membership.js'
 
 export const CELL_ADMISSION_STATES = ['existing-only', 'migration-only', 'general'] as const
 
 export type CellAdmissionState = (typeof CELL_ADMISSION_STATES)[number]
-
-export type CellAdmissionMembership = {
-  existingOnly: string[]
-  migrationOnly: string[]
-  general: string[]
-}
 
 export type CellAdmissionSelector = {
   generation: number
@@ -383,10 +383,6 @@ function requireExpectedMembership(
   }
 }
 
-function membershipSha256(encoded: string): string {
-  return createHash('sha256').update(encoded).digest('hex')
-}
-
 export async function lockedSelector(transaction: RelayDatabase): Promise<CellAdmissionSelector> {
   let row = (
     await transaction.queryLocked(`SELECT * FROM relay_admission_selectors WHERE selector_id = ?`, [
@@ -446,19 +442,6 @@ export async function requireSelectorMatchesAdmission(
   }
 }
 
-export function normalizeMembership(input: CellAdmissionMembership): CellAdmissionMembership {
-  const membership = {
-    existingOnly: [...input.existingOnly].sort(),
-    migrationOnly: [...input.migrationOnly].sort(),
-    general: [...input.general].sort()
-  }
-  const all = [...membership.existingOnly, ...membership.migrationOnly, ...membership.general]
-  if (new Set(all).size !== all.length) {
-    throw new Error('admission_selector_duplicate_cell')
-  }
-  return membership
-}
-
 function requireExactMembership(rows: SqlRow[], membership: CellAdmissionMembership): void {
   const expected = rows.map((row) => text(row, 'cell_id')).sort()
   const actual = [
@@ -477,29 +460,6 @@ function membershipEntries(membership: CellAdmissionMembership): [CellAdmissionS
     ['migration-only', membership.migrationOnly],
     ['general', membership.general]
   ]
-}
-
-export function encodeMembership(membership: CellAdmissionMembership): string {
-  return JSON.stringify(normalizeMembership(membership))
-}
-
-export function decodeMembership(value: string): CellAdmissionMembership {
-  const parsed = JSON.parse(value) as Partial<CellAdmissionMembership>
-  if (
-    !Array.isArray(parsed.existingOnly) ||
-    !Array.isArray(parsed.migrationOnly) ||
-    !Array.isArray(parsed.general) ||
-    [...parsed.existingOnly, ...parsed.migrationOnly, ...parsed.general].some(
-      (cellId) => typeof cellId !== 'string'
-    )
-  ) {
-    throw new Error('admission_selector_invalid_membership')
-  }
-  return normalizeMembership({
-    existingOnly: parsed.existingOnly as string[],
-    migrationOnly: parsed.migrationOnly as string[],
-    general: parsed.general as string[]
-  })
 }
 
 function admissionState(row: SqlRow): CellAdmissionState {
