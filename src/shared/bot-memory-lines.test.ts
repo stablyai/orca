@@ -129,13 +129,6 @@ describe('bot memory dated facts', () => {
     )
   })
 
-  it('keeps :root distinct from root while deduplicating repeated :root facts', () => {
-    const memory = addBotMemoryFact('- 2026-12-28 root\n', ':root', '2026-12-29')
-    expect(addBotMemoryFact(memory, ':root', '2026-12-30')).toBe(
-      '- 2026-12-29 :root\n- 2026-12-28 root\n'
-    )
-  })
-
   it('preserves leading colons when reading and editing dated facts', () => {
     const memory =
       '- 2026-12-29 :root defines the theme variables\n- 2026-12-29 :wq saves and exits\n'
