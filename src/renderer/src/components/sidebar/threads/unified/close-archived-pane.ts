@@ -1,5 +1,9 @@
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { isAiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
-import { isAgentForegroundProcess } from '#shared/agent-status/process/agent-process-recognition'
+import {
+  isAgentForegroundProcess,
+  recognizeCustomCliAgentProcess
+} from '#shared/agent-status/process/agent-process-recognition'
 import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { findChatTabOnHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
@@ -53,13 +57,16 @@ async function runsOtherWork(record: SavedThread, ptyId: string): Promise<boolea
     return false
   }
   const entry = useAppStore.getState().agentStatusByPaneKey.get(record.pane)
+  const expectedForeground = isTuiAgent(record.agent)
+    ? isAgentForegroundProcess(probe.foregroundProcess, record.agent)
+    : recognizeCustomCliAgentProcess(probe.foregroundProcess)?.agent === record.agent
   return (
     !entry ||
     (entry.agentType !== undefined && entry.agentType !== record.agent) ||
     (entry.providerSession !== undefined && entry.providerSession.id !== record.provider) ||
     (entry.turnStartedAt !== undefined && entry.turnStartedAt > (record.turn || record.at)) ||
     !isAiVaultAgent(record.agent) ||
-    !isAgentForegroundProcess(probe.foregroundProcess, record.agent)
+    !expectedForeground
   )
 }
 

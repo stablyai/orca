@@ -18,6 +18,7 @@ import {
   type NewTabAgentMenuRow
 } from './agent-launch-picker-rows'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { isTuiAgent } from '../catalog/tui-agent-config'
 import type {
   AgentChatPermissionChoice,
   AgentChatPermissionMode
@@ -214,7 +215,7 @@ export function agentPickerEntriesFromRows(
 ): AgentPickerEntry[] {
   // Why: rows are grouped by surface, so first appearance would rank every chat agent above every CLI one.
   const entries = orderAgentLaunchPickerAgents(defaultAgent, [
-    ...new Set(rows.map((row) => row.agent))
+    ...new Set(rows.map((row) => row.agent).filter(isTuiAgent))
   ]).map((agent): AgentPickerEntry => {
     const own = rows.filter((row) => row.agent === agent)
     const chatDefault = own.some((row) => row.kind === 'chat')

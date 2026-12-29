@@ -101,7 +101,7 @@ function createSweep(
         restartResume.holdForReopen(dispatchId, () => workers.failLostRestartWorker(dispatchId)),
       isResuming: (dispatchId) => restartResume.isHeld(dispatchId),
       notifyResolution: (candidate, resolution) =>
-        window.notifier?.resolveLegacyWorkerTerminalRecovery?.(candidate.paneKey, resolution),
+        window.notifier?.resolveLegacyWorkerTerminalRecovery(candidate.paneKey, resolution),
       canRecoverPersistentLocalPtys: () => host.inputs.canRecoverPersistentLocalPtys(),
       listLocalForExitProof: async () =>
         await workers.workerExitProof.listHostInventory(LOCAL_EXECUTION_HOST_ID),
@@ -178,7 +178,7 @@ function createRestartResume({ window, host, mobileTerminals, workers }: WorkerR
       workers.unconfirmedWorkerStarts.reportWithheldContinue(dispatchId, handle, hold),
     decideHeldRest: (dispatchId) =>
       reconsiderRestAfterWait(`dispatch:${dispatchId}`, workers.workerTurnStopReportDeps),
-    offersChanged: oncePerSweep(() => window.notifier?.restartOffersChanged?.())
+    offersChanged: oncePerSweep(() => window.notifier?.restartOffersChanged())
   })
   // A pane started again in place is bound once its resumed agent reports its conversation there.
   host.inputs.subscribeAgentProviderSessionChanges?.((sessions) =>
@@ -216,7 +216,7 @@ function createStopReports(
     getTurnStops: () => workers.terminalWorkerTurnStops,
     reportUnconfirmedStart: (dispatchId) => workers.reportUnconfirmedWorkerStart(dispatchId),
     observeAgentExit: (paneKey) => workers.observeWorkerAgentExit(paneKey),
-    notifyOffersChanged: () => window.notifier?.restartOffersChanged?.()
+    notifyOffersChanged: () => window.notifier?.restartOffersChanged()
   })
 }
 
