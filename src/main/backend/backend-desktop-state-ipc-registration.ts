@@ -6,7 +6,6 @@ import {
   BACKEND_UI_JIRA_FILTER_IPC_CHANNELS
 } from '../../shared/backend/backend-desktop-state-ipc-channels'
 import type { BackendCoreIpcHostSendChannel } from '../../shared/backend/backend-runtime-contract'
-import { persistedUIValuesEqual } from '../../shared/collections/persisted-ui-equality'
 import type { PersistedUIState } from '../../shared/orca-profiles/persisted-ui-state-types'
 import type { GlobalSettings } from '../../shared/settings/global-settings-types'
 import { hermesLaunchNeedsPlugin } from '../hermes/hermes-arguments-profile'
@@ -24,7 +23,11 @@ import {
   trackChangedSettings,
   trackDashboardAndAccountSwitchingUpdate
 } from '../ipc/settings/shared-settings-side-effects'
-import { applyMainWindowUIUpdate, registerSharedUiHandlers } from '../ipc/shared-ui-handlers'
+import {
+  applyMainWindowUIUpdate,
+  onlyHostUIChanged,
+  registerSharedUiHandlers
+} from '../ipc/shared-ui-handlers'
 import type { Store } from '../persistence/loading-store/store'
 import {
   onCommittedStoreTrustedOrcaHooks,
@@ -156,11 +159,7 @@ export async function registerBackendDesktopStateIpcHandlers(
     const ui = withCommittedStoreTrustedOrcaHooks(store, rawUI)
     const prev = lastBroadcastUI
     lastBroadcastUI = ui
-    if (
-      prev &&
-      prev.botSidebarFolders !== ui.botSidebarFolders &&
-      persistedUIValuesEqual({ ...prev, botSidebarFolders: ui.botSidebarFolders }, ui)
-    ) {
+    if (prev && onlyHostUIChanged(prev, ui)) {
       return
     }
     if (hasLiveDesktopRenderer()) {
