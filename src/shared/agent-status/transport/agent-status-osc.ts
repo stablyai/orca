@@ -106,6 +106,13 @@ export function createAgentStatusOscProcessor(): (data: string) => ProcessedAgen
         start === 0 && resumeFrom > 0 ? Math.max(payloadStart, resumeFrom - 1) : payloadStart
       const terminator = findAgentStatusTerminator(combined, searchFrom, nextTerminator)
 
+      // oxlint-disable-next-line no-control-regex -- CAN/SUB abort the OSC even if its JSON is complete.
+      const cancel = combined.slice(searchFrom, terminator?.index).search(/[\x18\x1a]/)
+      if (cancel !== -1) {
+        cursor = searchFrom + cancel + 1
+        continue
+      }
+
       if (terminator === null) {
         const candidate = combined.slice(start)
         // Own the frame so it stops pinning the consumed chunk it was sliced from.

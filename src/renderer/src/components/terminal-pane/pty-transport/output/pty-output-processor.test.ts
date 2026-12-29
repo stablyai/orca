@@ -93,6 +93,38 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect({ text, statuses, bells }).toEqual({ text: 'ready', statuses: ['done'], bells: 0 })
   })
 
+  it.each([
+    ['CAN', '\x18'],
+    ['SUB', '\x1a']
+  ])('shows the prompt immediately when %s cancels a restored OSC 9999 status', (_, cancel) => {
+    const statuses: string[] = []
+    const processor = createPtyOutputProcessor({
+      onAgentStatus: ({ state }) => statuses.push(state)
+    })
+    let text = ''
+    processor.processData(
+      'screen\r\n',
+      {
+        onReplayData(data, meta) {
+          text += data + (meta?.pendingEscapeTailAnsi ?? '')
+        }
+      },
+      {
+        replayingBufferedData: true,
+        suppressAttentionEvents: true,
+        pendingEscapeTailAnsi: '\x1b]9999;{"state":"'
+      }
+    )
+    processor.processData(`done"}${cancel}ready> `, {
+      onData(data) {
+        text += data
+      }
+    })
+    processor.flushPendingSideEffects()
+
+    expect({ text, statuses }).toEqual({ text: 'screen\r\nready> ', statuses: [] })
+  })
+
   it('reads a title completed after a snapshot whose pending escape opened it', () => {
     const { processor, feed, onTitleChange } = createWorkingProcessor()
     processor.processData(
