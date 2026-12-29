@@ -88,6 +88,7 @@ async function ask(
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
+    chatNow: (_account: string, chat: string) => chat,
     asked: () => undefined,
     saved: async () => undefined,
     wasQuestion: () => true

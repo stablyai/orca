@@ -378,12 +378,11 @@ export class ChatAppQuestions {
     const shown = decides ? (whole ?? NOT_SHOWN) : text
     const inWords = masked ? text : [shown, list, how].filter(Boolean).join('\n\n')
     const beside = decides || isAllOnButtons(options) ? shown : `${shown}\n\n${list}`
-    let result = buttons ? await this.say(externalId, beside, { asksIn, buttons }) : undefined
-    const hasButtons = result !== undefined && result.kind !== 'never'
-    if (!result || !hasButtons) {
-      result = await this.say(externalId, inWords, { asksIn })
-    }
-    if (result.chat !== undefined && result.chat !== state.chatNow(account, first)) {
+    const pressed = buttons && (await this.say(externalId, beside, { asksIn, buttons }))
+    const hasButtons = pressed !== undefined && pressed.kind !== 'never'
+    const result = hasButtons ? pressed : await this.say(externalId, inWords, { asksIn })
+    const { chat = state.chatNow(account, first) } = result
+    if (chat !== state.chatNow(account, first)) {
       // The group got its new id meanwhile, and nobody can answer in the old one.
       return this.post(conversation, prompt, token)
     }
@@ -398,7 +397,6 @@ export class ChatAppQuestions {
     if (masked) {
       return null
     }
-    const { chat = first } = result
     const { id: post, sentAt } = result.kind === 'done' ? result : {}
     if (takesWords && post) {
       state.asked(account, chat, post)

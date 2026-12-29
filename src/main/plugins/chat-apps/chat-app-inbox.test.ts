@@ -460,6 +460,7 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
   const state = {
     ready: async () => undefined,
     datesAll: () => true,
+    chatNow: (_account: string, chat: string) => chat,
     asked: () => undefined,
     saved: async () => undefined,
     wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
