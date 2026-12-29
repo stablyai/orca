@@ -26,7 +26,7 @@ import {
 } from '@/components/ui/context-menu'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
-import { detectLanguage } from '../../../../../../shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useShallow } from '@/store/shallow'
 import {
   canShowWorkspaceFileBrowserAction,
@@ -281,7 +281,12 @@ function FileExplorerRowActions({
           ) : null}
         </ContextMenuItem>
       )}
-      <OpenInContextSubmenu path={node.path} workspaceId={activeWorktreeId} owner={revealOwner} />
+      <OpenInContextSubmenu
+        path={node.path}
+        isDirectory={node.isDirectory || undefined}
+        workspaceId={activeWorktreeId}
+        owner={revealOwner}
+      />
       <ContextMenuItem
         disabled={revealBlocked}
         onSelect={() => void revealInFileManager(node.path, revealOwner)}

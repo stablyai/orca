@@ -9,13 +9,13 @@ import type {
   ShellOpenExternalEditorResult,
   ShellOpenFileResult,
   ShellOpenLocalPathResult
-} from '../../../shared/shell/opening/shell-open-types'
-import type { RuntimeFileOpenPosition } from '../../../shared/file-access/runtime-editor-file-open'
-import { MAX_REPO_ICON_UPLOAD_BYTES } from '../../../shared/repository/appearance/repo-icon'
+} from '#shared/shell/opening/shell-open-types'
+import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
+import { MAX_REPO_ICON_UPLOAD_BYTES } from '#shared/repository/appearance/repo-icon'
 import {
   repoIconPickFailure,
   type RepoIconPickResult
-} from '../../../shared/repository/appearance/repo-icon-pick-failure-copy'
+} from '#shared/repository/appearance/repo-icon-pick-failure-copy'
 import { approvePickedUncPaths, type ShellCorePort } from './shell-core-port'
 import {
   launchExternalEditor,
@@ -29,7 +29,7 @@ import {
 } from '../../external-editors/default-app-location-open'
 import { registerForwardedUrlOpenHandler } from './forwarded-url-open-handler'
 import { safeMailtoUrl } from './safe-mailto-url'
-import { toSshExecutionHostId } from '../../../shared/execution-host/execution-host'
+import { toSshExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   isEditorSshHostForOwner,
   listAppRuntimeEnvironments,
@@ -71,7 +71,9 @@ async function openInExternalEditor(
     if (!posix.isAbsolute(request.path) && !win32.isAbsolute(request.path)) {
       return { ok: false, reason: 'not-absolute' }
     }
-    const remoteLaunch = await resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget)
+    const remoteLaunch = await resolveRemoteSshEditorLaunchSpec(command, request.path, sshTarget, {
+      targetIsDirectory: request.isDirectory
+    })
     if (!remoteLaunch.ok) {
       return remoteLaunch
     }

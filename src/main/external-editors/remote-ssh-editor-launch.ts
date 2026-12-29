@@ -1,9 +1,10 @@
+import { posix, win32 } from 'node:path'
 import {
   getRemoteSshEditorKind,
   isCursorLauncherExecutable
-} from '../../shared/editor/launch/remote-ssh-editor-launcher'
-import type { ShellOpenExternalEditorResult } from '../../shared/shell/opening/shell-open-types'
-import type { SshTarget } from '../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/editor/launch/remote-ssh-editor-launcher'
+import type { ShellOpenExternalEditorResult } from '#shared/shell/opening/shell-open-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   resolveExternalEditorExecutable,
   type ExternalEditorLaunchSpec
@@ -15,7 +16,11 @@ export async function resolveRemoteSshEditorLaunchSpec(
   command: string | undefined,
   pathValue: string,
   target: SshTarget,
-  options: { platform?: NodeJS.Platform; fileExists?: (path: string) => boolean } = {}
+  options: {
+    platform?: NodeJS.Platform
+    fileExists?: (path: string) => boolean
+    targetIsDirectory?: boolean
+  } = {}
 ): Promise<
   | { ok: true; launchSpec: ExternalEditorLaunchSpec }
   | Exclude<ShellOpenExternalEditorResult, { ok: true }>
@@ -37,7 +42,15 @@ export async function resolveRemoteSshEditorLaunchSpec(
     if (!authority.ok) {
       return authority
     }
-    spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, pathValue]
+    // VS Code treats a dotted remote folder name as a file without a trailing slash.
+    const pathApi = posix.isAbsolute(pathValue) ? posix : win32
+    const looksLikeFile = pathApi.basename(pathValue).includes('.')
+    const hasTrailingSeparator = pathValue.endsWith('/') || pathValue.endsWith(pathApi.sep)
+    const remotePath =
+      options.targetIsDirectory === true && looksLikeFile && !hasTrailingSeparator
+        ? `${pathValue}/`
+        : pathValue
+    spawnArgs = ['--remote', `ssh-remote+${authority.authority}`, remotePath]
     // Cursor may reuse the last workbench; a new window preserves this workspace target.
     if (isCursorLauncherExecutable(editorCommand)) {
       spawnArgs.unshift('--new-window')
