@@ -85,12 +85,12 @@ export class ThreadChanges {
 
   /** Undo ends with a new turn, and a Done that it ended stays ended: a later status may no longer say when that turn began. */
   noteTurn(thread: ThreadIdentity, turn: number | undefined): void {
+    if (turn === undefined) {
+      return
+    }
+    const key = this.changes.size > 0 ? threadKey(thread) : ''
     for (const [token, change] of this.changes) {
-      if (
-        turn !== undefined &&
-        turn > change.madeAt &&
-        threadKey(change.thread) === threadKey(thread)
-      ) {
+      if (turn > change.madeAt && threadKey(change.thread) === key) {
         this.changes.delete(token)
       }
     }
