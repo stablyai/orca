@@ -19,6 +19,7 @@ import {
   isLinux,
   LINUX_X64_SHIMS,
   makeLnCollisionShims,
+  makeMvCollisionShims,
   makeNoCurlBin,
   makeSandbox,
   makeWgetShim,
@@ -27,6 +28,7 @@ import {
   SCRIPT,
   spawnSh,
   startFixtureServer,
+  startX64FixtureServer,
   waitForClose,
   writeShim
 } from './install-orca-server-fixture-harness.mjs'
@@ -111,10 +113,7 @@ describe('install-orca-server.sh', () => {
 
   it.skipIf(!isLinux)('refuses to extract when SHA-256 checksum mismatches', async () => {
     const sandbox = makeSandbox()
-    const x64 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-    const server = await startFixtureServer({
-      latestTag: 'v1.9.0',
-      releases: { 'v1.9.0': { x64 } },
+    const server = await startX64FixtureServer(sandbox, ['1.9.0'], {
       checksumOverride: `${'0'.repeat(64)}  orca-server-linux-x64.tar.gz\n`
     })
 
@@ -164,11 +163,7 @@ describe('install-orca-server.sh', () => {
 
   it.skipIf(!isLinux)('refuses to clobber a foreign ~/.local/bin/orca-ide binary', async () => {
     const sandbox = makeSandbox()
-    const x64 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-    const server = await startFixtureServer({
-      latestTag: 'v1.9.0',
-      releases: { 'v1.9.0': { x64 } }
-    })
+    const server = await startX64FixtureServer(sandbox, ['1.9.0'])
     const foreignBin = join(sandbox, 'home', '.local', 'bin', 'orca-ide')
     mkdirSync(join(sandbox, 'home', '.local', 'bin'), { recursive: true })
     const foreignContent = '#!/bin/sh\necho custom-foreign-binary\n'
@@ -183,11 +178,8 @@ describe('install-orca-server.sh', () => {
 
   it.skipIf(!isLinux)('re-runs idempotently and upgrades cleanly on an owned wrapper', async () => {
     const sandbox = makeSandbox()
-    const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-    const v2 = buildFixtureTarball(sandbox, '1.9.1', 'x64')
-    const server = await startFixtureServer({
-      latestTag: 'v1.9.0',
-      releases: { 'v1.9.0': { x64: v1 }, 'v1.9.1': { x64: v2 } }
+    const server = await startX64FixtureServer(sandbox, ['1.9.0', '1.9.1'], {
+      latestTag: 'v1.9.0'
     })
 
     const first = await runSh(sandbox, server.baseUrl, ['--version', 'v1.9.0'])
@@ -209,11 +201,7 @@ describe('install-orca-server.sh', () => {
     'preserves working current launcher on forced promotion failure and promotes reinstalls atomically',
     async () => {
       const sandbox = makeSandbox()
-      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-      const server = await startFixtureServer({
-        latestTag: 'v1.9.0',
-        releases: { 'v1.9.0': { x64: v1 } }
-      })
+      const server = await startX64FixtureServer(sandbox, ['1.9.0'])
 
       const initial = await runSh(sandbox, server.baseUrl, ['--version', 'v1.9.0'])
       expect(initial.status, initial.stderr).toBe(0)
@@ -307,11 +295,7 @@ describe('install-orca-server.sh', () => {
     'normalizes relative --install-dir ./other and /./ paths so repeated runs recognize their own wrapper',
     async () => {
       const sandbox = makeSandbox()
-      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-      const server = await startFixtureServer({
-        latestTag: 'v1.9.0',
-        releases: { 'v1.9.0': { x64: v1 } }
-      })
+      const server = await startX64FixtureServer(sandbox, ['1.9.0'])
       const relArgs = ['--version', 'v1.9.0', '--install-dir', './other', '--bin-dir', './bin']
 
       const first = await runSh(sandbox, server.baseUrl, relArgs, { cwd: sandbox })
@@ -345,11 +329,7 @@ describe('install-orca-server.sh', () => {
     'allows nested --bin-dir inside --install-dir on rerun while still refusing foreign files',
     async () => {
       const sandbox = makeSandbox()
-      const v1 = buildFixtureTarball(sandbox, '1.2.3', 'x64')
-      const server = await startFixtureServer({
-        latestTag: 'v1.2.3',
-        releases: { 'v1.2.3': { x64: v1 } }
-      })
+      const server = await startX64FixtureServer(sandbox, ['1.2.3'])
       const args = [
         '--version',
         'v1.2.3',
@@ -490,12 +470,7 @@ describe('install-orca-server.sh', () => {
     'keeps current on v1 when bin_dir is read-only during a v2 upgrade',
     async () => {
       const sandbox = makeSandbox()
-      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-      const v2 = buildFixtureTarball(sandbox, '1.9.1', 'x64')
-      const server = await startFixtureServer({
-        latestTag: 'v1.9.1',
-        releases: { 'v1.9.0': { x64: v1 }, 'v1.9.1': { x64: v2 } }
-      })
+      const server = await startX64FixtureServer(sandbox, ['1.9.0', '1.9.1'])
 
       const first = await runSh(sandbox, server.baseUrl, ['--version', 'v1.9.0'])
       expect(first.status, first.stderr).toBe(0)
@@ -519,12 +494,7 @@ describe('install-orca-server.sh', () => {
     'handles concurrent fresh installs colliding on launcher creation while still refusing foreign files',
     async () => {
       const sandbox = makeSandbox()
-      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-      const server = await startFixtureServer({
-        latestTag: 'v1.9.0',
-        releases: { 'v1.9.0': { x64: v1 } },
-        archiveBarrierCount: 2
-      })
+      const server = await startX64FixtureServer(sandbox, ['1.9.0'], { archiveBarrierCount: 2 })
       const installDir = join(sandbox, 'root')
       const binDir = join(sandbox, 'bin')
       mkdirSync(installDir, { recursive: true })
@@ -539,10 +509,7 @@ describe('install-orca-server.sh', () => {
       expect(readVersion(join(binDir, 'orca-ide'))).toBe('orca-ide 1.9.0-x64')
       expect(readdirSync(binDir)).toEqual(['orca-ide'])
 
-      const single = await startFixtureServer({
-        latestTag: 'v1.9.0',
-        releases: { 'v1.9.0': { x64: v1 } }
-      })
+      const single = await startX64FixtureServer(makeSandbox('orca-ln-single-'), ['1.9.0'])
       const raceOwned = await runSh(
         makeSandbox('orca-ln-race-'),
         single.baseUrl,
@@ -572,13 +539,49 @@ describe('install-orca-server.sh', () => {
     }
   )
 
+  it.skipIf(!isLinux)(
+    'refuses a late orca-ide directory collision during launcher publication and leaves current unchanged',
+    async () => {
+      const sandbox = makeSandbox('orca-dir-collision-')
+      const server = await startX64FixtureServer(sandbox, ['1.9.0', '1.9.1'])
+
+      const initial = await runSh(sandbox, server.baseUrl, ['--version', 'v1.9.0'])
+      expect(initial.status, initial.stderr).toBe(0)
+      const installRoot = join(initial.xdgData, 'orca-server')
+      const binDir = join(initial.home, '.local', 'bin')
+      const originalWrapper = join(binDir, 'orca-ide')
+      expect(readlinkSync(join(installRoot, 'current'))).toBe('versions/1.9.0')
+      expect(readVersion(originalWrapper)).toBe('orca-ide 1.9.0-x64')
+
+      const lateBinDir = join(sandbox, 'late-bin')
+      const lnDirRace = await runSh(
+        sandbox,
+        server.baseUrl,
+        ['--version', 'v1.9.1', '--bin-dir', lateBinDir],
+        { shims: makeLnCollisionShims('mkdir "$2"') }
+      )
+      expect(lnDirRace.status).not.toBe(0)
+      expect(readlinkSync(join(installRoot, 'current'))).toBe('versions/1.9.0')
+      expect(readVersion(originalWrapper)).toBe('orca-ide 1.9.0-x64')
+      expect(lstatSync(join(lateBinDir, 'orca-ide')).isDirectory()).toBe(true)
+      expect(readdirSync(join(lateBinDir, 'orca-ide'))).toEqual([])
+      expect(readdirSync(lateBinDir)).toEqual(['orca-ide'])
+
+      rmSync(join(sandbox, 'shims', 'ln'))
+      const mvDirRace = await runSh(sandbox, server.baseUrl, ['--version', 'v1.9.1'], {
+        shims: makeMvCollisionShims('rm -f "$2" && mkdir "$2"')
+      })
+      expect(mvDirRace.status).not.toBe(0)
+      expect(readlinkSync(join(installRoot, 'current'))).toBe('versions/1.9.0')
+      expect(lstatSync(originalWrapper).isDirectory()).toBe(true)
+      expect(readdirSync(originalWrapper)).toEqual([])
+      expect(readdirSync(binDir)).toEqual(['orca-ide'])
+    }
+  )
+
   it.skipIf(!isLinux)('cleans up download temp and staging directories on SIGHUP', async () => {
     const sandbox = makeSandbox('orca-sighup-')
-    const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-    const server = await startFixtureServer({
-      latestTag: 'v1.9.0',
-      releases: { 'v1.9.0': { x64: v1 } }
-    })
+    const server = await startX64FixtureServer(sandbox, ['1.9.0'])
     const tmpDir = join(sandbox, 'tmp')
     const readyFile = join(sandbox, 'tar-started')
     mkdirSync(tmpDir, { recursive: true })
@@ -615,10 +618,7 @@ describe('install-orca-server.sh', () => {
     'allows @ in release URL path and safely shell-escapes special characters in PATH hint',
     async () => {
       const sandbox = makeSandbox('orca-hygiene-')
-      const v1 = buildFixtureTarball(sandbox, '1.9.0', 'x64')
-      const server = await startFixtureServer({
-        latestTag: 'v1.9.0',
-        releases: { 'v1.9.0': { x64: v1 } },
+      const server = await startX64FixtureServer(sandbox, ['1.9.0'], {
         prefix: '/@orca/releases'
       })
       const marker = join(sandbox, 'should-not-exist')

@@ -131,6 +131,17 @@ export async function startFixtureServer({
   return { baseUrl: `http://127.0.0.1:${server.address().port}${prefix}`, requests }
 }
 
+export async function startX64FixtureServer(sandbox, versions, opts = {}) {
+  const releases = Object.fromEntries(
+    versions.map((ver) => [`v${ver}`, { x64: buildFixtureTarball(sandbox, ver, 'x64') }])
+  )
+  return startFixtureServer({
+    latestTag: `v${versions.at(-1)}`,
+    releases,
+    ...opts
+  })
+}
+
 export function writeShim(dir, name, body) {
   const file = join(dir, name)
   writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
@@ -198,7 +209,15 @@ export function makeLnCollisionShims(preLnBody) {
   const realLn = spawnSync('which', ['ln'], { encoding: 'utf8' }).stdout.trim()
   return {
     ...LINUX_X64_SHIMS,
-    ln: `if [ "$#" -eq 2 ] && [ "\${2##*/}" = "orca-ide" ]; then ${preLnBody}; fi\nexec '${realLn}' "$@"`
+    ln: `if [ "$#" -eq 2 ] && [ "\${2##*/}" = "orca-ide" ]; then\n  (${preLnBody})\nelif [ "$#" -eq 3 ] && [ "$1" = "-T" ] && [ "\${3##*/}" = "orca-ide" ]; then\n  (shift; ${preLnBody})\nfi\nexec '${realLn}' "$@"`
+  }
+}
+
+export function makeMvCollisionShims(preMvBody) {
+  const realMv = spawnSync('which', ['mv'], { encoding: 'utf8' }).stdout.trim()
+  return {
+    ...LINUX_X64_SHIMS,
+    mv: `case "$#" in\n  3) if [ "\${3##*/}" = "orca-ide" ]; then (shift; ${preMvBody}); fi ;;\n  4) if [ "\${4##*/}" = "orca-ide" ]; then (shift 2; ${preMvBody}); fi ;;\nesac\nexec '${realMv}' "$@"`
   }
 }
 

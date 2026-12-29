@@ -584,13 +584,13 @@ launcher_tmp="$(mktemp "${bin_dir}/.orca-ide.XXXXXX")"
 render_wrapper "${current_link}/bin/orca-ide" > "$launcher_tmp"
 chmod 755 "$launcher_tmp"
 if "$slot_empty"; then
-  if ! ln "$launcher_tmp" "$wrapper_path" 2>/dev/null; then
+  if ! ln -T "$launcher_tmp" "$wrapper_path" 2>/dev/null; then
     is_current_managed_wrapper "$wrapper_path" \
       || fail "Could not write ${wrapper_path}; another file appeared at that path."
   fi
   rm -f "$launcher_tmp"
 else
-  mv -f "$launcher_tmp" "$wrapper_path"
+  mv -Tf "$launcher_tmp" "$wrapper_path" || fail "Could not update ${wrapper_path}."
 fi
 launcher_tmp=""
 
