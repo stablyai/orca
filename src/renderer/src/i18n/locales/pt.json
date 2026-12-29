@@ -38116,6 +38116,9 @@
     "unsaved": "Salve este arquivo antes de movê-lo para outra janela.",
     "alreadyOpen": "Este arquivo já está aberto nesse espaço de trabalho.",
     "failed": "Não foi possível mover a aba para esse espaço de trabalho.",
-    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host."
+    "otherHost": "As abas só podem ser movidas entre espaços de trabalho do mesmo host.",
+    "menuItem": "Mover para Espaço de Trabalho…",
+    "title": "Mover Aba para Espaço de Trabalho",
+    "description": "Escolha um espaço de trabalho do mesmo host."
   }
 }
