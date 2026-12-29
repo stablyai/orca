@@ -87,9 +87,9 @@ const leave = (store: ReturnType<typeof createStore>, key: ConnectorConversation
   const ctx = {
     orchestrationCaller: { sessionId: 'session-bot1' },
     runtime: {
-      bots: { enabled: () => true },
       lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
       parts: {
+        bots: { records: { enabled: () => true } },
         host: {
           requireStore: () => store
         }

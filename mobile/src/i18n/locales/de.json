@@ -4409,7 +4409,7 @@
       "commandRefusedTryAgain": "Dieser Befehl wurde nicht ausgeführt. Erneut versuchen.",
       "commandUnavailable": "{{agent}} unterstützt diesen Befehl in Chats nicht. Er wurde daher nicht gesendet.",
       "contextFull": "Der Kontext ist voll.",
-      "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen. Starten Sie einen neuen Chat oder kürzen Sie große Anweisungsdateien wie CLAUDE.md.",
+      "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen. Starte einen neuen Chat oder kürze große Anweisungsdateien wie CLAUDE.md.",
       "compactionFailed": "Die Komprimierung ist fehlgeschlagen.",
       "compactionFailedQuoted": "Die Komprimierung ist fehlgeschlagen: {{detail}}.",
       "compactionTooFewMessages": "Die Komprimierung ist fehlgeschlagen: Es gibt zu wenige frühere Nachrichten zum Komprimieren.",
@@ -4799,6 +4799,7 @@
       "closeFailedPinned": "Löse diesen Tab auf deinem Computer, bevor du ihn hier schließt.",
       "chatNameEmpty": "Ein Chat-Name darf nicht leer sein",
       "chatRenameChangedElsewhere": "Der Chat wurde anderswo umbenannt.",
+      "terminalRenameNotConfirmed": "Prüfe vor dem nächsten Versuch den aktuellen Terminalnamen.",
       "chatRenameNotConfirmed": "Erneut versuchen."
     },
     "useContentCreateActions": {
@@ -7666,6 +7667,11 @@
       "deleteTitle": "{{name}} löschen?",
       "deleteDetail": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
+      "useWorkers": "Worker-Agenten verwenden",
+      "trackTasks": "Aufgaben und Fragen nachverfolgen",
+      "onlyForBot": "Nur für {{name}}",
+      "resetToDefault": "Auf Standard zurücksetzen",
+      "default": "Standard",
       "staleTitle": "Elemente als veraltet markieren nach",
       "staleDetail": "So lange ohne Aktivität. Geplante Elemente bekommen dreimal so lange.",
       "staleNever": "Nie",
@@ -9144,6 +9150,15 @@
       "putBack": "{{reason}} Der Arbeitsbereich {{name}} ist an seinem bisherigen Ort geblieben.",
       "movedSince": "{{reason}} Der Arbeitsbereich {{name}} bleibt dort, wohin du ihn verschoben hast.",
       "leftMoved": "{{reason}} Der Arbeitsbereich {{name}} steht jetzt unter {{bot}}. Verschiebe ihn über sein Menü zurück."
+    },
+    "sendTask": {
+      "menu": "An Bot senden…",
+      "title": "In einem neuen Chat an einen Bot senden",
+      "note": "Was soll der Bot tun?",
+      "send": "Senden",
+      "moreWorkspaceActions": "Weitere Arbeitsbereichsaktionen",
+      "notSent": "Senden an {{bot}} fehlgeschlagen. Versuche es erneut.",
+      "unavailable": "{{bot}} kann die Aufgabe gerade nicht übernehmen. Wähle einen anderen Bot."
     },
     "import": {
       "oldBot": "Alter Bot",
