@@ -487,6 +487,9 @@ importers:
       electron-vite:
         specifier: ^6.0.0
         version: 6.0.0(@swc/core@1.16.22)(electron@45.8.2(supports-color@7.2.0))(supports-color@7.2.0)(vite@8.4.4(@types/node@24.19.5)(esbuild@0.28.2)(jiti@2.7.0)(terser@5.47.1)(tsx@4.23.16)(yaml@2.9.1))
+      entities:
+        specifier: 6.0.1
+        version: 6.0.1
       es-module-lexer:
         specifier: 3.0.5
         version: 3.0.5
