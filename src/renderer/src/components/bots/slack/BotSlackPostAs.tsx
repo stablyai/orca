@@ -1,9 +1,8 @@
-// "When you reply to a Slack thread from Orca, it posts as <Name> ⌄": who a message typed at the bot's computer
+// "Reply in Slack as … <Name> ⌄": who a message typed at the bot's computer
 // posts as in its Slack threads. The picker shows each choice as the Slack post it makes. Right after
 // install the pick applies at once; later, a change waits on whoever set the bot's Slack up approving
-// it in Slack, and the line keeps the old choice until then.
+// it in Slack, and the row keeps the old choice until then.
 import React, { useState } from 'react'
-import { Trans } from 'react-i18next'
 import { Check, ChevronDown, Laptop } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
@@ -152,15 +151,13 @@ export function BotSlackPostAs({
   return (
     <div className={cn('text-xs leading-5 text-muted-foreground', className)}>
       <Popover open={open} onOpenChange={setOpen}>
-        <Trans
-          i18n={i18n}
-          i18nKey="bots.slack.postAs.line"
-          defaults="When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>"
-          values={{ name: posters[current].name }}
-          shouldUnescape
-          components={{ picker: <PickerName /> }}
-        />
-        <PopoverContent align="start" className="w-72">
+        <div className="flex items-center gap-3">
+          <span className="shrink-0 text-[13px] font-medium text-foreground">
+            {t('bots.slack.postAs.replyAs', 'Reply in Slack as')}
+          </span>
+          <PickerName name={posters[current].name} />
+        </div>
+        <PopoverContent align="end" className="w-72">
           <div
             role="radiogroup"
             aria-label={t('bots.slack.postAs.caption', 'In this bot’s Slack threads')}
@@ -214,16 +211,16 @@ export function BotSlackPostAs({
   )
 }
 
-/** The name in the line, as the picker's trigger: plain text, dotted underline, a small chevron. */
-function PickerName({ children }: { children?: React.ReactNode }): React.JSX.Element {
+/** The name at the row's end, as the picker's trigger: plain text, dotted underline, a small chevron. */
+function PickerName({ name }: { name: string }): React.JSX.Element {
   return (
     <PopoverTrigger asChild>
       <button
         type="button"
-        className="inline-flex items-baseline gap-1 rounded-sm text-foreground underline decoration-dotted underline-offset-2 outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        className="ml-auto inline-flex min-w-0 items-center gap-1 rounded-sm text-foreground outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        {children}
-        <ChevronDown className="size-3 self-center text-muted-foreground" />
+        <span className="truncate underline decoration-dotted underline-offset-2">{name}</span>
+        <ChevronDown className="size-3 shrink-0 text-muted-foreground" />
       </button>
     </PopoverTrigger>
   )

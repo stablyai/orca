@@ -33501,9 +33501,9 @@
         "viaOrca": "{{name}}（透過 Orca）",
         "app": "APP",
         "sample": "那之後就發布吧",
-        "line": "從 Orca 回覆 Slack 討論串時，會以 <picker>{{name}}</picker> 的身分發布",
         "waitingOn": "切換為 {{name}} 需要 {{installer}} 在 Slack 中核准。",
-        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。"
+        "waiting": "切換為 {{name}} 需要在 Slack 中獲得核准。",
+        "replyAs": "在 Slack 中回覆時的身分"
       },
       "mentionLine": "在頻道或私訊中提及 <code>@{{name}}</code>。",
       "reconnect": {

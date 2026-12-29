@@ -34330,9 +34330,9 @@
         "viaOrca": "{{name}} (mediante Orca)",
         "app": "APP",
         "sample": "Lánzalo después de eso",
-        "line": "Cuando respondes a un hilo de Slack desde Orca, se publica como <picker>{{name}}</picker>",
         "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
-        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack."
+        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
+        "replyAs": "Responder en Slack como"
       },
       "mentionLine": "Menciona a <code>@{{name}}</code> en un canal o mensaje directo.",
       "reconnect": {

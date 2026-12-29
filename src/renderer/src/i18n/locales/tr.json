@@ -34170,9 +34170,9 @@
         "viaOrca": "{{name}} (Orca aracılığıyla)",
         "app": "UYGULAMA",
         "sample": "Ondan sonra yayımla",
-        "line": "Orca’dan bir Slack yazışmasına verdiğiniz yanıt <picker>{{name}}</picker> adına gönderilir",
         "waitingOn": "{{name}} adına gönderim yapabilmek için {{installer}} kullanıcısının Slack’te onay vermesi gerekiyor.",
-        "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor."
+        "waiting": "{{name}} adına gönderim yapabilmek için Slack’te onay gerekiyor.",
+        "replyAs": "Slack’te yanıtlayan"
       },
       "mentionLine": "Bir kanalda veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin.",
       "reconnect": {

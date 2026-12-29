@@ -32016,9 +32016,9 @@
         "viaOrca": "{{name}} (via Orca)",
         "app": "APP",
         "sample": "Ship it after that",
-        "line": "When you reply to a Slack thread from Orca, it posts as <picker>{{name}}</picker>",
         "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
-        "waiting": "Switching to {{name}} needs approval in Slack."
+        "waiting": "Switching to {{name}} needs approval in Slack.",
+        "replyAs": "Reply in Slack as"
       },
       "mentionLine": "Mention <code>@{{name}}</code> in a channel or DM.",
       "reconnect": {
