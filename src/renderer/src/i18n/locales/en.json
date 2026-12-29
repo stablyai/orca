@@ -32943,6 +32943,7 @@
       "newMainTitle": "Start a new main chat in {{name}}?",
       "newMainDescription": "The current chat will move to the Chats menu. Members start with empty conversations and keep their saved memories. Other threads and reply settings stay the same.",
       "newMainConfirm": "Start new main chat",
+      "newMainOpenFailed": "The new main chat was created but could not be shown. Reopen the group to see it.",
       "previousMain": "Previous main chat · {{number}}",
       "manageMembersMenu": "Manage members…",
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",

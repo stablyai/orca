@@ -33787,6 +33787,7 @@
       "newMainTitle": "在「{{name}}」里新建主会话？",
       "newMainDescription": "当前主会话会保留在“聊天”菜单中。成员将从空白会话开始，已保存的长期记忆、其他话题和回复设置都会保留。",
       "newMainConfirm": "新建主会话",
+      "newMainOpenFailed": "新主会话已创建，但未能显示。请重新打开群聊查看。",
       "previousMain": "上一个主会话 · {{number}}",
       "manageMembersMenu": "管理成员…",
       "removingDefault": "移除 {{name}} 后，“回复”将改为“仅在被提及时”",

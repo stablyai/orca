@@ -176,7 +176,14 @@ function useNewMainChat(group: BotGroup) {
       number: (group.threads?.length ?? 0) + 1
     })
     try {
-      await startBotGroupMain(group, title)
+      if ((await startBotGroupMain(group, title)) === 'open-failed') {
+        toast.warning(
+          t(
+            'bots.groups.newMainOpenFailed',
+            'The new main chat was created but could not be shown. Reopen the group to see it.'
+          )
+        )
+      }
     } catch (error) {
       toast.error(botErrorMessage(error))
     }

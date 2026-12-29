@@ -74,7 +74,10 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
 }
 
 /** The thread returned by this operation holds the previous chat. Open the main tab itself. */
-export async function startBotGroupMain(group: BotGroup, title: string): Promise<void> {
+export async function startBotGroupMain(
+  group: BotGroup,
+  title: string
+): Promise<'created' | 'open-failed'> {
   cancelPendingBotThreadOpen()
   const intent = watchChatOpenIntent()
   const picks = watchTabPicks()
@@ -85,13 +88,19 @@ export async function startBotGroupMain(group: BotGroup, title: string): Promise
       archiveMain: { revision: group.revision, title },
       openTab: false
     })
-    await refreshBotHostGroups(group.hostId)
-    // Closing the front tab is not a tab pick. Do not bring it back after the host responds.
-    const current = () =>
-      !intent.moved() && (!front || useAppStore.getState().getTab(front.id) !== null)
-    if (current() && !picks.pickedOtherThan()) {
-      const label = botGroupRoomLabel(saved, undefined)
-      await openRoom(saved, saved.id, label, { current, picked: true, picks })
+    // The host has committed the switch. A view failure must not ask for another rotation.
+    try {
+      await refreshBotHostGroups(group.hostId)
+      // Closing the front tab is not a tab pick. Do not bring it back after the host responds.
+      const current = () =>
+        !intent.moved() && (!front || useAppStore.getState().getTab(front.id) !== null)
+      if (current() && !picks.pickedOtherThan()) {
+        const label = botGroupRoomLabel(saved, undefined)
+        await openRoom(saved, saved.id, label, { current, picked: true, picks })
+      }
+      return 'created'
+    } catch {
+      return 'open-failed'
     }
   } finally {
     picks.stop()
@@ -241,6 +250,9 @@ async function openRoomWhileCurrent(
   if (await handOff()) {
     return true
   }
+  if (superseded()) {
+    return false
+  }
   const workspace = folderWorkspaceKey(group.folderWorkspaceId)
   let homeUp = false
   const bringHomeUp = (): void => {
@@ -305,7 +317,7 @@ async function openRoomWhileCurrent(
     },
     facts: { label },
     shown: () => {},
-    drawHere: () => (signal?.aborted ? null : drawHere(tabId))
+    drawHere: () => (superseded() ? null : drawHere(tabId))
   })
   if (!sent) {
     return showHere(drawHere)
