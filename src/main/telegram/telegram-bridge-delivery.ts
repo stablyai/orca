@@ -1,5 +1,6 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
+import { formatNativeChatDuration } from '#shared/native-chat/transcript/turns/native-chat-duration'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -222,7 +223,7 @@ export async function deliverTelegramAnswer(p: {
   fromChunk?: number
   onChunkSent?: () => void | Promise<void>
 }): Promise<TelegramMessage[]> {
-  const dur = p.durationSec !== undefined ? ` · ${p.durationSec}s` : ''
+  const dur = p.durationSec !== undefined ? ` · ${formatNativeChatDuration(p.durationSec)}` : ''
   const footer = isPrivateTelegramChatId(p.target.chatId)
     ? ''
     : `
