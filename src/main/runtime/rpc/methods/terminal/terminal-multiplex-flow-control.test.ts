@@ -19,6 +19,7 @@ import { installMultiplexCleanup } from './terminal-multiplex-cleanup'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { installMultiplexFlowControl } from './terminal-multiplex-flow-control'
 import { installMultiplexFrameDelivery } from './terminal-multiplex-frame-delivery'
+import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { installMultiplexSlotFrames } from './terminal-multiplex-slot-frames'
 import { initializeMultiplexStream } from './terminal-multiplex-stream-initialization'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
@@ -731,6 +732,42 @@ it('sends nothing past output dropped while a recovery image was on its way, and
   expect(taken.sawGap).toBe(false)
   const taking = taken.output.split('\x1b[').slice(1)
   expect(taking.map((text) => (text.startsWith('5n') ? '\x1b[5n' : '\x1b[c'))).toEqual(queries)
+})
+
+// On a reconnect during a flood the daemon's screen already shows output that has yet to reach this process.
+it.each([
+  ['a block it shows', ['two\r\n', 'three\r\n']],
+  ['only the start of a block', ['two\r\nthree\r\n']]
+])('sends each line once when the first image already shows %s', async (_what, blocks) => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  stream.buffering = true
+  const { ingestion, queries, records, screens } = runtime.parts
+  vi.spyOn(records, 'resolveLiveLeafForHandle').mockReturnValue({ ptyId: stream.ptyId })
+  vi.spyOn(queries, 'readTerminal').mockResolvedValue({
+    handle: stream.terminal,
+    status: 'running',
+    tail: [],
+    truncated: false,
+    nextCursor: null
+  })
+  ingestion.onPtyData(stream.ptyId, 'one\r\n', Date.now())
+  vi.spyOn(screens, 'serializeTerminalBuffer').mockResolvedValue({
+    data: 'one\r\ntwo\r\n',
+    cols: 80,
+    rows: 24,
+    seq: 10,
+    source: 'headless'
+  })
+  await publishMultiplexInitialSnapshot(state, { streamId: 1, terminal: stream.terminal }, stream)
+  events.length = 0
+  for (const block of blocks) {
+    ingestion.onPtyData(stream.ptyId, block, Date.now())
+    stream.outputBatcher.flush()
+  }
+
+  expect(events).toEqual([[1, 'three\r\n']])
 })
 
 // The image was taken at 500, but the server lost the connection after 300; the lost 200 never arrive.
