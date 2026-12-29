@@ -249,8 +249,9 @@ const dbErrors = (o) =>
   ].slice(0, 20)
 async function session(spec) {
   // q-<kind>: the same up to the check of the fast terminal, and each start is equally cold.
-  const quick = /^[qt]-/.test(spec),
-    kind = spec.replace(/^[qt]-/, '')
+  const quick = /^[qt]u?-/.test(spec),
+    up = /^[qt]u-/.test(spec),
+    kind = spec.replace(/^[qt]u?-/, '')
   const id = `${round}-${spec}`,
     r = {
       id,
@@ -298,13 +299,17 @@ async function session(spec) {
     newnew: [NEW, NEW],
     prev: [process.env.PREV, OLD],
     before: [OLD, process.env.BEFORE],
-    beforerev: [process.env.BEFORE, OLD]
+    beforerev: [process.env.BEFORE, OLD],
+    mup: [OLD, process.env.MAINLAB],
+    fup: [OLD, process.env.FIXLAB],
+    frev: [process.env.FIXLAB, OLD],
+    ffix: [process.env.FIXLAB, process.env.FIXLAB]
   }[kind]
   const o = new Orca(L.newProfile(id)),
     T = {},
     C = { replies: 0 }
   // t-<kind>: the same with a record of what the service and the app sent; never counted.
-  o.trace = spec.startsWith('t-')
+  o.trace = /^tu?-/.test(spec)
   let before
   L.sh(process.execPath, [join(L.HERE, 'sessions.mjs'), join(o.ud, 'home'), '7', '1'])
   try {
@@ -409,7 +414,17 @@ async function session(spec) {
     )
     n.daemons1 = o.daemons()
     n.atQuit = { paced: count(join(o.x, 'paced.at')), flood: count(join(o.x, 'flood.at')) }
+    const scrollUp = async (name) => {
+      const at = o.page.locator(`.terminal-pane-root[data-terminal-tab-id="${T.h.tabId}"] .xterm`)
+      await at.first().hover()
+      await o.page.mouse.wheel(0, -900)
+      await sleep(150)
+      n[name] = (await at.first().locator('.xterm-rows').innerText()).split('\n')[0].trim()
+    }
     const reopen = async (v, swap) => {
+      if (swap && up) {
+        await scrollUp('topBefore')
+      }
       const q = await o.quit(),
         at = count(join(o.x, 'paced.at'))
       need(!q.forced, `the app did not quit ${j(q)}`)
@@ -440,7 +455,13 @@ async function session(spec) {
           50
         ).catch((e) => (n.heavyNotDrawn = e.message))
         n.heavyDrawn = count(join(o.x, 'heavy.at'))
+        if (up) {
+          await scrollUp('topAfter')
+        }
         await sleep(700)
+        if (up) {
+          await scrollUp('topAtStop')
+        }
         fs.writeFileSync(join(o.x, 'heavy.stop'), '')
         n.atQuit.heavy = heavyAtOpen
       }

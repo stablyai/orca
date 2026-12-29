@@ -30,7 +30,8 @@ export const startTrace = (app) =>
       Object.fromEntries(
         Object.entries(p && typeof p === 'object' ? p : {}).filter(
           ([k, v]) =>
-            /seq|length|chars|transformed|snapshotSeq|provider/i.test(k) && typeof v !== 'string'
+            /seq|length|chars|transformed|snapshotSeq|provider|early/i.test(k) &&
+            typeof v !== 'string'
         )
       )
     const patch = (wc) => {

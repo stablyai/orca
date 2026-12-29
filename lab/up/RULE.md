@@ -89,3 +89,24 @@ Linux, 84 of each (52479345596): prev 16, upgrade 19, reverse 24, before 22, bef
 in all. upgrade - prev +3.6 points (90% interval -6.8 to +13.8): not blocking. reverse - prev +9.5 (-1.3 to +20.1): in between, so
 all five kinds are run 84 times more (rounds 3001 to 3612) and joined with these. All comparisons are then read from the 168. No more
 sessions follow on Linux.
+
+# Before and after for the fix, PR 92215 (committed before any of its sessions)
+
+Apps built here from main (cecfebbeed0, "main") and from that commit plus the fix (884d641db0b, "fix"); 1.4.326 is "old".
+Sessions are the traced ones above, order rotated. These don't count for the release verdict, and the release runs don't count here.
+
+| kind | first -> second | app that opens the terminals | runs on |
+| --- | --- | --- | --- |
+| mup | old -> main | main | Linux, Windows, arm64 Mac |
+| fup | old -> fix (old service, new app) | fix | Linux, Windows, arm64 Mac |
+| frev | fix -> old (new service, old app) | old | Linux, Windows |
+| ffix | fix -> fix | fix | Linux |
+
+With "u" (tu-mup, tu-fup) the fast terminal is scrolled up before the app closes, and again as soon as it is drawn.
+
+- Linux: mup until at least 15 of its sessions repeat a block, in lots of equal numbers of mup and fup (first lot 84 each).
+- PASS: no session opened by the fix repeats a block, and none lacks a line. One of either is a FAIL, whatever the cause, until explained.
+- The fix must also have been needed: at least 10 fup sessions in which output beat the reply and the picture was newer (the reply
+  has earlyOutput). Fewer proves nothing, and more are run.
+- frev is opened by the old app, which doesn't have the fix: it may repeat as today, but must not lack a line.
+- Windows and the Mac: the same PASS for the fix. If main shows no repeat there either, that is said: it then only shows no harm.

@@ -1,0 +1,73 @@
+# SCRATCH, never merged, nothing published: unpacked apps of main and of PR 92215 for lab/up
+name: scratch fix build
+on:
+  push:
+    branches: [nwparker/scratch-real-upgrade]
+    paths: [lab/up/build.json]
+permissions: { contents: read }
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { b: '${{ steps.m.outputs.b }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab/up, persist-credentials: false }
+      - id: m
+        run: echo "b=$(jq -c . lab/up/build.json)" >> "$GITHUB_OUTPUT"
+  build:
+    needs: plan
+    strategy: { fail-fast: false, matrix: { os: '${{ fromJSON(needs.plan.outputs.b).os }}' } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    env:
+      MAIN: ${{ fromJSON(needs.plan.outputs.b).main }}
+      FIX: ${{ fromJSON(needs.plan.outputs.b).fix }}
+      NODE_OPTIONS: --max-old-space-size=6144
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '${{ env.MAIN }}', fetch-depth: 1, persist-credentials: false }
+      - uses: pnpm/setup@v2
+        with: { install: false }
+      - id: node
+        uses: actions/setup-node@v6
+        with: { node-version-file: package.json, package-manager-cache: false }
+      - if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq; sudo apt-get install -y -qq python3-gi gir1.2-atspi-2.0 at-spi2-core xclip xdotool rpm zstd > /dev/null
+          npm install -g node-gyp@11.5.0; echo "npm_config_node_gyp=$(npm root -g)/node-gyp/bin/node-gyp.js" >> "$GITHUB_ENV"
+      - shell: bash
+        run: bash .github/scripts/install-desktop-dependencies.sh
+      - if: runner.os == 'Windows'
+        uses: ./.github/actions/prepare-native-runtime
+        with: { native-runtime: electron, node-version: '${{ steps.node.outputs.node-version }}', persist-native-cache: 'false' }
+      - uses: ./.github/actions/install-mobile-dependencies
+      - if: runner.os == 'Linux'
+        uses: ./.github/actions/prepare-wayland-clipboard
+      - name: Build and pack both
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/up"
+          T=$([ "$RUNNER_OS" = Windows ] && echo win || { [ "$RUNNER_OS" = macOS ] && echo mac || echo linux; })
+          git fetch -q --depth 1 origin "$FIX"
+          for v in main fix; do
+            git checkout -q -f "$([ $v = main ] && echo "$MAIN" || echo "$FIX")"
+            echo "$v is $(git rev-parse HEAD)" | tee -a "$RUNNER_TEMP/up/commits.txt"
+            npm pkg set version=1.4.327-lab.$v
+            if [ $v = main ]; then pnpm build:release; else pnpm run build:release:javascript; fi
+            node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+            rm -rf dist
+            pnpm exec electron-builder --config config/electron-builder.config.cjs --$T dir --$([ $T = mac ] && echo arm64 || echo x64) --publish never
+            ls dist
+            case $T in
+              mac) codesign --force --deep --sign - dist/mac-arm64/Orca.app; ditto -c -k --keepParent dist/mac-arm64/Orca.app "$RUNNER_TEMP/up/$v.zip" ;;
+              win) tar -cf - -C dist/win-unpacked . | zstd -q -T0 -o "$RUNNER_TEMP/up/$v.tar.zst" ;;
+              linux) tar -cf - -C dist/linux-unpacked . | zstd -q -T0 -o "$RUNNER_TEMP/up/$v.tar.zst" ;;
+            esac
+            git checkout -q -f HEAD -- package.json
+          done
+          ls -l "$RUNNER_TEMP/up"
+      - uses: actions/upload-artifact@v7
+        with: { name: 'apps-${{ matrix.os }}', path: '${{ runner.temp }}/up', retention-days: 7, compression-level: 0 }
