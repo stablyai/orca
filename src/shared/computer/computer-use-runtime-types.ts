@@ -1,4 +1,8 @@
 export const COMPUTER_ERROR_CODES = {
+  approval_required: 'approval_required',
+  operator_presence_unavailable: 'operator_presence_unavailable',
+  computer_use_paused: 'computer_use_paused',
+  outcome_unknown: 'outcome_unknown',
   app_not_found: 'app_not_found',
   app_blocked: 'app_blocked',
   app_launch_failed: 'app_launch_failed',

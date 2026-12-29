@@ -33,8 +33,10 @@ import {
   getComputerTypeTextActionFlags
 } from './computer-action-flags'
 import { computerTypeTextTargetUnsupportedMessage } from '#shared/computer/computer-use-type-text-target'
+import { privilegedComputerRun } from './privileged-computer'
 
 export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
+  'computer privileged-run': privilegedComputerRun,
   'computer capabilities': async ({ client, json }) => {
     const result = await client.call('computer.capabilities', {})
     printResult(result, json, formatComputerCapabilities)

@@ -115,6 +115,17 @@ final class Provider {
     }
 
     func handle(method: String, params: [String: JSONValue]) throws -> Any {
+        let admission: ComputerUseAdmission
+        do { admission = try ComputerUseAdmission.acquire(privileged: false) }
+        catch { throw ProviderError.coded("computer_use_paused", "Computer Use is paused for operator approval; retry after the privileged run ends") }
+        defer { admission.release() }
+        try assertNoProtectedPrompt()
+        let result = try handleAdmitted(method: method, params: params)
+        try assertNoProtectedPrompt()
+        return result
+    }
+
+    private func handleAdmitted(method: String, params: [String: JSONValue]) throws -> Any {
         switch method {
         case "handshake":
             return providerHandshake()
@@ -723,8 +734,15 @@ final class Provider {
     }
 
     private func rejectBlockedApp(_ app: AppDescriptor) throws {
+        if SensitiveSurfacePolicy.isProtected(bundle: app.bundleId) {
+            throw ProviderError.coded("approval_required", "This system surface requires a privileged operator-approved run")
+        }
         if let bundle = app.bundleId, blockedBundleIds.contains(bundle) {
             throw ProviderError.coded("app_blocked", "app '\(bundle)' is blocked for safety")
+        }
+        let root = AXUIElementCreateApplication(app.pid)
+        for window in copyArray(root, kAXWindowsAttribute as String) ?? [] {
+            try assertNormalWindowSafe(window, bundle: app.bundleId)
         }
     }
 
@@ -872,7 +890,7 @@ final class Provider {
             // Why: agents retry failed observations. Only the explicit setup flow
             // should open macOS privacy prompts/settings; runtime calls stay quiet.
             throw ProviderError.accessibilityUntrusted(
-                "Accessibility permission is required for Orca Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to Orca Computer Use, then retry."
+                "Accessibility permission is required for Orca Computer Use. Ask the operator to grant it directly in macOS; an enrolled local Mac can request computer privileged-run --pane accessibility for reviewed navigation only."
             )
         }
         let appElement = AXUIElementCreateApplication(app.pid)
@@ -1517,7 +1535,7 @@ final class Provider {
     }
 }
 
-private let blockedBundleIds: Set<String> = [
+private let blockedBundleIds: Set<String> = Set([
     "com.1password.1password",
     "com.1password.safari",
     "com.bitwarden.desktop",
@@ -1526,7 +1544,40 @@ private let blockedBundleIds: Set<String> = [
     "com.nordsec.nordpass",
     "me.proton.pass.electron",
     "me.proton.pass.catalyst",
-]
+]).union(SensitiveSurfacePolicy.blockedBundles)
+
+private func assertNoProtectedPrompt() throws {
+    let prompts: Set<String> = [SensitiveSurfacePolicy.approvalBundle, "com.apple.systempreferences",
+        "com.apple.SecurityAgent", "com.apple.authorizationhost", "com.apple.LocalAuthentication.UIAgent"]
+    guard let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], kCGNullWindowID) as? [[String: Any]] else {
+        throw ProviderError.coded("computer_use_paused", "Cannot verify protected-window exclusion")
+    }
+    for window in windows {
+        guard let pid = window[kCGWindowOwnerPID as String] as? pid_t,
+              let bundle = NSRunningApplication(processIdentifier: pid)?.bundleIdentifier else { continue }
+        if prompts.contains(bundle) {
+            throw ProviderError.coded("computer_use_paused", "Computer Use is paused while a protected system surface is visible")
+        }
+    }
+}
+
+private func assertNormalWindowSafe(_ root: AXUIElement, bundle: String?) throws {
+    var pending: [(AXUIElement, Int)] = [(root, 0)]
+    var visited = 0
+    while let (element, depth) = pending.popLast() {
+        visited += 1
+        guard visited <= 8192, depth <= 32 else {
+            throw ProviderError.coded("approval_required", "Cannot verify protected control exclusion")
+        }
+        if SensitiveSurfacePolicy.isProtected(bundle: bundle,
+            role: stringAttribute(element, kAXRoleAttribute as String),
+            subrole: stringAttribute(element, kAXSubroleAttribute as String)) {
+            throw ProviderError.coded("approval_required", "Protected dialogs and secure fields require operator handoff")
+        }
+        let children = copyArray(element, kAXChildrenAttribute as String) ?? []
+        pending.append(contentsOf: children.map { ($0, depth + 1) })
+    }
+}
 
 private func accessibilityTrusted() -> Bool {
     AXIsProcessTrusted()
@@ -4551,6 +4602,14 @@ private func runPermissionCheck(
     initialPermission: PermissionKind? = nil,
     copy: PermissionWindowCopy
 ) {
+    let admission: ComputerUseAdmission
+    do { admission = try ComputerUseAdmission.acquire(privileged: false) }
+    catch { fputs("computer_use_paused\n", stderr); exit(13) }
+    defer { admission.release() }
+    guard getenv("ORCA_BACKGROUND_LAUNCH") == nil else {
+        fputs("approval_required\n", stderr)
+        exit(13)
+    }
     // Why: a queued or cached-denial launch can start after the screen locks; Settings would open for nothing.
     if SessionLockProbe.isLocked() {
         fputs("\(SessionLockProbe.lockedMessage)\n", stderr)
@@ -4812,15 +4871,18 @@ if arguments.first == "--agent" {
     }
     runAgent(socketPath: arguments[1], token: token)
 } else if arguments.first == "--permissions" {
-    runPermissionCheck(copy: permissionCopy)
+    fputs("approval_required: Permission setup requires an operator-approved privileged run.\n", stderr)
+    exit(13)
 } else if arguments.first == "--permission" {
-    runPermissionCheck(
-        initialPermission: PermissionKind.parse(arguments.dropFirst().first),
-        copy: permissionCopy
-    )
+    fputs("approval_required: Permission setup requires an operator-approved privileged run.\n", stderr)
+    exit(13)
 } else if arguments.first == "--permission-status" {
+    let admission: ComputerUseAdmission
+    do { admission = try ComputerUseAdmission.acquire(privileged: false) }
+    catch { fputs("computer_use_paused\n", stderr); exit(13) }
     becomeSelfResponsible(required: true)
     printPermissionStatus()
+    admission.release()
 } else {
     runStdio()
 }

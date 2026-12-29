@@ -16,6 +16,8 @@ Use this skill to drive an app window through `orca computer`, in the background
 
 ## Preconditions
 
+On macOS, stop on protected system surfaces, permission dialogs, `approval_required`, `computer_use_paused`, or `operator_presence_unavailable`. Normal `computer.permissions` cannot open prompts. With explicit operator agreement, `ORCA computer privileged-run --pane accessibility` or `--pane screenshots` requests fixed navigation on an enrolled local biometric Mac; the operator must review its native window and approve a fresh biometric. OS consent remains manual. No shell, AppleScript, input injection, path override, or retry may substitute for that approval. Never automatically retry `outcome_unknown`.
+
 - `ORCA` is a placeholder for the executable you resolved in the stub; substitute it before running.
 - Prefer `--json`; see Screenshots below for image output.
 - Do not push, submit forms, send messages, buy items, delete data, change account settings, or expose secrets unless the user explicitly asked for that action.

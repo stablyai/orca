@@ -16,6 +16,10 @@ let package = Package(
         .executable(
             name: "orca-computer-use-macos",
             targets: ["OrcaComputerUseMacOS"]
+        ),
+        .executable(
+            name: "orca-privileged-cua",
+            targets: ["OrcaPrivilegedCUA"]
         )
     ],
     targets: [
@@ -28,10 +32,21 @@ let package = Package(
             dependencies: ["OrcaComputerUseMacOSCore"],
             path: "Sources/OrcaComputerUseMacOS"
         ),
+        .executableTarget(
+            name: "OrcaPrivilegedCUA",
+            dependencies: ["OrcaComputerUseMacOSCore"],
+            path: "Sources/OrcaPrivilegedCUA"
+        ),
         .testTarget(
             name: "OrcaComputerUseMacOSTests",
+            dependencies: ["OrcaComputerUseMacOSCore", "AdmissionProbe"],
+            path: "Tests/OrcaComputerUseMacOSTests",
+            resources: [.copy("PrivilegedCUAVectors.json")]
+        ),
+        .executableTarget(
+            name: "AdmissionProbe",
             dependencies: ["OrcaComputerUseMacOSCore"],
-            path: "Tests/OrcaComputerUseMacOSTests"
+            path: "Tests/AdmissionProbe"
         )
     ]
 )

@@ -905,6 +905,14 @@ module.exports = {
       // Strip unreachable foreign CPU slices from host-macOS fat binaries before signing.
       thinMacFatResourceBinaries(resourcesDir, macSliceArch(context.arch, 'macOS binary thinning'))
       await signMacComputerUseHelper(join(resourcesDir, 'Orca Computer Use.app'), context.packager)
+      const approvalApp = join(resourcesDir, 'Orca Privileged CUA.app')
+      if (existsSync(approvalApp)) {
+        execFileSync('codesign', ['--verify', '--deep', '--strict', approvalApp], {
+          stdio: 'inherit'
+        })
+      } else if (process.env.ORCA_PRIVILEGED_CUA_PROVISIONING_PROFILE) {
+        throw new Error('Missing separately signed Orca Privileged CUA app')
+      }
       const menuBarApp = join(resourcesDir, 'Orca Menu Bar.app')
       if (!existsSync(join(menuBarApp, 'Contents', 'MacOS', 'orca-menu-bar'))) {
         throw new Error('Missing Orca Menu Bar helper app')
@@ -1060,6 +1068,7 @@ module.exports = {
       '/Contents/Resources/Orca Menu Bar\\.app(?:/|$)',
       // afterPack signs these with their own entitlements; osx-sign would replace them with entitlementsInherit (#27320).
       '/Contents/Resources/Orca Computer Use\\.app(?:/|$)',
+      '/Contents/Resources/Orca Privileged CUA\\.app(?:/|$)',
       '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec|process-query)$',
       ...macTerminalHostSignIgnore
     ],
@@ -1088,6 +1097,14 @@ module.exports = {
         from: 'native/computer-use-macos/.build/release/Orca Computer Use.app',
         to: 'Orca Computer Use.app'
       },
+      ...(process.env.ORCA_PRIVILEGED_CUA_PROVISIONING_PROFILE
+        ? [
+            {
+              from: 'native/computer-use-macos/.build/release/Orca Privileged CUA.app',
+              to: 'Orca Privileged CUA.app'
+            }
+          ]
+        : []),
       {
         from: 'native/menu-bar-macos/.build/release/Orca Menu Bar.app',
         to: 'Orca Menu Bar.app'

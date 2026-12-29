@@ -711,6 +711,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'computer.permissions': CALLERS_0,
   'computer.permissionsStatus': CALLERS_0,
   'computer.pressKey': CALLERS_0,
+  'computer.privilegedRun': CALLERS_0,
   'computer.scroll': CALLERS_0,
   'computer.setValue': CALLERS_0,
   'computer.typeText': CALLERS_0,

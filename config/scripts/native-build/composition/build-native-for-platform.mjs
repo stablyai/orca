@@ -28,6 +28,11 @@ if (process.env.ORCA_REUSE_MACOS_NATIVE_HELPERS === '1') {
   const cachedOutputs = [
     'native/computer-use-macos/.build/release/orca-computer-use-macos',
     'native/computer-use-macos/.build/release/Orca Computer Use.app/Contents/MacOS/orca-computer-use-macos',
+    ...(process.env.ORCA_PRIVILEGED_CUA_PROVISIONING_PROFILE
+      ? [
+          'native/computer-use-macos/.build/release/Orca Privileged CUA.app/Contents/MacOS/orca-privileged-cua'
+        ]
+      : []),
     'native/keyboard-layout-macos/.build/release/orca-keyboard-layout',
     'native/menu-bar-macos/.build/release/Orca Menu Bar.app/Contents/MacOS/orca-menu-bar',
     'native/notification-status-macos/.build/release/orca-notification-status',

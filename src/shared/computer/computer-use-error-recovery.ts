@@ -11,6 +11,14 @@ export function computerUseErrorRecoveryData(
   message?: string
 ): ComputerUseErrorRecoveryData | undefined {
   switch (code) {
+    case 'approval_required':
+    case 'operator_presence_unavailable':
+    case 'computer_use_paused':
+    case 'outcome_unknown':
+      return recoverWith(
+        'Stop normal Computer Use and let the operator inspect the Mac directly. Never bypass the native biometric gate or retry an unknown outcome automatically.',
+        'Permission setup requires an enrolled local biometric Mac and an explicitly reviewed privileged run; macOS consent remains manual.'
+      )
     case 'app_not_found':
       return recoverWith(
         'Run `orca computer list-apps --json` and retry with the exact app name or bundle ID.',
@@ -82,7 +90,7 @@ export function computerUseErrorRecoveryData(
         )
       }
       return recoverWith(
-        'Run `orca computer permissions --json`, or `orca computer permissions --id accessibility --json` / `--id screenshots --json` when the message names one missing permission.',
+        'Ask the operator to grant the missing OS permission directly. On an enrolled Mac, request `orca computer privileged-run --pane accessibility` or `--pane screenshots` only with operator agreement; the operator must still approve macOS consent.',
         'For remote or SSH targets, verify the command is running inside an active graphical desktop session.'
       )
     case 'screen_locked':
