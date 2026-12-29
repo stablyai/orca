@@ -57,9 +57,6 @@ const buttonVariants = cva(
         ghost: 'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50',
         'chat-ghost':
           'hover:bg-accent hover:text-accent-foreground dark:hover:bg-accent/50 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong forced-colors:focus-visible:outline-solid forced-colors:focus-visible:outline-2 forced-colors:focus-visible:outline-offset-1 forced-colors:focus-visible:outline-[Highlight]',
-        // The mic while dictating: a faint grey under a strong icon, so it never competes with Send.
-        'dictation-active':
-          'bg-muted-foreground/25 text-foreground hover:bg-muted-foreground/35 dark:bg-muted-foreground/18 dark:hover:bg-muted-foreground/28 focus-visible:ring-2 focus-visible:ring-chat-foreground-strong',
         // A quiet secondary action under a title, such as a toast's "Show list": muted until hovered.
         'ghost-muted': mutedGhostButtonClasses,
         // `ghost-muted` at the edge of a clipped pane, where an outset focus ring would lose a side.
@@ -217,6 +214,8 @@ const buttonVariants = cva(
         // The chat composer's round Send/Stop/Steer, and its compact form for one-line boxes.
         'icon-round': 'size-8 rounded-full pointer-coarse:size-10',
         'icon-round-compact': 'size-6 rounded-full pointer-coarse:size-8',
+        // `icon-round` with words in it, for a Send that does something else first.
+        'round-label': 'h-8 gap-1.5 rounded-full px-3.5 text-[13px] pointer-coarse:h-10',
         'icon-lg': 'size-10',
         // Matches the tab strip's 26px pill height (--pill-height).
         'strip-pill':
