@@ -8,6 +8,7 @@ import {
 } from './csv-delimiter-detection'
 import { CSV_PAGED_PREVIEW_BYTES } from './csv-file-limits'
 import { csvRecordTokens } from './csv-source-record'
+import { parseCsv } from './csv-parse'
 import { serializeCsvRecord } from './csv-serialization'
 import type { CsvCellEdit, CsvTextDocument } from './csv-text-document'
 import { CsvPreviewError } from './csv-preview-error'
@@ -84,30 +85,56 @@ export function editCsvTextCells(
     return document.source
   }
   parts.push(document.source.slice(previousEnd))
+  return preserveCsvDelimiter(document, entries, parts, bytes)
+}
+
+function preserveCsvDelimiter(
+  document: CsvTextDocument,
+  entries: [number, string[]][],
+  parts: string[],
+  bytes: number
+): string {
   const result = parts.join('')
-  const otherDelimiter = document.delimiter === ';' ? ',' : document.delimiter === ',' ? ';' : null
-  if (!otherDelimiter || bytes >= CSV_PAGED_PREVIEW_BYTES) {
+  // The .tsv extension fixes the separator even when the same text in a .csv would switch.
+  const tabPath = document.delimiter === '\t' ? document.filePath : ''
+  if (bytes >= CSV_PAGED_PREVIEW_BYTES) {
     return result
   }
 
-  const addsOtherDelimiter = ([row, values]: [number, string[]]): boolean =>
-    values.some(
-      (value, column) => value !== document.rows[row]![column] && value.includes(otherDelimiter)
+  const otherDelimiters = [',', ';', '\t'].filter((delimiter) => delimiter !== document.delimiter)
+  const hasOtherDelimiter = (
+    [row, values]: [number, string[]],
+    when: 'before' | 'after'
+  ): boolean =>
+    values.some((value, column) => {
+      const original = document.rows[row]![column] ?? ''
+      const field = when === 'before' ? original : value
+      return value !== original && otherDelimiters.some((delimiter) => field.includes(delimiter))
+    })
+  if (
+    !entries.some(
+      (entry) => hasOtherDelimiter(entry, 'after') || hasOtherDelimiter(entry, 'before')
     )
-  if (!entries.some(addsOtherDelimiter) || detectCsvDelimiter('', result) === document.delimiter) {
+  ) {
+    return result
+  }
+  const detected = detectCsvDelimiter(tabPath, result)
+  if (detected === document.delimiter) {
     return result
   }
 
   // A delimiter the user picked by hand is no reason to requote data rows.
-  const wasDetected = detectCsvDelimiter('', document.source) === document.delimiter
+  const wasDetected = detectCsvDelimiter(tabPath, document.source) === document.delimiter
   let extra = 0
   const joinIfDetected = (): string | null => {
     if (bytes + extra >= CSV_PAGED_PREVIEW_BYTES) {
       return null
     }
     const candidate = parts.join('')
-    return detectCsvDelimiter('', candidate) === document.delimiter ? candidate : null
+    return detectCsvDelimiter(tabPath, candidate) === document.delimiter ? candidate : null
   }
+  let header = ''
+  let hadOtherDelimiter = false
   let sampled = 0
   let edited = 0
   for (let row = 0; edited < entries.length && sampled < CSV_SNIFF_RECORDS; row += 1) {
@@ -125,13 +152,15 @@ export function editCsvTextCells(
       continue
     }
     sampled += 1
-    if (isEdited && (sampled === 1 || wasDetected) && addsOtherDelimiter(entry)) {
+    header ||= record
+    hadOtherDelimiter ||= isEdited && hasOtherDelimiter(entry, 'before')
+    if (isEdited && (sampled === 1 || wasDetected) && hasOtherDelimiter(entry, 'after')) {
       parts[part] = serializeCsvRecord(
         entry[1],
         document.delimiter,
         document.rows[row]!,
         csvRecordTokens(document, row),
-        { quoteIfContains: otherDelimiter }
+        { quoteIfContains: otherDelimiters }
       )
       // Only the extra ASCII quotes count toward the size limit.
       extra += parts[part].length - record.length
@@ -142,5 +171,31 @@ export function editCsvTextCells(
       }
     }
   }
-  return joinIfDetected() ?? result
+  const quoted = extra > 0 ? joinIfDetected() : null
+  if (quoted !== null || !hadOtherDelimiter || !wasDetected) {
+    return quoted ?? result
+  }
+
+  // Removing a comma can leave one in every row, with none left in the edited cell to quote.
+  const protectedHeader = quoteHeaderDelimiter(header, document.delimiter, detected)
+  if (
+    protectedHeader === header ||
+    bytes + protectedHeader.length - header.length >= CSV_PAGED_PREVIEW_BYTES
+  ) {
+    return result
+  }
+  const candidate = result.replace(header, () => protectedHeader)
+  return detectCsvDelimiter(tabPath, candidate) === document.delimiter ? candidate : result
+}
+
+function quoteHeaderDelimiter(header: string, delimiter: string, detected: string): string {
+  const fields: string[] = []
+  parseCsv(header, delimiter, {
+    stripBom: false,
+    onField: (start, end) => {
+      const token = header.slice(start, end)
+      fields.push(token.includes(detected) && !token.includes('"') ? `"${token}"` : token)
+    }
+  })
+  return fields.join(delimiter)
 }

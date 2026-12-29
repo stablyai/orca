@@ -208,6 +208,18 @@ describe('reconcileSerializedMarkdown', () => {
     ['a tab', '* a\n\t* b\n', '\t* new\n', '\t* c\n* d'],
     ['four spaces', '- a\n    - b\n', '    - new\n', '    - c\n- d'],
     ['a margin', '  * a\n    * b\n', '    * new\n', '    * c\n  * d'],
+    [
+      'a margin with wrapped text',
+      '  * a\n    a\n    * b\n',
+      '    * new\n',
+      '    * c\n      c\n  * d'
+    ],
+    [
+      'a margin with a table right below text',
+      '  * a\n    | p | q |\n    | --- | --- |\n    * b\n',
+      '    * new\n',
+      '    * c\n  * d'
+    ],
     ['a tab below code', '    ```\n\n- a\n\t- b\n', '\t- new\n', '\t- c\n- d'],
     ['a tab around a fence', '* a\n\n\t```\n\t* x\n\t```\n\n\t* b\n', '\t* new\n', '\t* c\n* d']
   ])('changes nothing else when a list indented by %s gains an item', (_, before, added, after) => {
@@ -251,6 +263,23 @@ describe('reconcileSerializedMarkdown', () => {
       } finally {
         editor.destroy()
       }
+    }
+  )
+
+  it.each(['*   ', '-  ', '*\t'])(
+    'changes only the item that is nested in a list marked %j',
+    (mark) => {
+      const originalSource = `${mark}a\n${mark}b\n${mark}c\n`
+      const baseCanonical = realRoundTrip(originalSource)
+
+      expect(
+        reconcileSerializedMarkdown({
+          originalSource,
+          baseCanonical,
+          edited: baseCanonical.replace('- b', '  - b'),
+          roundTrip: realRoundTrip
+        })
+      ).toBe(originalSource.replace(`${mark}b`, `${mark === '-  ' ? '   ' : '    '}${mark}b`))
     }
   )
 
