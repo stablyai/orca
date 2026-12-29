@@ -306,6 +306,7 @@ export function TerminalAdvancedSection({
         >
           <SettingsRow
             alignTop
+            setting="terminalWindowsPowerShellImplementation"
             label={t('auto.components.settings.TerminalPane.1be0263c55', 'PowerShell version')}
             description={
               pwshAvailable ? (
