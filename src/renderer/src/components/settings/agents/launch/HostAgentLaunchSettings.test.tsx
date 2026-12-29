@@ -5,11 +5,12 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { AgentLaunchSettingsCatalog } from './AgentLaunchSettingsCatalog'
 import { HostAgentLaunchSettings } from './HostAgentLaunchSettings'
 
-const host = vi.hoisted(() => ({
-  reached: [] as unknown[],
-  reply: () => {},
-  mutate: undefined as ComponentProps<typeof AgentLaunchSettingsCatalog>['mutate'] | undefined
-}))
+type HostFake = {
+  reached: unknown[]
+  reply: () => void
+  mutate?: ComponentProps<typeof AgentLaunchSettingsCatalog>['mutate']
+}
+const host = vi.hoisted((): HostFake => ({ reached: [], reply: () => {} }))
 const settings = { defaultTuiAgent: null, disabledTuiAgents: [], agentCmdOverrides: {} }
 
 vi.mock('./AgentLaunchSettingsCatalog', () => ({
