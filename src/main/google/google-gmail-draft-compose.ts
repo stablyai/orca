@@ -67,7 +67,7 @@ function quoted(message: Message, said: string): string {
   ].join('\n')
 }
 
-function forwarded(message: Message, body: string): string {
+function escapeHtml(value: string): string {\n  return value.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('\\"', '&quot;')\n}\n\nfunction forwarded(message: Message, body: string): string {
   return [
     '---------- Forwarded message ---------',
     `From: ${header(message, 'From') ?? ''}`,
@@ -160,7 +160,7 @@ export async function composeReply(api: GoogleApi, args: GmailDraftArgs): Promis
     )
   }
   const to = people([...replyTo, ...args.to], new Set([me]))
-  const messageId = header(original, 'Message-ID')
+  const originalText = await gmailBodyText(api, original)\n  const messageId = header(original, 'Message-ID')
   const references = replyReferences(original, messageId)
   return {
     kind: 'reply',
