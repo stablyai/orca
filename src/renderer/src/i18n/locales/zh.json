@@ -36961,7 +36961,15 @@
     "workspacePortStopFailed": "停止进程失败。",
     "workspacePortHostMismatch": "此端口出现在与工作区运行主机不同的主机上。请先重新扫描。",
     "workspacePortSshStopUnsupported": "尚不支持在 SSH 主机上停止进程。",
-    "workspacePortNotOnServer": "此工作区未在此服务器上运行。"
+    "workspacePortNotOnServer": "此工作区未在此服务器上运行。",
+    "branchNoLongerAvailable": "此分支已不可用。请刷新分支列表并选择其他分支",
+    "branchRemotesUnreadable": "Orca 无法读取此仓库的远程。请在终端中检查其远程设置，然后重试",
+    "branchRemoteNotConfigured": "此远程已不再配置。请从已配置的远程获取，然后重试",
+    "branchAlreadyExists": "名为 {{branch}} 的本地分支已存在。请改为切换到该分支",
+    "branchCheckedOutElsewhere": "已在 {{path}} 中检出。请打开该工作区，或在终端中切换其分支，然后重试",
+    "branchTrackingNotFetched": "Orca 无法为 {{branch}} 设置跟踪，因为此远程分支不在该远程的获取设置中。请更新该远程的获取设置并获取此分支，然后重试",
+    "branchTrackingBusy": "Orca 无法设置跟踪，因为另一个 Git 操作正在更新此仓库。请等待其完成，然后重试",
+    "branchSwitchFailed": "Orca 无法切换分支。请在终端中检查此仓库，然后重试"
   },
   "ports": {
     "relayedForwards": {

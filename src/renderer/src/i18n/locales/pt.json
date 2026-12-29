@@ -37652,7 +37652,15 @@
     "workspacePortStopFailed": "Falha ao parar o processo.",
     "workspacePortHostMismatch": "Esta porta foi encontrada em um host diferente daquele em que o espaço de trabalho é executado. Escaneie novamente primeiro.",
     "workspacePortSshStopUnsupported": "Ainda não há suporte para parar processos em um host SSH.",
-    "workspacePortNotOnServer": "Este espaço de trabalho não é executado neste servidor."
+    "workspacePortNotOnServer": "Este espaço de trabalho não é executado neste servidor.",
+    "branchNoLongerAvailable": "Esta branch não está mais disponível. Atualize a lista de branches e escolha outra.",
+    "branchRemotesUnreadable": "O Orca não conseguiu ler os remotes deste repositório. Verifique as configurações de remote em um terminal e tente novamente.",
+    "branchRemoteNotConfigured": "Este remote não está mais configurado. Faça fetch de um remote configurado e tente novamente.",
+    "branchAlreadyExists": "Já existe uma branch local chamada {{branch}}. Troque para essa branch.",
+    "branchCheckedOutElsewhere": "É a branch ativa em {{path}}. Abra esse espaço de trabalho ou troque a branch dele em um terminal e tente novamente.",
+    "branchTrackingNotFetched": "O Orca não conseguiu configurar o rastreamento de {{branch}} porque esta branch remota não está incluída nas configurações de fetch do remote. Atualize essas configurações, faça fetch da branch e tente novamente.",
+    "branchTrackingBusy": "O Orca não conseguiu configurar o rastreamento porque outra ação do Git está atualizando este repositório. Aguarde até que termine e tente novamente.",
+    "branchSwitchFailed": "O Orca não conseguiu trocar de branch. Verifique este repositório em um terminal e tente novamente."
   },
   "ports": {
     "relayedForwards": {

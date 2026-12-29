@@ -36963,7 +36963,15 @@
     "workspacePortStopFailed": "Süreç durdurulamadı.",
     "workspacePortHostMismatch": "Bu bağlantı noktası, çalışma alanının çalıştığı ana makineden farklı bir ana makinede bulundu. Önce yeniden tarayın.",
     "workspacePortSshStopUnsupported": "SSH ana makinesindeki süreçleri durdurma henüz desteklenmiyor.",
-    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor."
+    "workspacePortNotOnServer": "Bu çalışma alanı bu sunucuda çalışmıyor.",
+    "branchNoLongerAvailable": "Bu dal artık kullanılamıyor. Dal listesini yenileyip başka bir dal seçin.",
+    "branchRemotesUnreadable": "Orca bu deponun remote'larını okuyamadı. Remote ayarlarını terminalde kontrol edip tekrar deneyin.",
+    "branchRemoteNotConfigured": "Bu remote artık yapılandırılmış değil. Yapılandırılmış bir remote'tan fetch yapıp tekrar deneyin.",
+    "branchAlreadyExists": "{{branch}} adlı bir yerel dal zaten var. Bunun yerine o dala geçin.",
+    "branchCheckedOutElsewhere": "Bu dal {{path}} konumunda açık. O çalışma alanını açın veya oradaki dalı terminalde değiştirip tekrar deneyin.",
+    "branchTrackingNotFetched": "Bu uzak dal, remote'un fetch ayarlarında yer almadığı için Orca {{branch}} dalının takibini ayarlayamadı. Remote'un fetch ayarlarını güncelleyin, dalı fetch edin ve tekrar deneyin.",
+    "branchTrackingBusy": "Başka bir Git eylemi bu depoyu güncellediği için Orca dal takibini ayarlayamadı. Bitmesini bekleyip tekrar deneyin.",
+    "branchSwitchFailed": "Orca dal değiştiremedi. Bu depoyu terminalde kontrol edip tekrar deneyin."
   },
   "ports": {
     "relayedForwards": {

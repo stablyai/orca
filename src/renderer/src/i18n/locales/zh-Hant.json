@@ -36960,7 +36960,15 @@
     "workspacePortStopFailed": "無法停止行程。",
     "workspacePortHostMismatch": "掃描到此連接埠的主機與執行工作區的主機不同。請先重新掃描。",
     "workspacePortSshStopUnsupported": "目前還不支援停止 SSH 主機上的行程。",
-    "workspacePortNotOnServer": "此工作區並非在這台伺服器上執行。"
+    "workspacePortNotOnServer": "此工作區並非在這台伺服器上執行。",
+    "branchNoLongerAvailable": "此分支已無法使用。請重新整理分支清單，然後選擇其他分支。",
+    "branchRemotesUnreadable": "Orca 無法讀取此存放庫的遠端。請在終端機中檢查其遠端設定，然後再試一次。",
+    "branchRemoteNotConfigured": "此遠端已不再設定。請從已設定的遠端擷取，然後再試一次。",
+    "branchAlreadyExists": "名為 {{branch}} 的本機分支已存在。請改為切換到該分支。",
+    "branchCheckedOutElsewhere": "已在 {{path}} 中簽出。請開啟該工作區，或在終端機中切換其分支，然後再試一次。",
+    "branchTrackingNotFetched": "Orca 無法為 {{branch}} 設定追蹤，因為此遠端分支不在該遠端的擷取設定中。請更新該遠端的擷取設定並擷取此分支，然後再試一次。",
+    "branchTrackingBusy": "Orca 無法設定追蹤，因為另一個 Git 操作正在更新此存放庫。請等待其完成，然後再試一次。",
+    "branchSwitchFailed": "Orca 無法切換分支。請在終端機中檢查此存放庫，然後再試一次。"
   },
   "ports": {
     "relayedForwards": {

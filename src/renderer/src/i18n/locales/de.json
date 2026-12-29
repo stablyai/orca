@@ -36963,7 +36963,15 @@
     "workspacePortStopFailed": "Der Prozess konnte nicht gestoppt werden.",
     "workspacePortHostMismatch": "Dieser Port wurde auf einem anderen Host gefunden als dem, auf dem der Arbeitsbereich läuft. Scanne zuerst erneut.",
     "workspacePortSshStopUnsupported": "Das Stoppen von Prozessen auf einem SSH-Host wird noch nicht unterstützt.",
-    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server."
+    "workspacePortNotOnServer": "Dieser Arbeitsbereich läuft nicht auf diesem Server.",
+    "branchNoLongerAvailable": "Dieser Branch ist nicht mehr verfügbar. Aktualisiere die Branch-Liste und wähle einen anderen Branch.",
+    "branchRemotesUnreadable": "Orca konnte die Remotes dieses Repositorys nicht lesen. Prüfe die Remote-Einstellungen im Terminal und versuche es erneut.",
+    "branchRemoteNotConfigured": "Dieses Remote ist nicht mehr konfiguriert. Führe einen Fetch von einem konfigurierten Remote aus und versuche es erneut.",
+    "branchAlreadyExists": "Ein lokaler Branch namens {{branch}} existiert bereits. Wechsle stattdessen zu diesem Branch.",
+    "branchCheckedOutElsewhere": "Ausgecheckt in {{path}}. Öffne diesen Arbeitsbereich oder wechsle dort den Branch im Terminal und versuche es erneut.",
+    "branchTrackingNotFetched": "Orca konnte das Tracking für {{branch}} nicht einrichten, weil dieser Remote-Branch nicht in den Fetch-Einstellungen des Remotes enthalten ist. Passe die Fetch-Einstellungen des Remotes an, rufe den Branch per Fetch ab und versuche es erneut.",
+    "branchTrackingBusy": "Orca konnte das Tracking nicht einrichten, weil eine andere Git-Aktion dieses Repository gerade aktualisiert. Warte, bis sie abgeschlossen ist, und versuche es erneut.",
+    "branchSwitchFailed": "Orca konnte den Branch nicht wechseln. Prüfe dieses Repository im Terminal und versuche es erneut."
   },
   "ports": {
     "relayedForwards": {

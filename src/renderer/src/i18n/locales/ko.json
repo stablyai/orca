@@ -36961,7 +36961,15 @@
     "workspacePortStopFailed": "프로세스를 중지하지 못했습니다.",
     "workspacePortHostMismatch": "이 포트는 워크스페이스가 실행 중인 호스트와 다른 호스트에서 발견되었습니다. 먼저 다시 스캔하세요.",
     "workspacePortSshStopUnsupported": "SSH 호스트에서 프로세스 중지는 아직 지원되지 않습니다.",
-    "workspacePortNotOnServer": "이 워크스페이스는 이 서버에서 실행되지 않습니다."
+    "workspacePortNotOnServer": "이 워크스페이스는 이 서버에서 실행되지 않습니다.",
+    "branchNoLongerAvailable": "이 브랜치를 더 이상 사용할 수 없습니다. 브랜치 목록을 새로고침하고 다른 브랜치를 선택하세요.",
+    "branchRemotesUnreadable": "Orca가 이 저장소의 원격을 읽지 못했습니다. 터미널에서 원격 설정을 확인한 후 다시 시도하세요.",
+    "branchRemoteNotConfigured": "이 원격은 더 이상 설정되어 있지 않습니다. 설정된 원격에서 가져오기(fetch)를 실행한 후 다시 시도하세요.",
+    "branchAlreadyExists": "{{branch}}(이)라는 로컬 브랜치가 이미 있습니다. 해당 브랜치로 전환하세요.",
+    "branchCheckedOutElsewhere": "{{path}}에서 체크아웃되어 있습니다. 해당 워크스페이스를 열거나 터미널에서 그곳의 브랜치를 전환한 후 다시 시도하세요.",
+    "branchTrackingNotFetched": "이 원격 브랜치가 원격의 가져오기(fetch) 설정에 포함되어 있지 않아 Orca가 {{branch}}의 추적을 설정하지 못했습니다. 원격의 가져오기 설정을 수정하고 브랜치를 가져온 후 다시 시도하세요.",
+    "branchTrackingBusy": "다른 Git 작업이 이 저장소를 업데이트하고 있어 Orca가 추적을 설정하지 못했습니다. 끝날 때까지 기다린 후 다시 시도하세요.",
+    "branchSwitchFailed": "Orca가 브랜치를 전환하지 못했습니다. 터미널에서 이 저장소를 확인한 후 다시 시도하세요."
   },
   "ports": {
     "relayedForwards": {
