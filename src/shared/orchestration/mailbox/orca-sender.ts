@@ -16,13 +16,20 @@ export type OrcaSenderMail = keyof typeof ORCA_SENDERS
 const senders = Object.values(ORCA_SENDERS)
 // Not the `orca:` prefix: `from` is caller-chosen, and only these named senders are refused.
 const RESERVED: ReadonlySet<string> = new Set(senders.map(({ from }) => from))
+const SENDER_OF: ReadonlyMap<string, string> = new Map(
+  Object.entries(ORCA_SENDERS).map(([mark, { from }]) => [mark, from])
+)
 const NO_REPLY: ReadonlySet<string> = new Set(
   senders.filter(({ takesReplies }) => !takesReplies).map(({ from }) => from)
 )
 
-/** A sender no caller may write as. */
 export function isReservedOrcaSender(from: string): boolean {
   return RESERVED.has(from)
+}
+
+/** Each of Orca's own senders is open only to its own kind of mail. */
+export function mayWriteAs(from: string, mark: string | undefined): boolean {
+  return !RESERVED.has(from) || (mark !== undefined && SENDER_OF.get(mark) === from)
 }
 
 /** Orca's own item and question mail have no mailbox: a reply to one reaches nobody. */

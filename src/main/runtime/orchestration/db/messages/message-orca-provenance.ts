@@ -1,8 +1,5 @@
 import { BOT_SIDE_CHAT_NOTICE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
-import {
-  isReservedOrcaSender,
-  type OrcaSenderMail
-} from '#shared/orchestration/mailbox/orca-sender'
+import { mayWriteAs, type OrcaSenderMail } from '#shared/orchestration/mailbox/orca-sender'
 import type { WorkerSettings } from '../../../../../shared/orchestration/workers/worker-settings'
 import { OrchestrationError } from '../../orchestration-error'
 
@@ -19,10 +16,7 @@ export function callerMailProvenance(msg: {
   orcaAuthored?: OrcaAuthoredMail
 }): string | undefined {
   const { from, payload, orcaAuthored } = msg
-  if (
-    (orcaAuthored === undefined || orcaAuthored === 'bot-request') &&
-    isReservedOrcaSender(from)
-  ) {
+  if (!mayWriteAs(from, orcaAuthored)) {
     throw new OrchestrationError('invalid_argument', `${from} is Orca's own sender.`)
   }
   if (!payload) {
