@@ -25,6 +25,8 @@ import { BotItemsStore } from './bot-items-store'
 import { deleteAutomationRecordingCancelledWait } from '../automations/bot-wait-cancel'
 import { waitEndEffects, type WaitEndRuntime } from '../automations/bot-waits'
 
+type WaitCancelRuntime = Parameters<typeof deleteAutomationRecordingCancelledWait>[0]
+
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
   safeStorage: {
@@ -79,8 +81,9 @@ describe('a linked automation ending', () => {
   })
 
   /** The host's calls, on the real store; `waitEnded` writes the items store as the host does. */
-  function runtime(): WaitEndRuntime &
-    Parameters<typeof deleteAutomationRecordingCancelledWait>[0] {
+  function runtime(
+    inAutomationLane: WaitCancelRuntime['parts']['bots']['inAutomationLane'] = (_id, run) => run()
+  ): WaitEndRuntime & WaitCancelRuntime {
     const show = (id: string) => {
       const found = store.listAutomations().find((automation) => automation.id === id)
       if (!found) {
@@ -99,13 +102,15 @@ describe('a linked automation ending', () => {
       deleteAutomation: remove,
       removeEndedWait: remove,
       parts: {
-        bots: { records: { update: async () => undefined } },
+        bots: {
+          inAutomationLane,
+          botItems: { waitEnded: async (ended) => void items.waitEnded(ended) },
+          records: { update: async () => undefined }
+        },
         host: {
           openAgentSessionRecordStore: async () => ({ cardsQueuedByAutomation: async () => [] })
         }
-      },
-      inAutomationLane: (_id, operation) => operation(),
-      botItems: { waitEnded: async (ended) => void items.waitEnded(ended) }
+      }
     }
   }
 
@@ -290,7 +295,7 @@ describe('a linked automation ending', () => {
         available: () => true
       }
     })
-    const base = runtime()
+    const base = runtime((id, operation) => service.runInAutomationLane(id, operation))
     let inFlight = 0
     let maxConcurrent = 0
     let deleteCalls = 0
@@ -311,10 +316,8 @@ describe('a linked automation ending', () => {
       store.deleteAutomation(id)
       return { removed: true, id }
     }
-    const racingRuntime: WaitEndRuntime &
-      Parameters<typeof deleteAutomationRecordingCancelledWait>[0] = {
+    const racingRuntime: WaitEndRuntime & WaitCancelRuntime = {
       ...base,
-      inAutomationLane: (id, operation) => service.runInAutomationLane(id, operation),
       deleteAutomation: gatedRemove,
       removeEndedWait: gatedRemove
     }
@@ -413,7 +416,7 @@ describe('a linked automation ending', () => {
         completion: Promise.resolve({ status: 'completed' as const, outputSnapshot: null })
       }))
       const service = botService(launch)
-      const base = runtime()
+      const base = runtime((id, operation) => service.runAutomationRemoval(id, operation))
       service.start()
       try {
         await vi.advanceTimersByTimeAsync(2 * TICK_MS)
@@ -422,7 +425,6 @@ describe('a linked automation ending', () => {
         const removed = deleteAutomationRecordingCancelledWait(
           {
             ...base,
-            inAutomationLane: (id, operation) => service.runAutomationRemoval(id, operation),
             deleteAutomation: async (id) => {
               if (removal === 'refused') {
                 throw new Error('owner changed')
@@ -458,12 +460,11 @@ describe('a linked automation ending', () => {
     const automation = watch(Date.now() + TICK_MS)
     store.updateAutomation(automation.id, { precheck: { command: 'true', timeoutSeconds: 3600 } })
     const service = botService(() => Promise.reject(new Error('unexpected launch')))
-    const base = runtime()
+    const base = runtime((id, operation) => service.runAutomationRemoval(id, operation))
     const remove = (deleteAutomation: typeof base.deleteAutomation) =>
       deleteAutomationRecordingCancelledWait(
         {
           ...base,
-          inAutomationLane: (id, op) => service.runAutomationRemoval(id, op),
           deleteAutomation
         },
         automation.id,
