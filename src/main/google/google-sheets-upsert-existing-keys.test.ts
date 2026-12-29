@@ -73,3 +73,32 @@ it('refuses ambiguous stored keys before changing any row while leaving unrelate
     { majorDimension: 'ROWS', values: [['new', 1]] }
   ])
 })
+
+it('rejects a rounded integer key before writing any row and accepts the exact string ID', async () => {
+  const stored = [
+    ['SKU', 'Stock'],
+    ['9007199254740992', '1'],
+    ['9007199254740993', '2']
+  ]
+  const writes: GoogleWrite[] = []
+  const api = spreadsheet(stored, writes)
+  await expect(
+    upsertSheet(api, {
+      ref: id,
+      key: 'SKU',
+      values: [
+        ['new', 4],
+        [Number('9007199254740993'), 7]
+      ]
+    })
+  ).rejects.toThrow('Quote large IDs')
+  expect(writes).toEqual([])
+
+  await upsertSheet(api, { ref: id, key: 'SKU', values: [['9007199254740993', 7]] })
+  expect(writes.map((write) => write.json)).toEqual([
+    {
+      valueInputOption: 'USER_ENTERED',
+      data: [{ range: "'Stock'!A3", values: [[null, 7]] }]
+    }
+  ])
+})

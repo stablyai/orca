@@ -297,6 +297,13 @@ export async function upsertSheet(
       )
       continue
     }
+    // JSON can round a large integer to a different stored ID before matching.
+    const key = row[keyIndex]
+    if (typeof key === 'number' && Number.isInteger(key) && !Number.isSafeInteger(key)) {
+      throw new GoogleToolError(
+        'An integer key may have rounded to another row. Quote large IDs as JSON strings. Nothing changed.'
+      )
+    }
     // Sheets skips null: writing the matched key again could turn a stored text ID into a number.
     updates.push({
       range: `${quotedTab(tab)}!${columnLetters(origin.column)}${origin.row + at}`,
