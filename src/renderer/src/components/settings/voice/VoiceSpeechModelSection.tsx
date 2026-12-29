@@ -172,7 +172,6 @@ export function VoiceSpeechModelSection({
         voiceSettings={voiceSettings}
         selectedModel={selectedModel}
         catalog={catalog}
-        ratingLanguage={ratingLanguage}
         onUpdateVoiceSettings={onUpdateVoiceSettings}
       />
     </SettingsGroup>

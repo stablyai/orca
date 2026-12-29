@@ -5,7 +5,6 @@ import {
   DICTATION_LANGUAGES,
   engineDictationLanguage
 } from '../../../../../shared/speech/models/dictation-language'
-import { expectedSpeechLanguage } from '#shared/speech/models/speech-model-quality'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { languageDisplayName, uiCollator } from '@/i18n/ui-intl-formatters'
@@ -20,7 +19,6 @@ const NAME_COLLATOR: Intl.CollatorOptions = { sensitivity: 'base' }
 function describeLanguageSetting(
   model: SpeechModelManifest | undefined,
   language: string,
-  ratingLanguage: string,
   modelIgnoresLanguage: boolean,
   t: Translate = translate,
   intlLocale?: string
@@ -42,12 +40,9 @@ function describeLanguageSetting(
   }
   if (model?.languageSpecific && !engineDictationLanguage(model, language)) {
     return t(
-      'components.settings.voice.dictationLanguage.expectsOne',
-      "Choose the language you speak. {{model}} can't detect it, so it expects {{language}}.",
-      {
-        model: speechModelLabel(model, t),
-        language: languageDisplayName(expectedSpeechLanguage(model, ratingLanguage), intlLocale)
-      }
+      'components.settings.voice.dictationLanguage.cannotDetect',
+      "Choose the language you speak. {{model}} can't detect it.",
+      { model: speechModelLabel(model, t) }
     )
   }
   if (model && language !== DICTATION_LANGUAGE_AUTO && !engineDictationLanguage(model, language)) {
@@ -67,8 +62,6 @@ type VoiceDictationLanguageSettingProps = {
   voiceSettings: VoiceSettings
   selectedModel: SpeechModelManifest | undefined
   catalog: readonly SpeechModelManifest[]
-  /** The language Auto-detect stands for when the model can't detect one. */
-  ratingLanguage: string
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   className?: string
 }
@@ -77,7 +70,6 @@ export function VoiceDictationLanguageSetting({
   voiceSettings,
   selectedModel,
   catalog,
-  ratingLanguage,
   onUpdateVoiceSettings,
   className
 }: VoiceDictationLanguageSettingProps): React.JSX.Element {
@@ -111,7 +103,6 @@ export function VoiceDictationLanguageSetting({
       description={describeLanguageSetting(
         selectedModel,
         language,
-        ratingLanguage,
         modelIgnoresLanguage,
         t,
         intlLocale

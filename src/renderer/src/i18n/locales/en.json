@@ -26334,7 +26334,7 @@
           "rated": "The language you speak. Quality is rated for it.",
           "alwaysUses": "The language you speak. {{model}} always uses {{language}}.",
           "detectsItself": "The language you speak. {{model}} detects it by itself.",
-          "expectsOne": "Choose the language you speak. {{model}} can't detect it, so it expects {{language}}."
+          "cannotDetect": "Choose the language you speak. {{model}} can't detect it."
         },
         "modelUnload": {
           "cloud": "Cloud models run on the provider’s servers, so nothing stays loaded here."
@@ -26413,10 +26413,10 @@
             "whisperTurbo": "Most languages, about 100. Slow without a GPU.",
             "senseVoice": "Fast. For Chinese, Japanese and Korean.",
             "nemotron": "{{languages}} languages, including Arabic, Hindi and Japanese.",
-            "tinyAsr": "For {{languages}}. Small download, no GPU needed.",
             "whisperTinyTrial": "Small download. Good for trying dictation out."
           },
-          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team."
+          "teamLocalOnly": "Cloud speech models and AI cleanup are turned off by your team.",
+          "downloadingLanguages": "{{languages}} · {{percent}}%"
         },
         "vocabulary": {
           "title": "Vocabulary",

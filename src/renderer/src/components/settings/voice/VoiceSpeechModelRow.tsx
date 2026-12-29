@@ -54,7 +54,8 @@ export function VoiceSpeechModelRow({
   const needsUpdate = state?.needsUpdate === true && !downloading
   const totalMb = Math.round((manifest.sizeBytes ?? 0) / 1_000_000)
 
-  let subline: React.ReactNode = speechModelDescription(manifest, t, intlLocale)
+  const description = speechModelDescription(manifest, t, intlLocale)
+  let subline: React.ReactNode = description
   if (retired) {
     subline = t(
       'components.settings.voice.models.retired',
@@ -62,6 +63,12 @@ export function VoiceSpeechModelRow({
     )
   } else if (state?.status === 'extracting') {
     subline = t('auto.components.settings.VoicePane.61a16c8141', 'Extracting...')
+  } else if (downloading && manifest.languageSpecific) {
+    subline = t(
+      'components.settings.voice.models.downloadingLanguages',
+      '{{languages}} · {{percent}}%',
+      { languages: description, percent: Math.round((state?.progress ?? 0) * 100) }
+    )
   } else if (downloading) {
     subline = t(
       'components.settings.voice.models.downloadingProgress',

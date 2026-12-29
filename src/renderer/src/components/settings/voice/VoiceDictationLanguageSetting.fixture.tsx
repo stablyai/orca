@@ -37,7 +37,6 @@ function render(
       voiceSettings={{ ...getDefaultVoiceSettings(), enabled: true, dictationLanguage }}
       selectedModel={selectedModel}
       catalog={selectedModel ? [selectedModel] : []}
-      ratingLanguage="en"
       onUpdateVoiceSettings={() => {}}
     />
   )

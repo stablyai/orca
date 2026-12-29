@@ -182,7 +182,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
 - **Test** — record and play back a microphone sample. When the speech model is ready, Orca also shows its transcript.
 - **Stop After Silence** — under Voice → Input, choose 30 seconds, one minute, two minutes, or Off. Orca keeps the text captured when dictation stops.
 - **Dictation mode** — **Toggle** (press shortcut to start/stop), **Hold** (hold shortcut to talk), or **Auto** (hold to talk or tap to toggle).
-- **Dictation language** — choose the language used by Whisper, SenseVoice, TinyASR, and OpenAI dictation models. TinyASR can't detect the language, so with **Auto-detect** it expects your system or app language.
+- **Dictation language** — choose the language used by Whisper, SenseVoice, TinyASR, and OpenAI dictation models. TinyASR can't detect it, so choose yours.
 - **Speech Model** — download/select an on-device model, or use cloud OpenAI models after pasting an API key:
   - **Parakeet TDT v3** (recommended) — multilingual European languages, offline.
   - **Parakeet TDT v2** — English, faster.
@@ -193,7 +193,7 @@ Choose whether agents open as chats under **Settings → Chat & voice** or **Set
   - **Parakeet TDT-CTC JA** — Japanese.
   - **SenseVoice** — ZH / EN / JA / KO / Cantonese with auto language detection.
   - **Whisper Tiny** — 90+ languages, lower accuracy.
-  - **TinyASR** — about 35 MB each, with live text and no GPU needed. Voice lists the ones for your dictation language, so choose that first; languages include Gujarati, Khmer, Kurdish, and Uzbek.
+  - **TinyASR** — about 35 MB each, live text, no GPU needed. Choose your dictation language first to see its models.
   - **GPT Transcribe** — cloud; needs an OpenAI key under the same pane. A saved GPT-4o mini or GPT-4o Transcribe choice moves to it, since OpenAI shuts those down on 2027-02-26.
 - You can also configure an OpenAI-compatible transcription service, choose whether to use the GPU for on-device models, add personal or repository vocabulary, and remove filler words.
 - With voice enabled, Orca loads the on-device speech model ahead of your first dictation. Use **Unload Speech Model** to choose when to free that memory.

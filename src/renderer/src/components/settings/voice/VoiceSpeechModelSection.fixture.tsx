@@ -131,7 +131,8 @@ export const english = defineFixture({
       [
         { id: 'parakeet-tdt-0.6b-v3-int8', status: 'ready' },
         { id: 'whisper-tiny', status: 'ready' },
-        { id: 'sense-voice-zh-en-ja-ko-yue', status: 'downloading', progress: 0.42 }
+        { id: 'sense-voice-zh-en-ja-ko-yue', status: 'downloading', progress: 0.42 },
+        { id: 'tinyasr-en-ru-uk', status: 'downloading', progress: 0.34 }
       ],
       'en'
     )

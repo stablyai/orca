@@ -18,14 +18,9 @@ export function speechModelDescription(
     )
   }
   if (manifest.type === 'tinyasr') {
-    return t(
-      'components.settings.voice.models.about.tinyAsr',
-      'For {{languages}}. Small download, no GPU needed.',
-      {
-        languages: new Intl.ListFormat(intlLocale, { type: 'conjunction' }).format(
-          manifest.languages.map((code) => languageDisplayName(code, intlLocale))
-        )
-      }
+    // These models share a name, so their languages are what tells them apart.
+    return new Intl.ListFormat(intlLocale, { type: 'unit' }).format(
+      manifest.languages.map((code) => languageDisplayName(code, intlLocale))
     )
   }
   const languages = manifest.languages.length
