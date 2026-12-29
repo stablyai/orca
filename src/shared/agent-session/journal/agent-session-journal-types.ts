@@ -215,6 +215,8 @@ export type AgentJournalFreeTextInput = {
   placeholder?: string
   /** The agent checks the text against a type (a number, a date), so no file lines may join it. */
   typedValue?: true
+  /** Inclusive bounds for a typed answer. The host still validates the reply. */
+  numberRange?: { integer: boolean; minimum?: number; maximum?: number }
 }
 
 export type AgentJournalQuestion = {

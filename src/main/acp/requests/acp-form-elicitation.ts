@@ -5,7 +5,10 @@ import {
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers
 } from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
-import type { AgentJournalQuestion } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalFreeTextInput,
+  AgentJournalQuestion
+} from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS,
   MAX_JOURNAL_PROMPT_OPTIONS
@@ -77,12 +80,29 @@ function parseNumberField(property: Property, input: string): number | undefined
   return value
 }
 
-function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
+// Null means no value can be entered. An optional field can still be skipped.
+function numberRange({
+  type,
+  minimum,
+  maximum
+}: Property): AgentJournalFreeTextInput['numberRange'] | null {
   const integer = type === 'integer'
   const limit = integer ? Number.MAX_SAFE_INTEGER : Number.MAX_VALUE
   const low = Math.max(typeof minimum === 'number' ? minimum : -limit, -limit)
   const high = Math.min(typeof maximum === 'number' ? maximum : limit, limit)
-  return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
+  const min = integer ? Math.ceil(low) : low
+  const max = integer ? Math.floor(high) : high
+  if (!(min <= max)) {
+    return null
+  }
+  if (typeof minimum !== 'number' && typeof maximum !== 'number') {
+    return undefined
+  }
+  return {
+    integer,
+    ...(typeof minimum === 'number' ? { minimum: min } : {}),
+    ...(typeof maximum === 'number' ? { maximum: max } : {})
+  }
 }
 
 function textFieldValue(property: Property, text: string): number | string {
@@ -207,7 +227,8 @@ export function acpFormElicitationPresentation(
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
-    if (required.has(key) && !choices && isNumberField(property) && !hasNumberAnswer(property)) {
+    const range = !choices && isNumberField(property) ? numberRange(property) : undefined
+    if (required.has(key) && range === null) {
       throw unsupportedForm()
     }
     // A text companion already carries typed text, which the choice field's schema would reject.
@@ -237,6 +258,7 @@ export function acpFormElicitationPresentation(
                 ? {}
                 : { allowEmpty: true }),
               ...defaultText(property),
+              ...(range ? { numberRange: range } : {}),
               ...(property.description ? { placeholder: property.description } : {}),
               ...(isNumberField(property) || property.format !== undefined
                 ? { typedValue: true as const }

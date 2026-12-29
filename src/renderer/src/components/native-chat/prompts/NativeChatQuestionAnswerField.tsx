@@ -2,6 +2,8 @@ import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
 import { useId, type RefObject } from 'react'
 import { Pencil } from 'lucide-react'
 import { cn } from '@/lib/class-names'
+import { useTranslate } from '@/i18n/use-translate'
+import type { AgentJournalFreeTextInput } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
@@ -17,6 +19,19 @@ import { NativeChatComposerNotices } from '../composer/controls/NativeChatCompos
 
 const LINE_BREAKS = /[\r\n\u2028\u2029]/g
 
+function rangeText({
+  minimum,
+  maximum
+}: NonNullable<AgentJournalFreeTextInput['numberRange']>): string {
+  if (minimum === undefined) {
+    return maximum === undefined ? '' : `≤ ${maximum}`
+  }
+  if (maximum === undefined) {
+    return `≥ ${minimum}`
+  }
+  return minimum === maximum ? `= ${minimum}` : `${minimum} – ${maximum}`
+}
+
 /** The typed answer row; pencil shares the radio column, and single-question cards place Skip/Submit at its right end. */
 export function NativeChatQuestionAnswerField({
   step,
@@ -29,6 +44,7 @@ export function NativeChatQuestionAnswerField({
   disabled,
   takesFocus,
   placeholder,
+  numberRange,
   inputRef,
   onChange,
   onPointerChoose,
@@ -52,6 +68,7 @@ export function NativeChatQuestionAnswerField({
   /** The card has no options, so opening it focuses this field. */
   takesFocus: boolean
   placeholder: string
+  numberRange?: AgentJournalFreeTextInput['numberRange']
   inputRef?: RefObject<HTMLTextAreaElement | null>
   onChange: (value: string) => void
   onPointerChoose: () => void
@@ -61,6 +78,8 @@ export function NativeChatQuestionAnswerField({
   onAttachStart?: () => void
 }): React.JSX.Element {
   const scopeKey = `${useId()}:${step}`
+  const t = useTranslate()
+  const range = numberRange && rangeText(numberRange)
   const sendShortcut = useAppStoreKey('settings', nativeChatSendShortcut)
   const notice = useNativeChatHiddenCharactersNotice(scopeKey, value)
   // Pasted or dropped text loses hidden characters as the composer's does; a declared
@@ -153,6 +172,7 @@ export function NativeChatQuestionAnswerField({
             ref={inputRef}
             dir="auto"
             rows={1}
+            aria-describedby={range ? scopeKey : undefined}
             data-native-chat-answer-field
             data-native-chat-dock-content
             data-native-chat-prompt-card-focus-target={takesFocus || undefined}
@@ -204,6 +224,15 @@ export function NativeChatQuestionAnswerField({
           />
         ) : null}
       </div>
+      {range && numberRange ? (
+        <div id={scopeKey} className="mx-4 mt-1 text-xs text-muted-foreground">
+          {numberRange.integer
+            ? t('components.native-chat.question.integerRange', 'Integer · {{range}}', {
+                range
+              })
+            : t('components.native-chat.question.numberRange', 'Number · {{range}}', { range })}
+        </div>
+      ) : null}
       <NativeChatComposerNotices
         notices={notice ? [notice] : []}
         className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-4')}
