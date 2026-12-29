@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
-import { access, mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
-import { join, win32 as win32Path } from 'node:path'
+import { mkdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, join, win32 as win32Path } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
 import { app, shell } from 'electron'
 import watercolorIco from '../../../../resources/app-icons/orca-watercolor.ico?asset'
@@ -21,11 +21,6 @@ const ICO_TYPE_ICON = 1
 const ICO_COLOR_PLANES = 1
 const ICO_BITS_PER_PIXEL = 32
 const ICO_MAX_DIMENSION = 256
-const ICO_MAX_ENTRY_COUNT = 0xffff
-const PNG_MIN_HEADER_BYTES = 24
-const PNG_SIGNATURE: readonly number[] = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
-const PNG_IHDR_LENGTH = 13
-const PNG_IHDR_TYPE = 0x49484452
 
 type PngEncodableImage = {
   toPNG: () => Buffer
@@ -36,7 +31,7 @@ type IconImageSource = {
   resize: (options: { width: number; height: number; quality: 'best' }) => PngEncodableImage
 }
 
-export type WindowsShortcutStore = {
+type WindowsShortcutStore = {
   readShortcutLink: (shortcutPath: string) => Electron.ShortcutDetails
   writeShortcutLink: (
     shortcutPath: string,
@@ -56,10 +51,9 @@ type PersistWindowsAppIconOptions = {
   shortcutStore?: WindowsShortcutStore
 }
 
-type ParsedPngFrame = {
-  bytes: Uint8Array
-  height: number
-  width: number
+type IcoFrame = {
+  png: Buffer
+  size: number
 }
 
 const defaultShortcutStore: WindowsShortcutStore = {
@@ -71,64 +65,25 @@ const defaultShortcutStore: WindowsShortcutStore = {
 let windowsAppIconPersistenceGeneration = 0
 let windowsAppIconPersistenceQueue: Promise<void> = Promise.resolve()
 
-function readPngFrameDimensions(frame: Uint8Array): ParsedPngFrame {
-  if (frame.byteLength < PNG_MIN_HEADER_BYTES || frame.byteLength > 0xffffffff) {
-    throw new Error('Windows ICO PNG frame size is out of range')
-  }
-  for (let index = 0; index < PNG_SIGNATURE.length; index++) {
-    if (frame[index] !== PNG_SIGNATURE[index]) {
-      throw new Error('Windows ICO frame does not start with a PNG signature')
-    }
-  }
-  const view = new DataView(frame.buffer, frame.byteOffset, frame.byteLength)
-  const ihdrLength = view.getUint32(8, false)
-  const ihdrType = view.getUint32(12, false)
-  if (ihdrLength !== PNG_IHDR_LENGTH || ihdrType !== PNG_IHDR_TYPE) {
-    throw new Error('Windows ICO PNG frame is missing a valid IHDR chunk')
-  }
-  const width = view.getUint32(16, false)
-  const height = view.getUint32(20, false)
-  if (width < 1 || width > ICO_MAX_DIMENSION || height < 1 || height > ICO_MAX_DIMENSION) {
-    throw new Error(`Windows ICO PNG frame dimensions ${width}x${height} exceed 256x256`)
-  }
-  return { bytes: frame, width, height }
-}
+/** Encodes square PNG frames of at most 256px into a PNG-in-ICO container accepted by Windows Shell. */
+function encodePngsToIco(frames: readonly IcoFrame[]): Buffer {
+  const directory = Buffer.alloc(ICO_HEADER_BYTES + frames.length * ICO_DIRECTORY_ENTRY_BYTES)
+  directory.writeUInt16LE(ICO_TYPE_ICON, 2)
+  directory.writeUInt16LE(frames.length, 4)
 
-/** Encodes 1..256px PNG frames into a standard PNG-in-ICO container accepted by Windows Shell. */
-export function encodePngsToIco(pngFrames: readonly Uint8Array[]): Buffer {
-  if (pngFrames.length === 0 || pngFrames.length > ICO_MAX_ENTRY_COUNT) {
-    throw new Error(`Windows ICO requires 1..${ICO_MAX_ENTRY_COUNT} PNG frames`)
-  }
-  const parsedFrames = pngFrames.map(readPngFrameDimensions)
-  const payloadOffset = ICO_HEADER_BYTES + parsedFrames.length * ICO_DIRECTORY_ENTRY_BYTES
-  let totalBytes = payloadOffset
-  for (const frame of parsedFrames) {
-    totalBytes += frame.bytes.byteLength
-  }
-  if (totalBytes > 0xffffffff) {
-    throw new Error('Windows ICO payload exceeds 32-bit offset limit')
-  }
-
-  const output = Buffer.alloc(totalBytes)
-  output.writeUInt16LE(0, 0)
-  output.writeUInt16LE(ICO_TYPE_ICON, 2)
-  output.writeUInt16LE(parsedFrames.length, 4)
-
-  let imageOffset = payloadOffset
-  for (const [index, frame] of parsedFrames.entries()) {
+  let imageOffset = directory.byteLength
+  for (const [index, { png, size }] of frames.entries()) {
     const entryOffset = ICO_HEADER_BYTES + index * ICO_DIRECTORY_ENTRY_BYTES
-    output[entryOffset] = frame.width === ICO_MAX_DIMENSION ? 0 : frame.width
-    output[entryOffset + 1] = frame.height === ICO_MAX_DIMENSION ? 0 : frame.height
-    output[entryOffset + 2] = 0
-    output[entryOffset + 3] = 0
-    output.writeUInt16LE(ICO_COLOR_PLANES, entryOffset + 4)
-    output.writeUInt16LE(ICO_BITS_PER_PIXEL, entryOffset + 6)
-    output.writeUInt32LE(frame.bytes.byteLength, entryOffset + 8)
-    output.writeUInt32LE(imageOffset, entryOffset + 12)
-    output.set(frame.bytes, imageOffset)
-    imageOffset += frame.bytes.byteLength
+    const storedSize = size === ICO_MAX_DIMENSION ? 0 : size
+    directory.writeUInt8(storedSize, entryOffset)
+    directory.writeUInt8(storedSize, entryOffset + 1)
+    directory.writeUInt16LE(ICO_COLOR_PLANES, entryOffset + 4)
+    directory.writeUInt16LE(ICO_BITS_PER_PIXEL, entryOffset + 6)
+    directory.writeUInt32LE(png.byteLength, entryOffset + 8)
+    directory.writeUInt32LE(imageOffset, entryOffset + 12)
+    imageOffset += png.byteLength
   }
-  return output
+  return Buffer.concat([directory, ...frames.map(({ png }) => png)])
 }
 
 function normalizeWindowsPath(filePath: string): string {
@@ -189,15 +144,6 @@ function resolveWindowsAppShortcutPaths(): string[] {
   return paths
 }
 
-async function fileExists(filePath: string): Promise<boolean> {
-  try {
-    await access(filePath)
-    return true
-  } catch {
-    return false
-  }
-}
-
 async function isNonEmptyFile(filePath: string): Promise<boolean> {
   const info = await stat(filePath).catch(() => null)
   return info !== null && info.isFile() && info.size > 0
@@ -255,32 +201,13 @@ function isOrcaManagedShortcutIcon(
   )
 }
 
-function isShortcutIconCurrent(
-  details: Electron.ShortcutDetails,
-  desiredIcon: string,
-  exePath: string
-): boolean {
-  // A shortcut without its own icon shows the executable's.
-  return (
-    pathsEqualWindows(details.icon?.trim() || exePath, desiredIcon) &&
-    (details.iconIndex ?? 0) === 0
-  )
-}
-
-function buildUpdatedShortcutDetails(
-  existing: Electron.ShortcutDetails,
-  desiredIcon: string
-): Electron.ShortcutDetails {
-  const updated: Electron.ShortcutDetails = {
-    ...existing,
-    icon: desiredIcon,
-    iconIndex: 0
-  }
-  // Empty string fails CLSIDFromString inside Chromium's shortcut writer.
-  if (!updated.toastActivatorClsid) {
-    delete updated.toastActivatorClsid
-  }
-  return updated
+// readShortcutLink blocks on COM; the shell stores icon paths as UTF-16LE, so the bytes rule out most links.
+function mayNeedIconUpdate(link: Buffer, desiredIcon: string, exePath: string): boolean {
+  // Not includes(text, 0, 'utf16le'): that only matches at even offsets.
+  const includesText = (text: string): boolean => link.includes(Buffer.from(text, 'utf16le'))
+  return desiredIcon === exePath
+    ? includesText(WINDOWS_ICON_FILE_PREFIX)
+    : !includesText(basename(desiredIcon))
 }
 
 type SyncShortcutsParams = {
@@ -303,11 +230,11 @@ async function syncWindowsShortcuts({
   shortcutStore
 }: SyncShortcutsParams): Promise<void> {
   for (const shortcutPath of shortcutPaths) {
-    const exists = await fileExists(shortcutPath)
+    const link = await readFile(shortcutPath).catch(() => null)
     if (!isCurrent()) {
       return
     }
-    if (!exists) {
+    if (!link || !mayNeedIconUpdate(link, desiredIcon, exePath)) {
       continue
     }
     try {
@@ -315,16 +242,16 @@ async function syncWindowsShortcuts({
       if (
         !pathsEqualWindows(existing.target, exePath) ||
         !matchesAppUserModelId(existing.appUserModelId, appUserModelId) ||
-        !isOrcaManagedShortcutIcon(existing, exePath, iconDir) ||
-        isShortcutIconCurrent(existing, desiredIcon, exePath)
+        !isOrcaManagedShortcutIcon(existing, exePath, iconDir)
       ) {
         continue
       }
-      const updated = shortcutStore.writeShortcutLink(
-        shortcutPath,
-        'update',
-        buildUpdatedShortcutDetails(existing, desiredIcon)
-      )
+      // Only the icon: 'update' keeps other fields, and reads truncate long ones.
+      const updated = shortcutStore.writeShortcutLink(shortcutPath, 'update', {
+        target: existing.target,
+        icon: desiredIcon,
+        iconIndex: 0
+      })
       if (!updated) {
         console.warn('[app-icon] failed to update Windows shortcut icon:', shortcutPath)
       }
@@ -335,14 +262,15 @@ async function syncWindowsShortcuts({
 }
 
 async function renderIco(image: IconImageSource, isCurrent: () => boolean): Promise<Buffer | null> {
-  const frames: Buffer[] = []
+  const frames: IcoFrame[] = []
   for (const size of WINDOWS_ICO_SIZES) {
     // Resizing and PNG encoding block the main process, so other work runs between sizes.
     await yieldToEventLoop()
     if (!isCurrent()) {
       return null
     }
-    frames.push(image.resize({ width: size, height: size, quality: 'best' }).toPNG())
+    const png = image.resize({ width: size, height: size, quality: 'best' }).toPNG()
+    frames.push({ png, size })
   }
   return encodePngsToIco(frames)
 }

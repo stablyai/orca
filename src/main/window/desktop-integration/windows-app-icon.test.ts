@@ -1,3 +1,4 @@
+import { writeFileSync } from 'node:fs'
 import { mkdtemp, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -25,36 +26,35 @@ afterEach(async () => {
   await rm(root, { recursive: true, force: true })
 })
 
-function pngHeader(side: number): Buffer {
-  const png = Buffer.alloc(24)
-  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(png)
-  png.writeUInt32BE(13, 8)
-  png.write('IHDR', 12, 'ascii')
-  png.writeUInt32BE(side, 16)
-  png.writeUInt32BE(side, 20)
-  return png
+// Real links can hold the UTF-16LE icon path at an odd offset.
+function linkBytes(icon = ''): Buffer {
+  return Buffer.concat([Buffer.alloc(1), Buffer.from(icon, 'utf16le')])
 }
 
 async function createShortcuts(initial: Record<string, Partial<Electron.ShortcutDetails>>) {
   const shortcuts = new Map<string, Electron.ShortcutDetails>()
   for (const [name, details] of Object.entries(initial)) {
     const shortcutPath = join(root, name)
-    await writeFile(shortcutPath, 'lnk')
+    await writeFile(shortcutPath, linkBytes(details.icon))
     shortcuts.set(shortcutPath, { target: exePath, appUserModelId, iconIndex: 0, ...details })
   }
   const written: string[] = []
+  const writtenOptions: Electron.ShortcutDetails[] = []
+  let linkReads = 0
   let encodedFrames = 0
   const image = {
     isEmpty: () => false,
-    resize: ({ width }: { width: number }) => ({
+    resize: () => ({
       toPNG: () => {
         encodedFrames++
-        return pngHeader(width)
+        return Buffer.from('png')
       }
     })
   }
   return {
     written,
+    writtenOptions,
+    linkReads: () => linkReads,
     encodedFrames: () => encodedFrames,
     icon: (name: string) => shortcuts.get(join(root, name))?.icon,
     apply: (value: string) =>
@@ -68,6 +68,7 @@ async function createShortcuts(initial: Record<string, Partial<Electron.Shortcut
         shortcutPaths: [...shortcuts.keys()],
         shortcutStore: {
           readShortcutLink: (shortcutPath) => {
+            linkReads++
             const details = shortcuts.get(shortcutPath)
             if (!details) {
               throw new Error('Shortcut not found')
@@ -76,7 +77,10 @@ async function createShortcuts(initial: Record<string, Partial<Electron.Shortcut
           },
           writeShortcutLink: (shortcutPath, _operation, options) => {
             written.push(shortcutPath)
-            shortcuts.set(shortcutPath, options)
+            writtenOptions.push(options)
+            // Like the shell's 'update': fields not passed in stay as they are.
+            shortcuts.set(shortcutPath, { ...shortcuts.get(shortcutPath), ...options })
+            writeFileSync(shortcutPath, linkBytes(options.icon))
             return true
           }
         }
@@ -88,14 +92,22 @@ describe('persistWindowsAppIcon', () => {
   it("only updates this install's shortcuts and restores them on classic", async () => {
     vi.stubEnv('ORCA_TEST_LOCALAPPDATA', 'C:\\Users\\Alice\\AppData\\Local')
     const shortcuts = await createShortcuts({
-      'own.lnk': { target: exePath.toLowerCase(), icon: '' },
+      'own.lnk': { target: exePath.toLowerCase(), args: '--profile work', icon: '' },
       'env.lnk': { icon: '%ORCA_TEST_LOCALAPPDATA%\\Programs\\orca\\Orca.exe' },
       'other-exe.lnk': { target: 'C:\\Other\\Orca.exe', icon: '' },
       'other-aumi.lnk': { appUserModelId: 'com.stablyai.orca.dev', icon: '' }
     })
 
+    await shortcuts.apply('classic')
+    expect(shortcuts.linkReads()).toBe(0)
+
     await shortcuts.apply('custom')
 
+    expect(shortcuts.writtenOptions[0]).toEqual({
+      target: exePath.toLowerCase(),
+      icon: shortcuts.icon('own.lnk'),
+      iconIndex: 0
+    })
     expect(shortcuts.written).toEqual([join(root, 'own.lnk'), join(root, 'env.lnk')])
     expect(shortcuts.icon('own.lnk')).toContain(join(iconDir, 'windows-icon-custom-'))
 
@@ -124,6 +136,7 @@ describe('persistWindowsAppIcon', () => {
     await shortcuts.apply('custom')
     await shortcuts.apply('custom')
     expect(shortcuts.encodedFrames()).toBe(6)
+    expect(shortcuts.linkReads()).toBe(1)
     const firstIcon = shortcuts.icon('own.lnk')
 
     await utimes(customIconPath, 1_000, 1_000)
