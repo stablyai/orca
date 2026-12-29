@@ -1,7 +1,7 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../persistence/loading-store/store'
 import { findWorkspaceEphemeralVmRuntime } from '../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
-import { isContainerRuntime } from '../container-host/container-runtime-record'
+import { isContainerRuntime } from '#shared/container-host/container-host-types'
 import { suspendEphemeralVmRuntime } from './runtime-service'
 import { disconnectRuntimeOwnedSshTarget } from './runtime-ssh'
 import { getRuntimeRecipeContext } from '../ipc/ephemeral-vm/ephemeral-vm-recipe-context'

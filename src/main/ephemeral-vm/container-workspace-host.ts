@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { z } from 'zod'
 import {
   CONTAINER_NAME_PREFIX,
+  CONTAINER_RECIPE_ID,
   type ContainerHostCreateResult
 } from '#shared/container-host/container-host-types'
 import {
@@ -37,7 +38,6 @@ import {
   resolveProjectFolders
 } from '../container-host/container-project-folders'
 import { projectMounts } from '../container-host/container-run-args'
-import { CONTAINER_RECIPE_ID } from '../container-host/container-runtime-record'
 import { ensureContainerService, readContainerHostSupport } from '../container-host/container-tool'
 
 type ServerRepo = { id: string; path: string }

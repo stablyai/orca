@@ -9,6 +9,13 @@ export type ContainerHostCreateResult = {
   repoId: string
 }
 
+/** Marks a VM record as a container; no real recipe has this id. */
+export const CONTAINER_RECIPE_ID = 'orca-container'
+
+export function isContainerRuntime(runtime: { recipeId: string }): boolean {
+  return runtime.recipeId === CONTAINER_RECIPE_ID
+}
+
 /** Also the name of the folder for the worktrees of the container. */
 export const CONTAINER_NAME_PREFIX = 'orca-ws-'
 
