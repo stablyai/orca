@@ -167,7 +167,8 @@ export function nativeChatReaderScrollInputHandlers({
           if (!details.open || !currentTarget.contains(details)) {
             return
           }
-          if (Math.min(openedHeight(details) - closedHeight, growthLimit) > roomToGrow) {
+          // Under a pixel is rounding: at a scaled zoom a full box can measure short of its max-height.
+          if (Math.min(openedHeight(details) - closedHeight, growthLimit) > roomToGrow + 1) {
             onLeaveEnd()
           }
         })
