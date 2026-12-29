@@ -32,6 +32,7 @@ hostUp('h1')
 await until('ssh', () => sshWorks('h1'), 30000)
 const MEMORY = process.env.PLAN === 'memory'
 if (MEMORY) mem.setup()
+if (process.env.RECORD) hx('h1', 'mkdir -m 777 /tmp/orca-mem', { user: 'root' })
 const bunOn = { killSwitch: false, rolloutPercent: 0 }
 policy(bunMode ? { 'linux-server': bunOn, 'linux-server-v2': bunOn } : {})
 fs.writeFileSync(
