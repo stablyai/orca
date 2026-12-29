@@ -1,4 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
+import {
+  applyClaudeAccountPinEnv,
+  encodeClaudeAccountPin,
+  type ClaudeAccountPin
+} from '#shared/agent-accounts/claude/claude-account-pin'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import type * as ShimEnv from './claude-agent-teams-shim-env'
 
@@ -7,6 +12,8 @@ vi.mock('./claude-agent-teams-shim-env', async (importOriginal) => ({
   ensureClaudeAgentTeamsShimDir: async () => '/shim',
   resolveClaudeAgentTeamsShimBin: () => '/bin/orca'
 }))
+
+const pointer = { ORCA_CLAUDE_PROFILE_POINTER: '/data/selected-host' }
 
 describe('Claude Agent Teams leader auth', () => {
   it('tells the CLI to drop the inherited OAuth token for a saved account', async () => {
@@ -20,7 +27,11 @@ describe('Claude Agent Teams leader auth', () => {
 
     const launch = await runtime.parts.crew.claudeTeamLeads.prepareLeaderForHandle({
       handle: 'term-1',
-      baseEnv: { CLAUDE_CODE_OAUTH_TOKEN: 'account-a', ANTHROPIC_AUTH_TOKEN: 'gateway' },
+      baseEnv: {
+        ...pointer,
+        CLAUDE_CODE_OAUTH_TOKEN: 'account-a',
+        ANTHROPIC_AUTH_TOKEN: 'gateway'
+      },
       prepareAuth: true
     })
 
@@ -47,6 +58,7 @@ describe('Claude Agent Teams leader auth', () => {
         })
     }
     const openedWithA = {
+      ...pointer,
       CLAUDE_CONFIG_DIR: '/homes/a',
       ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/homes/a'
     }
@@ -62,5 +74,42 @@ describe('Claude Agent Teams leader auth', () => {
     expect(await accountEnv({ ...openedWithA, CLAUDE_CONFIG_DIR: '/pane' }, '/homes/b')).toBe(
       '/pane'
     )
+  })
+
+  it('stays on the account its terminal was moved to', async () => {
+    const start = async (pin: ClaudeAccountPin, startupFile: Record<string, string> = {}) => {
+      const moved = applyClaudeAccountPinEnv(
+        {
+          ...pointer,
+          CLAUDE_CONFIG_DIR: '/homes/b',
+          ORCA_CLAUDE_INJECTED_CONFIG_DIR: '/homes/b',
+          ORCA_CLAUDE_ACCOUNT_PIN: encodeClaudeAccountPin(pin)
+        },
+        true
+      ).env
+      const paneEnv = { ...moved, ...startupFile }
+      const runtime = new OrcaRuntimeService(null, undefined, {
+        prepareClaudeAuth: async () => ({
+          configDir: '/homes/b',
+          provenance: 'profile:b',
+          envPatch: { CLAUDE_CONFIG_DIR: '/homes/b' }
+        })
+      })
+      const { env, envToDelete } = await runtime.parts.crew.claudeTeamLeads.prepareLeaderForHandle({
+        handle: 'term-1',
+        baseEnv: paneEnv,
+        prepareAuth: true
+      })
+      const kept = Object.entries(paneEnv).filter(([key]) => !envToDelete.includes(key))
+      return { ...Object.fromEntries(kept), ...env }
+    }
+
+    expect(await start({ kind: 'system-default' })).not.toHaveProperty('CLAUDE_CONFIG_DIR')
+    const pinned = await start(
+      { kind: 'config-dir', configDir: '/homes/a' },
+      { CLAUDE_CONFIG_DIR: '/startup-file', ANTHROPIC_API_KEY: 'startup-key' }
+    )
+    expect(pinned).toMatchObject({ CLAUDE_CONFIG_DIR: '/homes/a' })
+    expect(pinned).not.toHaveProperty('ANTHROPIC_API_KEY')
   })
 })
