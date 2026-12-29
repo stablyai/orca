@@ -53,6 +53,7 @@ export type ComposerPageSections = {
   advancedSection: React.ReactNode
   host: { name: string; status: string; connect: string }
   projectErrorId: string
+  onAddProject: () => void
   disabledReason: string | undefined
 }
 
