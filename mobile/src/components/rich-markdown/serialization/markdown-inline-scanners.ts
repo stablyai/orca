@@ -1,4 +1,5 @@
 import type { MarkdownCodeSpanScanner } from '../../../../../src/shared/markdown/markdown-code-span-runs'
+import { findProseUrlEnd } from '../../../../../src/shared/text/prose-url-boundary'
 import { entityStartBefore, isSafeUrlSlice } from './markdown-escaping'
 import { isSpaceCode } from './markdown-emphasis-boundaries'
 import { SPELLED_ANGLE } from './markdown-spelled-angles'
@@ -236,9 +237,13 @@ const SENTENCE_PUNCTUATION = '!"\'*,.:;?_~'
  */
 export function bareUrlLinkEnd(url: string): number {
   const schemeEnd = url.indexOf('//') + 2
+  // The serializer's tail marker is not part of the host or path.
+  const unmarkedUrl = url.replace(/^(https?:\/\/)\0\d+\//i, '$1')
+  const proseEnd = findProseUrlEnd(unmarkedUrl)
+  let end = proseEnd > schemeEnd ? proseEnd + (url.length - unmarkedUrl.length) : url.length
   let parens = 0
   let brackets = 0
-  for (let i = schemeEnd; i < url.length; i++) {
+  for (let i = schemeEnd; i < end; i++) {
     const code = url.charCodeAt(i)
     if (code === 40 || code === 41) {
       parens += code === 40 ? 1 : -1
@@ -246,7 +251,6 @@ export function bareUrlLinkEnd(url: string): number {
       brackets += code === 91 ? 1 : -1
     }
   }
-  let end = url.length
   while (end > schemeEnd) {
     const code = url.charCodeAt(end - 1)
     if (code === 41 /* ) */) {

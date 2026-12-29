@@ -4,6 +4,22 @@ import { openEditorSurface as surface } from '../document/rich-markdown-editor-h
 import { currentMarkdown } from '../editing/editor-content'
 
 describe('rich-markdown inline round-trip boundaries', () => {
+  it('keeps literal asterisks after bare URLs followed by CJK prose', () => {
+    const linked = '*见 https://github.com/o/r/issues/12修复&#42;) 说明*'
+    expect(currentMarkdown(surface(linked).scope)).toBe(linked)
+
+    const { editor, scope } = surface('http://localhost:3000修复** 说明')
+    const paragraph = editor.querySelector('p')!
+    const bold = document.createElement('strong')
+    bold.append(...Array.from(paragraph.childNodes))
+    paragraph.append(bold)
+    const saved = currentMarkdown(scope)
+    expect(saved).toBe('**http://localhost:3000修复&#42;&#42; 说明**')
+    expect(surface(saved).editor.querySelector('strong')?.textContent).toBe(
+      'http://localhost:3000修复** 说明'
+    )
+  })
+
   it('keeps literal backticks beside, before, or across links and item paragraphs with inline code', () => {
     const typed = surface('')
     for (const [html, expected, expectedCode] of [
