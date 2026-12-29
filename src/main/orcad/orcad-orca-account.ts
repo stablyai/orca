@@ -34,12 +34,16 @@ export async function installOrcadConnectorHost(
 /** orcad's Orca account: signed in only through a client that relays the code, never a browser here. */
 export function installOrcadOrcaAccount(
   runtime: {
-    bots: Pick<BotController, 'list'>
-    serveOrcaProfile: (profileId: string) => void
-    getConnectorCloud: () => Pick<
-      ConnectorCloud,
-      'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
-    > | null
+    parts: {
+      bots: {
+        records: Pick<BotController, 'list'>
+        serveOrcaProfile: (profileId: string) => void
+        getConnectorCloud: () => Pick<
+          ConnectorCloud,
+          'accountChanged' | 'signOutStarted' | 'signOutFinished' | 'signedIn'
+        > | null
+      }
+    }
   },
   relay: Pick<OrcadRelay, 'accountChanged' | 'signOutStarted'>,
   registerCleanup: (cleanup: BackendServiceCleanup) => void,
@@ -47,7 +51,7 @@ export function installOrcadOrcaAccount(
   profileId = orcadServedProfileId()
 ): void {
   if (profileId) {
-    runtime.serveOrcaProfile(profileId)
+    runtime.parts.bots.serveOrcaProfile(profileId)
   }
   const account = new OrcaAccountService({
     openBrowser: async () => {
@@ -56,21 +60,21 @@ export function installOrcadOrcaAccount(
       )
     },
     accountBoundLinks: botAccountSwitchBlocker({
-      bots: () => runtime.bots,
+      bots: () => runtime.parts.bots.records,
       profileId: () => profileId
     }),
     // A sign-out or switch on this server stops its relay and connector at once, as on the desktop.
     hooks: {
       onAuthMutation: () => {
         relay.accountChanged()
-        runtime.getConnectorCloud()?.accountChanged()
+        runtime.parts.bots.getConnectorCloud()?.accountChanged()
       },
-      onSignedIn: () => runtime.getConnectorCloud()?.signedIn(),
+      onSignedIn: () => runtime.parts.bots.getConnectorCloud()?.signedIn(),
       onBeforeSignOut: () => {
         relay.signOutStarted()
-        runtime.getConnectorCloud()?.signOutStarted()
+        runtime.parts.bots.getConnectorCloud()?.signOutStarted()
       },
-      onAfterSignOut: () => runtime.getConnectorCloud()?.signOutFinished()
+      onAfterSignOut: () => runtime.parts.bots.getConnectorCloud()?.signOutFinished()
     }
   })
   const server = new OrcaServerSignIn({ account })
