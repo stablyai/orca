@@ -41,6 +41,7 @@ import {
   getMonacoMarkdownSelectionAnnotationTarget,
   type MonacoMarkdownSelectionAnnotationTarget
 } from './monaco-markdown-selection-annotation'
+import { findNearestQuotedLines } from './nearest-quoted-lines'
 import { appStoreActions } from '@/store/actions'
 
 export type MarkdownCommentPopoverState = Omit<
@@ -91,31 +92,13 @@ function useMarkdownCommentTarget(
     if (!popover) {
       const quote = kept.selectedText?.replaceAll('\r\n', '\n') ?? ''
       const start = kept.startLine ?? kept.lineNumber
-      const from = { lineNumber: start, column: 1 }
-      const inPlace = model
-        .getLinesContent()
-        .slice(start - 1, kept.lineNumber)
-        .join('\n')
+      const lines = model.getLinesContent()
+      const inPlace = lines.slice(start - 1, kept.lineNumber).join('\n')
       const nearest = inPlace.includes(quote)
         ? undefined
-        : [
-            model.findNextMatch(quote, from, false, true, null, false),
-            model.findPreviousMatch(
-              quote,
-              { ...from, lineNumber: kept.lineNumber },
-              false,
-              true,
-              null,
-              false
-            )
-          ]
-            .flatMap((match) => match?.range ?? [])
-            .sort(
-              (a, b) => Math.abs(a.startLineNumber - start) - Math.abs(b.startLineNumber - start)
-            )
-            .at(0)
-      const lineNumber = Math.min(nearest?.endLineNumber ?? kept.lineNumber, model.getLineCount())
-      const first = Math.min(nearest?.startLineNumber ?? start, lineNumber)
+        : findNearestQuotedLines(lines, quote, start)
+      const lineNumber = Math.min(nearest?.endLine ?? kept.lineNumber, lines.length)
+      const first = Math.min(nearest?.startLine ?? start, lineNumber)
       const top = getDiffCommentPopoverTop(mountedEditor, lineNumber, undefined) ?? 0
       const left = getDiffCommentPopoverLeft(mountedEditor, editorContainerRef.current) ?? undefined
       show({ ...kept, lineNumber, startLine: first === lineNumber ? undefined : first, top, left })
