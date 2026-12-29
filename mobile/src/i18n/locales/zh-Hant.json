@@ -6656,7 +6656,8 @@
       "closeIssueTitle": "關閉議題",
       "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
       "reopenIssueTitle": "重新開啟議題",
-      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
+      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？",
+      "detailsNotLoaded": "詳細資訊尚未載入。"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
@@ -6877,6 +6878,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} 已暫停",
     "mobile": {
       "wslBridgeOffline": "從 Windows 開啟的 {{distro}} 專案已離線。請在電腦上將它們移到 {{distro}} 主機，或從 Orca 中移除。如果 {{distro}} 使用 WSL 1，請先在電腦上轉換：{{command}}",
       "wslBridgeOfflineDrive": "透過 {{distro}} 開啟的 Windows 磁碟機專案已離線。請在電腦上以其 Windows 磁碟機路徑開啟，或從 Orca 中移除。",
@@ -8711,6 +8713,7 @@
       "controlBriefIfAddedOnHost": "你新增的人可以在 {{computer}} 上以你的身分操作。",
       "yourComputer": "你的電腦",
       "reachDiscord": "以 {{name}} 的身分在 Discord 發文",
+      "reachTeams": "以 {{name}} 的身分在 Microsoft Teams 中發文",
       "reachTelegram": "以 {{name}} 的身分在 Telegram 發文",
       "reachLark": "以 {{name}} 的身分在 Feishu / Lark 發文",
       "titleManyGroups": "要授予 {{count}} 個群組存取 {{name}} 的權限嗎？",

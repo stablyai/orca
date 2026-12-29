@@ -47,14 +47,14 @@ async function read(ref: BotRef): Promise<void> {
   }
   const { bot } = entry
   const ticket = (entry.reading += 1)
-  const status = await callBotRpc<ComposioStatus>(bot, 'bots.composio.status', {
+  const status = await callBotRpc(bot, 'bots.composio.status', {
     botId: bot.id
   }).catch(() => null)
   const known = entry.view.connections
   let connections: ComposioConnections | null = status?.key === 'none' ? null : known
   let error: string | null = null
   if (status?.key === 'ok') {
-    connections = await callBotRpc<ComposioConnections>(bot, 'bots.composio.connections', {
+    connections = await callBotRpc(bot, 'bots.composio.connections', {
       botId: bot.id
     }).catch((failure: unknown) => {
       error = botToolErrorMessage(failure)
@@ -157,7 +157,7 @@ export async function prepareComposioAppConnect(
   /** A setup card's Connect, with the app's name for the chat's lines. */
   card?: { name: string; reason?: 'expired' }
 ): Promise<string> {
-  const { url } = await callBotRpc<{ url: string }>(bot, 'bots.composio.connect', {
+  const { url } = await callBotRpc(bot, 'bots.composio.connect', {
     botId: bot.id,
     app,
     ...(card ? { card } : {})

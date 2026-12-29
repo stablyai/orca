@@ -158,7 +158,7 @@ function ComputerConnectors({ computer }: { computer: BotSettingsComputer }): Re
       )}
       <ul className={SETTINGS_GROUP_LIST_CLASS}>
         {ACCOUNT_CONNECTORS.filter(
-          (c) => (c.id !== 'telegram' && c.id !== 'lark') || available(c)
+          (c) => (c.id !== 'telegram' && c.id !== 'lark' && c.id !== 'teams') || available(c)
         ).map((connector) => (
           <li
             key={connector.id}

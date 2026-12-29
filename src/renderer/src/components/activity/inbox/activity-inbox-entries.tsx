@@ -43,6 +43,7 @@ import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
 import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
@@ -399,7 +400,7 @@ function AccessEntryRow({
   const t = useTranslate()
   // The name can be empty; the request toast falls back to the handle the same way.
   const requester = request.requester.name || request.requester.handle
-  const source = request.source === 'slack' ? 'Slack' : 'Linear'
+  const source = CONNECTOR_SOURCE_NAMES[request.source]
   return (
     <ActivityInboxRow
       rowKey={entry.key}

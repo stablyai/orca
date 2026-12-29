@@ -6890,7 +6890,8 @@
       "closeIssueTitle": "Fechar Issue",
       "closeIssueConfirm": "Fechar Issue #{{number}}?",
       "reopenIssueTitle": "Reabrir Issue",
-      "reopenIssueConfirm": "Reabrir Issue #{{number}}?"
+      "reopenIssueConfirm": "Reabrir Issue #{{number}}?",
+      "detailsNotLoaded": "Os detalhes ainda não foram carregados."
     },
     "repositories": {
       "count_one": "{{count}} repositório",
@@ -7116,6 +7117,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} está pausado",
     "mobile": {
       "wslBridgeOffline": "Os projetos de {{distro}} abertos pelo Windows estão offline. No seu computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa o WSL 1, converta-a lá primeiro: {{command}}",
       "wslBridgeOfflineDrive": "Projetos de unidades do Windows abertos pelo {{distro}} estão offline. No seu computador, abra-os no caminho da unidade do Windows, ou remova-os do Orca.",
@@ -8929,6 +8931,7 @@
       "controlBriefIfAddedOnHost": "Qualquer pessoa que você adicionar pode agir como você em {{computer}}.",
       "yourComputer": "seu computador",
       "reachDiscord": "Publicar no Discord como {{name}}",
+      "reachTeams": "Publicar no Microsoft Teams como {{name}}",
       "reachTelegram": "Publicar no Telegram como {{name}}",
       "reachLark": "Publicar no Feishu / Lark como {{name}}",
       "titleManyGroups": "Conceder a {{count}} grupos acesso a {{name}}?",

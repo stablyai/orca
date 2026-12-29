@@ -6729,7 +6729,8 @@
       "closeIssueTitle": "이슈 닫기",
       "closeIssueConfirm": "이슈 #{{number}}을(를) 닫으시겠습니까?",
       "reopenIssueTitle": "이슈 다시 열기",
-      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?"
+      "reopenIssueConfirm": "이슈 #{{number}}을(를) 다시 여시겠습니까?",
+      "detailsNotLoaded": "세부 정보가 아직 로드되지 않았습니다."
     },
     "repositories": {
       "count_one": "저장소 {{count}}개",
@@ -6950,6 +6951,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}}이(가) 일시 중지되었습니다",
     "mobile": {
       "wslBridgeOffline": "Windows에서 연 {{distro}}의 프로젝트는 오프라인입니다. 컴퓨터에서 {{distro}} 호스트로 옮기거나 Orca에서 제거하세요. {{distro}}에서 WSL 1을 사용한다면 먼저 컴퓨터에서 변환하세요: {{command}}",
       "wslBridgeOfflineDrive": "{{distro}}을(를) 통해 연 Windows 드라이브 프로젝트는 오프라인입니다. 컴퓨터에서 Windows 드라이브 경로로 열거나 Orca에서 제거하세요.",
@@ -9238,6 +9240,7 @@
       "controlBriefIfAddedOnHost": "추가하는 사람은 누구나 {{computer}}에서 나를 대신해 작업할 수 있습니다.",
       "yourComputer": "내 컴퓨터",
       "reachDiscord": "{{name}} 이름으로 Discord에 게시",
+      "reachTeams": "{{name}}(으)로 Microsoft Teams에 게시",
       "reachTelegram": "{{name}} 이름으로 Telegram에 게시",
       "reachLark": "{{name}} 이름으로 Feishu / Lark에 게시",
       "titleManyGroups": "그룹 {{count}}개에 {{name}}에 대한 접근 권한을 줄까요?",
