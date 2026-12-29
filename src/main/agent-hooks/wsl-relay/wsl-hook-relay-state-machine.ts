@@ -48,19 +48,25 @@ export function markWslRelayFailed(
 
 export function resumeWslStoppedRelays(
   stopped: Map<string, string | undefined>,
-  isDistroRunning: (distro: string) => Promise<boolean>,
+  {
+    isDistroRunning,
+    deferUntilRunning
+  }: Pick<WslHookRelayManagerDeps, 'isDistroRunning' | 'deferUntilRunning'>,
   ensure: (distro: string, home: string | undefined) => void
 ): void {
   const distros = [...stopped]
   stopped.clear()
   for (const [distro, home] of distros) {
     void isDistroRunning(distro)
+      .catch(() => false)
       .then((running) => {
         if (running) {
           ensure(distro, home)
+          return
         }
+        // "Not running" also covers a failed check, so come back once the distro is seen running.
+        deferUntilRunning(distro, 'wsl-hook-relay-resume', () => ensure(distro, home))
       })
-      .catch(() => undefined)
   }
 }
 

@@ -114,7 +114,7 @@ export class WslHookRelayManager {
   }
   /** Resume only running distros: wsl -d would boot one the user shut down. */
   resumeStoppedRelays(): void {
-    resumeWslStoppedRelays(this.stoppedByHooksOff, this.deps.isDistroRunning, (distro, home) =>
+    resumeWslStoppedRelays(this.stoppedByHooksOff, this.deps, (distro, home) =>
       this.ensureForDistro(distro, home)
     )
   }
