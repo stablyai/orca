@@ -16,7 +16,7 @@ jobs:
         with: { persist-credentials: false, sparse-checkout: lab }
       - id: a
         run: |
-          J=$(jq -c '[range(1; .count + 1) as $n | .cells[] as $c | $c + {n: $n}]' lab/growth/desktops.json); echo "jobs=$J" >> "$GITHUB_OUTPUT"
+          J=$(jq -c '[range(1; .count + 1) as $n | .cells[] as $c | {n: $n} + $c]' lab/growth/desktops.json); echo "jobs=$J" >> "$GITHUB_OUTPUT"
           echo "max=$(jq .atOnce lab/growth/desktops.json)" >> "$GITHUB_OUTPUT"
   drive:
     needs: list

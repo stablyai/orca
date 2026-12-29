@@ -30,7 +30,7 @@ After the first judged job starts, nothing here changes.
 
 **Keys and clicks are scripted. That is not how a person types,** and the PR text says so. `bursts` is there because it is the worst case for a 30 s pause.
 
-**Recordings:** real desktops on one SSH host for 60 minutes, x64, with a build of main that logs when each message arrives and how long its answer takes, never its content. 3 per cell, 33 in all. A recording in which a step fails is void and repeated once.
+**Recordings:** real desktops on one SSH host for 60 minutes, x64, with a build of main that logs when each message arrives and how long its answer takes, never its content. 3 per cell, 33 in all. A recording in which a step fails is void and repeated once. On 2026-12-29 I cancelled 12 recordings, 7 of them about 20 minutes in, to give #89382 the slots; none was read, and they are recorded anew.
 
 **Judged sessions:** `main`, `same` and `fix` side by side on one runner, x64 and arm64, 60 minutes, real timers. Each replays the messages of a recording of its cell at the recorded times: app polls as marked background requests, a person's requests as ordinary ones, keys as keys. The server does the cell's chats, output and workspaces at minutes 4 and 24. Job `n` replays recording `(n - 1) mod 3 + 1`.
 

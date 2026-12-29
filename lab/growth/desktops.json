@@ -1,18 +1,21 @@
 {
   "app": 52539463323,
-  "count": 3,
-  "atOnce": 7,
+  "count": 1,
+  "atOnce": 5,
   "cells": [
-    { "act": "quiet", "clients": 1 },
-    { "act": "quiet", "clients": 2 },
-    { "act": "quiet", "clients": 5 },
-    { "act": "chat", "clients": 1 },
-    { "act": "chat", "clients": 2 },
-    { "act": "chat", "clients": 5 },
-    { "act": "steady", "clients": 1 },
-    { "act": "steady", "clients": 2 },
-    { "act": "steady", "clients": 5 },
-    { "act": "many", "clients": 1 },
-    { "act": "bursts", "clients": 1 }
+    { "act": "steady", "clients": 5, "n": 1 },
+    { "act": "steady", "clients": 5, "n": 2 },
+    { "act": "bursts", "clients": 1, "n": 2 },
+    { "act": "quiet", "clients": 1, "n": 3 },
+    { "act": "quiet", "clients": 2, "n": 3 },
+    { "act": "quiet", "clients": 5, "n": 3 },
+    { "act": "chat", "clients": 1, "n": 3 },
+    { "act": "chat", "clients": 2, "n": 3 },
+    { "act": "chat", "clients": 5, "n": 3 },
+    { "act": "steady", "clients": 1, "n": 3 },
+    { "act": "steady", "clients": 2, "n": 3 },
+    { "act": "steady", "clients": 5, "n": 3 },
+    { "act": "many", "clients": 1, "n": 3 },
+    { "act": "bursts", "clients": 1, "n": 3 }
   ]
 }
