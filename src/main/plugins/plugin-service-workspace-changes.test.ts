@@ -79,27 +79,26 @@ async function serviceWithWorker() {
     dispatchPluginNotification: async () => ({ delivered: false })
   }
   service.setRuntimeDelegate(delegate)
-  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+  const contextOf = (worktreeId: string) => ({
+    context: { workspaceId: worktreeId, branch: 'main', displayName: worktreeId, terminals: [] }
+  })
   return {
     service,
     heard,
     starts: () => starts,
-    settle,
+    contextOf,
     focus: (worktreeId: string) => {
       focused = worktreeId
     },
     /** What the watcher sends after a check of workspace `worktreeId`. */
-    emit: async (worktreeId: string) => {
-      service.emitEvent('workspace.changed', {
-        context: {
-          workspaceId: worktreeId,
-          branch: 'main',
-          displayName: worktreeId,
-          terminals: []
-        }
-      })
-      await settle()
-    },
+    emit: (worktreeId: string, previous?: string) =>
+      service.emitEvent(
+        'workspace.changed',
+        contextOf(worktreeId),
+        previous === undefined ? undefined : contextOf(previous)
+      ),
+    /** Waits until the worker has heard exactly `expected`, in order. */
+    heardExactly: (expected: string[]) => vi.waitFor(() => expect(heard).toEqual(expected)),
     /** The worker reads the context itself, as a handler does when it subscribes. */
     workerReads: async () => {
       const outcome = await workerCall?.('workspace.readContext', undefined)
@@ -108,36 +107,42 @@ async function serviceWithWorker() {
   }
 }
 
+// Each test ends with a context that must arrive. A worker hears contexts in the order they were
+// sent, so when that one arrives alone after a skipped one, the skipped one was never sent.
 it('sends a worker each workspace context once', async () => {
-  const { service, heard, emit } = await serviceWithWorker()
-  await emit('wt-a')
-  await emit('wt-a')
+  const { service, emit, heardExactly } = await serviceWithWorker()
+  emit('wt-a')
+  await heardExactly(['wt-a'])
+  emit('wt-a')
+  emit('wt-b')
+  await heardExactly(['wt-a', 'wt-b'])
   await service.dispose()
-
-  expect(heard).toEqual(['wt-a'])
 })
 
 it('sends a worker a switch back that its own read missed', async () => {
-  const { service, heard, focus, emit, workerReads } = await serviceWithWorker()
-  await emit('wt-a')
+  const { service, focus, emit, heardExactly, workerReads } = await serviceWithWorker()
+  emit('wt-a')
+  await heardExactly(['wt-a'])
   focus('wt-b')
   await workerReads()
-  await emit('wt-a')
+  emit('wt-a')
+  await heardExactly(['wt-a', 'wt-a'])
   await service.dispose()
-
-  expect(heard).toEqual(['wt-a', 'wt-a'])
 })
 
 it("passes the watcher's previous read on, so a check that changed nothing wakes no worker", async () => {
-  const { service, starts, settle } = await serviceWithWorker()
+  const { service, starts, contextOf, emit, heardExactly } = await serviceWithWorker()
   const publish = vi.spyOn(service.panelBridge, 'publishEvent')
-  const unchanged = {
-    context: { workspaceId: 'wt-a', branch: 'main', displayName: 'wt-a', terminals: [] }
-  }
-  service.emitEvent('workspace.changed', unchanged, unchanged)
-  await settle()
+  emit('wt-a', 'wt-a')
+  emit('wt-b', 'wt-a')
+  await heardExactly(['wt-b'])
   await service.dispose()
 
-  expect(starts()).toBe(0)
-  expect(publish).toHaveBeenCalledWith('workspace.changed', unchanged, undefined, unchanged)
+  expect(starts()).toBe(1)
+  expect(publish).toHaveBeenCalledWith(
+    'workspace.changed',
+    contextOf('wt-a'),
+    undefined,
+    contextOf('wt-a')
+  )
 })
