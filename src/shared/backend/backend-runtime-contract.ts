@@ -286,6 +286,7 @@ export const BackendRuntimeCoreIpcHostParamsSchema = lazyZodSchema(() =>
       reason: z.enum(['profile-switch', 'profile-transfer']),
       notice: z.enum(['profile-switched', 'project-moved']).optional()
     }),
+    z.object({ op: z.literal('openSignInPage'), url: z.string() }),
     z.object({
       op: z.literal('openExternal'),
       url: z.string(),

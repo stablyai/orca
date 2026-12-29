@@ -139,7 +139,11 @@ export async function startDesktopBackendRuntimeHost(args: {
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
-  const { callHost, notifyHost } = createBackendHostCalls(control, abortSignal, registerCleanup)
+  const { callHost, notifyHost, browsers } = createBackendHostCalls(
+    control,
+    abortSignal,
+    registerCleanup
+  )
   const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -264,9 +268,7 @@ export async function startDesktopBackendRuntimeHost(args: {
         })
       },
       relayNetwork: () => httpClient?.relayNetwork,
-      openBrowser: async (url, consoleOrigin) => {
-        await callHost({ op: 'openExternal', url, consoleOrigin })
-      },
+      browsers,
       desktopPairing: createDesktopPairing(placementHost, hostedBrowser),
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { noPairing: true },

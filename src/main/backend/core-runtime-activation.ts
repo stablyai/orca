@@ -322,7 +322,7 @@ export async function activateBackendRuntime(
     chatJournal.open
   )
   const { relay, orcaAccount } = await attachOrcadRuntimeServices({
-    openBrowser: host.openBrowser,
+    browsers: host.browsers,
     runtime,
     store: profileStore,
     userDataPath: runtimeUserDataPath,

@@ -290,10 +290,13 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
-  if (parsed.op === 'openExternal') {
+  if (parsed.op === 'openExternal' || parsed.op === 'openSignInPage') {
     try {
-      const { allowedAccountUrl } = await import('./backend-account-url')
-      const url = allowedAccountUrl(parsed.url, parsed.consoleOrigin)
+      const { allowedAccountUrl, allowedSignInPage } = await import('./backend-account-url')
+      const url =
+        parsed.op === 'openSignInPage'
+          ? allowedSignInPage(parsed.url)
+          : allowedAccountUrl(parsed.url, parsed.consoleOrigin)
       if (url && !signal?.aborted) {
         await shell.openExternal(url)
         return null
