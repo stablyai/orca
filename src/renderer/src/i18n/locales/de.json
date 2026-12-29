@@ -24412,7 +24412,6 @@
         "paused": "Ziel pausiert",
         "blocked": "Ziel blockiert",
         "limited": "Ziel: Limit erreicht",
-        "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
         "checks_one": "{{count}} Prüfung",
         "checks_other": "{{count}} Prüfungen",
         "last-check": "Letzte Zielprüfung"

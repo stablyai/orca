@@ -25700,7 +25700,6 @@
         "paused": "Objetivo pausado",
         "blocked": "Objetivo bloqueado",
         "limited": "Objetivo limitado",
-        "attachmentsUnsupported": "Remova os anexos antes de definir um objetivo.",
         "checks_one": "{{count}} verificação",
         "checks_other": "{{count}} verificações",
         "checks_many": "{{count}} verificações",
