@@ -39,6 +39,17 @@ describe('argv prompt separator (#48072)', () => {
   })
 })
 
+describe('home folder in typed arguments', () => {
+  it.each([
+    ['--add-dir ~/notes', 'posix', "claude '--add-dir' ~/'notes' '--' 'Reply OK'"],
+    ["--add-dir ~/'My Notes'", 'posix', "claude '--add-dir' ~/'My Notes' '--' 'Reply OK'"],
+    ["--name '~/Work Log'", 'posix', "claude '--name' '~/Work Log' '--' 'Reply OK'"],
+    ['--add-dir ~/notes', 'powershell', "claude '--add-dir' '~/notes' '--' 'Reply OK'"]
+  ] as const)('%s in %s', (agentArgs, shell, launchCommand) => {
+    expect(promptLaunch(agentArgs, shell)).toBe(launchCommand)
+  })
+})
+
 describe('PowerShell typographic single quotes (#57253)', () => {
   it('reads a doubled typographic quote inside a single-quoted literal as one', () => {
     const parsed = tokenizeStartupCommand(
