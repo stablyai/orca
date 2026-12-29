@@ -147,6 +147,9 @@ function handleRuntimeClientEventResponse(
     ) {
       automaticAccountSwitchChanged.emit(toRuntimeExecutionHostId(environmentId))
     }
+    if (Array.isArray(message.keys)) {
+      onEvent(message)
+    }
     return
   }
   if (message.type === 'sshStateChanged') {
