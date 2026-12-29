@@ -2,7 +2,6 @@ import type { GlobalSettings } from '../../../../shared/settings/global-settings
 import { listEnvironments } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
 import { getEnvironmentStorePath } from '../../../../shared/remote-runtime/host-store/runtime-environment-store-records'
 import type { Store } from '../../../persistence/loading-store/store'
-import { watchForPathAvailability } from '../../../filesystem/path-availability-watch'
 import { watchFileAcrossReplacement } from '../../../filesystem/watcher-process/native-subscriptions/rebinding-file-watch'
 
 type PreferenceStore = Pick<Store, 'getSettings' | 'updateSettings'>
@@ -41,6 +40,7 @@ export async function readSettingsWithRuntimeEnvironmentPreference(
 
 // Bound renderer staleness when the registry is created or replaced without a native watch event.
 const REGISTRY_REBIND_SWEEP_MS = 30_000
+const MISSING_REGISTRY_SWEEP_MS = 4_000
 
 export function watchRuntimeEnvironmentPreference(
   store: PreferenceStore,
@@ -73,9 +73,8 @@ export function watchRuntimeEnvironmentPreference(
 
 type SharedRegistryWatch = {
   watch: ReturnType<typeof watchFileAcrossReplacement>
-  sweep: ReturnType<typeof setInterval>
   listeners: Set<() => void>
-  stopWaitingForCreation: () => void
+  stopSweep: () => void
 }
 
 const sharedRegistryWatches = new Map<string, SharedRegistryWatch>()
@@ -92,34 +91,28 @@ export function watchRuntimeEnvironmentRegistry(
   let shared = sharedRegistryWatches.get(key)
   if (!shared) {
     const listeners = new Set<() => void>()
-    let stopWaiting: (() => void) | undefined
-    const stopWaitingForCreation = (): void => {
-      stopWaiting?.()
-      stopWaiting = undefined
-    }
-    // A missing registry has no inode to watch. Listen for its creation in the parent directory.
-    const waitForCreation = (): void => {
-      stopWaiting ??= watchForPathAvailability(
-        storePath,
-        () => {
-          stopWaiting = undefined
-          void watch.refresh().then((missing) => {
-            if (missing && listeners.size > 0) {
-              waitForCreation()
-            }
-          })
-        },
-        (stats) => stats.isFile()
-      )
+    let sweep: ReturnType<typeof setInterval> | undefined
+    let sweepDelay: number | undefined
+    const scheduleSweep = (missing: boolean): void => {
+      const delay = missing ? MISSING_REGISTRY_SWEEP_MS : REGISTRY_REBIND_SWEEP_MS
+      if (sweepDelay === delay) {
+        return
+      }
+      clearInterval(sweep)
+      sweepDelay = delay
+      sweep = setInterval(() => {
+        void watch.refresh().then((stillMissing) => {
+          if (listeners.size > 0) {
+            scheduleSweep(stillMissing)
+          }
+        })
+      }, delay)
+      sweep.unref?.()
     }
     const watch = watchFileAcrossReplacement(
       storePath,
       (change) => {
-        if (change === 'delete') {
-          waitForCreation()
-        } else {
-          stopWaitingForCreation()
-        }
+        scheduleSweep(change === 'delete')
         for (const listener of listeners) {
           listener()
         }
@@ -127,12 +120,8 @@ export function watchRuntimeEnvironmentRegistry(
       (error) => console.warn(`[runtime-environments] ${owner} watch failed:`, error),
       options
     )
-    if (!watch.isBound()) {
-      waitForCreation()
-    }
-    const sweep = setInterval(() => void watch.refresh(), REGISTRY_REBIND_SWEEP_MS)
-    sweep.unref?.()
-    shared = { watch, sweep, listeners, stopWaitingForCreation }
+    scheduleSweep(!watch.isBound())
+    shared = { watch, listeners, stopSweep: () => clearInterval(sweep) }
     sharedRegistryWatches.set(key, shared)
   }
   const listener = (): void => {
@@ -152,8 +141,7 @@ export function watchRuntimeEnvironmentRegistry(
     shared.listeners.delete(listener)
     if (shared.listeners.size === 0 && sharedRegistryWatches.get(key) === shared) {
       sharedRegistryWatches.delete(key)
-      clearInterval(shared.sweep)
-      shared.stopWaitingForCreation()
+      shared.stopSweep()
       void shared.watch.close()
     }
   }
