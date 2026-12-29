@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Measure Vite hook filters on Electron and web builds
+run-name: Compare production test symbol checks on all four outputs
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Compare Vite hook outputs on ${{ matrix.os }}
+    name: Match production guard diagnostics on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -39,20 +39,20 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 092684e22f5bce7853e27416ff0dff2fc0782501
+          ref: 2e2880d9ee9cdb3e67a4561fb1e368d35cc9cef6
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: none
           node-version: '24'
-      - name: Verify hook parity and measure full Electron and web builds on Linux
+      - name: Compare diagnostics and time the production verification CLI on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 092684e22f5bce7853e27416ff0dff2fc0782501
-          test "$(git rev-parse HEAD^)" = f50025b7b6dc84a2c68e7094748986fb67b5025e
-          export RUNDIR="$RUNNER_TEMP/renderer-hooks"
+          test "$(git rev-parse HEAD)" = 2e2880d9ee9cdb3e67a4561fb1e368d35cc9cef6
+          test "$(git rev-parse HEAD^)" = 8524ffc676a2598b7af106a3c24d5d88cfc9700d
+          export RUNDIR="$RUNNER_TEMP/symbol-scan"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/meter.py" <<'PROBE'
           import json, os, resource, subprocess, sys, time
@@ -110,72 +110,59 @@ jobs:
           print(row,flush=True)
           with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/fixture.mjs" <<'PROBE'
-          import {createRequire} from 'node:module'
+          cat > "$RUNDIR/fixtures.mjs" <<'PROBE'
           import {createHash} from 'node:crypto'
-          import {readFileSync,writeFileSync} from 'node:fs'
+          import {mkdirSync, mkdtempSync, writeFileSync, rmSync} from 'node:fs'
           import path from 'node:path'
+          import {pathToFileURL} from 'node:url'
           import assert from 'node:assert/strict'
-          const req=createRequire(path.resolve('package.json'))
-          const plugin=(name,fn,arg)=>req('./config/build-plugins/'+name+'.ts')[fn](arg)
-          const shiki=plugin('pierre-diffs-shiki-stub','createPierreDiffsShikiStubPlugin')
-          const alias=plugin('pierre-highlights-core-alias','createPierreHighlightsCoreAliasPlugin')
-          const css=plugin('renderer-css-supported-fallbacks','createRendererCssSupportedFallbacksPlugin')
-          const hash=x=>createHash('sha256').update(x).digest('hex')
+          const root=path.resolve('config/scripts/desktop-build/output-contracts')
+          const scanPath=process.argv[2]||path.join(root,'verify-production-test-seams.mjs')
+          const {scanFilesForTestSeams:scan,verifyProductionTestSeamsInTarget:verify}=await import(pathToFileURL(scanPath))
+          const {PRODUCTION_TEST_SEAM_SYMBOLS:syms}=await import(pathToFileURL(path.join(root,'production-test-seam-symbols.mjs')))
+          const dir=mkdtempSync(path.join(import.meta.dirname,'cases-'))
           let count=0,hits=0
           const digest=createHash('sha256')
-          const emitFile=a=>{digest.update(a.name);digest.update(hash(a.source));return 'ref'}
-          const invoke=(plugin,key,...args)=>{
-           const fn=plugin[key],id=args[key==='transform'?1:0]
-           const cb=typeof fn==='function'?fn:fn.handler
-           const result=cb.apply({emitFile},args)
-           if(typeof fn!=='function'&&!fn.filter.id.test(id))assert.equal(result,null,id)
-           count++;if(result!=null)hits++
-           digest.update(JSON.stringify([plugin.name,key,result]))
-           return result
+          const check=(strings,pattern=syms)=>{
+           const files=strings.map((s,i)=>{
+            const file=path.join(dir,'case-'+i+'.js')
+            writeFileSync(file,s)
+            return file
+           })
+           const expected=[]
+           for(let i=0;i<strings.length;i++){
+            const source=strings[i]
+            for(const symbol of pattern){
+             const at=source.indexOf(symbol)
+             if(at<0)continue
+             const excerpt=source.slice(Math.max(0,at-50),at+symbol.length+50).replaceAll('\n','\\n').replaceAll('\r','')
+             expected.push({file:files[i],symbol,excerpt})
+            }
+           }
+           const got=pattern===syms?scan(files):scan(files,pattern)
+           assert.deepEqual(got,expected)
+           digest.update(JSON.stringify(got.map(value=>[path.basename(value.file),value.symbol,value.excerpt])))
+           count+=files.length;hits+=got.length
+           for(const f of files)rmSync(f)
           }
-          const stubs=new Set()
-          const suffixes=['','?import','?worker#x','#tag']
-          const importers=['/n/@pierre/diffs/dist/core.js','/n/@pierre/diffs/dist/worker/a.js','C:\\pkg\\@pierre\\diffs\\dist\\worker\\a.js','/app/script.js',undefined]
-          for(const source of ['shiki','shiki/langs','shiki/core','shiki/textmate','shiki/engine/oniguruma','shiki/engine/javascript','shiki/internal','@shikijs/core','./backends/shiki.js','./shiki-X1y.js','@pierre/theming/themes','@pierre/highlights','@pierre/highlights/core','./demo.ts','other','shikimock','@pierre/theming'])for(const suffix of suffixes)for(const importer of importers){
-           const stub=invoke(shiki,'resolveId',source+suffix,importer)
-           if(stub)stubs.add(stub)
-           invoke(alias,'resolveId',source+suffix,importer)
-          }
-          assert.equal(stubs.size,8)
-          for(const id of [...stubs,'src/index.ts','shiki','@pierre/highlights'])invoke(shiki,'load',id)
-          for(const ext of ['.css','.ts','.scss','.CSS','.module.css','.css?raw','.css#tag'])for(const code of ['.a{color:blue}', '.a{color:blue}@supports (color:color-mix(in lab, red, red)){.a{color:red}}'])invoke(css,'transform',code,'test'+ext)
-          const pierre=path.dirname(req.resolve('@pierre/highlights/package.json'))
-          const bases=[req.resolve('@shikijs/engine-oniguruma/wasm-inlined'),path.resolve(pierre,'dist/highlights.wasm.mjs'),path.resolve(pierre,'dist/emitter.wasm.mjs')]
-          for(const command of ['build','serve'])for(const keepInlined of [[],['pierre-highlights-emitter']]){
-           const wasm=plugin('inlined-wasm-assets','createInlinedWasmAssetsPlugin',{keepInlined})
-           wasm.configResolved({command})
-           for(const id of [...bases,'/n/not-a-wasm.js','/app/script.js'])for(const suffix of suffixes)invoke(wasm,'load',id+suffix)
-           for(const id of ['/n/@pierre/highlights/dist/highlighter.js','C:\\n\\@pierre\\highlights\\dist\\highlighter.js','/app/script.js','highlighter.js'])for(const suffix of suffixes)invoke(wasm,'transform','function wasmBytes(bin) { return null }',id+suffix)
-          }
-          assert.ok(hits>150)
-          console.log('PASS',count,'probes,',hits,'non-empty results. Digest',digest.digest('hex'))
-          PROBE
-          cat > "$RUNDIR/assets.py" <<'PROBE'
-          from pathlib import Path
-          import sys,os,hashlib,json
-          d=Path(os.environ['RUNDIR']);tag=sys.argv[1];mode=sys.argv[2]
-          root=Path(sys.argv[3]);rows={}
-          def exact(pairs):
-           assert len(pairs)==len(dict(pairs))
-           return dict(pairs)
-          for p in sorted(root.rglob('*')):
-           if not p.is_file():continue
-           name=p.relative_to(root).as_posix()
-           data=p.read_bytes()
-           if name=='.vite/manifest.json':
-            manifest=json.loads(data,object_pairs_hook=exact)
-            print(mode,tag,'manifest',len(manifest),'keys. Preserve array order.')
-            data=json.dumps(manifest,sort_keys=True).encode()
-           rows[name]=hashlib.sha256(data).hexdigest()
-          print(mode,tag,'assets',len(rows),'wasm',sum(name.endswith('.wasm')for name in rows))
-          assert len(rows)>500
-          (d/(mode+'-'+tag+'.json')).write_text(json.dumps(rows,sort_keys=True))
+          try{
+           check(syms.map((s,i)=>'前🙂'.repeat(i)+'\r\n'+s+'...'+s+'🚀\n'.repeat(60)))
+           check(['','no marker','!'.repeat(180),syms.join(':'),syms.slice().reverse().join('\n')])
+           check(['abc abc zz', '[]^$(){}.*+?|','テスト😀\t','a\rb\na\\b','💾𝕒\0🧪','foo/bar', 'é/e\u0301','♥️'],['a','abc','a','bc','zz','[',']','^','$','(',')','{}','.*','+','?','|','テ','\t','\r','\n','\\','😀','𝕒','\0','🧪','e\u0301','foo/bar','é','♥️'])
+           check(['alpha','beta',''],['','', 'a','b'])
+           check(['abc','...'],[])
+           check(['a.b','axb','read(file)','readfile','^(?:hello|world)$','hello'],['a.b','read(file)','^(?:hello|world)$'])
+           check(['a'.repeat(1000)+'é'.repeat(300),'12-34','//','plain','\u2028'],['a','é','1','-','/','\u2028'])
+           const preload=path.join(dir,'index.js')
+           mkdirSync(path.join(dir,'chunks'))
+           writeFileSync(preload,'const c={layoutCacheOracle:true}')
+           assert.throws(()=>verify(dir,'preload',{checkPreloadFold:true}),/expected compile-time|expected compile|expected com|layoutCacheOracle/)
+           writeFileSync(preload,'const c={layoutCacheOracle:!1}')
+           verify(dir,'preload',{checkPreloadFold:true})
+           writeFileSync(path.join(dir,'chunks/sub.mjs'),syms[4])
+           assert.throws(()=>verify(dir,'preload',{checkPreloadFold:true}),/sub\.mjs/)
+           console.log('PASS',count,'inputs',hits,'ordered diagnostics',syms.length,'symbols',digest.digest('hex'))
+          }finally{rmSync(dir,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/results.py" <<'PROBE'
           from pathlib import Path
@@ -183,13 +170,13 @@ jobs:
           import os,json
           data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
           assert len(data)==4
-          lines=['','### Renderer and web build','',
-          'Two CPUs per runner. One build per target and revision. The two platforms reverse the order for each pair. Electron E2E and production web. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
+          lines=['','### Production test symbol scan','',
+          'Two CPUs per runner. Each revision checks the same unmodified production bundles twice in reversed order. Includes Node startup, directory enumeration, UTF-8 decoding, preload validation, all production symbols and the server bundle. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
           '| Scope | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|']
-          for mode in ['renderer','web']:
+          for mode in ['verification']:
            for version in ['before','after']:
             rows=[x for x in data if x['kind']==version and x['label']==mode]
-            assert len(rows)==1
+            assert len(rows)==2
             values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
             lines.append('| %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,version,*values))
           print(*lines,sep='\n')
@@ -198,43 +185,37 @@ jobs:
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          files=(
-          config/build-plugins/inlined-wasm-assets.ts
-          config/build-plugins/pierre-diffs-shiki-stub.ts
-          config/build-plugins/pierre-highlights-core-alias.ts
-          config/build-plugins/renderer-css-supported-fallbacks.ts
-          )
-          test "$(git diff --name-only HEAD^ HEAD)" = "$(printf '%s\n' "${files[@]}")"
-          trap 'git restore --source=HEAD --worktree -- "${files[@]}"' EXIT
+          file=config/scripts/desktop-build/output-contracts/verify-production-test-seams.mjs
+          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
+          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
            if [[ "$1" = before ]];then rev=HEAD^;fi
-           git restore --source="$rev" --worktree -- "${files[@]}"
+           git restore --source="$rev" --worktree -- "$file"
           }
           for version in "$a" "$b";do
            select_revision "$version"
-           node --import tsx "$d/fixture.mjs" |tee "$d/hooks-$version"
+           node "$d/fixtures.mjs" |tee "$d/cases-$version"
           done
-          cmp "$d/hooks-before" "$d/hooks-after"
-          cat "$d/hooks-before" >>"$GITHUB_STEP_SUMMARY"
+          cmp "$d/cases-before" "$d/cases-after"
+          tail -1 "$d/cases-after" >>"$GITHUB_STEP_SUMMARY"
           if [[ "$RUNNER_OS" != Linux ]];then exit 0;fi
-          for mode in renderer web;do
-           for version in "$a" "$b";do
-            select_revision "$version"
-            if [[ $mode = renderer ]];then
-             cli=(node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode e2e --config config/electron-vite-target.config.cts --ignoreConfigWarning)
-            else
-             cli=(node config/scripts/web-build/execution/run-vite-web-build.mjs)
-            fi
-            timeout 195s python3 "$d/meter.py" "$version" "$mode" env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET=renderer NODE_OPTIONS=--max-old-space-size=5856 "${cli[@]}" >"$d/$mode-$version.log" 2>&1 || { tail -18 "$d/$mode-$version.log";exit 1; }
-            grep -E 'built in|modules transformed' "$d/$mode-$version.log" |tail -2
-            python3 "$d/assets.py" "$version" "$mode" "out/$mode"
-           done
-           cmp "$d/$mode-before.json" "$d/$mode-after.json"
-           echo "MATCH $mode file names and contents. JSON object key order ignored only for the Vite manifest." |tee -a "$GITHUB_STEP_SUMMARY"
-           tmp=$a;a=$b;b=$tmp
+          select_revision before
+          for target in main renderer preload;do
+           timeout 206s env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET="$target" NODE_OPTIONS=--max-old-space-size=5856 node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode production --config config/electron-vite-target.config.cts --ignoreConfigWarning >"$d/$target.log" 2>&1 || { tail -19 "$d/$target.log";exit 1; }
+           grep -E 'built in|CLI environment OK' "$d/$target.log" |tail -2
           done
+          timeout 98s env -u CI node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON --input-type=module -e 'import {buildOrcadEntry} from "./config/scripts/orcad-distribution/server-bundle/orcad-entry-build.mjs"; await buildOrcadEntry(process.env.RUNDIR+"/orcad.js")'
+          for version in "$a" "$b" "$b" "$a";do
+           select_revision "$version"
+           timeout 64s python3 "$d/meter.py" "$version" verification node "$file" --orcad "$d/orcad.js" > "$d/out-$version" 2>&1 || { tail -15 "$d/out-$version";exit 1; }
+           grep -F '[production-test-seams]' "$d/out-$version" >"$d/diag-$version"
+           test "$(wc -l < "$d/diag-$version")" -eq 4
+          done
+          cmp "$d/diag-before" "$d/diag-after"
+          cat "$d/diag-after" |tee -a "$GITHUB_STEP_SUMMARY"
+          echo "MATCH all four production outputs and injected diagnostics" |tee -a "$GITHUB_STEP_SUMMARY"
           python3 "$d/results.py"
           PROBE
 
