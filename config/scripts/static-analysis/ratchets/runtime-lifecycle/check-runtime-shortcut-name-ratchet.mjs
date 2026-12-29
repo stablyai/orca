@@ -22,15 +22,24 @@ const HIDDEN_MODIFIERS = new Set([
 const union = (sets) => new Set(sets.flatMap((set) => [...set]))
 const without = (all, removed) => new Set([...all].filter((name) => !removed.has(name)))
 
+function readableName(member) {
+  if (member.name?.text === undefined) {
+    const { fileName } = member.getSourceFile()
+    throw new Error(`${fileName}: cannot count \`${member.getText()}\`. Write the names out.`)
+  }
+  return member.name.text
+}
+
 function declaredMembers(members) {
   return members
     .filter(
-      ({ name, modifiers }) =>
-        name &&
-        !ts.isPrivateIdentifier(name) &&
-        !modifiers?.some(({ kind }) => HIDDEN_MODIFIERS.has(kind))
+      (member) =>
+        !ts.isConstructorDeclaration(member) &&
+        !ts.isClassStaticBlockDeclaration(member) &&
+        !(member.name && ts.isPrivateIdentifier(member.name)) &&
+        !member.modifiers?.some(({ kind }) => HIDDEN_MODIFIERS.has(kind))
     )
-    .map(({ name }) => name.text)
+    .map(readableName)
 }
 
 function parameterProperties(members) {
