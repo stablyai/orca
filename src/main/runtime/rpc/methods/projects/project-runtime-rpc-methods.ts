@@ -116,7 +116,7 @@ export const PROJECT_RUNTIME_METHODS = [
     handler: async (params, context) => {
       await refuseAgentProjectInStoppedDistro(context, {
         path: params.destination,
-        clone: true,
+        cloneUrl: params.url,
         projectId: params.projectId,
         hostId: params.hostId
       })

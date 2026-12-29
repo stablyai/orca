@@ -16,6 +16,8 @@ import {
   type QueuedMessageTestRig
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import type * as DistroCatalog from '../../wsl/discovery/distro-catalog'
+import type * as DriveLocality from '../../wsl/filesystem/wsl-drive-project-drive-locality'
+import type * as NewDriveDefault from '../../wsl/filesystem/wsl-drive-project-new-default'
 import { resolveRunningWslDistros } from '../../wsl/discovery/wsl-running-distro-cache'
 import { AutomationService } from '../../automations/automation-service'
 import { RpcDispatcher } from '../rpc/dispatcher'
@@ -38,6 +40,18 @@ const list = vi.hoisted(() => vi.fn(async (): Promise<string[]> => []))
 vi.mock('../../wsl/discovery/distro-catalog', async (importOriginal) => ({
   ...(await importOriginal<typeof DistroCatalog>()),
   listRunningWslDistrosAsync: (options: object) => resolveRunningWslDistros(list, options)
+}))
+const drive = vi.hoisted(() => ({
+  hostsOn: vi.fn(() => false),
+  lookUp: vi.fn(async (_letter: string) => 'unknown')
+}))
+vi.mock('../../wsl/filesystem/wsl-drive-project-new-default', async (importOriginal) => ({
+  ...(await importOriginal<typeof NewDriveDefault>()),
+  wslHostsTakeNewWork: drive.hostsOn
+}))
+vi.mock('../../wsl/filesystem/wsl-drive-project-drive-locality', async (importOriginal) => ({
+  ...(await importOriginal<typeof DriveLocality>()),
+  freshDriveLocality: drive.lookUp
 }))
 
 const FLOATING = `id:${FLOATING_TERMINAL_WORKTREE_ID}`
@@ -79,6 +93,7 @@ async function chatIn(distro: string) {
     undefined
   )
   list.mockReset().mockResolvedValue([])
+  drive.hostsOn.mockReset().mockReturnValue(false)
   Object.defineProperty(process, 'platform', { value: 'win32' })
   return { ...state, rig: current }
 }
@@ -280,6 +295,50 @@ it.each([
           id: 'p',
           sourceRepoIds: ['other'],
           localWindowsRuntimePreference: { kind: 'wsl', distro: 'project-runtime' }
+        }
+      ]
+    }
+  },
+  // The clone is saved under its own remote's project first, whatever project is named.
+  {
+    method: 'projectHostSetup.clone',
+    distro: 'clone-default',
+    params: {
+      projectId: 'p',
+      hostId: 'local',
+      url: 'https://example.com/fork/app.git',
+      destination: 'C:\\code'
+    },
+    saved: {
+      getSettings: () => ({
+        workspaceDir: 'C:\\work',
+        localWindowsRuntimeDefault: { kind: 'wsl', distro: 'clone-default' }
+      }),
+      getProjects: () => [
+        {
+          id: 'p',
+          sourceRepoIds: ['other'],
+          localWindowsRuntimePreference: { kind: 'windows-host' }
+        }
+      ]
+    }
+  },
+  {
+    method: 'projectHostSetup.clone',
+    distro: 'clone-remote',
+    params: {
+      projectId: 'p',
+      hostId: 'local',
+      url: 'git@github.com:fork/app.git',
+      destination: 'C:\\code'
+    },
+    saved: {
+      getSettings: () => ({ workspaceDir: 'C:\\work' }),
+      getProjects: () => [
+        {
+          id: 'github:fork/app',
+          sourceRepoIds: ['other'],
+          localWindowsRuntimePreference: { kind: 'wsl', distro: 'clone-remote' }
         }
       ]
     }
@@ -497,5 +556,40 @@ it.each([
     list.mockResolvedValue([target.distro])
     await launch()
     expect(record).toHaveBeenCalled()
+  }
+)
+
+it.each([
+  { kind: 'windows', distro: 'drive-windows', refused: false },
+  { kind: 'wsl', distro: 'drive-mapped', refused: true }
+])(
+  'lets an agent clone to D: only when Windows says it is its own drive ($kind)',
+  async ({ kind, distro, refused }) => {
+    const { runtime } = await chatIn(distro)
+    placeIn(distro, runtime, {
+      getSettings: () => ({
+        workspaceDir: 'C:\\work',
+        localWindowsRuntimeDefault: { kind: 'wsl', distro }
+      })
+    })
+    drive.hostsOn.mockReturnValue(true)
+    drive.lookUp.mockResolvedValue(kind)
+    const clone = vi.spyOn(runtime, 'setupProjectClone').mockRejectedValue(new Error('reached'))
+
+    await new RpcDispatcher({ runtime, methods: REPO_METHODS }).dispatch({
+      id: 'rpc',
+      authToken: 'test-token',
+      method: 'projectHostSetup.clone',
+      params: {
+        projectId: 'p',
+        hostId: 'local',
+        url: 'https://example.com/a/app.git',
+        destination: 'D:\\code'
+      },
+      orchestrationCompatibilityEvidence: { agentSessionId: CHAT }
+    })
+
+    expect(drive.lookUp).toHaveBeenCalledWith('D')
+    expect(clone.mock.calls.length > 0).toBe(!refused)
   }
 )

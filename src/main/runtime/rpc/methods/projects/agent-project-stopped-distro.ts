@@ -6,13 +6,20 @@ import {
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { getProjectIdentityKey } from '#shared/project/host-setup/project-host-setup-projection'
+import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import { withoutWin32Namespace } from '../../../../filesystem/win32-namespaced-project-path'
+import { cloneUrlFromForgePage } from '../../../../git/repositories/cloning/repo-clone-path'
+import { findGitRepoRootOfTypedFolder } from '../../../../git/repositories/discovery/enclosing-git-repo'
 import { resolveLocalWorkspaceRuntime } from '../../../../workspaces/execution-host/local-project-runtime-resolution'
 import { getWorktreeCreationLayout } from '../../../../workspaces/paths/worktree-logic'
 import { wslBridgeOffline } from '../../../../wsl/host-lifecycle/wsl-bridge-offline'
 import { admitProjectFolder } from '../../../../wsl/host-lifecycle/wsl-offline-project-admission'
-import { knownDriveLocality } from '../../../../wsl/filesystem/wsl-drive-project-drive-locality'
+import {
+  driveLetterToLookUp,
+  freshDriveLocality,
+  knownDriveLocality
+} from '../../../../wsl/filesystem/wsl-drive-project-drive-locality'
 import {
   newWindowsDriveProjectRuntimePreference,
   wslHostsTakeNewWork
@@ -33,7 +40,7 @@ import {
 type NewProject = {
   /** The folder to add, or to clone into. */
   path: string
-  clone?: boolean
+  cloneUrl?: string
   kind?: 'git' | 'folder'
   /** The project the folder joins, when the caller names it. */
   projectId?: string
@@ -54,7 +61,7 @@ export async function refuseAgentProjectInStoppedDistro(
 
 async function newProjectPlaces(
   runtime: OrcaRuntimeService,
-  { path, clone, kind, projectId }: NewProject
+  { path, cloneUrl, kind, projectId }: NewProject
 ): Promise<StartPlace[]> {
   const store = runtime.parts.host.requireStore()
   const { folder, saved } = await admitProjectFolder(store, withoutWin32Namespace(path))
@@ -62,20 +69,30 @@ async function newProjectPlaces(
     return []
   }
   const opened = { path: folder, wslDistro: undefined }
-  const isKnown = store
-    .getRepos()
-    .some(
-      (repo) => runtimeRepoIsRegistrationCandidate(repo) && runtimePathsEqual(repo.path, folder)
-    )
+  const isKnown = (known: string): boolean =>
+    store
+      .getRepos()
+      .some(
+        (repo) => runtimeRepoIsRegistrationCandidate(repo) && runtimePathsEqual(repo.path, known)
+      )
+  const clone = cloneUrl !== undefined
   // Neither gets a worktree folder. A blocked folder must not be read below.
-  if (kind === 'folder' || (!clone && isKnown) || (await blockedWslDistroForPath(folder))) {
+  if (kind === 'folder' || (!clone && isKnown(folder)) || (await blockedWslDistroForPath(folder))) {
     return [opened]
   }
-  const joins = clone
-    ? [projectId]
-    : [await projectOfOrigin(folder), ...(projectId ? [projectId] : [])]
-  const links = clone ? [] : await worktreeLinks(folder)
-  return [opened, ...joins.map((id) => worktreeFolderPlace(store, folder, id, links))]
+  // A folder inside a repository adds the repository.
+  const root = clone ? folder : ((await findGitRepoRootOfTypedFolder(folder)) ?? folder)
+  if (!clone && isKnown(root)) {
+    return [opened]
+  }
+  // It is saved under its own remote's project first, then linked to the named one.
+  const own = clone
+    ? projectOfRemote(cloneUrlFromForgePage(cloneUrl.trim()))
+    : projectOfOrigin(root)
+  const joins = [await own, ...(projectId ? [projectId] : [])]
+  const links = clone ? [] : await worktreeLinks(root)
+  const roots = await Promise.all(joins.map((id) => worktreeFolderPlace(store, root, id, links)))
+  return [opened, ...roots]
 }
 
 /** A folder joins the project that already has its remote, and that project's runtime. */
@@ -86,6 +103,16 @@ async function projectOfOrigin(folder: string): Promise<string | undefined> {
     hostGit: true
   }).catch(() => null)
   return gitRemoteIdentity ? getProjectIdentityKey({ id: '', gitRemoteIdentity }) : undefined
+}
+
+function projectOfRemote(remoteUrl: string): string | undefined {
+  const canonicalKey = normalizeGitRemoteUrl(remoteUrl)
+  return canonicalKey
+    ? getProjectIdentityKey({
+        id: '',
+        gitRemoteIdentity: { canonicalKey, remoteName: 'origin', remoteUrl }
+      })
+    : undefined
 }
 
 /** `readMainCheckoutWorktreeLinks` without blocking; null when the links can't be read. */
@@ -107,12 +134,18 @@ async function worktreeLinks(folder: string): Promise<string[] | null> {
   }
 }
 
-function worktreeFolderPlace(
+/** As a new project's own drive check: C: is known, any other letter is looked up without opening it. */
+async function isWindowsDrive(folder: string): Promise<boolean> {
+  const letter = driveLetterToLookUp(folder)
+  return (letter ? await freshDriveLocality(letter) : knownDriveLocality(folder)) === 'windows'
+}
+
+async function worktreeFolderPlace(
   store: RuntimeStore,
   folder: string,
   projectId: string | undefined,
   links: string[] | null
-): StartPlace {
+): Promise<StartPlace> {
   const project = store.getProjects().find((entry) => entry.id === projectId)
   const settings = store.getSettings()
   const repo: Repo = {
@@ -132,8 +165,9 @@ function worktreeFolderPlace(
         repo,
         globalWindowsRuntimeDefault: settings.localWindowsRuntimeDefault,
         readWorktreeLinks: () => links,
-        driveLocality: knownDriveLocality
-      }) !== null)
+        driveLocality: () => 'windows'
+      }) !== null &&
+      (await isWindowsDrive(folder)))
   return {
     path: getWorktreeCreationLayout(repo, settings).path,
     wslDistro: staysOnWindows
