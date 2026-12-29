@@ -172,7 +172,8 @@ export class ThreadsPart implements Threads {
       if (row) {
         this.agentRowChanged(row)
       }
-    }, SNOOZE_NEWS_STANDS_MS)
+      // A timer can fire a little before the clock says so.
+    }, SNOOZE_NEWS_STANDS_MS + 50)
     timer.unref()
     this.waiting.set(pane, timer)
   }
@@ -194,7 +195,12 @@ export class ThreadsPart implements Threads {
     const saved = row ? undefined : this.savedChat(sessionId)
     if (row) {
       this.captureChat(sessionId, row)
-    } else if (saved && !this.deps.bots.botOfWorkspace(saved.workspace)) {
+    } else if (
+      saved &&
+      isOwnerFiled(saved.workspace) &&
+      !this.deps.bots.botOfWorkspace(saved.workspace) &&
+      !findThreadRecord(this.store.records(), saved)?.closed
+    ) {
       this.store.put(saved)
     }
   }
