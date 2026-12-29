@@ -1,5 +1,6 @@
 import { ChevronDown, Folder, GitBranch } from 'lucide-react'
 import { branchDisplayName } from '../../workspace-card/identity/worktree-branch-display'
+import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
@@ -62,9 +63,10 @@ export function ThreadListWorkspaceRow({
   revealed: boolean
   ungrouped: boolean
 }): React.JSX.Element {
+  const t = useTranslate()
   const project = repo?.displayName
   const host = useThreadHostName(worktree, repo, namesHomeHosts)
-  const name = worktree.displayName.trim() || branchDisplayName(worktree.branch)
+  const name = sidebarWorkspaceName(worktree, t).trim() || branchDisplayName(worktree.branch)
   const place = [project, name, host].filter(Boolean).join(' · ')
   const Icon = worktree.branch ? GitBranch : Folder
   return (

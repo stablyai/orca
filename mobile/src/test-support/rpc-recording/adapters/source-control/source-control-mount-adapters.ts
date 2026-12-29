@@ -36,7 +36,7 @@ export function sourceControlMountAdapters(
       return {
         action: () =>
           history.fetchMobileGitHistory(client, WORKTREE).then((result) => {
-            rows = history.mapMobileCommitRows(result, Date.now(), i18n.translate)
+            rows = history.mapMobileCommitRows(result, i18n.translate)
             return rows
           }),
         state: () => ({ rows }),

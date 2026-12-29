@@ -130,7 +130,8 @@ function useComposerLaunch(
     readAgentPick,
     choice: launchSelection.choice,
     readPickerInputs,
-    changed: typed,
+    // A stopped create is worth finding again under the name it came with.
+    changed: typed || composer.hasStoppedForSetup,
     onDraftChange,
     onClose,
     isCancelled: isSubmissionCancelled,
