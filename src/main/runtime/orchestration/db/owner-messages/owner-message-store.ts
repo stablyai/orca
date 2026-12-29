@@ -137,9 +137,6 @@ export class OwnerMessageStore extends OrchestrationStore {
   }
 
   removeOwn(author: OwnerMessageAuthor, kind: OwnerMessageKind, id: string): boolean {
-    return (
-      this.listOf(author, kind).some((message) => message.id === id) &&
-      this.db.prepare('DELETE FROM open_owner_messages WHERE id = ?').run(id).changes === 1
-    )
+    return this.listOf(author, kind).some((message) => message.id === id) && this.remove([id]) === 1
   }
 }
