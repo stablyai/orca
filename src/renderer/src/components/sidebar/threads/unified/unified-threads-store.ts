@@ -3,6 +3,7 @@ import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/hos
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import { create } from 'zustand'
 import { createContext, useSyncExternalStore } from 'react'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { SavedThread, SidebarThread } from '../thread-record'
 import type { SnoozeCandidate } from '../snooze/snooze-candidate'
 import type { SnoozeOrder } from '../snooze/snooze-order'
@@ -65,6 +66,10 @@ export type UnifiedThreads = {
 
 export type CardThreads = {
   terminals: readonly SidebarThread[]
+  /** Every open tab of a thread without a project, when no agent speaks for it. */
+  tabs: readonly Tab[]
+  /** Nobody named the thread, so each tab gets a card instead of a row under a title. */
+  replacesTitle: boolean
   /** Closed threads, only on the card of the workspace you are in. */
   earlier: readonly SidebarThread[]
   /** How the card draws the agents above these rows; the summary panel insets its rows. */
