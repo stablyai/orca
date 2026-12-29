@@ -157,7 +157,7 @@ export function runtimeReplyInThread(
     }
     const cloud = cloudConversation(conversation)
     return cloud
-      ? (runtime
+      ? (runtime.parts.bots
           .getConnectorCloud()
           ?.reply({ replyId, conversation: cloud, turnId: Date.now(), text, turnFor }) ?? null)
       : null

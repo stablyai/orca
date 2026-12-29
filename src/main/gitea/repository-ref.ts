@@ -8,7 +8,8 @@ import { resolveSshConfigHostname } from '../github/repositories/github-ssh-host
 import { isUnresolvedSshHostAlias } from '../../shared/git/remotes/git-remote-host-alias'
 import {
   hasEmbeddedUrlScheme,
-  isLocalFilesystemRemote
+  isLocalFilesystemRemote,
+  parseScpRemoteUrl
 } from '../../shared/git/remotes/git-remote-identity'
 import { getPublicForgeProviderForHost } from '../../shared/git/remotes/public-forge-host'
 import { decodeURIComponentOrOriginal } from '../../shared/text/lenient-uri-decoding'
@@ -109,13 +110,9 @@ export function parseGiteaRepoRef(remoteUrl: string): GiteaRepoRef | null {
   if (isLocalFilesystemRemote(trimmed)) {
     return null
   }
-  if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed)) {
-    const scpLike = trimmed.match(/^(?:[^@/:]+@)?([^:\s/]+):([^\s]+?)(?:\.git)?$/)
-    if (scpLike) {
-      const host = scpLike[1]
-      const path = scpLike[2]
-      return makeRepoRef(host, path, `https://${host.toLowerCase()}`, false)
-    }
+  const scp = parseScpRemoteUrl(trimmed)
+  if (scp) {
+    return makeRepoRef(scp.host, scp.path, `https://${scp.host.toLowerCase()}`, false)
   }
 
   try {
