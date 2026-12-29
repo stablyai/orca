@@ -39,3 +39,7 @@ TRIAL 2 of part 1 (run 52618357323, not counted): both window jobs clean on both
   screen. Corrected. No limit moved. TRIAL 3 is the same again.
 PART 2 on Windows: Orca's own Node does not start in WSL 1, so the Linux host there needs WSL 2.
 TRIAL 3 (run 52622415385, not counted): CLEAN by judge.py --trial, every case proven, 0 lines wrong with main and with both in 60 rounds each. The counted run starts with the same driver, unchanged.
+PART 2, TRIAL on Windows (run 52623204243, not counted): 3 rounds, each with a real loss, 0 lines wrong. Its counted half starts with the same driver.
+PART 2, TRIAL on macOS (run 52624760458, not counted): 0 lines wrong, but no output was really lost, so it proves nothing. The Linux machine inside the Mac runner delivers the 6.9 MB in about 22 s instead of 7, a third of the planned
+  1 MB/s, so 4 s without reading leave too little behind. On macOS only, the stall and its start over the end are 3.1 times as long (12.4 s, from 11.2 s on), which is the same amount of output as on the other hosts; the end marker is
+  waited for 25 s after the end of that slower flood, as before. The limits and the 8 of 10 real losses stay. Another trial comes first. The two systems run in separate runs and are judged together, once.

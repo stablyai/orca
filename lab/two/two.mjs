@@ -59,6 +59,8 @@ function phoneViewer() {
 const flood = { paced: 'python3 /usr/local/bin/pace.py 1', slow: 'python3 /usr/local/bin/pace.py 0.35', natural: 'seq 1 1000000', repeats: 'seq 1 999500; seq 999490 1000000', missing: 'seq 1 999500; seq 999510 1000000' }
 const faults = (r) => r.lines.repeats + r.lines.missing + r.lines.changed + (r.nearRepeats ?? 0) + (r.nearMissing ?? 0) + (r.nearEvicted ?? 0) + (r.nearBehind ?? 0) + (r.textRepeats ?? 0) + (r.textMissing ?? 0) + (r.textChanged ?? 0)
 let a, b, count = 0
+// A slower host needs a longer stall for the same amount of missed output (rule.txt, part 2).
+const STRETCH = +(process.env.STRETCH ?? 1)
 async function round(kind, output, { victim = null, act = null, cutsBoth = false, by = null } = {}) {
   const n = ++count, id = `r${n}x${Date.now().toString(36)}`, typist = by ?? (ALONE || n % 2 || b.kind === 'phone' ? a : b)
   const r = { n, kind, victim, typist: typist.name, id, viewers: {} }
@@ -71,7 +73,7 @@ async function round(kind, output, { victim = null, act = null, cutsBoth = false
     await typist.type(`${flood[output]}; echo done-${id}-$((40+2))`)
     r.typedMs = Date.now() - t
     if (act) await act(r, (ms) => sleep(Math.max(0, t + r.typedMs + ms - Date.now())))
-    await Promise.all(vs.map((v) => v.seen(`done-${id}-42`, output === 'slow' ? 45000 : 33000).then(() => (r[`${v.name}ShownMs`] = Date.now() - t), async (e) => { r[`${v.name}NotShown`] = e.message.slice(0, 200) })))
+    await Promise.all(vs.map((v) => v.seen(`done-${id}-42`, output === 'slow' ? 45000 : 33000 + 7000 * (STRETCH - 1)).then(() => (r[`${v.name}ShownMs`] = Date.now() - t), async (e) => { r[`${v.name}NotShown`] = e.message.slice(0, 200) })))
     await sleep(700)
     for (const v of vs) {
       if (v.kind === 'window') await v.meter()
@@ -93,8 +95,8 @@ async function round(kind, output, { victim = null, act = null, cutsBoth = false
   return r
 }
 const standStill = (v, over) => (r, at) => (async () => {
-  await at(over ? 3600 : 1500)
-  if (v.kind === 'window') { await v.stand(4000); await sleep(4000) } else { await v.stand(true); await sleep(4000); await v.stand(false) }
+  await at(over ? 3600 * STRETCH : 1500)
+  if (v.kind === 'window') { await v.stand(4000 * STRETCH); await sleep(4000 * STRETCH) } else { await v.stand(true); await sleep(4000); await v.stand(false) }
 })()
 const resizeTwice = (v) => async (r, at) => {
   // The terminal's real size on the host, before, between and after.

@@ -35,7 +35,7 @@ jobs:
       - name: Forced losses
         run: |
           set -euo pipefail
-          C=~/app/Orca.app/Contents; export APPBIN=$C/MacOS/Orca TEMPLATE=$C/Resources/orcad-template VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $C/Info.plist) LABHOME=$HOME/lab OUT=$HOME/out SIZE=$(jq -c .size lab/two/os-run.json)
+          C=~/app/Orca.app/Contents; export APPBIN=$C/MacOS/Orca TEMPLATE=$C/Resources/orcad-template VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $C/Info.plist) LABHOME=$HOME/lab OUT=$HOME/out SIZE=$(jq -c .size lab/two/os-run.json) STRETCH=$(jq -r '.macStretch // 1' lab/two/os-run.json)
           cd lab/two; node two.mjs
       - if: always()
         uses: actions/upload-artifact@v7
