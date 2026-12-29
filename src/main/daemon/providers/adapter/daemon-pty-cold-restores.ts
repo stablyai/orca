@@ -83,7 +83,7 @@ export class DaemonPtyColdRestores {
   /** Saves a shell on its old screen (null: nothing readable); false when the shell or the files don't allow it. */
   saveOnDamagedFiles(
     sessionId: string,
-    result: Pick<CreateOrAttachResult, 'isNew' | 'historySeeded'>,
+    result: Pick<CreateOrAttachResult, 'historySeeded'>,
     historyRecovery: HistoryRecoveryContext,
     recoveryFreeze: HistoryRecoveryFreeze | undefined,
     screen: ColdRestorePayload | null,
@@ -102,11 +102,8 @@ export class DaemonPtyColdRestores {
     }
     historyManager.replaceDamagedSession(sessionId, recoveryFreeze, size)
     if (historyManager.hasWriter(sessionId)) {
-      needs.sleptScreens.set(sessionId, {
-        ...sleptScreenOf(screen ?? { ...size, scrollback: '' }),
-        // What an earlier app already took from a running shell is unknown: rows may repeat, none get lost.
-        ...(result.isNew ? {} : { seq: -1 })
-      })
+      // An earlier app's take makes this save's take number too high: rows may repeat then, none get lost.
+      needs.sleptScreens.set(sessionId, sleptScreenOf(screen ?? { ...size, scrollback: '' }))
       // Saved even if the shell stays silent: only the window still has the old screen.
       markMemorySeededForCheckpoint(sessionId, needs.full, needs.lastFullAt, markSessionDirty)
     }
@@ -116,7 +113,7 @@ export class DaemonPtyColdRestores {
   /** An app that died before the first save left this shell unsaved on its damaged files. */
   saveRunningShell(
     sessionId: string,
-    result: Pick<CreateOrAttachResult, 'isNew' | 'historySeeded'>,
+    result: Pick<CreateOrAttachResult, 'historySeeded'>,
     historyRecovery: HistoryRecoveryContext,
     old: ColdRestoreInfo | null,
     size: Omit<SessionSize, 'cwd'> & { cwd: string | undefined }
