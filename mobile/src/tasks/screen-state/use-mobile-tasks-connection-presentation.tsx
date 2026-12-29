@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { TaskItem, TaskListEntry } from '../mobile-tasks-project-workspace-types'
 import type { TaskWorkspacesModel } from '../task-workspaces/use-task-workspaces'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -132,35 +133,27 @@ function nextGithubListSyncState(
   return null
 }
 
-export function useMobileTasksConnectionPresentation(model: TaskWorkspacesModel) {
+export function useMobileTasksConnectionPresentation(
+  model: TaskWorkspacesModel,
+  board: Pick<ProjectBoard, 'appliedGithubProjectSearch' | 'githubProjectSearch'>
+) {
+  const { appliedGithubProjectSearch, githubProjectSearch } = board
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const composerInputStyles = useThemedStyles(composerInputStylesSheet)
   const groupFieldStyles = useThemedStyles(groupFieldStylesSheet)
   const {
-    appliedGithubProjectSearch,
     connState,
+    connectionInputs,
     githubKind,
     githubMode,
-    githubProjectSearch,
-    lastConnectedAt,
     provider,
     query,
-    reconnectAttempts,
-    relayRecovery,
     taskState,
     tasksView
   } = model
-  const headerVerdict = classifyConnection(
-    {
-      state: connState,
-      reconnectAttempts,
-      lastConnectedAt,
-      ...relayRecovery
-    },
-    t
-  )
+  const headerVerdict = classifyConnection({ state: connState, ...connectionInputs }, t)
   const isGithubProjectSearch = provider === 'github' && githubMode === 'project'
   // What the tab lists by itself is a filter, not a search, so only words added to it count as one.
   const baseQuery = provider === 'github' ? taskBaseQuery(githubKind, taskState) : ''

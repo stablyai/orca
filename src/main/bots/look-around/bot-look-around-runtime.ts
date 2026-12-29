@@ -1,12 +1,10 @@
 // The runtime's one Look around runner, shared by the scheduler tick, Look now and a bot's onboarding.
-import {
-  onSavedAccountSelected,
-  selectedSavedAccount
-} from '../../providers/accounts/selected-saved-account'
+import { onSavedAccountSelected } from '../../providers/accounts/selected-saved-account'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import type { AutomationService } from '../../automations/automation-service'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { botTurns, runtimeBotAutomationSessions } from '../runs/bot-automation-sessions'
+import { botBackgroundUsageLimit } from '../automations/bot-background-usage-limit'
 import { systemBackgroundRunPower } from '../automations/bot-background-run-power'
 import { requireStructuredHost } from '../chats/bot-chat-session'
 import { writeInChat } from '../chats/bot-chat-status-line'
@@ -40,31 +38,16 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     return existing
   }
   const runner = new BotLookAroundRunner({
-    bots: () => (runtime.bots.enabled() ? runtime.bots.list() : []),
-    unsettled: runtime.unsettledBotSessions,
-    store: runtime.lookAround,
+    bots: () => (runtime.parts.bots.records.enabled() ? runtime.parts.bots.records.list() : []),
+    unsettled: runtime.parts.bots.unsettledBotSessions,
+    store: runtime.parts.bots.lookAround,
     hadConversation: async (bot) =>
       (await runtime.parts.chats.listChatSessionTabs(folderWorkspaceKey(bot.folderWorkspaceId)))
         .length > 0,
     sessions: runtimeBotAutomationSessions(runtime),
     stopTurn: botTurns.stop,
     turnRunning: botTurns.running,
-    usageLimitOf: async (sessionId) => {
-      const host = await requireStructuredHost(runtime)
-      const cut = await (await host.journalReads(sessionId)).usageLimitCut()
-      if (!cut) {
-        return null
-      }
-      // The saved account the cut's launch ran on, when its record still names that launch.
-      const launched = host.deps.store.getRecord(sessionId)?.launchedAccount
-      const accountId = launched?.fence === cut.fence ? launched?.accountId : undefined
-      return {
-        ...(cut.resetsAt === undefined ? {} : { resetsAt: cut.resetsAt }),
-        ...(accountId ? { accountId } : {})
-      }
-    },
-    selectedAccount: (agent) =>
-      selectedSavedAccount(agent, runtime.requireStore().getSettings().antigravityChatAuth),
+    ...botBackgroundUsageLimit(runtime),
     usageLimitContinues: async (sessionId) => {
       const host = await requireStructuredHost(runtime)
       const cut = await (await host.journalReads(sessionId)).usageLimitCut()
@@ -82,7 +65,7 @@ export function runtimeLookAroundRunner(runtime: OrcaRuntimeService): BotLookAro
     },
     watchTurns: async () => watchBotTurnEnds(await requireStructuredHost(runtime)),
     turnOff: async (bot) => {
-      await runtime.bots.update(bot.id, { lookAround: { on: false } })
+      await runtime.parts.bots.records.update(bot.id, { lookAround: { on: false } })
       writeInChat(
         bot.chatSessionId ?? undefined,
         lookAroundOffNoteBody({ botId: bot.id, count: LOOK_FAILURES_TO_TURN_OFF }),
@@ -106,8 +89,11 @@ function watchContinuedLooksOnce(runtime: OrcaRuntimeService): void {
   void requireStructuredHost(runtime)
     .then((host) =>
       // The continued look is the newest, so the limited looks before it are superseded.
-      watchContinuedLooks(host, runtime.lookAround, Date.now, (botId) => {
-        void closeSupersededLooks(host, supersededLimitedLooks(runtime.lookAround.get(botId).runs))
+      watchContinuedLooks(host, runtime.parts.bots.lookAround, Date.now, (botId) => {
+        void closeSupersededLooks(
+          host,
+          supersededLimitedLooks(runtime.parts.bots.lookAround.get(botId).runs)
+        )
       })
     )
     .catch((error: unknown) => {
@@ -129,7 +115,8 @@ export function bindLookAroundToAutomations(
       .catch((error: unknown) => console.warn('[bots] look-around tick failed', error))
   })
   let tidyUpLoaded = false
-  const hasEnabledBots = (): boolean => runtime.bots.enabled() && runtime.bots.list().length > 0
+  const hasEnabledBots = (): boolean =>
+    runtime.parts.bots.records.enabled() && runtime.parts.bots.records.list().length > 0
   // Deferred so a failure here, even building a runner, never stops the scheduler's own tick.
   service.onTick = () => {
     if (runners.has(runtime) || hasEnabledBots()) {
@@ -147,12 +134,12 @@ export function bindLookAroundToAutomations(
     }
     // A usage-limit wait whose reset passed with no continue scheduled ends on this minute.
     void Promise.resolve()
-      .then(() => runtime.botItems.usageLimitTick(Date.now()))
+      .then(() => runtime.parts.bots.botItems.usageLimitTick(Date.now()))
       .catch((error: unknown) => console.warn('[bots] usage-limit tick failed', error))
     // Note-only Waiting items past 3 days check back once (throttled & idle-sleeping in BotItemsHost).
     if (hasEnabledBots()) {
       void Promise.resolve()
-        .then(() => runtime.botItems.waitingCheckBackTick(Date.now()))
+        .then(() => runtime.parts.bots.botItems.waitingCheckBackTick(Date.now()))
         .catch((error: unknown) => console.warn('[bots] waiting check-back tick failed', error))
     }
   }
