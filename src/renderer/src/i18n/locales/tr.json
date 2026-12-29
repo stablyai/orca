@@ -34976,6 +34976,7 @@
       "noMatch": "{{query}} için eşleşme yok",
       "owner": "Sahip",
       "peopleWithAccess": "Erişimi olan kişiler",
+      "peopleOutsideTeam": "Ekip dışındaki kişiler",
       "remove": "Kaldır",
       "removePerson": "{{name}} kişisini kaldır",
       "resendInvite": "Daveti yeniden gönder",

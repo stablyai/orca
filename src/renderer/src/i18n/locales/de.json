@@ -35085,6 +35085,7 @@
       "noMatch": "Kein Treffer für {{query}}",
       "owner": "Eigentümer",
       "peopleWithAccess": "Personen mit Zugriff",
+      "peopleOutsideTeam": "Personen außerhalb des Teams",
       "remove": "Entfernen",
       "removePerson": "{{name}} entfernen",
       "resendInvite": "Einladung erneut senden",

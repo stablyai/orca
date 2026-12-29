@@ -35860,6 +35860,7 @@
       "noMatch": "Aucun résultat pour {{query}}",
       "owner": "Propriétaire",
       "peopleWithAccess": "Personnes ayant accès",
+      "peopleOutsideTeam": "Personnes extérieures à l’équipe",
       "remove": "Retirer",
       "removePerson": "Retirer {{name}}",
       "resendInvite": "Renvoyer l’invitation",

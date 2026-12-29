@@ -36310,6 +36310,7 @@
       "noMatch": "По запросу «{{query}}» ничего не найдено",
       "owner": "Владелец",
       "peopleWithAccess": "Пользователи с доступом",
+      "peopleOutsideTeam": "Люди не из команды",
       "personActions": "Действия для пользователя {{name}}",
       "remove": "Удалить",
       "removeAccess": {

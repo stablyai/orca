@@ -35142,6 +35142,7 @@
       "noMatch": "没有与“{{query}}”匹配的结果",
       "owner": "所有者",
       "peopleWithAccess": "有访问权限的成员",
+      "peopleOutsideTeam": "团队以外的人员",
       "remove": "移除",
       "removePerson": "移除 {{name}}",
       "resendInvite": "重新发送邀请",

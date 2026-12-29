@@ -1568,6 +1568,7 @@
     "bots.teamShare.namesAndOthers",
     "bots.teamShare.noMatch",
     "bots.teamShare.owner",
+    "bots.teamShare.peopleOutsideTeam",
     "bots.teamShare.peopleWithAccess",
     "bots.teamShare.personActions",
     "bots.teamShare.remove",

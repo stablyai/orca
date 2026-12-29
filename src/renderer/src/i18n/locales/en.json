@@ -35208,6 +35208,7 @@
       "noMatch": "No match for {{query}}",
       "owner": "Owner",
       "peopleWithAccess": "People with access",
+      "peopleOutsideTeam": "People outside the team",
       "remove": "Remove",
       "removePerson": "Remove {{name}}",
       "resendInvite": "Resend invite",

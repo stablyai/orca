@@ -35763,6 +35763,7 @@
       "noMatch": "Nenhum resultado para {{query}}",
       "owner": "Proprietário",
       "peopleWithAccess": "Pessoas com acesso",
+      "peopleOutsideTeam": "Pessoas de fora da equipe",
       "remove": "Remover",
       "removePerson": "Remover {{name}}",
       "resendInvite": "Reenviar convite",

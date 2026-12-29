@@ -35269,6 +35269,7 @@
       "noMatch": "{{query}} に一致する結果はありません",
       "owner": "オーナー",
       "peopleWithAccess": "アクセス権のあるメンバー",
+      "peopleOutsideTeam": "チーム外のメンバー",
       "remove": "削除",
       "removePerson": "{{name}} を削除",
       "resendInvite": "招待を再送信",

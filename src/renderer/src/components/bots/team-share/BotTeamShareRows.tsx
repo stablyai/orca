@@ -274,7 +274,7 @@ export function TeamSharePersonRow({
   )
 }
 
-/** The owner, then everyone the agent is shared with. */
+/** The owner, then everyone the agent is shared with; nothing with nobody to list. */
 export function TeamSharePeopleList({
   owner,
   people,
@@ -289,9 +289,13 @@ export function TeamSharePeopleList({
   onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => void
   className?: string
-}): React.JSX.Element {
+}): React.JSX.Element | null {
+  const inset = useContext(TeamShareRowsInset)
+  if (!owner && people.length === 0) {
+    return null
+  }
   return (
-    <ul data-inset-row={useContext(TeamShareRowsInset) ? '' : undefined} className={className}>
+    <ul data-inset-row={inset ? '' : undefined} className={className}>
       {owner ? <TeamShareOwnerRow owner={owner} /> : null}
       {people.map((person) => (
         <TeamSharePersonRow

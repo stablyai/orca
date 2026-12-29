@@ -35861,6 +35861,7 @@
       "noMatch": "Sin coincidencias para {{query}}",
       "owner": "Propietario",
       "peopleWithAccess": "Personas con acceso",
+      "peopleOutsideTeam": "Personas ajenas al equipo",
       "remove": "Quitar",
       "removePerson": "Quitar a {{name}}",
       "resendInvite": "Reenviar invitación",

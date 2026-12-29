@@ -27,11 +27,12 @@ import { useBotTeamEveryone, type BotTeamEveryoneRow } from './use-bot-team-ever
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
 export type BotTeamShareList = {
-  /** The account the agent's host is signed in as; null while it isn't. */
+  /** The account the agent's host is signed in as; null while it isn't, and with `outsideTeam`. */
   owner: TeamShareOwner | null
   /** "Everyone on the team"; none without a team, or while the host hasn't answered. */
   everyone: BotTeamEveryoneRow | null
-  /** Added by hand; who has the agent from the team alone is behind `everyone`. */
+  /** Added by hand; who has the agent from the team alone is behind `everyone`. Beside the team's
+   *  switch, while it gives everybody on the team the agent, only who is not on the team. */
   people: readonly TeamSharePerson[]
   query: string
   onQueryChange: (query: string) => void
@@ -55,8 +56,8 @@ export type BotTeamShareList = {
   onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
   /** A declined person, asked again under a new share id. */
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
-  /** Someone besides the owner has access or an invite. */
-  othersListed: boolean
+  /** `people` are only those outside the team. */
+  outsideTeam: boolean
 }
 
 export function useBotTeamShareList(
@@ -144,22 +145,30 @@ export function useBotTeamShareList(
     }
     return saved
   }
-  const people = teamSharePeople(bot.shares).flatMap((person) =>
+  // Paused or not readable, the team gives nobody the agent: who has it by hand is news then.
+  const outsideTeam =
+    readsTeam && everyone !== null && everyone.on && everyone.readable && !everyone.paused
+  const listed = teamSharePeople(bot.shares).flatMap((person) =>
     // Who declined is listed only to be asked again, once the host says they can be.
     isTeamShareId(person.key) &&
     (person.kind === 'account' && person.answer === 'declined'
       ? !everyone?.askAgain.includes(person.key)
       : everyone)
       ? []
-      : person.kind === 'account' && everyone?.roles[person.key] === 'member'
+      : person.kind === 'account' &&
+          person.answer !== 'declined' &&
+          everyone?.roles[person.key] === 'member'
         ? { ...person, member: true }
         : person
   )
+  const people = outsideTeam
+    ? listed.filter(({ key }) => !isTeamShareId(key) && !everyone.roles[key])
+    : listed
   return {
-    owner,
+    owner: outsideTeam ? null : owner,
     everyone,
     people,
-    othersListed: people.length > 0,
+    outsideTeam,
     query,
     onQueryChange: setQuery,
     suggestions,

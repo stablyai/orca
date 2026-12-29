@@ -35230,6 +35230,7 @@
       "noMatch": "{{query}}와(과) 일치하는 항목 없음",
       "owner": "소유자",
       "peopleWithAccess": "액세스 권한이 있는 사람",
+      "peopleOutsideTeam": "팀 외부 사람",
       "remove": "제거",
       "removePerson": "{{name}} 제거",
       "resendInvite": "초대 다시 보내기",

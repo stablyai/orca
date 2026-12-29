@@ -28,7 +28,6 @@ export function BotTeamShareDialog({
   onClose,
   onShared,
   sharing = false,
-  othersListed,
   removal,
   ...list
 }: Omit<BotTeamShareList, 'sharing'> & {
@@ -160,7 +159,6 @@ export function BotTeamShareDialog({
             <ShareForm
               bot={bot}
               hostName={hostName}
-              othersListed={othersListed}
               sharing={sharing}
               inputRef={inputRef}
               list={{ ...list, onRemove, onShareAgain: shareAgain }}
@@ -186,7 +184,6 @@ export function BotTeamShareDialog({
 function ShareForm({
   bot,
   hostName,
-  othersListed,
   sharing,
   inputRef,
   list,
@@ -195,10 +192,9 @@ function ShareForm({
 }: {
   bot: Bot
   hostName: string
-  othersListed: boolean
   sharing: boolean
   inputRef: React.RefObject<HTMLInputElement | null>
-  list: Omit<BotTeamShareList, 'sharing' | 'othersListed' | 'removal'>
+  list: Omit<BotTeamShareList, 'sharing' | 'removal'>
   onDone: () => void
   onShare: () => void
 }): React.JSX.Element {
@@ -222,9 +218,11 @@ function ShareForm({
             <TeamShareEveryoneRow everyone={list.everyone} agent={bot.name} hostName={hostName} />
           </ul>
         ) : null}
-        {othersListed ? (
+        {list.people.length > 0 ? (
           <h3 className="px-6 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-            {t('bots.teamShare.peopleWithAccess', 'People with access')}
+            {list.outsideTeam
+              ? t('bots.teamShare.peopleOutsideTeam', 'People outside the team')
+              : t('bots.teamShare.peopleWithAccess', 'People with access')}
           </h3>
         ) : null}
         <TeamSharePeopleList {...list} />

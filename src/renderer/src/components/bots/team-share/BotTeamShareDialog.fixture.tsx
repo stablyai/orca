@@ -108,7 +108,7 @@ function Scene({
         owner={OWNER}
         everyone={null}
         people={people}
-        othersListed={people.length > 0}
+        outsideTeam={false}
         query={query}
         onQueryChange={setQuery}
         suggestions={teamShareSuggestions(query, [])}
