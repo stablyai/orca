@@ -36,6 +36,7 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   parts.commands.automationController.localTriggerRefs = (bot, on, saved) =>
     withLocalTriggerRefs(parts.host.service, bot, on, saved)
   followAgentChanges(parts)
+  parts.threads.start()
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
   parts.window.windowOwnership.setBotHomeTabGuard(createBotHomeTabGuard(() => parts.bots.records))

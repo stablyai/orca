@@ -1,0 +1,213 @@
+import {
+  chatPaneAddressTabId,
+  chatPaneKey,
+  chatPaneKeySessionId
+} from '#shared/agent-session/view/chat-pane-address'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import {
+  findThreadRecord,
+  threadKey,
+  threadTurn,
+  type ThreadIdentity,
+  type ThreadRecord
+} from '#shared/threads/thread-record'
+import type { ThreadsListResult } from '#shared/threads/thread-wire'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { EnrichedAgentHookEventPayload } from '../../agent-hooks/server/rows/status-row-types'
+import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { isStructuredWorkerChat } from '../orchestration/terminal-authority/structured-sessions/structured-worker-custody'
+import { contentSnapshotId } from '../rpc/workspace-client-views/content-snapshot-id'
+import { isOwnerFiled } from '../terminal/records/pty-audience'
+import {
+  buildRuntimeWorktreeSummaryPathIndex,
+  createRuntimeWorktreePsSummaryLookup
+} from '../workspaces/process-listing/runtime-worktree-summary-paths'
+import { closedThreads } from './closed-thread-list'
+import { openThreadIdentity } from './open-thread-states'
+import { ThreadRecordStore } from './thread-record-store'
+import type { Threads, ThreadsDeps } from './threads-contract'
+
+const MAX_TITLE_CHARS = 200
+
+type NamedRow = Pick<
+  AgentStatusIpcPayload,
+  'paneKey' | 'worktreeId' | 'agentType' | 'providerSession'
+>
+
+type LastRow = NamedRow &
+  Pick<
+    AgentStatusIpcPayload,
+    'prompt' | 'state' | 'stateStartedAt' | 'turnStartedAt' | 'commandOnly' | 'mainAgent'
+  >
+
+export class ThreadsPart implements Threads {
+  private readonly store: ThreadRecordStore
+  /** By pane: a tab takes its name with it when it closes, before its agent's row goes. */
+  private readonly lastSeen = new Map<string, { title: string | null; worker: boolean }>()
+
+  constructor(private readonly deps: ThreadsDeps) {
+    this.store = new ThreadRecordStore(deps.host)
+  }
+
+  start(): void {
+    const { agents, bots, events } = this.deps
+    agents.agentTransitions.subscribeHostLists((change, row) => {
+      // Restored agents are only seeded, and can close before they ever move.
+      if (change.kind !== 'observed' && row) {
+        this.noteSeen(row)
+      }
+    })
+    this.store.onChanged(() => {
+      const botIds = bots.agentListChangedBotIds(new Set())
+      events.emitClientEvent({ type: 'agentListChanged', ...(botIds ? { botIds } : {}) })
+    })
+  }
+
+  /** Its row can outlive the tab, or go before this is told. */
+  chatTabHidden(sessionId: string): void {
+    const [row] = this.deps.agents.readAgentStatusOfPanes([chatPaneKey(sessionId)])
+    if (row) {
+      this.captureChat(sessionId, row)
+    }
+  }
+
+  agentEnded({ payload, ...ended }: EnrichedAgentHookEventPayload): void {
+    const row = { ...ended, ...payload }
+    const chat = chatPaneKeySessionId(row.paneKey)
+    if (chat) {
+      this.captureChat(chat, row)
+    } else if (row.executionHost !== 'shared') {
+      this.capture(row)
+    }
+    this.lastSeen.delete(row.paneKey)
+  }
+
+  async listClosed(revision?: string): Promise<ThreadsListResult> {
+    const { host, catalog } = this.deps
+    if (!Object.values(this.store.records()).some(({ closed }) => closed)) {
+      return { revision: 'none', ...(revision === 'none' ? { unchanged: true } : { threads: [] }) }
+    }
+    const { worktrees, platformByRepoId } = catalog.visibleResolvedWorktreeSnapshot(
+      await catalog.listResolvedWorktreeSnapshot(),
+      true,
+      true
+    )
+    const { buildRuntimeWorktreePsSummaries } =
+      await import('../workspaces/process-listing/runtime-worktree-ps-summaries')
+    const summaries = buildRuntimeWorktreePsSummaries({
+      store: host.store,
+      resolvedWorktrees: worktrees.filter((worktree) => !worktree.orchestrationProvenance),
+      platformByRepoId
+    })
+    const summaryOf = createRuntimeWorktreePsSummaryLookup(summaries, () =>
+      buildRuntimeWorktreeSummaryPathIndex(summaries, platformByRepoId)
+    )
+    const open = this.openKeys()
+    const threads = closedThreads(this.store, {
+      now: Date.now(),
+      summaryOf: (workspace) => summaryOf(workspace) ?? undefined,
+      isOpen: (record) => open.has(threadKey(record)) || this.stillRuns(record),
+      titleOf: this.titles()
+    })
+    const next = contentSnapshotId(JSON.stringify(threads))
+    return next === revision ? { revision: next, unchanged: true } : { revision: next, threads }
+  }
+
+  private openKeys(): ReadonlySet<string> {
+    const { host, agents } = this.deps
+    const asleep = (host.store?.getWorkspaceSessionHostIds() ?? []).flatMap((hostId) =>
+      Object.values(host.store?.getWorkspaceSession(hostId).sleepingAgentSessionsByPaneKey ?? {})
+    )
+    return new Set(
+      agents.paneAgentStatuses.list(undefined, asleep).flatMap((row) => {
+        const identity = this.identityOf(row)
+        return identity ? [threadKey(identity)] : []
+      })
+    )
+  }
+
+  /** Its row can be gone from the lists while it still has its tab. */
+  private stillRuns({ chat, pane, provider }: ThreadRecord): boolean {
+    if (chat) {
+      const chats = getStructuredAgentSessionHost()?.deps.store
+      return !!chats && (chats.isSessionTabVisible(chat) || !chats.getConversation(chat))
+    }
+    const { agents, records } = this.deps
+    const identity = agents.readPaneAgentIdentity(pane)
+    return (
+      !!identity &&
+      !identity.ended &&
+      identity.status.providerSession?.id === provider &&
+      records.hasLiveTerminalForPaneKey(pane)
+    )
+  }
+
+  private captureChat(sessionId: string, row: LastRow): void {
+    const chat = getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)
+    if (chat && !isStructuredWorkerChat(this.deps.orchestration.openedDb, chat)) {
+      this.noteSeen(row)
+      this.capture(row)
+    }
+  }
+
+  private capture(row: LastRow): void {
+    const turn = threadTurn(row)
+    const seen = this.lastSeen.get(row.paneKey)
+    const identity = this.identityOf(row)
+    if (
+      !identity ||
+      !(identity.chat || identity.provider) ||
+      seen?.worker ||
+      !isOwnerFiled(identity.workspace) ||
+      this.deps.bots.botOfWorkspace(identity.workspace)
+    ) {
+      return
+    }
+    const prior = findThreadRecord(this.store.records(), identity)
+    const title = seen?.title || getAgentRowPrimaryText({ prompt: row.prompt })
+    this.store.put({
+      ...identity,
+      ...(prior?.choice ? { choice: prior.choice } : {}),
+      closed: {
+        title: (title || formatAgentTypeLabel(identity.agent)).slice(0, MAX_TITLE_CHARS),
+        at: row.stateStartedAt,
+        ...(turn === undefined ? {} : { turn })
+      }
+    })
+  }
+
+  private identityOf(row: NamedRow): ThreadIdentity | undefined {
+    return openThreadIdentity(row.paneKey, row.worktreeId, row.agentType, row.providerSession?.id)
+  }
+
+  private noteSeen(row: NamedRow): void {
+    const { agents, mail, records } = this.deps
+    const { paneKey } = row
+    const title = mail.orchestrationSenderNames.agentRowNamer()({
+      paneKey,
+      tabId: parsePaneKey(paneKey)?.tabId,
+      worktreeId: row.worktreeId,
+      ptyId: records.getPtyRecordForPaneKey(paneKey)?.ptyId,
+      agentType: row.agentType ?? null,
+      providerSessionId: row.providerSession?.id
+    })
+    const worker = agents.getAgentStatusOrchestrationContextForPaneKey(paneKey) !== undefined
+    this.lastSeen.set(paneKey, { title, worker })
+  }
+
+  /** A chat can be renamed after it closed. */
+  private titles(): (record: ThreadRecord) => string {
+    const nameOf = this.deps.mail.orchestrationSenderNames.agentRowNamer()
+    return ({ chat, workspace, agent, pane, closed }) =>
+      (chat &&
+        nameOf({
+          paneKey: pane,
+          tabId: chatPaneAddressTabId(chat),
+          worktreeId: workspace,
+          agentType: agent
+        })) ||
+      (closed?.title ?? '')
+  }
+}
