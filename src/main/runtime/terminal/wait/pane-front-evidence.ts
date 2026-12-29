@@ -1,5 +1,14 @@
 import { hasControllingTty } from '#shared/terminal/pty/native-process/posix-controlling-terminal'
 import { readSelectedRows } from '#shared/agent-hook-listener/presence/tmux-host-attachment-probe'
+import {
+  GENERIC_PROCESS_NAME_AGENTS,
+  recognizeAgentProcessFromCommandLine
+} from '#shared/agent-status/process/agent-process-recognition'
+import {
+  unreadableArgvName,
+  type ProcessTableRow
+} from '#shared/process-observation/tables/process-table-snapshot'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
 
 /** `in-front`: the pane's foreground job is this process or runs it, as `sudo` does on a pty of its own.
  *  `detached`: its ancestry never enters the pane (tmux, GNU screen, an orphan), which nothing undoes. */
@@ -37,4 +46,45 @@ export async function readPaneFrontEvidence(
     // An unreadable ancestor proves nothing.
   }
   return 'unproven'
+}
+
+export type PaneFrontAgent = { pid: number; agent: TerminalAgent }
+
+function readableAgentOf(row: ProcessTableRow): TerminalAgent | null {
+  if (unreadableArgvName(row.command) !== null || row.stat?.includes('Z')) {
+    return null
+  }
+  const recognized = recognizeAgentProcessFromCommandLine(row.command, {
+    ownsForegroundGroup: () => row.pid === row.pgid && row.pid === row.tpgid
+  })
+  return recognized && !GENERIC_PROCESS_NAME_AGENTS.has(recognized.agent) ? recognized.agent : null
+}
+
+/** The nearest recognized agent above `pid`, when that agent is in front of the pane rooted at
+ *  `rootPid`; null when there is none, it is elsewhere, or a link cannot be read. */
+export async function readPaneFrontAgentAbove(
+  rootPid: number,
+  pid: number
+): Promise<PaneFrontAgent | null> {
+  if (pid === rootPid) {
+    return null
+  }
+  try {
+    let [row] = await readSelectedRows([pid])
+    for (let depth = 0; row && row.ppid > 1 && depth < MAX_ANCESTRY_DEPTH; depth++) {
+      ;[row] = await readSelectedRows([row.ppid])
+      const agent = row ? readableAgentOf(row) : null
+      if (row && agent) {
+        return (await readPaneFrontEvidence(rootPid, row.pid)) === 'in-front'
+          ? { pid: row.pid, agent }
+          : null
+      }
+      if (row?.pid === rootPid) {
+        return null
+      }
+    }
+  } catch {
+    // An unreadable ancestor proves nothing.
+  }
+  return null
 }
