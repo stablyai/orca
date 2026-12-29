@@ -18,7 +18,7 @@ for l in open(sys.argv[1],errors='replace'):
     if not m: continue
     k=m.group(1)
     if k in('execve','execveat'):
-        if 'planted' in l: ex.append(re.search(r'"([^"]*)"',l).group(1).split('/')[-1])
+        if 'ORCA_USER_DATA=' in l and '= -1' not in l: ex.append(re.search(r'"([^"]*)"',l).group(1).split('/')[-1])
         continue
     if '48123' in l and k=='connect': conn+=1
     q=re.search(r'"(/tmp/planted-live-orca/userdata[^"]*)"',l)
@@ -30,14 +30,9 @@ PY
   gzip -f "$out/$name.st"
 }
 X="xvfb-run --auto-servernum"
-t vitest node config/scripts/test-runtime/execution-policy/run-vitest.mjs run --config config/vitest.config.ts src/main/agent-hooks src/main/daemon/shell-readiness src/cli/runtime/profile --maxWorkers=4
-node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=node > /dev/null 2>&1
-t electron-vite-build node config/scripts/desktop-build/execution/run-electron-vite-build.mjs --mode e2e
-t daemon-boot-smoke node config/scripts/runtime-verification/daemon-lifecycle/daemon-boot-smoke.mjs
+node node_modules/bun/install.js || true
+export PATH=$PWD/node_modules/.bin:$PATH; bun --version
 t desktop-bun-aot node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/desktop-build/build-desktop-bun-aot-runtime.mjs
-t check-changed node config/scripts/preflight/changed-checks/check-changed.mjs --force --base=HEAD~1
-pnpm run build:cli > /dev/null 2>&1
-node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron > /dev/null 2>&1
-SKIP_BUILD=1 t e2e $X node_modules/.bin/playwright test tests/e2e/golden-journeys/golden-agent-tui-launch.spec.ts tests/e2e/golden-journeys/golden-shell-command.spec.ts --config tests/playwright.config.ts --project=electron-headless --workers=1 --reporter=list
+tail -15 "$out/desktop-bun-aot.log"
 echo "PROOF $side contacts on the port: $(wc -l < "$out/contacts") | files created in the folder: $(find $U -mindepth 1 | wc -l) $(find $U -mindepth 1 | head -5 | tr '\n' ' ')"
 kill $L
