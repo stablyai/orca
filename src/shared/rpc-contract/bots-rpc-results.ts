@@ -13,6 +13,7 @@ import type {
   BotToolProblem,
   BotTools
 } from '../bot-tools'
+import type { BotLookAround } from '../bots/look-around/bot-look-around'
 import type { BotChatTreeRead } from '../bots/chat-tree/bot-chat-tree'
 import type { BotChatCloseOutcome, BotChatRow } from '../bots/chats/bot-chat-row'
 import type { BotChatSearchResult } from '../bots/chats/bot-chat-search'
@@ -235,6 +236,7 @@ export type BotRpcResults = {
   'bots.kickoff.retry': { retried: boolean }
   'bots.list': BotsListAnswer
   'bots.lookAround.lookNow': { started: true }
+  'bots.lookAround.show': { botId: string; lookAround: Omit<BotLookAround, 'since'> }
   'bots.lookAround.set': { change: string }
   'bots.memory.edit': { alreadyInMemory?: boolean }
   'bots.memory.forget': { forgot: boolean }
