@@ -8,6 +8,7 @@ import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { StepEffort } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { SessionOptionDescriptor } from '#shared/native-chat/input/native-chat-session-options'
 import type { LinkedPromptSource } from './linked-prompt-source'
+import type { StartPageProjects } from './start-page-project-order'
 import type { StartPageContact } from './start-page-contact-pick'
 import type { StartPageHostUpdate } from './start-page-host-update'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
@@ -76,6 +77,8 @@ export type StartPageWorkspaceOptions = {
 
 /** What the start page adds to the create form. */
 export type StartPageComposerProps = {
+  /** The page's opening order stays put while a different project is selected. */
+  projectChips?: StartPageProjects
   readWorkspaceChoices?: () => string
   /** Tells this page's picks from another's. */
   draftScopeKey: string

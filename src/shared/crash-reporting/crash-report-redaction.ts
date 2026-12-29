@@ -7,6 +7,7 @@ import {
   QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE,
   UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE
 } from '../observability/server-path-redaction'
+import { replaceJwts } from '../observability/jwt-redaction'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 
 const MAX_STRING_DETAIL_LENGTH = 240
@@ -76,8 +77,10 @@ const LATE_PATH_PATTERNS = [
 
 /** Whether text holds a token, key or credentialed URL these patterns would redact. */
 export function containsSecretLike(value: string): boolean {
-  return [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
-    new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+  return (
+    [...SECRET_PATTERNS, ...PRIVATE_KEY_PATTERNS, CREDENTIAL_URL_PATTERN].some((pattern) =>
+      new RegExp(pattern.source, pattern.flags.replace('g', '')).test(value)
+    ) || replaceJwts(value, '[redacted-secret]') !== value
   )
 }
 
@@ -96,7 +99,7 @@ export function redactSecretLike(value: string): string {
   for (const pattern of SECRET_PATTERNS) {
     redacted = redacted.replace(pattern, '[redacted-secret]')
   }
-  return redacted
+  return replaceJwts(redacted, '[redacted-secret]')
 }
 
 export function sanitizeCrashReportString(
