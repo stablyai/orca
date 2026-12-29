@@ -53,7 +53,6 @@ function asked({ tool_name, tool_input }: { tool_name: string; tool_input: unkno
 }
 
 it('keeps the task prompt when an async question is answered', () => {
-  // Why: the reply arrives as UserPromptSubmit, and its wrapper used to become the sidebar's task label.
   const report = workingBehindQuestion()
   const answer = {
     answer: 'SQLite',
@@ -62,7 +61,7 @@ it('keeps the task prompt when an async question is answered', () => {
   }
   const resumed = report({
     hook_event_name: 'UserPromptSubmit',
-    prompt: `<send_user_message_question_reply>${JSON.stringify([answer])}</send_user_message_question_reply>`
+    prompt: `<send_user_message_question_reply>\n${JSON.stringify([answer])}\n</send_user_message_question_reply>`
   })
   expect(resumed).toMatchObject({ state: 'working', prompt: 'Build the cache' })
 
