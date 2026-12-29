@@ -18,7 +18,7 @@ import {
   type PartitionHeldLayout
 } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import { isMainLayoutCacheOracleEnabled } from './layout-cache-oracle-gate'
+import { isMainLayoutCacheOracleEnabled } from '../../../persistence/terminal-topology/layout-cache-oracle-gate'
 import { verifyPartialPartitionReload } from './partition-reload-oracle'
 import type { PartitionLoad } from './workspace-layout-partition-reload'
 import type { PartitionOverlay } from './workspace-layout-runtime-overlay'
