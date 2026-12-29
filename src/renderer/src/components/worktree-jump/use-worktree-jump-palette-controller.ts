@@ -21,6 +21,7 @@ import { useWorkspaceEmojiShortcodeInput } from '@/components/workspace-emoji/us
 import { usePaletteSearchEvaluationContext } from '@/lib/workspace/search/palette/use-palette-search-evaluation-context'
 import type { WorktreePaletteRequestGuard } from '@/lib/workspace/search/worktrees/worktree-palette-create-action'
 import { PendingWorkspaceEmojiShortcodes } from '@/lib/workspace/display/pending-workspace-emoji-shortcodes'
+import { pickPaletteViewFields } from './palette-view-fields'
 import { useMemo, useState } from 'react'
 
 export function useWorktreeJumpPaletteController({
@@ -230,20 +231,23 @@ export function useWorktreeJumpPaletteController({
     settingsStatus: storeState.settingsStatus,
     waitingForSettings: storeState.waitingForSettings,
     settingsUnavailable: storeState.settingsUnavailable,
-    ...localState,
-    ...taskUrl,
+    ...pickPaletteViewFields({
+      localState,
+      taskUrl,
+      filter,
+      worktrees,
+      openTabs,
+      recentTabs,
+      projectTargets,
+      quickActions,
+      extraResults,
+      sections,
+      listEntries,
+      selectionLifecycle
+    }),
     ...taskSearch,
-    ...filter,
-    ...worktrees,
-    ...openTabs,
-    ...recentTabs,
-    ...projectTargets,
-    ...quickActions,
-    ...extraResults,
-    ...sections,
-    ...listEntries,
-    ...selectionLifecycle,
-    ...selectionActions,
+    handleSelectItem: selectionActions.handleSelectItem,
+    handleSelectTask: selectionActions.handleSelectTask,
     botScope,
     botScopeNote: botScopeEntries.botScopeNote,
     paletteNowMs: worktrees.hasQuery ? paletteSearchContext.nowMs : storeState.paletteNowMs,
