@@ -1,3 +1,4 @@
+import { redactProviderTokens } from '../../observability/redactor'
 import { redactEphemeralVmRecipeDiagnosticText } from '../../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
 import { ellipsizeCodeUnits, sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
@@ -67,8 +68,9 @@ function oneLine(text: string): string {
 
 function redact(text: string): string {
   // A fence inside the log would close ours and let log text read as instructions.
-  return redactEphemeralVmRecipeDiagnosticText(text)
-    .replace(BEARER_TOKEN, '$1[redacted]')
-    .replace(SECRET_ASSIGNMENT, '$1[redacted]')
-    .replace(/```/g, "'''")
+  return redactProviderTokens(
+    redactEphemeralVmRecipeDiagnosticText(text)
+      .replace(BEARER_TOKEN, '$1[redacted]')
+      .replace(SECRET_ASSIGNMENT, '$1[redacted]')
+  ).replace(/```/g, "'''")
 }
