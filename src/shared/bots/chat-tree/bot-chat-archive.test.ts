@@ -204,8 +204,6 @@ describe('bot chat auto-archive', () => {
     ['home', chat('home', { origin: 'home', lastActiveAt: 0 })],
     ['replying', chat('replying', { live: 'replying', lastActiveAt: 0 })],
     ['needs you', chat('needs-you', { live: 'needs-you', lastActiveAt: 0 })],
-    ['unread', chat('unread', { unread: true, lastActiveAt: 0 })],
-    ['unseen', chat('unseen', { unseen: true, lastActiveAt: 0 })],
     [
       'unsettled worker',
       chat('running', {
@@ -222,6 +220,27 @@ describe('bot chat auto-archive', () => {
       false
     )
   })
+
+  it.each([
+    ['unread', chat('unread', { unread: true, lastActiveAt: 0 })],
+    ['unseen', chat('unseen', { unseen: true, lastActiveAt: 0 })]
+  ])(
+    'auto-archives a finished %s row once idle, which manual archive never hides',
+    (_name, target) => {
+      expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, HOUR - 1))).toBe(false)
+      expect(isBotChatArchived({}, 'host-a', 'bot-a', target, autoView(HOUR, HOUR))).toBe(true)
+      expect(isBotChatArchived(archivedAt(target), 'host-a', 'bot-a', target)).toBe(false)
+      expect(
+        isBotChatArchived(
+          {},
+          'host-a',
+          'bot-a',
+          target,
+          autoView(HOUR, HOUR, { onScreenSessionId: target.chatId })
+        )
+      ).toBe(false)
+    }
+  )
 
   it('brings a chat back on new activity until it idles again', () => {
     const target = chat('busy', { lastActiveAt: 0 })

@@ -3,15 +3,12 @@ import { botChatFoldKey, type BotChatTreeChat } from './bot-chat-tree'
 
 export type BotChatArchive = Readonly<Record<string, number>>
 
+function isFinishedBotChat(chat: BotChatTreeChat): boolean {
+  return chat.origin !== 'home' && !chat.run && chat.live === 'idle' && chat.runningTotal === 0
+}
+
 export function canArchiveBotChat(chat: BotChatTreeChat): boolean {
-  return (
-    chat.origin !== 'home' &&
-    !chat.run &&
-    chat.live === 'idle' &&
-    chat.runningTotal === 0 &&
-    !chat.unread &&
-    !chat.unseen
-  )
+  return isFinishedBotChat(chat) && !chat.unread && !chat.unseen
 }
 
 export const BOT_CHAT_AUTO_ARCHIVE_CHOICES = ['off', '30m', '2h', '24h', '7d'] as const
@@ -63,14 +60,15 @@ export function isBotChatArchived(
   chat: BotChatTreeChat,
   auto?: BotChatAutoArchiveView
 ): boolean {
-  if (!canArchiveBotChat(chat)) {
+  if (!isFinishedBotChat(chat)) {
     return false
   }
   const key = botChatFoldKey(hostId, botId, chat.chatId)
   const at = entries[key]
-  if (at !== undefined && chat.lastActiveAt <= at) {
+  if (at !== undefined && chat.lastActiveAt <= at && canArchiveBotChat(chat)) {
     return true
   }
+  // Unopened automation chats stay unread forever, so auto-archive does not wait for them to be read.
   return auto !== undefined && isAutoArchived(auto, key, chat)
 }
 
