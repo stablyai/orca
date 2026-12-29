@@ -26,7 +26,7 @@ import {
   ContextMenuShortcut
 } from '@/components/ui/context-menu'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
-import { useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
+import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 import { useShallow } from '@/store/shallow'
 import {
@@ -140,9 +140,9 @@ function FileExplorerRowActions({
 }): React.JSX.Element {
   const t = useTranslate()
   const openMarkdownPreview = appStoreActions.openMarkdownPreview
-  const copyPathShortcutLabel = useShortcutLabel('fileExplorer.copyPath')
-  const copyRelativePathShortcutLabel = useShortcutLabel('fileExplorer.copyRelativePath')
-  const findInFolderShortcutLabel = useShortcutLabel('sidebar.search.toggle')
+  const copyPathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyPath')
+  const copyRelativePathShortcutLabel = useOptionalShortcutLabel('fileExplorer.copyRelativePath')
+  const findInFolderShortcutLabel = useOptionalShortcutLabel('sidebar.search.toggle')
   const showRemoteDownloadAction = shouldShowRemoteDownloadAction(
     node,
     connectionId,
@@ -215,7 +215,7 @@ function FileExplorerRowActions({
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.f9d7ca753d', 'Copy Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.b5d436aa30', 'Copy Path')}
-        {copyPathShortcutLabel !== 'Unassigned' ? (
+        {copyPathShortcutLabel ? (
           <ContextMenuShortcut>{copyPathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -224,7 +224,7 @@ function FileExplorerRowActions({
         {selectionSize > 1
           ? t('auto.components.right.sidebar.FileExplorerRow.42e10cbf57', 'Copy Relative Paths')
           : t('auto.components.right.sidebar.FileExplorerRow.66a29dde82', 'Copy Relative Path')}
-        {copyRelativePathShortcutLabel !== 'Unassigned' ? (
+        {copyRelativePathShortcutLabel ? (
           <ContextMenuShortcut>{copyRelativePathShortcutLabel}</ContextMenuShortcut>
         ) : null}
       </ContextMenuItem>
@@ -296,7 +296,7 @@ function FileExplorerRowActions({
         <ContextMenuItem onSelect={onFindInFolder}>
           <Search />
           {t('auto.components.right.sidebar.FileExplorerRow.0df0e5abac', 'Find in Folder')}
-          {findInFolderShortcutLabel !== 'Unassigned' ? (
+          {findInFolderShortcutLabel ? (
             <ContextMenuShortcut>{findInFolderShortcutLabel}</ContextMenuShortcut>
           ) : null}
         </ContextMenuItem>
