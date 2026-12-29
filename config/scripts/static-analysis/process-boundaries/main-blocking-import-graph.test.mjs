@@ -66,7 +66,7 @@ const RUNTIMES = [
 
 function graphUnder(program, evalArgs, files) {
   const script = `
-    const { collectImportGraph } = await import(${JSON.stringify(new URL('main-blocking-import-graph.mjs', import.meta.url).href)})
+    const { collectImportGraph } = await import(${JSON.stringify(new URL('repo-import-graph.mjs', import.meta.url).href)})
     console.log(JSON.stringify([...(await collectImportGraph(process.cwd(), ${JSON.stringify(files)}))]))`
   const output = execFileSync(program, [...evalArgs, script], {
     cwd: root,

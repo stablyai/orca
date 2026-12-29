@@ -3773,7 +3773,8 @@
       "chooseSetupScript": "설정 스크립트 실행 여부를 선택하세요.",
       "projectUnavailableOnHost": "이 항목의 프로젝트를 이 호스트에서 사용할 수 없습니다.",
       "searchFailed": "검색에 실패했습니다.",
-      "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요."
+      "selectedAgentDisabled": "선택한 에이전트가 비활성화되어 있습니다. 만들기 전에 활성화된 에이전트를 선택하세요.",
+      "jiraLinkFailed": "이 Jira 링크를 불러오지 못했습니다. 입력란을 비우고 링크를 다시 붙여넣으세요."
     },
     "projectTargets": {
       "hostsConfigured": "호스트 {{count}}개 구성됨"
@@ -6617,7 +6618,9 @@
       "create": "만들기",
       "fileInRow": "등록 위치",
       "connectLinear": "Linear 연결",
-      "source": "만들 위치"
+      "source": "만들 위치",
+      "linearTeamsEmpty": "Linear 팀을 찾을 수 없습니다. 컴퓨터에서 Linear 연결을 확인하세요.",
+      "linearTeamsFailed": "Linear 팀을 불러오지 못했습니다."
     },
     "workspaceAgentSelection": {
       "blankTerminal": "빈 터미널"
@@ -6731,7 +6734,8 @@
       "loadLinearContextFailed": "Linear 컨텍스트를 불러오지 못했습니다",
       "loadMoreGitHubTasksFailed": "GitHub 작업을 더 불러오지 못했습니다",
       "loadTasksFailed": "작업을 불러오지 못했습니다",
-      "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다"
+      "updateIssueSourceFailed": "이슈 소스를 업데이트하지 못했습니다",
+      "selectLinearTeam": "먼저 Linear 팀을 선택하세요."
     },
     "projectBoard": {
       "addProjectFailed": "프로젝트를 추가하지 못했습니다.",
@@ -7724,7 +7728,8 @@
     },
     "settingsView": {
       "sharing": "공유",
-      "sharingOn": "켜짐"
+      "sharingOn": "켜짐",
+      "effort": "추론 수준"
     },
     "memory": {
       "source": "출처: {{source}}",

@@ -549,6 +549,37 @@ it('finds a declaration when the uses of its name alone fill the search cap', as
     const [symbol] = await searchWorkspaceSymbols({ worktreePath: '/repo', query }, host)
     expect(symbol).toMatchObject({ name: query, relativePath, line })
   }
+
+  // Why: Python module constants have no declaration keyword, so imports used to outrank them at the cap.
+  const pythonHits = []
+  for (const usesPerImporter of [0, 9]) {
+    const importer = `from settings import API_URL\n${'client.get(API_URL)\n'.repeat(usesPerImporter)}`
+    for (let index = 0; index < 16; index++) {
+      files[`/repo/api/client${index}.py`] = importer
+    }
+    files['/repo/settings.py'] = 'API_URL = "https://api.example.com"\n'
+    pythonHits.push(await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'API_URL' }, host))
+  }
+  const assignment = { name: 'API_URL', relativePath: 'settings.py', line: 1, column: 1 }
+  expect(pythonHits).toMatchObject([[assignment], [assignment]])
+
+  for (let index = 0; index < 32; index++) {
+    files[`/repo/routes/route${index}.py`] = 'router = APIRouter()\n'
+  }
+  files['/repo/routing.py'] = 'class Router:\n    pass\n'
+  const routerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'router' }, host)
+  expect(routerHits).toContainEqual(
+    expect.objectContaining({ name: 'Router', relativePath: 'routing.py', line: 1 })
+  )
+
+  for (let index = 0; index < 2000; index++) {
+    files[`/repo/pkg/m${index}.py`] = 'logger = getLogger(__name__)\n'
+  }
+  files['/repo/zlog.py'] = 'class Logger:\n    pass\n'
+  const loggerHits = await searchWorkspaceSymbols({ worktreePath: '/repo', query: 'Logger' }, host)
+  expect(loggerHits).toContainEqual(
+    expect.objectContaining({ name: 'Logger', relativePath: 'zlog.py' })
+  )
 })
 
 it('resolves a Go package qualifier through imports and scope instead of the caller package', async () => {
