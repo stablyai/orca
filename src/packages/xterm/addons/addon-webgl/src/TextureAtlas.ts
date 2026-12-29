@@ -914,7 +914,7 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.strokeStyle = this._tmpCtx.fillStyle;
       this._tmpCtx.beginPath();
       this._tmpCtx.moveTo(padding, padding + yOffset);
-      this._tmpCtx.lineTo(padding + this._config.deviceCharWidth * chWidth, padding + yOffset);
+      this._tmpCtx.lineTo(padding + (advance ?? this._config.deviceCharWidth * chWidth), padding + yOffset);
       this._tmpCtx.stroke();
     }
 
@@ -950,7 +950,7 @@ export class TextureAtlas implements ITextureAtlas {
       this._tmpCtx.strokeStyle = this._tmpCtx.fillStyle;
       this._tmpCtx.beginPath();
       this._tmpCtx.moveTo(padding, padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
-      this._tmpCtx.lineTo(padding + this._config.deviceCharWidth * chWidth, padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
+      this._tmpCtx.lineTo(padding + (advance ?? this._config.deviceCharWidth * chWidth), padding + Math.floor(this._config.deviceCharHeight / 2) - yOffset);
       this._tmpCtx.stroke();
     }
 
