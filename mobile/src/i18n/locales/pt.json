@@ -7749,12 +7749,19 @@
       "sessionMissing": "Esta conversa não está mais no histórico de agentes.",
       "reopenFailed": "Não foi possível reabrir a thread.",
       "reopening": "Reabrindo…",
+      "snoozeQuarterHour": "15 minutos",
+      "snoozeTomorrow": "Amanhã",
+      "snoozeNextWeek": "Próxima semana",
+      "snooze": "Adiar",
       "markNotDone": "Marcar como não concluída",
       "markDone": "Marcar como concluída",
       "changed": "A thread mudou. Tente novamente.",
       "deleteTitle": "Excluir a thread “{{title}}”?",
       "delete": "Excluir thread",
       "markedDone": "Marcada como concluída",
+      "snoozeHour": "1 hora",
+      "snoozeThreeHours": "3 horas",
+      "snoozeEarly": "Volta antes se precisar de você ou falhar.",
       "wakeNow": "Reativar agora",
       "running": "Em execução",
       "stillRunning": "Ainda está em execução. Tente de novo quando parar.",
@@ -7763,7 +7770,11 @@
       "undo": "Desfazer",
       "back": "De volta à sua lista",
       "deleteClosed": "A thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
-      "deleteOpen": "A aba será fechada, os agentes em execução serão interrompidos e a thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos."
+      "deleteOpen": "A aba será fechada, os agentes em execução serão interrompidos e a thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+      "pickTime": "Escolher horário",
+      "snoozeTime": "Horário",
+      "pickLater": "Escolha um horário posterior",
+      "snoozeUntil": "Adiar até {{when}}"
     }
   },
   "bots": {

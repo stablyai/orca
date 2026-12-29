@@ -162,6 +162,7 @@ const handlers: AgentListRowHandlers = {
   thread: {
     onDone: () => {},
     onReopen: () => {},
+    onSnooze: () => {},
     onWake: () => {},
     onDelete: () => {}
   }

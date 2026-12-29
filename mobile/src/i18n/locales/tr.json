@@ -10279,12 +10279,19 @@
       "sessionMissing": "Bu konuşma artık ajan geçmişinde yok.",
       "reopenFailed": "İleti dizisi yeniden açılamadı.",
       "reopening": "Yeniden açılıyor…",
+      "snoozeQuarterHour": "15 dakika",
+      "snoozeTomorrow": "Yarın",
+      "snoozeNextWeek": "Gelecek hafta",
+      "snooze": "Ertele",
       "markNotDone": "Tamamlanmadı olarak işaretle",
       "markDone": "Tamamlandı olarak işaretle",
       "changed": "İleti dizisi değişti. Tekrar deneyin.",
       "deleteTitle": "“{{title}}” ileti dizisi silinsin mi?",
       "delete": "İleti dizisini sil",
       "markedDone": "Tamamlandı olarak işaretlendi",
+      "snoozeHour": "1 saat",
+      "snoozeThreeHours": "3 saat",
+      "snoozeEarly": "Size ihtiyaç duyarsa veya başarısız olursa erken döner.",
       "wakeNow": "Şimdi uyandır",
       "running": "Çalışıyor",
       "stillRunning": "Hâlâ çalışıyor. Durduğunda yeniden deneyin.",
@@ -10293,7 +10300,11 @@
       "undo": "Geri al",
       "back": "Listenize geri döndü",
       "deleteClosed": "İleti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
-      "deleteOpen": "Sekmesi kapatılır, çalışan ajanlar durdurulur ve ileti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur."
+      "deleteOpen": "Sekmesi kapatılır, çalışan ajanlar durdurulur ve ileti dizisi listenizden kaldırılır. Kayıtlı oturumlar ve çalışma alanı dosyaları korunur.",
+      "pickTime": "Saat seçin",
+      "snoozeTime": "Saat",
+      "pickLater": "Daha ileri bir zaman seçin",
+      "snoozeUntil": "{{when}} zamanına kadar ertele"
     }
   },
   "mcpServers": {

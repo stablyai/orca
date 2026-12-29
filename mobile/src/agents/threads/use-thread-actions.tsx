@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ThreadChangeRefusal } from '../../../../src/shared/threads/thread-wire'
+import { formatPhoneSnoozeTime } from '../../bots/items/bot-item-snooze-time'
 import type { TransientToastAction } from '../../components/feedback/toast-content'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
-import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { intlLocaleFor } from '../../i18n/ui-intl-locale'
+import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { forgetReopenedThread, reopenThread } from './reopen-thread'
@@ -10,25 +12,27 @@ import type { ThreadAddress } from './row-thread'
 import { closedThreadsRead } from './thread-operations'
 import type { ThreadHandlers } from './thread-row-actions'
 import type { ThreadSubject } from './thread-subject'
+import { ThreadSnoozeSheet } from './ThreadSnoozeSheet'
 import type { ThreadChange, ThreadChangeOutcome } from './use-thread-writes'
 
-/** Done, Wake and Delete for a thread, with Undo for the two that put it aside. */
+/** Done, Snooze, Wake and Delete for a thread, with Undo for the two that put it aside. */
 export function useThreadActions(
   clients: readonly { hostId: string; client: RpcClient }[],
   changeThread: (thread: ThreadAddress, change: ThreadChange) => Promise<ThreadChangeOutcome>,
   showToast: (message: string, action?: TransientToastAction) => void
 ) {
   const t = useMobileTranslation()
+  const locale = intlLocaleFor(useMobileUiLocale())
   const clientsRef = useRef(clients)
   useEffect(() => {
     clientsRef.current = clients
   }, [clients])
   // What a sheet is about outlives its closing, so its words don't change on the way out.
   const [asked, setAsked] = useState<ThreadSubject | null>(null)
-  const [deleting, setDeleting] = useState(false)
-  const askDelete = useCallback((subject: ThreadSubject) => {
+  const [sheet, setSheet] = useState<'snooze' | 'delete' | null>(null)
+  const ask = useCallback((subject: ThreadSubject, next: 'snooze' | 'delete') => {
     setAsked(subject)
-    setDeleting(true)
+    setSheet(next)
   }, [])
 
   const failed = useCallback(
@@ -133,12 +137,22 @@ export function useThreadActions(
           { action: 'done' },
           t('agents.threads.markedDone', 'Marked as done')
         ),
+      onSnooze: (subject) => ask(subject, 'snooze'),
       onWake: (subject) => void takeBack(subject, 'wake'),
       onReopen: (subject) => void takeBack(subject, 'reopen'),
-      onDelete: askDelete
+      onDelete: (subject) => ask(subject, 'delete')
     }),
-    [askDelete, putAside, t, takeBack]
+    [ask, putAside, t, takeBack]
   )
+
+  const snooze = (subject: ThreadSubject, until: number) =>
+    void putAside(
+      subject,
+      { action: 'snooze', until },
+      t('agents.threads.snoozedUntil', 'Snoozed until {{when}}', {
+        when: formatPhoneSnoozeTime(until, Date.now(), locale)
+      })
+    )
 
   const remove = async ({ address }: ThreadSubject) => {
     const outcome = await changeThread(address, { action: 'delete' })
@@ -148,32 +162,40 @@ export function useThreadActions(
   }
 
   const sheets = (
-    <ConfirmModal
-      visible={deleting}
-      title={t('agents.threads.deleteTitle', 'Delete thread “{{title}}”?', {
-        title: asked?.title ?? ''
-      })}
-      message={
-        asked?.thread.closed
-          ? t(
-              'agents.threads.deleteClosed',
-              'This removes the thread from your list. Saved sessions and workspace files are kept.'
-            )
-          : t(
-              'agents.threads.deleteOpen',
-              'This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.'
-            )
-      }
-      confirmLabel={t('agents.threads.delete', 'Delete thread')}
-      destructive
-      onConfirm={() => {
-        setDeleting(false)
-        if (asked) {
-          void remove(asked)
+    <>
+      <ThreadSnoozeSheet
+        visible={sheet === 'snooze'}
+        subtitle={asked?.workspaceName ?? ''}
+        onClose={() => setSheet(null)}
+        onSnooze={(until) => asked && snooze(asked, until)}
+      />
+      <ConfirmModal
+        visible={sheet === 'delete'}
+        title={t('agents.threads.deleteTitle', 'Delete thread “{{title}}”?', {
+          title: asked?.title ?? ''
+        })}
+        message={
+          asked?.thread.closed
+            ? t(
+                'agents.threads.deleteClosed',
+                'This removes the thread from your list. Saved sessions and workspace files are kept.'
+              )
+            : t(
+                'agents.threads.deleteOpen',
+                'This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.'
+              )
         }
-      }}
-      onCancel={() => setDeleting(false)}
-    />
+        confirmLabel={t('agents.threads.delete', 'Delete thread')}
+        destructive
+        onConfirm={() => {
+          setSheet(null)
+          if (asked) {
+            void remove(asked)
+          }
+        }}
+        onCancel={() => setSheet(null)}
+      />
+    </>
   )
   return { handlers, sheets }
 }

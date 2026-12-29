@@ -7576,12 +7576,19 @@
       "sessionMissing": "Diese Unterhaltung ist nicht mehr im Agentenverlauf.",
       "reopenFailed": "Der Thread konnte nicht wieder geöffnet werden.",
       "reopening": "Wird wieder geöffnet …",
+      "snoozeQuarterHour": "15 Minuten",
+      "snoozeTomorrow": "Morgen",
+      "snoozeNextWeek": "Nächste Woche",
+      "snooze": "Zurückstellen",
       "markNotDone": "Als nicht erledigt markieren",
       "markDone": "Als erledigt markieren",
       "changed": "Der Thread hat sich geändert. Versuche es erneut.",
       "deleteTitle": "Thread „{{title}}“ löschen?",
       "delete": "Thread löschen",
       "markedDone": "Als erledigt markiert",
+      "snoozeHour": "1 Stunde",
+      "snoozeThreeHours": "3 Stunden",
+      "snoozeEarly": "Kommt früher zurück, wenn er dich braucht oder fehlschlägt.",
       "wakeNow": "Jetzt aufwecken",
       "running": "Läuft",
       "stillRunning": "Er läuft noch. Versuche es erneut, wenn er fertig ist.",
@@ -7590,7 +7597,11 @@
       "undo": "Rückgängig",
       "back": "Wieder in deiner Liste",
       "deleteClosed": "Der Thread wird aus deiner Liste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
-      "deleteOpen": "Der Tab wird geschlossen, laufende Agenten werden gestoppt und der Thread wird aus deiner Liste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten."
+      "deleteOpen": "Der Tab wird geschlossen, laufende Agenten werden gestoppt und der Thread wird aus deiner Liste entfernt. Gespeicherte Sitzungen und Dateien im Arbeitsbereich bleiben erhalten.",
+      "pickTime": "Zeitpunkt wählen",
+      "snoozeTime": "Uhrzeit",
+      "pickLater": "Späteren Zeitpunkt wählen",
+      "snoozeUntil": "Bis {{when}} zurückstellen"
     }
   },
   "bots": {

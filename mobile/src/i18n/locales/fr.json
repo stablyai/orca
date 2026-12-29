@@ -7749,12 +7749,19 @@
       "sessionMissing": "Cette conversation n’est plus dans l’historique des agents.",
       "reopenFailed": "Impossible de rouvrir la discussion.",
       "reopening": "Réouverture…",
+      "snoozeQuarterHour": "15 minutes",
+      "snoozeTomorrow": "Demain",
+      "snoozeNextWeek": "La semaine prochaine",
+      "snooze": "Reporter",
       "markNotDone": "Marquer comme non terminé",
       "markDone": "Marquer comme terminé",
       "changed": "La discussion a changé. Réessayez.",
       "deleteTitle": "Supprimer la discussion « {{title}} » ?",
       "delete": "Supprimer la discussion",
       "markedDone": "Marqué comme terminé",
+      "snoozeHour": "1 heure",
+      "snoozeThreeHours": "3 heures",
+      "snoozeEarly": "Revient plus tôt si elle a besoin de vous ou échoue.",
       "wakeNow": "Réactiver maintenant",
       "running": "En cours",
       "stillRunning": "Toujours en cours. Réessayez quand elle s’arrêtera.",
@@ -7763,7 +7770,11 @@
       "undo": "Annuler",
       "back": "De retour dans votre liste",
       "deleteClosed": "La discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
-      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés."
+      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+      "pickTime": "Choisir l’heure",
+      "snoozeTime": "Heure",
+      "pickLater": "Choisissez une heure ultérieure",
+      "snoozeUntil": "Reporter jusqu’à {{when}}"
     }
   },
   "bots": {

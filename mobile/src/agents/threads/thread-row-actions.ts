@@ -1,4 +1,4 @@
-import { AlarmClockOff, Check, Undo2, type LucideIcon } from 'lucide-react-native'
+import { AlarmClockOff, Check, Clock, Undo2, type LucideIcon } from 'lucide-react-native'
 import type { ActionSheetAction } from '../../components/sheets/ActionSheetModal'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { threadPlace, type RowThread } from './row-thread'
@@ -7,26 +7,29 @@ import type { ThreadSubject } from './thread-subject'
 export type ThreadHandlers = Readonly<{
   onDone: (subject: ThreadSubject) => void
   onReopen: (subject: ThreadSubject) => void
+  /** Opens the snooze times. */
+  onSnooze: (subject: ThreadSubject) => void
   onWake: (subject: ThreadSubject) => void
   /** Asks first. */
   onDelete: (subject: ThreadSubject) => void
 }>
 
-type Offered = 'reopen' | 'wake' | 'done'
+type Offered = 'reopen' | 'wake' | 'snooze' | 'done'
 
 function offered(thread: RowThread): Offered[] {
   const place = threadPlace(thread)
   if (place === 'done') {
     return ['reopen']
   }
-  const first: Offered[] = place === 'snoozed' ? ['wake'] : []
+  const first = place === 'snoozed' ? 'wake' : 'snooze'
   // What still runs or waits on the user can't be finished with.
-  return thread.running ? first : [...first, 'done']
+  return thread.running ? [first] : [first, 'done']
 }
 
 const ICONS: Record<Offered, LucideIcon> = {
   reopen: Undo2,
   wake: AlarmClockOff,
+  snooze: Clock,
   done: Check
 }
 
@@ -36,6 +39,8 @@ const pressOf = (action: Offered, subject: ThreadSubject, handlers: ThreadHandle
       return handlers.onReopen(subject)
     case 'wake':
       return handlers.onWake(subject)
+    case 'snooze':
+      return handlers.onSnooze(subject)
     case 'done':
       return handlers.onDone(subject)
   }
@@ -47,6 +52,8 @@ function menuLabel(action: Offered, t: Translate): string {
       return t('agents.threads.markNotDone', 'Mark as not done')
     case 'wake':
       return t('agents.threads.wakeNow', 'Wake now')
+    case 'snooze':
+      return t('agents.threads.snooze', 'Snooze')
     case 'done':
       return t('agents.threads.markDone', 'Mark as done')
   }
@@ -70,6 +77,7 @@ export function threadMenuActions(
       usable.includes(action) || subject.waiting
         ? undefined
         : t('agents.threads.running', 'Running'),
+    ...(action === 'snooze' ? { navigates: true, closeBeforePress: true } : {}),
     onPress: pressOf(action, subject, handlers)
   }))
 }

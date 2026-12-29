@@ -10275,6 +10275,13 @@
       "sessionMissing": "This conversation is no longer in Agent history.",
       "reopenFailed": "Couldn’t reopen the thread.",
       "reopening": "Reopening…",
+      "snoozeQuarterHour": "15 minutes",
+      "snoozeHour": "1 hour",
+      "snoozeThreeHours": "3 hours",
+      "snoozeTomorrow": "Tomorrow",
+      "snoozeNextWeek": "Next week",
+      "snooze": "Snooze",
+      "snoozeEarly": "Comes back early if it needs you or fails.",
       "markNotDone": "Mark as not done",
       "wakeNow": "Wake now",
       "markDone": "Mark as done",
@@ -10289,7 +10296,11 @@
       "deleteTitle": "Delete thread “{{title}}”?",
       "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
       "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
-      "delete": "Delete thread"
+      "delete": "Delete thread",
+      "snoozeTime": "Time",
+      "pickTime": "Pick a time",
+      "pickLater": "Pick a later time",
+      "snoozeUntil": "Snooze until {{when}}"
     }
   },
   "sidebar": {
