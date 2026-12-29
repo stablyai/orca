@@ -130,7 +130,17 @@ export async function wakeIdleStoppedWslHost(environmentId: string): Promise<voi
   }
 }
 
-/** The same for a caller that must not boot the distro: does nothing once that has stopped too. */
+/** A status read without a wake dials on its own: join a running wake (a poll never), or refuse. */
+export async function holdStatusReadToIdleStop(
+  environmentId: string,
+  background: boolean
+): Promise<void> {
+  if (isWslHostIdleStopped(environmentId)) {
+    await getWslHostService()?.ensureForRuntimeCall(environmentId, undefined, false, background)
+  }
+}
+
+/** Like the wake, for a caller that must not boot the distro: does nothing once that has stopped too. */
 export async function reconnectIdleStoppedWslHost(environmentId: string): Promise<void> {
   if (isWslHostIdleStopped(environmentId)) {
     await getWslHostService()?.reconnectRequested(environmentId, true)

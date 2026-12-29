@@ -3,11 +3,14 @@ import { resolveTerminalAgentRecipient, type TerminalAgentRecipient } from './se
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import { resolveBareOrchestrationRecipient } from './recipient-routing'
+import { resolveBareOrchestrationRecipient, resolveReplyRecipient } from './recipient-routing'
 import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
-import { deliverQuestionAnswer } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
+import {
+  deliverQuestionAnswer,
+  questionAnswerWaitHandle
+} from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { orchestrationCallerIdentity } from '../runs/run-scope'
 import {
@@ -22,6 +25,7 @@ import {
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
 import { botRequestRecord } from './bot-request-record'
+import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
 import { assertReplyDeliverable, resolveCheckedReplyRecipient } from './reply-follow-up'
@@ -40,6 +44,7 @@ import {
 } from '../../../../../../shared/orchestration/mailbox/orchestration-report-follow-up'
 import { readMessageSenderDispatch } from '../../../../orchestration/db/messages/message-sender-dispatch'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
+import { orcaSessionIdOrHandle } from '../../../../orchestration/addressing/orchestration-party'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import { replySubject } from '../../../../../../shared/orchestration/mailbox/reply-subject'
 import {
@@ -80,7 +85,12 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
   ) => {
     const db = runtime.parts.orchestration.getOrchestrationDb()
     const { original } = access
-    const answerWithHold = <T>(
+    const joining = joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
+    const joinWorker = joining && (await joining)
+    if ('question' in access) {
+      joinWorker?.({ to: `dispatch:${access.question.dispatch_id}` })
+    }
+    const answerWithHold = <T extends { message: { to_handle: string } }>(
       receipt: T,
       question: { message_id: string; dispatch_id: string; run_id: string },
       duplicate: boolean,
@@ -94,16 +104,22 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
           { kind: 'federation', runId: question.run_id }
         )
       }
+      const target = receipt.message.to_handle
       const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
-        const taken = deliverQuestionAnswer(runtime, question)
+        const taken = deliverQuestionAnswer(runtime, question, target)
         if (continuesWorker) {
-          continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+          const resume = () => continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+          // A woken ask reads the answer first; only one cancelled meanwhile leaves it unread.
+          if (taken === 'ask') {
+            setImmediate(resume)
+          } else {
+            resume()
+          }
         }
         return taken
       })
       const taken = recorded.nudge()
-      const target = `dispatch:${question.dispatch_id}`
-      return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, taken || duplicate)
+      return withDeliveryHoldWarning(recorded.receipt, runtime, db, target, !!taken || duplicate)
     }
     if (access.kind === 'helper') {
       const { question, answerer } = access
@@ -129,7 +145,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         question: answered.question,
         duplicate: answered.duplicate
       }
-      return answerWithHold(receipt, question, answered.duplicate)
+      return answerWithHold(receipt, question, answered.duplicate, answered.continuesWorker)
     }
     if (access.kind === 'addressee') {
       const { question, addressee } = access
@@ -137,6 +153,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         messageId: question.message_id,
         runId: question.run_id,
         addressee,
+        asker: finishedAskerMailbox(runtime, db, question.message_id),
         body: params.body
       })
       const receipt = {
@@ -260,6 +277,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         payload: botAnswerPayload(db, original, answerTurn !== null, recipient)
       })
       bindGroupMail(stored.id)
+      joinWorker?.(recipient)
       db.inbox.markAsRead([original.id], { kind: 'reply' })
       return stored
     })
@@ -282,6 +300,30 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }
 })
+
+/** The finished worker's own chat, as its new work came: nothing reads its old Dispatch any more. */
+function finishedAskerMailbox(
+  runtime: OrcaRuntimeService,
+  db: OrchestrationDb,
+  questionId: string
+): { to: string; runId: string | undefined } | undefined {
+  const question = db.questions.getQuestion(questionId)
+  if (
+    question?.status !== 'pending' ||
+    runtime.parts.mail.hasMessageWaiterFor(questionAnswerWaitHandle(question), 'status')
+  ) {
+    return undefined
+  }
+  const asker = db.dispatches.getDispatchContextById(question.dispatch_id)?.assignee_handle
+  return resolveReplyRecipient({
+    runtime,
+    db,
+    originalFrom: orcaSessionIdOrHandle(asker ?? question.asker_handle, db),
+    originalRunId: undefined,
+    // Only a chat's question is addressed to another chat.
+    terminalRecipient: null
+  })
+}
 
 /** Throws `dispatch_inactive` when that Dispatch's worker has finished. */
 type RefuseFinished = (

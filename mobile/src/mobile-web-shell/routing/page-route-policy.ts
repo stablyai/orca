@@ -4,7 +4,9 @@ import { BRIDGE_EXTERNAL_NAVIGATION_GRANT } from './cancelled-navigation-target'
 import { BRIDGE_HAPTICS_GRANT } from '../bridge/native-capabilities/bridge-haptics-notify'
 import { BRIDGE_NATIVE_VERB_NAMES } from '../bridge/native-capabilities/bridge-native-verbs'
 import { BRIDGE_MEDIA_CAMERA_GRANT } from '../bridge/native-capabilities/bridge-media-verbs'
+import { BRIDGE_SIDE_STRIP_GRANT } from '../../layout/side-strip-grant'
 import { BRIDGE_SCREENCAST_BINARY_GRANT } from '../bridge/screencast/bridge-screencast-grant'
+import { NATIVE_VIEW_GRANTS } from './native-view-grants'
 
 export type MobileWebPageRoute = NonNullable<MobileWebBundleManifestRead['routes']>[number]
 
@@ -22,6 +24,9 @@ export const MOBILE_WEB_SHELL_GRANTS = [
   BRIDGE_TERMINAL_KEY_RAIL_GRANT,
   // The camera media source, which older shells refuse.
   BRIDGE_MEDIA_CAMERA_GRANT,
+  // Platform-split: only the view that does the work advertises it.
+  ...NATIVE_VIEW_GRANTS,
+  BRIDGE_SIDE_STRIP_GRANT,
   // Spread rather than restated: the verb table is keyed on this same tuple, so a verb cannot be
   // advertised without a row and a row cannot exist without being advertised.
   ...BRIDGE_NATIVE_VERB_NAMES
