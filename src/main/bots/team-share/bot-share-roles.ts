@@ -77,7 +77,7 @@ export class BotShareRoles {
     return this.standingOf(person).access
   }
 
-  /** Absent when they have the bot by hand alone. */
+  /** Absent when they have the bot by hand, on the team or not. */
   roleOf(person: Person): TeamRole | undefined {
     return this.standingOf(person).role
   }
@@ -251,17 +251,20 @@ export class BotShareRoles {
     if (!share) {
       return { access: 'none' }
     }
+    // By hand is full access, whatever the team says of them: it gives, and never takes away.
+    if (!isTeamShareId(share.shareId)) {
+      return { access: 'full' }
+    }
     const team = this.teamOf(person.botId)
-    const throughTeam = isTeamShareId(share.shareId)
     if (this.unreadable) {
-      return { access: throughTeam ? 'paused' : 'member', role: 'member' }
+      return { access: 'paused', role: 'member' }
     }
     // A share of an earlier time the team had this bot gives nothing.
     const role =
-      team && (!throughTeam || share.shareId.startsWith(teamShareIdPrefix(team.key)))
+      team && share.shareId.startsWith(teamShareIdPrefix(team.key))
         ? team.people.find(({ accountId }) => accountId === person.accountId)?.role
         : undefined
-    if (throughTeam && (!role || this.isPaused(person.botId))) {
+    if (!role || this.isPaused(person.botId)) {
       return role ? { access: 'paused', role } : { access: 'none' }
     }
     return { access: role === 'member' ? 'member' : 'full', role }

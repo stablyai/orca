@@ -144,7 +144,14 @@ export function withBotShareInvites(
 ): BotShare[] {
   const next = [...shares]
   for (const email of emails.map(normalizeShareEmail)) {
-    if (next.some((share) => share.email === email)) {
+    const at = next.findIndex((share) => share.email === email)
+    const listed = next[at]
+    if (listed) {
+      // Theirs through the team so far: by hand they are asked anew, and have more.
+      if (listed.kind === 'account' && isTeamShareId(listed.shareId)) {
+        const { acceptedAt: _accepted, declinedAt: _declined, ...rest } = listed
+        next[at] = { ...rest, ...mint() }
+      }
       continue
     }
     if (next.length >= BOT_MAX_SHARES) {
