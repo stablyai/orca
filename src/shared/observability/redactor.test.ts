@@ -198,6 +198,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': 'C:\\Users\\alice\\orca\\private-app',
         targetPath: '\\\\wsl$\\Ubuntu\\home\\alice\\repo',
         socketPath: '/tmp/orca-alice/daemon.sock',
+        'repo.maintenance_key': 'local::/Users/alice smith/secret-repo/.git',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback',
         note: "ENOENT '/Users/alice/My Projects/secret-repo/file.ts' via file:///Users/alice/repo and ~/secrets/key and C:/Users/alice/repo and %USERPROFILE%\\orca"
@@ -220,6 +221,7 @@ describe('redactor — server-mode path redaction', () => {
         'worktree.path': '[redacted:path]',
         targetPath: '[redacted:path]',
         socketPath: '[redacted:path]',
+        'repo.maintenance_key': '[redacted:path]',
         'git.common_dir_hash': 'a1b2c3d4e5f67890',
         endpoint: 'https://orca.dev/v1/feedback'
       }
@@ -480,4 +482,20 @@ describe('redactor — GitLab personal access tokens', () => {
       expect(redactProviderTokens(input)).toBe(expected)
     }
   )
+})
+
+describe('redactor - Google API keys', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  it.each([
+    [
+      `https://generativelanguage.googleapis.com/v1beta/models?key=${key}`,
+      'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted:google-api-key]'
+    ],
+    [prose, prose]
+  ])('redacts Google/Gemini API keys without touching lookalikes %#', (input, expected) => {
+    expect(redactString(input)).toBe(expected)
+    expect(redactString(expected)).toBe(expected)
+    expect(redactProviderTokens(input)).toBe(expected)
+  })
 })
