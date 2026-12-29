@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   accountsSnapshotKey,
@@ -20,6 +20,12 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
+import {
+  applyHostUserDisconnectChoices,
+  getHostUserDisconnectRevision,
+  subscribeHostUserDisconnectRevision
+} from '../host-catalog/host-user-disconnect'
+import { recomputeOn } from '../hooks/recompute-on'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import {
   readMobileHomeLastConnected,
@@ -77,13 +83,26 @@ export function useMobileHomeHostConnections(
   const [hostLastConnected, setHostLastConnected] = useState<Record<string, number | null>>({})
   const [stallState, setStallState] = useState(createHomeAutoConnectStallState)
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
+  const disconnectRevision = useSyncExternalStore(
+    subscribeHostUserDisconnectRevision,
+    getHostUserDisconnectRevision,
+    getHostUserDisconnectRevision
+  )
+  const effectiveHosts = useMemo(
+    () => recomputeOn([disconnectRevision], () => applyHostUserDisconnectChoices(hosts)),
+    [hosts, disconnectRevision]
+  )
   // Keep identity stable when stall changes do not alter the admitted auto-connect set.
   const autoConnectHostKey = useMemo(
     () =>
-      selectHomeAutoConnectHostIds(hosts, HOME_AUTO_CONNECT_LIMIT, stallState.stalledHostIds)
+      selectHomeAutoConnectHostIds(
+        effectiveHosts,
+        HOME_AUTO_CONNECT_LIMIT,
+        stallState.stalledHostIds
+      )
         .sort()
         .join('\n'),
-    [hosts, stallState.stalledHostIds]
+    [effectiveHosts, stallState.stalledHostIds]
   )
   const autoConnectHostIds = useMemo(
     () => (autoConnectHostKey ? autoConnectHostKey.split('\n') : []),
@@ -112,9 +131,9 @@ export function useMobileHomeHostConnections(
   if (
     reconciledFrom?.allClients !== allClients ||
     reconciledFrom.hostCatalog !== hostCatalog ||
-    reconciledFrom.hosts !== hosts
+    reconciledFrom.hosts !== effectiveHosts
   ) {
-    setReconciledFrom({ allClients, hostCatalog, hosts })
+    setReconciledFrom({ allClients, hostCatalog, hosts: effectiveHosts })
     const snapshots: HomeAutoConnectClientSnapshot[] = allClients.map((entry) => ({
       hostId: entry.hostId,
       state: entry.state,
@@ -128,7 +147,13 @@ export function useMobileHomeHostConnections(
     setHostLastConnected((previous) => readMobileHomeLastConnected(previous, allClients))
     setHostStates((previous) => reconcileMobileHomeHostStates(previous, allClients, hostCatalog))
     setStallState((previous) =>
-      reconcileHomeStallState(previous, snapshots, hosts, HOME_AUTO_CONNECT_LIMIT, deviceConnected)
+      reconcileHomeStallState(
+        previous,
+        snapshots,
+        effectiveHosts,
+        HOME_AUTO_CONNECT_LIMIT,
+        deviceConnected
+      )
     )
   }
 
