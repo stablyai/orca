@@ -96,12 +96,25 @@ export function thisDeviceTargetForSelector(
   return match
 }
 
+function wslHostNotRunningError(): Error {
+  return new Error(
+    translate(
+      'browser.request.wslHostNotRunning',
+      "This workspace's WSL host is not running. Open the workspace in Orca to start it."
+    )
+  )
+}
+
 /** The innermost workspace on the folder's own WSL host that contains it. None leaves the page to the
  * workspace the selector names, the caller's own, and is refused without one. */
 export function thisDeviceTargetForWslFolder(
   state: Pick<
     AppState,
-    'worktreesByRepo' | 'folderWorkspaces' | 'projectGroups' | 'runtimeEnvironments'
+    | 'worktreesByRepo'
+    | 'folderWorkspaces'
+    | 'projectGroups'
+    | 'runtimeEnvironments'
+    | 'wslHostStatuses'
   >,
   {
     thisDeviceWslFolder: wslFolder,
@@ -112,11 +125,13 @@ export function thisDeviceTargetForWslFolder(
     return undefined
   }
   const folderOnHost = new Map<string, string>()
+  let hostsReady = true
   for (const entry of state.runtimeEnvironments) {
     const folder = isWslHostRuntimeEnvironment(entry)
       ? wslUncPathToLinux(wslFolder, entry.orcadDeployment.distro)
       : null
     if (folder) {
+      hostsReady &&= state.wslHostStatuses[entry.id]?.state === 'ready'
       folderOnHost.set(toRuntimeExecutionHostId(entry.id), folder)
     }
   }
@@ -148,6 +163,10 @@ export function thisDeviceTargetForWslFolder(
     throw new Error('selector_ambiguous')
   }
   const [match] = matches.values()
+  // A host that has not connected since Orca started can have workspaces not listed yet.
+  if (!match && !hostsReady) {
+    throw wslHostNotRunningError()
+  }
   if (!match && !thisDeviceSelector) {
     throw new Error(
       translate(
@@ -193,12 +212,7 @@ export function assertThisDeviceTarget(
   )
   // No status yet means it has not connected since Orca started.
   if (isWslHost && state.wslHostStatuses[environmentId]?.state !== 'ready') {
-    throw new Error(
-      translate(
-        'browser.request.wslHostNotRunning',
-        "This workspace's WSL host is not running. Open the workspace in Orca to start it."
-      )
-    )
+    throw wslHostNotRunningError()
   }
   return {
     worktreeId: target.worktreeId,

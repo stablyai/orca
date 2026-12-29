@@ -32,6 +32,12 @@ const wslHost = (distro: string) => ({
   preferredEndpointId: '',
   orcadDeployment: { kind: 'wsl' as const, distro, localPort: 1, remotePort: 2 }
 })
+const ready = (distro: string) => ({
+  environmentId: `wsl:${distro}`,
+  distro,
+  state: 'ready' as const,
+  detail: null
+})
 const target = (thisDeviceSelector: string, worktreeId?: string) =>
   thisDeviceTargetForSelector(useAppStore.getState(), { thisDeviceSelector, worktreeId })
 
@@ -80,7 +86,8 @@ describe('the workspace a tab on this device opens in', () => {
     const nested = { ...row(UBUNTU), id: 'r1::/home/u/app/wt', path: '/home/u/app/wt' }
     useAppStore.setState({
       worktreesByRepo: { r1: [row(COPY), row(UBUNTU), nested] },
-      runtimeEnvironments: [wslHost('Ubuntu'), wslHost('Copy')]
+      runtimeEnvironments: [wslHost('Ubuntu'), wslHost('Copy')],
+      wslHostStatuses: { 'wsl:Ubuntu': ready('Ubuntu'), 'wsl:Copy': ready('Copy') }
     })
     const inFolder = (thisDeviceWslFolder: string, thisDeviceSelector?: string) =>
       thisDeviceTargetForWslFolder(useAppStore.getState(), {
@@ -100,6 +107,12 @@ describe('the workspace a tab on this device opens in', () => {
     // From another workspace's terminal: the folder's own first, else the terminal's.
     expect(inFolder('\\\\wsl.localhost\\Ubuntu\\home\\u\\app', 'id:x')).toEqual(app)
     expect(inFolder('\\\\wsl.localhost\\Ubuntu\\tmp', 'id:x')).toBeUndefined()
+    // Its host may have workspaces this window doesn't list yet.
+    useAppStore.setState({ wslHostStatuses: {} })
+    expect(() => inFolder('\\\\wsl.localhost\\Ubuntu\\home\\u\\new', 'id:x')).toThrow(
+      'WSL host is not running'
+    )
+    expect(inFolder('\\\\wsl.localhost\\Debian\\tmp', 'id:x')).toBeUndefined()
   })
 
   it('is refused on a WSL host that has not connected since Orca started', () => {
