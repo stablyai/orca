@@ -174,7 +174,17 @@ export async function runChatFork(
       recap,
       (client, worktreeId) =>
         openForkIn(source, deps, target, forkFrom, client, worktreeId, recap, report).then(
-          (outcome) => outcome ?? { kind: 'reported' }
+          (outcome): ChatForkLaunchOutcome => {
+            if (!outcome) {
+              return { kind: 'reported' }
+            }
+            // The worktree helper's generic failure would invite a retry that relays the copy again.
+            if (target.path === 'relay' && outcome.kind === 'failed') {
+              report(relayedNotOpenedMessage(target, outcome.message))
+              return { kind: 'reported' }
+            }
+            return outcome
+          }
         ),
       target.name,
       target.base
@@ -216,18 +226,25 @@ export async function runChatFork(
     if (outcome.kind === 'unconfirmed') {
       report(chatForkCopy.unconfirmed(agentName))
     } else if (outcome.kind === 'failed') {
-      const detail = outcome.message || chatForkCopy.unsupported()
-      // A relayed transcript is already placed there; forking again would copy it a second time.
       report(
         target.path === 'relay'
-          ? chatForkCopy.copiedNotOpened(agentName, target.hostLabel, detail)
-          : chatForkCopy.failed(agentName, detail)
+          ? relayedNotOpenedMessage(target, outcome.message)
+          : chatForkCopy.failed(agentName, outcome.message || chatForkCopy.unsupported())
       )
     }
   } finally {
     held.release()
     deps.onProgress(null)
   }
+}
+
+/** A relayed transcript is already placed there; forking again would copy it a second time. */
+function relayedNotOpenedMessage(target: ChatForkRunTarget, message: string): string {
+  return chatForkCopy.copiedNotOpened(
+    TUI_AGENT_DISPLAY_NAMES[target.agent],
+    target.hostLabel,
+    message || chatForkCopy.relayedUnsupported()
+  )
 }
 
 function relayFailureMessage(error: unknown, host: string): string {

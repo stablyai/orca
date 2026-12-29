@@ -79,5 +79,7 @@ export const chatForkCopy = {
     translate(
       'chat.fork.unsupported',
       'This host runs an older Orca. Update Orca on the host, then try again.'
-    )
+    ),
+  relayedUnsupported: () =>
+    translate('chat.fork.relayedUnsupported', 'That host runs an older Orca; update it first.')
 }
