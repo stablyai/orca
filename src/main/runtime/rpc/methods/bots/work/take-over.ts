@@ -16,7 +16,10 @@ import {
 } from '../../../../../bots/chats/bot-chat-session'
 import { chatThatTookIt } from '../../../../../bots/runs/bot-automation-sessions'
 import { forgetPairedReads } from '../../../../../bots/work/bot-paired-handed-agents'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
+import type { RuntimeHostPart } from '../../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import type { RuntimeWorkspacesPart } from '../../../../workspaces/runtime-workspaces-part'
 import { ownerOnly } from '../access/caller-gates'
 import { defineMethod, InvalidArgumentError } from '../../../core'
 
@@ -28,9 +31,9 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
   params: BotTakeOverParams,
   handler: async ({ botId, chat, takeOver }, context) => {
     const { runtime } = context
-    runtime.bots.assertEnabled()
+    runtime.parts.bots.records.assertEnabled()
     ownerOnly(context, 'Only your owner hands you a workspace, in Orca.')
-    const bot = runtime.bots.list().find((entry) => entry.id === botId)
+    const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
     if (!bot) {
       throw new InvalidArgumentError('bot_not_found')
     }
@@ -93,18 +96,21 @@ export const BOT_TAKE_OVER_METHOD = defineMethod({
 
 /** Stamps `how: 'handed-over'` on the workspace's owning host once the bot accepts the hand-over. */
 async function stampHandedOverWorkspace(
-  runtime: Pick<
-    OrcaRuntimeService,
-    | 'readStoreInstallationId'
-    | 'updateManagedWorktreeMeta'
-    | 'resolveOrchestrationWorkerServer'
-    | 'callOrchestrationWorkerServer'
-  >,
+  runtime: {
+    parts: {
+      host: Pick<RuntimeHostPart, 'readStoreInstallationId'>
+      orchestration: Pick<
+        RuntimeOrchestrationPart,
+        'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+      >
+      workspaces: Pick<RuntimeWorkspacesPart, 'updateManagedWorktreeMeta'>
+    }
+  },
   bot: Bot,
   workspace: BotTakeOver['workspace'],
   originChatSessionId: string | undefined
 ): Promise<void> {
-  const installationId = await runtime.readStoreInstallationId().catch(() => undefined)
+  const installationId = await runtime.parts.host.readStoreInstallationId().catch(() => undefined)
   if (!installationId) {
     return
   }
@@ -117,26 +123,37 @@ async function stampHandedOverWorkspace(
   const selector = `id:${workspace.id}`
   const isPaired =
     Boolean(workspace.environment) &&
-    (await runtime.resolveOrchestrationWorkerServer(workspace.environment!).then(
-      () => true,
-      () => false
-    ))
+    (await runtime.parts.orchestration
+      .resolveOrchestrationWorkerServer(workspace.environment!)
+      .then(
+        () => true,
+        () => false
+      ))
   await (
     isPaired
-      ? runtime.callOrchestrationWorkerServer(
+      ? runtime.parts.orchestration.callOrchestrationWorkerServer(
           workspace.environment!,
           'worktree.set',
           { worktree: selector, botOwner },
           5_000
         )
-      : runtime.updateManagedWorktreeMeta(selector, { handedOverBotOwner: botOwner }, undefined)
+      : runtime.parts.workspaces.updateManagedWorktreeMeta(
+          selector,
+          { handedOverBotOwner: botOwner },
+          undefined
+        )
   ).catch((error: unknown) => console.warn('[bots] could not stamp handed-over workspace', error))
 }
 
 /** A paired computer's workspace keeps its link to the bot in that computer's store; the bot keeps
  *  where to ask, so its Activity can show the agents there. */
 async function rememberPairedWorkspace(
-  runtime: Pick<OrcaRuntimeService, 'bots' | 'callOrchestrationWorkerServer'>,
+  runtime: {
+    parts: {
+      bots: Pick<RuntimeBotsPart, 'records'>
+      orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'>
+    }
+  },
   bot: Bot,
   workspace: BotTakeOver['workspace']
 ): Promise<void> {
@@ -146,7 +163,7 @@ async function rememberPairedWorkspace(
   }
   // An answer read before this hand-over still shows the workspace's old parent.
   forgetPairedReads(runtime, environment)
-  await runtime.bots
+  await runtime.parts.bots.records
     .update(bot.id, (saved) => {
       const others = (saved.handedPairedWorkspaces ?? []).filter(
         (entry) => entry.environmentId !== environment || entry.worktreeId !== workspace.id

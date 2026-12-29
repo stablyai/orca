@@ -3,6 +3,8 @@
 
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { editorTabFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
   FACT_SESSION_FIELDS,
   VIEW_SESSION_FIELDS,
@@ -128,6 +130,10 @@ export function projectLastSeenWorkspaceSessionResult(
   let incomplete = false
 
   for (const [key, rawLayout] of Object.entries(serverWorkspaces)) {
+    // Every host shares this id for its local floating workspace, which must stay local-only.
+    if (key === FLOATING_TERMINAL_WORKTREE_ID) {
+      continue
+    }
     try {
       const stripped = stripLivePaneBindings(rawLayout)
       const { layout: knownRaw, droppedKinds } = filterUnknownServerTabKinds(stripped)
@@ -163,11 +169,7 @@ export function projectLastSeenWorkspaceSessionResult(
           const record = layout.browserTabs.find((b) => b.id === tab.entityId)
           labels[tab.id] = tab.customTitle?.trim() || record?.label?.trim() || 'Browser'
         } else if (tab.kind === 'editor' || tab.kind === 'diff') {
-          const file =
-            tab.editorView?.file ??
-            layout.editorFiles.find(
-              (f) => f.filePath === tab.entityId || tab.entityId.endsWith(`:${f.filePath}`)
-            )
+          const file = tab.editorView?.file ?? editorTabFile(layout, tab.entityId)
           const path = file?.relativePath || file?.filePath
           labels[tab.id] = tab.customTitle?.trim() || (path ? fileBaseName(path) : 'Editor')
         }

@@ -45,6 +45,7 @@ export type EditorConfigParams = {
   content: string
   filePath: string
   scrollCacheKey: string
+  viewStateId: string
   worktreeId: string
   worktreeRoot: string | null
   externalSshTargetId?: string
@@ -168,6 +169,8 @@ export function createRichMarkdownEditorConfig(
     }
   })
 
+  const heldTabKeys = new Set<string>()
+
   return {
     immediatelyRender: false,
     content: initialContent,
@@ -215,6 +218,11 @@ export function createRichMarkdownEditorConfig(
         return false
       },
       handleKeyDown: (view, event) => {
+        // The key that opened the tab must not type over the restored selection while it is held.
+        if (event.repeat && heldTabKeys.has(event.key)) {
+          return true
+        }
+        heldTabKeys.delete(event.key)
         const current = readParams()
         return createRichMarkdownKeyHandler({
           ...current,
@@ -252,6 +260,16 @@ export function createRichMarkdownEditorConfig(
       restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
       current.cancelAutoFocusRef.current?.()
+      const active = document.activeElement
+      if (
+        active?.getAttribute('data-tab-id') === current.viewStateId &&
+        active.getAttribute('data-active') === 'true'
+      ) {
+        // The tab still has focus. Apply the restored selection before the next keystroke.
+        heldTabKeys.add('Enter').add(' ')
+        nextEditor.view.focus()
+        return
+      }
       current.cancelAutoFocusRef.current = autoFocusRichEditor(nextEditor, current.rootRef.current)
     },
     onBeforeCreate: ({ editor: nextEditor }) => {

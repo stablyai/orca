@@ -34,7 +34,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const fixture = await setupMainOwnedWorkspace({ split: true })
     const { runtime } = fixture
     const killed: string[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: (ptyId: string) => {
         killed.push(ptyId)
@@ -74,7 +74,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const killed: string[] = []
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a start makes.
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!
@@ -153,7 +153,7 @@ describe('late pane start racing rapid split/equalize/close', () => {
     const killed: string[] = []
 
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: spawn, write and kill are the controller calls a start makes.
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async () => {
         const current = fixture.session()
         const layout = current.terminalLayoutsByTabId[TAB_ID]!

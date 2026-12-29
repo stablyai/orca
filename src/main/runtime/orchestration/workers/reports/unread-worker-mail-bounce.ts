@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import type { RuntimeKey } from '../../../construction/runtime-key'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { AgentMailPart } from '../../mailbox/agent-mail-part'
 import { dispatchReportMailbox } from './dispatch-report-mailbox'
 import { escalateWorkerFailure } from './worker-failure-escalation'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 /** Non-lifecycle message types queued for a worker whose silent loss warrants a bounce notice. */
 const BOUNCEABLE_TYPES = ['status', 'dispatch', 'handoff', 'question', 'merge_ready'] as const
@@ -24,8 +26,10 @@ const BOUNCE_SUBJECT = {
 export const STRANDED_WORKER_MAIL_BOUNCE_MS = 5 * 60_000
 export type UnreadWorkerMailBounceKind = keyof typeof BOUNCE_SUBJECT
 export type StrandedWorkerMailRuntime = RuntimeKey & {
-  notifyMessageArrived?: (handle: string, messageType: string) => void
-  getOrchestrationDb?: () => OrchestrationDb
+  parts: {
+    orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+    mail: Pick<AgentMailPart, 'notifyMessageArrived'>
+  }
 }
 type BoundaryRow = { id: string; sequence: number; subject: string }
 type SqlStmt = ReturnType<OrchestrationDb['db']['prepare']>
@@ -117,7 +121,7 @@ export function bounceUnreadWorkerMail(
 
 /** A stop that is not proven yet says only that the mail is unread, and why. */
 export function bounceStoppedWorkerUnreadMail(
-  rt: { notifyMessageArrived: NotifyFn },
+  mail: Pick<AgentMailPart, 'notifyMessageArrived'>,
   db: OrchestrationDb,
   id: string
 ): boolean {
@@ -127,7 +131,7 @@ export function bounceStoppedWorkerUnreadMail(
     db,
     id,
     unproven ? (worker.last_error ?? '') : 'worker was stopped',
-    (h, t) => rt.notifyMessageArrived(h, t),
+    (h, t) => mail.notifyMessageArrived(h, t),
     unproven ? 'held' : 'stopped'
   )
 }
@@ -270,21 +274,20 @@ export const disposeStrandedWorkerMailMonitor = (r: RuntimeKey): void => monitor
 
 export function armStrandedDispatchMail(
   runtime: StrandedWorkerMailRuntime,
-  db: OrchestrationDb,
   recipient: string,
   readHold: HoldReader,
   messageId?: string
 ): void {
-  if (!recipient.startsWith('dispatch:') || !runtime.notifyMessageArrived) {
+  if (!recipient.startsWith('dispatch:')) {
     return
   }
   const monitor = monitors.get(runtime) ?? new StrandedWorkerMailMonitor()
   monitors.set(runtime, monitor)
   monitor.arm({
-    getDb: () => (runtime.getOrchestrationDb ? runtime.getOrchestrationDb() : db),
+    getDb: () => runtime.parts.orchestration.getOrchestrationDb(),
     dispatchId: recipient.slice(9),
     messageId,
     readHold,
-    notify: (h, t) => runtime.notifyMessageArrived?.(h, t)
+    notify: (h, t) => runtime.parts.mail.notifyMessageArrived(h, t)
   })
 }

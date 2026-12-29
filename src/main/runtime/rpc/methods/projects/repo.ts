@@ -1,6 +1,7 @@
 import { REPO_CLONE_CANCEL_METHODS } from './repo-clone-cancel-methods'
 import { REPO_CREATE_METHODS } from './repo-create-methods'
 import { notShared, defineMethod } from '../../core'
+import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { isRepoHidden } from '../../../../../shared/project/catalog/hidden-projects'
 import { projectCatalogIcons } from '../../workspace-client-views/deferred-catalog-icons'
@@ -39,6 +40,7 @@ import {
 } from '../../../../../shared/rpc-contract/projects/repo-params'
 import { RepoAddRemote } from '../../../../../shared/rpc-contract/ssh/ssh-params'
 import { teammateWorkspaceLists } from '../../../../bots/team-share/teammate-workspace-view'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const REPO_METHODS = [
   defineMethod({
@@ -50,7 +52,7 @@ export const REPO_METHODS = [
       context.runtime.parts.projects.enrichMissingRepoGitRemoteIdentities()
       // Kept before the snapshot id is taken, so a workspace teammate's id is of their own reply.
       const listed = (await teammateWorkspaceLists(context))?.set.repoIds
-      const repos = context.runtime
+      const repos = context.runtime.parts.catalog
         .listVisibleRepos()
         .filter((repo) => !listed || listed.has(repo.id))
         .map((repo) => projectRepoVisibilityForClient(repo, context))
@@ -131,7 +133,7 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: 'refused' },
     params: RepoAddRemote,
-    handler: async (params, context) => ({
+    handler: async (params, context): Promise<RpcResultByMethod['repo.addRemote']> => ({
       repo: projectRepoVisibilityForClient(await context.runtime.addSshRepo(params), context)
     })
   }),
@@ -205,7 +207,8 @@ export const REPO_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: RepoSelector,
-    handler: async (params, { runtime }) => runtime.removeProject(params.repo)
+    handler: async (params, context) =>
+      context.runtime.removeProject(params.repo, projectRemovalRpcCaller(context))
   }),
   defineMethod({
     name: 'repo.reorder',
