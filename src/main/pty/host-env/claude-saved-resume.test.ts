@@ -65,15 +65,20 @@ async function restore(
   const options = { command: `${args.command} --plugin-dir /p`, env: { ...args.env } }
   const moved = await followMovedClaudeResume(
     {
-      getAgentRowsForProviderSession: () => [makeRow({ paneKey: holder })],
-      openAgentSessionRecordStore: async () => {
-        if (!chatsReadable) {
-          throw new Error('unreadable')
-        }
-        return {
-          listConversations: () => [],
-          getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
-        }
+      parts: {
+        host: {
+          openAgentSessionRecordStore: async () => {
+            if (!chatsReadable) {
+              throw new Error('unreadable')
+            }
+            return {
+              listConversations: () => [],
+              getVisibleSessionTabIndex: () => ({ present: true, sessionIds: [] })
+            }
+          }
+        },
+        agents: { getAgentRowsForProviderSession: () => [makeRow({ paneKey: holder })] },
+        chats: { mayRunInAnotherTerminal: async () => false }
       }
     },
     claims,

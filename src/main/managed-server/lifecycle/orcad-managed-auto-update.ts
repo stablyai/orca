@@ -25,7 +25,7 @@ import { orcadForConnect } from './orcad-bun-offer'
 import { withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
 import type { OrcadUpdateDeferCode } from '../activation/orcad-update-plan'
 import { readLocalFullVersion } from '../install/remote-versioned-install'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type ManagedOrcadAutoUpdateOutcome =
   | { outcome: 'skipped'; reason: ManagedOrcadAutoUpdateSkip }
@@ -86,21 +86,25 @@ export async function autoUpdateManagedOrcadEnvironment(
       switchesRuntime,
       leavesBun
     } = await orcadForConnect(context, record, bundled, installed)
-    const plan = planManagedOrcadAutoUpdate({
+    const planInput = {
       record,
       candidateVersion,
       appVersion: args.appVersion,
       failedBefore: args.failedBefore()
-    })
+    }
+    let plan = planManagedOrcadAutoUpdate(planInput)
     const slot = managedOrcadSlot(context, managed.deployment.remotePort)
-    // A stopped host has nothing else to serve, so it still tries.
+    let markedByFailedStarts = false
     if (
       candidateVersion &&
-      record.active &&
-      (plan.action === 'update' || plan.reason === 'rolled-back')
+      (plan.action === 'update' ? record.active !== null : plan.reason === 'rolled-back')
     ) {
       const held = await readOrcadHeldBuild(slot, candidateVersion)
-      if (held) {
+      // Nothing else serves a stopped host, so failed starts get one more try per launch: status probes repeat this check.
+      if (record.active === null) {
+        markedByFailedStarts = !planInput.failedBefore && held?.held === 'start-failed'
+        plan = planManagedOrcadAutoUpdate({ ...planInput, markedByFailedStarts })
+      } else if (held) {
         return held.held === 'start-failed'
           ? { outcome: 'skipped', reason: 'start-failed', detail: held.reason }
           : { outcome: 'skipped', reason: 'rolled-back' }
@@ -125,7 +129,8 @@ export async function autoUpdateManagedOrcadEnvironment(
             record,
             candidateVersion,
             appVersion: args.appVersion,
-            failedBefore: false
+            failedBefore: false,
+            markedByFailedStarts
           })
           if (locked.action === 'update') {
             return null

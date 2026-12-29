@@ -7,13 +7,13 @@ import {
   type AgentJournalItemBody,
   type AgentJournalMessageItem,
   type AgentJournalSubmission
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
 } from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { botContextNoteOf } from '../../../shared/bots/turns/bot-context-note'
+import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
 import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
 import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
 import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'

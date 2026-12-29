@@ -1,5 +1,5 @@
-import { isSameUsageSlot } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { isSameUsageSlot } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import type { ActiveReadings } from './active-readings'

@@ -24,8 +24,12 @@ import {
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../../parsing/session-scanner-messages'
+import {
+  claudeParseStateSnapshot,
+  readClaudeParseStateSnapshot
+} from './session-scanner-claude-resume-snapshot'
 import { countSubagentTranscripts } from './session-scanner-subagent-transcripts'
-import { claudeHarnessTurnTitle } from './claude-harness-turn-title'
+import { claudeHarnessTurnPreview, claudeHarnessTurnTitle } from './claude-harness-turn-title'
 import { asRecord } from '../../parsing/session-record-fields'
 import { claudeResponseUsageDelta, type ClaudeUsageTokens } from './claude-response-usage'
 import {
@@ -208,7 +212,12 @@ export function consumeClaudeSessionRecord(
     const isMetaUserTurn = record.isMeta === true || isHarnessTurn
     const content = asRecord(record.message)?.content
     addSessionContent(accumulator, 'user', content, record.timestamp, {
-      seedFirstUserPrompt: !isMetaUserTurn
+      seedFirstUserPrompt: !isMetaUserTurn,
+      ...(isHarnessTurn
+        ? { displayContent: claudeHarnessTurnPreview(content) }
+        : isMetaUserTurn
+          ? { displayContent: '' }
+          : {})
     })
     // A caveat precedes local commands (/clear, /model) and bash-mode input, which name nothing.
     const followsLocalCommandCaveat = state.afterLocalCommandCaveat
@@ -277,6 +286,16 @@ export function createClaudeSessionResumeState(
   return resumeState(createClaudeSessionParseState(file, messages))
 }
 
+/** A resume state rebuilt from a persisted snapshot, or null when the snapshot is unusable. */
+export function restoreClaudeSessionResumeState(
+  file: FileWithMtime,
+  messages: TranscriptMessageSink,
+  snapshot: unknown
+): ResumableSessionParseState | null {
+  const state = readClaudeParseStateSnapshot(snapshot, file.path, messages)
+  return state ? resumeState(state) : null
+}
+
 function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState {
   return {
     consumeLine: (line) => consumeClaudeSessionLine(state, line),
@@ -285,6 +304,7 @@ function resumeState(state: ClaudeSessionParseState): ResumableSessionParseState
     touchFile: (file) => {
       state.accumulator.modifiedAt = file.modifiedAt
     },
+    snapshot: () => claudeParseStateSnapshot(state),
     finalize: (platform, options) => finalizeClaudeSessionParseState(state, platform, options)
   }
 }

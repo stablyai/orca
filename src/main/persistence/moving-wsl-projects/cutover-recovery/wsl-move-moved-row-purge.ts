@@ -4,18 +4,15 @@
  * worktree metadata and lineage stay keyed by the same id, where the moved-chat record finds them,
  * and the journal keeps the move. A same-id row of any other host is never touched.
  */
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
 import type {
   HostCatalogAnswerStamp,
   HostRepoCatalogSnapshot
-} from '../../../../shared/execution-host/host-repo-catalog-snapshot'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
-import {
-  wslMoveJournalKey,
-  wslMoveRewriteDrives
-} from '../../../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/execution-host/host-repo-catalog-snapshot'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
+import { wslMoveJournalKey, wslMoveRewriteDrives } from '#shared/wsl-move/wsl-move-cutover'
 import { isLocalWslMoveRow, wslMoveHostDistro } from '../quiescence/wsl-move-scope-guard'
 import {
   canProveRepoIdsNotWslMoved,
@@ -24,7 +21,7 @@ import {
 } from '../desktop-state/wsl-moved-chat-record-lookup'
 import { wslMoveRowKey, wslMoveScopeRefs, type WslMoveRowRef } from './wsl-move-retained-source'
 import { applyProjectHostSetupCompatibilityState } from '../../tracking-repos/project-host-compatibility'
-import { getRepoRoutingConnectionId } from '../../../../shared/execution-host/execution-host'
+import { getRepoRoutingConnectionId } from '#shared/execution-host/execution-host'
 
 /** Per move, counted in the `retained` phase. */
 export const WSL_MOVED_ROW_PURGE_GRACE_MS = 14 * 24 * 60 * 60 * 1000

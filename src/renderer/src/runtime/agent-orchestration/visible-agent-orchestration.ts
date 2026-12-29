@@ -2,7 +2,10 @@ import type { AppState } from '@/store/types'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { parseAgentStatusPaneIdentity } from '../../../../shared/agent-status/identity/agent-status-worktree-attribution'
-import type { AgentStatusOrchestrationContext } from '../../../../shared/agent-status/contracts/agent-status-types'
+import {
+  isRestoredLineage,
+  type AgentStatusOrchestrationContext
+} from '../../../../shared/agent-status/contracts/agent-status-types'
 import { orchestrationContextsEqual } from '@/store/slices/agent-status/orchestration/agent-status-orchestration-context'
 import { resolveStructuredAgentSessionOwner } from '../native-chat/session-ownership/structured-agent-session-owner'
 import {
@@ -97,7 +100,13 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     visits++
     const actual = visibleKey(key, host)
     const parent = context.parentPaneKey ? parentKey(context.parentPaneKey, host) : undefined
-    const next = parent === context.parentPaneKey ? context : { ...context, parentPaneKey: parent }
+    const restored = context.restoredParentPaneKey
+      ? parentKey(context.restoredParentPaneKey, host)
+      : undefined
+    const next =
+      parent === context.parentPaneKey && restored === context.restoredParentPaneKey
+        ? context
+        : { ...context, parentPaneKey: parent, restoredParentPaneKey: restored }
     const previous = cache?.contexts[actual]
     contexts[actual] =
       next !== context && previous && orchestrationContextsEqual(previous, next) ? previous : next
@@ -124,6 +133,7 @@ function projection(state: VisibleOrchestrationState): NonNullable<typeof cache>
     const runtime = storedContext(state, row, entry.paneKey)
     if (
       runtime &&
+      !isRestoredLineage(runtime) &&
       (!row || row.host === orchestrationProducer(runtime)) &&
       runtime.taskId === entry.orchestration.taskId &&
       runtime.dispatchId === entry.orchestration.dispatchId
@@ -177,6 +187,19 @@ export function selectVisibleAgentOrchestration(state: VisibleOrchestrationState
   return projection(state).contexts
 }
 
+const reportingBySource = new WeakMap<Contexts, Contexts>()
+/** The contexts of agents that report to a coordinator, without those kept only to nest a row. */
+export function reportingAgentOrchestration(contexts: Contexts): Contexts {
+  let reporting = reportingBySource.get(contexts)
+  if (!reporting) {
+    const entries = Object.entries(contexts)
+    const kept = entries.filter(([, context]) => !isRestoredLineage(context))
+    reporting = kept.length === entries.length ? contexts : Object.fromEntries(kept)
+    reportingBySource.set(contexts, reporting)
+  }
+  return reporting
+}
+
 /** The same row identity joins graph enrichment and first status paint, without translating stored parents. */
 export function canonicalOrchestrationForRow(
   state: VisibleOrchestrationState,
@@ -184,7 +207,9 @@ export function canonicalOrchestrationForRow(
 ): AgentStatusOrchestrationContext | undefined {
   const row = rowIdentities(state).canonical.get(paneKey)
   const context = storedContext(state, row, paneKey)
+  // A status row that took on restored lineage would read as a worker and mute its news.
   return context &&
+    !isRestoredLineage(context) &&
     (!row || row.host === (producerByContext.get(context) ?? LOCAL_EXECUTION_HOST_ID))
     ? context
     : undefined

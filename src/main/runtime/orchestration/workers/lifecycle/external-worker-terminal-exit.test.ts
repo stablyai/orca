@@ -94,7 +94,7 @@ it.each([
   const { runtime } = await createRuntime(db)
   await driveToLiveIdle(runtime)
   if ('stop' in exit) {
-    runtime.intentionalPtyStops.mark(PTY_ID, exit.stop, INCARNATION)
+    runtime.parts.records.intentionalPtyStops.mark(PTY_ID, exit.stop, INCARNATION)
   }
 
   await runtime.parts.exits.onPtyExit(

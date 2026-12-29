@@ -1,5 +1,5 @@
 import type { ProviderRelayOpenWork } from './provider-relay-attached-agents'
-import { createListenerSet } from '../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** A chat whose agent is one part of a shared relayed agent (a pooled app-server's thread). */
 export type PooledProviderRelayChat = {

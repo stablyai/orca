@@ -13,7 +13,6 @@ import {
   dispatchTaskToWorker,
   listAvailableWorkerTerminals
 } from './dispatch/coordinator-task-dispatch'
-import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../../../../shared/orchestration/workers/nested-worker-depth'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 
 export type CoordinatorOptions = {
@@ -267,7 +266,7 @@ export class Coordinator {
 
     // Use one fetched base snapshot for every dispatch in the tick.
     const baseDrift: WorktreeDrift = this.opts.worktree
-      ? await this.runtime.probeWorktreeDrift(this.opts.worktree).catch((err) => {
+      ? await this.runtime.parts.workspaces.probeWorktreeDrift(this.opts.worktree).catch((err) => {
           this.opts.onLog(`probeWorktreeDrift failed for ${this.opts.worktree}: ${err}`)
           return null
         })
@@ -290,8 +289,7 @@ export class Coordinator {
           baseDrift,
           coordinatorHandle: this.opts.coordinatorHandle,
           worktree: this.opts.worktree,
-          nestedWorkerMaxDepth:
-            this.runtime.getNestedWorkerMaxDepth?.() ?? NESTED_WORKER_MAX_DEPTH_DEFAULT,
+          nestedWorkerMaxDepth: this.runtime.parts.orchestration.getNestedWorkerMaxDepth(),
           onLog: this.opts.onLog,
           onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId),
           starter:

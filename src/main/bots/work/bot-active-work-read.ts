@@ -326,14 +326,15 @@ export function readBotActiveWork(
   const reader = readers.get(runtime) ?? createBotActiveWorkReader()
   readers.set(runtime, reader)
   const people = botItemListScope(scope.items)
-  const bot = runtime.bots?.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   const staleDays = botItemStaleDays(bot?.itemsStale)
   const turnKey = `${turn.agent ?? ''}\n${turn.cliCommand ?? ''}`
   return reader(`${botId}\n${scopeKey(scope)}\n${staleDays ?? 'never'}\n${turnKey}`, {
     revision: () =>
-      runtime.botItems.activeWorkRevision + (scope.workers ? runtime.botWork.startRevision : 0),
+      runtime.parts.bots.botItems.activeWorkRevision +
+      (scope.workers ? runtime.parts.bots.botWork.startRevision : 0),
     items: (status, limit, cursor, options) =>
-      runtime.botItems.store().list({
+      runtime.parts.bots.botItems.store().list({
         botId,
         statuses: [status],
         ...(status === 'working' ? { withStatusEvents: true } : {}),
@@ -344,8 +345,8 @@ export function readBotActiveWork(
         ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
         ...(options?.skipCounts ? { skipCounts: true } : {})
       }),
-    views: (items) => runtime.botItems.views(items),
-    workers: async () => (scope.workers ? runtime.botWork.listActive(botId) : []),
+    views: (items) => runtime.parts.bots.botItems.views(items),
+    workers: async () => (scope.workers ? runtime.parts.bots.botWork.listActive(botId) : []),
     staleDays,
     turn
   })

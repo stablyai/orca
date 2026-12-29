@@ -74,11 +74,12 @@ function turn(
   rest: Partial<AgentJournalTurnItem> & {
     orca?: true
     steer?: { operationId: string; words: string }
+    recoveredAt?: number
   } = {}
 ): void {
   const chat = chats.get(session(bot)) ?? { items: [], submissions: [] }
   chats.set(session(bot), chat)
-  const { orca, steer, ...body } = rest
+  const { orca, steer, recoveredAt, ...body } = rest
   const at = (clock += 1)
   const add = (itemId: string, item: AgentJournalRenderItem['body']) =>
     chat.items.push({
@@ -86,6 +87,7 @@ function turn(
       revision: 1,
       sequence: chat.items.length + 1,
       observedAt: at,
+      recoveredAt,
       turnScope: { kind: 'turn', turnItemId: id },
       body: item
     })
@@ -131,15 +133,14 @@ function room(threadId?: string) {
     db.close()
     rmSync(directory, { recursive: true, force: true })
   })
+  const dbs = { getOrchestrationDb: () => db, getExistingOrchestrationDbForReceipts: () => db }
+  const records = { assertEnabled: () => {}, enabled: () => true, list: () => BOTS }
+  const window = { windowOwnership: { isFrozenForQuit: () => false } }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settling and room reads use only these runtime ports.
   const runtime = {
-    getOrchestrationDb: () => db,
-    getExistingOrchestrationDbForReceipts: () => db,
-    bots: { assertEnabled: () => {}, enabled: () => true, list: () => BOTS },
-    notifyBotGroupsChanged: () => {}
+    parts: { bots: { notifyBotGroupsChanged: () => {}, records }, orchestration: dbs, window }
   } as unknown as OrcaRuntimeService
   const members = BOTS.map(({ id }) => ({ botId: id, sessionId: session(id) }))
-  const elsewhere = BOTS.map(({ id }) => ({ botId: id, sessionId: `${session(id)}-main` }))
   const group: BotGroup = {
     id: 'room',
     name: 'Cafe',
@@ -148,7 +149,7 @@ function room(threadId?: string) {
     folder: '/work/cafe',
     folderWorkspaceId: 'folder:cafe',
     createdAt: 0,
-    members: threadId ? elsewhere : members,
+    members: threadId ? members.map((m) => ({ ...m, sessionId: `${m.sessionId}-main` })) : members,
     ...(threadId ? { threads: [{ id: threadId, createdAt: 0, members }] } : {}),
     replyMode: { kind: 'all' }
   }
@@ -227,7 +228,7 @@ function room(threadId?: string) {
         at(),
         at().store.room('room', threadId),
         threadId,
-        at().runtime.bots.list(),
+        at().runtime.parts.bots.records.list(),
         [bot]
       )
       const lines: { text: string }[] = JSON.parse([...contexts.values()][0]!)
@@ -636,7 +637,7 @@ it('quotes what the member that asked wrote, and never the post of a person for 
     ['later', [], undefined],
     [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Verified.'], quoted],
     [{ kind: 'asked', from: 'juno', to: 'milo' }, ['Mailed.'], undefined],
-    [{ kind: 'followed', bot: 'milo' }, ['And ordered.'], quoted]
+    [null, ['And ordered.'], quoted]
   ])
   // What milo had read when it was asked still holds.
   expect(await cafe.read('milo')).toEqual(['later?'])
@@ -731,14 +732,21 @@ it('saves what else ended while Orca was closed when one answer fails', async ()
   expect((await cafe.shown()).at(-1)).toBe('Milo first ^all')
 })
 
-it('orders what ended while Orca was closed by when it ended', async () => {
+// Every agent's row keeps its start as its own time, with the end beside it, or when Orca found it cut.
+it.each([
+  ['Juno last', { completedAt: 900 }],
+  ['unverifiable', { state: 'unverifiable', completedAt: undefined, recoveredAt: 900 }]
+] as const)('orders what ended while Orca was closed by when it ended: %s', async (last, end) => {
   const cafe = room()
   cafe.post('both', ['juno', 'milo'])
   cafe.post('aside', [])
-  turn('milo', 'm1', 'both-milo', 'Milo first')
-  turn('juno', 'j1', 'both-juno', 'Juno second')
+  turn('juno', 'j1', 'both-juno', 'Juno last', { outcome: undefined, ...end })
+  turn('milo', 'm1', 'both-milo', 'Milo first', { completedAt: 800 })
   await resumeBotGroupReplies(cafe.restart(), () => true)
-  expect(await cafe.shown()).toEqual(['both', 'aside', 'Milo first ^both', 'Juno second ^both'])
+  const lines = cafe.groups.store.messages('room').slice(2)
+  expect(lines.map(({ turns }) => turns[0]!.botId)).toEqual(['milo', 'juno'])
+  const newest = last === 'Juno last' ? last : 'Milo first'
+  expect(cafe.groups.store.listing()[0]?.latest?.text).toBe(newest)
 })
 
 it('keeps the link of a report that a restart cut and Orca carried on', async () => {

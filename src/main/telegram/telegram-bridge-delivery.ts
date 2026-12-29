@@ -1,5 +1,6 @@
 // Outbound Telegram delivery (HTML chunking, reply.md, inline buttons) and callback helpers.
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorPromptCards } from '../external-conversations/connector-prompt-cards'
@@ -14,6 +15,7 @@ import {
 } from './telegram-addressing'
 import { TelegramApiError, type TelegramMessage } from './telegram-api-types'
 import {
+  cutTelegramPrompt,
   promptWithStatus,
   retireTelegramPrompts,
   type PendingTelegramPrompt
@@ -77,7 +79,10 @@ export async function resolveTelegramCallback(params: {
 }): Promise<void> {
   const { cb, client, seam, host, resolveStop, prompts, answering, stateStore } = params
   const answer = (text?: string, showAlert?: boolean) =>
-    client.answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
+    // It only shows a pop-up, so the tap counts without it: Telegram takes no answer to a late one.
+    client
+      .answerCallbackQuery({ callbackQueryId: cb.query.id, text, showAlert })
+      .catch(() => undefined)
   const allowed = canActOnLocalConversation(
     cb.bot,
     'telegram',
@@ -95,9 +100,12 @@ export async function resolveTelegramCallback(params: {
       await answer('No active turn to stop.')
       return
     }
-    await answer('Stopping…')
     const key = { source: 'telegram' as const, externalId: target.externalId }
-    await seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    // Together, so a slow answer doesn't let the Stop reach newer work.
+    await Promise.all([
+      answer('Stopping…'),
+      seam.cancel(host(), key, `tg-stop:${cb.query.id}`, target.turnId)
+    ])
     return
   }
   if (!allowed) {
@@ -112,29 +120,30 @@ export async function resolveTelegramCallback(params: {
       return
     }
     const msg = cb.query.message
+    // A card from before masking still shows its token.
+    const shown = redactPostText(msg?.text ?? '')
     const extId = msg ? callbackExternalId(cb.botRef.telegramBotId, msg, stateStore) : null
     const open =
-      extId && msg?.text
+      extId && shown
         ? await seam
             ?.openAsyncQuestion?.(host(), { source: 'telegram', externalId: extId })
             .catch(() => null)
         : null
-    const expected = open
-      ? sliceAtCodeUnitLimit(
-          open.header ? `${open.header}\n\n${open.text}` : open.text,
-          TELEGRAM_MAX_MESSAGE_CHARS
-        )
-      : null
+    const asked = open ? (open.header ? `${open.header}\n\n${open.text}` : open.text) : ''
+    // Up to v1.4.324 a long question was cut without a line that says so.
+    const cuts = [cutTelegramPrompt(asked), sliceAtCodeUnitLimit(asked, TELEGRAM_MAX_MESSAGE_CHARS)]
     const status =
-      expected && msg?.text?.trim() === expected.trim() ? 'Reply in this chat to answer.' : closed
+      open && cuts.some((cut) => cut.trim() === shown.trim())
+        ? 'A question is still open. Reply in this chat to answer it.'
+        : closed
     await answer(status)
     prompts.markSettled(cb.token)
-    if (msg?.text && !msg.text.endsWith(status)) {
+    if (msg && shown && !shown.endsWith(status)) {
       await client
         .editMessageText({
           chatId: msg.chat.id,
           messageId: msg.message_id,
-          text: promptWithStatus(msg.text, status),
+          text: promptWithStatus(shown, status),
           parseMode: 'HTML'
         })
         .catch(() => undefined)
@@ -146,7 +155,7 @@ export async function resolveTelegramCallback(params: {
     await answer('Invalid option.')
     return
   }
-  // Held while submitting so a double tap is not sent twice; a failed ack leaves the card open.
+  // Held while submitting so a double tap is not sent twice.
   answering.add(cb.token)
   const key = { source: 'telegram' as const, externalId: pending.externalId }
   const answerMeta = {

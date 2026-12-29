@@ -9,7 +9,7 @@ The `orca` CLI talks to a running Orca runtime. Use it when a shell script or ag
 
 ## Verify the runtime
 
-Register the CLI under [Settings → General → Orca CLI](/docs/settings), then check that it can reach Orca.
+Register the CLI under [Settings → General → Command line](/docs/settings), then check that it can reach Orca.
 
 <Callout title="On Linux the command is orca-ide">
   GNOME Orca — the screen reader that ships with most GNOME desktops — already owns `/usr/bin/orca`,
@@ -563,7 +563,7 @@ A selection applies to every agent of that provider launched on the host after i
 
 ## Artifacts
 
-Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
+Publish HTML or Markdown through the signed-in Orca account. Viewing a public link does not require sign-in; create/list/update/delete do. Publishing follows **Settings → Sharing → Artifacts → Allow publishing public artifact links** on the device: on by default for new profiles, while profiles created before this default keep their previous setting. Only a human can change it; there is no CLI flag that grants the gate. `list`, `unshare`, and `delete` stay available so you can audit or revoke links after turning publishing off.
 
 ```bash
 orca artifacts share ./report.html --json
@@ -608,7 +608,7 @@ orca environment stop --environment <selector> --yes --json
 orca environment forget --environment <selector> --yes --json
 ```
 
-`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Managed servers**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
+`--environment` names a managed Orca server this machine deployed over SSH (the same actions as **Settings → Remote hosts**); `stop` decommissions a server and `forget` unlinks one whose host is gone. See [SSH worktrees → Managed Orca server](/docs/ssh#managed-orca-server).
 
 Remote runtime environments:
 

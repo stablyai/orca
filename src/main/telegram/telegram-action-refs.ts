@@ -119,6 +119,9 @@ export function isTelegramWakingTarget(
   )
 }
 
+export const telegramGroupLeft = (who: string) =>
+  `This bot is no longer in ${who}. Ask someone to add it back to the group. Nothing sent.`
+
 const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
   [
     /chat not found|can'?t initiate conversation|bot was blocked|user is deactivated/i,
@@ -131,9 +134,14 @@ const CLIENT_ERRORS: readonly [RegExp, string, (who: string) => string][] = [
     () => 'The message you tried to reply to no longer exists in Telegram. Nothing sent.'
   ],
   [
-    /bot was kicked|not enough rights|have no rights|chat_write_forbidden|need administrator rights/i,
+    /bot was kicked|bot is not a member|group chat was deleted/i,
     'no_permission',
-    (w) => `This bot can't post in ${w}: it was removed or lacks permission there. Nothing sent.`
+    telegramGroupLeft
+  ],
+  [
+    /not enough rights|have no rights|chat_write_forbidden|need administrator rights/i,
+    'no_permission',
+    (w) => `This bot can't post in ${w}: it lacks permission there. Nothing sent.`
   ]
 ]
 
@@ -186,7 +194,11 @@ const isTelegramHost = (v: unknown): v is TelegramActionHost =>
   'recentContext' in v
 
 export const resolveTelegramHost = (runtime: LocalChatActionRuntime) =>
-  resolveLocalActionHost(runtime.telegramHost, runtime.telegramHostLifecycle, isTelegramHost)
+  resolveLocalActionHost(
+    runtime.parts.bots.telegramHost,
+    runtime.parts.bots.telegramHostLifecycle,
+    isTelegramHost
+  )
 
 /** What is wrong with a link, from the state its card shows; null while it works or reconnects. */
 export function telegramLinkProblem(host: TelegramActionHost | null, bot: Bot, id: string) {
@@ -259,7 +271,7 @@ export async function sendTelegramActionPost(
       disableWebPagePreview: true
     })
     const threadId = sent.is_topic_message === true ? sent.message_thread_id : destThread
-    if (dest.kind === 'message' && threadId === undefined) {
+    if (dest.kind === 'message') {
       const chain = stateStore.findThreadByReply(dest.telegramBotId, dest.chatId, dest.messageId)
       if (chain) {
         await stateStore

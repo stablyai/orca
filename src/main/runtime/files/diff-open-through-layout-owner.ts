@@ -1,9 +1,9 @@
 // A host with no window opens a diff in main's layout, as it does a file; a window keeps drawing its own.
 
 import { randomUUID } from 'node:crypto'
-import { detectLanguage } from '../../../shared/editor-language/editor-language-detect'
-import { diffEditorFileId } from '../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { diffEditorFileId } from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { WindowLayoutCommand } from '../terminal/layout/runtime-layout-apply'
 import type { RuntimeNotifier } from '../client/events/runtime-notifier-contract'
 import { windowOwns } from '../session-tabs/person/person-workspace-target'

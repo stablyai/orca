@@ -1,4 +1,4 @@
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
 import { MAC_DEFERRED_STAGING_TIMEOUT_MS } from '../lifecycle/updater-state'
 import { abandonDeferredMacInstall } from '../mac-install/updater-mac-install'

@@ -1,15 +1,15 @@
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { WORKSPACE_SESSION_FIELD_OWNERSHIP } from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   buildWorktreeIdByFileId,
   buildWorktreeIdByTabId,
   worktreeIdForPaneKey
-} from '../../../../shared/workspace-session/workspace-session-host-records'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-host-records'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { parseEditorFileId } from '../manifest-scope/wsl-move-canonical-form'
-import { WORKSPACE_SESSION_DISPOSITIONS } from '../../../../shared/wsl-move/wsl-move-dispositions'
-import { UI_STATE_DISPOSITIONS } from '../../../../shared/wsl-move/wsl-move-ui-dispositions'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { WORKSPACE_SESSION_DISPOSITIONS } from '#shared/wsl-move/wsl-move-dispositions'
+import { UI_STATE_DISPOSITIONS } from '#shared/wsl-move/wsl-move-ui-dispositions'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type WslMoveOwnerInScope = (owner: string | undefined | null) => boolean
 type OwnerInScope = WslMoveOwnerInScope

@@ -1,4 +1,4 @@
-import type { ConnectorTurnActivity } from '../../shared/connectors/connector-turn-activity-contract'
+import type { ConnectorTurnActivity } from '#shared/connectors/connector-turn-activity-contract'
 import { formatPlanSteps } from '../local-connectors/plan-steps'
 import { buildStopKeyboard } from './telegram-bridge-delivery'
 import type { TelegramTurnSlot } from './telegram-bridge-slots'

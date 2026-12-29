@@ -1,22 +1,23 @@
 // Scoped-source validation, cloud find-match filtering, and local desktop delivery for `connector.act`.
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse,
   ConnectorActionVerb
-} from '../../../../../shared/connector-action-contract'
-import { isRefOf } from '../../../../../shared/connector-place-names'
+} from '#shared/connector-action-contract'
+import { isRefOf } from '#shared/connector-place-names'
 import {
   explicitRefSourceOf,
   isLocalChatAppSource,
   refSourceOf,
   wrongSourceRefusal
-} from '../../../../../shared/connectors/chat-app-registry'
+} from '#shared/connectors/chat-app-registry'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
-} from '../../../../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
@@ -101,9 +102,12 @@ export async function dispatchLocalConnectorAction(
   }
   const { runtime } = context
   const target =
-    runtime.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ?? null
+    runtime.parts.bots.getExternalConversationSeam()?.replyTarget(chatPaneKey(input.sessionId)) ??
+    null
+  const { text } = input.args
+  const args = text ? { ...input.args, text: redactPostText(text) } : input.args
   const answer = await adapter.act(
-    { verb: input.verb, ref: input.ref, args: input.args },
+    { verb: input.verb, ref: input.ref, args },
     {
       bot: input.bot,
       runtime,

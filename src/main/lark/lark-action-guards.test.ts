@@ -2,8 +2,9 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, onTestFinished, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
+import { formatLarkChatRef, formatLarkWorkspaceRef } from './lark-action-refs'
 import { larkChatActions } from './lark-actions'
 import type { LarkListedMessage, LarkRestClient } from './lark-rest-client'
 import { invalidateLarkDirectory } from './lark-people-directory'
@@ -71,7 +72,13 @@ function makeRig(options?: {
   const context: LocalActionContext = {
     bot: TEST_BOT,
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
-    runtime: { larkHost: host } as unknown as LocalActionContext['runtime'],
+    runtime: {
+      parts: {
+        bots: {
+          larkHost: host
+        }
+      }
+    } as unknown as LocalActionContext['runtime'],
     wakingTarget: options?.wakingTarget ?? null,
     ...(options?.signal ? { signal: options.signal } : {})
   }
@@ -163,7 +170,11 @@ describe('lark action review guards', () => {
       bot: { ...TEST_BOT, larkApps: [larkApp!, { ...larkApp!, appId: SECOND_APP }] },
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
       runtime: {
-        larkHost: { ...host, getRestClient: () => client }
+        parts: {
+          bots: {
+            larkHost: { ...host, getRestClient: () => client }
+          }
+        }
       } as unknown as LocalActionContext['runtime']
     }
     stateStore.upsertThread({
@@ -253,6 +264,39 @@ describe('lark action review guards', () => {
     }
   })
 
+  it.each(['first', 'last'])(
+    'refuses #Engineering when the %s workspace fails to list groups',
+    async (order) => {
+      const { client, host, context } = makeRig()
+      const failedAppId = 'cli_failed_app'
+      invalidateLarkDirectory(failedAppId)
+      const failedClient = { ...client, listChats: vi.fn().mockRejectedValue(new Error('offline')) }
+      host.getRestClient = (id) =>
+        id === failedAppId ? failedClient : id === APP_ID ? client : null
+      const app = { appId: APP_ID, region: 'lark' as const, tenantName: 'Acme', botName: 'Scout' }
+      const failedApp = { ...app, appId: failedAppId, tenantName: 'Other' }
+      const larkApps = order === 'first' ? [failedApp, app] : [app, failedApp]
+      const multiCtx = { ...context, bot: { ...TEST_BOT, larkApps } }
+      client.listChats.mockResolvedValue({
+        items: [{ chatId: CHAT_ID, name: 'Engineering' }],
+        hasMore: false
+      })
+      const post = (ref: string, workspace?: string) =>
+        larkChatActions.act({ verb: 'post', ref, args: { text: 'hi team', workspace } }, multiCtx)
+
+      expect(await post('#Engineering')).toMatchObject({ ok: false, refusal: 'ambiguous' })
+      expect(client.sendMessage).not.toHaveBeenCalled()
+      expect(await post('#Engineering', formatLarkWorkspaceRef(APP_ID))).toMatchObject({ ok: true })
+      expect(await post(formatLarkChatRef(APP_ID, CHAT_ID))).toMatchObject({ ok: true })
+      expect(await post(CHAT_ID)).toMatchObject({ ok: true })
+      expect(client.sendMessage.mock.calls.map(([input]) => input?.receiveId)).toEqual([
+        CHAT_ID,
+        CHAT_ID,
+        CHAT_ID
+      ])
+    }
+  )
+
   it('guards non-user waking destinations across apps even when stored tenantName labels differ', async () => {
     const SECOND_APP = 'cli_second_app'
     const dmWaking = {
@@ -279,7 +323,13 @@ describe('lark action review guards', () => {
       ...context,
       bot: multiAppBot,
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtime stub exposing only larkHost.
-      runtime: { larkHost: multiHost } as unknown as LocalActionContext['runtime']
+      runtime: {
+        parts: {
+          bots: {
+            larkHost: multiHost
+          }
+        }
+      } as unknown as LocalActionContext['runtime']
     }
     expect(
       await larkChatActions.act(

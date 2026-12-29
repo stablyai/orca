@@ -49,24 +49,42 @@ export function useNativeChatMentionFiles(args: {
     enabled: enabled && hostHold === null,
     worktreeId,
     query: query ?? '',
-    recentPaths: history
+    recentPaths: history,
+    whenCapped: 'search-local-host'
   })
   const failed = list.loadError !== null
+  const hostMatches = list.hostSearch?.matches ?? NO_FILES
+  const hostSearchPending = list.hostSearch?.pending === true
 
-  return useMemo(
-    () => ({
-      files:
-        query === null
-          ? NO_FILES
-          : rankQuickOpenFilesWithHistory(query, withFolderPaths(list.files), history, () =>
-              worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath)
-            )
-              .slice(0, MENTION_FILE_LIMIT)
-              .map((item) => item.path),
-      loading: list.loading,
+  return useMemo(() => {
+    const files =
+      query === null
+        ? NO_FILES
+        : rankQuickOpenFilesWithHistory(
+            query,
+            withFolderPaths(list.files),
+            history,
+            () => worktreeHostFoldsUnicodeSpellings(worktreeId, worktreePath),
+            withFolderPaths(hostMatches)
+          )
+            .slice(0, MENTION_FILE_LIMIT)
+            .map((item) => item.path)
+    return {
+      files,
+      loading: list.loading || (hostSearchPending && files.length === 0),
       failed,
       hostHold
-    }),
-    [failed, history, hostHold, list.files, list.loading, query, worktreeId, worktreePath]
-  )
+    }
+  }, [
+    failed,
+    history,
+    hostHold,
+    hostMatches,
+    hostSearchPending,
+    list.files,
+    list.loading,
+    query,
+    worktreeId,
+    worktreePath
+  ])
 }

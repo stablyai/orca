@@ -49,11 +49,14 @@ export function parseAssignedValue(
     if (syntax === 'parameter' && !match[1] && (prefixesCommand || !isSingleShellWord(value))) {
       continue
     }
-    const defaultWord = syntax === 'fish-set' ? undefined : selfDefault.exec(value)?.[2]
+    const selfMatch = syntax === 'fish-set' ? undefined : selfDefault.exec(value)
     const expanded =
-      defaultWord === undefined
-        ? expandShellWord(value, home)
-        : (lastMatch ?? expandShellWord(defaultWord, home))
+      selfMatch === undefined || selfMatch === null
+        ? expandShellWord(value, home, syntax)
+        : (lastMatch ??
+          (selfMatch[1] === '"'
+            ? expandDoubleQuoted(selfMatch[2] ?? '', home, syntax)
+            : expandShellWord(selfMatch[2] ?? '', home, syntax)))
     if (expanded.length > 0) {
       lastMatch = expanded
     }
@@ -140,8 +143,14 @@ function zshStartupFilePaths(home: string): readonly string[] {
   return [zshEnvPath, ...ZSH_AFTER_ENV_FILES.map((file) => posix.join(zshDir, file))]
 }
 
-// Escapes and unquoted whitespace fall back to whole-value unquoting.
-const SHELL_WORD_SEGMENT = /'[^']*'|"[^"\\]*"|[^'"\s\\]+/gy
+// Unterminated escapes/quotes and unquoted whitespace fall back to whole-value unquoting.
+const SHELL_WORD_SEGMENT = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]|[^'"\s\\]+/gy
+// Unquoted `\x` is literal `x`; inside double quotes `\` escapes only `$`, `` ` ``, `"` and `\`.
+// Expand in one pass so an escaped `\$HOME` or `\~` never turns back into an expandable one.
+// Only the whole-value forms keep expanding a leading `~` inside double quotes.
+const DOUBLE_QUOTED_SEGMENT_TOKEN = /\\([$`"\\])|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])/g
+const DOUBLE_QUOTED_TOKEN = /\\([$`"\\])|"|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])|^~(?=$|\/)/g
+const UNQUOTED_TOKEN = /\\([\s\S])|\$\{HOME\}|\$HOME(?![A-Za-z0-9_])|^~(?=$|\/)/g
 
 function isSingleShellWord(value: string): boolean {
   return (value.match(SHELL_WORD_SEGMENT) ?? []).join('') === value
@@ -154,11 +163,11 @@ function countChar(text: string, char: string): number {
 /**
  * An assigned value ends at an unquoted blank (space/tab) or control operator (`;` `&` `|`):
  * `export A=x;`, `A=x;` and `export A=x B=y` all set A to `x`. Returns the word and the text after
- * it, or undefined where that can't be read simply (escapes, an open quote, a `${...}` split by a
- * space) so the caller keeps the whole value as before.
+ * it, or undefined where that can't be read simply (an open quote, a trailing `\`, a `${...}` split
+ * by a space) so the caller keeps the whole value as before.
  */
 function leadingShellWord(value: string): { word: string; rest: string } | undefined {
-  const segment = /'[^']*'|"[^"\\]*"|[^'" \t\\;&|]+/y
+  const segment = /'[^']*'|"(?:[^"\\]|\\[\s\S])*"|\\[\s\S]|[^'" \t\\;&|]+/y
   let end = 0
   while (segment.exec(value) !== null) {
     end = segment.lastIndex
@@ -177,13 +186,16 @@ function leadingShellWord(value: string): { word: string; rest: string } | undef
   return { word, rest }
 }
 
-function expandShellWord(value: string, home: string): string {
+function expandShellWord(value: string, home: string, syntax: StartupFileSyntax): string {
   const trimmed = value.trim()
   const segments = trimmed.match(SHELL_WORD_SEGMENT) ?? []
   if (segments.length < 2 || segments.join('') !== trimmed) {
     const { text, quoted } = unquoteShellValue(trimmed)
     // Single quotes preserve HOME/tilde literally.
-    return quoted === "'" ? text : expandHome(text, home)
+    if (quoted === "'") {
+      return text
+    }
+    return quoted === '"' ? expandDoubleQuoted(text, home, syntax) : expandUnquoted(text, home)
   }
   // Adjacent quoted and bare parts form one word, e.g. "$HOME"/.config.
   return segments
@@ -192,12 +204,34 @@ function expandShellWord(value: string, home: string): string {
         return segment.slice(1, -1)
       }
       if (segment.startsWith('"')) {
-        return expandHomeVariable(segment.slice(1, -1), home)
+        return expandDoubleQuoted(segment.slice(1, -1), home, syntax, DOUBLE_QUOTED_SEGMENT_TOKEN)
+      }
+      if (segment.startsWith('\\')) {
+        return segment.slice(1)
       }
       // Tilde expands only at the start of an unquoted word.
       return index === 0 ? expandHome(segment, home) : expandHomeVariable(segment, home)
     })
     .join('')
+}
+
+function expandDoubleQuoted(
+  text: string,
+  home: string,
+  syntax: StartupFileSyntax,
+  token = DOUBLE_QUOTED_TOKEN
+): string {
+  return text.replace(token, (match, escaped?: string) => {
+    // Quotes nested in "${NAME:-"word"}" are removed; fish keeps the backslash of "\`".
+    if (match === '"') {
+      return ''
+    }
+    return escaped === '`' && syntax === 'fish-set' ? match : (escaped ?? home)
+  })
+}
+
+function expandUnquoted(text: string, home: string): string {
+  return text.replace(UNQUOTED_TOKEN, (_match, escaped?: string) => escaped ?? home)
 }
 
 function unquoteShellValue(value: string): { text: string; quoted: '"' | "'" | null } {

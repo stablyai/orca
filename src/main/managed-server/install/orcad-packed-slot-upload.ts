@@ -1,7 +1,7 @@
 /** Sends a slot as its compressed download and lets the host's own Node unpack it, so nothing extra is written there. */
 import { createReadStream } from 'node:fs'
 import { Readable } from 'node:stream'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import type { PackedOrcadSlot } from '../../orcad/bun-linux-server/bun-linux-server-delivery'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'

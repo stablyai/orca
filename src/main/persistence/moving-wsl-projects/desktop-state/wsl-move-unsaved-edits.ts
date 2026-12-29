@@ -1,17 +1,17 @@
 /** Every unsaved text of a moved project, as records of its files on the host. */
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { editorTabShowsFile } from '../../../../shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
+import { editorTabShowsFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import {
   foldRepeatedEditorFiles,
   holdsUnsavedText,
   unsavedDraftFiles
-} from '../../../../shared/workspace-session/repeated-editor-files'
+} from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedOpenFile,
   WorkspaceSessionState
-} from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import type { RemoteServerDesktopOverlayStore } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import type { Store } from '../../loading-store/store'
 import { isHostBoundOpenFile } from '../../migrating-orcad-catalog/source/worktrees/orcad-source-draft-rename'

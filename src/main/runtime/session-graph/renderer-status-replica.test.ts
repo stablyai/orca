@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { RendererStatusReplica, type RendererStatusMember } from './renderer-status-replica'
-import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 
 const row: AgentStatusEntry = {
   paneKey: 'tab:leaf',

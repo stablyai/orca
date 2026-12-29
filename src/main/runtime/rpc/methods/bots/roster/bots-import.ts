@@ -2,16 +2,13 @@
 // cards the new bot puts in its chat (`orca bot import plan|done`).
 import { randomUUID } from 'node:crypto'
 import { homedir } from 'node:os'
-import {
-  botImportDoneBody,
-  botImportPlanBody
-} from '../../../../../../shared/bots/create/bot-import-cards'
-import type { AgentJournalPlainStatusItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { botImportDoneBody, botImportPlanBody } from '#shared/bots/create/bot-import-cards'
+import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   BotImportDoneCard,
   BotImportPlanCard,
   BotImportSources
-} from '../../../../../../shared/rpc-contract/bots-import-params'
+} from '#shared/rpc-contract/bots-import-params'
 import { findBotImportSources } from '../../../../../bots/create/bot-import-sources'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
@@ -25,13 +22,14 @@ function callingBot(
   callerSessionId: string,
   pairedDeviceId: string | undefined
 ) {
-  runtime.bots.assertEnabled()
+  runtime.parts.bots.records.assertEnabled()
   // A session id names a chat only on its own host.
-  const bot = pairedDeviceId === undefined ? botOfSession(runtime.bots, callerSessionId) : null
+  const bot =
+    pairedDeviceId === undefined ? botOfSession(runtime.parts.bots.records, callerSessionId) : null
   if (!bot) {
     throw new InvalidArgumentError("Run this from a bot's chat.")
   }
-  if (runtime.lookAround.botOfLook(callerSessionId)) {
+  if (runtime.parts.bots.lookAround.botOfLook(callerSessionId)) {
     throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
   }
   return bot
@@ -60,11 +58,11 @@ export const BOT_IMPORT_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotImportSources,
     handler: async (_params, { runtime }) => {
-      runtime.bots.assertEnabled()
+      runtime.parts.bots.records.assertEnabled()
       return {
         sources: await findBotImportSources(
           { home: homedir(), platform: process.platform, env: process.env },
-          runtime.bots.list()
+          runtime.parts.bots.records.list()
         )
       }
     }

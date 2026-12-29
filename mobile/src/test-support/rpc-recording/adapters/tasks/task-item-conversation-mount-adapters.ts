@@ -272,7 +272,7 @@ export function taskItemConversationMountAdapters(
             actions().replyToGitHubComment(mountFixture(item), mountFixture(REVIEW_COMMENT)),
           'issue-reply': () =>
             actions().replyToGitHubComment(mountFixture(item), mountFixture(ISSUE_COMMENT)),
-          merge: () => actions().mergeHostedReview(mountFixture(item), 'squash'),
+          merge: () => actions().mergeHostedReview(mountFixture(item), 'squash', 'head-sha'),
           'linear-status': () =>
             actions().setLinearStatus(
               mountFixture(LINEAR_ITEM),

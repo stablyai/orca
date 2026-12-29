@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -78,17 +79,27 @@ afterEach(() => {
 const runtime = (writes = { value: 0 }) =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
-    botItems: {
-      get activeWorkRevision() {
-        return writes.value
-      },
-      store: () => ({
-        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
-      }),
-      views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
-    },
-    botWork: { startRevision: 0, listActive: async () => [] }
+    parts: {
+      bots: {
+        botItems: {
+          get activeWorkRevision() {
+            return writes.value
+          },
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+          }),
+          views: async (records: BotItemRecord[]) =>
+            records.map((record) => ({
+              ...record,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId }
+            }))
+        },
+        botWork: { startRevision: 0, listActive: async () => [] },
+        records: { list: () => [] }
+      }
+    }
   }) as never
 
 async function turnText(
@@ -98,8 +109,12 @@ async function turnText(
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        }
+      },
       listAutomationRuns: () => [],
       showAutomation: () => {
         throw new Error('none')
@@ -124,6 +139,7 @@ async function turnText(
         sessionAgent
       ),
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
@@ -199,7 +215,16 @@ it('keeps a saved idle reminder through later comments, until the item goes In p
   }).items
   const reminded = async (saved: string) => {
     const { idle } = await readBotActiveWork(runtime(), BOT, scope)
-    return botIdleItemsNote(new Map(), OWNER_CHAT, idle ?? [], (chat) => chat, saved) !== null
+    return (
+      botIdleItemsNote(
+        new Map(),
+        OWNER_CHAT,
+        idle ?? [],
+        (chat) => chat,
+        saved,
+        'set Needs you'
+      ) !== null
+    )
   }
   // As saved by hosts that remembered only the item's newest event.
   const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
@@ -238,6 +263,7 @@ it.each([
   { who: 'a Discord guest', source: 'discord', role: 'member', hearsOwnerChats: false },
   { who: 'a Telegram guest', source: 'telegram', role: 'member', hearsOwnerChats: false },
   { who: 'a GitHub guest', source: 'github', role: 'member', hearsOwnerChats: false },
+  { who: 'another app', source: 'lark', role: null, hearsOwnerChats: false },
   { who: 'the owner on Slack', source: 'slack', role: 'owner', hearsOwnerChats: true },
   {
     who: 'a linked Slack teammate',

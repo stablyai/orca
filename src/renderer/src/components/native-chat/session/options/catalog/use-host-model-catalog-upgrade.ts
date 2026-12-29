@@ -178,7 +178,7 @@ export function useHostModelCatalogUpgrade(args: {
       ...(newLaunch && worktree ? { worktree } : {})
     }
     const read = (waitForListing: boolean): Promise<AgentSessionModelCatalogResult> =>
-      callStructuredAgentSession<AgentSessionModelCatalogResult>(
+      callStructuredAgentSession(
         target,
         'agentSession.modelCatalog',
         waitForListing ? { ...params, waitForListing } : params

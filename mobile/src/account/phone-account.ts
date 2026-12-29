@@ -30,6 +30,8 @@ export type PhoneAccountOn = {
   /** The methods the service has on, so a broken one hides without an app release. */
   methods: readonly SignInMethod[]
   account: { email: string } | null
+  /** The service ended the sign-in since the app started, and nobody here asked for it. */
+  signedOutByService: boolean
   /** Why the last sign-in failed, for one that ended after the system closed the app; the next `signIn` clears it. */
   lastProblem: SignInProblem | null
 }
@@ -57,8 +59,8 @@ export type PhoneAccount = {
   signIn: (request: SignInRequest) => Promise<SignInResult>
   signOut: () => Promise<void>
   previewDeletion: () => Promise<AccountDeletionPreviewResult>
-  /** Signs this phone out once deletion has started. */
-  startDeletion: (email: string) => Promise<AccountDeletionStartResult>
+  /** Signs this phone out once deletion has started, right after `onStarted`. */
+  startDeletion: (email: string, onStarted?: () => void) => Promise<AccountDeletionStartResult>
   /** The one way to a token. Pass the token that was just refused to get a newer one. */
   freshToken: (refusedToken?: string) => Promise<PhoneToken>
   /** The sign-in as it is stored, without asking the service. Its pass outlives its token by an hour. */

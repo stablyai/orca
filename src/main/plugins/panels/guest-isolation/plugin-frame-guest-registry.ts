@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { readPluginFramePartitionKey } from '../../../../shared/plugins/frames/plugin-frame-guest'
+import { readPluginFramePartitionKey } from '#shared/plugins/frames/plugin-frame-guest'
 
 /**
  * The narrow seam main-window-webview-security.ts calls at window creation, so loading that window

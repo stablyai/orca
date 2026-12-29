@@ -13,20 +13,20 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 
-import { mergeAgentHookRequestHeaders } from '../../../../shared/agent-hook-listener/hook-envelope'
+import { mergeAgentHookRequestHeaders } from '#shared/agent-hook-listener/hook-envelope'
 import {
   scanFileRegionsBackward,
   scanFileRegionsBackwardAsync
-} from '../../../../shared/agent-hook-listener/reverse-file-region-scan'
+} from '#shared/agent-hook-listener/reverse-file-region-scan'
 import {
   readFirstTranscriptRecord,
   readFirstTranscriptRecordAsync
-} from '../../../../shared/agent-hook-listener/transcript-reader'
-import { isMatchingAgentHookToken } from '../../../../shared/agent-hook-listener/transport/agent-hook-token-check'
+} from '#shared/agent-hook-listener/transcript-reader'
+import { isMatchingAgentHookToken } from '#shared/agent-hook-listener/transport/agent-hook-token-check'
 import {
   AGENT_HOOK_CURL_CONFIG_FILE_NAME,
   writeEndpointFile
-} from '../../../../shared/agent-hook-listener/transport/endpoint-publication'
+} from '#shared/agent-hook-listener/transport/endpoint-publication'
 import { getManagedScript as getAntigravityScript } from '../../../antigravity/hooks/hook-script'
 import { getManagedScript as getClaudeScript } from '../../../claude/hooks/hook-script'
 import { getManagedStatusLineScript } from '../../../claude/hooks/statusline-script'

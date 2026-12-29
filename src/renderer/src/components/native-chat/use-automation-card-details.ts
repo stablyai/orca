@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { AUTOMATIONS_CHANGED_EVENT } from '@/components/automations/events/automations-changed-window-event'
+import {
+  AUTOMATIONS_CHANGED_EVENT,
+  automationsChangedWindowDetail
+} from '@/components/automations/events/automations-changed-window-event'
 import {
   isAutomationNotFoundError,
   listRecentAutomationRunsForTarget,
@@ -17,7 +20,7 @@ export type AutomationCardDetails =
   | { status: 'error' }
   | { status: 'ready'; automation: Automation; runs: AutomationRun[] }
 
-/** An opened card's automation and newest runs from its host; re-read when automations change, never polled. */
+/** An opened card's automation and newest runs from its host; re-read when that host's automations change, never polled. */
 export function useAutomationCardDetails(
   /** The chat's host; null for this computer. */
   environmentId: string | null,
@@ -36,33 +39,57 @@ export function useAutomationCardDetails(
     const read = ++reads.current
     const target: AutomationHostTarget =
       environmentId === null ? { kind: 'local' } : { kind: 'environment', environmentId }
+    const readAutomation = async (): Promise<Automation> => {
+      const automation = await showAutomationForTarget(target, automationId)
+      // Run now starts the host's current automation, so an open card shows it without waiting for the runs.
+      if (read === reads.current) {
+        setDetails((current) =>
+          current.status === 'ready' && current.automation.id === automationId
+            ? { ...current, automation }
+            : current
+        )
+      }
+      return automation
+    }
     try {
       const [automation, runs] = await Promise.all([
-        showAutomationForTarget(target, automationId),
+        readAutomation(),
         listRecentAutomationRunsForTarget(target, automationId, AUTOMATION_CARD_RECENT_RUNS)
       ])
       if (read === reads.current) {
         setDetails({ status: 'ready', automation, runs })
       }
     } catch (error) {
-      if (read === reads.current) {
-        setDetails({
-          status: isAutomationNotFoundError(error) ? 'deleted' : 'error'
-        })
+      if (read !== reads.current) {
+        return
       }
+      if (isAutomationNotFoundError(error)) {
+        setDetails({ status: 'deleted' })
+        return
+      }
+      // A failed re-read keeps what the card already shows.
+      setDetails((current) =>
+        current.status === 'ready' && current.automation.id === automationId
+          ? current
+          : { status: 'error' }
+      )
     }
   }, [automationId, environmentId])
 
   useEffect(() => {
     void load()
-    const reload = (): void => void load()
-    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
+    const onChanged = (event: Event): void => {
+      if ((automationsChangedWindowDetail(event).environmentId ?? null) === environmentId) {
+        void load()
+      }
+    }
+    window.addEventListener(AUTOMATIONS_CHANGED_EVENT, onChanged)
     return () => {
-      window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, reload)
+      window.removeEventListener(AUTOMATIONS_CHANGED_EVENT, onChanged)
       // Nothing lands after the card closes.
       reads.current += 1
     }
-  }, [load])
+  }, [environmentId, load])
 
   const replace = useCallback((next: Automation) => {
     setDetails((current) =>

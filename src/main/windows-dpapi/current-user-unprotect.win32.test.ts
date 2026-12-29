@@ -4,7 +4,7 @@ import {
   loadWindowsSecurity,
   resetWindowsSecurityLoadForTests,
   type WindowsSecurity
-} from '../../shared/secure-storage/windows-security-addon'
+} from '#shared/secure-storage/windows-security-addon'
 import { unprotectWindowsDpapiCurrentUser } from './current-user-unprotect'
 
 /**

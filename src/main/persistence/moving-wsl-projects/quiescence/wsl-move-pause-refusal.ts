@@ -1,6 +1,6 @@
-import type { WslMoveRefusal } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import type { WslMovePauseReason } from '../../../../shared/wsl-move/wsl-move-pause-reason'
-import { splitWorktreeId } from '../../../../shared/worktree/id'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMovePauseReason } from '#shared/wsl-move/wsl-move-pause-reason'
+import { splitWorktreeId } from '#shared/worktree/id'
 import type { WslMoveQuiesceResult } from './wsl-move-quiesce'
 
 /** The refusal names what stayed awake, since the console is not visible in a packaged build. */
@@ -62,6 +62,9 @@ export function wslMoveQuiesceRefusal(
     code: 'wsl_move_pause_failed',
     detail: quiesced.detail ? `${quiesced.reason}: ${quiesced.detail}` : quiesced.reason,
     pauseReason: quiescePauseReason(quiesced),
+    ...(quiesced.missingWorkspaceReason
+      ? { missingWorkspaceReason: quiesced.missingWorkspaceReason }
+      : {}),
     ...(quiesced.otherDaemon ? { otherDaemon: quiesced.otherDaemon } : {}),
     ...(quiesced.terminalNames?.length ? { terminalNames: quiesced.terminalNames } : {}),
     ...(quiesced.windowTitle ? { windowTitle: quiesced.windowTitle } : {}),

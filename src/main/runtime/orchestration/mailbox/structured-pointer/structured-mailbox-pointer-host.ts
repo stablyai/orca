@@ -8,6 +8,8 @@ import {
   StructuredMailNoRunningAgentError,
   wakeStructuredMailQueue
 } from './restored-mail-admission'
+import { readBackgroundStartHold } from '../../../agent-session/records/agent-session-background-start-hold'
+import { heldMailDistro, holdMailForStoppedDistro } from '../delivery-hold/stopped-distro-mail-hold'
 import type {
   ChatMailAdmitFacts,
   UsageLimitContinueOff
@@ -85,6 +87,7 @@ export async function readStructuredMailAdmitFacts(
       : null
   }
   const block = structuredAgentSessionSendBlock(host.deps.store.getRecord(sessionId))
+  const distroHold = await readBackgroundStartHold(host.deps, sessionId, 'agent-mail')
   const failedTurn = work?.activeTurnId() ? null : await readFailedTurnHold(host, sessionId)
   return {
     attached: true,
@@ -92,6 +95,7 @@ export async function readStructuredMailAdmitFacts(
     refusal: block ? block.refusal.message : null,
     behindPrompt: work?.hasActionablePrompt() === true,
     ...(work ? { turnRunning: work.activeTurnId() !== null } : {}),
+    ...(distroHold ? { distroHold } : {}),
     ...(failedTurn ? { failedTurn } : {})
   }
 }
@@ -140,7 +144,15 @@ export function createStructuredMailboxPointerHost(
 ): StructuredMailboxPointerHost {
   return {
     narrowBatch: owner?.narrowBatch,
-    mailHeld: owner?.mailHeld,
+    mailHeld: (sessionId, mailbox) =>
+      owner?.mailHeld(sessionId, mailbox) === true || heldMailDistro(sessionId) !== undefined,
+    ownerHoldsMail: owner?.mailHeld,
+    async checkDistro(sessionId, mailboxHandle, run) {
+      const host = getStructuredAgentSessionHost()
+      if (host) {
+        await holdMailForStoppedDistro(host.deps, sessionId, { name: mailboxHandle, run })
+      }
+    },
     agentReady(sessionId) {
       const host = getStructuredAgentSessionHost()
       return !!host && host.reads.agentRunning(sessionId) && !host.reads.agentStarting(sessionId)
@@ -278,6 +290,14 @@ export function createStructuredMailboxPointerHost(
       if (!host) {
         return { kind: 'unattached' }
       }
+      // Even for a running agent: one on the Windows side outlives its distro.
+      const waits = await holdMailForStoppedDistro(host.deps, input.sessionId, {
+        name: input.mailboxHandle ?? input.operationId,
+        run: input.distroRunning ?? (() => {})
+      })
+      if (waits) {
+        return { kind: 'refused' }
+      }
       let outcome: StructuredSessionTurnOutcome
       try {
         assertMailMaySettleRewind(host, input)
@@ -292,6 +312,7 @@ export function createStructuredMailboxPointerHost(
             body: input.body,
             // A person's message: queued behind running work or a question, one handed over per turn.
             delivery: 'queue',
+            steerWithRunningTurnOptions: true,
             operationId: input.operationId,
             expectedRuntimeFence: input.expectedRuntimeFence,
             beforeRun: () => {
