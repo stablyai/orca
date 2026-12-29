@@ -60,3 +60,18 @@ export function piModelProviderDetail(
   }
   return shared.has(piModelKey(model.id)) ? model.id.slice(0, model.id.indexOf('/')) : undefined
 }
+
+/** A listed name split from the provider some agents put before it ("Amazon Bedrock / Pixtral"). */
+export function pickerModelName(
+  entry: AgentPickerEntry,
+  model: NamedModel
+): { name: string; provider?: string } {
+  const at = model.id.includes('/') ? model.label.indexOf(' / ') : -1
+  return at > 0
+    ? { name: model.label.slice(at + 3), provider: model.label.slice(0, at) }
+    : { name: model.label, provider: piModelProviderDetail(entry, model) }
+}
+
+/** What tells a row apart, each part once: OpenCode is both an agent and a provider. */
+export const rowDetail = (...parts: (string | undefined)[]): string | undefined =>
+  [...new Set(parts.filter(Boolean))].join(' · ') || undefined

@@ -3143,6 +3143,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Les indicateurs et pulsations continuent de bouger sans réveiller toute la fenêtre à chaque image. Cela consomme moins de CPU et de batterie pendant que les agents travaillent. Redémarrez pour appliquer.",
+        "killSwitched": "Mises en pause par Orca pour tous les utilisateurs en raison d’un problème connu.",
+        "paused": "Mises en pause pour cette version après des plantages graphiques. Désactivez-les puis réactivez-les pour réessayer.",
+        "active": "Actives dans cette session.",
+        "restartBanner": "Redémarrez Orca pour appliquer la modification.",
+        "restartNow": "Redémarrer maintenant",
+        "title": "Animations natives",
+        "description": "Consomme moins de CPU et de batterie pour les indicateurs et autres animations de chargement.",
+        "kw": {
+          "spinner": "indicateur",
+          "animation": "animation",
+          "battery": "batterie",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barre latérale unifiée",
         "description": "Les fils et les espaces de travail partagent une même liste dans la barre latérale, et Nouveau ouvre une page d’accueil au lieu de la boîte de dialogue de création. Remplace la section Fils. L’historique des fils reste sur cet ordinateur.",
@@ -5542,7 +5558,8 @@
         "a26a48252e": "Propriétés affichées",
         "5d2d835467": "Tri",
         "5659da12fc": "Regroupement",
-        "9c57663908": "Affichage",
+        "9c57663908": "Voir",
+        "viewNoun": "Affichage",
         "af377b13b1": "Vue {{value0}}",
         "d47248df4d": "Mode d'affichage Linear",
         "f397d513e3": "Retour",
@@ -18453,8 +18470,7 @@
             "databaseCount_one": "{{value0}} base de données",
             "databaseCount_other": "{{value0}} bases de données",
             "databaseCount_many": "{{value0}} bases de données",
-            "scanning": "Analyse de {{value0}}",
-            "checking": "Vérification de {{value0}}",
+            "loadingSessions": "Chargement des sessions : {{value0}}",
             "agentCheckedCount_one": "{{agent}} : {{settled}} sur {{total}} candidat de l’historique vérifié",
             "agentCheckedCount_other": "{{agent}} : {{settled}} sur {{total}} candidats de l’historique vérifiés",
             "agentCheckedCount_many": "{{agent}} : {{settled}} sur {{total}} candidats de l’historique vérifiés",
@@ -19205,9 +19221,6 @@
           "FeatureWallModal": {
             "33dca8bbbe": "Une brève visite d'Orca, workflow par workflow.",
             "3567e147c8": "Découvrez Orca"
-          },
-          "FeatureWallPreview": {
-            "a666384798": "Aussi dans ce workflow"
           },
           "FeatureWallRail": {
             "69ea857689": "Terminé",
@@ -20660,8 +20673,6 @@
           "912e136cd9": "Envoyer",
           "a743da52ff": "Développer les détails",
           "a41fb5376e": "Réduire les détails",
-          "5ae84475cc": "Ignorer",
-          "b06e13fcf7": "Rejeter l'agent",
           "0272969e28": "Envoyer à cet agent",
           "justNow": "à l’instant",
           "timeAgo": "il y a {{duration}}",
@@ -24123,7 +24134,6 @@
         "paused": "Objectif suspendu",
         "blocked": "Objectif bloqué",
         "limited": "Objectif limité",
-        "attachmentsUnsupported": "Supprimez les pièces jointes avant de définir un objectif.",
         "checks_one": "{{count}} vérification",
         "checks_other": "{{count}} vérifications",
         "checks_many": "{{count}} vérifications",
@@ -24299,7 +24309,7 @@
         "restoreFilesDescription": "Annule les modifications de fichiers effectuées par l’agent et manuellement depuis ce tour.",
         "checkingSnapshot": "Vérification de l’instantané des fichiers…",
         "folderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Rien n’a été modifié. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
-        "folderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
+        "folderChanged": "Orca ne peut pas confirmer que ce chemin pointe toujours vers le dossier dans lequel l’instantané a été pris. Rien n’a été modifié.",
         "checkpointUnavailable": "L’instantané des fichiers de ce message n’est plus disponible. Rien n’a été modifié.",
         "workspaceBusy": "Un autre chat est actif dans cet espace de travail. Arrêtez-le d’abord pour restaurer les fichiers, ou conservez les modifications de fichiers.",
         "gitIndexLocked": "Git est occupé dans cet espace de travail (.git/index.lock est verrouillé). Attendez la fin de l’autre opération Git et réessayez.",
@@ -24309,7 +24319,7 @@
         "unavailableCaptureFailed": "L’instantané des fichiers de ce message n’a pas pu être enregistré.",
         "unavailableNoCheckpoint": "Aucun instantané de fichiers n’a été enregistré pour ce message.",
         "unavailableFolderUnverified": "Orca n’a pas pu vérifier vers quel emplacement pointe ce lecteur. Réessayez. Si le problème persiste, redémarrez ou mettez à jour Orca.",
-        "unavailableFolderChanged": "Orca ne peut pas confirmer que cette lettre de lecteur pointe toujours vers le dossier dans lequel l’instantané a été pris.",
+        "unavailableFolderChanged": "Orca ne peut pas confirmer que ce chemin pointe toujours vers le dossier dans lequel l’instantané a été pris.",
         "unavailableExpired": "L’instantané des fichiers de ce message n’est plus disponible.",
         "filesRestoreFailedAfterRewind": "Le chat a été ramené en arrière, mais les fichiers de l’espace de travail n’ont pas pu être restaurés. Les modifications sur le disque ont été conservées.",
         "filesKeptAfterRewind": "Certains fichiers ont été conservés, car Orca n’a pas pu déterminer s’ils existaient avant ce message.",
@@ -27330,6 +27340,12 @@
         "moreFailures": "…et {{count}} de plus",
         "addedCount_many": "{{count}} fichiers ajoutés"
       }
+    },
+    "dashboard": {
+      "agentRow": {
+        "close": "Fermer",
+        "closeAgent": "Fermer l'agent"
+      }
     }
   },
   "dashboardPopout": {
@@ -28559,6 +28575,7 @@
       "sortResultsAriaLabel": "Trier les résultats : {{value0}}",
       "remoteDisabled": "La recherche est désactivée sur cet ordinateur. Activez l’indexation des transcriptions sur cet ordinateur pour rechercher ses sessions.",
       "titleOnly": "La recherche en texte intégral est désactivée sur cet ordinateur ; seuls les titres des sessions sont pris en compte.",
+      "listIncomplete": "La liste des sessions est en cours de chargement ; les résultats peuvent être incomplets.",
       "notReady": "L'index de recherche n'est pas encore prêt. Réessayez sous peu.",
       "noService": "La recherche n'est pas disponible sur cet ordinateur. Il peut nécessiter une mise à jour Orca ou un runtime avec prise en charge de la recherche.",
       "failed": "Impossible d’effectuer la recherche sur cet ordinateur. Vérifiez sa connexion et réessayez.",
@@ -30554,6 +30571,11 @@
       "title": "Redémarrer Orca en mode graphique sécurisé ?",
       "message": "Le processus graphique d'Orca a planté à plusieurs reprises.",
       "detail": "Le mode graphique sécurisé désactive l'accélération matérielle et WebGL pour cette version d'Orca. Les terminaux et le contenu 3D peuvent s'afficher plus lentement. « Continuer l'exécution » ne modifie pas les réglages graphiques."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Redémarrer",
+      "title": "Redémarrer Orca sans les animations natives ?",
+      "detail": "Les animations natives sont expérimentales et peuvent être la cause du problème. Elles restent désactivées au prochain démarrage jusqu’à ce qu’Orca soit mis à jour ou que vous les réactiviez dans les Paramètres."
     }
   },
   "profileState": {
@@ -31159,6 +31181,7 @@
     "contactBot": "Bot",
     "reasoning": "Raisonnement",
     "openInTerminal": "Ouvrir dans le terminal",
+    "terminalIgnoresModel": "{{agent}} utilise son propre modèle dans le terminal. Votre choix s’applique aux chats.",
     "bots": "Bots",
     "models": "Modèles",
     "searchBotsAndModels": "Rechercher des bots et des modèles",
@@ -31953,44 +31976,6 @@
         "name": "Livrer avec l’IA",
         "description": "Laissez l’IA préparer vos brouillons de commits et de PR."
       }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Orchestration d’espaces de travail en parallèle"
-      },
-      "tile02": {
-        "title": "Terminal de niveau Ghostty"
-      },
-      "tile03": {
-        "title": "GitHub et Linear, en natif"
-      },
-      "tile04": {
-        "title": "Agents CLI pris en charge"
-      },
-      "tile05": {
-        "title": "Navigateur intégré + Mode conception"
-      },
-      "tile06": {
-        "title": "Espaces de travail distants"
-      },
-      "tile07": {
-        "title": "Éditeur Monaco, glisser vers l’agent"
-      },
-      "tile08": {
-        "title": "Revue dans le code, retour à l’agent"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Pensé pour le clavier"
-      },
-      "tile11": {
-        "title": "Suivi de l’utilisation et des limites de débit"
-      },
-      "tile12": {
-        "title": "PDF, images, CSV, Markdown"
-      }
     }
   },
   "setupScriptPrompt": {
@@ -32418,7 +32403,7 @@
       "telegram": "Discutez avec le bot depuis des groupes Telegram, des sujets de forum et des messages privés.",
       "lark": "Discutez avec le bot depuis des groupes Feishu ou Lark et des messages privés.",
       "title": "Connecteurs",
-      "teams": "Discutez avec l’assistant depuis des canaux, des fils et des messages privés Microsoft Teams."
+      "teams": "Discutez avec le bot depuis des canaux, des fils et des messages privés Microsoft Teams."
     },
     "files": {
       "tab": "Fichiers"
@@ -35645,6 +35630,9 @@
       "orca": {
         "only": "Connecter uniquement {{name}}",
         "already": "{{workspace}} a déjà Orca dans Slack. Cliquez sur Autoriser dans Slack pour ajouter {{name}}.",
+        "first": "Approuvez Orca dans Slack pour ajouter {{name}}. Vous ne le faites qu’une seule fois.",
+        "unopened": "Approuvez Orca dans Slack pour ajouter {{name}}.",
+        "declined": "Orca n’a pas été approuvé dans Slack.",
         "waitingDetail": "Terminez dans Slack. Si un administrateur doit approuver Orca, revenez ici une fois que c’est fait.",
         "continue": "Continuer dans Slack",
         "adding": "Ajout de {{name}} à Slack…",
@@ -36319,14 +36307,10 @@
       }
     },
     "workIntro": {
-      "title": "Les agents workers et le suivi des tâches sont désormais facultatifs",
-      "body": "Vos bots peuvent aussi faire le travail eux-mêmes et ne garder les tâches et les questions que dans le chat.",
-      "openSettings": "Ouvrir les paramètres",
-      "keep": "Conserver tel quel",
-      "exampleRequest": "Corriger le bug de connexion",
-      "exampleTask": "Trouver et corriger la cause",
-      "exampleWorker": "Correction de la connexion",
-      "exampleQuestion": "Supprimer Node 18 ?"
+      "eyebrow": "Nouveau dans Bots",
+      "title": "Les agents workers des bots sont désormais facultatifs",
+      "body": "Vos bots peuvent s’occuper eux-mêmes du code. Le suivi des tâches est aussi facultatif.",
+      "openSettings": "Ouvrir les paramètres"
     },
     "sharedAgents": {
       "ownerOffline": "L'ordinateur de {{ownerName}} est hors ligne",
@@ -36618,8 +36602,12 @@
         "rateLimited": "Trop de tentatives. Attendez une minute, puis réessayez.",
         "signedOut": "Connectez-vous à Orca Cloud pour connecter Microsoft Teams.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
-        "unknownBot": "Orca Cloud ne connaît pas cet assistant. Réessayez dans une minute.",
-        "otherHost": "Cet assistant appartient à un autre ordinateur. Connectez-le depuis celui-ci."
+        "unknownBot": "Orca Cloud ne connaît pas ce bot. Réessayez dans une minute.",
+        "otherHost": "Ce bot appartient à un autre ordinateur. Connectez-le depuis celui-ci.",
+        "ownerSetsUp": "Pour l’instant, seul le propriétaire de ce bot peut le configurer dans Teams.",
+        "signInBusy": "Une autre personne se connecte en ce moment sur l’ordinateur du propriétaire de ce bot. Réessayez dans quelques minutes.",
+        "ownerUpdates": "Le propriétaire de ce bot doit d’abord mettre Orca à jour.",
+        "signInReplaced": "Votre connexion a pris fin, car une autre a commencé pour un bot de ce propriétaire. Réessayez dans quelques minutes."
       },
       "status": {
         "attention": "Requiert votre attention",
@@ -36657,6 +36645,32 @@
         "entries": "Il ne répond plus. Il reste deux éléments que seul un administrateur de {{company}} peut supprimer.",
         "entriesUnnamed": "Il ne répond plus. Il reste deux éléments que seul un administrateur de votre entreprise peut supprimer.",
         "message": "L’assistant {{name}} n’est plus utilisé dans Microsoft Teams.\nMerci de le supprimer dans le centre d’administration Teams, sous Gérer les applications, ainsi que son identité dans Microsoft Entra : {{link}}"
+      },
+      "itsMe": {
+        "title": "Connectez votre compte Microsoft",
+        "why": "pour que vos bots vous reconnaissent dans Teams",
+        "which": "Connectez-vous avec le compte que vous utilisez dans Teams, dans l’entreprise où vous avez appuyé sur « It’s me ». Il est associé à votre compte Orca.",
+        "again": "Chaque « It’s me » ne sert qu’une fois, pendant dix minutes. Appuyez de nouveau dessus dans Teams.",
+        "goBack": "Retournez dans Teams et posez de nouveau votre question.",
+        "done": "Votre compte Microsoft est connecté"
+      },
+      "update": {
+        "button": "Mettre à jour dans Teams",
+        "old": "Teams affiche encore l’ancien nom ou l’ancienne image de {{name}}.",
+        "title": "Mettre à jour {{name}} dans Teams",
+        "how": "Teams affiche encore l’ancien nom et l’ancienne image. Votre administrateur Teams les met à jour avec ce fichier.",
+        "message": "Merci de mettre à jour l’assistant {{name}} dans le centre d’administration Teams : ouvrez-le sous Gérer les applications, choisissez Charger un fichier, puis le fichier joint.",
+        "addAgain": "Après la mise à jour, retirez {{name}} de chaque équipe et ajoutez-le de nouveau. Sinon, il pourrait ne plus voir les messages précédents des fils."
+      },
+      "unreadable": {
+        "team": "{{name}} ne peut pas lire les messages précédents dans {{team}}. Un propriétaire de l’équipe peut y remédier : retirer {{name}} de l’équipe et l’ajouter de nouveau.",
+        "unnamed": "{{name}} ne peut pas lire les messages précédents dans une équipe. Un propriétaire de l’équipe peut y remédier : retirer {{name}} de l’équipe et l’ajouter de nouveau."
+      },
+      "owner": {
+        "signIn": "Connectez-vous une fois à Microsoft pour que {{name}} puisse répondre.",
+        "hasTo": "{{owner}} doit se connecter une fois à Microsoft.",
+        "ask": "Demandez à {{owner}} de se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams.",
+        "unnamed": "Le propriétaire de ce bot doit se connecter une fois à Microsoft. D’ici là, {{name}} ne peut pas répondre dans Teams."
       }
     }
   },

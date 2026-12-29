@@ -346,6 +346,19 @@ export function getVisibleCheckoutProgress(
     : null
 }
 
+/** A generated name says nothing about the work, so creation surfaces never show it. */
+export function pendingCreationTitle(
+  { status, request }: Pick<PendingWorktreeCreation, 'status' | 'request'>,
+  t: Translate
+): string {
+  if (request.displayName || !request.nameWasGenerated) {
+    return request.displayName || request.name
+  }
+  return status === 'creating'
+    ? t('auto.lib.pendingWorktreeCreation.creatingNewWorkspace', 'Creating new workspace')
+    : t('startPage.newWorkspace', 'New workspace')
+}
+
 /** Share in-progress copy between panel/sidebar; callers handle errors. */
 export function getCreationProgressLabel(
   entry: Pick<
