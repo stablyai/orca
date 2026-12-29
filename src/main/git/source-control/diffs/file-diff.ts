@@ -27,7 +27,7 @@ import {
 } from './git-blob-read'
 import { readWorktreeFile } from './worktree-file-read'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
-import { readStagedRenameSource } from './staged-rename-source'
+import { isUnfetchedBlobError, readStagedRenameSource } from './staged-rename-source'
 import {
   findContainingSubmodule,
   listSubmodulePaths,
@@ -383,8 +383,11 @@ async function loadDiff(
           target,
           options,
           offlineGitEnv()
-        ).catch(() => {
+        ).catch((error: unknown) => {
           options.signal?.throwIfAborted()
+          if (isUnfetchedBlobError(error)) {
+            return undefined
+          }
           throw new UnreadableGitBlobError(target, 'HEAD')
         })
         if (!source) {

@@ -1,3 +1,4 @@
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
@@ -34,4 +35,11 @@ export async function readStagedRenameSource(
     }
   }
   return undefined
+}
+
+/** An offline scan of a partial clone cannot compare a blob Git never fetched; Git before 2.45 names the refused transport. */
+export function isUnfetchedBlobError(error: unknown): boolean {
+  return /^fatal: (?:could not fetch [0-9a-f]+ from promisor remote|transport '.*' not allowed)$/m.test(
+    readGitCommandFailureStderr(error) ?? ''
+  )
 }
