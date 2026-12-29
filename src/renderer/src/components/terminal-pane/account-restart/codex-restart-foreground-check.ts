@@ -1,6 +1,8 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import { codexDestinationAccountKey } from '@/components/status-bar/accounts/codex-restart-status-summary'
 import { useAppStore } from '@/store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
 import { isCodexForegroundProcess } from '@/lib/agent-session/accounts/codex/codex-pane-restart-eligibility'
 import { collectScopedCodexPanes } from '@/lib/agent-session/accounts/codex/codex-pane-scan'
@@ -40,9 +42,31 @@ export function otherProgramInFront(
     : null
 }
 
+/** The terminals whose notice stays unanswered and names the same account until `stop`. */
+function followCodexRestartClick(ptyIds: readonly string[]): {
+  valid: ReadonlySet<string>
+  stop: () => void
+} {
+  const destinationOf = (ptyId: string): string | null => {
+    const notice = useAppStore.getState().codexRestartNoticeByPtyId[ptyId]
+    return notice && awaitsCodexRestartAnswer(notice) ? codexDestinationAccountKey(notice) : null
+  }
+  const clicked = new Map(ptyIds.map((ptyId) => [ptyId, destinationOf(ptyId)]))
+  const valid = new Set(ptyIds.filter((ptyId) => clicked.get(ptyId) !== null))
+  const stop = subscribeAppStoreKeys(['codexRestartNoticeByPtyId'], () => {
+    for (const ptyId of valid) {
+      if (destinationOf(ptyId) !== clicked.get(ptyId)) {
+        valid.delete(ptyId)
+      }
+    }
+  })
+  return { valid, stop }
+}
+
 /** Asks the hosts what is in front, once. Returns the terminals that may restart; the others keep their notice. */
 export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Promise<string[]> {
   const state = useAppStore.getState()
+  const click = followCodexRestartClick(ptyIds)
   const held: (OtherProgram & { worktreeId: string })[] = []
   const heldPtyIds = new Set<string>()
   await Promise.all(
@@ -70,15 +94,12 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
         held.push({ ...other, worktreeId })
       }
     })
-  )
+  ).finally(click.stop)
   if (held.length > 0) {
     announceHeldRestarts(held)
   }
-  // Kept, replaced, closed or already restarting meanwhile: the click no longer applies.
-  const { codexRestartNoticeByPtyId } = useAppStore.getState()
-  const free = ptyIds.filter(
-    (ptyId) => !heldPtyIds.has(ptyId) && awaitsCodexRestartAnswer(codexRestartNoticeByPtyId[ptyId])
-  )
+  // Kept, replaced, closed, switched or already restarting meanwhile: the click no longer applies.
+  const free = ptyIds.filter((ptyId) => !heldPtyIds.has(ptyId) && click.valid.has(ptyId))
   free.forEach((ptyId) => clearedAtByPtyId.set(ptyId, Date.now()))
   return free
 }
