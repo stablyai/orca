@@ -16,7 +16,7 @@ export const CHAT_APP_COMMAND_SPECS: CommandSpec[] = [
     positionalArgs: ['query'],
     notes: [
       AS_BOT,
-      'Lists the owner, people on Who can ask, and groups the bot has seen that its owner is in or that are on Who can ask.'
+      'Lists the owner, people on Who can ask, and groups the bot has seen that its owner is in or that are on Who can ask, as far as whoever asked is in them.'
     ]
   },
   {
@@ -24,7 +24,7 @@ export const CHAT_APP_COMMAND_SPECS: CommandSpec[] = [
     hidden: true,
     summary: 'Write first in a chat app: to the owner, an allowed person or a group',
     usage: 'orca chat-app post <ref|owner|name> (<text> | --text-file <path|->) [--json]',
-    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'text', 'text-file', 'workspace'],
+    allowedFlags: [...GLOBAL_FLAGS, 'ref', 'text', 'text-file'],
     positionalArgs: ['ref', 'text'],
     notes: [
       AS_BOT,

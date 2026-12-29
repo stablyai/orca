@@ -28,9 +28,7 @@ export async function runPluginSignIn(
         ...given,
         show(step: unknown): void {
           const shown = { signIn: id, step: readChatSignInStep(step) }
-          void hostCalls
-            .call(CHAT_SIGN_IN_HOST_METHODS.show, shown, undefined)
-            .catch(() => undefined)
+          void hostCalls.call(CHAT_SIGN_IN_HOST_METHODS.show, shown, until).catch(() => undefined)
         },
         ask(fields: unknown): Promise<unknown> {
           const asked = { signIn: id, fields: readChatSignInFields(fields) }

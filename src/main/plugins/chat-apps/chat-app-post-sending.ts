@@ -10,9 +10,6 @@ import { threadAround } from './chat-app-file-posts'
 import type { ChatAppInboxAccount } from './chat-app-inbox'
 import type { ChatAppStateStore } from './chat-app-state-store'
 
-/** Of a group while one post is on its way; more come only from a plugin that is broken. */
-const MOST_MOVES = 4
-
 export type ChatAppOpen = { account: ChatAppInboxAccount; connection: PluginChatConnection }
 
 export type ChatAppSending = {
@@ -88,7 +85,8 @@ export async function sendInChat(
   return runKeyedSerializedOperation(chats, queue, async () => {
     let result = await attempt()
     const isElsewhere = () => result && result.chat !== state.chatNow(account.id, home)
-    for (let moves = 0; result?.kind === 'moved' && isElsewhere() && moves < MOST_MOVES; moves++) {
+    // It ends, as a group can only move so many times.
+    while (result?.kind === 'moved' && isElsewhere()) {
       result = await attempt()
     }
     if (result?.kind === 'moved') {

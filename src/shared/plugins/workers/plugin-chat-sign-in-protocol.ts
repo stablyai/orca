@@ -55,9 +55,15 @@ export const chatSignInAskSchema = lazyZodSchema(() =>
 )
 
 const signedInSchema = lazyZodSchema(() =>
-  z.object({ login: loginSchema, owner: chatPersonSchema.optional() })
+  z.object({
+    // No more than the fields of an entry can hold.
+    login: z
+      .record(z.string().max(64), z.string().max(8_192))
+      .refine((login) => Object.keys(login).length <= 16),
+    owner: chatPersonSchema.optional()
+  })
 )
-/** `owner`: who signed in, as the sender of messages to the bot. */
+/** `owner`: who signed in, as the sender of messages to the bot. Orca takes no bot for one. */
 export type ChatSignedIn = z.infer<typeof signedInSchema>
 
 export function readChatSignedIn(answer: unknown): ChatSignedIn {

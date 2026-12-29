@@ -35,12 +35,12 @@ export type InstalledChatAppHost = InstalledLocalConnectorHost<ChatAppConnection
     input: Pick<ChatAppAccount, 'pluginKey' | 'app' | 'login'>,
     listedAs?: string
   ) => Promise<ConnectorPluginRefusal | null>
-  signIns: ChatAppSignIns<ChatAppConnectInput>
+  signIns: ChatAppSignIns
   /** Something waits in the shared outbox. */
   repliesFilled: () => void
   filesTo: ChatAppOutbox['filesTo']
   /** Where a post to the owner of a bot goes; null when none of its chat apps lets it write first. */
-  ownerPlace: (botId: string) => Promise<OwnerPlaceTarget | null>
+  ownerPlace: (botId: string, opens?: boolean) => Promise<OwnerPlaceTarget | null>
 }
 
 /** Loads the keeper only once an account is saved or being connected, as Telegram and Lark do. */
@@ -103,7 +103,7 @@ export function installChatAppHost(options: {
         drained: (account) => working.clean(account)
       })
       posts = outbox
-      actions = new ChatAppActions({ state, outbox })
+      actions = new ChatAppActions({ state, outbox, bot: deps.bot })
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
       return new ChatAppConnectionKeeper({
@@ -139,7 +139,7 @@ export function installChatAppHost(options: {
   )
   // Open pages ask again when a plugin brings, changes or takes a chat app.
   const stopWatching = onChatAppPluginsChanged(() => deps.onStateChanged?.())
-  const signIns = new ChatAppSignIns<ChatAppConnectInput>()
+  const signIns = new ChatAppSignIns()
   const startedActions = async (): Promise<ChatAppActions | null> =>
     (await installed.startIfConfigured()) ? actions : null
   const unregisterActions = PLUGIN_CHAT_APPS_ENABLED
@@ -164,9 +164,9 @@ export function installChatAppHost(options: {
     signIns,
     repliesFilled: () => running?.repliesFilled(),
     filesTo: (externalId) => posts?.filesTo(externalId) ?? null,
-    ownerPlace: async (botId) => {
+    ownerPlace: async (botId, opens = false) => {
       const bot = deps.bot(botId)
-      return (bot && (await (await startedActions())?.ownerPlace(bot))) ?? null
+      return (bot && (await (await startedActions())?.ownerPlace(bot, opens))) ?? null
     },
     stop: () => {
       stopRemoving()

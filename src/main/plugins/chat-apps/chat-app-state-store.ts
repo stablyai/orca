@@ -22,6 +22,8 @@ const MAX_MEMBERS = 10_000
 /** From then on no chat can move any more: nobody would know which ones were there before. */
 const MAX_CHATS = 10_000
 const MAX_LAST = 5_000
+/** Of one group, ever. Only a plugin that is broken needs more. */
+const MAX_MOVES = 20
 /** One of a chat that was deleted meanwhile stays behind. */
 const MAX_PLANS = 1_000
 const MAX_QUESTIONS = 1_000
@@ -69,7 +71,9 @@ const accountSchema = lazyZodSchema(() =>
     /** Who was seen in which chat, with the name used there. */
     members: z.array(z.tuple([z.string(), z.string()])).default([]),
     groups: z.array(z.string()),
-    directs: z.array(z.string()).default([]),
+    directs: z.array(z.string()).optional(),
+    /** Of direct chats: who is there with the bot. */
+    partners: z.array(z.tuple([z.string(), z.string()])).default([]),
     chatNames: z.array(z.tuple([z.string(), z.string()])).default([]),
     threads: z.array(z.tuple([z.string(), z.string()])).default([]),
     plans: z.array(z.tuple([z.string(), planSchema])).default([]),
@@ -100,6 +104,7 @@ class AccountState {
   readonly members: Map<string, string>
   readonly groups: Set<string>
   readonly directs: Set<string>
+  readonly partners: Map<string, string>
   readonly chatNames: Map<string, string>
   /** Threads that the app opened for a post of ours, and the conversation that went on there. */
   readonly threads: Map<string, string>
@@ -121,7 +126,11 @@ class AccountState {
     this.people = new Map(saved?.people.map((person) => [person.id, person]))
     this.members = new Map(saved?.members)
     this.groups = new Set(saved?.groups)
-    this.directs = new Set(saved?.directs)
+    // An older file only says which chats are groups.
+    this.directs = new Set(
+      saved?.directs ?? saved?.last.map(([chat]) => chat).filter((chat) => !this.groups.has(chat))
+    )
+    this.partners = new Map(saved?.partners)
     this.chatNames = new Map(saved?.chatNames)
     this.threads = new Map(saved?.threads)
     this.plans = new Map(saved?.plans)
@@ -141,6 +150,7 @@ class AccountState {
       members: [...this.members],
       groups: [...this.groups],
       directs: [...this.directs],
+      partners: [...this.partners],
       chatNames: [...this.chatNames],
       threads: [...this.threads],
       plans: [...this.plans],
@@ -209,11 +219,8 @@ export class ChatAppStateStore {
 
   /** The kind of a chat never changes, so what it was first stays, whatever is said later. */
   isGroup(account: string, chat: ChatIncoming['chat']): boolean {
-    const { groups, directs, chatNames } = this.of(account)
-    if (chat.name && chatNames.get(chat.id) !== chat.name) {
-      keep(chatNames, chat.id, chat.name, MAX_CHATS)
-      this.file.changed()
-    }
+    const { groups, directs } = this.of(account)
+    this.called(account, chat)
     if (groups.has(chat.id) || directs.has(chat.id)) {
       return groups.has(chat.id)
     }
@@ -226,22 +233,51 @@ export class ChatAppStateStore {
     return isGroup
   }
 
+  /** Its name, also of a group that only a search brought. */
+  called(account: string, { id, name }: ChatIncoming['chat']): void {
+    const { chatNames } = this.of(account)
+    if (name && chatNames.get(id) !== name) {
+      keep(chatNames, id, name, MAX_CHATS)
+      this.file.changed()
+    }
+  }
+
+  group = (account: string, id: string): ChatIncoming['chat'] => ({
+    id,
+    kind: 'group',
+    name: this.accounts.get(account)?.chatNames.get(id)
+  })
+
   /** The groups that Orca had a message from, the newest first, under the ids of now. */
   groupsOf(account: string): ChatIncoming['chat'][] {
-    const { groups, chatNames } = this.accounts.get(account) ?? {}
+    const { groups } = this.accounts.get(account) ?? {}
     return [...(groups ?? [])]
       .toReversed()
       .filter((id) => this.chatNow(account, id) === id)
-      .map((id) => ({ id, kind: 'group', name: chatNames?.get(id) }))
+      .map((id) => this.group(account, id))
   }
 
   isDirect = (account: string, chat: string): boolean =>
     this.accounts.get(account)?.directs.has(chat) ?? false
 
-  /** The chat of two with somebody, once they wrote or the app opened it. */
+  /** The chat of two with somebody, once they wrote there or the app opened it. */
   directWith(account: string, person: string): string | undefined {
-    const { directs, members } = this.accounts.get(account) ?? {}
-    return [...(directs ?? [])].findLast((chat) => members?.has(messageKey(chat, person)))
+    const { partners } = this.accounts.get(account) ?? {}
+    return [...(partners ?? [])].findLast(([, partner]) => partner === person)?.[0]
+  }
+
+  /** False when it is no chat of two, or somebody else's: whoever was there first stays its partner. */
+  isWith(account: string, chat: string, person: string): boolean {
+    if (this.isGroup(account, { id: chat, kind: 'direct' })) {
+      return false
+    }
+    const { partners } = this.of(account)
+    const known = partners.get(chat)
+    if (known === undefined) {
+      keep(partners, chat, person, MAX_CHATS)
+      this.file.changed()
+    }
+    return known === undefined || known === person
   }
 
   lastAt = (account: string, chat: string): number =>
@@ -260,7 +296,9 @@ export class ChatAppStateStore {
   moved(account: string, from: string, to: string): boolean {
     const { moved, groups, directs, last, chatNames } = this.of(account)
     const isNew = !groups.has(to) && !directs.has(to) && groups.size + directs.size < MAX_CHATS
-    if (!isNew || !groups.has(from) || !noteMovedGroup(moved, from, to)) {
+    const home = firstGroupId(moved, from)
+    const isTooOften = moved.filter(([, first]) => first === home).length >= MAX_MOVES
+    if (!isNew || isTooOften || !groups.has(from) || !noteMovedGroup(moved, from, to)) {
       return false
     }
     groups.add(to)
@@ -410,7 +448,7 @@ export class ChatAppStateStore {
     }
   }
 
-  /** Somebody who wrote in a chat or was tagged there. */
+  /** The name of somebody who wrote in a chat or was tagged there, and nothing more than that. */
   metIn(account: string, chat: string, { id, name = '' }: Person): void {
     const { members } = this.of(account)
     const key = messageKey(chat, id)

@@ -59,6 +59,10 @@ type Attempt = {
   login: ChatLogin
   /** `pluginAccountId` of the listed account whose login was lost. */
   listedAs?: string
+  /** For an account without one. */
+  owner?: ChatAppAccount['owner']
+  /** Nothing is saved once it fired. */
+  signal?: AbortSignal
   settle: (result: ChatAppConnectResult) => void
   refusal?: ChatAppRefusal
 }
@@ -125,9 +129,11 @@ export class ChatAppLine {
     )
   }
 
-  try(login: ChatLogin, listedAs?: string): Promise<ChatAppConnectResult> {
+  try(
+    attempt: Pick<Attempt, 'login' | 'listedAs' | 'owner' | 'signal'>
+  ): Promise<ChatAppConnectResult> {
     const { promise, resolve } = Promise.withResolvers<ChatAppConnectResult>()
-    this.attempt = { login, listedAs, settle: resolve }
+    this.attempt = { ...attempt, settle: resolve }
     this.interrupt()
     return promise
   }
@@ -353,7 +359,8 @@ export class ChatAppLine {
     try {
       await store.change((rows) => {
         const row = rows[account]
-        if (!row || row.leaving === 'removed' || !botExists(row.botId)) {
+        const isOver = attempt.signal?.aborted || row?.leaving === 'removed'
+        if (!row || isOver || !botExists(row.botId)) {
           attempt.refusal = { ok: false, reason: 'gone' }
           return rows
         }
@@ -371,7 +378,12 @@ export class ChatAppLine {
           return rows
         }
         const { halted: _halted, leaving: _leaving, ...rest } = row
-        return { ...rows, [account]: { ...rest, ...who, login: attempt.login } }
+        const by = attempt.owner?.id === who.me.id ? undefined : attempt.owner
+        const owner = row.owner ?? by
+        return {
+          ...rows,
+          [account]: { ...rest, ...who, ...(owner ? { owner } : {}), login: attempt.login }
+        }
       })
     } catch (error) {
       attempt.refusal = { ok: false, reason: 'not-saved', text: errorMessage(error) }
