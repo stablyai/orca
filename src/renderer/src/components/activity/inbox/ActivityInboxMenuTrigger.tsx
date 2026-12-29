@@ -30,7 +30,7 @@ export function ActivityInboxMenuTrigger({
           >
             <Icon className="size-3" />
             {children}
-            <ChevronDown className="size-3" />
+            <ChevronDown className="size-3 @max-[240px]:hidden" />
           </Button>
         </DropdownMenuTrigger>
       </TooltipTrigger>

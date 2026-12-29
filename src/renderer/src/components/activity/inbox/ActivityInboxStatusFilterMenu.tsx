@@ -27,12 +27,11 @@ export function ActivityInboxStatusFilterMenu({
         label={triggerLabel}
         active={statusFilter !== 'all'}
         icon={ListFilter}
-        // Only a long translated label may truncate; Unreads going icon-only leaves room for the English ones.
         className={statusFilter === 'all' ? undefined : 'min-w-0 shrink'}
       >
         {/* A filter restored from last time names itself; the narrow sidebar keeps the icon only. */}
         {statusFilter === 'all' ? null : (
-          <span className="min-w-0 truncate @max-[232px]:sr-only">
+          <span className="min-w-0 truncate @max-[300px]:sr-only">
             {statusLabels[statusFilter]}
           </span>
         )}

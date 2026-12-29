@@ -149,7 +149,7 @@ export function ActivityInboxToolbar({
                       <MessageSquareDot className="size-3" />
                       <span
                         className={
-                          statusLabelShown ? 'sr-only' : 'min-w-0 truncate @max-[232px]:sr-only'
+                          statusLabelShown ? 'sr-only' : 'min-w-0 truncate @max-[300px]:sr-only'
                         }
                       >
                         {unreadsLabel}
@@ -216,8 +216,8 @@ export function ActivityInboxToolbar({
         <div
           aria-hidden={pickedCount === 0}
           className={cn(
-            'text-xs text-muted-foreground @max-[232px]:mt-1.5',
-            pickedCount > 0 ? 'sr-only @max-[232px]:not-sr-only' : 'hidden @max-[232px]:block'
+            'text-xs text-muted-foreground @max-[300px]:mt-1.5',
+            pickedCount > 0 ? 'sr-only @max-[300px]:not-sr-only' : 'hidden @max-[300px]:block'
           )}
         >
           {t('activityInbox.filterByStatusActive', 'Filter: {{status}}', {
