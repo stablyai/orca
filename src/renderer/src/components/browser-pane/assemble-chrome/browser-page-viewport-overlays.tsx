@@ -1,3 +1,4 @@
+import { DelayedLoadingStatus } from '@/components/ui/DelayedLoadingStatus'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   useCallback,
@@ -41,6 +42,7 @@ import type { BrowserAnnotateToolSwitch } from '../annotate/palette/use-browser-
 export function BrowserPageViewportOverlays({
   markup,
   isActive,
+  waitingForFirstDocument,
   feedbackBadgeRef,
   findOpen,
   setFindOpen,
@@ -69,6 +71,7 @@ export function BrowserPageViewportOverlays({
 }: {
   markup: MarkupModeController
   isActive: boolean
+  waitingForFirstDocument: boolean
   feedbackBadgeRef: RefObject<BrowserPageFeedbackBadgeHandle | null>
   findOpen: boolean
   setFindOpen: Dispatch<SetStateAction<boolean>>
@@ -96,10 +99,22 @@ export function BrowserPageViewportOverlays({
   canPickElements: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const showInitialLoading =
+    isActive &&
+    waitingForFirstDocument &&
+    browserTab.loading &&
+    !isBlankTab &&
+    !browserTab.loadError
   const getAgentCursorHost = useCallback(() => containerRef.current, [containerRef])
   useBrowserAgentCursor(browserTab.id, webviewRef, getAgentCursorHost, isActive)
   return (
     <>
+      {showInitialLoading ? (
+        <DelayedLoadingStatus
+          className="pointer-events-none absolute inset-0 z-10 justify-center"
+          label={t('common.loading', 'Loading…')}
+        />
+      ) : null}
       <BrowserGuestAnnotateOverlays
         markup={markup}
         grab={grab}

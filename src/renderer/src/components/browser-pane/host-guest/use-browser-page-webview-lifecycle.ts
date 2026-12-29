@@ -102,7 +102,8 @@ export function useBrowserPageWebviewLifecycle({
   retryGuestRecoveryRef: MutableRefObject<() => void>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
   onSetUrlRef: MutableRefObject<BrowserPageUrlSetter>
-}): { documentGeneration: number } {
+}): { documentGeneration: number; waitingForFirstDocument: boolean } {
+  const [waitingForFirstDocument, setWaitingForFirstDocument] = useState(false)
   const [documentGeneration, setDocumentGeneration] = useState(0)
   const [guestRecoveryGeneration, setGuestRecoveryGeneration] = useState(0)
   const guestRecoveryPendingRef = useRef(false)
@@ -195,6 +196,7 @@ export function useBrowserPageWebviewLifecycle({
       keepAddressBarFocusRef,
       viewportPresetIdRef,
       onUpdatePageStateRef,
+      setWaitingForFirstDocument,
       setGuestRecoveryGeneration,
       focusAddressBarNow,
       syncBrowserAnnotationViewportBridge,
@@ -236,5 +238,5 @@ export function useBrowserPageWebviewLifecycle({
       validateVisibleGuestRegistrationRef.current()
     }
   }, [browserTabId, isPaintable, isMountAdmitted])
-  return { documentGeneration }
+  return { documentGeneration, waitingForFirstDocument }
 }

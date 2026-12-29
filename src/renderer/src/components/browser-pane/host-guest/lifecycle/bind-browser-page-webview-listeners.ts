@@ -6,7 +6,10 @@ import {
 import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
 import { publishNativeChatVisualGuestTheme } from '@/components/native-chat/media/visuals/NativeChatVisualGuestThemePublisher'
 import { normalizeBrowserGuestSrc } from '../../../../../../shared/browser/extensions/browser-extension-url'
-import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import {
+  ORCA_BROWSER_BLANK_URL,
+  isBlankBrowserUrl
+} from '../../../../../../shared/browser/browser-blank-page'
 import { parkBrowserPageViewport } from '@/lib/browser/guest/browser-page-viewport'
 import { subscribeBrowserSystemResume } from '../recovery/browser-system-resume'
 import {
@@ -185,6 +188,7 @@ export function bindBrowserPageWebviewListeners({
       .browserPagesByWorkspace[workspaceId]?.find((page) => page.id === browserTabId)
   const unsubscribeMetadata = subscribeBrowserGuestMetadata(browserTabId, webview, (metadata) => {
     if (!metadata || metadata.kind === 'retired') {
+      args.setWaitingForFirstDocument(false)
       return
     }
     const page = currentPage()
@@ -192,6 +196,13 @@ export function bindBrowserPageWebviewListeners({
       return
     }
     const { kind, url, title, loading, canGoBack, canGoForward } = metadata
+    // Extension startup can hold the first navigation while the guest is still empty.
+    args.setWaitingForFirstDocument(
+      loading &&
+        !metadata.errorPage &&
+        !metadata.hasCertificateFailure &&
+        (!url || isBlankBrowserUrl(url))
+    )
     if (metadata.loadError) {
       activeLoadFailureRef.current = metadata.loadError
     }
@@ -277,6 +288,7 @@ export function bindBrowserPageWebviewListeners({
     webview.removeEventListener('did-fail-load', attachedNavigationReady)
     // Parking keeps unconsumed private requests. URL changes and permanent removal discard them.
     unsubscribeMetadata()
+    args.setWaitingForFirstDocument(false)
     webview.removeEventListener('did-attach', handleDidAttach)
     webview.removeEventListener('dom-ready', handleDomReady)
     webview.removeEventListener('render-process-gone', guestRecovery.recoverRenderer)
