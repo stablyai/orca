@@ -18,12 +18,11 @@ export function useProjectBoardState() {
     EMPTY_GITHUB_PROJECT_SETTINGS
   )
   const [githubProjects, setGithubProjects] = useState<GitHubProjectSummary[]>([])
-  const [githubProjectsLoad, setGithubProjectsLoad] = useState<'idle' | 'loading' | 'failed'>(
-    'idle'
-  )
+  const [githubProjectsLoad, setGithubProjectsLoad] = useState<
+    'idle' | 'loading' | { error: string }
+  >('idle')
   const [githubProjectViews, setGithubProjectViews] = useState<GitHubProjectViewSummary[]>([])
   const [githubProjectTable, setGithubProjectTable] = useState<GitHubProjectTable | null>(null)
-  const [githubProjectLoading, setGithubProjectLoading] = useState(false)
   const [githubProjectError, setGithubProjectError] = useState('')
   const [githubProjectPartialFailures, setGithubProjectPartialFailures] = useState<
     GitHubProjectPartialFailure[]
@@ -69,8 +68,6 @@ export function useProjectBoardState() {
     setGithubProjectViews,
     githubProjectTable,
     setGithubProjectTable,
-    githubProjectLoading,
-    setGithubProjectLoading,
     githubProjectError,
     setGithubProjectError,
     githubProjectPartialFailures,

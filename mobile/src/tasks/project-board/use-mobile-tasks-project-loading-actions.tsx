@@ -14,7 +14,7 @@ import {
   githubProjectIdentityKey as githubProjectKey,
   toGitHubProjectIdentity
 } from '../../../../src/shared/github/projects/project-identity'
-import { useCallback, useRef } from 'react'
+import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { GitHubProjectTable } from '../mobile-tasks-view-state-types'
 import {
   githubProjectListRead,
@@ -26,6 +26,34 @@ import type { ProjectBoardRepositories } from './use-project-board-repositories'
 import type { ProjectBoardRows } from './use-project-board-rows'
 import type { ProjectBoardSettings } from './use-project-board-settings'
 import type { ProjectBoardState } from './use-project-board-state'
+
+function selectedProjectView(
+  views: readonly GitHubProjectViewSummary[],
+  viewNumber: number | undefined,
+  rememberedViewId: string | undefined
+): GitHubProjectViewSummary | undefined {
+  // A remembered Board or Roadmap view (desktop renders those) cannot open here.
+  const view =
+    viewNumber === undefined
+      ? views.find(
+          (candidate) => candidate.id === rememberedViewId && candidate.layout === 'TABLE_LAYOUT'
+        )
+      : views.find((candidate) => candidate.number === viewNumber)
+  if (view && view.layout !== 'TABLE_LAYOUT') {
+    throw new Error(
+      translate(
+        'tasks.githubProjectPickers.unsupportedLayout',
+        "Orca doesn't support this GitHub Project layout yet."
+      )
+    )
+  }
+  if (!view && !views.some((candidate) => candidate.layout === 'TABLE_LAYOUT')) {
+    throw new Error(
+      translate('tasks.projectBoard.noSupportedViews', 'This project has no supported views.')
+    )
+  }
+  return view
+}
 
 export function useMobileTasksProjectLoadingActions(
   model: Pick<
@@ -48,7 +76,6 @@ export function useMobileTasksProjectLoadingActions(
     persistGitHubProjectSettings,
     setAppliedGithubProjectSearch,
     setGithubProjectError,
-    setGithubProjectLoading,
     setGithubProjectPartialFailures,
     setGithubProjectPasteBusy,
     setGithubProjectPasteError,
@@ -64,12 +91,28 @@ export function useMobileTasksProjectLoadingActions(
     taskStateHydrated,
     tasksSupported
   } = model
+  const [loadingTable, setLoadingTable] = useState(false)
+  const [loadingViews, setLoadingViews] = useState(false)
   // Each pick bumps this, so a late views reply for an earlier pick cannot overwrite a newer one.
   const projectSelectionRef = useRef(0)
-  const projectPickRef = useRef(0)
-  const projectAddRef = useRef(0)
+  const projectAddRef = useRef<symbol | null>(null)
   // The same for table loads: only the latest load writes the table, search, views, error and spinner.
   const projectTableLoadRef = useRef(0)
+  const clearActiveGitHubProject = useCallback(() => {
+    projectTableLoadRef.current += 1
+    projectSelectionRef.current += 1
+    setGithubProjectTable(null)
+    setLoadingTable(false)
+    setLoadingViews(false)
+    setGithubProjectError('')
+  }, [])
+
+  // A pin change during a views lookup belongs to the settings we save when the reply arrives.
+  const latest = useRef({ client, settings: githubProjectSettings })
+  useLayoutEffect(() => {
+    latest.current = { client, settings: githubProjectSettings }
+  }, [client, githubProjectSettings])
+
   // Catalog replies may land in any order: only the newest load reports an error, and only a newer good list replaces a list.
   const projectListLoadRef = useRef({ started: 0, landed: 0 })
   const loadGitHubProjects = useCallback(async (): Promise<void> => {
@@ -79,7 +122,6 @@ export function useMobileTasksProjectLoadingActions(
     const loads = projectListLoadRef.current
     const load = ++loads.started
     setGithubProjectsLoad('loading')
-    setGithubProjectError('')
     setGithubProjectPartialFailures([])
     let result: ReturnType<typeof githubProjectListRead.interpret>
     try {
@@ -88,11 +130,14 @@ export function useMobileTasksProjectLoadingActions(
         throw new Error(result.error.message)
       }
     } catch (err) {
-      if (load < loads.started) {
-        return
+      if (load === loads.started) {
+        setGithubProjectsLoad({
+          error:
+            (err instanceof Error && err.message) ||
+            translate('tasks.githubProjectPickers.loadFailed', 'Failed to load projects')
+        })
       }
-      setGithubProjectsLoad('failed')
-      throw err
+      return
     }
     if (load === loads.started) {
       setGithubProjectsLoad('idle')
@@ -140,10 +185,10 @@ export function useMobileTasksProjectLoadingActions(
       ) {
         setGithubProjectTable(null)
         // An older load still running no longer clears the spinner.
-        setGithubProjectLoading(false)
+        setLoadingTable(false)
         return
       }
-      setGithubProjectLoading(true)
+      setLoadingTable(true)
       setGithubProjectError('')
       try {
         const reply = await githubProjectViewTableRead.request(
@@ -194,7 +239,7 @@ export function useMobileTasksProjectLoadingActions(
         )
       } finally {
         if (load === projectTableLoadRef.current) {
-          setGithubProjectLoading(false)
+          setLoadingTable(false)
         }
       }
     },
@@ -212,14 +257,15 @@ export function useMobileTasksProjectLoadingActions(
     (project: GitHubProjectRef, viewId: string, views?: GitHubProjectViewSummary[]): void => {
       const ref = toGitHubProjectIdentity(project)
       const projectKey = githubProjectKey(ref)
+      const { settings } = latest.current
       const nextSettings: GitHubProjectSettings = {
-        ...githubProjectSettings,
+        ...settings,
         recent: [
           { ...ref, lastOpenedAt: new Date().toISOString() },
-          ...githubProjectSettings.recent.filter((entry) => githubProjectKey(entry) !== projectKey)
+          ...settings.recent.filter((entry) => githubProjectKey(entry) !== projectKey)
         ].slice(0, 10),
         lastViewByProject: {
-          ...githubProjectSettings.lastViewByProject,
+          ...settings.lastViewByProject,
           [projectKey]: { viewId }
         },
         activeProject: ref
@@ -229,90 +275,84 @@ export function useMobileTasksProjectLoadingActions(
       }
       // A reply for the old project or view must not land between this pick and its own load.
       projectTableLoadRef.current += 1
+      setLoadingTable(false)
       persistGitHubProjectSettings(nextSettings)
       setAppliedGithubProjectSearch(undefined)
       setGithubProjectSearch('')
       setGithubProjectTable(null)
     },
-    [githubProjectSettings, persistGitHubProjectSettings]
+    [persistGitHubProjectSettings]
   )
 
   const selectGitHubProject = useCallback(
     async (
       project: GitHubProjectRef,
-      options: { viewNumber?: number; reload?: boolean } = {}
-    ): Promise<void> => {
+      paste?: { viewNumber?: number; request: symbol }
+    ): Promise<boolean> => {
       if (!tasksSupported || !taskStateHydrated) {
-        return
+        return false
       }
-      if (!options.reload) {
-        projectPickRef.current += 1
+      const selection = paste?.request ?? ++projectSelectionRef.current
+      const pending = paste ? projectAddRef : projectSelectionRef
+      if (!paste) {
+        setLoadingViews(true)
       }
-      const selection = ++projectSelectionRef.current
-      setGithubProjectLoading(true)
-      setGithubProjectError('')
+      const setError = paste ? setGithubProjectPasteError : setGithubProjectError
+      setError('')
       try {
         const views = await loadGitHubProjectViews(project)
-        if (selection !== projectSelectionRef.current) {
-          return
+        if (selection !== pending.current || latest.current.client !== client) {
+          return false
         }
-        const explicitView =
-          typeof options.viewNumber === 'number'
-            ? views.find((view) => view.number === options.viewNumber)
-            : undefined
-        if (explicitView && explicitView.layout !== 'TABLE_LAYOUT') {
-          throw new Error(
-            translate(
-              'tasks.githubProjectPickers.unsupportedLayout',
-              "Orca doesn't support this GitHub Project layout yet."
-            )
-          )
+        const selectedView = selectedProjectView(
+          views,
+          paste?.viewNumber,
+          latest.current.settings.lastViewByProject[githubProjectKey(project)]?.viewId
+        )
+        // A failed or abandoned Add must leave the active board's reload alone.
+        if (paste) {
+          projectSelectionRef.current += 1
+          setLoadingViews(false)
         }
-        // A remembered Board or Roadmap view (desktop renders those) cannot open here.
-        const rememberedViewId =
-          options.viewNumber === undefined
-            ? githubProjectSettings.lastViewByProject[githubProjectKey(project)]?.viewId
-            : undefined
-        const selectedView =
-          explicitView ??
-          views.find((view) => view.id === rememberedViewId && view.layout === 'TABLE_LAYOUT')
         if (selectedView) {
           commitGitHubProjectView(project, selectedView.id, views)
-          return
-        }
-        if (!views.some((view) => view.layout === 'TABLE_LAYOUT')) {
-          throw new Error(
-            translate('tasks.projectBoard.noSupportedViews', 'This project has no supported views.')
-          )
+          return true
         }
         // Ask for a view, matching desktop: never silently choose the first table.
         setPendingGitHubProjectViewSelection({ project, views })
         setShowGitHubProjectViewPicker(true)
+        return true
       } catch (err) {
-        if (selection === projectSelectionRef.current) {
-          setGithubProjectError(
-            err instanceof Error
-              ? err.message
-              : translate('tasks.projectBoard.selectProjectFailed', 'Failed to select project')
+        if (selection === pending.current && latest.current.client === client) {
+          setError(
+            (err instanceof Error && err.message) ||
+              translate('tasks.projectBoard.selectProjectFailed', 'Failed to select project')
           )
         }
+        return false
       } finally {
-        if (selection === projectSelectionRef.current) {
-          setGithubProjectLoading(false)
+        if (!paste && selection === projectSelectionRef.current) {
+          setLoadingViews(false)
         }
       }
     },
-    [
-      commitGitHubProjectView,
-      githubProjectSettings,
-      loadGitHubProjectViews,
-      taskStateHydrated,
-      tasksSupported
-    ]
+    [client, commitGitHubProjectView, loadGitHubProjectViews, taskStateHydrated, tasksSupported]
   )
+
+  const cancelGitHubProjectAdd = useCallback((closing = true) => {
+    if (!closing) {
+      return
+    }
+    projectAddRef.current = null
+    setGithubProjectPasteBusy(false)
+    setGithubProjectPasteError('')
+  }, [])
 
   const resolveGitHubProjectFromInput = useCallback(async (): Promise<void> => {
     if (!client || connState !== 'connected' || !tasksSupported || !taskStateHydrated) {
+      return
+    }
+    if (projectAddRef.current) {
       return
     }
     const input = githubProjectPasteInput.trim()
@@ -326,45 +366,53 @@ export function useMobileTasksProjectLoadingActions(
       )
       return
     }
-    const pick = projectPickRef.current
-    const add = ++projectAddRef.current
+    const add = Symbol()
+    projectAddRef.current = add
     setGithubProjectPasteBusy(true)
     setGithubProjectPasteError('')
-    setGithubProjectError('')
     try {
       const reply = await githubProjectRefResolve.request(client, {
         input,
         host: githubProjectHost(parsed.host)
       })
       const result = githubProjectRefResolve.interpret(reply)
+      if (add !== projectAddRef.current) {
+        return
+      }
       if (!result.ok) {
-        setGithubProjectPasteError(result.error.message)
+        setGithubProjectPasteError(
+          result.error.message ||
+            translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
+        )
         return
       }
-      // A project picked or submitted while this one was looked up is the newer choice.
-      if (pick !== projectPickRef.current || add !== projectAddRef.current) {
-        return
-      }
-      setGithubProjectPasteInput('')
-      setShowGitHubProjectPicker(false)
-      await selectGitHubProject(
+      const selected = await selectGitHubProject(
         {
           owner: result.owner,
           ownerType: result.ownerType,
           number: result.number,
           host: githubProjectHost(result.host ?? parsed.host)
         },
-        { viewNumber: result.viewNumber }
+        { viewNumber: result.viewNumber, request: add }
       )
+      if (selected && add === projectAddRef.current) {
+        setGithubProjectPasteInput((current) =>
+          current === githubProjectPasteInput ? '' : current
+        )
+        setShowGitHubProjectPicker(false)
+      }
     } catch (err) {
+      if (add !== projectAddRef.current) {
+        return
+      }
       triggerError()
       setGithubProjectPasteError(
-        err instanceof Error
-          ? err.message
-          : translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
+        (err instanceof Error && err.message) ||
+          translate('tasks.projectBoard.addProjectFailed', 'Failed to add project.')
       )
     } finally {
       if (add === projectAddRef.current) {
+        projectAddRef.current = null
         setGithubProjectPasteBusy(false)
       }
     }
@@ -378,11 +426,14 @@ export function useMobileTasksProjectLoadingActions(
   ])
 
   return {
+    githubProjectLoading: loadingTable || loadingViews,
+    clearActiveGitHubProject,
     loadGitHubProjects,
     loadGitHubProjectViews,
     loadGitHubProjectTable,
     commitGitHubProjectView,
     selectGitHubProject,
+    cancelGitHubProjectAdd,
     resolveGitHubProjectFromInput
   }
 }
