@@ -23,7 +23,8 @@ import {
   extractFirstDiffPath,
   translateMspGoalChanged,
   translateMspRootItem,
-  translateMspTodoList
+  MspTodoLists,
+  type MspTodoReplay
 } from './msp-timeline-items'
 
 const DIFF_READ_MAX_BYTES = 256 * 1024
@@ -38,7 +39,7 @@ export type MuseMspTimelineCallbacks = {
   onNameChanged?: (name: string) => void
   onSkillsChanged?: () => void
   onViewCursor?: (cursor: string) => void
-  onViewGap?: (after: string | undefined, next: string | undefined) => void
+  onViewGap?: (after: string | undefined, next: string | undefined, replay: MspTodoReplay) => void
   onAsyncEvents: (events: ProviderTimelineEvent[]) => void
 }
 
@@ -50,7 +51,7 @@ export class MuseMspTimeline {
   private readonly toolOutputBuffers = new Map<string, string>()
   private readonly fetchedPatches = new Set<string>()
   private readonly commandToClientId = new Map<string, string>()
-  private planSnapshotSeq = 0
+  private readonly todos = new MspTodoLists()
 
   constructor(
     private readonly connection: MspConnection,
@@ -123,7 +124,8 @@ export class MuseMspTimeline {
     if (method === 'view/gap') {
       this.callbacks.onViewGap?.(
         typeof record?.after === 'string' ? record.after : undefined,
-        typeof record?.next === 'string' ? record.next : undefined
+        typeof record?.next === 'string' ? record.next : undefined,
+        this.todos.replay(() => this.join(), this.callbacks.onAsyncEvents)
       )
       return []
     }
@@ -273,9 +275,7 @@ export class MuseMspTimeline {
       return this.handleContextUsage(record, at)
     }
     if (method === 'session/todoListChanged') {
-      // Fresh key per snapshot so settled-tool guards never drop later todo updates or clears.
-      const snapshotKey = `${this.openTurnId ?? 'thread'}:${at}:${++this.planSnapshotSeq}`
-      return translateMspTodoList(record, snapshotKey, this.join())
+      return this.todos.translate(record, this.join(), at)
     }
     if (method === 'session/goalChanged') {
       return translateMspGoalChanged(record, at, this.join())

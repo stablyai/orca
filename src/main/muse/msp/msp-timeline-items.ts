@@ -1,4 +1,4 @@
-// Pure helpers for translating Muse MSP items, plans, goals, diffs, and turn failures.
+// Translate Muse MSP items, plans, goals, diffs, and turn failures.
 
 import { AGENT_SESSION_THREAD_GOAL_PRESENTATION } from '#shared/agent-session/thread-goals/agent-session-thread-goal'
 import type {
@@ -58,13 +58,11 @@ export function extractFirstDiffPath(patch: string): string | null {
   )
 }
 
-export function translateMspTodoList(
-  record: Record<string, unknown> | null,
-  snapshotKey: string,
-  join: ProviderTimelineJoin
-): ProviderTimelineEvent[] {
+export type MspTodoReplay = (params: unknown, cursor?: string) => void
+
+function todoSteps(record: Record<string, unknown> | null) {
   if (!Array.isArray(record?.items)) {
-    return []
+    return null
   }
   const steps = record.items.flatMap((entry) => {
     if (!isMspRecord(entry)) {
@@ -74,19 +72,79 @@ export function translateMspTodoList(
     const status = typeof entry.status === 'string' ? mapMspTodoStatus(entry.status) : 'pending'
     return title ? [{ title, status }] : []
   })
-  return [
-    {
-      type: 'item.update',
-      item: `muse-plan:${snapshotKey}`,
-      body: {
-        kind: 'tool-call',
-        name: 'update_steps',
-        state: 'completed',
-        input: { planId: ACP_STANDARD_PLAN_ID, steps }
-      },
-      join
+  return record.items.length > 0 && steps.length === 0 ? null : steps
+}
+
+export class MspTodoLists {
+  private serial = 0
+  private latest = 0
+  private lastUnkeyed?: { turn?: string; steps: NonNullable<ReturnType<typeof todoSteps>> }
+
+  // A delayed gap page must not replace a newer plan or undo a clear.
+  replay(
+    getJoin: () => ProviderTimelineJoin,
+    emit: (events: ProviderTimelineEvent[]) => void
+  ): MspTodoReplay {
+    const order = ++this.serial
+    return (params, cursor) => {
+      const join = getJoin()
+      if (
+        order < this.latest ||
+        !isMspRecord(params) ||
+        (params.sessionId && params.sessionId !== join.thread)
+      ) {
+        return
+      }
+      const events = this.translate(params, join, Date.now(), order, cursor)
+      if (events.length) {
+        emit(events)
+      }
     }
-  ]
+  }
+
+  translate(
+    record: Record<string, unknown> | null,
+    join: ProviderTimelineJoin,
+    at: number,
+    order?: number,
+    cursor?: string
+  ): ProviderTimelineEvent[] {
+    const steps = todoSteps(record)
+    if (!steps) {
+      return []
+    }
+    const serial = ++this.serial
+    this.latest = order ?? serial
+    // A cursor identifies replays. Without one, fold only consecutive identical lists in this turn.
+    const view = cursor ?? record?.viewCursor
+    const keyed = typeof view === 'string' && view.length > 0
+    if (
+      !keyed &&
+      this.lastUnkeyed &&
+      this.lastUnkeyed.turn === join.turn &&
+      this.lastUnkeyed.steps.length === steps.length &&
+      this.lastUnkeyed.steps.every(
+        ({ title, status }, i) => title === steps[i]!.title && status === steps[i]!.status
+      )
+    ) {
+      return []
+    }
+    this.lastUnkeyed = keyed ? undefined : { turn: join.turn, steps }
+    const snapshotKey = keyed ? `view:${view}` : `${at}:${serial}`
+    return [
+      {
+        type: 'item.update',
+        item: `muse-plan:${snapshotKey}`,
+        body: {
+          kind: 'tool-call',
+          name: 'update_steps',
+          state: 'completed',
+          input: { planId: ACP_STANDARD_PLAN_ID, steps }
+        },
+        join
+      }
+    ]
+  }
 }
 
 export function translateMspGoalChanged(

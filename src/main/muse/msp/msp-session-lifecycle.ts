@@ -17,6 +17,7 @@ import type {
 import { JsonlRpcTimelineLane } from '../../jsonl-rpc/timeline-lane'
 import { noteProfileSignIn } from '../../managed-data-accounts/profile-sign-in-marks'
 import type { MspConnection } from './msp-connection'
+import type { MspTodoReplay } from './msp-timeline-items'
 import {
   MUSE_LOSS_WARNING_KINDS,
   buildMuseSessionConfig,
@@ -173,6 +174,7 @@ export async function fillMuseViewGap(input: {
   mspSessionId: string
   after: string | undefined
   next: string | undefined
+  replayTodos: MspTodoReplay
   onNotification: (method: string, params: unknown) => void
 }): Promise<void> {
   const { connection, mspSessionId, after, next, onNotification } = input
@@ -192,7 +194,9 @@ export async function fillMuseViewGap(input: {
       if (next && ev.viewCursor === next) {
         break
       }
-      if (typeof ev.method === 'string') {
+      if (ev.method === 'session/todoListChanged') {
+        input.replayTodos(ev.params, ev.viewCursor)
+      } else if (typeof ev.method === 'string') {
         onNotification(ev.method, ev.params)
       }
     }

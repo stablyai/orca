@@ -173,12 +173,13 @@ export function createMuseSessionTranslators(ctx: {
     onNameChanged: (name) => ctx.onNameChanged?.(ctx.orcaSessionId, name),
     onSkillsChanged: ctx.onSkillsChanged,
     onViewCursor: ctx.onViewCursor,
-    onViewGap: (after, next) =>
+    onViewGap: (after, next, replayTodos) =>
       void fillMuseViewGap({
         connection: ctx.connection,
         mspSessionId: ctx.mspSessionId,
         after,
         next,
+        replayTodos,
         onNotification: ctx.onNotification
       }),
     onAsyncEvents: (events) => lane.apply(events)
