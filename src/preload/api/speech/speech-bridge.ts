@@ -20,8 +20,7 @@ import type { PreloadApi } from '../../api-types'
 const audioPorts = new Map<string, MessagePort>()
 
 export const speechApi = {
-  getCatalog: (purpose?: 'setup'): Promise<SpeechModelManifest[]> =>
-    ipcRenderer.invoke('speech:getCatalog', purpose),
+  getCatalog: (): Promise<SpeechModelManifest[]> => ipcRenderer.invoke('speech:getCatalog'),
   getModelStates: (waitForModel?: string): Promise<SpeechModelState[]> =>
     ipcRenderer.invoke('speech:getModelStates', waitForModel),
   getOpenAiApiKeyStatus: (): Promise<{

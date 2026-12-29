@@ -4,7 +4,7 @@ import { release } from 'node:os'
 import { join } from 'node:path'
 import { previewSpeechCache } from './speech-model-files'
 import type { SttGpuPolicy } from './stt-worker-cpu-fallback'
-import { getSpeechEngineModulesDir, resolveSpeechProbeDirectory } from './stt-worker-paths'
+import { getSpeechEngineModulesDir } from './stt-worker-paths'
 
 const GPU_FAILURE_MARKER_FILE = 'speech-gpu-failed.json'
 
@@ -54,7 +54,10 @@ function failureKeyForVersion(version: string): string {
   return `${version}|${process.platform}|${process.arch}|${release()}`
 }
 
-export async function speechGpuProbeAllowed(modelsDir: string): Promise<boolean> {
+export async function speechGpuProbeAllowed(
+  modelsDir: string,
+  modulesDir: string
+): Promise<boolean> {
   if (restoring.has(modelsDir)) {
     return false
   }
@@ -65,12 +68,8 @@ export async function speechGpuProbeAllowed(modelsDir: string): Promise<boolean>
     return true
   }
   if (!cachedGpuFailureKey) {
-    const dir = await resolveSpeechProbeDirectory()
-    if (!dir) {
-      return false
-    }
     try {
-      const metadata = await readFile(join(dir, 'transcribe-cpp', 'package.json'), 'utf8')
+      const metadata = await readFile(join(modulesDir, 'transcribe-cpp', 'package.json'), 'utf8')
       cachedGpuFailureKey = failureKeyForVersion(JSON.parse(metadata).version)
     } catch {
       return false

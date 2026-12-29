@@ -1,25 +1,29 @@
 import { isOfferedSpeechModel } from './speech-model-retirement'
 import { PARAKEET_V3_LANGUAGES } from './dictation-language'
-import type { SpeechModelManifest } from '../speech-types'
+import type { SpeechModelManifest, VoiceSettings } from '../speech-types'
 
-type SpeechModelSuggestionOptions = {
+export type SpeechModelSuggestionOptions = {
   selectedModelId?: string
   dictationLanguage?: string
   uiLanguage?: string
-  preferredLanguages: readonly string[]
-  gpu: boolean
+  favorAccuracy: boolean
+}
+
+export function favorsAccurateSpeechModel(
+  machine: { platform: string; arch: string } | undefined,
+  speechGpu: VoiceSettings['speechGpu']
+): boolean {
+  return machine?.platform === 'darwin' && machine.arch === 'arm64' && speechGpu !== 'off'
 }
 
 function languageCode(tag: string): string {
   return tag.split('/').at(-1)?.trim().toLowerCase().split(/[-_]/)[0] ?? ''
 }
 
-function suggestedId({
-  preferredLanguages,
-  uiLanguage,
-  dictationLanguage,
-  gpu
-}: SpeechModelSuggestionOptions): string {
+function suggestedId(
+  preferredLanguages: readonly string[],
+  { uiLanguage, dictationLanguage, favorAccuracy: gpu }: SpeechModelSuggestionOptions
+): string {
   const preferences = [...preferredLanguages, uiLanguage ?? '']
     .map(languageCode)
     .filter((language) => language && language !== 'system')
@@ -44,6 +48,7 @@ function suggestedId({
 
 export function suggestSpeechModel(
   catalog: readonly SpeechModelManifest[],
+  language: string | readonly string[],
   options: SpeechModelSuggestionOptions
 ): SpeechModelManifest | undefined {
   const find = (id: string) =>
@@ -51,5 +56,6 @@ export function suggestSpeechModel(
       (model) => model.id === id && model.provider === 'local' && isOfferedSpeechModel(model)
     )
   const selected = options.selectedModelId && find(options.selectedModelId)
-  return selected || find(suggestedId(options))
+  const preferred = typeof language === 'string' ? [language] : language
+  return selected || find(suggestedId(preferred, options))
 }

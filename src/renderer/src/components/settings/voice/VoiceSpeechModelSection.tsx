@@ -34,7 +34,7 @@ type VoiceSpeechModelSectionProps = {
   setUpPending: boolean
   /** The team allows only models that run on this computer. */
   cloudBlocked: boolean
-  onSetUp: (modelId: string) => void
+  onSetUp: () => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
   onOpenCloudSetup: (modelId: string) => void
   onRefreshModelStates: () => void
@@ -66,12 +66,7 @@ export function VoiceSpeechModelSection({
   const [pendingDeleteModelIds, setPendingDeleteModelIds] = useState<ReadonlySet<string>>(
     () => new Set()
   )
-  const rows = voiceSpeechModelRows(catalog, modelStates, tab, ratingLanguage).filter(
-    ({ manifest, state }) =>
-      !manifest.hiddenByDefault ||
-      manifest.id === voiceSettings.sttModel ||
-      (state && state.status !== 'not-downloaded')
-  )
+  const rows = voiceSpeechModelRows(catalog, modelStates, tab, ratingLanguage)
 
   const setDeletePending = (modelId: string, pending: boolean): void =>
     setPendingDeleteModelIds((prev) => {
@@ -154,17 +149,13 @@ export function VoiceSpeechModelSection({
               setUpPending={setUpPending}
               deletePending={pendingDeleteModelIds.has(row.manifest.id)}
               onUse={(modelId) => onUpdateVoiceSettings({ sttModel: modelId })}
-              onDownload={(modelId) =>
-                voiceSettings.sttModel
-                  ? startSpeechModelDownload(modelId, onRefreshModelStates)
-                  : onSetUp(modelId)
-              }
+              onDownload={(modelId) => startSpeechModelDownload(modelId, onRefreshModelStates)}
               onCancelDownload={(modelId) =>
                 cancelSpeechModelDownload(modelId, onRefreshModelStates)
               }
               onDelete={deleteModel}
               onSetUpCloud={onOpenCloudSetup}
-              onSetUp={() => onSetUp(row.manifest.id)}
+              onSetUp={onSetUp}
             />
           ))}
         </div>

@@ -1,5 +1,4 @@
 import { speechGpuProbeAllowed } from './stt-gpu-failure-marker'
-import { resolveSpeechProbeDirectory } from './stt-worker-paths'
 import type { MessagePortMain } from 'electron'
 import {
   dictationVocabulary,
@@ -13,7 +12,7 @@ import { dictationConverterFor } from './dictation-traditional-chinese'
 import { getCatalogModel } from './model-catalog'
 import type { ModelManager } from './model-manager'
 import { sileroVadLanded } from './speech-vad-model'
-import type { SpawnSttWorkerProcess } from './stt-worker-process'
+import type { SpawnSttWorkerProcess, SttWorkerRequest } from './stt-worker-process'
 import { prewarmSttModel } from './stt-session-prewarm'
 import { startSttDictation } from './stt-session-start'
 import { createSttSessionState, sttEngineUsers, type SttSessionState } from './stt-session-state'
@@ -58,25 +57,28 @@ export function hasHardwareGpu(devices: readonly SpeechDevice[]): boolean {
 
 export async function probeSpeechGpu(
   spawn: SpawnSttWorkerProcess,
-  modulesDir?: string
+  speechModulesDir: string,
+  signal?: AbortSignal
 ): Promise<boolean> {
-  const speechModulesDir = modulesDir ?? (await resolveSpeechProbeDirectory())
-  if (!speechModulesDir) {
+  if (signal?.aborted) {
     return false
   }
   const worker = spawn()
   const { promise, resolve } = Promise.withResolvers<boolean>()
-  const timeout = setTimeout(() => resolve(false), 10_000)
+  const stop = (): void => resolve(false)
+  const timeout = setTimeout(stop, 10_000)
+  signal?.addEventListener('abort', stop)
   try {
-    worker.on('exit', () => resolve(false))
-    worker.on('error', () => resolve(false))
+    worker.on('exit', stop)
+    worker.on('error', stop)
     worker.on('message', (reply: { devices?: SpeechDevice[] }) =>
       resolve(hasHardwareGpu(reply.devices ?? []))
     )
-    worker.postMessage({ type: 'probe-backends', speechModulesDir })
+    worker.postMessage({ type: 'probe-backends', speechModulesDir } satisfies SttWorkerRequest)
     return await promise
   } finally {
     clearTimeout(timeout)
+    signal?.removeEventListener('abort', stop)
     worker.removeAllListeners()
     void worker.terminate().catch(() => undefined)
   }
@@ -114,10 +116,17 @@ export class SttService {
     })
   }
 
-  private readonly detectGpu = createSpeechGpuDetector(() => probeSpeechGpu(this.state.spawnWorker))
+  private readonly probeShutdown = new AbortController()
+  private detectGpu?: ReturnType<typeof createSpeechGpuDetector>
 
-  async hasSpeechGpu(): Promise<boolean> {
-    const allowed = await speechGpuProbeAllowed(this.state.modelManager.getModelsDir())
+  async hasSpeechGpu(modulesDir: string | null): Promise<boolean> {
+    if (!modulesDir || this.state.shutDown) {
+      return false
+    }
+    const allowed = await speechGpuProbeAllowed(this.state.modelManager.getModelsDir(), modulesDir)
+    this.detectGpu ??= createSpeechGpuDetector(() =>
+      probeSpeechGpu(this.state.spawnWorker, modulesDir, this.probeShutdown.signal)
+    )
     return this.detectGpu(allowed)
   }
 
@@ -234,6 +243,7 @@ export class SttService {
 
   /** For app exit: resolves once the speech process is gone; none starts after it. */
   shutDown(): Promise<void> {
+    this.probeShutdown.abort()
     return shutDownSttEngine(this.state)
   }
 }

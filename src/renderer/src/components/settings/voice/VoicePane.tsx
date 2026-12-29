@@ -20,7 +20,7 @@ import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-
 import { VoiceInputSettings } from './VoiceInputSettings'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
 import { VoiceDictationSettings } from './VoiceDictationSettings'
-import { setUpVoice } from './first-run-setup'
+import { startSpeechModelDownload } from './speech-model-download'
 import { VoiceModelUnloadSetting } from './VoiceModelUnloadSetting'
 import { VoiceSpeechModelSection } from './VoiceSpeechModelSection'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -29,6 +29,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { useLanguageReadiness } from '@/i18n/language-readiness'
 import { speechModelRatingLanguage } from '../../../../../shared/speech/models/speech-model-quality'
+import {
+  favorsAccurateSpeechModel,
+  suggestSpeechModel
+} from '../../../../../shared/speech/models/speech-model-suggestion'
 import { appStoreActions } from '@/store/actions'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
@@ -88,30 +92,17 @@ export function VoicePane({
     [updateSettings]
   )
 
-  const needsSuggestion = !voiceSettings.sttModel
   useEffect(() => {
     let cancelled = false
+    refreshModelStates()
     void window.api.speech
-      .getCatalog(needsSuggestion ? 'setup' : undefined)
+      .getCatalog()
       .then((nextCatalog) => {
         if (!cancelled) {
           setCatalog(nextCatalog)
         }
       })
       .catch(() => {})
-    return () => {
-      cancelled = true
-    }
-  }, [
-    needsSuggestion,
-    settings.uiLanguage,
-    voiceSettings.dictationLanguage,
-    voiceSettings.speechGpu
-  ])
-
-  useEffect(() => {
-    let cancelled = false
-    refreshModelStates()
     void window.api.speech
       .getOpenAiApiKeyStatus()
       .then((status) => {
@@ -137,30 +128,12 @@ export function VoicePane({
     return cleanup
   }, [refreshModelStates])
 
-  const setUpDictation = (modelId?: string): Promise<void> =>
-    setUpVoice({
-      readVoice: () => voiceSettingsRef.current,
-      updateVoice: updateVoiceSettings,
-      refresh: refreshModelStates,
-      markSeen: markFeatureTipsSeen,
-      catalog: loadedCatalog ?? undefined,
-      modelId,
-      setPending: (pending) => {
-        if (mountedRef.current) {
-          setPermissionPending(pending)
-        }
-      }
-    })
-
-  const toggleVoiceDictation = async (): Promise<void> => {
+  const toggleVoiceDictation = async (alongside?: Partial<VoiceSettings>): Promise<void> => {
     permission.clear()
-    if (!voiceSettings.enabled && !voiceSettings.sttModel) {
-      return setUpDictation()
-    }
     await handleVoiceDictationToggle({
       voiceEnabled: voiceSettings.enabled,
       markFeatureTipsSeen,
-      updateVoiceSettings,
+      updateVoiceSettings: (updates) => updateVoiceSettings({ ...alongside, ...updates }),
       requestMicrophonePermission: () =>
         window.api.developerPermissions.request({ id: 'microphone' }),
       setPermissionPending,
@@ -286,7 +259,25 @@ export function VoicePane({
       systemLanguageTag ?? undefined,
       settings.uiLanguage
     ) ?? 'en'
-  const suggestedModel = selectedModel ?? catalog.find((model) => model.recommended)
+  const platform = window.api.platform?.get()
+  const suggestedModel = suggestSpeechModel(catalog, ratingLanguage, {
+    selectedModelId: voiceSettings.sttModel,
+    favorAccuracy: favorsAccurateSpeechModel(platform, voiceSettings.speechGpu)
+  })
+
+  const setUpDictation = (): void => {
+    if (!suggestedModel) {
+      return
+    }
+    // Select and download first, so the download runs while the OS asks for the microphone.
+    const selection = { sttModel: suggestedModel.id }
+    updateVoiceSettings(selection)
+    startSpeechModelDownload(suggestedModel.id, refreshModelStates)
+    if (!voiceSettings.enabled) {
+      // The enable write repeats the selection: it can land before the first write's reply refreshes the ref.
+      void toggleVoiceDictation(selection)
+    }
+  }
 
   // Recommend a model only while dictation has none to use or already on its way.
   const setUpModelId =
@@ -318,7 +309,7 @@ export function VoicePane({
           setUpModelId={setUpModelId}
           setUpPending={permissionPending}
           cloudBlocked={cloudBlocked}
-          onSetUp={(id) => void setUpDictation(id)}
+          onSetUp={setUpDictation}
           onUpdateVoiceSettings={updateVoiceSettings}
           onOpenCloudSetup={openCloudSetup}
           onRefreshModelStates={refreshModelStates}

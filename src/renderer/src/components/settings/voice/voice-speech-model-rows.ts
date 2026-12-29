@@ -41,6 +41,12 @@ export function voiceSpeechModelRows(
       continue
     }
     const state = modelStates.find((s) => s.id === manifest.id)
+    if (
+      manifest.hiddenByDefault &&
+      (!state || (state.status === 'not-downloaded' && !state.needsUpdate))
+    ) {
+      continue
+    }
     if (!isOfferedSpeechModel(manifest)) {
       // Retired models stay listed only while their files are on disk.
       if (manifest.provider === 'local' && (state?.status === 'ready' || state?.needsUpdate)) {

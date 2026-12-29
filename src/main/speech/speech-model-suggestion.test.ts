@@ -4,11 +4,17 @@ import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from './model-catalog'
 
 function pick(preferredLanguages: string[], gpu: boolean, extra = {}) {
-  return suggestSpeechModel(SPEECH_MODEL_CATALOG, { preferredLanguages, gpu, ...extra })?.id
+  return suggestSpeechModel(SPEECH_MODEL_CATALOG, preferredLanguages, {
+    favorAccuracy: gpu,
+    ...extra
+  })?.id
 }
 
 describe('local speech suggestions', () => {
   it('reserves the English streaming model for English on hardware acceleration', () => {
+    expect(suggestSpeechModel(SPEECH_MODEL_CATALOG, 'ja', { favorAccuracy: false })?.id).toBe(
+      'qwen3-asr-0.6b'
+    )
     expect(pick(['en-GB', 'EN_us'], true)).toBe('parakeet-unified-en-0.6b')
     expect(pick(['en-US'], false)).toBe('parakeet-tdt-0.6b-v3-int8')
     expect(pick(['en', 'uk-UA', 'fr'], true)).toBe('parakeet-tdt-0.6b-v3-int8')

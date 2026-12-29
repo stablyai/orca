@@ -135,7 +135,7 @@ function handleDiscard(streamId: string): void {
 }
 
 function handleMessage(
-  msg: SttWorkerRequest | { type: 'probe-backends'; speechModulesDir: string },
+  msg: SttWorkerRequest,
   ports: readonly MessagePortMain[]
 ): void | Promise<void> {
   switch (msg.type) {
@@ -163,8 +163,8 @@ function handleMessage(
 }
 
 parentPort.onMessage((message, ports) => {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session host posts here, and it sends a speech request.
-  const msg = message as Parameters<typeof handleMessage>[0]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the session host posts here, and it sends SttWorkerRequest.
+  const msg = message as SttWorkerRequest
   if (msg.type === 'discard') {
     cancelStream(msg.streamId)
   }

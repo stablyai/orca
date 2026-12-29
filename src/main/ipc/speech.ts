@@ -10,7 +10,7 @@ import type { IpcHandleRegistrar } from './lazy-ipc-handle-group'
 import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abort'
 import { dictationTermsFor } from '../../shared/speech/dictation/dictation-dictionary'
 import { dictationTextSettingsFor } from '../../shared/speech/dictation/dictation-cleanup'
-import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from '../speech/model-catalog'
+import { SPEECH_MODEL_CATALOG } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
@@ -80,16 +80,7 @@ export function registerSpeechHandlers(
     }
   })
 
-  ipc.handle('speech:getCatalog', async (_event, purpose?: 'setup') => {
-    const catalog = getSupportedSpeechModels(SPEECH_MODEL_CATALOG)
-    if (purpose !== 'setup') {
-      return catalog
-    }
-    const suggested = await suggestHostSpeechModel(catalog, store.getSettings(), () =>
-      getSpeechSttService(store).hasSpeechGpu()
-    )
-    return catalog.map((model) => ({ ...model, recommended: model === suggested }))
-  })
+  ipc.handle('speech:getCatalog', () => getSupportedSpeechModels(SPEECH_MODEL_CATALOG))
   ipc.handle('speech:getModelStates', (_event, record?: string) =>
     getSpeechModelManager(store).getModelStates({ record })
   )

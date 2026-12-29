@@ -60,6 +60,20 @@ describe('speech backend detection', () => {
     }
   })
 
+  it('stops pending discovery at service shutdown', async () => {
+    const shutdown = new AbortController()
+    const worker = new SttWorkerChildProcess({
+      send: () => {},
+      kill: () => {
+        worker.receiveExit(null)
+      }
+    })
+    const result = probeSpeechGpu(() => worker, 'modules', shutdown.signal)
+    shutdown.abort()
+    expect(await result).toBe(false)
+    expect(worker.listenerCount('message')).toBe(0)
+  })
+
   it('treats a child crash before the response as CPU only', async () => {
     const worker = new SttWorkerChildProcess({
       send: () => {

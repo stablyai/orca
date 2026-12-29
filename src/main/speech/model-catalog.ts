@@ -272,19 +272,14 @@ export async function suggestHostSpeechModel(
   const preferred = hasAppEnvironment()
     ? (getAppEnvironment().getPreferredSystemLanguages?.() ?? [])
     : []
-  const preferredLanguages = clientLocale ? [clientLocale, ...preferred] : preferred
-  const options = {
-    preferredLanguages: preferredLanguages.length
-      ? preferredLanguages
-      : [Intl.DateTimeFormat().resolvedOptions().locale],
-    uiLanguage,
-    dictationLanguage: voice?.dictationLanguage
-  }
-  const cpu = suggestSpeechModel(catalog, { ...options, gpu: false })
+  const languages = clientLocale ? [clientLocale, ...preferred] : preferred
+  const locales = languages.length ? languages : [Intl.DateTimeFormat().resolvedOptions().locale]
+  const options = { uiLanguage, dictationLanguage: voice?.dictationLanguage }
+  const cpu = suggestSpeechModel(catalog, locales, { ...options, favorAccuracy: false })
   if (!cpu || voice?.speechGpu === 'off') {
     return cpu
   }
-  const gpu = suggestSpeechModel(catalog, { ...options, gpu: true })
+  const gpu = suggestSpeechModel(catalog, locales, { ...options, favorAccuracy: true })
   return gpu && gpu !== cpu && (await hasGpu()) ? gpu : cpu
 }
 

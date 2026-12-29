@@ -34,25 +34,7 @@ import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
 import { SessionSearchTipDialog } from './SessionSearchTipDialog'
 import { useSessionSearchTipSetup } from './use-session-search-tip-setup'
 import { VoiceDictationTipDialog } from './VoiceDictationTipDialog'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
-
-async function setUpVoiceFromTip(setPrimaryBusy: (busy: boolean) => void): Promise<void> {
-  setPrimaryBusy(true)
-  const readVoice = () => useAppStore.getState().settings?.voice ?? getDefaultVoiceSettings()
-  try {
-    const { setUpVoice } = await import('../settings/voice/first-run-setup')
-    await setUpVoice({
-      readVoice,
-      updateVoice: (updates) =>
-        appStoreActions.updateSettings({ voice: { ...readVoice(), ...updates } }),
-      refresh: appStoreActions.refreshModelStates,
-      markSeen: appStoreActions.markFeatureTipsSeen
-    })
-  } finally {
-    setPrimaryBusy(false)
-  }
-}
 
 export default function FeatureTipsModal(): JSX.Element | null {
   const t = useTranslate()
@@ -61,6 +43,7 @@ export default function FeatureTipsModal(): JSX.Element | null {
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
   const settings = useAppStoreKey('settings')
+  const updateSettings = appStoreActions.updateSettings
   const seenTipIds = useAppStoreKey('featureTipsSeenIds')
   const featureInteractions = useAppStoreKey('featureInteractions')
   const chatUiLaunchTipVariant = useAppStoreKey('chatUiLaunchTipVariant') ?? 'none'
@@ -203,7 +186,13 @@ export default function FeatureTipsModal(): JSX.Element | null {
         break
       }
       case 'enable-voice': {
-        await setUpVoiceFromTip(setPrimaryBusy)
+        const voice = settings?.voice ?? getDefaultVoiceSettings()
+        void updateSettings({
+          voice: {
+            ...voice,
+            enabled: true
+          }
+        })
         closeModal()
         openSettingsTarget({ pane: 'voice', repoId: null })
         openSettingsPage()

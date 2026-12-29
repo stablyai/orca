@@ -19,7 +19,7 @@ import {
   assertTeamAllowsCloudVoice,
   isCloudVoiceBlockedByTeam
 } from '../../speech/voice-team-policy'
-import { hasLocalSpeechRecognizer } from '../../speech/stt-worker-paths'
+import { getSpeechEngineModulesDir, hasLocalSpeechRecognizer } from '../../speech/stt-worker-paths'
 import {
   deleteLocalSpeechModel,
   getSpeechModelDeletionErrorCode
@@ -49,6 +49,7 @@ export class RuntimeMobileSpeechCatalog {
     })
     const stateById = new Map(states.map((state) => [state.id, state]))
     const cloudBlocked = isCloudVoiceBlockedByTeam()
+    const modulesDir = getSpeechEngineModulesDir()
     // Omit unsupported status variants; older phones could treat them as pickable models.
     const runnable = SPEECH_MODEL_CATALOG.filter(
       (manifest) =>
@@ -56,17 +57,20 @@ export class RuntimeMobileSpeechCatalog {
         (!manifest.hiddenByDefault ||
           manifest.id === voice.sttModel ||
           stateById.get(manifest.id)?.status === 'ready') &&
-        (isLocalSpeechModel(manifest) ? hasLocalSpeechRecognizer() : !cloudBlocked) &&
+        (isLocalSpeechModel(manifest) ? modulesDir !== null : !cloudBlocked) &&
         // Phones offer an unready cloud row as "add an OpenAI key", which can't set this one up.
         (manifest.provider !== 'openai-compatible' ||
           stateById.get(manifest.id)?.status === 'ready')
     )
-    const recommended = await suggestHostSpeechModel(
-      runnable,
-      settings,
-      () => getSpeechSttService(store).hasSpeechGpu(),
-      locale
-    )
+    // Session reads ask for worktree terms and mic readiness, without displaying model choices.
+    const recommended = worktreeId
+      ? undefined
+      : await suggestHostSpeechModel(
+          runnable,
+          settings,
+          () => getSpeechSttService(store).hasSpeechGpu(modulesDir),
+          locale
+        )
     const models: RuntimeSpeechModelSummary[] = runnable.map((manifest) => {
       const state = stateById.get(manifest.id)
       return {
