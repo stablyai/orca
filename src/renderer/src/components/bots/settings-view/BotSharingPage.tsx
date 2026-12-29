@@ -227,12 +227,10 @@ function BotTeammatesGroup({ bot }: { bot: Bot }): React.JSX.Element {
             {t('bots.sharingPage.add', 'Add')}
           </Button>
         </div>
-        {list.outsideTeam ? null : people}
+        {list.beyondTeam ? null : people}
       </SettingsInsetGroup>
-      {list.outsideTeam && list.people.length > 0 ? (
-        <SettingsInsetGroup
-          title={t('bots.teamShare.peopleOutsideTeam', 'People outside the team')}
-        >
+      {list.beyondTeam && list.people.length > 0 ? (
+        <SettingsInsetGroup title={t('bots.teamShare.fullAccess', 'Full access')}>
           {people}
         </SettingsInsetGroup>
       ) : null}

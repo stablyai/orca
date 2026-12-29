@@ -51,7 +51,7 @@ type TeamChanges = ReadonlyMap<string, BotTeam | null>
 
 export class BotShareRoles {
   private loaded: ReadonlyMap<string, BotTeam> | null = null
-  /** The file is there but can't be read: nobody is known to be more than a Member. */
+  /** The file is there but can't be read: whoever has a bot through a team waits. */
   private unreadable = false
   private readAgainAt = 0
   private writing: Promise<void> = Promise.resolve()
@@ -77,9 +77,14 @@ export class BotShareRoles {
     return this.standingOf(person).access
   }
 
-  /** Absent when they have the bot by hand alone. */
+  /** Absent when they have the bot by hand, on the team or not. */
   roleOf(person: Person): TeamRole | undefined {
     return this.standingOf(person).role
+  }
+
+  /** `roleOf` as the team was last read; absent while that can't be read, when nobody's is certain. */
+  teamRoleNow(person: Person): TeamRole | undefined {
+    return this.teamOf(person.botId) ? this.roleOf(person) : undefined
   }
 
   /** Who a Member is sent to: the bot's owner, then the team's owners and admins, by name: an unnamed
@@ -216,10 +221,7 @@ export class BotShareRoles {
     const people = botIds.flatMap((botId) => this.peopleOf(botId))
     const read = () => ({
       access: people.map((person) => this.accessOf(person)),
-      teams: botIds.map((id) => {
-        const team = this.teamOf(id)
-        return [this.isPaused(id), team?.people, team?.withoutAccount]
-      })
+      teams: botIds.map((id) => [this.isPaused(id), this.teamOf(id)?.people])
     })
     const before = read()
     change()
@@ -249,17 +251,20 @@ export class BotShareRoles {
     if (!share) {
       return { access: 'none' }
     }
+    // By hand is full access, whatever the team says of them: it gives, and never takes away.
+    if (!isTeamShareId(share.shareId)) {
+      return { access: 'full' }
+    }
     const team = this.teamOf(person.botId)
-    const throughTeam = isTeamShareId(share.shareId)
     if (this.unreadable) {
-      return { access: throughTeam ? 'paused' : 'member', role: 'member' }
+      return { access: 'paused', role: 'member' }
     }
     // A share of an earlier time the team had this bot gives nothing.
     const role =
-      team && (!throughTeam || share.shareId.startsWith(teamShareIdPrefix(team.key)))
+      team && share.shareId.startsWith(teamShareIdPrefix(team.key))
         ? team.people.find(({ accountId }) => accountId === person.accountId)?.role
         : undefined
-    if (throughTeam && (!role || this.isPaused(person.botId))) {
+    if (!role || this.isPaused(person.botId)) {
       return role ? { access: 'paused', role } : { access: 'none' }
     }
     return { access: role === 'member' ? 'member' : 'full', role }
@@ -296,7 +301,7 @@ export class BotShareRoles {
       if (!isFileMissing(error)) {
         this.unreadable = true
         this.readAgainAt = this.now() + READ_AGAIN_MS
-        console.error('[bots] could not read who may change shared bots; nobody else can:', error)
+        console.error('[bots] could not read who has shared bots through a team; they wait:', error)
       } else {
         this.unreadable = false
       }

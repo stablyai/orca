@@ -220,8 +220,8 @@ function ShareForm({
         ) : null}
         {list.people.length > 0 ? (
           <h3 className="px-6 pt-4 pb-1 text-xs font-medium text-muted-foreground">
-            {list.outsideTeam
-              ? t('bots.teamShare.peopleOutsideTeam', 'People outside the team')
+            {list.beyondTeam
+              ? t('bots.teamShare.fullAccess', 'Full access')
               : t('bots.teamShare.peopleWithAccess', 'People with access')}
           </h3>
         ) : null}

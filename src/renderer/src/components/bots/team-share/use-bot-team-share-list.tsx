@@ -27,12 +27,11 @@ import { useBotTeamEveryone, type BotTeamEveryoneRow } from './use-bot-team-ever
 import { useRemoveTeammateAccess, type TeammateAccessRemoval } from './use-remove-teammate-access'
 
 export type BotTeamShareList = {
-  /** The account the agent's host is signed in as; null while it isn't, and with `outsideTeam`. */
+  /** The account the agent's host is signed in as; null while it isn't, and with `beyondTeam`. */
   owner: TeamShareOwner | null
   /** "Everyone on the team"; none without a team, or while the host hasn't answered. */
   everyone: BotTeamEveryoneRow | null
-  /** Added by hand; who has the agent from the team alone is behind `everyone`. Beside the team's
-   *  switch, while it gives everybody on the team the agent, only who is not on the team. */
+  /** Added by hand; who has the agent from the team alone is behind `everyone`. */
   people: readonly TeamSharePerson[]
   query: string
   onQueryChange: (query: string) => void
@@ -53,11 +52,11 @@ export type BotTeamShareList = {
   /** Asks in the app's confirm unless skipped, then removes. */
   onRemove: (person: TeamSharePerson) => void
   removal: TeammateAccessRemoval
-  onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
+  onResend: (person: TeamSharePerson) => void
   /** A declined person, asked again under a new share id. */
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
-  /** `people` are only those outside the team. */
-  outsideTeam: boolean
+  /** `people` are only those with more than the team gives them. */
+  beyondTeam: boolean
 }
 
 export function useBotTeamShareList(
@@ -145,34 +144,30 @@ export function useBotTeamShareList(
     }
     return saved
   }
-  // Paused or not readable, the team gives nobody the agent: who has it by hand is news then.
-  const outsideTeam =
+  // Paused or not readable, the team gives nobody the agent: everybody who has it is listed then.
+  const beyondTeam =
     readsTeam && everyone !== null && everyone.on && everyone.readable && !everyone.paused
-  const listed = teamSharePeople(bot.shares).flatMap((person) =>
+  const people = teamSharePeople(bot.shares).filter((person) => {
+    if (person.kind !== 'account') {
+      return true
+    }
+    if (!isTeamShareId(person.key)) {
+      // The team gives its owners and admins as much.
+      return !beyondTeam || (everyone.roles[person.key] ?? 'member') === 'member'
+    }
     // Who declined is listed only to be asked again, once the host says they can be; who was asked
     // again and has not answered, only in People.
-    isTeamShareId(person.key) &&
-    person.kind === 'account' &&
-    (person.answer === 'declined'
-      ? !everyone?.askAgain.includes(person.key)
+    return person.answer === 'declined'
+      ? !beyondTeam && everyone?.askAgain.includes(person.key)
       : person.answer === 'pending'
-        ? readsTeam
-        : everyone)
-      ? []
-      : person.kind === 'account' &&
-          person.answer !== 'declined' &&
-          everyone?.roles[person.key] === 'member'
-        ? { ...person, member: true }
-        : person
-  )
-  const people = outsideTeam
-    ? listed.filter(({ key }) => !isTeamShareId(key) && !everyone.roles[key])
-    : listed
+        ? !readsTeam
+        : !everyone
+  })
   return {
-    owner: outsideTeam ? null : owner,
+    owner: beyondTeam ? null : owner,
     everyone,
     people,
-    outsideTeam,
+    beyondTeam,
     query,
     onQueryChange: setQuery,
     suggestions,
@@ -208,7 +203,7 @@ export function useBotTeamShareList(
     },
     removal,
     onResend: (person) =>
-      void resendBotTeamShare(bot, person.key)
+      void resendBotTeamShare(bot, person.key, true)
         .then(({ emailed }) => {
           if (!emailed) {
             toast.message(t('bots.teamShare.emailNotSent', 'Email not sent'))
@@ -217,6 +212,6 @@ export function useBotTeamShareList(
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
-      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
+      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key, false))
   }
 }

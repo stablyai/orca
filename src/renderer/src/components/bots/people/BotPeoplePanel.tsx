@@ -25,6 +25,7 @@ import { BotTeamShareDialogHost } from '../team-share/BotTeamShareDialogHost'
 import { useBotPanelSharing } from '../team-share/use-bot-panel-sharing'
 import { isTeamShareId } from '#shared/bots/sharing/bot-share-role'
 import { useBotTeamShareList, type BotTeamShareList } from '../team-share/use-bot-team-share-list'
+import type { BotTeamEveryoneRow } from '../team-share/use-bot-team-everyone'
 import {
   teamSharePersonName,
   teamSharePersonWaiting,
@@ -334,9 +335,7 @@ function PeopleList({
               name={person.name}
               description={
                 [
-                  person.shareId && everyone?.roles[person.shareId] === 'member'
-                    ? t('bots.teamShare.member', 'Member')
-                    : '',
+                  teamAccessLabel(person.shareId, everyone, t),
                   person.name === person.email ? '' : person.email
                 ]
                   .filter(Boolean)
@@ -387,6 +386,25 @@ function PeopleList({
       {manage?.dialog}
     </div>
   )
+}
+
+/** With the team's switch on, who only uses the bot and who has all of it; else everybody has all. */
+function teamAccessLabel(
+  shareId: string | undefined,
+  everyone: BotTeamEveryoneRow | null | undefined,
+  t: ReturnType<typeof useTranslate>
+): string {
+  if (!shareId || !everyone?.on) {
+    return ''
+  }
+  if (!isTeamShareId(shareId)) {
+    return t('bots.teamShare.fullAccess', 'Full access')
+  }
+  return everyone.roles[shareId] === 'member'
+    ? t('bots.teamShare.member', 'Member')
+    : everyone.paused
+      ? ''
+      : t('bots.teamShare.fullAccess', 'Full access')
 }
 
 /** Built like the Connectors tab's empty state: marks, one line, one button. */

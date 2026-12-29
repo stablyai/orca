@@ -24426,13 +24426,11 @@
         "percentLabel": "Kontext zu {{percent}} % genutzt",
         "title": "Kontext",
         "estimated": "Anhand der letzten Antwort geschätzt.",
-        "deferredNote": "Bei Bedarf geladen. Nicht in der Nutzung enthalten.",
+        "onDemand": "Bei Bedarf, nicht mitgezählt",
         "categories": {
           "systemPrompt": "Systemprompt",
           "systemTools": "Systemtools",
-          "deferredSystemTools": "Systemtools (bei Bedarf)",
           "mcpTools": "MCP-Tools",
-          "deferredMcpTools": "MCP-Tools (bei Bedarf)",
           "mcpInstructions": "MCP-Anweisungen",
           "customAgents": "Eigene Agenten",
           "memoryFiles": "Gedächtnisdateien",
@@ -35086,7 +35084,7 @@
       "owner": "Eigentümer",
       "peopleWithAccess": "Personen mit Zugriff",
       "accessWarningTeam": "Personen, mit denen du teilst, können denselben Zugriff auf {{host}} und deine Konten haben wie du.",
-      "peopleOutsideTeam": "Personen außerhalb des Teams",
+      "fullAccess": "Vollzugriff",
       "remove": "Entfernen",
       "removePerson": "{{name}} entfernen",
       "resendInvite": "Einladung erneut senden",
@@ -36005,7 +36003,6 @@
     "contactGroup": "Bot-Gruppe",
     "contactBot": "Bot",
     "reasoning": "Denkprozess",
-    "openInTerminal": "Im Terminal öffnen",
     "commandNotRunnable": "Befehl nicht ausführbar",
     "otherAgents": "Andere Agenten",
     "terminalIgnoresModel": "{{agent}} verwendet im Terminal ein eigenes Modell. Deine Auswahl gilt für Chats.",
@@ -36821,8 +36818,7 @@
     "orcaFail": "Orca-Update fehlgeschlagen",
     "prep": "Vorbereitung…",
     "ready": "Orca bereit",
-    "readyTitle": "Orca v{{v}} bereit",
-    "restart": "Neu starten"
+    "readyTitle": "Orca v{{v}} bereit"
   },
   "window": {
     "workspaceHeader": {
@@ -37284,6 +37280,8 @@
     "noProject": "Kein Projekt",
     "command": "Auszuführender Befehl",
     "commandPlaceholder": "Auszuführender Befehl (optional)",
+    "openBrowser": "Browser öffnen",
+    "newFile": "Neue Datei",
     "disconnected": "{{name}} ist getrennt.",
     "branchInUse": "Ein Arbeitsbereich verwendet {{branch}} bereits.",
     "taskPlaceholder": "Aufgabe beschreiben, / für Skills, @ für Dateien",
@@ -37333,6 +37331,8 @@
     "noMatchesHelp": "Versuche es mit weniger Wörtern oder füge einen Link ein.",
     "showClosedIssues": "Geschlossene Issues anzeigen",
     "showClosedPullRequests": "Zusammengeführte und geschlossene anzeigen",
-    "noTypedSources": "Noch keine Issues oder Pull Requests"
+    "noTypedSources": "Noch keine Issues oder Pull Requests",
+    "alwaysStartNew": "Immer in einem neuen Arbeitsbereich starten?",
+    "alwaysStartLast": "Immer im letzten Arbeitsbereich starten?"
   }
 }

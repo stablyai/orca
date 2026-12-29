@@ -3,7 +3,6 @@
 import { randomUUID } from 'node:crypto'
 import type { Bot } from '#shared/bot-types'
 import { isTeamShareId, teamShareIdPrefix, type BotTeam } from '#shared/bots/sharing/bot-share-role'
-import { normalizeShareEmail } from '#shared/bots/sharing/bot-team-shares'
 import type { BotTeamEveryoneView } from '#shared/bots/sharing/bot-team-everyone'
 import type { BotController } from '../core/bot-controller'
 import { TeamLists, type SeenTeam, type TeamListRead } from './team-list-read'
@@ -87,13 +86,9 @@ export class BotTeamEveryone {
       paused: on !== undefined && shareRoles.isPaused(botId),
       roles: Object.fromEntries(
         shares.flatMap((share) => {
-          const person =
-            share.kind === 'account'
-              ? on?.people.find(({ accountId }) => accountId === share.accountId)
-              : on &&
-                [...on.people, ...(on.withoutAccount ?? [])].find(
-                  ({ email }) => email === normalizeShareEmail(share.email)
-                )
+          const person = on?.people.find(
+            ({ accountId }) => share.kind === 'account' && accountId === share.accountId
+          )
           return person ? [[share.shareId, person.role]] : []
         })
       ),
@@ -132,8 +127,7 @@ export class BotTeamEveryone {
           throw new Error('Couldn’t read who is on the team. Try again.')
         }
         const people = teamInOrder([], read.people)
-        const { at: readAt, withoutAccount } = read
-        const team: BotTeam = { ...active, key: randomUUID(), readAt, people, withoutAccount }
+        const team: BotTeam = { ...active, key: randomUUID(), readAt: read.at, people }
         if (offeredTeamShares(this.bot(botId).shares ?? [], team).leftOut > 0) {
           throw new Error(`${active.teamName} has too many people.`)
         }
@@ -187,8 +181,7 @@ export class BotTeamEveryone {
       }
       if (read.kind === 'team') {
         const { notOnItSince: _since, ...rest } = team
-        const people = teamInOrder(team.people, read.people)
-        changes.set(id, { ...rest, readAt: read.at, people, withoutAccount: read.withoutAccount })
+        changes.set(id, { ...rest, readAt: read.at, people: teamInOrder(team.people, read.people) })
       } else if (team.notOnItSince === undefined) {
         changes.set(id, { ...team, notOnItSince: read.at })
       } else if (read.at - team.notOnItSince >= NOT_ON_TEAM_ENDS_MS) {

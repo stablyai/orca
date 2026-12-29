@@ -30,12 +30,7 @@ export const BotTeamSchema = lazyZodSchema(() =>
         // A role this Orca doesn't know allows the least.
         role: z.enum(TEAM_ROLES).catch('member')
       })
-    ),
-    /** Who is on it without an Orca account yet, by email. Only for what the owner is shown: it gives
-     *  nobody anything. */
-    withoutAccount: z
-      .array(z.object({ email: z.string(), role: z.enum(TEAM_ROLES).catch('member') }))
-      .optional()
+    )
   })
 )
 export type BotTeam = z.infer<typeof BotTeamSchema>
