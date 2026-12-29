@@ -1,5 +1,4 @@
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { newAgentLoaderEnabled } from '#shared/settings/new-agent-loader'
 import { useTranslate } from '@/i18n/use-translate'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
@@ -30,7 +29,7 @@ export function NewAgentLoaderExperimentalSetting({
         </div>
         <Switch
           aria-label={entry.title}
-          checked={newAgentLoaderEnabled(settings)}
+          checked={settings.experimentalNewAgentLoader === true}
           onCheckedChange={(checked) =>
             void updateSettings({ experimentalNewAgentLoader: checked })
           }
