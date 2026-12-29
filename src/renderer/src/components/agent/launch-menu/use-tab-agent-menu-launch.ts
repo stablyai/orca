@@ -89,11 +89,16 @@ export function useTabAgentMenuLaunch({
         return false
       }
       const { agent } = row
-      if (prompt === undefined && !draft?.prompt && startsMemberSideChat(worktreeId, agent)) {
+      const custom = row.kind === 'cli' ? row.custom : undefined
+      if (
+        !custom &&
+        prompt === undefined &&
+        !draft?.prompt &&
+        startsMemberSideChat(worktreeId, agent)
+      ) {
         return true
       }
-      const entry = getCatalogEntry(agent)
-      const label = entry?.label ?? agent
+      const label = custom?.name ?? getCatalogEntry(agent)?.label ?? agent
       const chosen =
         draft &&
         agentPickerFreshLaunchInputs(
@@ -122,6 +127,7 @@ export function useTabAgentMenuLaunch({
             }
           : {}),
         agent,
+        ...(custom ? { launchCommand: custom.command, quickCommandLabel: custom.name } : {}),
         ...(chosen
           ? chosen
           : // Like the New Agent shortcut, a bot home's chat starts on the bot's saved choices.

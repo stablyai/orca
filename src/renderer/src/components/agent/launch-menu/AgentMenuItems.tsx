@@ -5,8 +5,10 @@ import {
   isAgentMenuZeroReady,
   listAgentMenuRows
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import React, { useRef, useState } from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
+import { CustomAgentMenuItems } from './CustomAgentMenuItems'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
 import {
   DropdownMenuItem,
@@ -223,6 +225,16 @@ export function ProjectedAgentMenuItems({
             </React.Fragment>
           )
         })
+      )}
+      {detectionError || model.pickerContext?.executionHostId !== LOCAL_EXECUTION_HOST_ID ? null : (
+        <CustomAgentMenuItems
+          rows={rows}
+          detectedIds={detectedIds}
+          executionHostId={model.pickerContext.executionHostId}
+          terminalPending={model.terminalPending}
+          disabled={disabled}
+          runLaunch={runLaunch}
+        />
       )}
       <div
         // A mouse the menu opened under sends enter without focus, so blur could not release it.
