@@ -200,6 +200,11 @@ export class PromptHoldGate {
           if (!this.stopped) {
             callbacks.broadcastPromptAware(event, heard)
           }
+        },
+        broadcastRaisedTogether: (event) => {
+          if (!this.stopped) {
+            callbacks.broadcastRaisedTogether(event)
+          }
         }
       },
       () => this.stopped

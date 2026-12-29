@@ -83,12 +83,16 @@ export class ChatWorkerApprovalWatch {
     session.approvals.set(approvalId, dispatchIds)
   }
 
-  async check(sessionId: string): Promise<void> {
+  /** `only` limits the read to one approval, so a burst of new ones is not re-read for each of them. */
+  async check(sessionId: string, only?: string): Promise<void> {
     const session = this.sessions.get(sessionId)
     if (!session || this.deps.signal.aborted) {
       return
     }
     for (const [approvalId, dispatchIds] of session.approvals) {
+      if (only !== undefined && approvalId !== only) {
+        continue
+      }
       // An unreadable chat proves nothing: keep watching.
       const prompt = await (this.deps.readPrompt ?? readChatWorkerPrompt)(
         sessionId,

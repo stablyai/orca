@@ -239,7 +239,7 @@ export function chatWorkerTurnStopReporter(
             if (payload) {
               approvals.track(stop.sessionId, payload.approvalId, dispatch.id)
               // Answered between the read and this report: no later journal change would say so.
-              void approvals.check(stop.sessionId)
+              void approvals.check(stop.sessionId, payload.approvalId)
               if (
                 reported &&
                 !payload.personOnly &&
