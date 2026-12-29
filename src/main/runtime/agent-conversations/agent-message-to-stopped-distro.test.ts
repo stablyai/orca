@@ -404,9 +404,9 @@ it.each([
     rrule: 'FREQ=DAILY',
     dtstart: HOST_TEST_NOW
   })
-  vi.spyOn(runtime, 'showAutomation').mockReturnValue(automation)
+  vi.spyOn(runtime.parts.commands.automations, 'show').mockReturnValue(automation)
   const automations = new AutomationService(store)
-  runtime.setAutomationService(automations)
+  runtime.parts.commands.automations.setService(automations)
   if (target.distro === 'launch-floating') {
     floatingIn(target.distro, runtime)
   }
