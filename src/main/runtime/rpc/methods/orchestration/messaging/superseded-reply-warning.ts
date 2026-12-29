@@ -18,10 +18,14 @@ import type { OrchestrationPartyIdentity } from '#shared/orchestration/mailbox/o
 import type { SendRecipientWarning } from './recipient-routing'
 import { localOrchestrationCliCommand } from '../../../../orchestration/workers/launch/orchestration-cli-command'
 
-type TaskMail = {
+type CoordinatorScope = {
+  before?: string
+  binding?: { runId: string; handle: string }
+}
+
+type TaskMail = CoordinatorScope & {
   fromWorker?: string
   toWorker?: DispatchContextRow
-  before?: string
 }
 
 /** Warn without blocking. Only a worker and its coordinator or direct helper share a task across threads. */
@@ -65,6 +69,17 @@ export function supersededReplyWarning(
            COALESCE(newer.thread_id, newer.id) = ?4
            OR (NOT EXISTS (SELECT 1 FROM bot_requests WHERE message_id = newer.id)
              AND (?5 IS NULL OR newer.created_at < datetime(?5))
+             AND (?9 IS NULL OR EXISTS (
+               SELECT 1 FROM run_coordinator_handles binding
+               WHERE binding.run_id = ?9 AND binding.terminal_handle = ?10
+                 AND binding.first_bound_at <= original.created_at
+                 AND NOT EXISTS (
+                   SELECT 1 FROM run_coordinator_handles successor
+                   WHERE successor.run_id = binding.run_id
+                     AND successor.first_bound_at > binding.first_bound_at
+                     AND successor.first_bound_at <= newer.created_at
+                 )
+             ))
              AND ((?6 IS NOT NULL AND EXISTS (
                SELECT 1 FROM message_dispatch_provenance p
                WHERE p.message_id = newer.id AND p.dispatch_id = ?6
@@ -92,7 +107,9 @@ export function supersededReplyWarning(
       task?.before ?? null,
       task?.fromWorker ?? null,
       task?.toWorker?.id ?? null,
-      runMailbox ? (task?.toWorker?.assignee_handle ?? null) : null
+      runMailbox ? (task?.toWorker?.assignee_handle ?? null) : null,
+      task?.binding?.runId ?? null,
+      task?.binding?.handle ?? null
     ) as { id: string; same_thread: number; rows_since: number } | undefined
   if (!newer) {
     return undefined
@@ -146,7 +163,9 @@ function taskMail(
   }
   // A send to a Dispatch may record only the recipient, so check the helper's parent directly.
   const helper = db.dispatchLookup.getLatestDispatchForTerminal(from, pane ?? undefined)
-  return helper?.creator_dispatch_id === target.id && isDispatchAssignee(helper, from, pane)
+  return helper?.creator_dispatch_id === target.id &&
+    isDispatchAssignee(helper, from, pane) &&
+    parseDispatchUtcMs(helper.created_at) <= Date.parse(mail.created_at)
     ? { toWorker: target }
     : undefined
 }
@@ -177,7 +196,7 @@ function coordinatorScope(
   handle: string,
   paneKey: string | null,
   sentAt: string
-): { before?: string } | undefined {
+): CoordinatorScope | undefined {
   const creator = isDispatchCreator(worker, handle, paneKey)
   if (handle === `run:${worker.run_id}` || (worker.creator_dispatch_id && creator)) {
     return {}
@@ -187,12 +206,15 @@ function coordinatorScope(
     return undefined
   }
   if (!hasRunBindingKey(runCoordinatorKey(run))) {
-    // After run-use, the new Run can still name the old handle for a reminted terminal's pane.
-    if (creator || hasLedRun(db, run.id, handle)) {
-      return {}
+    // run-use overwrites updated_at. The remembered handle keeps its first binding time.
+    if (hasLedRun(db, run.id, handle)) {
+      return { binding: { runId: run.id, handle } }
     }
     const previous = paneKey && db.runs.getCurrentRunForPane(paneKey)?.coordinator_handle
-    return previous && hasLedRun(db, run.id, previous) ? {} : undefined
+    if (previous && hasLedRun(db, run.id, previous)) {
+      return { binding: { runId: run.id, handle: previous } }
+    }
+    return creator && run.consumer_generation === 2 ? {} : undefined
   }
 
   const current =
@@ -202,11 +224,24 @@ function coordinatorScope(
       orcaSessionId: parseOrcaSessionAddress(handle)
     }) ||
     (!paneKey && handle === run.coordinator_handle)
-  // A binding change and mail stamped in the same second have no reliable order.
   if (current) {
-    return run.consumer_generation === 1 || Date.parse(sentAt) > Date.parse(run.updated_at)
-      ? {}
-      : undefined
+    if (run.consumer_generation === 1 || Date.parse(sentAt) > Date.parse(run.updated_at)) {
+      return {}
+    }
+    // Refreshing a terminal handle in the same pane also bumps the consumer generation.
+    if (
+      paneKey &&
+      run.coordinator_pane_key &&
+      isEquivalentPaneKey(paneKey, run.coordinator_pane_key)
+    ) {
+      if (run.consumer_generation === 2 && creator && worker.creator_pane_key) {
+        return {}
+      }
+      if (handle !== run.coordinator_handle && hasLedRun(db, run.id, handle)) {
+        return { binding: { runId: run.id, handle } }
+      }
+    }
+    return undefined
   }
   // Only the first handover gives the original creator's mail a known end time.
   return creator && run.consumer_generation === 2 && hasLedRun(db, run.id, handle)

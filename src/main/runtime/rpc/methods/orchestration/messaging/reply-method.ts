@@ -241,6 +241,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       paneKey ?? undefined
     )
     const senderDispatchId = assignment?.id
+    // An implicit reply is stored from the mailbox, but its reader can still be a worker.
+    const reader = params.from === undefined ? sessionCallerOf(orchestrationCaller) : undefined
+    const readerAssignment = reader?.terminalHandle
+      ? db.dispatchLookup.getActiveDispatchForIdentity(
+          reader.terminalHandle,
+          reader.paneKey ?? undefined
+        )
+      : assignment
     // Read before the reply is stored, so a reply to one's own mail never counts as newer mail.
     const supersededWarning = supersededReplyWarning(
       db,
@@ -251,7 +259,7 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
         paneKey,
         orcaSessionId: null
       },
-      assignment,
+      readerAssignment,
       runtime.parts.records.getTerminalPaneKey(original.from_handle)
     )
     // The answer's record and its mail commit together, so a crash between them can't keep one alone.
