@@ -1,4 +1,5 @@
 import {
+  getTerminalQuickCommandAction,
   getTerminalQuickCommandScope,
   isTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
@@ -68,7 +69,7 @@ export function rememberTerminalQuickCommandDialogDraft(
   }
 }
 
-/** Whether closing loses anything typed, also in the action that is not on screen. */
+/** Whether closing loses anything entered, also in the action that is not on screen. */
 export function hasUnsavedTerminalQuickCommandDraft(
   command: TerminalQuickCommand,
   draft: TerminalQuickCommand,
@@ -79,6 +80,7 @@ export function hasUnsavedTerminalQuickCommandDraft(
     JSON.stringify([
       value.label,
       getTerminalQuickCommandScope(value),
+      getTerminalQuickCommandAction(value),
       rememberTerminalQuickCommandDialogDraft(from, value)
     ])
   const saved = createTerminalQuickCommandDialogDraftMemory(command, fallbackAgent)
