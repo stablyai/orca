@@ -112,7 +112,10 @@ function show(hostId: ExecutionHostId, listed: readonly HostAccessRequest[]): vo
 }
 
 /** Reads one host's waiting requests, and toasts the ones this window has not listed before. */
-async function refreshHostAccessRequests(hostId: ExecutionHostId): Promise<void> {
+async function refreshHostAccessRequests(
+  hostId: ExecutionHostId,
+  openingRequestId?: string
+): Promise<void> {
   const result = await callRuntimeRpc(botHostTarget(hostId), 'bots.access.list').catch(() => null)
   if (!result) {
     return
@@ -137,7 +140,11 @@ async function refreshHostAccessRequests(hostId: ExecutionHostId): Promise<void>
   seenByHost.set(hostId, seen)
   show(hostId, listed)
   if (fresh.length > 0) {
-    announce(fresh.filter((request) => !decided.has(request.requestId)))
+    announce(
+      fresh.filter(
+        (request) => !decided.has(request.requestId) && request.requestId !== openingRequestId
+      )
+    )
   }
 }
 
@@ -148,7 +155,7 @@ export async function findAccessRequest(
   const matches = (entry: HostAccessRequest): boolean =>
     entry.requestId === requestId && entry.botId === bot.id && entry.hostId === bot.hostId
   if (!requests.some(matches)) {
-    await refreshHostAccessRequests(bot.hostId)
+    await refreshHostAccessRequests(bot.hostId, requestId)
   }
   return requests.find(matches) ?? null
 }

@@ -245,7 +245,10 @@ function installWorkspaceWindowIpcEvents(
     )
     void activityWindow
       .consumePendingAgentOpen()
-      .catch(() => null)
+      .catch((error: unknown) => {
+        console.error('[activity] pending agent open failed', error)
+        return null
+      })
       .then((pending) => {
         const newest = liveOpens?.at(-1) ?? pending
         liveOpens = null
