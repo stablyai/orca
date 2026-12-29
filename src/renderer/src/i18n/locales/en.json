@@ -16215,6 +16215,7 @@
           "updating": "Updating Orca on {{host}}…",
           "starting": "Starting Orca on {{host}}…",
           "notServing": "Orca couldn’t confirm that its server on {{host}} is answering.",
+          "programMissing": "Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.",
           "hostNewer": "Runs a newer version of Orca’s server than this app; it keeps that version.",
           "failureDetails": "Details",
           "cause": {

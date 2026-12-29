@@ -48,6 +48,17 @@ function serverStatusLine(
   if (target.orcadFence?.sourceChangedAt) {
     return sourceChangedLine(t)
   }
+  if (status?.kind === 'managed' && status.serving?.programMissing) {
+    return {
+      tone: 'destructive',
+      text: t(
+        'auto.components.settings.sshHostServer.programMissing',
+        'Orca’s server isn’t running on {{host}} because its files there are missing or can’t be read. Connect to install them again.',
+        { host: target.label }
+      ),
+      detail: status.serving.detail
+    }
+  }
   if (status?.kind === 'managed' && status.serving) {
     return {
       tone: 'warning',

@@ -12504,6 +12504,7 @@
           "updating": "Atualizando Orca em {{host}}…",
           "starting": "Iniciando Orca em {{host}}…",
           "notServing": "O Orca não conseguiu confirmar se o servidor em {{host}} está respondendo.",
+          "programMissing": "O servidor do Orca não está em execução em {{host}} porque os arquivos dele estão ausentes ou não podem ser lidos. Conecte para instalá-los novamente.",
           "hostNewer": "Executa uma versão do servidor Orca mais recente que este aplicativo; essa versão será mantida.",
           "failureDetails": "Detalhes",
           "cause": {

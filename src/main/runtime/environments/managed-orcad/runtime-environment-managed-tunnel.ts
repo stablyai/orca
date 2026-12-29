@@ -300,13 +300,35 @@ export function publishRestoreUpdate(
   })
 }
 
+function programMissingOn(targetId: string, environmentId: string): boolean {
+  const current = getSshHostServerStatus(targetId)
+  return (
+    current?.kind === 'managed' &&
+    current.environmentId === environmentId &&
+    current.serving?.programMissing === true
+  )
+}
+
 export function installManagedOrcadStartStatus(): void {
   setManagedOrcadStartListener({
     starting: (target) => {
       rememberManagedServerNotes(target.id)
       publishHostServerStatus(target.id, { kind: 'setting-up', phase: 'starting' })
     },
+    answered: (target, environmentId) => {
+      if (programMissingOn(target.id, environmentId)) {
+        clearManagedServerNotes(target.id, environmentId)
+      }
+    },
     settled: (target, environmentId, serving) => {
+      // Asked again every few seconds; only the first answer is news.
+      if (
+        serving.state === 'unverifiable' &&
+        serving.programMissing &&
+        programMissingOn(target.id, environmentId)
+      ) {
+        return
+      }
       if (serving.state === 'started') {
         void forgetLaunchSessionVerdictLazily(target.id).catch(() => {})
       }

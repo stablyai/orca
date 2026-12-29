@@ -121,7 +121,10 @@ function admitServingNote(value: unknown): SshManagedServerServingNote | undefin
     typeof value.detail === 'string'
     ? {
         state: 'unverifiable',
-        detail: clampUtf8TextPrefix(value.detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES)
+        detail: clampUtf8TextPrefix(value.detail, SSH_CONNECTION_ERROR_MAX_UTF8_BYTES),
+        ...('programMissing' in value && value.programMissing === true
+          ? { programMissing: true as const }
+          : {})
       }
     : undefined
 }

@@ -6,6 +6,8 @@ export type ManagedOrcadStartListener = {
   starting: (target: SshTarget) => void
   /** Unverifiable results include the reason and log tail. */
   settled: (target: SshTarget, environmentId: string, serving: OrcadManagedServing) => void
+  /** It answers without a start of ours, e.g. after another desktop repaired it. */
+  answered: (target: SshTarget, environmentId: string) => void
 }
 
 let startListener: ManagedOrcadStartListener | null = null

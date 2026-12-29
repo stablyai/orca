@@ -8,6 +8,7 @@ import type { OrcadSlotOptions } from '../activation/orcad-recovery-slot'
 import { managedOrcadSlot } from './orcad-managed-runtime-context'
 import { resolveOrcadRemoteContext } from '../install/orcad-remote-context'
 import type { OrcadHostTransport } from '../install/orcad-host-transport'
+import { OrcadProgramMissingError } from '../install/orcad-remote-build-hash'
 import {
   getManagedOrcadCrashLoopBrake,
   wakeManagedOrcadUnlessCrashLooping
@@ -19,7 +20,7 @@ export type OrcadManagedServing =
   | { state: 'serving' }
   /** Forwards must follow the restarted server's bound port. */
   | { state: 'started'; boundPort: number | null }
-  | { state: 'unverifiable'; detail: string }
+  | { state: 'unverifiable'; detail: string; programMissing?: true }
 
 export type OrcadManagedServingInput = {
   environment: KnownRuntimeEnvironment
@@ -80,6 +81,7 @@ export function ensureManagedOrcadServing(
   ) {
     getManagedOrcadCrashLoopBrake().noteServing(id, answeredAt)
     endOrcadLaunchBlockStreaksOn(transport.connection)
+    getManagedOrcadStartListener()?.answered(input.target, id)
     return Promise.resolve({ state: 'serving' })
   }
   const next: ServingCheck = { ...transport, check: checkAndStart(input) }
@@ -108,6 +110,7 @@ async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadMana
   if (await input.probe(input.environment, PROBE_TIMEOUT_MS)) {
     getManagedOrcadCrashLoopBrake().noteServing(input.environment.id)
     endOrcadLaunchBlockStreaksOn(input.connection)
+    getManagedOrcadStartListener()?.answered(input.target, input.environment.id)
     return { state: 'serving' }
   }
   let starting = false
@@ -117,7 +120,9 @@ async function checkAndStart(input: OrcadManagedServingInput): Promise<OrcadMana
     starting = true
     getManagedOrcadStartListener()?.starting(input.target)
   })
-  if (starting || braked) {
+  // A missing program fails before a start is announced, and nobody would learn of it.
+  const programMissing = serving.state === 'unverifiable' && serving.programMissing === true
+  if (starting || braked || programMissing) {
     getManagedOrcadStartListener()?.settled(input.target, input.environment.id, serving)
   }
   return serving
@@ -167,7 +172,11 @@ async function wakeIfStopped(
     return { state: 'unverifiable', detail }
   } catch (error) {
     console.warn(`[ssh] Could not start the managed Orca server on ${label}:`, error)
-    return { state: 'unverifiable', detail: errorMessage(error) }
+    return {
+      state: 'unverifiable',
+      detail: errorMessage(error),
+      ...(error instanceof OrcadProgramMissingError ? { programMissing: true as const } : {})
+    }
   }
 }
 

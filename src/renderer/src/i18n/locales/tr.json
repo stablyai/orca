@@ -16055,6 +16055,7 @@
           "updating": "{{host}} üzerinde Orca güncelleniyor…",
           "starting": "{{host}} üzerinde Orca başlatılıyor…",
           "notServing": "Orca, {{host}} üzerindeki sunucusunun yanıt verdiğini doğrulayamadı.",
+          "programMissing": "Orca sunucusu {{host}} üzerinde çalışmıyor çünkü dosyaları eksik veya okunamıyor. Yeniden yüklemek için bağlanın.",
           "hostNewer": "Bu uygulamadakinden daha yeni bir Orca sunucusu sürümü çalışıyor; mevcut sürüm korunur.",
           "failureDetails": "Ayrıntılar",
           "cause": {

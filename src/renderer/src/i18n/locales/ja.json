@@ -14967,6 +14967,7 @@
           "updating": "{{host}} 上の Orca を更新中…",
           "starting": "{{host}} 上の Orca を起動中…",
           "notServing": "Orca は {{host}} 上のサーバーが応答していることを確認できませんでした。",
+          "programMissing": "{{host}} 上の Orca サーバーのファイルが見つからないか読み取れないため、サーバーは実行されていません。接続すると再インストールされます。",
           "hostNewer": "このアプリより新しい Orca サーバーを実行しています。そのバージョンが維持されます。",
           "failureDetails": "詳細",
           "cause": {

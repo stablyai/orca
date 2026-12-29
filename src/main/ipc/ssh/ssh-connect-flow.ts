@@ -55,6 +55,7 @@ import {
   isSshUserDisconnected
 } from '../../ssh/connection/ssh-user-disconnect'
 import {
+  disconnectSshHostForUser,
   isManagedServerRemovalHeld,
   liftSshHostUserDisconnect,
   resumeRuntimeEnvironmentStatus
@@ -92,6 +93,11 @@ export async function connectTarget(
     return admitConnect(targetId, true, options.quiet === true)
   }
   clearSshCredentialDeclined(targetId)
+  const server = getSshHostServerStatus(targetId)
+  if (server?.kind === 'managed' && server.serving?.programMissing) {
+    // The server's files are put back once per SSH connection, so this Connect needs a new one.
+    await disconnectSshHostForUser(targetId)
+  }
   // Only explicit user connects may lift the re-pair and crash-loop caps.
   const managedEnvironmentId = getManagedOrcadFenceEnvironmentId(
     getSshTargetRegistryStore()?.getTarget(targetId)
