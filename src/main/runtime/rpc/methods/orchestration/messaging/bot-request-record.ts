@@ -66,7 +66,9 @@ export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequ
   }
   const sender = resolveOrchestrationParty(mail.from_handle, db)
   const named =
-    /^dispatch:(.+)$/.exec(sender.address)?.[1] ?? parsePayload(mail.payload)?.dispatchId
+    /^dispatch:(.+)$/.exec(sender.address)?.[1] ??
+    parsePayload(mail.payload)?.dispatchId ??
+    db.dispatchBriefs.dispatchThatMailed(messageId)
   const dispatch =
     typeof named === 'string'
       ? db.dispatches.getDispatchContextById(named)

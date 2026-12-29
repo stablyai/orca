@@ -22,7 +22,7 @@ import { getLocalChatActions } from '../../../../local-connectors/chat-actions'
 import { actsForOwner, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { BotActingTurn } from '../../../../bots/access/bot-request-asker'
 import { readIsForAnother, whomBotTurnIsFor } from '../../../../bots/turns/bot-read-for'
-import { botTurnFor, runningTurnOf } from '../../../../bots/turns/bot-turn-for'
+import { botTurnFor, runningTurnOf, sameSession } from '../../../../bots/turns/bot-turn-for'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcContext } from '../../core'
 import { ConnectorActError } from './connector-act-error'
@@ -85,8 +85,10 @@ async function localReadIsFor(
   { verifiedSessionId, turn: known }: LocalCaller,
   answersConversation: boolean
 ): Promise<BotRequestAsker> {
+  // Another chat's call is for nobody this turn is for.
+  const others = verifiedSessionId !== undefined && !sameSession(verifiedSessionId, sessionId)
   const turn = known ?? (await runningTurnOf(runtime, sessionId).catch(() => null))
-  if (!turn) {
+  if (others || !turn) {
     return { kind: 'unknown', notOwner: true }
   }
   if ((await botTurnFor(runtime, sessionId, { verifiedSessionId }, turn)) === 'owner') {

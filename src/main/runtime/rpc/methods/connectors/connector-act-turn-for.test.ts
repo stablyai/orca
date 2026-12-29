@@ -534,6 +534,31 @@ describe('whom a turn is for, in its reads and its posts', () => {
     })
   })
 
+  it('names nobody to an app this computer reads when another chat calls', async () => {
+    const whom: unknown[] = []
+    onTestFinished(
+      registerLocalChatActions({
+        source: 'lark',
+        places: async () => [],
+        capabilities: async () => null,
+        resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
+        act: async (_input, { readIsFor }) => {
+          whom.push(await readIsFor())
+          return { ok: true, result: {} }
+        }
+      })
+    )
+    journal.thread = null
+    run([OWNER], { opens: fromDana })
+    for (const caller of [CHAT, OTHER_CHAT]) {
+      await CONNECTOR_ACT_METHOD.handler(
+        { sessionId: CHAT, verb: 'read', ref: 'lark:cli_1:oc_2', args: {} },
+        context(caller)
+      )
+    }
+    expect(whom).toMatchObject([{ userId: 'U_DANA' }, { kind: 'unknown', notOwner: true }])
+  })
+
   it('keeps the owner’s own next message theirs, though it names no sender', async () => {
     for (const thread of [SLACK_THREAD, null]) {
       journal.thread = thread

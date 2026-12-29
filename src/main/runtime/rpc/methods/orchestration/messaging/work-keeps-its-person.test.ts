@@ -468,6 +468,20 @@ describe('work a turn starts', () => {
     expect(workerMailIsFor(mail.db, report(id, 'term_other', false))).toBeNull()
   })
 
+  it('keeps a worker’s mail for whom it worked when it sent it, once it is at another task', async () => {
+    chatOf(RANGER_THREAD, OWNER)
+    turns(RANGER_THREAD, fromDana)
+    await start()
+    const { message: asked } = await mail.sent(WORKER, {
+      to: `run:${run.id}`,
+      type: 'question',
+      subject: 'Which map?'
+    })
+    turns(RANGER_THREAD, typed)
+    await start()
+    expect(workerMailIsFor(mail.db, asked.id)).toMatchObject([{ userId: 'U_DANA' }])
+  })
+
   it('lets a chat an asker’s turn hands a task to write on its item', async () => {
     sessionsOf.ranger!.push(WORKER)
     chatOf(RANGER_THREAD, OWNER)

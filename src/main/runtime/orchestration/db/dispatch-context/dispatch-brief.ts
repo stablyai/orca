@@ -102,7 +102,13 @@ export class DispatchBriefStore extends OrchestrationStore {
     return this.readText('acts_for', worker, root)
   }
 
-  private readText(column: 'brief_fetched_at' | 'acts_for', where: string, value: string) {
+  /** The Dispatch Orca recorded a mail from. */
+  dispatchThatMailed(messageId: string): string | null {
+    const recorded = 'SELECT dispatch_id FROM message_dispatch_provenance WHERE message_id = ?1'
+    return this.readText('id', `id = (${recorded})`, messageId)
+  }
+
+  private readText(column: 'id' | 'brief_fetched_at' | 'acts_for', where: string, value: string) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: SELECT of one nullable TEXT column.
     const row = this.db
       .prepare(
