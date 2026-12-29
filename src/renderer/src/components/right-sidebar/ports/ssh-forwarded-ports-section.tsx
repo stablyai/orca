@@ -1,6 +1,6 @@
 import React, { useState } from 'react'
 import { ChevronRight, Plus } from 'lucide-react'
-import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
@@ -39,13 +39,10 @@ export function SshForwardedPortsSection({
     connectionId,
     (entry) => entry ?? NO_FORWARDS
   )
-  // Only SSH hosts save forwards across restarts, so only they have saved forwards that didn't start.
-  const unrestored = useAppStoreKey(
+  const unrestored = useAppStoreEntry(
     'unrestoredPortForwardsByConnection',
-    (unrestoredPortForwardsByConnection) =>
-      owner.kind === 'ssh'
-        ? (unrestoredPortForwardsByConnection[connectionId] ?? NO_UNRESTORED)
-        : NO_UNRESTORED
+    connectionId,
+    (entry) => entry ?? NO_UNRESTORED
   )
   const count = forwards.length + unrestored.length
   const [collapsed, setCollapsed] = useState(false)
@@ -106,7 +103,7 @@ export function SshForwardedPortsSection({
             {unrestored.map((forward) => (
               <SshUnrestoredPortRow
                 key={`${forward.localPort}:${forward.remoteHost}:${forward.remotePort}`}
-                targetId={connectionId}
+                owner={owner}
                 forward={forward}
               />
             ))}

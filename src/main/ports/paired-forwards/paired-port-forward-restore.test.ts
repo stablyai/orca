@@ -11,9 +11,12 @@ import { runtimeHostKeyFingerprint } from '../../runtime/environments/catalog/ru
 import {
   addPairedPortForward,
   closeAllPairedPortForwards,
+  closePairedPortForwards,
   configurePairedPortForwards,
   ensurePairedPortForward,
   listPairedPortForwards,
+  pairedPortForwardSnapshot,
+  removeSavedPairedPortForward,
   restorePairedPortForwards
 } from './paired-port-forwards'
 import { PairedPortForwardTunnel } from './paired-port-forward-tunnel'
@@ -39,11 +42,17 @@ async function freePort(): Promise<number> {
 
 function configureWithSaved(
   record: PairedServerSavedPortForwards,
-  currentHostKey: string
+  currentHostKey: string,
+  connected = () => true
 ): Map<string, unknown> {
   const saved = new Map<string, unknown>([['env-1', record]])
   configurePairedPortForwards({
-    resolveConnection: async () => ({ connection: connectionWithHostKey(currentHostKey) }),
+    resolveConnection: async () => {
+      if (!connected()) {
+        throw new Error('The paired server is disconnected')
+      }
+      return { connection: connectionWithHostKey(currentHostKey) }
+    },
     onChanged: () => {},
     saved: {
       all: () => Object.fromEntries(saved),
@@ -86,6 +95,34 @@ describe('paired port forward restore', () => {
     configureWithSaved(record, 'server-key-a')
     await restorePairedPortForwards('env-1')
     expect(listPairedPortForwards('env-1').map((entry) => entry.localPort)).toEqual([localPort])
+  })
+
+  it('exposes a saved forward after disconnect so it can be removed before reconnect', async () => {
+    const localPort = await freePort()
+    const forward = { localPort, remoteHost: 'localhost', remotePort: 5173, label: 'Preview' }
+    const keep = { localPort: await freePort(), remoteHost: 'localhost', remotePort: 5174 }
+    const record = {
+      hostKeyFingerprint: runtimeHostKeyFingerprint('server-key-a'),
+      forwards: [forward, keep]
+    }
+    let connected = true
+    const saved = configureWithSaved(record, 'server-key-a', () => connected)
+    await restorePairedPortForwards('env-1')
+    expect(pairedPortForwardSnapshot('env-1').unrestored).toEqual([])
+    connected = false
+    await closePairedPortForwards('env-1')
+    expect(saved.get('env-1')).toMatchObject(record)
+    expect(pairedPortForwardSnapshot('env-1')).toEqual({
+      environmentId: 'env-1',
+      forwards: [],
+      unrestored: [forward, keep]
+    })
+    await removeSavedPairedPortForward('env-1', forward)
+    expect(pairedPortForwardSnapshot('env-1').unrestored).toEqual([keep])
+
+    connected = true
+    await restorePairedPortForwards('env-1')
+    expect(listPairedPortForwards('env-1').map((entry) => entry.remotePort)).toEqual([5174])
   })
 
   it('never dials a server whose host key changed since the forward started', async () => {

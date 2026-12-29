@@ -1,4 +1,4 @@
-import type { PortForwardEntry } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { PortForwardEntry, SavedPortForward } from '#shared/remote-runtime/ssh/ssh-types'
 
 /** The connection that carries a forward: an SSH session, or a paired server's own connection. */
 export type PortForwardOwner =
@@ -40,6 +40,16 @@ export async function removePortForward(owner: PortForwardOwner, id: string): Pr
   await (owner.kind === 'ssh'
     ? window.api.ssh.removePortForward({ id })
     : requireRuntimePortForwards().remove({ id }))
+}
+
+export function removeSavedPortForward(
+  owner: PortForwardOwner,
+  { localPort, remoteHost, remotePort }: SavedPortForward
+): Promise<void> {
+  const mapping = { localPort, remoteHost, remotePort }
+  return owner.kind === 'ssh'
+    ? window.api.ssh.removeSavedPortForward({ targetId: owner.targetId, ...mapping })
+    : requireRuntimePortForwards().removeSaved({ environmentId: owner.environmentId, ...mapping })
 }
 
 function requireRuntimePortForwards() {

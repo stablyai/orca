@@ -22,10 +22,15 @@ export type PairedPortForwardStore = {
 }
 
 let store: PairedPortForwardStore | null = null
+let onReplaced: ((environmentId: string) => void) | undefined
 let pendingMoves: RestoredPortForwardMove[] = []
 
-export function setPairedPortForwardStore(next: PairedPortForwardStore | null): void {
+export function setPairedPortForwardStore(
+  next: PairedPortForwardStore | null,
+  notifyReplaced: (environmentId: string) => void
+): void {
   store = next
+  onReplaced = notifyReplaced
 }
 
 export function savedPairedPortForwardEnvironmentIds(): string[] {
@@ -113,6 +118,7 @@ export function replaceSavedPairedPortForwards(
   record: PairedServerSavedPortForwards
 ): void {
   store?.set(environmentId, record)
+  onReplaced?.(environmentId)
 }
 
 export function recordRestoredPortForwardMove(
