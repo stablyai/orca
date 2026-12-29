@@ -10,10 +10,11 @@ import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function useChecksPanelCreatedReview({
   workspace,
+  panel,
   review,
   polling,
   reviewActions
-}: Pick<ChecksPanelGroups, 'workspace' | 'review' | 'polling' | 'reviewActions'>) {
+}: Pick<ChecksPanelGroups, 'workspace' | 'panel' | 'review' | 'polling' | 'reviewActions'>) {
   const { activeWorktree, activeWorktreeId, branch, operationStore, repo } = workspace
   const {
     fetchHostedReviewForBranch,
@@ -79,11 +80,17 @@ export function useChecksPanelCreatedReview({
           }
           const refreshedGitLabReview =
             refreshedReview?.provider === 'gitlab' ? refreshedReview : null
+          // Linking the new MR can change the context before its details arrive.
+          const linkedKey = panel.contextKeyForGitLabMR(result.number)
           await fetchGitLabDetails({
             mrNumberOverride: result.number,
             headShaOverride: refreshedGitLabReview?.headSha,
             projectRefOverride: refreshedGitLabReview?.gitlabProject,
-            commitAsCurrent: true
+            commitAsCurrent: true,
+            isRequestCurrent: () =>
+              panel.mountedRef.current &&
+              (panel.panelContextKeyRef.current === panel.panelContextKey ||
+                panel.panelContextKeyRef.current === linkedKey)
           })
           return
         }
@@ -116,6 +123,7 @@ export function useChecksPanelCreatedReview({
       linkedGitLabMR,
       linkedPR,
       operationStore,
+      panel,
       refreshLinkedGitHubPullRequest,
       repo,
       setRightSidebarOpen,

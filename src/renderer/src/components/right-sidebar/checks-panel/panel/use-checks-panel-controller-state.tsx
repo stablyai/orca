@@ -225,7 +225,7 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
   const sshConnectionStatus = useAppStoreKey('sshConnectionStates', (sshConnectionStates) =>
     repoConnectionId ? sshConnectionStates.get(repoConnectionId)?.status : undefined
   )
-  const panelContextKey = buildChecksPanelGitStatusContextKey({
+  const panelContext = {
     repoId: repo?.id,
     worktreeId: activeWorktreeId,
     worktreePath: activeWorktreePath,
@@ -239,7 +239,8 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
     repoConnectionId,
     localExecutionScope,
     pushTarget: activeWorktreePushTarget
-  })
+  }
+  const panelContextKey = buildChecksPanelGitStatusContextKey(panelContext)
   const panelContextKeyRef = useRef(panelContextKey)
   panelContextKeyRef.current = panelContextKey
   return {
@@ -268,6 +269,8 @@ export function useChecksPanelControllerState(target: ChecksPanelHostTarget) {
       isPanelVisible,
       panelContextKey,
       panelContextKeyRef,
+      contextKeyForGitLabMR: (linkedGitLabMR: number) =>
+        buildChecksPanelGitStatusContextKey({ ...panelContext, linkedGitLabMR }),
       mountedRef,
       confirm
     },
