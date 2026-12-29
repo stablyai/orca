@@ -52,7 +52,6 @@ const RATCHET_INPUTS = {
   'check-area-direction-ratchet.mjs': ['src/', 'mobile/'],
   'check-cloud-file-size-ratchet.mjs': ['cloud/', '.oxlintrc.json'],
   'check-compat-tag-ratchet.mjs': ['src/', 'mobile/', 'cloud/'],
-  'check-daemon-blocking-call-ratchet.mjs': ['src/main/'],
   'check-e2e-typecheck-ratchet.mjs': ['tests/', 'config/tsconfig.e2e.json'],
   'check-focus-read-ratchet.mjs': ['src/renderer/src/', 'src/shared/'],
   'check-host-list-render-ratchet.mjs': ['src/renderer/src/'],
@@ -478,7 +477,6 @@ const PRODUCT_RATCHETS = new Set([
   'check-render-write-ratchet.mjs',
   'check-bot-card-field-reader-ratchet.mjs',
   'check-compat-tag-ratchet.mjs',
-  'check-daemon-blocking-call-ratchet.mjs',
   'check-direct-link-open-ratchet.mjs',
   'check-focus-read-ratchet.mjs',
   'check-folder-cycle-ratchet.mjs',
@@ -496,7 +494,6 @@ const PRODUCT_RATCHETS = new Set([
   'check-zod-prefer-lazy-ratchet.mjs'
 ])
 const FILE_COUNT_RATCHETS = [
-  'check-daemon-blocking-call-ratchet.mjs',
   'check-layout-writer-ratchets.mjs',
   'check-render-path-translate-ratchet.mjs'
 ]
@@ -515,7 +512,6 @@ const CLONE_CACHED_RATCHETS = [
 const RATCHET_SHARED_MODULES = {
   'config/scripts/static-analysis/process-boundaries/gated-call-use-collector.mjs': [
     ...MAIN_BLOCKING_RATCHETS,
-    'check-daemon-blocking-call-ratchet.mjs',
     'check-main-sync-spawn-ratchet.mjs',
     'check-recurring-timer-ratchet.mjs'
   ],
