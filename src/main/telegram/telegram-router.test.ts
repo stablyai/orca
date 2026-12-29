@@ -226,7 +226,8 @@ describe('TelegramRouter', () => {
     await heard(-1005555, 1, { migrate_from_chat_id: -5555 })
     // Its numbers begin again: 7 is somebody's message to the others now.
     expect(await heard(-1005555, 9, replyTo(7, -1005555))).toEqual({ kind: 'ignore' })
-    expect(await heard(-1005555, 10, asks)).toMatchObject({ isNewThread: true })
+    const asksUnder7 = { ...asks, ...replyTo(7, -1005555), text: asks.text }
+    expect(await heard(-1005555, 10, asksUnder7)).toMatchObject({ isNewThread: true })
   })
 
   it('strips the group mention but keeps the same username in inline code', async () => {
