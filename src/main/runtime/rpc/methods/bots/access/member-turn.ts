@@ -1,7 +1,7 @@
 // The second net under what a bot is told in a team Member's turn (`bot-writer-line.ts`): its own Orca
 // commands that change it are refused, only when it is certain that Members alone wrote the turn.
 // Anything less certain passes, so nobody who may change the bot is ever refused.
-import type { AutomationBotTarget } from '#shared/automation-bot-target'
+import type { Automation } from '#shared/automations/automation-definition'
 import { isAutomationWrite, memberMayNotRun } from '#shared/bots/sharing/member-refused-commands'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
 import { memberMayCall } from '../../../../../bots/team-share/teammate-rules'
@@ -63,13 +63,12 @@ export async function memberInTurn(
   return accountId ? { accountId } : null
 }
 
-type AutomationWrite = {
+type AutomationFields = Partial<Pick<Automation, 'bot' | 'on' | 'precheck'>>
+type AutomationWrite = AutomationFields & {
   id?: string
   automationId?: string
   callerSessionId?: string
-  bot?: AutomationBotTarget
-  precheck?: object | null
-  updates?: { bot?: AutomationBotTarget; precheck?: object | null }
+  updates?: AutomationFields
 }
 
 /** Whether to refuse a command a bot's chat runs in a Member's turn; false, with nothing read, for a
@@ -107,6 +106,10 @@ export function memberTurnRefuses(
       }
       // Nor one with a check command, which would not run (`botPrecheckRefusal`).
       if (write.precheck || write.updates?.precheck) {
+        return true
+      }
+      // Nor one that makes a new webhook, which an empty id asks for.
+      if ([write, write.updates].some((made) => made?.on?.some(({ id }) => id === ''))) {
         return true
       }
       if (savedId === undefined) {

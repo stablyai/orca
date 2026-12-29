@@ -274,6 +274,9 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   expect(await refusedAutomation('automation.create', RANGER_THREAD, {})).toBe(true)
   const precheck = { command: 'true', timeoutSeconds: 1 }
   expect(await refusedAutomation('automation.create', RANGER_THREAD, { bot, precheck })).toBe(true)
+  const on = (id: string) => [{ id, source: 'webhook', event: 'call', rev: 0 }]
+  const hooked = { bot, on: on('') }
+  expect(await refusedAutomation('automation.create', RANGER_THREAD, hooked)).toBe(true)
   const removes = (automation: object) => {
     saved = { bot, ...automation }
     return refusedAutomation('automation.delete', RANGER_THREAD, { id: 'a1' })
@@ -290,6 +293,10 @@ it('saves a Member’s automation as theirs in anyone’s chat, and leaves them 
   expect(await moved('ranger')).toBe(false)
   const checked = { id: 'a1', updates: { precheck } }
   expect(await refusedAutomation('automation.update', RANGER_THREAD, checked)).toBe(true)
+  const hooks = (id: string) =>
+    refusedAutomation('automation.update', RANGER_THREAD, { id: 'a1', updates: { on: on(id) } })
+  expect(await hooks('')).toBe(true)
+  expect(await hooks('hook-1')).toBe(false)
   expect(await moved('other')).toBe(true)
   saved = { bot: { ...bot, botId: 'other', home: 'lea' } }
   expect(await moved('ranger')).toBe(true)
