@@ -48,7 +48,7 @@ export async function triggerOmissions(
     return {}
   }
   try {
-    const omitted = await context.runtime.getConnectorCloud()?.omittedTriggers()
+    const omitted = await context.runtime.parts.bots.getConnectorCloud()?.omittedTriggers()
     if (!omitted?.length) {
       return {}
     }

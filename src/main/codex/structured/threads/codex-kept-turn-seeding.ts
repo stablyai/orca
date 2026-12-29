@@ -30,7 +30,11 @@ import { appResourceUri } from '../mcp-apps/codex-mcp-apps'
 export type SavedTurnTiming = (
   turnId: string,
   empty: boolean
-) => Promise<Omit<CodexKeptTurnState, 'id' | 'running'>>
+) => Promise<
+  Omit<CodexKeptTurnState, 'id' | 'running'> & {
+    savedOutcome?: ReturnType<typeof readAgentJournalTurnOutcome>
+  }
+>
 
 /** A saved turn row's start and opener; none when unread (its end then writes Codex's facts). */
 export function savedTurnTiming(
@@ -53,6 +57,8 @@ export function savedTurnTiming(
             .catch(() => null)
         : null
     return {
+      savedOutcome:
+        turn.state === 'running' || turn.endInferred ? null : readAgentJournalTurnOutcome(turn),
       ...(refusal?.kind === 'status' ? { refusedPrompt: true as const } : {}),
       ...(startedAt !== undefined ? { startedAt } : {}),
       // Earliest: no opener read in this run can predate the one the live run saw.

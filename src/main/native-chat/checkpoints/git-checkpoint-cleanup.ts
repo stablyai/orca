@@ -21,6 +21,7 @@ import {
   removeCaptureIndexesForScopes
 } from './git-checkpoint-capture-index'
 import { isCaptureIndexUnchanged } from './git-checkpoint-index-staleness'
+import { readCheckpointCommitMetadata } from './git-checkpoint-commit-metadata'
 import { listLfsFilterNames } from './git-checkpoint-lfs-filters'
 import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
@@ -80,6 +81,8 @@ export async function copyGitCheckpointRefIfUnchanged(
     prefix,
     head,
     tree,
+    readUnopenedFolders: async () =>
+      (await readCheckpointCommitMetadata(target, commit)).unopenedFolders,
     onDiffersFromHead
   })
   if (!unchanged) {
