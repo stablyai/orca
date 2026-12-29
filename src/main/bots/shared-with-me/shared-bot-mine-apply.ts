@@ -59,7 +59,9 @@ export function applySharedBotMine(
     closeLink: (shareId: string) => void
   },
   shares: readonly MineShare[],
-  read: number
+  read: number,
+  /** Whose list it is, saved with each entry. */
+  account: string | null
 ): SharedBotHostEntry[] {
   const { store, held } = deps
   held.applyMine(shares, read)
@@ -81,6 +83,7 @@ export function applySharedBotMine(
     const hostKey = sharedBotHostKey({ offer, hostKey: share.hostKey })
     const next: SharedBotHostEntry = {
       ...rest,
+      ...(account === null ? {} : { account }),
       botName: share.botName,
       ownerName: share.ownerName,
       ...(hostKey ? { hostKey } : {}),
