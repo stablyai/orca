@@ -110,8 +110,15 @@ export const ConnectorBotSlackState = lazyZodSchema(() =>
       // The app works as it is, yet predates permissions this cloud's manifest asks for: setting it up
       // again grants them. Offered, never asked for.
       updateAvailable: z.literal(true).optional(),
-      // The bot's account's Slack name and picture; left out without its Slack link.
-      poster: z.object({ name: z.string(), avatarUrl: optionalConnectorAvatarUrl }).optional(),
+      // The Slack person linked to the bot's account there; left out without one. An older cloud leaves
+      // out their id.
+      poster: z
+        .object({
+          userId: z.string().optional(),
+          name: z.string(),
+          avatarUrl: optionalConnectorAvatarUrl
+        })
+        .optional(),
       /** The bot's account has no Slack person linked there, so the bot doesn't know its owner. */
       needsOwner: z.literal(true).optional().catch(undefined)
     })

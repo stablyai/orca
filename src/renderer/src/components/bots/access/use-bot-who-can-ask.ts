@@ -88,8 +88,9 @@ export function useBotWhoCanAsk(bot: Bot, service: BotWhoCanAskService) {
   const host = useBotHostLabel(bot.hostId)
   const owner = onOwnAccount
     ? t('bots.whoCanAsk.you', 'You')
-    : (service.ownerName ??
-      t('bots.whoCanAsk.hostAccount', '{{host}}’s account', { host: host ?? '' }))
+    : service.ownerName ||
+      bot.shareViewer?.ownerName ||
+      t('bots.whoCanAsk.hostAccount', '{{host}}’s account', { host: host ?? '' })
 
   const confirmAccess = useConfirmBotAccess()
   const takes = service.accessRequests

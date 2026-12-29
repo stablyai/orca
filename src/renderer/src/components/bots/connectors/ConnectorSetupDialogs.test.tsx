@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act } from 'react'
-import { cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { cleanup, fireEvent, render, renderHook, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { makeBot } from '../../automations/automations-page-fixtures'
 import type { GoogleHostView } from '../google/google-connect-client'
@@ -11,6 +11,7 @@ import { withBotConnectorRuntime } from '@/lib/bot-connector-host-calls.test-fix
 import type { ConnectorBotSlackState } from '#shared/connector-bot-slack-contract'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { BotSlackSection } from '../slack/BotSlackSection'
+import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
 import { useConnectorSetup } from './ConnectorSetupDialogs'
 
 const google = vi.hoisted(() => {
@@ -83,6 +84,12 @@ const inSlack: Extract<ConnectorBotSlackState, { state: 'installed' }> = {
   installerName: 'Ben Park'
 }
 const scout = { ...makeBot(), slack: { appId: 'A1', teamId: 'T1' } }
+const MAYAS = {
+  accountId: 'acc-ben',
+  role: 'member' as const,
+  ownerName: 'maya',
+  teammates: []
+}
 const LINK = { name: 'Link', description: 'Link your Slack account' }
 
 function stubSlack(slack: ConnectorBotSlackState): void {
@@ -108,4 +115,24 @@ it('asks the owner to link Slack only while linking is offered', () => {
 
   rerender(<BotSlackSection bot={scout} slack={{ ...inSlack, needsOwner: true }} />)
   expect(screen.getByRole('button', LINK)).toBeTruthy()
+})
+
+// Ben installed Scout for Maya: he was shown as its owner, and could not be added to who can ask.
+it.each<[string, Partial<typeof inSlack>, string | null, string]>([
+  ['an older cloud, without an id', { poster: { name: 'Maya Lin' } }, null, 'Maya Lin'],
+  ['linked', { poster: { userId: 'U-maya', name: 'Maya Lin' } }, 'U-maya', 'Maya Lin'],
+  ['not linked', {}, null, 'maya'],
+  ['asked to link', { needsOwner: true }, null, 'maya']
+])('never takes the installer for the owner: %s', async (_case, extra, ownerId, shown) => {
+  const slack = { ...inSlack, ...extra }
+  const onMayas = 'runtime:env-maya' as string as typeof scout.hostId
+  const shared = { ...scout, hostId: onMayas, shareViewer: MAYAS }
+  stubSlack(slack)
+  render(<BotSlackSection bot={shared} slack={slack} />, { wrapper: ConfirmationDialogProvider })
+  expect(screen.getByText(shown)).toBeTruthy()
+  expect(screen.queryByText('Ben Park')).toBeNull()
+
+  const { result } = renderHook(() => useSlackWhoCanAsk(scout, 'T1'))
+  await waitFor(() => expect(result.current.workspace).toBe('Acme'))
+  expect(result.current.ownerId).toBe(ownerId)
 })

@@ -24,8 +24,9 @@ export function useSlackWhoCanAsk(bot: Bot, rowTeamId?: string): BotWhoCanAskSer
   const installed = team?.state === 'installed' ? team : null
   const workspace = installed ? (installed.teamName ?? installed.teamId) : null
   const teamId = installed?.teamId ?? null
-  const ownerId = installed?.installerUserId ?? null
-  const ownerName = installed?.installerName ?? null
+  // Never whoever installed the app: a teammate may have.
+  const ownerId = installed?.poster?.userId ?? null
+  const ownerName = installed?.poster?.name ?? null
   const place = workspace ?? 'Slack'
   const { slack: first, slackApps } = bot
   return useMemo(

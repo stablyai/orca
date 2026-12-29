@@ -82,7 +82,11 @@ function slackState(state: ConnectorBotSlackState): ConnectorBotSlackState {
         updateNeeded: state.updateNeeded,
         updateAvailable: state.updateAvailable,
         poster: state.poster
-          ? { name: state.poster.name, avatarUrl: state.poster.avatarUrl }
+          ? {
+              userId: state.poster.userId,
+              name: state.poster.name,
+              avatarUrl: state.poster.avatarUrl
+            }
           : undefined,
         needsOwner: state.needsOwner
       }
