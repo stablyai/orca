@@ -27,6 +27,7 @@ export function SidebarOptionsPopover({
   preserveWorkspaceBoardOpen = false,
   onMenuOpenChange,
   hint,
+  buttonRef,
   children
 }: {
   ariaLabel: string
@@ -34,6 +35,7 @@ export function SidebarOptionsPopover({
   preserveWorkspaceBoardOpen?: boolean
   onMenuOpenChange?: (open: boolean) => void
   hint?: SidebarOptionsHint
+  buttonRef?: React.Ref<HTMLButtonElement>
   children: React.ReactNode
 }): React.JSX.Element {
   const [open, setOpen] = useState(false)
@@ -70,6 +72,7 @@ export function SidebarOptionsPopover({
             <DropdownMenuTrigger asChild>
               <PopoverAnchor asChild>
                 <Button
+                  ref={buttonRef}
                   variant="ghost-muted"
                   size="icon-xs"
                   type="button"
