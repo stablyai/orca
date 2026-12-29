@@ -82,20 +82,24 @@ export function agentModelSearchSections({
       .map((choice) => choiceRow(choice, choice.searchDetail)),
     ...(blankTerminal && choiceMatches(blankTerminal, query) ? [choiceRow(blankTerminal)] : [])
   ]
-  const ready = agents.filter((found) => !agentStartBlocked(found))
-  const agentSection: Section = {
-    key: 'found-agents',
+  const agentSection = (key: string, found: typeof agents): Section => ({
+    key,
     title: t('agentPicker.agents', 'Agents'),
-    rows: [...ready, ...agents.filter(agentStartBlocked)].map(agentRow)
-  }
-  const modelSection: Section = {
-    key: 'found-models',
-    title: agents.length ? t('agentPicker.models', 'Models') : undefined,
-    rows: models
-  }
-  const rest: Section = { key: 'found-others', rows: others }
-  // Enter takes the first row, so an agent that can't answer yet waits below everything else.
-  return (
-    ready.length ? [agentSection, modelSection, rest] : [modelSection, rest, agentSection]
-  ).filter((section) => section.rows.length > 0)
+    rows: found.map(agentRow)
+  })
+  const sections: Section[] = [
+    agentSection(
+      'ready-agents',
+      agents.filter((found) => !agentStartBlocked(found))
+    ),
+    {
+      key: 'found-models',
+      title: agents.length ? t('agentPicker.models', 'Models') : undefined,
+      rows: models
+    },
+    { key: 'found-others', rows: others },
+    // Enter takes the first row, so an agent that can't answer yet waits below everything else.
+    agentSection('blocked-agents', agents.filter(agentStartBlocked))
+  ]
+  return sections.filter((section) => section.rows.length > 0)
 }

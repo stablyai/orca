@@ -30,7 +30,9 @@ export function agentUnavailableLabel(
     ? chatUnavailableLabel('not-installed', t)
     : unavailable?.reason === 'notSignedIn'
       ? t('components.native-chat.usage.signedOut', 'Not signed in')
-      : undefined
+      : unavailable?.reason === 'agentCommandNotRunnable'
+        ? t('agentPicker.commandNotRunnable', 'Command can’t run')
+        : undefined
 }
 
 /** It needs an install, update or sign-in before its chat can answer. */
