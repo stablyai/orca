@@ -20,26 +20,16 @@ export function listTrackedFiles(root, pathspecs) {
   return listFiles(root, pathspecs)
 }
 
-const NO_NEW_FILES_VARIABLE = 'ORCA_RATCHET_ROOT_WITHOUT_NEW_FILES'
-
-/** Environment that spares each of many checks its own search for new files when `root` has none. */
-export function newFilesEnv(root) {
-  return listNewFiles(root, []).length === 0 ? { [NO_NEW_FILES_VARIABLE]: root } : {}
+/** Tracked files and new ones not staged yet, without ignored ones. */
+export function listWorkingTreeFiles(root, pathspecs) {
+  const untrackedToo = ['--cached', '--others', '--exclude-standard', '--deduplicate', '--']
+  return listFiles(root, [...untrackedToo, ...pathspecs])
 }
 
-/** Files git neither tracks nor ignores. A nested repository is listed as its folder, so it is left out. */
+/** Only the new files. Git lists a nested repository as its folder, which cannot be staged. */
 function listNewFiles(root, pathspecs) {
-  if (process.env[NO_NEW_FILES_VARIABLE] === root) {
-    return []
-  }
   const files = listFiles(root, ['--others', '--exclude-standard', '--', ...pathspecs])
   return files.filter((file) => !file.endsWith('/'))
-}
-
-/** Tracked files and new ones not staged yet, without ignored new ones. */
-export function listWorkingTreeFiles(root, pathspecs) {
-  const tracked = listFiles(root, ['--deduplicate', '--', ...pathspecs])
-  return [...tracked, ...listNewFiles(root, pathspecs)]
 }
 
 // The readers below take new files too. Without them, an unstaged rename looks like a deleted file, and a check
@@ -120,6 +110,9 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
   if (snapshot) {
     return snapshot.read(listWorkingTreeFiles(root, pathspecs).filter(include), uniqueNeedles)
   }
+  // Not `git grep --untracked`: it leaves out tracked files under an ignored path. Listed before the search, so
+  // that a file staged in between is in one of the two.
+  const newFiles = new Set(listNewFiles(root, pathspecs))
   // A developer's color.grep=always would put colour codes in the paths, so none could be read.
   const args = ['grep', '--no-color', '-l', '-F', '-z', '-a']
   for (const needle of uniqueNeedles) {
@@ -136,12 +129,9 @@ export function readTrackedSourcesMatching(root, pathspecs, needles, include = (
   if (res.error || (res.status !== 0 && res.status !== 1)) {
     return readTrackedSources(root, pathspecs, include)
   }
-  // Not `git grep --untracked`: it leaves out tracked files under an ignored path.
-  const newFiles = new Set(listNewFiles(root, pathspecs))
   const sources = new Map()
-  for (const rel of [...(res.stdout ?? '').split('\0').filter(Boolean), ...newFiles].filter(
-    include
-  )) {
+  const matches = (res.stdout ?? '').split('\0').filter(Boolean)
+  for (const rel of new Set([...newFiles, ...matches].filter(include))) {
     try {
       const text = fs.readFileSync(path.join(root, rel), 'utf8')
       if (!newFiles.has(rel) || uniqueNeedles.some((needle) => text.includes(needle))) {
