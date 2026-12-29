@@ -90,12 +90,13 @@ export function useBotGroupComposerRoom(
               text === null ? 'invalid' : botGroupDraftAudience(text, group, localBots)
             return formatBotGroupAudience(audience, group, localBots, t)
           },
-          render: (label) => (
+          render: (label, focusComposer) => (
             <BotGroupReplyPicker
               group={group}
               bots={localBots}
               label={label}
               onChange={changeGroup}
+              focusComposer={focusComposer}
             />
           )
         },

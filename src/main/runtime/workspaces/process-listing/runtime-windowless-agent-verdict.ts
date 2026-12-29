@@ -39,12 +39,7 @@ function windowlessAttentionTurn(s: TurnSource) {
     state: s.state,
     stateStartedAt: s.stateStartedAt,
     ...(s.restoredUnconfirmed ? { restoredUnconfirmed: true as const } : {}),
-    ...(s.attentionTurnAt !== undefined
-      ? {
-          sessionBoundary: true as const,
-          ...(s.attentionTurnAt > 0 ? { stateHistory: [{ startedAt: s.attentionTurnAt }] } : {})
-        }
-      : {})
+    ...(s.attentionTurnAt !== undefined ? { attentionTurnAt: s.attentionTurnAt } : {})
   }
 }
 

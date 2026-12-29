@@ -1,5 +1,5 @@
 import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
-import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
@@ -26,7 +26,8 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
+  index?: number,
+  isCurrentRequest?: () => boolean
 ): string {
   if (selection === 'focus') {
     noteUserFilePick(fileId)
@@ -84,7 +85,7 @@ export function openWorkspaceEditorItem(
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
       ...(resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
-      ...(selection === 'none' ? { activate: false } : {}),
+      ...(selection === 'none' || isCurrentRequest?.() === false ? { activate: false } : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
   }
@@ -99,6 +100,7 @@ export function openWorkspaceEditorItem(
     groupId: resolvedGroupId,
     selection,
     index,
+    isCurrentRequest,
     drawHere
   })
   if (sent) {
@@ -113,12 +115,7 @@ export function getReplaceablePreviewFileId(
   targetGroupId: string | undefined
 ): string | null {
   // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
-  if (
-    isShownInAnotherWindow(
-      worktreeId,
-      runtimeEnvironmentIdUnlessTwin(state, worktreeId) ?? undefined
-    )
-  ) {
+  if (isShownInAnotherWindow(worktreeId, windowHostId(state, worktreeId))) {
     return null
   }
   return findReplaceablePreviewFile(state, worktreeId, targetGroupId)?.id ?? null

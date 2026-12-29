@@ -8,6 +8,7 @@ import { appStoreActions } from '@/store/actions'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type BrowserNewProfileDialogProps = {
   hostId: ExecutionHostId | null
@@ -27,6 +28,7 @@ export function BrowserNewProfileDialog({
   const [newProfileName, setNewProfileName] = useState('')
   const nameError = useFieldError(attempted && !newProfileName.trim())
   const [isCreatingProfile, setIsCreatingProfile] = useState(false)
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => newProfileName !== '')
 
   const handleClose = (): void => {
     session.current += 1
@@ -43,7 +45,12 @@ export function BrowserNewProfileDialog({
         }
       }}
     >
-      <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+      <DialogContent
+        className="sm:max-w-sm"
+        showCloseButton={false}
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle className="text-base">
             {t('auto.components.settings.BrowserPane.f36182ff2f', 'New browser profile')}

@@ -23,8 +23,10 @@ import { useIpynbCellExecution } from '../kernel/useIpynbCellExecution'
 import { resolveNotebookExecutionHost } from '../kernel/ipynb-execution-host'
 import { IpynbRunConfirmation } from './IpynbRunConfirmation'
 import { useIpynbImageContext } from './useIpynbImageContext'
+import { useIpynbLineReveal } from './use-ipynb-line-reveal'
 import { useIpynbScrollRestoration } from './useIpynbScrollRestoration'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
+import type { PendingEditorReveal } from '@/store/slices/editor/types/pending-editor-reveal'
 import { MarkdownPreviewImageContext } from '../../markdown-preview/render-tree/MarkdownPreviewImage'
 
 type IpynbViewerProps = {
@@ -32,7 +34,9 @@ type IpynbViewerProps = {
   fileId: string
   filePath: string
   worktreeId: string
+  viewStateId: string
   scrollCacheKey: string
+  reveal?: PendingEditorReveal | null
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
   onSave: (content: string) => Promise<boolean>
@@ -43,7 +47,9 @@ export default function IpynbViewer({
   fileId,
   filePath,
   worktreeId,
+  viewStateId,
   scrollCacheKey,
+  reveal = null,
   onContentChange,
   onDirtyStateHint,
   onSave
@@ -73,7 +79,10 @@ export default function IpynbViewer({
   const [editing, setEditing] = useState(() =>
     retainedIpynbEditingCell(parsed.notebook, scrollCacheKey)
   )
-  const deactivateEditor = useCallback((): void => setEditing(null), [])
+  const editCell = useCallback(
+    (key: string | null): void => setEditing(key === null ? null : { key }),
+    []
+  )
   const {
     rootRef,
     setRootRef,
@@ -92,7 +101,7 @@ export default function IpynbViewer({
     notebook: parsed.notebook,
     onContentChange,
     onDirtyStateHint,
-    onDeactivateEditor: deactivateEditor
+    onEditCell: editCell
   })
   const { cellEditorRef, rememberCellOnFocusLeave } = useIpynbEditingCellRetention({
     editing,
@@ -110,6 +119,7 @@ export default function IpynbViewer({
     applyContent
   })
   useIpynbScrollRestoration(rootRef, scrollCacheKey, parsed.notebook !== null)
+  useIpynbLineReveal(rootRef, parsed.notebook, reveal, { fileId, worktreeId, viewStateId })
   const fontSize = computeEditorFontSize(13, editorFontZoomLevel)
 
   const saveNotebook = useCallback(async (): Promise<void> => {

@@ -5,8 +5,8 @@ import type {
   AgentLaunchModeReceipt
 } from '../../shared/agent-launch/contracts/agent-launch-intent'
 import type { RuntimeKey } from '../runtime/construction/runtime-key'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { readAgentLaunchModeSettings, AgentLaunchModeVocabulary } from './agent-launch-mode'
+import type { CreateSupportRuntime } from './agent-launch-support-place'
 
 import type {
   AgentLaunchSurfaceFactory,
@@ -18,8 +18,9 @@ type AgentLaunchPublishedSurface = AgentLaunchResult
 
 type AgentLaunchExecutionBase = {
   runtime: RuntimeKey &
-    Pick<OrcaRuntimeService, 'getStructuredAgentSessionCreateSupport'> &
-    Parameters<typeof readAgentLaunchModeSettings>[0]
+    CreateSupportRuntime & {
+      parts: { host: Parameters<typeof readAgentLaunchModeSettings>[0] }
+    }
   vocabulary?: AgentLaunchModeVocabulary
   /** False if the client cannot display this chat; host callers may omit it. */
   callerRendersStructured?: boolean

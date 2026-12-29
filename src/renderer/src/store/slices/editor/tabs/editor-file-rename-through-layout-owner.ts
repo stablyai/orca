@@ -4,17 +4,13 @@ import {
   isTwinWorkspace,
   runtimeEnvironmentIdUnlessTwin
 } from '@/lib/workspace/ownership/resolve-owner'
-import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
+import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
 import {
   currentWindowKey,
   getWindowOwnershipSnapshot,
   isWorkspaceOwnedByThisWindow,
   workspaceIdentityForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
-import {
-  toRuntimeExecutionHostId,
-  type ExecutionHostId
-} from '#shared/execution-host/execution-host'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
 import { isRemoteClientLayoutWorkspace } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
@@ -175,15 +171,6 @@ export function renameEditorFilesThroughLayoutOwner(
     send(mains)
   }
   return { ok: true }
-}
-
-/** The host the ownership snapshot names the workspace under; a direct SSH one has no environment. */
-function windowHostId(state: AppState, worktreeId: string): ExecutionHostId | null {
-  const environmentId = runtimeEnvironmentIdUnlessTwin(state, worktreeId)
-  return (
-    getResolvedExecutionHostIdForWorktree(state, worktreeId) ??
-    (environmentId ? toRuntimeExecutionHostId(environmentId) : null)
-  )
 }
 
 /** Only the window that draws a file's tab may rename it: no other one holds its unsaved text. */

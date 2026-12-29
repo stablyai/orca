@@ -15,9 +15,11 @@ import {
   isSafeUrlSlice
 } from './markdown-escaping'
 import {
+  BARE_URL_LINK_ATTRIBUTE,
   BARE_URL_TAIL_ATTRIBUTE,
   OPEN_PATH_ATTRIBUTE,
   RAW_LINK_TARGET_ATTRIBUTE,
+  RAW_LINK_TITLE_ATTRIBUTE,
   WORKSPACE_IMAGE_PATH_ATTRIBUTE,
   bareUrlHtml,
   renderInline
@@ -61,12 +63,27 @@ export function codeMarkdown(code: string): string {
 
 const TITLE_ESCAPES: Record<string, string> = { '"': '&quot;', ')': '&#41;', '\\': '&#92;' }
 
+function originalLinkValue(
+  node: Element,
+  value: string,
+  attribute = RAW_LINK_TARGET_ATTRIBUTE
+): string | undefined {
+  const raw = node.getAttribute(attribute)
+  return raw && decodeMarkdownEntities(raw) === value ? raw : undefined
+}
+
+function linkValue(node: Element, value: string, attribute = RAW_LINK_TARGET_ATTRIBUTE): string {
+  const raw = originalLinkValue(node, value, attribute)
+  // A bare URL's source includes punctuation outside its href. An edited link owns its new target.
+  return raw && !node.hasAttribute(BARE_URL_LINK_ATTRIBUTE) ? raw : encodeLiteralEntities(value)
+}
+
 export function titleMarkdown(node: Element): string {
   const title = node.getAttribute('title')
   if (title === null) {
     return ''
   }
-  const safe = encodeLiteralEntities(title.replace(/\r\n?|\n/g, ' ')).replace(
+  const safe = linkValue(node, title.replace(/\r\n?|\n/g, ' '), RAW_LINK_TITLE_ATTRIBUTE).replace(
     /[")\\]/g,
     (char) => TITLE_ESCAPES[char]!
   )
@@ -89,7 +106,7 @@ export function markTag(tag: string): 'strong' | 'em' | 'strike' | null {
 export function imgMd(el: Element, spell: boolean): string {
   const path = el.getAttribute(WORKSPACE_IMAGE_PATH_ATTRIBUTE) ?? el.getAttribute('src') ?? ''
   const alt = encodeImageAltText(el.getAttribute('alt') ?? '', spell)
-  return `![${alt}](${encodeLiteralEntities(path)}${titleMarkdown(el)})`
+  return `![${alt}](${linkValue(el, path)}${titleMarkdown(el)})`
 }
 
 const PART_PLAIN = 0
@@ -116,16 +133,23 @@ function linkAddress(target: string, original = false): string {
 
 // A bare URL as `[url](url)`. As on read, punctuation outside the address stays as literal text.
 export function explicitLink(url: string): string {
-  const text = decodeMarkdownEntities(url)
+  return explicitLinkOf(decodeMarkdownEntities(url))
+}
+
+function explicitLinkOf(text: string): string {
   const end = bareUrlLinkEnd(text)
+  // After a link that ends at prose, the tail can hold the next URL.
+  const nextUrl = text.slice(end).search(/https?:\/\//)
+  const tailEnd = nextUrl === -1 ? text.length : end + nextUrl
   const link = encodeLiteralEntities(text.slice(0, end))
   const label = link.replace(/[[\]`]/g, numeric)
-  const tail = encodeLiteralEntities(text.slice(end)).replace(/[*_~!]/g, numeric)
+  const tail = encodeLiteralEntities(text.slice(end, tailEnd)).replace(/[*_~![`]|\\$/g, numeric)
   const href = linkAddress(link)
   // Keep the final backslash from escaping the closing delimiter in Markdown previews.
-  return oddBsAt(label, label.length)
+  const written = oddBsAt(label, label.length)
     ? `[${label.slice(0, -1)}&#92;](${href} "")${tail}`
     : `[${label}](${href})${tail}`
+  return nextUrl === -1 ? written : written + explicitLinkOf(text.slice(tailEnd))
 }
 
 // A URL touching Markdown syntax would consume it. Only the trailing address needs an explicit link.
@@ -201,7 +225,15 @@ export function anchorMd(
   hasOddBs: () => boolean
 ): [string, number, number?] {
   if (isBareUrl(el)) {
-    return [label(0, null), -1]
+    const text = label(0, null)
+    const raw = el.getAttribute(RAW_LINK_TARGET_ATTRIBUTE)
+    if (raw && !el.hasAttribute(BARE_URL_TAIL_ATTRIBUTE)) {
+      const url = el.textContent ?? ''
+      if (decodeMarkdownEntities(raw) === url && text === encodeLiteralEntitiesOutsideCode(url)) {
+        return [raw, -1]
+      }
+    }
+    return [text, -1]
   }
   let resetBsAt = -1
   const prevIdx = parts.length - 1
@@ -214,10 +246,7 @@ export function anchorMd(
   }
   const href = el.getAttribute('href') ?? ''
   const original = href.includes('(') && el.getAttribute(OPEN_PATH_ATTRIBUTE) === href
-  const raw = el.getAttribute(RAW_LINK_TARGET_ATTRIBUTE)
-  const escapedHref =
-    raw && decodeMarkdownEntities(raw) === href ? raw : encodeLiteralEntities(href)
-  const target = `${linkAddress(escapedHref, original)}${titleMarkdown(el)}`
+  const target = `${linkAddress(linkValue(el, href), original)}${titleMarkdown(el)}`
   let mode = 0
   let runs: BacktickRuns | null = null
   let text = label(0, null)
@@ -284,14 +313,17 @@ export function textAfterBareUrl(node: Node, parts: string[]): string {
   if (parts.at(-1) !== encodeLiteralEntitiesOutsideCode(url)) {
     return text
   }
+  const raw = originalLinkValue(link, url + tail)
   if (!/[*_~]/.test(tail)) {
-    parts[parts.length - 1] = encodeLiteralEntitiesOutsideCode(url + tail)
+    parts[parts.length - 1] = raw ?? encodeLiteralEntitiesOutsideCode(url + tail)
     return text.slice(tail.length)
   }
   const at = url.indexOf('//') + 2
   const mark = `\0${closableTails.length}/`
   closableTails.push(bareUrlHtml(url.slice(0, at) + mark + url.slice(at), tail))
-  const written = encodeLiteralEntitiesOutsideCode(tailsAsText ? url : url + tail)
+  const written = tailsAsText
+    ? encodeLiteralEntitiesOutsideCode(url)
+    : (raw ?? encodeLiteralEntitiesOutsideCode(url + tail))
   parts[parts.length - 1] = written.slice(0, at) + mark + written.slice(at)
   return tailsAsText ? text : text.slice(tail.length)
 }
@@ -303,7 +335,10 @@ export function textAfterBareUrl(node: Node, parts: string[]): string {
  */
 export function keepingBareUrlTails(write: () => string, breaks: InlineLineBreaks): string {
   const readsBack = (written: string): boolean => {
-    const html = renderInline(written, breaks !== 'newline')
+    const html = renderInline(written, breaks !== 'newline').replace(
+      / data-raw-link-target="[^"]*"/g,
+      ''
+    )
     let from = 0
     for (const tail of closableTails) {
       from = html.indexOf(tail, from)
