@@ -10,7 +10,7 @@ import { InvalidArgumentError } from '../../../core'
 export const COMPOSIO_INGRESS_NAME = 'Composio events'
 
 export function webhooksOf(runtime: OrcaRuntimeService) {
-  const service = runtime.getWebhooks()
+  const service = runtime.parts.commands.automations.getWebhooks()
   if (!service) {
     throw new InvalidArgumentError('Webhooks aren’t available on this computer.')
   }
@@ -30,7 +30,7 @@ export async function createComposioIngress(
   runtime: OrcaRuntimeService,
   bot: Bot
 ): Promise<ComposioIngress> {
-  const automation = await runtime.createAutomation({
+  const automation = await runtime.parts.commands.automations.create({
     name: COMPOSIO_INGRESS_NAME,
     prompt:
       'Orca hands each Composio event to the automation of the bot it is for. This one only receives them; there is nothing to do.',

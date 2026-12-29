@@ -144,7 +144,7 @@ export function runtimeNoteToChat(
             at: note.at,
             outcome: note.outcome
           })
-          runtime.notifyBotsChanged({ kinds: ['bot'], botIds: [bot.id] })
+          runtime.parts.bots.notifyBotsChanged({ kinds: ['bot'], botIds: [bot.id] })
         } catch (error) {
           console.warn('[bots] could not mark the delivered result unread', error)
         }
@@ -175,7 +175,7 @@ export function runtimeReplyInThread(
     }
     const cloud = cloudConversation(conversation)
     return cloud
-      ? (runtime
+      ? (runtime.parts.bots
           .getConnectorCloud()
           ?.reply({ replyId, conversation: cloud, turnId: Date.now(), text, turnFor }) ?? null)
       : null

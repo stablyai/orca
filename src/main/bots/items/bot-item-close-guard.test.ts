@@ -136,17 +136,23 @@ describe('bot item close guard', () => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handlers only access these runtime fields.
     const context = {
       runtime: {
-        botItems,
         parts: {
-          bots: { records: { list: () => [{ id: BOT.botId, name: 'Builder' }] } },
-          orchestration: { getOrchestrationDb: () => db }
-        },
-        showAutomation: (id: string) => {
-          const found = automations.find((a) => a.id === id)
-          if (!found) {
-            throw new Error('not found')
+          bots: {
+            botItems,
+            records: { list: () => [{ id: BOT.botId, name: 'Builder' }] }
+          },
+          orchestration: { getOrchestrationDb: () => db },
+          commands: {
+            automations: {
+              show: (id: string) => {
+                const found = automations.find((a) => a.id === id)
+                if (!found) {
+                  throw new Error('not found')
+                }
+                return found
+              }
+            }
           }
-          return found
         }
       }
     } as unknown as Parameters<typeof doneMethod.handler>[1]

@@ -4,6 +4,7 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { RepoMark } from '@/components/repo/RepoMark'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { sidebarWorkspaceName } from '../workspace-card/identity/worktree-card-title-display'
 import { useThreadDisplay } from './ThreadDisplayMenu'
 import { Button } from '@/components/ui/button'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
@@ -89,7 +90,7 @@ export const ThreadCard = memo(function ThreadCard({
   const project = thread.repo?.displayName
   const workspace = home
     ? t('threads.home', 'No project')
-    : thread.worktree.displayName?.trim() || thread.worktree.branch?.trim()
+    : sidebarWorkspaceName(thread.worktree, t).trim() || thread.worktree.branch?.trim()
   const taskTitle =
     thread.paneTitle.trim() || workspace || project || t('threads.untitled', 'New thread')
   const location = [project, workspace !== project && workspace].filter(Boolean).join(' · ')

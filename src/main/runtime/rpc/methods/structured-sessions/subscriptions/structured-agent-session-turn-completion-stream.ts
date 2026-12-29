@@ -18,6 +18,7 @@ import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-
 import { isOwnerWorkSession } from '../../../../../bots/team-share/work-person'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
   // Retire delivered attention covered by the journal boundary without installing the host.
@@ -26,7 +27,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     permission: 'workspace',
     share: 'not-shared',
     // A phone's chat on screen reads like a desktop's; gated on agent-session.attention-ack.phone.v1.
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AcknowledgeAttentionParams,
     handler: async (
       params,
@@ -40,7 +41,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
           : (await ctx.runtime.parts.host.openAgentSessionRecordStore()).getConversation(
               params.sessionId
             )?.location
-        ctx.runtime.acknowledgeNotificationAttention(
+        ctx.runtime.parts.events.acknowledgeOwnerAttention(
           {
             reads: [
               {
@@ -64,7 +65,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
           params.observedCursor
         )
         if (botId) {
-          ctx.runtime.notifyBotsChanged({ kinds: ['bot'], botIds: [botId] })
+          ctx.runtime.parts.bots.notifyBotsChanged({ kinds: ['bot'], botIds: [botId] })
         }
       }
       return { acknowledged: true }
@@ -76,7 +77,7 @@ export const STRUCTURED_AGENT_SESSION_TURN_COMPLETION_METHODS = [
     share: SHARE_SCOPED,
     callers: {
       phone: 'refused',
-      teammate: { class: 'filtered', hostWindow: 'none' },
+      teammate: MEMBER_FILTERED,
       viewWindow: 'quiet-stream'
     },
     params: SubscribeTurnCompletionsParams,

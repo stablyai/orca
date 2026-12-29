@@ -194,7 +194,7 @@ export function botConnectorServices(
     Bot,
     'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'google' | 'googleAccounts'
   > &
-    Partial<Pick<Bot, 'discordServers'>>,
+    Partial<Pick<Bot, 'discordServers' | 'teamsCompanies'>>,
   local: LocalSignIns,
   cloud?: readonly CloudSource[]
 ): BotConnectorService[] {

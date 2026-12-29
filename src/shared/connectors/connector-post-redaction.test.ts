@@ -29,6 +29,7 @@ describe('redactPostText', () => {
   it.each([
     [['ghp', 'a1B2c3D4e5F6g7H8i9J0k1L2m3N4o5P6q7R8'].join('_'), '[GitHub token removed]'],
     [['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-'), GONE],
+    [['glpat', 'AbCdEfGhIjKlMnOpQrSt'].join('-'), GONE],
     [['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-'), GONE],
     [['glpat', 'a1B2c3D4e5F6g7H8i9J_'].join('-'), GONE],
     [['xoxb', '123456789012', 'aBcDeFgHiJkLmNoP'].join('-'), '[Slack token removed]'],
