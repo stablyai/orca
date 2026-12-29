@@ -89,10 +89,15 @@ export function noteAiVaultServiceScanProgress(
   call: AiVaultServicePendingCall,
   work: AiVaultScanWork
 ): void {
-  if (call.cancelled || !call.sent || call.request.operation !== 'scan') {
+  if (call.cancelled || !call.sent) {
     return
   }
-  call.scanListener?.work(work)
+  if (call.request.operation === 'titles' && work.contentBytesRead > 0) {
+    // A large transcript may take several deadlines to parse. Only time out a stalled read.
+    call.timer?.refresh()
+  } else if (call.request.operation === 'scan') {
+    call.scanListener?.work(work)
+  }
 }
 
 /** Returns whether the child's answer finished the call. */

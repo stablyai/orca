@@ -11,6 +11,7 @@ import { findModuleQualifier, type ModuleQualifier } from './module-qualifier'
 import {
   collectSymbolCaptures,
   isCommonJsExportName,
+  isEcmascriptMember,
   nodeToSite,
   withParsedTree,
   type SymbolDefinitionSite
@@ -62,9 +63,6 @@ const NON_MODULE_SCOPE_TYPES: Partial<Record<TreeSitterGrammarId, ReadonlySet<st
   python: new Set(['function_definition', 'class_definition']),
   go: new Set(['block'])
 }
-
-const ECMASCRIPT_MEMBER_TYPE =
-  /^(?:method_definition|abstract_method_signature|public_field_definition|field_definition)$/
 
 /** Splits the current file's same-name definitions by cursor and lexical visibility, reading real imports from the same parse. */
 export async function lookupSameFileDefinitions(
@@ -133,18 +131,29 @@ export async function scanSameFileDefinitions(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      const captures = collectSymbolCaptures(tree, grammar, symbolName, lineNumber)
+      const captures = collectSymbolCaptures(tree, grammar, symbolName, { grammarId, lineNumber })
       if (!captures) {
         return unavailable
       }
       const { importNodes } = captures
+      if (!moduleScopeOnly && captures.localFunctions?.length) {
+        const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
+        const local = findCSharpLocalFunction(user, captures.localFunctions)
+        if (local) {
+          return { sites: [nodeToSite(local)], importStatementsText: null }
+        }
+      }
       // `app::Color c;` and `Color::Red` name a type, never the method in `app::Theme::Color() {}`.
       const isCppType =
         grammarId === 'cpp' &&
         /^(?:type|namespace)_identifier$/.test(
           findNameNodeAtCursor(tree, symbolName, lineNumber, column)?.type ?? ''
         )
-      const definitionNodes = captures.definitionNodes.filter(
+      const definitionNodes = keepReachablePrivateNames(
+        captures.definitionNodes,
+        lineNumber,
+        column
+      ).filter(
         (node) =>
           (!nonModuleScopeTypes || isModuleLevelName(node, nonModuleScopeTypes)) &&
           !(isCppType && isNestedCppFunctionName(node))
@@ -194,6 +203,82 @@ export async function scanSameFileDefinitions(
   )
 }
 
+/** Only a bare call or method group argument can match here, never `obj.Run()` or `obj?.Run()`. */
+function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null {
+  if (user?.type !== 'identifier') {
+    return null
+  }
+  const reference = user.parent?.type === 'generic_name' ? user.parent : user
+  const parent = reference.parent
+  if (
+    parent?.type !== 'invocation_expression' &&
+    !(parent?.type === 'argument' && parent.childForFieldName('name')?.id !== reference.id)
+  ) {
+    return null
+  }
+
+  const byBlock = new Map<number, Node>()
+  let topLevel: Node | null = null
+  for (const name of names) {
+    const owner = name.parent?.parent
+    if (owner?.type === 'block') {
+      byBlock.set(owner.id, name)
+    } else if (owner?.type === 'global_statement') {
+      topLevel = name
+    }
+  }
+  for (let scope = parent.parent; scope; scope = scope.parent) {
+    // Top-level statements share a scope that does not extend into types in the same file.
+    const local = scope.type === 'global_statement' ? topLevel : byBlock.get(scope.id)
+    if (!local) {
+      continue
+    }
+    // Variables and parameters cannot bind a name with explicit type arguments.
+    const statement = reference === user ? scope.childWithDescendant(user) : null
+    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
+  }
+  return null
+}
+
+const CSHARP_BINDING_SCOPE =
+  /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
+
+function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
+  const symbol = user.text
+  const bindings = statement.descendantsOfType([
+    'variable_declarator',
+    'parameter',
+    'implicit_parameter',
+    'foreach_statement',
+    'catch_declaration',
+    'declaration_expression',
+    'declaration_pattern',
+    'recursive_pattern'
+  ])
+  return bindings.some((binding) => {
+    if (!binding) {
+      return false
+    }
+    if (binding.type === 'foreach_statement') {
+      return (
+        binding.childForFieldName('left')?.text === symbol &&
+        binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
+      )
+    }
+    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
+    if (name?.text !== symbol) {
+      return false
+    }
+    // A pattern or out variable may occur deep inside an expression in a sibling function.
+    for (let scope = binding.parent; scope; scope = scope.parent) {
+      if (CSHARP_BINDING_SCOPE.test(scope.type)) {
+        return isInScope(scope, user)
+      }
+    }
+    return false
+  })
+}
+
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */
 function findMembersOutOfReach(
   tree: Tree,
@@ -231,7 +316,7 @@ function isPlainName(node: Node): boolean {
 
 function isMemberHiddenFrom(user: Node): (nameNode: Node) => boolean {
   return ({ parent: declaration }) => {
-    if (!declaration || ECMASCRIPT_MEMBER_TYPE.test(declaration.type)) {
+    if (!declaration || isEcmascriptMember(declaration)) {
       return declaration !== null
     }
     const scope = findScope(declaration)
@@ -269,6 +354,38 @@ function isLocalToFunctionOutside(
     }
   }
   return false
+}
+
+/** A `#name` means the one in the innermost class around the cursor that declares it. */
+function keepReachablePrivateNames(nameNodes: Node[], lineNumber: number, column: number): Node[] {
+  const classBodyOf = (node: Node) =>
+    node.type === 'private_property_identifier' ? node.parent?.parent : null
+  let innermost: Node | null = null
+  for (const node of nameNodes) {
+    const classBody = classBodyOf(node)
+    if (
+      classBody &&
+      isCursorInsideSite(lineNumber, column, nodeToSite(classBody)) &&
+      (!innermost || classBody.startIndex > innermost.startIndex)
+    ) {
+      innermost = classBody
+    }
+  }
+  return nameNodes.filter((node) => {
+    const classBody = classBodyOf(node)
+    return !classBody || classBody.id === innermost?.id
+  })
+}
+
+/** The editor's word at the cursor leaves out the `#` of a private class member. */
+export function privateNameAtCursor({
+  lineText,
+  column,
+  symbolName
+}: Pick<ResolveDefinitionRequest, 'lineText' | 'column' | 'symbolName'>): string | null {
+  return textBeforeSymbolAtCursor(lineText, column, symbolName).endsWith('#')
+    ? `#${symbolName}`
+    : null
 }
 
 function textBeforeSymbolAtCursor(lineText: string, column: number, symbolName: string): string {

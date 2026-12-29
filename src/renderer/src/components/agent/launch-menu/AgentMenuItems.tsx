@@ -6,7 +6,7 @@ import {
   listAgentMenuRows
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-listing'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
-import React from 'react'
+import React, { useRef, useState } from 'react'
 import { TabAgentSurfaceChoiceRow } from './TabAgentSurfaceChoiceRow'
 import { CustomAgentMenuItems } from './CustomAgentMenuItems'
 import { OpenAgentSettingsMenuItem } from './OpenAgentSettingsMenuItem'
@@ -23,7 +23,10 @@ import {
   agentMenuRowReady,
   type NewTabAgentMenuRow
 } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
-import type { AgentPickerInventorySource } from '../agent-picker-inventory-source'
+import {
+  createAgentPickerInventorySource,
+  type AgentPickerInventorySource
+} from '../agent-picker-inventory-source'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentMenuLoadingRows } from './AgentMenuLoadingRows'
@@ -57,9 +60,9 @@ function QuickLaunchAgentMenuItemsInner(props: QuickLaunchAgentMenuItemsProps): 
 export function ProjectedAgentMenuItems({
   disabled = false,
   prompt,
-  model,
+  model: latestModel,
   runLaunch,
-  pickerInventory,
+  pickerInventory: latestInventory,
   onSelectPickerAgent,
   hidePickerSearch
 }: {
@@ -72,6 +75,17 @@ export function ProjectedAgentMenuItems({
   hidePickerSearch?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  // Agents that become listable push "Agent settings…" down: not while the pointer is on it.
+  const [held, setHeld] = useState<{
+    model: NewTabAgentMenuModel
+    pickerInventory: AgentPickerInventorySource | undefined
+  } | null>(null)
+  const { model, pickerInventory } = held ?? {
+    model: latestModel,
+    pickerInventory: latestInventory
+  }
+  const release = (): void => setHeld(null)
+  const releaseTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   const shortcutLabels = useAgentMenuShortcutLabels(prompt === undefined ? model : undefined)
   if (model.state === 'loading') {
     // Why: rows fill in once when every answer is known, instead of reshuffling under the pointer.
@@ -94,6 +108,12 @@ export function ProjectedAgentMenuItems({
   } = model
   const detectionError = needsServerUpdate || (detectedIds === null && detectionFailed)
   const zeroReady = isAgentMenuZeroReady(model)
+  const hold = (): void => {
+    if (!held && hostUnavailableReason) {
+      const entries = latestInventory?.getSnapshot()
+      setHeld({ model, pickerInventory: entries && createAgentPickerInventorySource(entries) })
+    }
+  }
   return (
     <>
       {detectionError || (!zeroReady && rows.length === 0) ? (
@@ -216,7 +236,25 @@ export function ProjectedAgentMenuItems({
           runLaunch={runLaunch}
         />
       )}
-      <OpenAgentSettingsMenuItem />
+      <div
+        // A mouse the menu opened under sends enter without focus, so blur could not release it.
+        onPointerEnter={(event) => {
+          clearTimeout(releaseTimer.current)
+          if (event.pointerType !== 'mouse') {
+            hold()
+          }
+        }}
+        onPointerMove={hold}
+        // A tap sends leave before its click, which must still land here.
+        onPointerLeave={(event) =>
+          event.pointerType === 'mouse'
+            ? release()
+            : void (releaseTimer.current = setTimeout(release, 300))
+        }
+        onBlur={release}
+      >
+        <OpenAgentSettingsMenuItem />
+      </div>
     </>
   )
 }

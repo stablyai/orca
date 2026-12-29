@@ -7,6 +7,7 @@ import {
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
   type PairedDesktopMobileOfferResult
 } from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 import { noopUnsubscribe } from '../web-storage'
 
@@ -59,8 +60,12 @@ const listDevices: MobileApi['listDevices'] = async () => {
   try {
     const { devices } = await callRuntimeResult(PAIRED_DESKTOP_LIST_MOBILE_METHOD)
     return { devices: devices.map((device) => ({ ...device, lastSeenAt: device.lastSeenAt ?? 0 })) }
-  } catch {
-    return { devices: [] }
+  } catch (error) {
+    // A browser that may not pair phones has none, nor has a server too old to list them.
+    if (isRefusedBrowser(error) || isRefusedByHost(error)) {
+      return { devices: [] }
+    }
+    throw error
   }
 }
 
