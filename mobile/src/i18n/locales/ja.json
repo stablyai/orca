@@ -3058,7 +3058,6 @@
       "inFiles": "ファイル内",
       "loadFailed": "ファイルを読み込めませんでした。",
       "title": "ファイル",
-      "truncatedList": "{{worktreeLabel}} - 先頭の 5000 件を表示",
       "newEntry": "新規",
       "add": "追加"
     },
@@ -9285,6 +9284,10 @@
       },
       "telegram": {
         "message": "Telegram のメッセージ受信時"
+      },
+      "teams": {
+        "mentioned": "Microsoft Teams でメンションされたとき",
+        "message": "Microsoft Teams のメッセージ受信時"
       }
     },
     "chatStartFailed": "チャットを開始できませんでした",
@@ -10392,6 +10395,13 @@
         "groupsHeading": "{{service}} のグループ",
         "peopleIn": "{{org}} のユーザー",
         "noMatchWithGroups": "「{{query}}」に一致するグループやユーザーはありません"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} のチーム",
+        "notYet": "Teams で {{name}} に依頼できる人を選ぶには、先にセットアップを完了してください。",
+        "noMatchDetail": "追加できるのは、あなたと {{name}} の両方がいるチームの人だけです。それ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。"
       }
     }
   },

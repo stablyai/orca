@@ -3142,7 +3142,6 @@
       "inFiles": "En los archivos",
       "loadFailed": "No se pudieron cargar los archivos",
       "title": "Archivos",
-      "truncatedList": "{{worktreeLabel}} - Mostrando los primeros 5000",
       "newEntry": "Nuevo",
       "add": "Añadir"
     },
@@ -9489,6 +9488,10 @@
       },
       "telegram": {
         "message": "Al recibir un mensaje de Telegram"
+      },
+      "teams": {
+        "mentioned": "Cuando te mencionan en Microsoft Teams",
+        "message": "Al recibir un mensaje de Microsoft Teams"
       }
     },
     "chatStartFailed": "No se pudo iniciar el chat",
@@ -10605,6 +10608,13 @@
         "groupsHeading": "Grupos de {{service}}",
         "peopleIn": "Personas en {{org}}",
         "noMatchWithGroups": "Ningún grupo ni persona coincide con «{{query}}»"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "los equipos de {{name}}",
+        "notYet": "Termina primero la configuración para elegir quién puede preguntar a {{name}} en Teams.",
+        "noMatchDetail": "Solo se puede añadir a personas de un equipo que compartes con {{name}}. Los demás reciben una nota privada para que te pregunten."
       }
     }
   },

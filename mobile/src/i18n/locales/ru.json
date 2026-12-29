@@ -3144,7 +3144,6 @@
       "emptyState": "Файлы не найдены",
       "loadFailed": "Не удалось загрузить файлы",
       "title": "Файлы",
-      "truncatedList": "{{worktreeLabel}} — показаны первые 5000",
       "loading": "Загрузка файлов…",
       "searching": "Поиск…",
       "searchPlaceholder": "Поиск файлов",
@@ -9891,6 +9890,10 @@
       },
       "telegram": {
         "message": "При сообщении в Telegram"
+      },
+      "teams": {
+        "mentioned": "Когда вас упомянут в Microsoft Teams",
+        "message": "При сообщении в Microsoft Teams"
       }
     },
     "chatStartFailed": "Не удалось начать чат",
@@ -10649,6 +10652,13 @@
         "groupsHeading": "Группы {{service}}",
         "peopleIn": "Пользователи в {{org}}",
         "noMatchWithGroups": "По запросу «{{query}}» не найдено ни групп, ни пользователей"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "командах {{name}}",
+        "notYet": "Сначала завершите настройку, чтобы выбрать, кто может обращаться к {{name}} в Teams.",
+        "noMatchDetail": "Можно добавить только людей из команды, где состоите и вы, и {{name}}. Остальные получают личное сообщение с просьбой обратиться к вам."
       }
     }
   },

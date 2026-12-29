@@ -2990,7 +2990,6 @@
       "inFiles": "在文件中",
       "loadFailed": "无法加载文件",
       "title": "文件",
-      "truncatedList": "{{worktreeLabel}} - 仅显示前 5000 项",
       "newEntry": "新建",
       "add": "添加"
     },
@@ -10104,6 +10103,10 @@
       },
       "telegram": {
         "message": "收到 Telegram 消息时"
+      },
+      "teams": {
+        "mentioned": "在 Microsoft Teams 中被提及时",
+        "message": "收到 Microsoft Teams 消息时"
       }
     },
     "chatStartFailed": "无法开始聊天",
@@ -10245,6 +10248,13 @@
         "groupsHeading": "{{service}} 群组",
         "peopleIn": "{{org}} 中的用户",
         "noMatchWithGroups": "没有与“{{query}}”匹配的群组或人员"
+      }
+    },
+    "teams": {
+      "whoCanAsk": {
+        "place": "{{name}} 的团队",
+        "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。",
+        "noMatchDetail": "只能添加与你和 {{name}} 同在一个团队的人。其他人会收到一条私密消息，提示他们来找你。"
       }
     }
   },

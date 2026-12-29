@@ -462,7 +462,7 @@
         "settingPath": "Ayarlar › Deneysel › Birleşik kenar çubuğu",
         "close": "Kapat",
         "failed": "Yeni kenar çubuğu kaydedilemedi. Yeniden deneyin.",
-        "laterTitle": "İstediğiniz zaman deneyin"
+        "laterTitle": "İleti dizileri görünümünü istediğiniz zaman deneyin"
       }
     }
   },
@@ -638,6 +638,10 @@
     },
     "request": {
       "pairedServerWorkspace": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın.",
+      "pairedServerWorkspaceCreate": "Bu çalışma alanı eşleştirilmiş bir sunucuda çalışıyor. O sunucunun tarayıcı sekmelerini kullanın veya sayfayı bu bilgisayarın ağında açmak için --on-this-device seçeneğini ekleyin.",
+      "wslHostNotRunning": "Bu çalışma alanının WSL ana makinesi çalışmıyor. Başlatmak için çalışma alanını Orca'da açın.",
+      "notOnThisDevice": "Bu çalışma alanı bu cihazda sekme açamıyor. Kendi tarayıcı ayarını kullanmak için --on-this-device seçeneğini atlayın.",
+      "noWorkspaceForWslFolder": "Orca, {{folder}} klasörünü içeren bir çalışma alanı göstermiyor. Bir tane belirtmek için --worktree seçeneğini kullanın.",
       "floatingWorkspaceDisabled": "Yüzen Çalışma Alanı bu masaüstünde devre dışı."
     },
     "newTab": {
@@ -17711,7 +17715,6 @@
               "loadFailedOnMachine": "{{machine}} üzerinden yüklenemedi: {{detail}}",
               "content": {
                 "755be805f6": "Yorum yok",
-                "751f7c6e5c": "Kaynak başına ilk 100 yorum gösteriliyor",
                 "94557d68e2": "Yorumlar",
                 "3fff651d32": "PR yorumu ekle",
                 "ea9fd5ed6a": "Konuşma başlat...",
@@ -17726,7 +17729,6 @@
                 "d3923d18fe": "Yoruma git",
                 "1abb17aac9": "Diğer",
                 "74c6885b8a": "Diğer yorum işlemleri",
-                "cbcc4ab3db": "İlk 100 kontrol gösteriliyor",
                 "0dca6bfab5": "Kontrol ayrıntılarını aç",
                 "991f50c7e4": "Yapılandırılmış kontrol yok",
                 "checksUnresolvedStripHint": "Bu kontroller geçti veya kaldı kararı olmadan tamamlandı.",
@@ -27183,6 +27185,9 @@
           "threads": "Düz ajan listesi",
           "workspaces": "Git worktree'ye göre gruplanmış ajanlar",
           "example": "Örnek",
+          "exampleRedirectTask": "Yönlendirme döngüsünü düzelt",
+          "exampleTestsTask": "Oturum açma testleri ekle",
+          "exampleThemeTask": "Tema renklerini güncelle",
           "done": "Bitti"
         }
       }
@@ -29085,6 +29090,7 @@
       "createdBranchSkipped": "Kurulum çalışmadı: bu çalışma alanının dalındaki orca.yaml kurulum komutları onayladıklarınızdan farklı.",
       "runFailed": "Kurulum başlatılamadı.",
       "changedAgain": "Kurulum çalıştırılmadı: Bu çalışma alanının orca.yaml dosyası, siz inceledikten sonra yeniden değişti.",
+      "checkFailed": "Kurulum çalıştırılmadı: Orca, {{repo}} için kurulumu denetleyemedi.",
       "hostUnsupported": "Onaylandı. Mevcut çalışma alanında kurulumu çalıştırmak için alanın bulunduğu bilgisayarda Orca’yı güncelleyin.",
       "reviewAction": "Kurulumu incele",
       "branchDiffersTitle": "Bu çalışma alanının branch'inde farklı kurulum komutları var",
@@ -30646,6 +30652,9 @@
       "processRunning": "Programı (örneğin bir geliştirme sunucusunu veya düzenleyiciyi) durdurun, ardından yeniden kontrol edin.",
       "agentNotResumable": "Ajandan kendi terminalinde çıkın, ardından yeniden kontrol edin.",
       "unverifiable": "Biraz bekleyin, ardından yeniden kontrol edin. Taşıma için hiçbir şey durdurulmaz.",
+      "closeTerminal": "Bu terminali kapatın, ardından yeniden kontrol edin.",
+      "closeTerminals": "Bu terminalleri kapatın, ardından yeniden kontrol edin.",
+      "endTerminalsNoTab": "Durum çubuğunda Kaynak Yöneticisi'ni açın, bu projelerin sekmesi olmayan terminallerini sonlandırın, ardından yeniden kontrol edin.",
       "wait": "Bitmesini bekleyin, ardından yeniden kontrol edin.",
       "scrollbackTooLarge": "O terminallerdeki çıktıyı temizleyin, ardından yeniden kontrol edin."
     },
@@ -37440,6 +37449,9 @@
     "unsaved": "Başka bir pencereye taşımadan önce bu dosyayı kaydedin.",
     "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
     "failed": "Sekme o çalışma alanına taşınamadı.",
-    "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir."
+    "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir.",
+    "menuItem": "Çalışma Alanına Taşı…",
+    "title": "Sekmeyi Çalışma Alanına Taşı",
+    "description": "Aynı ana makinedeki bir çalışma alanını seçin."
   }
 }
