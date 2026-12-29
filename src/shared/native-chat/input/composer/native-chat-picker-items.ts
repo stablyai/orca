@@ -25,6 +25,8 @@ export type NativeChatPickerItem =
       aliases?: readonly string[]
       skillCollision: boolean
       orcaOwned?: true
+      /** Enter completes this command in the composer instead of dispatching it bare. */
+      insertOnPick?: true
       /** The provider reported this as its built-in command. */
       builtin?: true
     }
@@ -142,6 +144,7 @@ export function buildNativeChatPickerItems(
         ...(command.aliases ? { aliases: command.aliases } : {}),
         skillCollision: sharedSigil && !command.orcaOwned && skillNames.has(command.name),
         ...(command.orcaOwned ? { orcaOwned: true as const } : {}),
+        ...(command.insertOnPick ? { insertOnPick: true as const } : {}),
         ...(command.builtin ? { builtin: true as const } : {})
       },
       stableOrder: index

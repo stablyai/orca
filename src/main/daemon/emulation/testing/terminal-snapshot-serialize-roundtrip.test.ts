@@ -1,5 +1,4 @@
 // Pin SGR intensity-reset ordering and cursor restoration after wrap-pending replay.
-import '../xterm-env-polyfill'
 import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'

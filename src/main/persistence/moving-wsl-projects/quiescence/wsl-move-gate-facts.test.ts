@@ -14,6 +14,7 @@ async function blockers(
     await collectWslMoveGateInputs(
       {
         listTerminals: () => [],
+        liveSessions: async () => [],
         inspect: async () => {
           throw new Error('no terminal to inspect')
         },
@@ -71,6 +72,7 @@ it.each<[string, string | null, string | null, WslGuestPaneForeground | null, st
         listTerminals: () => [
           { ptyId: 'p1', workspaceId: 'wt', paneKey: PANE, wslDistro, foregroundAgent: null }
         ],
+        liveSessions: async () => ['p1'],
         inspect: async () => ({
           foregroundProcess,
           hasChildProcesses: false,
@@ -78,6 +80,83 @@ it.each<[string, string | null, string | null, WslGuestPaneForeground | null, st
         }),
         guestForegrounds: async () => new Map(guest ? [[PANE, guest]] : []),
         agentRows: () => [],
+        scrollbackBytes: async () => 0,
+        chats: async () => [],
+        automationRuns: () => [],
+        dispatches: async () => []
+      },
+      { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+    )
+  )
+  expect(gate.verdict === 'blocked' ? gate.blockers.map(({ kind }) => kind) : []).toEqual(expected)
+})
+
+it.each<[string, readonly string[] | null, string[]]>([
+  ['holds only the listed terminal', ['p1'], []],
+  ['no longer holds the listed terminal', [], []],
+  ['holds one the list lacks', ['p1', 'p2'], ['pty:p2']],
+  ['does not answer', null, ['terminal-census']]
+])('a terminal service that %s', async (_name, live, unchecked) => {
+  const { panes } = await collectWslMoveGateInputs(
+    {
+      listTerminals: () => [
+        { ptyId: 'p1', workspaceId: 'wt', paneKey: PANE, wslDistro: null, foregroundAgent: null }
+      ],
+      liveSessions: async () => live,
+      inspect: async () => ({
+        foregroundProcess: 'powershell.exe',
+        hasChildProcesses: false,
+        childProcessEvidence: 'no-children'
+      }),
+      agentRows: () => [],
+      scrollbackBytes: async () => 0,
+      chats: async () => [],
+      automationRuns: () => [],
+      dispatches: async () => []
+    },
+    { workspaceIds: ['wt'], workspaceKeys: new Set(['wt']) }
+  )
+  expect(
+    panes.flatMap(({ foreground, paneKey }) => (foreground === 'unverifiable' ? paneKey : []))
+  ).toEqual(unchecked)
+})
+
+it.each<[string, string | null, WslGuestPaneForeground | null, string[]]>([
+  ['in a distro folder', 'Ubuntu', 'unverifiable', ['agent-not-resumable']],
+  ['with no distro', null, null, ['agent-not-resumable']],
+  ['whose agent the distro names', 'Ubuntu', { agent: 'claude' }, []]
+])('an agent at rest in a terminal %s', async (_name, wslDistro, guest, expected) => {
+  const gate = assessWslMoveTerminals(
+    await collectWslMoveGateInputs(
+      {
+        listTerminals: () => [
+          {
+            ptyId: 'p1',
+            workspaceId: 'wt',
+            paneKey: PANE,
+            wslDistro,
+            foregroundAgent: 'claude'
+          }
+        ],
+        liveSessions: async () => ['p1'],
+        inspect: async () => ({
+          foregroundProcess: 'claude.exe',
+          hasChildProcesses: true,
+          childProcessEvidence: 'children'
+        }),
+        guestForegrounds: async () => new Map(guest ? [[PANE, guest]] : []),
+        agentRows: (paneKey) => [
+          {
+            paneKey,
+            state: 'done',
+            prompt: '',
+            agentType: 'claude',
+            providerSession: { key: 'session_id', id: '0b9f6c0e-52a1-4a5e-9d3e-6a1f0c2d7e11' },
+            receivedAt: 1,
+            stateStartedAt: 1,
+            connectionId: null
+          }
+        ],
         scrollbackBytes: async () => 0,
         chats: async () => [],
         automationRuns: () => [],

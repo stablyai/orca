@@ -27,6 +27,7 @@ import {
   type AgentStartupShell
 } from './tui-agent-startup-shell'
 import type { TuiAgent } from '../catalog/tui-agent'
+import { OPENCODE_STARTUP_EFFORT_ENV } from './opencode-startup-prompt'
 import {
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ARGS,
   STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV
@@ -196,6 +197,15 @@ export function resolveAgentLaunchCommand(
   const resumeArgs = render(
     insertBeforeAgentArgTerminator(args.agent, keptTokens, resumeOptionArgs)
   )
+  const effort = args.sessionOptions?.effort
+  const startupEnv = {
+    ...(args.suppressStartupUpdatePrompt ? STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] : {}),
+    ...(args.agent === 'opencode' &&
+    typeof effort === 'string' &&
+    resolvedOptions.appliedValues.model !== undefined
+      ? { [OPENCODE_STARTUP_EFFORT_ENV]: effort }
+      : {})
+  }
   return {
     ok: true,
     command: withArgs(render(launchTokens), launchHead),
@@ -209,9 +219,7 @@ export function resolveAgentLaunchCommand(
         : {})
     },
     appliedSessionOptions: resolvedOptions.appliedValues,
-    ...(args.suppressStartupUpdatePrompt && STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent]
-      ? { startupEnv: STARTUP_UPDATE_PROMPT_SUPPRESSION_ENV[args.agent] }
-      : {})
+    ...(Object.keys(startupEnv).length > 0 ? { startupEnv } : {})
   }
 }
 

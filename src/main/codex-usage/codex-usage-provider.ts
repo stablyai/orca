@@ -4,8 +4,9 @@ import type { CodexUsageDailyAggregate, CodexUsageSession } from './types'
 
 // Rescan older caches: v5 deduplicates forks across sessions; v6 adds per-request long-context counts;
 // v7 keys fork copies on turn id because forks rewrite copied timestamps;
-// v8 adds cache writes and tells Fast turns apart.
-export const CODEX_USAGE_SCHEMA_VERSION = 8
+// v8 adds cache writes and tells Fast turns apart;
+// v9 counts archived forks' copied turns on their original date.
+export const CODEX_USAGE_SCHEMA_VERSION = 9
 
 export const codexUsageProvider = {
   id: 'codex',
