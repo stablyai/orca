@@ -70,9 +70,14 @@ function withoutLeadingAssignment(text: string): string {
       outerQuotes.push(quote)
       quote = null
       at++
+    } else if ((quote === null || quote === '"') && char === '`') {
+      outerQuotes.push(quote)
+      quote = '`'
+    } else if (quote === '`' && char === '`') {
+      quote = outerQuotes.pop() ?? null
     } else if (quote) {
       quote = char === quote ? null : quote
-    } else if (char === '"' || char === "'" || char === '`') {
+    } else if (char === '"' || char === "'") {
       quote = char
     } else if (char === '(') {
       outerQuotes.push(null)
