@@ -114,8 +114,12 @@ function render() {
 
 export const chip = defineFixture({ width: 320, store, render })
 
-// A workspace without sessions keeps the plain chip.
-export const noSessions = defineFixture({ width: 320, render })
+// A workspace without sessions keeps the plain chip. The store is explicit because variants share it.
+export const noSessions = defineFixture({
+  width: 320,
+  store: { tabsByWorktree: {}, agentStatusByPaneKey: acceptedAgentStatuses([]) },
+  render
+})
 
 export const sessionsOpen = defineFixture({
   width: 420,

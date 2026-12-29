@@ -6,7 +6,8 @@ import { CompactAgentRow } from '@/components/sidebar/workspace-card/activity/wo
 import { useWorktreeAgentRows } from '@/components/sidebar/workspace-card/activity/useWorktreeAgentRows'
 import { activateWorktreeAgentPane } from '@/lib/agent-session/open/use-worktree-agent-activation'
 import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
-import { AGENT_LIST_STATUS_RANK } from '#shared/agent-status/presentation/agent-list-status'
+import { SUMMARY_STATE_ORDER } from '@/lib/agent-status/presentation/agent-summary-state-order'
+import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useTranslate } from '@/i18n/use-translate'
 import type { Worktree } from '#shared/worktree/types'
@@ -14,21 +15,21 @@ import type { Worktree } from '#shared/worktree/types'
 /** The agent sessions of the workspace that has this ref checked out, so the graph tells who worked on a branch. */
 export function GitGraphRefWorkspaceAgents({ worktree }: { worktree: Worktree }) {
   const t = useTranslate()
-  const rows = useWorktreeAgentRows(worktree.id)
+  const rows = useWorktreeAgentRows(worktree.id, true, worktree.hostId)
   const now = useNow(30_000, rows.length > 0)
   const onActivate = useCallback(
-    (tabId: string, paneKey: string) => activateWorktreeAgentPane(worktree.id, tabId, paneKey),
-    [worktree.id]
+    (tabId: string, paneKey: string) =>
+      activateWorktreeAgentPane(worktree.id, tabId, paneKey, worktree.hostId),
+    [worktree.id, worktree.hostId]
   )
   if (rows.length === 0) {
     return null
   }
   // The chip shows the session needing attention first, as the sidebar card does.
-  const state = rows
-    .map(agentRowDisplayDotState)
-    .reduce((top, next) =>
-      AGENT_LIST_STATUS_RANK[next] < AGENT_LIST_STATUS_RANK[top] ? next : top
-    )
+  const states = new Set(
+    rows.map((row) => resolveRowProgramStatus(row).dotStateOverride ?? agentRowDisplayDotState(row))
+  )
+  const state = SUMMARY_STATE_ORDER.find((candidate) => states.has(candidate)) ?? 'idle'
   const label = t('gitGraph.workspaceAgents', 'Agents in this workspace')
   return (
     <HoverCard openDelay={200} closeDelay={120}>
