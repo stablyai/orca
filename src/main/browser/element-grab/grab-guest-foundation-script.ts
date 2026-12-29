@@ -119,10 +119,10 @@ export const GRAB_GUEST_FOUNDATION_SCRIPT = `(function() {
   }
 
   // Non-rendered metadata subtrees hold raw source, not visible page text.
-  var NON_RENDERED_TEXT_TAGS = { script: 1, style: 1, noscript: 1, template: 1 };
+  var NON_RENDERED_TEXT_TAGS = new Set(['script', 'style', 'noscript', 'template']);
 
   function isNonRenderedTextTag(node) {
-    return Boolean(node && node.localName && NON_RENDERED_TEXT_TAGS[node.localName]);
+    return Boolean(node && NON_RENDERED_TEXT_TAGS.has(node.localName));
   }
 
   function getBoundedText(el, max) {
