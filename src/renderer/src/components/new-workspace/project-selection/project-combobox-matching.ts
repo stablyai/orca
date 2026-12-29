@@ -160,7 +160,7 @@ function scoreOption(
 }
 
 /** Rank matches with most-recent-first IDs breaking ties and ordering empty queries. */
-export function rankProjectOptions(
+function rankProjectOptions(
   options: readonly NewWorkspaceProjectOption[],
   rawQuery: string,
   recentIds: readonly string[]
@@ -234,7 +234,7 @@ const SECTION_THRESHOLD = 6
 const RECENT_LIMIT = 4
 
 /** Use one unlabelled list while searching so sections cannot reorder ranked results. */
-export function sectionProjectOptions(
+function sectionProjectOptions(
   matches: readonly ScoredProjectOption[],
   query: string,
   recentIds: readonly string[],
@@ -268,6 +268,15 @@ export function sectionProjectOptions(
     }
   ]
   return sections.filter((section) => section.items.length > 0)
+}
+
+/** Every row in display order. */
+export function projectComboboxSections(
+  options: readonly NewWorkspaceProjectOption[],
+  query: string,
+  recentIds: readonly string[]
+): ProjectOptionSection[] {
+  return sectionProjectOptions(rankProjectOptions(options, query, recentIds), query, recentIds)
 }
 
 /** Ids whose displayName repeats — those rows can't be read by name alone. */

@@ -7,7 +7,6 @@ import { sharedHostKey } from '#shared/remote-runtime/pairing/shared-host-keys'
 import { pairedTeammateViewHost } from '#shared/remote-runtime/pairing/paired-teammate-views'
 import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
-import { wslHostsGateOpen } from '../../../wsl/host-lifecycle/wsl-host-gate'
 import type { WslHostPhoneReach } from '../../../wsl/host-lifecycle/wsl-host-phone-reach'
 import { getWslHostPhoneGate } from '../../../wsl/host-lifecycle/wsl-host-service-instance'
 
@@ -21,7 +20,7 @@ export async function listRelayableEnvironments(
   userDataPath: string
 ): Promise<RelayableEnvironmentEntry[]> {
   // One records read per list: the phone polls it every few seconds.
-  const wslReaches = wslHostsGateOpen() ? await getWslHostPhoneGate()?.reachAll() : undefined
+  const wslReaches = await getWslHostPhoneGate()?.reachAll()
   const relayable: RelayableEnvironmentEntry[] = []
   for (const environment of await listEnvironments(userDataPath)) {
     const reach =
@@ -58,8 +57,7 @@ export async function findRelayableEnvironment(
   }
   const reach =
     classifyRuntimeEnvironmentHost(environment).kind === 'wsl'
-      ? ((wslHostsGateOpen() ? await getWslHostPhoneGate()?.reach(environment.id) : undefined) ??
-        'hidden')
+      ? ((await getWslHostPhoneGate()?.reach(environment.id)) ?? 'hidden')
       : null
   return reach === 'hidden' ? undefined : { environment, reach }
 }

@@ -3,17 +3,42 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
-import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import {
+  getOwnerChangedMessage,
+  type EditorFileOperationProvenance
+} from '@/lib/editor/file-operations/editor-file-operation-provenance'
+import {
+  ConfirmationDialogContext,
+  type ConfirmationDialogContextValue
+} from '@/lib/confirmation/confirmation-dialog-context'
 import { captureWorktreeOperationGenerationSnapshot } from '@/lib/workspace/ownership/worktree-operation-generation'
+import { useAppStore } from '@/store'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
+import { saveEditorsBeforeStage } from '../../../right-sidebar/source-control/commit/git-path-mutation-editor-hold'
+import {
+  installStageSavesForOtherWindows,
+  saveEditorsInOtherWindows
+} from '@/components/right-sidebar/source-control/commit/save-editors-in-other-windows'
+import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type { DiffSection } from '../../diff/sections/diff-section-types'
+import { stubGuardedDisk } from '../../save/queue/editor-save-guarded-disk-fixture'
 import { useCombinedDiffSectionSave } from './use-combined-diff-section-save'
+
+const provenance: EditorFileOperationProvenance = {
+  generation: captureWorktreeOperationGenerationSnapshot({
+    executionHostId: 'local',
+    runtimeEnvironmentId: null
+  }),
+  ownershipProjection: 'explicit'
+}
 
 const file = makeOpenFile({
   id: 'all-changes',
   worktreeId: 'worktree',
   filePath: '/repo',
-  mode: 'diff'
+  mode: 'diff',
+  operationProvenance: provenance
 })
 
 function editedSection(assertCurrent: () => void): DiffSection {
@@ -42,13 +67,7 @@ function editedSection(assertCurrent: () => void): DiffSection {
     },
     operation: {
       file,
-      provenance: {
-        generation: captureWorktreeOperationGenerationSnapshot({
-          executionHostId: 'local',
-          runtimeEnvironmentId: null
-        }),
-        ownershipProjection: 'explicit'
-      },
+      provenance,
       context,
       mutationContext: () => context,
       assertAuthorityCurrent: assertCurrent,
@@ -57,6 +76,45 @@ function editedSection(assertCurrent: () => void): DiffSection {
     largeDiffRenderLimit: null
   }
 }
+
+function renderSectionSave(
+  assertCurrent: () => void,
+  confirm: ConfirmationDialogContextValue | null = null
+) {
+  return renderHook(
+    () => {
+      const [sections, setSections] = useState([editedSection(assertCurrent)])
+      const sectionsRef = useRef(sections)
+      sectionsRef.current = sections
+      return {
+        sections,
+        setSections,
+        ...useCombinedDiffSectionSave({ file, isVisible: true, sectionsRef, setSections })
+      }
+    },
+    {
+      wrapper: ({ children }) => (
+        <ConfirmationDialogContext value={confirm}>{children}</ConfirmationDialogContext>
+      )
+    }
+  )
+}
+
+function showEditedFileAsUnstaged(): void {
+  useAppStore.setState({
+    gitStatusByWorktree: {
+      [file.worktreeId]: [{ path: 'edited.ts', status: 'modified', area: 'unstaged' }]
+    }
+  })
+}
+
+const stageEditedFile = (repoTarget: RuntimeClientTarget, connectionId?: string): Promise<void> =>
+  act(() =>
+    saveEditorsBeforeStage(
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget, connectionId },
+      ['edited.ts']
+    )
+  )
 
 afterEach(() => {
   cleanup()
@@ -83,12 +141,7 @@ it.each([
   })
   vi.spyOn(console, 'error').mockImplementation(() => {})
   const toastError = vi.spyOn(toast, 'error')
-  const { result } = renderHook(() => {
-    const [sections, setSections] = useState([editedSection(assertCurrent)])
-    const sectionsRef = useRef(sections)
-    sectionsRef.current = sections
-    return { sections, ...useCombinedDiffSectionSave({ file, sectionsRef, setSections }) }
-  })
+  const { result } = renderSectionSave(assertCurrent)
 
   await act(() => result.current.handleSectionSaveRef.current(0))
 
@@ -96,4 +149,128 @@ it.each([
   expect(result.current.sections).toMatchObject([
     { modifiedContent: 'typed, not saved\n', dirty: true }
   ])
+})
+
+// Data loss: the commit kept a change that was just undone in "View all".
+it.each([
+  { onDisk: 'on disk\n', staged: 'typed, not saved\n', refusal: null },
+  { onDisk: 'by an agent\n', staged: null, refusal: /changed on disk/ }
+])('lets Stage read what the section shows, or stops it: $onDisk', async (row) => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': row.onDisk })
+  showEditedFileAsUnstaged()
+  const { result } = renderSectionSave(() => {})
+
+  const stage = stageEditedFile({ kind: 'local' })
+
+  await (row.refusal ? expect(stage).rejects.toThrow(row.refusal) : stage)
+  expect(disk.files.get('/repo/edited.ts')).toBe(row.staged ?? row.onDisk)
+  expect(result.current.sections).toMatchObject([
+    { modifiedContent: 'typed, not saved\n', dirty: row.staged === null }
+  ])
+})
+
+// Data loss: the commit left out text typed in a combined diff in its own window, without a word.
+it('saves the section when Stage runs in another window', async () => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  const tab = { windowKey: currentWindowKey(), isWindowOpen: true, fileHostId: 'local' }
+  Object.assign(window.api, {
+    ownership: { listOtherWindowTabs: async () => [{ ...tab, filePath: file.filePath }] }
+  })
+  renderSectionSave(() => {})
+  const unsubs: (() => void)[] = []
+  installStageSavesForOtherWindows(unsubs)
+
+  try {
+    await act(() =>
+      saveEditorsInOtherWindows(
+        {
+          worktreeId: file.worktreeId,
+          worktreePath: '/repo',
+          runtimeEnvironmentId: null,
+          hostId: 'local',
+          gitHostId: 'local'
+        },
+        ['edited.ts']
+      )
+    )
+    expect(disk.files.get('/repo/edited.ts')).toBe('typed, not saved\n')
+  } finally {
+    unsubs.forEach((unsubscribe) => unsubscribe())
+  }
+})
+
+// Data loss: the commit got text that was undone while Cmd+S was still writing it.
+it.each([
+  { shown: 'on disk\n', name: 'undone since' },
+  { shown: 'typed, not saved\n', name: 'unchanged' }
+])('lets Stage read a section whose earlier save is still writing: $name', async ({ shown }) => {
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  showEditedFileAsUnstaged()
+  const { result } = renderSectionSave(() => {})
+  const save = result.current.handleSectionSaveRef.current(0)
+  await vi.waitFor(() => expect(disk.writeFile).toHaveBeenCalled())
+  act(() =>
+    result.current.setSections((prev) =>
+      prev.map((s) => ({ ...s, modifiedContent: shown, dirty: false }))
+    )
+  )
+
+  const stage = stageEditedFile({ kind: 'local' })
+  finishWrite()
+  await Promise.all([save, stage])
+
+  expect(disk.files.get('/repo/edited.ts')).toBe(shown)
+})
+
+// Data loss: a diff that grew too large to show drops its stored text, which must not reach the file.
+it('leaves a file alone that the earlier save made too large to show', async () => {
+  const typed = 'typed, not saved\n'.repeat(600_000)
+  let finishWrite = (): void => {}
+  const writing = new Promise<void>((resolve) => (finishWrite = resolve))
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' }, () => writing)
+  showEditedFileAsUnstaged()
+  const { result } = renderSectionSave(() => {})
+  act(() =>
+    result.current.setSections((prev) => prev.map((s) => ({ ...s, modifiedContent: typed })))
+  )
+  const save = result.current.handleSectionSaveRef.current(0)
+  await vi.waitFor(() => expect(disk.writeFile).toHaveBeenCalled())
+
+  const stage = stageEditedFile({ kind: 'local' })
+  finishWrite()
+  await Promise.all([save, stage])
+
+  expect(disk.files.get('/repo/edited.ts')?.length).toBe(typed.length)
+  expect(result.current.sections).toMatchObject([{ modifiedContent: '', dirty: false }])
+})
+
+// Data loss: converting a file to UTF-8 can't be undone, so Stage must not offer or do it.
+it('refuses to stage a file that is not UTF-8 without asking to convert it', async () => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  disk.writeFile.mockResolvedValueOnce({ ok: false, diskConflict: 'not-utf8' })
+  const confirm = vi.fn(async () => true)
+  showEditedFileAsUnstaged()
+  renderSectionSave(() => {}, confirm)
+
+  await expect(stageEditedFile({ kind: 'local' })).rejects.toThrow(/isn't UTF-8 text/)
+
+  expect(confirm).not.toHaveBeenCalled()
+  expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+})
+
+// Data loss: the same worktree on another host is a different file.
+it.each<{ stagedOn: string; repoTarget: RuntimeClientTarget; connectionId?: string }>([
+  { stagedOn: 'env-2', repoTarget: { kind: 'environment', environmentId: 'env-2' } },
+  { stagedOn: 'ssh:box', repoTarget: { kind: 'local' }, connectionId: 'box' }
+])('leaves a local View all unsaved when Stage runs on $stagedOn', async (row) => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  showEditedFileAsUnstaged()
+  const { result } = renderSectionSave(() => {})
+
+  await stageEditedFile(row.repoTarget, row.connectionId)
+
+  expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+  expect(result.current.sections).toMatchObject([{ dirty: true }])
 })
