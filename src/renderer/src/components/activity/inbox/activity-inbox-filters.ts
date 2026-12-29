@@ -59,8 +59,7 @@ export function effectiveStatusFilter(
   return view === 'messages' ? 'all' : statusFilter
 }
 
-// A pane to restart is Orca's ask, not the agent's.
-function asksYouNow(entry: ActivityInboxEntry): boolean {
+function agentAsksYouNow(entry: ActivityInboxEntry): boolean {
   return (
     entry.kind === 'agent' &&
     entry.todo === true &&
@@ -79,7 +78,7 @@ export function matchesActivityInboxView(
   if (entry.kind === 'message') {
     return view === 'messages'
   }
-  return view === 'notifications' || asksYouNow(entry)
+  return view === 'notifications' || agentAsksYouNow(entry)
 }
 
 export function matchesActivityInboxStatusFilter(

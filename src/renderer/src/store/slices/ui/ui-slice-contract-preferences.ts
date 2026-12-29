@@ -136,7 +136,6 @@ export type UISlicePreferences = {
   setActivityInboxStatusFilter: (v: ActivityInboxStatusFilter) => void
   activityInboxView: ActivityInboxView
   setActivityInboxView: (v: ActivityInboxView) => void
-  /** Whether you closed Orca's own message about what Activity is for. */
   activityGuideHidden: boolean
   setActivityGuideHidden: (v: boolean) => void
   collapsedGroups: Set<string>
