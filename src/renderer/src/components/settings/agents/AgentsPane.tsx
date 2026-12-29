@@ -15,7 +15,7 @@ import {
   effectiveAgentCliUpdateMode,
   agentCliPolicy
 } from '../../../../../shared/updater/agent-cli-update-mode'
-import type { AgentCliUpdateMode } from '../../../../../shared/updater/automatic-update-mode'
+import type { AgentCliUpdateMode } from '#shared/updater/automatic-update-mode'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
