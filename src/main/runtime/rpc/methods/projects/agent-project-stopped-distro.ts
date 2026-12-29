@@ -1,3 +1,5 @@
+import { readdir, readFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -13,7 +15,6 @@ import { admitProjectFolder } from '../../../../wsl/host-lifecycle/wsl-offline-p
 import { knownDriveLocality } from '../../../../wsl/filesystem/wsl-drive-project-drive-locality'
 import {
   newWindowsDriveProjectRuntimePreference,
-  readMainCheckoutWorktreeLinks,
   wslHostsTakeNewWork
 } from '../../../../wsl/filesystem/wsl-drive-project-new-default'
 import { blockedWslDistroForPath } from '../../../../wsl/filesystem/wsl-path-blocked-distro'
@@ -73,7 +74,8 @@ async function newProjectPlaces(
   const joins = clone
     ? [projectId]
     : [await projectOfOrigin(folder), ...(projectId ? [projectId] : [])]
-  return [opened, ...joins.map((id) => worktreeFolderPlace(store, folder, id, clone === true))]
+  const links = clone ? [] : await worktreeLinks(folder)
+  return [opened, ...joins.map((id) => worktreeFolderPlace(store, folder, id, links))]
 }
 
 /** A folder joins the project that already has its remote, and that project's runtime. */
@@ -86,11 +88,30 @@ async function projectOfOrigin(folder: string): Promise<string | undefined> {
   return gitRemoteIdentity ? getProjectIdentityKey({ id: '', gitRemoteIdentity }) : undefined
 }
 
+/** `readMainCheckoutWorktreeLinks` without blocking; null when the links can't be read. */
+async function worktreeLinks(folder: string): Promise<string[] | null> {
+  try {
+    const gitDir = join(folder, '.git')
+    if (!(await readdir(gitDir)).includes('worktrees')) {
+      return []
+    }
+    const root = join(gitDir, 'worktrees')
+    const links = await Promise.all(
+      (await readdir(root)).map((name) =>
+        readFile(join(root, name, 'gitdir'), 'utf8').catch(() => '')
+      )
+    )
+    return links.map((link) => link.trim()).filter(Boolean)
+  } catch {
+    return null
+  }
+}
+
 function worktreeFolderPlace(
   store: RuntimeStore,
   folder: string,
   projectId: string | undefined,
-  clone: boolean
+  links: string[] | null
 ): StartPlace {
   const project = store.getProjects().find((entry) => entry.id === projectId)
   const settings = store.getSettings()
@@ -110,7 +131,7 @@ function worktreeFolderPlace(
         platform: process.platform,
         repo,
         globalWindowsRuntimeDefault: settings.localWindowsRuntimeDefault,
-        readWorktreeLinks: clone ? () => [] : readMainCheckoutWorktreeLinks,
+        readWorktreeLinks: () => links,
         driveLocality: knownDriveLocality
       }) !== null)
   return {
