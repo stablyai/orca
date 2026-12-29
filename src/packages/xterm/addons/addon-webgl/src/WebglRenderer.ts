@@ -15,7 +15,7 @@ import { AttributeData } from 'common/buffer/AttributeData';
 import { CellData } from 'common/buffer/CellData';
 import { Attributes, Content, FgFlags, NULL_CELL_CHAR, NULL_CELL_CODE } from 'common/buffer/Constants';
 import { TextBlinkStateManager } from 'browser/renderer/shared/TextBlinkStateManager';
-import { ICoreService, IDecorationService, ILogService, IOptionsService } from 'common/services/Services';
+import { ICoreService, IDecorationService, IInternalDecoration, ILogService, IOptionsService } from 'common/services/Services';
 import { Terminal } from '@xterm/xterm';
 import { GlyphRenderer } from './GlyphRenderer';
 import { RectangleRenderer } from './RectangleRenderer';
@@ -542,12 +542,12 @@ export class WebglRenderer extends Disposable implements IRenderer {
           }
           // Similarly, if the cursor is in the ligature, don't join it.
           isValidJoinRange &&= !isCursorRow || cursorX < range[0] || cursorX >= range[1];
+          // Orca: retry a word by syllable, so the cursor, a selection edge or a search match inside it only affects its own syllable.
+          if (this._splitIndicWord(line, range, row, isValidJoinRange, joinedRanges)) {
+            x--;
+            continue;
+          }
           if (!isValidJoinRange) {
-            // Orca: retry an Indic word by syllable, so only the one under the cursor or a selection edge stays unjoined.
-            if (this._unshiftIndicSyllables(line, range, joinedRanges)) {
-              x--;
-              continue;
-            }
             skipJoinedCheckUntilX = range[1];
           } else {
             isJoined = true;
@@ -691,23 +691,39 @@ export class WebglRenderer extends Disposable implements IRenderer {
     this._updateTextBlinkState();
   }
 
-  // Orca: false when the range is not Indic or holds no smaller syllable that spans cells.
-  private _unshiftIndicSyllables(line: IBufferLine, range: [number, number], joinedRanges: [number, number][]): boolean {
-    if (!STARTS_WITH_INDIC.test(line.getString(range[0]))) {
+  // Orca: false when the range is not Indic, is one syllable, or can be drawn whole.
+  private _splitIndicWord(line: IBufferLine, range: [number, number], row: number, isValidJoinRange: boolean, joinedRanges: [number, number][]): boolean {
+    if (!STARTS_WITH_INDIC.test(line.getString(range[0])) || (isValidJoinRange && !this._hasDecorationEdge(range, row))) {
       return false;
     }
     const syllables: [number, number][] = [];
     let start = range[0];
     for (let x = start + 1; x <= range[1]; x++) {
       if (x === range[1] || !CONTINUES_INDIC_SYLLABLE.test(`${line.getString(x - 1)}\n${line.getString(x)}`)) {
-        if (x - start > 1 && x - start < range[1] - range[0]) {
+        if (x - start === range[1] - range[0]) {
+          return false;
+        }
+        if (x - start > 1) {
           syllables.push([start, x]);
         }
         start = x;
       }
     }
     joinedRanges.unshift(...syllables);
-    return syllables.length > 0;
+    return true;
+  }
+
+  // Orca: whether a decoration, such as a search match, starts or ends inside the range.
+  private _hasDecorationEdge(range: [number, number], row: number): boolean {
+    let hasEdge = false;
+    const checkEdge = ({ options }: IInternalDecoration): void => {
+      const start = options.x ?? 0;
+      hasEdge ||= start > range[0] || start + (options.width ?? 1) < range[1];
+    };
+    for (let x = range[0]; x < range[1] && !hasEdge; x++) {
+      this._decorationService.forEachDecorationAtCell(x, row, undefined, checkEdge);
+    }
+    return hasEdge;
   }
 
   private _nullModelCell(x: number, y: number, cellIndex: number, bg: number, fg: number, ext: number): void {
