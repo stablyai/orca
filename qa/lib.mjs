@@ -10,7 +10,7 @@ export const tmp = process.env.RUNNER_TEMP
 export const out = process.env.QA_OUT
 mkdirSync(out, { recursive: true })
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
-export const log = (m) => { const l = `${new Date().toISOString().slice(11, 23)} ${m}`; console.log(l); appendFileSync(join(out, 'log.txt'), l + '\n') }
+export const log = (m) => { const l = `${new Date().toISOString().slice(11, 23)} ${globalThis.OLD_LABEL ? String(m).replaceAll('v1.4.323', globalThis.OLD_LABEL) : m}`; console.log(l); appendFileSync(join(out, 'log.txt'), l + '\n') }
 export const sh = (file, args, ms = 60000) => { const r = spawnSync(file, args, { encoding: 'utf8', timeout: ms, windowsHide: true, env: { ...process.env, WSL_UTF8: '1' } }); return `${r.stdout ?? ''}${r.stderr ?? ''}`.replaceAll('\0', '').trim() + (r.error ? ` [${r.error.code}]` : '') + (r.status ? ` [exit ${r.status}]` : '') }
 export const wsl = (...a) => sh('wsl.exe', a)
 export const ps = (c, ms) => sh('pwsh', ['-NoProfile', '-Command', c], ms)
