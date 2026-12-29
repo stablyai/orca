@@ -3,6 +3,7 @@
 import { createContext, useCallback, useMemo } from 'react'
 import {
   isModifiedScrollKey,
+  NATIVE_CHAT_FOLLOW_REARM_PX,
   readerGestureDirection,
   readerGestureLeavesEnd,
   type ReaderGesture
@@ -11,6 +12,8 @@ import {
   nativeChatFindGeometry,
   nativeChatFindScrollDelta
 } from '../find/native-chat-find-visibility'
+import { nativeChatRowDrawnAbove } from '../virtualization/use-native-chat-viewport-align'
+import type { NativeChatTranscriptScroll } from './native-chat-transcript-scroll-types'
 
 const READER_SCROLL_KEYS = new Set([
   'ArrowUp',
@@ -157,8 +160,9 @@ export function useNativeChatReaderScrollInput(
     onTakeScroll,
     onLeaveEnd,
     onScrollGesture,
-    onReaderAct
-  }: ReaderScrollCallbacks
+    onReaderAct,
+    scrollMessageToTop
+  }: ReaderScrollCallbacks & Partial<Pick<NativeChatTranscriptScroll, 'scrollMessageToTop'>>
 ): {
   scrollerProps: NativeChatReaderScrollInputHandlers
   /** A gesture from a surface the transcript's own handlers never hear: reported where the view is now. */
@@ -220,10 +224,21 @@ export function useNativeChatReaderScrollInput(
         return
       }
       onReaderScroll()
+      const row = match.startContainer.parentElement?.closest<HTMLElement>(
+        '[data-native-chat-window] > [data-index]'
+      )
+      // Hold the match's row, so older messages landing now cannot move it. Near the end the scroll
+      // stays the reader's own, which resumes following.
+      if (row && scrollMessageToTop && maxScrollTop - target > NATIVE_CHAT_FOLLOW_REARM_PX) {
+        const rowTop = row.getBoundingClientRect().top - nativeChatRowDrawnAbove(row)
+        const moved = target - transcript.scrollTop
+        scrollMessageToTop(row, 'start', geometry.view().top - rowTop + moved)
+        return
+      }
       onLeaveEnd()
       transcript.scrollTop = target
     },
-    [onLeaveEnd, onReaderScroll, scrollRef]
+    [onLeaveEnd, onReaderScroll, scrollMessageToTop, scrollRef]
   )
   return { scrollerProps, forwardedGesture, revealFindMatch }
 }

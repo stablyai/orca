@@ -39,7 +39,32 @@ const hasUnseenMovement = (expected: number, element: HTMLElement): boolean =>
   Math.abs(unseenMovement(expected, element)) > UNSEEN_SCROLL_PX
 
 // Private in virtual-core 3.20: the correction a wheel or touch hold defers, which the DOM trails by.
-const heldOffset = (instance: ScrollVirtualizer): number => instance['_holdOffset']
+export const heldOffset = (instance: ScrollVirtualizer): number => instance['_holdOffset']
+
+/** Takes where the scroller is now as read, without waiting for its scroll event. */
+export function readScrollerNow(instance: ScrollVirtualizer): void {
+  if (instance.scrollElement) {
+    instance.scrollOffset = instance.scrollElement.scrollTop + heldOffset(instance)
+  }
+}
+
+/** Jumps to a row and takes the landing as read: until then loads and row sizes would not move the view. */
+export function jumpToRow(
+  instance: ScrollVirtualizer,
+  index: number,
+  align: 'start' | 'end'
+): void {
+  instance.scrollToIndex(index, { align, behavior: 'auto' })
+  readScrollerNow(instance)
+  const element = instance.scrollElement
+  const target = instance.getOffsetForIndex(index, align)?.[0]
+  const isAtTarget = Math.abs((target ?? 0) - (instance.scrollOffset ?? 0)) <= UNSEEN_SCROLL_PX
+  const below = element ? element.scrollHeight - element.clientHeight - element.scrollTop : 0
+  // Cut short by the list's end or waiting for a fling to stop, the command goes on.
+  if (isAtTarget && below > UNSEEN_SCROLL_PX) {
+    instance.cancelScroll()
+  }
+}
 
 // Also private: a prepend's shift, already in `scrollOffset` but not written to the DOM until the commit.
 function unwrittenShift(instance: ScrollVirtualizer): number {

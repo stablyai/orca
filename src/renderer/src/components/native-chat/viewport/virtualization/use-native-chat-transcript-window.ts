@@ -7,7 +7,8 @@ import {
   isRowAboveReader,
   markLayoutCommitted,
   noteReaderTravel,
-  readerMovedBeforeCommit
+  readerMovedBeforeCommit,
+  readScrollerNow
 } from '@/lib/list-interaction/virtualized-scrolling/live-scroll-adjustment'
 import { createProgrammaticScrollMarks } from '@/lib/list-interaction/virtualized-scrolling/programmatic-scroll-marks'
 import {
@@ -170,7 +171,7 @@ export function useNativeChatTranscriptWindow({
     isAlignPending,
     endAlign,
     isAlignHeld,
-    pinsEndGrowth,
+    pinsGrowthAbove,
     releaseEndPin
   } = useNativeChatViewportAlign({
     scrollRef,
@@ -196,7 +197,7 @@ export function useNativeChatTranscriptWindow({
     if (readerMovedBeforeCommit(instance)) {
       return false
     }
-    if (pinsEndGrowth(item.index, instance.measurementsCache)) {
+    if (pinsGrowthAbove(item, instance)) {
       return true
     }
     return (
@@ -281,7 +282,8 @@ export function useNativeChatTranscriptWindow({
         return
       }
       endAlign()
-      virtualizer.scrollToOffset(container.scrollTop, { behavior: 'auto' })
+      virtualizer.cancelScroll()
+      readScrollerNow(virtualizer)
       if (readerTakeoverFrameRef.current !== null) {
         return
       }

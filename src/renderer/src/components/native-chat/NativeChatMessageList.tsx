@@ -344,7 +344,8 @@ export function NativeChatMessageList({
     onTakeScroll: transcriptWindow.cancelAlign,
     onReaderAct: transcriptWindow.releaseEndPin,
     onLeaveEnd: readerLeavesEnd,
-    onScrollGesture: transcriptScroll.forwardedGesture
+    onScrollGesture: transcriptScroll.forwardedGesture,
+    scrollMessageToTop
   })
   useNativeChatMessageListHandle(ref, {
     readerAtEnd,

@@ -3,6 +3,7 @@ import { Virtualizer } from '@tanstack/react-virtual'
 import {
   createLiveScrollToFn,
   isRowAboveReader,
+  jumpToRow,
   markLayoutCommitted,
   noteReaderTravel,
   readerMovedBeforeCommit,
@@ -197,6 +198,16 @@ describe('scroll compensation while the reader is moving', () => {
     chat.commit()
     expect(chat.scroller.scrollTop).toBe(262)
   })
+
+  it('keeps a jump on its row when older rows land before its scroll event', () => {
+    const chat = transcript({ rows: 20, scrollTop: 900 })
+    jumpToRow(chat.virtualizer, 4, 'start')
+    chat.renderOlder(['old-0', 'old-1', 'old-2'])
+    chat.resize('old-2', 76)
+    chat.commit()
+    expect(chat.scroller.scrollTop).toBe(676)
+  })
+
   it('adds a scroll not reported yet to where older rows land', () => {
     const chat = transcript({ scrollTop: 80 })
     chat.scroller.scrollTop = 60
