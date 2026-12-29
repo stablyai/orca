@@ -105,7 +105,8 @@ describe('rich markdown soft breaks', () => {
   it('keeps the soft breaks of two list items that Delete joins', async () => {
     await withEditor('- one\n  two\n- three\n  four\n', (editor) => {
       editor.commands.setTextSelection(positionAfter(editor, 'two'))
-      editor.commands.joinItemForward()
+      expect(editor.commands.joinItemForward()).toBe(true)
+      expect(editor.state.doc.firstChild?.childCount).toBe(1)
       expect(editor.state.doc.textContent).toBe('one\ntwothree\nfour')
     })
   })
