@@ -39,7 +39,7 @@ export type ChatTabBatchInput = {
   writtenWorkspaces: Set<string>
 }
 
-/** Steps edit one working copy; once its refs can't be kept current, the rest of the batch is plain. */
+/** Steps edit one working copy in place. Plain from the start without usable refs, or for good once they can't be kept current. */
 export type ChatTabBatchState =
   | { kind: 'working-copy'; fast: FastBatchState }
   | { kind: 'plain'; session: WorkspaceSessionState; views: PartitionHeldLayout | undefined }
@@ -47,9 +47,10 @@ export type ChatTabBatchState =
 type StepSlice = NonNullable<ReturnType<typeof loadPaneCommandSliceWithRefs>>
 
 export type ChatTabStepRead = {
+  /** With a slice, the live working copy, which applying the step edits. */
   session: WorkspaceSessionState
   loaded: LoadedWorkspaceLayout
-  /** Null when only the whole session is exact. */
+  /** The working copy's slice; null when the step needs the whole session or the batch is plain. */
   slice: StepSlice | null
 }
 
@@ -158,7 +159,7 @@ function applyOnSlice(
   return { ok: true, state: plainAfter(fast, session, views) }
 }
 
-/** Applies this step on the whole working copy, keeping what earlier steps did. */
+/** Applies this step on a detached snapshot of the whole working copy, keeping what earlier steps did. */
 function applyOnWhole(
   { hostId, views, writtenWorkspaces }: ChatTabBatchInput,
   state: WorkingCopyState,
