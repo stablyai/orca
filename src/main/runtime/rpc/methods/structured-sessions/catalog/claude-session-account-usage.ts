@@ -1,6 +1,10 @@
 import { stat } from 'node:fs/promises'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
+import {
+  agentCopyForAgent,
+  applyAgentCopyById,
+  findAgentCopy
+} from '#shared/agent-launch/catalog/agent-copies'
 import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 import {
   acquiredAgentSessionAccount,
@@ -58,8 +62,10 @@ function sameHome(left: string, right: string): boolean {
 
 /** The login a copy brings itself, which wins over the selected account at its next start. */
 function copyLogin({ record, runtime }: Parameters<SessionAccountUsageReader>[0]) {
-  const env = record.agentCopy
-    ? findAgentCopy(runtime.parts.host.requireStore().getSettings(), record.agentCopy)?.env
+  // A chat moved here from another agent keeps that agent's copy, which this launch does not use.
+  const copyId = agentCopyForAgent(record.agentCopy, 'claude')
+  const env = copyId
+    ? findAgentCopy(runtime.parts.host.requireStore().getSettings(), copyId)?.env
     : undefined
   const accountEnv = claudeCopyAccountEnv(env, undefined)
   if (!accountEnv) {
@@ -83,21 +89,15 @@ export const readClaudeAccountUsage: SessionAccountUsageReader = async (request)
   }
   const running = liveAccount()
   const own = copyLogin(request)
-  if (own?.hasToken && running?.recipe.route !== 'managed') {
-    // A bare token names no account, and the folder's own login is not the one in use.
-    return {
-      status: 'ok',
-      account: { kind: 'unknown' },
-      rateLimits: makeClaudeUsageResult('unavailable', null, {})
-    }
-  }
-  const result = await readUsage(request, running?.recipe ?? own?.recipe)
+  const usesToken = own?.hasToken === true && running?.recipe.route !== 'managed'
+  const result = await readUsage(request, running?.recipe ?? own?.recipe, usesToken)
   return liveAccount()?.spawnToken === running?.spawnToken ? result : { status: 'failed' }
 }
 
 async function readUsage(
   { record, runtime, signal }: Parameters<SessionAccountUsageReader>[0],
-  running: ClaudeAccountRecipe | undefined
+  running: ClaudeAccountRecipe | undefined,
+  usesToken: boolean
 ): ReturnType<SessionAccountUsageReader> {
   const settings = applyAgentCopyById(
     runtime.parts.host.requireStore().getSettings(),
@@ -112,8 +112,17 @@ async function readUsage(
     structuredAgentSettingsEnv('claude', settings),
     process.platform
   )
+  // A bare token names no account, and the folder's own login is not the one in use.
+  const tokenUsage = {
+    status: 'ok' as const,
+    account: { kind: 'unknown' as const },
+    rateLimits: makeClaudeUsageResult('unavailable', null, {})
+  }
   const router = getClaudeProfileRouter()
   if (!router) {
+    if (usesToken) {
+      return tokenUsage
+    }
     const home =
       record.agentCopy && running
         ? running.home
@@ -139,6 +148,10 @@ async function readUsage(
         attemptedSources: []
       })
     }
+  }
+  // Claude bills an API key or gateway before it uses a token, so only now is the token the login.
+  if (usesToken) {
+    return tokenUsage
   }
   const { authPreparation, login, readLogin } = profile
   let { account } = profile

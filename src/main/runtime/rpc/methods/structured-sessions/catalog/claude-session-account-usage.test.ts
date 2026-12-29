@@ -41,9 +41,13 @@ function setup() {
     updatedAt: 1,
     lastAuthenticatedAt: 1
   }
-  const copy = (slug: string, env?: Record<string, string>) => ({
-    id: `claude.${slug}`,
-    agent: 'claude' as const,
+  const copy = (
+    slug: string,
+    env?: Record<string, string>,
+    agent: 'claude' | 'codex' = 'claude'
+  ) => ({
+    id: `${agent}.${slug}`,
+    agent,
     name: slug,
     ...(env ? { env } : {})
   })
@@ -58,6 +62,11 @@ function setup() {
       copy('folder', { CLAUDE_CONFIG_DIR: folder }),
       copy('token', { CLAUDE_CODE_OAUTH_TOKEN: 'copy-fixture' }),
       copy('gateway', { ANTHROPIC_AUTH_TOKEN: 'gateway-fixture' }),
+      copy('token-and-gateway', {
+        CLAUDE_CODE_OAUTH_TOKEN: 'copy-fixture',
+        ANTHROPIC_AUTH_TOKEN: 'gateway-fixture'
+      }),
+      copy('folder', { CLAUDE_CONFIG_DIR: folder }, 'codex'),
       copy('plain')
     ]
   }
@@ -132,6 +141,18 @@ it('keeps naming the account a chat still runs on after its copy got a token', a
     }
   }
   expect(await usage('claude.token', live)).toMatchObject({
+    account: { kind: 'managed', email: 'selected@example.com' }
+  })
+})
+
+it('names API key billing for a copy that sets a token and a gateway, as Claude uses the gateway', async () => {
+  expect(await setup()('claude.token-and-gateway')).toMatchObject({
+    account: { kind: 'billing', method: 'apiKey' }
+  })
+})
+
+it("ignores the login in another agent's copy that a moved chat still carries", async () => {
+  expect(await setup()('codex.folder')).toMatchObject({
     account: { kind: 'managed', email: 'selected@example.com' }
   })
 })
