@@ -223,10 +223,7 @@ function plainLine(
   const literals: string[] = []
   // The delimiters are dropped from the input first, so only real code spans become placeholders.
   const hold = (code: string) => `${OPEN}${spans.push(code) - 1}${CLOSE}`
-  const trimmed = codeSpans(
-    protectLiterals(line.replace(DELIMITERS, ''), literals),
-    hold
-  ).trim()
+  const trimmed = codeSpans(protectLiterals(line.replace(DELIMITERS, ''), literals), hold).trim()
   const content = blockMarks(trimmed)
   return (inline ? inline(content) : plainInline(content, hold))
     .replace(PLACEHOLDER, (_, index: string) => spans[Number(index)] ?? '')
