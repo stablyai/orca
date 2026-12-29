@@ -182,6 +182,7 @@ export async function buildRuntimePtySpawnOptions(
   ctx.rejectedRegistrationCandidate = null
   ctx.pendingRegistrationPtyId = null
   ctx.provedSnapshotSeq = undefined
+  ctx.earlyOutput = undefined
   ctx.preparedProvisionalExecutionContext = false
 
   return null
