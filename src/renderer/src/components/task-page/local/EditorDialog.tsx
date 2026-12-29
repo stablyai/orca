@@ -67,7 +67,7 @@ function LocalTaskForm({
   const [title, setTitle] = useState(task?.title ?? '')
   const [description, setDescription] = useState(task?.description ?? '')
   const [status, setStatus] = useState(task?.status ?? 'todo')
-  const [error, setError] = useState<string | null>(null)
+  const [error, setError] = useState<'project-gone' | 'missing' | 'failed' | null>(null)
   const titleField = useRequiredField(title)
 
   const submit = async (): Promise<void> => {
@@ -75,12 +75,7 @@ function LocalTaskForm({
       return
     }
     if (localTaskEditorProjectGone) {
-      setError(
-        t(
-          'auto.components.TaskPage.localProjectGone',
-          'This project is no longer available. The task was not saved.'
-        )
-      )
+      setError('project-gone')
       return
     }
     setSaving(true)
@@ -93,12 +88,19 @@ function LocalTaskForm({
       closeLocalTaskEditor()
       return
     }
-    setError(
-      result === 'missing'
-        ? t('auto.components.TaskPage.localTaskMissing', 'This task no longer exists.')
-        : t('auto.components.TaskPage.localSaveFailed', 'Couldn’t save the task. Try again.')
-    )
+    setError(result)
   }
+  const errorText = {
+    'project-gone': localTaskEditorProjectGone
+      ? t(
+          'auto.components.TaskPage.localProjectGone',
+          'This project is no longer available. The task was not saved.'
+        )
+      : null,
+    missing: t('auto.components.TaskPage.localTaskMissing', 'This task no longer exists.'),
+    failed: t('auto.components.TaskPage.localSaveFailed', 'Couldn’t save the task. Try again.')
+  }
+  const shownError = error ? errorText[error] : null
 
   return (
     <form
@@ -175,7 +177,7 @@ function LocalTaskForm({
           </Select>
         </div>
       ) : null}
-      {error ? <DialogError>{error}</DialogError> : null}
+      {shownError ? <DialogError>{shownError}</DialogError> : null}
       <DialogFooter>
         <DialogCancel variant="ghost" />
         <Button type="submit" size="sm" disabled={saving}>

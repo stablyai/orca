@@ -1,4 +1,4 @@
-import type { Project } from '#shared/project/project-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   isLocalTaskBucket,
@@ -11,25 +11,30 @@ import {
 
 type ProjectRow = Pick<Project, 'id' | 'sourceRepoIds'>
 
+type ProjectCatalog = {
+  projects: readonly ProjectRow[]
+  projectHostSetups?: readonly Pick<ProjectHostSetup, 'projectId' | 'hostId' | 'repoId'>[]
+}
+
 /**
  * Moves tasks when a project's derived id changes (repo → git → GitHub identity, or two repos
  * folding into one project). Returns the same value when nothing moves; tasks with no successor stay.
  */
 export function carryLocalTasksToSuccessorProjects(
   saved: unknown,
-  previousProjects: readonly ProjectRow[],
-  nextProjects: readonly ProjectRow[]
+  previousCatalog: ProjectCatalog,
+  nextCatalog: ProjectCatalog
 ): unknown {
   if (!isPlainRecord(saved)) {
     return saved
   }
-  const nextIds = new Set(nextProjects.map((project) => project.id))
+  const nextIds = new Set(nextCatalog.projects.map((project) => project.id))
   let buckets = saved
-  for (const previous of previousProjects) {
+  for (const previous of previousCatalog.projects) {
     if (nextIds.has(previous.id) || !Object.hasOwn(buckets, previous.id)) {
       continue
     }
-    const successor = findSuccessor(previous, nextProjects)
+    const successor = findSuccessor(previous, previousCatalog, nextCatalog)
     if (!successor) {
       continue
     }
@@ -38,7 +43,8 @@ export function carryLocalTasksToSuccessorProjects(
     if (target === undefined) {
       buckets = { ...rest, [successor.id]: moving }
     } else if (isLocalTaskBucket(target) && isLocalTaskBucket(moving)) {
-      buckets = { ...rest, [successor.id]: mergeLocalTaskBuckets(target, moving) }
+      const merged = mergeLocalTaskBuckets(target, moving)
+      buckets = merged ? { ...rest, [successor.id]: merged } : buckets
     }
   }
   return buckets
@@ -51,23 +57,32 @@ export function carryLocalTasksToSuccessorProjects(
 export function removeLocalTasksOfRepoProjects(
   saved: unknown,
   removedRepoId: string,
-  previousProjects: readonly ProjectRow[],
-  nextProjects: readonly ProjectRow[]
+  previousCatalog: ProjectCatalog,
+  nextCatalog: ProjectCatalog
 ): unknown {
-  const previousIds = new Set(previousProjects.map((project) => project.id))
-  const nextIds = new Set(nextProjects.map((project) => project.id))
-  const removed = previousProjects.filter(
+  const previousIds = new Set(previousCatalog.projects.map((project) => project.id))
+  const nextIds = new Set(nextCatalog.projects.map((project) => project.id))
+  const removed = previousCatalog.projects.filter(
     ({ id, sourceRepoIds }) => !nextIds.has(id) && sourceRepoIds.includes(removedRepoId)
   )
-  const renamed = previousProjects.filter((project) => !removed.includes(project))
-  const created = nextProjects.filter((project) => !previousIds.has(project.id))
+  const renamed = previousCatalog.projects.filter((project) => !removed.includes(project))
+  const created = {
+    ...nextCatalog,
+    projects: nextCatalog.projects.filter((project) => !previousIds.has(project.id))
+  }
+  // Tasks that could not join their successor stay saved under the old id.
+  const gone = removed.filter((project) => !findSuccessor(project, previousCatalog, created))
   return dropLocalTasksOfProjects(
     carryLocalTasksToSuccessorProjects(
-      carryLocalTasksToSuccessorProjects(saved, renamed, nextProjects),
-      removed,
+      carryLocalTasksToSuccessorProjects(
+        saved,
+        { ...previousCatalog, projects: renamed },
+        nextCatalog
+      ),
+      { ...previousCatalog, projects: removed },
       created
     ),
-    removed.map((project) => project.id)
+    gone.map((project) => project.id)
   )
 }
 
@@ -97,42 +112,67 @@ export function copyLocalTasksToProject(
     return saved
   }
   const buckets = readLocalTaskBuckets(saved)
-  return {
-    ...buckets,
-    [source.toProjectId]: Object.hasOwn(buckets, source.toProjectId)
-      ? mergeLocalTaskBuckets(
-          readLocalTaskBucket(buckets, source.toProjectId),
-          readLocalTaskBucket(sourceBuckets, source.fromProjectId)
-        )
-      : sourceBuckets[source.fromProjectId]
+  if (!Object.hasOwn(buckets, source.toProjectId)) {
+    return { ...buckets, [source.toProjectId]: sourceBuckets[source.fromProjectId] }
   }
+  const merged = mergeLocalTaskBuckets(
+    readLocalTaskBucket(buckets, source.toProjectId),
+    readLocalTaskBucket(sourceBuckets, source.fromProjectId)
+  )
+  if (!merged) {
+    throw new Error('No local task ids are left for this project')
+  }
+  return { ...buckets, [source.toProjectId]: merged }
 }
 
-/** Appends `incoming` rows, giving a new id to those the target uses or once used. */
+/** Appends `incoming` rows, giving a new id to those the target uses or once used. Null when ids run out. */
 export function mergeLocalTaskBuckets(
   target: LocalTaskBucket,
   incoming: LocalTaskBucket
-): LocalTaskBucket {
+): LocalTaskBucket | null {
   const firstFreeId = nextLocalTaskId(target)
   let nextId = Math.max(firstFreeId, nextLocalTaskId(incoming))
-  const appended = incoming.tasks.map((row) => {
+  const appended: unknown[] = []
+  for (const row of incoming.tasks) {
     const id = savedLocalTaskId(row)
-    return id !== null && id < firstFreeId && isPlainRecord(row) ? { ...row, id: nextId++ } : row
-  })
+    if (id === null || id >= firstFreeId || !isPlainRecord(row)) {
+      appended.push(row)
+      continue
+    }
+    if (!Number.isSafeInteger(nextId)) {
+      return null
+    }
+    appended.push({ ...row, id: nextId++ })
+  }
   return { ...target, tasks: [...target.tasks, ...appended], nextLocalTaskId: nextId }
 }
 
 function findSuccessor(
   previous: ProjectRow,
-  nextProjects: readonly ProjectRow[]
+  previousCatalog: ProjectCatalog,
+  nextCatalog: ProjectCatalog
 ): ProjectRow | null {
-  const repoIds = new Set(previous.sourceRepoIds)
+  const previousRepos = projectRepoKeys(previous, previousCatalog)
   let best: { project: ProjectRow; shared: number } | null = null
-  for (const project of nextProjects) {
-    const shared = project.sourceRepoIds.filter((repoId) => repoIds.has(repoId)).length
+  for (const project of nextCatalog.projects) {
+    const repos = previousRepos.onHosts
+      ? projectRepoKeys(project, nextCatalog).keys
+      : new Set(project.sourceRepoIds)
+    const shared = [...repos].filter((key) => previousRepos.keys.has(key)).length
     if (shared > (best?.shared ?? 0)) {
       best = { project, shared }
     }
   }
   return best?.project ?? null
+}
+
+/** Repo ids repeat across hosts, so they only identify a repo with its host; rows without setups lack one. */
+function projectRepoKeys(
+  project: ProjectRow,
+  { projectHostSetups = [] }: ProjectCatalog
+): { onHosts: boolean; keys: ReadonlySet<string> } {
+  const setups = projectHostSetups.filter((setup) => setup.projectId === project.id && setup.repoId)
+  return setups.length > 0
+    ? { onHosts: true, keys: new Set(setups.map(({ hostId, repoId }) => `${hostId}\0${repoId}`)) }
+    : { onHosts: false, keys: new Set(project.sourceRepoIds) }
 }

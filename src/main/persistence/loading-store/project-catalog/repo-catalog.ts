@@ -66,12 +66,12 @@ export class RepoCatalog {
 
   syncProjectHostSetups(): void {
     const { state } = this.runtime
-    const previousProjects = state.projects
+    const { projects, projectHostSetups } = state
     applyProjectHostSetupCompatibilityState(state, state.repos)
     const localTasks = carryLocalTasksToSuccessorProjects(
       state.localTasksByProject,
-      previousProjects,
-      state.projects
+      { projects, projectHostSetups },
+      state
     )
     if (localTasks !== state.localTasksByProject) {
       state.localTasksByProject = localTasks

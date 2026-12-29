@@ -86,6 +86,30 @@ describe('LocalTaskPersistence', () => {
     ])
   })
 
+  it('keeps tasks on their host when another host has the same repo id', () => {
+    const remote = (canonicalKey: string) => ({
+      canonicalKey,
+      remoteName: 'origin',
+      remoteUrl: `git@${canonicalKey}`
+    })
+    const onSsh = makeRepo({
+      id: 'r1',
+      path: '/src/r1',
+      executionHostId: 'ssh:box',
+      gitRemoteIdentity: remote('gitlab.com/ws/b')
+    })
+    writeDataFile({ ...getDefaultPersistedState(testState.dir), repos: [onSsh, REPO] })
+    const { localTasks, repos } = createStore().parts
+    localTasks.createLocalTask('repo:r1', { title: 'Local only' })
+
+    repos.updateRepo(REPO, { gitRemoteIdentity: remote('gitlab.com/ws/a') })
+
+    expect(localTasks.listLocalTasks('git:gitlab.com/ws/a')).toMatchObject([
+      { title: 'Local only' }
+    ])
+    expect(localTasks.listLocalTasks('git:gitlab.com/ws/b')).toEqual([])
+  })
+
   it('never gives a deleted task’s id to a new task', () => {
     writeProfile(undefined)
     const { localTasks } = createStore().parts
@@ -140,5 +164,8 @@ describe('LocalTaskPersistence', () => {
     expect(move({ b: { tasks: [], nextLocalTaskId: 5 } }, { tasks: [{ id: 2 }] })).toEqual({
       b: { tasks: [{ id: 5 }], nextLocalTaskId: 6 }
     })
+    expect(() =>
+      move({ b: { tasks: [], nextLocalTaskId: 2 ** 53 } }, { tasks: [{ id: 1 }] })
+    ).toThrow()
   })
 })

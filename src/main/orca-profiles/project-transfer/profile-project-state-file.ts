@@ -278,14 +278,14 @@ export function rebuildRepoBackedProjectState(state: PersistedState): PersistedS
       sourceRepoIds: project.sourceRepoIds.filter((repoId) => currentRepoIds.has(repoId))
     }))
   const projects = [...succession.projects, ...independentProjects]
+  const projectHostSetups = [...projection.setups, ...independentSetups]
   return {
     ...state,
     projects,
-    localTasksByProject: carryLocalTasksToSuccessorProjects(
-      state.localTasksByProject,
-      state.projects,
-      projects
-    ),
-    projectHostSetups: [...projection.setups, ...independentSetups]
+    localTasksByProject: carryLocalTasksToSuccessorProjects(state.localTasksByProject, state, {
+      projects,
+      projectHostSetups
+    }),
+    projectHostSetups
   }
 }

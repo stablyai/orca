@@ -3,7 +3,7 @@ import { cancelPendingSshProjectCleanup } from '../../leasing-ssh-ptys/ssh-targe
 import { notifyOwnershipItemGone } from '../../window-ownership-item-gone'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Project } from '#shared/project/project-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { RepoHostTarget } from '../../../../shared/repository/repo-host-identity'
 import {
@@ -148,9 +148,9 @@ export class RepoLifecycleOperations {
       delete state.sparsePresetsByRepo[id]
       delete state.retiredWorktreeNamesByRepo?.[id]
     }
-    const { projects: previousProjects, localTasksByProject: previousLocalTasks } = state
+    const { projects, projectHostSetups, localTasksByProject } = state
     this.catalog.syncProjectHostSetups()
-    this.removeLocalTasks(id, previousLocalTasks, previousProjects)
+    this.removeLocalTasks(id, { projects, projectHostSetups, localTasksByProject })
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
     const pairedHost = parseExecutionHostId(hostId)?.kind === 'runtime'
     const pruneHostId = idStillPresent || pairedHost ? hostId : null
@@ -197,15 +197,14 @@ export class RepoLifecycleOperations {
   /** Starts from the tasks before the sync, which treats a gone project as renamed, not removed. */
   private removeLocalTasks(
     repoId: string,
-    previousTasks: unknown,
-    previousProjects: readonly Project[]
+    previous: Pick<PersistedState, 'projects' | 'projectHostSetups' | 'localTasksByProject'>
   ): void {
     const { state } = this.runtime
     const localTasks = removeLocalTasksOfRepoProjects(
-      previousTasks,
+      previous.localTasksByProject,
       repoId,
-      previousProjects,
-      state.projects
+      previous,
+      state
     )
     if (localTasks !== state.localTasksByProject) {
       state.localTasksByProject = localTasks

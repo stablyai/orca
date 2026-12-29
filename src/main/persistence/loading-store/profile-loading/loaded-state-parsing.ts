@@ -230,8 +230,8 @@ export class LoadedStateParsingOperations {
     if (result.localTasksByProject !== undefined) {
       result.localTasksByProject = carryLocalTasksToSuccessorProjects(
         result.localTasksByProject,
-        result.projects,
-        projectHostSetupCompatibility.projects
+        result,
+        projectHostSetupCompatibility
       )
     }
 

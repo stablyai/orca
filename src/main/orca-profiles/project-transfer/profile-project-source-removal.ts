@@ -54,8 +54,8 @@ export function removeSourceRepo(state: PersistedState, repoId: string): Persist
     localTasksByProject: removeLocalTasksOfRepoProjects(
       state.localTasksByProject,
       repoId,
-      state.projects,
-      rebuilt.projects
+      state,
+      rebuilt
     )
   }
 }
