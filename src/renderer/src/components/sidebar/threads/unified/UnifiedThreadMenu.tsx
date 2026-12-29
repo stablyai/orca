@@ -27,7 +27,6 @@ export function UnifiedThreadMenu({
   actions,
   archived = false,
   doneDisabled,
-  removable = true,
   snooze,
   onOpenChange,
   openThreadItems,
@@ -37,7 +36,6 @@ export function UnifiedThreadMenu({
   actions: UnifiedThreadActions
   archived?: boolean
   doneDisabled?: 'closing' | 'running'
-  removable?: boolean
   /** Absent where the view has no Snoozed section. */
   snooze?: 'snoozed' | 'available' | 'unavailable'
   onOpenChange?: (open: boolean) => void
@@ -170,11 +168,7 @@ export function UnifiedThreadMenu({
         {!thread.plainTerminal ? (
           <>
             <ContextMenuSeparator />
-            <ContextMenuItem
-              variant="destructive"
-              disabled={!removable}
-              onSelect={select(() => actions.remove(thread))}
-            >
+            <ContextMenuItem variant="destructive" onSelect={select(() => actions.remove(thread))}>
               <Trash2 />
               {t('threads.delete', 'Delete thread')}
             </ContextMenuItem>
