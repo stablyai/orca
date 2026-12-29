@@ -111,9 +111,16 @@ export function formatBrowserPaletteUrl(url: string): string {
   }
 }
 
-/** Ordered to match the row: the formatted URL is shown, the raw URL is a fallback. */
+// Document pages keep a blank url, so their file path is both the row's secondary text and its search text.
+function browserPalettePageLocation(page: BrowserPage): string {
+  return page.docLocation?.filePath || formatBrowserPaletteUrl(page.url)
+}
+
+/** Ordered to match the row: the document path or formatted URL is shown, the raw URL is a fallback. */
 export function browserPaletteSecondaryTexts(page: BrowserPage): string[] {
-  return [formatBrowserPaletteUrl(page.url), page.url]
+  return page.docLocation?.filePath
+    ? [page.docLocation.filePath]
+    : [formatBrowserPaletteUrl(page.url), page.url]
 }
 
 export function buildSearchableBrowserPageDocument(args: {
@@ -124,7 +131,7 @@ export function buildSearchableBrowserPageDocument(args: {
 }): PaletteDocument {
   return buildPaletteTabDocument({
     id: args.page.id,
-    title: args.page.title || formatBrowserPaletteUrl(args.page.url),
+    title: args.page.title || browserPalettePageLocation(args.page),
     secondaryTexts: browserPaletteSecondaryTexts(args.page),
     worktreeName: resolveWorktreeDisplayName(args.worktree),
     branch: resolveWorktreeBranchLabel(args.worktree),
@@ -166,7 +173,7 @@ function baseResult(
   entry: SearchableBrowserPage,
   context: PaletteSearchContext
 ): BrowserPaletteSearchResult {
-  const formattedUrl = formatBrowserPaletteUrl(entry.page.url)
+  const location = browserPalettePageLocation(entry.page)
   const executionHostId = entry.executionHostId ?? entry.worktree.hostId
   const activity = preparePaletteActivity(entry.lastActiveAt, context)
   return {
@@ -183,10 +190,10 @@ function baseResult(
     pageId: entry.page.id,
     workspaceId: entry.workspace.id,
     worktreeId: entry.worktree.id,
-    title: entry.page.title || formattedUrl,
+    title: entry.page.title || location,
     faviconUrl: entry.page.faviconUrl,
     url: entry.page.url,
-    secondaryText: formattedUrl,
+    secondaryText: location,
     secondaryMatches: [],
     workspaceLabel: entry.workspace.label ?? null,
     repoName: entry.repoName,
