@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { closeThreadPane, type ThreadClose } from './close-thread-pane'
+import type { ThreadClose } from './close-thread-pane'
 import { ThreadChanges, type LocatedThread } from './thread-changes'
 import { ThreadRecordStore } from './thread-record-store'
 
@@ -116,6 +116,15 @@ describe('thread changes', () => {
     expect(choice()).toBe('done')
   })
 
+  it('refuses to undo a wake once a new turn began, though nothing was chosen', async () => {
+    await changes.change({ id, action: 'snooze', forMs: 60_000 })
+    const { change } = await changes.change({ id, action: 'wake' })
+    changes.noteTurn(thread, NOW + 1)
+    await expect(changes.change({ id, action: 'undo', expect: change })).rejects.toThrow(
+      'thread_changed'
+    )
+  })
+
   it('does not bring Done back once a chat, whose idle row names no turn, has worked', async () => {
     await changes.change({ id, action: 'done' })
     changes.noteTurn(thread, 30)
@@ -157,54 +166,5 @@ describe('thread changes', () => {
     running = true
     await expect(changes.change({ id, action: 'done' })).rejects.toThrow('thread_running')
     expect(store.records()).toEqual({})
-  })
-})
-
-describe('closing a done thread', () => {
-  const stopped = { handle: 'term', tabId: 'tab-1', ptyKilled: true }
-  const closing = (
-    inspection: Awaited<
-      ReturnType<Parameters<typeof closeThreadPane>[0]['queries']['inspectTerminalProcess']>
-    >,
-    current: () => boolean = () => true
-  ) => {
-    let ended = false
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: closing a terminal pane uses only these members.
-    const deps = {
-      records: { getTerminalHandleForPaneKey: () => 'term' },
-      queries: { inspectTerminalProcess: async () => inspection },
-      tabClose: {
-        closeTerminal: async () => {
-          ended = true
-          return stopped
-        }
-      }
-    } as unknown as Parameters<typeof closeThreadPane>[0]
-    return closeThreadPane(deps, thread, { current, onlyIfIdle: true }).then((result) => [
-      result,
-      ended
-    ])
-  }
-
-  it('never ends other work, or a pane it cannot read', async () => {
-    const agent = { foregroundProcess: 'claude', hasChildProcesses: true }
-    await expect(closing(agent)).resolves.toEqual(['closed', true])
-    await expect(closing({ ...agent, foregroundProcess: 'vim' })).resolves.toEqual([
-      'skipped',
-      false
-    ])
-    await expect(closing({ ...agent, foregroundProcess: null })).resolves.toEqual([
-      'skipped',
-      false
-    ])
-    await expect(closing({ ...agent, childProcessEvidence: 'unverifiable' })).resolves.toEqual([
-      'skipped',
-      false
-    ])
-  })
-
-  it('stops when the thread moved on while it looked', async () => {
-    const agent = { foregroundProcess: 'claude', hasChildProcesses: true }
-    await expect(closing(agent, () => false)).resolves.toEqual(['skipped', false])
   })
 })

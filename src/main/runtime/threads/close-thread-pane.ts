@@ -5,25 +5,44 @@ import { probePtyRunningWorkWithInspection } from '#shared/terminal/pty/lifecycl
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { ThreadIdentity } from '#shared/threads/thread-record'
 import { mobileChatTabId } from '../session-tabs/chat/agent-session-tab-identity'
-import type { ThreadsDeps } from './threads-contract'
+import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
+import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
+import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
+import type { SessionTabClosing } from '../session-lifecycle/close/session-tab-closing-contract'
+import { isAgentOnlyJob } from './agent-only-job'
 
 const PROBE_TIMEOUT_MS = 4000
 
-type CloseDeps = Pick<ThreadsDeps, 'records' | 'queries' | 'tabClose'>
+type CloseDeps = {
+  records: Pick<TerminalRecords, 'getTerminalHandleForPaneKey' | 'getPtyRecordForPaneKey'>
+  queries: Pick<TerminalQueries, 'inspectTerminalProcess'>
+  tabClose: Pick<SessionTabClosing, 'closeTerminal' | 'closeMobileSessionTab'>
+  ptyHost: Pick<PtyHost, 'ptyController'>
+}
 
-/** A shell can run something besides its agent, which closing would end for good. */
-async function runsOtherWork(deps: CloseDeps, handle: string, agent: string): Promise<boolean> {
+/** A shell can run something besides its agent, in front or in the background, which closing would end for good. */
+async function runsOtherWork(
+  { queries, records, ptyHost }: CloseDeps,
+  handle: string,
+  { agent, pane }: ThreadIdentity
+): Promise<boolean> {
   const [probe] = await probePtyRunningWorkWithInspection(
     [handle],
     { timeoutMs: PROBE_TIMEOUT_MS },
-    (terminal) => deps.queries.inspectTerminalProcess(terminal, { scanChildProcesses: true })
+    (terminal) => queries.inspectTerminalProcess(terminal, { scanChildProcesses: true })
   )
   if (!probe || probe.verdict === 'unverifiable') {
     return true
   }
-  return (
-    probe.verdict === 'live' &&
-    !(isAiVaultAgent(agent) && isNamedAgentForeground(probe.foregroundProcess, agent))
+  if (probe.verdict === 'exited') {
+    return false
+  }
+  const ptyId = records.getPtyRecordForPaneKey(pane)?.ptyId
+  return !(
+    ptyId &&
+    isAiVaultAgent(agent) &&
+    isNamedAgentForeground(probe.foregroundProcess, agent) &&
+    (await isAgentOnlyJob(ptyHost, ptyId, agent))
   )
 }
 
@@ -38,9 +57,10 @@ export type ThreadClose = 'closed' | 'skipped' | 'failed'
 /** Closes only this thread's pane, and only while `current` says it is still the thread that was chosen. */
 export async function closeThreadPane(
   deps: CloseDeps,
-  { chat, pane, agent, workspace }: ThreadIdentity,
+  thread: ThreadIdentity,
   { current, onlyIfIdle }: { current: () => boolean; onlyIfIdle: boolean }
 ): Promise<ThreadClose> {
+  const { chat, pane, workspace } = thread
   if (chat) {
     if (!current() || !getStructuredAgentSessionHost()?.deps.store.isSessionTabVisible(chat)) {
       return 'skipped'
@@ -53,7 +73,7 @@ export async function closeThreadPane(
     // Asleep: only its tab is left to close.
     return closeTab(deps, workspace, `${leaf.tabId}::${leaf.leafId}`)
   }
-  if (!handle || (onlyIfIdle && (await runsOtherWork(deps, handle, agent))) || !current()) {
+  if (!handle || (onlyIfIdle && (await runsOtherWork(deps, handle, thread))) || !current()) {
     return 'skipped'
   }
   const { ptyKilled, ptyStopVerdict, pendingKillRecorded } =

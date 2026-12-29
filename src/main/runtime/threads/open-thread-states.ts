@@ -95,8 +95,7 @@ export function returnFields(
 export function openThreadState(
   store: ThreadRecordStore,
   source: RuntimeWorktreeAgentSource,
-  running: boolean,
-  now: number
+  { running, newsYetToStand, now }: { running: boolean; newsYetToStand: boolean; now: number }
 ): ThreadState | undefined {
   const { paneKey, worktreeId, agentType, providerSessionId, status } = source
   const thread = openThreadIdentity(paneKey, worktreeId, agentType, providerSessionId)
@@ -107,7 +106,9 @@ export function openThreadState(
   const record = findThreadRecord(store.records(), thread)
   const choice = record?.choice
   const facts = withChatFacts(status)
-  const snooze = store.savedSnooze(thread) ? store.snoozeState(thread, facts, now) : undefined
+  const snooze = store.savedSnooze(thread)
+    ? store.snoozeState(thread, newsYetToStand ? undefined : facts, now)
+    : undefined
   const turn = threadTurn(status)
   const { at, title } = closedLook(record, status) ?? {}
   const past = at === undefined ? {} : { at, title }

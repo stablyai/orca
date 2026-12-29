@@ -11,6 +11,7 @@ import type { PaneAgents } from '../agent-session/status/pane-agents-contract'
 import type { RuntimeHost } from '../construction/runtime-host-contract'
 import type { RuntimeEvents } from '../events/runtime-events-contract'
 import type { AgentMail } from '../orchestration/mailbox/agent-mail-contract'
+import type { PtyHost } from '../terminal/lifecycle/pty-host-contract'
 import type { SessionTabClosing } from '../session-lifecycle/close/session-tab-closing-contract'
 import type { TerminalQueries } from '../terminal/query/terminal-queries-contract'
 import type { TerminalRecords } from '../terminal/records/terminal-records-contract'
@@ -32,6 +33,8 @@ export type Threads = {
   listClosed(revision?: string): Promise<ThreadsListResult>
   change(request: ThreadsChangeRequest): Promise<ThreadsChangeResult>
 
+  /** What already waits on the person in a pane. */
+  standingRequests(paneKey: string): readonly string[] | undefined
   chatTabHidden(sessionId: string): void
   agentEnded(row: EnrichedAgentHookEventPayload): void
   /** The person opened or read these panes' threads. */
@@ -51,4 +54,5 @@ export type ThreadsDeps = {
   mail: AgentMail
   queries: TerminalQueries
   tabClose: SessionTabClosing
+  ptyHost: PtyHost
 }
