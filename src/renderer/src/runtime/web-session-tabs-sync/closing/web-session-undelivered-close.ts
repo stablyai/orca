@@ -49,6 +49,6 @@ export function scheduleWebSessionCloseReplayRelist(
   worktreeId: string
 ): void {
   setTimeout(() => {
-    void refreshWebRuntimeSessionTabsSnapshot(environmentId, worktreeId)
+    void refreshWebRuntimeSessionTabsSnapshot(environmentId, worktreeId, { background: true })
   }, WEB_SESSION_CLOSE_REPLAY_RETRY_DELAY_MS)
 }
