@@ -82,8 +82,15 @@ async function replayParent(client: RuntimeClient, request: string, explicit?: s
   ) {
     refuse('No saved chat destination for this request. Check its status before retrying.')
   }
-  if (explicit && bare(normalizeAgentReference(explicit)) !== bare(target.orcaSessionId)) {
-    refuse('The requested parent does not match the original send.')
+  const requested = explicit && normalizeAgentReference(explicit)
+  if (requested && bare(requested) !== bare(target.orcaSessionId)) {
+    // A /clear successor can name the recorded lineage root even after its tab closes.
+    const { result: parent } = await client.call('agent.show', {
+      id: requested
+    })
+    if (parent.kind !== 'chat' || bare(parent.orcaSessionId) !== bare(target.orcaSessionId)) {
+      refuse('The requested parent does not match the original send.')
+    }
   }
   return target.orcaSessionId
 }
@@ -134,11 +141,21 @@ export const handBackChat: CommandHandler = async ({ flags, client, cwd, json })
   }
   const receipt = result.receipt
   verifyReceipt(receipt, parentId, child.sessionId, retry)
+  const acceptance = `Parent chat ${receipt.delivery === 'admitted_queued' ? 'queued' : 'accepted'} the summary (${receipt.requestId}).`
+  let reported = false
   let marked = false
   let closed = false
   let warning: string | undefined
   const close = flags.get('close') === true
   try {
+    if (close) {
+      // Closing this chat can stop the CLI with its provider. Keep JSON stdout a single result.
+      const stream = json ? process.stderr : process.stdout
+      await new Promise<void>((resolve, reject) => {
+        stream.write(`${acceptance}\n`, (error) => (error ? reject(error) : resolve()))
+      })
+      reported = true
+    }
     const current = await locate()
     if (
       current?.kind !== 'chat' ||
@@ -178,7 +195,7 @@ export const handBackChat: CommandHandler = async ({ flags, client, cwd, json })
   }
   printResult({ ...response, result: { ...result, closed, marked, warning } }, json, () =>
     [
-      `Parent chat ${receipt.delivery === 'admitted_queued' ? 'queued' : 'accepted'} the summary (${receipt.requestId}).`,
+      reported ? undefined : acceptance,
       closed ? 'Closed the child chat.' : marked ? 'Marked the child as handed back.' : warning
     ]
       .filter(Boolean)
