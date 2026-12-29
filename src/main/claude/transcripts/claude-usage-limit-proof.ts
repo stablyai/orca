@@ -50,7 +50,7 @@ export function scanClaudeUsageLimitProof(
       openCalls.clear()
     }
     if (p && !p.ignored) {
-      if (p.decoded && !q) {
+      if (p.decoded && !p.continuesTurn) {
         openCalls.clear()
         tr.setInTurn(match(p.decoded.id))
       } else if (
