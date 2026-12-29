@@ -6,9 +6,9 @@ const MAX_INSTRUCTION_BYTES = 100 * 1024
 export class ZcodeSessionInstructions {
   private context = new AbortController()
   private delivered = false
+  private written = new WeakSet<ZcodeInputIdentity>()
   private sending?: {
     input: ZcodeInputIdentity
-    written: boolean
     done: PromiseWithResolvers<void>
   }
 
@@ -31,34 +31,44 @@ export class ZcodeSessionInstructions {
       return this.sending.input === input
     }
     if (!this.delivered) {
-      this.sending = { input, written: false, done: Promise.withResolvers<void>() }
+      this.sending = { input, done: Promise.withResolvers<void>() }
     }
     return true
   }
 
   markWritten(input: ZcodeInputIdentity): void {
     if (this.sending?.input === input) {
-      this.sending.written = true
+      this.written.add(input)
     }
   }
 
   finishDelivery(input: ZcodeInputIdentity, confirmed: boolean): void {
-    if (this.sending?.input !== input) {
-      return
+    if (this.sending?.input === input) {
+      this.sending.done.resolve()
+      this.sending = undefined
     }
-    this.delivered = confirmed
-    this.sending.done.resolve()
-    this.sending = undefined
+    // A matching event can confirm delivery after a lost reply, but never across compaction.
+    if (confirmed && !this.delivered && this.written.has(input)) {
+      this.delivered = true
+      if (this.sending && !this.written.has(this.sending.input)) {
+        this.invalidateQueued()
+      }
+    }
   }
 
   compacted(): void {
-    const previous = this.context
-    this.context = new AbortController()
     this.delivered = false
     // An unwritten input keeps its place while it goes back through host admission.
-    if (this.sending?.written) {
+    if (this.sending && this.written.has(this.sending.input)) {
       this.finishDelivery(this.sending.input, false)
     }
+    this.written = new WeakSet()
+    this.invalidateQueued()
+  }
+
+  private invalidateQueued(): void {
+    const previous = this.context
+    this.context = new AbortController()
     previous.abort()
   }
 }

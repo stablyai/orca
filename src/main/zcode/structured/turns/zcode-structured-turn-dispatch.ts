@@ -18,6 +18,7 @@ import {
 } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
 import {
   assertLiveInputTurn,
+  refuseLiveInput,
   type StructuredAgentSessionDispatchInput
 } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-dispatch-input'
 import type { ZcodeAppServerConnection } from '../../app-server/zcode-app-server-connection-types'
@@ -214,7 +215,14 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
         body = updated
         return { kind: 'prepare' }
       }
-      if (prepared.useV4 !== options.modes.needsPlanSync || modeWrites?.pending) {
+      if (modeWrites?.pending) {
+        return { kind: 'prepare' }
+      }
+      const requestedMode = dispatch.executionOptions?.interactionMode
+      if (requestedMode !== undefined && (requestedMode === 'plan') !== options.modes.isPlan) {
+        refuseLiveInput()
+      }
+      if (prepared.useV4 !== options.modes.needsPlanSync) {
         return { kind: 'prepare' }
       }
       if (modeWrites && !modeWrites.canSend(mode)) {
@@ -241,7 +249,7 @@ async function admitZcodeTurn(input: ZcodeTurn, identity: ZcodeInputIdentity) {
         const response = asRecord(await admission.response)
         return { state: 'received' as const, response, sentPlan }
       } catch (error) {
-        // Only a compacted, provably unwritten frame may go back through admission.
+        // Only a provably unwritten frame with obsolete instructions can be rebuilt.
         if (
           error instanceof ZcodeAppServerUnwrittenError &&
           isAbortSignalReason(context, error.cause)

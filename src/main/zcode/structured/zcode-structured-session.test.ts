@@ -370,7 +370,8 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
       rpc: ReturnType<typeof fakeConnection>,
       options: ZcodeStructuredOptions,
       text: string,
-      image: typeof file | typeof inline
+      image: typeof file | typeof inline,
+      interactionMode: 'plan' | 'default' = 'plan'
     ) =>
       dispatchZcodeTurn({
         connection: rpc.connection,
@@ -378,22 +379,20 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         workspacePath: dir,
         options,
         lane: testLane(providerSessionId),
-        dispatch: userDispatch('image', [{ type: 'text', text }, image])
+        dispatch: {
+          ...userDispatch('image', [{ type: 'text', text }, image]),
+          executionOptions: { interactionMode }
+        }
       })
 
     // 1. Local file image + planEnabled: true via v4/command (ZCode 4.2 echoes planEnabled: false on setMode).
     const localRpc = fakeConnection((method) =>
       method === 'session/setMode'
         ? { settings: { permission: { mode: 'yolo', planEnabled: false } } }
-        : {
-            commandId: 'cmd-1',
-            status: 'accepted',
-            result: { type: 'inputAccepted', inputId: 'm1' }
-          }
+        : { status: 'accepted', result: { type: 'inputAccepted', inputId: 'm1' } }
     )
     const opts1 = new ZcodeStructuredOptions()
     opts1.adoptSnapshot({ settings: { permission: { mode: 'yolo', planEnabled: false } } })
-    await opts1.writeOption(localRpc.connection, 'sess_img', 'interactionMode', 'plan', 5_000)
 
     const out1 = await sendImage('sess_img', localRpc, opts1, 'Plan from screenshot', file)
     expect(out1).toEqual({ state: 'admitted' })
@@ -412,7 +411,9 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
 
     // 2. Inline-only data URL image + planEnabled: false via v4/attachment/* + v4/command.
     const uploaded: Buffer[] = []
-    const inlineRpc = fakeConnection((method, params) => {
+    const submitted: unknown[] = []
+    let onUpload: (() => Promise<unknown>) | undefined
+    const inlineRpc = fakeConnection(async (method, params) => {
       if (method === 'session/setMode') {
         return modeSnapshot('sess_in', 'build')
       }
@@ -427,47 +428,49 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         return { uploadId: 'u1', nextChunkIndex: 1 }
       }
       if (method === 'v4/attachment/commit') {
+        await onUpload?.()
         return { ref: 'zcode-artifact://sess_in/att-1' }
       }
-      return {
-        commandId: 'cmd-2',
-        status: 'accepted',
-        result: { type: 'inputAccepted', inputId: 'm2' }
-      }
+      submitted.push(params)
+      return { status: 'accepted' }
     })
     const opts2 = new ZcodeStructuredOptions()
     opts2.adoptSnapshot({ settings: { permission: { mode: 'build', planEnabled: true } } })
-    await opts2.writeOption(inlineRpc.connection, 'sess_in', 'interactionMode', 'default', 5_000)
 
-    const out2 = await sendImage('sess_in', inlineRpc, opts2, 'Build this now', inline)
+    const out2 = await sendImage('sess_in', inlineRpc, opts2, 'Build this now', inline, 'default')
     expect(out2.state).toBe('admitted')
     expect(Buffer.concat(uploaded)).toEqual(PNG_1X1)
-    expect(inlineRpc.calls.find((c) => c.method === 'v4/command')?.params).toMatchObject({
-      type: 'sendText',
-      payload: {
-        mode: 'build',
-        planEnabled: false,
-        attachments: [
-          {
-            ref: 'zcode-artifact://sess_in/att-1',
-            fileName: 'inline.png',
-            mime: 'image/png',
-            bytes: PNG_1X1.byteLength
-          }
-        ]
+    onUpload = () =>
+      opts2.writeOption(inlineRpc.connection, 'sess_in', 'interactionMode', 'default', 5_000)
+    const planOnly = sendImage('sess_in', inlineRpc, opts2, 'Plan only', inline)
+    await expect(planOnly).rejects.toMatchObject({ outcome: { state: 'rejected' } })
+    expect(submitted).toMatchObject([
+      {
+        type: 'sendText',
+        payload: {
+          text: 'Build this now',
+          mode: 'build',
+          planEnabled: false,
+          attachments: [
+            {
+              ref: 'zcode-artifact://sess_in/att-1',
+              fileName: 'inline.png',
+              mime: 'image/png',
+              bytes: PNG_1X1.byteLength
+            }
+          ]
+        }
       }
-    })
+    ])
 
     // 3. Legacy Plan is confirmed by setMode itself.
-    const oldRpc = fakeConnection((method) => {
-      if (method === 'session/setMode') {
-        return modeSnapshot('sess_old', 'plan')
-      }
-      return { messageId: 'msg-fallback' }
-    })
+    const oldRpc = fakeConnection((method) =>
+      method === 'session/setMode'
+        ? modeSnapshot('sess_old', 'plan')
+        : { messageId: 'msg-fallback' }
+    )
     const opts3 = new ZcodeStructuredOptions()
     opts3.adoptSnapshot({ settings: { permission: { mode: 'build', planEnabled: false } } })
-    await opts3.writeOption(oldRpc.connection, 'sess_old', 'interactionMode', 'plan', 5_000)
 
     const out3 = await sendImage('sess_old', oldRpc, opts3, 'Plan on older ZCode', file)
     expect(out3).toMatchObject({
@@ -490,12 +493,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
       }
       if (method === 'v4/command') {
         submittedPrompts.push(asJsonRecord(params)?.payload)
-        return {
-          commandId: 'cmd-fk',
-          status: 'failed',
-          reasonCode: 'fault.command.executionFailed',
-          message: 'FOREIGN KEY constraint failed'
-        }
+        return { status: 'failed', message: 'FOREIGN KEY constraint failed' }
       }
       if (method === 'session/send') {
         submittedPrompts.push(params)
@@ -505,7 +503,6 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     })
     const opts4 = new ZcodeStructuredOptions()
     opts4.adoptSnapshot({ settings: { permission: { mode: 'build', planEnabled: false } } })
-    await opts4.writeOption(fkRpc.connection, 'sess_fk', 'interactionMode', 'plan', 5_000)
     const out4 = await sendImage('sess_fk', fkRpc, opts4, 'First turn image', file)
     expect(out4.state).toBe('rejected')
     expect(opts4.modes.needsPlanSync).toBe(true)
@@ -522,7 +519,6 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     })
     const opts5 = new ZcodeStructuredOptions()
     opts5.adoptSnapshot({ settings: { permission: { mode: 'build', planEnabled: false } } })
-    await opts5.writeOption(timeoutRpc.connection, 'sess_to', 'interactionMode', 'plan', 5_000)
     const out5 = await sendImage('sess_to', timeoutRpc, opts5, 'Inline timeout', inline)
     expect(out5.state).toBe('rejected')
   })
