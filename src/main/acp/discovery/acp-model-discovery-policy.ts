@@ -124,6 +124,8 @@ export type AcpModelDiscovery =
       args: readonly string[]
       usesConfigFiles?: true
       parse(stdout: string, input?: AcpModelConfigInput): AgentSessionModelOption[]
+      /** The CLI drops output its reader has not drained, so a file captures the listing. */
+      exitsBeforeStdoutDrains?: true
       listingNamesConfiguredModel: boolean
       /** Unsupported releases use session discovery when enabled, otherwise live-chat catalogs. */
       supportsVersion?(version: string): boolean

@@ -4,7 +4,7 @@ import { OPENCODE_ACP_DIALECT } from '../acp/acp-dialects/opencode-dialect'
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { deliverMimoInstructions } from '../acp/launch/acp-instructions'
 import {
-  OPENCODE_MODEL_LISTING_ARGS,
+  OPENCODE_MODEL_DISCOVERY,
   parseOpenCodeModelListing
 } from '../opencode/model-launch/opencode-model-catalog-listing'
 import {
@@ -53,12 +53,7 @@ export const MIMO_LAUNCH_SPEC: AcpLaunchSpec = {
   ),
   // The install script's default location.
   installDirectories: ({ homePath }) => [join(homePath, '.mimocode', 'bin')],
-  modelDiscovery: {
-    kind: 'command',
-    args: OPENCODE_MODEL_LISTING_ARGS,
-    parse: parseMimoModelListing,
-    listingNamesConfiguredModel: false
-  },
+  modelDiscovery: { ...OPENCODE_MODEL_DISCOVERY, parse: parseMimoModelListing },
   // Project config is left out: one listing serves every folder, so it must not follow any one.
   modelConfigFiles: (input) => openCodeUserConfigFiles(input, MIMO_CONFIG_LAYOUT),
   // Kept with the session: a reopened conversation keeps the instructions it began with.
