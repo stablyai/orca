@@ -65,7 +65,9 @@ export function useSourceControlPanelFoundation() {
     changeScope.kind === 'all' &&
     (branchSummary
       ? branchSummary.status === 'loading'
-      : reviewContext.compareBaseRef !== null && !isFolder)
+      : !isFolder &&
+        isBranchVisible &&
+        (reviewContext.compareBaseRef !== null || reviewContext.defaultBaseRef === undefined))
   useFileListScrollMemory({
     scroller: isEmbeddedSourceControlCard(scope) ? null : fileListScrollElement,
     listKey: JSON.stringify([

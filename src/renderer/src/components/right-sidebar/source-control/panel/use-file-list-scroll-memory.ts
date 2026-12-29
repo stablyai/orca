@@ -4,6 +4,14 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 // Session-only, so each list keeps its place across workspace switches and sidebar-tab unmounts.
 const scrollTopByList = new BoundedMap<string, number>({ maxEntries: 512 })
 
+function moveTo(scroller: HTMLElement, scrollTop: number): void {
+  if (scroller.scrollTop !== scrollTop) {
+    scroller.scrollTop = scrollTop
+    // The browser's own event comes after this commit; virtualized rows must move within it.
+    scroller.dispatchEvent(new Event('scroll'))
+  }
+}
+
 /** Remembers the shared file-list scroller's position per `listKey`. */
 export function useFileListScrollMemory({
   scroller,
@@ -35,11 +43,7 @@ export function useFileListScrollMemory({
       pendingScrollTop.current = null
       return
     }
-    if (scroller.scrollTop !== target) {
-      scroller.scrollTop = target
-      // The browser's own event comes after this commit; virtualized rows must move within it.
-      scroller.dispatchEvent(new Event('scroll'))
-    }
+    moveTo(scroller, target)
     if (settled || scroller.scrollTop >= target - 1) {
       pendingScrollTop.current = null
     }
