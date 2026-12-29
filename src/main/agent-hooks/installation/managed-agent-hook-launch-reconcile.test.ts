@@ -9,6 +9,8 @@ it('identifies interactive split commands without a launch plan and preserves a 
   expect(parse('omp --model demo')?.agent).toBe('omp')
   expect(parse('exec codex')?.agent).toBe('codex')
   expect(parse('command -- claude --model opus')?.agent).toBe('claude')
+  expect(parse('opencode pr 123')?.agent).toBe('opencode')
+  expect(parse('opencode --agent github ./providers')?.agent).toBe('opencode')
   expect(parse('bash -e ./codex -n')?.agent).toBe('codex')
   expect(parse('exec env -u CODEX_HOME LANG=C codex')).toEqual({ agent: 'codex', codexHome: null })
   expect(parse("CODEX_HOME='/home/Work' codex fork session")).toEqual({
@@ -30,6 +32,10 @@ it('identifies interactive split commands without a launch plan and preserves a 
     'codex -v',
     'codex --version',
     'codex exec task',
+    'opencode providers login',
+    'opencode --log-level INFO github run',
+    'opencode agent create',
+    'opencode completion',
     'mimo run task'
   ]) {
     expect(parse(command)).toBeUndefined()
@@ -94,6 +100,20 @@ it('parses the executable and arguments forwarded through a launcher before gran
   expect(parse('proxychains4 -f claude echo')).toBeUndefined()
   expect(parse('nix develop -c codex')?.agent).toBe('codex')
   expect(parse('nix develop -c codex exec query')).toBeUndefined()
+  expect(parse('npx -y @openai/codex@latest resume --last')?.agent).toBe('codex')
+  expect(terminalHookLaunch('codex', 'npx @other/codex', {}, 'wsl.exe')).toBeUndefined()
+  expect(parse('npm run codex')).toBeUndefined()
+  expect(terminalHookLaunch('codex', 'npm run codex', {}, 'wsl.exe')).toBeUndefined()
+  expect(parse('npx --package @openai/codex echo codex')).toBeUndefined()
+  expect(parse('pnpm dlx @anthropic-ai/claude-code')?.agent).toBe('claude')
+  expect(parse('npm exec @openai/codex -- exec query')).toBeUndefined()
+  expect(parse('npm exec -- @openai/codex -- exec')?.agent).toBe('codex')
+  expect(parse('gh copilot -- -i login')?.agent).toBe('copilot')
+  expect(
+    terminalHookLaunch('copilot', 'gh copilot -- -p query', {}, 'wsl.exe', () => ({
+      agentCmdOverrides: { copilot: 'gh copilot' }
+    }))
+  ).toBeUndefined()
   expect(parse('zsh -ic "CODEX_HOME=/work codex"')).toEqual({ agent: 'codex', codexHome: '/work' })
   expect(parse('zsh -ic claude --resume session')?.agent).toBe('claude')
   expect(parse('sh -c \'exec codex "$@"\' _ resume --last')?.agent).toBe('codex')

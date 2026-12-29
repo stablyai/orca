@@ -75,11 +75,25 @@ function launcherOptionWidth(name: string, flag: string, value?: string): number
 export function unwrapHookLauncher(
   tokens: string[],
   index: number,
-  configuredSetup: boolean
+  configuredSetup: boolean,
+  planned?: TerminalAgent
 ): string[] | undefined {
   const name = executableName(tokens[index] ?? '')
   if (name === 'ollama') {
     return ollamaLaunch(tokens.slice(index))
+  }
+  if (name === 'gh') {
+    if (tokens[index + 1] !== 'copilot') {
+      return []
+    }
+    // gh forwards only the arguments after its separator, including Copilot's print flag.
+    const args = tokens.slice(index + 2)
+    const separator = args.indexOf('--')
+    const flags = separator === -1 ? args : args.slice(0, separator)
+    if (flags.some((arg) => /^(?:-h|--help|--remove)(?:=|$)/.test(arg))) {
+      return []
+    }
+    return ['copilot', ...args.slice(separator + 1)]
   }
   if (name === 'nix') {
     if (!['develop', 'shell'].includes(tokens[index + 1])) {
@@ -127,8 +141,27 @@ export function unwrapHookLauncher(
     const argv = hookCommandTokens(command, 'posix')
     return forward && argv.length ? [...argv, ...tokens.slice(index + 4)] : argv
   }
-  return undefined
+  const runner = runnerProgram(tokens, index, planned)
+  // A project script called "codex" can run anything. Only accept it as a saved agent command.
+  if (runner?.kind === 'script' && !configuredSetup) {
+    return []
+  }
+  return runner?.kind === 'package' ? runner.argv : undefined
 }
+
+// Only a known package can identify an agent in an unlabelled split. A package's basename is not enough.
+const PACKAGE_EXECUTABLES = new Map([
+  ['@anthropic-ai/claude-code', 'claude'],
+  ['@openai/codex', 'codex'],
+  ['@google/gemini-cli', 'gemini'],
+  ['@github/copilot', 'copilot'],
+  ['@xai-official/grok', 'grok'],
+  ['opencode-ai', 'opencode'],
+  ['@opencode/cli', 'opencode'],
+  ['@earendil-works/pi-coding-agent', 'pi'],
+  ['@mariozechner/pi-coding-agent', 'pi'],
+  ['@oh-my-pi/pi-coding-agent', 'omp']
+])
 
 const RUNNER_OPTIONS = [
   '--prefix',
@@ -159,12 +192,15 @@ const RUNNER_SWITCHES = [
   '--prefer-offline'
 ]
 
-function afterRunnerOptions(tokens: readonly string[], index: number): number {
+function afterRunnerOptions(tokens: readonly string[], index: number, packages: string[]): number {
   while (tokens[index]?.startsWith('-')) {
     const token = tokens[index]
     if (RUNNER_SWITCHES.includes(token)) {
       index++
     } else if (RUNNER_OPTIONS.includes(token.split('=', 1)[0])) {
+      if (/^(?:-p|--package)(?:=|$)/.test(token)) {
+        packages.push(token.includes('=') ? token.slice(token.indexOf('=') + 1) : tokens[index + 1])
+      }
       index += token.includes('=') ? 1 : 2
     } else {
       break
@@ -204,40 +240,68 @@ function skipsAgentScript(interpreter: string, options: string[]): boolean {
   })
 }
 
-function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)): string[] {
+function runnerProgram(
+  tokens: string[],
+  index: number,
+  planned?: TerminalAgent
+): { argv: string[]; kind: 'program' | 'script' | 'package' } | undefined {
   const name = executableName(tokens[index] ?? '')
   const directRunner = name === 'npx' || name === 'bunx'
-  const runnerCommand = afterRunnerOptions(tokens, index + 1)
   if (name === 'direnv' && tokens[index + 1] === 'exec') {
-    index += 3
-  } else if (
-    directRunner ||
-    (['npm', 'pnpm', 'yarn', 'bun', 'mise', 'uv'].includes(name) &&
-      ['exec', 'dlx', 'x', 'run'].includes(tokens[runnerCommand]))
-  ) {
-    index = directRunner ? runnerCommand : afterRunnerOptions(tokens, runnerCommand + 1)
-    // A launcher's separator belongs to it, e.g. mise exec node@24 -- codex.
-    if (name === 'mise') {
-      const separator = tokens.indexOf('--', index)
-      if (separator !== -1) {
-        index = separator
-      }
-    }
-    if (tokens[index] === '--') {
-      index++
-    } else if (name === 'npm') {
-      // npm consumes its first separator even after the binary name (`npm exec codex -- exec`).
-      const separator = tokens.indexOf('--', index)
-      if (separator !== -1) {
-        tokens.splice(separator, 1)
-      }
-    }
-    const pkg = tokens[index]?.replace(/@[^/@]+$/, '')
-    if (pkg) {
-      tokens[index] = pkg === '@anthropic-ai/claude-code' ? 'claude' : pkg
-    }
+    return { argv: tokens.slice(index + 3), kind: 'program' }
   }
-  const program = tokens.slice(index)
+  if (!directRunner && !['npm', 'pnpm', 'yarn', 'bun', 'mise', 'uv'].includes(name)) {
+    return undefined
+  }
+  const packages: string[] = []
+  const command = afterRunnerOptions(tokens, index + 1, packages)
+  const verb = tokens[command]
+  if (!directRunner && !['exec', 'dlx', 'x', 'run'].includes(verb)) {
+    return undefined
+  }
+  let start = directRunner ? command : afterRunnerOptions(tokens, command + 1, packages)
+  // A launcher's separator belongs to it, e.g. mise exec node@24 -- codex.
+  const separator = tokens.indexOf('--', start)
+  if (name === 'mise' && separator !== -1) {
+    start = separator
+  }
+  const argv = tokens.slice(start)
+  if (separator === start || (name === 'npm' && separator !== -1)) {
+    // npm also consumes its first separator after the binary name (`npm exec codex -- exec`).
+    argv.splice(separator - start, 1)
+  }
+  if (verb === 'run' && ['npm', 'pnpm', 'yarn', 'bun'].includes(name)) {
+    return { argv, kind: 'script' }
+  }
+  const launchesPackage =
+    directRunner ||
+    (name === 'npm' && (verb === 'exec' || verb === 'x')) ||
+    ((name === 'pnpm' || name === 'yarn') && verb === 'dlx') ||
+    (name === 'bun' && verb === 'x')
+  const pkg = (packages.length ? packages[0] : argv[0])?.replace(/@[^/@]+$/, '')
+  // @opencode/cli ships both names for the same binary.
+  const executable =
+    pkg === '@opencode/cli' && (planned === 'opencode2' || argv[0] === 'opencode2')
+      ? 'opencode2'
+      : PACKAGE_EXECUTABLES.get(pkg)
+  // With --package, the next word can be any command. Require the package's actual binary.
+  if (
+    launchesPackage &&
+    executable &&
+    (!packages.length || (packages.length === 1 && argv[0] === executable))
+  ) {
+    argv[0] = executable
+    return { argv, kind: 'package' }
+  }
+  // Don't mistake an unrelated scoped package such as @other/codex for the real executable.
+  if (launchesPackage && pkg?.startsWith('@') && recognizeAgentProcess(argv[0])) {
+    return { argv: [], kind: 'program' }
+  }
+  return { argv, kind: 'program' }
+}
+
+function agentInvocationTokens(tokens: string[], index = envProgramIndex(tokens)): string[] {
+  const program = runnerProgram(tokens, index)?.argv ?? tokens.slice(index)
   const interpreter = executableName(program[0] ?? '')
   const entry = scanInterpreterArgv(program, interpreter)
   if (entry && 'inlineSourceIndex' in entry) {

@@ -21,7 +21,7 @@ import { findOptionOccurrence } from '#shared/cli/command-option-occurrence'
 import { OMP_SUBCOMMANDS } from '../../pty/shell-startup/omp-shell-wrapper'
 
 const OPEN_CODE_TOOLS =
-  'acp api auth debug export import machine mcp models pair plugin reload serve service session stats uninstall update upgrade web'.split(
+  'acp api auth debug export import machine mcp models pair plugin reload run serve service session stats uninstall update upgrade web'.split(
     ' '
   )
 // These CLIs reserve positional arguments before `--` for commands, paths or one-shot queries.
@@ -43,7 +43,11 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
     'info status help whoami update feedback config providers taste learn-taste mcp skills plugins mods login logout acp'.split(
       ' '
     ),
-  opencode: OPEN_CODE_TOOLS,
+  // The unversioned binary can also run v1. Its attach and pr commands start the TUI.
+  opencode: [
+    ...OPEN_CODE_TOOLS,
+    ...'agent completion console db generate github plug providers'.split(' ')
+  ],
   opencode2: OPEN_CODE_TOOLS,
   'mimo-code':
     'acp agent auth console db debug export generate github import llm-server mcp models plug plugin pr providers run serve session stats uninstall upgrade'.split(
@@ -90,7 +94,10 @@ const NON_INTERACTIVE_COMMANDS: Partial<Record<TuiAgent, readonly string[]>> = {
   )
 }
 
-const OPEN_CODE_VALUES = ['--log-level', '--server', '--model', '-m', '--session', '-s', '--agent']
+const OPEN_CODE_VALUES =
+  '--log-level --server --model -m --session -s --agent --port --hostname --mdns-domain --replay-limit'.split(
+    ' '
+  )
 const QODER_VALUES = (
   '--cwd -w --config-dir --add-dir --attachment --worktree --model -m --reasoning-effort --context-window --output-style ' +
   '--resume -r --session-id --name -n --output-format -o --input-format --max-turns --max-output-tokens --prompt-interactive -i ' +
@@ -140,7 +147,7 @@ const COMMAND_VALUE_OPTIONS: Partial<Record<TuiAgent, readonly string[]>> = {
   opencode2: OPEN_CODE_VALUES,
   'mimo-code': OPEN_CODE_VALUES,
   omp: OMP_LAUNCH_VALUE_OPTIONS,
-  copilot: ['--model', '--agent', '--resume'],
+  copilot: ['--model', '--agent', '--resume', '-r', '-C', '--name', '-n'],
   pi: ['--mode'],
   grok: [
     ...GROK_LAUNCH_VALUE_OPTIONS,
@@ -270,8 +277,8 @@ const NON_INTERACTIVE_FLAGS: Partial<Record<TuiAgent, readonly string[]>> = {
   droid: ['-v'],
   codex: ['-v'],
   hermes: ['-z', '--oneshot', '-Q', '--quiet', '--safe-mode', '--ignore-user-config'],
-  opencode: ['-v', '--completions'],
-  opencode2: ['-v', '--completions'],
+  opencode: ['-v', '--completions', '--wizard', '--get-yargs-completions', '--pure'],
+  opencode2: ['-v', '--completions', '--wizard'],
   'mimo-code': ['-v'],
   kiro: ['--no-interactive', '--list-sessions', '-l', '--sessions', '--delete-session', '-d'],
   amp: ['-x', '--execute', '-ox', '--orb-execute', '--no-tui'],
