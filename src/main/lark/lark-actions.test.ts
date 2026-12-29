@@ -423,6 +423,33 @@ describe('Feishu / Lark local actions', () => {
     }
   })
 
+  it.each(['Status [OK](pending', '[OK](https://example.com foo)', '[OK] done'])(
+    'refuses to edit a text message to %s',
+    async (text) => {
+      const { client, context } = makeFakeRig()
+      const own = { message_id: 'om_text', chat_id: CHAT_ID, msg_type: 'text' }
+      const sender = { id: APP_ID, sender_type: 'app' }
+      client.authedGet.mockResolvedValue({ data: { items: [{ ...own, sender }] } })
+      const edit = (words: string) =>
+        larkChatActions.act(
+          { verb: 'edit', ref: `lark:${APP_ID}:${CHAT_ID}::om_text`, args: { text: words } },
+          context
+        )
+      expect(await edit(text)).toMatchObject({ ok: false, refusal: 'unsupported' })
+      expect(client.authedPut).not.toHaveBeenCalled()
+      expect(await edit('See [the page](https://example.com/a)')).toMatchObject({ ok: true })
+    }
+  )
+
+  it('sends no empty text message for a local link without words', async () => {
+    const { client, context } = makeFakeRig()
+    await larkChatActions.act(
+      { verb: 'post', ref: `lark:${APP_ID}:${CHAT_ID}`, args: { text: '[](file:///)' } },
+      context
+    )
+    expect(client.sendMessage.mock.calls.map(([sent]) => sent?.msgType)).toEqual(['interactive'])
+  })
+
   it('never sends a text message with [OK] left over from a file link, which Lark shows as an emoji', async () => {
     const { client, context } = makeFakeRig()
     const text = '<file:///docs/%5BOK%5D>'

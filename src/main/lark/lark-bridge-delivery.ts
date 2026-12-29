@@ -135,7 +135,8 @@ const isReplyInThreadRejection = (error: unknown): boolean =>
   error.httpStatus >= 400 &&
   error.httpStatus < 500 &&
   error.httpStatus !== 401 &&
-  !isLarkCardContentRefusal(error)
+  !isLarkCardContentRefusal(error) &&
+  !isLarkTypeRefusal(error)
 
 /** Prefers reply_in_thread; turns threads off for the chat only once a plain reply to the same root succeeds. */
 export async function replyPreferringThread<T>(

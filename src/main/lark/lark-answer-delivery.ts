@@ -42,7 +42,8 @@ export async function deliverLarkAnswer(
       try {
         return await deliverLarkCard(client, target, card, opts)
       } catch (error) {
-        if (!isLarkCardContentRefusal(error)) {
+        // With `text` set, the chat already refused text before this card.
+        if (!isLarkCardContentRefusal(error) || opts.text !== undefined) {
           throw error
         }
         console.warn('[lark-bridge] card refused; sending the reply as text', {
@@ -54,6 +55,10 @@ export async function deliverLarkAnswer(
         // Its own id: Lark wants a new one for new content, and a retry must not post twice.
         const uuid = larkActionUuid(opts.uuid, 'text')
         const sent = await deliverLarkMessage(client, target, 'text', { text }, { ...opts, uuid })
+          // Not a card again: the refusal of the first one stands.
+          .catch((refused: unknown) => {
+            throw isLarkTypeRefusal(refused) ? error : refused
+          })
         return sent.messageId || undefined
       }
     }
@@ -71,14 +76,16 @@ export async function deliverLarkAnswer(
     const cardOptions = { ...textOptions, ...partOptions('card') }
     return { messageId: await sendCard(delivery.summaryCard, cardOptions), fileKey }
   }
+  let refusedAsBoth = false
   const orRefused = (error: unknown): null => {
-    if (!isLarkTextRefusal(error) && !isLarkTypeRefusal(error)) {
+    refusedAsBoth = isLarkCardContentRefusal(error)
+    if (!refusedAsBoth && !isLarkTextRefusal(error)) {
       throw error
     }
     return null
   }
   let sent = await sendWords(answer).catch(orRefused)
-  const quoted = sent ? null : await withoutInlineCode(answer)
+  const quoted = sent || refusedAsBoth ? null : await withoutInlineCode(answer)
   if (quoted) {
     sent = await sendWords({ ...answer, ...quoted }).catch(orRefused)
   }

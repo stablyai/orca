@@ -26,7 +26,7 @@ import {
 import { larkMentionText } from './lark-mentions'
 
 // A Markdown link is not one.
-const EMOJI_NAME = /\[[^[\]\n]+\](?!\()/
+const EMOJI_NAME = /\[[^[\]\n]+\](?!\(https?:\/\/[^\s)]+\))/i
 
 type OwnMessageDest = Extract<ParsedLarkRef, { kind: 'message' }>
 
