@@ -31,7 +31,6 @@ function failureCode(failure: unknown): unknown {
   return typeof failure === 'object' && failure !== null && 'code' in failure ? failure.code : null
 }
 
-/** The wording a question_changed refusal tells the owner to read, when the host names it. */
 function changedRevision(failure: unknown): number | null {
   const data = failure instanceof RuntimeRpcCallError ? failure.response.error.data : null
   const revision =
@@ -39,7 +38,6 @@ function changedRevision(failure: unknown): number | null {
   return typeof revision === 'number' ? revision : null
 }
 
-/** The host's own refusals in the owner's words; any other failure shows as it came. */
 function refusalText(failure: unknown, t: Translate): string {
   const code = failureCode(failure)
   if (code === 'question_changed') {
@@ -51,9 +49,13 @@ function refusalText(failure: unknown, t: Translate): string {
       'The agent that asked is no longer running here, so it cannot get your answer. The question stays open.'
     )
   }
-  return failure instanceof Error
-    ? failure.message
-    : t('activityInbox.answerFailed', 'Could not send the answer.')
+  if (code === 'answer_conflict') {
+    return t('activityInbox.answerConflict', 'This question was already answered or closed.')
+  }
+  if (code === 'host_disconnected') {
+    return t('activityInbox.answerHostGone', 'This computer is no longer connected.')
+  }
+  return t('activityInbox.answerFailed', 'Could not send the answer.')
 }
 
 export function ActivityQuestionReplies({

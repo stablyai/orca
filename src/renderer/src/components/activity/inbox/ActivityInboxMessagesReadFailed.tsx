@@ -3,6 +3,24 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { OwnerMessageHost } from '@/lib/owner-messages/owner-message-hosts'
 import { retryOwnerMessages } from '@/lib/owner-messages/owner-messages'
 
+export function ActivityInboxReadFailed({
+  text,
+  onRetry
+}: {
+  text: string
+  onRetry: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div role="alert" className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
+      <span className="min-w-0 flex-1">{text}</span>
+      <Button variant="outline" size="xs" onClick={onRetry}>
+        {t('activityInbox.retryRead', 'Retry')}
+      </Button>
+    </div>
+  )
+}
+
 export function ActivityInboxMessagesReadFailed({
   hosts
 }: {
@@ -13,16 +31,14 @@ export function ActivityInboxMessagesReadFailed({
     .map((host) => host.name ?? t('activityInbox.thisComputer', 'this computer'))
     .join(', ')
   return (
-    <div role="alert" className="flex items-center gap-2 px-3 py-1.5 text-xs text-muted-foreground">
-      <span className="min-w-0 flex-1">
-        {t('activityInbox.messagesReadFailed', "Couldn't read agent messages from {{computers}}.", {
-          computers
-        })}
-      </span>
-      <Button variant="outline" size="xs" onClick={retryOwnerMessages}>
-        {t('activityInbox.retryRead', 'Retry')}
-      </Button>
-    </div>
+    <ActivityInboxReadFailed
+      text={t(
+        'activityInbox.messagesReadFailed',
+        "Couldn't read agent messages from {{computers}}.",
+        { computers }
+      )}
+      onRetry={retryOwnerMessages}
+    />
   )
 }
 

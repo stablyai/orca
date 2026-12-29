@@ -155,7 +155,9 @@ export async function answerOwnerQuestion(
 ): Promise<void> {
   const read = hostReads.reads.get(hostId)
   if (!read) {
-    throw new Error('This computer is no longer connected.')
+    throw Object.assign(new Error('This computer is no longer connected.'), {
+      code: 'host_disconnected'
+    })
   }
   try {
     await callRuntimeRpc(read.host.target, 'ownerMessages.owner.answer', {

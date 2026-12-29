@@ -36664,7 +36664,9 @@
     "archiveDeleteFailed": "Could not delete from the archive.",
     "archiveAnswerKept": "An answer its agent has not read yet stays until it does.",
     "archiveRemovedWorkspace": "Removed workspace",
-    "archiveComputer": "Computer"
+    "archiveComputer": "Computer",
+    "answerConflict": "This question was already answered or closed.",
+    "answerHostGone": "This computer is no longer connected."
   },
   "orchestration": {
     "progressNote": {

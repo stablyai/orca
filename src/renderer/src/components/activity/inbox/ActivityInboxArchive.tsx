@@ -23,7 +23,7 @@ import {
 import { startOfLocalDay, useActivityDayLabel } from './activity-inbox-day'
 import { ActivityInboxArchiveRow } from './ActivityInboxArchiveRow'
 import { ActivityInboxArchiveSourceDelete } from './ActivityInboxArchiveSourceDelete'
-import { ActivityInboxReadFailed } from './ActivityInboxReadFailed'
+import { ActivityInboxReadFailed } from './ActivityInboxMessagesReadFailed'
 
 type ArchiveListRow =
   | { key: string; day: number }
