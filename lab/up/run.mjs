@@ -244,8 +244,11 @@ const dbErrors = (o) =>
         .map((l) => l.replace(/^[\d:.TZ\s[\]-]+/, '').slice(0, 260))
     )
   ].slice(0, 20)
-async function session(kind) {
-  const id = `${round}-${kind}`,
+async function session(spec) {
+  // q-<kind>: the same up to the check of the fast terminal, and each start is equally cold.
+  const quick = spec.startsWith('q-'),
+    kind = spec.replace('q-', '')
+  const id = `${round}-${spec}`,
     r = {
       id,
       kind,
@@ -282,8 +285,12 @@ async function session(kind) {
       }
     }
   }
-  const [first, second] =
-    kind === 'control' ? [OLD, OLD] : kind === 'upgrade' ? [OLD, NEW] : [NEW, OLD]
+  const [first, second] = {
+    control: [OLD, OLD],
+    upgrade: [OLD, NEW],
+    reverse: [NEW, OLD],
+    newnew: [NEW, NEW]
+  }[kind]
   const o = new Orca(L.newProfile(id)),
     T = {},
     C = { replies: 0 }
@@ -394,6 +401,10 @@ async function session(kind) {
         at = count(join(o.x, 'paced.at'))
       need(!q.forced, `the app did not quit ${j(q)}`)
       const i = swap ? L.install(v) : null
+      if (quick) {
+        L.sh('sudo', ['rsync', '-a', '--delete', '--ignore-times', `/pkg/${v}/`, '/opt/Orca/'])
+        L.sh('sudo', ['sh', '-c', 'sync; echo 3 > /proc/sys/vm/drop_caches'])
+      }
       await sleep(1500)
       const steady = count(join(o.x, 'paced.at')) - at
       const heavyAtOpen = swap ? count(join(o.x, 'heavy.at')) : 0
@@ -442,7 +453,7 @@ async function session(kind) {
         ['h', 'heavy', 'H'],
         ['p', 'paced', 'P'],
         ['f', 'flood', 'F']
-      ]) {
+      ].slice(0, quick ? 1 : 3)) {
         need(name === 'heavy' || alive(+text(join(o.x, `${name}.pid`))), `${name} was ended`)
         fs.writeFileSync(join(o.x, `${name}.stop`), '')
         const last = await until(
@@ -467,9 +478,12 @@ async function session(kind) {
       const bad = Object.values(n.lines).some(
         (w) => w.missing || w.repeated || w.backward || w.last !== w.written || w.end !== w.written
       )
-      need(!bad && n.lines.paced.coversSwitch && n.lines.heavy.coversSwitch, j(n.lines))
+      need(!bad && (quick || n.lines.paced.coversSwitch) && n.lines.heavy.coversSwitch, j(n.lines))
       return n.lines
     })
+    if (quick) {
+      return
+    }
     await step('the old contents are there', async () => {
       const d = await contents(o, T.a.tabId),
         f = d.lines

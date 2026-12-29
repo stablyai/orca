@@ -38,3 +38,16 @@ Counted rounds on Linux: one block of 50 repeated in 1 of 5 control, 4 of 5 upgr
 this is "same as today" (the size is the same), but the rate is not settled: control puts identical files in place, so its app starts
 warm and the others cold. All four pairings are run 60 times with every start equally cold and the terminals of the counted rounds.
 The same Fisher rule decides: each pairing with a NEW part against old/old, p < 0.05 means worse than today.
+
+The short loop never repeated a block, cold (52450638027) or warm, so it lacks the trigger and says nothing about the rate. Instead the
+counted session itself is run up to the check of the fast terminal, equally cold for every kind, 42 times each: control, upgrade,
+reverse and new -> new. A kind with a NEW part is worse than today if its share of sessions with a repeated or missing line is above
+control's with a two-sided Fisher p < 0.05. Sessions stopped before the check are left out and counted. This is the final run for it.
+
+Before that run started, the arm64 Mac's counted rounds came in: repeats in 0 of 5 control, 4 of 5 upgrade, 2 of 5 reverse sessions.
+Control never changes the version, so it can't tell a fault of NEW from one of any version change. A second control is added:
+prev, the published 1.4.324 -> 1.4.326. Decision, on repeated or missing lines, Fisher two-sided:
+
+- upgrade above prev with p < 0.05 on Linux (42 each) or on the arm64 Mac (8 each, joined with later equal runs): NEW is worse, BLOCKING.
+- otherwise, if prev is itself above control or repeats in at least a quarter of its sessions: an existing fault of any update.
+- otherwise: undecided, and more sessions are needed. Any missing line in upgrade or reverse but not in prev or control is BLOCKING.

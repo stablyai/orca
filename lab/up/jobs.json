@@ -1,9 +1,35 @@
 {
-  "note": "reattaching after an equally cold start in all pairings, with the terminals of the counted rounds",
+  "note": "the switch of the counted rounds alone, equally cold, seven rounds in each of six jobs",
   "jobs": [
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:60:cold50" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:60:cold50" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:60:cold50" },
-    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:new:60:cold50" }
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "101 102 103 104 105 106 107",
+      "kinds": "q-control q-upgrade q-reverse q-newnew"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "201 202 203 204 205 206 207",
+      "kinds": "q-control q-upgrade q-reverse q-newnew"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "301 302 303 304 305 306 307",
+      "kinds": "q-control q-upgrade q-reverse q-newnew"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "401 402 403 404 405 406 407",
+      "kinds": "q-control q-upgrade q-reverse q-newnew"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "501 502 503 504 505 506 507",
+      "kinds": "q-control q-upgrade q-reverse q-newnew"
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "601 602 603 604 605 606 607",
+      "kinds": "q-control q-upgrade q-reverse q-newnew"
+    }
   ]
 }
