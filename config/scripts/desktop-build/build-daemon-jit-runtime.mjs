@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Compile `orca-daemon-runtime`: only the terminal daemon, with Bun AOT. "JIT" in these names is historical.
+import '../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import {
   chmodSync,
