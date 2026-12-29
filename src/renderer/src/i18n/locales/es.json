@@ -30906,7 +30906,7 @@
     "compat": {
       "compatible": "El cliente y el servidor del entorno de ejecución son compatibles.",
       "clientTooOld": "Este cliente de Orca es demasiado antiguo para el servidor seleccionado. Actualiza Orca en este equipo. Protocolo del cliente: {{clientProtocol}}; el servidor requiere el protocolo de cliente {{requiredProtocol}}.",
-      "serverTooOld": "El servidor de Orca seleccionado es demasiado antiguo para este cliente. Actualiza Orca en el servidor. Protocolo del servidor: {{serverProtocol}}; el cliente requiere el protocolo de servidor {{requiredProtocol}}."
+      "serverTooOld": "Esta app necesita una versión más reciente de Orca en {{host}}. En ese equipo, abre orca.dev/download e instala Orca sobre la versión anterior. Mientras tanto, lo que se esté ejecutando allí seguirá en marcha."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "Código de emparejamiento no válido. Se esperaba una URL orca://pair?... o datos de emparejamiento sin URL.",

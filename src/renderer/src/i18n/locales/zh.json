@@ -30226,7 +30226,7 @@
     "compat": {
       "compatible": "运行时客户端与服务器兼容",
       "clientTooOld": "此 Orca 客户端版本过旧，无法连接所选服务器。请更新本机上的 Orca。客户端协议版本为 {{clientProtocol}}，服务器要求的客户端协议版本为 {{requiredProtocol}}",
-      "serverTooOld": "所选 Orca 服务器版本过旧，无法与此客户端兼容。请更新服务器上的 Orca。服务器协议版本为 {{serverProtocol}}，客户端要求的服务器协议版本为 {{requiredProtocol}}"
+      "serverTooOld": "此应用需要 {{host}} 上有更新版本的 Orca。请在该电脑上打开 orca.dev/download，直接安装 Orca 覆盖旧版本。在此之前，该电脑上正在运行的内容会继续运行"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "配对码无效。需要 orca://pair?... URL 或原始配对数据",

@@ -79,7 +79,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
     )
-    assertRuntimeStatusCompatible(status)
+    assertRuntimeStatusCompatible(status, environmentId)
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt
@@ -133,7 +133,7 @@ export async function getRuntimeEnvironmentStatus(
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
     )
-    assertRuntimeStatusCompatible(status)
+    assertRuntimeStatusCompatible(status, trimmed)
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt

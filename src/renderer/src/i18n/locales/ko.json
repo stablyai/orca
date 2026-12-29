@@ -30330,7 +30330,7 @@
     "compat": {
       "compatible": "런타임 클라이언트와 서버가 호환됩니다.",
       "clientTooOld": "이 Orca 클라이언트가 너무 오래되어 선택한 서버와 호환되지 않습니다. 이 기기의 Orca를 업데이트하세요. 클라이언트 프로토콜은 {{clientProtocol}}이며 서버에는 클라이언트 프로토콜 {{requiredProtocol}}이(가) 필요합니다.",
-      "serverTooOld": "선택한 Orca 서버가 너무 오래되어 이 클라이언트와 호환되지 않습니다. 서버의 Orca를 업데이트하세요. 서버 프로토콜은 {{serverProtocol}}이며 클라이언트에는 서버 프로토콜 {{requiredProtocol}}이(가) 필요합니다."
+      "serverTooOld": "이 앱을 사용하려면 {{host}}에 최신 버전의 Orca가 필요합니다. 해당 컴퓨터에서 orca.dev/download를 열고 이전 버전 위에 Orca를 설치하세요. 그때까지 그곳에서 실행 중인 작업은 계속 실행됩니다."
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "잘못된 페어링 코드입니다. orca://pair?... URL 또는 원시 페어링 데이터가 필요합니다.",

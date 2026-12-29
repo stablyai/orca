@@ -5,12 +5,8 @@ import {
 } from '../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import {
   describeRuntimeCompatBlock,
-  evaluateRuntimeCompat
+  evaluateRuntimeStatusCompat
 } from '../../../shared/remote-runtime/protocol/protocol-compat'
-import {
-  MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-  RUNTIME_PROTOCOL_VERSION
-} from '../../../shared/remote-runtime/protocol/protocol-version'
 import type {
   RuntimeRequestSelection,
   RuntimeOrchestrationEnvelope,
@@ -269,7 +265,7 @@ export class RemoteRuntimeCompatGate {
         }
         assertMachineRelays(status, name)
         // The machine relays every call, so it must speak this client's protocol too.
-        assertRuntimeCompatible(status.result)
+        assertRuntimeCompatible(status.result, name)
         machineRuntimeId = status._meta.runtimeId
         this.recordUsage(connection, machineRuntimeId, status.result)
       },
@@ -295,7 +291,7 @@ export class RemoteRuntimeCompatGate {
   }
 
   noteVerifiedStatus(status: RuntimeStatus): void {
-    assertRuntimeCompatible(status)
+    assertRuntimeCompatible(status, this.environmentSelector ?? 'the server')
     this.checked = true
   }
 }
@@ -317,15 +313,12 @@ function relayedProbeRefusal<TResult>(
   return { ...response, error: { ...response.error, message } }
 }
 
-function assertRuntimeCompatible(status: RuntimeStatus): void {
-  const verdict = evaluateRuntimeCompat({
-    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-    serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
-    serverMinCompatibleClientProtocolVersion:
-      status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
-  })
+function assertRuntimeCompatible(status: RuntimeStatus, server: string): void {
+  const verdict = evaluateRuntimeStatusCompat(status)
   if (verdict.kind === 'blocked') {
-    throw new RuntimeClientError('incompatible_runtime', describeRuntimeCompatBlock(verdict))
+    throw new RuntimeClientError(
+      'incompatible_runtime',
+      describeRuntimeCompatBlock(verdict, server)
+    )
   }
 }
