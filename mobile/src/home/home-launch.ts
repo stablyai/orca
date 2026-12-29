@@ -200,6 +200,11 @@ export function askHomePageToDraw(next: boolean): void {
 export function homePageStalled(): void {
   // Leaving the app now must not take back that it was asked and did not draw.
   drawn = true
+  // The app's own Home may go to another tab, which the answer kept for this page does not know.
+  launchInit = null
+  if (launchPage !== null) {
+    writeLaunchNote()
+  }
   showPage(null)
   settleShown()
 }
