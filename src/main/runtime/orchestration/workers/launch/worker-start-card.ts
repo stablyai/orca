@@ -106,9 +106,10 @@ export async function prepareWorkerStartCard(
   const publish = prepareAgentCreationCard(sessionId)
   const botWork = prepareBotWorkerStart(
     {
-      bots: runtime.bots,
-      botWork: runtime.botWork,
-      hostOf: (dispatchId) => botWorkHostOf(runtime.getOrchestrationDb(), dispatchId)
+      bots: runtime.parts.bots.records,
+      botWork: runtime.parts.bots.botWork,
+      hostOf: (dispatchId) =>
+        botWorkHostOf(runtime.parts.orchestration.getOrchestrationDb(), dispatchId)
     },
     callerSession
   )

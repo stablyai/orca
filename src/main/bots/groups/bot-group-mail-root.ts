@@ -122,7 +122,7 @@ function sentByOwnOtherChat(
   if (!sessionId || isBotGroupMemberSession(sessionId)) {
     return false
   }
-  const bot = botOfSession(groups.runtime.bots, sessionId)
+  const bot = botOfSession(groups.runtime.parts.bots.records, sessionId)
   return bot?.id === member.botId && botHomeOfChat(groups.runtime, bot, sessionId) === 'owner'
 }
 
@@ -139,7 +139,7 @@ export function mailRoot(
   if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
     return ownRequest(groups, groupId, member, mail.id, 'items')
   }
-  const db = groups.runtime.getOrchestrationDb()
+  const db = groups.runtime.parts.orchestration.getOrchestrationDb()
   const direct = db.botRequests.getBotRequest(mail.id)
   const request =
     direct ?? (mail.thread_id ? db.botRequests.getBotRequest(mail.thread_id) : undefined)
@@ -187,7 +187,7 @@ export function mailAnswererSession(
   // A question sent inside an older thread keeps that thread, so only `reply_to` names it.
   const repliedTo = mail.reply_to ?? mail.thread_id
   const request = repliedTo
-    ? groups.runtime.getOrchestrationDb().botRequests.getBotRequest(repliedTo)
+    ? groups.runtime.parts.orchestration.getOrchestrationDb().botRequests.getBotRequest(repliedTo)
     : null
   if (!repliedTo || !request) {
     return root.targetSessionId

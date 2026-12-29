@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { ArrowUpRight, Reply, X } from 'lucide-react'
 import { Trans } from 'react-i18next'
-import { Collapse } from '@/components/ui/collapse'
 import { i18n } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -84,29 +83,19 @@ export function NativeChatReplyStrip({
     }, ANNOUNCE_DELAY_MS)
     return () => clearTimeout(timer)
   }, [announcement, targetId])
-  const open = Boolean(target && words)
-  const [lastRow, setLastRow] = useState<{
-    target: NativeChatReplyTarget
-    words: NonNullable<typeof words>
-  } | null>(() => (target && words ? { target, words } : null))
-  if (target && words && (lastRow?.target !== target || lastRow.words.label !== words.label)) {
-    setLastRow({ target, words })
-  }
   return (
     <>
       {/* Always mounted, so screen readers hear each change rather than a region appearing. */}
       <span ref={liveRef} className="sr-only" role="status" aria-live="polite" />
-      <Collapse open={open}>
-        {lastRow ? (
-          <ReplyStripRow
-            key={lastRow.target.id}
-            words={lastRow.words}
-            target={lastRow.target}
-            onCancel={() => cancelNativeChatReplyTarget(scopeKey)}
-            onDone={onDone}
-          />
-        ) : null}
-      </Collapse>
+      {target && words ? (
+        <ReplyStripRow
+          key={target.id}
+          words={words}
+          target={target}
+          onCancel={() => cancelNativeChatReplyTarget(scopeKey)}
+          onDone={onDone}
+        />
+      ) : null}
     </>
   )
 }

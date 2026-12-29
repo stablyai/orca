@@ -130,7 +130,7 @@ export async function deleteCheckedWorkspace(args: {
     }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
         worktreeIds: [worktreeId],
         bots: [],
         records: null
@@ -145,7 +145,7 @@ export async function deleteCheckedWorkspace(args: {
       })
     const beforeItems = readOrchestration()
     assertNoOrchestrationHold(beforeItems, worktreeId)
-    const itemHost = runtime.botItems
+    const itemHost = runtime.parts.bots.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
     const checkedQuery = queryFor(beforeItems)
@@ -170,7 +170,7 @@ export async function deleteCheckedWorkspace(args: {
     assertNoOrchestrationHold(current, worktreeId)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
-      runtime.botItems !== itemHost ||
+      runtime.parts.bots.botItems !== itemHost ||
       itemHost?.itemWrites.value !== itemWrites ||
       (itemHost && itemProfile !== getProfileUserDataPath())
     ) {

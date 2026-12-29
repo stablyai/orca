@@ -39,6 +39,7 @@ export type NativeChatRowChromeMetrics = {
   folded?: boolean
   /** Clamped single-line Needs you cards drawn in place of the message body. */
   needsYouCount?: number
+  webhookSetupCard?: boolean
 }
 
 export type NativeChatRowTypography = {
@@ -68,6 +69,8 @@ export const NATIVE_CHAT_ONE_LINE_ROW_PX = 28
 /** One clamped `Needs you` row (`min-h-7`, matching other timeline rows) and the `gap-1.5` between items. */
 const NEEDS_YOU_ROW_PX = NATIVE_CHAT_ONE_LINE_ROW_PX
 const NEEDS_YOU_GAP_PX = 6
+/** Closed setup card with a one-line name, hint and Copy URL. */
+const WEBHOOK_SETUP_CARD_PX = 114
 const SUBAGENT_ROW_PX = 32
 export const NATIVE_CHAT_SUBAGENT_HEAD_PX = SUBAGENT_ROW_PX
 const STATUS_ROW_PX = 28
@@ -234,6 +237,9 @@ export function estimateNativeChatRowHeight(
   } else if ((chrome.needsYouCount ?? 0) > 0) {
     const count = chrome.needsYouCount!
     height = (count * NEEDS_YOU_ROW_PX + (count - 1) * NEEDS_YOU_GAP_PX) * scale
+    partCount = 1
+  } else if (chrome.webhookSetupCard) {
+    height = WEBHOOK_SETUP_CARD_PX * scale
     partCount = 1
   } else if (content.compactAgentMessage) {
     height = NATIVE_CHAT_ONE_LINE_ROW_PX * scale

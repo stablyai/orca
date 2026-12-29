@@ -1,4 +1,8 @@
-import { CODEX_DISABLE_PLUGINS_ARGS } from '../../../codex-cli/codex-read-only-app-server-args'
+import {
+  CODEX_DISABLE_PLUGINS_ARGS,
+  CODEX_FILE_AUTH_STORE_ARGS
+} from '../../../codex-cli/codex-read-only-app-server-args'
+import { isOrcaCodexHome } from '../../configuration/homes/codex-home-paths'
 import { codexOrcaHooksOffArgs } from './codex-structured-orca-hooks-off'
 import { CODEX_PERMISSION_CONFIG_ROOTS } from '../../../../shared/agent-launch/permissions/agent-permission-args'
 import { parse as parseToml } from 'smol-toml'
@@ -124,6 +128,7 @@ export function codexAppServerArgs(
 ): string[] {
   return [
     ...prefixArgs,
+    ...(isOrcaCodexHome(codexHome) ? CODEX_FILE_AUTH_STORE_ARGS : []),
     ...codexOrcaHooksOffArgs(codexHome),
     ...userArgs,
     ...(readOnly ? CODEX_DISABLE_PLUGINS_ARGS : []),

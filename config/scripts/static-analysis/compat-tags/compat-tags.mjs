@@ -42,10 +42,28 @@ function isCalendarDate(date) {
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(date)
 }
 
+/** Whether every host older than `before` is refused when the oldest accepted one is `oldestHost`. */
+export function isRefused(before, oldestHost) {
+  return releaseOrder.compare(before, oldestHost) <= 0
+}
+
+/** How many times the sources use each release of HOSTS_BEFORE, oldest release first. */
+export function countHostsBefore(hostsBefore, sources) {
+  const counts = new Map(Object.keys(hostsBefore).map((key) => [key, 0]))
+  for (const text of sources.values()) {
+    for (const [, key] of text.matchAll(/\bHOSTS_BEFORE\.(\w+)/g)) {
+      counts.set(key, (counts.get(key) ?? 0) + 1)
+    }
+  }
+  return Object.entries(hostsBefore)
+    .map(([key, release]) => [release, counts.get(key)])
+    .sort(([a], [b]) => releaseOrder.compare(a, b))
+}
+
 function isMet(condition, oldestHost, today) {
   const hosts = HOSTS_REFUSED.exec(condition)?.[1]
   if (hosts) {
-    return releaseOrder.compare(hosts, oldestHost) <= 0
+    return isRefused(hosts, oldestHost)
   }
   const date = DATE.exec(condition)?.[1]
   return date !== undefined && isCalendarDate(date) && date < today

@@ -42,6 +42,7 @@ import type { BrowserGrabApi } from './browser-grab-api'
 import type {
   BrowserContextMenuDismissedEvent,
   BrowserContextMenuRequestedEvent,
+  BrowserFrameSpellingSelection,
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent,
@@ -122,6 +123,7 @@ export type BrowserApi = {
   onDevToolsDockChanged: (
     callback: (event: { browserPageId: string; docked: boolean }) => void
   ) => () => void
+  replaceFrameMisspelling: (args: BrowserFrameSpellingSelection) => Promise<void>
   addWordToDictionary: (args: { browserPageId: string; word: string }) => Promise<boolean>
   copyImageAt: (args: {
     browserPageId: string

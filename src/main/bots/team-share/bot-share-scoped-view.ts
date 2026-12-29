@@ -23,6 +23,8 @@ import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
 import type { ComposioConnections, ComposioStatus } from '../../../shared/composio/composio-apps'
+import type { TeamsOffered } from '#shared/connector-bot-teams-contract'
+import { takesTeamsTeammateSetup } from '#shared/connector-cloud-features'
 import {
   botShareComposioConnections,
   botShareComposioStatus,
@@ -60,13 +62,17 @@ export type BotShareScopedView = EveryScopedMethod<{
   ) => boolean
   /** The protocol and capabilities a teammate's Orca checks; nothing of the owner's computer. */
   'status.get': (status: RuntimeStatus) => RuntimeStatus
-  /** The host account's Linear and GitHub links, without install links or other agents' ids. */
+  /** The shared bot's Linear workspaces, without install links or other agents' ids. */
   'bots.linear.state': (state: ConnectorLinearState) => ConnectorLinearState
+  /** The shared bot's GitHub orgs, each with the one login its row names. */
   'bots.github.state': (state: ConnectorGitHubState) => ConnectorGitHubState
+  /** The shared bot's Discord servers, and the one account their rows name. */
   'bots.discord.state': (state: ConnectorDiscordState) => ConnectorDiscordState
   /** This computer's Telegram and Feishu/Lark links, kept to the shared agent's. */
   'bots.telegram.state': (state: ConnectorTelegramState) => ConnectorTelegramState
   'bots.lark.state': (state: ConnectorLarkState) => ConnectorLarkState
+  /** Whether the owner's cloud takes a teammate's Teams setup. */
+  'bots.teams.offered': (features: ReadonlySet<string>) => TeamsOffered
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
   /** By bot: the teammate's own Activity, built from their chats alone. */
@@ -99,11 +105,13 @@ export function botShareScopedView(
     return null
   }
   const { runtime } = context
+  const sharedBot = (): Bot | undefined =>
+    runtime.parts.bots.records.list().find((bot) => bot.id === scope.botId)
   return {
     'bots.list': (bots) => botShareListedBots(bots, scope, hostOwnerName()),
     // Built from the listed bot, so it links nowhere and reads no SOUL.md, chats or other computers.
     'bots.roster': () =>
-      botShareListedBots(runtime.bots.list(), scope).map((bot) => ({
+      botShareListedBots(runtime.parts.bots.records.list(), scope).map((bot) => ({
         ...botRosterFields(bot),
         specialty: null
       })),
@@ -120,15 +128,18 @@ export function botShareScopedView(
       (inScope ? inScope(sessionId) : botShareReachesSession(runtime, scope, sessionId)) &&
       isWorkOf(workPersonOfSession(runtime, sessionId), { accountId: scope.accountId }),
     'status.get': botShareStatus,
-    'bots.linear.state': (state) => botShareLinearState(state, scope.botId),
-    'bots.github.state': (state) => botShareGitHubState(state, scope.botId),
-    'bots.discord.state': (state) => botShareDiscordState(state, scope.botId),
+    'bots.linear.state': (state) => botShareLinearState(state, sharedBot()),
+    'bots.github.state': (state) => botShareGitHubState(state, sharedBot()),
+    'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId),
-    'google.status': sharedGoogleStatus(runtime.bots.list(), scope.botId),
+    'bots.teams.offered': (features) =>
+      takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
+    'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
-    'bots.teams.state': botShareTeamsState,
+    'bots.teams.state': (state) =>
+      botShareTeamsState(state, runtime.parts.bots.getConnectorCloud()?.origin()),
     'bots.composio.status': botShareComposioStatus,
     'bots.tools.list': botShareTools,
     'bots.tools.problems': botShareToolProblems,
@@ -144,7 +155,16 @@ function sharedGoogleStatus(
   return { bot, view: (view) => (bot ? botShareGoogleStatus(view, bot) : view) }
 }
 
-function botShareStatus(status: RuntimeStatus): RuntimeStatus {
+/** Each must be passed on, even when the status lacks it: a teammate's Orca checks them. */
+type CheckedByTeammate =
+  | 'appVersion'
+  | 'capabilities'
+  | 'minCompatibleMobileVersion'
+  | 'minCompatibleRuntimeClientVersion'
+  | 'protocolVersion'
+  | 'runtimeProtocolVersion'
+
+function botShareStatus(status: RuntimeStatus): RuntimeStatus & Record<CheckedByTeammate, unknown> {
   return {
     runtimeId: status.runtimeId,
     rendererGraphEpoch: status.rendererGraphEpoch,
@@ -158,5 +178,17 @@ function botShareStatus(status: RuntimeStatus): RuntimeStatus {
     appVersion: status.appVersion,
     protocolVersion: status.protocolVersion,
     minCompatibleMobileVersion: status.minCompatibleMobileVersion
+  }
+}
+
+/** `bot` as an answer to its change shows it: a teammate's copy, as their list has it, never the
+ *  share list and their own Home; and the host's defaults, as each listed bot carries. */
+export function changedBotAnswer(
+  context: Parameters<typeof botShareScopedView>[0],
+  bot: Bot
+): { bot: Bot } {
+  const shown = botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot
+  return {
+    bot: { ...shown, workChoiceDefaults: context.runtime.parts.bots.records.workChoices(null) }
   }
 }

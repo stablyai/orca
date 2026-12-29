@@ -1,10 +1,10 @@
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeBotsPart } from '../../../agent-session/runtime-bots-part'
 
 /** A server's prompt came, went or moved: the agents' Needs you, Home and sidebar rows re-read.
  *  No ids: every agent's. */
 export function notifyPairedServerCardsChanged(
-  runtime: Pick<OrcaRuntimeService, 'notifyBotsChanged'>,
+  runtime: { parts: { bots: Pick<RuntimeBotsPart, 'notifyBotsChanged'> } },
   botIds?: readonly string[]
 ): void {
-  runtime.notifyBotsChanged({ kinds: ['chats', 'bot'], ...(botIds ? { botIds } : {}) })
+  runtime.parts.bots.notifyBotsChanged({ kinds: ['chats', 'bot'], ...(botIds ? { botIds } : {}) })
 }
