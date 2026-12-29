@@ -20,7 +20,7 @@ import {
 
 /** One utility process a UtilityWorkerHost started, and the workers it holds. */
 export type Host = {
-  child: UtilityProcess
+  child?: UtilityProcess
   ready: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
@@ -134,8 +134,8 @@ export function spawnUtilityWorkerHostProcess(
 
 /** A child still launching has no PID to kill yet; kill it once it has one. */
 export function stopChild(host: Host): void {
-  if (!host.child.kill()) {
-    host.child.once('spawn', () => host.child.kill())
+  if (host.child && !host.child.kill()) {
+    host.child.once('spawn', () => host.child?.kill())
   }
 }
 
@@ -155,7 +155,7 @@ export function flushHostAcks(host: Host): void {
     clearImmediate(host.ackImmediate)
     host.ackImmediate = undefined
   }
-  if (host.pendingAcks.length === 0) {
+  if (host.pendingAcks.length === 0 || !host.child) {
     return
   }
   const seqs = host.pendingAcks.splice(0)

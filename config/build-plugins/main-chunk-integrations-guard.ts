@@ -12,7 +12,7 @@ type OutputChunk = Rollup.OutputChunk
 const INTEGRATIONS_CHUNK = `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}integrations`
 const FORBIDDEN_UNPACKED_CHUNKS = new Set([
   `${UNPACKED_CHUNK_PREFIX}cli`,
-  `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+  'packed-workers-zod-lazy'
 ])
 
 // GitHub/GitLab PR refresh loads this chunk at boot on any repo with a forge remote.

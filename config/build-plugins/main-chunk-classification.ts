@@ -150,7 +150,10 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`
   }
-  if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
+  if (
+    sets.zodFreeWorkerIds.has(id) &&
+    (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id) || sets.zodIsolatedWorkerIds.has(id))
+  ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
   }
   if (
@@ -203,14 +206,12 @@ export function classifyMainBuildModule(
   }
   if (sets.zodIsolatedWorkerIds.has(id)) {
     if (isMainStatic) {
-      return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
+      return 'packed-workers-zod-startup'
     }
     if (isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)) {
-      return `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop`
+      return 'packed-workers-zod-desktop'
     }
-    return sets.zodIsolatedStaticIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}workers-zod`
-      : `${UNPACKED_CHUNK_PREFIX}workers-zod-lazy`
+    return sets.zodIsolatedStaticIds.has(id) ? 'packed-workers-zod' : 'packed-workers-zod-lazy'
   }
   if (sets.cliIds.has(id) && isMainStatic && sets.profileIndexIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-profile-startup`

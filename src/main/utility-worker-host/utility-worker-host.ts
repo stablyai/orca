@@ -58,6 +58,7 @@ export class UtilityWorkerHost {
   private host?: Host
   /** An entry that cannot load in the host never will; a slow or dead start may recover. */
   private readonly neverHost = new Set<string>()
+  private useInProcessOnly = false
   private retryAt = 0
   private retryMs = 0
   private replaceAt = 0
@@ -74,7 +75,9 @@ export class UtilityWorkerHost {
     ) => CrashReportBreadcrumbData,
     crashCap?: UtilityWorkerHostCrashCap,
     /** Serialized reply bytes main may hold unconsumed; past it the host holds replies itself. */
-    private readonly relayBudgetBytes?: number
+    private readonly relayBudgetBytes?: number,
+    /** Checked once when starting a new host so a replaced bundle stays on the launch-time archive. */
+    private readonly shouldUseInProcess?: () => Promise<boolean>
   ) {
     this.crashLoop = crashCap && new UtilityWorkerHostCrashLoop(serviceName, crashCap)
     app.once('will-quit', () => {
@@ -87,7 +90,7 @@ export class UtilityWorkerHost {
 
   spawn(spawn: UtilityWorkerSpawn): HostedWorkerThread {
     this.crashLoop?.throwIfPaused()
-    if (this.neverHost.has(spawn.filename) || Date.now() < this.retryAt) {
+    if (this.useInProcessOnly || this.neverHost.has(spawn.filename) || Date.now() < this.retryAt) {
       return this.spawnInProcess(spawn)
     }
     let host: Host
@@ -138,7 +141,7 @@ export class UtilityWorkerHost {
       id,
       ...hosted
     }
-    if (host.ready) {
+    if (host.ready && host.child) {
       try {
         host.child.postMessage(request, [port1])
       } catch (error) {
@@ -166,9 +169,7 @@ export class UtilityWorkerHost {
     if (this.host && !this.host.retired) {
       return this.host
     }
-    const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
     const host: Host = {
-      child,
       ready: false,
       queued: [],
       workers: new Map(),
@@ -180,6 +181,39 @@ export class UtilityWorkerHost {
       readyTimer: setTimeout(() => this.giveUp(host, 'ready-timeout'), HOST_READY_TIMEOUT_MS)
     }
     this.host = host
+    if (this.shouldUseInProcess) {
+      void this.shouldUseInProcess()
+        .catch(() => false)
+        .then((inProcess) => {
+          if (host.retired || quitting) {
+            return
+          }
+          if (inProcess) {
+            this.useInProcessOnly = true
+            this.moveQueuedInProcess(host)
+            return
+          }
+          try {
+            this.attachChild(host)
+          } catch {
+            this.backOff()
+            this.moveQueuedInProcess(host)
+          }
+        })
+      return host
+    }
+    try {
+      this.attachChild(host)
+    } catch (error) {
+      this.retire(host)
+      throw error
+    }
+    return host
+  }
+
+  private attachChild(host: Host): void {
+    const child = spawnUtilityWorkerHostProcess(this.serviceName, this.entryPath())
+    host.child = child
     child.stderr?.on('data', (chunk: Buffer) => {
       console.error(`[${this.serviceName}]`, String(chunk).trimEnd())
     })
@@ -187,11 +221,10 @@ export class UtilityWorkerHost {
     // A V8 fatal error is always followed by exit, which reports it; unheard, it would throw in main.
     child.on('error', () => undefined)
     child.on('exit', (code) => this.exited(host, code))
-    return host
   }
 
   private receive(host: Host, event: UtilityWorkerHostEvent): void {
-    if (host.retired) {
+    if (host.retired || !host.child) {
       return
     }
     if (event.type === 'heap') {
@@ -320,6 +353,10 @@ export class UtilityWorkerHost {
       workers: host.workers.size,
       retryMs: this.retryMs
     })
+    this.moveQueuedInProcess(host)
+  }
+
+  private moveQueuedInProcess(host: Host): void {
     const workers = [...host.workers.values()]
     this.retire(host)
     stopChild(host)
