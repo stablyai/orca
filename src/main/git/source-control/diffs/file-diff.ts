@@ -25,6 +25,7 @@ import {
   readGitBlobAtOidPath,
   UnreadableGitBlobError
 } from './git-blob-read'
+import { readStagedRenameSource } from './staged-rename-source'
 import { readWorktreeFile } from './worktree-file-read'
 import {
   findContainingSubmodule,
@@ -321,6 +322,7 @@ async function loadDiff(
     throw new UnreadableGitBlobError(filePath, 'HEAD')
   }
 
+  let resolvedRename = false
   let blobs: [GitBlobReadResult, GitBlobReadResult]
   const conversion = blobConversion(
     worktreePath,
@@ -363,7 +365,24 @@ async function loadDiff(
           return blob
         }
         const trackedPath = await readTrackedLetterCase(worktreePath, filePath, options)
-        return trackedPath === null ? blob : readHeadBlob(trackedPath)
+        const trackedBlob = trackedPath === null ? blob : await readHeadBlob(trackedPath)
+        if (trackedBlob.exists || trackedBlob.failed) {
+          return trackedBlob
+        }
+        const oldPath = await readStagedRenameSource(worktreePath, trackedPath ?? filePath, options)
+        if (!oldPath) {
+          return trackedBlob
+        }
+        // The editor stamp does not cover attributes at the rename source.
+        resolvedRename = true
+        return readGitSide(
+          worktreePath,
+          'HEAD',
+          oldPath,
+          options,
+          blobConversion(worktreePath, oldPath, options, 'checkout'),
+          false
+        )
       }
       blobs = await Promise.all([
         // Only the editor names a file as the disk does; other callers pass Git's own spelling.
@@ -388,6 +407,7 @@ async function loadDiff(
   )
   // Converted output and the LFS store can change independently of the stamp.
   const reusable =
+    !resolvedRename &&
     canReuseBlob(leftBlob) &&
     canReuseBlob(rightBlob) &&
     !(await conversion.hasDriver) &&

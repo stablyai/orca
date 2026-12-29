@@ -191,6 +191,49 @@ it.each([
   })
 })
 
+it('keeps the committed side for editor reverts after a staged rename', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  const oldPath = 'src/colour.ts'
+  const path = 'src/color.ts'
+  const original = Array.from({ length: 15 }, (_, i) => `line ${i + 1}\n`).join('')
+  const staged = original.replace('line 5', 'staged')
+  const edited = staged.replace('line 9', 'unstaged')
+  await git(['init', '-q'])
+  await mkdir(join(dir, 'src'))
+  await writeFile(join(dir, oldPath), original)
+  await git(['add', oldPath])
+  await commitFixture(git)
+  await git(['mv', oldPath, path])
+  expect(await getDiff(dir, path, false, true)).toMatchObject({
+    originalContent: original,
+    modifiedContent: original
+  })
+  await writeFile(join(dir, 'new.ts'), 'added\n')
+  await git(['add', 'new.ts'])
+  expect(await getDiff(dir, 'new.ts', false, true)).toMatchObject({
+    originalContent: '',
+    modifiedContent: 'added\n'
+  })
+
+  await writeFile(join(dir, path), staged)
+  await git(['add', path])
+  await writeFile(join(dir, path), edited)
+  expect(await getDiff(dir, path, true, false, { oldPath })).toMatchObject({
+    originalContent: original,
+    modifiedContent: staged
+  })
+  expect(await getDiff(dir, path, false)).toMatchObject({
+    originalContent: staged,
+    modifiedContent: edited
+  })
+  expect(await getDiff(dir, path, false, true)).toMatchObject({
+    originalContent: original,
+    modifiedContent: edited
+  })
+})
+
 async function commitFixture(git: (args: string[]) => Promise<unknown>): Promise<void> {
   await git([
     '-c',
