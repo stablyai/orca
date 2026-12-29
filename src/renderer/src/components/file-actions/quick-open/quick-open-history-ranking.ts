@@ -92,8 +92,9 @@ export function rankQuickOpenFilesWithHistory(
     ? recent.filter((item) => containsQuery(item.path) || isInitials(item.path))
     : recent
   const first = ranked[0]
+  // An explicit path names one file; a bare filename still lets recent visits win.
   const promoted =
-    first.score === QUICK_OPEN_EXACT_PATH_SCORE
+    /[\\/]/.test(query) && first.score === QUICK_OPEN_EXACT_PATH_SCORE
       ? [first, ...leading.filter((item) => item.path !== first.path)]
       : leading
   const promotedPaths = new Set(promoted.map((item) => item.path))
