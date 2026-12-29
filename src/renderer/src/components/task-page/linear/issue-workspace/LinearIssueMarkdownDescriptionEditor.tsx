@@ -165,12 +165,14 @@ export function LinearIssueMarkdownDescriptionEditor({
 
   const readTextToSave = (source: Editor): string => {
     const loaded = loadedRef.current
-    return reconcileSerializedMarkdown({
+    const text = reconcileSerializedMarkdown({
       originalSource: loaded.value,
       baseCanonical: loaded.markdown.trimEnd(),
       edited: source.getMarkdown().trimEnd(),
       roundTrip: getRichMarkdownRoundTripOutput
     })
+    // Saves drop trailing whitespace; a draft that kept it would count as edited for good.
+    return text === loaded.value ? text : text.trimEnd()
   }
 
   const editor = useEditor(
