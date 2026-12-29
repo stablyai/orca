@@ -133,10 +133,10 @@ function useEffortShortcut(
     ) {
       return false
     }
-    const { choices, currentValue } = effort.kind
+    const { choices, currentValue, inheritedValue } = effort.kind
     const levels = effortSliderLevels(choices)
     const { stops } = levels
-    const { level, ultracode } = splitEffort(currentValue)
+    const { level = inheritedValue, ultracode } = splitEffort(currentValue)
     const index = stops.findIndex((stop) => stop.value === level)
     if (stops.length < 2 || index === -1 || (ultracode && !levels.ultracodeKeepsLevel)) {
       return false

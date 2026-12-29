@@ -1,4 +1,7 @@
-import type { SessionOptionSelectChoice } from '../native-chat-session-options'
+import type {
+  SessionOptionDescriptor,
+  SessionOptionSelectChoice
+} from '../native-chat-session-options'
 import { TEXT_ACTION_DEFAULT_MODEL } from '../../../agent-launch/picker/agent-launch-picker-text-action'
 import { orderEffortLevels } from '../../../agent-session/options/view/effort-level-order'
 
@@ -75,11 +78,22 @@ export function effortSliderLevels(
   }
 }
 
+/** The effort chosen for this chat or launch; undefined while the level shown is the agent's own. */
+export function chosenEffort(
+  descriptor: Pick<SessionOptionDescriptor, 'kind' | 'valueSource'>
+): string | undefined {
+  return descriptor.kind.type === 'select' && descriptor.valueSource !== 'default'
+    ? descriptor.kind.currentValue
+    : undefined
+}
+
+/** The level to show; `inherited` is the one the agent runs at when `current` names none. */
 export function displayedEffortLevel(
   stops: readonly SessionOptionSelectChoice[],
-  current: string | undefined
+  current: string | undefined,
+  inherited?: string
 ): string | undefined {
-  return splitEffort(current).level ?? stops.find(isDefaultEffortLevel)?.value
+  return splitEffort(current).level ?? stops.find(isDefaultEffortLevel)?.value ?? inherited
 }
 
 /** The level Ultracode returns to when turned off: the last one picked, else the one it runs at.
@@ -96,11 +110,12 @@ export function effortLevelUnderUltracode(
   return has(ULTRACODE_OWN_LEVEL) ? ULTRACODE_OWN_LEVEL : stops[0]?.value
 }
 
-/** The effort to write when Ultracode is switched on or off. `remembered` is the last level picked
- *  before it, used only where Ultracode replaces the level. */
+/** The effort to write when Ultracode is switched on or off. `chosen` is `chosenEffort`, so a level only
+ *  inherited is never written as a pick. `remembered` is the last level before it, used only where
+ *  Ultracode replaces the level. */
 export function effortWithUltracode(
   levels: Pick<EffortSliderLevels, 'stops' | 'ultracodeKeepsLevel'>,
-  current: string | undefined,
+  chosen: string | undefined,
   on: boolean,
   remembered?: string
 ): string | undefined {
@@ -108,7 +123,25 @@ export function effortWithUltracode(
     return on ? ULTRACODE_EFFORT : effortLevelUnderUltracode(levels.stops, remembered)
   }
   // Unset returns to the Default stop where one is offered.
-  return joinEffort(displayedEffortLevel(levels.stops, current), on) ?? AGENT_DEFAULT_EFFORT
+  return joinEffort(displayedEffortLevel(levels.stops, chosen), on) ?? AGENT_DEFAULT_EFFORT
+}
+
+/** Whether writing `next` only switches Ultracode, at the level `shown` already shows. */
+export function switchesOnlyUltracode(
+  shown: SessionOptionDescriptor | undefined,
+  next: string
+): boolean {
+  const kind = shown?.kind
+  if (kind?.type !== 'select' || !effortSliderLevels(kind.choices).ultracodeKeepsLevel) {
+    return false
+  }
+  const before = splitEffort(kind.currentValue)
+  const after = splitEffort(next)
+  return (
+    before.ultracode !== after.ultracode &&
+    after.level !== undefined &&
+    after.level === (before.level ?? kind.inheritedValue)
+  )
 }
 
 /** `effort` as a model takes it: itself where offered. An Ultracode value it lacks becomes plain

@@ -8,9 +8,10 @@ export function rememberChosenModel(
   target: RuntimeClientTarget,
   agent: string,
   options: Readonly<Record<string, string>> | undefined,
-  sessionId: string
+  sessionId: string,
+  ultracodeOnly = false
 ): void {
-  const picks = chosenModelOptionPicks(options)
+  const picks = chosenModelOptionPicks(options, ultracodeOnly)
   if (picks.length) {
     void enqueueSessionOptionSettingsWrite(target, { type: 'apply-picks', agent, picks, sessionId })
   }

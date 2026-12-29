@@ -22,6 +22,7 @@ import {
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { antigravityCarriedLevel } from '../catalog-providers/agent-session-option-catalog-antigravity'
 import { catalogEffortLevels } from '../reconciliation/structured-agent-session-effective-effort'
+import { ULTRACODE_DEFAULT_EFFORT } from '../../../native-chat/input/session-options/native-chat-effort-levels'
 
 /** Query base or immutable launch seed, with finite controller operations above it.
  *  Display provenance stays separate from accepted input while catalog labels load. */
@@ -151,9 +152,12 @@ export function structuredAgentSessionShownSnapshot(
   const modelOption = snapshot.find((descriptor) => descriptor.id === 'model')
   const model = modelOption?.kind.currentValue
   const descriptor = snapshot.find((entry) => entry.id === 'effort')
+  const held = view.record.values.effort?.value
+  // Ultracode with no level chosen still runs at the agent's own.
+  const inheritsLevel = held === ULTRACODE_DEFAULT_EFFORT
   if (
-    view.record.values.effort !== undefined ||
-    descriptor?.valueSource === 'reported' ||
+    (held !== undefined && !inheritsLevel) ||
+    (descriptor?.valueSource === 'reported' && !inheritsLevel) ||
     // An unstarted Antigravity chat with no model runs its settings' model at their level.
     (view.record.agent === 'antigravity' &&
       notStarted(view) &&
@@ -182,10 +186,17 @@ export function structuredAgentSessionShownSnapshot(
     (declaration === undefined || effort.choices.some((choice) => choice.value === fallback))
       ? fallback
       : undefined
-  if (descriptor.kind.currentValue === currentValue) {
+  const kind = descriptor.kind
+  if (inheritsLevel) {
+    return snapshot.map((entry) =>
+      entry === descriptor && currentValue
+        ? { ...entry, kind: { ...kind, inheritedValue: currentValue } }
+        : entry
+    )
+  }
+  if (kind.currentValue === currentValue) {
     return snapshot
   }
-  const kind = descriptor.kind
   // Observations supply display context; capture reads accepted literal input separately.
   return snapshot.map((entry) =>
     entry === descriptor

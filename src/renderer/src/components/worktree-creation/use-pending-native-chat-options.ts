@@ -9,6 +9,7 @@ import {
 } from '@/lib/workspace/creation/pending-worktree-creation'
 import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { usePendingNativeChatHarnessSwitch } from './use-pending-native-chat-harness-switch'
+import { switchesOnlyUltracode } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { SessionOptionsSurface } from '../../../../shared/native-chat/input/native-chat-session-options'
 
 export function usePendingNativeChatOptions(
@@ -61,7 +62,12 @@ export function usePendingNativeChatOptions(
               target,
               agent,
               { ...(chosenModel ? { model: chosenModel } : {}), [id]: encoded },
-              current.creationId
+              current.creationId,
+              id === 'effort' &&
+                switchesOnlyUltracode(
+                  snapshot.find((option) => option.id === id),
+                  encoded
+                )
             )
           }
         }

@@ -52,6 +52,8 @@ export type SessionOptionDescriptor = {
         placeholder?: string
         /** What the running agent reports when currentValue delegates to it; presentation only. */
         reportedValue?: string
+        /** The level the agent runs at while currentValue names none; presentation only. */
+        inheritedValue?: string
         /** The agent whose own settings an Own permission choice follows; presentation only. */
         settingsAgent?: string
       }
@@ -143,6 +145,8 @@ export type NativeChatSessionOptionSettingsMutation =
         optionId: string
         value: SessionOptionValue
         adoptModelAsLaunchDefault?: boolean
+        /** Ultracode was switched at the level already shown, so no level was chosen. */
+        ultracodeOnly?: true
       }[]
       /** The chat the picks were made in; picks in a bot's conversation are kept on that bot. */
       sessionId?: string

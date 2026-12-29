@@ -199,13 +199,24 @@ export function applyNativeChatSessionOptionPicks(args: {
 
 /** Picks for a model chosen with its agent (a switch or a launch), which no in-chat option write reports. */
 export function chosenModelOptionPicks(
-  options: Readonly<Record<string, string>> | undefined
+  options: Readonly<Record<string, string>> | undefined,
+  /** The effort only switched Ultracode, at the level already shown. */
+  ultracodeOnly = false
 ): Extract<NativeChatSessionOptionSettingsMutation, { type: 'apply-picks' }>['picks'] {
   const { model, effort } = options ?? {}
   return model
     ? [
         { modelId: model, optionId: 'model', value: model },
-        ...(effort ? [{ modelId: model, optionId: 'effort', value: effort }] : [])
+        ...(effort
+          ? [
+              {
+                modelId: model,
+                optionId: 'effort',
+                value: effort,
+                ...(ultracodeOnly ? { ultracodeOnly: true as const } : {})
+              }
+            ]
+          : [])
       ]
     : []
 }
@@ -218,8 +229,8 @@ type RememberedPick = Extract<
 /** Claude Code keeps Max and Ultracode to one session, so one costly chat never sets the level of
  *  every later one. A level picked with Ultracode on is still remembered. */
 function rememberedClaudeEffort(pick: RememberedPick): RememberedPick[] {
-  // Plain Ultracode may stand for a level the person never picked.
-  if (typeof pick.value !== 'string' || pick.value === ULTRACODE_EFFORT) {
+  // Switching Ultracode picks no level, and older clients send that as plain Ultracode.
+  if (pick.ultracodeOnly || typeof pick.value !== 'string' || pick.value === ULTRACODE_EFFORT) {
     return []
   }
   const { level } = splitEffort(pick.value)

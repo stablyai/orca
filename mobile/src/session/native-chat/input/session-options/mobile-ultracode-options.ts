@@ -5,6 +5,7 @@ import type {
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
 import {
+  chosenEffort,
   displayedEffortLevel,
   effortSliderLevels,
   effortWithLevel,
@@ -55,7 +56,7 @@ export function mobileUltracodeOptions(
   if (effort?.transport !== 'agent-session' || effort.action || effort.kind.type !== 'select') {
     return unchanged
   }
-  const { currentValue, choices, offeredChoices } = effort.kind
+  const { currentValue, choices, offeredChoices, inheritedValue } = effort.kind
   const effortLevels = effortSliderLevels(offeredChoices ?? choices)
   const { stops, ultracode, ultracodeKeepsLevel } = effortLevels
   if (!ultracode || (!ultracodeKeepsLevel && !stops.some((stop) => stop.value === 'xhigh'))) {
@@ -68,7 +69,9 @@ export function mobileUltracodeOptions(
     kind: {
       ...effort.kind,
       choices: stops,
-      currentValue: enabled ? displayedEffortLevel(stops, currentValue) : currentValue
+      currentValue: enabled
+        ? displayedEffortLevel(stops, currentValue, inheritedValue)
+        : currentValue
     }
   }
   const toggle: SessionOptionDescriptor = {
@@ -86,7 +89,7 @@ export function mobileUltracodeOptions(
       const kept =
         descriptor === levels
           ? effortWithLevel(effortLevels, currentValue, String(value))
-          : effortWithUltracode(effortLevels, currentValue, value === true)
+          : effortWithUltracode(effortLevels, chosenEffort(effort), value === true)
       return kept === undefined ? false : apply(effort, kept)
     }
     const modelId =

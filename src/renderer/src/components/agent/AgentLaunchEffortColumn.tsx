@@ -7,6 +7,7 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import { NativeChatSessionSpeedButton } from '../native-chat/session/options/controls/NativeChatSessionSpeedButton'
 import { sayNativeChatSessionOptionTranslated as say } from '../native-chat/session/options/controls/native-chat-session-option-labels-text'
 import {
+  chosenEffort,
   effortLevelUnderUltracode,
   effortSliderLevels,
   effortWithLevel,
@@ -101,6 +102,7 @@ function EffortLevels({
 }): React.JSX.Element {
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
   const current = descriptor.kind.type === 'select' ? descriptor.kind.currentValue : undefined
+  const inherited = descriptor.kind.type === 'select' ? descriptor.kind.inheritedValue : undefined
   const levels = effortSliderLevels(choices)
   const { stops, ultracode, ultracodeKeepsLevel } = levels
   const { level: chosenLevel, ultracode: ultracodeOn } = splitEffort(current)
@@ -114,7 +116,9 @@ function EffortLevels({
   const off = !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
   const level = replaced
     ? effortLevelUnderUltracode(stops, remembered)
-    : (chosenLevel ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
+    : (chosenLevel ??
+      stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value ??
+      inherited)
   const reason = nativeChatSessionOptionDisabledReason(descriptor.disabledReason, say)
   // A value no row offers, e.g. effort set by Arguments, is named rather than left unchecked.
   const unlisted = ultracodeOn
@@ -164,7 +168,7 @@ function EffortLevels({
           disabled={off}
           className="mt-1 border-t border-border pt-1"
           onChange={(on) => {
-            const next = effortWithUltracode(levels, current, on, remembered)
+            const next = effortWithUltracode(levels, chosenEffort(descriptor), on, remembered)
             if (next) {
               onSet(next)
             }

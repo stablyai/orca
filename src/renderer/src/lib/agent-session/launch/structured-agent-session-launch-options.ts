@@ -2,7 +2,7 @@ import { createLegacyPrerequisites } from './structured-agent-session-launch-pre
 import type { LegacyPrerequisites } from './structured-agent-session-launch-prerequisites'
 import { acceptedStructuredSessionSelectionOutcome } from '../../../../../shared/agent-session/options/reconciliation/structured-agent-session-options-write-owner'
 import { structuredSessionSelectionController } from '../options/structured-agent-session-selection-controller'
-import { structuredAgentSessionOptionPicks } from '../../../../../shared/agent-session/options/structured-agent-session-options'
+import { structuredAgentSessionRememberedPick } from '#shared/agent-session/options/selection/structured-agent-session-remembered-pick'
 import type { StructuredAgentSessionOptionState } from '../../../../../shared/agent-session/options/structured-agent-session-options'
 import {
   createStructuredAgentSessionOperationId,
@@ -97,21 +97,15 @@ export function holdStructuredAgentSessionLaunchOption(
   }
   // A resumed conversation already has turns: its value picks keep the remembered new-chat model.
   const pick = picker
-    ? structuredAgentSessionOptionPicks(
+    ? structuredAgentSessionRememberedPick(
         picker,
-        { [id]: encoded },
+        id,
+        encoded,
         state.intent.params.resumeFrom !== undefined
-      )[0]
+      )
     : undefined
   const model = picker ? (pick?.modelId ?? null) : (state.selection.seed?.model ?? null)
-  const operation = selectionController(state).issue(
-    id,
-    encoded,
-    model,
-    undefined,
-    undefined,
-    pick?.adoptModelAsLaunchDefault === false ? false : undefined
-  )
+  const operation = selectionController(state).issue(id, encoded, model, undefined, undefined, pick)
   const receipt = receipts.get(state)
   if (receipt) {
     void applyStructuredLaunchHeldOptions(state, receipt, false)

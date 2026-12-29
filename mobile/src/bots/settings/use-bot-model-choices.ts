@@ -28,7 +28,8 @@ export type BotModelChoices = {
    *  listing names no default and nothing was picked. */
   modelId: string | undefined
   model: AgentPickerModel | undefined
-  effort: { option: EffortOption; value: string } | undefined
+  /** `chosen` is unset while `value` is only the model's own default. */
+  effort: { option: EffortOption; value: string; chosen: string | undefined } | undefined
 }
 
 // Past the host's own wait for a listing (30 s), so its answer arrives rather than a timeout.
@@ -232,6 +233,8 @@ export function useBotModelChoices(
     models,
     modelId,
     model,
-    effort: option ? { option, value: effort ?? option.kind.defaultValue } : undefined
+    effort: option
+      ? { option, value: effort ?? option.kind.defaultValue, chosen: effort }
+      : undefined
   }
 }

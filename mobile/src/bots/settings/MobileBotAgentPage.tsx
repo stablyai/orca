@@ -83,7 +83,11 @@ export function MobileBotAgentPage(props: {
   const besideLevels = effortLevels.ultracodeKeepsLevel
   const levelChoices = besideLevels ? effortLevels.stops : effortChoices
   const level = besideLevels
-    ? displayedEffortLevel(effortLevels.stops, effort?.value)
+    ? displayedEffortLevel(
+        effortLevels.stops,
+        effort?.value,
+        effort?.option.kind.defaultValue || undefined
+      )
     : effort?.value
   const selectedModelId = model?.id ?? modelId ?? ''
   const currentModelIsLegacy = Boolean(
@@ -247,7 +251,7 @@ export function MobileBotAgentPage(props: {
                 value={isUltracodeEffort(effort.value)}
                 disabled={props.disabled}
                 onChange={(on) => {
-                  const next = effortWithUltracode(effortLevels, effort.value, on)
+                  const next = effortWithUltracode(effortLevels, effort.chosen, on)
                   if (next) {
                     pick('effort', next)
                   }

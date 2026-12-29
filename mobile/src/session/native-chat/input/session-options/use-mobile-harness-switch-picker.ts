@@ -13,6 +13,10 @@ import type {
   SessionOptionDescriptor,
   SessionOptionValue
 } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
+import {
+  AGENT_DEFAULT_EFFORT,
+  ULTRACODE_DEFAULT_EFFORT
+} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
 import { mobileTuiAgentLabel } from '../../../../agents/mobile-tui-agents'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import {
@@ -139,21 +143,24 @@ export function buildTargetSessionOptions(args: {
         candidate !== undefined && choices.some((choice) => choice.value === candidate)
           ? candidate
           : undefined
-      const validPicked = validChoice(picked)
-      const currentValue =
-        validPicked ?? validChoice(seeded) ?? (opt.kind.defaultValue || undefined)
+      const agentLevel = opt.id === 'effort' && picked === AGENT_DEFAULT_EFFORT
+      // The host's saved options were chosen too; only the listing's own default was not.
+      const chosen = validChoice(picked) ?? (agentLevel ? undefined : validChoice(seeded))
+      const defaultValue = opt.kind.defaultValue || undefined
+      const currentValue = chosen ?? defaultValue
       descriptors.push({
         ...base,
         kind: {
           type: 'select',
           currentValue,
+          ...(chosen === ULTRACODE_DEFAULT_EFFORT ? { inheritedValue: defaultValue } : {}),
           choices: opt.kind.choices.map(({ value, label, description }) => ({
             value,
             label,
             ...(description && { description })
           }))
         },
-        valueSource: validPicked !== undefined ? 'applied' : currentValue ? 'default' : 'unknown'
+        valueSource: chosen !== undefined ? 'applied' : currentValue ? 'default' : 'unknown'
       })
     }
   }

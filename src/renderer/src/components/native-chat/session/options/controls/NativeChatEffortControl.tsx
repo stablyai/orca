@@ -18,6 +18,7 @@ import { NativeChatEffortSlider } from './NativeChatEffortSlider'
 import { KNOWN_EFFORT_LEVELS } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
 import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
+  chosenEffort,
   effortLevelUnderUltracode,
   effortSliderLevels,
   effortWithLevel,
@@ -95,6 +96,8 @@ export function NativeChatEffortControl({
   const choices = descriptor.kind.type === 'select' ? descriptor.kind.choices : []
   const current =
     descriptor.kind.type === 'select' && !gone ? descriptor.kind.currentValue : undefined
+  const inherited =
+    descriptor.kind.type === 'select' && !gone ? descriptor.kind.inheritedValue : undefined
   const levels = effortSliderLevels(choices)
   const { stops, ultracode, ultracodeKeepsLevel } = levels
   const { level: chosenLevel, ultracode: ultracodeOn } = splitEffort(current)
@@ -110,7 +113,9 @@ export function NativeChatEffortControl({
   // session that hasn't reported its effort stays unset.
   const level = replaced
     ? effortLevelUnderUltracode(stops, remembered)
-    : (chosenLevel ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
+    : (chosenLevel ??
+      stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value ??
+      inherited)
   // A current value outside the stops (set by Arguments) is announced by name, not as a level.
   const unsetChoice = ultracodeOn
     ? undefined
@@ -170,7 +175,7 @@ export function NativeChatEffortControl({
           if (busy) {
             return
           }
-          const next = effortWithUltracode(levels, current, pressed, remembered)
+          const next = effortWithUltracode(levels, chosenEffort(descriptor), pressed, remembered)
           if (next) {
             onSet(next)
           }

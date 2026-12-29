@@ -13,9 +13,11 @@ import {
   withComposedParts
 } from './agent-launch-picker-catalog'
 import {
+  AGENT_DEFAULT_EFFORT,
   isUltracodeEffort,
   offeredEffort
 } from '../../native-chat/input/session-options/native-chat-effort-levels'
+import { optionCatalogAgent } from '../../agent-session/options/option-catalog-agent'
 import type { AgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
 import { patchKeys, publishAccepted } from './agent-launch-picker-receipt'
 import {
@@ -201,6 +203,25 @@ function withoutUnofferedOptions(
     : patch
 }
 
+/** Whether `effort` leaves the level to the agent. Claude's own level is named only over a Settings
+ *  effort, which would fill the omission. */
+function delegatesEffort(
+  entry: AgentPickerEntry,
+  draft: AgentPickerDraft,
+  effort: string | null | undefined
+): boolean {
+  if (effort !== AGENT_DEFAULT_EFFORT || optionCatalogAgent(entry.agent) !== 'claude') {
+    return effort === TEXT_ACTION_DEFAULT_MODEL
+  }
+  const { effort: _own, ...options } = draft.choices.options ?? {}
+  const omitted = agentPickerEffectiveChoices(entry, {
+    ...draft,
+    choices: { ...draft.choices, options },
+    delegated: draft.delegated?.filter((key) => key !== 'effort')
+  })
+  return omitted.options?.effort === undefined
+}
+
 /** One accepted breakdown feeds the full launch draft and the captured own-source writer. */
 export function applyAgentPickerEdit(
   entry: AgentPickerEntry,
@@ -247,7 +268,7 @@ export function applyAgentPickerEdit(
   }
   const picked: AgentChoicePatch =
     edit.kind === 'choice'
-      ? edit.patch.options?.effort === TEXT_ACTION_DEFAULT_MODEL
+      ? delegatesEffort(entry, draft, edit.patch.options?.effort)
         ? // The Default level delegates effort, so the launch sends none and the agent picks.
           { ...edit.patch, options: { ...edit.patch.options, effort: null } }
         : edit.patch

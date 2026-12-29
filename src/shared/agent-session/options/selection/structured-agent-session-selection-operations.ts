@@ -25,6 +25,8 @@ export type SelectionOperation = {
   model: string | null
   /** False when remembering must leave the new-chat model alone. */
   adoptsModel?: false
+  /** The write only switched Ultracode, at the level the person already saw. */
+  ultracodeOnly?: true
   transmitted: boolean
   outcome?: SelectionOutcome
   request?: Promise<SelectionOutcome>
@@ -110,7 +112,8 @@ export function createStructuredSessionSelectionController(
               value,
               ...(!adopt || operation.adoptsModel === false
                 ? { adoptModelAsLaunchDefault: false }
-                : {})
+                : {}),
+              ...(operation.ultracodeOnly ? { ultracodeOnly: true } : {})
             }
           ])
         } catch {
@@ -156,7 +159,7 @@ export function createStructuredSessionSelectionController(
       model: string | null,
       offers?: (key: string, value: string) => boolean,
       onIssue?: (operation: SelectionOperation) => void,
-      adoptsModel?: false
+      remembering?: Pick<RememberedPicks[number], 'adoptModelAsLaunchDefault' | 'ultracodeOnly'>
     ): SelectionOperation {
       if (!isCurrent()) {
         const outcome = { kind: 'superseded' } as const
@@ -171,6 +174,11 @@ export function createStructuredSessionSelectionController(
           resolve: () => {}
         }
       }
+      const replaced = operations.get(latest.get(key) ?? -1)
+      // A level picked just before and not yet accepted is remembered with this write, if at all.
+      const ultracodeOnly =
+        remembering?.ultracodeOnly === true &&
+        (!replaced || replaced.outcome?.kind === 'accepted' || replaced.ultracodeOnly === true)
       for (const previous of currentOperations()) {
         if (
           !previous.transmitted &&
@@ -191,7 +199,10 @@ export function createStructuredSessionSelectionController(
         key,
         value,
         model: key === 'model' ? value : model,
-        ...(adoptsModel === false && key !== 'model' ? { adoptsModel } : {}),
+        ...(remembering?.adoptModelAsLaunchDefault === false && key !== 'model'
+          ? { adoptsModel: false }
+          : {}),
+        ...(ultracodeOnly ? { ultracodeOnly } : {}),
         transmitted: false,
         result,
         resolve

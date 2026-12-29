@@ -307,6 +307,7 @@ export type StructuredSessionOptionPick = {
   optionId: string
   value: SessionOptionValue
   adoptModelAsLaunchDefault?: boolean
+  ultracodeOnly?: true
 }
 
 /** Persist only reseedable IDs, using provider-committed values after reconciliation. Effort-only picks adopt their controls’ model

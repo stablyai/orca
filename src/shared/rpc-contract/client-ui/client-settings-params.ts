@@ -42,7 +42,9 @@ export const NativeChatSessionOptionPick = lazyZodSchema(() =>
       .object({
         ...NativeChatSessionOptionPickBase,
         optionId: z.enum(['model', 'effort', 'serviceTier']),
-        value: z.string().trim().min(1).max(512)
+        value: z.string().trim().min(1).max(512),
+        /** Sent only where the host offers Ultracode at any level; an older host refuses the key. */
+        ultracodeOnly: z.literal(true).optional()
       })
       .strict(),
     z

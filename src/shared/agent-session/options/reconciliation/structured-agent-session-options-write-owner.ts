@@ -6,10 +6,8 @@ import type {
 } from '../../../native-chat/input/native-chat-session-options'
 import { encodeStructuredAgentSessionOptionValue } from '../selection/structured-agent-session-option-codec'
 import { canSetStructuredAgentSessionOption } from '../view/structured-agent-session-option-snapshot'
-import {
-  structuredAgentSessionOptionPicks,
-  type StructuredAgentSessionOptionState
-} from '../structured-agent-session-options'
+import { structuredAgentSessionRememberedPick } from '../selection/structured-agent-session-remembered-pick'
+import type { StructuredAgentSessionOptionState } from '../structured-agent-session-options'
 import type {
   SelectionOperation,
   SelectionOutcome,
@@ -204,11 +202,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
         return held !== null
       }
       const presents = context.capturePresentation?.()
-      const pick = structuredAgentSessionOptionPicks(
-        view,
-        { [id]: encoded },
-        context.existingChat
-      )[0]
+      const pick = structuredAgentSessionRememberedPick(view, id, encoded, context.existingChat)
       const operation = controller.issue(
         id,
         encoded,
@@ -222,7 +216,7 @@ export function createStructuredAgentSessionOptionsWriteOwner(read: () => WriteC
             providerStarting: context.providerStarting
           }
         },
-        pick?.adoptModelAsLaunchDefault === false ? false : undefined
+        pick
       )
       options?.onIssued?.(operation.result)
       context.flush(isCurrent)
