@@ -1,7 +1,7 @@
 /* oxlint-disable eslint/curly, no-await-in-loop -- throwaway lab driver, never merged */
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { app, api, rpc, hx, hostState, slots, sleep, must, until, log, step, start, quit, OUT, UD } from './lib.mjs'
+import { app, api, rpc, hx, hostState, slots, sleep, must, until, step, start, quit, OUT, UD } from './lib.mjs'
 import { rowsOf } from './inside.mjs'
 import * as ui from './ui.mjs'
 const p = () => app.page
@@ -235,4 +235,3 @@ export async function memory(n) {
   await sleep(60000)
   n.afterWork = { ...facts(), processes: processes() }
 }
-log('helpers loaded')

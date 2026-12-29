@@ -127,25 +127,21 @@ await step('turn on Chat UI from its card', async (n) => {
   )
 })
 await step(
-  'settings: opt in to Bun with the real switch',
+  'settings: a person who opted in to Bun earlier',
   async (n) => {
     await ui.openSettings(/Experimental/)
     const sw = p().getByRole('switch', { name: 'Toggle Bun AOT runtime' })
     await sw.evaluate((e) => e.scrollIntoView({ block: 'center' }))
     await sleep(500)
     n.before = await sw.getAttribute('aria-checked')
-    // Cards such as "Update Available" can lie over the switch; a user closes them.
-    for (let i = 0; i < 5; i++) {
-      await ui.cards()
-      if (await sw.click({ timeout: 3000 }).then(() => true, () => false)) break
-      must(i < 4, 'the switch stays covered')
-    }
+    n.status = await api('window.api.app.bunAotRuntime.getStatus()')
+    // With every platform at 100 percent the switch is on already and a click stores no opt-in, so this is a person
+    // who opted in with an earlier version: the only kind that rolloutPercent 0 reaches.
+    await api('window.api.settings.set(arg)', { experimentalBunAotRuntime: true, experimentalBunAotRuntimeOptOut: false })
     await until(
       'saved',
       async () => (await api('window.api.settings.get()')).experimentalBunAotRuntime === true
     )
-    n.status = (await api('window.api.app.bunAotRuntime.getStatus()')).state
-    await p().getByRole('button', { name: 'Restart later' }).click()
     await ui.clear()
     await quit()
     await start()

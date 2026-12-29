@@ -1,7 +1,7 @@
 /* oxlint-disable eslint/curly, no-await-in-loop -- throwaway lab driver, never merged */
 import fs from 'node:fs'
 import { spawnSync } from 'node:child_process'
-import { app, hx, hostState, hostUp, sshWorks, slots, policy, OUT, sleep, must, until, step } from './lib.mjs'
+import { api, app, hx, hostState, hostUp, sshWorks, slots, policy, OUT, sleep, must, until, step } from './lib.mjs'
 import * as ui from './ui.mjs'
 import * as r from './rel.mjs'
 const small = (mb) => ['--tmpfs', `/home/tester/.orca-remote:size=${mb}m,mode=700,uid=1000,gid=1000`]
@@ -109,5 +109,28 @@ export default async function hosts({ policies }) {
     await works('hfill')
     Object.assign(n, look('hfill'))
     must(n.server === 'bun', `the server is ${n.server}`)
+  })
+  await step('reported only: what a click on the switch stores for someone new', async (n) => {
+    const stored = async () => {
+      const s = await api('window.api.settings.get()')
+      return { optIn: s.experimentalBunAotRuntime, optOut: s.experimentalBunAotRuntimeOptOut }
+    }
+    await api('window.api.settings.set(arg)', { experimentalBunAotRuntime: false, experimentalBunAotRuntimeOptOut: false })
+    await ui.openSettings(/Experimental/)
+    const sw = app.page.getByRole('switch', { name: 'Toggle Bun AOT runtime' })
+    await sw.evaluate((e) => e.scrollIntoView({ block: 'center' }))
+    n.status = await api('window.api.app.bunAotRuntime.getStatus()')
+    n.looks = [await sw.getAttribute('aria-checked')]
+    n.stored = [await stored()]
+    for (let i = 0; i < 2; i++) {
+      await sw.click()
+      await sleep(3000)
+      n.stored.push(await stored())
+      const later = app.page.getByRole('button', { name: /^(Restart later|Close|Done)$/ }).first()
+      if (await later.isVisible().catch(() => false)) await later.click()
+      await sleep(1000)
+      n.looks.push(await sw.getAttribute('aria-checked'))
+    }
+    await ui.clear()
   })
 }
