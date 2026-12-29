@@ -157,14 +157,19 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     )
   }
 
-  const prepareCodexSessionResumeForLaunch: PrepareCodexSessionResume = async (args) => {
+  async function prepareCodexSessionResumeForLaunch(
+    args: Parameters<PrepareCodexSessionResume>[0],
+    systemOnly = false
+  ): ReturnType<PrepareCodexSessionResume> {
     const runtimeHome = deps.getRuntimeHome()
     const initialSettings = deps.getSettings()
     if (args.target.runtime === 'wsl' || !runtimeHome || !initialSettings) {
       return null
     }
     const systemHomePath = getSystemCodexHomePath()
-    const trustedHomes = trustedCodexResumeHomes(runtimeHome, systemHomePath)
+    const trustedHomes = systemOnly
+      ? [systemHomePath]
+      : trustedCodexResumeHomes(runtimeHome, systemHomePath)
     const automaticSwitching = initialSettings.automaticAccountSwitching === true
     const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
     const preserveSourceHome = args.useSelectedAccount === false
@@ -393,10 +398,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     if (preparation.outcome === 'fresh') {
       // Try the shared copy only after provenance has checked compressed and archived rollouts.
       if (systemPath && systemPath !== transcriptPath) {
-        return prepareCodexSessionResumeForLaunch({
-          ...args,
-          providerSession: { ...args.providerSession, transcriptPath: systemPath }
-        })
+        return prepareCodexSessionResumeForLaunch(
+          { ...args, providerSession: { ...args.providerSession, transcriptPath: systemPath } },
+          true
+        )
       }
       if (
         automaticSwitching &&
