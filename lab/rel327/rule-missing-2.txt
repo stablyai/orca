@@ -23,3 +23,8 @@ HOW IT IS SEEN: a reinstall is the app's own log line "installing them again". A
 THE MEASURES PROVE THEMSELVES in the first loss: there the log line must come once, the listing must show files and the host must have received at least 2 MB.
 VOID, neither pass nor fail: files not really gone, server not really killed, folder still readable, the measures not proven, or a new login between the first loss and the end of the watch after the second. Only a void case may run again, with the cause written here first.
 A failed case blocks. Judged once.
+
+VERDICT, run 52626872260: NOT MET, by two points.
+Held on x64 and arm64: case 1, case 2, case 5. Case 4 held on arm64.
+Case 3, x64 and arm64: every other file of the slot is the same before, during and after, no reinstall, nothing held against Bun, Node back by itself. Two files differ after the start: .orcad-pid-boot and .orcad-startup-qualified. The start of the server writes both (orcad-remote-launch.ts, orcad-startup-qualification.ts); the list of exceptions in this rule left them out. While the folder was unreadable not one file changed.
+Case 4, x64: no reinstall, no upload, no file for 5 minutes, one connect by hand recovered it in 3 s, but the counter then showed one line twice (tick-5388), and still did 7 s later. The build has neither #89021 nor #91471. Whether they cure this line is not tested.
