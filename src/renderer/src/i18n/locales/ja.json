@@ -21933,7 +21933,6 @@
       "errors": {
         "hostChangedInFlight": "{{method}} の実行中にホストが変更されました。実行されたか確認するため更新してください。",
         "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。",
-        "quickOpenUpdateRequired": "クイックオープン検索には新しいバージョンのペアリング済み Orca ホストが必要です。リモートホストを更新して再接続してください。",
         "remoteDownloadUpdateRequired": "リモートファイルのダウンロードには新しいバージョンの Orca サーバーが必要です。ヘッドレスサーバーを更新して再試行してください。"
       },
       "repoHooks": {
@@ -28642,7 +28641,6 @@
       "notSignedIn": "{{agent}} の使用量が上限に達しました。切り替えるには他のアカウントで再度サインインしてください。",
       "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
       "historyCannotMove": "{{agent}} の使用量が上限に達しましたが、このチャットは別のアカウントで続行できません。別のアカウントを使うには新しいチャットを開始してください。",
-      "onwardMoved": "{{from}} はサインアウトしているため、{{to}} に切り替えました。",
       "onwardStopped": "{{from}} はサインアウトしており、他に利用できる {{agent}} アカウントがありません。続行するには {{from}} にサインインしてください。",
       "staysOnProfile": "このチャットは {{from}} のままになります。新しいチャットは {{to}} を使用します。"
     },
@@ -28872,8 +28870,6 @@
       "title": "Claude Code を Orca のテーマに合わせますか？",
       "description": "このコンピュータ上の Claude Code がターミナルの配色を使用し、Orca の外も含めてテーマの変更に追従するようになります。これは設定で変更できます。",
       "accept": "テーマを合わせる",
-      "accepted": "Claude Code のテーマ同期がオンになりました",
-      "acceptedDescription": "このコンピュータ上の新しい Claude Code セッションは Orca のテーマを使用します。",
       "decline": "いいえ、結構です",
       "failed": "Claude Code のテーマ同期をオンにできませんでした",
       "failedDescription": "設定でオンにしてください。"
