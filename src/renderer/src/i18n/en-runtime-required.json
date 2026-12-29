@@ -3132,6 +3132,7 @@
         "workflowCount_other": "{{count}} workflows"
       },
       "writeNotice": {
+        "agentCopyDisabled": "This agent copy is turned off.",
         "agentRefused": "The agent turned this down.",
         "agentStarting": "The agent is still starting.",
         "agentStillWorking": "The agent is still working.",

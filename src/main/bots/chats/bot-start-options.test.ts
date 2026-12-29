@@ -96,8 +96,8 @@ it('refuses a new bot conversation before recording whom it acts for when its co
     host: { requireStore: () => ({ getSettings: () => saved }) },
     orchestration: { getOrchestrationDb: () => ({ botConversationActsFor }) }
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no chat host is needed to refuse a start.
   await expect(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no chat host is needed to refuse a start.
     startBotSession({ parts } as never, bot, { background: true, actsFor: { actsFor: [] } })
   ).rejects.toThrow('This agent copy is turned off.')
   expect(stamped).toEqual([])
