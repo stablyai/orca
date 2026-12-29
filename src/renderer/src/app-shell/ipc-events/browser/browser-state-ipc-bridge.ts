@@ -96,6 +96,12 @@ export function registerBrowserStateIpcBridge(
       })
     })
   )
+  const unsubscribeHistoryEdits = window.api.session?.onBrowserHistoryEdited?.((edit) =>
+    useAppStore.getState().applyBrowserHistoryEdit(edit)
+  )
+  if (unsubscribeHistoryEdits) {
+    unsubs.push(unsubscribeHistoryEdits)
+  }
   const unsubscribeMetadata = window.api.browser.onGuestMetadata?.(acceptBrowserGuestMetadata)
   if (unsubscribeMetadata) {
     unsubs.push(() => {
