@@ -78,6 +78,36 @@ const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   'slackHandOff:redeem'
 ])
 
+function isWindowVisible(sender: WebContents): boolean {
+  const window = BrowserWindow.fromWebContents(sender)
+  return Boolean(window && !window.isDestroyed() && window.isVisible() && !window.isMinimized())
+}
+
+function createThreadsViewTracker() {
+  const viewed = new WeakMap<WebContents, Promise<boolean>>()
+  return (sender: WebContents, props: unknown, send: () => Promise<unknown>) => {
+    if (!isTrustedBrowserRenderer(sender) || (props != null && typeof props !== 'object')) {
+      return false
+    }
+    const previous = viewed.get(sender)
+    if (previous) {
+      return previous
+    }
+    // Only an explicit refusal is safe to retry. A lost reply can follow a recorded view.
+    const view = send().then(
+      (recorded) => {
+        if (recorded === false) {
+          viewed.delete(sender)
+        }
+        return recorded === true
+      },
+      () => false
+    )
+    viewed.set(sender, view)
+    return view
+  }
+}
+
 function skipOutdatedMoveWrite(channel: BackendCoreIpcInvokeChannel, sender: WebContents): boolean {
   return (
     (channel === 'session:set' ||
@@ -117,6 +147,7 @@ export function createBackendCoreIpcForwarder(
   }
 ): BackendCoreIpcForwarder {
   const activeControllers = new Set<AbortController>()
+  const trackThreadsView = createThreadsViewTracker()
 
   const isCurrentRenderer = ({
     sender,
@@ -144,10 +175,17 @@ export function createBackendCoreIpcForwarder(
     ) {
       return { status: 'not_ready' }
     }
-    if (channel === 'telemetry:track' && args[0] === 'agent_dashboard_active') {
-      const window = BrowserWindow.fromWebContents(event.sender)
-      if (!window || window.isDestroyed() || !window.isVisible() || window.isMinimized()) {
+    if (channel === 'telemetry:track') {
+      const threads = args[0] === 'unified_sidebar_threads_viewed'
+      if ((threads || args[0] === 'agent_dashboard_active') && !isWindowVisible(event.sender)) {
         return false
+      }
+      if (threads) {
+        return trackThreadsView(event.sender, args[1], () =>
+          options.getBackendIncarnation()
+            ? sendInvocation(channel, event, args, resolveCoreSenderWindow(event.sender, channel))
+            : Promise.resolve(false)
+        )
       }
     }
     if (
