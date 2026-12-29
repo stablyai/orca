@@ -1,6 +1,8 @@
 import { holdPtyResizesForPaneSubtrees } from './pane-pty-resize-hold'
+import { readSplitRatio } from './pane-split-ratio'
 import {
   equalizePaneSplitSizes,
+  findPaneChildren,
   findSameAxisRunRoot,
   getSplitDirection
 } from './pane-tree-equalization'
@@ -21,6 +23,27 @@ type DividerFlexFrameScheduler = {
 
 const MIN_PANE_SIZE = 50
 const dividerDragCleanups = new WeakMap<HTMLElement, () => void>()
+
+function getMinimumPaneExtent(pane: HTMLElement, direction: 'vertical' | 'horizontal'): number {
+  if (!pane.classList.contains('pane-split')) {
+    return MIN_PANE_SIZE
+  }
+  const [first, second] = findPaneChildren(pane)
+  if (!first || !second) {
+    return MIN_PANE_SIZE
+  }
+
+  const firstMinimum = getMinimumPaneExtent(first, direction)
+  const secondMinimum = getMinimumPaneExtent(second, direction)
+  if (getSplitDirection(pane) !== direction) {
+    return Math.max(firstMinimum, secondMinimum)
+  }
+
+  const ratio = readSplitRatio(first, second)
+  const dividerRect = first.nextElementSibling?.getBoundingClientRect()
+  const thickness = (direction === 'vertical' ? dividerRect?.width : dividerRect?.height) ?? 0
+  return thickness + Math.max(firstMinimum / ratio, secondMinimum / (1 - ratio))
+}
 
 export function createDividerFlexFrameScheduler({
   apply,
@@ -79,6 +102,8 @@ export function attachDividerDrag(
   let startPos = 0
   let prevFlex = 0
   let totalSize = 0
+  let minPrev = 0
+  let maxPrev = 0
   let prevEl: HTMLElement | null = null
   let nextEl: HTMLElement | null = null
   let prevInitialFlex = ''
@@ -207,6 +232,17 @@ export function attachDividerDrag(
       return
     }
 
+    const direction = isVertical ? 'vertical' : 'horizontal'
+    const prevMinimum = getMinimumPaneExtent(previousPane, direction)
+    const nextMinimum = getMinimumPaneExtent(nextPane, direction)
+    minPrev = prevMinimum
+    maxPrev = measuredTotalSize - nextMinimum
+    if (prevMinimum + nextMinimum > measuredTotalSize) {
+      // Tiny restored layouts may only have room to grow an undersized subtree.
+      minPrev = Math.min(minPrev, prevSize)
+      maxPrev = Math.max(maxPrev, prevSize)
+    }
+
     divider.setPointerCapture(e.pointerId)
     activePointerId = e.pointerId
     activePointerType = e.pointerType
@@ -243,10 +279,7 @@ export function attachDividerDrag(
     const currentPos = isVertical ? e.clientX : e.clientY
     const delta = currentPos - startPos
 
-    const effectiveMinPaneSize = Math.min(MIN_PANE_SIZE, totalSize / 2)
-    const maxPrev = totalSize - effectiveMinPaneSize
-    // Tiny restored/SSH layouts cannot fit two minima; avoid negative flex from blindly clamping each side.
-    const newPrev = Math.min(Math.max(prevFlex + delta, effectiveMinPaneSize), maxPrev)
+    const newPrev = Math.min(Math.max(prevFlex + delta, minPrev), maxPrev)
     const newNext = totalSize - newPrev
 
     // Coalesce flex writes to one reflow per frame when pointer motion outruns paint.
