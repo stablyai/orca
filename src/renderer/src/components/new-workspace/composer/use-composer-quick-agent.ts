@@ -60,6 +60,24 @@ function listedAgents(model: NewTabAgentMenuModel): Set<TuiAgent> | null {
   return detected && new Set(detected)
 }
 
+/** Rebuild the inputs for this copy and let its own default decide the surface. */
+function pickForCopy(
+  agent: TuiAgent,
+  agentCopy: string | null,
+  target: NonNullable<ComposerAgentPick['target']>,
+  draft: AgentPickerDraft | undefined
+): ComposerAgentPick {
+  const launch =
+    draft &&
+    quickWorkspacePickerInputs(
+      draft,
+      undefined,
+      parseRoutableExecutionHostId(target.hostId)?.id,
+      agentCopy
+    )
+  return { agent, agentCopy, target, draft, launch }
+}
+
 /** Which agent the create form would start, from the user's pick or the settled default. */
 export function useComposerQuickAgent(
   cardProps: ComposerCardProps,
@@ -168,9 +186,9 @@ export function useComposerQuickAgent(
     if (!draft) {
       return { agent, agentCopy, surface, target }
     }
+    const executionHostId = parseRoutableExecutionHostId(target.hostId)?.id
     const inputs =
-      launch ??
-      quickWorkspacePickerInputs(draft, undefined, parseRoutableExecutionHostId(target.hostId)?.id)
+      launch ?? quickWorkspacePickerInputs(draft, undefined, executionHostId, agentCopy)
     return {
       agent,
       agentCopy,
@@ -252,23 +270,8 @@ export function useComposerQuickAgent(
       if (!quickAgent) {
         return
       }
-      const draft = activePick?.draft
-      const launch =
-        draft &&
-        quickWorkspacePickerInputs(
-          draft,
-          undefined,
-          parseRoutableExecutionHostId(target?.hostId)?.id,
-          copy
-        )
       setSelection({
-        pick: {
-          agent: quickAgent,
-          agentCopy: copy,
-          target: target ?? { projectId },
-          draft,
-          launch
-        },
+        pick: pickForCopy(quickAgent, copy, target ?? { projectId }, activePick?.draft),
         saved: false
       })
     },
