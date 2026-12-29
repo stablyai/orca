@@ -312,7 +312,7 @@ function assertThreadResults(automation: Automation): void {
   const refuse = (why: string) => new Error(automation.once ? `${why} ${CALLER_THREAD_WAIT}` : why)
   if (hasAutomationSchedule(automation) || triggers.length === 0) {
     throw refuse(
-      "--results-to thread answers in each event's thread, so only events can start the automation."
+      "--results-to thread answers in each event's thread, so only events can start the automation. To answer in the thread of one of the bot's chats, add --runs-in chat:<id>."
     )
   }
   if (triggers.some(isWebhookTrigger)) {
@@ -323,7 +323,7 @@ function assertThreadResults(automation: Automation): void {
   }
   if (automation.bot?.runsIn !== 'new') {
     throw refuse(
-      "A run that answers in the event's thread needs its own conversation (--runs-in new)."
+      "A run that answers in the event's thread needs its own conversation (--runs-in new); --runs-in chat:<id> answers in that chat's own thread."
     )
   }
 }

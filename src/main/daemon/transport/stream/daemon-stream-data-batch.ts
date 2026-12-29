@@ -10,11 +10,30 @@ export type StreamQueueEntry = {
   sessionId: string
   data: string
   /** Source PTY characters represented; salvaged query copies advance the stream by zero. */
-  sequenceChars?: number
-  seq?: number
-  transformed?: boolean
-  control?: DaemonEvent
-  retainedBytes?: number
+  sequenceChars: number | undefined
+  seq: number | undefined
+  transformed: boolean | undefined
+  control: DaemonEvent | undefined
+  retainedBytes: number
+}
+
+export function createStreamQueueEntry(
+  sessionId: string,
+  data: string,
+  sequenceChars: number | undefined,
+  seq: number | undefined,
+  transformed: boolean | undefined,
+  control: DaemonEvent | undefined
+): StreamQueueEntry {
+  return {
+    sessionId,
+    data,
+    sequenceChars,
+    seq,
+    transformed,
+    control,
+    retainedBytes: 0
+  }
 }
 
 export type PendingStreamDataBatch = {
@@ -28,6 +47,8 @@ export type PendingStreamDataBatch = {
   droppableQueuedSessionIds: Set<string>
   // Growth tightens the shared budget, requiring re-trimming even sessions that stopped producing.
   lastEvaluatedDroppableSessionCount?: number
+  // A high-water mark remains safe after trims and partial drains, which only shrink a session.
+  largestQueuedSessionChars: number
 }
 
 export function createPendingStreamDataBatch(): PendingStreamDataBatch {
@@ -35,6 +56,7 @@ export function createPendingStreamDataBatch(): PendingStreamDataBatch {
     timer: null,
     queue: [],
     queuedChars: 0,
+    largestQueuedSessionChars: 0,
     queuedCharsBySession: new Map(),
     queuedMetadataBytesBySession: new Map(),
     droppableQueuedSessionIds: new Set()

@@ -21,6 +21,8 @@ on:
     secrets:
       ORCA_POSTHOG_WRITE_KEY:
         required: false
+      ORCA_MOBILE_PAGE_SIGNING_KEYS:
+        required: false
 
 permissions:
   contents: read
@@ -81,7 +83,10 @@ jobs:
         with:
           timeout_minutes: 5
           max_attempts: 3
-          command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+          # The retry action cannot stop a slow root apt and dies with EPERM, so `timeout` ends it first.
+          command: >-
+            timeout 4m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit" ||
+            { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
 
       - uses: ./.github/actions/install-mobile-dependencies
         if: steps.source.outputs.supported == 'true'
@@ -159,6 +164,20 @@ jobs:
           else
             echo "No matching mobile export available. Building from this checkout."
             pnpm run build:mobile-web
+          fi
+
+      # Phones let only a signed page draw their Home and Settings. The key is passed by release builds alone;
+      # ed25519 signs the same bytes the same way, so the desktop's page and the server's stay identical.
+      - name: Sign the mobile page
+        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
+        shell: bash
+        env:
+          ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS }}
+        run: |
+          if [ -z "$ORCA_MOBILE_PAGE_SIGNING_KEYS" ]; then
+            echo 'No page signing key for this build; its page stays unsigned.'
+          else
+            node config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs
           fi
 
       # The browser check and archiving only read the completed build.

@@ -85,12 +85,6 @@ export async function createWebRuntimeSessionTerminalResult(
   let createdLeafId: string | undefined
   try {
     const agent = args.launchAgent ?? args.agent
-    const agentArgsOverride =
-      args.agentArgs !== undefined
-        ? args.agentArgs
-        : args.agentSessionKind === 'resume'
-          ? args.launchConfig?.agentArgs
-          : undefined
     if (agent) {
       // Paired panes retain the default keyboard advertisement, including on Windows clients.
       const keyboardProtocol = buildDefaultTerminalOptions().vtExtensions?.kittyKeyboard
@@ -115,6 +109,7 @@ export async function createWebRuntimeSessionTerminalResult(
                       method: 'terminal.ensureAgentSession',
                       params: {
                         ...(await terminalOptions(environmentId)),
+                        // Omit agentArgs: the host resumes with its own arguments and permission.
                         kind: 'explicit',
                         worktree: toRuntimeWorktreeSelector(args.worktreeId),
                         agent,
@@ -124,9 +119,6 @@ export async function createWebRuntimeSessionTerminalResult(
                         ),
                         ...(args.launchConfig?.ompResumeFilePath
                           ? { ompResumeFilePath: args.launchConfig.ompResumeFilePath }
-                          : {}),
-                        ...(agentArgsOverride !== undefined
-                          ? { agentArgs: agentArgsOverride }
                           : {}),
                         ...(args.launchPreferences
                           ? { launchPreferences: args.launchPreferences }

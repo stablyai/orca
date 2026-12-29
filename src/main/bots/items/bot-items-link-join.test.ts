@@ -150,11 +150,10 @@ describe('item worker links', () => {
   }
 
   function newJoin(): BotItemLinkJoin {
+    const dbs = { getOrchestrationDb: () => db, getOrchestrationFleetAgentStatusSnapshot: () => [] }
+    const host = { getAgentStatusSnapshotFn: null }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a worker with no terminal reads the DB and an empty status snapshot only.
-    const runtime = {
-      getOrchestrationDb: () => db,
-      getOrchestrationFleetAgentStatusSnapshot: () => []
-    } as unknown as BotWorkRuntime
+    const runtime = { parts: { orchestration: dbs, host } } as unknown as BotWorkRuntime
     const join = new BotItemLinkJoin(runtime, () => ({ pr: {}, issue: {} }))
     db.workerStatusListener = (dispatchId, change) =>
       join.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
