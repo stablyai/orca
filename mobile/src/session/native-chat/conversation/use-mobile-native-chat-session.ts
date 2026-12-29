@@ -50,7 +50,7 @@ export type MobileNativeChatSession = MobileSessionItemPresentation & {
   /** This phone's /clear is out and its divider has not landed: the old rows are hidden. */
   clearing?: boolean
   hasMore: boolean
-  /** `olderPages === 'loading'`, kept because recorded RPC fixtures read it. */
+  /** `olderPages === 'loading'`. */
   loadingEarlier: boolean
   olderPages?: OlderPagePhase
   loadEarlier: (maxPages?: number) => void
