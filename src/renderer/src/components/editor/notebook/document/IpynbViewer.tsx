@@ -34,6 +34,7 @@ type IpynbViewerProps = {
   fileId: string
   filePath: string
   worktreeId: string
+  viewStateId: string
   scrollCacheKey: string
   reveal?: PendingEditorReveal | null
   onContentChange: (content: string) => void
@@ -46,6 +47,7 @@ export default function IpynbViewer({
   fileId,
   filePath,
   worktreeId,
+  viewStateId,
   scrollCacheKey,
   reveal = null,
   onContentChange,
@@ -114,7 +116,7 @@ export default function IpynbViewer({
     applyContent
   })
   useIpynbScrollRestoration(rootRef, scrollCacheKey, parsed.notebook !== null)
-  useIpynbLineReveal(rootRef, parsed.notebook, reveal)
+  useIpynbLineReveal(rootRef, parsed.notebook, reveal, { fileId, worktreeId, viewStateId })
   const fontSize = computeEditorFontSize(13, editorFontZoomLevel)
 
   const saveNotebook = useCallback(async (): Promise<void> => {
