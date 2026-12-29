@@ -47,14 +47,20 @@ for (const how of ['missing', 'altered']) if (CASES.test(how)) await step(`${how
 if (CASES.test('running')) await step('file deleted under a running server', async (n) => {
   const a = state(); must(a.pid, 'no server'); const i0 = installs(); damage('missing'); await ui.leave('h1'); n.try = await ui.attempt('h1'); const b = state(); n.a = a; n.b = b; must(n.try.ok && a.pid === b.pid && b.servers === 1, 'the running server was replaced'); must(installs() === i0, 'installed under a running server'); must(!sha(), 'the file came back'); kept(n); heal(); await command(n)
 })
-if (CASES.test('two')) {
+if (CASES.test('two') || CASES.test('join')) {
   const oHome = `${HOME}-other`, oOut = `${OUT}/other`; fs.mkdirSync(`${oHome}/run`, { recursive: true, mode: 0o700 }); fs.mkdirSync(`${oHome}/.config/orca`, { recursive: true }); fs.mkdirSync(oOut, { recursive: true })
   for (const k of ['key', 'key.pub']) fs.copyFileSync(`${HOME}/${k}`, `${oHome}/${k}`); fs.chmodSync(`${oHome}/key`, 0o600)
   const o = spawn('node', ['other.mjs'], { env: { ...process.env, LABHOME: oHome, OUT: oOut, OTHER_BUN: BUN ? '1' : '0' }, stdio: ['pipe', 'pipe', 'inherit'] }), waiting = new Map(); let seq = 0
   readline.createInterface({ input: o.stdout }).on('line', (l) => { if (l.startsWith('@@')) { const r = JSON.parse(l.slice(2)); waiting.get(r.id)?.(r) } else fs.appendFileSync(`${oOut}/other.log`, `${l}\n`) })
   const other = async (cmd, arg) => { const r = await new Promise((ok) => { const id = ++seq; waiting.set(id, ok); o.stdin.write(`${JSON.stringify({ id, cmd, arg })}\n`) }); must(!('error' in r), `second app, ${cmd}: ${r.error}`); return r.value }
-  await step('second desktop joins', async (n) => { await until('its driver', () => fs.existsSync(`${oOut}/up`), 30000); n.version = await other('start'); await other('add'); await stop(); damage('altered'); const i0 = installs(); n.try = await other('attempt'); n.installs = installs() - i0; must(n.try.ok, 'no connect'); const s = state(); must(sha() === good, 'the file is not back'); kept(n); must(s.server === MODE && s.slot === slot && s.servers === 1, `${s.server} ${s.slot}`) })
-  for (const gap of [0, 0, 4000]) await step(`both desktops connect, ${gap} ms apart`, async (n) => {
+  if (CASES.test('join')) await step('a new desktop alone, 3 connects to a damaged host', async (n) => {
+    await until('its driver', () => fs.existsSync(`${oOut}/up`), 30000); await other('start'); await other('add'); await stop(); damage('altered'); const i0 = installs(); n.tries = []
+    for (let i = 0; i < 3; i++) { const r = await other('attempt'); r.server = state().server; r.servers = state().servers; r.installs = installs() - i0; n.tries.push(r); log('try', r); if (r.ok) break; await sleep(3000); await other('leave') }
+    must(n.tries.at(-1).ok, 'the new desktop never gets a server'); must(state().servers === 1, 'not one server'); kept(n)
+    const m = await ui.attempt('h1'); n.first = m; n.after = state(); must(m.ok && n.after.servers === 1, 'the first desktop has no server'); kept(n); await command(n)
+  })
+  if (CASES.test('two')) await step('second desktop joins', async (n) => { await until('its driver', () => fs.existsSync(`${oOut}/up`), 30000); n.version = await other('start'); await other('add'); await stop(); damage('altered'); const i0 = installs(); n.try = await other('attempt'); n.installs = installs() - i0; must(n.try.ok, 'no connect'); const s = state(); must(sha() === good, 'the file is not back'); kept(n); must(s.server === MODE && s.slot === slot && s.servers === 1, `${s.server} ${s.slot}`) })
+  if (CASES.test('two')) for (const gap of [0, 0, 4000]) await step(`both desktops connect, ${gap} ms apart`, async (n) => {
     await other('leave'); await stop(); damage('missing'); const i0 = installs(); let top = 0; const watch = setInterval(() => { top = Math.max(top, state().servers) }, 2000)
     const [x, y] = await Promise.all([ui.attempt('h1'), sleep(gap).then(() => other('attempt'))]); n.first = x; n.second = y
     if (!x.ok) { await sleep(3000); await ui.leave('h1'); n.firstAgain = await ui.attempt('h1') } if (!y.ok) { await sleep(3000); await other('leave'); n.secondAgain = await other('attempt') }
@@ -62,7 +68,11 @@ if (CASES.test('two')) {
   })
   await other('quit', 'last').catch(() => {}); o.kill()
 }
-if (CASES.test('full')) await step('disk full, then space again', async (n) => {
+if (CASES.test('nofull')) await step('Bun, disk full: Node takes over', async (n) => {
+  await stop(); damage('missing'); const before = all(), i0 = installs(); hx('h1', `cd ~/.orca-remote; free=$(df -k . | tail -1 | awk '{print $4}'); head -c $(( (free - 3072) * 1024 )) /dev/zero > ~/.orca-remote/filler`)
+  n.try = await ui.attempt('h1'); n.state = state(); n.installs = installs() - i0; must(n.try.ok && n.state.server === 'node' && n.state.servers === 1, 'Node does not serve'); must(n.installs <= 1, 'more than one install'); must(all() === before, 'the Bun slot changed'); hx('h1', 'rm ~/.orca-remote/filler'); kept(n); await command(n)
+})
+else if (CASES.test('full')) await step('disk full, then space again', async (n) => {
   await stop(); damage('missing'); const before = all(); hx('h1', `cd ~/.orca-remote; free=$(df -k . | tail -1 | awk '{print $4}'); head -c $(( (free - 3072) * 1024 )) /dev/zero > ~/.orca-remote/filler`); n.df = hx('h1', 'df -k ~/.orca-remote | tail -1'); const i0 = installs(), log0 = appLogs(OUT).length
   n.try = await ui.attempt('h1'); await sleep(60000); n.installs = installs() - i0; n.says = appLogs(OUT).slice(log0).split('\n').filter((l) => /orcad\]|altered|space/i.test(l)).map((l) => l.slice(0, 300)).slice(-8); n.left = hx('h1', 'ls -A ~/.orca-remote'); n.state = state()
   hx('h1', 'rm ~/.orca-remote/filler'); must(!n.try.ok, 'served with a full disk'); must(all() === before, 'the slot changed'); must(n.installs <= 1, `${n.installs} installs`); must(TEXT.test(n.says.join() + n.try.text + n.try.seen), 'another error'); kept(n)

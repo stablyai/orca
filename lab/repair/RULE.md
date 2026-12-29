@@ -16,3 +16,10 @@ FOUND   An altered file gives another text ("The bundled runtime returned invali
 FAULTS  1.6 GB disk was too small for the Bun server (now 4 GB, so Bun was not tested in that run); the list G used an invalid nonce; the driver's own Escape keys opened bash's completion list and swallowed typed text (Ctrl+C first).
 H JOIN  added: a desktop that never used the host joins while a file is altered and the server is stopped: it gets a working server.
 Everything is run again with the new code, both arms.
+
+# After run 52414078217: that run stands as judged by the rule above (Node: every step passed on both chips; Bun: 6 jobs red)
+Bun expectations of mine that were wrong: with the unfixed app a damaged Bun server does not leave the host down; after two failed starts within the same connect the host moves to its Node server. So "before" on Bun = serves, but on Node.
+Run 3, Bun only, written before it starts. Each case on its own fresh host, because a host that left Bun stays on Node.
+FULL  (head) disk with 3 MB left: Node takes over in the same connect, at most 1 install tried, no file of the Bun slot changed.
+CUT   (head) as F above.
+JOIN  (base and head) a new desktop that has not downloaded the Bun server connects alone to a damaged, stopped host: a server within 3 connects, and the first desktop can go on. head may not be worse than base.
