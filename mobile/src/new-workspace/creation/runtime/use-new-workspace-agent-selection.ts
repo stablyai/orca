@@ -3,6 +3,7 @@ import { useState } from 'react'
 import { isMobileTuiAgentEnabled } from '../../../agents/mobile-tui-agents'
 import {
   NEW_WORKTREE_BLANK_AGENT,
+  newWorktreeAgentOptionFor,
   resolveNewWorktreeAgentSelection,
   type NewWorktreeAgentOption,
   type NewWorktreeRuntimeSettings
@@ -24,6 +25,8 @@ export function useNewWorkspaceAgentSelection(args: {
   visible: boolean
   runtimeSettings: NewWorktreeRuntimeSettings | null
   detection: WorkspaceAgentDetection
+  /** The agent picked last time: null when none was, undefined until that is read. */
+  lastAgentId: string | null | undefined
 }): {
   selectedAgent: NewWorktreeAgentOption
   setSelectedAgent: (agent: NewWorktreeAgentOption) => void
@@ -39,6 +42,7 @@ export function useNewWorkspaceAgentSelection(args: {
   const [selectedAgentState, setSelectedAgent] =
     useState<NewWorktreeAgentOption>(NEW_WORKTREE_BLANK_AGENT)
   const [agentOverriddenState, setAgentOverridden] = useState(false)
+  const [lastAgentRead, setLastAgentRead] = useState(false)
   const resolution = resolveNewWorktreeAgentSelection({
     visible: args.visible,
     selectedAgent: selectedAgentState,
@@ -47,7 +51,13 @@ export function useNewWorkspaceAgentSelection(args: {
     // An explicit pick outlives a pending check; only the automatic pick waits for the answer.
     detectedAgentIds: ids ?? (agentOverriddenState ? null : UNVERIFIED_AGENTS)
   })
-  if (
+  if (!lastAgentRead && args.lastAgentId !== undefined) {
+    setLastAgentRead(true)
+    if (args.lastAgentId) {
+      setSelectedAgent(newWorktreeAgentOptionFor(args.lastAgentId))
+      setAgentOverridden(true)
+    }
+  } else if (
     selectedAgentState.id !== resolution.selectedAgent.id ||
     agentOverriddenState !== resolution.agentOverridden
   ) {

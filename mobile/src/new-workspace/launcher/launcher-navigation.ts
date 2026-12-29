@@ -1,3 +1,4 @@
+import type { SourcePage } from '../source-selection/mobile-smart-source-modes'
 import type { RefObject } from 'react'
 import { Keyboard } from 'react-native'
 import type { AddProjectFlow } from '../../project-admission/use-add-project-flow'
@@ -31,9 +32,9 @@ export function launcherNavigation(args: {
       setError('')
       navigation.transitionDrawer(view)
     },
-    openSource: (from: 'form' | 'details') => {
+    openSource: (from: 'form' | 'details', page?: SourcePage) => {
       setError('')
-      navigation.openSourceDrawer(from)
+      navigation.openSourceDrawer(from, page)
     },
     closeSource: (picked?: 'name' | 'source') => {
       if (picked === 'name') {

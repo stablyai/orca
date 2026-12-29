@@ -23,6 +23,10 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean) {
   const key = visible ? task.key : null
   const [note, setNote] = useDurableDraftField(key, 'note', hostId)
   const [prompt, setPrompt] = useDurableDraftField(key, task.field, hostId)
+  const [attachments, setAttachments] = useDurableDraftField(key, 'attachments', hostId)
+  // Kept after a send, so the next opening starts on the last pick.
+  const [agentChoice, setAgentChoice] = useDurableDraftField(key, 'agentChoice', hostId)
+  const [botChoice, setBotChoice] = useDurableDraftField(key, 'botChoice', hostId)
   const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
   const [attempt, setAttempt] = useState(0)
   useAppLeavesForeground(() => {
@@ -54,18 +58,28 @@ export function useLauncherDraft(hostId: string | undefined, visible: boolean) {
       setStatus('loading')
       setAttempt((n) => n + 1)
     },
-    knownEmpty: key !== null && status === 'loaded' && !note.trim() && !prompt.trim(),
+    knownEmpty:
+      key !== null && status === 'loaded' && !note.trim() && !prompt.trim() && !attachments,
+    attachments,
+    setAttachments,
+    agentChoice,
+    setAgentChoice,
+    botChoice,
+    setBotChoice,
     note,
     setNote,
     prompt,
     setPrompt,
     // Navigation may replace the document before a deferred save or clear reaches the device.
     settleDraft: async (promptSent: boolean, noteSent = false) => {
-      if (!key || (!note && !prompt)) {
+      if (!key || (!note && !prompt && !attachments)) {
         return
       }
       if (noteSent && note.trim()) {
         setNote((current) => (current === note ? '' : current))
+      }
+      if (promptSent && attachments) {
+        setAttachments((current) => (current === attachments ? '' : current))
       }
       if (promptSent && prompt.trim()) {
         recordTerminalInputHistory(prompt.trim(), 'chat')

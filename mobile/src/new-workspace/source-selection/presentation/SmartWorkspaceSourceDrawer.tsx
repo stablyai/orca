@@ -20,6 +20,7 @@ import {
   resolveDefaultSmartMode,
   SMART_MODE_OPTIONS,
   type SmartModeAvailabilityInput,
+  type SourcePage,
   type SmartModeOption
 } from '../mobile-smart-source-modes'
 import type { MrStateFilter } from '../mobile-composer-source-types'
@@ -46,6 +47,7 @@ type Props = {
   visible: boolean
   client: RpcClient | null
   composer: MobileComposerSource
+  page?: SourcePage
   availability: SmartModeAvailabilityInput
   repoId: string | null
   repos: readonly PasteRepoCandidate[]
@@ -65,6 +67,7 @@ export function SmartWorkspaceSourceDrawer({
   client,
   composer,
   availability,
+  page,
   repoId,
   repos,
   linearWorkspaceId,
@@ -112,7 +115,11 @@ export function SmartWorkspaceSourceDrawer({
     }
   }, [visible])
 
-  const effectiveMode = availableModes.includes(mode) ? mode : (availableModes[0] ?? 'text')
+  const effectiveMode =
+    page?.mode ?? (availableModes.includes(mode) ? mode : (availableModes[0] ?? 'text'))
+  // A number or URL identifies the item itself, as in desktop's Add menu.
+  const itemType = /^\s*(?:#?\d+\s*$|https?:)/i.test(query) ? undefined : page?.githubType
+  const searchQuery = itemType ? `is:${itemType} ${query.trim() || 'is:open'}` : query
 
   // Keep pasted Jira URLs reachable in Smart mode without repo connection; resolving one issue does not touch repo.
   const jiraUrlIntent = availability.jiraAvailable && isBlockingJiraUrlIntent(effectiveMode, query)
@@ -121,18 +128,18 @@ export function SmartWorkspaceSourceDrawer({
     visible && (effectiveMode === 'linear' || effectiveMode === 'jira' || jiraUrlIntent || sshReady)
 
   const {
-    rows,
+    rows: results,
     loading,
     error,
     needsGitHubRemote,
-    emptyHint,
+    emptyHint: modeHint,
     crossRepoPrompt,
     dismissCrossRepoPrompt
   } = useSmartWorkspaceSource({
     client,
     enabled: searchEnabled,
     mode: effectiveMode,
-    query,
+    query: searchQuery,
     repoId,
     githubAvailable: availability.githubAvailable,
     gitlabAvailable: availability.gitlabAvailable,
@@ -144,6 +151,10 @@ export function SmartWorkspaceSourceDrawer({
     jiraSites,
     repos
   })
+
+  const rows = itemType
+    ? results.filter((row) => row.kind === 'github' && row.item.type === itemType)
+    : results
 
   function handleSelectRow(row: SourceRow): void {
     switch (row.kind) {
@@ -217,6 +228,13 @@ export function SmartWorkspaceSourceDrawer({
     }
   }
 
+  const emptyHint = !page?.githubType
+    ? modeHint
+    : query.trim()
+      ? null
+      : page.githubType === 'issue'
+        ? t('tasks.taskViewOptions.noOpenIssues', 'No open issues')
+        : t('tasks.taskViewOptions.noOpenPullRequests', 'No open pull requests')
   const showEmpty =
     !loading && !error && !needsGitHubRemote && effectiveMode !== 'text' && rows.length === 0
 
@@ -239,11 +257,16 @@ export function SmartWorkspaceSourceDrawer({
         <View style={styles.header}>
           <SheetHeader
             title={
-              availability.textOnly
+              page?.title ??
+              (availability.textOnly
                 ? t('components.smartWorkspaceSourceDrawer.workspaceName', 'Workspace name')
-                : t('components.smartWorkspaceSourceDrawer.startFrom', 'Start from')
+                : t('components.smartWorkspaceSourceDrawer.startFrom', 'Start from'))
             }
-            trailing={{ label: t('common.done', 'Done'), onPress: finish }}
+            trailing={
+              page
+                ? { label: t('common.cancel', 'Cancel'), onPress: () => onClose() }
+                : { label: t('common.done', 'Done'), onPress: finish }
+            }
           />
         </View>
 
@@ -365,43 +388,49 @@ export function SmartWorkspaceSourceDrawer({
             </View>
           ) : null}
 
-          <View style={styles.tabRow}>
-            {modeTabs.map((option) => {
-              const selected = option.id === effectiveMode
-              const tint = selected ? colors.textPrimary : colors.textSecondary
-              return (
-                <Pressable
-                  key={option.id}
-                  style={({ pressed }) => [
-                    styles.tab,
-                    selected && styles.tabSelected,
-                    pressed && pressedStyle
-                  ]}
-                  onPress={() => setMode(option.id)}
-                >
-                  <SmartSourceModeIcon icon={option.icon} color={tint} />
-                  <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
-                    {option.label(t)}
-                  </Text>
-                </Pressable>
-              )
-            })}
-          </View>
+          {page ? null : (
+            <View style={styles.tabRow}>
+              {modeTabs.map((option) => {
+                const selected = option.id === effectiveMode
+                const tint = selected ? colors.textPrimary : colors.textSecondary
+                return (
+                  <Pressable
+                    key={option.id}
+                    style={({ pressed }) => [
+                      styles.tab,
+                      selected && styles.tabSelected,
+                      pressed && pressedStyle
+                    ]}
+                    onPress={() => setMode(option.id)}
+                  >
+                    <SmartSourceModeIcon icon={option.icon} color={tint} />
+                    <Text style={[styles.tabText, selected && styles.tabTextSelected]}>
+                      {option.label(t)}
+                    </Text>
+                  </Pressable>
+                )
+              })}
+            </View>
+          )}
 
           <TextField
             inputRef={inputRef}
             value={query}
             onChangeText={setQuery}
-            placeholder={t(
-              'components.smartWorkspaceSourceDrawer.searchPlaceholder',
-              'Type a name or search a source'
-            )}
+            placeholder={
+              page
+                ? t('home.start.search', 'Search')
+                : t(
+                    'components.smartWorkspaceSourceDrawer.searchPlaceholder',
+                    'Type a name or search a source'
+                  )
+            }
             autoCapitalize="none"
             autoCorrect={false}
             // Still request native auto-focus; the delayed ref focus is the reliable path.
             autoFocus
-            returnKeyType="done"
-            onSubmitEditing={finish}
+            returnKeyType={page ? 'search' : 'done'}
+            onSubmitEditing={page ? undefined : finish}
             blurOnSubmit={false}
           />
         </View>

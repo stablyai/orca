@@ -95,7 +95,10 @@ export function LauncherPickers(props: {
         visible={view === 'agent'}
         agents={props.agentPicker.options}
         selectedAgentId={props.agentPicker.selectedId}
-        onConfirmAgent={props.agentPicker.confirmSelection}
+        onConfirmAgent={() => {
+          props.agentPicker.confirmSelection()
+          props.models.confirmAgent()
+        }}
         notice={props.agentNotice ?? props.agentPicker.notice}
         onRetry={props.agentPicker.retry}
         models={props.models}

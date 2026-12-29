@@ -26,6 +26,8 @@ import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { scopeRpcClientToExecutionHost } from '../../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
+import { readBotChoice, type LauncherBotChoice } from './launcher-last-choice'
+import type { useLauncherDraft } from './use-launcher-draft'
 import { lostReplyOrFailure, type LauncherThreadStart } from './start-launcher-thread'
 
 type ListedBots = NonNullable<ReturnType<typeof useListedHostBots>>
@@ -105,6 +107,7 @@ const listings = (
     dataUpdatedAt: number
     fetchStatus: 'fetching' | 'paused' | 'idle'
     isSuccess: boolean
+    isError: boolean
     isStale: boolean
     isFetchedAfterMount: boolean
   }[]
@@ -133,6 +136,7 @@ const listings = (
   )
   return {
     answers,
+    failed: results.map(({ isError }) => isError),
     allRead: answers.every((answer) => answer !== undefined),
     nextRefreshAt: nextRefreshAt < Infinity ? nextRefreshAt : null,
     dueIndexes
@@ -142,6 +146,7 @@ const listings = (
 /** The bots of the paired computer and of the servers it reaches, as something the launcher can talk to instead of an agent. */
 export function useLauncherBots(args: {
   enabled: boolean
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'botChoice' | 'setBotChoice'>
   desktopCapabilities: readonly string[] | undefined
   /** The bots are on screen or being typed; otherwise one read an opening is enough. */
   browsing: boolean
@@ -168,7 +173,7 @@ export function useLauncherBots(args: {
   const [readServers, setReadServers] = useState<string | null>(null)
   const reads = args.browsing || picked !== null || readServers !== serversKey
   const queryClient = useQueryClient()
-  const { answers, allRead, nextRefreshAt, dueIndexes } = useHostQueries(
+  const { answers, failed, allRead, nextRefreshAt, dueIndexes } = useHostQueries(
     launcherBotsQuery,
     { hostId: hostId ?? '', client: enabled && hostId && reads ? args.client : null },
     HOST_LIST_TARGET,
@@ -245,17 +250,66 @@ export function useLauncherBots(args: {
   const listedNow = picked && bots.find(({ key }) => key === picked.key)
   // Its message must never go to a coding agent instead, whatever became of it.
   const missing = picked !== null && !listedNow && answered.has(picked.hostKey)
+  const { botChoice, setBotChoice } = args.draft
+  const last = useMemo(() => readBotChoice(botChoice), [botChoice])
+  const remembered = enabled && !picked ? last : null
+  const rememberedNow = remembered && bots.find(({ key }) => key === remembered.key)
+  if (rememberedNow) {
+    setPicked(rememberedNow)
+  }
+  const server = remembered
+    ? inputs.findIndex((input) => hostBotsKey(hostId ?? '', input.server) === remembered.hostKey)
+    : -1
+  // Until its computer answers, a message meant for it must not go to a coding agent.
+  const awaited =
+    remembered && !(answers[0] && (answers[0].enabled !== true || answers[server]))
+      ? remembered
+      : null
+  const bot = missing ? null : (listedNow ?? picked)
+  const recipient: Pick<LauncherBotChoice, 'name' | 'computer'> | null = bot ?? awaited
   return {
     bots,
-    bot: missing ? null : (listedNow ?? picked),
+    bot,
+    /** Who the message is for: the bot, or last time's while its computer is still being asked. */
+    recipient,
+    /** Last time's bot isn't listed yet. */
+    awaiting: awaited !== null,
     /** Its server can't be asked right now; it may be back. */
-    away: picked !== null && !listedNow && !missing,
+    away:
+      (picked !== null && !listedNow && !missing) ||
+      (awaited !== null && (failed[0] || (server < 0 ? Boolean(answers[0]) : failed[server]))),
     /** Stays set when that bot goes away, until something else is picked. */
-    pickedKey: picked?.key ?? null,
+    pickedKey: picked?.key ?? awaited?.key ?? null,
     /** The picked bot was removed. */
     missing,
-    pick: (key: string | null) => setPicked(bots.find((bot) => bot.key === key) ?? null)
+    pick: (key: string | null) => {
+      const next = bots.find((bot) => bot.key === key) ?? null
+      setPicked(next)
+      // A form without bots says nothing about the last one.
+      if (enabled) {
+        setBotChoice(
+          next
+            ? JSON.stringify({
+                key: next.key,
+                hostKey: next.hostKey,
+                name: next.name,
+                computer: next.computer
+              } satisfies LauncherBotChoice)
+            : ''
+        )
+      }
+    }
   }
+}
+
+export function launcherBotClient(desktopClient: RpcClient, bot: LauncherBot): RpcClient {
+  if (bot.executionHost === LOCAL_EXECUTION_HOST_ID) {
+    return desktopClient
+  }
+  const scoped = scopeRpcClientToExecutionHost(desktopClient, bot.executionHost)
+  return bot.expectedPeerFingerprint
+    ? peerBoundRpcClient(scoped, bot.expectedPeerFingerprint)
+    : scoped
 }
 
 /** Opens a new chat with the bot and says what was typed. */
@@ -268,7 +322,6 @@ export async function startLauncherBotChat(args: {
 }): Promise<LauncherThreadStart> {
   const { desktopClient, hostId } = args
   const { bot, executionHost } = args.bot
-  let client = desktopClient
   if (executionHost !== LOCAL_EXECUTION_HOST_ID) {
     // A server can't check the desktop's switch, which may have changed since the pick.
     const desktop = await readHostQueryLive(
@@ -291,10 +344,8 @@ export async function startLauncherBotChat(args: {
             )
       }
     }
-    const scoped = scopeRpcClientToExecutionHost(desktopClient, executionHost)
-    const peer = args.bot.expectedPeerFingerprint
-    client = peer ? peerBoundRpcClient(scoped, peer) : scoped
   }
+  const client = launcherBotClient(desktopClient, args.bot)
   const text = args.text.trim()
   let sessionId: string
   try {

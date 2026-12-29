@@ -39,6 +39,7 @@ import { useLauncherRows } from '../../launcher/use-launcher-place'
 import { useLauncher } from '../../launcher/use-launcher'
 import { useClientState } from '../../../query/host-mutation'
 import { useLauncherDraft } from '../../launcher/use-launcher-draft'
+import { readAgentChoice } from '../../launcher/launcher-last-choice'
 
 export function NewWorktreeModal(props: NewWorktreeModalProps) {
   // A reconnect swaps clients. Keep the form on the same host until the modal closes.
@@ -183,7 +184,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
   const agentSelection = useNewWorkspaceAgentSelection({
     visible,
     runtimeSettings: runtime.runtimeSettings,
-    detection: executionTarget.agentDetection
+    detection: executionTarget.agentDetection,
+    lastAgentId:
+      draft.status === 'loaded' ? (readAgentChoice(draft.agentChoice)?.agent ?? null) : undefined
   })
   const launcher = useLauncher({
     ...formHost,
@@ -205,12 +208,12 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     hasSource: hasManualSource,
     open: menu ?? navigation.drawerView,
     hostSettings: runtime.runtimeSettings,
-    prompt,
-    settleDraft,
+    draft,
+    connectionId: selectedRepoConnectionId,
     setError,
     onStarted
   })
-  const { models, placement, bots, threadStart, agentBack } = launcher
+  const { models, placement, bots, threadStart, agentBack, attachments } = launcher
   const hasOtherTarget =
     groupPick.options.length > 0 || groupPick.pickedName !== null || bots.pickedKey !== null
   const { existingWorktreePaths, retiredWorktreeNames } = useTakenWorkspaceNames(
@@ -241,7 +244,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     sshGate: executionTarget.sshGate,
     composer,
     note,
-    prompt,
+    prompt: attachments.prompt,
     sessionOptions: models.sessionOptions,
     settleDraft,
     existingWorktreePaths,
@@ -268,7 +271,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     name: composer.name,
     agent: agentSelection.selectedAgent.id,
     hostId,
-    prompt,
+    prompt: attachments.prompt,
     sessionOptions: models.sessionOptions,
     hostSettings: runtime.runtimeSettings,
     settleDraft,
@@ -347,7 +350,9 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     selectedRepoIsGit,
     runTarget: shownRunTarget,
     runTargetCount: runTargetPickerItems.length,
-    takesSource: selectedRepo !== null && !sourceAvailability.textOnly,
+    attachments,
+    sourceAvailability,
+    openSource: lockWith((page) => views.openSource('form', page)),
     sshBlocked: executionTarget.sshGate.requiresConnection,
     projectCapabilities: repoRuntime.hostCapabilities,
     reachable: { project: projectState === 'connected', desktop: desktopState === 'connected' },
@@ -357,11 +362,10 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
     error,
     setError,
     openView: lockWith(views.openView),
-    openSource: lockWith(() => views.openSource('form')),
     clearSource: views.clearSource,
     pickRepo: (repo) => selectRepo(repo, true),
     submit: () => {
-      setSubmittingDraft(Boolean(prompt || note))
+      setSubmittingDraft(Boolean(attachments.prompt || note))
       if (bots.bot || placement.place) {
         void threadStart.start()
       } else {
@@ -372,7 +376,8 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
 
   const sendingTask = submittingDraft && submit.busy
   const formInteractive = navigation.formSheetInteractive && !dictation.setup.shown
-  const menuAvailable = menu === 'place' ? !!box.place?.menu : !!box.project
+  const menuAvailable =
+    menu === 'attach' ? !!box.attach : menu === 'place' ? !!box.place?.menu : !!box.project
   useLayoutEffect(() => {
     if (menu && !menuAvailable) {
       setMenu(null)
@@ -409,7 +414,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
           addFlow={isAddProjectView(navigation.formContentView) ? addProject.flow : null}
           onAddProject={addProject.available ? (way) => addProject.open(way, 'form') : null}
           ssh={
-            !bots.bot && selectedRepoConnectionId
+            !bots.recipient && selectedRepoConnectionId
               ? {
                   repoName:
                     selectedRepo?.displayName ??
@@ -470,6 +475,7 @@ function NewWorktreeModalContent(props: NewWorktreeModalProps) {
         client={client}
         composer={composer}
         sourceAvailability={sourceAvailability}
+        sourcePage={navigation.sourcePage}
         selectedRepo={selectedRepo}
         repos={hostRepos}
         pasteRepos={pasteRepos}

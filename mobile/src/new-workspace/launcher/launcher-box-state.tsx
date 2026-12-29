@@ -1,3 +1,4 @@
+import { launcherAddMenu } from './launcher-add-menu'
 import { AGENT_LAUNCH_PROMPT_CARRY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
 import { Keyboard } from 'react-native'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
@@ -21,6 +22,9 @@ function launcherCanSubmit(args: LauncherBoxArgs): boolean {
   if (bots.bot) {
     return args.reachable.desktop && !bots.away
   }
+  if (bots.awaiting) {
+    return false
+  }
   if (!args.reachable.project || placement.missing || bots.missing) {
     return false
   }
@@ -32,13 +36,13 @@ function launcherAgentButton(
   agentNotice: string | undefined
 ): LauncherBoxModel['agent'] {
   const { agentSelection, models, openView } = args
-  const { bot, bots } = args.bots
+  const { bot, bots, recipient } = args.bots
   const onPress = () => openView('agent')
-  if (bot) {
+  if (recipient) {
     return {
-      label: bot.name,
-      detail: bot.computer,
-      icon: (
+      label: recipient.name,
+      detail: recipient.computer,
+      icon: bot && (
         <MobileBotAvatar avatar={mobileBotAvatarSource(bot.bot, bot.hostKey)} size={18} circular />
       ),
       disabled: false,
@@ -69,7 +73,7 @@ function launcherNotice({ t, bots, placement, error }: LauncherBoxArgs): string 
   if (bots.away) {
     return t('projectAdmission.hostUnavailable', 'That computer isn’t reachable')
   }
-  return !bots.bot && placement.missing
+  return !bots.recipient && placement.missing
     ? t(
         'newWorkspace.launcher.placeGoneNotice',
         'That workspace is no longer there. Choose where to start.'
@@ -94,7 +98,7 @@ export function launcherBoxState(args: LauncherBoxArgs): {
     setPrompt,
     menu,
     setMenu,
-    composer,
+    attachments,
     agentSelection,
     models,
     placement,
@@ -118,17 +122,20 @@ export function launcherBoxState(args: LauncherBoxArgs): {
   const terminal =
     agentSelection.canCreateWithAgent && agentSelection.selectedAgent.id === '__blank__'
   const { place } = placement
-  const { bot } = bots
-  const takesText = Boolean(bot) || !terminal
+  const { bot, recipient } = bots
+  const takesText = Boolean(recipient) || !terminal
+  const addGroups = launcherAddMenu(args, takesText)
   const botQuery = takesText ? launcherBotQuery(prompt) : null
   const mentioned = botQuery === null ? [] : botsNamed(bots.bots, botQuery)
-  const startsNew = !bot && !bots.missing && !place && !placement.missing
-  const needsPromptSupport = !bot && !terminal && !!prompt.trim()
+  const startsNew = !recipient && !bots.missing && !place && !placement.missing
+  const needsPromptSupport = !recipient && !terminal && !!attachments.prompt
   const submit = {
     label: t('newWorkspace.launcher.start', 'Start'),
     // Words still on their way belong to this message.
     enabled:
       launcherCanSubmit(args) &&
+      !attachments.pending &&
+      (!takesText || !attachments.wrongHost) &&
       !args.dictation.busy &&
       !args.dictation.failed &&
       (!needsPromptSupport || args.projectCapabilities !== undefined) &&
@@ -161,8 +168,8 @@ export function launcherBoxState(args: LauncherBoxArgs): {
     onTextChange: setPrompt,
     takesText,
     dictation: args.dictation,
-    placeholder: bot
-      ? t('newWorkspace.launcher.messageBot', 'Message {{name}}', { name: bot.name })
+    placeholder: recipient
+      ? t('newWorkspace.launcher.messageBot', 'Message {{name}}', { name: recipient.name })
       : terminal
         ? t('newWorkspace.launcher.terminalTakesNoTask', 'Opens a blank terminal')
         : bots.bots.length > 0
@@ -186,7 +193,7 @@ export function launcherBoxState(args: LauncherBoxArgs): {
       startsNew && (group || (groupPick.pickedName == null && selectedRepo))
         ? { changed: launcherDetailsChanged(args), onPress: () => openView('details') }
         : null,
-    tags: startsNew ? launcherTags(args) : [],
+    tags: [...(startsNew ? launcherTags(args) : []), ...(takesText ? attachments.tags : [])],
     setupAsk: setupAsks
       ? {
           command: setupScript.setupCommand ?? '',
@@ -194,10 +201,7 @@ export function launcherBoxState(args: LauncherBoxArgs): {
           onDecide: lockWith(setupScript.setSetupDecisionChoice)
         }
       : null,
-    // A folder has no branches or PRs, and a bot works in its own.
-    // One source at a time: its tag's X brings this back.
-    onAdd:
-      bot || !args.takesSource || composer.smartNameSelection !== null ? null : args.openSource,
+    attach: addGroups.length ? { groups: addGroups, busy: !!attachments.pending } : null,
     agent: launcherAgentButton(args, agentNotice),
     submit,
     menu,
@@ -219,6 +223,12 @@ export function launcherBoxState(args: LauncherBoxArgs): {
     submit,
     startsNew,
     agentNotice,
-    shownError: launcherNotice(args)
+    shownError:
+      takesText && attachments.wrongHost
+        ? t(
+            'newWorkspace.launcher.attachmentHostChanged',
+            'These files are on another computer. Switch back or remove and reattach them.'
+          )
+        : launcherNotice(args)
   }
 }

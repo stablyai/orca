@@ -50,6 +50,23 @@ export function launcherPlaceName(place: LauncherPlace, isGit: boolean, t: Trans
   return place.displayName.trim() || place.branch.replace(/^refs\/heads\//, '')
 }
 
+const slug = (text: string): string =>
+  text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, '-')
+    .replace(/^-|-$/g, '')
+
+/** The branch, unless it only repeats the name: `me/fix-login` under "Fix login". */
+export function launcherPlaceBranchDetail(place: LauncherPlace, name: string): string | undefined {
+  const branch = launcherPlaceBranch(place)
+  if (!branch) {
+    return undefined
+  }
+  const own = slug(name)
+  const repeats = slug(branch) === own || slug(branch.slice(branch.lastIndexOf('/') + 1)) === own
+  return repeats ? undefined : branch
+}
+
 export function launcherPlaceBranch(place: LauncherPlace): string | undefined {
   return place.branch.replace(/^refs\/heads\//, '') || undefined
 }

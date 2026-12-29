@@ -1,3 +1,8 @@
+import type {
+  SmartModeAvailabilityInput,
+  SourcePage
+} from '../source-selection/mobile-smart-source-modes'
+import type { useLauncherAttachments } from './use-launcher-attachments'
 import { FolderPlus, Plus, Search } from 'lucide-react-native'
 import type { Dispatch, SetStateAction } from 'react'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
@@ -17,12 +22,12 @@ import type { LauncherBoxModel, LauncherMenu } from './LauncherBox'
 import type { LauncherDictation } from './launcher-dictation'
 import type { LauncherView } from './launcher-navigation'
 import { LauncherPlaceIcon, LauncherProjectDot } from './launcher-place-icons'
-import { launcherPlaceBranch, launcherPlaceName, type LauncherPlace } from './launcher-places'
+import { launcherPlaceBranchDetail, launcherPlaceName, type LauncherPlace } from './launcher-places'
 import type { useLauncherBots } from './use-launcher-bots'
 import type { LauncherModels } from './use-launcher-models'
 import type { useLauncherPlace } from './use-launcher-place'
 
-/** A menu stays short; its last row opens the whole list with search. */
+/** A menu stays short; its search row opens the whole list. */
 const MENU_PROJECTS = 5
 const MENU_PLACES = 3
 
@@ -54,8 +59,9 @@ export type LauncherBoxArgs = {
   selectedRepoIsGit: boolean
   runTarget: { label: string; hostId: string } | null
   runTargetCount: number
-  /** False for a folder or a group, which has no branches or PRs. */
-  takesSource: boolean
+  sourceAvailability: SmartModeAvailabilityInput
+  openSource: (page: SourcePage) => void
+  attachments: ReturnType<typeof useLauncherAttachments>
   sshBlocked: boolean
   projectCapabilities: readonly string[] | undefined
   reachable: { project: boolean; desktop: boolean }
@@ -65,7 +71,6 @@ export type LauncherBoxArgs = {
   error: string
   setError: (error: string) => void
   openView: (view: LauncherView) => void
-  openSource: () => void
   clearSource: () => void
   pickRepo: (repo: MobileWorkspaceRepo) => void
   submit: () => void
@@ -94,7 +99,7 @@ const menuExit = (act: () => void) => ({ closeBeforePress: true, onPress: act })
 export function launcherProjectChoice(args: LauncherBoxArgs): LauncherBoxModel['project'] {
   const { t, groupPick, addProject, projectPickerItems, selectedProject, selectedRepo, openView } =
     args
-  if (args.bots.bot) {
+  if (args.bots.recipient) {
     return null
   }
   const shownProjects = projectPickerItems.slice(0, MENU_PROJECTS)
@@ -151,7 +156,7 @@ export function launcherPlaceChoice(
 ): LauncherBoxModel['place'] {
   const { t, composer, placement, groupPick, selectedRepo, selectedRepoIsGit, lockWith, openView } =
     args
-  if (args.bots.bot || (!selectedRepo && groupPick.pickedName == null)) {
+  if (args.bots.recipient || (!selectedRepo && groupPick.pickedName == null)) {
     return null
   }
   const { place } = placement
@@ -162,11 +167,10 @@ export function launcherPlaceChoice(
   )
   const placeAction = (row: LauncherPlace): ActionSheetAction => {
     const label = launcherPlaceName(row, selectedRepoIsGit, t)
-    const branch = launcherPlaceBranch(row)
     return {
       id: row.worktreeId,
       label,
-      status: branch !== label ? branch : undefined,
+      status: launcherPlaceBranchDetail(row, label),
       checked: place?.worktreeId === row.worktreeId,
       renderIcon: () => <LauncherPlaceIcon place={row} isGit={selectedRepoIsGit} />,
       onPress: () => pickPlace(row.worktreeId)
@@ -185,6 +189,15 @@ export function launcherPlaceChoice(
             const main = placement.places.find((row) => row.isMainWorktree)
             const recent = placement.places.filter((row) => !row.isMainWorktree)
             return [
+              recent.length > MENU_PLACES
+                ? [
+                    {
+                      label: t('newWorkspace.launcher.searchWorkspaces', 'Search workspaces'),
+                      icon: Search,
+                      ...menuExit(() => openView('place'))
+                    }
+                  ]
+                : [],
               [
                 {
                   id: 'new',
@@ -195,16 +208,7 @@ export function launcherPlaceChoice(
                 },
                 ...(main ? [placeAction(main)] : [])
               ],
-              recent.slice(0, MENU_PLACES).map(placeAction),
-              recent.length > MENU_PLACES
-                ? [
-                    {
-                      label: t('newWorkspace.launcher.allWorkspaces', 'All workspaces'),
-                      icon: Search,
-                      ...menuExit(() => openView('place'))
-                    }
-                  ]
-                : []
+              recent.slice(0, MENU_PLACES).map(placeAction)
             ]
           }
         : null
@@ -213,9 +217,9 @@ export function launcherPlaceChoice(
 
 export function launcherRunTarget(args: LauncherBoxArgs): LauncherBoxModel['runTarget'] {
   const { runTarget, openView } = args
-  const { bot } = args.bots
+  const { recipient } = args.bots
   const group = args.groupPick.selected
-  return !bot &&
+  return !recipient &&
     runTarget &&
     (args.runTargetCount > 1 || runTarget.hostId !== LOCAL_EXECUTION_HOST_ID)
     ? {

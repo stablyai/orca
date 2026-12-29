@@ -1,6 +1,7 @@
 import type { EdgeInsets } from 'react-native-safe-area-context'
 
 const MENU_WIDTH = 252
+export const WIDE_MENU_WIDTH = 320
 const ANCHOR_GAP = 6
 const EDGE_INSET = 8
 
@@ -20,11 +21,12 @@ export function placePullDownMenu(args: {
   align?: 'start' | 'end' | 'center'
   /** Height an open keyboard covers at the window's bottom. */
   keyboard?: number
+  menuWidth?: number
 }): PullDownMenuPlacement {
-  const { anchor, window, insets, align = 'end', keyboard = 0 } = args
+  const { anchor, window, insets, align = 'end', keyboard = 0, menuWidth = MENU_WIDTH } = args
   const minLeft = insets.left + EDGE_INSET
   const maxRight = window.width - insets.right - EDGE_INSET
-  const width = Math.max(0, Math.min(MENU_WIDTH, maxRight - minLeft))
+  const width = Math.max(0, Math.min(menuWidth, maxRight - minLeft))
   const preferredLeft =
     align === 'center'
       ? anchor.x + (anchor.width - width) / 2

@@ -26,7 +26,11 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
-import { placePullDownMenu, type PullDownMenuPlacement } from './pull-down-menu-placement'
+import {
+  placePullDownMenu,
+  WIDE_MENU_WIDTH,
+  type PullDownMenuPlacement
+} from './pull-down-menu-placement'
 import { useMotionState } from '../motion/page-motion'
 import { MotionView } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
@@ -71,6 +75,8 @@ type PullDownMenuProps = {
   align?: 'start' | 'end' | 'center'
   /** Labels wrap rather than cut off: a permission's scope can be its last words. */
   wrapLabels?: boolean
+  /** For long names: a wider menu, two-line labels, each status under its label, and icons in front. */
+  stacked?: boolean
   /** The open keyboard's height. Set (even 0) to draw in this window: a Modal of its own would close the keyboard. */
   keyboardInset?: number
   onClose: () => void
@@ -84,6 +90,7 @@ export function PullDownMenu({
   footer,
   align,
   wrapLabels = false,
+  stacked = false,
   keyboardInset,
   onClose
 }: PullDownMenuProps) {
@@ -113,7 +120,14 @@ export function PullDownMenu({
       anchorRef.current?.measureInWindow((x, y, width, height) => {
         const anchor = { x, y, width, height }
         setPlacement(
-          placePullDownMenu({ anchor, window, insets, align, keyboard: keyboardInset ?? 0 })
+          placePullDownMenu({
+            anchor,
+            window,
+            insets,
+            align,
+            keyboard: keyboardInset ?? 0,
+            menuWidth: stacked ? WIDE_MENU_WIDTH : undefined
+          })
         )
       })
     place()
@@ -122,7 +136,7 @@ export function PullDownMenu({
     }
     const timer = setTimeout(place, KEYBOARD_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [anchorRef, visible, window.width, window.height, insets, align, keyboardInset])
+  }, [anchorRef, visible, window.width, window.height, insets, align, keyboardInset, stacked])
 
   // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
@@ -225,6 +239,7 @@ export function PullDownMenu({
                       divided={index > 0}
                       disabled={!visible}
                       wrapLabels={wrapLabels}
+                      stacked={stacked}
                       onPress={'onPress' in action ? () => press(action) : undefined}
                     />
                   ))}
@@ -268,12 +283,14 @@ function PullDownMenuRow({
   divided,
   disabled,
   wrapLabels,
+  stacked,
   onPress
 }: {
   action: ActionSheetAction | ClosedPullDownMenuItem
   divided: boolean
   disabled: boolean
   wrapLabels: boolean
+  stacked: boolean
   onPress: (() => void) | undefined
 }) {
   const colors = useMobileColors()
@@ -281,15 +298,14 @@ function PullDownMenuRow({
   const reduceMotion = useReduceMotion()
   const Icon = action.icon
   const tint = action.destructive ? colors.statusRed : colors.textPrimary
-  const trailing = action.checked ? (
-    <Check size={17} color={tint} strokeWidth={2.2} />
-  ) : 'renderedIcon' in action ? (
-    action.renderedIcon
-  ) : 'renderIcon' in action && action.renderIcon ? (
-    action.renderIcon()
-  ) : (
-    Icon && <Icon size={17} color={tint} strokeWidth={2} />
-  )
+  const check = action.checked ? <Check size={17} color={tint} strokeWidth={2.2} /> : null
+  const icon =
+    'renderedIcon' in action
+      ? action.renderedIcon
+      : 'renderIcon' in action && action.renderIcon
+        ? action.renderIcon()
+        : Icon && <Icon size={17} color={tint} strokeWidth={2} />
+  const trailing = check ?? (stacked ? null : icon)
   return (
     <Pressable
       disabled={disabled || action.disabled || action.loading}
@@ -303,6 +319,7 @@ function PullDownMenuRow({
         <MotionView
           style={[
             styles.item,
+            stacked && styles.itemStacked,
             divided && styles.itemDivider,
             pressFeedbackStyle('row', pressed, {
               fill: colors.translucentFill,
@@ -311,13 +328,19 @@ function PullDownMenuRow({
             action.disabled && styles.itemDisabled
           ]}
         >
-          <View style={styles.labelBlock}>
+          {stacked && icon ? <View style={styles.fixedIcon}>{icon}</View> : null}
+          <View style={[styles.labelBlock, stacked && styles.labelBlockStacked]}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
-              numberOfLines={wrapLabels ? undefined : 1}
+              numberOfLines={wrapLabels ? undefined : stacked ? 2 : 1}
             >
               {action.label}
             </Text>
+            {stacked && action.status ? (
+              <Text style={styles.statusUnder} numberOfLines={1} ellipsizeMode="middle">
+                {action.status}
+              </Text>
+            ) : null}
             {/* No tooltips on a phone: a disabled item says why, a destructive one what it replaces. */}
             {(action.disabled || action.destructive) && action.hint ? (
               <Text style={styles.hint} numberOfLines={2}>
@@ -325,12 +348,12 @@ function PullDownMenuRow({
               </Text>
             ) : null}
           </View>
-          {action.status ? (
+          {!stacked && action.status ? (
             <Text style={styles.status} numberOfLines={1}>
               {action.status}
             </Text>
           ) : null}
-          {trailing ? <View style={styles.trailingIcon}>{trailing}</View> : null}
+          {trailing ? <View style={styles.fixedIcon}>{trailing}</View> : null}
         </MotionView>
       )}
     </Pressable>
@@ -436,6 +459,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     gap: spacing.md,
     paddingHorizontal: spacing.lg
   },
+  itemStacked: { paddingVertical: spacing.sm },
   itemDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.separator
@@ -444,11 +468,12 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     opacity: 0.4
   },
   // Beside a long label the page would shrink it to a dot.
-  trailingIcon: { flexShrink: 0 },
+  fixedIcon: { flexShrink: 0 },
   labelBlock: {
     flexShrink: 1,
     gap: 2
   },
+  labelBlockStacked: { flexGrow: 1 },
   label: {
     ...type.rowTitle,
     flexShrink: 1
@@ -457,6 +482,10 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
   hint: {
     color: colors.textSecondary,
     fontSize: typography.metaSize
+  },
+  statusUnder: {
+    ...type.meta,
+    color: colors.textSecondary
   },
   status: {
     maxWidth: '45%',

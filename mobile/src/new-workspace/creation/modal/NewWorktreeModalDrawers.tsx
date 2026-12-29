@@ -1,6 +1,9 @@
 import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
-import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
+import type {
+  SmartModeAvailabilityInput,
+  SourcePage
+} from '../../source-selection/mobile-smart-source-modes'
 import type { PasteRepoCandidate } from '../../source-selection/smart-source-paste-intent'
 import type { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
 import { HostKindIcon } from '../../../components/icons/HostKindIcon'
@@ -23,6 +26,7 @@ export function NewWorktreeModalDrawers(props: {
   client: Parameters<typeof SmartWorkspaceSourceDrawer>[0]['client']
   composer: Composer
   sourceAvailability: SmartModeAvailabilityInput
+  sourcePage: SourcePage | undefined
   selectedRepo: MobileWorkspaceRepo | null
   /** The picked repo's host's repos: a source can switch repos only within that host. */
   repos: MobileWorkspaceRepo[]
@@ -51,6 +55,7 @@ export function NewWorktreeModalDrawers(props: {
         client={props.client}
         composer={props.composer}
         availability={props.sourceAvailability}
+        page={props.sourcePage}
         repoId={props.selectedRepo?.id ?? null}
         repos={props.pasteRepos}
         jiraSiteId={props.jiraSiteId}

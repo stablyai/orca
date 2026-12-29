@@ -1,3 +1,5 @@
+import { useLauncherAttachments } from './use-launcher-attachments'
+import type { useLauncherDraft } from './use-launcher-draft'
 import { useLayoutEffect, useRef } from 'react'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -41,8 +43,8 @@ export function useLauncher(args: {
   /** The menu or sheet now open. */
   open: string
   hostSettings: unknown
-  prompt: string
-  settleDraft: (promptSent: boolean) => Promise<string | undefined>
+  draft: ReturnType<typeof useLauncherDraft>
+  connectionId: string | null
   setError: (error: string) => void
   onStarted: (thread: StartedThread, executionHost?: ExecutionHostId) => void
 }) {
@@ -63,6 +65,7 @@ export function useLauncher(args: {
   }, [place, lockAutoSelection])
   const models = useLauncherModels({
     hostId,
+    draft: args.draft,
     client,
     executionHostId: args.executionHostId,
     hostSettings: args.hostSettings,
@@ -76,13 +79,24 @@ export function useLauncher(args: {
   })
   const bots = useLauncherBots({
     enabled: startsThreads,
+    draft: args.draft,
     desktopCapabilities: args.desktopCapabilities,
-    browsing: args.open === 'agent' || launcherBotQuery(args.prompt) !== null,
+    browsing: args.open === 'agent' || launcherBotQuery(args.draft.prompt) !== null,
     client: desktopClient,
     hostId,
     serverClients: args.serverClients,
     hostLabelById: args.hostLabelById,
     rows: args.desktopRows
+  })
+  const attachments = useLauncherAttachments({
+    draft: args.draft,
+    client,
+    desktopClient,
+    executionHostId: args.executionHostId,
+    connectionId: args.connectionId,
+    bot: bots.bot,
+    awaitingBot: bots.awaiting,
+    setError: args.setError
   })
   const threadStart = useLauncherThreadStart({
     client,
@@ -93,13 +107,13 @@ export function useLauncher(args: {
     placeName: place ? launcherPlaceName(place, repo?.kind !== 'folder', t) : '',
     bot: bots.bot,
     agent: args.agentSelection.selectedAgent.id,
-    prompt: args.prompt,
+    prompt: attachments.prompt,
     sessionOptions: models.sessionOptions,
     hostSettings: args.hostSettings,
-    settleDraft: args.settleDraft,
+    settleDraft: args.draft.settleDraft,
     setError: args.setError,
     onStarted: args.onStarted
   })
   const agentBack: LauncherPickerBack = useRef(null)
-  return { models, placement, bots, threadStart, agentBack }
+  return { models, placement, bots, threadStart, agentBack, attachments }
 }

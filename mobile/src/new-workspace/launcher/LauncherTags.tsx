@@ -6,7 +6,7 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import type { LauncherBoxModel } from './LauncherBox'
 import { launcherStylesSheet } from './launcher-styles'
 
-/** What goes along with the task: its issue, PR or branch, and a kept note. */
+/** What goes along with the task: attachments, the workspace source and a kept note. */
 export function LauncherTags({
   tags,
   locked,

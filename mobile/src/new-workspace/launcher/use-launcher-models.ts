@@ -13,6 +13,8 @@ import {
 import { loadNewAgentSurface } from '../../storage/session-view-preferences'
 import { nativeChatDefaultsOf } from '../../session/agent-launch/mobile-agent-launch-queries'
 import { useEffect, useMemo, useState } from 'react'
+import { readAgentChoice, type LauncherAgentChoice } from './launcher-last-choice'
+import type { useLauncherDraft } from './use-launcher-draft'
 import type { AgentSessionModelCatalogResult } from '../../../../src/shared/agent-session/agent-session-wire'
 import type { AgentPickerEntry } from '../../../../src/shared/agent-launch/picker/agent-launch-picker'
 import { keptSetupCatalog } from '../../../../src/shared/agent-launch/picker/agent-launch-kept-setup-catalog'
@@ -31,8 +33,6 @@ const modelCapability: Partial<Record<TuiAgent, string>> = {
   dsh: AGENT_LAUNCH_DSH_MODEL_RUNTIME_CAPABILITY,
   opencode2: AGENT_LAUNCH_OPENCODE2_MODEL_RUNTIME_CAPABILITY
 }
-
-type Picked = { agent: string; model?: string; modelLabel?: string; effort?: string }
 
 function pickerEntry(
   agent: TuiAgent,
@@ -70,6 +70,7 @@ function withoutGuessedEffort(
 /** The models each installed agent offers, and the options picked for this launch. */
 export function useLauncherModels(args: {
   hostId: string | undefined
+  draft: Pick<ReturnType<typeof useLauncherDraft>, 'agentChoice' | 'setAgentChoice'>
   client: RpcClient | null
   executionHostId: ExecutionHostId
   settingsPending: boolean
@@ -84,14 +85,18 @@ export function useLauncherModels(args: {
 }) {
   const t = useMobileTranslation()
   const { agents, browsing, createsWorktree, selectedAgent } = args
-  const [held, setHeld] = useState<Picked | null>(null)
+  const { agentChoice, setAgentChoice } = args.draft
+  const held = useMemo(() => readAgentChoice(agentChoice), [agentChoice])
+  const setHeld = (next: (current: LauncherAgentChoice | null) => LauncherAgentChoice) =>
+    setAgentChoice((current) => JSON.stringify(next(readAgentChoice(current))))
   // Options belong to their agent: one picked another way starts on its own defaults.
   const picked = held?.agent === selectedAgent.id ? held : null
-  // Nothing shows a model until the picker has been opened.
-  const [browsed, setBrowsed] = useState(false)
-  if (browsing && !browsed) {
-    setBrowsed(true)
+  // Nothing shows a model until one is picked or the picker has been opened.
+  const [opened, setOpened] = useState(false)
+  if (browsing && !opened) {
+    setOpened(true)
   }
+  const browsed = opened || Boolean(picked?.model || picked?.effort)
   const { capabilities, hostSettings, executionHostId } = args
   const [surface, setSurface] = useState<'chat' | 'terminal' | null>()
   useEffect(() => {
@@ -244,7 +249,7 @@ export function useLauncherModels(args: {
       : undefined,
     sessionOptions,
     /** Another model keeps the effort already picked, if it has it. */
-    pick: (agent: string, next?: string, nextEffort?: string) =>
+    pick: (agent: NewWorktreeAgentOption['id'], next?: string, nextEffort?: string) =>
       setHeld((current) => ({
         agent,
         model: next,
@@ -253,6 +258,11 @@ export function useLauncherModels(args: {
           ?.models.find(({ id }) => id === next)?.label,
         effort: nextEffort ?? (current?.agent === agent ? current.effort : undefined)
       })),
+    /** Keeps the agent already shown, with whatever is picked for it. */
+    confirmAgent: () =>
+      setHeld((current) =>
+        current?.agent === selectedAgent.id ? current : { agent: selectedAgent.id }
+      ),
     pickEffort: (next: string | undefined) =>
       setHeld((current) => ({
         ...(current?.agent === selectedAgent.id ? current : {}),

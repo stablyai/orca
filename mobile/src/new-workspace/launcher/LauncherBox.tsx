@@ -31,7 +31,7 @@ import type { LauncherBot } from './use-launcher-bots'
 // Focusing sooner shows a caret without the keyboard, as MobileSearchField found.
 const FOCUS_DELAY_MS = 120
 
-export type LauncherMenu = 'project' | 'place'
+export type LauncherMenu = 'project' | 'place' | 'attach'
 
 export type LauncherBoxModel = {
   text: string
@@ -61,7 +61,7 @@ export type LauncherBoxModel = {
     decision: 'run' | 'skip' | null
     onDecide: (decision: 'run' | 'skip') => void
   } | null
-  onAdd: (() => void) | null
+  attach: { groups: ActionSheetAction[][]; busy: boolean } | null
   agent: {
     label: string
     /** The effort picked with the model. */
@@ -88,8 +88,14 @@ export function useLauncherMenu() {
   const [menu, setMenu] = useState<LauncherMenu | null>(null)
   const project = useRef<HostInstance>(null)
   const place = useRef<HostInstance>(null)
+  const attach = useRef<HostInstance>(null)
   const typing = useRef(useWindowDimensions().height >= MIN_ROOMY_HEIGHT)
-  return { typing, menu, setMenu, menuAnchors: { project, place } satisfies LauncherMenuAnchors }
+  return {
+    typing,
+    menu,
+    setMenu,
+    menuAnchors: { project, place, attach } satisfies LauncherMenuAnchors
+  }
 }
 
 /** The sheet behind every +: where it goes on top, then one field with the task, what to add, who does it, mic and Start. */
@@ -186,17 +192,18 @@ export function LauncherBox({
               </>
             ) : (
               <>
-                {model.onAdd ? (
+                {model.attach ? (
                   <Pressable
                     style={({ pressed }) => [styles.addButton, pressed && styles.pressed]}
                     accessibilityRole="button"
                     accessibilityLabel={t(
                       'newWorkspace.launcher.add',
-                      'Add an issue, PR or branch'
+                      'Add files, issues and more'
                     )}
-                    disabled={locked}
+                    ref={anchors.attach}
+                    disabled={locked || model.attach.busy}
                     hitSlop={3}
-                    onPress={leaving(model.onAdd)}
+                    onPress={leaving(() => model.onMenuChange('attach'))}
                   >
                     <Plus size={19} color={colors.textPrimary} strokeWidth={2} />
                   </Pressable>
@@ -243,7 +250,7 @@ export function LauncherBox({
 
 /** The box's short menus, drawn beside the sheets so the keyboard stays up under them. */
 export function LauncherMenus({
-  model: { menu, onMenuChange, project, place },
+  model: { menu, onMenuChange, project, place, attach },
   anchors
 }: {
   model: LauncherBoxModel
@@ -253,6 +260,15 @@ export function LauncherMenus({
   const onClose = () => onMenuChange(null)
   return (
     <>
+      <PullDownMenu
+        visible={menu === 'attach' && !!attach}
+        anchorRef={anchors.attach}
+        align="start"
+        groups={attach?.groups ?? []}
+        wrapLabels
+        keyboardInset={keyboardInset}
+        onClose={onClose}
+      />
       <PullDownMenu
         visible={menu === 'project' && project !== null}
         anchorRef={anchors.project}
@@ -266,6 +282,7 @@ export function LauncherMenus({
         anchorRef={anchors.place}
         align="start"
         groups={place?.menu ?? []}
+        stacked
         keyboardInset={keyboardInset}
         onClose={onClose}
       />

@@ -1,3 +1,4 @@
+import type { SourcePage } from '../../source-selection/mobile-smart-source-modes'
 import { useEffect, useRef, useState } from 'react'
 
 export type NewWorktreeDrawerView =
@@ -42,7 +43,8 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
   formSheetVisible: boolean
   formSheetInteractive: boolean
   transitionDrawer: (nextView: Exclude<NewWorktreeDrawerView, 'transition'>) => void
-  openSourceDrawer: (from: 'form' | 'details') => void
+  sourcePage: SourcePage | undefined
+  openSourceDrawer: (from: 'form' | 'details', page?: SourcePage) => void
   closeSourceDrawer: () => void
   detailsVisible: boolean
 } {
@@ -88,7 +90,9 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
   // The settings sheet's own pickers go back to it; everything else goes back to the box.
   const [returnTo, setReturnTo] = useState<'form' | 'details'>('form')
 
-  function openSourceDrawer(from: 'form' | 'details'): void {
+  const [sourcePage, setSourcePage] = useState<SourcePage>()
+  function openSourceDrawer(from: 'form' | 'details', page?: SourcePage): void {
+    setSourcePage(page)
     setReturnTo(from)
     // Keep the form mounted under the picker to preserve the outer content height.
     if (drawerTransitionTimerRef.current) {
@@ -107,6 +111,7 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
     formSheetInteractive: formContentView === 'form' || isAddProjectView(formContentView),
     transitionDrawer,
     openSourceDrawer,
+    sourcePage,
     closeSourceDrawer: () => transitionDrawer(returnTo),
     // Stays under its source search, so coming back is one motion.
     detailsVisible:
