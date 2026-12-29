@@ -77,7 +77,7 @@ function readUndimmedTextAndFirstVisibleStyle<Cell extends TerminalCursorCell>(
       continue
     }
     const chars = cell.getChars()
-    if (firstVisibleStyle === undefined && chars.trim()) {
+    if (firstVisibleStyle === undefined && chars && chars !== ' ' && chars.trim()) {
       firstVisibleStyle = style === 'bold' ? Boolean(cell.isBold()) : !cell.isFgDefault()
       // From the first visible glyph on, only dimming affects the remaining text.
       const complete = line.appendUndimmedText?.(x, end, text)
