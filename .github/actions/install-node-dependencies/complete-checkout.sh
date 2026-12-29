@@ -7,8 +7,9 @@ export GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=30
 # Fetch one shallow pack instead of asking GitHub for tens of thousands of missing blobs.
 fetch=(git fetch --refetch --no-tags --no-write-fetch-head --no-filter --depth="${1:-1}" origin "$(git rev-parse HEAD)")
 first_fetch=("${fetch[@]}")
-if [[ "${RUNNER_OS:-}" == Linux && -n "${ORCA_FIRST_FETCH_TIMEOUT:-}" ]]; then
-  first_fetch=(timeout "$ORCA_FIRST_FETCH_TIMEOUT" "${fetch[@]}")
+# A trickle can clear Git's low-speed threshold for minutes. Leave the retry uncapped.
+if [[ "${RUNNER_OS:-}" == Linux && "${GITHUB_EVENT_NAME:-}" == pull_request ]] && command -v timeout >/dev/null; then
+  first_fetch=(timeout 75s "${fetch[@]}")
 fi
 
 # Git Bash reports near-zero CPU time for native git.exe even on large checkouts.

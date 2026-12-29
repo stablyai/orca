@@ -1,3 +1,4 @@
+import { isBotWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { resolveProjectSubPage } from '../repository/project/ProjectSettingsHub'
 import { resolveGeneralSubPage } from '../general/general-sub-pages'
@@ -176,7 +177,9 @@ export function useSettingsPageEffects(
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
     pendingNavSectionRef.current = paneSectionId
     pendingScrollTargetRef.current =
-      settingsNavigationTarget.pane === 'bots' || settingsNavigationTarget.pane === 'mcp-servers'
+      (settingsNavigationTarget.pane === 'bots' &&
+        !isBotWorkChoicesRowId(settingsNavigationTarget.sectionId)) ||
+      settingsNavigationTarget.pane === 'mcp-servers'
         ? paneSectionId
         : (settingsNavigationTarget.sectionId ?? paneSectionId)
     if (settingsNavigationTarget.focusFirstControl && settingsNavigationTarget.sectionId) {

@@ -103,10 +103,17 @@ export class SessionSearchRetrieval {
     // Their own allowances, so these wider looks never take rows from the other routes.
     const innerPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
     const endPostings = new SessionSearchPostings(this.db, 'all', acceptsSession)
+    const allScope: RetrievalScope = {
+      scope: 'all',
+      sort: scope.sort,
+      filter: scope.filter,
+      matchesOperators: scope.matchesOperators,
+      candidateLimit: scope.candidateLimit
+    }
     const matchWider = (expression: string, allowance: SessionSearchPostings): MessageRow[] => {
       const rows = this.match(
         { match: expression, scoped: expression, cjk: false },
-        { ...scope, scope: 'all' },
+        allScope,
         allowance
       )
       incomplete ||= allowance.exhausted || rows.length >= SESSION_SEARCH_MESSAGE_CANDIDATES

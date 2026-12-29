@@ -15,12 +15,12 @@ import type { useQuickSubmitAction } from './submission/quick-submit-action'
 import type { useQuickSubmitPreparation } from './submission/quick-submit-preparation'
 import type { useQuickSubmitSourcePreparation } from './submission/quick-submit-source-preparation'
 import type { useWorkspaceIdentityState } from './workspace-identity/workspace-identity-state'
+import type { useProjectGroupSetup } from './workspace-setup/use-project-group-setup'
 import type { useSetupAgentStartupPolicy } from './workspace-setup/use-setup-agent-startup-policy'
-import type { useSetupHookCheck } from './workspace-setup/use-setup-hook-check'
+import type { useSetupScript } from './workspace-setup/use-setup-script'
 import type { useBranchStartPointActions } from './workspace-start-point/branch-start-point-actions'
 import type { useWorkItemSourceActions } from './workspace-start-point/work-item-source-actions'
 import type { useComposerTargetStore } from './workspace-target/composer-target-store'
-import type { useHostRuntimeEffects } from './workspace-target/host-runtime-effects'
 import type { useComposerInitialTargetState } from './workspace-target/initial-target-state'
 import type { useProjectTargetActions } from './workspace-target/project-target-actions'
 import type { useComposerRuntimeTargetSelection } from './workspace-target/runtime-target-selection'
@@ -29,6 +29,7 @@ import type { useDisabledAgents } from './workspace-target/use-disabled-agents'
 import type { useSelectedRepoAgents } from './workspace-target/use-selected-repo-agents'
 import type { useSelectedRepoSlug } from './workspace-target/use-selected-repo-slug'
 import type { useSparseCheckout } from './workspace-target/use-sparse-checkout'
+import type { useSshConnectActions } from './workspace-target/use-ssh-connect-actions'
 
 /** Everything the composer hooks share, one named group per hook; each hook picks the groups it reads. */
 export type ComposerGroups = {
@@ -41,11 +42,12 @@ export type ComposerGroups = {
   asyncComposerState: ReturnType<typeof useComposerAsyncState>
   setupAgentStartupPolicy: ReturnType<typeof useSetupAgentStartupPolicy>
   selectedRepoSlug: ReturnType<typeof useSelectedRepoSlug>
-  setupHookCheck: ReturnType<typeof useSetupHookCheck>
+  groupSetup: ReturnType<typeof useProjectGroupSetup>
   derivedComposerState: ReturnType<typeof useDerivedComposerState>
   sparseCheckout: ReturnType<typeof useSparseCheckout>
   detectedAgentIds: ReturnType<typeof useSelectedRepoAgents>
-  hostRuntimeEffects: ReturnType<typeof useHostRuntimeEffects>
+  setupScript: ReturnType<typeof useSetupScript>
+  sshConnectActions: ReturnType<typeof useSshConnectActions>
   githubSourceApplication: ReturnType<typeof useGitHubSourceApplication>
   githubSubmitResolution: ReturnType<typeof useGitHubSubmitResolution>
   sourceIdentityActions: ReturnType<typeof useSourceIdentityActions>

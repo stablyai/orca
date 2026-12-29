@@ -26,6 +26,7 @@ export type DurableDraftRowOwner = {
   snapshot: () => unknown
   needsWrite?: () => boolean
   saved?: (unchanged?: boolean) => void
+  readFailed?: () => void
   // Hands back what the row held; the owner puts it back only where the input is still untouched.
   restore: (saved: unknown) => void
 }
@@ -208,6 +209,7 @@ async function load(row: Row, ignoreRetryWait = false): Promise<void> {
     // A dropped or refused read is retried later, backend re-picked; until then the text stays in memory.
     row.retryReadAt = Date.now() + READ_RETRY_MS
     row.backend = null
+    row.owner.readFailed?.()
     return
   }
   row.state = 'loaded'
@@ -221,6 +223,9 @@ async function write(row: Row, claim?: () => AbortSignal): Promise<void> {
   if (row.state !== 'loaded' || !row.backend) {
     // Still unread: save again once a read may be retried, so the text doesn't stay only in memory.
     row.timer ??= setTimeout(() => flush(row), Math.max(0, row.retryReadAt - Date.now()))
+    if (row.retryReadAt > 0) {
+      row.owner.readFailed?.()
+    }
     return
   }
   const value = row.owner.snapshot() ?? null

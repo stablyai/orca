@@ -69,14 +69,26 @@ export function runSearchLooks(
 /** Ranks each look's rows after those of the looks before it, and keeps a row where it came first. */
 function inOrder(looks: readonly MessageRow[][]): MessageRow[] {
   const found = new Map<number, MessageRow>()
-  looks
-    .filter((rows) => rows.length > 0)
-    .forEach((rows, at) => {
-      for (const row of rows) {
-        if (!found.has(row.rowid)) {
-          found.set(row.rowid, { ...row, score: row.score - at * LOOK_SCORE_GAP })
-        }
+  let at = 0
+  for (let i = 0; i < looks.length; i += 1) {
+    const rows = looks[i]
+    if (rows.length === 0) {
+      continue
+    }
+    const penalty = at * LOOK_SCORE_GAP
+    at += 1
+    for (let j = 0; j < rows.length; j += 1) {
+      const row = rows[j]
+      if (!found.has(row.rowid)) {
+        found.set(row.rowid, {
+          rowid: row.rowid,
+          session_row_id: row.session_row_id,
+          role: row.role,
+          ts: row.ts,
+          score: row.score - penalty
+        })
       }
-    })
+    }
+  }
   return [...found.values()]
 }

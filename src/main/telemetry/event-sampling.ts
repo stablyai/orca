@@ -62,6 +62,8 @@ export type ChatClient = 'desktop' | 'mobile'
 const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
 // Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
 let agentHookRanLongDay: number | null | undefined
+// Caps `claude_added_model_refused` at one a day, seeded once from settings.
+let addedModelRefusedDay: number | undefined
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -137,6 +139,13 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
   return typeof value === 'string' ? value : undefined
 }
 
+/** A day counts once; one before the last counted, after a clock change, does not count. */
+function addedModelRefusedRate(saved: TelemetrySettings | undefined, now: number): 0 | 1 {
+  addedModelRefusedDay ??= saved?.addedModelRefusedDay ?? -1
+  const counted = addedModelRefusedDay >= utcDayNumber(now)
+  return isHealthSampled(saved?.installId) && !counted ? 1 : 0
+}
+
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
 export function telemetryEventSampleRate(
   name: EventName,
@@ -159,6 +168,9 @@ export function telemetryEventSampleRate(
     name === 'codex_server_started'
   ) {
     return 0.01
+  }
+  if (name === 'mac_daemon_start') {
+    return props.outcome === 'launchd' && props.runtime === 'node' ? 0.1 : 1
   }
   if (name === 'daemon_audit_eligibility') {
     return 0.001
@@ -197,6 +209,9 @@ export function telemetryEventSampleRate(
     const slot = workflowOutcomeSlotFromProps(name, props)
     return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
   }
+  if (name === 'claude_added_model_refused') {
+    return addedModelRefusedRate(savedTelemetry(), now)
+  }
   if (name === 'deleted_chats_discard') {
     if (!isHealthSampled(savedTelemetry()?.installId)) {
       return 0
@@ -216,6 +231,20 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (name === 'claude_added_model_refused') {
+    addedModelRefusedDay = utcDayNumber(now)
+    const { telemetry } = store.getSettings()
+    try {
+      if (telemetry) {
+        store.updateSettings({
+          telemetry: { ...telemetry, addedModelRefusedDay }
+        })
+      }
+    } catch (err) {
+      console.warn('[telemetry] failed to persist added model refusal day', err)
+    }
     return
   }
   if (name === 'agent_hook_ran_long') {
@@ -280,6 +309,7 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   agentHookRanLongDay = undefined
+  addedModelRefusedDay = undefined
   unattributedHookReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()
