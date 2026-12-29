@@ -73,6 +73,18 @@ describe('DSH_ACP_DIALECT', () => {
     ])
     options.adoptDshGoal({ name: 'goal', description: 'Goal' })
     expect(await acpDispatchPrompt(withImage, imageSession)).not.toBeInstanceOf(Array)
+    for (const text of [
+      '/goal',
+      '/goal count',
+      '/goal edit revised',
+      '/goal pause',
+      '/goal resume',
+      '/goal clear'
+    ]) {
+      expect(
+        await acpDispatchPrompt({ ...body, blocks: [{ type: 'text', text }] }, session)
+      ).toEqual([{ type: 'text', text, _meta: { orcaDshGoal: true } }])
+    }
     const goal = { type: 'text', text: '/goal pause', _meta: { orcaDshGoal: true } }
     const context = { type: 'text' as const, text: '/goal clear' }
     expect(

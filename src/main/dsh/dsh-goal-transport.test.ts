@@ -107,5 +107,11 @@ it('keeps a goal request open across native rounds and controls without intercep
     'Goal complete (disarmed). Rounds: 2/8'
   )
   expect(await receive()).toMatchObject({ id: 1, result: { stopReason: 'end_turn' } })
+  const endOfInput = native.read()
+  await sender.write(prompt(5, 'a', '/goal clear'))
+  expect((await receive()).params.update.content.text.trim()).toBe('empty')
+  expect(await receive()).toMatchObject({ id: 5, result: { stopReason: 'end_turn' } })
+  expect(states.has('a')).toBe(false)
   await sender.close()
+  expect((await endOfInput).done).toBe(true)
 })
