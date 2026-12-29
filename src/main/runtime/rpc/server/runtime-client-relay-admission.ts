@@ -122,6 +122,7 @@ function isBrowserOnlyRefusal(scope: RpcCallerScope, method: string, params: unk
   return (
     fields !== undefined &&
     (PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS.some((key) => fields[key] !== undefined) ||
+      fields.agentCopies !== undefined ||
       fields.chatNaming !== undefined)
   )
 }

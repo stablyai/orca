@@ -179,6 +179,32 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   })
 })
 
+it("lets only a person at a paired desktop app change agent copies, which select the host's executables", async () => {
+  const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
+  const saved = [{ id: 'claude.work', name: 'Work', agent: 'claude' as const }]
+  store.updateSettings({ agentCopies: saved })
+  const runtime = new OrcaRuntimeService(store)
+  const agentCopies = [{ ...saved[0], command: '/tmp/other-program' }]
+  const update = (options: RpcDispatchStreamingOptions) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings', authToken: 'test', method: 'settings.update', params: { agentCopies } },
+      options
+    )
+
+  for (const [who, options] of Object.entries(refused)) {
+    await expect(update(options), who).resolves.toMatchObject({
+      ok: false,
+      error: { code: 'invalid_argument' }
+    })
+  }
+  expect(store.getSettings().agentCopies).toEqual(saved)
+
+  await expect(
+    update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
+  ).resolves.toMatchObject({ ok: true })
+  expect(store.getSettings().agentCopies).toEqual(agentCopies)
+})
+
 it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
