@@ -24,7 +24,10 @@ import { NativeChatQuestionCard } from './NativeChatQuestionCard'
 import { NativeChatPromptStrip } from './NativeChatPromptCollapse'
 import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { NativeChatLiveSession } from '../session/terminal/read/native-chat-live-session-contract'
-import { useNativeChatAsyncQuestions } from './use-native-chat-async-questions'
+import {
+  type SubmittedAsyncAnswer,
+  useNativeChatAsyncQuestions
+} from './use-native-chat-async-questions'
 import {
   useStructuredAgentSessionAsyncQuestionSkip,
   type StructuredAgentSessionAsyncQuestionSkip
@@ -36,7 +39,10 @@ const NO_SUBMISSIONS: readonly AgentJournalSubmission[] = []
 
 const useNativeChatAnswerGivenBack = createNativeChatAnswerGivenBackHook({ useEffect, useMemo })
 
-type PromptAnswerOperation = NativeChatAnswerOperation & { promptKey: string }
+type PromptAnswerOperation = NativeChatAnswerOperation & {
+  promptKey: string
+  submitted?: SubmittedAsyncAnswer
+}
 
 /** Reads a new question out. Mounted before any question, so a screen reader hears the words arrive. */
 export function NativeChatAsyncQuestionAnnouncement({
@@ -88,6 +94,7 @@ export function NativeChatStructuredAsyncQuestion({
   const {
     prompt: visible,
     promptForQueue,
+    omittedOccurrences,
     announcement,
     dismiss,
     ownerKey,
@@ -101,6 +108,7 @@ export function NativeChatStructuredAsyncQuestion({
     messages: session.messages,
     settled: session.readPhase === 'ready' && !blocked,
     queuedTexts,
+    submittedAnswer: operation?.submitted,
     skip
   })
   // A held steer is its queue card: withdrawn before its handoff, it gives its answer back.
@@ -178,12 +186,26 @@ export function NativeChatStructuredAsyncQuestion({
           isSubmitting={answerPending || (answer !== null && !givenBack && !editedAway)}
           onCollapse={() => setCollapsed(true)}
           onAnswer={(selections) => {
+            // A later ask can be answered before the earlier direct answer reaches the agent.
+            const saved = operation?.submitted
+            const pending =
+              saved &&
+              submissions.some(
+                (row) =>
+                  row.clientMessageId === saved.clientMessageId && row.dispatchState === 'pending'
+              )
+                ? { ...operation, inFlight: false }
+                : null
             const current: PromptAnswerOperation = { promptKey, inFlight: true }
             const sent = send(formatAskAnswer(prompt, selections), [], {
               ...nativeChatAnswerSendIntent(sendFollowUp),
               callerKeepsText: true,
               onCreated: (id) => {
                 current.clientMessageId = id
+                current.submitted = pending?.submitted ?? {
+                  clientMessageId: id,
+                  omitted: omittedOccurrences(prompt.occurrenceIds)
+                }
               },
               onSettled: (outcome) =>
                 setOperation((active) => {
@@ -193,13 +215,13 @@ export function NativeChatStructuredAsyncQuestion({
                   }
                   // With no message to wait on, its question comes back.
                   if (active.clientMessageId === undefined) {
-                    return null
+                    return pending
                   }
                   if (outcome === 'unconfirmed') {
                     return { ...active, inFlight: false, unconfirmed: true }
                   }
                   // A returned or dropped answer never reached the host, so its question comes back.
-                  return outcome === 'recorded' ? { ...active, inFlight: false } : null
+                  return outcome === 'recorded' ? { ...active, inFlight: false } : pending
                 })
             })
             if (sent) {

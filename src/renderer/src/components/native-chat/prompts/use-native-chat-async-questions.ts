@@ -15,6 +15,7 @@ import {
 } from '../pane/ownership/native-chat-view-memory'
 import {
   aggregateAsyncQuestions,
+  asyncQuestionOccurrenceId,
   type AsyncQuestionContributor,
   newestShownAsyncQuestionRow,
   scanPendingAsks
@@ -33,6 +34,7 @@ import {
   isPendingNativeChatUserMessage,
   quotedByQueuedAnswer
 } from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { nativeChatAskScanOrder } from '#shared/native-chat/input/questions/native-chat-ask-order'
 
 const NO_ANNOUNCEMENT = { id: 0, text: '' }
@@ -73,10 +75,17 @@ function isSavedDirectSend(message: NativeChatMessage): boolean {
   )
 }
 
+export type SubmittedAsyncAnswer = {
+  clientMessageId: string
+  omitted: ReadonlySet<string>
+}
+
 function shownDesktopAsyncQuestions(
   contributors: readonly AsyncQuestionContributor[],
   messages: readonly NativeChatMessage[] | null,
-  host: StructuredAgentSessionAsyncQuestionSkip
+  host: StructuredAgentSessionAsyncQuestionSkip,
+  sourceScope: string,
+  submittedAnswer?: SubmittedAsyncAnswer
 ): readonly AsyncQuestionContributor[] {
   let shown = shownStructuredAgentSessionAsyncQuestions(contributors, messages, host)
   if (!shown.length || !messages?.some(isSavedDirectSend)) {
@@ -89,20 +98,28 @@ function shownDesktopAsyncQuestions(
     if (!isSavedDirectSend(message)) {
       continue
     }
+    const omitted =
+      submittedAnswer && message.id === agentJournalSubmissionKey(submittedAnswer.clientMessageId)
+        ? submittedAnswer.omitted
+        : undefined
     const texts = [
       message.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : [])).join('')
     ]
     if (
+      omitted ||
       shown.some(
         (row) =>
           !upcoming.has(row.sourceRowId) &&
           row.questions.some((question) => quotedByQueuedAnswer(question, texts))
       )
     ) {
-      if (upcoming.size === 0) {
+      if (upcoming.size === 0 && !omitted?.size) {
         return []
       }
-      shown = shown.filter((row) => upcoming.has(row.sourceRowId))
+      shown = shown.filter(
+        (row) =>
+          upcoming.has(row.sourceRowId) || omitted?.has(asyncQuestionOccurrenceId(sourceScope, row))
+      )
     }
   }
   return shown
@@ -116,6 +133,7 @@ export function useNativeChatAsyncQuestions({
   messages,
   settled,
   queuedTexts,
+  submittedAnswer,
   skip
 }: {
   paneKey: string
@@ -126,6 +144,7 @@ export function useNativeChatAsyncQuestions({
   settled: boolean
   /** Texts waiting in the chat's queue; one quoting a question holds it as answered. */
   queuedTexts?: readonly string[]
+  submittedAnswer?: SubmittedAsyncAnswer
   /** The host's saved Skip, on a host that keeps one for every device. */
   skip?: StructuredAgentSessionAsyncQuestionSkip
 }) {
@@ -170,11 +189,14 @@ export function useNativeChatAsyncQuestions({
   const awaiting = skip?.awaiting
   const contributors = useMemo(
     () =>
-      shownDesktopAsyncQuestions(scan?.contributors ?? [], settled ? structure : null, {
-        awaiting,
-        skippedThrough
-      }),
-    [scan, awaiting, settled, structure, skippedThrough]
+      shownDesktopAsyncQuestions(
+        scan?.contributors ?? [],
+        settled ? structure : null,
+        { awaiting, skippedThrough },
+        sourceScope,
+        submittedAnswer
+      ),
+    [scan, awaiting, settled, structure, skippedThrough, sourceScope, submittedAnswer]
   )
   const promptForQueue = useCallback(
     (texts?: readonly string[]) =>
@@ -212,6 +234,14 @@ export function useNativeChatAsyncQuestions({
   return {
     prompt,
     promptForQueue,
+    // Withdrawing a queued answer gives back a question that was absent at Submit.
+    omittedOccurrences: (included: readonly string[] = []) => {
+      const ids = new Set(contributors.map((row) => asyncQuestionOccurrenceId(sourceScope, row)))
+      for (const id of included) {
+        ids.delete(id)
+      }
+      return ids
+    },
     announcement,
     answerPending: scan?.answerPending === true,
     heldSteers,
