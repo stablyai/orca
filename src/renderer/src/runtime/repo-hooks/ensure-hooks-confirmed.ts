@@ -247,7 +247,7 @@ export async function ensureHooksApproved(
       return RUN_ANY
     }
 
-    const content = await readHookScriptContentForApproval({
+    const inspection = readHookScriptContentForApproval({
       state,
       repoId,
       scriptKind,
@@ -255,8 +255,13 @@ export async function ensureHooksApproved(
       groupId: group?.id,
       createSource,
       preinspectedHooks,
+      signal,
       pairing: paired.pairing
     })
+    const content = await raceHookTrustAbort(inspection, signal)
+    if (content === HOOK_TRUST_ABORTED || isCancelled() || signal?.aborted) {
+      return skipHookApproval('cancelled')
+    }
     if (!content.ok) {
       return content.approval
     }

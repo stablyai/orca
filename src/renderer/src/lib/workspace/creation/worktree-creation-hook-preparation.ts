@@ -3,6 +3,10 @@ import {
   type CheckedSetupApproval
 } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { useAppStore } from '@/store/index'
+import {
+  beginVmEnvironmentCheckRun,
+  endVmEnvironmentCheckRun
+} from '@/runtime/ephemeral-vm/ephemeral-vm-environment-check-decision'
 import type { WorktreeCreationRequest } from './pending-worktree-creation'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 import {
@@ -36,6 +40,10 @@ export async function prepareWorktreeCreationHooks(
       undefined,
       trustContext
     )
+  const setupSignal =
+    request.ephemeralVmRecipe && !preparation.keepsSetupAnswer
+      ? beginVmEnvironmentCheckRun(creationId)
+      : undefined
   const confirmed = preparation.keepsSetupAnswer
     ? { setupDecision: request.setupDecision, trustDecision: undefined }
     : await confirmWorkspaceSetupDecision(
@@ -44,10 +52,14 @@ export async function prepareWorktreeCreationHooks(
         request.setupDecision,
         preparation.executionHostId,
         isCancelled,
-        undefined,
+        setupSignal,
         setupHooksCreateSource(request),
         trustContext
-      )
+      ).finally(() => {
+        if (setupSignal) {
+          endVmEnvironmentCheckRun(creationId, setupSignal)
+        }
+      })
   if (confirmed === 'cancelled') {
     return null
   }
