@@ -251,7 +251,10 @@ export function createFolderWorkspaceCatalogActions(
         if (newerLanded && !(await newerLanded) && isHostCatalogIdentityCurrent(get(), fence)) {
           throw new Error('The folder workspace read that replaced this one did not land.')
         }
-        if (options.requireAuthoritative && (!groupsOutcome.ok || !isHydratedFenceCurrent(fence))) {
+        if (
+          options.requireAuthoritative &&
+          (!groupsOutcome.ok || !isHostCatalogFenceCurrent(get, fence))
+        ) {
           throw new Error('Could not confirm the folder workspace catalog')
         }
         if (applied) {

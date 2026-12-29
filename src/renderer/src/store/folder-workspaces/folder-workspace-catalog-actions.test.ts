@@ -538,6 +538,13 @@ it('publishes folders after a failed group refresh without borrowing the cached 
     projectGroups: [makeGroup({ executionHostId: host, connectionId: 'box' })],
     folderWorkspaces: [previous, { ...previous, id: 'legacy' }]
   })
+  const { fetchFolderWorkspaces, getKnownWorktreeById } = useAppStore.getState()
+  const strict = { ...SERVER, withGroups: true, requireAuthoritative: true }
+  const groups = deferred<{ groups: ProjectGroup[] }>()
+  callRuntimeRpcMock.mockImplementation((_target, method) =>
+    method === 'projectGroup.list' ? groups.promise : { folderWorkspaces: [previous] }
+  )
+  const recovering = fetchFolderWorkspaces(strict)
   const folders = [home, makeFolderWorkspace({ id: 'legacy', workspaceStatus: 'todo' })]
   callRuntimeRpcMock.mockImplementation(async (_target, method) => {
     if (method === 'projectGroup.list') {
@@ -545,10 +552,10 @@ it('publishes folders after a failed group refresh without borrowing the cached 
     }
     return { folderWorkspaces: folders }
   })
-  const { fetchFolderWorkspaces, getKnownWorktreeById } = useAppStore.getState()
-  await expect(
-    fetchFolderWorkspaces({ ...SERVER, withGroups: true, requireAuthoritative: true })
-  ).rejects.toThrow('Could not confirm the folder workspace catalog')
+  const unavailable = 'Could not confirm the folder workspace catalog'
+  await expect(fetchFolderWorkspaces(strict)).rejects.toThrow(unavailable)
+  groups.resolve({ groups: [makeGroup()] })
+  await expect(recovering).rejects.toThrow(unavailable)
   expect(getKnownWorktreeById('folder:folder-1', host)?.pairedFolderHostId).toBe('local')
   expect(getKnownWorktreeById('folder:legacy', host)).toMatchObject({
     pairedFolderHostId: null,
