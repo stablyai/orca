@@ -3,7 +3,7 @@ import type { Session } from '../sessions/session'
 import type { SessionInfo } from '../protocol/daemon-session-info'
 import type { WslGuestRoot } from '../../../shared/shell/wsl/wsl-guest-root-marker'
 
-// Why a side table: only the listing reads it, and Session is at its max-lines cap.
+// The spawn key belongs to this session incarnation, including across daemon handover.
 const spawnPaneKeys = new WeakMap<Session, string>()
 
 /** Records the ORCA_PANE_KEY a session was spawned with; reattaching never rewrites it. */

@@ -56,6 +56,7 @@ export type HandoverSessionRecord = {
   sessionId: string
   incarnationId: string
   terminalHandle?: string
+  paneKey?: string
   launchAgent?: TuiAgent
   stepScriptTarget?: StepScriptTarget
   /** Null for none or an unproven one; older daemons omit it. */

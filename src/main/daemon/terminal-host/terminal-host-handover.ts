@@ -13,6 +13,7 @@ import type { RustPtyHostEndpoint } from '../../pty/rust-pty-host/rust-pty-host-
 import type { HandoverSessionRecord } from '../sessions/session-handover-state'
 import { resolveDaemonSessionScrollbackRows } from '../sessions/daemon-session-scrollback-window'
 import type { Session } from '../sessions/session'
+import { readSessionSpawnPaneKey } from './terminal-host-session-listing'
 import {
   assignProcessToHostKillOnCloseJob,
   canReleaseHostProcessKillOnCloseJob
@@ -120,6 +121,10 @@ export async function exportTerminalHostHandover(
         await removeExportedBundle(bundlePath)
         await rustClient.abortHandover()
         return { ok: false, reason: 'session_export_incomplete' }
+      }
+      const paneKey = readSessionSpawnPaneKey(session)
+      if (paneKey) {
+        record.paneKey = paneKey
       }
       await writeAllHandoverText(handle, `${JSON.stringify(record)}\n`)
       exportedCount += 1
