@@ -42,8 +42,12 @@ export function providerRelayStartProblem({
   code,
   message = ''
 }: ProviderRelayRefusal): AgentSessionStartProblem {
+  // An error the daemon threw arrives as its message alone, which Node starts with the code.
+  const thrown = /^(E[A-Z]+): /.exec(message)?.[1] ?? ''
   const reason =
     REASON_OF_CODE.get(code) ??
+    // Before the launch, a missing file is Orca's own, not a program.
+    (thrown === 'ENOENT' ? undefined : REASON_OF_CODE.get(thrown)) ??
     (message.includes('is not private') ? 'folderNotPrivate' : undefined) ??
     (message === 'Provider ownership startup timed out' ? 'noAnswer' : 'other')
   // Only a server without a window keeps that log.
