@@ -13,7 +13,7 @@ import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { awaitUndoAfterFileOperation } from './undo-after-file-operation'
 import {
   commitFileExplorerOp,
-  getFileExplorerHistoryMark
+  startFileExplorerOp
 } from '@/lib/files/explorer/fileExplorerUndoRedo'
 import {
   createRuntimePath,
@@ -213,7 +213,7 @@ export function useFileExplorerInlineInput({
           await renamed
         } else {
           const fullPath = joinPath(inlineInput.parentPath, name)
-          const historyMark = getFileExplorerHistoryMark()
+          const started = startFileExplorerOp()
           try {
             const operationGuard = captureFileExplorerOperationGuard(
               activeWorktreeId,
@@ -241,7 +241,7 @@ export function useFileExplorerInlineInput({
             operationGuard.assertCurrent()
             await createRuntimePath(fileContext, fullPath, kind)
             const parentForRefresh = inlineInput.parentPath
-            commitFileExplorerOp(historyMark, {
+            commitFileExplorerOp(started, {
               undo: async () => {
                 const context = currentContext()
                 await assertCreatedPathUnchanged(context, fullPath, kind)
@@ -278,7 +278,10 @@ export function useFileExplorerInlineInput({
                 }
               )
             }
+            started.end()
           } catch (err) {
+            // Why: ended in both branches, not in finally, which the React Compiler can't lower.
+            started.end()
             await refreshDir(inlineInput.parentPath)
             toast.error(
               stripIpcInvokeWrapper(
