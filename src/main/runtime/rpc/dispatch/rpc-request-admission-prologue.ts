@@ -195,6 +195,10 @@ export function admitRpcRequest<M extends RpcMethod | RpcStreamingMethod>(
               : answer
           }
           reportAgentShareFailure({ stage: 'admission_refused', reason: answer.refusal })
+          if (answer.refusal === 'member_refused') {
+            const { message, data } = botMemberRefusal(runtime, callerScope.botId)
+            return reject(errorResponse(request.id, meta, 'forbidden', message, data))
+          }
           return reject(errorResponse(request.id, meta, 'not_found', answer.refusal))
         },
         (error) => reject(mapDispatcherError(request, meta, error))
