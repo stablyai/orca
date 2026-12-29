@@ -26279,6 +26279,7 @@
         "claudeArtifactToolSearchArtifacts": "成品",
         "claudeArtifactToolSearchPublish": "發佈",
         "claudeArtifactToolSearchTokens": "權杖",
+        "followCodexProviderSearch": "CC Switch",
         "followCodexProviderTitle": "自動跟隨 Codex 供應商變更",
         "followCodexProviderCopy": "同名供應商的 API 位址或金鑰變更後，每個閒置的 Codex 對話會在下次傳送訊息時重新連線。新位址可能收到對話紀錄。",
         "claudeArtifactToolTitle": "Claude Artifacts",

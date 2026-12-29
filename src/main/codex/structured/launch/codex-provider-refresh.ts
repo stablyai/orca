@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import { parse as parseToml } from 'smol-toml'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import { readCodexHomeFile } from './codex-configured-launch-defaults'
 
