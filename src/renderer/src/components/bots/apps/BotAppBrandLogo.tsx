@@ -52,9 +52,13 @@ type BotAppBrand = {
   Icon?: ComponentType<{ className?: string }>
   /** The logo is a white mark for a dark tile: bare, a light theme draws it black. */
   whiteMark?: true
+  /** A black mark on a white tile needs inversion when the dark theme omits its tile. */
+  blackMark?: true
   /** The logo with its near-black ink in white: bare, a dark theme draws it in place of `logo`. */
   darkLogo?: string
 }
+
+const fishAudioBrand: BotAppBrand = { logo: fishAudioLogo, blackMark: true }
 
 /** By connector id or BOT_MCP_APPS id; a new MCP app adds its logo here, and its tile to LOGO_TILES.brand. */
 const BRANDS: Readonly<Record<string, BotAppBrand>> = {
@@ -85,8 +89,8 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   todoist: { logo: todoistLogo },
   zapier: { logo: zapierLogo },
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
-  'fish-voice-agents': { logo: fishAudioLogo },
-  fishvoiceagents: { logo: fishAudioLogo },
+  'fish-voice-agents': fishAudioBrand,
+  fishvoiceagents: fishAudioBrand,
   intercom: { logo: intercomLogo, whiteMark: true },
   playwright: { logo: playwrightLogo }
 }
@@ -138,6 +142,7 @@ export function BotAppBrandLogo({
             box,
             'object-contain',
             bare && brand.whiteMark && 'brightness-0 dark:brightness-100',
+            bare && brand.blackMark && 'dark:invert',
             darkLogo && 'dark:hidden'
           )}
         />
