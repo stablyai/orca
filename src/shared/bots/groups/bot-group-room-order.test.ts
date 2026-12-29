@@ -56,6 +56,15 @@ it('keeps the next answer below a report that finished first on the same member 
     id: 'question',
     text: 'Check this report'
   })
+  const album = {
+    ...question,
+    text: '[Image #1] [Image #2]',
+    images: [...question.images, { name: 'other.png', path: 'other.png', bytes: 2 }]
+  }
+  expect(botGroupRoomTimeline([album, report]).at(-1)?.question).toEqual({
+    id: 'question',
+    imageCount: 2
+  })
   const other = { ...question, turns: [{ ...pending, sessionId: 'another-session' }] }
   expect(shown([other, report], [])).toEqual(['answer', 'report'])
 })

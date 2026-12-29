@@ -34,7 +34,10 @@ export function botGroupRoomOrder<T extends Line>(messages: readonly T[]): T[] {
   ]
 }
 
-export type BotGroupQuestion = NonNullable<BotGroupMessage['serves']>
+export type BotGroupQuestion = NonNullable<BotGroupMessage['serves']> & {
+  /** Only on projected quotes, so the viewer can format the count in its own language. */
+  imageCount?: number
+}
 
 export type BotGroupRoomRow = BotGroupMessage & {
   detached?: true
@@ -111,13 +114,13 @@ function withNeededQuestions(
     if (drawsNothing(row)) {
       return row
     }
-    const question = row.serves
+    const question: BotGroupQuestion | undefined = row.serves
     const asked = question?.from?.operationId ?? question?.id ?? row.rootRequestId ?? row.id
     const near = [above?.id, above?.turns.at(-1)?.operationId, answered].includes(asked)
     above = row
     answered = near ? asked : undefined
     const gone = () => !hasEarlier && !rows.some((other) => botGroupRowHolds(other, asked))
-    if (!question?.text || near || gone()) {
+    if ((!question?.text && !question?.imageCount) || near || gone()) {
       return row
     }
     const known = withQuestion.get(row) ?? { ...row, question }
@@ -166,10 +169,14 @@ function latestReports(messages: readonly BotGroupMessage[]) {
 function questionFor(message: BotGroupMessage): BotGroupQuestion {
   const images = message.images ?? []
   const prompt = stripSentImagePromptMarkers(message.text, images.length)
-  const preview =
-    botRowMessagePreview(prompt) ||
-    (images.length === 1 ? images[0].name : images.length ? `${images.length} images` : '')
-  return { id: message.id, text: sliceAtGraphemeCodeUnitLimit(preview, 500) }
+  const preview = botRowMessagePreview(prompt)
+  if (!preview && images.length > 1) {
+    return { id: message.id, imageCount: images.length }
+  }
+  return {
+    id: message.id,
+    text: sliceAtGraphemeCodeUnitLimit(preview || images[0]?.name || '', 500)
+  }
 }
 
 function withPostedReplies(
