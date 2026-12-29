@@ -39,8 +39,8 @@ export type {
 type Slot = MarkdownIndexedSlot & {
   // Set by the first save; what the row held before then no longer applies.
   saved: boolean
-  // The row's edits are on offer in an editor, waiting for Restore or Discard.
-  offered: boolean
+  // Edits an editor offers back, waiting for Restore or Discard; the row may hold newer typing meanwhile.
+  offered: DocumentEditDraft | null
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
@@ -70,7 +70,7 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
     const created: Slot = {
       draft: null,
       saved: false,
-      offered: false,
+      offered: null,
       markdown,
       indexTarget: markdown ? { scope: markdown.scope, tabId: markdown.tabId } : undefined,
       indexedMeta: null,
@@ -123,9 +123,12 @@ export function saveDocumentEditDraft(
   slot.row.save(draft ? 'deferred' : 'immediate')
 }
 
-export function holdDocumentEditDraftOffer(key: string, offered: boolean): void {
+export function holdDocumentEditDraftOffer(key: string, offered: DocumentEditDraft | null): void {
   slotFor(key).offered = offered
 }
+
+export const getDocumentEditDraftOffer = (key: string): DocumentEditDraft | null =>
+  slots.get(key)?.offered ?? null
 
 export const hasActiveDocumentEditDraft = (key: string): boolean =>
   Boolean(slots.get(key)?.offered || slots.get(key)?.draft)
@@ -133,8 +136,8 @@ export const hasActiveDocumentEditDraft = (key: string): boolean =>
 export const getDocumentEditDraftSnapshot = (key: string): DocumentEditDraft | null =>
   slots.get(key)?.draft ?? null
 
-// The user threw the editor's edits away. Edits on offer stay until that offer's own Discard, and an unread row
-// holds nothing from this page.
+// The user threw the editor's edits away. Edits on offer go back in the row until that offer's own Discard, and an
+// unread row holds nothing from this page.
 export function dropDocumentEditDraft(key: string, markdown?: MarkdownDraftLocation): void {
   const slot = slots.get(key)
   if (!slot) {
@@ -144,8 +147,8 @@ export function dropDocumentEditDraft(key: string, markdown?: MarkdownDraftLocat
     slot.markdown = markdown
     slot.indexTarget = { scope: markdown.scope, tabId: markdown.tabId }
   }
-  if (!slot.offered && (slot.row.state() === 'loaded' || slot.saved)) {
-    saveDocumentEditDraft(key, null, markdown)
+  if (slot.row.state() === 'loaded' || slot.saved) {
+    saveDocumentEditDraft(key, slot.offered, markdown)
   }
 }
 
@@ -224,7 +227,7 @@ export function discardMarkdownTabDraft(
       return currentSlot ? false : clearDirectly()
     }
     const prev = { draft: liveSlot.draft, offered: liveSlot.offered, saved: liveSlot.saved }
-    liveSlot.offered = false
+    liveSlot.offered = null
     saveDocumentEditDraft(key, null)
     const tracker = { version: 0 }
     inFlightDiscards.set(key, tracker)

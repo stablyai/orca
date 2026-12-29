@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { hashMarkdownContent } from '../../../src/shared/editor/markdown/mobile-markdown-document'
 import {
+  getDocumentEditDraftOffer,
+  getDocumentEditDraftSnapshot,
   holdDocumentEditDraftOffer,
   loadDocumentEditDraft,
   releaseDocumentEditDraft,
@@ -20,7 +22,7 @@ export type DocumentEditDraftOffer = {
 type DraftState = {
   key: string | null
   phase: 'pending' | 'ready'
-  // Edits saved before the page was killed, waiting for a decision or superseded by new typing.
+  // Edits saved before the page was killed, waiting for a decision; hidden while there is newer typing.
   offer: DocumentEditDraft | null
 }
 
@@ -76,7 +78,9 @@ export function useDocumentEditDraft({
         saveDocumentEditDraft(draftKey, null, location)
         offer = null
       }
-      holdDocumentEditDraftOffer(draftKey, offer !== null)
+      // Coming back to a tab with newer typing: the row holds that typing, the slot still holds the offer.
+      offer ??= getDocumentEditDraftOffer(draftKey)
+      holdDocumentEditDraftOffer(draftKey, offer)
       setState((current) =>
         current.key === draftKey && current.phase === 'pending'
           ? { key: draftKey, phase: 'ready', offer }
@@ -95,23 +99,19 @@ export function useDocumentEditDraft({
     if (
       state.key !== draftKey ||
       state.phase !== 'ready' ||
-      (state.offer && !hasNewEdits) ||
       !editable ||
       !draftKey ||
       baseHash === null
     ) {
       return
     }
-    holdDocumentEditDraftOffer(draftKey, false)
+    holdDocumentEditDraftOffer(draftKey, state.offer)
     saveDocumentEditDraft(
       draftKey,
-      live === base ? null : { content: live, baseHash, savedAt: Date.now() },
+      live === base ? state.offer : { content: live, baseHash, savedAt: Date.now() },
       latest.current.markdown
     )
-    if (state.offer) {
-      setState({ ...state, offer: null })
-    }
-  }, [base, baseHash, draftKey, editable, hasNewEdits, live, state])
+  }, [base, baseHash, draftKey, editable, live, state])
 
   const offer: DocumentEditDraftOffer | null =
     state.key === draftKey && state.offer && base !== null && !hasNewEdits
@@ -129,7 +129,7 @@ export function useDocumentEditDraft({
     ready: state.key === draftKey && state.phase === 'ready',
     restore: () => {
       if (draftKey && offer?.baseMatches) {
-        holdDocumentEditDraftOffer(draftKey, false)
+        holdDocumentEditDraftOffer(draftKey, null)
         onRestore(offer.content)
         setState((current) => ({ ...current, offer: null }))
       }
@@ -138,8 +138,10 @@ export function useDocumentEditDraft({
       if (!draftKey || !offer) {
         return
       }
-      holdDocumentEditDraftOffer(draftKey, false)
-      saveDocumentEditDraft(draftKey, null, latest.current.markdown)
+      holdDocumentEditDraftOffer(draftKey, null)
+      if (getDocumentEditDraftSnapshot(draftKey) === state.offer) {
+        saveDocumentEditDraft(draftKey, null, latest.current.markdown)
+      }
       setState((current) => ({ ...current, offer: null }))
     }
   }

@@ -113,7 +113,7 @@ afterEach(() => {
   vi.useRealTimers()
 })
 
-it('recovers newer document edits after typing over a pending restore offer', async () => {
+it('keeps new typing over a restore offer, and the offer once that typing is undone or dropped', async () => {
   vi.useFakeTimers()
   installStore()
   const draftKey = 'document-restore-newer-edits'
@@ -147,7 +147,16 @@ it('recovers newer document edits after typing over a pending restore offer', as
     renderer = create(createElement(DocumentEditor))
   })
   try {
+    await act(async () => typeText('# Notes\nx'))
+    await vi.runAllTimersAsync()
+    await act(async () => typeText(base))
+    await vi.runAllTimersAsync()
+    expect(getDocumentEditDraftSnapshot(draftKey)).toMatchObject({ content: '# Old draft\n' })
+
     await act(async () => typeText('# New typing\n'))
+    dropDocumentEditDraft(draftKey)
+    expect(getDocumentEditDraftSnapshot(draftKey)).toMatchObject({ content: '# Old draft\n' })
+    await act(async () => typeText('# New typing, again\n'))
     await act(async () => restore())
     await vi.runAllTimersAsync()
   } finally {
@@ -155,7 +164,9 @@ it('recovers newer document edits after typing over a pending restore offer', as
   }
 
   resetDocumentEditDraftRowsForTests()
-  expect(await loadDocumentEditDraft(draftKey)).toMatchObject({ content: '# New typing\n' })
+  expect(await loadDocumentEditDraft(draftKey)).toMatchObject({
+    content: '# New typing, again\n'
+  })
 })
 
 describe('markdown draft recovery across host-side renames', () => {
@@ -295,7 +306,7 @@ describe('markdown draft recovery across host-side renames', () => {
     expect(hasActiveDocumentEditDraft(oldKey)).toBe(false)
     // Failed discard on an active live slot must restore in-memory draft state instead of dropping it.
     await loadDocumentEditDraft(oldKey, oldLoc)
-    holdDocumentEditDraftOffer(oldKey, true)
+    holdDocumentEditDraftOffer(oldKey, getDocumentEditDraftSnapshot(oldKey))
     expect(await discardMarkdownTabDraft(scope, oldId, refreshed)).toBe(false)
     expect(hasActiveDocumentEditDraft(oldKey)).toBe(true)
     expect(getDocumentEditDraftSnapshot(oldKey)).toMatchObject(refreshed)
@@ -366,7 +377,7 @@ describe('markdown draft recovery across host-side renames', () => {
       loc
     )
     saveDocumentEditDraft(staleKey, { content: 'stale', baseHash: 'h2', savedAt: 40 }, staleLoc)
-    holdDocumentEditDraftOffer(oldKey, true)
+    holdDocumentEditDraftOffer(oldKey, getDocumentEditDraftSnapshot(oldKey))
     await vi.runAllTimersAsync()
 
     // Live offered tab stays orphaned even when doc.isDirty is false; Windows basename fallback works.
