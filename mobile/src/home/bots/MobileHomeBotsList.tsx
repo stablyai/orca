@@ -1,15 +1,8 @@
 import { Fragment, memo, useCallback, useMemo, useState } from 'react'
 import type { ComponentProps, Ref } from 'react'
 import { Text, View, type HostInstance } from 'react-native'
-import {
-  arrangeByFolders,
-  type ArrangedBotFolder
-} from '../../../../src/shared/bots/folders/bot-folder-mirror'
-import {
-  botFolderId,
-  botFolderPath,
-  indexBotFolders
-} from '../../../../src/shared/bots/folders/bot-folder-tree'
+import type { ArrangedBotFolder } from '../../../../src/shared/bots/folders/bot-folder-mirror'
+import { botFolderPath } from '../../../../src/shared/bots/folders/bot-folder-tree'
 import { botSearchTextMatcher } from '../../../../src/shared/bots/sidebar/bot-sidebar-search'
 import { MobileBotRowView } from '../../bots/MobileBotRowView'
 import { CountBadge } from '../../components/feedback/CountBadge'
@@ -20,6 +13,7 @@ import { radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { MobileHomeSectionHeading } from '../MobileHomeSectionHeading'
 import {
+  arrangeHomeBotFolders,
   homeBotFolderSummary,
   separatelyListedFolderKeys,
   type HomeBotFolder
@@ -113,25 +107,17 @@ export const MobileHomeBotsList = memo(function MobileHomeBotsList(props: {
         asking.push(row)
       }
     }
-    const { byId: foldersById, byKey } = indexBotFolders(folders)
-    const separateFolders = new Set(
-      folders.filter(({ pinKey }) => places.has(pinKey)).map(({ id }) => id)
-    )
     const separate = new Set([
       ...pinnedRows.map(({ key }) => key),
       ...askingByKey.keys(),
-      ...Array.from(separateFolders, (id) => foldersById.get(id)!.pinKey)
+      ...folders.filter(({ pinKey }) => places.has(pinKey)).map(({ pinKey }) => pinKey)
     ])
-    const shownFolders = folders.map((folder) => ({
-      ...folder,
-      keys: folder.keys.filter((key) => !separateFolders.has(botFolderId(key) ?? ''))
-    }))
-    const { loose, folders: filed } = arrangeByFolders(
-      rest,
-      { folders: shownFolders },
-      (row) => row.key,
-      separateFolders
-    )
+    const {
+      loose,
+      folders: filed,
+      byId: foldersById,
+      byKey
+    } = arrangeHomeBotFolders(rest, folders, separate)
     const counts = new Map<string, { size: number; hasGroup: boolean }>()
     for (const row of listedRows) {
       for (const { id } of botFolderPath(byKey, row.key)) {

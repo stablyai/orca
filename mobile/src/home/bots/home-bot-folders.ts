@@ -1,4 +1,5 @@
 import {
+  arrangeByFolders,
   botFolderMirrorKeys,
   type BotFolderMirror
 } from '../../../../src/shared/bots/folders/bot-folder-mirror'
@@ -152,6 +153,33 @@ export function filterHomeBotRows(
   return rows.filter(
     (row) => found(row.title) || found(row.hostLabel) || inFoundFolder.has(row.key)
   )
+}
+
+export function arrangeHomeBotFolders(
+  rows: readonly HomeBotRow[],
+  folders: readonly HomeBotFolder[],
+  separate: ReadonlySet<string>
+) {
+  const { byId, byKey, roots } = indexBotFolders(folders)
+  const pinned = new Set(folders.filter(({ pinKey }) => separate.has(pinKey)).map(({ id }) => id))
+  const shown = folders.map((folder) => ({
+    ...folder,
+    keys: folder.keys.filter((key) => !pinned.has(botFolderId(key) ?? ''))
+  }))
+  const kept = new Set(pinned)
+  // A pruned branch can pass its notice up to its parent. A root cannot.
+  if (separate.size) {
+    for (const root of roots) {
+      if (separatelyListedFolderKeys(root, [], byId, separate).length) {
+        kept.add(root.id)
+      }
+    }
+  }
+  return {
+    ...arrangeByFolders(rows, { folders: shown }, (row) => row.key, kept),
+    byId,
+    byKey
+  }
 }
 
 export function separatelyListedFolderKeys(

@@ -293,7 +293,7 @@ it.each(['another click', 'a returning fold'])(
   }
 )
 
-it('keeps a saved reveal across a failed mirror and later history compaction', async () => {
+it.each([1, 2])('keeps a saved reveal after %i failed mirror updates', async (failures) => {
   let now = 100
   let reject = false
   let groups: string[] = []
@@ -326,8 +326,8 @@ it('keeps a saved reveal across a failed mirror and later history compaction', a
     expect(readBotFolders()[0]?.folded).toBe(false)
     const source = { collapsedGroups: groups, botChatFolds: {} }
     expect(source.collapsedGroups).toEqual(['bot-folder:team'])
-    reject = false
     for (let i = 0; i < 64; i++) {
+      reject = i < failures - 1
       now += 10
       toggleBotFolder(readBotFolders()[0]!)
       await setImmediate()

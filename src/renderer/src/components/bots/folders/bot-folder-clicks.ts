@@ -325,7 +325,11 @@ function validInterval(item: unknown): item is FoldInterval {
   )
 }
 
-type FoldDelays = { delayedFolds?: number[]; failedMirrorAt?: number }
+type FoldDelays = {
+  delayedFolds?: number[]
+  failedMirrorAt?: number
+  priorMirrorFailures?: number[]
+}
 
 function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
   const result = new Map<string, FoldInterval[]>()
@@ -340,7 +344,13 @@ function intervals(layout: StoredHistory, waits?: Map<string, FoldDelays>) {
         })
       }
       if (Number.isFinite(folder.failedMirrorAt)) {
-        waits.set(folder.id, { ...waits.get(folder.id), failedMirrorAt: folder.failedMirrorAt })
+        waits.set(folder.id, {
+          ...waits.get(folder.id),
+          failedMirrorAt: folder.failedMirrorAt,
+          priorMirrorFailures: Array.isArray(folder.priorMirrorFailures)
+            ? folder.priorMirrorFailures.slice(1 - recentCompletions).filter(Number.isFinite)
+            : undefined
+        })
       }
     }
     const prior: unknown = folder?.priorFold
@@ -402,9 +412,9 @@ function compact(history: FoldInterval[], delays?: FoldDelays) {
   if (history.length > recentCompletions) {
     // A move can sample a stale mirror or a provisional value while the lock is queued.
     const pinned = new Set(delays?.delayedFolds)
+    const failed = new Set([...(delays?.priorMirrorFailures ?? []), delays?.failedMirrorAt])
     const middle = history.slice(1, -1)
-    const priority = ([from]: FoldInterval) =>
-      from === delays?.failedMirrorAt ? 2 : Number(pinned.has(from))
+    const priority = ([from]: FoldInterval) => (failed.has(from) ? 2 : Number(pinned.has(from)))
     const kept = new Set(
       middle.toSorted((a, b) => priority(a) - priority(b)).slice(2 - recentCompletions)
     )
@@ -457,7 +467,18 @@ export function withFoldHistory(
   if (failedMirrorAt !== undefined) {
     for (const [id, at] of recentFolds) {
       if (at === failedMirrorAt) {
-        waits.set(id, { ...waits.get(id), failedMirrorAt })
+        const delays = waits.get(id)
+        const previous = delays?.failedMirrorAt
+        if (previous !== at) {
+          waits.set(id, {
+            ...delays,
+            failedMirrorAt: at,
+            priorMirrorFailures:
+              previous === undefined
+                ? undefined
+                : [...(delays?.priorMirrorFailures ?? []), previous].slice(1 - recentCompletions)
+          })
+        }
       }
     }
   }
