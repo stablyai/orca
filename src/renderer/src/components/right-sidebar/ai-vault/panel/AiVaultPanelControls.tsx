@@ -1,4 +1,4 @@
-import type React from 'react'
+import * as React from 'react'
 import { refreshRuntimeEnvironmentCatalog } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import {
   ArchiveRestore,
@@ -222,6 +222,8 @@ export function VaultHostScopeMenu({
 export function VaultViewMenu({
   searching = false,
   agents,
+  showSelectedAgentsOnly,
+  onShowSelectedAgentsOnlyChange,
   group,
   hideEmptySessions,
   sessionLimit,
@@ -235,6 +237,8 @@ export function VaultViewMenu({
 }: {
   searching?: boolean
   agents: readonly AiVaultAgent[]
+  showSelectedAgentsOnly: boolean
+  onShowSelectedAgentsOnlyChange: (selectedOnly: boolean) => void
   group: AiVaultGroup
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
@@ -249,6 +253,8 @@ export function VaultViewMenu({
   const t = useTranslate()
   const allAgentsSelected = agents.length === AI_VAULT_AGENTS.length
   const noAgentsSelected = agents.length === 0
+  const visibilityItem = React.useRef<HTMLDivElement>(null)
+  const visibleAgents = showSelectedAgentsOnly ? agents : AI_VAULT_AGENTS
 
   return (
     <DropdownMenu>
@@ -321,11 +327,28 @@ export function VaultViewMenu({
             </DropdownMenuItem>
           </div>
         </div>
-        {AI_VAULT_AGENTS.map((agent) => (
+        <DropdownMenuItem
+          ref={visibilityItem}
+          onSelect={(event) => {
+            event.preventDefault()
+            onShowSelectedAgentsOnlyChange(!showSelectedAgentsOnly)
+          }}
+        >
+          {showSelectedAgentsOnly
+            ? t('components.aiVault.showAllAgents', 'Show all agents')
+            : t('components.aiVault.showSelectedAgentsOnly', 'Show selected only')}
+        </DropdownMenuItem>
+        {visibleAgents.map((agent) => (
           <DropdownMenuCheckboxItem
             key={agent}
             checked={agents.includes(agent)}
-            onCheckedChange={(checked) => onAgentEnabledChange(agent, checked === true)}
+            onCheckedChange={(checked) => {
+              // Keep keyboard focus in the menu when the unchecked row disappears.
+              if (showSelectedAgentsOnly && !checked) {
+                visibilityItem.current?.focus()
+              }
+              onAgentEnabledChange(agent, checked === true)
+            }}
             onSelect={(event) => event.preventDefault()}
           >
             <AgentIcon agent={agent} size={14} />
@@ -374,7 +397,7 @@ export function VaultViewMenu({
             />
           </>
         )}
-        {adjustmentCount > 0 ? (
+        {adjustmentCount > 0 || showSelectedAgentsOnly ? (
           <>
             <DropdownMenuSeparator />
             <DropdownMenuItem onSelect={onReset}>

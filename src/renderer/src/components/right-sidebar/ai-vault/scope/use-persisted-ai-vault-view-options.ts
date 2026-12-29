@@ -132,6 +132,8 @@ function updateDisabledAgents(update: (disabledAgents: AiVaultAgent[]) => AiVaul
 /** `localAgents` gives the panel its own agent filter, starting with those agents; it is never saved. */
 export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAgent[]): {
   agents: AiVaultAgent[]
+  showSelectedAgentsOnly: boolean
+  setShowSelectedAgentsOnly: (selectedOnly: boolean) => void
   sort: AiVaultSort
   searchSort: AiVaultSearchSort
   sessionKind: AiVaultSessionKind
@@ -151,6 +153,15 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   // Build batched menu writes on the updated module copy rather than stale rendered options.
   const options = useSyncExternalStore(subscribe, getOptions)
 
+  const setShowSelectedAgentsOnly = useCallback(
+    (showSelectedAgentsOnly: boolean) =>
+      updateOptions((current) =>
+        current.showSelectedAgentsOnly === showSelectedAgentsOnly
+          ? current
+          : { ...current, showSelectedAgentsOnly }
+      ),
+    []
+  )
   const setSort = useCallback(
     (sort: AiVaultSort) =>
       updateOptions((current) => (current.sort === sort ? current : { ...current, sort })),
@@ -217,7 +228,10 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
       collapsedGroups: current.collapsedGroups,
       // The Session History picker resets only what it shows, so the sidebar keeps its agents and empty-session setting.
       ...(local
-        ? { disabledAgents: current.disabledAgents, hideEmptySessions: current.hideEmptySessions }
+        ? {
+            disabledAgents: current.disabledAgents,
+            hideEmptySessions: current.hideEmptySessions
+          }
         : {})
     }))
     if (local) {
@@ -229,6 +243,8 @@ export function usePersistedAiVaultViewOptions(localAgents?: readonly AiVaultAge
   const agents = useMemo(() => enabledAiVaultAgents(disabledAgents), [disabledAgents])
   return {
     agents,
+    showSelectedAgentsOnly: options.showSelectedAgentsOnly,
+    setShowSelectedAgentsOnly,
     sort: options.sort,
     searchSort: options.searchSort,
     sessionKind: options.sessionKind,
