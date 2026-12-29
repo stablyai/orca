@@ -237,7 +237,7 @@ function escapeSnapshotQuotes(value: string): string {
 
 // agent-browser marks LI/TR containers clickable [cursor:pointer, onclick], focusable [tabindex], with an optional hint.
 const NAMED_CLICKABLE_CONTAINER_REF =
-  /\b(?:listitem|row|LayoutTableRow) "((?:[^"\\]|\\.)+)" \[[^\]]*\bref=e\d+\b[^\]]*\](?: hint="(?:[^"\\]|\\.)*")? (?:clickable|focusable) \[[^\]]*\]/
+  /^\s*- (?:listitem|row|LayoutTableRow) "((?:[^"\\]|\\.)+)" \[[^\]]*\bref=e\d+\b[^\]]*\](?: hint="(?:[^"\\]|\\.)*")? (?:clickable|focusable) \[[^\]]*\]/
 
 function countNamedClickableContainerRefs(snapshot: string): Map<string, number> {
   const counts = new Map<string, number>()
