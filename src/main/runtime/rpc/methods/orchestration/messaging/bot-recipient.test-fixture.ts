@@ -164,7 +164,7 @@ export function setupBotMail(h: ReturnType<typeof createOrchestrationRpcHarness>
   vi.spyOn(runtime.parts.bots.records, 'list').mockImplementation(() => bots)
   vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
   vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+  vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
   const seam = {
     replyTarget: () => ({
       key: { source: 'slack', externalId: 'T1:C1:1712.1:UBOT' },

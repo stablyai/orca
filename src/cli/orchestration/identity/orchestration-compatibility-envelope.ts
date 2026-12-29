@@ -48,6 +48,7 @@ const SESSION_EVIDENCE_METHODS: ReadonlySet<string> = new Set([
 const NAMES_ANY_CALLER: ReadonlySet<string> = new Set([
   'terminal.create',
   'terminal.split',
+  'worktree.create',
   'bots.update',
   'settings.update'
 ])
