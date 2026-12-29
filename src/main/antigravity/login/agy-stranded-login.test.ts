@@ -160,6 +160,19 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     expect(await present(agyLogin())).toBe(false)
   })
 
+  it('cannot be a unified login, which nothing recovers, yet a login file is copied in later', async () => {
+    await writeFile(unifiedFlag(), '')
+    unifiedItem = true
+    await startChat('chat-c')
+    const slot = join(slotDir('chat-c'), 'antigravity-oauth-token-unified')
+    await expect(writeFile(slot, LOGIN)).rejects.toThrow()
+
+    const file = join(home, '.gemini', 'antigravity-cli', 'antigravity-oauth-token-unified')
+    await writeFile(file, LOGIN, { mode: 0o600 })
+    await startChat('chat-c')
+    expect(await readFile(slot, 'utf8')).toBe(LOGIN)
+  })
+
   it('does not override the login agy has from `agy login` since', async () => {
     await agyStrandsLoginIn('chat-c')
     await writeFile(unifiedFlag(), '')
