@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 
-import { beforeEach, expect, it, vi } from 'vitest'
+import { beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { useAppStore } from '@/store'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { isCurrentStatusTarget } from '@/components/sidebar/workspace-status/save-workspace-status-changes'
 import {
@@ -31,8 +32,12 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: (...args: unknown[]) => callRuntimeRpcMock(...args)
 }))
 
+const shown = () => useAppStore.getState().folderWorkspaces
+const shownIds = () => shown().map((row) => row.id)
 type Answer = { folderWorkspaces: FolderWorkspace[] }
 const SERVER = { runtimeEnvironmentId: 'env-remote' }
+const host = 'runtime:env-remote'
+const strictRead = { ...SERVER, withGroups: true, requireAuthoritative: true }
 
 function makeGroup(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
   return {
@@ -50,19 +55,7 @@ function makeGroup(overrides: Partial<ProjectGroup> = {}): ProjectGroup {
   }
 }
 
-function deferred<T>(): {
-  promise: Promise<T>
-  resolve: (value: T) => void
-  reject: (err: unknown) => void
-} {
-  let resolve!: (value: T) => void
-  let reject!: (err: unknown) => void
-  const promise = new Promise<T>((res, rej) => {
-    resolve = res
-    reject = rej
-  })
-  return { promise, resolve, reject }
-}
+const deferred = <T>() => Promise.withResolvers<T>()
 
 async function flushMicrotasks(): Promise<void> {
   for (let turn = 0; turn < 30; turn += 1) {
@@ -71,6 +64,7 @@ async function flushMicrotasks(): Promise<void> {
 }
 
 beforeEach(() => {
+  onTestFinished(() => void vi.unstubAllGlobals())
   callRuntimeRpcMock.mockReset()
   useAppStore.setState({
     projectGroups: [],
@@ -80,14 +74,6 @@ beforeEach(() => {
     removedRuntimeEnvironmentIds: new Set()
   })
 })
-
-function holdAnswers(): ((rows: Answer) => void)[] {
-  const answers: ((rows: Answer) => void)[] = []
-  callRuntimeRpcMock.mockImplementation(
-    () => new Promise<Answer>((resolve) => answers.push(resolve))
-  )
-  return answers
-}
 
 const todo = { id: 'todo', label: 'Todo' }
 const local = makeFolderWorkspace({ id: 'same', executionHostId: 'local', workspaceStatus: 'todo' })
@@ -149,7 +135,6 @@ it('does not retarget a pending status edit when a paired folder is replaced', (
 it.each([true, false])(
   'keeps revisions on the original inherited host (changes group = %s)',
   async (changeGroup) => {
-    const host = 'runtime:env-remote'
     const home = makeGroup({ connectionId: null })
     const away = makeGroup({ id: changeGroup ? 'other' : home.id, connectionId: 'box' })
     const { fetchFolderWorkspaces, getKnownWorktreeById } = useAppStore.getState()
@@ -167,11 +152,7 @@ it.each([true, false])(
       callRuntimeRpcMock.mockImplementation((_target, method) =>
         method === 'projectGroup.list' ? groups.promise : { folderWorkspaces: [row] }
       )
-      const pending = fetchFolderWorkspaces({
-        ...SERVER,
-        withGroups: true,
-        requireAuthoritative: true
-      })
+      const pending = fetchFolderWorkspaces(strictRead)
       await flushMicrotasks()
       groups.resolve({ groups: changeGroup ? [home, away] : [group] })
       await pending
@@ -198,7 +179,6 @@ it.each([null, 'box'])(
   async (connectionId) => {
     const api = window.api
     const before = useAppStore.getState()
-    const host = 'runtime:env-remote'
     const original = makeGroup({ connectionId })
     const other = makeGroup({ connectionId: connectionId ? null : 'box' })
     const source = makeFolderWorkspace({
@@ -216,8 +196,7 @@ it.each([null, 'box'])(
     }
     const columns = [todo, { id: 'completed', label: 'Completed' }]
     const current = () => before.getKnownWorktreeById('folder:folder-1', host)
-    const refresh = () =>
-      before.fetchFolderWorkspaces({ ...SERVER, withGroups: true, requireAuthoritative: true })
+    const refresh = () => before.fetchFolderWorkspaces(strictRead)
     replaceRuntimeEnvironmentRevisions([{ id: 'env-remote', createdAt: 1 }])
     useAppStore.setState({ workspaceStatuses: columns, committedWorkspaceStatuses: columns })
     Object.assign(window, {
@@ -307,10 +286,7 @@ it('refuses hostless status edits on twins even with an active SSH selection', a
   try {
     expect((await before.updateWorktreeMeta(worktreeId, updates)).ok).toBe(false)
     expect(await before.updateWorktreesMeta([{ worktreeId, updates }])).toEqual([])
-    expect(useAppStore.getState().folderWorkspaces.map((row) => row.workspaceStatus)).toEqual([
-      'todo',
-      'qa'
-    ])
+    expect(shown().map((row) => row.workspaceStatus)).toEqual(['todo', 'qa'])
   } finally {
     window.api = api
     useAppStore.setState(before, true)
@@ -342,10 +318,7 @@ it.each([null, ssh])(
     try {
       const finish = (retry: boolean) => finishRemoval(removal, before.updateWorktreeMeta, retry)
       expect(await finish(false)).toBe('retry')
-      expect(useAppStore.getState().folderWorkspaces.map((row) => row.workspaceStatus)).toEqual([
-        'todo',
-        'qa'
-      ])
+      expect(shown().map((row) => row.workspaceStatus)).toEqual(['todo', 'qa'])
       expect(await finish(true)).toBe('retry')
       expect(JSON.parse(localStorage.getItem(removal.key) ?? 'null').cards).toMatchObject([
         { id: 'folder:same', hostId: 'ssh:box', workspaceStatus: 'qa' }
@@ -409,7 +382,6 @@ it.each([true, false])(
   async (ours) => {
     const api = window.api
     const before = useAppStore.getState()
-    const host = 'runtime:env-remote'
     const source = makeFolderWorkspace({
       executionHostId: host,
       workspaceStatus: 'qa',
@@ -470,18 +442,18 @@ it.each([true, false])(
         }
       })
       expect(await finish(true)).toBe('retry')
-      expect(useAppStore.getState().folderWorkspaces).toEqual([source])
+      expect(shown()).toEqual([source])
       // The same paired runtime can also list an SSH twin with the same id and creation time.
       for (listed of [[moved, twin], [twin, moved], [twin]]) {
         expect(await finish(true)).toBe('retry')
         expect(localStorage.getItem(removal.key)).not.toBeNull()
-        expect(
-          useAppStore.getState().folderWorkspaces.find((w) => w.connectionId === 'box')
-        ).toMatchObject({ workspaceStatus: 'qa' })
+        expect(shown().find((w) => w.connectionId === 'box')).toMatchObject({
+          workspaceStatus: 'qa'
+        })
       }
       listed = [moved]
       expect(await finish(true)).toBe('done')
-      expect(useAppStore.getState().folderWorkspaces).toMatchObject([
+      expect(shown()).toMatchObject([
         ours
           ? { workspaceStatus: 'todo', workspaceStatusRevision: 2 }
           : { workspaceStatus: 'completed', workspaceStatusRevision: 1 }
@@ -499,10 +471,10 @@ it.each([true, false])(
 )
 
 it('settles a read that a newer read fenced out only once the newer rows are in the store', async () => {
-  const answers = holdAnswers()
+  const first = deferred<Answer>()
+  const next = deferred<Answer>()
+  callRuntimeRpcMock.mockReturnValueOnce(first.promise).mockReturnValueOnce(next.promise)
   const store = useAppStore.getState()
-  const shownIds = (): string[] =>
-    useAppStore.getState().folderWorkspaces.map((workspace) => workspace.id)
 
   let settled = false
   const opening = store.fetchFolderWorkspaces(SERVER).then(() => {
@@ -511,23 +483,18 @@ it('settles a read that a newer read fenced out only once the newer rows are in 
   })
   // The server's own change notice re-reads the same list while the first read is out.
   const refreshing = store.fetchFolderWorkspaces(SERVER)
-  answers[0]({ folderWorkspaces: [makeFolderWorkspace({ id: 'older' })] })
+  const older = makeFolderWorkspace({ id: 'older' })
+  first.resolve({ folderWorkspaces: [older] })
   await flushMicrotasks()
   expect(settled).toBe(false)
   expect(shownIds()).toEqual([])
 
-  answers[1]({
-    folderWorkspaces: [
-      makeFolderWorkspace({ id: 'older' }),
-      makeFolderWorkspace({ id: 'bot-home' })
-    ]
-  })
+  next.resolve({ folderWorkspaces: [older, makeFolderWorkspace({ id: 'bot-home' })] })
   expect(await opening).toEqual(['older', 'bot-home'])
   await refreshing
 })
 
 it('publishes folders after a failed group refresh without borrowing the cached host', async () => {
-  const host = 'runtime:env-remote'
   const home = makeFolderWorkspace({ connectionId: null, connectionResolved: true })
   const previous = makeFolderWorkspace({
     connectionId: 'box',
@@ -539,12 +506,11 @@ it('publishes folders after a failed group refresh without borrowing the cached 
     folderWorkspaces: [previous, { ...previous, id: 'legacy' }]
   })
   const { fetchFolderWorkspaces, getKnownWorktreeById } = useAppStore.getState()
-  const strict = { ...SERVER, withGroups: true, requireAuthoritative: true }
   const groups = deferred<{ groups: ProjectGroup[] }>()
   callRuntimeRpcMock.mockImplementation((_target, method) =>
     method === 'projectGroup.list' ? groups.promise : { folderWorkspaces: [previous] }
   )
-  const recovering = fetchFolderWorkspaces(strict)
+  const recovering = fetchFolderWorkspaces(strictRead)
   const folders = [home, makeFolderWorkspace({ id: 'legacy', workspaceStatus: 'todo' })]
   callRuntimeRpcMock.mockImplementation(async (_target, method) => {
     if (method === 'projectGroup.list') {
@@ -553,7 +519,7 @@ it('publishes folders after a failed group refresh without borrowing the cached 
     return { folderWorkspaces: folders }
   })
   const unavailable = 'Could not confirm the folder workspace catalog'
-  await expect(fetchFolderWorkspaces(strict)).rejects.toThrow(unavailable)
+  await expect(fetchFolderWorkspaces(strictRead)).rejects.toThrow(unavailable)
   groups.resolve({ groups: [makeGroup()] })
   await expect(recovering).rejects.toThrow(unavailable)
   expect(getKnownWorktreeById('folder:folder-1', host)?.pairedFolderHostId).toBe('local')
@@ -563,65 +529,110 @@ it('publishes folders after a failed group refresh without borrowing the cached 
   })
 })
 
+const siblingHost = 'runtime:env-other'
+const neighbors: FolderWorkspace[] = [local, ssh, { ...local, executionHostId: siblingHost }]
+const expectedDelete = [{ host: 'runtime:env-remote', folderWorkspaceId: 'same' }]
+const otherFolder = makeFolderWorkspace({ id: 'other' })
+
+function setupFolderDeletion(remote: FolderWorkspace[], readGroups?: () => unknown) {
+  const sibling = [local]
+  const catalogs = new Map<string, FolderWorkspace[]>([
+    [host, remote],
+    [siblingHost, sibling],
+    ['local', [local, ssh]]
+  ])
+  const deletions: { host: string; folderWorkspaceId?: string }[] = []
+  const remove = (to: string, { folderWorkspaceId }: { folderWorkspaceId?: string } = {}) => {
+    deletions.push({ host: to, folderWorkspaceId })
+    const rows = catalogs.get(to) ?? []
+    const matches = rows.filter((row) => row.id === folderWorkspaceId)
+    if (matches.length > 1) {
+      throw new Error('selector_ambiguous')
+    }
+    if (matches.length === 1) {
+      rows.splice(rows.indexOf(matches[0]), 1)
+    }
+    return { deleted: matches.length === 1 }
+  }
+  vi.stubGlobal('api', { folderWorkspaces: { delete: remove.bind(null, 'local') } })
+  callRuntimeRpcMock.mockImplementation(async (target: RuntimeClientTarget, method, params) => {
+    const to = target.kind === 'environment' ? `runtime:${target.environmentId}` : 'local'
+    if (method === 'folderWorkspace.list') {
+      return { folderWorkspaces: [...(catalogs.get(to) ?? [])] }
+    }
+    if (method === 'folderWorkspace.delete') {
+      return remove(to, params)
+    }
+    return method === 'projectGroup.list' ? readGroups?.() : undefined
+  })
+  useAppStore.setState({ folderWorkspaces: [...neighbors] })
+  return { deletions, sibling }
+}
+
 it.each([
   { before: undefined, after: null },
   { before: undefined, after: 'box' },
   { before: null, after: 'box' },
   { before: 'old', after: 'box' }
 ])('keeps a deletion while the group changes from $before to $after', async ({ before, after }) => {
-  const host = 'runtime:env-remote'
   const { fetchFolderWorkspaces, deleteFolderWorkspace } = useAppStore.getState()
   const options = { ...SERVER, withGroups: true }
-  useAppStore.setState({ folderWorkspaces: [local] })
-  const cached = before === undefined ? [] : [makeGroup({ connectionId: before })]
-  callRuntimeRpcMock.mockImplementation((_target, method) =>
-    method === 'projectGroup.list' ? { groups: cached } : { folderWorkspaces: [local] }
-  )
-  await fetchFolderWorkspaces(options)
+  const listed = [local]
   const groups = deferred<{ groups: ProjectGroup[] }>()
-  const other = makeFolderWorkspace({ id: 'other' })
-  let listed = [local, other]
-  callRuntimeRpcMock.mockImplementation((_target, method) => {
-    if (method === 'folderWorkspace.delete') {
-      listed = [other]
-      return { deleted: true }
-    }
-    return method === 'projectGroup.list' ? groups.promise : { folderWorkspaces: listed }
-  })
+  const cached = before === undefined ? [] : [makeGroup({ connectionId: before })]
+  const readGroups = vi.fn(() => groups.promise).mockResolvedValueOnce({ groups: cached })
+  const { deletions, sibling } = setupFolderDeletion(listed, readGroups)
+  await fetchFolderWorkspaces(options)
+  expect(shown().at(-1)?.connectionId).toBe(before)
+  listed.push(otherFolder)
   const refresh = fetchFolderWorkspaces(options)
   await flushMicrotasks()
   expect(await deleteFolderWorkspace('same', { executionHostId: host })).toBe(true)
-  expect(useAppStore.getState().folderWorkspaces).toEqual([local])
+  expect(deletions).toEqual(expectedDelete)
+  expect(listed).toEqual([otherFolder])
+  expect(sibling).toEqual([local])
+  expect(shown()).toEqual(neighbors)
   groups.resolve({ groups: [makeGroup({ connectionId: after })] })
   await refresh
-  const shown = () => useAppStore.getState().folderWorkspaces
-  expect(shown()).toMatchObject([local, { id: 'other', executionHostId: host }])
-  const recreated = { ...local, createdAt: 1 }
-  listed = [recreated, other]
-  await fetchFolderWorkspaces({ ...options, requireAuthoritative: true })
-  expect(shown()).toContainEqual(
-    expect.objectContaining({ ...recreated, executionHostId: host, connectionId: after })
-  )
+  expect(shown()).toMatchObject([...neighbors, { id: 'other', executionHostId: host }])
+  listed.push({ ...local, createdAt: 1 })
+  await fetchFolderWorkspaces(strictRead)
+  expect(shown()).toMatchObject([
+    ...neighbors,
+    { id: 'other', executionHostId: host },
+    { ...local, createdAt: 1, executionHostId: host, connectionId: after }
+  ])
 })
 
-it.each([local, ssh])('refuses duplicate folder ids with $executionHostId first', async (first) => {
-  const executionHostId = 'runtime:env-remote'
-  const { fetchFolderWorkspaces, deleteFolderWorkspace } = useAppStore.getState()
-  useAppStore.setState({ folderWorkspaces: [local, ssh] })
-  const folderWorkspaces = first === local ? [local, ssh] : [ssh, local]
-  const refusal = new Error('selector_ambiguous')
-  callRuntimeRpcMock.mockImplementation((_target, method) =>
-    method === 'folderWorkspace.delete' ? Promise.reject(refusal) : { folderWorkspaces }
-  )
-  await fetchFolderWorkspaces(SERVER)
-  const before = structuredClone(useAppStore.getState().folderWorkspaces)
-  const paired = folderWorkspaces.map((row) => ({ ...row, executionHostId }))
-  expect(before).toMatchObject([local, ssh, ...paired])
-  expect(await deleteFolderWorkspace('same', { executionHostId })).toBe(false)
-  expect(useAppStore.getState().folderWorkspaces).toEqual(before)
-  await fetchFolderWorkspaces({ ...SERVER, requireAuthoritative: true })
-  expect(useAppStore.getState().folderWorkspaces).toEqual(before)
-})
+it.each([
+  { rows: [local, ssh], stale: false },
+  { rows: [ssh, local], stale: false },
+  { rows: [local], stale: true }
+])(
+  'refuses duplicates ($rows.0.executionHostId first, stale = $stale)',
+  async ({ rows, stale }) => {
+    const { fetchFolderWorkspaces, deleteFolderWorkspace } = useAppStore.getState()
+    const listed = [...rows, otherFolder]
+    const { deletions, sibling } = setupFolderDeletion(listed)
+    await fetchFolderWorkspaces(SERVER)
+    const before = structuredClone(shown())
+    expect(before).toMatchObject([
+      ...neighbors,
+      ...listed.map((row) => ({ ...row, executionHostId: host }))
+    ])
+    if (stale) {
+      listed.push(ssh)
+      const error = vi.spyOn(console, 'error').mockImplementationOnce(() => {})
+      onTestFinished(() => error.mockRestore())
+    }
+    expect(await deleteFolderWorkspace('same', { executionHostId: host })).toBe(false)
+    expect(deletions).toEqual(stale ? expectedDelete : [])
+    expect(sibling).toEqual([local])
+    expect(shown()).toEqual(before)
+    await fetchFolderWorkspaces({ ...SERVER, requireAuthoritative: true })
+    expect(shown()).toEqual(stale ? [...before, { ...ssh, executionHostId: host }] : before)
+  }
+)
 
 it.each([local, ssh])(
   'keeps a new $executionHostId folder through an older list only',
@@ -685,9 +696,7 @@ it.each([false, true])('keeps creations while groups load with cached rows: %s',
       folderWorkspaces: [makeFolderWorkspace({ id: 'old', projectGroupId: 'g-a', name: 'Old' })]
     })
     await flushMicrotasks()
-    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual([
-      cached ? 'removed' : 'old'
-    ])
+    expect(shownIds()).toEqual([cached ? 'removed' : 'old'])
 
     await useAppStore
       .getState()
@@ -698,18 +707,18 @@ it.each([false, true])('keeps creations while groups load with cached rows: %s',
     groupsRead.resolve({ groups: [makeGroup({ id: 'g-a', name: 'Group A' })] })
     await refresh
 
-    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual(['created', 'old'])
+    expect(shownIds()).toEqual(['created', 'old'])
     expect(
-      getRenderableFolderWorkspaces(
-        useAppStore.getState().folderWorkspaces,
-        useAppStore.getState().projectGroups
-      ).map((pair) => [pair.folderWorkspace.id, pair.projectGroup.name])
+      getRenderableFolderWorkspaces(shown(), useAppStore.getState().projectGroups).map((pair) => [
+        pair.folderWorkspace.id,
+        pair.projectGroup.name
+      ])
     ).toEqual([
       ['created', 'Group A'],
       ['old', 'Group A']
     ])
     await useAppStore.getState().fetchFolderWorkspaces({ runtimeEnvironmentId: 'env-a' })
-    expect(useAppStore.getState().folderWorkspaces.map((w) => w.id)).toEqual(['old'])
+    expect(shownIds()).toEqual(['old'])
   } finally {
     useAppStore.setState({ fetchRuntimeEnvironmentRepos: origFetchRepos })
   }
@@ -721,31 +730,22 @@ it('keeps restored owners when either list fails and clears them when a newer re
   const slowGroups = deferred<{ groups: ProjectGroup[] }>()
   const slowFolders = deferred<Answer>()
 
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: stubs only the catalog IPC calls used by all-host load.
-  window.api = {
+  vi.stubGlobal('api', {
     runtimeEnvironments: {
       list: async () => [{ id: 'env-ok' }, { id: 'env-no-groups' }, { id: 'env-no-folders' }]
     },
     projectGroups: { list: async () => [] },
     folderWorkspaces: { list: async () => [] }
-  } as unknown as Window['api']
+  })
 
-  callRuntimeRpcMock.mockImplementation((target: { environmentId?: string }, method: string) => {
-    if (target.environmentId === 'env-ok') {
-      return Promise.resolve(
-        method === 'projectGroup.list'
-          ? { groups: [makeGroup({ id: 'g-ok' })] }
-          : { folderWorkspaces: [] }
-      )
+  callRuntimeRpcMock.mockImplementation(async ({ environmentId }, method) => {
+    if (method === 'projectGroup.list') {
+      if (environmentId === 'env-no-groups') {
+        return slowGroups.promise
+      }
+      return { groups: [makeGroup({ id: environmentId === 'env-ok' ? 'g-ok' : 'g-nf' })] }
     }
-    if (target.environmentId === 'env-no-groups') {
-      return method === 'projectGroup.list'
-        ? slowGroups.promise
-        : Promise.resolve({ folderWorkspaces: [] })
-    }
-    return method === 'projectGroup.list'
-      ? Promise.resolve({ groups: [makeGroup({ id: 'g-nf' })] })
-      : slowFolders.promise
+    return environmentId === 'env-no-folders' ? slowFolders.promise : { folderWorkspaces: [] }
   })
 
   useAppStore.setState({
