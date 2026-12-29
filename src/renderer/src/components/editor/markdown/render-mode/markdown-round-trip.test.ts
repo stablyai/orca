@@ -484,7 +484,7 @@ describe('rich markdown table cell pipes', () => {
   const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
 
   it('keeps both list items when a command after a table contains a pipe', () => {
-    // Why: the table swallowed the next line, so saving dropped the first list item.
+    // Why: the table swallowed the next line, so the first list item vanished.
     const markdown = `${table('z')}- Run \`npm test | tee test.log\`\n- Publish results\n`
 
     function parseAndSerialize(source: string): string {
