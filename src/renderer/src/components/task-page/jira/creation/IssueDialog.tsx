@@ -327,7 +327,12 @@ export function TaskPageJiraIssueDialog({
                 {t('auto.components.TaskPage.8ff6fdc368', 'Creating…')}
               </>
             ) : (
-              t('auto.components.TaskPage.e15ba2d2eb', 'Create issue')
+              <>
+                {jiraCreateFieldsLoading && visibleJiraCreateFields.length > 0 ? (
+                  <LoaderCircle className="size-4 animate-spin" />
+                ) : null}
+                {t('auto.components.TaskPage.e15ba2d2eb', 'Create issue')}
+              </>
             )}
           </Button>
         </DialogFooter>
