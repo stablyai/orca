@@ -64,7 +64,6 @@ export function MarkdownPreviewImage({
     if (sizeKey) {
       imageSizes.delete(sizeKey)
     }
-    setReserved(null)
     onSourceFailed?.()
   })
   useEffect(() => {
@@ -95,7 +94,11 @@ export function MarkdownPreviewImage({
     const box = sizeKey ? imageSizes.get(sizeKey) : undefined
     return box && !(resolvedSrc && isImageAvailable(resolvedSrc)) ? { sizeKey, box } : null
   })
-  const reserve = reserved && reserved.sizeKey === sizeKey && status !== 'failed'
+  // A later reread of a failed source must not bring the space back.
+  if (reserved && sourceFailed) {
+    setReserved(null)
+  }
+  const reserve = reserved && reserved.sizeKey === sizeKey
   const box = reserve ? reservedImageBoxStyle(reserved.box) : null
   // An authored width follows the pane, but in a table it would widen the column until load.
   if (box && props.width != null && !reserved?.box.inTable) {
