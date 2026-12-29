@@ -7,7 +7,8 @@ A dev build of Orca with simulated agents and a panel beside the chat that puts 
 Always launch it hidden, and keep its output:
 
 ```bash
-ORCA_BACKGROUND_LAUNCH=1 pnpm dev:chat-lab --scenario everything > ~/.cache/<task>/lab.log 2>&1
+mkdir -p ~/.cache/my-task # use your task's name
+ORCA_BACKGROUND_LAUNCH=1 pnpm dev:chat-lab --scenario everything > ~/.cache/my-task/lab.log 2>&1
 ```
 
 - Connect Playwright to the `cdpUrl` on the log's `ORCA_DEV_INSTANCE` line. Do not read `out/dev-instance.json`: the newest launch overwrites it, so you could end up driving the user's window.
