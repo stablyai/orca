@@ -252,7 +252,8 @@ function normalizeInlineHtml(value: string, marked: boolean): string {
     return text ? `*${text}*` : ''
   })
   next = replaceMobileMarkdownPairedMarkupTags(next, ['code', 'kbd'], (_name, inner) => {
-    const text = stripTags(inner)
+    // Markdown never decodes code, so decode here, before &amp;eacute; becomes a literal &eacute;.
+    const text = stripTags(decodeNamedCharacters(inner))
     return text ? `\`${text}\`` : ''
   })
   return next
@@ -331,12 +332,10 @@ function restoreMarkdownCode(
 export function normalizeMobileMarkdownPreviewHtml(content: string, mark?: (s: string) => string) {
   const html = content.replace(/\r\n?/g, '\n')
   const { protectedText, codeSpans, placeholderPrefix } = protectMarkdownCode(html)
-  // Decode once before nested tags are stripped, so &amp;eacute; stays literal.
-  const decoded = decodeNamedCharacters(protectedText)
 
   // Normalize README HTML headers/badges for readable Preview; Source keeps exact bytes.
   let next = replaceMobileMarkdownPairedMarkupTags(
-    mark ? mark(decoded) : decoded,
+    mark ? mark(protectedText) : protectedText,
     ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'],
     (name, inner) => {
       const text = stripTags(normalizeInlineHtml(headingLine(inner), !!mark))
