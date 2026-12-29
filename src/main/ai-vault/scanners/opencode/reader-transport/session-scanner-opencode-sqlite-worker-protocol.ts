@@ -1,3 +1,4 @@
+import type { HermesChatTranscript } from '../../../../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
 import type {
   OpenCodeTranscriptPage,
   OpenCodeTranscriptSignal
@@ -53,6 +54,8 @@ export type OpenCodeNativeChatReadRequest = {
   sessionId: string
   limit?: number
   beforeMessageRowId?: number
+  /** When true on `hermes-history`, also return folded row-ID aliases for overlap matching. */
+  includeAliases?: boolean
   /** When 'zcode', reads apply ZCode's hidden-transcript filter. */
   agent?: 'zcode'
 }
@@ -96,6 +99,7 @@ export type OpenCodeNativeChatReadValue =
   | OpenCodeTranscriptPage
   | OpenCodeTranscriptSignal
   | NativeChatMessage[]
+  | HermesChatTranscript
   | { exists: boolean }
   | null
 

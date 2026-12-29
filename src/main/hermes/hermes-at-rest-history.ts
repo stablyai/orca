@@ -10,7 +10,7 @@ import { activeProviderContext } from '#shared/agent-session/conversation-contex
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import { readHermesChatTranscriptViaWorker } from '../ai-vault/scanners/hermes/session-scanner-hermes-worker'
+import { readHermesChatTranscriptWithAliasesViaWorker } from '../ai-vault/scanners/hermes/session-scanner-hermes-worker'
 import { journalKeyBatches } from '../native-chat/agent-session-journal/history/journal-key-batches'
 import { legacyItemBody } from '../native-chat/agent-session-journal/history-import/journal-replacement-items'
 import { LEGACY_IMPORT_BLOCK_LIMITS } from '../native-chat/agent-session-journal/history-import/journal-transcript-import-limits'
@@ -174,6 +174,7 @@ export async function reconcileHermesAtRestHistory(
     assertCurrent,
     timeoutMs: RECONCILE_TIMEOUT_MS,
     logger,
+    canContinue: (initial, next) => initial.epoch === next.epoch && !next.hasOwnWork,
     readView: (history, viewSignal) =>
       captureHistoryCatchUpView(
         history,
@@ -208,28 +209,39 @@ export async function reconcileHermesAtRestHistory(
         cacheClean = true
         return null
       }
-      const messages = await readHermesChatTranscriptViaWorker(
+      const transcript = await readHermesChatTranscriptWithAliasesViaWorker(
         { dbPath, sessionId: providerSessionId },
         catchUpSignal
       )
       check()
-      if (!messages || messages.length === 0) {
+      if (!transcript || transcript.messages.length === 0) {
         cacheClean = true
         return null
       }
-      const keys = messages.map((message) =>
-        agentJournalItemKey(hermesLegacyIdentity(providerSessionId, message.id))
-      )
+      const { messages, aliasIdsByMessageId } = transcript
+      const candidateKeysPerMessage = messages.map((message) => {
+        const primary = agentJournalItemKey(hermesLegacyIdentity(providerSessionId, message.id))
+        const aliases = aliasIdsByMessageId[message.id]
+        if (!aliases?.length) {
+          return [primary]
+        }
+        return [
+          primary,
+          ...aliases.map((aliasId) =>
+            agentJournalItemKey(hermesLegacyIdentity(providerSessionId, aliasId))
+          )
+        ]
+      })
       const saved = new Set<string>()
-      for (const keyBatch of journalKeyBatches(keys)) {
+      for (const keyBatch of journalKeyBatches([...new Set(candidateKeysPerMessage.flat())])) {
         for (const key of await history.reads.savedItemIds(keyBatch)) {
           saved.add(key)
         }
         check()
       }
       let lastSavedIndex = -1
-      for (let i = keys.length - 1; i >= 0; i--) {
-        if (saved.has(keys[i]!)) {
+      for (let i = candidateKeysPerMessage.length - 1; i >= 0; i--) {
+        if (candidateKeysPerMessage[i]!.some((key) => saved.has(key))) {
           lastSavedIndex = i
           break
         }

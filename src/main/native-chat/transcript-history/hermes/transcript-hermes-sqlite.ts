@@ -66,9 +66,25 @@ function toolCallBlocks(toolCalls: string | null): NativeChatBlock[] {
   })
 }
 
+export type HermesChatTranscript = {
+  messages: NativeChatMessage[]
+  /** Folded row-ID aliases per message ID, populated only for rows folded across compaction carries. */
+  aliasIdsByMessageId: Record<string, string[]>
+}
+
+type ExpandedRow = {
+  messages: NativeChatMessage[]
+  aliases: [string, string[]][]
+}
+
 /** One Hermes display row as chat messages: its reasoning, then its text and tool calls or its tool result. */
-function hermesChatMessages(row: MessageRow, stableId?: string): NativeChatMessage[] {
-  const base = { id: stableId ?? `${row.session_id}:${row.id}`, timestamp: row.timestamp * 1000 }
+function hermesChatMessages(
+  row: MessageRow,
+  identity?: { stableId?: string; aliasIds?: readonly string[] }
+): ExpandedRow {
+  const baseId = identity?.stableId ?? `${row.session_id}:${row.id}`
+  const aliasBases = identity?.aliasIds ?? []
+  const base = { id: baseId, timestamp: row.timestamp * 1000 }
   const content = decodedContent(row)
   if (row.role === 'tool') {
     const output = bounded(
@@ -78,56 +94,75 @@ function hermesChatMessages(row: MessageRow, stableId?: string): NativeChatMessa
           ? content
           : JSON.stringify(content ?? '')
     )
-    return [
-      {
-        ...base,
-        role: 'tool',
-        blocks: [
-          { type: 'tool-result', output, ...(row.tool_call_id ? { callId: row.tool_call_id } : {}) }
-        ],
-        source: 'transcript'
-      }
-    ]
+    return {
+      messages: [
+        {
+          ...base,
+          role: 'tool',
+          blocks: [
+            {
+              type: 'tool-result',
+              output,
+              ...(row.tool_call_id ? { callId: row.tool_call_id } : {})
+            }
+          ],
+          source: 'transcript'
+        }
+      ],
+      aliases: aliasBases.length > 0 ? [[baseId, [...aliasBases]]] : []
+    }
   }
   if (row.role !== 'user' && row.role !== 'assistant') {
-    return []
+    return { messages: [], aliases: [] }
   }
   const messages: NativeChatMessage[] = []
+  const aliases: [string, string[]][] = []
   const text = textParts(content).map((part): NativeChatBlock => ({ type: 'text', text: part }))
   const calls = row.role === 'assistant' ? toolCallBlocks(row.tool_calls) : []
   const parts = (row.reasoning?.trim() ? 1 : 0) + (text.length > 0 ? 1 : 0) + calls.length
   // Each part is its own item, as tool calls render as tool items only on their own.
-  const id = (suffix: string) => (parts > 1 ? `${base.id}:${suffix}` : base.id)
+  const idFor = (prefix: string, suffix: string) => (parts > 1 ? `${prefix}:${suffix}` : prefix)
+  const recordAliases = (messageId: string, suffix: string) => {
+    if (aliasBases.length > 0) {
+      aliases.push([messageId, aliasBases.map((aliasBase) => idFor(aliasBase, suffix))])
+    }
+  }
   if (row.role === 'assistant' && row.reasoning?.trim()) {
+    const messageId = idFor(baseId, 'reasoning')
     messages.push({
       ...base,
-      id: id('reasoning'),
+      id: messageId,
       role: 'reasoning',
       blocks: [{ type: 'text', text: bounded(row.reasoning) }],
       source: 'transcript'
     })
+    recordAliases(messageId, 'reasoning')
   }
   if (text.length > 0) {
-    messages.push({ ...base, id: id('text'), role: row.role, blocks: text, source: 'transcript' })
+    const messageId = idFor(baseId, 'text')
+    messages.push({ ...base, id: messageId, role: row.role, blocks: text, source: 'transcript' })
+    recordAliases(messageId, 'text')
   }
   calls.forEach((call, index) => {
+    const suffix = `call:${index}`
+    const messageId = idFor(baseId, suffix)
     messages.push({
       ...base,
-      id: id(`call:${index}`),
+      id: messageId,
       role: 'assistant',
       blocks: [call],
       source: 'transcript'
     })
+    recordAliases(messageId, suffix)
   })
-  return messages
+  return { messages, aliases }
 }
 
-/** A Hermes conversation's newest history that fits the transcript budget, as Hermes displays it,
- *  oldest first; null when the store doesn't hold it. */
-export function readHermesChatTranscript(args: {
+/** A Hermes conversation's newest history plus folded row-ID aliases for overlap matching. */
+export function readHermesChatTranscriptWithAliases(args: {
   dbPath: string
   sessionId: string
-}): NativeChatMessage[] | null {
+}): HermesChatTranscript | null {
   return readOpenCodeDatabase({
     dbPath: args.dbPath,
     read: (db) => {
@@ -139,29 +174,52 @@ export function readHermesChatTranscript(args: {
       const newestFirst = displayedMessages(
         readMessageIdentities(db, schema, conversation)
       ).toReversed()
-      const stableIdByRowId = new Map(
-        newestFirst.flatMap((row) => (row.stableId ? [[row.id, row.stableId] as const] : []))
+      const identityByRowId = new Map(
+        newestFirst.flatMap((row) =>
+          row.stableId || row.aliasIds
+            ? [[row.id, { stableId: row.stableId, aliasIds: row.aliasIds }] as const]
+            : []
+        )
       )
-      const rows: NativeChatMessage[][] = []
+      const rows: ExpandedRow[] = []
       let size = 0
       for (const row of readMessageBodies(db, schema, newestFirst, {
         full: true,
         tools: true,
         textChars: BLOCK_TEXT_LIMIT
       })) {
-        const messages = hermesChatMessages(row, stableIdByRowId.get(row.id))
-        size += messages.reduce(
+        const expanded = hermesChatMessages(row, identityByRowId.get(row.id))
+        size += expanded.messages.reduce(
           (total, message) => total + Buffer.byteLength(JSON.stringify(message)),
           0
         )
         if (size > TRANSCRIPT_BYTES && rows.length > 0) {
           break
         }
-        rows.push(messages)
+        rows.push(expanded)
       }
-      return rows.toReversed().flat()
+      const ordered = rows.toReversed()
+      const aliasIdsByMessageId: Record<string, string[]> = {}
+      for (const entry of ordered) {
+        for (const [messageId, aliasIds] of entry.aliases) {
+          aliasIdsByMessageId[messageId] = aliasIds
+        }
+      }
+      return {
+        messages: ordered.flatMap((entry) => entry.messages),
+        aliasIdsByMessageId
+      }
     }
   })
+}
+
+/** A Hermes conversation's newest history that fits the transcript budget, as Hermes displays it,
+ *  oldest first; null when the store doesn't hold it. */
+export function readHermesChatTranscript(args: {
+  dbPath: string
+  sessionId: string
+}): NativeChatMessage[] | null {
+  return readHermesChatTranscriptWithAliases(args)?.messages ?? null
 }
 
 /** Whether the store holds this Hermes session, without reading its messages. */

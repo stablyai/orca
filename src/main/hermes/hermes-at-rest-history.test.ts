@@ -19,17 +19,25 @@ import { refreshOpenStructuredAgentSessionAtRestHistory } from '../native-chat/a
 import type { StructuredAgentSessionHostSession } from '../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { recordingStructuredAgentSessionLogger } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-logger.test-fixture'
 import type { StructuredAgentRegistration } from '../native-chat/agent-session-wire/providers/structured-agent-registry'
-import { readHermesChatTranscript } from '../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
+import {
+  readHermesChatTranscript,
+  readHermesChatTranscriptWithAliases
+} from '../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
 import SyncDatabase from '../sqlite/sync-database'
 import { HERMES_LAUNCH_SPEC } from './hermes-acp-launch-spec'
 
 const readTranscriptSpy = vi.fn((args: { dbPath: string; sessionId: string }) =>
   Promise.resolve(readHermesChatTranscript(args))
 )
+const readTranscriptWithAliasesSpy = vi.fn((args: { dbPath: string; sessionId: string }) =>
+  Promise.resolve(readHermesChatTranscriptWithAliases(args))
+)
 
 vi.mock('../ai-vault/scanners/hermes/session-scanner-hermes-worker', () => ({
   readHermesChatTranscriptViaWorker: (args: { dbPath: string; sessionId: string }) =>
-    readTranscriptSpy(args)
+    readTranscriptSpy(args),
+  readHermesChatTranscriptWithAliasesViaWorker: (args: { dbPath: string; sessionId: string }) =>
+    readTranscriptWithAliasesSpy(args)
 }))
 
 const NOW = 1_800_000_000_000
@@ -40,6 +48,7 @@ const cleanupClosers: (() => Promise<void>)[] = []
 
 afterEach(async () => {
   readTranscriptSpy.mockClear()
+  readTranscriptWithAliasesSpy.mockClear()
   for (const close of cleanupClosers.splice(0)) {
     await close()
   }
@@ -333,7 +342,7 @@ describe('Hermes at-rest history refresh and compacted sessions (#90655)', () =>
       'UPDATE sessions SET last_activity_at = ?, transcript_revision = 2 WHERE id = ?'
     ).run(BASE_TS + 1133, providerSessionId)
 
-    readTranscriptSpy.mockClear()
+    readTranscriptWithAliasesSpy.mockClear()
     await harness.refresh(opened)
 
     const items = await listAllJournalBodies(opened.journal)
@@ -341,11 +350,11 @@ describe('Hermes at-rest history refresh and compacted sessions (#90655)', () =>
     expect(bodyText(items[997]!)).toContain('[CONTEXT COMPACTION')
     expect(bodyText(items[998]!)).toBe('post-compaction message 1')
     expect(bodyText(items[1132]!)).toBe('post-compaction message 135')
-    expect(readTranscriptSpy).toHaveBeenCalledTimes(1)
+    expect(readTranscriptWithAliasesSpy).toHaveBeenCalledTimes(1)
 
     // Unchanged state.db + state.db-wal must hit the stat cache with zero extra SQLite reads.
     await harness.refresh(opened)
-    expect(readTranscriptSpy).toHaveBeenCalledTimes(1)
+    expect(readTranscriptWithAliasesSpy).toHaveBeenCalledTimes(1)
     expect((await listAllJournalBodies(opened.journal)).length).toBe(1133)
   })
 
@@ -541,5 +550,338 @@ describe('Hermes at-rest history refresh and compacted sessions (#90655)', () =>
       'sent from orca',
       'turn'
     ])
+  })
+
+  it('catches up only C:4 without duplicating P:2 when pre-upgrade journal saved [P:1, C:3] after compression', async () => {
+    const parentId = '20261213_223000_parent'
+    const childId = '20261213_223100_child'
+    const harness = await setupHermesHarness('chat-90655-preupgrade-full', parentId)
+    const { db } = harness
+
+    db.prepare(
+      `INSERT INTO sessions (id, source, model, parent_session_id, started_at, ended_at, end_reason, title, last_activity_at)
+       VALUES (?, 'tui', 'gpt-5', NULL, ?, ?, 'compression', 'Compressed TUI', ?)`
+    ).run(parentId, BASE_TS, BASE_TS + 10, BASE_TS + 10)
+    db.prepare(
+      `INSERT INTO sessions (id, source, model, parent_session_id, started_at, ended_at, end_reason, title, last_activity_at)
+       VALUES (?, 'tui', 'gpt-5', ?, ?, NULL, NULL, 'Compressed TUI', ?)`
+    ).run(childId, parentId, BASE_TS + 11, BASE_TS + 20)
+
+    const insertMessage = db.prepare(
+      `INSERT INTO messages (session_id, role, content, timestamp, active, compacted, display_order, message_uid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    // P:1 (archived prompt), P:2 (archived reply), C:3 (live carried copy of P:2).
+    insertMessage.run(parentId, 'user', 'question 1', BASE_TS + 1, 0, 1, 1, 'uid-p1')
+    insertMessage.run(parentId, 'assistant', 'carried reply', BASE_TS + 2, 0, 1, 2, 'uid-carry')
+    insertMessage.run(childId, 'assistant', 'carried reply', BASE_TS + 2, 1, 0, 1, 'uid-carry')
+
+    // Seed journal exactly as pre-upgrade main (5c5656f88) imported it: [P:1, C:3].
+    const opened = await harness.openAtRest()
+    await opened.journal.write({
+      kind: 'epoch-replace',
+      reason: 'legacy_import',
+      fence: 1,
+      items: [
+        {
+          identity: {
+            provider: 'legacy',
+            agent: 'hermes',
+            sessionId: parentId,
+            recordId: `${parentId}:1`
+          },
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'question 1' }] },
+          observedAt: (BASE_TS + 1) * 1000,
+          ownerFence: 0
+        },
+        {
+          identity: {
+            provider: 'legacy',
+            agent: 'hermes',
+            sessionId: parentId,
+            recordId: `${childId}:3`
+          },
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'carried reply' }]
+          },
+          observedAt: (BASE_TS + 2) * 1000,
+          ownerFence: 0
+        }
+      ]
+    })
+
+    // Append C:4 after upgrade.
+    insertMessage.run(childId, 'user', 'follow-up C4', BASE_TS + 20, 1, 0, 2, 'uid-c4')
+
+    await harness.refresh(opened)
+
+    const items = await listAllJournalBodies(opened.journal)
+    expect(items.map(bodyText)).toEqual(['question 1', 'carried reply', 'follow-up C4'])
+  })
+
+  it('recognizes alias C:3 and appends C:4 when pre-upgrade journal holds only [C:3] without P:1', async () => {
+    const parentId = '20261213_223200_parent'
+    const childId = '20261213_223300_child'
+    const harness = await setupHermesHarness('chat-90655-preupgrade-only-c3', parentId)
+    const { db } = harness
+
+    db.prepare(
+      `INSERT INTO sessions (id, source, model, parent_session_id, started_at, ended_at, end_reason, title, last_activity_at)
+       VALUES (?, 'tui', 'gpt-5', NULL, ?, ?, 'compression', 'Compressed TUI', ?)`
+    ).run(parentId, BASE_TS, BASE_TS + 10, BASE_TS + 10)
+    db.prepare(
+      `INSERT INTO sessions (id, source, model, parent_session_id, started_at, ended_at, end_reason, title, last_activity_at)
+       VALUES (?, 'tui', 'gpt-5', ?, ?, NULL, NULL, 'Compressed TUI', ?)`
+    ).run(childId, parentId, BASE_TS + 11, BASE_TS + 20)
+
+    const insertMessage = db.prepare(
+      `INSERT INTO messages (session_id, role, content, timestamp, active, compacted, display_order, message_uid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    // P:1 (archived reply) carried to C:2 (live copy) — journal holds only C:2.
+    insertMessage.run(
+      parentId,
+      'assistant',
+      'carried reply',
+      BASE_TS + 2,
+      0,
+      1,
+      1,
+      'uid-carry-only'
+    )
+    insertMessage.run(childId, 'assistant', 'carried reply', BASE_TS + 2, 1, 0, 1, 'uid-carry-only')
+
+    const opened = await harness.openAtRest()
+    await opened.journal.write({
+      kind: 'epoch-replace',
+      reason: 'legacy_import',
+      fence: 1,
+      items: [
+        {
+          identity: {
+            provider: 'legacy',
+            agent: 'hermes',
+            sessionId: parentId,
+            recordId: `${childId}:2`
+          },
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'carried reply' }]
+          },
+          observedAt: (BASE_TS + 2) * 1000,
+          ownerFence: 0
+        }
+      ]
+    })
+
+    // Append C:3 after upgrade.
+    insertMessage.run(childId, 'user', 'follow-up C3', BASE_TS + 20, 1, 0, 2, 'uid-c3')
+
+    await harness.refresh(opened)
+
+    const items = await listAllJournalBodies(opened.journal)
+    expect(items.map(bodyText)).toEqual(['carried reply', 'follow-up C3'])
+  })
+
+  it('matches intermediate aliases across multi-compaction carries and multi-part reasoning+text rows', async () => {
+    const p = '20261213_223400_p'
+    const c1 = '20261213_223500_c1'
+    const c2 = '20261213_223600_c2'
+    const harness = await setupHermesHarness('chat-90655-multi-carry', p)
+    const { db } = harness
+
+    const insertSession = db.prepare(
+      `INSERT INTO sessions (id, source, model, parent_session_id, started_at, ended_at, end_reason, title, last_activity_at)
+       VALUES (?, 'tui', 'gpt-5', ?, ?, ?, ?, 'Multi-carry', ?)`
+    )
+    insertSession.run(p, null, BASE_TS, BASE_TS + 10, 'compression', BASE_TS + 10)
+    insertSession.run(c1, p, BASE_TS + 11, BASE_TS + 20, 'compression', BASE_TS + 20)
+    insertSession.run(c2, c1, BASE_TS + 21, null, null, BASE_TS + 30)
+
+    const insertMessage = db.prepare(
+      `INSERT INTO messages (session_id, role, content, reasoning, timestamp, active, compacted, display_order, message_uid)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    // P:1 -> C1:2 -> C2:3 (multi-part reasoning + text carried twice).
+    insertMessage.run(
+      p,
+      'assistant',
+      'final answer',
+      'chain of thought',
+      BASE_TS + 2,
+      0,
+      1,
+      1,
+      'uid-multi'
+    )
+    insertMessage.run(
+      c1,
+      'assistant',
+      'final answer',
+      'chain of thought',
+      BASE_TS + 2,
+      0,
+      1,
+      1,
+      'uid-multi'
+    )
+    insertMessage.run(
+      c2,
+      'assistant',
+      'final answer',
+      'chain of thought',
+      BASE_TS + 2,
+      1,
+      0,
+      1,
+      'uid-multi'
+    )
+
+    // Pre-upgrade journal was imported after compression 1, so it saved C1:2:reasoning and C1:2:text.
+    const opened = await harness.openAtRest()
+    await opened.journal.write({
+      kind: 'epoch-replace',
+      reason: 'legacy_import',
+      fence: 1,
+      items: [
+        {
+          identity: {
+            provider: 'legacy',
+            agent: 'hermes',
+            sessionId: p,
+            recordId: `${c1}:2:reasoning`
+          },
+          body: {
+            kind: 'message',
+            role: 'reasoning',
+            blocks: [{ type: 'text', text: 'chain of thought' }]
+          },
+          observedAt: (BASE_TS + 2) * 1000,
+          ownerFence: 0
+        },
+        {
+          identity: {
+            provider: 'legacy',
+            agent: 'hermes',
+            sessionId: p,
+            recordId: `${c1}:2:text`
+          },
+          body: {
+            kind: 'message',
+            role: 'assistant',
+            blocks: [{ type: 'text', text: 'final answer' }]
+          },
+          observedAt: (BASE_TS + 2) * 1000,
+          ownerFence: 0
+        }
+      ]
+    })
+
+    // Append C2:4 after compression 2.
+    insertMessage.run(
+      c2,
+      'user',
+      'after second compression',
+      null,
+      BASE_TS + 30,
+      1,
+      0,
+      2,
+      'uid-c2-4'
+    )
+
+    await harness.refresh(opened)
+
+    const items = await listAllJournalBodies(opened.journal)
+    expect(items.map(bodyText)).toEqual([
+      'chain of thought',
+      'final answer',
+      'after second compression'
+    ])
+  })
+
+  it('aborts later commits of a split catch-up when an Orca submission lands between commits', async () => {
+    const providerSessionId = '20261213_224000_split'
+    const harness = await setupHermesHarness('chat-90655-split-guard', providerSessionId)
+    const { db, dbPath } = harness
+
+    db.prepare(
+      `INSERT INTO sessions (id, source, model, started_at, title, last_activity_at)
+       VALUES (?, 'tui', 'gpt-5', ?, 'Split batch test', ?)`
+    ).run(providerSessionId, BASE_TS, BASE_TS + 1)
+
+    const insertMessage = db.prepare(
+      `INSERT INTO messages (session_id, role, content, timestamp, active, compacted, display_order, message_uid)
+       VALUES (?, ?, ?, ?, 1, 0, ?, ?)`
+    )
+    insertMessage.run(providerSessionId, 'user', 'seed message', BASE_TS + 1, 1, 'uid-seed')
+
+    const opened = await harness.openAtRest()
+    const imported = await importLegacyTranscriptIntoJournal({
+      journal: opened.journal,
+      agent: 'hermes',
+      sessionId: providerSessionId,
+      fence: 1,
+      options: { filePath: dbPath }
+    })
+    expect(imported.ok).toBe(true)
+
+    // Append 1,030 messages (> HISTORY_CATCH_UP_MAX_OPERATIONS = 1,024) so reconciliation splits into 2 commit plans.
+    for (let i = 1; i <= 1030; i++) {
+      insertMessage.run(
+        providerSessionId,
+        i % 2 === 1 ? 'user' : 'assistant',
+        `split msg ${i}`,
+        BASE_TS + 1 + i,
+        1 + i,
+        `uid-split-${i}`
+      )
+    }
+
+    // Inject an Orca submission + turn immediately after commit 1 lands, before commit 2 runs.
+    const originalAppendSteps = opened.journal.appendSteps.bind(opened.journal)
+    let commitCount = 0
+    opened.journal.appendSteps = async (...args) => {
+      const result = await originalAppendSteps(...args)
+      commitCount += 1
+      if (commitCount === 1) {
+        const userItem = await opened.journal.appendItem(
+          { provider: 'orca', clientMessageId: 'mid-split-send' },
+          { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'live orca send' }] },
+          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+        await opened.journal.appendItem(
+          {
+            provider: 'legacy',
+            agent: 'hermes',
+            sessionId: 'chat-90655-split-guard',
+            recordId: `turn-lifecycle:p:${providerSessionId}:prompt:mid-split-send`
+          },
+          {
+            kind: 'turn',
+            turnId: 'turn-mid-split',
+            state: 'completed',
+            outcome: 'success',
+            startedAt: NOW,
+            completedAt: NOW + 10,
+            userItemId: userItem.itemId
+          },
+          { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+        )
+      }
+      return result
+    }
+
+    await harness.refresh(opened)
+
+    const items = await listAllJournalBodies(opened.journal)
+    // Commit 1 (1,024 rows) + seed (1) + live Orca user message + turn = 1,027; commit 2 (6 rows) must be aborted.
+    expect(commitCount).toBe(1)
+    expect(items.length).toBe(1027)
+    expect(bodyText(items.at(-2)!)).toBe('live orca send')
+    expect(bodyText(items.at(-1)!)).toBe('turn')
   })
 })
