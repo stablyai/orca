@@ -1,6 +1,6 @@
 // Work a bot's turn starts or asks for stays for whom that turn is: its workers, their reports and
 // follow-ups, and requests to other bots, whatever the chat was last asked.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { startedWorkIsFor, whomBotTurnIsFor } from '../../../../../bots/turns/bot-read-for'
 import { botTurnFor, runningTurnOf } from '../../../../../bots/turns/bot-turn-for'
@@ -43,11 +43,16 @@ vi.mock(
   '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('./bot-recipient.test-fixture')).botChatStatusLineMock
 )
-vi.mock('./recipient-routing', async (original) =>
-  (await import('./bot-recipient.test-fixture')).recipientRoutingMock(
-    await original<typeof RecipientRouting>()
-  )
-)
+const addresses = vi.hoisted(() => ({ chosenByOrca: false }))
+vi.mock('./recipient-routing', async (original) => {
+  const actual = await original<typeof RecipientRouting>()
+  const plain = (await import('./bot-recipient.test-fixture')).recipientRoutingMock(actual)
+  return {
+    ...plain,
+    resolveReplyRecipient: (params: Parameters<typeof actual.resolveReplyRecipient>[0]) =>
+      (addresses.chosenByOrca ? actual : plain).resolveReplyRecipient(params)
+  }
+})
 
 const OWNER = { kind: 'owner' } as const
 const DANA: BotRequestAsker = {
@@ -377,6 +382,135 @@ describe('work a turn starts', () => {
         { userId: 'U_DANA' }
       ])
     }
+  })
+
+  it.each(['is the first', 'repeats the first', 'is refused'] as const)(
+    'counts an asker whose answer to a finished worker %s only when it reaches the worker',
+    async (theirs) => {
+      chatOf(RANGER_THREAD, OWNER)
+      sessionsOf.ranger = [RANGER_THREAD, WORKER]
+      turns(RANGER_THREAD, typed)
+      const worker = await start()
+      const { message: asked } = mail.db.questions.createQuestion({
+        runId: run.id,
+        dispatchId: worker.id,
+        askerHandle: `orca_session_id:${WORKER}`,
+        question: 'Which map?',
+        to: `orca_session_id:${RANGER_THREAD}`,
+        outsideRun: true
+      })
+      // Its chat has finished another task since; what it does now is for whom that one was.
+      const later = await start()
+      mail.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+      const answer = (body: string) =>
+        mail.reply(RANGER_THREAD, {
+          id: asked.id,
+          from: `orca_session_id:${RANGER_THREAD}`,
+          run: worker.run_id,
+          body
+        })
+      if (theirs !== 'is the first') {
+        await answer('The old one')
+      }
+      turns(RANGER_THREAD, fromDana)
+      const reply = answer(theirs === 'is refused' ? 'The new one' : 'The old one')
+      await (theirs === 'is refused'
+        ? expect(reply).rejects.toMatchObject({ code: 'answer_conflict' })
+        : reply)
+
+      const counted = theirs === 'is the first' ? [OWNER, { userId: 'U_DANA' }] : [OWNER]
+      expect(stampOf(mail.db.dispatches.getDispatchContextById(later.id)!)).toEqual(
+        counted.map((person) => expect.objectContaining(person))
+      )
+      startedAsWorker(later)
+      turns(WORKER, mailed(mail.db.questions.getQuestion(asked.id)!.answer_message_id!))
+      expect(await says(WORKER)).toBe(theirs === 'is the first' ? 'someone_else' : 'owner')
+    }
+  )
+
+  /** A question of the finished first task; its chat had another task since, and `next` goes on elsewhere. */
+  const askedAfterReport = async (addressed: boolean) => {
+    chatOf(RANGER_THREAD, OWNER)
+    turns(RANGER_THREAD, typed)
+    const first = await start()
+    const { message: asked } = mail.db.questions.createQuestion({
+      runId: run.id,
+      dispatchId: first.id,
+      askerHandle: `orca_session_id:${WORKER}`,
+      question: 'Which map?',
+      ...(addressed ? { to: `orca_session_id:${RANGER_THREAD}`, outsideRun: true } : {})
+    })
+    const later = await start()
+    mail.db.db.prepare("UPDATE dispatch_contexts SET status = 'completed'").run()
+    const next = follow([OWNER], first.id)
+    turns(RANGER_THREAD, fromDana)
+    return {
+      later,
+      answer: () =>
+        mail.reply(RANGER_THREAD, {
+          id: asked.id,
+          from: `orca_session_id:${RANGER_THREAD}`,
+          run: first.run_id,
+          body: 'The old one'
+        }),
+      question: () => mail.db.questions.getQuestion(asked.id)!,
+      stamps: () =>
+        [later, next].map(({ id }) => stampOf(mail.db.dispatches.getDispatchContextById(id)!))
+    }
+  }
+  const withDana = [OWNER, expect.objectContaining({ userId: 'U_DANA' })]
+
+  it.each([
+    ['in its chat, not where its older task goes on', true, false, [withDana, [OWNER]]],
+    ['where its task goes on, not in its chat', false, false, [[OWNER], withDana]],
+    ['in its chat, which still waits for it', true, true, [withDana, [OWNER]]]
+  ])('counts an asker whose answer reaches a worker %s', async (_at, addressed, waits, stamps) => {
+    const asked = await askedAfterReport(addressed)
+    if (waits) {
+      const { mail: mailPart } = mail.runtime.parts
+      vi.spyOn(mailPart, 'hasMessageWaiterFor').mockImplementation((handle) =>
+        handle.startsWith('question:')
+      )
+      vi.spyOn(mail.runtime, 'notifyMessageWaiters').mockReturnValue(true)
+    }
+    await asked.answer()
+    expect(asked.stamps()).toEqual(stamps)
+  })
+
+  it.each(['coordinates a Run of its own', 'is at a later task'])(
+    'counts an asker at a finished worker’s newest task when its chat %s',
+    async (now) => {
+      onTestFinished(() => void (addresses.chosenByOrca = false))
+      const asked = await askedAfterReport(true)
+      if (now === 'is at a later task') {
+        mail.db.db
+          .prepare("UPDATE dispatch_contexts SET status = 'dispatched' WHERE id = ?")
+          .run(asked.later.id)
+      } else {
+        mail.db.runs.createRun({
+          objective: 'Its own run',
+          coordinatorHandle: null,
+          coordinatorPaneKey: null,
+          coordinatorOrcaSessionId: caller(WORKER).orcaSessionId
+        })
+      }
+      addresses.chosenByOrca = true
+      await asked.answer()
+      const to = mail.db.inbox.getMessageById(asked.question().answer_message_id!)!.to_handle
+      expect(to).toMatch(now === 'is at a later task' ? `dispatch:${asked.later.id}` : /^run:/)
+      expect(asked.stamps()).toEqual([withDana, [OWNER]])
+    }
+  )
+
+  it('keeps no answer whose asker could not be counted, so the same one again counts them', async () => {
+    const asked = await askedAfterReport(true)
+    vi.spyOn(mail.db.dispatchBriefs, 'joinDispatchActsFor').mockImplementationOnce(() => {
+      throw new Error('disk full')
+    })
+    await expect(asked.answer()).rejects.toThrow('disk full')
+    expect(asked.question().status).toBe('pending')
+    await asked.answer()
+    expect(asked.stamps()).toEqual([withDana, [OWNER]])
   })
 
   it('goes on with a finished worker for whom the turn is, the owner again too', () => {
