@@ -1,5 +1,4 @@
 import {
-  getRuntimeSshAccess,
   runtimePairingRepairRoute,
   type PublicKnownRuntimeEnvironment,
   type RuntimePairingRepairRoute
@@ -18,10 +17,6 @@ import {
   type RuntimeHostConnectionState as RuntimeServerConnectionState
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { useAppStoreKeyWhen } from '@/store/use-app-store-keys'
-import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { isSshUserDisconnectedMessage } from '#shared/remote-runtime/ssh/ssh-user-disconnect-message'
-import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   evaluateHostDetails,
   getHostDetailsDescription,
@@ -38,8 +33,6 @@ export type RuntimeServerRowState = {
   /** What went wrong, in full; the row truncates it to one line. */
   problem: string | null
   probeFailed: boolean
-  sshDisconnected: boolean
-  managedStatusError: string | null
   compatibilityBlocked: boolean
   /** The host now runs a different server that refuses this computer's pairing. */
   serverReplaced: boolean
@@ -51,54 +44,12 @@ export type RuntimeServerRowState = {
 
 const selectEntry = (entry: RuntimeEnvironmentStatus | undefined) => entry
 
-function classifySshDisconnect(
-  sshTargetId: string | null,
-  sshStatus: SshConnectionStatus | undefined,
-  entry: RuntimeEnvironmentStatus | undefined,
-  connectionState: RuntimeServerConnectionState,
-  details: RuntimeHostDetails | undefined,
-  managedStatusError: string | null
-) {
-  const probeError = details?.error
-  const sshRefusal = sshTargetId !== null && isSshUserDisconnectedMessage(probeError ?? '')
-  const managedSshRefusal =
-    sshTargetId !== null && isSshUserDisconnectedMessage(managedStatusError ?? '')
-  const snapshot = entry?.snapshot
-  const sshDisconnected =
-    connectionState === 'disconnected' &&
-    !(snapshot?.verification === 'blocked' && !snapshot.retired) &&
-    details?.compatibility?.kind !== 'blocked' &&
-    (sshStatus === 'disconnected' || sshStatus === undefined) &&
-    (sshRefusal || (managedSshRefusal && (!probeError || snapshot?.retired === true)))
-  return {
-    sshDisconnected,
-    managedStatusError: managedSshRefusal ? null : managedStatusError,
-    showProbeError: !sshDisconnected && !sshRefusal,
-    probeFailed:
-      !isConnectedRuntimeHostState(connectionState) &&
-      !sshDisconnected &&
-      !sshRefusal &&
-      details?.status === 'error' &&
-      Boolean(probeError)
-  }
-}
-
 export function useRuntimeServerRowState(
   environment: PublicKnownRuntimeEnvironment,
-  details: RuntimeHostDetails | undefined,
-  managedStatusError: string | null
+  details: RuntimeHostDetails | undefined
 ): RuntimeServerRowState {
   const t = useTranslate()
   const runtimeStatusEntry = useRuntimeHostStatusSelector(environment.id, selectEntry)
-  const sshTargetId = isWebClientLocation()
-    ? null
-    : (getRuntimeSshAccess(environment)?.sshTargetId ?? null)
-  const sshStatus = useAppStoreKeyWhen(
-    sshTargetId !== null,
-    'sshConnectionStates',
-    (states) => (sshTargetId === null ? undefined : states.get(sshTargetId)?.status),
-    undefined
-  )
   // Share the host verdict across Settings surfaces: an unverifiable probe can leave transport connected, so raw entry.status would offer Connect while repository setup still reports reachability.
   const entryReachable =
     runtimeStatusEntry !== undefined &&
@@ -144,22 +95,12 @@ export function useRuntimeServerRowState(
     snapshot.blockedReason === 'server-replaced'
   const compatibilityBlocked =
     !accessRevoked && !serverReplaced && effectiveDetails?.compatibility?.kind === 'blocked'
-  const sshDisconnect = classifySshDisconnect(
-    sshTargetId,
-    sshStatus,
-    runtimeStatusEntry,
-    connectionState,
-    effectiveDetails,
-    managedStatusError
-  )
   return {
     effectiveDetails,
     connectionState,
     isReachable,
     accessRevoked,
     repairRoute,
-    sshDisconnected: sshDisconnect.sshDisconnected,
-    managedStatusError: sshDisconnect.managedStatusError,
     problem: accessRevoked
       ? getRevokedDescription(environment.name, repairRoute, t)
       : serverReplaced
@@ -168,10 +109,9 @@ export function useRuntimeServerRowState(
             '{{value0}} is not the Orca server this computer paired with: Orca connects to the host as a different SSH user, or its server was reinstalled. Open the ⋯ menu here and choose Forget…, then connect the SSH host to pair with its current server.',
             { value0: environment.name }
           )
-        : sshDisconnect.showProbeError
-          ? getHostDetailsDescription(effectiveDetails, t)
-          : null,
-    probeFailed: sshDisconnect.probeFailed,
+        : getHostDetailsDescription(effectiveDetails, t),
+    probeFailed:
+      !isReachable && effectiveDetails?.status === 'error' && Boolean(effectiveDetails.error),
     compatibilityBlocked,
     serverReplaced,
     descriptorStatus,

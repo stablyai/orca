@@ -13,9 +13,6 @@ import { RuntimeDefaultHostFallback } from './catalog/runtime-default-host-fallb
 import { LOCAL_RUNTIME_VALUE, NO_RUNTIME_VALUE } from './catalog/runtime-environment-selection'
 import type { ManagedServerCatalog } from './managed-servers/use-managed-server-catalog'
 import type { RuntimeHostDetails } from './catalog/runtime-environment-host-details'
-import { RuntimeServerRow } from './server-rows/runtime-server-row'
-import type { ManagedServerLifecycle } from './managed-servers/use-managed-server-lifecycle'
-import { formatSshUserDisconnectedMessage } from '#shared/remote-runtime/ssh/ssh-user-disconnect-message'
 
 const LONG_NAME = 'shared-build-server-for-the-integration-test-farm-west-rack-07'
 
@@ -414,63 +411,4 @@ export const defaultServerMenu = defineFixture({
 export const failedUpdateMenu = defineFixture({
   ...sectionFixture({ phases: ['failed', 'current', 'current'] }),
   interact: openMenu('button[aria-label="More actions for dev-box"]')
-})
-
-function seededManagedServer(name: string, error: string): React.JSX.Element {
-  const fixtureEnvironment: PublicKnownRuntimeEnvironment = {
-    ...environment(name, name, 'ws://127.0.0.1:6768'),
-    orcadDeployment: {
-      sshTargetId: name,
-      sshTargetGeneration: 1,
-      localPort: 6768,
-      remotePort: 6768
-    }
-  }
-  const lifecycle: ManagedServerLifecycle = {
-    status: null,
-    statusError: error,
-    recovery: null,
-    busy: null,
-    confirmingStop: false,
-    confirmingForget: false,
-    confirmingRestore: false,
-    confirmingForceUpdate: null,
-    setConfirmingForceUpdate: () => {},
-    setConfirmingStop: () => {},
-    setConfirmingForget: () => {},
-    setConfirmingRestore: () => {},
-    loadStatus: async () => {},
-    run: async () => {}
-  }
-  return (
-    <RuntimeServerRow
-      key={name}
-      environment={fixtureEnvironment}
-      details={{ status: 'error', error, runtimeStatus: null, compatibility: null }}
-      managed={lifecycle}
-      remoteUpdate={undefined}
-      isActive={false}
-      remoteServerUpdatesRunning={false}
-      connecting={false}
-      switching={false}
-      disconnecting={false}
-      removing={false}
-      isBusy={false}
-      onDisconnect={() => {}}
-      onConnect={(server) =>
-        window.dispatchEvent(new CustomEvent('fixture-server-connect', { detail: server.id }))
-      }
-      onRemove={() => {}}
-    />
-  )
-}
-
-export const managedSshDisconnect = defineFixture({
-  width: 720,
-  render: () => (
-    <div className="divide-y divide-border rounded-lg border border-border bg-card">
-      {seededManagedServer('example-ssh', formatSshUserDisconnectedMessage('example-ssh'))}
-      {seededManagedServer('example-failed-server', 'The Orca server did not start.')}
-    </div>
-  )
 })

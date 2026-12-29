@@ -34,6 +34,7 @@ import {
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
 import { RuntimeSshAccessDialog } from '../ssh-access/runtime-ssh-access-dialog'
 import {
+  getManagedServerStatusProblem,
   getManagedServerSummary,
   ManagedServerConfirmations,
   ManagedServerDetailLines,
@@ -122,7 +123,7 @@ export function RuntimeServerRow({
   const menuTriggerRef = useRef<HTMLButtonElement>(null)
   const [sshDialogOpen, setSshDialogOpen] = useState(false)
   const [expanded, setExpanded] = useState(false)
-  const row = useRuntimeServerRowState(environment, details, managed?.statusError ?? null)
+  const row = useRuntimeServerRowState(environment, details)
   const managedForgettable = managed ? managedServerForgettable(managed, row.serverReplaced) : false
   const actionBusy = connecting || switching || disconnecting || removing
   const repairable = row.repairRoute === 'access-link'
@@ -162,7 +163,6 @@ export function RuntimeServerRow({
       accessRevoked: row.accessRevoked,
       compatibilityBlocked: row.compatibilityBlocked,
       probeFailed: row.probeFailed,
-      sshDisconnected: row.sshDisconnected,
       connecting,
       disconnecting,
       remoteUpdate,
@@ -183,7 +183,7 @@ export function RuntimeServerRow({
       environment,
       row,
       remoteUpdate,
-      managedStatusError: row.managedStatusError,
+      managedStatusError: managed ? getManagedServerStatusProblem(managed) : null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
       managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
@@ -299,9 +299,7 @@ export function RuntimeServerRow({
             sshRoute={sshRoute}
             unreachable={row.probeFailed}
           >
-            {managed && (!row.sshDisconnected || managed.status || row.managedStatusError) ? (
-              <ManagedServerDetailLines lifecycle={managed} statusError={row.managedStatusError} />
-            ) : null}
+            {managed ? <ManagedServerDetailLines lifecycle={managed} /> : null}
           </RuntimeServerRowDetails>
         ) : null}
       </>
