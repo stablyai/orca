@@ -35,24 +35,23 @@ function isClosingFence(line: string, fence: CodeFence): boolean {
 
 // Restore only indentation, never the unredacted source of a connector reply.
 export function telegramFenceIndent(text: string, original?: string | null): string {
-  if (!original || !/^(?:`{4,}|~{4,})/.test(text)) {
+  if (!original || !text.startsWith('````')) {
     return text
   }
-  const indent = /^(?:[ \t]*\r?\n)*( {4,})(?=`{4,}|~{4,})/.exec(original)?.[1]
+  const indent = /^(?:[ \t]*\r?\n)*( {4,})(?=`{4,})/.exec(original)?.[1]
   return indent ? indent + text : text
 }
 
 function canBeLiteralExample(lines: readonly string[], start: number, fence: CodeFence): boolean {
-  if (fence.indent < 4) {
+  if (fence.indent < 4 || fence.char !== '`' || fence.length < 4) {
     return false
   }
   let previous = start - 1
   while (previous >= 0 && !lines[previous]?.trim()) {
     previous -= 1
   }
-  // With no surrounding prose, keep ordinary three-marker bot snippets highlighted.
   if (previous < 0) {
-    return fence.length >= 4
+    return true
   }
   // Indentation immediately after an instruction, or under a step, belongs to that step.
   const prior = lines[previous] ?? ''

@@ -104,6 +104,20 @@ describe('telegram-format', () => {
     )
   })
 
+  it('keeps indented triple-backtick commands highlighted after instructions', () => {
+    const command = '    ```sh\n    echo ok\n    ```'
+    for (const intro of [
+      'Run this:',
+      'Step 1: install',
+      'a) Install',
+      '- Run the following\ncommand:'
+    ]) {
+      expect(markdownToTelegramHtml(`${intro}\n\n${command}`)).toContain(
+        '<pre><code class="language-sh">echo ok</code></pre>'
+      )
+    }
+  })
+
   it('parses CommonMark code fences without swallowing prose on inline backticks or rich info strings', () => {
     expect(markdownToTelegramHtml('``` foo ```\n\n**Next step:** run tests')).toBe(
       '<code>foo</code>\n\n<b>Next step:</b> run tests'
