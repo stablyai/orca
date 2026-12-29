@@ -34,9 +34,12 @@ export const NEW_PROFILE_COHORT_SEEDS = {
   experimentalActivityCenter: DEFAULT_EXPERIMENTAL_SETTINGS.experimentalActivityCenter,
   showPluginsButton: true,
   sidebarSectionsIntro: 'new',
+  // For people who knew the old sidebar; an update never makes a new profile eligible.
+  unifiedSidebarIntro: 'dismissed',
   showMobileButton: false,
   deleteOrcaChatsWithWorkspace: true,
   deleteAgentTranscriptsWithWorkspace: false,
+  terminalEqualizeSplitsNoticePending: false,
   orcaChatHistoryNoticeEligible: false,
   workspaceCleanupPolicy: getDefaultWorkspaceCleanupRules()
 } as const satisfies Partial<GlobalSettings>
@@ -93,6 +96,7 @@ export const EXISTING_PROFILE_ON_COHORT_KEYS = [
   'nativeChatQueueFollowUps',
   'nativeChatComposerDetails',
   'nativeChatContinueInTerminalButton',
+  'terminalEqualizeSplitsNoticePending',
   'orcaChatHistoryNoticeEligible'
 ] as const satisfies readonly (keyof typeof NEW_PROFILE_COHORT_SEEDS)[]
 

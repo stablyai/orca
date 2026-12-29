@@ -1,10 +1,8 @@
 import { readFile } from 'node:fs/promises'
 import { join, sep } from 'node:path'
-import {
-  CLAUDE_CLI_NOT_FOUND_MESSAGE,
-  CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE
-} from '#shared/agent-accounts/claude/claude-sign-in-link'
+import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { buildConfiguredProxyEnv, type NetworkProxySettings } from '#shared/network/network-proxy'
 import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
@@ -165,14 +163,16 @@ export function formatClaudeCommandExitError(args: {
   missingCli: boolean
 }): Error {
   const trimmedOutput = args.output.trim()
+  if (trimmedOutput) {
+    return new Error(`Claude command failed: ${trimmedOutput}`)
+  }
   // A bare name means no install was found; the console that said so has already closed.
-  return new Error(
-    trimmedOutput
-      ? `Claude command failed: ${trimmedOutput}`
-      : args.missingCli
-        ? CLAUDE_CLI_NOT_FOUND_MESSAGE
-        : `Claude command exited with code ${args.code ?? 'unknown'}.`
-  )
+  if (args.missingCli) {
+    return new HostCopyError('claudeCliNotFound')
+  }
+  return args.code === null
+    ? new HostCopyError('claudeCommandExitedWithoutCode')
+    : new HostCopyError('claudeCommandExited', { code: String(args.code) })
 }
 
 // Match account terminals; the token exchange after the browser callback needs the configured proxy.

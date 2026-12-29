@@ -1,8 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { registerPty, unregisterPty } from '../memory/pty-registry'
+import type { WorkspacePort } from '#shared/workspace/ports/workspace-ports'
+import { AdvertisedUrlWatcher } from './advertised-url-watcher'
 import {
   attributePortsToWorkspaces,
-  normalizeWorkspacePortProbes
+  enrichPort,
+  normalizeWorkspacePortProbes,
+  reconcileAdvertisedUrls
 } from './local-workspace-port-attribution'
 import {
   parseNetstatListeningOutput,
@@ -22,8 +26,55 @@ const winTestHost = vi.hoisted((): { netstatOutput: string; rows: WinProcessRow[
   rows: []
 }))
 
+const darwinTestHost = vi.hoisted(
+  (): {
+    psRows: { pid: number; ppid: number; lstart: string; startedAtMs?: number }[]
+    listeners: { port: number; pid: number; cwd: string }[]
+  } => ({ psRows: [], listeners: [] })
+)
+
 vi.mock('./port-scan-command-client', () => ({
-  runPortScanCommand: async () => ({ stdout: winTestHost.netstatOutput, spawnMs: 5 })
+  runPortScanCommand: async (command: string, args: string[]) => {
+    if (process.platform !== 'darwin') {
+      return { stdout: winTestHost.netstatOutput, spawnMs: 5 }
+    }
+    if (command === '/usr/sbin/lsof' && args.includes('-iTCP')) {
+      const rows = darwinTestHost.listeners
+        .map(({ port, pid }) => `p${pid}\ncnode\nf10\ndsock-${pid}-${port}\nn127.0.0.1:${port}`)
+        .join('\n')
+      return { stdout: rows ? `${rows}\n` : '', spawnMs: 5 }
+    }
+    if (command === '/usr/sbin/lsof') {
+      return {
+        stdout: darwinTestHost.listeners.map(({ pid, cwd }) => `p${pid}\nn${cwd}\n`).join(''),
+        spawnMs: 5
+      }
+    }
+    if (command === '/bin/ps' && args[0] === '-p') {
+      const pids = args[1].split(',').map(Number)
+      return {
+        stdout: darwinTestHost.psRows
+          .filter(({ pid }) => pids.includes(pid))
+          .map(({ pid, lstart }) => ` ${pid} ${lstart} node server.js\n`)
+          .join(''),
+        spawnMs: 5
+      }
+    }
+    return { stdout: '', spawnMs: 5 }
+  }
+}))
+
+vi.mock('#shared/process-observation/tables/cheap-process-table-snapshot-reader', () => ({
+  getCheapProcessTableSnapshot: async () =>
+    darwinTestHost.psRows.map(({ pid, ppid, lstart, startedAtMs }) => ({
+      startedAtMs,
+      pid,
+      ppid,
+      pgid: pid,
+      tpgid: pid,
+      stat: 'S',
+      startTime: lstart
+    }))
 }))
 
 vi.mock('../windows/windows-process-table', () => ({
@@ -220,5 +271,263 @@ describe('scanPlatformListeningPorts on Windows with ancestor terminal PTYs', ()
     const scan = await scanPlatformListeningPorts({ requireMetadata: true })
 
     expect(scan.ports[0].terminalWorktreeId).toBeUndefined()
+  })
+
+  it('keeps terminalWorktreeId fallback to an outer workspace PTY past a null-worktree inner PTY', async () => {
+    registeredPtyIds.push('pty-win-outer', 'pty-win-inner-null')
+    registerPty({
+      ptyId: 'pty-win-outer',
+      worktreeId: 'repo1::D:\\work\\app',
+      sessionId: 'pty-win-outer',
+      paneKey: null,
+      pid: 4000
+    })
+    registerPty({
+      ptyId: 'pty-win-inner-null',
+      worktreeId: null,
+      sessionId: 'pty-win-inner-null',
+      paneKey: null,
+      pid: 4100
+    })
+    winTestHost.netstatOutput =
+      '  TCP    127.0.0.1:43112        0.0.0.0:0              LISTENING       20396'
+    winTestHost.rows = [
+      {
+        pid: 4000,
+        ppid: 1000,
+        name: 'powershell.exe',
+        command: 'powershell.exe',
+        creationTimeMs: 1000
+      },
+      {
+        pid: 4100,
+        ppid: 4000,
+        name: 'powershell.exe',
+        command: 'powershell.exe',
+        creationTimeMs: 1050
+      },
+      { pid: 20396, ppid: 4100, name: 'node.exe', command: 'node srv.js', creationTimeMs: 1200 }
+    ]
+
+    const scan = await scanPlatformListeningPorts({ requireMetadata: true })
+    expect(scan.ports[0].terminalWorktreeId).toBe('repo1::D:\\work\\app')
+    expect(scan.ports[0].terminalPtyId).toBe('pty-win-inner-null')
+  })
+})
+
+describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS)', () => {
+  const realPlatform = process.platform
+  const worktreeId = 'wt-ports'
+  const worktreePath = '/tmp/orca-ports-app'
+  const t0 = Date.now() - 600_000
+  const lstart = (offsetSec: number) => new Date(t0 + offsetSec * 1000).toISOString()
+  const registeredPtyIds: string[] = []
+  let watcher: AdvertisedUrlWatcher
+
+  beforeEach(() => {
+    Object.defineProperty(process, 'platform', { value: 'darwin', configurable: true })
+    for (const [ptyId, pid] of [
+      ['pty-a', 4000],
+      ['pty-b', 8000]
+    ] as const) {
+      registerPty({
+        ptyId,
+        worktreeId,
+        sessionId: ptyId,
+        paneKey: null,
+        pid
+      })
+      registeredPtyIds.push(ptyId)
+    }
+    watcher = new AdvertisedUrlWatcher({ now: () => t0 + 120_000 })
+    watcher.bindPty('pty-a', worktreeId)
+    watcher.bindPty('pty-b', worktreeId)
+    darwinTestHost.psRows = [
+      { pid: 4000, ppid: 1, lstart: lstart(0) },
+      { pid: 8000, ppid: 1, lstart: lstart(0) }
+    ]
+    darwinTestHost.listeners = []
+  })
+
+  afterEach(() => {
+    watcher.clear()
+    for (const ptyId of registeredPtyIds.splice(0)) {
+      unregisterPty(ptyId)
+    }
+    Object.defineProperty(process, 'platform', { value: realPlatform, configurable: true })
+  })
+
+  function setListener(
+    port: number,
+    pid: number,
+    extraRows: { pid: number; ppid: number; lstart: string; startedAtMs?: number }[]
+  ) {
+    darwinTestHost.psRows = [
+      { pid: 4000, ppid: 1, lstart: lstart(0) },
+      { pid: 8000, ppid: 1, lstart: lstart(0) },
+      ...extraRows
+    ]
+    darwinTestHost.listeners = [{ port, pid, cwd: worktreePath }]
+  }
+
+  function advertisedOrigin(row: WorkspacePort): string | null {
+    return row.kind === 'workspace' ? (row.advertisedUrl ?? null) : null
+  }
+
+  async function scanRows(port: number) {
+    return (await runLocalScan()).filter((row) => row.port === port)
+  }
+
+  async function runLocalScan() {
+    const scan = await scanPlatformListeningPorts({ requireMetadata: true })
+    const probes = normalizeWorkspacePortProbes([
+      { id: worktreeId, repoId: 'repo', displayName: 'app', path: worktreePath }
+    ])
+    const attributed = attributePortsToWorkspaces(scan.ports, probes)
+    reconcileAdvertisedUrls(attributed, probes, watcher)
+    return attributed.map((p) => enrichPort(p, watcher, 'live'))
+  }
+
+  it('keeps a reprinted HTTPS origin when the same PTY starts a new listener PID', async () => {
+    watcher.ingest('pty-a', '- Local: https://localhost:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    const before = await scanRows(3000)
+    expect(before.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([
+      ['https://localhost:3000', 'https']
+    ])
+
+    // Same terminal reprints while last scan snapshot still lists the old PID.
+    watcher.ingest('pty-a', '- Local: https://localhost:3000\n', t0 + 30_000)
+    setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(29) }])
+    const after = await scanRows(3000)
+    expect(after.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([
+      ['https://localhost:3000', 'https']
+    ])
+  })
+
+  it('gives a reprinted custom host one pre-bind absent scan, then evicts on a second absence', async () => {
+    watcher.ingest('pty-a', 'Local: http://myapp.localhost:5173/\n', t0 + 10_000)
+    setListener(5173, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    expect((await scanRows(5173)).map((r) => advertisedOrigin(r))).toEqual([
+      'http://myapp.localhost:5173'
+    ])
+
+    watcher.ingest('pty-a', 'Local: http://myapp.localhost:5173/\n', t0 + 30_000)
+    darwinTestHost.listeners = [] // Compiling before binding.
+    expect(await runLocalScan()).toEqual([])
+    setListener(5173, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(29) }])
+    expect((await scanRows(5173)).map((r) => advertisedOrigin(r))).toEqual([
+      'http://myapp.localhost:5173'
+    ])
+
+    // Another reprint followed by two consecutive absences must evict.
+    watcher.ingest('pty-a', 'Local: http://myapp.localhost:5173/\n', t0 + 60_000)
+    darwinTestHost.listeners = []
+    await runLocalScan()
+    await runLocalScan()
+    expect(
+      watcher.lookup(worktreeId, 5173, 5002, {
+        terminalPtyId: 'pty-a',
+        creationTimeMs: t0 + 29_000
+      })
+    ).toBeUndefined()
+  })
+
+  it('drops a reprinted origin immediately when another PTY silent listener takes the port', async () => {
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    await scanRows(3000)
+
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 30_000)
+    // Different terminal's process tree takes port 3000 without printing a URL.
+    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(31) }])
+    const rows = await scanRows(3000)
+    expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+  })
+
+  it('drops a reprinted origin when a silent server started later in the same PTY takes the port', async () => {
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    await scanRows(3000)
+
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 30_000)
+    // The new server's own lower-ranked banner must not count as another reprint.
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 40_000)
+    setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(35) }])
+    const rows = await scanRows(3000)
+    expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+  })
+
+  it.each([
+    { startedAtMs: t0 + 30_200, origin: 'https://app.local:3000' },
+    { startedAtMs: t0 + 30_800, origin: null }
+  ])('tells apart servers started within the second of the reprint', async (server) => {
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    await scanRows(3000)
+
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 30_500)
+    const { startedAtMs, origin } = server
+    setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(30), startedAtMs }])
+    expect((await scanRows(3000)).map((r) => advertisedOrigin(r))).toEqual([origin])
+  })
+
+  it('drops a reprinted origin when the new listener has no known start time', () => {
+    const scan = (pid: number) => {
+      const listener = { port: 3000, pid, terminalPtyId: 'pty-a' }
+      watcher.reconcileWorkspaces(new Map([[worktreeId, [listener]]]))
+      return watcher.lookup(worktreeId, 3000, pid, listener)?.origin
+    }
+    watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+    expect(scan(5001)).toBe('https://localhost:3000')
+
+    watcher.ingest('pty-a', 'GET https://localhost:3000/\n', t0 + 30_000)
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 40_000)
+    expect(scan(5002)).toBeUndefined()
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 50_000)
+    expect(scan(5002)).toBe('http://localhost:3000')
+  })
+
+  it('re-pins an SSH reprint to the new listener after a scan without a PID', () => {
+    const remoteWorktree = 'wt-remote'
+    const banner = 'Local: https://app.local:3000\n'
+    watcher.bindPty('pty-ssh', remoteWorktree, 'ssh-target')
+    watcher.ingest('pty-ssh', banner, t0 + 10_000)
+    watcher.reconcileScan([remoteWorktree], [{ port: 3000, pid: 5001 }])
+    watcher.lookupBest([remoteWorktree], 3000, 5001)
+    watcher.ingest('pty-ssh', banner, t0 + 20_000)
+    watcher.reconcileScan([remoteWorktree], [{ port: 3000 }])
+    watcher.ingest('pty-ssh', banner, t0 + 30_000)
+    watcher.reconcileScan([remoteWorktree], [{ port: 3000, pid: 5002 }])
+    expect(watcher.lookupBest([remoteWorktree], 3000, 5002)?.origin).toBe('https://app.local:3000')
+  })
+
+  it('drops a pending reprint when another PTY binds after the one absent grace scan', async () => {
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    await scanRows(3000)
+
+    watcher.ingest('pty-a', 'Local: https://app.local:3000\n', t0 + 30_000)
+    darwinTestHost.listeners = []
+    await runLocalScan() // One absent grace consumed; must still pin only to pty-a.
+    setListener(3000, 8001, [{ pid: 8001, ppid: 8000, lstart: lstart(32) }])
+    const rows = await scanRows(3000)
+    expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([[null, 'http']])
+  })
+
+  it('shows the new banner when the same PTY restarts on http after an empty scan', async () => {
+    watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 10_000)
+    setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
+    await scanRows(3000)
+
+    watcher.ingest('pty-a', 'Local: https://localhost:3000\n', t0 + 30_000)
+    darwinTestHost.listeners = []
+    await runLocalScan()
+    watcher.ingest('pty-a', 'Local: http://localhost:3000\n', t0 + 40_000)
+    setListener(3000, 5002, [{ pid: 5002, ppid: 4000, lstart: lstart(41) }])
+    const rows = await scanRows(3000)
+    expect(rows.map((r) => [advertisedOrigin(r), r.protocol])).toEqual([
+      ['http://localhost:3000', 'http']
+    ])
   })
 })
