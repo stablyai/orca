@@ -33001,6 +33001,7 @@
       "deleteGroup": "Delete group",
       "create": "Create",
       "dialogDescription": "Bots in a group share one room.",
+      "newBotHint": "Create the bot here, then save the member list to add it to the group.",
       "members": "Members",
       "you": "You",
       "namePlaceholder": "Name your group",

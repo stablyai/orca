@@ -33846,6 +33846,7 @@
       "deleteGroup": "删除群组",
       "create": "创建",
       "dialogDescription": "群组中的 bots 共用一个聊天室",
+      "newBotHint": "在这里创建 bot，然后保存成员列表，让它加入本群。",
       "members": "成员",
       "you": "你",
       "namePlaceholder": "为你的群组命名",

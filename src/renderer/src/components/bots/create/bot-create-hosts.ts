@@ -2,7 +2,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
+import {
+  getTranslatedExecutionHostLabel,
+  translateHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-label'
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -252,9 +255,10 @@ export function useBotCreateHost(
   const wslSetup = useBotWslSetup(pickAddedWslHost, restorePick)
   const [listing, setListing] = useState(false)
   // An offer keeps the selected computer if its pairing disappears.
-  const host =
-    hosts.find((entry) => entry.hostId === hostId && entry.blocked !== 'needs-server') ??
-    (offerHost ? { ...offerHost, hostId, blocked: 'offline' as const } : hosts[0])
+  const host = hosts.find((entry) => entry.hostId === hostId && entry.blocked !== 'needs-server') ??
+    (offerHost ? { ...offerHost, hostId, blocked: 'offline' as const } : hosts[0]) ??
+      // A group can pin the dialog to a single server that disappears while it is open.
+      { hostId, label: getTranslatedExecutionHostLabel(hostId, t), blocked: 'offline' as const }
   const asked = hosts
     .filter((entry) => !entry.blocked && (listing || entry.hostId === host.hostId))
     .flatMap((entry) => (entry.environmentId ? [entry.environmentId] : []))
