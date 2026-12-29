@@ -512,6 +512,43 @@ describe('codebuddy in shared refresh plans', () => {
     }
   })
 
+  it('dispatches a due CodeBuddy read before cooldown for a full plan too', async () => {
+    writeCredential('ONE')
+    const service = createService()
+    try {
+      httpFetch.mockResolvedValueOnce(okResponse(7))
+      await service.codebuddy.fetch()
+      vi.setSystemTime(NOW + 6 * 60 * 1000)
+      // A stale healthy Grok reading turns the plan into a shared full cycle.
+      service.gate.setProviderUsagePolicyResolver((p) =>
+        p === 'codebuddy' || p === 'grok' ? 'enabled' : 'disabled'
+      )
+      service.readings.set('grok', {
+        provider: 'grok',
+        session: null,
+        weekly: null,
+        updatedAt: NOW,
+        error: null,
+        status: 'ok'
+      })
+      // The shared queue just threw; its cooldown holds the full cycle but not CodeBuddy's lane.
+      service.queue.threwAt = Date.now()
+      expect(service.plan.next(Date.now())).toEqual({ kind: 'full' })
+      httpFetch.mockResolvedValueOnce(okResponse(9))
+      await service.polling.refreshDue()
+      await vi.waitFor(() =>
+        expect(service.readings.current.codebuddy).toMatchObject({
+          status: 'ok',
+          extraUsage: { unit: 'credits', balance: 9 }
+        })
+      )
+      // The cooldown kept the shared full cycle down; only the CodeBuddy lane spent a request.
+      expect(httpFetch).toHaveBeenCalledTimes(2)
+    } finally {
+      service.lifecycle.stop()
+    }
+  })
+
   it('keeps a broad paired refresh from unlocking a rejected login', async () => {
     writeCredential('ONE')
     httpFetch.mockResolvedValueOnce(new Response('denied', { status: 401 }))

@@ -182,10 +182,8 @@ export class UsagePolling {
       return
     }
     // CodeBuddy's lane never spends the shared queue, so a recent shared failure must not
-    // delay its due read.
-    if (plan.kind === 'providers' && plan.providers.includes('codebuddy')) {
-      void this.deps.codebuddy.fetch().catch(() => {})
-    }
+    // delay its due read; a full plan names no providers and the lane re-checks due-ness.
+    void this.deps.codebuddy.fetch().catch(() => {})
     if (isWithinRefetchLimit(queue.threwAt)) {
       return
     }
