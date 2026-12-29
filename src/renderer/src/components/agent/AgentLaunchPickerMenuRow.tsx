@@ -28,11 +28,10 @@ import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { projectAccountSaveKey } from './ProjectAccountRow'
 
 function pickerLaunchRow(entry: AgentPickerEntry, surface: AgentPickerSurface): NewTabAgentMenuRow {
-  return {
-    agent: entry.agent,
-    kind: surface === 'chat' ? 'chat' : 'cli',
-    executionHostId: entry.rows[0]?.executionHostId
-  }
+  const executionHostId = entry.rows[0]?.executionHostId
+  return surface === 'chat'
+    ? { agent: entry.agent, kind: 'chat', executionHostId }
+    : { agent: entry.agent, kind: 'cli', executionHostId }
 }
 
 export type AgentPickerMenuLaunch = (

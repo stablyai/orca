@@ -1,6 +1,10 @@
 import type { AccountPinTarget } from '#shared/agent-accounts/agent-account-pin'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { resolveClaudeRuntimeSelection } from '../../../shared/claude-runtime-selection'
+import {
+  resolveRuntimeSelection,
+  selectWslAccount,
+  accountDistroKey
+} from '#shared/agent-accounts/runtime-selection'
 import {
   withMatchingHostPick,
   type ClaudeManagedAccount,
@@ -53,7 +57,7 @@ export function getSelectedClaudeAccountIdForTarget(
   >,
   target?: ClaudeAccountSelectionTarget | null
 ): string | null {
-  const result = resolveClaudeRuntimeSelection(
+  const result = resolveRuntimeSelection(
     normalizeClaudeRuntimeSelection(settings),
     normalizeClaudeAccountSelectionTarget(target)
   )
@@ -78,12 +82,7 @@ export function setSelectedClaudeAccountIdForTarget(
       selection.hostPick
     )
   }
-  const wsl = { ...selection.wsl }
-  const matches = matchingWslSelectionKeys(wsl, normalizedTarget.wslDistro)
-  // Retain saved spelling for older clients; an explicit switch reconciles existing aliases.
-  for (const key of matches.length > 0 ? matches : [normalizedTarget.wslDistro ?? '__default__']) {
-    wsl[key] = accountId
-  }
+  const wsl = selectWslAccount(selection.wsl, normalizedTarget.wslDistro, accountId)
   return withMatchingHostPick(selection.host, wsl, selection.hostPick)
 }
 
@@ -147,17 +146,7 @@ export function getClaudeSelectionTargetForAccount(
   return { runtime: 'host' }
 }
 
-export function getClaudeWslSelectionKey(wslDistro: string | null | undefined): string {
-  return normalizeWslDistro(wslDistro)?.toLowerCase() ?? '__default__'
-}
-
-function matchingWslSelectionKeys(
-  selection: Record<string, string | null>,
-  distro: string | null
-): string[] {
-  const key = getClaudeWslSelectionKey(distro)
-  return Object.keys(selection).filter((saved) => getClaudeWslSelectionKey(saved) === key)
-}
+export const getClaudeWslSelectionKey = accountDistroKey
 
 function normalizeWslDistro(wslDistro: string | null | undefined): string | null {
   const trimmed = wslDistro?.trim()
