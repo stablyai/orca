@@ -30,7 +30,15 @@ vi.mock('@/components/editor/external-changes/editor-changed-on-disk-mark', () =
   markFileChangedOnDisk: (...args: unknown[]) => mocks.markFileChangedOnDisk(...args)
 }))
 
-import { scheduleEditorChangedOnDiskMark } from './editor-external-watch-disk-verification'
+import {
+  getOpenFilesForExternalFileChange,
+  ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT,
+  type EditorPathMutationTarget
+} from '@/lib/editor/autosave/editor-autosave'
+import {
+  scheduleDebouncedEditorExternalReload,
+  scheduleEditorChangedOnDiskMark
+} from './editor-external-watch-disk-verification'
 
 const target: EditorExternalWatchTarget = {
   worktreeId: 'wt-1',
@@ -94,5 +102,45 @@ describe('scheduleEditorChangedOnDiskMark', () => {
     mocks.readRuntimeFileContent.mockRejectedValue(new Error('EACCES'))
     scheduleEditorChangedOnDiskMark(target, notification, ['tab-unreadable'])
     await vi.waitFor(() => expect(mocks.markFileChangedOnDisk).toHaveBeenCalledTimes(1))
+  })
+})
+
+describe('scheduleDebouncedEditorExternalReload', () => {
+  beforeEach(() => {
+    vi.useFakeTimers()
+  })
+
+  afterEach(() => {
+    vi.useRealTimers()
+  })
+
+  it('reloads the preview of a file without reaching the tab that holds unsaved edits', () => {
+    const events = new EventTarget()
+    vi.stubGlobal('window', events)
+    const reloaded: string[][] = []
+    events.addEventListener(ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT, (event) => {
+      if (event instanceof CustomEvent) {
+        const change: EditorPathMutationTarget = event.detail
+        const tabs = getOpenFilesForExternalFileChange(mocks.openFiles, change)
+        reloaded.push(tabs.map(({ id }) => id))
+      }
+    })
+    const edited = makeDirtyTab()
+    const preview = makeDirtyTab({ id: 'preview', mode: 'markdown-preview', isDirty: false })
+
+    mocks.openFiles = [edited, preview]
+    scheduleDebouncedEditorExternalReload(notification)
+    vi.runAllTimers()
+    // Undone before the reload runs, the tab takes the new text like any clean tab.
+    scheduleDebouncedEditorExternalReload(notification)
+    mocks.openFiles = [{ ...edited, isDirty: false }, preview]
+    vi.runAllTimers()
+    // Edited only after the event, so nothing has compared it with the disk.
+    scheduleDebouncedEditorExternalReload(notification)
+    mocks.openFiles = [edited, preview]
+    vi.runAllTimers()
+    vi.unstubAllGlobals()
+
+    expect(reloaded).toEqual([['preview'], ['tab-1', 'preview'], ['tab-1', 'preview']])
   })
 })
