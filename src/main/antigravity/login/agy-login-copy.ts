@@ -116,7 +116,8 @@ export function copyAgyLoginIntoOrcaHome(
   google: boolean,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean | 'pending'> {
-  return copyAgyLoginIntoAppDataDir(join(chatHome, ANTIGRAVITY_ACP_HOME), userHome, google, env)
+  const shared = join(chatHome, ANTIGRAVITY_ACP_HOME)
+  return copyAgyLoginIntoAppDataDir(shared, userHome, google, env, true)
 }
 
 /** Keeps an app-data folder holding a private copy of the login file agy's own home reads for a
@@ -125,7 +126,9 @@ export async function copyAgyLoginIntoAppDataDir(
   folder: string,
   userHome: string,
   google: boolean,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
+  /** Chats and listings copy from this folder; none runs agy in it. */
+  shared = false
 ): Promise<boolean | 'pending'> {
   let recoveredFromSwitch = false
   let staleCopyNeedsReplacement = false
@@ -195,7 +198,7 @@ export async function copyAgyLoginIntoAppDataDir(
         recovers && !keyringBypassed
           ? markAgyLoginAbsent(folder, env)
           : unmarkAgyLoginAbsent(folder).then(() =>
-              keyringBypassed ? undefined : keepAgyLoginOutOf(folder)
+              keyringBypassed || shared ? undefined : keepAgyLoginOutOf(folder)
             )
       ).catch((error: unknown) => {
         console.warn('[antigravity] chat home not marked as holding no login:', error)

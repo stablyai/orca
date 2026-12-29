@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as FsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { nativeChatScratchFolderName } from '../../native-chat/conversation-files/native-chat-scratch-folder'
 import { agyCredentialPresence } from './agy-credential-presence'
-import { copyAgyLoginIntoAppDataDir } from './agy-login-copy'
+import { agyDiscoveryHomeArgs } from '../acp/agy-discovery-home'
+import { copyAgyLoginIntoAppDataDir, copyAgyLoginIntoOrcaHome } from './agy-login-copy'
 import { publishStrandedAgyLoginFromSlots } from './agy-stranded-login'
 import { stripAntigravitySessionSlotDir } from '../sessions/antigravity-session-slot-cleanup'
 
@@ -171,6 +172,20 @@ describe.skipIf(process.platform === 'win32')('a login agy moved into a chat slo
     await writeFile(file, LOGIN, { mode: 0o600 })
     await startChat('chat-c')
     expect(await readFile(slot, 'utf8')).toBe(LOGIN)
+  })
+
+  it('has no directory put against it in the home that listings copy from, nor stops them with one', async () => {
+    await writeFile(unifiedFlag(), '')
+    unifiedItem = true
+    const orcaHome = join(home, 'antigravity-agy-chat')
+    const shared = join(orcaHome, 'antigravity-acp')
+    await mkdir(shared, { recursive: true })
+    expect(await copyAgyLoginIntoOrcaHome(orcaHome, home, true)).toBe(true)
+    expect(await readdir(shared)).toEqual([])
+
+    await mkdir(join(shared, 'antigravity-oauth-token-unified'))
+    const folder = await mkdtemp(join(home, 'listing-'))
+    await expect(agyDiscoveryHomeArgs(folder, orcaHome, { userHome: home })).resolves.toBeDefined()
   })
 
   it('does not override the login agy has from `agy login` since', async () => {

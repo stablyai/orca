@@ -177,7 +177,10 @@ export async function agyDiscoveryHomeArgs(
           return false
         })
       }
-      ignoreMissing(error)
+      // `keepAgyLoginOutOf` leaves a directory there, which is no login.
+      if (!(await stat(tokenSource).catch(() => null))?.isDirectory()) {
+        ignoreMissing(error)
+      }
       return false
     })
     // A keyring host keeps its flag outside agy's app data, where a copy would never be read.

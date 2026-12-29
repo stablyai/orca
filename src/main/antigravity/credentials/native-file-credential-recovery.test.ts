@@ -319,8 +319,7 @@ describe.skipIf(process.platform === 'win32')('POSIX Antigravity token-file cras
     })
     expect(await copyAgyLoginIntoOrcaHome(chatHome, launchHome.userHome, true)).toBe(true)
     expect(existsSync(launchHome.tokenPath)).toBe(false)
-    const chatToken = join(chatHome, 'antigravity-acp', 'antigravity-oauth-token')
-    expect(statSync(chatToken, { throwIfNoEntry: false })?.isFile() ?? false).toBe(false)
+    expect(existsSync(join(chatHome, 'antigravity-acp', 'antigravity-oauth-token'))).toBe(false)
     assertArchivedOffPath(launchHome.stageDir)
 
     // 3) agyDiscoveryHomeArgs() succeeds without copying or resurrecting `expected`.
