@@ -2,7 +2,13 @@ import { useCallback, useLayoutEffect, useMemo, useRef, useState, type RefObject
 import { TAB_STRIP_GAP_PX, TAB_STRIP_INSET_PX } from './tab-strip-pill-metrics'
 import { findTabStripSlot } from './tab-strip-slot-geometry'
 import { useCollapsedTabIds } from './collapsed-tabs'
-import { TAB_COLLAPSED_WIDTH_PX, TAB_PILL_MIN_WIDTH_PX } from './tab-width-rules'
+import {
+  TAB_COLLAPSED_AUDIO_WIDTH_PX,
+  TAB_COLLAPSED_WIDTH_PX,
+  TAB_PILL_MIN_WIDTH_PX
+} from './tab-width-rules'
+import { BROWSER_TAB_AUDIO_FIELDS, browserTabShowsAudio } from '../browser-tabs/browser-tab-audio'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { TabBarItem } from '../model/tab-bar-item-model'
 
 /** Below this every tab renders; at this count the minimum widths alone overflow any pane. */
@@ -16,15 +22,18 @@ export type TabStripSlotOffsets = readonly number[]
 /** Overflowing tabs sit at their minimum width (tab-width-rules.ts), so unmounted runs need no measuring. */
 function computeTabStripSlotOffsets(
   items: readonly TabBarItem[],
-  collapsedIds: ReadonlySet<string>
+  collapsedIds: ReadonlySet<string>,
+  audioTabIds: ReadonlySet<string>
 ): TabStripSlotOffsets | null {
   if (items.length < TAB_STRIP_WINDOW_MIN_TABS) {
     return null
   }
   let end = 0
   const offsets = [end]
-  for (const { unifiedTabId } of items) {
-    end += collapsedIds.has(unifiedTabId) ? TAB_COLLAPSED_WIDTH_PX : TAB_PILL_MIN_WIDTH_PX
+  for (const { id, unifiedTabId } of items) {
+    const collapsedWidth =
+      TAB_COLLAPSED_WIDTH_PX + (audioTabIds.has(id) ? TAB_COLLAPSED_AUDIO_WIDTH_PX : 0)
+    end += collapsedIds.has(unifiedTabId) ? collapsedWidth : TAB_PILL_MIN_WIDTH_PX
     end += TAB_STRIP_GAP_PX
     offsets.push(end)
   }
@@ -37,9 +46,25 @@ export function useTabStripSlotOffsets(
   pinnedCount: number
 ): TabStripSlotOffsets | null {
   const collapsedIds = useCollapsedTabIds()
+  // A string, so it stays equal while the same tabs play.
+  const audioTabs = useAppStoreFieldsWhen(
+    items.length >= TAB_STRIP_WINDOW_MIN_TABS && collapsedIds.size > 0,
+    BROWSER_TAB_AUDIO_FIELDS,
+    (state) =>
+      items
+        .filter(({ type, id }) => type === 'browser' && browserTabShowsAudio(state, id))
+        .map(({ id }) => id)
+        .join('\n'),
+    ''
+  )
   const next = useMemo(
-    () => computeTabStripSlotOffsets(items.slice(pinnedCount), collapsedIds),
-    [collapsedIds, items, pinnedCount]
+    () =>
+      computeTabStripSlotOffsets(
+        items.slice(pinnedCount),
+        collapsedIds,
+        new Set(audioTabs.split('\n'))
+      ),
+    [audioTabs, collapsedIds, items, pinnedCount]
   )
   const [offsets, setOffsets] = useState(next)
   const changed =

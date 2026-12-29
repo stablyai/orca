@@ -12,6 +12,8 @@ export const TAB_RENAME_WIDTH_CLASSES =
 
 // A collapsed tab is as wide as its icon: a 16px icon area, px-2 and the 1px borders.
 export const TAB_COLLAPSED_WIDTH_PX = 34
+// A collapsed browser tab's speaker (size-4 ml-1) sits beside its icon.
+export const TAB_COLLAPSED_AUDIO_WIDTH_PX = 20
 export const TAB_COLLAPSED_WIDTH_CLASSES = 'flex-none'
 
 export const TAB_LABEL_WIDTH_CLASSES = 'tab-label min-w-0 flex-1 truncate'

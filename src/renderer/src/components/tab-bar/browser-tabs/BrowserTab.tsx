@@ -21,6 +21,7 @@ import '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { TAB_LABEL_WIDTH_CLASSES } from '../strip/tab-width-rules'
 import { useTabStripSlotProps } from '../strip/use-tab-strip-slot-props'
+import { BROWSER_TAB_AUDIO_FIELDS, browserTabShowsAudio } from './browser-tab-audio'
 import { TabIconArea } from '../strip/TabIconArea'
 import { useTabCollapse } from '../strip/collapsed-tabs'
 import { useTabStripActivation } from '../strip/tab-strip-activation'
@@ -79,14 +80,12 @@ export default function BrowserTab({
   const hasOpenedMenu = useLatchedOpen(menuOpen)
 
   const tabLabel = getBrowserTabLabel(tab, t)
-  const audible = useAppStoreFields(['browserPagesByWorkspace', 'browserAudiblePageIds'], (s) =>
-    (s.browserPagesByWorkspace[tab.id] ?? []).some((page) => s.browserAudiblePageIds[page.id])
+  const showAudioControl = useAppStoreFields(BROWSER_TAB_AUDIO_FIELDS, (s) =>
+    browserTabShowsAudio(s, tab.id)
   )
   const audioMuted = useAppStoreKey('browserAudioMutedTabIds', (browserAudioMutedTabIds) =>
     Boolean(browserAudioMutedTabIds[tab.id])
   )
-  // Why: a muted tab keeps its icon after sound stops, so it can be unmuted from the strip.
-  const showAudioControl = audible || audioMuted
   const setBrowserTabAudioMuted = appStoreActions.setBrowserTabAudioMuted
   const toggleAudioMutedLabel = audioMuted
     ? t('components.tab.bar.BrowserTab.unmuteTab', 'Unmute')
