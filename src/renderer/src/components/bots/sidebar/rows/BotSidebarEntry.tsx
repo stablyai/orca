@@ -19,6 +19,7 @@ import { BotSidebarDragFrame } from '../ordering/BotSidebarDragFrame'
 import { BotRow } from './BotRow'
 import type { BotSidebarRowSelection } from './BotSidebarRow'
 import { BotSidebarChats } from './BotSidebarChats'
+import { ChatsReadNote } from '@/components/bots/chat-tree/BotChatRowControls'
 import { botListsUnderRow } from '../../../../../../shared/bots/sidebar/bot-sidebar-tree'
 import type { BotLineLive } from '../../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
 import { useBotOwnChatTree } from '../../chat-tree/use-bot-chat-tree'
@@ -256,8 +257,12 @@ export function BotSidebarList({
   if (loading) {
     return null
   }
+  const readNote =
+    chatTree.state === 'failed' || chatTree.refreshFailed ? (
+      <ChatsReadNote retry={chatTree.retry} />
+    ) : null
   if (hasChats) {
-    return (
+    const rows = (
       <BotSidebarChats
         bot={bot}
         tree={chatTree}
@@ -276,12 +281,19 @@ export function BotSidebarList({
         onShortcutWorkersChange={onShortcutWorkersChange}
       />
     )
+    return (
+      <>
+        {readNote}
+        {rows}
+      </>
+    )
   }
   if (workspaces.length === 0 || !capped || !shown) {
-    return null
+    return readNote
   }
   return (
     <>
+      {readNote}
       {/* Names the lines as workspaces, so they don't read as the bot's chat threads; clicking folds them. */}
       {allowFold && onFoldBot ? (
         <button

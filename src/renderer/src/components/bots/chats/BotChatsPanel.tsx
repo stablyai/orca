@@ -33,7 +33,7 @@ import {
 } from '../core/use-bot-usage-limit-stops'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import { BotChatTreeWorkerRow } from '../chat-tree/BotChatTreeWorkerRow'
-import { BotChatPaging } from '../chat-tree/BotChatRowControls'
+import { BotChatPaging, ChatsReadNote } from '@/components/bots/chat-tree/BotChatRowControls'
 import { useBotOwnChatTree } from '../chat-tree/use-bot-chat-tree'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPanelHeader } from '../panel/BotPanelHeader'
@@ -62,19 +62,6 @@ function OfflineHeader({ bot }: { bot: Bot }): React.JSX.Element {
   const picture = useBotPictureSetting(bot, (updates) => updateBotReporting(bot, updates))
   return (
     <BotPanelHeader bot={bot} now={{ needsYou, working: now.working }} picture={picture} offline />
-  )
-}
-
-/** Why this bot's chats couldn't be listed. */
-function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
-  const t = useTranslate()
-  return (
-    <p className={NOTE} role="status">
-      {t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
-      <Button variant="link" size="inlineText" onClick={retry}>
-        {t('bots.chats.searchRetry', 'Try again')}
-      </Button>
-    </p>
   )
 }
 

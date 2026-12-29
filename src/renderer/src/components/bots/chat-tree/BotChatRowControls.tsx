@@ -112,6 +112,18 @@ export function BotChatRowEnd({
   )
 }
 
+export function ChatsReadNote({ retry }: { retry: () => void }): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <p className="px-2 pt-1 text-2xs text-muted-foreground [overflow-wrap:anywhere]" role="status">
+      {t('bots.chats.readFailed', "Couldn't read this bot's chats.")}{' '}
+      <Button variant="link" size="inlineText" onClick={retry}>
+        {t('bots.chats.searchRetry', 'Try again')}
+      </Button>
+    </p>
+  )
+}
+
 /** A list's paging, all in one spot on the left: "Show N more · Show fewer". */
 export function BotChatPaging({
   more,
