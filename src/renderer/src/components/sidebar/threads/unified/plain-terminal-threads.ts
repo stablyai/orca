@@ -14,25 +14,44 @@ import type { SidebarThread } from '../thread-record'
 import { inventoryChanges } from '../thread-inventory-changes'
 
 type TerminalOptions = { cardsShown: boolean; listsTerminals: boolean }
-type TerminalRows = { rows: SidebarThread[]; titlePanes: Map<string, string> }
+type TerminalRows = {
+  rows: SidebarThread[]
+  titlePanes: Map<string, string>
+  titleAgents: Map<string, SidebarThread['agentType']>
+}
 
 const rowByTab = new WeakMap<SidebarThread['tab'], SidebarThread>()
 const boundRows = new WeakMap<SidebarThread, SidebarThread>()
 
 export const plainTerminalKey = (tabId: string) => `shell-${tabId}`
 
-export function bindTitlePane(thread: SidebarThread, titlePanes: ReadonlyMap<string, string>) {
+export function bindTitlePane(thread: SidebarThread, { titlePanes, titleAgents }: TerminalRows) {
   const paneKey = titlePanes.get(thread.paneKey)
   if (!paneKey) {
     return thread
   }
+  const agentType = titleAgents.get(paneKey) ?? thread.agentType
   const previous = boundRows.get(thread)
-  if (previous?.paneKey === paneKey) {
+  if (previous?.paneKey === paneKey && previous.agentType === agentType) {
     return previous
   }
-  const bound = { ...thread, paneKey, tabPaneKey: thread.paneKey }
+  const bound = { ...thread, agentType, paneKey, tabPaneKey: thread.paneKey }
   boundRows.set(thread, bound)
   return bound
+}
+
+function changedTitleAgent(
+  keys: ReadonlySet<string>,
+  previous: TerminalRows,
+  projection: AgentStatusProjection
+) {
+  for (const key of keys) {
+    const agent = previous.titleAgents.get(key)
+    if (agent && agent !== projection.row(key)?.agentType) {
+      return true
+    }
+  }
+  return false
 }
 
 /** Terminals without a reported conversation, including those known only by title. */
@@ -44,7 +63,7 @@ export function createPlainTerminalSelector(options: TerminalOptions) {
   let cursor = 0
   let workspaceCursor = 0
   let tabRevision = 0
-  let result: TerminalRows = { rows: [], titlePanes: new Map() }
+  let result: TerminalRows = { rows: [], titlePanes: new Map(), titleAgents: new Map() }
   const roots = new Map<string, readonly string[]>()
   return (store: ActivityThreadSnapshot['storeData'], check: BotCheck, fallback: string) => {
     const { projection } = store.agentStatusByPaneKey
@@ -67,7 +86,7 @@ export function createPlainTerminalSelector(options: TerminalOptions) {
         : null
     const touched = statusKeys ? projection.worktreeChanges.since(workspaceCursor) : null
     // A title-only agent may enter or leave the displayed roots without a status.
-    let rebuild = !touched
+    let rebuild = !touched || !statusKeys || changedTitleAgent(statusKeys, result, projection)
     if (!rebuild && touched) {
       for (const id of touched) {
         const before = roots.get(id)
@@ -90,7 +109,11 @@ export function createPlainTerminalSelector(options: TerminalOptions) {
     if (rebuild) {
       roots.clear()
       const next = plainTerminalThreads(store, check, fallback, roots, options)
-      if (!shallow(next.rows, result.rows) || !shallow(next.titlePanes, result.titlePanes)) {
+      if (
+        !shallow(next.rows, result.rows) ||
+        !shallow(next.titlePanes, result.titlePanes) ||
+        !shallow(next.titleAgents, result.titleAgents)
+      ) {
         result = next
       }
     }
@@ -134,6 +157,7 @@ function plainTerminalThreads(
   )
   const rows: SidebarThread[] = []
   const titlePanes = new Map<string, string>()
+  const titleAgents = new Map<string, SidebarThread['agentType']>()
   for (const worktreeId of new Set(getTerminalTabOwners(store.tabsByWorktree).values())) {
     if (worktreeId === FLOATING_TERMINAL_WORKTREE_ID) {
       continue
@@ -153,6 +177,7 @@ function plainTerminalThreads(
       } else if (row.entry.observation?.origin === 'title') {
         // Never make one agent's button act on a sibling in a split tab.
         agentTabs.set(row.tab.id, agentTabs.has(row.tab.id) ? null : key)
+        titleAgents.set(key, row.agentType)
       } else if (cardsShown && listsTerminals) {
         agentTabs.set(row.tab.id, null)
       }
@@ -219,5 +244,5 @@ function plainTerminalThreads(
       rows.push(row)
     }
   }
-  return { rows, titlePanes }
+  return { rows, titlePanes, titleAgents }
 }

@@ -72,7 +72,7 @@ export function useThreadsEngine({
     if (!terminals?.titlePanes.size) {
       return all
     }
-    return all.map((thread) => bindTitlePane(thread, terminals.titlePanes))
+    return all.map((thread) => bindTitlePane(thread, terminals))
   }, [rows, terminals])
   const history = useThreadHistory(
     live,

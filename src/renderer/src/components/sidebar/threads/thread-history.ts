@@ -3,10 +3,11 @@ import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
 import { restoreCompletion, rollbackReplacement } from './thread-history-writer'
 import { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react'
-import { useShallow } from '@/store/shallow'
+import { shallow, useShallow } from '@/store/shallow'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
-  pendingLaunchForPane,
+  launchForPane,
+  transferTabChoice,
   migrateThreadKeys,
   matchesDoneChoice,
   mergeThread,
@@ -67,7 +68,6 @@ export function useThreadHistory(
           row: SavedThread
           record: SavedThread
           provisional: string
-          launchKey?: string
           shown: SidebarThread
         }
       >()
@@ -77,11 +77,6 @@ export function useThreadHistory(
     const lookup = (key: string) => recent.get(key) ?? migrated.rows.get(key)
     const hasHistory = recent.size > 0 || migrated.rows.size > 0
     const liveKeys = directHosts && new Set(snapshots.map(({ row }) => row?.key))
-    let launchKey: string | undefined
-    const lookupLaunch = (key: string) => {
-      launchKey = key
-      return lookup(key)
-    }
     const updates = new Map(migrated.updates)
     const removed = [...migrated.removed]
     const visible = new Set<string>()
@@ -116,6 +111,13 @@ export function useThreadHistory(
         list.push(thread)
         continue
       }
+      const launch = launchForPane(
+        row,
+        thread.tab,
+        migrated.tabChoices.get(row.pane),
+        directHosts,
+        liveKeys
+      )
       const cached = old && keepOpenThreads ? stableRows.get(thread) : undefined
       // Only settled records without a pending migration can skip reconciliation.
       if (
@@ -124,7 +126,7 @@ export function useThreadHistory(
         cached.record === old &&
         !otherRoute &&
         (cached.provisional === row.key || !lookup(cached.provisional)) &&
-        (!cached.launchKey || !lookup(cached.launchKey)) &&
+        !launch &&
         !settledStops.includes(row.key)
       ) {
         records.set(row.pane, old)
@@ -201,14 +203,16 @@ export function useThreadHistory(
         thread.standInTitle,
         settledStops.includes(row.key)
       )
-      launchKey = undefined
-      const launch = hasHistory ? pendingLaunchForPane(row, thread.tab, lookupLaunch) : undefined
       if (launch && !record.pendingClose) {
         visible.add(launch.key)
-        removed.push(launch.key)
-        record = { ...record, pendingClose: launch.pendingClose }
+        record = transferTabChoice(record, launch, saving.has(launch.key))
+        if (shallow(record, launch)) {
+          record = launch
+        } else {
+          removed.push(launch.key)
+        }
       }
-      if (record !== old) {
+      if (record !== old && record !== launch) {
         updates.set(record.key, record)
       }
       records.set(row.pane, record)
@@ -230,9 +234,11 @@ export function useThreadHistory(
         (!prior || provisional === row.key) &&
         !record.pendingClose
       ) {
-        stableRows.set(thread, { row, record, provisional, launchKey, shown })
+        stableRows.set(thread, { row, record, provisional, shown })
       }
     }
+    // A pane can close mid-write. Only its pending choice belongs in the closed list.
+    migrated.heldKeys.forEach((key) => visible.add(key))
     return {
       records,
       listed: (key: string) => records.has(key) || unrecorded.has(key),
@@ -355,7 +361,7 @@ export function useThreadHistory(
         return matchesDoneChoice(row, choice, other) ? row : undefined
       }
     }
-    if (!choice.tabOnly && !choice.chat && !choice.provider) {
+    if ((!choice.tabOnly || choice.boundPane) && !choice.chat && !choice.provider) {
       // A provisional pane may have both acquired its provider ID and closed since Done.
       for (const row of combinedRows(history).values()) {
         if (matchesDoneChoice(row, choice, other)) {
@@ -462,8 +468,7 @@ function useHistoryWrites({
               !latest ||
               latest.completionAt !== row.completionAt ||
               latest.done !== row.done ||
-              latest.reopenedAt !== row.reopenedAt ||
-              latest.turn !== row.turn
+              latest.reopenedAt !== row.reopenedAt
             ) {
               return previous
             }

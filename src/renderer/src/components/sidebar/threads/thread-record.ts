@@ -20,7 +20,7 @@ export type PendingClose = { revision?: number } & (
 export type SavedThread = {
   /** A terminal tab without a reported conversation. Only explicit choices are saved. */
   tabOnly?: true
-  /** The leaf that owned this tab-only choice, if one was identified. */
+  /** The leaf that owns a tab choice until it commits under the reported session. */
   boundPane?: string
   pendingClose?: PendingClose
   deleted?: boolean
@@ -149,7 +149,10 @@ export function tabRecord(row: SavedThread, saved: SavedThread | undefined): Sav
     return saved
   }
   // A launch can lose its reservation or title while the same tab stays open.
-  return row.pane.startsWith('launch-') && (!saved.boundPane || !row.boundPane) ? saved : row
+  if (!row.pane.startsWith('launch-') || (saved.boundPane && row.boundPane)) {
+    return row
+  }
+  return row.boundPane ? { ...saved, boundPane: row.boundPane } : saved
 }
 
 export type DirectHosts = RelayedWslCopies['directHostByRelayedHost']
@@ -163,16 +166,35 @@ export function otherRouteKey(
   return other && key.replace(JSON.stringify(host), () => JSON.stringify(other))
 }
 
+function ownsTabChoice(row: SavedThread, choice: SavedThread) {
+  return !row.chat && choice.boundPane === row.pane && choice.agent === row.agent
+}
+
+// Before the first turn clock arrives, activity can predate the user's choice.
+function turnBoundary(row: SavedThread) {
+  return row.turn || (!row.deleted && row.completionAt) || row.at
+}
+
 /** A provider ID, a turn clock or a direct route can arrive after the choice is saved. */
 export function matchesDoneChoice(row: SavedThread, choice: SavedThread, other?: string) {
+  if (!row.done || row.pendingClose || row.deleted || row.completionAt !== choice.completionAt) {
+    return false
+  }
+  if (choice.tabOnly && !row.tabOnly) {
+    const original = JSON.stringify([
+      row.host,
+      row.workspace,
+      'terminal',
+      choice.agent,
+      choice.pane,
+      ...(choice.pane.startsWith('shell-') ? [row.pane] : [])
+    ])
+    return ownsTabChoice(row, choice) && (original === choice.key || original === other)
+  }
   if (
-    !row.done ||
-    row.pendingClose ||
-    row.deleted ||
-    row.completionAt !== choice.completionAt ||
     row.boundPane !== choice.boundPane ||
     (row.tabOnly && row.at !== choice.at) ||
-    (row.turn !== choice.turn && (choice.turn || (row.turn ?? 0) > choice.at))
+    (row.turn !== choice.turn && (choice.turn || (row.turn ?? 0) > turnBoundary(choice)))
   ) {
     return false
   }
@@ -215,10 +237,10 @@ const laterSend = (row: SavedThread, other: SavedThread | undefined): number | u
   Math.max(row.sentAt ?? 0, other?.sentAt ?? 0) || undefined
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
-  if (other.turn && other.turn > (row.turn || row.at)) {
+  if (other.turn && other.turn > turnBoundary(row)) {
     return { ...other, key: row.key }
   }
-  if (row.turn && row.turn > (other.turn || other.at)) {
+  if (row.turn && row.turn > turnBoundary(other)) {
     return row
   }
   if (row.deleted || other.deleted) {
@@ -239,27 +261,84 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
   }
 }
 
-export function pendingLaunchForPane(
+export function launchForPane(
   row: SavedThread,
-  tab: Pick<SidebarThread['tab'], 'id' | 'createdAt' | 'launchAgent'>,
-  lookup: (key: string) => SavedThread | undefined
+  tab: Pick<SidebarThread['tab'], 'id' | 'createdAt'>,
+  candidates: readonly SavedThread[] | undefined,
+  directHosts?: DirectHosts,
+  liveKeys?: ReadonlySet<string | undefined>
 ) {
-  if (row.chat) {
-    return
+  if (!candidates || row.chat) {
+    return undefined
   }
-  const pane = `launch-${tab.id}`
-  const agent = tab.launchAgent ?? row.agent
-  const key = JSON.stringify([row.host, row.workspace, 'terminal', agent, pane])
-  const launch = lookup(key)
+  let choice: SavedThread | undefined
+  for (const saved of candidates) {
+    if (saved.workspace !== row.workspace || saved.agent !== row.agent || saved.deleted) {
+      continue
+    }
+    if (saved.pendingClose) {
+      if (
+        saved.host === row.host &&
+        saved.pane === `launch-${tab.id}` &&
+        saved.at === tab.createdAt &&
+        saved.pendingClose.kind === 'terminal' &&
+        saved.pendingClose.pane === row.pane
+      ) {
+        return saved
+      }
+      continue
+    }
+    if (
+      saved.host !== row.host &&
+      (liveKeys?.has(saved.key) ||
+        (directHosts?.get(saved.host) !== row.host && directHosts?.get(row.host) !== saved.host))
+    ) {
+      continue
+    }
+    if (saved.boundPane !== row.pane || (saved.completionAt ?? 0) <= (choice?.completionAt ?? 0)) {
+      continue
+    }
+    if (saved.tabOnly) {
+      if (
+        saved.at !== tab.createdAt ||
+        (saved.pane !== `shell-${tab.id}` && saved.pane !== `launch-${tab.id}`)
+      ) {
+        continue
+      }
+    } else if (saved.provider && row.provider && saved.provider !== row.provider) {
+      continue
+    }
+    choice = saved
+  }
+  return choice
+}
+
+/** Keep the reported session's title, identity and clock when a launch gets its first status. */
+export function transferTabChoice(
+  record: SavedThread,
+  saved: SavedThread,
+  saving: boolean
+): SavedThread {
+  let next = saved.pendingClose ? { ...record, pendingClose: saved.pendingClose } : record
+  const at = saved.completionAt
   if (
-    launch?.pane === pane &&
-    launch.at === tab.createdAt &&
-    launch.pendingClose?.kind === 'terminal' &&
-    launch.pendingClose.pane === row.pane
+    at &&
+    ownsTabChoice(record, saved) &&
+    (record.completionAt ?? 0) < at &&
+    (record.turn ?? 0) <= at &&
+    (record.sentAt ?? 0) <= at &&
+    (record.resumedAt ?? 0) <= at
   ) {
-    return launch
+    next = {
+      ...next,
+      done: saved.done,
+      completionAt: at,
+      reopenedAt: saved.reopenedAt,
+      archived: undefined
+    }
   }
-  return undefined
+  // Rollback still owns the tab key until the choice's write has settled.
+  return saving ? { ...next, key: saved.key, boundPane: record.pane } : next
 }
 
 export function mergeThread(
@@ -275,7 +354,7 @@ export function mergeThread(
     provisional && old && provisional !== old
       ? reconcileCompletion(old, provisional)
       : (old ?? provisional)
-  const newTurn = !!prior && !!row.turn && row.turn > (prior.turn || prior.at)
+  const newTurn = !!prior && !!row.turn && row.turn > turnBoundary(prior)
   const pendingClose = newTurn || stopSettled ? undefined : prior?.pendingClose
   const turn = Math.max(row.turn ?? 0, prior?.turn ?? 0)
   const sentAt = laterSend(row, prior)
@@ -337,20 +416,46 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
   const removed: string[] = []
   const updates = new Map<string, SavedThread>()
   const pendingChats: SavedThread[] = []
+  const tabChoices = new Map<string, SavedThread[]>()
+  const heldKeys: string[] = []
   for (const row of original.values()) {
     if (row.pendingClose?.kind === 'chat') {
       pendingChats.push(row)
     }
-    if (!row.provider || saving.has(row.key)) {
+    const pane =
+      row.pendingClose?.kind === 'terminal' && row.pane.startsWith('launch-')
+        ? row.pendingClose.pane
+        : row.boundPane
+    const holding = saving.has(row.key)
+    if (pane && (row.tabOnly || holding || row.pendingClose)) {
+      const choices = tabChoices.get(pane)
+      if (choices) {
+        choices.push(row)
+      } else {
+        tabChoices.set(pane, [row])
+      }
+    }
+    if (row.tabOnly || (!row.provider && !row.boundPane)) {
       continue
     }
-    const key = JSON.stringify([row.host, row.workspace, 'terminal', row.agent, row.provider])
+    const key = JSON.stringify([
+      row.host,
+      row.workspace,
+      'terminal',
+      row.agent,
+      row.provider ?? row.pane
+    ])
     if (key === row.key) {
+      continue
+    }
+    if (holding) {
+      heldKeys.push(key)
       continue
     }
     rows ??= new Map(original)
     const old = rows.get(key)
-    const next = old ? reconcileCompletion(old, row) : { ...row, key }
+    const reported = row.boundPane ? { ...row, boundPane: undefined } : row
+    const next = old ? reconcileCompletion(old, reported) : { ...reported, key }
     rows.delete(row.key)
     removed.push(row.key)
     if (next !== old) {
@@ -358,5 +463,5 @@ export function migrateThreadKeys(original: Map<string, SavedThread>, saving: Re
       updates.set(key, next)
     }
   }
-  return { rows: rows ?? original, removed, updates, pendingChats }
+  return { rows: rows ?? original, removed, updates, pendingChats, tabChoices, heldKeys }
 }
