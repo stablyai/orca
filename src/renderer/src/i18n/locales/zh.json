@@ -75,8 +75,8 @@
       "open": "侧边栏设置",
       "intro": {
         "title": "让侧边栏更合你心意",
-        "body": "只显示你使用的分区：项目、Bots 或新的对话视图",
-        "bodyWithoutThreads": "只显示你使用的分区：项目或 Bots",
+        "body": "只显示你使用的分区。试试新的对话视图。",
+        "bodyWithoutThreads": "只显示你使用的分区。",
         "notNow": "暂不",
         "preview": "试一试",
         "previewTitle": "选择你的分区",
@@ -26011,6 +26011,15 @@
           "body": "使用应用栏边缘的标签切换自动隐藏。导览结束后，将指针移到窗口左边缘即可显示隐藏的应用栏。",
           "action": "完成"
         }
+      },
+      "unifiedSidebar": {
+        "view": {
+          "title": "选择侧边栏视图",
+          "threads": "扁平的智能体列表",
+          "workspaces": "按 git worktree 分组的智能体",
+          "example": "示例",
+          "done": "完成"
+        }
       }
     },
     "toastFallbacks": {
@@ -27056,7 +27065,7 @@
       "fullPageView": "此页面在侧边栏中没有对应的行",
       "archived": "已归档的工作区不会列在侧边栏中",
       "botsOff": "侧边栏未显示 Bots，因此列表中没有此 bot",
-      "projectsHidden": "显示“项目”以显示此工作区",
+      "projectsHidden": "显示“{{section}}”以显示此工作区",
       "botHidden": "此 bot 已暂停，并被 Bot 选项隐藏",
       "renameBotPage": "bot 或群组的页面不是工作树。要重命名，请使用其行菜单中的“重命名”",
       "renameUnlisted": "此工作区当前未列在侧边栏中，因此无法在那里重命名"
