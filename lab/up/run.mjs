@@ -521,14 +521,8 @@ async function session(kind) {
           extra = b.filter((x) => !a.includes(x))
         const s = Object.keys(before.search).filter(
           (q) =>
-            j(
-              before.search[q].map((h) => h.slice(0, 3)),
-              1e6
-            ) !==
-            j(
-              v.search[q].map((h) => h.slice(0, 3)),
-              1e6
-            )
+            j(before.search[q].map((h) => j(h.slice(0, 3))).sort(), 1e6) !==
+            j(v.search[q].map((h) => j(h.slice(0, 3))).sort(), 1e6)
         )
         need(
           !gone.length && !extra.length && !s.length && v.chats >= before.chats,
@@ -589,7 +583,94 @@ async function session(kind) {
   }
   say('SESSION', id, r.steps.filter((s) => s.ok).length, 'of', r.steps.length, r.stopped ?? '')
 }
+/** Only the moment of reattaching, many times: seam:<daemon version>:<app version>:<times>. */
+async function seam(spec) {
+  const [, d, a, times] = spec.split(':')
+  const id = `${round}-seam-${d}-${a}`,
+    V = { old: OLD, new: NEW },
+    r = { id, daemon: d, app: a, os: `${process.platform}-${process.arch}`, cycles: [] },
+    o = new Orca(L.newProfile(id))
+  try {
+    L.install(V[d])
+    await o.open()
+    await sleep(3000)
+    await clear(o)
+    const T = await make(o, 's')
+    const stop = join(o.x, 'seam.stop'),
+      last = join(o.x, 'seam.last')
+    await send(o, T, 'clear')
+    await sleep(1000)
+    for (let i = 0; i <= +times; i++) {
+      // The first pass only brings in the other app.
+      const base = i * 1e6
+      fs.rmSync(stop, { force: true })
+      fs.rmSync(last, { force: true })
+      await send(o, T, cmd(node, gen, 'seam', o.x, base))
+      await sleep(2500)
+      const q = await o.quit()
+      if (!i) {
+        L.install(V[a])
+      }
+      const atOpen = count(join(o.x, 'seam.at'))
+      await o.open()
+      await until(
+        'the terminal is drawn',
+        async () =>
+          /S\d+#/.test(
+            await o.page
+              .locator(`.terminal-pane-root[data-terminal-tab-id="${T.tabId}"] .xterm-rows`)
+              .first()
+              .innerText({ timeout: 2000 })
+          ),
+        30000,
+        30
+      )
+      const drawn = count(join(o.x, 'seam.at'))
+      await sleep(500)
+      fs.writeFileSync(stop, '')
+      const { n } = await until('it ends', () => text(last) && JSON.parse(text(last)), 30000)
+      await sleep(2500)
+      const now = (await contents(o, T.tabId)).lines
+        .map((l) => l[0])
+        .filter((l) => +(/^S(?:-END-)?(\d+)#/.exec(l)?.[1] ?? 0) > base)
+      const w = lines(now, 'S')
+      const num = now.map((l) => +(/^S(\d+)#/.exec(l)?.[1] ?? 0)).filter(Boolean)
+      const breaks = num
+        .map((v, k) => (k && v !== num[k - 1] + 1 ? [num[k - 1] - base, v - base] : 0))
+        .filter(Boolean)
+      const c = {
+        i,
+        ...w,
+        first: w.first - base,
+        last: w.last - base,
+        written: n - base,
+        atOpen: atOpen - base,
+        drawn: drawn - base,
+        breaks,
+        app: o.version,
+        daemon: o.daemons().map((x) => `${x.kind} ${x.app} ${x.pid}`)[0],
+        forced: q.forced
+      }
+      r.cycles.push(c)
+      say(id, j(c))
+      fs.writeFileSync(join(OUT, `${id}.json`), JSON.stringify(r, null, 1))
+    }
+  } catch (e) {
+    r.stopped = String(e.stack ?? e).slice(0, 600)
+    say('STOPPED', id, r.stopped)
+    await o.shot(id)
+  }
+  try {
+    await o.quit()
+  } catch {}
+  o.destroy()
+  fs.writeFileSync(join(OUT, `${id}.json`), JSON.stringify(r, null, 1))
+  const c = r.cycles.slice(1)
+  say(
+    `SEAM daemon ${d}, app ${a}: ${c.length} reattachments, ${c.filter((x) => x.repeated).length} repeat lines, ${c.filter((x) => x.missing).length} miss lines, ${c.filter((x) => x.last !== x.written).length} lack the end; ${c.filter((x) => x.first <= x.drawn).length} hold the moment`
+  )
+}
 for (const k of kinds) {
-  await session(k)
+  await (k.startsWith('seam') ? seam(k) : session(k))
 }
 process.exit(0)

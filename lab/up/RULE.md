@@ -18,3 +18,7 @@ BLOCKING for a system, if it happens in any upgrade or reverse session and in no
   Throughput passes if the median over the rounds of (NEW / 1.4.326, median of five bursts of 1,000,000 lines, 300,000 on Windows) is at most 1.10. It is
   inconclusive if 1.4.326's own rounds differ by more than 20% and the median is above 1.10.
   A fault of the script or runner is named, and that round is run once more. Nothing else is rerun or left out.
+
+Added after a trial session repeated 50 lines while reattaching (daemon NEW, app 1.4.326): the moment of reattaching alone, 40 times
+for each pairing of daemon and app, on Linux. A pairing with a NEW part is worse than today if its rate of repeats or of misses is
+above old/old with a two-sided Fisher p < 0.05; if no pairing is, but one with NEW has 3 or more than old/old, 80 more of each are run.

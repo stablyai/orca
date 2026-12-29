@@ -1,4 +1,9 @@
 {
-  "note": "trial of the script on a Mac, no result counts",
-  "jobs": [{ "os": "macos-15", "rounds": "0", "kinds": "control upgrade reverse" }]
+  "note": "rates for the moment of reattaching, daemon and app of either version",
+  "jobs": [
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:old:40" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:old:new:40" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:old:40" },
+    { "os": "ubuntu-24.04", "rounds": "0", "kinds": "seam:new:new:40" }
+  ]
 }
