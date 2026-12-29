@@ -37,6 +37,7 @@ import type {
 } from '../../../../orchestration/db/orchestration-records'
 import { inspectWorkerTerminal } from '../../orchestration/worker/observation/worker-observation'
 import {
+  readArchivedWorkerOutput,
   readReleasingOrReleasedWorkerOutput,
   readSettledMissingWorkerOutput
 } from '../../orchestration/worker/output/worker-archive-read'
@@ -211,13 +212,13 @@ export async function readBotWorkerArchive(
 
     const fromCursor = params.cursor !== undefined
     const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(params.dispatchId)
-    // A follow-up may now own the terminal; keep the prior-owner lookup strictly on the archive-only path.
+    // A follow-up may now own the terminal; keep prior-owner reads strictly on this dispatch's frozen archive.
     const priorResource = !resource
       ? db.workerTerminals.getWorkerTerminalResourceFormerlyOwnedBy(params.dispatchId)
       : undefined
     await assertWorkerArchiveNotDeleted(runtime, db, params.dispatchId, {
       dispatch,
-      resource: resource ?? priorResource
+      ...(resource ? { resource } : {})
     })
     if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
       const result = await readReleasingOrReleasedWorkerOutput({
@@ -230,26 +231,30 @@ export async function readBotWorkerArchive(
     }
 
     if (!resource && priorResource) {
-      const result = await readSettledMissingWorkerOutput({
+      const archive = db.terminalArchives.getWorkerTerminalArchive(params.dispatchId)
+      if (!archive) {
+        return unavailable(params.dispatchId, 'no_archive', attempt)
+      }
+      const result = await readArchivedWorkerOutput({
         db,
         resource: priorResource,
-        ...readCommon
+        ...readCommon,
+        prefetchedArchive: archive,
+        liveness: 'exited'
       })
-      return result
-        ? mapWorkerReadToBotArchiveResult(attempt, result, { fromCursor })
-        : unavailable(params.dispatchId, 'no_archive', attempt)
+      return mapWorkerReadToBotArchiveResult(attempt, result, { fromCursor })
     }
 
     if (resource && WORKER_SETTLED_STATE_SET.has(attempt.workerState)) {
       const observation = await inspectWorkerTerminal(runtime, db, params.dispatchId)
-      if (!observation.exact && observation.status === 'missing') {
+      if (
+        (!observation.exact && observation.status === 'missing') ||
+        (observation.exact && observation.status === 'exited')
+      ) {
         const result = await readSettledMissingWorkerOutput({ db, resource, ...readCommon })
         return result
           ? mapWorkerReadToBotArchiveResult(attempt, result, { fromCursor })
           : unavailable(params.dispatchId, 'no_archive', attempt)
-      }
-      if (observation.exact && observation.status === 'exited') {
-        return unavailable(params.dispatchId, 'no_archive', attempt)
       }
       return observation.exact
         ? unavailable(params.dispatchId, 'still_active', attempt)
@@ -271,6 +276,10 @@ export const BOT_WORKER_ARCHIVE_READ_RPC_METHOD = defineMethod({
   params: BotWorkerArchiveRead,
   handler: (params, context: RpcContext): Promise<BotWorkerArchiveReadResult> =>
     readBotWorkerArchive(context.runtime, params, {
-      isPeerCaller: context.orchestrationCaller?.kind === 'peer'
+      // Matches bots.work.list: phones, teammates, and peer Runs are refused; owner runtime-paired desktops stay allowed.
+      isPeerCaller:
+        context.orchestrationCaller?.kind === 'peer' ||
+        context.callerScope?.kind === 'bot-share' ||
+        context.callerScope?.kind === 'mobile'
     })
 })

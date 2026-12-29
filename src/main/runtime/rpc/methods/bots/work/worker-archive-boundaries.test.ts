@@ -3,7 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { handleOrchestrationRead } from '../../../../orchestration/db/reader-worker/orchestration-reader-entry'
+import {
+  closeOrchestrationReader,
+  handleOrchestrationRead
+} from '../../../../orchestration/db/reader-worker/orchestration-reader-entry'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import { ORCHESTRATION_FEDERATION_CONTROL_METHODS } from '../../../../orchestration/legacy-remote/federation-control'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -22,6 +25,7 @@ function openFileDb(): { db: OrchestrationDb; path: string } {
 }
 
 afterEach(() => {
+  closeOrchestrationReader()
   setStructuredAgentSessionHost(null)
   for (const db of dbs.splice(0)) {
     db.close()
@@ -136,6 +140,9 @@ describe('worker archive reader isolation (#88729)', () => {
       return response.value as never
     })
 
+    const mainPrepare = vi.spyOn(db.db, 'prepare')
+    mainPrepare.mockClear()
+
     const readArchive = ORCHESTRATION_FEDERATION_CONTROL_METHODS.find(
       (method) => method.name === 'orchestration.federationReadArchive'
     )!
@@ -150,5 +157,9 @@ describe('worker archive reader isolation (#88729)', () => {
       output: { archived: true, source: 'transcript' }
     })
     expect(JSON.stringify(reply)).toContain('v3 journal off main')
+    const mainSelects = mainPrepare.mock.calls.filter(([sql]) =>
+      /^\s*(SELECT|WITH)\b/i.test(String(sql))
+    )
+    expect(mainSelects).toEqual([])
   })
 })

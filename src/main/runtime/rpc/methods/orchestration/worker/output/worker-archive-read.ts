@@ -196,6 +196,7 @@ function readFrozenTranscript(
       messages: page.messages,
       nextCursor,
       limited: snapshot.limited || page.limited,
+      hasMore: end < snapshot.messages.length,
       returnedMessageCount: page.messages.length
     },
     cursor: nextCursor,

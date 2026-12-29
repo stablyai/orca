@@ -136,7 +136,7 @@ export function mapWorkerReadToBotArchiveResult(
     completeness: isClipped ? 'clipped' : isPartial ? 'partial' : 'complete',
     messages: result.transcript.messages,
     cursor: result.cursor,
-    hasMore: false,
+    hasMore: result.transcript.hasMore ?? false,
     clipping,
     warnings,
     fallbackReason: null

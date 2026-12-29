@@ -282,7 +282,20 @@ export const ORCHESTRATION_FEDERATION_CONTROL_METHODS = [
         prefetchedStructuredIdentity: snapshot.structuredIdentity
       }
       let output = null
-      if (resource && ['releasing', 'unknown', 'released'].includes(resource.release_state)) {
+      if (snapshot.isPriorOwner) {
+        // Prior-owner reads use only this dispatch's frozen archive, never the follow-up's live state or resume_session.
+        if (resource && snapshot.archive) {
+          output = await readArchivedWorkerOutput({
+            db,
+            resource,
+            ...readCommon,
+            liveness: 'exited'
+          })
+        }
+      } else if (
+        resource &&
+        ['releasing', 'unknown', 'released'].includes(resource.release_state)
+      ) {
         if (isStructuredWorkerHandle(resource.terminal_handle)) {
           await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
         }

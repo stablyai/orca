@@ -16,6 +16,7 @@ import {
 } from '../row-column-lists'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
 import type { StructuredWorkerIdentity } from '../../terminal-authority/structured-sessions/structured-worker-identity'
+import { formerlyOwnedResourceIdSql } from '../worker-terminal/worker-terminal-prior-owner-index'
 import { chatAssigneeSessionId } from '../../workers/lifecycle/chat-assignee'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { parseWorkerTerminalHostScope } from '#shared/orchestration/workers/worker-terminal-host-scope'
@@ -34,6 +35,7 @@ export type FederationArchiveReadSnapshot =
       dispatch: DispatchContextRow
       worker: WorkerDispatchRow | null
       resource: WorkerTerminalResourceRow | null
+      isPriorOwner: boolean
       archive: WorkerTerminalArchiveRow | null
       neverStartedWithoutOutput: boolean
       candidateSessionIds: string[]
@@ -245,21 +247,42 @@ export function readFederationArchiveSnapshot(
     )
     .get(args.dispatchId)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column list matches WorkerTerminalResourceRow.
-  const resource = (resourceRow as WorkerTerminalResourceRow | undefined) ?? null
+  let resource = (resourceRow as WorkerTerminalResourceRow | undefined) ?? null
+  let isPriorOwner = false
+  if (!resource) {
+    const priorRow = db
+      .prepare(
+        `SELECT ${WORKER_TERMINAL_RESOURCE_COLUMN_LIST}
+           FROM worker_terminal_resources
+          WHERE id = ${formerlyOwnedResourceIdSql('?')}`
+      )
+      .get(args.dispatchId)
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: explicit column list matches WorkerTerminalResourceRow.
+    resource = (priorRow as WorkerTerminalResourceRow | undefined) ?? null
+    isPriorOwner = resource !== null
+  }
   const candidates = new Set<string>()
   addCandidate(candidates, dispatch.assignee_orca_session_id)
   addCandidate(candidates, chatAssigneeSessionId(dispatch.assignee_handle ?? null))
   addCandidate(candidates, sessionIdFromStructuredWorkerIncarnation(dispatch.process_incarnation))
-  addResourceCandidates(candidates, db, worker, dispatch, resource)
+  // Never inspect the follow-up's mutable resource session when reading a prior owner's archive.
+  if (!isPriorOwner) {
+    addResourceCandidates(candidates, db, worker, dispatch, resource)
+  }
   const structuredHandle = worker?.agent_terminal_handle ?? dispatch.assignee_handle
   return {
     kind: 'peer_dispatch',
     dispatch,
     worker,
     resource,
+    isPriorOwner,
     archive: readArchiveRow(db, args.dispatchId),
     neverStartedWithoutOutput: failedStartWithoutOutput(db, worker, dispatch),
     candidateSessionIds: [...candidates],
-    structuredIdentity: readStructuredIdentityForHandle(db, structuredHandle, resource)
+    structuredIdentity: readStructuredIdentityForHandle(
+      db,
+      structuredHandle,
+      isPriorOwner ? null : resource
+    )
   }
 }

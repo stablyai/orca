@@ -9,6 +9,12 @@ import {
   createWorkerReleaseFixture,
   type WorkerReleaseFixture
 } from '../../orchestration/worker/release/worker-release.test-fixture'
+import { admitRpcRequest } from '../../../dispatch/rpc-request-admission-prologue'
+import { buildRegistry, type RpcMethod, type RpcStreamingMethod } from '../../../core'
+import {
+  decodeWorkerOutputCursor,
+  encodeWorkerOutputCursor
+} from '../../../../orchestration/workers/transcripts/worker-output-cursor'
 import { BOT_WORKER_ARCHIVE_READ_RPC_METHOD, readBotWorkerArchive } from './worker-archive-read'
 import type { AgentSessionRecordReader } from '../../../../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 
@@ -215,6 +221,19 @@ afterEach(() => {
   vi.restoreAllMocks()
 })
 
+function setupLocalBot() {
+  const f = setup()
+  vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
+  const host = makeHost({
+    fixture: f,
+    bots: [makeBot('bot-a', 'folder-a')],
+    sessionRecords: makeSessionRecords([
+      { sessionId: 'sess-a', workspaceId: folderWorkspaceKey('folder-a') }
+    ])
+  })
+  return { f, host }
+}
+
 describe('bots.workerArchiveRead (#88729)', () => {
   it('enforces bot-scoped, owner-only access and refuses cross-bot, peer, and deleted-chat reads', async () => {
     const f = setup()
@@ -316,16 +335,7 @@ describe('bots.workerArchiveRead (#88729)', () => {
   })
 
   it('distinguishes separate attempts sharing the exact same worktree path and reports completeness accurately', async () => {
-    const f = setup()
-    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
-    const bot = makeBot('bot-a', 'folder-a')
-    const host = makeHost({
-      fixture: f,
-      bots: [bot],
-      sessionRecords: makeSessionRecords([
-        { sessionId: 'sess-a', workspaceId: folderWorkspaceKey('folder-a') }
-      ])
-    })
+    const { f, host } = setupLocalBot()
 
     const reusedWorktreeId = 'repo::/worktrees/shared-feature'
     seedDispatch(f, {
@@ -440,16 +450,7 @@ describe('bots.workerArchiveRead (#88729)', () => {
   })
 
   it('serves terminal-only archives with pagination and reports missing/never-started/active states cleanly', async () => {
-    const f = setup()
-    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
-    const bot = makeBot('bot-a', 'folder-a')
-    const host = makeHost({
-      fixture: f,
-      bots: [bot],
-      sessionRecords: makeSessionRecords([
-        { sessionId: 'sess-a', workspaceId: folderWorkspaceKey('folder-a') }
-      ])
-    })
+    const { f, host } = setupLocalBot()
 
     seedDispatch(f, {
       dispatchId: 'disp-term',
@@ -684,16 +685,7 @@ describe('bots.workerArchiveRead (#88729)', () => {
   })
 
   it('keeps continuation-only transcript reads marked partial at EOF', async () => {
-    const f = setup()
-    vi.spyOn(f.runtime.parts.bots.records, 'assertEnabled').mockImplementation(() => {})
-    const bot = makeBot('bot-a', 'folder-a')
-    const host = makeHost({
-      fixture: f,
-      bots: [bot],
-      sessionRecords: makeSessionRecords([
-        { sessionId: 'sess-a', workspaceId: folderWorkspaceKey('folder-a') }
-      ])
-    })
+    const { f, host } = setupLocalBot()
     seedDispatch(f, {
       dispatchId: 'disp-cursor',
       creatorSessionId: 'sess-a',
@@ -722,13 +714,117 @@ describe('bots.workerArchiveRead (#88729)', () => {
       { host }
     )
     expect(page1).toMatchObject({ status: 'transcript', completeness: 'partial' })
-    if (page1.status === 'transcript' && page1.cursor !== null) {
-      const page2 = await readBotWorkerArchive(
-        f.runtime,
-        { botId: 'bot-a', dispatchId: 'disp-cursor', cursor: page1.cursor, limit: 1 },
-        { host }
-      )
-      expect(page2).toMatchObject({ status: 'transcript', completeness: 'partial' })
+    if (page1.status !== 'transcript' || page1.cursor === null) {
+      throw new Error('Expected transcript page with non-null cursor')
     }
+    const page2 = await readBotWorkerArchive(
+      f.runtime,
+      { botId: 'bot-a', dispatchId: 'disp-cursor', cursor: page1.cursor, limit: 1 },
+      { host }
+    )
+    expect(page2).toMatchObject({ status: 'transcript', completeness: 'partial', hasMore: false })
+
+    // Forward cursor before EOF must report hasMore=true (Thread 5087455214).
+    const decoded = decodeWorkerOutputCursor(page1.cursor, 'disp-cursor')
+    if (!decoded) {
+      throw new Error('Expected decodable transcript cursor')
+    }
+    const startCursor = encodeWorkerOutputCursor(
+      'disp-cursor',
+      'transcript',
+      decoded.sourceIdentity ?? '',
+      0
+    )
+    const forward = await readBotWorkerArchive(
+      f.runtime,
+      { botId: 'bot-a', dispatchId: 'disp-cursor', cursor: startCursor, limit: 1 },
+      { host }
+    )
+    expect(forward).toMatchObject({ status: 'transcript', completeness: 'partial', hasMore: true })
+  })
+
+  it('never leaks a follow-up resume_session when reading a prior owner with no stored archive', async () => {
+    const { f, host } = setupLocalBot()
+    const { transcriptPath: followupTranscript } = seedDispatch(f, {
+      dispatchId: 'disp-prior-no-arch',
+      creatorSessionId: 'sess-a',
+      taskId: 'task-prior-no-arch',
+      title: 'Prior owner without archive',
+      worktreeId: 'repo::/wt/prior-no-arch',
+      workerState: 'succeeded',
+      releaseState: 'not_requested',
+      transcriptLines: [jsonlReply('secret-b', 'FOLLOWUP B TRANSCRIPT MUST NOT LEAK')]
+    })
+    expect(followupTranscript).toBeTruthy()
+    f.db.db
+      .prepare(
+        `UPDATE worker_terminal_resources
+            SET owner_dispatch_id = 'disp-followup-b',
+                prior_owner_dispatch_ids = '["disp-prior-no-arch"]'
+          WHERE owner_dispatch_id = 'disp-prior-no-arch'`
+      )
+      .run()
+
+    const result = await readBotWorkerArchive(
+      f.runtime,
+      { botId: 'bot-a', dispatchId: 'disp-prior-no-arch' },
+      { host }
+    )
+    expect(result).toMatchObject({ status: 'unavailable', reason: 'no_archive' })
+    expect(JSON.stringify(result)).not.toContain('FOLLOWUP B TRANSCRIPT MUST NOT LEAK')
+  })
+
+  it('refuses teammate, phone, and peer-Run calls at RPC admission dispatch', async () => {
+    const f = setup()
+    const registry = buildRegistry([BOT_WORKER_ARCHIVE_READ_RPC_METHOD])
+    const deps = { runtime: f.runtime, registry, meta: { runtimeId: 'rt-test' } }
+    const req = {
+      id: 'req-auth',
+      authToken: 'test-token',
+      method: BOT_WORKER_ARCHIVE_READ_RPC_METHOD.name,
+      params: { botId: 'bot-a', dispatchId: 'disp-1' }
+    }
+    const isRpc = (m: RpcMethod | RpcStreamingMethod): m is RpcMethod =>
+      !('streaming' in m && m.streaming)
+
+    const teammate = await admitRpcRequest(
+      deps,
+      req,
+      {
+        callerScope: { kind: 'bot-share', botId: 'bot-a', accountId: 'acct-guest' },
+        clientKind: 'runtime'
+      },
+      isRpc
+    )
+    expect('rejected' in teammate ? teammate.rejected : null).toMatchObject({
+      error: { code: 'forbidden' }
+    })
+
+    const phone = await admitRpcRequest(deps, req, { callerScope: { kind: 'mobile' } }, isRpc)
+    expect('rejected' in phone ? phone.rejected : null).toMatchObject({
+      error: { code: 'forbidden' }
+    })
+
+    const peerRun = await admitRpcRequest(
+      deps,
+      {
+        ...req,
+        orchestrationPeerRun: {
+          runId: 'peer-run-1',
+          conversationId: 'peerconv_1234567890',
+          label: 'Peer'
+        }
+      },
+      {
+        callerScope: { kind: 'runtime-paired', grants: [] },
+        clientKind: 'runtime',
+        pairedDeviceId: 'peer-dev',
+        authenticatedCallerFingerprint: 'fp-peer'
+      },
+      isRpc
+    )
+    expect('rejected' in peerRun ? peerRun.rejected : null).toMatchObject({
+      error: { code: 'invalid_argument' }
+    })
   })
 })
