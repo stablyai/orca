@@ -100,7 +100,11 @@ describe('Antigravity usage check home', () => {
     const previous = hasAppEnvironment() ? getAppEnvironment() : null
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only getPath is read.
     setAppEnvironment({ getPath: () => userData } as unknown as AppEnvironment)
-    const check = async (inKeyring: boolean, whileRunning: (home: string) => Promise<void>) => {
+    const check = async (
+      inKeyring: boolean,
+      whileRunning: (home: string) => Promise<void>,
+      beforeRun?: () => Promise<void>
+    ) => {
       let args: readonly string[] = []
       const result = await fetchAntigravityRateLimits({
         resolveEnvironment: async () => ({ HOME: root, USERPROFILE: root }),
@@ -113,6 +117,7 @@ describe('Antigravity usage check home', () => {
         },
         runCommand: async (spec) => {
           if (spec.args?.[0] === '--version') {
+            await beforeRun?.()
             return probeResult(VERSION_STDOUT)
           }
           args = spec.args ?? []
@@ -150,7 +155,14 @@ describe('Antigravity usage check home', () => {
       expect(home.startsWith(userData)).toBe(true)
       expect(await readdir(join(userData, 'agy-discovery'))).toEqual([])
 
-      expect(await check(false, async () => {})).toEqual(['usage', '--output-format', 'json'])
+      const personalHome = ['usage', '--output-format', 'json']
+      expect(await check(false, async () => {})).toEqual(personalHome)
+
+      // Another agy moved the login to a file after Orca looked.
+      const token = join(gemini, 'antigravity-cli', 'antigravity-oauth-token')
+      const moved = () => writeFile(token, '{}', { mode: 0o600 })
+      expect(await check(true, async () => {}, moved)).toEqual(personalHome)
+      expect(await readdir(join(userData, 'agy-discovery'))).toEqual([])
     } finally {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: null is how an unset one is stored.
       setAppEnvironment(previous as unknown as AppEnvironment)
