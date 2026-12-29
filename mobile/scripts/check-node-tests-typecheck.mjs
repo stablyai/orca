@@ -4,6 +4,10 @@ import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath, pathToFileURL } from 'node:url'
+import {
+  resolveTsrsLauncher,
+  supportsTsrs
+} from '../../config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs'
 import { resolveProjectCompilerInfo } from '../../config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs'
 
 // Phone tests that drive real desktop sources cannot join the RN test program: RN's global timers
@@ -73,7 +77,14 @@ export function checkNodeTestProgram(files, { realRoot, expected }) {
 }
 
 function compile(project, args, root, run) {
-  const { program } = resolveProjectCompilerInfo(project, root)
+  // Only speed up declaration emit. The strict test program still runs on the project's TypeScript.
+  const emitWithTsrs =
+    project !== NODE_TEST_PROJECT &&
+    process.env.ORCA_MOBILE_TYPECHECK_COMPILER !== 'native' &&
+    supportsTsrs()
+  const program = emitWithTsrs
+    ? resolveTsrsLauncher(root).launcher
+    : resolveProjectCompilerInfo(project, root).program
   const result = run({
     program: process.execPath,
     args: [
@@ -83,8 +94,7 @@ function compile(project, args, root, run) {
       '--pretty',
       'false',
       '--listFiles',
-      '--checkers',
-      CHECKERS,
+      ...(emitWithTsrs ? ['--fast'] : ['--checkers', CHECKERS]),
       ...args
     ],
     cwd: root,
