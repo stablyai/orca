@@ -22,6 +22,7 @@ import {
   getItemContentIndent,
   ORDERED_LIST_MARKER_PATTERN
 } from '../lists/rich-markdown-ordered-list-lines'
+import { WRAPPED_TASK_LINE } from '../lists/rich-markdown-task-item'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
 import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
 
@@ -60,6 +61,16 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
 const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
+
+// In a mixed list Tiptap reads only the first line of `raw` as a task's text, so join its wrapped lines onto that line.
+function joinWrappedTaskText(item: Tokens.ListItem): string {
+  const text = item.tokens.find(({ type }) => type !== 'checkbox')
+  if (!item.task || (text?.type !== 'text' && text?.type !== 'paragraph')) {
+    return item.raw
+  }
+  let breaks = text.raw.trim().split('\n').length - 1
+  return item.raw.replace(/\n/g, (lineBreak) => (breaks-- > 0 ? WRAPPED_TASK_LINE : lineBreak))
+}
 
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
@@ -128,7 +139,7 @@ class RichMarkdownTokenizer extends Tokenizer {
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
     for (const item of token?.items ?? []) {
-      item.raw = item.raw.replace(BARE_CHECKBOX_BULLET, '')
+      item.raw = joinWrappedTaskText(item).replace(BARE_CHECKBOX_BULLET, '')
     }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token

@@ -107,6 +107,14 @@ describe('rich markdown round trip', () => {
   })
 
   it.each([
+    '- plain\n\n- [ ] read [the\n  docs](https://x.dev) first\n- [ ] next',
+    '- outer\n  - plain\n  - [ ] milk and\n    eggs'
+  ])('keeps a wrapped task below a plain bullet in one paragraph in %j', (markdown) => {
+    // Why: the wrapped line became a second paragraph, and the blank line saved with it broke the link.
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
     ['./Setup (draft).md', './Setup%20(draft).md'],
