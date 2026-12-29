@@ -9,6 +9,7 @@ import { CsvPreviewError } from './csv-preview-error'
 
 export type CsvTextDocument = {
   source: string
+  filePath: string
   delimiter: string
   rows: string[][]
   columnCount: number
@@ -30,7 +31,11 @@ export type CsvTableMutation =
   | { kind: 'delete-columns'; columns: number[] }
   | { kind: 'move-column'; from: number; to: number }
 
-export function parseCsvTextDocument(source: string, delimiter: string): CsvTextDocument {
+export function parseCsvTextDocument(
+  source: string,
+  delimiter: string,
+  filePath = ''
+): CsvTextDocument {
   const starts: number[] = []
   const contentEnds: number[] = []
   const ends: number[] = []
@@ -47,6 +52,7 @@ export function parseCsvTextDocument(source: string, delimiter: string): CsvText
   const terminated = ends.findIndex((end, index) => end > contentEnds[index]!)
   return {
     source,
+    filePath,
     delimiter,
     rows: parsed.rows,
     columnCount: parsed.maxColumns,

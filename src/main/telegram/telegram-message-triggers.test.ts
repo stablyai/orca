@@ -351,7 +351,13 @@ it('saves names and links as refs, and no rule that could never start', async ()
   await settled()
   const save = async (rule: Partial<Rule>) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the host is read.
-    const runtime = { telegramHost: host } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
+    const runtime = {
+      parts: {
+        bots: {
+          telegramHost: host
+        }
+      }
+    } as unknown as Parameters<typeof withLocalTriggerRefs>[0]
     const on = { id: 'on-new', source: 'telegram', event: 'message', ...rule } as const
     return (await withLocalTriggerRefs(runtime, bot, [on]))[0]
   }

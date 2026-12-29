@@ -1,10 +1,8 @@
 import { useCallback, useRef } from 'react'
 import { toast } from 'sonner'
 import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import {
-  toWorktreeRemovalTarget,
-  type WorktreeRemovalTarget
-} from '../../../../../../shared/worktree/removal/removal'
+import { toWorktreeRemovalTarget } from '@/lib/workspace/ownership/worktree-operation-route'
+import type { WorktreeRemovalTarget } from '../../../../../../shared/worktree/removal/removal'
 import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
 import { useAppStore } from '../../../../store/index'
@@ -243,7 +241,9 @@ export function useWorkspaceSpaceManagerPanel() {
             return
           }
           if (storeRow) {
-            dismissDeleteWorktreeFailureToast(toWorktreeRemovalTarget(storeRow))
+            dismissDeleteWorktreeFailureToast(
+              toWorktreeRemovalTarget(useAppStore.getState(), storeRow)
+            )
           }
           if (result.replacementCheckoutAtPath) {
             return

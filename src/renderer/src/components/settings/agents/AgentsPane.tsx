@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useConsentFleet } from './agent-cli-consent-fleet'
 import { BulkCliConsent } from './BulkCliConsent'
 import { CircleHelp, Info, Lock } from 'lucide-react'
@@ -12,9 +13,9 @@ import {
 } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import {
   effectiveAgentCliUpdateMode,
-  agentCliPolicy,
-  type AgentCliUpdateMode
+  agentCliPolicy
 } from '../../../../../shared/updater/agent-cli-update-mode'
+import type { AgentCliUpdateMode } from '#shared/updater/automatic-update-mode'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -190,7 +191,11 @@ export function ClaudeSubagentNavigationSetting({
         ? ({ kind: 'environment', environmentId: targetEnvironmentId } as const)
         : ({ kind: 'local' } as const)
     let active = true
-    void callRuntimeRpc<{ blocked: boolean }>(target, 'agentHooks.getClaudeSideloadPolicy', null)
+    void callRuntimeRpc<RpcResultByMethod['agentHooks.getClaudeSideloadPolicy']>(
+      target,
+      'agentHooks.getClaudeSideloadPolicy',
+      null
+    )
       .then((result) => {
         if (active) {
           setPolicyBlocked(result.blocked === true)

@@ -491,7 +491,7 @@ describe('worktree.show and worktree.set hide retained orcad sources', () => {
     })
     await runtime.warmCache([sharedNameSsh, localRow])
     const ackSpy = vi
-      .spyOn(runtime, 'acknowledgeNotificationAttention')
+      .spyOn(runtime.parts.events, 'acknowledgeOwnerAttention')
       .mockImplementation(() => {})
     await WORKTREE_SET_METHOD.handler(
       WorktreeSet.parse({
@@ -586,7 +586,7 @@ describe('worktree.show and worktree.set hide retained orcad sources', () => {
     runtime.freshCache = false
     runtime.scopedHit = hiddenRow
     const ackSpy = vi
-      .spyOn(runtime, 'acknowledgeNotificationAttention')
+      .spyOn(runtime.parts.events, 'acknowledgeOwnerAttention')
       .mockImplementation(() => {})
     await WORKTREE_SET_METHOD.handler(
       WorktreeSet.parse({

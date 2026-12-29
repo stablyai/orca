@@ -1,6 +1,7 @@
 import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React, { useRef } from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { RailPageBody, RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -254,6 +255,7 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
       }),
     [hostEntries, hostKeysWithRows, listFilter.hostStableKeys, legacyScopeStableKey, t]
   )
+  const showFilterPills = listFilterActive || legacyScopeStableKey !== null
   const emptyStateInput = {
     resolution: hostCatalog.resolution,
     ...searchCounts,
@@ -322,20 +324,22 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
         }
       />
       <div className={RAIL_PAGE_GUTTER_X}>
-        {notice}
-        {listFilterActive || legacyScopeStableKey !== null ? (
-          <div className="flex flex-wrap items-center gap-1.5 py-2">
-            <AutomationListFilterPills
-              filter={listFilter}
-              onChange={onListFilterChange}
-              hostLabel={hostFilterMenu.selectedLabel}
-              onClearHost={() => {
-                onListFilterChange({ ...listFilter, hostStableKeys: [] })
-                onSelectHost({ kind: 'all' })
-              }}
-            />
-          </div>
-        ) : null}
+        <CollapsePresence value={notice || null}>{(shown) => shown}</CollapsePresence>
+        <CollapsePresence value={showFilterPills ? listFilter : null}>
+          {(shownFilter) => (
+            <div className="flex flex-wrap items-center gap-1.5 py-2">
+              <AutomationListFilterPills
+                filter={shownFilter}
+                onChange={onListFilterChange}
+                hostLabel={hostFilterMenu.selectedLabel}
+                onClearHost={() => {
+                  onListFilterChange({ ...listFilter, hostStableKeys: [] })
+                  onSelectHost({ kind: 'all' })
+                }}
+              />
+            </div>
+          )}
+        </CollapsePresence>
         <AutomationHostFilterNotice
           resolution={hostCatalog.resolution}
           onRecover={(action) => onRecoverHost(action)}

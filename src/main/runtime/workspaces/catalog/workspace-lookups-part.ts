@@ -83,6 +83,7 @@ export class WorkspaceLookupsPart implements Lookups {
     selection: this.workspaceSelection,
     folderToWorktree: (folder) => this.folderWorkspaceToResolvedWorktree(folder),
     resolveGitWorktree: (...args) => this.resolveGitWorktreeSelector(...args),
+    savedLocalWorktree: (worktreeId) => this.worktreeCatalog.savedLocal(worktreeId),
     showWorktree: (selector, hostId) => this.showManagedWorktree(selector, hostId)
   })
   private readonly reviewCheckouts = new HostedReviewCheckouts({

@@ -101,7 +101,8 @@ function drawnFacts(message: NativeChatMessage): string {
     // A bot's answer that is only the quiet marker takes no slot.
     isQuietBotResult(content.markdown),
     // Nor does a reply still held back.
-    nativeChatReplyMayEndQuiet(message),
+    nativeChatReplyMayEndQuiet(message, true),
+    nativeChatReplyMayEndQuiet(message, false),
     content.tools.length,
     content.subagentGroups.length,
     content.backgroundTasks.length
