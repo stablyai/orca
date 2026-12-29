@@ -1,4 +1,5 @@
 import { useEffect, useEffectEvent, type RefObject } from 'react'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
 import { isInNativeChatPaneOf } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
@@ -35,7 +36,7 @@ export function useNativeChatQuestionKeys(
     const focusedIndex = rows.findIndex((row) => row.contains(target))
     if (
       event.repeat ||
-      event.isComposing ||
+      isImeOwnedKeyboardEvent(event) ||
       event.metaKey ||
       event.ctrlKey ||
       event.altKey ||

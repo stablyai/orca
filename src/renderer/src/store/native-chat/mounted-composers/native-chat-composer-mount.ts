@@ -1,18 +1,15 @@
 import { useLayoutEffect } from 'react'
 import { noteComposerLeavingWithDraft } from '@/lib/text-input/focus/native-chat-prompt-card-draft-handoff'
-import {
-  readNativeChatComposerDraft,
-  updateNativeChatComposerDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
-import {
-  appendPromptDocumentText,
-  slicePromptDocument
-} from '@/store/native-chat/drafts/native-chat-prompt-document-text'
+import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import type { MarkdownTextEdit } from '#shared/native-chat/input/composer/native-chat-markdown-line-edits'
 
 type MountedComposerInput = Pick<
   HTMLTextAreaElement,
   'value' | 'selectionStart' | 'selectionEnd'
-> & { contains?: (node: Node | null) => boolean }
+> & {
+  contains?: (node: Node | null) => boolean
+  applyTextEdit?: (edit: MarkdownTextEdit) => boolean
+}
 
 type MountedComposer = {
   input: MountedComposerInput
@@ -22,25 +19,35 @@ const inputs = new Map<string, Set<MountedComposer>>()
 const panes = new Map<string, Set<() => boolean>>()
 const listeners = new Set<() => void>()
 
-/** Puts what is typed after a composer went away on the end of the draft it left. */
-function goOnWithDraft(scopeKey: string): (typed: string, erased: number) => void {
-  const left = readNativeChatComposerDraft(scopeKey)
-  let { text } = left
-  // Backspace takes characters as they are seen, and stops at a picked file or mention.
-  const lastNode = left.document?.content?.at(-1)?.content?.at(-1)
-  const plainEnd = left.document ? (lastNode?.type === 'text' && lastNode.text) || '' : left.text
-  const characters = [...new Intl.Segmenter('en', { granularity: 'grapheme' }).segment(plainEnd)]
-  return (typed, erased) => {
-    // Anything else that changed the draft since then keeps it.
-    if (readNativeChatComposerDraft(scopeKey).text !== text) {
+let graphemes: Intl.Segmenter | undefined
+
+/** The tab keeps the editor alive behind a prompt. Its edits preserve the caret, rich content and undo. */
+function interruptedDraft(
+  scopeKey: string,
+  input: MountedComposerInput
+): ((text: string) => void) | undefined {
+  const { applyTextEdit } = input
+  let draft = readNativeChatComposerDraft(scopeKey)
+  if (!applyTextEdit) {
+    return
+  }
+  return (text) => {
+    if (readNativeChatComposerDraft(scopeKey) !== draft || input.value !== draft.text) {
       return
     }
-    const plainKept = erased > 0 ? (characters.at(-erased)?.index ?? 0) : plainEnd.length
-    const kept = left.text.slice(0, left.text.length - plainEnd.length + plainKept)
-    text = `${kept}${typed}`
-    const keptDocument = left.document && slicePromptDocument(left.document, 0, kept.length)
-    const document = appendPromptDocumentText(keptDocument, kept, text)
-    updateNativeChatComposerDraft(scopeKey, { text, document }, 'deferred')
+    let from = input.selectionStart
+    const to = input.selectionEnd
+    if (!text && from === to) {
+      if (!from || typeof Intl.Segmenter !== 'function') {
+        return
+      }
+      graphemes ??= new Intl.Segmenter('und', { granularity: 'grapheme' })
+      from = graphemes.segment(draft.text).containing(from - 1)?.index ?? from
+    }
+    const caret = from + text.length
+    if (applyTextEdit({ changes: [{ from, to, text }], selection: { start: caret, end: caret } })) {
+      draft = readNativeChatComposerDraft(scopeKey)
+    }
   }
 }
 
@@ -88,7 +95,7 @@ export function useNativeChatComposerMount(
         noteComposerLeavingWithDraft(
           document.activeElement,
           input.value,
-          input.selectionStart === input.value.length ? goOnWithDraft(scopeKey) : undefined
+          disabled || isComposing() ? undefined : interruptedDraft(scopeKey, input)
         )
       }
       owners.delete(owner)
