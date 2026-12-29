@@ -3,25 +3,27 @@
 // workspaces and shared-process choice ride on the entry's extra keys, which bot tools keep as they are.
 import { createHash, randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import type { BotOwnTool, BotToolInput, BotToolServer } from '../../shared/bot-tools'
+import type { BotToolInput, BotToolServer, ListedBotOwnTool } from '#shared/bot-tools'
+import { botFailure } from '#shared/bots/core/bot-failure-copy'
 import {
   McpServerWorkspacesSchema,
   mcpAgentFilesFrom,
   mergeMcpServerWorkspaces,
+  normalizeMcpAgentId,
   type McpAgentFiles,
   type McpFileAgent,
   type McpServer,
   type McpServerWorkspaces
 } from '../../shared/mcp-servers/mcp-servers'
-import { botToolCredentialsFingerprint } from '../bots/bot-tool-credentials'
+import { botToolCredentialsFingerprint } from '../bots/tools/bot-tool-credentials'
 import {
   botToolEntries,
   changeBotToolEntries,
   listedBotOwnTools,
   readBotToolsSnapshot
-} from '../bots/bot-tools-file'
+} from '../bots/tools/bot-tools-file'
 import { mcpServerSettingsOf as settingsOf } from './mcp-host-list-launch'
-import type { BotToolEntry } from '../bots/bot-tool-entry-extras'
+import type { BotToolEntry } from '../bots/tools/bot-tool-entry-extras'
 import { classifyAddedBotTool } from '../bots/tool-oauth/bot-tool-owned-sign-in'
 import { mcpHostListFolder } from './mcp-host-list-folder'
 import { McpServersError } from './mcp-servers-error'
@@ -34,19 +36,25 @@ const ID_PATTERN = /^[A-Za-z0-9_-]{8,64}$/
 export type HostEntry = BotToolEntry & { id: string }
 
 const gone = (): McpServersError =>
-  new McpServersError('mcp_server_gone', 'This server is no longer on this host.')
+  new McpServersError('mcp_server_gone', botFailure('mcpServerGone'))
 export const nameTaken = (name: string): McpServersError =>
-  new McpServersError('mcp_server_name_taken', `This host already has a server named ${name}.`)
+  new McpServersError('mcp_server_name_taken', botFailure('mcpServerNameTaken', { name }))
 
 // An entry that doesn't open here stays a lost sign-in, so Sign out and re-entry don't wait on a probe.
-const listedHostTools = (entries: readonly HostEntry[], folder: string): Promise<BotOwnTool[]> =>
+const listedHostTools = (
+  entries: readonly HostEntry[],
+  folder: string
+): Promise<ListedBotOwnTool[]> =>
   listedBotOwnTools(
     entries.map((entry) => entry.server),
     folder,
     { unreadable: true }
   )
 
-function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): McpServer {
+function viewOf(
+  entry: HostEntry,
+  { signIn, keyMissing, revision, ...tool }: ListedBotOwnTool
+): McpServer {
   return {
     ...settingsOf(entry.extras),
     id: entry.id,
@@ -56,6 +64,7 @@ function viewOf(entry: HostEntry, { signIn, keyMissing, ...tool }: BotOwnTool): 
     remote: tool.remote,
     ...(signIn ? { signIn } : {}),
     ...(keyMissing ? { keyMissing } : {}),
+    ...(revision ? { revision } : {}),
     ...pluginViewOf(entry.extras)
   }
 }
@@ -191,7 +200,8 @@ export async function updateMcpServer(
   // rename (which keeps a header server's credential id) and any new sign-in fit the stored entry.
   const before = await entryById(folder, id)
   assertNotFromPlugin(before.extras)
-  const { resolveBotToolInput, withSavedBotToolHeaders } = await import('../bots/bot-tool-details')
+  const { resolveBotToolInput, withSavedBotToolHeaders } =
+    await import('../bots/tools/bot-tool-details')
   const savedBefore = withSavedBotToolHeaders(folder, before.server)
   const resolved = resolveBotToolInput(input, savedBefore)
   const noHeaders = 'url' in resolved && Object.keys(resolved.headers ?? {}).length === 0
@@ -220,10 +230,7 @@ export async function updateMcpServer(
       }
       assertNotFromPlugin(previous.extras)
       if (serverVersion(folder, previous.server) !== version) {
-        throw new McpServersError(
-          'mcp_server_stale',
-          'This server changed since the editor opened. Reopen it before saving.'
-        )
+        throw new McpServersError('mcp_server_stale', botFailure('mcpServerStale'))
       }
       if (entries.some((entry) => entry !== previous && entry.server.name === input.name)) {
         throw nameTaken(input.name)
@@ -278,15 +285,16 @@ export function setMcpServerAgentEnabled(
   enabled: boolean,
   folder = mcpHostListFolder()
 ): Promise<McpServer> {
+  const canonical = normalizeMcpAgentId(agent)
   return changeMcpServerExtras(
     id,
     (entry) => {
       const { agentsOff } = settingsOf(entry.extras)
-      if (agentsOff.includes(agent) !== enabled) {
-        return entry.extras
-      }
-      const off = agentsOff.filter((other) => other !== agent)
-      return { ...entry.extras, agentsOff: enabled ? off : [...off, agent] }
+      // Phones up to 0.0.72 look for the versioned id they sent; other readers look for the canonical one.
+      const off = enabled
+        ? agentsOff.filter((other) => normalizeMcpAgentId(other) !== canonical)
+        : [...new Set([...agentsOff, canonical, agent])]
+      return off.length === agentsOff.length ? entry.extras : { ...entry.extras, agentsOff: off }
     },
     folder
   )
@@ -342,6 +350,6 @@ export function setMcpServerSharedProcess(
 /** The editor's view: saved values masked, with the version its save must send. */
 export async function mcpServerDetails(id: string, folder = mcpHostListFolder()) {
   const { server } = await entryById(folder, id)
-  const { botToolDetailsOf } = await import('../bots/bot-tool-details')
+  const { botToolDetailsOf } = await import('../bots/tools/bot-tool-details')
   return { id, ...botToolDetailsOf(folder, server, serverVersion(folder, server)) }
 }

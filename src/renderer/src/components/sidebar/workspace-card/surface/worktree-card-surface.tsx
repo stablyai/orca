@@ -1,11 +1,11 @@
 import React from 'react'
-import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/BotRowText'
+import { BOT_ROW_END_CLASS_NAME } from '@/components/bots/sidebar/rows/BotRowText'
 import { LoaderCircle } from 'lucide-react'
 
 import { cn } from '@/lib/class-names'
 import { WINDOW_MARKER_ROW_SURFACE_CLASS_NAME } from '@/components/window-ownership/WindowMarkerBadge'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
-import { useIsSleepingWorktree } from '../../workspace-actions/sleep/use-worktree-sleep-state'
+import { useIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import {
   getWorktreeCardFrameGeometry,
   WORKTREE_CARD_SURFACE_CLASS_NAME
@@ -14,6 +14,9 @@ import type { WorktreeCardController } from '../controller/use-worktree-card-con
 import { DEFAULT_WORKSPACE_CARD_TEMPLATE } from '../template/default-workspace-card'
 import { renderWorkspaceCardTemplate } from '../template/render-workspace-card-template'
 import { WorktreeCardTitleStatusProvider } from './worktree-card-title-status'
+import { SharedHomeThreads, useSplitsIntoThreads } from '../../threads/unified/SharedHomeThreads'
+import { TabCards } from '../../threads/unified/TabCards'
+import { useCardThreadRows } from '../../threads/unified/use-card-thread-rows'
 import { WORKTREE_CARD_SURFACE_LEFT_INSET } from '../../worktree-list/rows/indentation'
 
 let contentObserver: ResizeObserver | undefined
@@ -46,7 +49,32 @@ function trackGridTransition(event: React.TransitionEvent<HTMLDivElement>): void
   }
 }
 
-export function WorktreeCardSurface({ card }: { card: WorktreeCardController }): React.JSX.Element {
+type CardSurfaceProps = { card: WorktreeCardController }
+
+export function WorktreeCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  return card.settings?.experimentalUnifiedSidebar === true ? (
+    <UnifiedCardSurface card={card} />
+  ) : (
+    <CardSurface card={card} />
+  )
+}
+
+function UnifiedCardSurface({ card }: CardSurfaceProps): React.JSX.Element {
+  const ownCard = <UnifiedCard card={card} />
+  return useSplitsIntoThreads(card) ? <SharedHomeThreads card={card} fallback={ownCard} /> : ownCard
+}
+
+function UnifiedCard({ card }: CardSurfaceProps): React.JSX.Element {
+  const threadRows = useCardThreadRows(card)
+  if (threadRows?.replacesTitle) {
+    return (
+      <TabCards card={card} rows={threadRows} draw={(tabCard) => <CardSurface card={tabCard} />} />
+    )
+  }
+  return <CardSurface card={threadRows ? { ...card, threadRows } : card} />
+}
+
+function CardSurface({ card }: CardSurfaceProps): React.JSX.Element {
   const {
     worktree,
     selectedWorktrees,
@@ -80,7 +108,11 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
     windowMarkerOwnerKey
   } = card
   const isWindowMarker = Boolean(windowMarkerOwnerKey || windowMarkerLabel)
-  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker
+  // Only a terminal can sleep; a thread that is just a file or page has nothing to wake.
+  const tabs = card.tab ? [card.tab.tab] : card.threadRows?.tabs
+  const nothingToWake =
+    !!tabs?.length && tabs.every(({ contentType }) => contentType !== 'terminal')
+  const isSleeping = useIsSleepingWorktree(worktree.id) && !isWindowMarker && !nothingToWake
   const { newCardStyleV2 } = card
   const geometryFor = (statusLane: boolean) =>
     getWorktreeCardFrameGeometry({
@@ -220,7 +252,10 @@ export function WorktreeCardSurface({ card }: { card: WorktreeCardController }):
       {cardTrigger}
       {lineageChildren ? (
         <div
-          className={cn('relative space-y-1', newCardStyle ? 'mt-1.5' : 'mt-3')}
+          className={cn(
+            'relative space-y-1 has-[>[data-slot=collapsible]]:mt-0',
+            newCardStyle ? 'mt-1.5' : 'mt-3'
+          )}
           data-worktree-lineage-children=""
           style={{
             marginLeft: fullWidthChildMarginLeft,

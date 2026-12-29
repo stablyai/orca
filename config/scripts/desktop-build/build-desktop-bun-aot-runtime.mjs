@@ -5,6 +5,7 @@
 // - `session-scanner-service-entry`
 // - `computer-sidecar`
 // `--core` builds a separate dev-only binary that also holds the desktop core and its workers.
+import '../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -21,7 +22,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
@@ -33,6 +33,7 @@ import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
+import { BUN_AOT_TYPED_SOURCE_ARGS } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const argv = process.argv.slice(2)
@@ -146,6 +147,7 @@ const bunArgs = [
   '--no-compile-autoload-dotenv',
   '--no-compile-autoload-bunfig',
   '--aot',
+  ...BUN_AOT_TYPED_SOURCE_ARGS,
   '--aot-allow-code-from-disk',
   ...(recordOrder ? ['--aot-record-order'] : []),
   ...(useAotOrder ? [`--aot-order=${orderFilePath}`] : []),

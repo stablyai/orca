@@ -4,7 +4,8 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { RuntimeHostPart } from '../../../construction/runtime-host-part'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY } from '../../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { PeerMailClientAsksPull } from '../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
@@ -43,18 +44,20 @@ export type PairedServerAsks = {
   wire: z.infer<typeof PeerMailClientAsksPull>
 }
 
-type Runtime = Pick<
-  OrcaRuntimeService,
-  | 'getRuntimeId'
-  | 'readMachineName'
-  | 'resolveOrchestrationWorkerServer'
-  | 'callOrchestrationWorkerServer'
->
+type Runtime = {
+  parts: {
+    host: Pick<RuntimeHostPart, 'getRuntimeId' | 'readMachineName'>
+    orchestration: Pick<
+      RuntimeOrchestrationPart,
+      'resolveOrchestrationWorkerServer' | 'callOrchestrationWorkerServer'
+    >
+  }
+}
 
 /** What the server said it can do under one pairing: null when it can't send asks. */
 export type ServerAsksSupport = { serverInstallationId: string } | null
 
-const MAX_CONCURRENT_SUPPORT_PROBES = 4
+const MAX_BACKGROUND_SUPPORT_PROBES = 4
 
 type SupportRead = {
   pairing: string
@@ -62,12 +65,13 @@ type SupportRead = {
   value?: ServerAsksSupport
   /** The platform its status named, for its Settings row. */
   platform?: string
+  /** Starts the read now; set only while it waits in the background queue. */
   promote?: () => void
 }
 
 type RuntimeSupportState = {
   reads: Map<string, SupportRead>
-  active: number
+  activeBackground: number
   queue: (() => void)[]
 }
 
@@ -77,50 +81,40 @@ const pairingKey = (server: OrchestrationWorkerServer): string =>
 // Per runtime, per server: shared by the announce step and every loop, so neither reads it again.
 const supportByRuntime = new WeakMap<object, RuntimeSupportState>()
 
-function scheduleSupportProbe(
+/** Queues a background read; one started by `promote` holds no slot, so it never delays the others. */
+function queueSupportProbe(
   state: RuntimeSupportState,
   run: () => Promise<ServerAsksSupport>,
-  immediate: boolean,
-  onStart: () => void
+  onDequeued: () => void
 ): Pick<SupportRead, 'read' | 'promote'> {
-  let promote: (() => void) | undefined
-  const read = new Promise<ServerAsksSupport>((resolve, reject) => {
-    const start = () => {
-      state.active += 1
-      const settle = (fn: () => void) => {
-        state.active -= 1
-        fn()
-        while (state.active < MAX_CONCURRENT_SUPPORT_PROBES && state.queue.length > 0) {
-          state.queue.shift()?.()
-        }
-      }
-      try {
-        run().then(
-          (value) => settle(() => resolve(value)),
-          (error) => settle(() => reject(error))
-        )
-      } catch (error) {
-        settle(() => reject(error))
-      }
+  const { promise, resolve } = Promise.withResolvers<ServerAsksSupport>()
+  const startInSlot = () => {
+    state.activeBackground += 1
+    const read = run()
+    resolve(read)
+    const release = () => {
+      state.activeBackground -= 1
+      state.queue.shift()?.()
     }
-    if (immediate || (state.active < MAX_CONCURRENT_SUPPORT_PROBES && state.queue.length === 0)) {
-      start()
-      return
+    read.then(release, release)
+  }
+  if (state.activeBackground < MAX_BACKGROUND_SUPPORT_PROBES) {
+    startInSlot()
+    return { read: promise }
+  }
+  const queued = () => {
+    onDequeued()
+    startInSlot()
+  }
+  state.queue.push(queued)
+  return {
+    read: promise,
+    promote: () => {
+      state.queue.splice(state.queue.indexOf(queued), 1)
+      onDequeued()
+      resolve(run())
     }
-    const queued = () => {
-      onStart()
-      start()
-    }
-    state.queue.push(queued)
-    promote = () => {
-      const i = state.queue.indexOf(queued)
-      if (i !== -1) {
-        state.queue.splice(i, 1)
-        queued()
-      }
-    }
-  })
-  return { read, promote }
+  }
 }
 
 /** The server's answer as read already under its current pairing; undefined when not read yet. */
@@ -141,17 +135,22 @@ export function knownServerPlatform(
   return (known && known.pairing === pairingKey(server) && known.platform) || null
 }
 
-/** Reads the server's status, or shares the read under way; a failed read is not kept. */
+/** Reads the server's status, or shares the read under way; a failed read is not kept. Background
+ *  reads take turns; `immediate` is for a caller that waits, so slow servers never hold it back. */
 export function readServerAsksSupport(
   runtime: Runtime,
   server: OrchestrationWorkerServer,
   options: { fresh?: boolean; immediate?: boolean } = {}
 ): Promise<ServerAsksSupport> {
-  const state = supportByRuntime.get(runtime) ?? { reads: new Map(), active: 0, queue: [] }
+  const state = supportByRuntime.get(runtime) ?? {
+    reads: new Map(),
+    activeBackground: 0,
+    queue: []
+  }
   supportByRuntime.set(runtime, state)
   const key = pairingKey(server)
   const current = state.reads.get(server.environmentId)
-  if (current && current.pairing === key && !options.fresh) {
+  if (current && current.pairing === key && (!options.fresh || current.promote)) {
     if (options.immediate) {
       current.promote?.()
     }
@@ -163,9 +162,11 @@ export function readServerAsksSupport(
     })
   const entry: SupportRead = {
     pairing: key,
-    ...scheduleSupportProbe(state, run, Boolean(options.immediate), () => {
-      entry.promote = undefined
-    })
+    ...(options.immediate
+      ? { read: run() }
+      : queueSupportProbe(state, run, () => {
+          entry.promote = undefined
+        }))
   }
   state.reads.set(server.environmentId, entry)
   entry.read.then(
@@ -187,7 +188,7 @@ async function statusSupport(
   onPlatform: (platform: string) => void
 ): Promise<ServerAsksSupport> {
   const status = ServerStatus.safeParse(
-    await runtime.callOrchestrationWorkerServer(
+    await runtime.parts.orchestration.callOrchestrationWorkerServer(
       server.environmentId,
       'status.get',
       undefined,
@@ -214,14 +215,21 @@ export async function pairedServerAsksFor(
   runtime: Runtime,
   db: OrchestrationDb,
   environmentId: string,
-  options: { fresh?: boolean; immediate?: boolean; server?: OrchestrationWorkerServer } = {}
+  options: { fresh?: boolean; server?: OrchestrationWorkerServer } = {}
 ): Promise<PairedServerAsks | null> {
-  const installationId = getPublishedHostDescriptor(runtime.getRuntimeId())?.installationId
+  const installationId = getPublishedHostDescriptor(
+    runtime.parts.host.getRuntimeId()
+  )?.installationId
   if (!installationId) {
     return null
   }
-  const server = options.server ?? (await runtime.resolveOrchestrationWorkerServer(environmentId))
-  const support = await readServerAsksSupport(runtime, server, options)
+  const server =
+    options.server ??
+    (await runtime.parts.orchestration.resolveOrchestrationWorkerServer(environmentId))
+  const support = await readServerAsksSupport(runtime, server, {
+    fresh: options.fresh,
+    immediate: true
+  })
   if (!support) {
     return null
   }
@@ -243,7 +251,7 @@ export async function pairedServerAsksFor(
     wire: {
       session: randomUUID(),
       installationId,
-      name: runtime.readMachineName(),
+      name: runtime.parts.host.readMachineName(),
       ...(previousPairing ? { previousPairing } : {})
     }
   }

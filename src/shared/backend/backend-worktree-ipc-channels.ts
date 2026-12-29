@@ -16,7 +16,7 @@ export const WORKTREE_SLEEP_CHANNELS = [
   'worktrees:sleep',
   'worktrees:sleepReopened',
   'worktrees:resumeSleptPane',
-  'worktrees:retireStrandedSleepRecord'
+  'worktrees:retireStrandedSleepRecords'
 ] as const
 export const WORKTREE_FORGET_CHANNELS = [
   'worktrees:forgetLocal',
@@ -82,9 +82,11 @@ export const CATALOG_BROADCASTS = [
   'worktrees:headIdentitiesChanged',
   'worktrees:metadataSet',
   'worktrees:unreadChanged',
+  'worktrees:diffCommentsChanged',
   'worktrees:branchAutoRenameAttempt',
   'createWorktree:progress',
-  'workspaceCleanup:runFinished'
+  'workspaceCleanup:runFinished',
+  'workspaceCleanup:codexHistorySizeChanged'
 ] as const
 
 export const REPO_CATALOG_IPC_INVOKE_CHANNELS = (

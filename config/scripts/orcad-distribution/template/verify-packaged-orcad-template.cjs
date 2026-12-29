@@ -4,15 +4,19 @@ const { basename, join, relative, sep } = require('node:path')
 const {
   ORCAD_MOBILE_WEB_MANIFEST,
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
+  ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SHA256_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_TEMPLATE_MANIFEST_FILENAME,
   ORCAD_TEMPLATE_TARGETS_DIR,
-  isSafeOrcadPackagedCommonPath,
   orcadMobileWebAssetFilenames,
   orcadTemplateCommonFilenames,
   orcadTemplatePackagedRipgrep,
   orcadTemplateTargetFilenames
 } = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts')
+const {
+  isSafeOrcadPackagedCommonPath
+} = require('../../../../src/shared/remote-runtime/orcad-distribution/orcad-packaged-common-path.ts')
 const { verifyNativeBinaryFormat } = require('../../native-build/native-binary-format.mjs')
 const {
   COMPAT_SLOT_GLIBC_FLOOR,
@@ -254,6 +258,14 @@ function verifyTarget(resourcesDir, templateDir, target, value, schemaVersion, s
     )
   }
 
+  if (Object.hasOwn(files, ORCAD_PROCESS_QUERY_SHA256_FILENAME)) {
+    requireContent(
+      join(targetDir, ...ORCAD_PROCESS_QUERY_SHA256_FILENAME.split('/')),
+      files[ORCAD_PROCESS_QUERY_FILENAME],
+      `${target} ${ORCAD_PROCESS_QUERY_SHA256_FILENAME}`
+    )
+  }
+
   const inventory = expectedFiles.filter((filename) => filename !== packagedRipgrep)
   if (hasBrowserName) {
     verifyFile(
@@ -331,7 +343,7 @@ function verifyPackagedOrcadTemplate(resourcesDir, targets = ORCAD_TEMPLATE_TARG
   }
 
   const manifestTargets = requireRecord(manifest.targets, 'targets')
-  // Compat targets (design D6 rung B) are optional: a build without the compat slot omits them.
+  // Compat targets are optional: a build without the compat slot omits them.
   const compatTargets = COMPAT_SERVER_TARGETS.filter((target) =>
     Object.hasOwn(manifestTargets, target)
   )

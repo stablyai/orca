@@ -2,7 +2,9 @@ import type {
   DiffComment,
   DiffReviewScope
 } from '../../../../../src/shared/file-review/diff-comment-types'
+import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
 import { DiffCommentSchema } from '../../../../../src/shared/file-review/diff-comment-schema'
+import { isRecord } from '../../../../../src/shared/validation/record'
 
 export type CreateMobileDiffCommentInput = {
   worktreeId: string
@@ -17,10 +19,6 @@ export type CreateMobileDiffCommentInput = {
   scope?: DiffReviewScope
   diffIdentity?: string
   unstagedDiffContentId?: string
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 function normalizeScope(value: unknown): DiffReviewScope | undefined {
@@ -128,30 +126,12 @@ export function removeMobileDiffComments(
   return comments.filter((comment) => !ids.has(comment.id))
 }
 
-function deliveredCommentMatches(comment: DiffComment, delivered: DiffComment): boolean {
-  return (
-    comment.id === delivered.id &&
-    comment.body === delivered.body &&
-    comment.filePath === delivered.filePath &&
-    comment.lineNumber === delivered.lineNumber &&
-    comment.selectedText === delivered.selectedText &&
-    comment.source === delivered.source &&
-    comment.startLine === delivered.startLine
-  )
-}
-
 export function removeDeliveredMobileDiffComments(
   comments: readonly DiffComment[],
   delivered: readonly DiffComment[]
 ): DiffComment[] {
-  if (delivered.length === 0) {
-    return [...comments]
-  }
-  const deliveredById = new Map(delivered.map((comment) => [comment.id, comment]))
-  return comments.filter((comment) => {
-    const snapshot = deliveredById.get(comment.id)
-    return !snapshot || !deliveredCommentMatches(comment, snapshot)
-  })
+  const wasDelivered = createDeliveredDiffCommentMatcher(delivered)
+  return comments.filter((comment) => !wasDelivered(comment))
 }
 
 export function sendableMobileDiffComments(

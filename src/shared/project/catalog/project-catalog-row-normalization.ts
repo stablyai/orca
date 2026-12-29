@@ -1,5 +1,6 @@
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 import type { Project, ProjectHostSetup } from '../project-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 /** Normalize persisted/mixed-version Project/ProjectHostSetup rows at ingress; null/missing strings otherwise crash trim consumers
  * (3bcc5be3). Coerce only: keep row membership, optional-key presence and valid references for selector/useMemo stability.
@@ -7,10 +8,6 @@ import type { Project, ProjectHostSetup } from '../project-types'
 
 function isString(value: unknown): value is string {
   return typeof value === 'string'
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 // Why 0 and not now(): the catalog merge already reads 0 as "timestamp unknown", not as the epoch.
@@ -27,7 +24,7 @@ function timestampValue(value: unknown): number {
 }
 
 export function normalizeProjectHostSetupRow(setup: ProjectHostSetup): ProjectHostSetup {
-  const row: Record<string, unknown> = isRecord(setup) ? setup : {}
+  const row: Record<string, unknown> = isPlainRecord(setup) ? setup : {}
   const needsRepair =
     !isString(row.id) ||
     !isString(row.projectId) ||
@@ -60,7 +57,7 @@ export function normalizeProjectHostSetupRow(setup: ProjectHostSetup): ProjectHo
 }
 
 export function normalizeProjectRow(project: Project): Project {
-  const row: Record<string, unknown> = isRecord(project) ? project : {}
+  const row: Record<string, unknown> = isPlainRecord(project) ? project : {}
   const sourceRepoIdsConform = Array.isArray(row.sourceRepoIds) && row.sourceRepoIds.every(isString)
   const needsRepair =
     !isString(row.id) ||

@@ -4,8 +4,8 @@ import {
   daemonProtocolDowngradeError,
   isDaemonProtocolDowngrade,
   readManifestDaemonProtocolVersion
-} from '../../../shared/updater/daemon-protocol-downgrade'
-import type { UpdaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+} from '#shared/updater/daemon-protocol-downgrade'
+import type { UpdaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import type { PlatformManifestStatus } from './updater-release-readiness'
 
 export function isHeldForDaemonProtocol(

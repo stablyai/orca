@@ -8,9 +8,13 @@ const SERVER_PATH_KEY_EXACT = new Set([
   'working_directory',
   'worktree_root',
   'repo_root',
+  'project_root',
+  'task_folder_root',
   'workspace_root',
   'home_dir',
-  'homedir'
+  'homedir',
+  // `<runtime>::<git common dir>`
+  'repo.maintenance_key'
 ])
 
 const SERVER_PATH_KEY_SUFFIX = /(?:^|[._-])(?:path|dir|cwd)$/i
@@ -23,7 +27,8 @@ export const UNQUOTED_FORWARD_SLASH_WSL_PATH_SOURCE =
   /(?<![A-Za-z0-9._/-])\/\/wsl(?:\$|\.localhost)?[\\/](?:\\ |[^\s"'`<>)])*/.source
 
 const SERVER_PATH_PATTERNS = [
-  /file:\/\/[^\s"'`<>)]+/gi,
+  /(["'`])file:\/\/(?:(?!\1)[^<>\n\r])+\1/gi,
+  /file:\/\/(?:\\ |[^\s"'`<>)])+/gi,
   /(["'`])(?:\/[A-Za-z0-9._-]+\/|~[\\/])(?:(?!\1)[^<>\n\r])+\1/gi,
   new RegExp(QUOTED_FORWARD_SLASH_WSL_PATH_SOURCE, 'gi'),
   /(["'`])[A-Za-z]:[\\/](?:(?!\1)[^<>\n\r])+\1/gi,

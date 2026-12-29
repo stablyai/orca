@@ -1,9 +1,13 @@
+import {
+  agentSessionRefusalFailure,
+  agentSessionThrownFailure,
+  type AgentSessionWriteFailure
+} from '#shared/agent-session/failures/agent-session-write-failure'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../../shared/identifiers/non-secure-context-uuid'
-import type {
-  AgentSessionMutationResult,
-  AgentSessionTargetSelectionResult
-} from '../../../../../../../shared/agent-session/agent-session-wire'
 import {
   createStructuredAgentSessionOperationId,
   structuredAgentSessionPayloadFingerprint
@@ -12,17 +16,18 @@ import type { StructuredAgentSessionTargetSelection } from '../../../../../../..
 import type { StructuredAgentSessionStagedTargetSelection } from '../../../../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { NativeChatComposerPickedSwitch } from '../controls/native-chat-harness-switcher-options'
-import type { NativeChatComposerTargetSelection } from '../../../drafts/native-chat-composer-draft-storage'
+import type { NativeChatComposerTargetSelection } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 
 export async function setStructuredSessionStagedTarget(args: {
   target: RuntimeClientTarget
   sessionId: string
   fence: number | null | undefined
   targetSelection: StructuredAgentSessionTargetSelection | null
-}): Promise<boolean> {
+}): Promise<AgentSessionWriteFailure | null> {
   try {
+    // A saved pick's permission mode is any text; the host refuses one it does not know.
     const result = await callStructuredAgentSession<
-      AgentSessionMutationResult<AgentSessionTargetSelectionResult>
+      RpcResultByMethod['agentSession.setTargetSelection']
     >(args.target, 'agentSession.setTargetSelection', {
       envelope: {
         sessionId: args.sessionId,
@@ -35,10 +40,13 @@ export async function setStructuredSessionStagedTarget(args: {
         })
       },
       targetSelection: args.targetSelection
-    })
-    return result.ok
-  } catch {
-    return false
+    } satisfies RpcSendParamsExcept<'agentSession.setTargetSelection', 'targetSelection'>)
+    return result.ok ? null : agentSessionRefusalFailure(result.refusal)
+  } catch (error) {
+    return agentSessionThrownFailure(
+      error,
+      error instanceof RuntimeRpcCallError ? error.code : undefined
+    )
   }
 }
 
@@ -57,9 +65,15 @@ export function pickedSwitchSummary(
 
 export type OptimisticHarnessSwitchState = {
   scopeKey: string
+  hostId: string
   fromAgent: string
   target: NativeChatComposerTargetSelection | null
   pending: boolean
+  clearingPick?: {
+    previous?: NativeChatComposerTargetSelection
+    fence?: number | null
+    result: Promise<AgentSessionWriteFailure | null>
+  }
   settledHostBaseline?: StructuredAgentSessionTargetSelection | null
 }
 
