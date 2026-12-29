@@ -384,8 +384,10 @@ if (PHASE === 'modes') {
   const fs = await import('node:fs'), winTree = (d, rel = '') => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => (e.name === '.git' && !rel ? [] : e.isDirectory() ? winTree(join(d, e.name), rel + e.name + '/') : [rel + e.name + '=' + JSON.stringify(readFileSync(join(d, e.name), 'utf8'))]))
   const winSetup = (n, config = {}) => { const p = `C:\\qarw\\win-${BUILD}\\m-${n}`; fs.rmSync(p, { recursive: true, force: true }); mkdirSync(join(p, 'd'), { recursive: true }); winGit(p, 'init', '-q', '-b', 'main'); for (const [k, v] of Object.entries({ 'user.name': 'qa', 'user.email': 'qa@example.invalid', 'core.autocrlf': 'false', ...config })) winGit(p, 'config', k, v); writeFileSync(join(p, 'a.txt'), 'tracked\r\nsecond\r\n'); writeFileSync(join(p, 'lf.txt'), 'tracked\nsecond\n'); writeFileSync(join(p, 'd', 'f'), 'tracked\n'); winGit(p, 'add', '.'); winGit(p, 'commit', '-qm', 'one'); writeFileSync(join(p, 'd', 'f'), 'edited by the user\n'); return p }
   const winSaid = (p) => Object.fromEntries([['status', '--porcelain'], ['diff-files', '--name-only'], ['add', '-A', '-n', '.']].map((a) => { const r = spawnSync('git.exe', a, { cwd: p, encoding: 'utf8', env }); return ['git ' + a.join(' '), { exit: r.status, stdout: r.stdout, stderr: r.stderr }] }))
+  // A real add into a scratch index: only that prints the CRLF warnings.
+  const realAdd = (p) => { const i = 'C:\\qarw\\scratch-index'; fs.rmSync(i, { force: true }); const e = { ...env, GIT_INDEX_FILE: i }; spawnSync('git.exe', ['read-tree', 'HEAD'], { cwd: p, env: e }); const r = spawnSync('git.exe', ['add', '-A', '.'], { cwd: p, encoding: 'utf8', env: e }); fs.rmSync(i, { force: true }); return { exit: r.status, stderr: r.stderr } }
   for (const [n, config] of Object.entries({ plain: {}, 'crlf-input': { 'core.autocrlf': 'input', 'core.safecrlf': 'warn' }, 'crlf-true': { 'core.autocrlf': 'true', 'core.safecrlf': 'warn' } })) await guarded('windows ' + n, async () => {
-    const p = winSetup(n, config); writeFileSync(join(p, 'lf.txt'), 'tracked\nedited by the user\n'); writeFileSync(join(p, 'mine.txt'), 'untracked\r\nof the user\n'); await sleep(2500); const git = winSaid(p), before = winTree(p), c = chat(p, 'one', null); await c.capture(); const row = (await c.row())?.status; writeFileSync(join(p, 'a.txt'), 'agent\r\n'); writeFileSync(join(p, 'lf.txt'), 'agent\n'); writeFileSync(join(p, 'agent-new.txt'), 'agent\r\n'); const r = await c.restore(), end = winTree(p)
+    const p = winSetup(n, config); writeFileSync(join(p, 'lf.txt'), 'tracked\nedited by the user\n'); writeFileSync(join(p, 'mine.txt'), 'untracked\r\nof the user\n'); await sleep(2500); const git = { ...winSaid(p), 'git add -A into a scratch index': realAdd(p) }, before = winTree(p), c = chat(p, 'one', null); await c.capture(); const row = (await c.row())?.status; writeFileSync(join(p, 'a.txt'), 'agent\r\n'); writeFileSync(join(p, 'lf.txt'), 'agent\n'); writeFileSync(join(p, 'agent-new.txt'), 'agent\r\n'); const r = await c.restore(), end = winTree(p)
     verdict(`modes: ordinary rewind on C:, ${n === 'plain' ? 'no CRLF setting' : JSON.stringify(config)}`, row === 'ready' && r.ok === true && end.join() === before.join(), { row, restore: r, filesAsBefore: end.join() === before.join(), differ: end.filter((x) => !before.includes(x)), git, warnings: c.warnings })
   })
   await guarded('windows deny', async () => {
@@ -394,6 +396,32 @@ if (PHASE === 'modes') {
     verdict('modes: tracked folder on C:, reading denied while the checkpoint is taken', read === 'f' ? null : f === 'edited by the user' && r.reason === 'checkpoint-unavailable', { userEdit: f, readWhileDenied: read, denied, undone, row, restore: r, git, warnings: c.warnings })
   })
 }
+// #90821: a Windows project opened through a junction, which leads elsewhere before the rewind. Run main first: it saves the checkpoints for "saved by main".
+if (PHASE === 'jmove') {
+  const fs = await import('node:fs'), { createHash } = await import('node:crypto'), busy = async () => false
+  const tree = (d, rel = '') => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => (e.name === '.git' ? [] : e.isDirectory() ? tree(join(d, e.name), rel + e.name + '/') : [rel + e.name + ' ' + createHash('sha256').update(readFileSync(join(d, e.name))).digest('hex').slice(0, 12)]))
+  const disks = [...new Set(['C:\\qarw', ...['D:\\'].filter(existsSync).map((d) => d + 'qarw')])]; log('drives ' + disks.join(' ') + '; ' + spawnSync('fsutil.exe', ['fsinfo', 'drives'], { encoding: 'utf8', env }).stdout.trim())
+  const agent = (d) => { writeFileSync(join(d, 'a.txt'), 'agent\n'); writeFileSync(join(d, 'agent-new.txt'), 'agent\n') }
+  const create = (disk, n, above) => { const root = join(disk, 'j-' + BUILD + '-' + n); fs.rmSync(root, { recursive: true, force: true }); const A = join(root, 'one', 'A'), B = join(root, 'two', 'A'), J = join(root, 'J'); mkdirSync(join(A, 'sub'), { recursive: true }); mkdirSync(join(root, 'two')); winGit(A, 'init', '-q', '-b', 'main'); for (const [k, v] of [['user.name', 'qa'], ['user.email', 'qa@example.invalid'], ['core.autocrlf', 'false']]) winGit(A, 'config', k, v)
+    for (const f of ['a.txt', 'b.txt', 'sub\\x.txt']) writeFileSync(join(A, f), 'tracked\n'); winGit(A, 'add', '.'); winGit(A, 'commit', '-qm', 'one'); writeFileSync(join(A, 'b.txt'), 'edited by the user\n'); writeFileSync(join(A, 'mine.txt'), 'of the user\n')
+    const at = (d) => (above ? join(d, '..') : d), lead = (d) => { if (fs.lstatSync(J, { throwIfNoEntry: false })) fs.rmdirSync(J); fs.symlinkSync(at(d), J, 'junction') }; if (above !== null) lead(A)
+    return { A, B, lead, cwd: above === null ? A : above ? join(J, 'A') : J, second: () => { winGit(A, 'worktree', 'add', '-q', B, '-b', 'other'); writeFileSync(join(B, 'a.txt'), 'mine\n'); writeFileSync(join(B, 'only-here.txt'), 'mine\n') } } }
+  const go = async (name, r, c, id, row, want, before) => {
+    const both = () => [r.A, r.B].map((d) => (existsSync(d) ? tree(d) : null)), was = both(), pre = await c.service.preflightRestoreForRewind({ ...id, isWorkspaceBusy: busy }).catch((e) => 'THREW ' + e.message), res = await c.service.restoreForRewind({ ...id, operationId: 'op', isWorkspaceBusy: busy }), now = both(), same = JSON.stringify(was) === JSON.stringify(now), rewound = tree(r.A).join() === before.join(), left = readdirSync(join(r.A, '.git')).filter((x) => /^orca-/.test(x) && x !== 'orca-checkpoint-indexes')
+    verdict('junction project: ' + name, row?.status !== 'ready' ? null : !left.length && (want === 'ok' ? res.ok === true && rewound : res.reason === want && same), { want, preflight: pre, restore: res, A: rewound ? 'as before the message' : JSON.stringify(was[0]) === JSON.stringify(now[0]) ? 'as the agent left it' : 'OTHER', B: was[1] === null ? 'none' : JSON.stringify(was[1]) === JSON.stringify(now[1]) ? 'unchanged' : 'CHANGED: ' + now[1].filter((x) => !was[1].includes(x)).concat(was[1].filter((x) => !now[1].includes(x)).map((x) => 'gone ' + x)).join('; '), cwd: r.cwd, row: { folderTarget: row?.folderTarget ?? null, gitCommonDir: row?.gitCommonDir, status: row?.status }, left, warnings: c.warnings })
+  }
+  let n = 0
+  for (const disk of disks) for (const above of [false, true]) for (const moved of [false, true]) await guarded(`jmove ${disk[0]} ${above} ${moved}`, async () => {
+    const r = create(disk, ++n, above); await sleep(2500); const before = tree(r.A), c = chat(r.cwd, 'one', null); await c.capture(); const row = await c.row(); agent(r.A); if (moved) { r.second(); r.lead(r.B) }
+    await go(`${disk[0]}:, ${above ? 'junction above the project' : 'the project is the junction'}, ${moved ? 'leads to another worktree now' : 'not moved'}`, r, c, c.id, row, moved ? 'folder-changed' : 'ok', before)
+  })
+  for (const above of [null, false, true]) await guarded(`jmove saved ${above}`, async () => {
+    const what = above === null ? 'plain' : above ? 'above' : 'direct', file = join(out, 'row-j-' + what + '.json')
+    if (BUILD === 'main') { const r = create('C:\\qarw', 'saved-' + what, above); await sleep(2500); const before = tree(r.A), c = chat(r.cwd, 'one', null); await c.capture(); const row = await c.row(); agent(r.A); writeFileSync(file, JSON.stringify({ row, before, A: r.A, B: r.B, cwd: r.cwd })); return log('saved ' + JSON.stringify(row)) }
+    const s = JSON.parse(readFileSync(file, 'utf8')), c = chat(s.cwd, 'one', null); await c.storage.write({ kind: 'upsert', row: s.row }); await go('checkpoint saved by main, ' + (above === null ? 'no link' : above ? 'junction above the project, not moved' : 'the project is the junction, not moved'), s, c, { sessionId: s.row.sessionId, itemId: s.row.itemId }, s.row, above === null ? 'ok' : 'folder-changed', s.before)
+  })
+}
+
 if (PHASE === 'recheck') {
   const root = PLACES.home, busy = async () => false
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
@@ -420,7 +448,13 @@ if (PHASE === 'recheck') {
   for (const at of ['', '/sub', null]) await guarded('old ' + at, async () => {
     const plain = at === null, k = plain ? 'p' : at ? 's' : 'r', p = '/home/u/qarw/old/k3' + k, l = plain ? p : p + '-link', file = join(out, 'row-k3' + k + '.json')
     if (BUILD === 'main') { make(p); if (!plain) sh('rm -f ' + q(l) + '; ln -s ' + q(p + at) + ' ' + q(l)); const w = plain ? p : p + at; user(w); await sleep(2500); const c = chat(unc(l)); await c.capture(); const row = await c.row(); agentWork(w); writeFileSync(file, JSON.stringify(row)); return log('saved ' + JSON.stringify(row)) }
-    const saved = JSON.parse(readFileSync(file, 'utf8')); if (plain) return check("3 main's checkpoint of an ordinary /home folder", { cwd: saved.cwd, repo: p, work: p, saved, want: { ok: true } }); await check("3 main's checkpoint through a link to " + (at ? 'a subfolder' : 'the repo root'), { cwd: saved.cwd, repo: p, work: p + at, saved, want: { reason: 'folder-changed', pre: 'folder-changed' } })
+    const saved = JSON.parse(readFileSync(file, 'utf8')); if (plain) return check("3 main's checkpoint of an ordinary /home folder", { cwd: saved.cwd, repo: p, work: p, saved, want: { ok: true } }); await check("3 main's checkpoint through a link to " + (at ? 'a subfolder' : 'the repo root'), { cwd: saved.cwd, repo: p, work: p + at, saved, want: process.env.QA_MAIN_LINKS ? { ok: true } : { reason: 'folder-changed', pre: 'folder-changed' } })
+  })
+  // Only for a main that records where a link leads: its checkpoint, and then the link is moved to another worktree.
+  if (process.env.QA_MAIN_LINKS) for (const at of ['', '/sub']) await guarded('old, then moved ' + at, async () => {
+    const p = '/home/u/qarw/old/k3m' + (at ? 's' : 'r'), other = p + '-other', l = p + '-link', file = join(out, 'row-k3m' + (at ? 's' : 'r') + '.json')
+    if (BUILD === 'main') { make(p); sh('rm -rf ' + q(l) + ' ' + q(other) + '; ln -s ' + q(p + at) + ' ' + q(l)); user(p + at); await sleep(2500); const c = chat(unc(l)); await c.capture(); const row = await c.row(); agentWork(p + at); writeFileSync(file, JSON.stringify(row)); sh('cd ' + q(p) + '; git worktree add -q ' + q(other) + ' -b other; cd ' + q(other + at) + "; printf 'mine\\n' > a.txt; printf 'mine\\n' > only-here.txt; ln -sfn " + q(other + at) + ' ' + q(l)); return log('saved ' + JSON.stringify(row)) }
+    const saved = JSON.parse(readFileSync(file, 'utf8')); await check("3 main's checkpoint through a link to " + (at ? 'a subfolder' : 'the repo root') + ', then moved to another worktree', { cwd: saved.cwd, repo: p, work: p + at, watch: [p, other], saved, want: { reason: 'folder-changed', pre: 'folder-changed' } })
   })
   await guarded('no clock', async () => {
     const p = '/home/u/qarw/old/k3n', file = join(out, 'row-k3n.json')

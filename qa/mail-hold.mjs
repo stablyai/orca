@@ -43,7 +43,7 @@ const names = (receipt) => new RegExp(D).test(receipt) && /not running/.test(rec
 async function held(t, x, m, ms = 60000) { const w = await watch(ms); list(`after ${t}`); await q.shot(t.replace(/\W+/g, '-')); verdict(t, !w.started && got(m.token) === 0, { ...w, arrivals: got(m.token) }); return !w.started }
 async function quiet(t, t0) { const w = await watch(30000); if (w.started) { if (t0) who(t0); verdict(`${t}: control, nothing sent`, null, w); await stop() } else log(`CONTROL ${t}: stays stopped for 30 s with nothing sent`); list('before ' + t); return !w.started }
 /** Orca is started with the distro stopped, so the receiving chat has no agent. */
-const restart = async (x) => { log(await q.quitApp()); await stop(); x.t0 = Date.now(); await step('start with the distro stopped', () => q.startApp(x.tag, ENV)); await open(x.from.path) }
+const restart = async (x, calm = true) => { log(await q.quitApp()); await stop(); x.t0 = Date.now(); await step('start with the distro stopped', () => q.startApp(x.tag, ENV)); await open(x.from.path); if (calm) { const w = await watch(30000); if (w.started) { log('NOTE: running after the start of Orca, before any mail; stopped again'); who(x.t0); await stop() } } }
 
 /** Mail joins a running Claude turn, so it waits as a card only behind a question. The question is answered after the distro stopped, which ends the turn. */
 async function card4(name) {
