@@ -32,7 +32,7 @@ const FILE_OR_MEASURE_NAME =
 const LOOKS_LIKE_URL_PATTERN = /^[^\s]+\.[a-z]{2,}(\/.*)?$/i
 // CJK keyboards type 。 for a dot; every label must be ASCII so sentences like 你好。thanks remain searches.
 const CJK_DOTTED_HOST_URL_PATTERN =
-  /^[a-z0-9-]+(?:[.。．｡][a-z0-9-]+)*[.。．｡][a-z]{2,}(?:[/?#].*)?$/i
+  /^[a-z0-9-]+(?:[.\u3002\uff0e\uff61][a-z0-9-]+)*[.\u3002\uff0e\uff61][a-z]{2,}(?:[/?#].*)?$/i
 // Single-label internal hosts with an explicit path, query, or fragment (e.g. intranet/docs?token=x, go/design) must navigate rather than leak to search; a bare `?` or `#` (why?, c#) stays a search.
 const SINGLE_LABEL_HOST_URL_PATTERN =
   /^(?=[a-z0-9-]{0,62}[a-z])[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\/.*|\?[^\s]+|#[^\s]+)$/i
