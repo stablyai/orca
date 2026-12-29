@@ -14,6 +14,7 @@ import type { ProjectGroup } from '../../../shared/project/groups/project-group-
 import { collapseHomePath } from '../../../shared/skills/bundled/bundled-skill-locations'
 import { getDiskBaselineSignature } from '../../../shared/file-write/disk-baseline-signature'
 import { writeLocalTextFileWithDiskPrecondition } from '../../filesystem/local-file-io/local-disk-write-precondition'
+import { preserveOrcaContextBlock } from '../../acp/launch/acp-folder-context-file'
 import { durableWriteTempPath, writeFileDurable } from '../../filesystem/durable-file-write'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
@@ -286,8 +287,11 @@ export async function writeBotHome(
   }
   for (const file of generatedBotHomeFiles(bot)) {
     const path = join(folder, file.path)
-    if ((await fs.readText(path)) !== file.text) {
-      await fs.writeText(path, file.text)
+    const existing = await fs.readText(path)
+    const text =
+      file.path === 'AGENTS.md' ? preserveOrcaContextBlock(existing, file.text) : file.text
+    if (existing !== text) {
+      await fs.writeText(path, text)
     }
   }
 }

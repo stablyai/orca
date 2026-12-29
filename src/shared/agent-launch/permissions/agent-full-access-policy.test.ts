@@ -63,6 +63,70 @@ describe('a team that blocks full access', () => {
     }
   })
 
+  it('overrides saved Doubao full access even for own defaults and precomposed spawns', () => {
+    const ask = 'doubao --permission-mode ask_always'
+    expect(unquoted(launch('doubao', 'full-access').launchCommand)).toBe(ask)
+    expect(unquoted(launch('doubao', 'own').launchCommand)).toBe(ask)
+    const bypass =
+      '--dangerously-bypass-approvals-and-sandbox --permission-mode always_allow --permission-mode=bypass_permissions --yolo -y'
+    expect(withoutFullAccessArgs('doubao', bypass, 'posix')).toBe('')
+    const spawn = withoutBlockedFullAccessSpawn(
+      { command: 'doubao --dangerously-bypass-approvals-and-sandbox' },
+      { agent: 'doubao', platform: 'darwin', shell: 'posix' }
+    )
+    expect(unquoted(spawn.command)).toBe(ask)
+    expect(
+      unquoted(withoutFullAccessCommand('doubao', 'doubao -y -- --permission-mode plan', 'posix'))
+    ).toBe(`${ask} -- --permission-mode plan`)
+    expect(
+      unquoted(withoutFullAccessCommand('doubao', 'npx @bytedance/doubao-cli --yolo', 'posix'))
+    ).toBe('npx @bytedance/doubao-cli --permission-mode ask_always')
+    expect(
+      unquoted(withoutFullAccessCommand('doubao', 'mise exec -- doubao --yolo', 'posix'))
+    ).toBe('mise exec -- doubao --permission-mode ask_always')
+    expect(unquoted(withoutFullAccessCommand('doubao', 'doubao -p --help', 'posix'))).toBe(
+      `${ask} -p --help`
+    )
+    expect(
+      unquoted(withoutFullAccessCommand('doubao', 'doubao -p --permission-mode=ask_risky', 'posix'))
+    ).toBe(`${ask} -p --permission-mode=ask_risky`)
+  })
+
+  it('keeps explicit Doubao modes and leaves account and listing commands usable', () => {
+    const args = '--permission-mode ask_risky'
+    expect(unquoted(launch('doubao', 'own', { args }).launchCommand)).toBe(`doubao ${args}`)
+    expect(
+      unquoted(launch('doubao', 'own', { command: 'doubao --yolo', args }).launchCommand)
+    ).toBe(`doubao ${args}`)
+    expect(
+      unquoted(launch('doubao', 'full-access', { command: 'doubao login' }).launchCommand)
+    ).toBe('doubao login')
+    expect(unquoted(launch('doubao', 'ask', { args: '--help' }).launchCommand)).toBe(
+      'doubao --help'
+    )
+    expect(unquoted(launch('doubao', 'own', { args: 'model list' }).launchCommand)).toBe(
+      'doubao model list'
+    )
+    expect(withoutFullAccessCommand('doubao', 'doubao --permission-mode=plan -y', 'posix')).toBe(
+      'doubao --permission-mode=plan'
+    )
+    expect(
+      unquoted(
+        withoutFullAccessCommand(
+          'doubao',
+          'npx -- @bytedance/doubao-cli --permission-mode ask_risky',
+          'posix'
+        )
+      )
+    ).toBe('npx -- @bytedance/doubao-cli --permission-mode ask_risky')
+    expect(unquoted(withoutFullAccessCommand('doubao', 'doubao -C /tmp login', 'posix'))).toBe(
+      'doubao -C /tmp login'
+    )
+    expect(unquoted(withoutFullAccessCommand('doubao', 'doubao acp serve', 'posix'))).toBe(
+      'doubao acp serve'
+    )
+  })
+
   it('drops flags typed into Arguments or the command, and keeps the rest', () => {
     expect(
       unquoted(

@@ -15,6 +15,7 @@ const SKIPPED = new Set([
   'kilo',
   'mimo-code',
   'minimax-code',
+  'doubao',
   'gemini',
   'droid',
   'qwen-code',

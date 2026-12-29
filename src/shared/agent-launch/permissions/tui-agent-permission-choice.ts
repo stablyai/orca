@@ -33,6 +33,7 @@ export function isAgentPermissionChoice(value: unknown): value is AgentPermissio
 
 // CLI-verified Ask recipes state every chat Ask constraint (Codex approvals/sandbox/reviewer), preventing agent config from widening it.
 const ASK_TUI_AGENT_ARGS: Partial<Record<TuiAgent, string>> = {
+  doubao: '--permission-mode ask_always',
   claude: '--permission-mode default',
   'claude-agent-teams': '--permission-mode default',
   grok: '--permission-mode default',

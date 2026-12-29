@@ -134,6 +134,7 @@ const TUI_AGENT_CONFIG_SOURCE: Record<TuiAgent, TuiAgentConfigSource> = {
   // Why: the CLI sets process.title to minimax-code; `--` keeps multi-word prompts positional, but a bare subcommand name still dispatches.
   // prettier-ignore
   'minimax-code': { detectCmd: 'mcode', expectedProcess: 'minimax-code', promptInjectionMode: 'argv', argvPromptSeparator: '--', argvReservedPrompts: MINIMAX_CODE_SUBCOMMANDS },
+  doubao: { detectCmd: 'doubao', promptInjectionMode: 'stdin-after-start' },
   pi: {
     detectCmd: 'pi',
     promptInjectionMode: 'argv',

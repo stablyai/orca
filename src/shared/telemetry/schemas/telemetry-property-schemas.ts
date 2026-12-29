@@ -20,6 +20,7 @@ export const AGENT_KIND_VALUES = [
   'opencode2',
   'mimo-code',
   'minimax-code',
+  'doubao',
   'pi',
   'omp',
   'prime-agent',

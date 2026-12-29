@@ -10,7 +10,7 @@ import {
   resolveSignInOverrideHead
 } from './agent-session-sign-in-override'
 
-/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer. */
+/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer; `windowsInstallCommand` is a cross-shell Windows command. */
 export const AGENT_SESSION_SETUP_COMMANDS = [
   {
     agent: 'claude',
@@ -99,6 +99,12 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['mcode', 'login'],
     installCommand:
       'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
+  },
+  {
+    agent: 'doubao',
+    loginCommand: ['doubao', 'login'],
+    installCommand: 'npm install -g @bytedance/doubao-cli',
+    windowsInstallCommand: 'npm install -g @bytedance/doubao-cli'
   },
   { agent: 'muse', loginCommand: ['muse', 'login'] },
   { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
@@ -289,10 +295,11 @@ export function agentSessionInstallCommand(
     return null
   }
   if (hostPlatform === 'win32') {
-    // Why powershell.exe: one line that runs the same from PowerShell, cmd and Git Bash terminals.
-    return 'windowsInstallScript' in entry
-      ? `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm ${entry.windowsInstallScript} | iex"`
-      : null
+    if ('windowsInstallScript' in entry) {
+      // Why powershell.exe: one line that runs the same from PowerShell, cmd and Git Bash terminals.
+      return `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm ${entry.windowsInstallScript} | iex"`
+    }
+    return 'windowsInstallCommand' in entry ? entry.windowsInstallCommand : null
   }
   return 'installCommand' in entry ? entry.installCommand : null
 }

@@ -17,7 +17,11 @@ import {
   mergeParsedExtraAgentArgs
 } from './automation-extra-agent-args'
 import type { AgentLaunchProfileSettings } from '../choices/tui-agent-launch-defaults'
-import { readLaunchPermissionChoice } from '../permissions/tui-agent-permission-choice'
+import { isAgentFullAccessBlocked } from '../permissions/agent-full-access-policy'
+import {
+  readLaunchPermissionChoice,
+  resolveAgentPermission
+} from '../permissions/tui-agent-permission-choice'
 import type { SessionOptionValue } from '../../native-chat/input/native-chat-session-options'
 import { insertBeforeAgentArgTerminator } from '../../agent-session/options/launch/agent-session-option-agent-args'
 import { getTuiAgentLaunchCommand, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
@@ -231,12 +235,17 @@ export function terminalSessionOptionInputs(args: {
   sessionOptionsOverrideAgentArgs?: true
 } {
   const permission = readLaunchPermissionChoice(args.sessionOptions)
+  // Only the combined command and arguments tell us whether Doubao is opening a TUI or running e.g. login.
+  const deferAsk =
+    args.agent === 'doubao' &&
+    isAgentFullAccessBlocked() &&
+    ['ask', 'full-access'].includes(resolveAgentPermission(args.agent, args.settings).choice)
   let raw =
     args.agentArgs === undefined
       ? resolveTuiAgentLaunchRawArgs(
           args.agent,
           args.settings,
-          permission ? 'own' : undefined,
+          permission || deferAsk ? 'own' : undefined,
           args.shell
         )
       : args.agentArgs

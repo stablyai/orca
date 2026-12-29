@@ -9,7 +9,7 @@ import type {
 import { AgentCliInstallationError } from '../../native-chat/agent-launch/agent-cli-installation-error'
 import type { AcpLaunchSpec } from './acp-launch-contract'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { acpSelectChoices } from '../options/acp-select-choices'
+import { acpPermissionSelect, acpSelectChoices } from '../options/acp-select-choices'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 
 /** True when the session's permission selector lists choices and omits the requested Auto value. */
@@ -250,10 +250,7 @@ export function resolveAcpTextTaskAskWrite(
   if (!config) {
     return null
   }
-  const category = spec.dialect.permissionConfig?.category ?? 'mode'
-  const option = configOptions?.find(
-    (entry) => entry.category === category && entry.type === 'select'
-  )
+  const option = acpPermissionSelect(configOptions ?? [], spec.dialect.permissionConfig)
   return {
     configId: option?.id ?? spec.dialect.permissionConfig?.defaultId ?? 'mode',
     value: config.values.ask

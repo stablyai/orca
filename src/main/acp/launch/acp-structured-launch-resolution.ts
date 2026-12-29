@@ -21,7 +21,12 @@ import {
 
 import { agentSessionProviderHandleChainHead } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { StructuredAgentLaunchPartResolver } from '../../runtime/agent-session/launch/structured-agent-launch-composition'
+import type { AgentSessionJournalIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type {
+  StructuredAgentLaunchBasis,
+  StructuredAgentLaunchPart,
+  StructuredAgentLaunchPartResolver
+} from '../../runtime/agent-session/launch/structured-agent-launch-composition'
 import type * as contract from './acp-launch-contract'
 import { acpLaunchSpecForAccount, resolveAcpLaunchCommand } from './acp-launch-command'
 import { inheritWindowsDiscoveryPath } from '../../pty/environment/windows-app-path'
@@ -141,7 +146,11 @@ export function acpStructuredLaunchPart(
   agentSpec: contract.AcpLaunchSpec,
   deps: AcpStructuredLaunchPartDeps
 ): StructuredAgentLaunchPartResolver<AcpStructuredLaunch> {
-  return withAcpToolFreeFolder(deps, async (basis, identity) => {
+  async function resolvePart(
+    basis: StructuredAgentLaunchBasis,
+    identity: AgentSessionJournalIdentity,
+    trackRelease: (release: AcpStructuredLaunch['release']) => void
+  ): Promise<StructuredAgentLaunchPart<AcpStructuredLaunch>> {
     const { record } = basis
     const movedHome = await homeBeforeFirstTurn(agentSpec, record, basis, deps.dataDirectory)
     const accountHome = movedHome ?? record.accountHome
@@ -217,6 +226,7 @@ export function acpStructuredLaunchPart(
       visuals && !skillLoaded ? visuals : null
     )
     const instructions = delivered.launch
+    trackRelease(instructions?.release)
     const visualsLoaded =
       skillLoaded ?? (delivered.visuals || spec.sharedToolProcess?.deliverVisuals ? visuals : null)
     const withInstructions = overlayLaunchEnvironment(
@@ -306,6 +316,19 @@ export function acpStructuredLaunchPart(
         ...launchMcp.directBridgedMcpEnvToDelete(spec),
         ...visualsPack.envToDelete
       ]
+    }
+  }
+
+  return withAcpToolFreeFolder(deps, async (basis, identity) => {
+    // Until resolution succeeds, no child or launch owner can release the standing instructions.
+    let release: AcpStructuredLaunch['release']
+    try {
+      return await resolvePart(basis, identity, (cleanup) => {
+        release = cleanup
+      })
+    } catch (error) {
+      await release?.().catch(() => undefined)
+      throw error
     }
   })
 }

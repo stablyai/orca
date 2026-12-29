@@ -41,6 +41,19 @@ describe('bot home', () => {
     await rm(root, { recursive: true, force: true })
   })
 
+  it('regenerates the bot header without dropping active standing instructions', async () => {
+    const folder = join(root, 'reviewer')
+    await writeBotHome(fs, folder, makeBot())
+    const path = join(folder, 'AGENTS.md')
+    const block = '\n<!-- orca:begin -->\nKeep this rule.\n<!-- orca:end -->\n'
+    await writeFile(path, (await readFile(path, 'utf8')) + block)
+    await writeBotHome(fs, folder, makeBot({ name: 'Critic' }))
+    const updated = await readFile(path, 'utf8')
+    expect(updated).toContain('You are Critic')
+    expect(updated).not.toContain('Reviewer')
+    expect(updated.endsWith(block)).toBe(true)
+  })
+
   it('writes the soul, memory and agent pointer files', async () => {
     const folder = join(root, 'reviewer')
     await writeBotHome(fs, folder, makeBot())

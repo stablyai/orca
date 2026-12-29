@@ -242,7 +242,7 @@ export type AcpDialect = AcpDialectBase & {
   /** Session steering can join a prompt without cancelling it. */
   sessionSteering?: AcpSessionSteering
   /** Dedicated permission config selector when separate from `mode` (e.g. Copilot's `permissions`/`allow_all`). */
-  permissionConfig?: { readonly category: string; readonly defaultId: string }
+  permissionConfig?: { readonly category?: string; readonly defaultId: string }
   /** Effort replaces part of the native composite model selection. */
   effortChangesModel?: true
   /** Until its first model write, a new or loaded session can report another chat's last pick. */

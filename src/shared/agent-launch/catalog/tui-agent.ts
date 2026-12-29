@@ -9,6 +9,7 @@ export type TuiAgent =
   | 'opencode2' // OpenCode 2 beta
   | 'mimo-code'
   | 'minimax-code' // MiniMax Code
+  | 'doubao'
   | 'pi' // Pi (pi.dev)
   | 'omp' // OMP (omp.sh)
   | 'qoder'

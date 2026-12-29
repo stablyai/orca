@@ -6,7 +6,8 @@ import { getNvmVersionDirectories, nvmVersionDirectories } from './nvm-version-d
 import { runCliFsReadsSync, type CliFsReads } from './cli-fs-reads'
 import {
   getBaseVersionManagerDirectories,
-  getSystemCliInstallDirectories
+  getSystemCliInstallDirectories,
+  getWindowsLookupOnlyCliInstallDirectories
 } from './system-cli-install-dirs'
 import { firstCodexAppFallback } from './codex-app-launcher'
 import {
@@ -154,6 +155,7 @@ function* cliInstallDirectories(platform: NodeJS.Platform, homePath: string): Cl
   return [
     ...(yield* nvmVersionDirectories(homePath)),
     ...getBaseVersionManagerDirectories(platform, homePath, fnmDirectories),
+    ...getWindowsLookupOnlyCliInstallDirectories(platform, homePath),
     ...getSystemCliInstallDirectories(platform, homePath)
   ]
 }

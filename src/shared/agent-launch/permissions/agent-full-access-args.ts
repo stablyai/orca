@@ -87,12 +87,114 @@ export function withoutFullAccessArgs(
     : text
 }
 
+const DOUBAO_SAFE_MODES = new Set(['ask_always', 'ask_risky', 'default', 'auto', 'plan'])
+const DOUBAO_SUBCOMMANDS = new Set([
+  'acp',
+  'login',
+  'logout',
+  'auth',
+  'model',
+  'delete',
+  'rename',
+  'exit'
+])
+const DOUBAO_VALUE_OPTIONS = new Set([
+  '-p',
+  '-C',
+  '--model',
+  '--effort',
+  '--output-format',
+  '--limit',
+  '--cursor'
+])
+const DOUBAO_ACTIONS = new Set([
+  '--acp',
+  '--export',
+  '--list',
+  '--version',
+  '-v',
+  '--help',
+  '-h',
+  '--service-start',
+  '--service-stop',
+  '--service-status',
+  '--service-restart'
+])
+
+// Doubao restores the last TUI's saved authorization, including always_allow, when no mode is given.
+function needsDoubaoAsk(args: readonly string[], endsAtTerminator = true): boolean {
+  let sawPositional = false
+  for (let index = 0; index < args.length; index += 1) {
+    const token = args[index]!
+    if (endsAtTerminator && token === '--') {
+      break
+    }
+    if (DOUBAO_ACTIONS.has(token.split('=', 1)[0])) {
+      return false
+    }
+    if (token === '--permission-mode') {
+      const mode = args[index + 1]
+      if (mode && DOUBAO_SAFE_MODES.has(mode)) {
+        return false
+      }
+      index += 1
+      continue
+    }
+    if (token.startsWith('--permission-mode=')) {
+      if (DOUBAO_SAFE_MODES.has(token.slice('--permission-mode='.length))) {
+        return false
+      }
+      continue
+    }
+    if (DOUBAO_VALUE_OPTIONS.has(token)) {
+      index += 1
+      continue
+    }
+    if (!token.startsWith('-')) {
+      if (!sawPositional && DOUBAO_SUBCOMMANDS.has(token)) {
+        return false
+      }
+      sawPositional = true
+    }
+  }
+  return true
+}
+
+function withDoubaoPermission(command: string, shell: AgentStartupShell, trailing: string): string {
+  const parsed = tokenizeStartupCommand(command, shell)
+  const args = tokenizeStartupCommand(trailing, shell)
+  if (!parsed.ok || !args.ok || !parsed.tokens.length) {
+    return command
+  }
+  const executable = agentExecutableIndex('doubao', parsed.tokens, shell)
+  let head = executable
+  if (head === -1) {
+    const { roles } = analyzeAgentChoiceWords('doubao', parsed.tokens)
+    head = parsed.tokens.findIndex(
+      (word, index) =>
+        isAgentExecutableToken(word, ['doubao']) && !roles[index]?.startsWith('value:')
+    )
+  }
+  const ask = agentPermissionArgs('doubao', 'ask')
+  if (head === -1) {
+    return needsDoubaoAsk([...parsed.tokens.slice(1), ...args.tokens], false)
+      ? `${command.trimEnd()} ${ask}`
+      : command
+  }
+  if (!needsDoubaoAsk([...parsed.tokens.slice(head + 1), ...args.tokens], true)) {
+    return command
+  }
+  const at = parsed.spans[head]!.end
+  return `${command.slice(0, at)} ${ask}${command.slice(at)}`
+}
+
 /** The same for a whole command. A wrapper's own `--` (`mise exec -- claude`) ends nothing, and
  *  behind a wrapper Orca can't see through, no `--` is trusted to end the agent's options. */
 export function withoutFullAccessCommand(
   agent: TuiAgent,
   command: string,
-  shell: AgentStartupShell
+  shell: AgentStartupShell,
+  trailing = ''
 ): string {
   const parsed = tokenizeStartupCommand(command, shell)
   if (!parsed.ok) {
@@ -102,6 +204,9 @@ export function withoutFullAccessCommand(
   const words = fullAccessRanges(agent, parsed.tokens, executable + 1, executable !== -1)
   const variables = fullAccessAssignments(agent, parsed.tokens, executable)
   const allowed = cutText(command, parsed.spans, [...variables, ...words])
+  if (agent === 'doubao' && isAgentFullAccessBlocked()) {
+    return withDoubaoPermission(allowed, shell, trailing)
+  }
   return agent === 'codex' ? withCodexResumePermission(allowed, shell) : allowed
 }
 
@@ -285,19 +390,26 @@ export function withoutBlockedFullAccess<T extends FullAccessCarriers>(
   }
   const { agent, platform, shell } = context
   const override = launch.cmdOverrides?.[agent]
+  let agentArgs = launch.agentArgs
+    ? withoutFullAccessArgs(agent, launch.agentArgs, shell)
+    : launch.agentArgs
+  if (agent === 'doubao' && !override) {
+    const parsed = tokenizeStartupCommand(agentArgs ?? '', shell)
+    if (parsed.ok && needsDoubaoAsk(parsed.tokens)) {
+      agentArgs = [agentPermissionArgs(agent, 'ask'), agentArgs].filter(Boolean).join(' ')
+    }
+  }
   return {
     ...launch,
     ...(override
       ? {
           cmdOverrides: {
             ...launch.cmdOverrides,
-            [agent]: withoutFullAccessCommand(agent, override, shell)
+            [agent]: withoutFullAccessCommand(agent, override, shell, agentArgs ?? '')
           }
         }
       : {}),
-    ...(launch.agentArgs
-      ? { agentArgs: withoutFullAccessArgs(agent, launch.agentArgs, shell) }
-      : {}),
+    ...(agentArgs !== launch.agentArgs ? { agentArgs } : {}),
     ...(launch.agentCommand
       ? { agentCommand: withoutFullAccessCommand(agent, launch.agentCommand, shell) }
       : {}),

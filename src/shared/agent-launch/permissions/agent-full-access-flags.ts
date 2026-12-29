@@ -22,6 +22,12 @@ export const EXTRA_FULL_ACCESS_FORMS: Partial<Record<TuiAgent, readonly FullAcce
   'claude-agent-teams': CLAUDE_FORMS,
   openclaude: [...CLAUDE_FORMS, ['--yolo'], ['--permission-mode', 'fullAccess']],
   codebuddy: CLAUDE_FORMS,
+  doubao: [
+    ['--permission-mode', 'always_allow'],
+    ['--permission-mode', 'bypass_permissions'],
+    ['--yolo'],
+    ['-y']
+  ],
   qoder: CLAUDE_FORMS,
   'qoder-cn': CLAUDE_FORMS,
   opencode: OPENCODE_FORMS,

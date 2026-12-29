@@ -4,6 +4,7 @@ import {
   getTuiAgentLaunchCommand,
   TUI_AGENT_CONFIG
 } from '../../../../shared/agent-launch/catalog/tui-agent-config'
+import { TUI_AGENT_DISPLAY_NAMES } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { translate } from '@/i18n/i18n'
 import type { AgentCatalogEntry } from './agent-catalog'
 
@@ -87,6 +88,13 @@ export function primaryAgentCatalogEntries(): AgentCatalogEntry[] {
       cmd: 'mcode',
       faviconDomain: 'agent.minimax.io',
       homepageUrl: 'https://agent.minimax.io/download'
+    },
+    {
+      id: 'doubao',
+      label: TUI_AGENT_DISPLAY_NAMES.doubao,
+      cmd: 'doubao',
+      searchAliases: ['豆包', 'ByteDance'],
+      homepageUrl: 'https://www.npmjs.com/package/@bytedance/doubao-cli'
     },
     {
       id: 'ante',

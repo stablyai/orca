@@ -3,7 +3,10 @@ import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync 
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { agentSessionSignInCommand } from './agent-session-setup-commands'
+import {
+  agentSessionInstallCommand,
+  agentSessionSignInCommand
+} from './agent-session-setup-commands'
 
 const signIn = (
   agent: string,
@@ -108,4 +111,24 @@ describe('sign-in honors the Command setting', () => {
       }
     }
   )
+})
+
+describe('agentSessionInstallCommand', () => {
+  it('returns the npm install command for Doubao on Windows and POSIX hosts', () => {
+    expect(agentSessionInstallCommand('doubao', 'win32')).toBe(
+      'npm install -g @bytedance/doubao-cli'
+    )
+    expect(agentSessionInstallCommand('doubao', 'darwin')).toBe(
+      'npm install -g @bytedance/doubao-cli'
+    )
+    expect(agentSessionInstallCommand('doubao', 'linux')).toBe(
+      'npm install -g @bytedance/doubao-cli'
+    )
+  })
+
+  it('keeps the PowerShell wrapper for entries with windowsInstallScript', () => {
+    expect(agentSessionInstallCommand('claude', 'win32')).toBe(
+      'powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm https://claude.ai/install.ps1 | iex"'
+    )
+  })
 })

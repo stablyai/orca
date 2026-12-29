@@ -13,6 +13,7 @@ const ICONABLE_AGENT_TYPES: Record<TerminalAgent, true> = {
   opencode2: true,
   'mimo-code': true,
   'minimax-code': true,
+  doubao: true,
   pi: true,
   omp: true,
   'prime-agent': true,

@@ -19,6 +19,7 @@ export const TUI_AGENT_DISPLAY_NAMES: Record<TuiAgent, string> = {
   opencode2: 'OpenCode 2',
   'mimo-code': 'MiMo Code',
   'minimax-code': 'MiniMax Code',
+  doubao: 'Doubao CLI',
   pi: 'Pi',
   omp: 'OMP',
   'prime-agent': 'Prime Agent',

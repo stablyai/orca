@@ -185,7 +185,9 @@ it.each([
     const path = join(dir, 'AGENTS.md')
     for (const crashed of [false, true]) {
       await writeFile(path, user)
-      await chmod(path, mode)
+      if (posix) {
+        await chmod(path, mode)
+      }
       if (crashed) {
         await writeFolderContextFile(dir, 'AGENTS.md', 'Muse', 'bot preamble')
       }

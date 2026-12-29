@@ -1,4 +1,6 @@
-import { join } from 'node:path'
+import { homedir } from 'node:os'
+import { join, win32 } from 'node:path'
+import { readEnvironmentVariable } from '../launch/environment-overlay'
 import { getWindowsPackageManagerBinDirectories } from './windows-append-only-seed-dirs'
 
 export function getBaseVersionManagerDirectories(
@@ -70,4 +72,30 @@ export function getSystemCliInstallDirectories(
     directories.push('/opt/local/bin')
   }
   return directories
+}
+
+/** Lookup-only Windows installer directories that bundle helper DLLs/EXEs (e.g. Doubao's `dbghelp.dll`
+ *  and `update.exe`) and therefore must not be seeded onto Orca's process PATH. */
+export function getWindowsLookupOnlyCliInstallDirectories(
+  platform: NodeJS.Platform,
+  homePath: string,
+  env?: Readonly<Record<string, string | undefined>>
+): string[] {
+  if (platform !== 'win32') {
+    return []
+  }
+  const defaultDir = join(homePath, 'AppData', 'Local', 'doubao_cli', 'app', 'current')
+  const activeEnv =
+    env ??
+    (process.platform === 'win32' && homePath.toLowerCase() === homedir().toLowerCase()
+      ? process.env
+      : undefined)
+  const localAppData = activeEnv
+    ? readEnvironmentVariable(activeEnv, 'LOCALAPPDATA', 'win32')?.trim()
+    : undefined
+  if (!localAppData || !win32.isAbsolute(localAppData)) {
+    return [defaultDir]
+  }
+  const envDir = join(localAppData, 'doubao_cli', 'app', 'current')
+  return envDir.toLowerCase() === defaultDir.toLowerCase() ? [defaultDir] : [envDir, defaultDir]
 }

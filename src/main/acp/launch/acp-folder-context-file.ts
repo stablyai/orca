@@ -79,6 +79,17 @@ function orcaBlockRange(existing: string): { start: number; end: number } | null
   return start && end ? { start: start.index, end: end.index + end[0].length } : null
 }
 
+export function preserveOrcaContextBlock(existing: string | null, generated: string): string {
+  if (!existing) {
+    return generated
+  }
+  const range = orcaBlockRange(existing)
+  if (!range || existing.slice(range.end).trim()) {
+    return generated
+  }
+  return generated + (generated.endsWith('\n') ? '\n' : '\n\n') + existing.slice(range.start)
+}
+
 /** Writes Orca's text into `cwd`'s `path` whole, so the agent never reads a half-written file.
  *  A symlink on the way, or a file that cannot be read as UTF-8, stays untouched. The result is readable
  *  only by this host's user, a file the user wrote included, since it now carries the bot's
