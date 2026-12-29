@@ -344,6 +344,42 @@ if (PHASE === 'kinds') {
     })
   }
 }
+// #90799: a folder Git cannot read while the checkpoint is taken, or during the rewind. The distro's user is not root.
+if (PHASE === 'modes') {
+  await guarded('warm-up', async () => { log('user ' + sh('id -un; id -u').trim().replace('\n', ' ')); make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
+  const R = PLACES.home, tree = (p) => sh(`cd ${p}; find . -name .git -prune -o -type f -print0 | sort -z | xargs -0 -r sha256sum`), cat = (p, f) => sh(`cat ${p}/${f} 2>&1 || true`).trim(), said = (p) => sh(`cd ${p}; for c in 'status --porcelain' 'diff-files --name-only' 'add -A -n .'; do echo "== git $c"; git $c 2>&1 || echo "exit $?"; done`).trim()
+  const setup = (n) => { const p = `${R}/m-${n}`; sh(`[ ! -d ${p} ] || chmod -R u+rwX ${p}`); make(p); sh(`cd ${p}; mkdir d; echo tracked > d/f; git add .; git commit -qm d; echo 'edited by the user' > d/f; sleep 2.2`); return p }
+  for (const mode of ['000', '444']) await guarded(`tracked ${mode}`, async () => {
+    const p = setup(mode), c = chat(unc(p)); sh(`chmod ${mode} ${p}/d`); const git = said(p); await c.capture(); const row = (await c.row())?.status ?? 'missing'; sh(`chmod 755 ${p}/d; echo agent > ${p}/a.txt`); const r = await c.restore(), f = cat(p, 'd/f'), left = leftovers(p)
+    verdict(`modes: tracked folder, chmod ${mode} while the checkpoint is taken`, f === 'edited by the user' && r.reason === 'checkpoint-unavailable' && !left.length, { userEdit: f, a: cat(p, 'a.txt'), row, restore: r, left, git, warnings: c.warnings })
+  })
+  await guarded('untracked 000', async () => {
+    const p = setup('u'), c = chat(unc(p)); sh(`cd ${p}; mkdir u; echo 'of the user' > u/mine; sleep 2.2; chmod 000 u`); const git = said(p); await c.capture(); const row = (await c.row())?.status ?? 'missing'; sh(`cd ${p}; chmod 755 u; chmod 600 u/mine; echo agent > a.txt`); const r = await c.restore(), f = cat(p, 'u/mine'), left = leftovers(p)
+    verdict('modes: untracked folder of the user, chmod 000 while the checkpoint is taken', f === 'of the user' && r.reason === 'checkpoint-unavailable' && !left.length, { userFile: f, row, restore: r, left, git, warnings: c.warnings })
+  })
+  await guarded('rewind 000', async () => {
+    const p = setup('r'), c = chat(unc(p)); await c.capture(); const row = (await c.row())?.status; sh(`cd ${p}; echo agent > a.txt; echo agent > d/f; chmod 000 d`); const git = said(p), r = await c.restore(); sh(`chmod 755 ${p}/d`); const a = cat(p, 'a.txt'), f = cat(p, 'd/f'), left = leftovers(p)
+    verdict('modes: checkpoint saved, the folder is chmod 000 at the rewind', row !== 'ready' ? null : r.reason === 'file-restore-failed' && a === 'agent' && f === 'agent', { a, 'd/f': f, row, restore: r, left, git, warnings: c.warnings })
+  })
+  for (const noise of [false, true]) await guarded(`plain ${noise}`, async () => {
+    const p = setup(noise ? 'noise' : 'plain'); if (noise) sh('for f in .bashrc .profile .bash_profile; do [ -e ~/$f ] && cp ~/$f ~/$f.qa || touch ~/$f.none; printf "echo qa-noise-from-%s >&2\n" $f | cat - ~/$f > ~/.t 2>/dev/null || true; mv ~/.t ~/$f; done')
+    try { const seen = noise ? spawnSync('wsl.exe', ['-d', D, '-u', 'u', '--exec', 'bash', '-ilc', 'true'], { encoding: 'utf8', env, windowsHide: true }).stderr : '', before = tree(p), c = chat(unc(p)); await c.capture(); const row = (await c.row())?.status; sh(`cd ${p}; echo agent > a.txt; echo agent > d/f; echo agent > agent-new.txt`); const r = await c.restore(), end = tree(p), left = leftovers(p)
+      verdict('modes: ordinary rewind in /home' + (noise ? ', the shell start-up files print to stderr' : ''), noise && !/qa-noise/.test(seen) ? null : row === 'ready' && r.ok === true && end === before && !left.length, { row, restore: r, filesAsBefore: end === before, left, noise: seen.slice(-200), warnings: c.warnings })
+    } finally { if (noise) sh('for f in .bashrc .profile .bash_profile; do rm -f ~/$f; [ -e ~/$f.qa ] && mv ~/$f.qa ~/$f || rm -f ~/$f.none; done') }
+  })
+  const fs = await import('node:fs'), winTree = (d, rel = '') => readdirSync(d, { withFileTypes: true }).sort((a, b) => (a.name < b.name ? -1 : 1)).flatMap((e) => (e.name === '.git' && !rel ? [] : e.isDirectory() ? winTree(join(d, e.name), rel + e.name + '/') : [rel + e.name + '=' + JSON.stringify(readFileSync(join(d, e.name), 'utf8'))]))
+  const winSetup = (n, config = {}) => { const p = `C:\\qarw\\win-${BUILD}\\m-${n}`; fs.rmSync(p, { recursive: true, force: true }); mkdirSync(join(p, 'd'), { recursive: true }); winGit(p, 'init', '-q', '-b', 'main'); for (const [k, v] of Object.entries({ 'user.name': 'qa', 'user.email': 'qa@example.invalid', 'core.autocrlf': 'false', ...config })) winGit(p, 'config', k, v); writeFileSync(join(p, 'a.txt'), 'tracked\r\nsecond\r\n'); writeFileSync(join(p, 'lf.txt'), 'tracked\nsecond\n'); writeFileSync(join(p, 'd', 'f'), 'tracked\n'); winGit(p, 'add', '.'); winGit(p, 'commit', '-qm', 'one'); writeFileSync(join(p, 'd', 'f'), 'edited by the user\n'); return p }
+  const winSaid = (p) => Object.fromEntries([['status', '--porcelain'], ['diff-files', '--name-only'], ['add', '-A', '-n', '.']].map((a) => { const r = spawnSync('git.exe', a, { cwd: p, encoding: 'utf8', env }); return ['git ' + a.join(' '), { exit: r.status, stdout: r.stdout, stderr: r.stderr }] }))
+  for (const [n, config] of Object.entries({ plain: {}, 'crlf-input': { 'core.autocrlf': 'input', 'core.safecrlf': 'warn' }, 'crlf-true': { 'core.autocrlf': 'true', 'core.safecrlf': 'warn' } })) await guarded('windows ' + n, async () => {
+    const p = winSetup(n, config); writeFileSync(join(p, 'lf.txt'), 'tracked\nedited by the user\n'); writeFileSync(join(p, 'mine.txt'), 'untracked\r\nof the user\n'); await sleep(2500); const git = winSaid(p), before = winTree(p), c = chat(p, 'one', null); await c.capture(); const row = (await c.row())?.status; writeFileSync(join(p, 'a.txt'), 'agent\r\n'); writeFileSync(join(p, 'lf.txt'), 'agent\n'); writeFileSync(join(p, 'agent-new.txt'), 'agent\r\n'); const r = await c.restore(), end = winTree(p)
+    verdict(`modes: ordinary rewind on C:, ${n === 'plain' ? 'no CRLF setting' : JSON.stringify(config)}`, row === 'ready' && r.ok === true && end.join() === before.join(), { row, restore: r, filesAsBefore: end.join() === before.join(), differ: end.filter((x) => !before.includes(x)), git, warnings: c.warnings })
+  })
+  await guarded('windows deny', async () => {
+    const p = winSetup('deny'), me = spawnSync('whoami.exe', [], { encoding: 'utf8', env }).stdout.trim(), acl = (...a) => { const r = spawnSync('icacls.exe', [join(p, 'd'), ...a], { encoding: 'utf8', env }); return `${r.status} ${(r.stdout + r.stderr).trim().replace(/\s+/g, ' ').slice(0, 200)}` }; await sleep(2500)
+    const c = chat(p, 'one', null), denied = acl('/deny', me + ':(OI)(CI)(R)'); let read; try { read = readdirSync(join(p, 'd')).join() } catch (e) { read = e.code } const git = winSaid(p); await c.capture(); const row = (await c.row())?.status ?? 'missing', undone = acl('/remove:d', me); writeFileSync(join(p, 'a.txt'), 'agent\r\n'); const r = await c.restore(); let f; try { f = readFileSync(join(p, 'd', 'f'), 'utf8').trim() } catch (e) { f = e.code }
+    verdict('modes: tracked folder on C:, reading denied while the checkpoint is taken', read === 'f' ? null : f === 'edited by the user' && r.reason === 'checkpoint-unavailable', { userEdit: f, readWhileDenied: read, denied, undone, row, restore: r, git, warnings: c.warnings })
+  })
+}
 if (PHASE === 'recheck') {
   const root = PLACES.home, busy = async () => false
   await guarded('warm-up', async () => { make('/home/u/qarw/warm'); sh('echo x > /home/u/qarw/warm/a.txt'); await chat(unc('/home/u/qarw/warm')).capture() })
