@@ -1,10 +1,9 @@
 import {
   noteWslDistroLaunched,
   readConfirmedRunningWslDistros,
-  wasWslDistroStartedByActSinceLastStop,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
-import { onWslTerminalStarted } from './wsl-distro-act-release'
+import { onWslDistroActSucceeded } from './wsl-distro-act-release'
 import { hasDeferredWslWork } from './wsl-distro-deferred-work'
 import { onWslDistroLaunchSignal } from './wsl-distro-launch-signal'
 import { confirmedWslRunningFloor, wslStopWindowKey as key } from './wsl-distro-stop-window'
@@ -14,53 +13,49 @@ import { isWslUserActFor, outsideWslUserAct } from './wsl-user-act-scope'
 // A local confirmation of a peer's launch must not send the same start back.
 let announced = new Set<string>()
 
-export function forwardWslDistroStarts(send: (distro: string) => void): () => void {
+export function forwardWslDistroStarts(
+  send: (distro: string, kind: 'launch' | 'running') => void
+): () => void {
   if (process.platform !== 'win32') {
     return () => {}
   }
-  const launch = (distro: string, probeStartedAt?: number): void => {
-    const name = key(distro)
-    // A successful act begun after the stop proves a restart even during list settling.
-    if (
-      (probeStartedAt ?? performance.now()) < confirmedWslRunningFloor(distro) &&
-      (probeStartedAt !== undefined || !wasWslDistroStartedByActSinceLastStop(distro))
-    ) {
-      announced.delete(name)
-      return
-    }
-    announced.add(name)
-    send(distro)
-  }
-  const stopLaunch = onWslDistroLaunchSignal((distro) => {
-    if (!announced.has(key(distro)) || isWslUserActFor(distro)) {
-      launch(distro)
+  // A user act signals at settlement even when its runner already signalled.
+  const stopLaunch = onWslDistroLaunchSignal((distro, fromAct) => {
+    if (fromAct || (!announced.has(key(distro)) && !isWslUserActFor(distro))) {
+      send(distro, 'launch')
     }
   })
-  const stopTerminal = onWslTerminalStarted(launch)
+  const stopAct = onWslDistroActSucceeded((distro) => {
+    announced.add(key(distro))
+    send(distro, 'running')
+  })
   const stopList = onConfirmedRunningWslDistros((distros, probeStartedAt) => {
     const previous = announced
-    announced = new Set(distros.map(key))
-    for (const distro of distros) {
+    const settled = distros.filter((distro) => probeStartedAt >= confirmedWslRunningFloor(distro))
+    announced = new Set(settled.map(key))
+    for (const distro of settled) {
       if (!previous.has(key(distro))) {
-        launch(distro, probeStartedAt)
+        send(distro, 'running')
       }
     }
   })
   return () => {
     stopLaunch()
-    stopTerminal()
+    stopAct()
     stopList()
     announced.clear()
   }
 }
 
-export function receiveWslDistroStart(distro: unknown): void {
+export function receiveWslDistroStart(distro: unknown, kind: unknown): void {
   if (process.platform !== 'win32' || typeof distro !== 'string' || !distro.trim()) {
     return
   }
-  announced.add(key(distro))
   noteWslDistroLaunched(distro)
-  recheckDeferredWslWork(distro)
+  if (kind === 'running') {
+    announced.add(key(distro))
+    recheckDeferredWslWork(distro)
+  }
 }
 
 // A peer's clock and stop window cannot prove a start here. A fresh list drains only settled work.

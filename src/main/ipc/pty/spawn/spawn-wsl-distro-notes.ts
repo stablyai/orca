@@ -25,7 +25,7 @@ export function noteLocalWslTerminalSpawn(args: {
   if (args.wslDistro) {
     if (!args.reattach) {
       noteWslDistroWoken(args.wslDistro, args.spawnStartedAt)
-      releaseWslDistroWorkAfterAct(args.wslDistro, args.spawnStartedAt, 'terminal')
+      releaseWslDistroWorkAfterAct(args.wslDistro, args.spawnStartedAt)
     }
     wslLocalPtyPresence.noteLive(args.ptyId, args.wslDistro)
   } else if (isWslTerminalSpawn(args.shellOverride, args.cwd)) {
@@ -33,10 +33,7 @@ export function noteLocalWslTerminalSpawn(args: {
     wslLocalPtyPresence.noteLive(args.ptyId, null)
     if (!args.reattach) {
       void noteWslDefaultDistroWoken(args.spawnStartedAt)
-        .then(
-          (distro) =>
-            distro && releaseWslDistroWorkAfterAct(distro, args.spawnStartedAt, 'terminal')
-        )
+        .then((distro) => distro && releaseWslDistroWorkAfterAct(distro, args.spawnStartedAt))
         .catch(() => {})
     }
   }

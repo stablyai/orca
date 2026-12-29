@@ -47,12 +47,12 @@ export function installBackendWslReask(options: InstallBackendWslReaskOptions): 
     }
   }
   recheckDeferredWslWork()
-  const stopStarts = forwardWslDistroStarts((distro) => {
-    void options.hostSend(null, BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
+  const stopStarts = forwardWslDistroStarts((distro, kind) => {
+    void options.hostSend(null, BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro, kind])
   })
-  const onDistroLaunched = (_event: unknown, distro: unknown): void => {
+  const onDistroLaunched = (_event: unknown, distro: unknown, kind: unknown): void => {
     if (!disposed) {
-      receiveWslDistroStart(distro)
+      receiveWslDistroStart(distro, kind)
     }
   }
 
