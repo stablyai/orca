@@ -119,6 +119,9 @@ async function setUpSlackApp(
 }
 
 // `accounts-admin`: these hold the host's integration credentials (rpc-method-permission.ts).
+/** By bot and Slack team: ending an older code must not end somebody's newer one. */
+const newestHandOff = new Map<string, symbol>()
+
 export const BOT_SLACK_METHODS = [
   defineMethod({
     name: 'bots.slack.saveGrant',
@@ -236,11 +239,14 @@ export const BOT_SLACK_METHODS = [
       context
     ): Promise<RpcResultByMethod['bots.slack.handOff']> => {
       const cloud = context.runtime.parts.bots.getConnectorCloud()
+      const link = `${botId} ${teamId}`
+      const code = Symbol(link)
+      newestHandOff.set(link, code)
       const handOff = () =>
         withHostCloudClient(context, (client) => client.handOffSlackApp(botId, teamId))
       const answer = await (cloud ? cloud.withConnection(handOff) : handOff())
       // The cloud takes only the newest code, so one more, given to nobody, ends this one.
-      endSignInWithAccess(context, handOff)
+      endSignInWithAccess(context, () => (newestHandOff.get(link) === code ? handOff() : undefined))
       return answer
     }
   }),

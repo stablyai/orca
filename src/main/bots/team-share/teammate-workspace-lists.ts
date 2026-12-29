@@ -86,8 +86,12 @@ const TEAMMATE_LISTS: Readonly<Record<string, ListScope>> = {
     limited: 'worktrees'
   },
   'worktree.detectedList': {
-    after: (result, { has }) =>
-      keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread)
+    after: (result, { has }) => {
+      const kept = keepRows(result, 'worktrees', (row) => has(text(row.id)), clearHostUnread)
+      return isRow(kept) && Array.isArray(kept.keptWorktreeIds)
+        ? { ...kept, keptWorktreeIds: kept.keptWorktreeIds.filter((id) => has(text(id))) }
+        : kept
+    }
   },
   'worktree.lineageList': {
     after: (result, { has }) =>
