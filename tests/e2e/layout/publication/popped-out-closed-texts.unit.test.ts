@@ -66,7 +66,12 @@ const fileOf = (name: string) => ({
 })
 const tabsOf = (files: Files) =>
   (['g1', 'g2'] as const).flatMap((groupId) =>
-    files[groupId].map((name, sortOrder) => ({ id: `${groupId}-${sortOrder}`, groupId, name }))
+    files[groupId].map((name) => ({
+      // A moved tab keeps its id; a second view of the file has its own.
+      id: groupId === 'g1' && files.g2.includes(name) ? `second-${name}` : name,
+      groupId,
+      name
+    }))
   )
 const namesOf = (files: Files) => [...new Set([...files.g1, ...files.g2])]
 
@@ -173,7 +178,7 @@ function openWindows(hostId: ExecutionHostId) {
       ],
       ownerByWorkspace: {},
       splitByWorkspace: {
-        [workspaceIdentityOf(hostId, WS)]: [{ windowKey: POP_OUT, tabIds: ['g2-0', 'g2-1'] }]
+        [workspaceIdentityOf(hostId, WS)]: [{ windowKey: POP_OUT, tabIds: ['a.txt', 'p.txt'] }]
       }
     },
     { hydrated: true }
@@ -398,6 +403,17 @@ it.each([
   await publish(CLOSED)
   await drawBoth()
   expect([main.reopened(), popOut.reopened()]).toEqual([[], ['typed']])
+})
+
+it.each([
+  ['this computer', showLocally],
+  ['a paired server', showPaired]
+])('reopens nothing when the tab moves to the other window of %s', async (_host, show) => {
+  const { main, popOut, drawBoth, publish } = await show(POPPED_ONLY)
+  await publish({ g1: ['m.txt', 'a.txt'], g2: ['p.txt'] })
+  await drawBoth()
+  expect([main.texts(), popOut.texts()]).toEqual([['typed'], []])
+  expect([main.reopened(), popOut.reopened()]).toEqual([[], []])
 })
 
 it('compares with what was on screen when an open and both closes arrive in one flush', async () => {
