@@ -49,7 +49,7 @@ export function getPiAgentStatusCompactionHandlerSourceLines(kind: PiAgentKind):
     "  onStatus('session_before_compact', (event, ctx) => {",
     '    if (replyFinishedAt === undefined || isHeldByChildren()) return',
     // Overflow retries and queued messages continue the turn after compaction.
-    "    if (event?.willRetry === true || event?.reason === 'overflow') return",
+    '    if (event?.willRetry === true) return',
     "    if (typeof ctx?.hasPendingMessages === 'function' && ctx.hasPendingMessages()) return",
     "    post('compaction_start', { turn_completed_at: replyFinishedAt })",
     '  })',
