@@ -205,7 +205,10 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
 
 // One kernel answers for its sockets across PID namespaces, so a replaced container's lock is judgeable.
 describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced container', () => {
+  const acquiredAt = '2026-01-01T00:00:00.000Z'
   const replacement = (hostname = 'box'): OrcadStaleLockReclaimHooks => ({
+    // Killed seconds after its start: a dead socket needs no waiting time.
+    now: () => Date.parse(acquiredAt) + 20_000,
     hostname: () => hostname,
     bootId: () => 'boot-1',
     linuxPidNs: () => '[222]',
@@ -221,8 +224,6 @@ describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced contai
 
   function containerRoot({ startedAfterLockMs = 1_000 } = {}): string {
     const root = makeRoot()
-    // Killed seconds ago: a dead socket needs no waiting time.
-    const acquiredAt = new Date(Date.now() - 20_000).toISOString()
     const holder = holderRecord({ linuxPidNs: '[111]', acquiredAt })
     writeLock(root, holder)
     writeFileSync(
