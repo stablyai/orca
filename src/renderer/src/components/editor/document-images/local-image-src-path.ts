@@ -116,32 +116,15 @@ export function getLocalImageCacheKey(
   ].join('\0')
 }
 
+/** The file an image names, and its repository copy when the source is root-relative. */
 export function localImageCacheKeyMatchesPath(
   key: string,
   matchesPath: (normalizedPath: string) => boolean
 ): boolean {
-  const absolutePathSeparator = key.lastIndexOf('\0')
-  const absolutePath = key.slice(absolutePathSeparator + 1)
-  if (absolutePath && matchesPath(normalizeRuntimePathForComparison(absolutePath))) {
-    return true
-  }
-
-  const rootPathSeparator = key.lastIndexOf('\0', absolutePathSeparator - 1)
-  if (rootPathSeparator === absolutePathSeparator - 1) {
-    return false
-  }
-
-  // Six-field canonical attachment keys end with the document path and attachment path.
-  let separator = -1
-  for (let field = 0; field < 6; field += 1) {
-    separator = key.indexOf('\0', separator + 1)
-    if (separator === -1) {
-      return false
-    }
-  }
-
-  const rootPath = key.slice(rootPathSeparator + 1, absolutePathSeparator)
-  return matchesPath(normalizeRuntimePathForComparison(rootPath))
+  return key
+    .split('\0')
+    .slice(-2)
+    .some((path) => path !== '' && matchesPath(normalizeRuntimePathForComparison(path)))
 }
 
 /** Hosts can share a path. A runtime's changes name no SSH connection, so there its environment decides. */
