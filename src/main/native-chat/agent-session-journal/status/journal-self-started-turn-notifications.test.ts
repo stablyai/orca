@@ -101,11 +101,12 @@ function openAlertedChat(db: Database) {
       }
     }
   })
-  const alertText = (): string | undefined => {
+  const alertText = (mirroredReply?: string): string | undefined => {
     const state = readState()
     feed.observeProjection('chat', { epoch: 'epoch', sequence, state })
     const edge = edges.at(-1)
-    return edge && agentSessionAttentionAssistantMessage(edge, state.summary.lastAssistantMessage)
+    const preview = mirroredReply ?? state.summary.lastAssistantMessage
+    return edge && agentSessionAttentionAssistantMessage(edge, preview)
   }
 
   write('user-1', message('user', 'Check PRs'))
@@ -138,7 +139,7 @@ it("never alerts a self-started turn with an earlier turn's reply", () => {
 
     write('turn-3', turn('agent:3', 'turn-3'))
     write('reply-3', message('assistant', 'PR reviewed'), 'turn-3')
-    expect(alertText()).toBe('PR reviewed')
+    expect(alertText('PR merged')).toBe('PR reviewed')
     expect(edges).toHaveLength(2)
     close()
   } finally {

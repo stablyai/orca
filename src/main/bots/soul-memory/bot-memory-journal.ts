@@ -66,7 +66,7 @@ export function journalLines(item: JournalItem): string[] {
   const prs = [
     ...new Set(
       item.links.flatMap((link) => {
-        if (link.kind !== 'pr' && !(link.kind === 'dispatch' && link.pr)) {
+        if (link.kind !== 'pr' && !(link.kind === 'dispatch' && link.pr?.shown)) {
           return []
         }
         const ref = (link.pr?.shown ? link.pr.ref : link.ref).replace(/^pr:/, '')

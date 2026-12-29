@@ -1,8 +1,8 @@
 // @orca-isolated-worker -- vi.mock replaces the environment store the launch module imports.
 // #49559: launch connects opted-in WSL hosts whose distro already runs, and never boots one.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import type { WslHostStatus } from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type { WslRunningDistrosRead } from '../discovery/wsl-background-distro-gate'
@@ -11,7 +11,7 @@ import { connectWslHostsAtLaunch, type WslHostLaunchPort } from './wsl-host-laun
 import { noteWslHostIdleStop, withWslHostIdleStop } from './wsl-host-idle-stop'
 
 const resolveEnvironment = vi.hoisted(() => vi.fn())
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-store', () => ({
   resolveEnvironment
 }))
 

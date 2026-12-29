@@ -6,6 +6,8 @@ export const WSL_HOST_ADD_REFUSAL_COPY = {
   serverFilesMissing: 'This build of Orca can’t run WSL hosts (server files missing).',
   alreadyAdded: '{{distro}} is already a host.',
   distroStopped: '{{distro}} stopped since the list was read. Choose Start and add to start it.',
+  distroStoppedInSetUp:
+    '{{distro}} stopped while Orca was setting it up. Add it again to start it.',
   distroUnverifiable:
     'WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.',
   distroListUnavailable:

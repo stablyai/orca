@@ -72,7 +72,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
         session.sendModelRestoreNeededMarker(
           payload.id,
           'hidden-drop',
-          session.runtime?.getPtyOutputSequence(payload.id)
+          session.runtime?.parts.output.getPtyOutputSequence(payload.id)
         )
         return
       }
@@ -85,7 +85,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
     localProvider.onData((payload) => {
       const rawLength = payload.sequenceChars ?? payload.data.length
       const outputSeq = payload.runtimeFed
-        ? session.runtime?.getPtyOutputSequence(payload.id)
+        ? session.runtime?.parts.output.getPtyOutputSequence(payload.id)
         : session.runtime?.parts.ingestion.onPtyData(
             payload.id,
             payload.data,
@@ -114,7 +114,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
       const syntheticExit = session.consumeSyntheticKillExit(payload.id, payload.incarnationId)
       // Daemon restart replaces processes while their panes survive.
       const settleRestartStop = payload.replacedByRestart
-        ? session.runtime?.intentionalPtyStops?.mark(
+        ? session.runtime?.parts.records.intentionalPtyStops.mark(
             payload.id,
             'replaced',
             payload.incarnationId ?? null
@@ -130,7 +130,7 @@ export function bindProviderListeners(session: PtyIpcSession): void {
           clearProviderPtyState(payload.id, { exitProven: true })
           ptyOwnership.delete(payload.id)
           if (syntheticExit) {
-            session.runtime?.markPtyStopRequested(payload.id)
+            session.runtime?.parts.ptyHost.markPtyStopRequested(payload.id)
           }
           session.runtime?.parts.exits.onPtyExit(payload.id, payload.code, payload.incarnationId, {
             providerExitObserved: true,

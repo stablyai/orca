@@ -1,4 +1,8 @@
 import { z } from 'zod'
+import {
+  WSL_BRIDGE_HOLD_REASON_VALUES,
+  WSL_BRIDGE_STAYS_ON_REASON_VALUES
+} from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
@@ -51,6 +55,8 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       wsl_hosts_gate_open: z.boolean(),
       /** open / serve-only / closed. Optional, so older builds' payloads still validate. */
       wsl_hosts_gate_state: z.enum(['open', 'serve-only', 'closed']).optional(),
+      /** The user's WSL hosts setting: with it off, the bridge never goes offline. */
+      wsl_hosts_setting_on: z.boolean().optional(),
       /** The cached remote WSL hosts policy applied at launch. Optional, for older builds. */
       wsl_hosts_policy: z.enum(['allow', 'block', 'missing']).optional(),
       /** With a block only: whether it asks for moved projects back. Optional, for older builds. */
@@ -60,11 +66,35 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
       /**
        * The bridge offline for this run; a percent rollout says whether it reaches this install.
        * `phone_hold`: it does, but a phone holds automatic moves, so the bridge stays online.
-       * `setup_hold`: likewise, as the WSL host of a distro with bridge projects can't be set up.
+       * `setup_hold`: likewise, as the WSL host of a distro with bridge projects can't be set up or take them.
        */
       wsl_bridge_offline: z
         .enum(['off', 'on', 'rollout_in', 'rollout_out', 'phone_hold', 'setup_hold'])
         .optional(),
+      /** Why the bridge stays on whatever happens to its projects; omitted when only a hold can. */
+      wsl_bridge_stays_on_reason: z.enum(WSL_BRIDGE_STAYS_ON_REASON_VALUES).optional(),
+      /**
+       * What holds the bridge online, or would once a rollout reaches this install: each reason once.
+       * Held now only with `setup_hold`; never offline anyway while `wsl_hosts_setting_on` is false.
+       */
+      wsl_bridge_hold_reasons: z
+        .array(z.enum(WSL_BRIDGE_HOLD_REASON_VALUES))
+        .min(1)
+        .max(WSL_BRIDGE_HOLD_REASON_VALUES.length)
+        .optional(),
+      /**
+       * Whether `orca serve` ever ran on this profile, from builds that mark it. That server hosts no
+       * WSL distro and sends no event, so one whose app is never opened is missing here.
+       */
+      profile_served_by_orca_serve: z.boolean().optional(),
+      /**
+       * Whether `gh` or `glab` answered from the default distro in the last 7 days because Windows
+       * has none. Only calls without a project folder fall back there.
+       */
+      gh_from_default_distro: z.boolean().optional(),
+      glab_from_default_distro: z.boolean().optional(),
+      /** Whether the floating workspace starts in a folder reached through a distro; omitted on an unknown drive. */
+      floating_folder_in_distro: z.boolean().optional(),
       /**
        * Movable bridge projects (`\\wsl.localhost` paths run from Windows, not on `/mnt/<x>`, and
        * from builds that send `bridge_projects_unknown_drive`, drives mapped to one).

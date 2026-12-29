@@ -211,8 +211,12 @@ async function invokeHook(distro, scriptPath, endpointPath) {
 function createRuntimeStub() {
   let controller = null
   const own = {
-    setPtyController: (next) => {
-      controller = next
+    parts: {
+      ptyHost: {
+        setPtyController: (next) => {
+          controller = next
+        }
+      }
     }
   }
   // Do not stub has:true: feature detection must not advertise auto-generated getter methods as implemented.

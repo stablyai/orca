@@ -13,7 +13,6 @@ import {
 import { readEnclosingWorkspaceCatalog } from './enclosing-workspace-catalog'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../shared/agent-session/identity/orca-session-address-prefix'
 import { createChatCallerEvidence } from '../orchestration/identity/orchestration-compatibility-envelope'
-import type { OrchestrationPartyLocationResult } from '../../shared/orchestration/orchestration-caller-status'
 import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
 import type { CatalogRow } from './workspace-catalog-row'
 import { parseWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
@@ -202,7 +201,7 @@ async function readCallerChatWorkspaceId(client: RuntimeClient): Promise<string 
     return undefined
   }
   const found = await client
-    .call<OrchestrationPartyLocationResult>('orchestration.partyLocation', {
+    .call('orchestration.partyLocation', {
       address: `${ORCA_SESSION_ADDRESS_PREFIX}${sessionId}`
     })
     .catch(() => null)

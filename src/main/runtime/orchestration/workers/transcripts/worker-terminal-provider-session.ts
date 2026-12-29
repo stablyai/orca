@@ -1,5 +1,5 @@
-import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { ExactWorkerProviderSession } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { ExactWorkerProviderSession } from '#shared/orchestration/workers/orchestration-worker-output'
 import type { PaneLaunchConfigOf } from '../../../terminal/stop/hook-status-resume-records'
 import type { RuntimePtyWorktreeRecord } from '../../../terminal/records/runtime-terminal-state-records'
 import { selectExactWorkerProviderSession } from './worker-provider-session'

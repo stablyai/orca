@@ -1,9 +1,10 @@
 import type { HeadlessScreensPart } from '../../../terminal/output/headless-screens-part'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalOutputPart } from '../../../terminal/output/terminal-output-part'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '../../../../../shared/terminal/replay/terminal-scrollback-policy'
 
-type HeadlessCopySource = Pick<OrcaRuntimeService, 'getPtyOutputSequence'> & {
+type HeadlessCopySource = {
   parts: {
+    output: Pick<TerminalOutputPart, 'getPtyOutputSequence'>
     screens: Pick<
       HeadlessScreensPart,
       'serializeRendererTerminalBuffer' | 'headlessTerminalRecovery'
@@ -23,7 +24,7 @@ export async function deepenHeadlessCopyToDesktopDepth(
   isCurrent: () => boolean
 ): Promise<boolean> {
   const seq = phoneSnapshot.seq
-  if (typeof seq !== 'number' || runtime.getPtyOutputSequence(ptyId) !== seq) {
+  if (typeof seq !== 'number' || runtime.parts.output.getPtyOutputSequence(ptyId) !== seq) {
     return false
   }
   try {
@@ -34,7 +35,7 @@ export async function deepenHeadlessCopyToDesktopDepth(
       !isCurrent() ||
       !desktop?.data ||
       desktop.seq !== seq ||
-      runtime.getPtyOutputSequence(ptyId) !== seq
+      runtime.parts.output.getPtyOutputSequence(ptyId) !== seq
     ) {
       return false
     }

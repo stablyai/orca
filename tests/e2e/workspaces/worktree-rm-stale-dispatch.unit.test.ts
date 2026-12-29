@@ -74,9 +74,9 @@ async function setupFixture() {
   const rpc = new RpcDispatcher({ runtime, methods: WORKTREE_METHODS })
   const client = new RuntimeClient(testState.dir, undefined, null, 'test-host', 'orca')
   vi.spyOn(client, 'call').mockImplementation(async (method, params, options) => {
-    const status = runtime.getStatus()
+    const status = runtime.parts.host.getStatus()
     if (method === 'status.get') {
-      return { id: method, ok: true, result: status, _meta: { runtimeId: runtime.getRuntimeId() } }
+      return { id: method, ok: true, result: status, _meta: { runtimeId: status.runtimeId } }
     }
     const selection = options?.requestSelection
     const request = selection?.paramsForStatus(status) ?? params
@@ -204,8 +204,8 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
       { id: settledChild.id, instanceId: 'settled-child' }
     )
     runtime.parts.registry.registerPty('pty-settled-child', settledChild.id)
-    const settledHandle = (await runtime.listTerminals(`id:${settledChild.id}`, 10)).terminals[0]!
-      .handle
+    const settledHandle = (await runtime.parts.queries.listTerminals(`id:${settledChild.id}`, 10))
+      .terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'settled-ctx',
       taskId: 'task-settled',
@@ -232,7 +232,7 @@ it('allows removal for dead-handle, settled, and DB-error cases without blocking
       { id: dbErrChild.id, instanceId: 'db-err-child' }
     )
     runtime.parts.registry.registerPty('pty-db-err-child', dbErrChild.id)
-    await runtime.listTerminals(`id:${dbErrChild.id}`, 10)
+    await runtime.parts.queries.listTerminals(`id:${dbErrChild.id}`, 10)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
     vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb').mockImplementation(() => {
       throw new Error('unable to open database file')
@@ -266,15 +266,16 @@ it('refuses parent removal across id/path/branch/name selectors and --force whil
       leafId: 'pty:pty-live-child',
       incarnationId: 'inc-live-1'
     })
-    const handle = (await runtime.listTerminals(`id:${child.id}`, 10)).terminals[0]!.handle
-    expect(runtime.getTerminalProcessIncarnation(handle)).toBe('pty-live-child:inc-live-1')
+    const { records, queries } = runtime.parts
+    const { handle } = (await queries.listTerminals(`id:${child.id}`, 10)).terminals[0]!
+    expect(records.getTerminalProcessIncarnation(handle)).toBe('pty-live-child:inc-live-1')
     insertWorker(db, {
       dispatchId: 'live-ctx',
       taskId: 'task-live-1',
       state: 'ready',
       worktreeId: child.id,
       handle,
-      processIncarnation: runtime.getTerminalProcessIncarnation(handle) ?? undefined
+      processIncarnation: records.getTerminalProcessIncarnation(handle) ?? undefined
     })
 
     const expected =
@@ -315,7 +316,8 @@ it('refuses removing a parent while a child worker runs in a renderer-adopted vi
       tabs: [{ tabId, worktreeId: child.id, title: 'Codex', activeLeafId: leafId, layout: null }],
       leaves: [{ tabId, worktreeId: child.id, leafId, paneRuntimeId: 1, ptyId: 'pty-tab-child' }]
     })
-    const handle = (await runtime.listTerminals(`id:${child.id}`, 10)).terminals[0]!.handle
+    const handle = (await runtime.parts.queries.listTerminals(`id:${child.id}`, 10)).terminals[0]!
+      .handle
     insertWorker(db, {
       dispatchId: 'tab-ctx',
       taskId: 'task-tab-1',
@@ -350,7 +352,8 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
       { id: leaf.id, instanceId: 'nested-c' }
     )
     runtime.parts.registry.registerPty('pty-nested-c', leaf.id)
-    const leafHandle = (await runtime.listTerminals(`id:${leaf.id}`, 10)).terminals[0]!.handle
+    const leafHandle = (await runtime.parts.queries.listTerminals(`id:${leaf.id}`, 10))
+      .terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'nested-ctx',
       taskId: 'task-nested',
@@ -411,7 +414,8 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
     linkChild(store, { id: keptA.id, instanceId: 'kept-a' }, { id: keptB.id, instanceId: 'kept-b' })
     linkChild(store, { id: keptB.id, instanceId: 'kept-b' }, { id: keptC.id, instanceId: 'kept-c' })
     runtime.parts.registry.registerPty('pty-kept-c', keptC.id)
-    const keptHandle = (await runtime.listTerminals(`id:${keptC.id}`, 10)).terminals[0]!.handle
+    const keptHandle = (await runtime.parts.queries.listTerminals(`id:${keptC.id}`, 10))
+      .terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'kept-ctx',
       taskId: 'task-kept-c',
@@ -420,7 +424,9 @@ it('guards nested A -> B -> C before deleting any child (CLI and desktop IPC), w
       handle: keptHandle
     })
     await expect(
-      runtime.removeManagedWorktree(`id:${keptA.id}`, { waitForBackgroundRemoval: true })
+      runtime.parts.workspaces.removeManagedWorktree(`id:${keptA.id}`, {
+        waitForBackgroundRemoval: true
+      })
     ).resolves.toMatchObject({})
     expect(existsSync(keptA.path)).toBe(false)
     expect(existsSync(keptB.path)).toBe(true)
@@ -461,8 +467,8 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       createdAt: 1
     })
     runtime.parts.registry.registerPty('pty-folder-child', folderChild.id)
-    const folderHandle = (await runtime.listTerminals(`id:${folderChild.id}`, 10)).terminals[0]!
-      .handle
+    const folderHandle = (await runtime.parts.queries.listTerminals(`id:${folderChild.id}`, 10))
+      .terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'folder-ctx',
       taskId: 'task-folder',
@@ -515,7 +521,8 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       { id: twinChild.id, instanceId: 'twin-child' }
     )
     runtime.parts.registry.registerPty('pty-ssh-twin', twinChild.id, 'ssh-box')
-    const sshHandle = (await runtime.listTerminals(`id:${twinChild.id}`, 10)).terminals[0]!.handle
+    const sshHandle = (await runtime.parts.queries.listTerminals(`id:${twinChild.id}`, 10))
+      .terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'ssh-twin-ctx',
       taskId: 'task-ssh-twin',
@@ -523,10 +530,12 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       worktreeId: twinChild.id,
       handle: sshHandle
     })
-    expect(() => runtime.assertNoLiveChildWorker(twinParent.id, 'local')).not.toThrow()
-    expect(() => runtime.assertNoLiveChildWorker(twinParent.id, 'ssh:ssh-box')).toThrow(
-      LiveChildWorkerRemovalRefusalError
-    )
+    expect(() =>
+      runtime.parts.workspaces.assertNoLiveChildWorker(twinParent.id, 'local')
+    ).not.toThrow()
+    expect(() =>
+      runtime.parts.workspaces.assertNoLiveChildWorker(twinParent.id, 'ssh:ssh-box')
+    ).toThrow(LiveChildWorkerRemovalRefusalError)
 
     // 3. Windows path casing: differently-cased target & dispatch worktree_id refuse; recreated parent passes.
     const winParent = 'repo::C:/LiveParent'
@@ -540,7 +549,8 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       { id: winChild, instanceId: 'win-child-1' }
     )
     runtime.parts.registry.registerPty('pty-win-child', winChild)
-    const winHandle = (await runtime.listTerminals(`id:${winChild}`, 10)).terminals[0]!.handle
+    const winHandle = (await runtime.parts.queries.listTerminals(`id:${winChild}`, 10))
+      .terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'win-ctx',
       taskId: 'task-win',
@@ -548,14 +558,16 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       worktreeId: 'repo::c:/livechild',
       handle: winHandle
     })
-    expect(() => runtime.assertNoLiveChildWorker('repo::c:/liveparent', 'local')).toThrow(
-      LiveChildWorkerRemovalRefusalError
-    )
+    expect(() =>
+      runtime.parts.workspaces.assertNoLiveChildWorker('repo::c:/liveparent', 'local')
+    ).toThrow(LiveChildWorkerRemovalRefusalError)
     // Recreated parent (different instanceId under canonical C:/ casing) is not blocked even via lowercase target.
     store.setWorktreeMeta(hostWorktreeTarget({ id: winParent, hostId: 'local' }), {
       instanceId: 'win-parent-2'
     })
-    expect(() => runtime.assertNoLiveChildWorker('repo::c:/liveparent', 'local')).not.toThrow()
+    expect(() =>
+      runtime.parts.workspaces.assertNoLiveChildWorker('repo::c:/liveparent', 'local')
+    ).not.toThrow()
 
     // Windows PTY filed with lowercase drive/path still matches canonical lineage & dispatch.
     const winPtyParent = 'repo::C:/PtyCaseParent'
@@ -569,8 +581,9 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       { id: winPtyChild, instanceId: 'win-pty-child' }
     )
     runtime.parts.registry.registerPty('pty-win-lower', 'repo::c:/ptycasechild')
-    const winLowerHandle = (await runtime.listTerminals('id:repo::c:/ptycasechild', 10))
-      .terminals[0]!.handle
+    const winLowerHandle = (
+      await runtime.parts.queries.listTerminals('id:repo::c:/ptycasechild', 10)
+    ).terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'win-lower-ctx',
       taskId: 'task-win-lower',
@@ -578,13 +591,13 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       worktreeId: winPtyChild,
       handle: winLowerHandle
     })
-    expect(() => runtime.assertNoLiveChildWorker(winPtyParent, 'local')).toThrow(
+    expect(() => runtime.parts.workspaces.assertNoLiveChildWorker(winPtyParent, 'local')).toThrow(
       LiveChildWorkerRemovalRefusalError
     )
     // Unrelated Windows workers with minted handles trigger zero orchestration DB requests on a childless target.
     const unrelatedDbSpy = vi.spyOn(runtime.parts.orchestration, 'getExistingOrchestrationDb')
     expect(() =>
-      runtime.assertNoLiveChildWorker('other-repo::C:/UnrelatedTarget', 'local')
+      runtime.parts.workspaces.assertNoLiveChildWorker('other-repo::C:/UnrelatedTarget', 'local')
     ).not.toThrow()
     expect(unrelatedDbSpy).not.toHaveBeenCalled()
     unrelatedDbSpy.mockRestore()
@@ -601,8 +614,8 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       (row) => row.childWorkspaceKey === worktreeWorkspaceKey(legacyChild.id)
     )
     runtime.parts.registry.registerPty('pty-legacy-child', legacyChild.id)
-    const legacyHandle = (await runtime.listTerminals(`id:${legacyChild.id}`, 10)).terminals[0]!
-      .handle
+    const legacyHandle = (await runtime.parts.queries.listTerminals(`id:${legacyChild.id}`, 10))
+      .terminals[0]!.handle
     insertWorker(db, {
       dispatchId: 'legacy-ctx',
       taskId: 'task-legacy',
@@ -610,9 +623,9 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       worktreeId: legacyChild.id,
       handle: legacyHandle
     })
-    expect(() => runtime.assertNoLiveChildWorker(legacyParent.id, 'local')).toThrow(
-      LiveChildWorkerRemovalRefusalError
-    )
+    expect(() =>
+      runtime.parts.workspaces.assertNoLiveChildWorker(legacyParent.id, 'local')
+    ).toThrow(LiveChildWorkerRemovalRefusalError)
 
     // Replaced preallocated handle on the same connected PTY incarnation still refuses via the retained handle record.
     const rebindParent = addWorktree('rebind-parent')
@@ -665,12 +678,12 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       incarnationId: 'inc-rebind',
       terminalHandle: replacementHandle
     })
-    expect((await runtime.listTerminals(`id:${rebindChild.id}`, 10)).terminals[0]?.handle).toBe(
-      replacementHandle
-    )
-    expect(() => runtime.assertNoLiveChildWorker(rebindParent.id, 'local')).toThrow(
-      LiveChildWorkerRemovalRefusalError
-    )
+    expect(
+      (await runtime.parts.queries.listTerminals(`id:${rebindChild.id}`, 10)).terminals[0]?.handle
+    ).toBe(replacementHandle)
+    expect(() =>
+      runtime.parts.workspaces.assertNoLiveChildWorker(rebindParent.id, 'local')
+    ).toThrow(LiveChildWorkerRemovalRefusalError)
     // A new incarnation retires the predecessor handle record and stops refusing.
     registerBoundPty(runtime, rebindPtyId, rebindChild.id, null, {
       tabId: 'tab-rebind',
@@ -678,7 +691,9 @@ it('guards folder workspaces, SSH twins, Windows casing, recreated parents, and 
       incarnationId: 'inc-rebind-2',
       terminalHandle: 'term_rebind_next_incarnation'
     })
-    expect(() => runtime.assertNoLiveChildWorker(rebindParent.id, 'local')).not.toThrow()
+    expect(() =>
+      runtime.parts.workspaces.assertNoLiveChildWorker(rebindParent.id, 'local')
+    ).not.toThrow()
 
     // 4. deleteLostContact classifies refusal definitely even if a workspace label quotes a PTY marker.
     expect(

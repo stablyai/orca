@@ -1,6 +1,6 @@
-import { refreshWslHostPairing } from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
-import { readWslHostDeployments } from '../../../shared/remote-runtime/host-store/runtime-environment-registry'
+import { refreshWslHostPairing } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { readWslHostDeployments } from '#shared/remote-runtime/host-store/runtime-environment-registry'
 import {
   wslHostInstallLockWaitText,
   wslHostNodeDownloadText,
@@ -8,11 +8,11 @@ import {
   type WslHostCodedText,
   type WslHostCopyParams,
   type WslHostStatusDetailCode
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import type {
   WslHostAddProgress,
   WslHostStatus
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
 import type { WslOrcadConnectionStatus } from '../orcad/wsl-orcad-connection-status'
 import type { WslLivenessUnverifiableReason } from '../orcad/wsl-orcad-liveness-verdict'

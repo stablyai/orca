@@ -210,7 +210,7 @@ export async function renewRemotePreviewGrant(
     getRuntimeEnvironmentRegistryRoot(),
     address.environmentId,
     'files.resolveTerminalPath',
-    { worktree: address.worktree, pathText: address.absolutePath },
+    { worktree: address.worktree, pathText: address.absolutePath, forSave: false },
     STAT_TIMEOUT_MS,
     address.expectedEnvironmentPairingRevision,
     undefined,

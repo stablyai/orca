@@ -1,11 +1,11 @@
 import type {
   CodexAccountSelectionTarget,
   NormalizedCodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type {
   ProviderRateLimits,
   UsageReadingAccount
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { CredentialChangeWatcher } from './credential-change-fingerprint'
 import type { CodexHomePathResolver } from './service-types'
 import { isCodexFullGateRecent } from './service-window-lifecycle'

@@ -21,7 +21,8 @@ import { stampCleanTabDiskBaseline } from '../external-changes/editor-clean-tab-
 import { translate } from '@/i18n/i18n'
 import {
   isWslDistroNotRunningRefusal,
-  wslBridgeOfflineRefusal
+  wslBridgeOfflineRefusal,
+  wslNotRunningRefusalDistro
 } from '../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -262,6 +263,7 @@ export function useEditorPanelDiffContentLoader({
                   error: readIpcErrorDetail(err) ?? String(err)
                 }
               )
+              const refusedByStoppedDistro = wslNotRunningRefusalDistro(err)
               return {
                 ...prev,
                 [file.id]: {
@@ -270,6 +272,7 @@ export function useEditorPanelDiffContentLoader({
                   modifiedContent: message,
                   loadError: message,
                   ...(wslBridgeOfflineRefusal(err) ? { refusedOffline: true as const } : {}),
+                  ...(refusedByStoppedDistro ? { refusedByStoppedDistro } : {}),
                   originalIsBinary: false,
                   modifiedIsBinary: false
                 }

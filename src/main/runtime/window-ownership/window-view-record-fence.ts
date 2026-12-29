@@ -1,15 +1,15 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { workspaceKeys } from '../../../shared/workspace-layout/persistence/workspace-layout-load'
-import { setSafeProp } from '../../../shared/workspace-layout/persistence/stored-record-fields'
-import type { WindowViewRecord } from '../../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/execution-host/execution-host'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { workspaceKeys } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import { setSafeProp } from '#shared/workspace-layout/persistence/stored-record-fields'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
 import type {
   WorkspaceSessionPatch,
   WorkspaceSessionState
-} from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-session/workspace-session-state-types'
 import {
   createBrowserWorkspaceOwnershipPredicate,
   type SplitWorkspaceShareContext

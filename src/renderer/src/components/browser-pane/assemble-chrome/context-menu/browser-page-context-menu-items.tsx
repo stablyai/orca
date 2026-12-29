@@ -97,19 +97,17 @@ function buildMenuSections(
       label,
       () => void copyClipboardText({ text, failureMessage: copyFailedGrabToastMessage() })
     )
-  // Why close first: closing hands focus back to the guest, which edit commands act on.
-  const editItem = (
-    label: string,
-    command: BrowserPageEditCommand,
-    enabled: boolean
-  ): MenuItem => ({
+  // Why close first: closing hands focus back to the guest, which edits act on.
+  const guestEditItem = (label: string, edit: () => void, disabled = false): MenuItem => ({
     label,
-    disabled: !enabled,
+    disabled,
     run: () => {
       onClose()
-      actions.edit(command)
+      edit()
     }
   })
+  const editItem = (label: string, command: BrowserPageEditCommand, enabled: boolean): MenuItem =>
+    guestEditItem(label, () => actions.edit(command), !enabled)
   const externalItem = (label: string, url: string): MenuItem[] => {
     const targetUrl = actions.externalUrl(url)
     const open = actions.openExternal ?? ((target: string) => void window.api.shell.openUrl(target))
@@ -122,7 +120,7 @@ function buildMenuSections(
     const { suggestions, misspelledWord } = editable.spelling
     sections.push([
       ...(replaceMisspelling
-        ? suggestions.map((word) => item(word, () => replaceMisspelling(word)))
+        ? suggestions.map((word) => guestEditItem(word, () => replaceMisspelling(word)))
         : []),
       ...(misspelledWord && addWordToDictionary
         ? [

@@ -1,7 +1,7 @@
 import type {
   AntigravityChatBilledMethod,
   ProviderRateLimits
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ActiveReadings } from './active-readings'
 import type { ProviderUsageGate } from './provider-usage-gate'
 

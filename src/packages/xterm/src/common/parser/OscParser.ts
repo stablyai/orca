@@ -49,11 +49,15 @@ export class OscParser implements IOscParser {
     this._active = EMPTY_HANDLERS;
   }
 
-  public reset(): void {
+  public reset(suppressCleanupErrors = false): void {
     // force cleanup handlers if payload was already sent
     if (this._state === OscState.PAYLOAD) {
       for (let j = this._stack.paused ? this._stack.loopPosition - 1 : this._active.length - 1; j >= 0; --j) {
-        this._active[j].end(false);
+        try {
+          this._active[j].end(false);
+        } catch (error) {
+          if (!suppressCleanupErrors) throw error;
+        }
       }
     }
     this._stack.paused = false;

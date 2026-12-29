@@ -1,10 +1,10 @@
-import type { WorkspaceCleanupRunTrigger } from '../../shared/workspace-cleanup/workspace-cleanup-run'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type {
   DeletedChatsDiscardFailureReason,
   DeletedChatsDiscardStage
-} from '../../shared/telemetry/schemas/telemetry-deleted-chats-event-schemas'
-import { storageCapacityErrorCode } from '../../shared/errors/storage-capacity-error'
+} from '#shared/telemetry/schemas/telemetry-deleted-chats-event-schemas'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import { isSqliteCorruption, isSqliteDriverError } from '../sqlite/sqlite-read-failure'
 import { JOURNAL_READER_START_TIMEOUT_CODE } from '../native-chat/agent-session-journal/journal-sql-failure'
 import {

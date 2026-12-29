@@ -4,14 +4,14 @@ import { botOfHomeWorkspace } from '../../../shared/bots/workspaces/bot-homes'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
-import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { BotController } from '../core/bot-controller'
 import { isBotOwnChat } from './bot-own-chat'
 import { botOfSession } from './bot-session-tabs'
+import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runtime-orchestration-part'
 
 type BotMailRuntime = {
   bots: Pick<BotController, 'list'>
-  getOrchestrationDb: () => OrchestrationDb
+  parts: { orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'> }
 }
 
 /** Whether `sessionId` is one of a paused bot's own chats: its mail waits unread until the bot is
@@ -22,13 +22,17 @@ export function pausedBotChatHoldsMail(runtime: BotMailRuntime, sessionId: strin
   }
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(sessionId)
-  return Boolean(store && record && isBotOwnChat(record, runtime.getOrchestrationDb(), store))
+  return Boolean(
+    store && record && isBotOwnChat(record, runtime.parts.orchestration.getOrchestrationDb(), store)
+  )
 }
 
 /** On resume a bot's chats take the mail they held as after any busy period: each gets its idle
  *  edge's redrive, and its queue looks again at the cards it walked past. */
 export function releaseHeldBotMail(
-  runtime: BotMailRuntime & { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> },
+  runtime: BotMailRuntime & {
+    parts: { mail: { structuredSessionMail: Pick<StructuredSessionMail, 'redrive'> } }
+  },
   bot: Pick<Bot, 'id'>
 ): void {
   const store = readAgentSessionRecordStore()
@@ -36,13 +40,13 @@ export function releaseHeldBotMail(
     return
   }
   const bots = runtime.bots.list()
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   for (const record of store.listRecords()) {
     if (
       botOfHomeWorkspace(bots, record.location.workspaceId)?.id === bot.id &&
       isBotOwnChat(record, db, store)
     ) {
-      runtime.structuredSessionMail.redrive(record.sessionId)
+      runtime.parts.mail.structuredSessionMail.redrive(record.sessionId)
       getStructuredAgentSessionHost()?.queued.refresh(record.sessionId)
     }
   }

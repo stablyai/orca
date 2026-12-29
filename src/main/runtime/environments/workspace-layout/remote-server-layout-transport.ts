@@ -1,6 +1,6 @@
 // Desktop main transport adapter bridging RemoteServerLayoutManager to runtime-environments IPC/connections.
 
-import type { LayoutApplyReply } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RemoteServerLayoutTransport } from '../../workspace-layout/remote-server-layout-client'
 import {
   getRuntimeEnvironmentStatusSnapshot,
