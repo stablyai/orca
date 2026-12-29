@@ -1909,7 +1909,9 @@
       "search": {
         "duration": "süre"
       },
-      "runtimeWhere": "Orca'nın ajanları nerede arayıp başlatacağını seçin."
+      "runtimeWhere": "Orca'nın ajanları nerede arayıp başlatacağını seçin.",
+      "readyCount": "hazır",
+      "otherBuiltInClis": "Algılanmayan diğer yerleşik CLI'lar"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "sembolik bağlantı",
@@ -4687,7 +4689,8 @@
       "composerCreateHandoff": {
         "reopen": "Yeniden aç",
         "preparationTimedOut": "Worktree hazırlığı zaman aşımına uğradı.",
-        "needsInput": "Ek bilgi gerektiği için worktree oluşturulmadı."
+        "needsInput": "Ek bilgi gerektiği için worktree oluşturulmadı.",
+        "needsSetupChoice": "{{project}} için çalışma alanı oluşturulmadı. Projeyi yeniden seçin ve kurulumun çalıştırılıp çalıştırılmayacağını belirleyin."
       },
       "pendingWorktreeCreation": {
         "checkingOutFiles": "Dosyalar çalışma dizinine alınıyor… {{percent}}%",
@@ -6939,6 +6942,9 @@
         "sonner": {
           "closeToast": "Bildirimi kapat",
           "notifications": "Bildirimler"
+        },
+        "dialog-parts": {
+          "cancel": "İptal"
         }
       },
       "terminal": {
@@ -7054,6 +7060,7 @@
             "ownerUnaskedDaemon": "Eski bir terminal hizmeti bu terminali hâlâ çalıştırıyor olabilir, bu yüzden Orca ikinci bir kopya başlatmadı. Yeniden bağlanmayı denemek için Orca'dan çıkıp yeniden açın.",
             "retryStillHeld": "Hâlâ bekletiliyor. Orca'dan çıkıp yeniden açın.",
             "retryRunningElsewhere": "Bu ajan oturumu zaten başka bir sekmede çalışıyor.",
+            "hostStoppedIdle": "Bu ana makine boştayken durduruldu. Yeniden başlatmak için çalışma alanını açın veya bir terminal başlatın.",
             "openNewTerminal": "Yeni terminal aç",
             "a7e2fd2699": "bir sorun bildirin",
             "5c8ce20be6": "Bu sorun devam ederse, lütfen",
@@ -25759,11 +25766,16 @@
         "unread": "Okunması bekleniyor"
       },
       "mcpApp": {
+        "hide": "Uygulamayı gizle",
+        "hideServer": "{{server}} uygulamasını gizle",
+        "hideServerEverywhere": "{{server}} uygulamalarını tüm sohbetlerde gizle",
         "loading": "{{server}} uygulaması yükleniyor",
         "retry": "Yeniden dene",
         "unavailable": "{{server}} uygulaması kullanılamıyor",
         "closed": "{{server}} uygulaması kapatıldı",
+        "serverHidden": "{{server}} uygulamaları artık gizli kalıyor",
         "show": "Uygulamayı göster",
+        "showServer": "{{server}} uygulamasını göster",
         "stopped": "{{server}} uygulaması durduruldu",
         "title": "{{server}} uygulaması",
         "confirmRun": "Çalıştır",
@@ -26260,6 +26272,13 @@
         "usageLimitContinueUnsupported": "Bu ayarı orada değiştirmek için {{host}} üzerindeki Orca'yı güncelleyin.",
         "usageLimitContinueUpdateFailed": "{{host}} üzerindeki ayar güncellenemedi.",
         "openedPullRequestsSearchPr": "PR",
+        "hiddenMcpApp": "{{server}} uygulamaları gizli",
+        "mcpAppsCopy": "Bazı araçların döndürdüğü etkileşimli uygulamaları açın. Bu seçenek kapalıyken bir uygulamayı açmak için araç çağrısında Uygulamayı göster'i seçin.",
+        "mcpAppsSearchCard": "uygulama kartı",
+        "mcpAppsSearchMcp": "MCP Uygulamaları",
+        "mcpAppsTitle": "Araç uygulamaları",
+        "showMcpApp": "Göster",
+        "showMcpAppLabel": "{{server}} uygulamalarını göster",
         "ciResultLinesTitle": "CI sonuçları",
         "ciResultLinesCopy": "Ajanın açtığı veya push yaptığı pull request'ler için CI sonuçlarını gösterin.",
         "ciResultLinesSearchChecks": "kontroller",
@@ -28318,7 +28337,9 @@
     "save": "Kaydet",
     "undo": "Geri al",
     "deleteNamed": "“{{name}}” silinsin mi?",
-    "back": "Geri"
+    "back": "Geri",
+    "edit": "Düzenle",
+    "remove": "Kaldır"
   },
   "terminal": {
     "codexRestart": {
@@ -30625,7 +30646,8 @@
       "tooLargeRunHistoryStep": "Bir seferde daha az proje taşıyın veya artık ihtiyaç duymadığınız otomasyonları silin: çalıştırma geçmişleri de silinir.",
       "tooLargeDetailsStep": "Bunun büyük kısmı notlar ve inceleme yorumları gibi çalışma alanı ayrıntıları. Bir seferde daha az proje taşıyın veya önce artık ihtiyaç duymadığınız çalışma alanlarını silin.",
       "tooLargeTabsStep": "Bir seferde daha az proje taşıyın veya önce kullanılmayan sekmeleri kapatıp eski terminal geçmişini temizleyin.",
-      "tooLargeStep": "Bir seferde daha az proje taşıyın."
+      "tooLargeStep": "Bir seferde daha az proje taşıyın.",
+      "notMainWindow": "WSL ana makinesine taşımalar Orca'nın ana penceresinde başlar. Bu proje kendi penceresinde açıksa önce onu ana pencereye geri taşıyın."
     },
     "step": {
       "preparing": "Hazırlanıyor",
@@ -30658,6 +30680,7 @@
     "blockerHint": {
       "chatWorking": "Bitmesini bekleyin veya sohbette durdurun, ardından yeniden kontrol edin.",
       "agentWorking": "Bitmesini bekleyin veya ajanı terminalinde durdurun, ardından yeniden kontrol edin.",
+      "openCodeService": "OpenCode hâlâ arka planda çalışıyor. Durdurmak için bu terminalde `opencode service stop` komutunu çalıştırın. Bu, OpenCode'un diğer terminallerdeki çalışmasını da durdurur.",
       "processRunning": "Programı (örneğin bir geliştirme sunucusunu veya düzenleyiciyi) durdurun, ardından yeniden kontrol edin.",
       "agentNotResumable": "Ajandan kendi terminalinde çıkın, ardından yeniden kontrol edin.",
       "unverifiable": "Biraz bekleyin, ardından yeniden kontrol edin. Taşıma için hiçbir şey durdurulmaz.",
@@ -30761,7 +30784,9 @@
       "autoMovedNoticeChats_one": "Açık sohbetiniz hâlâ bu bilgisayarda. Kenar çubuğunda WSL ana makinelerine taşınanlar altında bulabilirsiniz.",
       "showChats_one": "Sohbeti göster",
       "autoMovedNoticeChats_other": "Açık sohbetleriniz hâlâ bu bilgisayarda. Kenar çubuğunda WSL ana makinelerine taşınanlar altında bulabilirsiniz.",
-      "showChats_other": "Sohbetleri göster"
+      "showChats_other": "Sohbetleri göster",
+      "unlistedWorkspaces_one": "Git bu çalışma alanını artık listelemiyor, bu nedenle {{distro}} ana makinesi onu göstermiyor: {{names}}. Klasörü hâlâ dağıtım içinde.",
+      "unlistedWorkspaces_other": "Git bu çalışma alanlarını artık listelemiyor, bu nedenle {{distro}} ana makinesi onları göstermiyor: {{names}}. Klasörleri hâlâ dağıtım içinde."
     },
     "bridgePrompt": {
       "label": "Projeleri {{distro}} ana bilgisayarına taşı",
@@ -30832,7 +30857,13 @@
       "cannotMoveWhy": "Orca artık WSL projelerini Windows'tan açmıyor ve bu proje olduğu gibi {{distro}} ana makinesine taşınamıyor. Nedenini ve ne yapabileceğinizi görün veya Orca'dan kaldırın. Dosyalarınız olduğu yerde kalır.",
       "triesFailed": "Projeleri {{distro}} ana makinesine taşıma denemeleri sonuçsuz kaldı.",
       "moveToDrive": "Windows sürücünüze taşı…",
-      "workspaceMoveInSettings": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Bu çalışma alanını kullanmaya devam etmek için proje ayarlarında “Proje çalışma zamanı” altında Windows sürücünüze taşıyın. Klasörü bir WSL terminalinde de açabilir veya Orca'dan kaldırabilirsiniz (dosyaları WSL'de kalır)."
+      "workspaceMoveInSettings": "Orca artık WSL içindeki klasörleri Windows'tan açmıyor. Bu çalışma alanını kullanmaya devam etmek için proje ayarlarında “Proje çalışma zamanı” altında Windows sürücünüze taşıyın. Klasörü bir WSL terminalinde de açabilir veya Orca'dan kaldırabilirsiniz (dosyaları WSL'de kalır).",
+      "mainWindowWhy": "Orca, WSL projelerini artık Windows'tan açmıyor ve {{distro}} ana makinesine taşımalar ana pencerede başlıyor. Önce “{{action}}” seçeneğini seçin. Dosyalarınız yerinde kalır.",
+      "notInstalledWhy": "WSL, {{distro}} dağıtımını artık yüklü olarak listelemiyor, bu nedenle Orca bu dağıtımdaki projeleri açamıyor. Aynı adla yeniden yüklerseniz Yeniden denetle'yi seçin. Aksi takdirde bunu Orca'dan kaldırabilirsiniz.",
+      "driveProjectRefusalPaired": "Bu çalışma alanı başka bir bilgisayardaki {{distro}} içinde ve Orca onu artık Windows'tan açmıyor. O bilgisayarda çalışma alanını Orca'dan kaldırın (dosyaları {{distro}} içinde kalır) veya bir WSL terminalinden açın.",
+      "driveRefusalPaired": "Başka bir bilgisayarda {{distro}} üzerinden açılan Windows sürücüsü projeleri çevrimdışı. O bilgisayarda bunları Windows sürücüsü yolundan açın veya Orca'dan kaldırın.",
+      "refusalPaired": "Başka bir bilgisayarda Windows'tan açılan {{distro}} içindeki projeler çevrimdışı. O bilgisayarda bunları {{distro}} ana makinesine taşıyın veya Orca'dan kaldırın. {{distro}} WSL 1 kullanıyorsa önce orada dönüştürün: {{command}}",
+      "removeNotInstalled": "Bu yalnızca {{name}} öğesini Orca'dan kaldırır. Dosyaları, WSL'nin artık yüklü olarak listelemediği {{distro}} içindeydi."
     },
     "typingLock": {
       "title": "Proje taşıma işlemi tamamlanıyor…",
@@ -30945,6 +30976,7 @@
       "botFolderMissing": "Botun klasörü artık kullanılamıyor.",
       "botPaused": "{{bot}} duraklatıldığı için Orca bu çalıştırmayı atladı.",
       "earlierRunQueued": "Önceki zamanlanmış bir çalıştırma hâlâ başlamayı beklediğinden Orca bunu atladı.",
+      "mailSenderNotConfirmed": "Yeni bir e-posta bu kuralla eşleşti ancak Orca, Gmail'in denetimlerinden göndereni doğrulayamadığı için atlandı.",
       "sessionBusy": "Oturum meşgul",
       "precheckDidNotExit": "Ön kontrol {{seconds}} sn içinde bitmedi.",
       "newWorkspaceDidNotStart": "Yeni çalışma alanı ve ajanı {{seconds}} sn içinde başlamadı.",
@@ -31004,6 +31036,7 @@
       "resultsToThreadUnsupported": "Olayın gerçekleştiği yazışma (Orca Cloud henüz desteklemiyor)",
       "resultsToNone": "Hiçbir yere",
       "channelPlaceholder": "#kanal veya Slack bağlantısı",
+      "anyChannelPlaceholder": "Kanal veya grup adı",
       "channelLabel": "Kanal",
       "prompt": "Ne yapmalı?",
       "when": "Ne zaman",

@@ -48,12 +48,19 @@ const BEFORE_ARRAY_RE =
 const QUOTED_TEXT_RE = /\\.|'[^']*'|"(?:\\.|[^"\\])*"/g
 const WINDOWS_QUOTED_TEXT_RE = /<#[\s\S]*?(?:#>|$)|`[\s\S]|'[^']*'|"(?:`[\s\S]|[^"`])*"/g
 
+// `<<EOF`, `<<-'EOF'`, `<<\EOF` or `<<E'OF'`, but not `<<<`.
+const HERE_DOCUMENT_START_RE =
+  /<<(?<!<<<)(?!<)(-?)[ \t]*((?:'[^']*'|"[^"]*"|\\.|[^\s;&|<>()'"`\\])+)/y
+const HERE_DOCUMENT_WORD_QUOTE_RE = /'([^']*)'|"([^"]*)"|\\(.)/g
+
 const QUOTES = new Set<string | undefined>(['"', "'", "$'", '<#'])
 // A line break inside `${name:-text}` is text too.
 const HOLDS_TEXT = new Set([...QUOTES, '{', '"${'])
+const HOLDS_COMMANDS = new Set<string | undefined>([undefined, '(', '((', '`', 'case'])
 
 /**
- * The innermost quote, array, `case` or bracket still open at the end of each line.
+ * The innermost quote, array, `case` or bracket still open at the end of each line, or `<<` where the
+ * next line is the text of a here-document.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
  */
 function findOpenSyntax(
@@ -64,7 +71,12 @@ function findOpenSyntax(
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
   let recordedStarts = commentStarts
+  let hereDocumentEnd = -1
+  let hereDocuments: HereDocument[] = []
   return lines.map((line, lineIndex) => {
+    if (lineIndex <= hereDocumentEnd) {
+      return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
+    }
     const arrayStarts = new Set(
       Array.from(line.matchAll(BEFORE_ARRAY_RE), (match) => match.index + match[0].length)
     )
@@ -80,6 +92,7 @@ function findOpenSyntax(
         (match) => match.index + match[0].length - 2
       )
     )
+    let isContinued = false
     for (let index = 0; index < line.length; index += 1) {
       const char = line[index]
       const inside = open.at(-1)
@@ -95,6 +108,7 @@ function findOpenSyntax(
         }
       } else if (char === '\\') {
         index += 1
+        isContinued = index === line.length
       } else if (char === '"' || char === '`') {
         if (inside === char) {
           open.pop()
@@ -129,21 +143,95 @@ function findOpenSyntax(
       } else if (inside === '[[' && startsDoubleBracketClose(line, index)) {
         open.pop()
         index += 1
-      } else if (
-        doubleBracketStarts.has(index) &&
-        (inside === undefined || inside === '(' || inside === '`' || inside === 'case')
-      ) {
+      } else if (doubleBracketStarts.has(index) && HOLDS_COMMANDS.has(inside)) {
         open.push('[[')
         index += 1
+      } else if (char === '<' && !open.includes('((')) {
+        // Inside `((`, `<<` shifts a number.
+        hereDocuments.push(...readHereDocumentStart(line, index))
       } else if (char === '(') {
-        // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules; `$(` pushed `(` above.
-        open.push(inside === '[[' ? '[[' : arrayStarts.has(index) ? 'array' : '(')
+        open.push(readOpenParenthesis(line, index, inside, arrayStarts))
       } else if (char === ')' && inside !== 'case') {
         open.pop()
       }
     }
-    return open.at(-1)
+    // The text starts below the whole command line; that of a second here-document below the first.
+    if (!isContinued && !HOLDS_TEXT.has(open.at(-1))) {
+      hereDocumentEnd = hereDocuments.reduce(
+        (after, hereDocument) => findHereDocumentEnd(lines, after, hereDocument) ?? after,
+        lineIndex
+      )
+      hereDocuments = []
+    }
+    return lineIndex < hereDocumentEnd ? '<<' : open.at(-1)
   })
+}
+
+function readOpenParenthesis(
+  line: string,
+  index: number,
+  inside: string | undefined,
+  arrayStarts: Set<number>
+): string {
+  // Grouping `(` inside `[[ ... ]]` keeps conditional whitespace rules.
+  if (inside === '[[') {
+    return '[['
+  }
+  if (arrayStarts.has(index)) {
+    return 'array'
+  }
+  return inside === '(' && line[index - 1] === '(' ? '((' : '('
+}
+
+type HereDocument = { endWord: string; isQuoted: boolean; stripsTabs: boolean }
+
+function readHereDocumentStart(line: string, index: number): HereDocument[] {
+  HERE_DOCUMENT_START_RE.lastIndex = index
+  const start = HERE_DOCUMENT_START_RE.exec(line)
+  if (!start) {
+    return []
+  }
+  const endWord = start[2].replace(HERE_DOCUMENT_WORD_QUOTE_RE, '$1$2$3')
+  return [{ endWord, isQuoted: endWord !== start[2], stripsTabs: start[1] === '-' }]
+}
+
+/** The line below `after` that ends the here-document; undefined when none does. */
+function findHereDocumentEnd(
+  lines: string[],
+  after: number,
+  { endWord, isQuoted, stripsTabs }: HereDocument
+): number | undefined {
+  const end = lines.findIndex(
+    (text, at) =>
+      at > after &&
+      (stripsTabs ? text.replace(/^\t+/, '') : text) === endWord &&
+      // Unquoted text goes on after a `\` at the end of a line.
+      (isQuoted || at === after + 1 || !ENDS_WITH_ESCAPE_RE.test(lines[at - 1]))
+  )
+  return end === -1 ? undefined : end
+}
+
+/**
+ * The script without its comments, if it has a here-document: that reads the lines below it, so it has
+ * no form on one line. Null for all other scripts.
+ */
+export function readHereDocumentScript(
+  lines: string[],
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
+): string | null {
+  const commentStarts: number[] = []
+  return isPosixShell(hostPlatform, shellFamily) &&
+    findOpenSyntax(lines, commentStarts, true).includes('<<')
+    ? lines.map((line, index) => line.slice(0, commentStarts[index])).join('\n')
+    : null
+}
+
+function isPosixShell(
+  hostPlatform: NodeJS.Platform | undefined,
+  shellFamily?: AgentStartupShell
+): boolean {
+  return hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
 }
 
 /** PowerShell also reads curly quotes as quotes. Keeps every index. */
@@ -357,8 +445,7 @@ export function joinShellLines(
   // Only strip trailing `#` comments when the shell grammar is known: cmd.exe has no `#` comments,
   // Git Bash / WSL use POSIX rules, and PowerShell escapes with `` ` `` instead of `\`.
   const isPowerShell = hostPlatform === 'win32' && shellFamily === 'powershell'
-  const isPosixHost =
-    hostPlatform !== undefined && (hostPlatform !== 'win32' || shellFamily === 'posix')
+  const isPosixHost = isPosixShell(hostPlatform, shellFamily)
   const script = isPowerShell
     ? stripHashComments(rawLines, true).join('\n')
     : (isPosixHost ? stripHashComments(rawLines, false, keepQuotedLineBreaks) : rawLines)
