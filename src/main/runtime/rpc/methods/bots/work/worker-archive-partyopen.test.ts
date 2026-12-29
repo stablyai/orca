@@ -320,4 +320,156 @@ describe('worker archive partyOpen pending state (#88729)', () => {
     expect(mutationIds).toHaveLength(2)
     expect(mutationIds[1]).toBe(mutationIds[0])
   })
+
+  it('keeps pending entry when A returns no_resume_command while B still holds it across second check', async () => {
+    const { partyOpen, f, ctx, params, ws } = seedClosedWorkerPartyOpen('nr')
+    vi.spyOn(f.runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    const resumeMutationIds: string[] = []
+    let providerSpawnCount = 0
+    let resolveLaunchCount = 0
+    let bProviderEnteredResolve!: () => void
+    const bProviderEntered = new Promise<void>((resolve) => {
+      bProviderEnteredResolve = resolve
+    })
+    let releaseBProvider!: (err?: Error) => void
+    const resume = new WorkspaceAgentSessionResume({
+      claims: new AgentSessionResumeClaims({
+        reported: () => false,
+        watchExit: () => () => {}
+      }),
+      resolveLaunchScope: async () => {
+        resolveLaunchCount += 1
+        // A's transient lookup failure produces no_resume_command while B still holds the entry.
+        if (resolveLaunchCount === 1) {
+          throw new Error('transient catalog failure')
+        }
+        return {
+          id: 'repo::/wt/nr',
+          path: '/wt/nr',
+          connectionId: null,
+          repo: null,
+          folderWorkspace: null,
+          instanceId: 'inst-original',
+          createdAt: Date.parse('2026-12-28T12:00:00.250Z')
+        }
+      },
+      isLiveInAnotherPane: async () => false,
+      getSession: () => null,
+      isPaneOwnedRecord: () => true,
+      resolveResumeCommand: () => ({
+        command: 'claude --resume sess-nr-1',
+        env: {},
+        startupCommandDelivery: undefined,
+        launchConfig: undefined,
+        launchAgent: 'claude',
+        launchRuntime: undefined,
+        resumeProviderSession: { key: 'session_id', id: 'sess-nr-1' }
+      }),
+      claimSleepRecord: async () => true,
+      createTerminal: async (_worktreeId, launch) => {
+        if (!launch) {
+          throw new Error('expected launch options')
+        }
+        if (providerSpawnCount === 0) {
+          providerSpawnCount += 1
+          launch.onPtySpawnDispatched?.()
+          bProviderEnteredResolve()
+          await new Promise<void>((resolve, reject) => {
+            releaseBProvider = (err) => (err ? reject(err) : resolve())
+          })
+        }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume claim bind ignores the second arg.
+        launch.onPtyCreated?.('pty-nr-reconciled', {} as never)
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: resume reads only tab fields.
+        return {
+          tab: {
+            status: 'ready',
+            ptyId: 'pty-nr-reconciled',
+            terminal: 'term-nr-reconciled',
+            parentTabId: 'tab-nr',
+            leafId: '00000000-0000-4000-8000-000000000004'
+          }
+        } as never
+      }
+    })
+    vi.spyOn(f.runtime.parts.mobileTerminals, 'resumeAgentSessionInWorkspace').mockImplementation(
+      (id, request) => {
+        resumeMutationIds.push(request.mutationId)
+        return resume.resume(id, request)
+      }
+    )
+
+    let bSecondCheckEnteredResolve!: () => void
+    const bSecondCheckEntered = new Promise<void>((resolve) => {
+      bSecondCheckEnteredResolve = resolve
+    })
+    let releaseBSecondCheck!: () => void
+    let showCount = 0
+    const showSpy = vi
+      .spyOn(f.runtime.parts.catalog, 'showManagedTerminalWorkspace')
+      .mockImplementation(async () => {
+        showCount += 1
+        // B: 1=locateParty, 2=first check, 3=second check (pause here).
+        if (showCount === 3) {
+          bSecondCheckEnteredResolve()
+          await new Promise<void>((resolve) => {
+            releaseBSecondCheck = resolve
+          })
+        }
+        return ws('inst-original')
+      })
+
+    const callB = partyOpen.handler(params, ctx).then(
+      () => undefined,
+      (error: unknown) => error
+    )
+    await bSecondCheckEntered
+
+    // A joins B's entry and returns null (no_resume_command) while B is paused at second check.
+    const resA = await partyOpen.handler(params, ctx)
+    expect(resA).toMatchObject({ location: null, lost: 'terminal' })
+
+    // Release B so it enters provider and holds in-flight.
+    releaseBSecondCheck()
+    await bProviderEntered
+
+    // C encounters a replaced checkout while B is in provider: must NOT emit effectsApplied=false.
+    showSpy.mockImplementation(async () => ws('inst-swap-c'))
+    let errC: unknown
+    try {
+      await partyOpen.handler(params, ctx)
+    } catch (error) {
+      errC = error
+    }
+    expect(errC).toMatchObject({ code: 'checkout_identity_changed' })
+    expect(errC).not.toMatchObject({ data: { effectsApplied: false } })
+    expect(mapRuntimeError('req-nr-c', { runtimeId: 'rt-test' }, errC)).not.toMatchObject({
+      error: { data: { effectsApplied: false } }
+    })
+
+    // B loses reply; D retries on original checkout and MUST reuse B's mutationId (one spawn, one reconcile).
+    releaseBProvider(new Error('lost reply'))
+    await expect(callB).resolves.toMatchObject({ code: 'worker_reopen_failed' })
+    showSpy.mockResolvedValue(ws('inst-original'))
+    await expect(partyOpen.handler(params, ctx)).resolves.toEqual({
+      location: { kind: 'terminal', handle: 'term-nr-reconciled' }
+    })
+    expect(providerSpawnCount).toBe(1)
+    expect(resumeMutationIds).toHaveLength(3)
+    expect(resumeMutationIds[1]).toBe(resumeMutationIds[0])
+    expect(resumeMutationIds[2]).toBe(resumeMutationIds[0])
+
+    // Once safely settled with no holders, a later replacement checkout cleanly reports effectsApplied=false.
+    showSpy.mockResolvedValueOnce(ws('inst-original')).mockResolvedValueOnce(ws('inst-swap-after'))
+    let errAfter: unknown
+    try {
+      await partyOpen.handler(params, ctx)
+    } catch (error) {
+      errAfter = error
+    }
+    expect(errAfter).toMatchObject({
+      code: 'checkout_identity_changed',
+      data: { effectsApplied: false }
+    })
+  })
 })

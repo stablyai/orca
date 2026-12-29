@@ -15,6 +15,8 @@ type PendingOpen = {
   mutationId: string
   /** True once any reopen attempt for this mutationId may have started or failed ambiguously. */
   uncertain: boolean
+  /** True once a reopen or live tab check succeeded while other callers still held this entry. */
+  hasOpened: boolean
   /** Count of overlapping calls currently inside reopenWorkerTerminal. */
   reopening: number
   /** Count of overlapping calls currently holding this entry. */
@@ -30,7 +32,12 @@ function isBlockedByPending(key: string, entry?: PendingOpen): boolean {
   if (!current) {
     return entry !== undefined
   }
-  return (entry !== undefined && current !== entry) || current.uncertain || current.reopening > 0
+  return (
+    (entry !== undefined && current !== entry) ||
+    current.uncertain ||
+    current.hasOpened ||
+    current.reopening > 0
+  )
 }
 
 function isPreSpawnCheckoutMismatch(error: unknown): boolean {
@@ -96,7 +103,13 @@ export async function openClosedWorkerTerminal(
   }
   let entry = pending.get(resource.id)
   if (!entry) {
-    entry = { mutationId: randomUUID(), uncertain: false, reopening: 0, active: 0 }
+    entry = {
+      mutationId: randomUUID(),
+      uncertain: false,
+      hasOpened: false,
+      reopening: 0,
+      active: 0
+    }
     pending.set(resource.id, entry)
   }
   entry.active += 1
@@ -104,8 +117,10 @@ export async function openClosedWorkerTerminal(
     const held = await userTabHoldingSession(runtime, session)
     if (held) {
       // An earlier uncertain resume is settled once its conversation reports and no reopen is in flight.
-      if (entry.reopening === 0 && pending.get(resource.id) === entry) {
-        pending.delete(resource.id)
+      // Keep the entry until finally drops the last holder so overlapping calls keep sharing mutationId.
+      if (entry.reopening === 0) {
+        entry.uncertain = false
+        entry.hasOpened = true
       }
       return { kind: 'terminal', handle: held }
     }
@@ -140,11 +155,9 @@ export async function openClosedWorkerTerminal(
       throw error
     }
     entry.reopening -= 1
-    if (
-      (reopened || (!entry.uncertain && entry.reopening === 0)) &&
-      pending.get(resource.id) === entry
-    ) {
-      pending.delete(resource.id)
+    if (reopened && entry.reopening === 0) {
+      entry.uncertain = false
+      entry.hasOpened = true
     }
     return reopened ? { kind: 'terminal', handle: reopened.handle } : null
   } finally {
