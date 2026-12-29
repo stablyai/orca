@@ -32,7 +32,8 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
       sliceExists: async (path) => path === TERMINAL_SLICE_PATH,
       findExecutable: async (name) => `/usr/bin/${name}`,
       supportsNoExpandEnvironment: async () => true,
-      resolveManagerRuntimeDir: async () => env.XDG_RUNTIME_DIR
+      resolveManagerRuntimeDir: async () => env.XDG_RUNTIME_DIR,
+      pathExists: async () => false
     })
     const pathWithEquals = '/opt/orca=dev/bin/orca-provider-exec'
     const envWithDbus = { ...env, DBUS_SESSION_BUS_ADDRESS: 'unix:path=/run/user/1000/bus' }
@@ -85,13 +86,14 @@ describe('wrapProviderOwnerInTerminalScope (app side)', () => {
         findExecutable: async (name: string) => `/usr/bin/${name}`,
         supportsNoExpandEnvironment: async () => true,
         resolveManagerRuntimeDir: async () => env.XDG_RUNTIME_DIR,
+        pathExists: async () => true,
         runScopeProbe: async (_systemdRun: string, args: string[]) => ({
           code: acceptsPolicy || !args.some((arg) => arg.startsWith('--property=')) ? 0 : 1,
           timedOut: false
         })
       }
       const scopes = [
-        await resolveStandaloneAppProviderOwnerScope({ ...deps, pathExists: async () => true }),
+        await resolveStandaloneAppProviderOwnerScope(deps),
         await resolveAppProviderOwnerScope({
           ...deps,
           readDaemonScopeUnit: async () => UNIT,
