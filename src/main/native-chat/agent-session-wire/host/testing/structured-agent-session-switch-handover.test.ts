@@ -92,6 +92,25 @@ function card(current: QueuedMessageTestRig, messageId: string) {
 }
 
 describe('send-bound in-chat switching at handover', () => {
+  it('keeps prior chat history out of a self-contained Autopilot provider switch', async () => {
+    const current = await createRig()
+    const first = await current.workingSend()
+    await appendAssistantReply(current, 'Private earlier note', 'turn-1')
+    await current.settleAccepted(first, 'first')
+    const brief = '[Orca Autopilot · self-contained task v1]\nImplement the approved plan'
+    const before = current.dispatch.mock.calls.length
+    await current.send(brief, undefined, {
+      targetSelection: { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
+    }).result
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(before + 1))
+    expect(current.store.getRecord(SESSION)?.provider).toBe('codex')
+    const call = current.dispatch.mock.calls[before]!
+    expect(dispatchedText(call)).toContain(brief)
+    expect(dispatchedText(call)).not.toContain('Private earlier note')
+    await current.settleAccepted(call[0].clientMessageId, 'codex-1')
+    expect(current.store.getRecord(SESSION)?.providerHandoff).toBeUndefined()
+  })
+
   it('1. idle switch admits an ordinary submission, switches at handover, writes one divider, and hands off context once', async () => {
     const current = await createRig()
     const first = await current.workingSend()
