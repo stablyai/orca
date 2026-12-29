@@ -28,7 +28,7 @@ import { targetBot } from './tools-target'
 
 /** The device asking, by the identity its connection proved; the bot's own chat and runs are refused. */
 function signInOwner(callerSessionId: string | undefined, context: RpcContext): string {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   if (botOfCaller(context.runtime, callerSessionId, context.pairedDeviceId)) {
     throw new InvalidArgumentError('A bot can’t sign itself in to apps. Sign in from Orca.')
   }
