@@ -30078,7 +30078,9 @@
       "autoMovedNoticeChats_one": "Your open chat is still on this computer. Find it in the sidebar under Moved to WSL hosts.",
       "autoMovedNoticeChats_other": "Your open chats are still on this computer. Find them in the sidebar under Moved to WSL hosts.",
       "showChats_one": "Show chat",
-      "showChats_other": "Show chats"
+      "showChats_other": "Show chats",
+      "unlistedWorkspaces_one": "Git no longer lists this workspace, so the {{distro}} host doesn’t show it: {{names}}. Its folder is still in the distro.",
+      "unlistedWorkspaces_other": "Git no longer lists these workspaces, so the {{distro}} host doesn’t show them: {{names}}. Their folders are still in the distro."
     },
     "bridgePrompt": {
       "label": "Move projects to the {{distro}} host",

@@ -1,7 +1,15 @@
 import type { z } from 'zod'
-import type { Repo } from '../../repository/repo-types'
+import {
+  EXTERNAL_WORKTREE_VISIBILITIES,
+  FORK_SYNC_MODES,
+  ISSUE_SOURCE_PREFERENCES,
+  type Repo
+} from '../../repository/repo-types'
 import type { RepoUpdate as RepoUpdateParams } from './repo-params'
-import type { SetupAgentStartupPolicy } from '../../workspace-setup/orca-yaml-hook-types'
+import {
+  SETUP_AGENT_STARTUP_POLICIES,
+  type SetupAgentStartupPolicy
+} from '../../workspace-setup/orca-yaml-hook-types'
 import type { ExternalWorktreeImportBase } from '../../worktree/visibility/external-worktree-inbox'
 import { sanitizeAgentWorkspaceTrustDecision } from '../../agent-launch/permissions/agent-workspace-trust-decision'
 import { editorFormatterSchema } from '../../editor/formatting/editor-formatter'
@@ -63,9 +71,9 @@ const orNull =
     value === null ? null : normalize(value)
 
 const oneOf =
-  (...allowed: string[]): FieldCheck =>
+  (allowed: readonly string[]): FieldCheck =>
   (value) =>
-    allowed.some((entry) => entry === value) ? value : undefined
+    allowed.find((entry) => entry === value)
 
 const string: FieldCheck = (value) => (typeof value === 'string' ? value : undefined)
 
@@ -99,7 +107,7 @@ export const REPO_UPDATE_CHECKS = {
   repoIcon: dropUnless(sanitizeRepoIcon),
   upstream: dropUnless(sanitizeRepoUpstream),
   hookSettings: null,
-  setupAgentStartupPolicy: dropUnless(oneOf('start-immediately', 'wait-for-setup')),
+  setupAgentStartupPolicy: dropUnless(oneOf(SETUP_AGENT_STARTUP_POLICIES)),
   // Throws, so the whole update is refused.
   editorFormatter: clearable((value) => editorFormatterSchema.parse(value)),
   worktreeBaseRef: (value) => (value === null ? undefined : clearable(string)(value)),
@@ -108,18 +116,18 @@ export const REPO_UPDATE_CHECKS = {
   kind: null,
   symlinkPaths: clearable(stringList),
   dictationTerms: dropUnless(normalizeDictationTerms),
-  issueSourcePreference: clearable(oneOf('auto', 'upstream', 'origin')),
+  issueSourcePreference: clearable(oneOf(ISSUE_SOURCE_PREFERENCES)),
   defaultJiraProject: dropUnless(normalizeJiraProjectReference),
   ghAccount: clearable(orNull((value) => normalizeGhAccountBinding(value) ?? undefined)),
-  forkSyncMode: dropUnless(oneOf('ask', 'safe-auto', 'off')),
+  forkSyncMode: dropUnless(oneOf(FORK_SYNC_MODES)),
   agentWorkspaceTrust: dropUnless(sanitizeAgentWorkspaceTrustDecision),
-  externalWorktreeVisibility: clearable(orNull(oneOf('hide', 'show'))),
+  externalWorktreeVisibility: clearable(orNull(oneOf(EXTERNAL_WORKTREE_VISIBILITIES))),
   externalWorktreeVisibilityPromptDismissedAt: clearable(finiteNumber),
   externalWorktreeInboxBaselinePaths: clearable(stringList),
   importedExternalWorktreePaths: clearable(stringList),
   importedExternalWorktreePathsBase: clearable(stringList),
   forgottenWorktreePathsRestore: clearable(stringList),
-  agentWorktreeVisibility: clearable(orNull(oneOf('hide', 'show'))),
+  agentWorktreeVisibility: clearable(orNull(oneOf(EXTERNAL_WORKTREE_VISIBILITIES))),
   customWorktreeVisibilitySources: dropUnless(normalizeCustomWorktreeVisibilitySources),
   worktreeVisibilitySourcePreferences: dropUnless(normalizeWorktreeVisibilitySourcePreferences),
   externalWorktreeDiscoverySuppressedAt: clearable(orNull(finiteNumber)),

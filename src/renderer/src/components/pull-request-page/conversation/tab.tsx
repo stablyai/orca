@@ -304,6 +304,9 @@ export function ConversationTab({
             onToggleReply={(commentId) =>
               setReplyingTo((current) => (current === commentId ? null : commentId))
             }
+            onCancelReply={(commentId) =>
+              setReplyingTo((current) => (current === commentId ? null : current))
+            }
             onSubmitReply={handleReply}
           />
         ) : null}
