@@ -14,6 +14,14 @@ export function botTeamsErrorMessage(code: string, hostName: string | null): str
   )
 }
 
+/** What an update can cost, said before the file is saved and once Teams shows the new name. */
+export const teamsAddAgainNote = (name: string): string =>
+  translate(
+    'bots.teams.update.addAgain',
+    'After the update, remove {{name}} from each team and add it again. Otherwise it may stop seeing earlier messages in threads.',
+    { name }
+  )
+
 /** Whether a sign-in ended for a reason signing in again can't help with. */
 export const isTeamsHostError = (code: string, hostName: string | null): boolean =>
   code === BOT_SLACK_DESKTOP_ERRORS.failed || knownTeamsError(code, hostName) !== null

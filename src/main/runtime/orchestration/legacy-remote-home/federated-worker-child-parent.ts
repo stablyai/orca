@@ -1,4 +1,5 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeBotsPart } from '../../agent-session/runtime-bots-part'
 import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { WorkspaceLookupsPart } from '../../workspaces/catalog/workspace-lookups-part'
 import type { RuntimeProjectsPart } from '../../repositories/runtime-projects-part'
@@ -27,8 +28,9 @@ const sessionIdOf = (from: string): string | undefined =>
  */
 export async function resolveFederatedChildParent(args: {
   runtime: DispatchCallerWorkspaceRuntime &
-    Pick<OrcaRuntimeService, 'resolveActorBotOwner' | 'bots'> & {
+    Pick<OrcaRuntimeService, 'resolveActorBotOwner'> & {
       parts: {
+        bots: Pick<RuntimeBotsPart, 'records'>
         host: Pick<RuntimeHostPart, 'getRuntimeId'>
         catalog: Pick<WorkspaceLookupsPart, 'showManagedWorktree'>
       }

@@ -7,7 +7,7 @@ import {
   type ConnectorBotTeamsRemoveResponse,
   type ConnectorBotTeamsSetupResponse
 } from '#shared/connector-bot-teams-contract'
-import { CONNECTOR_CLOUD_TEAMS_FEATURE } from '#shared/connector-cloud-features'
+import { listsTeams } from '#shared/connector-cloud-features'
 import { CONNECT_ACCOUNT_CHANGED } from '#shared/connectors/connector-cloud-contract'
 import {
   BotTeamsBot,
@@ -47,7 +47,7 @@ async function withTeams<T>(
     onlyReads?: boolean
   } = {}
 ): Promise<BotSlackResult<T>> {
-  context.runtime.bots.assertEnabled()
+  context.runtime.parts.bots.records.assertEnabled()
   const cloud = context.runtime.getConnectorCloud()
   const account = cloud?.signedInAccount() ?? null
   if (!cloud || account === null) {
@@ -63,7 +63,7 @@ async function withTeams<T>(
       if (!features) {
         return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.unreachable }
       }
-      if (!features.has(CONNECTOR_CLOUD_TEAMS_FEATURE)) {
+      if (!listsTeams(features)) {
         return whenOff?.(accountChanged) ?? { ok: false, error: BOT_TEAMS_OFF }
       }
       return onlyReads
@@ -219,7 +219,9 @@ export const BOT_TEAMS_METHODS = [
         {
           // Switched off again: what was saved must still come off this computer.
           whenOff: async (accountChanged) => {
-            const bot = context.runtime.bots.list().find((entry) => entry.id === botId)
+            const bot = context.runtime.parts.bots.records
+              .list()
+              .find((entry) => entry.id === botId)
             const saved =
               bot &&
               (botTeamsCompanies(bot).some((link) => link.companyId === companyId) ||

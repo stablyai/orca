@@ -2483,6 +2483,22 @@
           "terminal": "terminal"
         }
       },
+      "animationOffload": {
+        "copy": "Los indicadores y pulsos siguen moviéndose sin despertar toda la ventana en cada fotograma. Esto consume menos CPU y batería mientras los agentes trabajan. Reinicia para aplicar.",
+        "killSwitched": "Orca las ha pausado para todos los usuarios debido a un problema conocido.",
+        "paused": "En pausa para esta versión tras varios fallos gráficos. Desactívalas y vuelve a activarlas para intentarlo de nuevo.",
+        "active": "Activas en esta sesión.",
+        "restartBanner": "Reinicia Orca para aplicar el cambio.",
+        "restartNow": "Reiniciar ahora",
+        "title": "Animaciones nativas",
+        "description": "Consume menos CPU y batería en los indicadores y otras animaciones de carga.",
+        "kw": {
+          "spinner": "indicador",
+          "animation": "animación",
+          "battery": "batería",
+          "cpu": "cpu"
+        }
+      },
       "unifiedSidebar": {
         "title": "Barra lateral unificada",
         "description": "Los hilos y los espacios de trabajo comparten una sola lista en la barra lateral, y Nuevo abre una página de inicio en lugar del cuadro de diálogo de creación. Reemplaza la sección Hilos. El historial de hilos permanece en este equipo.",
@@ -4882,7 +4898,8 @@
         "a26a48252e": "Propiedades de visualización",
         "5d2d835467": "Orden",
         "5659da12fc": "Agrupación",
-        "9c57663908": "Vista",
+        "9c57663908": "Ver",
+        "viewNoun": "Vista",
         "af377b13b1": "Vista {{value0}}",
         "d47248df4d": "Modo de vista de Linear",
         "f397d513e3": "Atrás",
@@ -25355,10 +25372,8 @@
         "equalizeSplitsDescription": "Comparte el espacio por igual en una fila o columna cuando divides o cierras un panel.",
         "balance": "equilibrar",
         "equalizeSplitsFailed": "No se pudo desactivar la igualación de las divisiones de terminal.",
-        "equalizeSplitsNotice": "Las divisiones de terminal ahora comparten el espacio por igual.",
-        "equalizeSplitsNoticeBody": "Orca reequilibra toda la fila o columna cuando divides o cierras un panel.",
-        "equalizeSplitsDiagram": "Un panel ocupaba la mitad del espacio y dos ocupaban un cuarto cada uno. Ahora cada panel recibe un tercio.",
-        "settingsLink": "Ajustes › Terminal",
+        "equalizeSplitsNotice": "Los paneles ahora miden lo mismo",
+        "equalizeSplitsNoticeBody": "Divide o cierra uno y el resto se ajusta.",
         "turnOff": "Desactivar",
         "copyTrimsGutterDescription": "Elimina solo los espacios iniciales compartidos por todas las líneas seleccionadas.",
         "copyOnSelectDescription": "Copia automáticamente el texto seleccionado en terminales y chats.",
@@ -28237,7 +28252,6 @@
       "noWsl": "WSL no está disponible en este host.",
       "order": "Arrastra para definir la prioridad cuando Claude, Codex o Antigravity tenga dos o más cuentas guardadas. Aún puedes cambiar a cuentas pausadas manualmente.",
       "pending": "Termina o cancela el inicio de sesión actual primero.",
-      "reapply": "Volver a aplicar cuenta",
       "refresh": "Actualizar uso de Claude y Codex",
       "restart": "Las sesiones elegibles se reinician con la nueva cuenta, interrumpiendo cualquier trabajo en curso.",
       "restartAgy": "Las sesiones ocupadas detienen su trabajo y se reinician. Las sesiones sin un chat guardado inician uno nuevo.",
@@ -30557,6 +30571,11 @@
       "title": "¿Reiniciar Orca en modo de gráficos seguro?",
       "message": "El proceso de gráficos de Orca ha fallado repetidamente.",
       "detail": "El modo de gráficos seguro desactiva la aceleración por hardware y WebGL para esta versión de Orca. Los terminales y el contenido 3D pueden mostrarse más lentamente. Seguir ejecutando no cambia la configuración de gráficos."
+    },
+    "restartWithoutAnimationOffload": {
+      "restartButton": "Reiniciar",
+      "title": "¿Reiniciar Orca sin las animaciones nativas?",
+      "detail": "Las animaciones nativas son experimentales y pueden ser la causa. Permanecen desactivadas desde el próximo inicio hasta que Orca se actualice o vuelvas a activarlas en Ajustes."
     }
   },
   "profileState": {
@@ -36660,6 +36679,26 @@
         "entries": "Ya no responde. Quedan dos entradas que solo un administrador de {{company}} puede eliminar.",
         "entriesUnnamed": "Ya no responde. Quedan dos entradas que solo un administrador de tu empresa puede eliminar.",
         "message": "El asistente {{name}} ya no se usa en Microsoft Teams.\nElimínalo en el centro de administración de Teams, en Administrar aplicaciones, y elimina su identidad en Microsoft Entra: {{link}}"
+      },
+      "itsMe": {
+        "title": "Conecta tu cuenta de Microsoft",
+        "why": "para que tus asistentes te reconozcan en Teams",
+        "which": "Inicia sesión con la cuenta que usas en Teams en la empresa donde pulsaste «It’s me». Se vinculará a tu cuenta de Orca.",
+        "again": "Cada «It’s me» sirve una vez y durante diez minutos. Vuelve a pulsarlo en Teams.",
+        "goBack": "Vuelve a Teams y pregunta de nuevo.",
+        "done": "Tu cuenta de Microsoft está conectada"
+      },
+      "update": {
+        "button": "Actualizar en Teams",
+        "old": "Teams todavía muestra el nombre o la imagen antiguos de {{name}}.",
+        "title": "Actualizar {{name}} en Teams",
+        "how": "Teams todavía muestra el nombre y la imagen antiguos. Tu administrador de Teams los actualiza con este archivo.",
+        "message": "Actualiza el asistente {{name}} en el centro de administración de Teams: ábrelo en Administrar aplicaciones, elige Cargar archivo y selecciona el archivo adjunto.",
+        "addAgain": "Después de la actualización, quita a {{name}} de cada equipo y vuelve a añadirlo. Si no, puede dejar de ver los mensajes anteriores de los hilos."
+      },
+      "unreadable": {
+        "team": "{{name}} no puede leer los mensajes anteriores en {{team}}. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo.",
+        "unnamed": "{{name}} no puede leer los mensajes anteriores en un equipo. Un propietario del equipo puede arreglarlo: quitar a {{name}} del equipo y volver a añadirlo."
       }
     }
   },
@@ -36817,6 +36856,7 @@
     }
   },
   "languages": {
+    "orcaOfficial": "Oficial de Orca",
     "search": "Buscar idiomas",
     "searchPlaceholder": "Buscar idiomas",
     "pluginsDisabled": "Las traducciones de la comunidad necesitan que los plugins estén activados.",
