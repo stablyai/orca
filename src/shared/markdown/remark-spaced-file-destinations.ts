@@ -4,6 +4,7 @@ import { factoryWhitespace } from 'micromark-factory-whitespace'
 import type { Construct, Effects, State } from 'micromark-util-types'
 import type { Processor } from 'unified'
 import {
+  hasWindowsFileTail,
   isSpacedFileDestination,
   isWindowsRouteDestination,
   spacedDestinationReader,
@@ -13,6 +14,7 @@ import {
 const OPEN_PAREN = 40
 const CLOSE_BRACKET = 93
 const CLOSE_PAREN = 41
+const DOT = 46
 
 function endDestination(effects: Effects): void {
   effects.exit('chunkString')
@@ -21,21 +23,74 @@ function endDestination(effects: Effects): void {
   effects.exit('resourceDestination')
 }
 
-// The first space may begin a Markdown title or belong to the Windows path.
-const titleAfterPath: Construct = {
+const escapedClose: Construct = {
   partial: true,
   tokenize(effects, ok, nok) {
-    endDestination(effects)
-    const end: State = (code) => (code === CLOSE_PAREN ? ok(code) : nok(code))
-    const title = factoryTitle(
-      effects,
-      factoryWhitespace(effects, end),
-      nok,
-      'resourceTitle',
-      'resourceTitleMarker',
-      'resourceTitleString'
-    )
-    return factoryWhitespace(effects, (code) => (code === CLOSE_PAREN ? ok(code) : title(code)))
+    const start = this.now()
+    const check: State = (code) => {
+      const text = this.sliceSerialize({ start, end: this.now() })
+      return hasWindowsFileTail(text, 1, text.length) ? ok(code) : nok(code)
+    }
+    const afterDot: State = (code) => {
+      if (code === null || code < 0) {
+        return check(code)
+      }
+      effects.consume(code)
+      return check
+    }
+    const afterClose: State = (code) => {
+      if (code !== DOT && code !== CLOSE_PAREN) {
+        return check(code)
+      }
+      effects.consume(code)
+      return code === DOT ? afterDot : check
+    }
+    const tail: State = (code) => {
+      if (code === null || code < 0) {
+        return nok(code)
+      }
+      effects.consume(code)
+      return code === CLOSE_PAREN ? afterClose : tail
+    }
+    return (code) => {
+      effects.consume(code)
+      return tail
+    }
+  }
+}
+
+// A second opening parenthesis before the same unescaped close cannot rescue a failed title.
+function titleAfterPath(): Construct {
+  let failedUntil = 0
+  return {
+    partial: true,
+    tokenize(effects, ok, nok) {
+      endDestination(effects)
+      return factoryWhitespace(effects, (code) => {
+        if (code === CLOSE_PAREN) {
+          return ok(code)
+        }
+        const paren = code === OPEN_PAREN
+        if (paren && this.now().offset < failedUntil) {
+          return nok(code)
+        }
+        const fail: State = (next) => {
+          if (paren) {
+            failedUntil = this.now().offset
+          }
+          return nok(next)
+        }
+        const end: State = (next) => (next === CLOSE_PAREN ? ok(next) : fail(next))
+        return factoryTitle(
+          effects,
+          factoryWhitespace(effects, end),
+          fail,
+          'resourceTitle',
+          'resourceTitleMarker',
+          'resourceTitleString'
+        )(code)
+      })
+    }
   }
 }
 
@@ -43,6 +98,7 @@ const fileResource = (kind: 'windowsRoute' | 'spaced'): Construct => ({
   partial: true,
   tokenize(effects, ok, nok) {
     const read = spacedDestinationReader()
+    let title = kind === 'windowsRoute' ? titleAfterPath() : undefined
     let prefix = ''
     let start = this.now()
     const marker = (code: number): void => {
@@ -58,15 +114,20 @@ const fileResource = (kind: 'windowsRoute' | 'spaced'): Construct => ({
       effects.exit('resource')
       return ok
     }
-    let beforeSpace = kind === 'windowsRoute'
     const destination: State = (code) => {
-      if (beforeSpace && code !== null && (code === 32 || code < 0)) {
-        beforeSpace = false
-        if (isWindowsRouteDestination(this.sliceSerialize({ start, end: this.now() }))) {
-          return effects.attempt(titleAfterPath, finish, destination)(code)
+      const step = code === null ? 'none' : read(code, !!title)
+      if (step === 'title' && title) {
+        const candidate = title
+        const fallback = code === 32 ? consume : nok
+        const accept: State = (space) => {
+          // Check the full prefix only once, even with many title-like parts in a filename.
+          title = undefined
+          return isWindowsRouteDestination(this.sliceSerialize({ start, end: this.now() }))
+            ? effects.attempt(candidate, finish, nok)(space)
+            : fallback(space)
         }
+        return effects.check(candidate, accept, fallback)(code)
       }
-      const step = code === null ? 'none' : read(code)
       if (code === null || step === 'none') {
         return nok(code)
       }
@@ -77,9 +138,17 @@ const fileResource = (kind: 'windowsRoute' | 'spaced'): Construct => ({
             return nok(code)
           }
         }
-        effects.consume(code)
-        return destination
+        return consume(code)
       }
+      return step === 'escapedEnd' && kind === 'windowsRoute'
+        ? effects.check(escapedClose, consume, close)(code)
+        : close(code)
+    }
+    const consume: State = (code) => {
+      effects.consume(code)
+      return destination
+    }
+    const close: State = (code) => {
       const accepts = kind === 'windowsRoute' ? isWindowsRouteDestination : isSpacedFileDestination
       if (!accepts(this.sliceSerialize({ start, end: this.now() }))) {
         return nok(code)

@@ -3,6 +3,7 @@ import {
   isSpacedFileDestination,
   isWindowsRouteDestination,
   spacedDestinationReader,
+  windowsFileTailReader,
   WINDOWS_DRIVE_PREFIX
 } from '../../../../../src/shared/markdown/markdown-spaced-file-destination'
 
@@ -27,19 +28,30 @@ export function withSpacedFileDestinations(
     return src[title.ok && next > start ? afterSpace(title.pos) : next] === ')'
   }
   /** Where the file path at `start` meets its `)`, or -1. */
-  function fileEnd(src: string, start: number, max: number): number {
-    let beforeSpace = WINDOWS_DRIVE_PREFIX.test(src.slice(start, start + 3))
+  function fileEnd(src: string, start: number, max: number, windows: boolean): number {
     const read = spacedDestinationReader()
+    let checkTitle = windows
+    const fileTail = windowsFileTailReader(src, start, max)
     for (let pos = start; pos < max; pos += 1) {
-      if (beforeSpace && src.charCodeAt(pos) <= 32) {
-        beforeSpace = false
-        if (isWindowsRouteDestination(src.slice(start, pos)) && isClosed(src, pos, max)) {
-          return pos
+      const code = src.charCodeAt(pos)
+      const step = read(code, checkTitle)
+      if (step === 'title') {
+        if (isClosed(src, pos, max)) {
+          if (isWindowsRouteDestination(src.slice(start, pos))) {
+            return pos
+          }
+          checkTitle = false
         }
+        if (code !== 32) {
+          return -1
+        }
+        continue
       }
-      const step = read(src.charCodeAt(pos))
+      if (step === 'escapedEnd' && fileTail(pos)) {
+        continue
+      }
       if (step !== 'more') {
-        return step === 'end' ? pos : -1
+        return step === 'none' ? -1 : pos
       }
     }
     return -1
@@ -52,10 +64,11 @@ export function withSpacedFileDestinations(
       return link
     }
     const closed = link.ok && isClosed(src, link.pos, max)
-    if (closed && !WINDOWS_DRIVE_PREFIX.test(src.slice(start, start + 3))) {
+    const windows = WINDOWS_DRIVE_PREFIX.test(src.slice(start, start + 3))
+    if (closed && !windows) {
       return link
     }
-    const end = fileEnd(src, start, max)
+    const end = fileEnd(src, start, max, windows)
     if (end === -1) {
       return link
     }

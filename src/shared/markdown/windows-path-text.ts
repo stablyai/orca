@@ -14,7 +14,7 @@ const NAME = `(?:\\*+|\\[+${CHAR}+\\]+|<[^<>\\\\/\\n]+>)?(?:(?!${BREAK})${CHAR})
 // A doubled backslash is one the author already escaped; `\|` is a pipe inside a table cell, `\(x\)` is math.
 const SEPARATOR = '(?:\\\\(?![\\\\|]|\\(.*\\\\\\))|/)'
 // A later escaped filename like `a\(1\).png` doesn't make `\(auth)/` an escape.
-const DESTINATION_SEPARATOR = String.raw`(?=${WINDOWS_ROUTE_GROUP.source}|${SEPARATOR})[\\/]`
+const DESTINATION_SEPARATOR = String.raw`(?!\\\)(?:\\|\.\w))(?=(?<!\([^()\\/]*)${WINDOWS_ROUTE_GROUP.source}|${SEPARATOR})[\\/]`
 // Never a word of `_emphasis_`: that is Markdown's.
 const WORD = `(?!\\(?_)(?:(?!${BREAK})${CHAR})+`
 
@@ -44,7 +44,8 @@ function pathPatterns(words: string, segmentStart: string, separator: string) {
 
 // Only a few words, as a sentence can go on after its path; a link destination is all path.
 const IN_PROSE = pathPatterns('{1,4}', '[A-Za-z0-9]', SEPARATOR)
-const IN_DESTINATION = pathPatterns('+', '\\w', DESTINATION_SEPARATOR)
+const IN_DESTINATION = pathPatterns('+', '\\w', SEPARATOR)
+const IN_ROUTE = pathPatterns('+', '[\\w(]', DESTINATION_SEPARATOR)
 
 function pathAfterRoot(before: string, { rooted } = IN_PROSE): RegExp | undefined {
   return rooted.find(({ root }) => root.test(before))?.path
@@ -60,7 +61,11 @@ export function endsAtWindowsPathRoot(before: string): boolean {
  * starts with a drive, `%VARIABLE%`, `$HOME`, `~` or `.`, or a `\\server\share` path. 0 for no path.
  */
 export function windowsPathLength(before: string, text: string, inDestination = false): number {
-  const patterns = inDestination ? IN_DESTINATION : IN_PROSE
+  const patterns = !inDestination
+    ? IN_PROSE
+    : /[a-z]:$/i.test(before) && WINDOWS_ROUTE_GROUP.test(text)
+      ? IN_ROUTE
+      : IN_DESTINATION
   const path = (pathAfterRoot(before, patterns) ?? patterns.share).exec(text)?.[0] ?? ''
   return KEPT.exec(path)?.[0].length ?? 0
 }

@@ -30,11 +30,11 @@ it.each([
 })
 
 it('keeps the line number, title and following text separate on Windows route links', () => {
-  const markdown = String.raw`[page](C:\repo\app\(auth)\login\page.tsx:12 "Login") here`
+  const markdown = String.raw`[page](C:\My Repo\app\(auth)\login\page\).tsx:12 "Login") here`
   expect(chat.parse(markdown).children).toMatchObject([
     {
       children: [
-        { type: 'link', url: String.raw`C:\repo\app\(auth)\login\page.tsx:12`, title: 'Login' },
+        { type: 'link', url: String.raw`C:\My Repo\app\(auth)\login\page).tsx:12`, title: 'Login' },
         { type: 'text', value: ' here' }
       ]
     }
