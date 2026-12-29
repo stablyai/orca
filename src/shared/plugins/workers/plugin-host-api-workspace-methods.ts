@@ -236,15 +236,22 @@ export function isPluginWorkspaceRelativePath(path: string): boolean {
 }
 
 const editorOpenParams = lazyZodSchema(() =>
-  z.strictObject({
-    workspaceId,
-    /** Relative to the workspace, `/`-separated; it must stay inside it. */
-    path: z
-      .string()
-      .min(1)
-      .max(ID_MAX)
-      .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace')
-  })
+  z
+    .strictObject({
+      workspaceId,
+      /** Relative to the workspace, `/`-separated; it must stay inside it. */
+      path: z
+        .string()
+        .min(1)
+        .max(ID_MAX)
+        .refine(isPluginWorkspaceRelativePath, 'path must be relative and inside the workspace'),
+      line: z.number().int().positive().optional(),
+      column: z.number().int().positive().optional()
+    })
+    .refine(({ line, column }) => column === undefined || line !== undefined, {
+      message: 'column requires line',
+      path: ['column']
+    })
 )
 const editorOpenResult = lazyZodSchema(() => z.object({ opened: z.literal(true) }))
 
@@ -334,8 +341,9 @@ export const PLUGIN_WORKSPACE_ACTIONS_API = {
   }),
   'editor.open': spec({
     summary:
-      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. `workspace.open` shows the workspace.",
+      "Opens a file of a workspace in an editor tab of Orca's window; desktop app only. Optional 1-based `line` and `column` position the cursor when the tab is shown. `column` requires `line` and defaults to 1. `workspace.open` shows the workspace.",
     since: 3,
+    paramsSince: { line: 11, column: 11 },
     scope: 'any-workspace',
     capability: 'workspace:write',
     mutation: true,

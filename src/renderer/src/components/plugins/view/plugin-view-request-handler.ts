@@ -1,3 +1,4 @@
+import type { PositionRuntimeFile } from '@/store/slices/editor/types/pending-editor-reveal'
 import { pluginPanelTabKey } from '../../../../../shared/plugins/frames/plugin-tab-key'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
@@ -232,7 +233,8 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  positionFile: PositionRuntimeFile
 ): Promise<PluginViewReply> {
   try {
     switch (request.kind) {
@@ -245,7 +247,7 @@ export async function handlePluginViewRequest(
       case 'capture-chrome':
         return await captureChrome(request)
       case 'open-file':
-        return await openWorkspaceFile(request)
+        return await openWorkspaceFile(request, positionFile)
       case 'run-action':
         return runBuiltInAction(request)
       case 'open-folder-workspace':

@@ -2,7 +2,7 @@ import {
   forgetMailWakeLaunchToken,
   rememberMailWakeLaunchToken
 } from '@/lib/agent-session/resume/sleeping-agent-wake-requests'
-import { createRuntimeFilePositionQueue } from './runtime-file-position'
+import type { PositionRuntimeFile } from '@/store/slices/editor/types/pending-editor-reveal'
 import { applyClosedTerminalLeafNotice } from '@/components/terminal-pane/layout/close/closed-terminal-leaf-notice'
 import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
@@ -48,7 +48,7 @@ function openRuntimeEditorTab(
 /** Show only if the window currently draws main’s editor tab. */
 function showMainEditorTab(
   { worktreeId, tabId, navigation, position }: RuntimeEditorTabReveal,
-  positionFile: ReturnType<typeof createRuntimeFilePositionQueue>
+  positionFile: PositionRuntimeFile
 ): boolean {
   const tab = useAppStore
     .getState()
@@ -87,9 +87,9 @@ export function registerMobileAndTerminalCloseIpcBridge(
     worktreeId: string,
     paneKey?: string,
     prepareOnly?: boolean
-  ) => void | Promise<boolean>
+  ) => void | Promise<boolean>,
+  positionFile: PositionRuntimeFile
 ): void {
-  const positionFile = createRuntimeFilePositionQueue(unsubs)
   unsubs.push(
     window.api.ui.onOpenFileFromMobile(
       ({ worktreeId, filePath, relativePath, runtimeEnvironmentId, navigation, position }) => {

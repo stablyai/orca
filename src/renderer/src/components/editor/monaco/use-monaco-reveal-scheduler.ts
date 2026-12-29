@@ -1,7 +1,7 @@
 import { useCallback, useRef } from 'react'
 import type { editor } from 'monaco-editor'
 import type { DiskMatch } from '@/store/slices/editor/types/pending-editor-reveal'
-import { MAX_REVEAL_CONTENT_WAIT_FRAMES, performReveal } from './monaco-reveal'
+import { MAX_REVEAL_CONTENT_WAIT_FRAMES, performReveal, type RevealOptions } from './monaco-reveal'
 import { locateDiskMatch } from './monaco-reveal-range'
 
 export type MonacoRevealScheduler = {
@@ -15,7 +15,7 @@ export type MonacoRevealScheduler = {
     diskMatch?: DiskMatch,
     onApplied?: () => void,
     canApply?: () => boolean,
-    canFocus?: () => boolean
+    options?: RevealOptions
   ) => void
 }
 
@@ -46,17 +46,8 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
     }
   }, [])
 
-  const queueReveal = useCallback(
-    (
-      editorInstance: editor.IStandaloneCodeEditor,
-      line: number,
-      column: number,
-      matchLength: number,
-      diskMatch?: DiskMatch,
-      onApplied?: () => void,
-      canApply?: () => boolean,
-      canFocus?: () => boolean
-    ) => {
+  const queueReveal = useCallback<MonacoRevealScheduler['queueReveal']>(
+    (editorInstance, line, column, matchLength, diskMatch, onApplied, canApply, options) => {
       cancelScheduledReveal()
       let waitFrames = 0
 
@@ -91,7 +82,7 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
               clearTransientRevealHighlight,
               revealDecorationRef,
               revealHighlightTimerRef,
-              canFocus
+              options
             )
             onApplied?.()
           })

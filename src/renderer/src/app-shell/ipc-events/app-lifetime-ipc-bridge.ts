@@ -47,6 +47,7 @@ import { registerContentCreationIpcBridge } from '@/lib/simulator/launch/content
 import { registerDirectSshStateIpcBridge } from '@/app-shell/ipc-events/direct-ssh/direct-ssh-state-ipc-bridge'
 import { registerRuntimePortForwardsIpcBridge } from '@/app-shell/ipc-events/runtime-events/runtime-port-forwards-ipc-bridge'
 import { registerEphemeralVmLifecycleIpcBridge } from '@/runtime/ephemeral-vm/ephemeral-vm-lifecycle-ipc-bridge'
+import { createRuntimeFilePositionQueue } from './mobile-driver/runtime-file-position'
 import { registerMobileAndTerminalCloseIpcBridge } from '@/app-shell/ipc-events/mobile-driver/mobile-terminal-close-ipc-bridge'
 import { registerMobileDriverIpcBridge } from '@/app-shell/ipc-events/mobile-driver/mobile-driver-ipc-bridge'
 import { registerOrcaProfileAuthIpcBridge } from '@/components/orca-profiles/orca-profile-auth-ipc-bridge'
@@ -234,7 +235,8 @@ export function installAppLifetimeIpcEvents(): () => void {
   registerTerminalPaneRevealIpcBridge(unsubs)
   registerAgentPaneActivityIpcBridge(unsubs)
   registerSessionTabIpcBridge(unsubs)
-  registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request)
+  const positionFile = createRuntimeFilePositionQueue(unsubs)
+  registerMobileAndTerminalCloseIpcBridge(unsubs, backgroundWakeDispatcher.request, positionFile)
   registerUpdaterStatusIpcBridge(unsubs)
   registerBrowserStateIpcBridge(unsubs, isRuntimeEnvironmentActive)
   registerContentCreationIpcBridge(unsubs, isRuntimeEnvironmentActive)
@@ -242,7 +244,7 @@ export function installAppLifetimeIpcEvents(): () => void {
   signalBrowserTabRequestsReadyAfterRestore(unsubs)
   registerTabLifecycleIpcBridge(unsubs)
   registerRateLimitIpcBridge(unsubs)
-  registerPluginViewIpcBridge(unsubs)
+  registerPluginViewIpcBridge(unsubs, positionFile)
   registerPluginLinkIpcBridge(unsubs)
   registerAccountSwitchIpcBridges(unsubs)
   const stopDirectSshStateBridge = registerDirectSshStateIpcBridge(unsubs)

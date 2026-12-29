@@ -4,6 +4,11 @@ import { computeMonacoRevealRange } from './monaco-reveal-range'
 
 export const MAX_REVEAL_CONTENT_WAIT_FRAMES = 120
 
+export type RevealOptions = {
+  canFocus?: () => boolean
+  scrollType?: editor.ScrollType
+}
+
 /** Share mount/live reveal behavior: select and center the match, then briefly highlight it. */
 export function performReveal(
   ed: editor.IStandaloneCodeEditor,
@@ -13,7 +18,7 @@ export function performReveal(
   clearTransientRevealHighlight: () => void,
   revealDecorationRef: React.RefObject<editor.IEditorDecorationsCollection | null>,
   revealHighlightTimerRef: React.RefObject<ReturnType<typeof setTimeout> | null>,
-  canFocus?: () => boolean
+  { canFocus, scrollType }: RevealOptions = {}
 ): void {
   const model = ed.getModel()
   if (!model) {
@@ -43,7 +48,10 @@ export function performReveal(
       endLineNumber: range.startLineNumber,
       endColumn: range.startColumn
     })
-    ed.revealPositionInCenter({ lineNumber: range.startLineNumber, column: range.startColumn })
+    ed.revealPositionInCenter(
+      { lineNumber: range.startLineNumber, column: range.startColumn },
+      scrollType
+    )
   }
 
   clearTransientRevealHighlight()

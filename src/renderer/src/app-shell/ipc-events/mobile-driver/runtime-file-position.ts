@@ -1,5 +1,6 @@
 import type { RuntimeFileOpenPosition } from '../../../../../shared/file-access/runtime-editor-file-open'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import type { PositionRuntimeFile } from '@/store/slices/editor/types/pending-editor-reveal'
 import { scheduleEditorLineReveal } from '@/store/slices/editor/focus/editor-focus-reveal'
 import { lineRevealNeedsSourceView } from '@/lib/editor/view-state/markdown-view-modes'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
@@ -27,9 +28,7 @@ function selectedEditorTab(state: AppState, worktreeId = state.activeWorktreeId)
   )
 }
 
-export function createRuntimeFilePositionQueue(
-  unsubs: (() => void)[]
-): (fileId: string, position: RuntimeFileOpenPosition | undefined, focus: boolean) => void {
+export function createRuntimeFilePositionQueue(unsubs: (() => void)[]): PositionRuntimeFile {
   let alive = true
   type Request = {
     position: RuntimeFileOpenPosition

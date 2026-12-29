@@ -1,3 +1,4 @@
+import type { PositionRuntimeFile } from '@/store/slices/editor/types/pending-editor-reveal'
 import type {
   PluginViewReply,
   PluginViewRequest
@@ -8,6 +9,7 @@ import { openBotHome, readBots, readBotsEnabled } from '@/lib/bot-catalog'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { activateAndRevealFolderWorkspaceWithOutcome } from '@/lib/workspace/activation/worktree-activation'
 import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
 import { afterPendingEntityTabs } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 import { getIndexedWorktreeMap } from '@/store/slices/worktrees/listing/worktree-catalog-index'
 import {
@@ -63,7 +65,8 @@ export async function pluginEditorOpened(worktreeId: string, fileId: string): Pr
 }
 
 export async function openWorkspaceFile(
-  request: Extract<PluginViewRequest, { kind: 'open-file' }>
+  request: Extract<PluginViewRequest, { kind: 'open-file' }>,
+  positionFile: PositionRuntimeFile
 ): Promise<PluginViewReply> {
   const { requestId, worktreeId, relativePath } = request
   const workspace = resolveWorkspace(worktreeId)
@@ -71,7 +74,7 @@ export async function openWorkspaceFile(
     return fail(requestId, 'workspace_not_found', `This window does not list ${worktreeId}.`)
   }
   const filePath = workspaceFilePath(workspace.root, relativePath)
-  const fileId = await useAppStore.getState().openFile(
+  const fileId = await appStoreActions.openFile(
     {
       filePath,
       relativePath: relativePath.split(/[\\/]/).filter(Boolean).join('/'),
@@ -79,11 +82,17 @@ export async function openWorkspaceFile(
       language: detectLanguage(filePath),
       mode: 'edit'
     },
-    { preview: false }
+    { preview: false, requireSelectionForResult: request.position !== undefined }
   )
-  return fileId && (await pluginEditorOpened(workspace.id, fileId))
-    ? { requestId, ok: true }
-    : fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  if (!fileId || !(await pluginEditorOpened(workspace.id, fileId))) {
+    return fail(requestId, 'editor_unavailable', 'The editor did not open.')
+  }
+  // A plain open must not cancel another caller's pending jump.
+  if (request.position) {
+    appStoreActions.setEditorViewMode(fileId, 'edit')
+    positionFile(fileId, request.position, true)
+  }
+  return { requestId, ok: true }
 }
 
 /** `workspace.open` of a folder workspace: the runtime activates Git worktrees only. */

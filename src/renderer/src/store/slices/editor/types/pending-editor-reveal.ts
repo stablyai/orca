@@ -1,3 +1,4 @@
+import type { RuntimeFileOpenPosition } from '#shared/file-access/runtime-editor-file-open'
 import type { SearchMatch } from '#shared/file-search/code-search-types'
 
 export type DiskMatch = {
@@ -5,6 +6,12 @@ export type DiskMatch = {
   /** Every match of the file, when known; tells identical lines apart. */
   fileMatches?: readonly SearchMatch[]
 }
+
+export type PositionRuntimeFile = (
+  fileId: string,
+  position: RuntimeFileOpenPosition | undefined,
+  focus: boolean
+) => void
 
 export type PendingEditorReveal = {
   filePath: string
