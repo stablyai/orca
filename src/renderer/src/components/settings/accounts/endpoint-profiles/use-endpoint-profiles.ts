@@ -2,15 +2,15 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useTranslate } from '@/i18n/use-translate'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import type {
   EndpointProfileAddInput,
   EndpointProfileSelectInput,
   EndpointProfilesState,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   callEndpointProfiles,
   UsageCredentialsHostOutdatedError

@@ -1,7 +1,7 @@
 import {
   ENDPOINT_PROFILE_AGENTS,
   type EndpointProfileAgent
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { Checkbox } from '../../../ui/checkbox'
 import { useEndpointProfileAgentLabel } from './endpoint-profile-labels'
 

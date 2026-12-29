@@ -23,6 +23,15 @@ export const ENDPOINT_PROFILE_AGENT_PROTOCOLS: Record<
 /** The provider id Qwen Code and Pi know a profile by; their model ids are `<this>/<model>`. */
 export const ENDPOINT_PROFILE_PROVIDER_ID = 'orca-endpoint-profile'
 
+/** What the endpoint profile's launch env hands Pi; the extension reads and drops each one. */
+export const PI_ENDPOINT_PROFILE_ENV = {
+  name: 'ORCA_ENDPOINT_PROFILE_NAME',
+  baseUrl: 'ORCA_ENDPOINT_PROFILE_BASE_URL',
+  apiKey: 'ORCA_ENDPOINT_PROFILE_API_KEY',
+  models: 'ORCA_ENDPOINT_PROFILE_MODELS',
+  model: 'ORCA_ENDPOINT_PROFILE_MODEL'
+} as const
+
 export function endpointProfileSupportsAgent(
   profile: Pick<EndpointProfile, 'agents' | 'protocol'>,
   agent: EndpointProfileAgent

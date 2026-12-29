@@ -12,8 +12,8 @@ import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 vi.mock('node:os', async (importOriginal) => {
@@ -21,7 +21,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, homedir: () => homeState.dir }
 })
 
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { setMainHttpClient } from '../network/http-client'
 import { agentModelCatalogInputStamp } from '../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import { applyEndpointProfileEnvironment } from '../pty/host-env/endpoint-profile-env'

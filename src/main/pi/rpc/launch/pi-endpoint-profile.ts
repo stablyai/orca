@@ -1,14 +1,8 @@
-import { ENDPOINT_PROFILE_PROVIDER_ID } from '../../../../shared/endpoint-profiles/endpoint-profile-types'
+import {
+  ENDPOINT_PROFILE_PROVIDER_ID,
+  PI_ENDPOINT_PROFILE_ENV
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { writePiExtensionFile } from './pi-extension-file'
-
-/** What the endpoint profile's launch env hands Pi; the extension reads and drops each one. */
-export const PI_ENDPOINT_PROFILE_ENV = {
-  name: 'ORCA_ENDPOINT_PROFILE_NAME',
-  baseUrl: 'ORCA_ENDPOINT_PROFILE_BASE_URL',
-  apiKey: 'ORCA_ENDPOINT_PROFILE_API_KEY',
-  models: 'ORCA_ENDPOINT_PROFILE_MODELS',
-  model: 'ORCA_ENDPOINT_PROFILE_MODEL'
-} as const
 
 const PI_ENDPOINT_PROFILE_EXTENSION_FILE = 'orca-endpoint-profile.ts'
 

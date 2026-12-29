@@ -1,18 +1,19 @@
-import type { EndpointProfileAgent } from '../../shared/endpoint-profiles/endpoint-profile-types'
+import type { EndpointProfileAgent } from '#shared/endpoint-profiles/endpoint-profile-types'
 import type {
   AgentModelCatalogProbe,
   AgentModelCatalogProgress,
   AgentModelCatalogResolvedProbe
-} from '../native-chat/agent-model-catalog/agent-model-catalog-discovery'
-import type { AgentModelCatalogSuccess } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
+} from '../../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
+import type { AgentModelCatalogSuccess } from '../../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import type {
+  endpointProfileModelRows,
   EndpointProfilePicker,
   selectedEndpointProfilePicker
-} from './endpoint-profile-model-picker'
+} from '../../../endpoint-profiles/endpoint-profile-model-picker'
 
 type Settings = Parameters<typeof selectedEndpointProfilePicker>[1]
 
-const loadPicker = () => import('./endpoint-profile-model-picker')
+const loadPicker = () => import('../../../endpoint-profiles/endpoint-profile-model-picker')
 
 /** `probe` for an agent that can run on an endpoint profile: while one is selected, every listing
  *  (and every published step of one) offers the profile's models, keyed on them. */
@@ -69,8 +70,8 @@ async function listingOnProfile(
   agent: EndpointProfileAgent,
   picker: EndpointProfilePicker
 ): Promise<(listing: AgentModelCatalogSuccess) => AgentModelCatalogSuccess> {
-  const { withEndpointProfileModels } = await loadPicker()
-  return (listing) => withEndpointProfileModels(listing, agent, picker)
+  const { endpointProfileModelRows } = await loadPicker()
+  return (listing) => withEndpointProfileModels(listing, agent, picker, endpointProfileModelRows)
 }
 
 function publishing(
@@ -92,4 +93,22 @@ function publishing(
         }
       : {}
   )
+}
+
+/** A listing on a profile: its models are all the endpoint serves. */
+export function withEndpointProfileModels(
+  listing: AgentModelCatalogSuccess,
+  agent: EndpointProfileAgent,
+  picker: EndpointProfilePicker,
+  rows: typeof endpointProfileModelRows
+): AgentModelCatalogSuccess {
+  if (picker.models.length === 0) {
+    return listing
+  }
+  const { unavailable: _unavailable, fastModeSupport: _fast, ...rest } = listing
+  return {
+    ...rest,
+    models: rows(listing.models, agent, picker),
+    complete: true
+  }
 }

@@ -4,13 +4,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import {
   ENDPOINT_PROFILE_PRESETS,
   type EndpointProfilePreset
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-presets'
+} from '#shared/endpoint-profiles/endpoint-profile-presets'
 import {
   ENDPOINT_PROFILE_API_KEY_MAX_LENGTH,
   type EndpointProfileAddInput,
   type EndpointProfileAgent,
   type EndpointProfileProtocol
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'

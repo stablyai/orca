@@ -2,7 +2,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import type {
   EndpointProfilesState,
   EndpointProfileSummary
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { LOCAL_USAGE_CREDENTIAL_HOST } from '../usage/usage-credential-host'
 import { EndpointProfilesSection } from './EndpointProfilesSection'
 

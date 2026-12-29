@@ -1,10 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import type { AgentModelCatalogSuccess } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
+import { withEndpointProfileModels as onProfile } from '../runtime/agent-session/model-catalog/endpoint-profile-model-catalog-probe'
 import {
   endpointProfileListingStamp,
   endpointProfileModelRows,
-  withEndpointProfileModels
+  type EndpointProfilePicker
 } from './endpoint-profile-model-picker'
+
+const withEndpointProfileModels = (
+  listing: AgentModelCatalogSuccess,
+  agent: 'claude' | 'pi',
+  picker: EndpointProfilePicker
+) => onProfile(listing, agent, picker, endpointProfileModelRows)
 
 const picker = { id: 'p1', models: ['vendor/m-a', 'm-b'], defaultModel: 'm-b' }
 const listing: AgentModelCatalogSuccess = {

@@ -9,22 +9,22 @@ import {
   EndpointProfileIdParams,
   EndpointProfileSelectParams,
   EndpointProfileUpdateParams
-} from '../../shared/rpc-contract/accounts/endpoint-profile-params'
+} from '#shared/rpc-contract/accounts/endpoint-profile-params'
 import {
   isEndpointApiKeyShape,
   normalizeEndpointBaseUrl
-} from '../../shared/endpoint-profiles/endpoint-profile-url'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+} from '#shared/endpoint-profiles/endpoint-profile-url'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   ENDPOINT_PROFILE_AGENTS,
   endpointProfileSupportsAgent
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import type {
   EndpointProfile,
   EndpointProfileActiveIds,
   EndpointProfilesState,
   EndpointProfileTestResult
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { clearQwenEndpointProfileHome } from './endpoint-profile-qwen-home'
 import { testEndpointProfileConnection } from './endpoint-profile-connection-test'
 import {

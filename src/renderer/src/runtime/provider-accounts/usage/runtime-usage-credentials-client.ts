@@ -16,7 +16,7 @@ import type {
   EndpointProfilesState,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
-} from '../../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
 

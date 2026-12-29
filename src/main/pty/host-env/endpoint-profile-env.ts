@@ -1,6 +1,6 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
-import { getAgentLaunchExecutableName } from '../../../shared/agent-launch/startup/agent-command-line-intent'
-import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { getAgentLaunchExecutableName } from '#shared/agent-launch/startup/agent-command-line-intent'
+import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import {
   endpointProfileLaunchEnv,
   type EndpointProfileLaunchSettings

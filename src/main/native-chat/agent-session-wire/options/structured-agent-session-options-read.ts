@@ -30,7 +30,7 @@ import { fillUnknownModelEfforts } from '../../../../shared/agent-session/option
 import {
   isEndpointProfileAgent,
   type EndpointProfileAgent
-} from '../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { listedModelDescribing } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 
 /** A live child's own answer, or the answer at rest; the goal, usage and rewind either way. */

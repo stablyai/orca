@@ -10,8 +10,8 @@ import {
   agentReadsProjectModelConfig,
   workspaceMayOverrideDefaultModel
 } from '../../../native-chat/agent-model-catalog/agent-project-model-override'
-import { isEndpointProfileAgent } from '../../../../shared/endpoint-profiles/endpoint-profile-types'
-import { endpointProfileModelCatalogProbe } from '../../../endpoint-profiles/endpoint-profile-model-catalog-probe'
+import { isEndpointProfileAgent } from '#shared/endpoint-profiles/endpoint-profile-types'
+import { endpointProfileModelCatalogProbe } from './endpoint-profile-model-catalog-probe'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
 import type {
   StructuredAgentModelCatalogContext,

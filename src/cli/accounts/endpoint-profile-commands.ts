@@ -1,11 +1,12 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { REPEATED_FLAG_SEPARATOR } from '../arguments/args'
 import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
-import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { ENDPOINT_PROFILE_PRESETS } from '../../shared/endpoint-profiles/endpoint-profile-presets'
+import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { ENDPOINT_PROFILE_PRESETS } from '#shared/endpoint-profiles/endpoint-profile-presets'
 import {
   ENDPOINT_PROFILE_AGENTS,
   ENDPOINT_PROFILE_API_KEY_MAX_LENGTH,
@@ -16,9 +17,8 @@ import {
   type EndpointProfileSelectInput,
   type EndpointProfilesState,
   type EndpointProfileSummary,
-  type EndpointProfileTestResult,
   type EndpointProfileUpdateInput
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 
 function stringFlag(ctx: HandlerContext, name: string): string | undefined {
   const value = ctx.flags.get(name)
@@ -113,7 +113,7 @@ async function callProfileMethod(
       ? await ctx.client.call<EndpointProfilesState>(method)
       : await ctx.client.call<EndpointProfilesState>(method, params)
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_327)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca server cannot store endpoint profiles yet. Update Orca on the server and try again.'
@@ -232,12 +232,9 @@ export const ENDPOINT_PROFILE_HANDLERS: Record<string, CommandHandler> = {
         'Pass the profile id or label from `orca account profile list`.'
       )
     }
-    const result = await ctx.client.call<EndpointProfileTestResult>(
-      'accounts.endpointProfileTest',
-      {
-        id: await resolveProfileId(ctx, reference)
-      }
-    )
+    const result = await ctx.client.call('accounts.endpointProfileTest', {
+      id: await resolveProfileId(ctx, reference)
+    })
     printResult(result, ctx.json, (outcome) =>
       outcome.ok ? `Reachable. Models: ${outcome.models.join(', ')}` : `Failed: ${outcome.error}`
     )

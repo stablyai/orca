@@ -22,7 +22,7 @@ import type {
   EndpointProfilesState,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
-} from '../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 
 export type CodexAccountsApi = {
   list: () => Promise<CodexRateLimitAccountsState>

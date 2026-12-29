@@ -7,7 +7,7 @@ import type {
   EndpointProfileSummary,
   EndpointProfileTestResult,
   EndpointProfileUpdateInput
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { Badge } from '../../../ui/badge'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'

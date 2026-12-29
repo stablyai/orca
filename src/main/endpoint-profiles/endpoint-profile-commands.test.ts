@@ -3,7 +3,7 @@ import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 
@@ -12,7 +12,7 @@ vi.mock('node:os', async (importOriginal) => {
   return { ...actual, homedir: () => homeState.dir }
 })
 
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { setMainHttpClient } from '../network/http-client'
 import {
   addEndpointProfile,

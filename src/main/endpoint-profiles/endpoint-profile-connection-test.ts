@@ -1,13 +1,13 @@
 import {
   endpointModelsUrl,
   parseEndpointModelIds
-} from '../../shared/endpoint-profiles/endpoint-profile-url'
-import { endpointProfilePreset } from '../../shared/endpoint-profiles/endpoint-profile-presets'
+} from '#shared/endpoint-profiles/endpoint-profile-url'
+import { endpointProfilePreset } from '#shared/endpoint-profiles/endpoint-profile-presets'
 import type {
   EndpointProfile,
   EndpointProfileTestResult
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
-import { readFetchResponseJsonWithinLimit } from '../../shared/network/fetch-response-body'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
+import { readFetchResponseJsonWithinLimit } from '#shared/network/fetch-response-body'
 import { getMainHttpClient } from '../network/http-client'
 
 const REQUEST_TIMEOUT_MS = 15_000

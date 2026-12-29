@@ -4,7 +4,7 @@ import {
   EndpointProfileIdParams,
   EndpointProfileSelectParams,
   EndpointProfileUpdateParams
-} from '../../../../../shared/rpc-contract/accounts/endpoint-profile-params'
+} from '#shared/rpc-contract/accounts/endpoint-profile-params'
 import {
   addEndpointProfile,
   getEndpointProfilesState,

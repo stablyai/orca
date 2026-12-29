@@ -6,7 +6,7 @@ import {
   type EndpointProfileAgent,
   type EndpointProfileSummary,
   type EndpointProfileUpdateInput
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { Switch } from '../../../ui/switch'
 import { useEndpointProfileAgentLabel } from './endpoint-profile-labels'

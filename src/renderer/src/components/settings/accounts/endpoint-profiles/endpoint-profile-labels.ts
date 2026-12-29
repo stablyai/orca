@@ -2,7 +2,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   EndpointProfileAgent,
   EndpointProfileProtocol
-} from '../../../../../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 
 export function useEndpointProfileProtocolLabel(): (protocol: EndpointProfileProtocol) => string {
   const t = useTranslate()

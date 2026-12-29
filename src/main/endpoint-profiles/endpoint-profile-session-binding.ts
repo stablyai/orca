@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** What a chat's first launch settled: the endpoint profile it runs on (null: its own configuration) and whether it was unattended. Later launches reuse it, so a later selection never moves an existing chat. The profile id is not a secret. */
 export type EndpointProfileSessionBinding = { profileId: string | null; unattended: boolean }

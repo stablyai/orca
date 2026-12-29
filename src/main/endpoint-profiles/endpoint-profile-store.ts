@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { withFileTransactionLock } from '../filesystem/file-transaction-lock'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { createEncryptedApiKeyFileStore } from '../credentials/encrypted-api-key-file-store'
 import {
   ENDPOINT_PROFILE_AGENTS,
   ENDPOINT_PROFILE_PROTOCOLS,
   type EndpointProfile,
   type EndpointProfileSummary
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 
 // Profiles are sealed together with their keys, so a key can never be paired with another host's URL.
 const store = createEncryptedApiKeyFileStore({

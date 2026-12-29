@@ -1,12 +1,11 @@
 import { createHash } from 'node:crypto'
-import type { AgentSessionModelOption } from '../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import {
   ENDPOINT_PROFILE_PROVIDER_ID,
   endpointProfileSupportsAgent,
   type EndpointProfile,
   type EndpointProfileAgent
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
-import type { AgentModelCatalogSuccess } from '../native-chat/agent-model-catalog/agent-model-catalog-entry'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { readEndpointProfileSessionBinding } from './endpoint-profile-session-binding'
 import { readEndpointProfiles } from './endpoint-profile-store'
 
@@ -46,23 +45,6 @@ export function endpointProfileModelRows(
   })
   const current = keep === undefined ? undefined : reported.get(keep)
   return current && !offered.some((row) => row.id === keep) ? [...offered, current] : offered
-}
-
-/** A listing on a profile: its models are all the endpoint serves. */
-export function withEndpointProfileModels(
-  listing: AgentModelCatalogSuccess,
-  agent: EndpointProfileAgent,
-  picker: EndpointProfilePicker
-): AgentModelCatalogSuccess {
-  if (picker.models.length === 0) {
-    return listing
-  }
-  const { unavailable: _unavailable, fastModeSupport: _fast, ...rest } = listing
-  return {
-    ...rest,
-    models: endpointProfileModelRows(listing.models, agent, picker),
-    complete: true
-  }
 }
 
 /** Another profile, model list or default is another listing. */

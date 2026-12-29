@@ -1,11 +1,12 @@
 import {
   endpointProfileSupportsAgent,
-  isEndpointProfileAgent
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
+  isEndpointProfileAgent,
+  PI_ENDPOINT_PROFILE_ENV
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import type {
   EndpointProfile,
   EndpointProfileActiveIds
-} from '../../shared/endpoint-profiles/endpoint-profile-types'
+} from '#shared/endpoint-profiles/endpoint-profile-types'
 import { bindEndpointProfileSession } from './endpoint-profile-session-binding'
 import { endpointProfilePicker, type EndpointProfilePicker } from './endpoint-profile-model-picker'
 import {
@@ -14,7 +15,6 @@ import {
 } from './endpoint-profile-qwen-home'
 import { readEndpointProfiles } from './endpoint-profile-store'
 import { isUnattendedLaunch } from './unattended-launch-scope'
-import { PI_ENDPOINT_PROFILE_ENV } from '../pi/rpc/launch/pi-endpoint-profile'
 
 export type EndpointProfileLaunchSettings = { activeEndpointProfileIds?: EndpointProfileActiveIds }
 
