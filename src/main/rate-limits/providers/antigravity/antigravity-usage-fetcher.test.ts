@@ -140,7 +140,9 @@ describe('Antigravity usage check home', () => {
 
       const [ran] = await Promise.all([check('first'), check('first')])
       expect(ran.args.slice(-3)).toEqual(['usage', '--output-format', 'json'])
-      expect(ran.config).toEqual(['.migrated', 'config.json'])
+      // The other check may still have a temporary file here.
+      expect(ran.config).toEqual(expect.arrayContaining(['.migrated', 'config.json']))
+      expect(ran.config).not.toContain('mcp_config.json')
       expect(ran.gateway).toBe('{"gateway":"https://gateway.example"}')
       expect(await login(first)).toBe('renewed')
       expect(await login(second)).toBe('old')
