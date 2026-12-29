@@ -102,12 +102,12 @@ export type LinearIssueListRow =
 export function getLinearIssueGridTemplate(
   visibleProperties: ReadonlySet<LinearDisplayProperty>
 ): string {
-  const columns = ['88px', 'minmax(180px,1.55fr)']
+  const columns = ['88px', 'minmax(240px,1.55fr)']
   if (visibleProperties.has('labels')) {
-    columns.push('minmax(104px,0.9fr)')
+    columns.push('minmax(132px,0.9fr)')
   }
   if (visibleProperties.has('team')) {
-    columns.push('minmax(80px,0.9fr)')
+    columns.push('minmax(172px,0.9fr)')
   }
   if (visibleProperties.has('state')) {
     columns.push('138px')
