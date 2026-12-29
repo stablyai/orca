@@ -79,3 +79,12 @@ across a picture (trial 2: 6 floods).
 The one recorded gap of oldapp was read: the host answered with a picture up to 39225104, had lost what came after it to a full queue, went on at 39330854, and 2 ms later pushed a picture up to 39446463 that shows all of it. So no output was
 left out that no picture showed. Pushed pictures don't close a gap in the count, only asked ones do. The -1 of trial 2 fits this, but it has no record, so that is not proven.
 The counted run starts: forced 12 jobs, then natural 24 jobs with at most 16 at once. Each part is judged once.
+
+COUNTED RUN, judged once, builds of trial 3. PART 1, forced (run 52506944557, 12 jobs): ONE LIMIT MISSED, all others met.
+both, 1,620 floods: every limit met; 0 repeated, missing or changed lines, 0 jumps, 0 gaps, all 11,880 queries at the app exactly once. main, 540 floods: 29 with repeats, 38 with such a jump, 335 queries lost before the app.
+oldapp, 540 floods: MISSED "0 floods with missing lines" by 1 (bun-daemon-ab-3, flood 4). A picture up to 53221666 was pushed, the output up to 53355301 was lost to a full queue on the server, the output after it was drawn, and 30 ms later a picture
+up to 54197080 showed all of it; nothing was wrong at the end. 11 joints in 10 floods were overdrawn by v1.4.324 itself, all proven. Answers no worse than main: -3.9%, upper end -0.6%.
+newapp, 540 floods, shown: 0 with repeated or missing lines, though main's server sent 371 blocks across a picture.
+PART 2, natural (run 52523461284, 24 jobs, 5,760 floods a build): EVERY LIMIT MET. Against main: missing 0 against 10, changed 0 against 3, repeats 0 against 563 floods, jumps 0 against 1,169, freezes over 1 s 0 against 36. Output time
++0.7% (to +2.0%), +1.1% (to +2.4%), +1.3% (to +2.3%). Pictures asked in 100 floods 0 against 79.9, pushed 280.6 against 187.8. Longest still moment, shown: median 334 against 296 ms, 90th 490 against 485, 99th 579 against 662.
+The kind of gap that oldapp had is also in 4 of main's natural floods here (covered after 26 to 129 ms). No second run.
