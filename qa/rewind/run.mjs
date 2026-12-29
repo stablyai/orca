@@ -450,20 +450,23 @@ if (PHASE === 'dlinks') {
   const KINDS = { 'folder in the repo': 'other', 'folder outside': o, 'file in the repo': 'other/a.txt', 'file outside': o + '/x.txt', nothing: 'nowhere', itself: 'SELF' }
   const ln = (s, target) => s.replace(/LN (\S+)/g, (_, n) => `ln -s '${target === 'SELF' ? n.split('/').at(-1) : target}' ${n}`), all = (dir) => Object.values(KINDS).map((t, i) => ln(`LN ${dir}l${i}`, t)).join('; ')
   /** before: the user's state (older than the checkpoint); act: the agent's work; fails: the filter of a changed file ends with an error */
-  async function one(name, before, act, { fails = false, stopIt = false, target } = {}) { await guarded(name, async () => {
+  async function one(name, before, act, { fails = false, stopIt = false, refused = false, target } = {}) { await guarded(name, async () => {
     make(p); sh(`rm -rf ${o}; mkdir ${o}; echo out > ${o}/x.txt; cd ${p}; mkdir other; echo a > other/a.txt; echo b > other/b.txt; printf '*.flt filter=qa\n' > .gitattributes; echo tracked > z.flt; git config filter.qa.clean cat; git config filter.qa.smudge cat; git add .; git commit -qm two; ${ln(before, target)}; echo mine > mine.txt; sleep 2.3`)
     const c = chat(unc(p)), was = see(p), outside = see(o), cap = await c.capture(), ready = (await c.row())?.status
     sh(`cd ${p}; echo agent > b.txt; echo agent > z.flt; echo agent > agent-new.txt; ${ln(act, target)}${fails ? "; echo 'exit 1' > /home/u/kinds.sh; git config filter.qa.smudge 'sh /home/u/kinds.sh'; git config filter.qa.required true" : ''}`)
     const agent = see(p); let stopped = null; scratch = []
     const watching = stopIt && (async () => { const t = Date.now(); while (Date.now() - t < 60000) { if (scratch.filter((x) => /rewind-backup/.test(x)).length >= stopIt) { stopped = `${Date.now() - t} ms into the rewind, after ${scratch.length} calls on the backup`; spawnSync('wsl.exe', ['--terminate', D], { env, windowsHide: true, timeout: 30000 }); return } await new Promise((r) => setTimeout(r, 1)) } })()
-    const res = await c.restore(); await watching; const end = see(p), left = leftovers(p), want = fails ? agent : was, A = want.split('\n'), B = end.split('\n'), differ = [...A.filter((x) => !B.includes(x)).map((x) => 'missing ' + x), ...B.filter((x) => !A.includes(x)).map((x) => 'extra ' + x)]
+    const res = await c.restore(); await watching; const end = see(p), left = leftovers(p), want = fails || refused ? agent : was, A = want.split('\n'), B = end.split('\n'), differ = [...A.filter((x) => !B.includes(x)).map((x) => 'missing ' + x), ...B.filter((x) => !A.includes(x)).map((x) => 'extra ' + x)]
     const inLeft = left.length ? sh(`find ${left.filter((x) => x.startsWith('/')).map(q).join(' ')} | head -30`).trim().split('\n') : undefined
     const more = { restore: res, differ: differ.slice(0, 12), left, inLeft, captureMs: cap.ms, warnings: c.warnings }
     if (stopIt) { const dir = res.partlyRestored?.backupDir, inBackup = dir ? see(q(dir.replace(/^\\\\[^\\]+\\[^\\]+/, '').replaceAll('\\', '/'))) : '', hash = (l) => (l[0] === 'f' ? l.split(' ').at(-1) : l[0] === 'l' ? l.split(' -> ')[1] : null), lost = agent.split('\n').filter((l) => hash(l) && !B.includes(l) && !was.split('\n').includes(l) && !inBackup.includes(hash(l))); return verdict(T + name, !stopped ? null : res.ok ? 'info' : !lost.length && (B.join() === agent || !!dir), { stopped, notInPlaceNorBackup: lost, inBackup: inBackup.split('\n').slice(0, 20), ...more }) }
-    verdict(T + name, ready !== 'ready' ? null : see(o) === outside && res.ok === !fails && !differ.length && !left.length && !res.partlyRestored, { ...more, capture: ready })
+    verdict(T + name, ready !== 'ready' ? null : see(o) === outside && res.ok === !(fails || refused) && !differ.length && !left.length && !res.partlyRestored, { ...more, capture: ready })
   }) }
   const two = "mkdir older; echo 'old file of the user' > older/f; LN tl; git add tl; git commit -qm tl"
   for (const [k, target] of Object.entries(KINDS)) await one(`1 committed link to ${k}, untouched, and an older untracked file`, two, 'true', { target })
+  // #91035: only committed links
+  for (const [k, target] of Object.entries(KINDS)) await one(`0 committed link to ${k}, an older ignored file, the agent removes the ignore rule`, "LN tl; git add tl; git commit -qm tl; mkdir data; echo 'of the user' > data/old.db", ': > .gitignore', { target })
+  await one('0 the agent adds a link: refused, nothing changed', 'LN tl; git add tl; git commit -qm tl', 'ln -s other new-link', { target: 'other', refused: true })
   await one('2 the agent adds links of all six kinds', 'true', `${all('')}; ln -s other "it's a link"; ln -s "o t'h/er" 'sp ace'`)
   await one("3 the same, and the user's older ignored link", 'mkdir data; ln -s ../other data/l; ln -s nowhere data/n', all(''))
   await one("3 the same, and the agent empties .gitignore", 'mkdir data; ln -s ../other data/l; ln -s nowhere data/n', `${all('')}; : > .gitignore`)
