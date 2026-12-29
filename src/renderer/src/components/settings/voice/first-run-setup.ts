@@ -1,12 +1,19 @@
 import type { SpeechModelManifest as Model, VoiceSettings } from '#shared/speech/speech-types'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
+import {
+  loadSetupCatalog,
+  recommendedLocalModel,
+  speechCatalogKey
+} from '../../dictation/speech-setup-catalog'
 import { startSpeechModelDownload } from './speech-model-download'
 import {
   handleVoiceDictationToggle,
   voiceDictationPermissionToasts
 } from './voice-dictation-toggle'
 import { isSpeechModelDownloading } from './voice-speech-model-rows'
+
+export { recommendedLocalModel, speechCatalogKey }
 
 type FirstRunOptions = {
   markFeatureTipsSeen?: Parameters<typeof handleVoiceDictationToggle>[0]['markFeatureTipsSeen']
@@ -22,21 +29,13 @@ type FirstRunOptions = {
   notifyPermissionGranted?: () => void
 }
 
-export function recommendedLocalModel(catalog: Model[]): Model | undefined {
-  return catalog.find((model) => model.provider === 'local' && model.recommended)
-}
-
-export function speechCatalogKey(voice: VoiceSettings, uiLanguage?: string): string {
-  return JSON.stringify([voice.dictationLanguage, voice.speechGpu, uiLanguage])
-}
-
 export function createSpeechCatalogLoader(): (key: string) => Promise<Model[]> {
   let current: { key: string; promise: Promise<Model[]> } | undefined
   return (key) => {
     if (current?.key === key) {
       return current.promise
     }
-    const promise = window.api.speech.getCatalog({ recommend: true })
+    const promise = loadSetupCatalog(key)
     current = { key, promise }
     void promise.catch(() => {
       if (current?.promise === promise) {

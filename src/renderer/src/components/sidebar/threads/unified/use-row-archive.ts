@@ -1,4 +1,4 @@
-import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import { useCallback } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -11,8 +11,8 @@ import {
   type UnifiedThreads
 } from './unified-threads-store'
 
-/** What an agent row's button does: close the agent, Mark as done, or nothing while the thread runs. */
-export type RowDismissKind = 'dismiss' | 'archive' | 'none'
+/** What an agent row's button does: close the agent, mark it done, or show why that is unavailable. */
+export type RowDismissKind = 'dismiss' | 'archive' | 'running' | 'none'
 
 /** Takes an agent's row away; its thread then stays out of the closed ones while the agent keeps running. */
 export function dismissAgent(paneKey: string): void {
@@ -25,21 +25,29 @@ export function useRowArchive(paneKey: string): {
   dismissAs: RowDismissKind
   onArchive?: (paneKey: string) => void
 } {
-  // Workspaces mode has no Archived view, so card hover closes the agent as its tab does.
-  const threadListOnly = useAppStoreKey('settings', showsThreadListOnly)
-  const select = useShallow((state: UnifiedThreads) =>
-    threadListOnly && state.threadPanes.has(paneKey) && state.actions
-      ? { archive: state.actions.archive, projection: state.projection }
-      : null
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
   )
+  const select = useShallow((state: UnifiedThreads) => {
+    const pane = state.threadPanes.get(paneKey)
+    return unified && pane && state.actions
+      ? { pane, archive: state.actions.archive, projection: state.projection }
+      : null
+  })
   const target = useAppViewExternalStore(
-    threadListOnly ? subscribeArchiveTargets : subscribeToNothing,
+    unified ? subscribeArchiveTargets : subscribeToNothing,
     () => select(useUnifiedThreads.getState())
   )
   const archive = target?.archive
-  const running = useThreadRunning(target?.projection ?? null, paneKey)
-  if (!archive) {
-    return { dismissAs: 'dismiss' }
+  const onArchive = useCallback((key: string) => archive?.(key, { undoToast: true }), [archive])
+  const running = useThreadRunning(target?.pane === 'open' ? target.projection : null, paneKey)
+  if (!target) {
+    // A missing or ambiguous thread must never turn Done into Close.
+    return { dismissAs: unified ? 'none' : 'dismiss' }
   }
-  return running ? { dismissAs: 'none' } : { dismissAs: 'archive', onArchive: archive }
+  if (target.pane === 'closing') {
+    return { dismissAs: 'none' }
+  }
+  return { dismissAs: running || target.pane === 'waiting' ? 'running' : 'archive', onArchive }
 }

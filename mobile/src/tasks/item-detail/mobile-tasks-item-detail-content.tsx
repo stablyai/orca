@@ -209,7 +209,7 @@ export function MobileTasksItemDetailContent({
     (!isPullRequest &&
       detailPayload.provider === 'github' &&
       detailPayload.bodyUnavailable === true) ||
-    (detailPayload.provider === 'jira' && detailPayload.commentsLoaded === false)
+    (detailPayload.provider !== 'gitlab' && detailPayload.commentsLoaded === false)
   const facts = factRows(detailPayload, isPullRequest, openSubpage, t, colors)
   return (
     <>

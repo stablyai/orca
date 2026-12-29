@@ -54,7 +54,27 @@ export function BotGoogleCard({
   const signIn = useGoogleSignIn(botTarget(bot))
   const setupRun = useGoogleSetupRun(bot)
   const [choosing, setChoosing] = useState(false)
-  if (view.status !== 'ready' || bot.google !== true) {
+  const viewer = bot.shareViewer
+  if (bot.google !== true) {
+    return null
+  }
+  if (view.status === 'loading') {
+    return (
+      <BotConnectorRowFrame
+        icon={null}
+        logo={<BotAppBrandLogo app={{ id: 'google', Icon: GoogleIcon }} />}
+        name={title ?? 'Google'}
+        description={'\u00A0'}
+        status={null}
+        checking
+        defaultOpen={defaultOpen}
+        actions={{}}
+      >
+        {null}
+      </BotConnectorRowFrame>
+    )
+  }
+  if (view.status !== 'ready') {
     return null
   }
   // The accounts on this computer the bot may use; a signed-out one stays chosen.
@@ -220,11 +240,18 @@ export function BotGoogleCard({
           },
           {
             label: t('bots.google.bot.who', 'Who can use it'),
-            value: t(
-              'bots.google.bot.whoNote',
-              'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
-              { name: bot.name }
-            )
+            value:
+              viewer?.role === 'member' && viewer.ownerName
+                ? t(
+                    'bots.google.bot.whoNoteOwner',
+                    'Anyone who can ask {{name}} can have it read and send {{owner}}’s email, calendar and files.',
+                    { name: bot.name, owner: viewer.ownerName }
+                  )
+                : t(
+                    'bots.google.bot.whoNote',
+                    'Anyone who can ask {{name}} can have it read and send your email, calendar and files.',
+                    { name: bot.name }
+                  )
           }
         ]}
       />

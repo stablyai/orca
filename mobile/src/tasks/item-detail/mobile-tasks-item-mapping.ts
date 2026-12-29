@@ -2,7 +2,7 @@ import { translate, type Translate } from '../../i18n/mobile-i18n'
 
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
-import type { TaskItem } from '../mobile-tasks-project-workspace-types'
+import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { MobilePalette } from '../../theme/mobile-theme'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import type {
@@ -136,7 +136,7 @@ export function gitHubTaskSubtitle(item: GitHubWorkItem): string {
 }
 
 export function createGitHubTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitHubWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitHubWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -167,7 +167,7 @@ function gitLabStatusLabel(item: GitLabWorkItem, t: Translate = translate): stri
 }
 
 export function createGitLabTask(
-  repo: RepoSummary,
+  repo: Pick<RepoSummary, 'id' | 'displayName'>,
   item: Omit<GitLabWorkItem, 'repoId' | 'repoName'>
 ) {
   const source: GitLabWorkItem = { ...item, repoId: repo.id, repoName: repo.displayName }
@@ -180,6 +180,24 @@ export function createGitLabTask(
     updatedAt: item.updatedAt,
     source
   }
+}
+
+export type HostedItemState = 'open' | 'closed' | 'merged'
+
+/** The open item as a change just left it, before any list has read it again. */
+export function withHostedItemState(
+  item: ActionableTaskItem,
+  state: HostedItemState
+): ActionableTaskItem {
+  if (item.provider === 'github') {
+    const source = { ...item.source, state }
+    return { ...item, source, status: gitHubStatusLabel(source, englishStatusFallback) }
+  }
+  if (item.provider === 'gitlab') {
+    const source = { ...item.source, state: state === 'open' ? ('opened' as const) : state }
+    return { ...item, source, status: gitLabStatusLabel(source, englishStatusFallback) }
+  }
+  return item
 }
 
 export function gitLabTodoTargetLabel(
@@ -291,7 +309,7 @@ export function createJiraTask(issue: JiraIssue): Extract<TaskItem, { provider: 
   }
 }
 
-export function createLinearTask(issue: LinearIssue): TaskItem {
+export function createLinearTask(issue: LinearIssue): Extract<TaskItem, { provider: 'linear' }> {
   return {
     key: `linear:${issue.workspaceId ?? 'workspace'}:${issue.id}`,
     provider: 'linear',

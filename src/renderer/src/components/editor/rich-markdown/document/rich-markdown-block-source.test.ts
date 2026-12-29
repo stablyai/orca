@@ -367,6 +367,12 @@ it.each<[string, string, (editor: Editor) => void, string]>([
     '1) a\n2) NEW\n3) b\n4) c'
   ],
   [
+    'the deeper indent of another nested list when an item is added',
+    '- alpha\n    - one\n- beta\n  - two\n',
+    (editor) => addItemAfter(editor, 'two', 'listItem'),
+    '- alpha\n    - one\n- beta\n  - two\n  - NEW\n'
+  ],
+  [
     'text that becomes a paragraph out of the task above it, where GitHub would join them,',
     '- [ ] a\n- [x] b\n## Notes\nabc\n',
     (editor) => editor.chain().setTextSelection(endOfText(editor, 'Notes')).setParagraph().run(),

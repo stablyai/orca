@@ -75,6 +75,7 @@ export function JiraUserPicker({
   const [query, setQuery] = useState('')
   const [users, setUsers] = useState<JiraUser[]>([])
   const [loading, setLoading] = useState(false)
+  const [failed, setFailed] = useState(false)
   const knownUserId = query.trim()
 
   useEffect(() => {
@@ -88,11 +89,13 @@ export function JiraUserPicker({
         .then((found) => {
           if (!cancelled) {
             setUsers(found)
+            setFailed(false)
           }
         })
         .catch(() => {
           if (!cancelled) {
             setUsers([])
+            setFailed(true)
           }
         })
         .finally(() => {
@@ -158,7 +161,7 @@ export function JiraUserPicker({
             {option.label}
           </button>
         ))}
-        {users.length === 0 && !loading ? (
+        {users.length === 0 && !loading && !failed ? (
           <p className="px-2 py-1.5 text-[12px] text-muted-foreground">
             {t('components.jiraUserPicker.empty', 'No users found')}
           </p>
