@@ -65,11 +65,15 @@ async function restoreAccountRollout(
   home: string,
   path: string,
   systemHome: string,
-  systemPath: string
+  systemPath: string,
+  sharingEnabled: boolean
 ) {
   try {
     if (await lstatIfPresent(path)) {
-      throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+      return 'missing'
+    }
+    if (sharingEnabled) {
+      return 'system'
     }
     const source = await resolveTrustedCodexSessionResume({
       transcriptPath: systemPath,
@@ -88,11 +92,12 @@ async function restoreAccountRollout(
     return 'restored'
   } catch (error) {
     const cause = error instanceof Error && error.cause
-    if (
-      cause instanceof AtomicNoReplaceUnsupportedError &&
-      !['EACCES', 'EPERM'].includes(errnoCodeOrUnknown(cause.cause))
-    ) {
-      return 'unsupported'
+    if (cause instanceof AtomicNoReplaceUnsupportedError) {
+      const code = errnoCodeOrUnknown(cause.cause)
+      // Linux reports EPERM when the filesystem lacks hard links.
+      if (code !== 'EACCES' && (code !== 'EPERM' || process.platform === 'linux')) {
+        return 'system'
+      }
     }
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE, { cause: error })
   }
@@ -184,6 +189,10 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const location = transcriptPath && codexRolloutLocation(transcriptPath)
     const saved = location && isPerAccountManagedCodexHome(location.home) ? location : undefined
     let systemPath = saved && join(systemHomePath, saved.tail)
+    const savedHome = saved && (await trustedSavedHome(saved.home, trustedHomes.slice(1)))
+    if (saved && savedHome && !codexHomePathsEqual(savedHome, saved.home)) {
+      transcriptPath = join(savedHome, saved.tail)
+    }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
     const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
@@ -359,28 +368,25 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     let preparation = await prepareCodexSessionResume(resume)
     // Codex can still require the original account path after sharing stops.
     if (preparation.outcome === 'fresh' && saved && systemPath && transcriptPath) {
-      const home = await trustedSavedHome(saved.home, trustedHomes.slice(1))
-      if (home && !sharingEnabled) {
+      if (savedHome) {
         const restored = await restoreAccountRollout(
-          home,
+          savedHome,
           transcriptPath,
           systemHomePath,
-          systemPath
+          systemPath,
+          sharingEnabled
         )
         if (restored === 'missing') {
           systemPath = undefined
         }
         if (restored === 'restored') {
-          preparation = await prepareCodexSessionResume({
-            ...resume,
-            transcriptPath: join(home, saved.tail)
-          })
+          preparation = await prepareCodexSessionResume(resume)
           if (preparation.outcome === 'fresh') {
             throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
           }
         }
       }
-      if (!home && !automaticSwitching && !args.useSelectedAccount) {
+      if (!savedHome && !automaticSwitching && !args.useSelectedAccount) {
         throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
       }
     }

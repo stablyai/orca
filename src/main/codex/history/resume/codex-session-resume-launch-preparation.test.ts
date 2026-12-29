@@ -1,3 +1,4 @@
+import type * as FsPromises from 'node:fs/promises'
 import {
   link,
   mkdir,
@@ -26,6 +27,11 @@ import { prepareWindowsCodexAccountRestart } from '../../../pty/host-env/codex-r
 import { createCodexSessionResumeLaunchPreparation } from './codex-session-resume-launch-preparation'
 import { resolveCodexHostHomeOwner } from './codex-resume-account-eligibility'
 import { getOrcaManagedCodexHomePath } from '../../configuration/homes/codex-home-paths'
+
+vi.mock('node:fs/promises', async (load) => {
+  const fs = await load<typeof FsPromises>()
+  return { ...fs, link: vi.fn(fs.link) }
+})
 
 const THREAD_ID = '00000000-0000-4000-8000-000000001490'
 const DAY_REL = join('2026', '12', '14', `rollout-2026-12-14T00-00-00-${THREAD_ID}.jsonl`)
@@ -149,46 +155,79 @@ describe('R1490 real-start Codex resume routing', () => {
     expect(await prepare(args)).toMatchObject({ outcome: 'resume', codexHomePath: env.homeB })
   })
 
-  it('recognizes a saved account through a linked data folder', async () => {
+  it.each(['saved', 'listed'])('keeps the account when the %s home is a link', async (side) => {
     const env = await setupSeededHomes({ automaticAccountSwitching: false })
     const alias = join(env.root, 'alias')
     await mkdir(alias)
     await symlink(join(env.root, 'codex-accounts'), join(alias, 'codex-accounts'), 'junction')
+    const linked = join(alias, 'codex-accounts', 'acc-a', 'home')
+    const listed = side === 'listed' ? linked : env.homeA
+    const saved = side === 'saved' ? linked : env.homeA
+    env.setSettings({
+      codexManagedAccounts: env
+        .getSettings()
+        .codexManagedAccounts.map((a) => (a.id === 'acc-a' ? { ...a, managedHomePath: listed } : a))
+    })
     const { prepareCodexSessionResumeForLaunch: prepare } =
       createCodexSessionResumeLaunchPreparation({
         getRuntimeHome: () => ({
           ...env.runtimeHome,
-          getHostCodexHomePathsForSessionDiscovery: () => [
-            join(alias, 'codex-accounts', 'acc-a', 'home')
-          ]
+          getHostCodexHomePathsForSessionDiscovery: () => [listed]
         }),
         getSettings: env.getSettings
       })
-    const linkedHome = join(alias, 'codex-accounts', 'acc-a', 'home')
-    env.setSettings({
-      codexManagedAccounts: env
-        .getSettings()
-        .codexManagedAccounts.map((a) =>
-          a.id === 'acc-a' ? { ...a, managedHomePath: linkedHome } : a
-        )
-    })
-    expect(
-      await prepare({
-        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+    const launch = () =>
+      prepare({
+        providerSession: {
+          key: 'session_id',
+          id: THREAD_ID,
+          transcriptPath: join(saved, 'sessions', DAY_REL)
+        },
         target: { runtime: 'host' }
       })
-    ).toMatchObject({ outcome: 'resume', codexHomePath: linkedHome })
+    const expected = {
+      outcome: 'resume',
+      codexHomePath: listed,
+      transcriptPath: join(listed, 'sessions', DAY_REL)
+    }
+    await rename(join(env.homeA, 'sessions'), join(env.systemHome, 'sessions'))
+    await symlink(join(env.systemHome, 'sessions'), join(env.homeA, 'sessions'), 'junction')
+    expect(await launch()).toMatchObject(expected)
     env.setSettings({ codexShareHistoryAcrossAccounts: false })
-    const system = join(env.systemHome, 'sessions', DAY_REL)
-    await mkdir(dirname(system), { recursive: true })
-    await rename(env.rolloutA, system)
-    expect(
-      await prepare({
-        providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
-        target: { runtime: 'host' }
-      })
-    ).toMatchObject({ outcome: 'resume', codexHomePath: linkedHome })
+    await rm(join(env.homeA, 'sessions'))
+    expect(await launch()).toMatchObject(expected)
+    expect(await readFile(env.rolloutA, 'utf8')).toBe(ROLLOUT_BYTES)
+    expect(await launch()).toMatchObject(expected)
   })
+
+  it.runIf(process.platform === 'linux')(
+    'uses System only for unsupported Linux links after unsharing',
+    async () => {
+      const env = await setupSeededHomes({
+        automaticAccountSwitching: false,
+        codexShareHistoryAcrossAccounts: false
+      })
+      await rename(join(env.homeA, 'sessions'), join(env.systemHome, 'sessions'))
+      const { prepareCodexSessionResumeForLaunch: prepare } =
+        createCodexSessionResumeLaunchPreparation({
+          getRuntimeHome: () => env.runtimeHome,
+          getSettings: env.getSettings
+        })
+      const launch = (code: string) => {
+        const error = Object.assign(new Error(code), { code })
+        vi.mocked(link).mockRejectedValueOnce(error).mockRejectedValueOnce(error)
+        return prepare({
+          providerSession: { key: 'session_id', id: THREAD_ID, transcriptPath: env.rolloutA },
+          target: { runtime: 'host' }
+        })
+      }
+      await expect(launch('EACCES')).rejects.toThrow(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
+      expect(await launch('EPERM')).toMatchObject({
+        outcome: 'resume',
+        codexHomePath: env.systemHome
+      })
+    }
+  )
 
   it.each(['compressed', 'archived', 'blocked'])(
     'keeps the account after unsharing with %s history',
@@ -256,6 +295,16 @@ describe('R1490 real-start Codex resume routing', () => {
       codexHomePath: env.homeA
     })
     await rm(env.rolloutA)
+    await mkdir(env.rolloutA)
+    const occupied = prepareCodexResumeHome(prepare, { ...args, launchAgent: 'codex' })!
+    expect(await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, occupied)).toMatchObject({
+      droppedResumeArgv: true,
+      notifyResumeUnavailable: true
+    })
+    env.setSettings({ codexShareHistoryAcrossAccounts: true })
+    expect(await prepare(args)).toMatchObject({ outcome: 'fresh', claimedCodexProvenance: true })
+    env.setSettings({ codexShareHistoryAcrossAccounts: false })
+    await rm(env.rolloutA, { recursive: true })
     await rm(systemPath)
     const launch = prepareCodexResumeHome(prepare, { ...args, launchAgent: 'codex' })!
     expect(await resolveCodexResumeLaunch(`codex resume ${THREAD_ID}`, launch)).toMatchObject({
