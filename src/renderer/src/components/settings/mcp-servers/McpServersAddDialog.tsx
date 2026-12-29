@@ -216,9 +216,7 @@ export function McpServersAddDialog({
         size="flush"
         showCloseButton={false}
         aria-describedby={undefined}
-        onInteractOutside={preventOutsideDismissWhenDirty(
-          () => step?.kind === 'custom' && customUnsaved
-        )}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => customUnsaved)}
         data-step={step !== null}
         data-form={step?.kind === 'custom'}
         className="flex h-175 max-h-[calc(100vh-4rem)] flex-col overflow-hidden sm:max-w-[min(57.5rem,calc(100vw-4rem))] data-[step=true]:h-auto data-[step=true]:sm:max-w-115 data-[form=true]:sm:max-w-120"
