@@ -28462,8 +28462,6 @@
       "title": "Claude Code teması Orca temanızla eşitlensin mi?",
       "description": "Bu bilgisayardaki Claude Code, Orca dışında da terminal renklerinizi kullanır ve tema değişikliklerini izler. Bu seçimi Ayarlar’dan değiştirebilirsiniz.",
       "accept": "Temayla eşleştir",
-      "accepted": "Claude Code tema eşitlemesi açık",
-      "acceptedDescription": "Bu bilgisayarda açılan yeni Claude Code oturumları Orca temanızı kullanır.",
       "decline": "Hayır, teşekkürler",
       "failed": "Claude Code tema eşitlemesi açılamadı",
       "failedDescription": "Bu özelliği Ayarlar’dan açın."

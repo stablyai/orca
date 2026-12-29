@@ -28907,8 +28907,6 @@
       "title": "让 Claude Code 匹配你的 Orca 主题？",
       "description": "此计算机上的 Claude Code 将使用你的终端配色并跟随主题变化（包括在 Orca 之外），你可以在设置中更改此项",
       "accept": "匹配主题",
-      "accepted": "Claude Code 主题同步已开启",
-      "acceptedDescription": "此计算机上新的 Claude Code 会话将使用你的 Orca 主题",
       "decline": "不用了",
       "failed": "无法开启 Claude Code 主题同步",
       "failedDescription": "请在设置中开启"
