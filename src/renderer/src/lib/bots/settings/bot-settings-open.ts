@@ -6,6 +6,7 @@ import { botConnectorRowKey, openBotConnectorPage } from '@/lib/bots/settings/bo
 import { botWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import type { BotWorkTopic } from '#shared/bots/settings/bot-work-intro'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BotOpenTarget } from '#shared/window-ownership/bot-open-request'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   type BotSettingsHost,
@@ -97,20 +98,11 @@ function linkHost(): BotSettingsHost {
  * The bot's settings at `place`, in the host the link was clicked in: Settings › Bots from Settings,
  * else the bot's panel, which switches to the bot's page first. Settings when its page can't open.
  */
-export function openBotSettings(
-  target: BotRef | string,
-  place?: BotSettingsPlace,
-  accessRequestId?: string
-): void {
+export function openBotSettings(target: BotRef | string, place?: BotSettingsPlace): void {
   const bot = findSettingsBot(target)
   if (
-    linkHost() !== 'page' &&
     bot &&
-    routeBotOpen(bot, {
-      kind: 'settings',
-      ...(place ? { place } : {}),
-      ...(accessRequestId ? { requestId: accessRequestId } : {})
-    })
+    routeBotSettingsOpen(bot, place ? { kind: 'settings', place } : { kind: 'settings' })
   ) {
     return
   }
@@ -120,6 +112,10 @@ export function openBotSettings(
       place
     )
   }
+}
+
+export function routeBotSettingsOpen(bot: Bot, target: BotOpenTarget): boolean {
+  return linkHost() !== 'page' && routeBotOpen(bot, target)
 }
 
 /** The bot's page with its Connectors tab showing; false when its page can't open. */

@@ -206,17 +206,18 @@ export async function applyBotOpenRequest(
       }
       return
     }
-    case 'settings': {
-      const request = target.requestId
-        ? readRequests().find(
-            (entry) =>
-              entry.requestId === target.requestId &&
-              entry.botId === bot.id &&
-              entry.hostId === bot.hostId
-          )
-        : undefined
+    case 'settings':
+      runFromOwnerRouting(() => openBotSettings(bot, target.place))
+      return
+    case 'accessRequest': {
+      const request = readRequests().find(
+        (entry) =>
+          entry.requestId === target.requestId &&
+          entry.botId === bot.id &&
+          entry.hostId === bot.hostId
+      )
       runFromOwnerRouting(() =>
-        request ? reviewAccessRequest(request) : openBotSettings(bot, target.place)
+        request ? reviewAccessRequest(request) : openBotSettings(bot, 'who-can-ask')
       )
       return
     }

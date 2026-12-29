@@ -3,7 +3,11 @@
 import { useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { openBotSettings } from '@/lib/bots/settings/bot-settings-open'
+import {
+  findSettingsBot,
+  openBotSettings,
+  routeBotSettingsOpen
+} from '@/lib/bots/settings/bot-settings-open'
 import type {
   BotAccessDecision,
   ConnectorAccessRequest
@@ -38,13 +42,8 @@ const decided = new Set<string>()
 const seenByHost = new Map<ExecutionHostId, Set<string>>()
 const listeners = createListenerSet()
 
-function openBotWhoCanAsk(request: HostAccessRequest, reviewing = false): void {
-  // Another window holding the bot's settings opens the same request from its own list.
-  openBotSettings(
-    { id: request.botId, hostId: request.hostId },
-    'who-can-ask',
-    reviewing ? request.requestId : undefined
-  )
+function openBotWhoCanAsk(request: HostAccessRequest): void {
+  openBotSettings({ id: request.botId, hostId: request.hostId }, 'who-can-ask')
 }
 
 function sameRequest(a: HostAccessRequest, b: HostAccessRequest): boolean {
@@ -58,7 +57,10 @@ export function reviewAccessRequest(request: HostAccessRequest): void {
     requests = [request, ...requests]
   }
   listeners.notify()
-  openBotWhoCanAsk(request, true)
+  const bot = findSettingsBot({ id: request.botId, hostId: request.hostId })
+  if (!bot || !routeBotSettingsOpen(bot, { kind: 'accessRequest', requestId: request.requestId })) {
+    openBotWhoCanAsk(request)
+  }
 }
 
 // One toast for what this window had not listed before: the request itself, or how many asked.

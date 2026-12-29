@@ -50,12 +50,8 @@ export type BotOpenTarget =
       readonly forwardedClickAt?: number
     }
   | { readonly kind: 'itemNumber'; readonly number: number }
-  /** `requestId`: the access request to open the confirmation of, as the receiving window lists it. */
-  | {
-      readonly kind: 'settings'
-      readonly place?: BotOpenSettingsPlace
-      readonly requestId?: string
-    }
+  | { readonly kind: 'settings'; readonly place?: BotOpenSettingsPlace }
+  | { readonly kind: 'accessRequest'; readonly requestId: string }
   | { readonly kind: 'connectors'; readonly entryKey?: string }
   | { readonly kind: 'people' }
   | { readonly kind: 'web'; readonly url: string; readonly background: boolean }
@@ -168,18 +164,12 @@ export function parseBotOpenTarget(raw: unknown): BotOpenTarget | null {
       if (raw.place !== undefined && !isBotOpenSettingsPlace(raw.place)) {
         return null
       }
-      if (
-        raw.requestId !== undefined &&
-        (!isNonEmptyString(raw.requestId) || raw.requestId.length > 128)
-      ) {
-        return null
-      }
-      return {
-        kind: 'settings',
-        ...(raw.place !== undefined ? { place: raw.place } : {}),
-        ...(raw.requestId !== undefined ? { requestId: raw.requestId } : {})
-      }
+      return raw.place !== undefined ? { kind: 'settings', place: raw.place } : { kind: 'settings' }
     }
+    case 'accessRequest':
+      return isNonEmptyString(raw.requestId) && raw.requestId.length <= 128
+        ? { kind: 'accessRequest', requestId: raw.requestId }
+        : null
     case 'connectors': {
       if (raw.entryKey !== undefined && !isNonEmptyString(raw.entryKey)) {
         return null
