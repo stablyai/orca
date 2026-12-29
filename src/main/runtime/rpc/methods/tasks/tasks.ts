@@ -76,7 +76,14 @@ async function queryPluginTaskSourceViaBridge(
   request: PluginTaskListRequest,
   options: { timeoutMs: number; signal?: AbortSignal }
 ): Promise<PluginTaskQueryOutcome> {
-  await ensurePluginRuntimeForRpc()
+  try {
+    await ensurePluginRuntimeForRpc()
+  } catch (error) {
+    return {
+      status: 'error',
+      message: errorMessage(error)
+    }
+  }
   const service = getPluginServiceForRpc()
   if (!service) {
     return { status: 'error', message: 'Plugin service is not available on this host.' }
@@ -160,8 +167,7 @@ function createAggregatorDeps(context: RpcContext): TaskSourceAggregatorDeps {
     listGitLabRepoWorkItems: (repoId, state, perPage, query) =>
       runtime.listGitLabRepoWorkItems(repoId, state, 1, perPage, query),
     isLinearConnected: async () => (await runtime.linearStatus()).connected,
-    listLinearIssues: async (filter, limit) =>
-      (await runtime.linearListIssues(filter, limit)).items,
+    listLinearIssues: (filter, limit) => runtime.linearListIssues(filter, limit),
     searchLinearIssues: (query, limit) => runtime.linearSearchIssues(query, limit),
     isJiraConnected: async () => (await runtime.jiraStatus()).connected,
     listJiraIssues: (filter, limit) => runtime.jiraListIssues(filter, limit),

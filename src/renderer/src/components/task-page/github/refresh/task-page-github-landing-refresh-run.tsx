@@ -30,6 +30,7 @@ import {
 import { translate } from '@/i18n/i18n'
 import { taskPageGitHubLandingRequestKey } from '../listing/use-task-page-github-list-pending'
 import {
+  githubLandingIntent,
   resetEmptyGitHubLandingState,
   resetInactiveGitHubLandingState,
   resolveGitHubTargetRepos,
@@ -75,6 +76,8 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
     })
     return
   }
+  // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
+  const q = stripRepoQualifiers(appliedTaskSearch.trim())
   const targetRepos = resolveGitHubTargetRepos(selectedRepos, sourceConsumedRepos)
   if (targetRepos.length === 0) {
     resetEmptyGitHubLandingState(
@@ -83,6 +86,7 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         workItemsInvalidationNonce,
         lastFetchedNonceRef: githubLoad.lastFetchedNonceRef,
         lastFetchedInvalidationNonceRef: githubLoad.lastFetchedInvalidationNonceRef,
+        settledLandingIntentRef: githubLoad.settledLandingIntentRef,
         pagesRef: githubPages.pagesRef,
         currentPageRef: githubPages.currentPageRef,
         countedTotalPagesRef: githubPages.countedTotalPagesRef,
@@ -105,13 +109,12 @@ export function runTaskPageGitHubLandingRefresh(groups: TaskPageGitHubLandingRef
         appliedTaskSearch,
         taskRefreshNonce: githubLoad.taskRefreshNonce,
         workItemsInvalidationNonce
-      })
+      }),
+      githubLandingIntent(q)
     )
     return
   }
 
-  // Why: strip repo:owner/name qualifiers before fan-out — cross-repo they'd pin every fetch to one repo. See stripRepoQualifiers.
-  const q = stripRepoQualifiers(appliedTaskSearch.trim())
   let cancelled = false
   const contextChanged =
     githubPages.githubResumeContextRef.current !== githubPages.githubResumeContextKey

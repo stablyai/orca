@@ -140,6 +140,14 @@ export function mergeTaskSourceQueryResult<
     return
   }
   const existing = results[existingIndex]
+  if (
+    existing.report.status === 'skipped' &&
+    existing.items.length === 0 &&
+    existing.report.repoIds.length === 0
+  ) {
+    results[existingIndex] = incoming
+    return
+  }
   const mergedItems = [...existing.items, ...incoming.items]
   const message = [existing.report.message, incoming.report.message].filter(Boolean).join('; ')
   results[existingIndex] = {

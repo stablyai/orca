@@ -2,6 +2,7 @@ import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
 import type { JiraIssue, JiraIssueFilter } from '#shared/jira/jira-types'
 import { LINEAR_CLOSED_STATE_TYPES, type LinearIssue } from '#shared/linear/issue-types'
+import type { LinearWorkspaceError } from '#shared/linear/workspace-types'
 import type { Repo } from '#shared/repository/repo-types'
 import {
   normalizeGitHubWorkItemToUnifiedTask,
@@ -36,6 +37,9 @@ type GitHubWorkItemLike = Omit<GitHubWorkItem, 'repoId'> & { repoId?: string }
 type GitLabWorkItemLike = Omit<GitLabWorkItem, 'repoId'> & { repoId?: string }
 
 export type UnifiedLinearListFilter = 'open' | 'closed' | 'all'
+export type LinearIssuesListResponse =
+  | LinearIssue[]
+  | { items: LinearIssue[]; errors?: (LinearWorkspaceError | ProviderErrorLike)[] }
 
 export type TaskSourceQueryDeps = {
   listGitHubRepoWorkItems: (
@@ -53,7 +57,10 @@ export type TaskSourceQueryDeps = {
     query?: string
   ) => Promise<{ items: GitLabWorkItemLike[]; error?: ProviderErrorLike }>
   isLinearConnected: () => Promise<boolean>
-  listLinearIssues: (filter: UnifiedLinearListFilter, limit: number) => Promise<LinearIssue[]>
+  listLinearIssues: (
+    filter: UnifiedLinearListFilter,
+    limit: number
+  ) => Promise<LinearIssuesListResponse>
   searchLinearIssues?: (query: string, limit: number) => Promise<LinearIssue[]>
   isJiraConnected: () => Promise<boolean>
   listJiraIssues: (filter: JiraIssueFilter, limit: number) => Promise<JiraIssue[]>
@@ -261,13 +268,25 @@ export async function queryLinearSource(
     const trimmedQuery = options.query?.trim()
     const linearFilter: UnifiedLinearListFilter = options.state
     const fetchLimit = Math.min(Math.max(options.limit, 20), 100)
-    const rawIssues =
+    const rawResponse =
       trimmedQuery && deps.searchLinearIssues
         ? await deps.searchLinearIssues(
             trimmedQuery,
             Math.min(Math.max(options.limit * 2, 40), 100)
           )
         : await deps.listLinearIssues(linearFilter, fetchLimit)
+    const rawIssues = Array.isArray(rawResponse) ? rawResponse : rawResponse.items
+    const rawErrors = Array.isArray(rawResponse) ? [] : (rawResponse.errors ?? [])
+    const errorMessages = rawErrors
+      .map((err) => {
+        if (err && typeof err === 'object' && 'workspaceId' in err) {
+          const label = err.workspaceName?.trim() || err.workspaceId
+          const text = err.message?.trim()
+          return text ? `${label}: ${text}` : null
+        }
+        return providerErrorText(err)
+      })
+      .filter((text): text is string => Boolean(text))
     const items = rawIssues
       .filter((issue) => {
         if (options.state === 'all') {
@@ -279,7 +298,16 @@ export async function queryLinearSource(
       .map((issue) => normalizeLinearIssueToUnifiedTask(issue))
       .filter((item) => matchesQuery(item, options.query))
       .slice(0, options.limit)
-    return { items, report: builtinReport('linear', 'ok', items.length, []) }
+    return {
+      items,
+      report: builtinReport(
+        'linear',
+        errorMessages.length > 0 && rawIssues.length === 0 ? 'error' : 'ok',
+        items.length,
+        [],
+        errorMessages.length > 0 ? errorMessages.join('; ') : undefined
+      )
+    }
   } catch (error) {
     return { items: [], report: builtinReport('linear', 'error', 0, [], errorMessage(error)) }
   }

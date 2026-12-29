@@ -48,15 +48,8 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
   const { taskSource, sourceConsumedRepos } = groups.sourceState
   const { githubMode } = groups.githubModeState
   const { appliedTaskSearch } = groups.githubSearch
-  const {
-    githubPerRepoPageLimit,
-    githubPageSize,
-    pages,
-    setPages,
-    currentPage,
-    pagesRef,
-    currentPageRef
-  } = groups.githubPages
+  const { githubPerRepoPageLimit, githubPageSize, setPages, pagesRef, currentPageRef } =
+    groups.githubPages
   const { quietRefreshNonce, setQuietRefreshNonce, hardRefreshEpochRef } = groups.githubLoad
   const { githubWorkItemMutationQueryKey } = groups.githubMutations
   const {
@@ -114,11 +107,13 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
   const authorityItemKeys = getTaskPageGitHubRevalidatableAuthorityItemKeys(
     githubWorkItemMutationQueryKey
   )
-  const authorityPage = pages.findIndex((page) =>
+  const snapshotPages = pagesRef.current
+  const snapshotCurrentPage = currentPageRef.current
+  const authorityPage = snapshotPages.findIndex((page) =>
     page?.some((item) => authorityItemKeys.has(taskPageGitHubItemKey(item.repoId, item.id)))
   )
-  const quietPage = authorityPage !== -1 ? authorityPage : currentPage
-  const visiblePage = currentPage > quietPage ? currentPage : undefined
+  const quietPage = authorityPage !== -1 ? authorityPage : snapshotCurrentPage
+  const visiblePage = snapshotCurrentPage > quietPage ? snapshotCurrentPage : undefined
   const repoArgs = targetRepos.map((r) => ({
     repoId: r.id,
     path: r.path,
@@ -129,7 +124,7 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
   // Only acknowledge rows belonging to repos actually queried by this route.
   const pageItemKeys = (page: number): Set<string> =>
     new Set(
-      (pages[page] ?? [])
+      (snapshotPages[page] ?? [])
         .filter((item) => sourceContextByRepoId.has(item.repoId))
         .map((item) => taskPageGitHubItemKey(item.repoId, item.id))
     )
@@ -290,7 +285,7 @@ export function runTaskPageGitHubQuietRefresh(groups: TaskPageGitHubQuietRefresh
         [...getTaskPageGitHubRevalidatableAuthorityItemKeys(githubWorkItemMutationQueryKey)].some(
           (itemKey) =>
             !revalidatedItemKeys.has(itemKey) &&
-            pages.some((page) =>
+            reconciledPages.some((page) =>
               page?.some((item) => taskPageGitHubItemKey(item.repoId, item.id) === itemKey)
             )
         )

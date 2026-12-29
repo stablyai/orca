@@ -231,6 +231,22 @@ export function createTaskSourceHandlerRegistry(options: {
     return resolveForRepos(selectedRepos).primaryMatched?.id ?? defaultSource
   }
 
+  const primaryOwnerForRepo = (
+    repo: TaskSourceRepoCandidate,
+    remote: TaskSourceRemoteInfo
+  ): TaskSourceHandler | null => {
+    let winner: TaskSourceHandler | null = null
+    for (const candidate of handlers) {
+      if (candidate.scope !== 'repo' || candidate.matchRepo(repo, remote) !== 'match') {
+        continue
+      }
+      if (!winner || (candidate.kind === 'plugin' && winner.kind !== 'plugin')) {
+        winner = candidate
+      }
+    }
+    return winner
+  }
+
   const selectReposForSource = <R extends TaskSourceRepoCandidate>(
     sourceId: TaskSourceId,
     repos: readonly R[],
@@ -248,18 +264,17 @@ export function createTaskSourceHandlerRegistry(options: {
     for (const repo of repos) {
       const remote = extractTaskSourceRemoteInfo(repo)
       const selfMatch = handler.matchRepo(repo, remote)
+      const primaryOwner = primaryOwnerForRepo(repo, remote)
       if (selfMatch === 'match') {
         matchedBySelf.push(repo)
-        consumedRepos.push(repo)
+        if (!autoMode || primaryOwner?.id === handler.id) {
+          consumedRepos.push(repo)
+        } else {
+          excludedByOtherOwners.push(repo)
+        }
         continue
       }
-      const ownedByAnother = handlers.some(
-        (other) =>
-          other.id !== handler.id &&
-          other.scope === 'repo' &&
-          other.matchRepo(repo, remote) === 'match'
-      )
-      if (ownedByAnother) {
+      if (primaryOwner && primaryOwner.id !== handler.id) {
         excludedByOtherOwners.push(repo)
         continue
       }

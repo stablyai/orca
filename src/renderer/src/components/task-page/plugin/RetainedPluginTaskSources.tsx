@@ -101,7 +101,13 @@ export function RetainedPluginTaskSources({
     )
     return (sourceKey: string): boolean => keys.has(sourceKey)
   }, [pluginTaskSources])
-  const [retention, setRetention] = useState<PluginPanelRetention>(NO_RETAINED_PLUGIN_PANELS)
+  const [retention, setRetention] = useState<PluginPanelRetention>(() =>
+    reconcilePluginPanelRetention(NO_RETAINED_PLUGIN_PANELS, {
+      shown: shownSourceKey,
+      retainable,
+      now: now()
+    })
+  )
   const [expiryChecks, setExpiryChecks] = useState(0)
   const [prevSync, setPrevSync] = useState({ shownSourceKey, retainable })
 

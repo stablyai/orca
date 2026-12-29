@@ -9,7 +9,7 @@ import type {
 } from '../../../../../shared/plugins/plugin-list-entry'
 import { disambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
-import { setReadyPluginTaskSources } from '../../../lib/work-items/active-plugin-task-sources-registry'
+import { setReadyPluginTaskSources } from '@/lib/work-items/active-plugin-task-sources-registry'
 
 /** A panel contribution from an enabled plugin, flattened for sidebar use. */
 export type ActivePluginPanel = PluginHostPanel & {

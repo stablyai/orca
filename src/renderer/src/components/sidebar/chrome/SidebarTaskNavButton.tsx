@@ -21,7 +21,8 @@ import { getGitHubLandingQuery } from '../../../../../shared/work-items/task-git
 import {
   normalizeVisibleTaskProviders,
   restoreAvailableDefaultTaskProvider,
-  resolveVisibleTaskProvider
+  resolveVisibleTaskSource,
+  type TaskSourceId
 } from '../../../../../shared/work-items/task-providers'
 import { localPreflightContextKey } from '../../../runtime/hosts/preflight/local-preflight-context-key'
 import { appStoreActions } from '@/store/actions'
@@ -115,9 +116,13 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
       preflightStatus?.glab?.installed
     ]
   )
+  const visibleTaskSources = React.useMemo<TaskSourceId[]>(
+    () => [...visibleTaskProviders, ...pluginTaskSources.map((source) => source.sourceKey)],
+    [pluginTaskSources, visibleTaskProviders]
+  )
   const resolvedDefaultTaskSource = React.useMemo(
-    () => resolveVisibleTaskProvider(defaultTaskSource, visibleTaskProviders),
-    [defaultTaskSource, visibleTaskProviders]
+    () => resolveVisibleTaskSource(defaultTaskSource, visibleTaskSources),
+    [defaultTaskSource, visibleTaskSources]
   )
 
   React.useEffect(() => {

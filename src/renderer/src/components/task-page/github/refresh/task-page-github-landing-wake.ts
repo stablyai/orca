@@ -19,12 +19,17 @@ export function resolveGitHubTargetRepos(
   return Array.isArray(sourceConsumedRepos) ? sourceConsumedRepos : selectedRepos
 }
 
+export function githubLandingIntent(query: string): string {
+  return JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
+}
+
 export function resetEmptyGitHubLandingState(
   model: {
     taskRefreshNonce: number
     workItemsInvalidationNonce: number
     lastFetchedNonceRef: { current: number }
     lastFetchedInvalidationNonceRef: { current: number }
+    settledLandingIntentRef: { current: string | null }
     pagesRef: { current: (unknown[] | null)[] }
     currentPageRef: { current: number }
     countedTotalPagesRef: { current: number | null }
@@ -41,10 +46,12 @@ export function resetEmptyGitHubLandingState(
     setGithubListRevalidating: (revalidating: boolean) => void
     setLandingRequestKey: (key: string) => void
   },
-  landingRequestKey: string
+  landingRequestKey: string,
+  landingIntent: string
 ): void {
   model.lastFetchedNonceRef.current = model.taskRefreshNonce
   model.lastFetchedInvalidationNonceRef.current = model.workItemsInvalidationNonce
+  model.settledLandingIntentRef.current = landingIntent
   model.pagesRef.current = [[]]
   model.currentPageRef.current = 0
   model.setPages([[]])
@@ -93,7 +100,7 @@ export function taskPageGitHubLandingWake(
   userRefresh: boolean,
   openedSource: TaskSourceId | null
 ): { intent: string; wake: { wakeWslDistro?: true } } {
-  const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
+  const intent = githubLandingIntent(query)
   // An entry the user made opens the list; a launch restore or a source flap shows it as it stands.
   if (settledLandingIntentRef.current === null && openedSource !== 'github') {
     settledLandingIntentRef.current = intent

@@ -597,5 +597,79 @@ describe('unified task source aggregator', () => {
       { source: 'plain', query: 'secret-token' }
     )
     expect(plainQuery).toHaveBeenCalledTimes(1)
+
+    // Overlapping plugin host declaration takes exclusive auto ownership so GitHub is not double-queried.
+    const overlapPlugin: PluginTaskSourceEntry = {
+      sourceKey: 'plugin:acme.gh-mirror/gh',
+      pluginKey: 'acme.gh-mirror',
+      pluginSourceId: 'gh',
+      title: 'GH Mirror',
+      repoHosts: ['github.com'],
+      hasWorker: true,
+      hasWorkspaceRead: true
+    }
+    const overlapGhMock = vi.fn(async () => ({ items: [] }))
+    const overlapRun = await listUnifiedTasks(
+      createDeps({
+        listRepos: () => [ghRepo],
+        listPluginTaskSources: async () => [overlapPlugin],
+        listGitHubRepoWorkItems: overlapGhMock,
+        queryPluginTaskSource: async () => ({
+          status: 'ok',
+          data: { items: [{ id: 'p-1', key: '#1', title: 'Plugin-owned item', state: 'open' }] }
+        })
+      }),
+      { allSources: true }
+    )
+    expect(overlapGhMock).not.toHaveBeenCalled()
+    expect(overlapRun.items.map((item) => item.sourceId)).toEqual([overlapPlugin.sourceKey])
+
+    // Explicit --repo path disambiguates across hosts using hostId and rejects ambiguous cross-host paths.
+    const sshRepo2 = makeRepo({
+      id: 'repo-ssh-2',
+      displayName: 'app-ssh-2',
+      path: '/code/app',
+      executionHostId: 'ssh:box-2'
+    })
+    const localRepoByPath = await listUnifiedTaskSources(
+      createDeps({ listRepos: () => [sshRepo, localRepo] }),
+      { repo: '/code/app', hostId: 'local' }
+    )
+    expect(localRepoByPath.scopedRepoId).toBe('repo-local')
+    const sshRepoByPath = await listUnifiedTaskSources(
+      createDeps({ listRepos: () => [sshRepo, localRepo] }),
+      { repo: '/code/app', hostId: 'ssh:box-1' }
+    )
+    expect(sshRepoByPath.scopedRepoId).toBe('repo-ssh')
+    await expect(
+      listUnifiedTaskSources(createDeps({ listRepos: () => [sshRepo, sshRepo2] }), {
+        repo: '/code/app',
+        hostId: 'local'
+      })
+    ).rejects.toThrow(/Multiple repositories match/)
+
+    // Linear workspace errors propagate into the source report instead of silently succeeding.
+    const linearFailed = await listUnifiedTasks(
+      createDeps({
+        isLinearConnected: async () => true,
+        listLinearIssues: async () => ({
+          items: [],
+          errors: [
+            {
+              workspaceId: 'ws-1',
+              workspaceName: 'Acme',
+              type: 'auth',
+              message: 'token expired'
+            }
+          ]
+        })
+      }),
+      { source: 'linear' }
+    )
+    expect(linearFailed.sources[0]).toMatchObject({
+      sourceId: 'linear',
+      status: 'error',
+      message: 'Acme: token expired'
+    })
   })
 })

@@ -232,6 +232,34 @@ describe('task source handlers (built-in + plugin remote ownership)', () => {
 
     const jiraSelection = registry.selectReposForSource('jira', allRepos)
     expect(jiraSelection.consumedRepos.map((r) => r.id)).toEqual(['gh', 'gl', 'gf', 'corp'])
+
+    // In auto mode, a plugin declaring an overlapping host takes exclusive ownership over the built-in handler.
+    const ghOverridePlugin = {
+      sourceKey: 'plugin:acme.gh-custom/gh' as const,
+      title: 'Custom GH',
+      repoHosts: ['github.com']
+    }
+    const overlapRegistry = createTaskSourceHandlerRegistry({
+      visibleTaskProviders: ['github', 'gitlab'],
+      pluginTaskSources: [ghOverridePlugin]
+    })
+    const autoPlugin = overlapRegistry.selectReposForSource(
+      ghOverridePlugin.sourceKey,
+      [githubRepo],
+      {
+        mode: 'auto'
+      }
+    )
+    const autoGithub = overlapRegistry.selectReposForSource('github', [githubRepo], {
+      mode: 'auto'
+    })
+    const manualGithub = overlapRegistry.selectReposForSource('github', [githubRepo], {
+      mode: 'manual'
+    })
+    expect(autoPlugin.consumedRepos.map((r) => r.id)).toEqual(['gh'])
+    expect(autoGithub.consumedRepos).toEqual([])
+    expect(autoGithub.excludedByOtherOwners.map((r) => r.id)).toEqual(['gh'])
+    expect(manualGithub.consumedRepos.map((r) => r.id)).toEqual(['gh'])
   })
 
   it('resolves preferred source for a preselected repo via handler ownership without hijacking account-scoped defaults', () => {

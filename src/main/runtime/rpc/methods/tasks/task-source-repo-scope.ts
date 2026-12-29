@@ -40,26 +40,41 @@ function isPathInsideRoot(candidate: string, root: string): boolean {
   )
 }
 
-export function resolveRepoSelector(repos: readonly Repo[], selector: string): Repo {
+function pickRepoForHost(matches: readonly Repo[], selector: string, hostId?: string): Repo {
+  if (matches.length === 1) {
+    return matches[0]
+  }
+  const callerHostId = hostId?.trim() || LOCAL_EXECUTION_HOST_ID
+  const onCallerHost = matches.filter((repo) =>
+    isOnCallerHost(getRepoExecutionHostId(repo), callerHostId)
+  )
+  if (onCallerHost.length === 1) {
+    return onCallerHost[0]
+  }
+  throw new InvalidArgumentError(
+    `Multiple repositories match "${selector}". Pass a repository ID instead.`
+  )
+}
+
+export function resolveRepoSelector(
+  repos: readonly Repo[],
+  selector: string,
+  hostId?: string
+): Repo {
   const trimmed = selector.trim()
   const byId = repos.find((repo) => repo.id === trimmed)
   if (byId) {
     return byId
   }
   const normalizedTarget = normalizePathForMatch(trimmed)
-  const byPath = repos.find((repo) => normalizePathForMatch(repo.path) === normalizedTarget)
-  if (byPath) {
-    return byPath
+  const byPath = repos.filter((repo) => normalizePathForMatch(repo.path) === normalizedTarget)
+  if (byPath.length > 0) {
+    return pickRepoForHost(byPath, trimmed, hostId)
   }
   const lowered = trimmed.toLowerCase()
   const byName = repos.filter((repo) => repo.displayName.toLowerCase() === lowered)
-  if (byName.length === 1) {
-    return byName[0]
-  }
-  if (byName.length > 1) {
-    throw new InvalidArgumentError(
-      `Multiple repositories match "${trimmed}". Pass a repository ID or path instead.`
-    )
+  if (byName.length > 0) {
+    return pickRepoForHost(byName, trimmed, hostId)
   }
   throw new InvalidArgumentError(`Repository not found: "${trimmed}".`)
 }
@@ -70,7 +85,7 @@ export async function resolveScopedRepos(
   options: { repo?: string; cwd?: string; hostId?: string; allSources?: boolean }
 ): Promise<{ repos: Repo[]; scopedRepo?: Repo }> {
   if (options.repo) {
-    const matched = resolveRepoSelector(allRepos, options.repo)
+    const matched = resolveRepoSelector(allRepos, options.repo, options.hostId)
     return { repos: [matched], scopedRepo: matched }
   }
   if (!options.allSources && options.cwd) {
