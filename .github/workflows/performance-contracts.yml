@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare mobile declaration emitters and strict test programs
+run-name: Check ambiguous loader comments and measure full builds and parser memory
 on:
   workflow_dispatch:
 
@@ -9,7 +9,7 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-profile'
-    name: Mobile declaration and test programs on ${{ matrix.os }}
+    name: Check loaders and the emitted graph on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
@@ -17,13 +17,13 @@ jobs:
       matrix:
         include:
           - os: ubuntu-24.04-arm
-            order: head-first
+            order: parent-first
           - os: ubuntu-24.04
-            order: parent-first
-          - os: macos-15
-            order: parent-first
-          - os: windows-2022
             order: head-first
+          - os: macos-15
+            order: head-first
+          - os: windows-2022
+            order: parent-first
     timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
@@ -39,188 +39,355 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 6ed86196be4054a010ea25056b6b600b0eae1a20
-          fetch-depth: 2
+          ref: aa2ee2ff99d8d773f9bfbe37ae9550b2146f6c0e
+          fetch-depth: 5
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
-          cache-dependency-path: |
-            pnpm-lock.yaml
-            mobile/pnpm-lock.yaml
           native-runtime: none
           node-version: '24'
-      - name: Install mobile dependencies
-        if: runner.os == 'Linux'
-        shell: bash
-        working-directory: mobile
-        run: pnpm install --frozen-lockfile
-      - name: Compare program inputs and declarations and time both on Linux
+      - name: Compare detected imports and measure the audit and main build on Linux
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 6ed86196be4054a010ea25056b6b600b0eae1a20
-          test "$(git rev-parse HEAD^)" = 0f0db072139b7376181e151d60d91b435a78feeb
-          export RUNDIR="$RUNNER_TEMP/mobile-emit"
+          test "$(git rev-parse HEAD)" = aa2ee2ff99d8d773f9bfbe37ae9550b2146f6c0e
+          test "$(git rev-parse HEAD~4)" = c335b39d7c0626dcac935c17b9e30ec6079a4157
+          export RUNDIR="$RUNNER_TEMP/computed-entries"
           mkdir -p "$RUNDIR"
-          cat > "$RUNDIR/time.py" <<'PROBE'
-          import sys,subprocess,time,os,resource
-          t=time.monotonic()
-          p=subprocess.run(sys.argv[2:])
-          elapsed=time.monotonic()-t
-          r=resource.getrusage(resource.RUSAGE_CHILDREN)
-          line='| %s | %.2f | %.2f | %.1f | %.1f |'%(sys.argv[1],elapsed,r.ru_utime+r.ru_stime,r.ru_maxrss/1024,r.ru_oublock/2048)
-          print(line,flush=True)
-          if p.returncode:sys.exit(p.returncode)
-          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as f:print(line,file=f)
-          PROBE
-          cat > "$RUNDIR/check.mjs" <<'PROBE'
-          import fs from 'node:fs'
-          import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import {createRequire} from 'node:module'
-          import {createHash} from 'node:crypto'
-          const root=process.cwd(),d=process.env.RUNDIR,v=process.argv[2]
-          const {runProcessSync}=createRequire(path.resolve('package.json'))('@orca/process-host')
-          const api=await import(pathToFileURL(path.resolve('mobile/scripts/check-node-tests-typecheck.mjs')))
-          let k=0
-          const load=(f)=>createHash('sha256').update(fs.readFileSync(f)).digest('hex')
-          const result=api.runNodeTestsTypecheck({run(spec){
-           const start=performance.now(),pass=k++
-           const r=runProcessSync(spec)
-           const info=api.parseCompilerPass(r.stdout+'\n'+r.stderr,r.code)
-           const files=info.files,inside=files.filter(f=>f.startsWith(root+'/')&&!f.includes('/node_modules/'))
-           const selected=files.filter(f=>f.startsWith(path.resolve(api.DECLARATION_OUTPUT)+'/'))
-           const fingerprint=selected.sort().map(f=>[path.relative(root,f),load(f)])
-           if(pass===2)fs.writeFileSync(path.resolve(d,v+'-files.json'),JSON.stringify(selected.map(f=>[path.relative(root,f),fs.readFileSync(f,'utf8')])))
-           const suffix=pass+''
-           fs.writeFileSync(path.join(d,v+'-'+suffix+'.files'),files.sort().join('\n'))
-           fs.writeFileSync(path.join(d,v+'-'+suffix+'.digests'),JSON.stringify(fingerprint))
-           console.log(v,pass,info.ok,Math.round(performance.now()-start),'ms',files.length,'files',inside.length,'owned',inside.filter(f=>f.includes('/src/shared/')).length,'shared',selected.length,'generated')
-           if(!info.ok)console.log((r.stdout.slice(0,560)+r.stderr.slice(0,185)).split('\n').map(l=>l.slice(0,154)))
-           return r
-          }})
-          console.log('contract',result.ok,result.expected.length,result.programTestFiles.length,result.problems.slice(0,3))
-          if(!result.ok)process.exitCode=1
-          PROBE
-          cat > "$RUNDIR/compare.mjs" <<'PROBE'
-          import path from 'node:path'
-          import {readFileSync} from 'node:fs'
-          import {createRequire} from 'node:module'
-          import assert from 'node:assert/strict'
-          const {parseSync}=createRequire(path.resolve('package.json'))('vite')
-          const [left,right]=process.argv.slice(2)
-          const d=path.resolve(process.env.RUNDIR)
-          const load=(v,ext)=>readFileSync(path.join(d,v+'-'+ext),'utf8')
-          for(let i=0;i<3;i++){
-           const key=x=>load(x,i+'.files').split('\n').filter(f=>i===2|| !/\/node_modules\/(?:@typescript\/typescript-[^/]+\/lib|@tsrs\/[^/]+)\/lib\.[^/]+\.d\.ts$/.test(f))
-           const a=key(left),b=key(right)
-           assert.deepEqual(a,b,'program inputs differ beyond compiler standard libraries at '+i)
-           console.log('PASS same program inputs',i,a.length)
-          }
-          const decls=v=>new Map(JSON.parse(load(v,'files.json')))
-          const a=decls(left),b=decls(right)
-          assert.deepEqual([...a.keys()],[...b.keys()])
-          const changed=[]
-          const canonical=(file,text)=>{
-           const s=text.replace('export declare const [REUSE_WINDOW_MS, CACHE_RETENTION_MS, MAX_HOME_SLOTS]: [number, number, number];','export declare const REUSE_WINDOW_MS: number, CACHE_RETENTION_MS: number, MAX_HOME_SLOTS: number;')
-           const ast=parseSync(file,s)
-           assert.equal(ast.errors.length,0,file)
-           const walk=node=>{
-            if(!node||typeof node!=='object')return
-            if(node.type==='TSTypeLiteral' && node.members.every(t=>t.type==='TSPropertySignature'&&!t.computed&&t.key.type==='Identifier')){
-             const names=new Set(node.members.map(t=>t.key.name))
-             if(names.size===node.members.length)node.members.sort((x,y)=>x.key.name.localeCompare(y.key.name))
-            }
-            for(const k of ['start','end','range','loc'])delete node[k]
-            for(const part of Object.values(node))walk(part)
-           }
-           const program=ast.program
-           walk(program)
-           return program
-          }
-          for(const [file,s]of a){
-           if(s===b.get(file))continue
-           changed.push(path.basename(file))
-           assert.deepEqual(canonical(file,s),canonical(file,b.get(file)),file)
-          }
-          console.log('PASS',a.size,'consumed declarations,',changed.length,'differences in property order or numeric tuple declaration',changed.slice(0,12))
-          PROBE
-          cat > "$RUNDIR/append.ts" <<'PROBE'
+          cat > "$RUNDIR/meter.py" <<'PROBE'
+          import json, os, resource, subprocess, sys, time
+          from pathlib import Path
+          def tree_pss(pid):
+              result=0
+              part={}
+              pending={pid}
+              seen=set()
+              while pending:
+                  pid=pending.pop()
+                  if pid in seen:continue
+                  seen.add(pid)
+                  p=Path('/proc',str(pid))
+                  try:
+                      fields=['Pss_Anon:','Pss_Shmem:','SwapPss:']
+                      value=sum(int(l.split()[1])for l in (p/'smaps_rollup').read_text().splitlines() if l.startswith(tuple(fields)))
+                      role=(p/'comm').read_text().strip()[:19]
+                      part[role]=part.get(role,0)+round(value/1024)
+                      result+=value
+                      for task in (p/'task').iterdir():
+                          try:pending.update(int(t) for t in (task/'children').read_text().split())
+                          except OSError:pass
+                  except OSError:pass
+              return result/1024,part
 
-          import {
-            REUSE_WINDOW_MS as __probeWindow,
-            CACHE_RETENTION_MS as __probeRetention,
-            MAX_HOME_SLOTS as __probeSlots
-          } from '@orca/test-host/main/rate-limits/providers/claude/claude-usage-holds'
-          type __IsNumber<T> = 0 extends (1 & T) ? false : [T] extends [number] ? [number] extends [T] ? true : false : false
-          const __types: [__IsNumber<typeof __probeWindow>, __IsNumber<typeof __probeRetention>, __IsNumber<typeof __probeSlots>] = [true, true, true]
-          void __types
-          // @ts-expect-error An accepted string assignment would mean the check lost a number type.
-          const __invalidWindow: string = __probeWindow
-          void __invalidWindow
+          import ctypes
+          # Capture esbuild CPU even if the client exits before its service is reaped.
+          assert ctypes.CDLL(None).prctl(36,1,0,0,0)==0
+          kind,label=sys.argv[1:3]
+          esbuildSeconds=esbuildMemory=0;roles={};peak=0;syscr=0;lastTime=0;memorySeconds=0;lastPss=0
+          t=time.monotonic()
+          log=Path(os.environ['RUNDIR'])/(label+'-'+kind+'.log')
+          stage=0;boundary=0;peaks=[0,0];at=[0,0];position=0
+          proc=subprocess.Popen(sys.argv[3:])
+          while proc.poll() is None:
+              sample,by_role=tree_pss(proc.pid)
+              stamp=time.monotonic()-t
+              if not stage and log.is_file():
+                  with log.open('rb') as report:
+                      report.seek(position)
+                      msg=report.read()
+                      position=max(0,report.tell()-15)
+                  if b'built in 'in msg:stage=1;boundary=stamp
+              if sample>peaks[stage]:
+                  peaks[stage]=sample
+                  at[stage]=stamp
+              memorySeconds+=(stamp-lastTime)*(lastPss+sample)/2
+              if by_role.get('esbuild'):
+                  esbuildSeconds+=stamp-lastTime
+                  esbuildMemory+=by_role['esbuild']*(stamp-lastTime)
+              lastTime=stamp; lastPss=sample
+              if sample>peak:peak=sample;roles=by_role
+              try:
+                  syscr=max(syscr,int(Path('/proc',str(proc.pid),'io').read_text().split('syscr: ')[1].splitlines()[0]))
+              except (OSError,IndexError,ValueError):pass
+              time.sleep(.012)
+          while True:
+              try:os.wait()
+              except ChildProcessError:break
+          elapsed=time.monotonic()-t
+          if proc.returncode:sys.exit(proc.returncode)
+          r=resource.getrusage(resource.RUSAGE_CHILDREN)
+          assert peak>0
+          row=dict(phases=peaks,peakTime=at,boundary=boundary,kind=kind,roles=roles,compilerTime=esbuildSeconds,compilerMemory=esbuildMemory,reads=syscr,label=label,wall=elapsed,cpu=r.ru_utime+r.ru_stime,memorySeconds=memorySeconds+lastPss*(elapsed-lastTime)/2,pss=peak,rss=r.ru_maxrss/1024,writes=r.ru_oublock/2048,io=r.ru_inblock/2048)
+          print(row,flush=True)
+          with open(os.path.join(os.environ['RUNDIR'],'metrics'),'a') as f:f.write(json.dumps(row)+'\n')
           PROBE
-          cat > "$RUNDIR/route.mjs" <<'PROBE'
+          cat > "$RUNDIR/probe.mjs" <<'PROBE'
           import path from 'node:path'
-          import {pathToFileURL} from 'node:url'
-          import assert from 'node:assert/strict'
-          const local=f=>import(pathToFileURL(path.resolve(f)))
-          const api=await local('mobile/scripts/check-node-tests-typecheck.mjs')
-          const {resolveProjectCompilerInfo}=await local('config/scripts/typecheck/project-execution/run-typecheck-projects-in-parallel.mjs')
-          const {resolveTsrsLauncher}=await local('config/scripts/typecheck/project-execution/tsrs-typecheck-compiler.mjs')
-          const version=process.argv[2]
-          const systems={linux:['arm64','x64'],darwin:['arm64']}
-          const enabled=version==='after' && !!systems[process.platform]?.includes(process.arch)
-          for(const option of [undefined,'bun','native']){
-           if(option)process.env.ORCA_MOBILE_TYPECHECK_COMPILER=option
-           else delete process.env.ORCA_MOBILE_TYPECHECK_COMPILER
-           const projects=[...api.DECLARATION_PROJECTS,api.NODE_TEST_PROJECT]
-           const roots=api.readNodeTestRoots().map(p=>path.resolve('mobile',p)).join('\n')
-           assert(roots.length>1)
-           let count=0
-           const result=api.runNodeTestsTypecheck({run(spec){
-             const i=count++,p=projects[i],rust=i<2&&enabled&&option!=='native'
-             const expected=rust?resolveTsrsLauncher(process.cwd()).launcher:resolveProjectCompilerInfo(p).program
-             assert.equal(spec.program,process.execPath)
-             assert.equal(spec.args[0],expected)
-             assert.equal(spec.args[2],path.resolve(p))
-             assert.equal(spec.args.includes('--fast'),rust)
-             assert.equal(spec.args.includes('--checkers'),!rust)
-             assert.equal(spec.args.includes('--noEmit'),i===2)
-             assert(spec.args.includes('--listFiles'))
-             return {code:0,stdout:i===2?roots:'',stderr:''}
-           }})
-           assert.equal(count,3)
-           assert(result.ok,result.problems.join('\n'))
+          import { createRequire } from 'node:module'
+          import { existsSync } from 'node:fs'
+          const fromRepo=createRequire(path.resolve('package.json'))
+          const local=name=>fromRepo('./config/build-plugins/'+name+'.ts')
+          const {CLI_MAIN_ENTRY_NAMES:cli}=local('cli-main-entry-names')
+          const {GUARDED_ENTRY_NAMES:names}=local('plain-node-entry-guard')
+          const lib=local('built-main-entry-isolation')
+          const out=path.resolve('out/main')
+          const entries=names.filter(name=>existsSync(path.join(out,name+'.js')))
+          const timed=async (tag,fn)=>{
+           const now=performance.now(),start=process.cpuUsage()
+           const result=await fn()
+           if(result[0] || result[1]<30 || result[2]<120 || entries.length<60)throw Error('invalid graph '+result)
+           const cpu=process.cpuUsage(start)
+           console.log(tag,'wall',Math.round(performance.now()-now),'self CPU',Math.round((cpu.user+cpu.system)/1000),'rss',Math.round(process.memoryUsage().rss/1048576),'counts',result)
           }
-          console.log('PASS command selection',version,process.platform,process.arch,enabled?'Rust emit + native check':'native emit + native check','including override')
+          const cache=new Map()
+          const mode=process.argv[2]||'all'
+          if(mode==='all'||mode==='static') {
+           await timed('plain static',()=>[lib.auditBuiltOutMainEntries(out,entries,cache).length,entries.length,cache.size])
+           await timed('CLI static',()=>[lib.auditBuiltCliOutMainEntries(out,cli,cache).length,cli.length,cache.size])
+          }
+          if(process.env.DUMP) fromRepo("node:fs").writeFileSync(process.env.DUMP,JSON.stringify([...cache].map(([file,{targets,electron}])=>[path.relative(out,file),[...targets].map(t=>path.relative(out,t)).sort(),electron]).sort()))
+          PROBE
+          cat > "$RUNDIR/syntax.mjs" <<'PROBE'
+          import {createRequire} from 'node:module'
+          import {mkdtempSync,rmSync,writeFileSync,mkdirSync} from 'node:fs'
+          import path from 'node:path'
+          const top=import.meta.dirname
+          const dir=mkdtempSync(path.join(top,'module-'))
+          const req=createRequire(path.resolve('package.json'))
+          const lib=req('./config/build-plugins/built-main-entry-isolation.ts')
+          const phase=process.argv[2]
+          mkdirSync(path.join(dir,'chunks'))
+          writeFileSync(path.join(dir,'chunks/main-startup-forbidden.js'),'module.exports=1')
+          writeFileSync(path.join(dir,'nested.js'),'require("./chunks/main-startup-forbidden")')
+          const re='const pattern = /(?:createRequire\\([^)]*\\)|require|import)\\s*\\(/;'
+          writeFileSync(path.join(dir,"it\'s.js"),'require("./chunks/main-startup-forbidden")')
+          writeFileSync(path.join(dir,"ti`ck.js"),'require("./chunks/main-startup-forbidden")')
+          const beginTemplate=String.fromCharCode(96)
+          const keys=JSON.stringify(Object.fromEntries(Array.from({length:40},(_,i)=>['bundle-'+i,'source'+i])))
+          const relative='./'+ '$'+'{'+keys+'[id]}.js'
+          const template=text=>beginTemplate+text+beginTemplate
+          const token='$'+'{name}'
+          writeFileSync(path.join(dir,token+'.js'),'require("./chunks/main-startup-forbidden")')
+          const fake='// require("./'
+          const tooLong='x'.repeat(320)
+          const tests=[
+           ['line comment before a load',fake+'\nconst '+tooLong+' = 1; require("./nested")',true],
+           ['CR comment before a load',fake+'\rconst '+tooLong+' = 1; require("./nested")',true],
+           ['line comment before a constant',fake+'\nconst '+tooLong+' = "foo"',false],
+           ['separator comment before a constant',fake+'\u2028const '+tooLong+' = "foo"',false],
+           ['paragraph separator before a load',fake+'\u2029const '+tooLong+' = 1; require("./nested")',true],
+           ['too long block comment','/* require("./'+tooLong+'") */',false],
+           ['long absolute block comment','/* import("/'+tooLong+'") */;require("./nested")',true],
+           ['invalid path in string','const note=\'import("./'+tooLong+'")\'',false],
+           ['malformed in comment','/* require("./%00") */',false],
+           ['malformed before actual request','/* require("./%00") */;require("./nested")',true],
+           ['malformed after actual request','require("./nested");/* require("./%00") */',true],
+           ['malformed in block comment with newline','/* require("./\n%00") */',false],
+           ['long in comment after real request','require("./nested");/* require("./'+tooLong+'") */',true],
+           ['lone escaped delimiter in comment','/* require("./\\") */;require("./nested")',true],
+           ['long in comment then factory load','/* require("./'+tooLong+'") */;const p=m.createRequire(__filename);p("./nested")',true],
+           ['multiline template path','require('+template('./nested.js?query=1\n2')+')',true],
+           ['long lookup','import('+template(relative)+')',false],
+           ['long require','require('+template(relative)+')',false],
+           ['long factory call','const a=createRequire(__filename);a('+template(relative)+')',false],
+           ['long nested load','import('+template(relative+'$'+'{require("./nested")}')+')',true],
+           ['long nested electron','import('+template(relative+'$'+'{require("electron")}')+')',true],
+           ['long nested dynamic','import('+template(relative+'$'+'{import("./nested")}')+')',true],
+           ['long nested template','import('+template(relative+'$'+'{require('+template('./nested')+')}')+')',true],
+           ['long template followed by another call','require('+template(relative)+');require("./nested")',true],
+           ['interpolation with literal file','require('+template('./'+token)+')',false],
+           ['escaped interpolation with literal file','require('+template('./\\'+token)+')',true],
+           ['ordinary string with interpolation syntax','require("./'+token+'")',true],
+           ['ordinary string escape in template','require('+template('./\\u006Eested')+')',true],
+           ['nested false positive','require('+template('./'+'$'+'{name || "electron"}')+')',false],
+           ['nested call in dynamic argument','require('+template('$'+'{require("./nested")}')+')',true],
+           ['multiline template','require('+template('./'+'$'+'{\nname\n}')+')',false],
+           ['source phase','import.source("./nested")',true],
+           ['deferred phase','import.defer("./nested")',true],
+           ['spaced phase','import . defer("./nested")',true],
+           ['commented phase','import. /* x */ source("./nested")',true],
+           ['commented phase gap','import.source /*x*/ ("./nested")',true],
+           ['phase with escaped request','import.defer("\\x2e/nested")',true],
+           ['export namespace','export * as mod from "./nested"',true],
+           ['phase syntax for module','import defer * as dep from "./nested"',true],
+           ['dynamic template','let a = "name";require(`./${a}.js`)',false],
+           ['deferred star import','import source dep from "./nested"',true],
+           ['commented static import','import /* abc */ "./nested"',true],
+           ['newlines','import \n "./nested"',true],
+           ['multiline phase','import.\nsource("./nested")',true],
+           ['Meta URL unrelated','export const x = import.meta.url',false],
+           ['meta url for creation','const a= m.createRequire(import.meta.url);a("./nested")',true],
+           ['commented parens','(module . require) /* c */ ("./nested")',true],
+           ['multibyte escapes','modu\\u006Ce.\\u{72}equire("./nested")',true],
+           ['overlap comment','/* require("./other */ require("./nested")',true],
+           ['quote path', 'require("./it\'s")',true],
+           ['tick path', 'require("./ti`ck.js")',true],
+           ['template quote','require(`./it\'s.js`)',true],
+           ['URL uppercase','import('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'FILE:'))+')',true],
+           ['URL title','require('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href.replace(/^file:/,'File:'))+')',true],
+           ['dynamic nested request','require(`./${require("./nested")}`)',true],
+           ['dynamic nested factory','require(`./${createRequire(__filename)("./nested")}`)',true],
+           ['static export single quote','export {x} from "./it\'s"',true],
+           ['single quote in query','require("./nested.js?x=\'")',true],
+           ['fake edge overlap','/* import "./ */ import "./nested"',true],
+           ['nothing quoted','let a = 42; require(a)',false],
+           ['commented from','export* from /* star **/ "./nested"',true],
+           ['encoded parent','import "./a/%2e%2e/nested"',true],
+           ['spaced inline percent','import( "%2E%2Fnested" )',true],
+           ['comma with require','(1,require("./nested"))',true],
+           ['line before comment','require\n /*line comment*/ ("./nested")',true],
+           ['escaped import-attribute','export * from "./ne\\x73ted" with {type:"js"}',true],
+           ['line-continuation require','require( "./nes\\\r\nted.js")',true],
+           ['member with spaces','module . require ("./nested")',true],
+           ['unusual comment or arithmetic','let q = /createRequire\\(/;const t=`require("electron")`;let b=3/2',false],
+           ['nested parentheses','(((require)))("./nested")',true],
+           ['deep comment','require (/* stars ** and / */ "./nested")',true],
+           ['factory in member','const dep = (0,m.createRequire)(import.meta.url); dep("./nested")',true],
+           ['encoded module','import "e\\u006cectron"',true],
+           ['conditional call','require?.("./nested")',true],
+           ['escaped loader member','module.requ\\u0069re("./nested")',true],
+           ['unicode loader name','cr\\u{00065}ateRequire(__filename)("electron")',true],
+           ['optional direct load','(require)?.("electron")',true],
+           ['commented export','export {x} from/***/ "./nested"',true],
+           ['callback','(()=>{module.require /* c */ ("./nested")})()',true],
+           ['property string','const k = "createRequire"; const obj = {createRequireName:k};',false],
+           ['nested resolve with comment','require(require.resolve/*a*/("./nested"))',true],
+           ['query','require("./nested.js?source")',true],
+           ['static re-export','export { x } from "./nested"',true],
+           ['named import','import { x } from "./nested"',true],
+           ['attribute import','import("./nested",{with:{type:"js"}})',true],
+           ['deferred literal','const fn=()=>require("./nested")',true],
+           ['escaped path','require("\\x2e/nested")',true],
+           ['line-continuation','require("./nes\\\nted")',true],
+           ['backtick','require(`./nested`)',true],
+           ['wildcard export','export * from "./nested"',true],
+           ['factory dynamic value','const load=m.createRequire(__filename);load(variable)',false],
+           ['spaced resolve', 'require(require . resolve ("./nested"))',true],
+           ['commented resolve','require(require./* note */resolve("./nested"))',true],
+           ['escaped side effect','import"e\\x6cectron"',true],
+           ['escaped no gap','export*from"e\\x6cectron"',true],
+           ['encoded percent','require("%2E/nested")',true],
+           ['encoded quote','require(`./ne\\x73ted`)',true],
+           ['dot resolve','module.require((require.resolve("./nested")))',true],
+           ['double parens','(require /* foo */)("./nested")',true],
+           ['module property','module.require("./nested")',true],
+           ['commented property','module./*skip*/require("./nested")',true],
+           ['double slash','require//why\n("./nested")',true],
+           ['non-ascii letter','const \\u03bb = 1;require("./nested")',true],
+           ['not a loader','function mycreateRequire(x){};mycreateRequire(__filename)',false],
+           ['url scheme','require('+JSON.stringify(req('node:url').pathToFileURL(path.join(dir,'nested.js')).href)+')',true],
+           ['absolute require','require('+JSON.stringify(path.join(dir,'nested.js'))+')',true],
+           ['escaped backtick','require(`\\u{2e}/nested`)',true],
+           ['parenthesized require','(require) /* comment */ ("electron")',true],
+           ['relative div','require /**/ ( "electron/main", "opts" )',true],
+           ['code and template','const s=`require("electron")`; const r="x";',false],
+           ['absolute loader base','const r=(0,m.createRequire)('+JSON.stringify(path.join(dir,'subdir','file.js'))+'); r("../nested")',true],
+           ['pattern alone','',false],['ordinary','require("fs")',false],['electron','require("electron")',true],
+           ['electron subpath','require("electron/renderer")',true],['ES import','import a from "electron/main"',true],
+           ['dynamic','import("electron")',true],['deferred','require(require.resolve("./nested"))',true],
+           ['same-line comment','require/*comment*/("electron")',true],['wrapped loader','(require)("electron")',true],
+           ['wrapped argument','require(("electron"))',true],['dynamic comment','import(/* test * c */ "electron")',true],
+           ['optional','require?.("electron")',true],['deferred comment','require/* loader */("./nested")',true],
+           ['escaped module','require("\\x65lectron")',true],['unicode callee','requ\\u0069re("electron")',true],
+           ['escaped factory','const r=cr\\u0065ateRequire(__filename);r("./nested")',true],
+           ['literal syntax','const x="createRequire"; const m={key:"electron"}',false],
+           ['no-call','const __createRequireFlag=1; const y="electron"',false],
+           ['template','require('+'\"./nested\"'+')',true],
+           ['factory','createRequire(__filename)("electron")',true],
+           ['named','const r=createRequire(__filename);function f(){r("electron")}',true],
+           ['member','const r=m.createRequire(__filename); r("./nested")',true],
+           ['alias','const r=(0,m.createRequire)(__filename);r("electron")',true],
+           ['comment','const r=(0,m.createRequire /* c */ )(__filename); r("./nested")',true],
+           ['line comment','const r=createRequire//z\n(__filename);r("electron")',true],
+           ['spaces','const r=m.createRequire \n (__filename); r("electron")',true],
+           ['shadowed','const r=createRequire(__filename);function f(r){r("electron")}',false],
+           ['reassigned','let r=createRequire(__filename); r=other; r("electron")',false],
+           ['file URL','const r=createRequire(require("url").pathToFileURL(__filename).href); r("./nested")',true],
+           ['absolute','const r=createRequire('+JSON.stringify(path.join(dir,'other.js'))+');r("./nested")',true],
+           ['meta URL','const r=createRequire(import.meta.url);r("./nested")',true],
+           ['optional factory','m.createRequire?.(__filename)("electron")',true]
+          ]
+          try {
+           for(const prefix of [re,'']){
+            const diff=[]
+            for(const [label,code,want]of tests){
+             writeFileSync(path.join(dir,'start.js'),prefix+code)
+             let errs
+             try {errs=lib.auditBuiltOutMainEntries(dir,['start'])}catch(e){diff.push(label+' threw '+e.code);continue}
+             if(Boolean(errs.length)!==want)diff.push(label)
+            }
+            console.log('SYNTAX',phase,prefix?'with pattern':'plain',tests.length-diff.length,'of',tests.length)
+            if(diff.length && (prefix || phase==='after'))throw Error(JSON.stringify(diff))
+           }
+          }finally{rmSync(dir,{recursive:true,force:true})}
+          PROBE
+          cat > "$RUNDIR/results.py" <<'PROBE'
+          from pathlib import Path
+          from statistics import mean
+          import os,json
+          data=[json.loads(t)for t in (Path(os.environ['RUNDIR'])/'metrics').read_text().splitlines()]
+          assert len(data)==8
+          lines=['','### Build and entry audit','',
+          'Two CPUs. The audit rows average two runs per revision with reversed order. Each machine runs two reversed full build pairs with identical Git IDs and local CLI checks. ARM64 tests E2E, x64 tests production. Each peak includes proportional anonymous memory, shared memory and swap across the tree.','',
+          '| Scope | Revision | Wall s | CPU s | Peak MiB | MiB·s | Writes MiB |','|---|---|---:|---:|---:|---:|---:|']
+          for mode in ['audit',os.environ['MODE']]:
+           for version in ['before','after']:
+            rows=[x for x in data if x['kind']==version and x['label']==mode]
+            assert len(rows)==2
+            values=[mean(x[k] for x in rows) for k in ('wall','cpu','pss','memorySeconds','writes')]
+            lines.append('| %s | %s | %.3f | %.3f | %.1f | %.1f | %.1f |'%(mode,version,*values))
+          lines.extend(['','| Build | Revision | Peak until Vite reports built (MiB) | Peak afterwards (MiB) | Whole peak at s | Built at s |','|---|---|---:|---:|---:|---:|'])
+          for x in data:
+           if x['label']=='audit':continue
+           assert x['boundary']>0 and min(x['phases'])>0
+           lines.append('| %s phase | %s | %.1f | %.1f | %.2f | %.2f |'%(x['label'],x['kind'],*x['phases'],x['peakTime'][x['phases'].index(max(x['phases']))],x['boundary']))
+          print(*lines,sep='\n')
+          with open(os.environ['GITHUB_STEP_SUMMARY'],'a')as log:
+           print(*lines,sep='\n',file=log)
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -euo pipefail
           d="$RUNDIR"
-          file=mobile/scripts/check-node-tests-typecheck.mjs
-          src=mobile/src/worktree/catalog/large-catalog-page.test.ts
-          test "$(git diff --name-only HEAD^ HEAD)" = "$file"
-          trap 'git restore --source=HEAD --worktree -- "$file" "$src"' EXIT
+          file=config/build-plugins/built-main-entry-isolation.ts
+          test "$(git diff --name-only HEAD~4 HEAD)" = "$file"
+          trap 'git restore --source=HEAD --worktree -- "$file"' EXIT
           if [[ "$PAIR" = head-first ]]; then a=after;b=before;else a=before;b=after;fi
           select_revision(){
            local rev=HEAD
-           if [[ "$1" = before ]];then rev=HEAD^;fi
+           if [[ "$1" = before ]];then rev=HEAD~4;fi
            git restore --source="$rev" --worktree -- "$file"
           }
-          for v in "$a" "$b";do
-           select_revision "$v"
-           node "$d/route.mjs" "$v" |tee -a "$GITHUB_STEP_SUMMARY"
+          for version in "$a" "$b";do
+           select_revision "$version"
+           node --import tsx "$d/syntax.mjs" "$version" |tee -a "$GITHUB_STEP_SUMMARY"
           done
           if [[ "$RUNNER_OS" != Linux ]];then exit 0;fi
-          free -h
-          cat "$d/append.ts" >>"$src"
-          printf '\n| Revision | Wall s | CPU s | Largest RSS MiB | Written MiB |\n| --- | ---: | ---: | ---: | ---: |\n' >>"$GITHUB_STEP_SUMMARY"
-          for v in "$a" "$b";do
-           select_revision "$v"
-           timeout 630s python3 "$d/time.py" "$v" node "$d/check.mjs" "$v"
+          if [[ "$RUNNER_ARCH" = ARM64 ]];then mode=e2e;else mode=production;fi
+          export MODE="$mode"
+           for version in "$a" "$b" "$b" "$a";do
+            select_revision "$version"
+            timeout 184s python3 "$d/meter.py" "$version" "$mode" env -u CI ORCA_BUILD_OUTPUT_CACHE=0 ORCA_ELECTRON_VITE_TARGET=main NODE_OPTIONS=--max-old-space-size=5856 node --import ./config/scripts/test-runtime/environment/remove-live-orca-env.mjs node_modules/electron-vite/bin/electron-vite.js build --mode "$mode" --config config/electron-vite-target.config.cts --ignoreConfigWarning >"$d/$mode-$version.log" 2>&1 || { tail -20 "$d/$mode-$version.log";exit 1; }
+            grep -E 'built in|CLI environment OK' "$d/$mode-$version.log"
+            (cd out && find main -type f -print0|LC_ALL=C sort -z|xargs -0 sha256sum) >"$d/$mode-$version.sha"
+            test "$(wc -l < "$d/$mode-$version.sha")" -gt 100
+            if [[ ! -e "$d/reference.sha" ]];then cp "$d/$mode-$version.sha" "$d/reference.sha";fi
+            cmp "$d/reference.sha" "$d/$mode-$version.sha"
+            grep -F 'CLI environment OK' "$d/$mode-$version.log" >/dev/null
+           done
+           cmp "$d/$mode-before.sha" "$d/$mode-after.sha"
+           echo "MATCH $mode $(wc -l < "$d/$mode-before.sha") files" |tee -a "$GITHUB_STEP_SUMMARY"
+          for version in "$a" "$b" "$b" "$a";do
+           select_revision "$version"
+           DUMP="$d/$version.edges" timeout 103s python3 "$d/meter.py" "$version" audit node --max-old-space-size=5120 --import tsx "$d/probe.mjs" static
           done
-          echo >>"$GITHUB_STEP_SUMMARY"
-          node "$d/compare.mjs" before after |tee -a "$GITHUB_STEP_SUMMARY"
+          cmp "$d/before.edges" "$d/after.edges"
+          select_revision before
+          sed -i 's/const requests = exact ? null : possibleRequests(code)/const requests = null/' "$file"
+          grep -q 'const requests = null' "$file"
+          DUMP="$d/exact.edges" timeout 185s node --max-old-space-size=5800 --import tsx "$d/probe.mjs" static
+          cmp "$d/exact.edges" "$d/after.edges"
+          echo "PASS emits identical dependency graph and Electron usage to the complete parse" |tee -a "$GITHUB_STEP_SUMMARY"
+          python3 "$d/results.py"
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
