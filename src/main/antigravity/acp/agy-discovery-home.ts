@@ -29,6 +29,7 @@ import {
   resolveActiveAntigravitySlot,
   writeUnifiedSessionFlag
 } from '../credentials/native-credential-slot'
+import { keepAgyLoginOutOf } from '../login/agy-stranded-login'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
@@ -198,5 +199,6 @@ export async function agyDiscoveryHomeArgs(
       dereference: true
     }).catch(ignoreMissing)
   }
+  await keepAgyLoginOutOf(target)
   return ['--gemini-dir', home, '--app-data-dir', appData]
 }
