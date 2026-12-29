@@ -209,6 +209,12 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
     'printf \'%s\' "$(echo \'"\')"; echo "done"'
   ],
   [
+    'apostrophes in quoted defaults',
+    'linux',
+    ['echo "${x:-it\'s}"', 'echo "${y:-it\'s}"'],
+    'echo "${x:-it\'s}"; echo "${y:-it\'s}"'
+  ],
+  [
     'fish blocks',
     'linux',
     ['switch x', 'case x in', 'b', 'end', 'function f', '{ c }', 'end', 'echo x=(', 'd', 'e', ')'],

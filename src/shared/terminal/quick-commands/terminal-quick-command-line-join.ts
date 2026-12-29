@@ -32,6 +32,8 @@ const CASE_OR_ESAC_RE =
 // `[[` opens a conditional only at command position, and `]]` closes it only as its own word (bash/zsh).
 const DOUBLE_BRACKET_OPEN_RE =
   /(?:^|(?<!\\)(?:\\\\)*[;&|()`]|(?<![^\s;&|()`])\{)\s*(?:(?:then|do|else|if|elif|while|until|time|!)\s+)*\[\[(?=\s|$)/g
+// In double quotes, `'` is text in a default such as `${x:-it's}`, but a quote in a pattern such as `${x#'a'}`.
+const PARAMETER_DEFAULT_START_RE = /\$\{\w+(?:\[[^\]]*\])?:?[-+=?]/y
 const DOUBLE_BRACKET_CLOSE_RE = /(?<=^|[\s)])\]\](?=[\s;&|)<>`]|$)/y
 const OPENS_CASE_RE = /(?:^|[;&|({])\s*(?:(?:then|do|else)\s+)?case\s(?:(?!\sin\s).)*\sin$/
 const ENDS_CASE_BRANCH_RE = /(?<!\\)(?:\\\\)*;(?:;&?|&)$/
@@ -93,10 +95,16 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
           open.push(char)
         }
       } else if (char === '$' && (line[index + 1] === '(' || line[index + 1] === '{')) {
+        const isQuotedDefault =
+          (inside === '"' || inside === '"${') && startsParameterDefault(line, index)
         index += 1
-        open.push(line[index])
+        open.push(isQuotedDefault ? '"${' : line[index])
       } else if (inside === '"') {
         continue
+      } else if (inside === '"${') {
+        if (char === '}') {
+          open.pop()
+        }
       } else if (char === "'") {
         open.push(line[index - 1] === '$' ? "$'" : "'")
       } else if (inside === '{') {
@@ -231,6 +239,11 @@ function findWindowsOpenSyntax(lines: string[], commentStarts?: number[]): (stri
 function startsHashComment(line: string, index: number): boolean {
   HASH_COMMENT_START_RE.lastIndex = index
   return HASH_COMMENT_START_RE.test(line)
+}
+
+function startsParameterDefault(line: string, index: number): boolean {
+  PARAMETER_DEFAULT_START_RE.lastIndex = index
+  return PARAMETER_DEFAULT_START_RE.test(line)
 }
 
 function startsDoubleBracketClose(line: string, index: number): boolean {
