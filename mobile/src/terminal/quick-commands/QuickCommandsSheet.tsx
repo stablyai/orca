@@ -157,8 +157,7 @@ export function QuickCommandsSheet({
         setView('list')
         setDraft(null)
       } else if (ok && editorGenerationRef.current === savedEditor) {
-        const initial = quickCommandToDraft(built)
-        setDraft((current) => (current ? { ...current, id: built.id, initial } : current))
+        setDraft((current) => (current ? { ...current, id: built.id, initial: draft } : current))
       }
     } finally {
       if (saveOwnerRef.current === saveOwner) {
