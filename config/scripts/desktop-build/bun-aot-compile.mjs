@@ -74,8 +74,7 @@ export function runBunAotBuild(bunExecutable, config, cwd, invoke) {
   const options = {
     cwd,
     input: JSON.stringify(config),
-    stdio: ['pipe', 'inherit', 'inherit'],
-    timeout: 300_000
+    stdio: ['pipe', 'inherit', 'inherit']
   }
   if (invoke) {
     return invoke(bunExecutable, [BUN_AOT_COMPILE_RUNNER], cwd, options)
