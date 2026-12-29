@@ -31409,6 +31409,7 @@
       "resultsToThreadUnsupported": "The event's thread (Orca Cloud doesn't support this yet)",
       "resultsToNone": "Nowhere",
       "channelPlaceholder": "#channel or a Slack link",
+      "anyChannelPlaceholder": "Name of a channel or group",
       "channelLabel": "Channel",
       "prompt": "What should it do?",
       "when": "When",
