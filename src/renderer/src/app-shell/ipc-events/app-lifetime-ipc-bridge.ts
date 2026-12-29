@@ -236,15 +236,23 @@ function installWorkspaceWindowIpcEvents(
         .then(({ openActivityAgent }) => openActivityAgent(target))
         .catch((error: unknown) => console.error('[activity] agent open failed', error))
     }
-    unsubs.push(installActivityWindowPublisher(), activityWindow.onAgentOpened(openAgent))
+    let liveOpens: ActivityAgentTarget[] | null = []
+    unsubs.push(
+      installActivityWindowPublisher(),
+      activityWindow.onAgentOpened((target) =>
+        liveOpens ? liveOpens.push(target) : openAgent(target)
+      )
+    )
     void activityWindow
       .consumePendingAgentOpen()
-      .then((target) => {
-        if (target) {
-          openAgent(target)
+      .catch(() => null)
+      .then((pending) => {
+        const newest = liveOpens?.at(-1) ?? pending
+        liveOpens = null
+        if (newest) {
+          openAgent(newest)
         }
       })
-      .catch((error: unknown) => console.error('[activity] pending agent open failed', error))
   }
   registerBackgroundWorktreeRemovalBridge(unsubs)
   if (wslHosts) {

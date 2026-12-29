@@ -17,12 +17,11 @@ export function createWindowReadyBuffer<T>(ttlMs: number): WindowReadyBuffer<T> 
       return
     }
     tracked.add(id)
-    // A reloaded or crashed renderer has lost its listener until it pulls again.
-    const unready = (): void => {
+    const awaitNextPull = (): void => {
       ready.delete(id)
     }
-    contents.on('did-navigate', unready)
-    contents.on('render-process-gone', unready)
+    contents.on('did-navigate', awaitNextPull)
+    contents.on('render-process-gone', awaitNextPull)
     contents.once('destroyed', () => {
       tracked.delete(id)
       ready.delete(id)
