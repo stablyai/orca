@@ -46,8 +46,10 @@ export function BotItemQuickReplyOption({
         multi
           ? [
               MULTI_REPLY_ROW,
-              'focus:ring-1',
-              pressed ? 'bg-foreground/6 hover:bg-foreground/8' : 'hover:bg-foreground/5'
+              'focus-visible:ring-1 data-chord-focus:ring-1',
+              pressed
+                ? 'bg-foreground/6 hover:bg-foreground/8 dark:bg-foreground/8 dark:hover:bg-foreground/11'
+                : 'hover:bg-foreground/5'
             ]
           : [
               'focus:relative focus:z-10 focus:ring-2 focus:ring-ring/50',
@@ -57,6 +59,15 @@ export function BotItemQuickReplyOption({
                 : 'hover:bg-foreground/5 focus:bg-foreground/5'
             ]
       )}
+      onPointerDown={(event) => {
+        delete event.currentTarget.dataset.chordFocus
+      }}
+      onBlur={(event) => {
+        // Switching windows also blurs, but the row keeps focus and its mark.
+        if (event.currentTarget.ownerDocument.activeElement !== event.currentTarget) {
+          delete event.currentTarget.dataset.chordFocus
+        }
+      }}
       onClick={(event) => onActivate(event.altKey || event.shiftKey)}
     >
       {multi ? (

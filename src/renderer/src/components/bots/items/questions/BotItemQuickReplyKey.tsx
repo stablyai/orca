@@ -23,7 +23,7 @@ export function QuickReplyKey({ label }: { label: string }): React.JSX.Element {
 export const MULTI_REPLY_ROW = 'gap-2.5 not-first:mt-0.5 ring-muted-foreground ring-inset'
 /** Secondary text on those rows: plain muted falls under 4.5:1 on a picked row in some app themes. */
 export const MULTI_REPLY_SECONDARY =
-  'text-[color-mix(in_srgb,var(--foreground)_55%,var(--muted-foreground))]'
+  'text-[color-mix(in_srgb,var(--foreground)_60%,var(--muted-foreground))]'
 
 /** The key that picks a pick-several row, quiet at the row's end: its checkbox leads. */
 export function MultiReplyNumber({ label }: { label: string }): React.JSX.Element {

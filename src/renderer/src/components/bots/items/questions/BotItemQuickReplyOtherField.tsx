@@ -81,7 +81,7 @@ export function BotItemQuickReplyOtherField({
         className={cn(
           'scrollbar-sleek max-h-[6lh] min-h-[1lh] min-w-0 flex-1 resize-none overflow-y-auto bg-transparent text-foreground outline-none [field-sizing:content]',
           multi
-            ? 'placeholder:text-[color-mix(in_srgb,var(--foreground)_55%,var(--muted-foreground))]'
+            ? 'placeholder:text-[color-mix(in_srgb,var(--foreground)_60%,var(--muted-foreground))]'
             : 'placeholder:text-muted-foreground'
         )}
         onSelect={(event) => recordSelection(event.currentTarget)}
