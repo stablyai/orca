@@ -18563,9 +18563,6 @@
             "33dca8bbbe": "Un breve recorrido por Orca, flujo de trabajo por flujo de trabajo.",
             "3567e147c8": "Conoce Orca"
           },
-          "FeatureWallPreview": {
-            "a666384798": "También en este flujo de trabajo"
-          },
           "FeatureWallRail": {
             "69ea857689": "Terminado",
             "7593d15f94": "Flujos de trabajo"
@@ -31974,44 +31971,6 @@
       "ship": {
         "name": "Publica con IA",
         "description": "Deja que la IA prepare borradores de commits y PR por ti."
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "Orquestación de espacios de trabajo en paralelo"
-      },
-      "tile02": {
-        "title": "Terminal a la altura de Ghostty"
-      },
-      "tile03": {
-        "title": "Integración nativa con GitHub y Linear"
-      },
-      "tile04": {
-        "title": "Agentes de CLI compatibles"
-      },
-      "tile05": {
-        "title": "Navegador integrado + Modo de diseño"
-      },
-      "tile06": {
-        "title": "Espacios de trabajo remotos"
-      },
-      "tile07": {
-        "title": "Editor Monaco, arrastra al agente"
-      },
-      "tile08": {
-        "title": "Revisión en el código, de vuelta al agente"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "Diseñado para el teclado"
-      },
-      "tile11": {
-        "title": "Uso y límites de tasa bajo control"
-      },
-      "tile12": {
-        "title": "PDF, imágenes, CSV, Markdown"
       }
     }
   },

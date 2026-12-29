@@ -18276,9 +18276,6 @@
             "33dca8bbbe": "Orca のワークフローごとの短いツアー。",
             "3567e147c8": "Orca を知る"
           },
-          "FeatureWallPreview": {
-            "a666384798": "このワークフローでも"
-          },
           "FeatureWallRail": {
             "69ea857689": "完了",
             "7593d15f94": "ワークフロー"
@@ -31356,44 +31353,6 @@
       "ship": {
         "name": "AI でリリース",
         "description": "AI にコミットと PR の下書きを作成させることができます。"
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "ワークスペースの並列オーケストレーション"
-      },
-      "tile02": {
-        "title": "Ghostty クラスのターミナル"
-      },
-      "tile03": {
-        "title": "GitHub・Linear とネイティブ連携"
-      },
-      "tile04": {
-        "title": "対応する CLI Agent"
-      },
-      "tile05": {
-        "title": "内蔵ブラウザ + デザインモード"
-      },
-      "tile06": {
-        "title": "リモートワークスペース"
-      },
-      "tile07": {
-        "title": "Monaco エディターから Agent へドラッグ"
-      },
-      "tile08": {
-        "title": "インラインレビューを Agent にフィードバック"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "キーボード中心の操作"
-      },
-      "tile11": {
-        "title": "使用量とレート制限を把握"
-      },
-      "tile12": {
-        "title": "PDF、画像、CSV、Markdown"
       }
     }
   },

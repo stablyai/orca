@@ -18262,9 +18262,6 @@
             "33dca8bbbe": "Orca에 대한 짧은 워크플로별 둘러보기입니다.",
             "3567e147c8": "Orca에 대해 알아보세요"
           },
-          "FeatureWallPreview": {
-            "a666384798": "이 워크플로의 다른 기능"
-          },
           "FeatureWallRail": {
             "69ea857689": "완료됨",
             "7593d15f94": "워크플로"
@@ -31354,44 +31351,6 @@
       "ship": {
         "name": "AI로 출시",
         "description": "AI가 커밋과 PR 초안을 준비하게 하세요."
-      }
-    },
-    "tiles": {
-      "tile01": {
-        "title": "병렬 워크스페이스 오케스트레이션"
-      },
-      "tile02": {
-        "title": "Ghostty급 터미널"
-      },
-      "tile03": {
-        "title": "GitHub 및 Linear 네이티브 통합"
-      },
-      "tile04": {
-        "title": "지원되는 CLI 에이전트"
-      },
-      "tile05": {
-        "title": "내장 브라우저 + 디자인 모드"
-      },
-      "tile06": {
-        "title": "원격 워크스페이스"
-      },
-      "tile07": {
-        "title": "Monaco 편집기에서 에이전트로 드래그"
-      },
-      "tile08": {
-        "title": "인라인 리뷰를 에이전트에게 전달"
-      },
-      "tile09": {
-        "title": "Orca CLI"
-      },
-      "tile10": {
-        "title": "키보드 중심"
-      },
-      "tile11": {
-        "title": "사용량 및 속도 제한 파악"
-      },
-      "tile12": {
-        "title": "PDF, 이미지, CSV, Markdown"
       }
     }
   },
