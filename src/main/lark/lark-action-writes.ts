@@ -4,7 +4,7 @@ import type {
   ConnectorActionResponse
 } from '../../shared/connector-action-contract'
 import type { LocalActionContext } from '../local-connectors/chat-actions'
-import { replyPreferringThread } from './lark-bridge-delivery'
+import { replyPreferringThread, sendLarkWords } from './lark-bridge-delivery'
 import { prepareAnswerDelivery } from './lark-cards'
 import type { LarkMessageResult, LarkRestClient } from './lark-rest-client'
 import { recordLarkSentReply } from './lark-topic-history'
@@ -89,6 +89,9 @@ export async function sendLarkToDestination(
   uuid: string | undefined,
   signal?: AbortSignal
 ): Promise<LarkMessageResult> {
+  if (signal?.aborted) {
+    throw new LarkActionAbortedError()
+  }
   if (target.kind === 'chat' || target.kind === 'user') {
     return client.sendMessage({
       receiveIdType: target.kind === 'chat' ? 'chat_id' : 'open_id',
@@ -169,16 +172,13 @@ export async function handleLarkPost(
     if (aborted) {
       return aborted
     }
-    if (delivery.mode !== 'file_upload') {
+    if (delivery.mode === 'card') {
       writeAttempted = true
-      const sent = await sendLarkToDestination(
-        host,
-        client,
-        target,
-        delivery.mode === 'text' ? 'text' : 'interactive',
-        delivery.mode === 'text' ? { text: delivery.text } : delivery.card,
+      const sent = await sendLarkWords(
+        delivery,
         larkActionUuid(args.postId),
-        context.signal
+        (msgType, content, uuid) =>
+          sendLarkToDestination(host, client, target, msgType, content, uuid, context.signal)
       )
       recordLarkSentReply(sent.messageId, text.plain)
       return { ok: true, result: { target: { ref: larkPostedRef(dest, sent), label } } }

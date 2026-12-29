@@ -7,6 +7,7 @@ import {
   deliverLarkMessage,
   isLarkCardContentRefusal,
   isLarkTextRefusal,
+  isLarkTypeRefusal,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
 import { fillLarkWords, larkCardText } from './lark-card-words'
@@ -37,7 +38,7 @@ export async function deliverLarkAnswer(
   })
   const sendWords = async (words: typeof answer) => {
     const delivery = await prepareAnswerDelivery(words)
-    const sendCard = async (card: LarkCard2, opts = textOptions) => {
+    const sendCard = async (card: LarkCard2, opts: typeof textOptions & { text?: string }) => {
       try {
         return await deliverLarkCard(client, target, card, opts)
       } catch (error) {
@@ -56,17 +57,8 @@ export async function deliverLarkAnswer(
         return sent.messageId || undefined
       }
     }
-    if (delivery.mode === 'text') {
-      const { text } = delivery
-      // True when the status card already holds this answer, so a retry must not post it again.
-      if (await options.updateStatusCard?.(buildNoteCard(text))) {
-        return { messageId: options.statusCardMessageId }
-      }
-      const sent = await deliverLarkMessage(client, target, 'text', { text }, textOptions)
-      return { messageId: sent.messageId || undefined }
-    }
     if (delivery.mode === 'card') {
-      return { messageId: await sendCard(delivery.card) }
+      return { messageId: await sendCard(delivery.card, { ...textOptions, text: delivery.text }) }
     }
     const { fileKey } = await client.uploadFile({
       fileName: delivery.fileName,
@@ -80,7 +72,7 @@ export async function deliverLarkAnswer(
     return { messageId: await sendCard(delivery.summaryCard, cardOptions), fileKey }
   }
   const orRefused = (error: unknown): null => {
-    if (!isLarkTextRefusal(error)) {
+    if (!isLarkTextRefusal(error) && !isLarkTypeRefusal(error)) {
       throw error
     }
     return null

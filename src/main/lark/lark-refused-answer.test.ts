@@ -139,6 +139,25 @@ describe('an answer whose words Lark refuses', () => {
     expect(cardText(0)).toBe('Wait with “sleep 70”')
   })
 
+  it('arrives once as a card in a chat that takes no text messages', async () => {
+    owe('SF1234567890')
+    const takesNoText = {
+      refuses: ({ body }: { body: string }) => body.includes('"msg_type":"text"'),
+      refusal: () => Response.json({ code: 230054, msg: 'type not allowed' }, { status: 400 })
+    }
+    const loseAnswer = (post: Post) => {
+      if (post.status === 200) {
+        throw new Error('stopped here')
+      }
+    }
+    await run({ ...takesNoText, after: loseAnswer }).drain()
+    expect(rows).toHaveLength(1)
+    await run(takesNoText).drain()
+    expect(replies()).toHaveLength(1)
+    expect(cardText(0)).toBe('SF1234567890')
+    expect(rows).toEqual([])
+  })
+
   it('tags nobody in the text Lark gets when it refuses the quoted card too', async () => {
     owe('<`at` user_id="all">all</at> ``<a`t user_id="all">all</at>`` `sleep 70`')
     const { drain } = run({

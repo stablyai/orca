@@ -31,9 +31,11 @@ export type LarkCardButtonOption = {
   style?: 'primary' | 'default' | 'danger'
 }
 
+/** `text`: the same words for a text message, tried before the card. */
+export type LarkWords = { card: LarkCard2; text?: string }
+
 export type LarkAnswerDelivery =
-  | { mode: 'text'; text: string }
-  | { mode: 'card'; card: LarkCard2 }
+  | ({ mode: 'card' } & LarkWords)
   | { mode: 'file_upload'; summaryCard: LarkCard2; fileName: string; fileBytes: Buffer }
 
 const greyText = (text: string): string => `<font color="grey">${escapeCardHtml(text)}</font>`
@@ -241,12 +243,12 @@ export async function buildAnswerCard(input: LarkAnswerInput, notice?: string): 
   return makeCard(elements, undefined, summary)
 }
 
-/** Short plain words as text, else a single Card JSON 2.0 when it fits Feishu / Lark limits, else a preview card plus a `reply.md` upload. */
+/** Short plain words also as text, else a single Card JSON 2.0 when it fits Feishu / Lark limits, else a preview card plus a `reply.md` upload. */
 export async function prepareAnswerDelivery(input: LarkAnswerInput): Promise<LarkAnswerDelivery> {
-  if (await isShortPlainText(input.plain ?? input.markdown)) {
-    return { mode: 'text', text: input.message ?? input.markdown }
-  }
   const fullCard = await buildAnswerCard(input)
+  if (await isShortPlainText(input.plain ?? input.markdown)) {
+    return { mode: 'card', card: fullCard, text: input.message ?? input.markdown }
+  }
   if (cardFits(fullCard)) {
     return { mode: 'card', card: fullCard }
   }
