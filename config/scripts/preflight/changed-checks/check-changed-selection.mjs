@@ -1,4 +1,5 @@
 import path from 'node:path'
+import { KEY_LITERAL_RE } from '../../localization/catalog-validation/verify-localization-catalog-sources.mjs'
 import { affectsLocalizationExtraction } from '../../localization/extraction-policy/localization-extraction-change-scope.mjs'
 import { classifyPrJobs } from '../../workflow/source-routing/pr-code-change-scope.mjs'
 import {
@@ -363,8 +364,6 @@ export const VERIFY_CHECKS = [
 ]
 
 const TRANSLATION_USE = /\b(?:t|translate\w*)\s*\(|useTranslation|i18n|searchKeywords/
-// Mirrors KEY_LITERAL_RE in verify-localization-extraction.mjs: quoted dotted literals keep keys referenced.
-const KEY_LITERAL = /['"`]([A-Za-z][\w-]*(?:\.[\w-]+)+)['"`]/g
 // A plain string constant may be a namespace that an unchanged consumer passes to useTranslation.
 const STRING_CONSTANT = /^\s*(?:export\s+)?(?:const\s+[^=\n]+=|default\b)\s*['"`].*$/gm
 const SCRIPT_SOURCE = /\.[cm]?[jt]sx?$/
@@ -394,7 +393,7 @@ function translationEvidence(readVersions) {
         catalogKeys = null
       }
     }
-    const literals = [...text.matchAll(KEY_LITERAL)].map((match) => match[1])
+    const literals = [...text.matchAll(KEY_LITERAL_RE)].map((match) => match[1])
     return catalogKeys === null ? literals : literals.filter((key) => catalogKeys.has(key))
   }
   return {
