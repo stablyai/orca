@@ -7151,7 +7151,7 @@
       "once": "1 回のみ",
       "catchUpHours_one": "{{count}} 時間以内",
       "catchUpMinutes_one": "{{count}} 分以内",
-      "automationGone": "このオートメーションはすでに削除されています"
+      "automationGone": "このオートメーションはもう存在しません"
     },
     "orphanIssues": {
       "hostReselection": "実行する前に、このオートメーションを編集してホストを選択し直してください。",
