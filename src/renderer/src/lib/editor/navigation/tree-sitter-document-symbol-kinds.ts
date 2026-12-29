@@ -35,8 +35,8 @@ export function resolveDeclarationNode(captureNode: Node): Node {
   if (current.type === 'init_declarator' && current.parent?.type === 'declaration') {
     current = current.parent
   }
-  // C++ out-of-line definitions (`void Widget::draw()`) name their `function_declarator` via a `qualified_identifier`.
-  if (current.type === 'qualified_identifier' && current.parent?.type === 'function_declarator') {
+  // C++ out-of-line definitions (`void app::Widget::draw()`, `class Widget::Impl {}`) nest their name in `qualified_identifier`s.
+  while (current.type === 'qualified_identifier' && current.parent) {
     current = current.parent
   }
   // Go embedded fields (`pkg.Base`, `Base[T]`, `pkg.Gen[T]`) nest their name inside type wrappers.

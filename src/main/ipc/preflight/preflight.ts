@@ -1,3 +1,4 @@
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { IpcHandleRegistrar } from '../lazy-ipc-group'
 import type { Store } from '../../persistence/loading-store/store'
 import { runPreflightCheck } from '../../preflight/agent-detection'
@@ -7,7 +8,7 @@ import {
   refreshAgentsOnHost,
   type AgentDetectionHost
 } from '../../preflight/workspace-agent-detection'
-import type { PreflightStatus } from '../../preflight/agent-detection'
+import type { PreflightStatus } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 import type { PreflightRuntimeContext } from '../../preflight/preflight-runtime-target'
 
 import { readZCodeInteractiveCapability } from '../../zcode/interactive-capability'
@@ -79,7 +80,7 @@ export function registerPreflightHandlers(
     async (
       _event,
       args?: AgentDetectionRequest &
-        PreflightWake & { userInitiated?: boolean; backgroundPreviousAgents?: readonly string[] }
+        PreflightWake & { userInitiated?: boolean; backgroundPreviousAgents?: readonly TuiAgent[] }
     ) => {
       const background = Array.isArray(args?.backgroundPreviousAgents)
         ? { previousAgents: args.backgroundPreviousAgents }

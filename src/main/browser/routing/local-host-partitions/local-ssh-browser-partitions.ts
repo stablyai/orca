@@ -21,7 +21,7 @@ import {
   boundLocalSshBrowserPartitionsForProfile,
   deriveLocalSshBrowserPartition
 } from './local-ssh-browser-partition-bindings'
-import { getSshTargetRegistryStore } from '../../../ssh/targets/ssh-target-registry'
+import { persistedStore } from '../../../ssh/application/ssh-application-context'
 import {
   closeLocalSshBrowserRouteForTarget,
   probeLocalSshBrowserRouteForwarding,
@@ -275,7 +275,8 @@ browserSessionRegistry.onProfileDeleted = async (profileId) => {
   } finally {
     // A jar an earlier launch or a Settings import bound has no prepared record; find it by host.
     // Runs even when a prepared jar failed to release, so the profile's other jars still go.
-    const targetIds = (getSshTargetRegistryStore()?.listTargets() ?? []).map((target) => target.id)
+    // Every persisted target: listTargets() hides recipe-VM hosts whose jars still hold this profile's cookies.
+    const targetIds = (persistedStore?.getSshTargets() ?? []).map((target) => target.id)
     for (const bound of boundLocalSshBrowserPartitionsForProfile(targetIds, profileId)) {
       partitions.add(bound)
     }
