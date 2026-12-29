@@ -20,8 +20,9 @@ export function NativeChatCompactionRow({
   state?: NativeChatCompactionRowState
 }): React.JSX.Element {
   const failed = state === 'failed'
+  // Text keeps its width, so the rules give way before anything wraps.
   const rule = cn(
-    'h-px w-7 shrink-0 from-transparent @max-3xs/compaction:hidden',
+    'h-px w-7 from-transparent',
     failed ? 'to-destructive/40' : 'to-foreground/25 dark:to-foreground/15'
   )
   const Icon = failed ? AlertCircle : Minimize2
@@ -31,28 +32,28 @@ export function NativeChatCompactionRow({
       aria-label={sizes ? `${label} · ${sizes}` : label}
       title={detail}
       className={cn(
-        '@container/compaction flex items-center justify-center gap-2.5 py-3 text-sm',
+        'flex items-center justify-center py-3 text-sm',
         failed ? 'text-destructive' : 'text-chat-foreground-faint'
       )}
     >
       <span aria-hidden className={cn('bg-linear-to-r rtl:bg-linear-to-l', rule)} />
-      <span className="inline-flex min-w-0 items-center gap-1.5">
-        <Icon aria-hidden className="size-3.5 shrink-0" />
-        <span
-          className={cn(
-            'min-w-0 [overflow-wrap:anywhere]',
-            failed ? 'text-pretty' : 'text-center text-balance',
-            state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
-          )}
-        >
+      <span
+        className={cn(
+          'max-w-full shrink-0 px-2.5 text-center text-balance break-words',
+          state === 'running' && 'shimmer shimmer-steps-30 motion-reduce:animate-none'
+        )}
+      >
+        <span className="inline-block max-w-full">
+          <Icon aria-hidden className="me-1.5 inline size-3.5 align-[-0.125em]" />
           {label}
-          {sizes ? (
-            <>
-              <span className="@max-md/compaction:hidden">{'\u00a0· '}</span>
-              <span className="inline-block tabular-nums @max-md/compaction:block">{sizes}</span>
-            </>
-          ) : null}
+          {sizes ? '\u00a0·' : null}
         </span>
+        {sizes ? (
+          <>
+            {' '}
+            <span className="inline-block max-w-full tabular-nums">{sizes}</span>
+          </>
+        ) : null}
       </span>
       <span aria-hidden className={cn('bg-linear-to-l rtl:bg-linear-to-r', rule)} />
     </div>
