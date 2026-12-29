@@ -37,6 +37,11 @@ export type StructuredRewindRecoveryEvidence = {
   recovered?: RecoveredRewind
 } | null
 
+export type StructuredRewindRecoveryOutcome =
+  | { status: 'completed' }
+  | { status: 'refused'; reason: 'unsupported' | 'provider-refused' }
+  | { status: 'noop' }
+
 /** Recovery observes provider state; it never repeats an ambiguous native mutation. */
 export async function recoverStructuredRewind(
   deps: RewindRecoveryDeps,
@@ -46,7 +51,7 @@ export async function recoverStructuredRewind(
   adapter?: StructuredAgentSessionAdapter,
   receipt?: (rewind: AgentSessionRewindRecord, fence: number) => JournalOperationReceipt,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<StructuredRewindRecoveryOutcome> {
   const evidence = await readStructuredRewindRecovery(
     deps,
     sessionId,
@@ -56,7 +61,7 @@ export async function recoverStructuredRewind(
     signal
   )
   signal?.throwIfAborted()
-  await applyStructuredRewindRecovery(deps, sessionId, journal, fence, evidence, receipt)
+  return applyStructuredRewindRecovery(deps, sessionId, journal, fence, evidence, receipt)
 }
 
 /** Supply the record a pending commit will expose to apply. */
@@ -74,8 +79,8 @@ export async function readStructuredRewindRecovery(
   if (rewind?.phase !== 'provider-succeeded' && rewind?.phase !== 'prepared') {
     return null
   }
-  // A portable rewind needs no provider evidence.
-  if (rewind.portable) {
+  // A portable or journal-only rewind needs no provider evidence.
+  if (rewind.portable || rewind.journalOnly) {
     return { rewind }
   }
   const target = parseAgentJournalItemKey(rewind.providerItemId ?? rewind.itemId)
@@ -113,11 +118,12 @@ export async function applyStructuredRewindRecovery(
   fence: number,
   evidence: StructuredRewindRecoveryEvidence,
   receipt?: (rewind: AgentSessionRewindRecord, fence: number) => JournalOperationReceipt
-): Promise<void> {
+): Promise<StructuredRewindRecoveryOutcome> {
   const { store } = deps
+  const recordOutcome = receipt === undefined
   let rewind = store.getRecord(sessionId)?.rewind
   if (!evidence || (rewind?.phase !== 'provider-succeeded' && rewind?.phase !== 'prepared')) {
-    return
+    return { status: 'noop' }
   }
   if (!isDeepStrictEqual(rewind, evidence.rewind)) {
     throw new Error('agent_session_rewind:stale-evidence')
@@ -126,24 +132,36 @@ export async function applyStructuredRewindRecovery(
   if (
     (target?.provider === 'claude' || target?.provider === 'zcode') &&
     !rewind.providerFork &&
-    !rewind.portable
+    !rewind.portable &&
+    !rewind.journalOnly
   ) {
-    await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported')
-    return
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'unsupported', recordOutcome)
+    return { status: 'refused', reason: 'unsupported' }
   }
   // A kept old agent may still run the discarded turns, so only a proven stop lets it complete.
   if (rewind.phase === 'prepared' && rewind.portable) {
-    await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused')
-    return
+    await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused', recordOutcome)
+    return { status: 'refused', reason: 'provider-refused' }
   }
-  const { alreadyReplaced, cut } = await rewindJournalCut(
+  const { alreadyReplaced, cut, sequence } = await rewindJournalCut(
     store.getRecord(sessionId),
     journal,
     rewind
   )
-  if (!alreadyReplaced && !cut) {
-    throw new Error('agent_session_rewind:invalid-target')
+  const advanced = await advanceJournalOnlyRewindRecovery({
+    deps,
+    sessionId,
+    fence,
+    rewind,
+    alreadyReplaced,
+    sequence,
+    cut,
+    recordOutcome
+  })
+  if (advanced.status === 'refused') {
+    return advanced
   }
+  rewind = advanced.rewind
   if (rewind.phase === 'prepared' && rewind.providerFork) {
     rewind = { ...rewind, phase: 'provider-succeeded' }
     await persistRewindRecord(store, sessionId, fence, rewind)
@@ -169,7 +187,7 @@ export async function applyStructuredRewindRecovery(
           phase: 'refused',
           reason: recovered.reason
         })
-        return
+        return { status: 'refused', reason: 'provider-refused' }
       }
       throw new Error(`agent_session_rewind:${recovered?.reason ?? 'outcome-unknown'}`)
     }
@@ -177,13 +195,10 @@ export async function applyStructuredRewindRecovery(
     await persistRewindRecord(store, sessionId, fence, rewind)
   }
   if (rewind.phase !== 'provider-succeeded') {
-    return
+    return { status: 'noop' }
   }
-  // Never restore disk during deferred recovery: intervening user edits may exist since the interrupted rewind.
-  if (rewind.restoreFiles === true && rewind.filesRestored === undefined) {
-    rewind = { ...rewind, filesRestored: false }
-    await persistRewindRecord(store, sessionId, fence, rewind)
-  }
+  // Never restore disk during deferred recovery; completion records filesRestored=false atomically
+  // so a failed journal commit cannot erase unknown file-restore side effects on provider-succeeded records.
   const completed = rewind
   const completion =
     receipt?.(completed, fence) ?? store.conversationReceipts.rewind(sessionId, fence, completed)
@@ -198,6 +213,75 @@ export async function applyStructuredRewindRecovery(
       }
     })
   )
+  return { status: 'completed' }
+}
+
+function journalOnlyCutStillValid(
+  rewind: AgentSessionRewindRecord,
+  alreadyReplaced: boolean,
+  sequence: number,
+  cut: Awaited<ReturnType<typeof rewindJournalCut>>['cut']
+): boolean {
+  return (
+    alreadyReplaced ||
+    (Boolean(cut && 'journalOnly' in cut) &&
+      (rewind.journalOnlyTailSequence === undefined || sequence === rewind.journalOnlyTailSequence))
+  )
+}
+
+function mayHaveFileRestoreSideEffects(rewind: AgentSessionRewindRecord): boolean {
+  return (
+    (rewind.restoreFiles === true && rewind.filesRestored === undefined) ||
+    rewind.filesRestored === true ||
+    rewind.filesPartlyRestored !== undefined ||
+    rewind.filesRollbackIncomplete === true
+  )
+}
+
+async function advanceJournalOnlyRewindRecovery(args: {
+  deps: RewindRecoveryDeps
+  sessionId: string
+  fence: number
+  rewind: AgentSessionRewindRecord
+  alreadyReplaced: boolean
+  sequence: number
+  cut: Awaited<ReturnType<typeof rewindJournalCut>>['cut']
+  recordOutcome: boolean
+}): Promise<
+  | { status: 'continue'; rewind: AgentSessionRewindRecord }
+  | { status: 'refused'; reason: 'provider-refused' }
+> {
+  const { deps, sessionId, fence, rewind, alreadyReplaced, sequence, cut, recordOutcome } = args
+  if (rewind.journalOnly) {
+    const valid = journalOnlyCutStillValid(rewind, alreadyReplaced, sequence, cut)
+    if (rewind.phase === 'prepared') {
+      if (!valid) {
+        await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused', recordOutcome)
+        return { status: 'refused', reason: 'provider-refused' }
+      }
+      const next: AgentSessionRewindRecord = {
+        ...rewind,
+        phase: 'provider-succeeded',
+        ...(rewind.restoreFiles === true && rewind.filesRestored === undefined
+          ? { filesRestored: false }
+          : {})
+      }
+      await persistRewindRecord(deps.store, sessionId, fence, next)
+      return { status: 'continue', rewind: next }
+    }
+    if (!valid) {
+      if (!mayHaveFileRestoreSideEffects(rewind)) {
+        await settleUnranRewind(deps, sessionId, fence, rewind, 'provider-refused', recordOutcome)
+        return { status: 'refused', reason: 'provider-refused' }
+      }
+      throw new Error('agent_session_rewind:invalid-target')
+    }
+    return { status: 'continue', rewind }
+  }
+  if (!alreadyReplaced && !cut) {
+    throw new Error('agent_session_rewind:invalid-target')
+  }
+  return { status: 'continue', rewind }
 }
 
 /** Settle prepared rewinds orphaned across processes; provider-only proof waits for the next proven start. */

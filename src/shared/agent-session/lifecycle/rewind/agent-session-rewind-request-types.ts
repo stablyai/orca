@@ -84,6 +84,8 @@ export type AgentSessionRewindInput = {
     itemId: string,
     signal?: AbortSignal
   ) => Promise<AgentSessionRewindCheckpointAvailability>
+  /** Whether the host supports journal-only rewinds for pre-start withdrawn sends (portable and native). */
+  supportsJournalOnlyRewind?: boolean
   notify: {
     error: (text: string, options?: { duration: number }) => void
     message: (text: string) => void

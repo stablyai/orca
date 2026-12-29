@@ -116,6 +116,9 @@ export const AGENT_SESSION_REWIND_RECOVERY_CAPABILITY = 'agent-session.rewind-re
 // Why: strict older hosts reject `restoreFiles` on agentSession.rewind and lack agentSession.rewindCheckpoint.
 export const AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY =
   'agent-session.rewind-files.v1' as const
+// Why: older hosts reject native-agent rewind targets that have no provider item id (pre-start withdrawn sends).
+export const AGENT_SESSION_REWIND_JOURNAL_ONLY_RUNTIME_CAPABILITY =
+  'agent-session.rewind-journal-only.v1' as const
 // Why: hosts before this advertise rewind.v1 but refuse agentSession.rewind from a phone.
 export const AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY =
   'agent-session.rewind.phone.v1' as const
@@ -251,6 +254,7 @@ export const AGENT_SESSION_RUNTIME_CAPABILITIES = /* @__PURE__ */ (() =>
     AGENT_SESSION_REWIND_RUNTIME_CAPABILITY,
     AGENT_SESSION_REWIND_RECOVERY_CAPABILITY,
     AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY,
+    AGENT_SESSION_REWIND_JOURNAL_ONLY_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_REWIND_RUNTIME_CAPABILITY,
     AGENT_SESSION_PHONE_RESTART_RESUME_RUNTIME_CAPABILITY,
     AGENT_SESSION_CONVERSATION_OUTLINE_RUNTIME_CAPABILITY,

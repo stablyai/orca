@@ -26,7 +26,10 @@ import {
   providerItemIdOf,
   structuredRewindCut
 } from './structured-rewind-cut'
-import { recoverStructuredRewind } from './structured-rewind-recovery'
+import {
+  recoverStructuredRewind,
+  type StructuredRewindRecoveryOutcome
+} from './structured-rewind-recovery'
 import { keptRunningProviderRelayPid } from '../../../provider-relay/provider-relay-launch-inventory'
 import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-relays'
 import { persistRewindRecord } from './structured-rewind-record'
@@ -41,6 +44,28 @@ import {
 } from './structured-rewind-files'
 
 const KEPT_AGENT_WAIT_MS = 1_500
+
+function immediateRewindFailure(
+  recovered: StructuredRewindRecoveryOutcome,
+  ctx: { operationReceipt?: { isCommitted: () => boolean } },
+  store: StructuredAgentSessionMutationContext['deps']['store'],
+  sessionId: string,
+  clientOperationId: string
+): ReturnType<typeof rewindRefusal> | null {
+  if (recovered.status === 'refused') {
+    return rewindRefusal(recovered.reason)
+  }
+  const committedRewind = store.getRecord(sessionId)?.rewind
+  if (
+    recovered.status !== 'completed' ||
+    ctx.operationReceipt?.isCommitted() !== true ||
+    committedRewind?.operationId !== clientOperationId ||
+    committedRewind.phase !== 'completed'
+  ) {
+    return rewindRefusal('outcome-unknown')
+  }
+  return null
+}
 
 export async function rewindStructuredAgentSession(
   context: StructuredAgentSessionMutationContext,
@@ -67,6 +92,7 @@ export async function rewindStructuredAgentSession(
   const portable = registration?.definition.capabilities.portableRewind === true
   const rewindsByFork = portable || registration?.adapter.forkForRewind !== undefined
   const run = async (selection: ReadyOperationSelection) => {
+    const usesConversationWrite = rewindsByFork || selection.skipAgent === true
     let completionReceipt: JournalOperationReceipt | undefined
     const result = await admitAndRunAgentSessionMutation<AgentSessionRewindResult>({
       store,
@@ -75,7 +101,7 @@ export async function rewindStructuredAgentSession(
       logger: context.deps.logger,
       callerKey: caller.callerKey,
       envelope: params.envelope,
-      prepareSession: rewindsByFork
+      prepareSession: usesConversationWrite
         ? sendPreparation(context, params.envelope, { refusesInRun: true }, selection)
         : openWithReadyStructuredAgentSessionChild(context, params.envelope, selection),
       journal: () => context.sessions.get(sessionId)?.journal,
@@ -91,7 +117,7 @@ export async function rewindStructuredAgentSession(
       now: context.now,
       plan: {
         ...operation,
-        ...(rewindsByFork ? { conversationWrite: true } : {}),
+        ...(usesConversationWrite ? { conversationWrite: true } : {}),
         recoverUnknownFromDurableState: true,
         settledOutcome: (rewind: AgentSessionRewindResult) => ({
           status: 'succeeded' as const,
@@ -127,14 +153,6 @@ export async function rewindStructuredAgentSession(
           if (rewindInDoubt(record)) {
             return rewindRefusal('outcome-unknown')
           }
-          // A kept agent not yet attached still holds the turns a portable rewind drops; its stop can't reach it.
-          if (
-            portable &&
-            !context.sessions.get(sessionId)?.child &&
-            (await keptAgentAlive(record))
-          ) {
-            return rewindRefusal('busy')
-          }
           const childWork = { views: readChildWork(sessionId), open: childWorkOpen(sessionId) }
           if (await conversationCommandBlocked(ctx, record, childWork, 'handover')) {
             return rewindRefusal('busy')
@@ -146,17 +164,26 @@ export async function rewindStructuredAgentSession(
             return rewindRefusal('invalid-target')
           }
           const head = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
-          const cut =
-            head || portable
-              ? await structuredRewindCut(ctx.journal, {
-                  itemId: params.itemId,
-                  provider: record.provider,
-                  nativeId: head?.nativeId ?? '',
-                  portable
-                })
-              : null
+          const cut = await structuredRewindCut(ctx.journal, {
+            itemId: params.itemId,
+            provider: record.provider,
+            nativeId: head?.nativeId ?? '',
+            portable
+          })
           if (!cut) {
             return rewindRefusal('invalid-target')
+          }
+          // A kept agent not yet attached still holds the turns a portable rewind drops; its stop can't reach it.
+          if (
+            portable &&
+            !('journalOnly' in cut) &&
+            !context.sessions.get(sessionId)?.child &&
+            (await keptAgentAlive(record))
+          ) {
+            return rewindRefusal('busy')
+          }
+          if ('beforeTurnId' in cut && !selection.child) {
+            return rewindRefusal('busy')
           }
           if (restoreFiles) {
             const fileProblem = await checkStructuredRewindFilesAvailability(
@@ -191,6 +218,13 @@ export async function rewindStructuredAgentSession(
             return rewindRefusal(proof?.reason ?? 'unsupported')
           }
           const contextFloor = (await ctx.journal.reads.rewindTarget(params.itemId)).floor
+          const journalOnlyFields =
+            'journalOnly' in cut
+              ? {
+                  journalOnly: true as const,
+                  journalOnlyTailSequence: (await ctx.journal.reads.cursor()).sequence
+                }
+              : {}
           const prepared: AgentSessionRewindRecord = {
             operationId: clientOperationId,
             callerKey: caller.callerKey,
@@ -212,6 +246,7 @@ export async function rewindStructuredAgentSession(
               : {}),
             ...(proof?.ok ? { providerRevert: proof.revert } : {}),
             ...('freshSession' in cut ? { portable: true as const } : {}),
+            ...journalOnlyFields,
             ...(contextFloor && record.providerContextBoundary
               ? {
                   contextClearOperationId: record.providerContextBoundary.operationId,
@@ -223,13 +258,15 @@ export async function rewindStructuredAgentSession(
           ctx.publish()
           store.requireWritableRecord(sessionId)
           const provider =
-            'beforeTurnId' in cut
-              ? await ctx.adapter.rewind!({
-                  sessionId,
-                  fence: ctx.fence,
-                  beforeTurnId: cut.beforeTurnId
-                })
-              : await stopForFork(context, sessionId)
+            'journalOnly' in cut
+              ? { ok: true as const }
+              : 'beforeTurnId' in cut
+                ? await ctx.adapter.rewind!({
+                    sessionId,
+                    fence: ctx.fence,
+                    beforeTurnId: cut.beforeTurnId
+                  })
+                : await stopForFork(context, sessionId)
           const fence = store.requireWritableRecord(sessionId).lease.runtimeFence
           if (!provider.ok) {
             const reason = provider.reason
@@ -247,7 +284,7 @@ export async function rewindStructuredAgentSession(
           )
           const journal = context.sessions.get(sessionId)!.journal
           await attachContext.runtimeState.flushEventSink(sessionId)
-          await recoverStructuredRewind(
+          const recovered = await recoverStructuredRewind(
             context.deps,
             sessionId,
             journal,
@@ -259,6 +296,16 @@ export async function rewindStructuredAgentSession(
             }
           )
           context.publish(sessionId, journal)
+          const failure = immediateRewindFailure(
+            recovered,
+            ctx,
+            store,
+            sessionId,
+            clientOperationId
+          )
+          if (failure) {
+            return failure
+          }
           context.clearPromptSuggestion?.(sessionId)
           const cursor = await journal.reads.cursor()
           return {
@@ -291,7 +338,26 @@ export async function rewindStructuredAgentSession(
       // An agent the terminal host kept still holds the dropped turns: attach it so the stop ends it.
       needsAgent: () =>
         !rewindsByFork || (portable && keptRunningProviderRelayPid(sessionId) !== null),
-      beforeAgent: () => rewindRefusalBehindClear(context.sessions.get(sessionId)?.journal, params)
+      beforeAgent: async (current) => {
+        const journal = context.sessions.get(sessionId)?.journal
+        const behindClear = await rewindRefusalBehindClear(journal, params)
+        if (behindClear) {
+          return behindClear
+        }
+        if (current && !rewindInDoubt(current) && journal) {
+          const head = agentSessionProviderHandleChainHead(current.providerHandleChain)?.handle
+          const cut = await structuredRewindCut(journal, {
+            itemId: params.itemId,
+            provider: current.provider,
+            nativeId: head?.nativeId ?? '',
+            portable
+          })
+          if (cut && 'journalOnly' in cut) {
+            return { ok: true, skipAgent: true }
+          }
+        }
+        return null
+      }
     }
   )
 }

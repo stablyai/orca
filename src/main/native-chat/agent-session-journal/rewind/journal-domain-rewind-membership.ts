@@ -8,6 +8,8 @@ export type JournalRewindMembership = {
   nativeId: string
   /** Turns are Orca's turn records (Claude's and portable rewinds), not the provider's turn ids. */
   byTurnRecord: boolean
+  /** Target and suffix never reached the provider; keep earlier rejected sends before `boundary`. */
+  journalOnly?: true
 }
 
 export const JOURNAL_REWIND_CONTEXT = `WITH rewind_context(session_id,epoch,floor,sequence,sequence_index,ordinal,native_id)

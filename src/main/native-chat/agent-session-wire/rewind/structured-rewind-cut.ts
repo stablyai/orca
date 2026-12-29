@@ -47,11 +47,12 @@ export async function rewindJournalCut(
   record: AgentSessionRecord | null,
   journal: AgentSessionJournal,
   rewind: AgentSessionRewindRecord
-): Promise<{ alreadyReplaced: boolean; cut: StructuredRewindCut | null }> {
-  const alreadyReplaced = (await journal.reads.cursor()).epoch !== rewind.expectedEpoch
+): Promise<{ alreadyReplaced: boolean; cut: StructuredRewindCut | null; sequence: number }> {
+  const cursor = await journal.reads.cursor()
+  const alreadyReplaced = cursor.epoch !== rewind.expectedEpoch
   const head = record && agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle
   const cut =
-    alreadyReplaced || !record || (!head && !rewind.portable)
+    alreadyReplaced || !record || (!head && !rewind.portable && !rewind.journalOnly)
       ? null
       : await structuredRewindCut(journal, {
           itemId: rewind.itemId,
@@ -59,7 +60,7 @@ export async function rewindJournalCut(
           nativeId: head?.nativeId ?? '',
           portable: rewind.portable
         })
-  return { alreadyReplaced, cut }
+  return { alreadyReplaced, cut, sequence: cursor.sequence }
 }
 
 /** A child-thread identity never overrides the source conversation's scoped lifecycle turn. */

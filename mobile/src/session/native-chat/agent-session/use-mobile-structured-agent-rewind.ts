@@ -101,6 +101,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
   const filesForwarded = useRouteRelaysCapability(AGENT_SESSION_REWIND_FILES_RUNTIME_CAPABILITY)
   const offered = args.hostSupport?.phoneRewind === true && forwarded
   const supportsFileRewind = offered && args.hostSupport?.rewindFiles === true && filesForwarded
+  const supportsJournalOnlyRewind = offered && args.hostSupport?.rewindJournalOnly === true
   // Desktop's busy facts.
   const blocked =
     args.turnId !== null ||
@@ -190,6 +191,7 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       hostBlockedReason: rewindBlockedReason,
       blocked,
       ...(supportsFileRewind ? { checkCheckpoint } : {}),
+      supportsJournalOnlyRewind,
       send: rewindSend,
       notify: { error: notify, message: notify }
     }),
@@ -207,7 +209,8 @@ export function useMobileStructuredAgentRewind<A extends unknown[]>(
       sessionId,
       sourceIdentity,
       state,
-      supportsFileRewind
+      supportsFileRewind,
+      supportsJournalOnlyRewind
     ]
   )
   const { admitsSend, surface } = useAgentSessionRewind(input)

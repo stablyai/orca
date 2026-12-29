@@ -16,6 +16,7 @@ export type ReadyOperationSelection = {
   ok: true
   child: ReadyOperationChild
   replay?: true
+  skipAgent?: true
   signal?: AbortSignal
   deadline?: number
 }

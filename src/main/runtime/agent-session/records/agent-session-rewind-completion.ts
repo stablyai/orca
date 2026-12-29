@@ -75,14 +75,15 @@ export function commitAgentSessionRewindCompletion(
     const { coverage: _coverage, ...fork } = current.providerFork
     current.providerFork = fork
   }
+  const filesRestored = rewind.filesRestored ?? (rewind.restoreFiles === true ? false : undefined)
+  const base = cancel ? cancelAgentSessionUsageLimitContinue(record, cancel) : record
   draft.records.set(sessionId, {
-    // The rewound context may predate the instructions update its later turns carried.
-    ...withoutAgentSessionInstructionsKey(
-      cancel ? cancelAgentSessionUsageLimitContinue(record, cancel) : record
-    ),
+    // Keep instructions and divider receipts for journal-only cuts since the provider context never moved.
+    ...(rewind.journalOnly ? base : withoutAgentSessionInstructionsKey(base)),
     // The rewound transcript decides its dividers; a repair must not re-add one it cut.
-    providerSwitchDivider: undefined,
-    stagedTargetSelection: undefined,
+    ...(rewind.journalOnly
+      ? {}
+      : { providerSwitchDivider: undefined, stagedTargetSelection: undefined }),
     ...(childBoundary && record.forkedFrom
       ? { forkedFrom: { ...record.forkedFrom, childBoundary } }
       : {}),
@@ -100,6 +101,7 @@ export function commitAgentSessionRewindCompletion(
     providerHandleChain: rewind.portable ? [] : rewindProviderChain(record, rewind, fence),
     rewind: {
       ...current,
+      ...(filesRestored !== undefined ? { filesRestored } : {}),
       phase: 'completed',
       epoch: cursor.epoch,
       ...(rewind.contextClearOperationId ? { sequence: cursor.sequence } : {})
@@ -115,7 +117,7 @@ export function commitAgentSessionRewindCompletion(
         itemId: rewind.itemId,
         epoch: cursor.epoch,
         ...(rewind.contextClearOperationId ? { sequence: cursor.sequence } : {}),
-        ...(rewind.filesRestored !== undefined ? { filesRestored: rewind.filesRestored } : {}),
+        ...(filesRestored !== undefined ? { filesRestored } : {}),
         ...(rewind.filesKeptOfUnknownAge ? { filesKeptOfUnknownAge: true } : {}),
         ...(rewind.filesRollbackIncomplete ? { filesRollbackIncomplete: true } : {}),
         ...(rewind.filesPartlyRestored ? { filesPartlyRestored: rewind.filesPartlyRestored } : {})

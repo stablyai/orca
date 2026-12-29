@@ -73,6 +73,18 @@ function returnTargetToComposer(input: AgentSessionRewindInput, itemId: string):
   return true
 }
 
+function isEligibleRewindTarget(input: AgentSessionRewindInput, itemId: string): boolean {
+  return agentSessionRewindTargetIds(
+    input.state,
+    Math.max(
+      agentSessionRewindContextFloor(input.state, input.contextFloor),
+      input.support?.inheritedThrough ?? 0
+    ),
+    input.support?.supported === true && input.support.portable === true,
+    input.supportsJournalOnlyRewind === true
+  ).has(itemId)
+}
+
 /** One rewind flow for every client; React and the client's wording come in so mobile and desktop share the rules. */
 export function createAgentSessionRewindHook(
   {
@@ -170,14 +182,7 @@ export function createAgentSessionRewindHook(
           own.inFlight.current === issuing ||
           own.blockedRef.current ||
           blockedReason(captured) ||
-          !agentSessionRewindTargetIds(
-            captured.state,
-            Math.max(
-              agentSessionRewindContextFloor(captured.state, captured.contextFloor),
-              captured.support?.inheritedThrough ?? 0
-            ),
-            captured.support?.supported === true && captured.support.portable
-          ).has(itemId)
+          !isEligibleRewindTarget(captured, itemId)
         ) {
           return
         }
@@ -209,6 +214,10 @@ export function createAgentSessionRewindHook(
           const blocked = blockedReason(current)
           if (blocked) {
             current.notify.error(blocked)
+            return
+          }
+          if (!isEligibleRewindTarget(current, itemId)) {
+            current.notify.error(say('invalid-target'))
             return
           }
           own.blockedRef.current = true
@@ -320,11 +329,17 @@ export function createAgentSessionRewindHook(
     // Streaming rebuilds items per chunk; keep the set while its ids hold so row actions don't redraw.
     const heldTargets = useRef<ReadonlySet<string>>(new Set())
     const portable = input.support?.supported === true && input.support.portable === true
+    const supportsJournalOnlyRewind = input.supportsJournalOnlyRewind === true
     const eligibleItemIds = useMemo(() => {
-      const next = agentSessionRewindTargetIds({ items, submissions }, floor, portable)
+      const next = agentSessionRewindTargetIds(
+        { items, submissions },
+        floor,
+        portable,
+        supportsJournalOnlyRewind
+      )
       const held = heldTargets.current
       return next.size === held.size && [...next].every((id) => held.has(id)) ? held : next
-    }, [floor, items, submissions, portable])
+    }, [floor, items, submissions, portable, supportsJournalOnlyRewind])
     useLayoutEffect(() => {
       heldTargets.current = eligibleItemIds
     }, [eligibleItemIds])
