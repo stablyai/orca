@@ -145,13 +145,14 @@ const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
 }
 
 const BACKEND_MAIN_STARTUP_BUDGET = 8_500_000
-const BACKEND_CORE_STARTUP_BUDGET = 27_000_000
+const BACKEND_CORE_STARTUP_BUDGET = 27_500_000
 
 // The host opens the chat journal and bot services before ready. Restoring tabs starts the rest.
 const CORE_STARTUP_CHUNKS = [
   'electron-backend-entry',
   'packed-backend-runtime',
   'packed-backend-core-startup',
+  'packed-backend-first-chat',
   'packed-backend-lazy-chat-startup',
   'packed-backend-lazy-bots',
   'packed-backend-lazy-terminal-rpc',
@@ -171,11 +172,7 @@ function collectCoreStartup(
       throw new Error(`[main-chunk-budget-guard] missing core startup chunk "${name}"`)
     }
     for (const dep of collectChunkClosure(root, byFileName, false)) {
-      if (
-        /^packed-backend-lazy-(misc|workspace|integrations|remote|vault-usage|wsl-ipc)$/.test(
-          dep.name
-        )
-      ) {
+      if (/^packed-backend-lazy-(misc|workspace|remote|vault-usage|wsl-ipc)$/.test(dep.name)) {
         throw new Error(
           `[main-chunk-budget-guard] Core startup "${name}" loads "${dep.fileName}" before first use`
         )

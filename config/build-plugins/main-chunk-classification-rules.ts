@@ -28,6 +28,15 @@ export const BACKEND_CORE_STARTUP_ROOT_SUFFIXES = [
   '/src/main/runtime/workspaces/process-listing/runtime-worktree-agent-row-waits.ts'
 ] as const
 
+// Opening a restored chat checks the branch, workspace hooks and orchestration state.
+export const BACKEND_FIRST_CHAT_ROOT_SUFFIXES = [
+  '/src/main/github/client/lookup/branch-lookup-resolution.ts',
+  '/src/main/runtime/rpc/methods/orchestration/orchestration.ts',
+  '/src/main/runtime/rpc/orchestration/compatibility/orchestration-legacy-compatibility.ts',
+  '/src/main/ipc/hooks/register-worktree-hook-inspection-handler.ts',
+  '/src/main/ipc/hooks/register-worktree-hook-file-handlers.ts'
+] as const
+
 export const BACKEND_READY_BOOT_ROOT_SUFFIXES = [
   '/src/main/startup/main-process-ready-backend.ts',
   '/src/main/window/tcc-prompt-notice-handlers.ts',

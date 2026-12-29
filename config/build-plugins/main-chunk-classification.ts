@@ -46,6 +46,7 @@ export type MainChunkGraphSets = {
   packedWorkerIds: Set<string>
   backendIds: Set<string>
   backendCoreStartupIds: Set<string>
+  backendFirstChatIds: Set<string>
   backendStaticIds: Set<string>
   backendUsageIds: Set<string>
 }
@@ -324,10 +325,20 @@ export function classifyMainBuildModule(
     if (sets.workspaceCleanupRunnerIds.has(id)) {
       return PACKED_BACKEND_WORKSPACE_CLEANUP_CHUNK
     }
-    if (sharedCount !== 1 && sets.backendCoreStartupIds.has(id)) {
+    if (sharedCount === 1) {
+      return 'packed-backend-runtime'
+    }
+    if (sets.backendCoreStartupIds.has(id)) {
       return 'packed-backend-core-startup'
     }
-    return sharedCount === 1 ? 'packed-backend-runtime' : classifyPackedBackendLazyChunk(id)
+    const domain = classifyPackedBackendLazyChunk(id)
+    if (
+      sets.backendFirstChatIds.has(id) &&
+      /^packed-backend-lazy-(misc|workspace|integrations)$/.test(domain)
+    ) {
+      return 'packed-backend-first-chat'
+    }
+    return domain
   }
   if (isMainStatic) {
     return 'main-startup'

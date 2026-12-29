@@ -187,6 +187,7 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
     // Keep every domain above misc as the list grows.
     priority: 23.9 - index / PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length
   })),
+  { name: 'packed-backend-first-chat', priority: 22.51 },
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}misc`, priority: 22.5 },
   // Keep plugin chunks below misc so shared helpers never get pulled into plugins and force non-plugin chunks to require them.
   { name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}plugins`, priority: 22.4 },

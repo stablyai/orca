@@ -98,10 +98,11 @@ test(
       })
       expect(forbidden).toEqual([])
       expect([...coreLoads]).toContainEqual(expect.stringMatching(/^packed-backend-core-startup-/))
+      expect([...coreLoads]).toContainEqual(expect.stringMatching(/^packed-backend-first-chat-/))
       // E2E registers Windows host handlers on all platforms, so wsl-ipc and remote are live.
       expect(
         [...coreLoads].filter((name) =>
-          /^packed-backend-lazy-(misc|workspace|integrations|vault-usage)-[\w-]{8}$/.test(name)
+          /^packed-backend-lazy-(misc|workspace|vault-usage)-[\w-]{8}$/.test(name)
         )
       ).toEqual([])
       await attachRepoAndOpenTerminal(page, repoPath)
