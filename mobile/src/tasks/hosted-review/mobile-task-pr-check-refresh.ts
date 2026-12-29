@@ -20,6 +20,7 @@ type RefreshModel = Pick<
   | 'detailPayload'
   | 'tryBeginMutation'
   | 'setError'
+  | 'clearErrors'
   | 'claimPublication'
   | 'setDetailPayload'
   | 'setActionItem'
@@ -35,6 +36,7 @@ export async function refreshMobileTaskPRChecks(
     detailPayload,
     tryBeginMutation,
     setError,
+    clearErrors,
     claimPublication,
     setDetailPayload,
     setActionItem,
@@ -47,7 +49,7 @@ export async function refreshMobileTaskPRChecks(
   if (!finish) {
     return
   }
-  setError('')
+  clearErrors(item)
   const selected = claimPublication(item, detailPayload)
   const requestedHead = detailPayload?.provider === 'github' ? detailPayload.headSha : undefined
   let contract = await captureMobilePRCheckContract(
@@ -148,7 +150,8 @@ export async function refreshMobileTaskPRChecks(
         setError(
           error instanceof Error
             ? error.message
-            : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks')
+            : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks'),
+          item
         )
       }
     }
@@ -208,7 +211,8 @@ export async function refreshMobileTaskPRChecks(
       setError(
         error instanceof Error
           ? error.message
-          : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks')
+          : translate('tasks.itemActions.refreshChecksFailed', 'Failed to refresh checks'),
+        item
       )
     }
   } finally {

@@ -44,7 +44,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   const { state } = input
   const { deps, args, result } = state
   const runtime = deps.runtime
-  runtime?.noteTerminalSpawnCommit?.(
+  runtime?.parts.records.noteTerminalSpawnCommit(
     { ...result, spawnRequestedAt: state.spawnRequestedAt },
     input.expectedSourceBinding
   )
@@ -81,7 +81,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     markRendererScopedHiddenAtCommit(state)
   }
   if (input.preAllocatedHandle && !state.stablePaneOwner?.handle) {
-    runtime?.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
+    runtime?.parts.records.registerPreAllocatedHandleForPty(result.id, input.preAllocatedHandle)
     if (state.agentTeamsLeaderHandle !== undefined) {
       // The registered handle now owns the Agent Teams leader this spawn prepared.
       state.agentTeamsLeaderHandle = null
@@ -112,7 +112,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
   seedTerminalRestoreRecordsFromSpawnResult(runtime, result)
   // Arm output detection from the launch command, matching renderer startup behavior.
   if (!state.stablePaneOwner) {
-    runtime?.noteTerminalSpawnCommand?.(result.id, state.launchCommand ?? null)
+    runtime?.parts.records.noteTerminalSpawnCommand(result.id, state.launchCommand ?? null)
   }
   // Publish reverse pane lookup for hook titles and provider cleanup.
   const rememberedPaneKey = rememberPaneKeyForPty(
@@ -183,7 +183,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     args.connectionId
   )
   if (boundTarget) {
-    runtime?.windowOwnership?.bindPty(
+    runtime?.parts.window.windowOwnership?.bindPty(
       result.id,
       workspaceIdentityOf(boundTarget.hostId, boundTarget.id)
     )

@@ -3,16 +3,27 @@ import { botMembersFrom, botTelegramBots, type Bot } from '../../shared/bot-type
 import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import { normalizeTelegramUsername } from '../../shared/connector-bot-telegram-contract'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { inlineUntrusted } from '../../shared/quoted-text-fence'
 import { localGroupAllowed, localSenderRole } from '../local-connectors/sender-role'
-import { abortedLocalAction, type LocalChatActions } from '../local-connectors/chat-actions'
+import {
+  abortedLocalAction,
+  type LocalChatActionRuntime,
+  type LocalChatActions,
+  type LocalResultPlace
+} from '../local-connectors/chat-actions'
 import { localLinksState } from '../local-connectors/local-links-state'
 import { isPrivateTelegramChatId } from './telegram-addressing'
 import { TelegramApiError } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import { handleTelegramRead } from './telegram-action-read-download'
-import { isInGroup, telegramHearingNote, telegramTriggerRef } from './telegram-message-triggers'
+import {
+  isGroupMember,
+  isInGroup,
+  telegramHearingNote,
+  telegramTriggerRef
+} from './telegram-message-triggers'
 import { telegramConnectorOn } from './telegram-switch'
 import {
   formatTelegramChatRef,
@@ -35,6 +46,8 @@ type Dest = {
   kind: 'owner' | 'member' | 'group'
   name: string
   username?: string
+  /** A group's name on Who can ask. */
+  listedName?: string
   label: string
   seen: boolean
   lastSeenAt: number
@@ -145,7 +158,11 @@ const knownGroups = (host: TelegramActionHost, bot: Bot, links: readonly Link[])
       [...new Set(host.stateStore.listGroupChats(botId))].map((chatId): Dest => {
         const label = `${chatId} (Telegram group${tag ? ` · ${tag}` : ''})`
         const at = { botId, client, ownerUserId, chatId, label }
-        return { ...at, kind: 'group', name: String(chatId), seen: true, lastSeenAt: 0 }
+        const listed = botMembersFrom(bot.members, 'telegram').find(
+          (m) => m.kind === 'group' && m.workspaceId === botId && m.id === String(chatId)
+        )
+        const listedName = listed && inlineUntrusted(listed.name, 64)
+        return { ...at, kind: 'group', name: String(chatId), listedName, seen: true, lastSeenAt: 0 }
       })
     )
     .toSorted((a, b) => Number(isListed(bot, b)) - Number(isListed(bot, a)))
@@ -204,20 +221,27 @@ function uncheckedGroup(error: unknown): Failure {
 function matchDestinations(entries: readonly Dest[], rawQuery?: string, seenOnly = false) {
   const q = (rawQuery ?? '').trim()
   const personOnly = q.startsWith('@')
-  const needle = (personOnly ? normalizeTelegramUsername(q) : q).toLowerCase()
+  // Cleaned like the listed names, but never cut: the rest of a long name may tell two apart.
+  const query = personOnly ? normalizeTelegramUsername(q) : inlineUntrusted(q, q.length)
+  const needle = foldSearchText(query)
+  // Not folded: an exact match decides who gets a post, and Ali and Alı are different people.
+  const exactNeedle = query.toLowerCase()
   const isExact = (e: Dest) =>
-    Boolean(needle) &&
-    (e.username?.toLowerCase() === needle ||
-      (!personOnly && (e.name.toLowerCase() === needle || String(e.chatId) === needle)))
+    Boolean(exactNeedle) &&
+    (e.username?.toLowerCase() === exactNeedle ||
+      (!personOnly &&
+        (e.name.toLowerCase() === exactNeedle ||
+          e.listedName?.toLowerCase() === exactNeedle ||
+          String(e.chatId) === exactNeedle)))
   return entries
     .filter(
       (e) =>
         (!seenOnly || e.seen) &&
         (!personOnly || e.kind !== 'group') &&
         (!needle ||
-          `${e.label} ${e.name} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
-            .toLowerCase()
-            .includes(needle))
+          foldSearchText(
+            `${e.label} ${e.name} ${e.listedName ?? ''} ${e.username ?? ''} ${e.chatId} telegram:${e.botId}:${e.chatId}`
+          ).includes(needle))
     )
     .map((entry) => ({
       entry,
@@ -291,9 +315,33 @@ function resolveTarget(
   }
 }
 
+/** A group by name or ref, checked as `post` checks it: the bot is in it, and its owner is or chose it. */
+async function telegramResultPlace(
+  runtime: LocalChatActionRuntime,
+  bot: Bot,
+  written: string
+): Promise<LocalResultPlace> {
+  const { value: ref } = await telegramTriggerRef(runtime, bot, 'place', written)
+  const host = await resolveTelegramHost(runtime)
+  const links = host ? activeLinks(host, bot) : 'Telegram is not running on this host.'
+  if (!host || typeof links === 'string') {
+    throw new Error(String(links))
+  }
+  const known = resolveTarget(knownGroups(host, bot, links), ref)
+  const signal = AbortSignal.timeout(LOOKUP_TIMEOUT_MS)
+  const group = 'ok' in known ? known : await checkGroup(bot, known.entry, signal)
+  if ('ok' in group) {
+    throw new Error(group.message.replace(' Nothing sent.', ''))
+  }
+  const { chatId, client, label } = group
+  // Telegram's user ids are the same in every connection.
+  return { ref, label, hasPerson: ({ userId }) => isGroupMember(client, chatId, userId) }
+}
+
 export const telegramChatActions: LocalChatActions = {
   source: 'telegram',
   triggerRef: telegramTriggerRef,
+  resultPlace: telegramResultPlace,
   hearingNote: telegramHearingNote,
   async places(bot) {
     return botTelegramBots(bot).map((tb) => ({

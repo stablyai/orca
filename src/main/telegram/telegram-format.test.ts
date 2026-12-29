@@ -9,6 +9,14 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
+  it.each([
+    'rg --glob "**/*.ts" --glob "**/*.tsx"',
+    'rg --glob "**/src/*.ts" --glob "**/test/*.ts"',
+    `paths: ['src/**', 'lib/**']`
+  ])('keeps the stars of quoted recursive globs: %s', (command) => {
+    expect(markdownToTelegramHtml(command)).toBe(command)
+  })
+
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'
@@ -177,7 +185,7 @@ describe('telegram-format', () => {
     expect(markdownToTelegramHtml('**%USERPROFILE%\\.claude**')).toBe(
       '<b>%USERPROFILE%\\.claude</b>'
     )
-    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log\\a.txt)')
+    expect(markdownToTelegramHtml('[log](C:\\logs\\(old)\\a.txt)')).toBe('log')
     expect(markdownToTelegramHtml('[log](C:\\logs\\(old\\)\\a.txt)')).toBe('log')
     expect(markdownToTelegramHtml('[d](<https://a.example/a(b>)')).toBe(
       '<a href="https://a.example/a(b">d</a>'
@@ -193,6 +201,16 @@ describe('telegram-format', () => {
     )
     expect(markdownToTelegramHtml('(<https://a.example>) **<https://b.example>**')).toBe(
       '(https://a.example) <b>https://b.example</b>'
+    )
+  })
+
+  it('never lets a character reference build a tag or name a placeholder', () => {
+    expect(
+      markdownToTelegramHtml(
+        '`k` a <b&#114;> &lt;b&gt; <br&#32;/> *Dun&#101;* [r](https://a.example/&#xE000;CODE0&#xE001;)'
+      )
+    ).toBe(
+      '<code>k</code> a &lt;br&gt; &lt;b&gt; &lt;br /&gt; <i>Dune</i> <a href="https://a.example/&amp;#xE000;CODE0&amp;#xE001;">r</a>'
     )
   })
 

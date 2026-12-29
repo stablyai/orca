@@ -37,7 +37,7 @@ function releaseAbsentPaneProcess(
   owner: AbsentPaneOwner,
   opts?: { keepAccount: true }
 ): void {
-  const settleStop = runtime?.intentionalPtyStops?.mark(
+  const settleStop = runtime?.parts.records.intentionalPtyStops.mark(
     owner.ptyId,
     'replaced',
     owner.incarnationId ?? null
@@ -49,7 +49,7 @@ function releaseAbsentPaneProcess(
   })
   settleStop?.(true)
   clearProviderPtyState(owner.ptyId, opts)
-  runtime?.windowOwnership?.unbindPty(owner.ptyId)
+  runtime?.parts.window.windowOwnership?.unbindPty(owner.ptyId)
   ptyOwnership.delete(owner.ptyId)
 }
 
