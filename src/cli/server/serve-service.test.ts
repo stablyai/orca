@@ -14,7 +14,7 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getPlatformUserDataPath } from '../runtime/profile/metadata'
 import {
@@ -29,6 +29,7 @@ import { installServeService, type ServeServiceDeps } from './serve-service'
 
 const tempDirs: string[] = []
 afterEach(() => {
+  vi.unstubAllEnvs()
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true })
   }
@@ -38,8 +39,13 @@ function setupLinuxService() {
   const root = mkdtempSync(join(tmpdir(), 'orca-serve-service-'))
   tempDirs.push(root)
   const homeDir = join(root, 'home')
-  const unitDir = join(homeDir, '.config', 'systemd', 'user')
+  const configHome = join(homeDir, '.config')
+  vi.stubEnv('HOME', homeDir)
+  vi.stubEnv('USERPROFILE', homeDir)
+  vi.stubEnv('XDG_CONFIG_HOME', configHome)
+  const unitDir = join(configHome, 'systemd', 'user')
   const userDataPath = getPlatformUserDataPath('linux', homeDir)
+  vi.stubEnv('ORCA_USER_DATA_PATH', userDataPath)
   const servicePath = '/usr/local/bin:/usr/bin'
   const command = join(root, 'bin', 'orca-ide')
   mkdirSync(join(root, 'bin'), { recursive: true })
@@ -47,7 +53,12 @@ function setupLinuxService() {
   const calls: string[][] = []
   const deps: ServeServiceDeps = {
     platform: 'linux',
-    env: { PATH: servicePath, HOME: homeDir, ORCA_USER_DATA_PATH: userDataPath },
+    env: {
+      PATH: servicePath,
+      HOME: homeDir,
+      XDG_CONFIG_HOME: configHome,
+      ORCA_USER_DATA_PATH: userDataPath
+    },
     homeDir,
     uid: 1000,
     run: async (program, args) => {
