@@ -1,4 +1,8 @@
 import { expect, it } from 'vitest'
+import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
+import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
+import { OrcaRuntimeService } from '../../orca-runtime'
+import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import { committingSpawn } from '../layout/bind-first-pane.test-fixture'
 import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
 
@@ -21,6 +25,7 @@ it('reads what a terminal printed last after it ended, and only newer lines from
   })
   expect(await runtime.parts.queries.readTerminal(handle, { screen: true })).toMatchObject({
     source: 'screen-unavailable',
+    composer: { state: 'unknown', reason: 'screen-unavailable' },
     tail: ['one', 'two', 'FINAL']
   })
   expect(
@@ -161,3 +166,136 @@ it.each(['restartPane', 'terminal.create'])(
     })
   }
 )
+
+it('retires an in-flight empty observation when input arrives without output', async () => {
+  const runtime = new OrcaRuntimeService(null)
+  const ptyId = 'provider-input'
+  const started = Promise.withResolvers<void>()
+  const delayed = Promise.withResolvers<PtyProviderBufferSnapshot>()
+  const frame: PtyProviderBufferSnapshot = {
+    data: '',
+    source: 'headless',
+    seq: 900,
+    cols: 80,
+    rows: 24,
+    alternateScreen: true,
+    visibleProjection: { lines: ['output', '❯'] }
+  }
+  let wait = true
+  runtime.parts.ptyHost.setPtyController({
+    write: () => true,
+    kill: () => true,
+    getForegroundProcess: async () => null,
+    supportsVisibleProjectionSnapshot: () => true,
+    getSize: () => ({ cols: 80, rows: 24 }),
+    serializeProviderBuffer: async (_id, opts) => {
+      if (opts?.verifyComposer && wait) {
+        started.resolve()
+        return delayed.promise
+      }
+      return frame
+    }
+  })
+  const handle = runtime.parts.records.preAllocateHandleForPty(ptyId)
+  runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, {
+    tabId: 'tab',
+    leafId: 'leaf',
+    incarnationId: 'first'
+  })
+  runtime.parts.screens.synchronizePtyOutputSequenceFromProvider(ptyId, {
+    value: 900,
+    generation: 'continued'
+  })
+  const read = () => runtime.parts.queries.readTerminal(handle, { screen: true })
+  const pending = read()
+  await Promise.race([
+    started.promise,
+    pending.then(() => {
+      throw new Error('read finished before capture')
+    })
+  ])
+  runtime.parts.records.terminalRunFacts.recordInput(ptyId, 'driving', 'x')
+  wait = false
+  const current = read()
+  delayed.resolve({
+    ...frame,
+    visibleProjection: {
+      ...frame.visibleProjection!,
+      observation: 'empty',
+      composer: { state: 'empty', inputRevision: 'old', incarnationId: 'first' }
+    }
+  })
+  expect(await pending).toMatchObject({
+    source: 'screen',
+    composer: { state: 'unknown', reason: 'stale-frame' }
+  })
+  expect(await current).toMatchObject({
+    source: 'screen',
+    tail: ['output', '❯'],
+    composer: { state: 'unknown', reason: 'unbound' }
+  })
+})
+
+it('waits for a status repaint whose snapshot overtook the PTY stream, but rejects intervening input', async () => {
+  const runtime = new OrcaRuntimeService(null)
+  const ptyId = 'live-repaint'
+  const size = { cols: 80, rows: 24 }
+  const daemon = new HeadlessEmulator(size)
+  const line = '─'.repeat(size.cols)
+  const tick = '\x1b7\x1b[10;1Htick\x1b8'
+  const initial = ['\x1b[2J\x1b[H', line, '\r\n❯ \x1b7\r\n', line, '\x1b8', tick].join('')
+  let seq = initial.length
+  let input = false
+  try {
+    await daemon.write(initial)
+    runtime.parts.ptyHost.setPtyController({
+      write: () => true,
+      kill: () => true,
+      getForegroundProcess: async () => null,
+      getSize: () => size,
+      supportsVisibleProjectionSnapshot: () => true,
+      serializeProviderBuffer: async (_id, opts) => {
+        if (!opts?.verifyComposer) {
+          return null
+        }
+        await daemon.write(tick)
+        seq += tick.length
+        const projection = projectTerminalVisibleLines(daemon, undefined, true)
+        setImmediate(() => {
+          if (input) {
+            runtime.parts.records.terminalRunFacts.recordInput(ptyId, 'driving', 'x')
+          }
+          runtime.parts.ingestion.onPtyData(ptyId, tick, seq)
+        })
+        return {
+          ...size,
+          data: '',
+          source: 'headless',
+          alternateScreen: false,
+          seq,
+          visibleProjection: {
+            ...projection,
+            composer: { state: 'empty', incarnationId: 'run', inputRevision: 'rev' }
+          }
+        }
+      }
+    })
+    const handle = runtime.parts.records.preAllocateHandleForPty(ptyId)
+    runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, {
+      tabId: 'tab',
+      leafId: 'leaf',
+      incarnationId: 'run'
+    })
+    runtime.parts.ingestion.onPtyData(ptyId, initial, 1)
+    const read = () => runtime.parts.queries.readTerminal(handle, { screen: true })
+    expect((await read()).composer).toEqual({
+      state: 'empty',
+      incarnationId: 'run',
+      inputRevision: 'rev'
+    })
+    input = true
+    expect((await read()).composer).toEqual({ state: 'unknown', reason: 'stale-frame' })
+  } finally {
+    daemon.dispose()
+  }
+})

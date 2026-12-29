@@ -11,6 +11,7 @@ import {
 import type { HeadlessEmulator } from './headless-emulator'
 import type { HeadlessTerminalRow } from './headless-terminal-rows'
 import type {
+  ComposerObservation,
   RuntimeTerminalProjection,
   RuntimeTerminalRowMetadata
 } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
@@ -26,13 +27,16 @@ type TerminalProjectionEmulator = Pick<
   | 'getVisibleRows'
   | 'getVisibleRowBesidePane'
   | 'getVisibleBufferRange'
+  | 'getAppliedSize'
   | 'getCursorLineContext'
 >
 
 function projectComposer(
   emulator: TerminalProjectionEmulator,
-  options?: TerminalGridReadOptions
+  options?: TerminalGridReadOptions,
+  observe = false
 ): {
+  observation?: ComposerObservation
   region: TerminalComposerDraft | null
   typed: string | undefined
   pane: TerminalPaneColumns | undefined
@@ -41,10 +45,34 @@ function projectComposer(
   const region = detectTerminalComposerDraft(context) ?? detectHiddenCursorMiniMaxCodeDraft(context)
   // Null means the typed text could not be verified, so report it as painted; '' means none was typed.
   // A projection has no agent, so MiniMax Code's editor is known by its rules around the `›` row.
-  const typed =
-    region &&
-    (readMiniMaxCodeComposerDraft(context) ?? readTerminalComposerTypedText(context) ?? region.text)
-  return { region, typed: typed || undefined, pane: context?.paneColumns }
+  const verified =
+    region || observe
+      ? (readMiniMaxCodeComposerDraft(context) ?? readTerminalComposerTypedText(context))
+      : null
+  const typed = region && (verified ?? region.text)
+  const result = { region, typed: typed || undefined, pane: context?.paneColumns }
+  if (!observe) {
+    return result
+  }
+  if (!context || verified === null) {
+    return { ...result, observation: region ? 'ambiguous' : 'unrecognized' }
+  }
+  if (verified) {
+    return { ...result, observation: typed ? 'text' : 'ambiguous' }
+  }
+  // The draft reader trims padding. A cursor beyond the prompt may hide a whitespace draft.
+  const width = context.paneColumns
+    ? context.paneColumns.end - context.paneColumns.start
+    : emulator.getAppliedSize().cols
+  const rule = (row: string) => row.length === width && /^[\u2500\u2501-]{8,}$/.test(row)
+  const complete =
+    !context.cursorHidden &&
+    /^[\u276F\u203A] $/.test(context.beforeCursor) &&
+    !context.rawAfterCursor.trim() &&
+    rule(context.rows.at(-2) ?? '') &&
+    rule(context.rowsBelow[0] ?? '') &&
+    !context.rowsWrapped?.at(-1)
+  return { ...result, observation: complete ? 'empty' : 'ambiguous' }
 }
 
 export function projectTerminalRows(
@@ -102,20 +130,23 @@ export function projectTerminalTailLines(
 
 export function projectTerminalVisibleLines(
   emulator: TerminalProjectionEmulator,
-  options?: TerminalGridReadOptions
+  options?: TerminalGridReadOptions,
+  observe = false
 ): {
+  observation?: ComposerObservation
   lines: string[]
   tailRows: RuntimeTerminalRowMetadata[]
   draft?: string
   composerDraft?: string
 } {
   const visible = emulator.getVisibleRows(options)
-  const { region, typed, pane } = projectComposer(emulator, options)
+  const { region, typed, pane, observation } = projectComposer(emulator, options, observe)
   if (region) {
     blankComposerRows(emulator, visible, region, pane)
   }
   return {
     ...projectTerminalRows(visible),
+    ...(observation ? { observation } : {}),
     ...(typed ? { draft: typed } : {}),
     ...(region ? { composerDraft: region.text } : {})
   }

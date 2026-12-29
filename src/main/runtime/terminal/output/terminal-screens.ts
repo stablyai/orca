@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util'
+import type { RuntimeComposerEvidence } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS } from '../wait/terminal-interactive-probe-budget'
 import { buildPreview } from './tail/terminal-tail-state'
 import { MAX_PREVIEW_LINES } from './tail/terminal-tail-limits'
@@ -17,11 +19,15 @@ import {
 import { unwrapTerminalLines } from '../wait/claude-model-wait-screen'
 import type { RuledScreen } from '../wait/screen-input-veto'
 import { projectAnsiSnapshot } from './terminal-snapshot-projection'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import {
+  awaitWithinDeadline,
+  withTimeout
+} from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 
 export type TerminalScreensHost = {
+  onOutput(ptyId: string, listener: () => void): () => void
   getModel(ptyId: string): RuntimeHeadlessTerminal | undefined
   /** Main's model holds only part of this terminal, so only the provider's frame counts. */
   prefersProvider(ptyId: string): boolean
@@ -76,6 +82,103 @@ export class TerminalScreens {
           ''
         ) || preview
       : preview
+  }
+
+  // The control socket may deliver a snapshot before the matching stream bytes arrive.
+  // Ingestion queues the emulator write before publishing the chunk to subscribers.
+  private async awaitMirror(
+    ptyId: string,
+    model: RuntimeHeadlessTerminal,
+    target: number,
+    deadline: number
+  ): Promise<boolean> {
+    const applied = Promise.withResolvers<void>()
+    const onChunk = (): void => {
+      if (this.host.getOutputSequence(ptyId) >= target || this.host.getModel(ptyId) !== model) {
+        applied.resolve(model.writeChain)
+      }
+    }
+    const unsubscribe = this.host.onOutput(ptyId, onChunk)
+    try {
+      onChunk()
+      return (await awaitWithinDeadline(applied.promise, deadline, () => performance.now())).ok
+    } finally {
+      unsubscribe()
+    }
+  }
+
+  async verifyComposer(
+    ptyId: string,
+    frame: RuntimeVisibleTerminalState,
+    remaining: number
+  ): Promise<RuntimeComposerEvidence> {
+    const stale = { state: 'unknown', reason: 'stale-frame' } as const
+    if (remaining <= 0) {
+      return stale
+    }
+    const deadline = performance.now() + remaining
+    const model = this.host.getModel(ptyId)
+    const snapshot = await withTimeout(this.providerBuffers.verifyComposer(ptyId), remaining, null)
+    const proof = snapshot?.visibleProjection
+    if (!snapshot || !proof?.composer) {
+      return { state: 'unknown', reason: 'unbound' }
+    }
+    if (
+      model &&
+      model.outputSequence < snapshot.seq &&
+      !this.host.prefersProvider(ptyId) &&
+      !(await this.awaitMirror(ptyId, model, snapshot.seq, deadline))
+    ) {
+      return stale
+    }
+    const size = this.host.getSize(ptyId)
+    if (!size || size.cols !== snapshot.cols || size.rows !== snapshot.rows) {
+      return { state: 'unknown', reason: 'grid-mismatch' }
+    }
+    if (
+      !this.host.isCurrentGeneration(ptyId, frame.generation) ||
+      model !== this.host.getModel(ptyId) ||
+      this.host.isHydrating(ptyId) ||
+      snapshot.seq < frame.sequence ||
+      snapshot.seq < this.host.getOutputSequence(ptyId) ||
+      frame.isAlternateScreen !== snapshot.alternateScreen ||
+      proof.draft !== frame.draft ||
+      proof.composerDraft !== frame.composerDraft ||
+      !isDeepStrictEqual(proof.tailRows, frame.tailRows) ||
+      proof.lines.length !== frame.lines.length ||
+      proof.lines.some((line, i) => line !== frame.lines[i])
+    ) {
+      return stale
+    }
+    // A status repaint can advance the sequence without changing a single projected cell.
+    // Re-project the caught-up mirror at the proof's exact sequence before accepting it.
+    if (model && !this.host.prefersProvider(ptyId)) {
+      const grid = model.emulator.getAppliedSize()
+      if (grid.cols !== size.cols || grid.rows !== size.rows) {
+        return { state: 'unknown', reason: 'grid-mismatch' }
+      }
+      if (
+        model !== this.caughtUpModel(ptyId) ||
+        model.emulator.hasPendingPaint ||
+        model.outputSequence !== snapshot.seq
+      ) {
+        return stale
+      }
+      const current = projectTerminalVisibleLines(model.emulator, undefined, true)
+      if (
+        model.emulator.isAlternateScreen !== snapshot.alternateScreen ||
+        current.observation !== proof.observation ||
+        current.draft !== proof.draft ||
+        current.composerDraft !== proof.composerDraft ||
+        !isDeepStrictEqual(current.lines, proof.lines) ||
+        !isDeepStrictEqual(current.tailRows, proof.tailRows)
+      ) {
+        return stale
+      }
+    } else if (snapshot.seq !== frame.sequence) {
+      return stale
+    }
+    return proof.composer
   }
 
   async readVisible(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {

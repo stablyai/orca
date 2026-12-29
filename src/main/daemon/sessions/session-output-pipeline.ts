@@ -1,3 +1,4 @@
+import type { PtyIngressEmission } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
 import type { Session } from './session'
 import { SessionShellReadyBarrier } from './session-shell-ready-barrier'
 import { SessionOutputPlane } from './session-output-plane'
@@ -13,7 +14,8 @@ import { PtyStartupIngress } from '../../../shared/terminal/pty/ingress/pty-star
 export function createSessionOutputPipeline(
   opts: SessionOptions,
   isAlive: () => boolean,
-  canSuspend?: () => boolean
+  canSuspend?: () => boolean,
+  observe?: (emission: PtyIngressEmission) => void
 ) {
   const { subprocess } = opts
   let barrier: TerminalShellRecoveryBarrier | null = null
@@ -32,7 +34,10 @@ export function createSessionOutputPipeline(
   })
   const recoveryBarrier = new TerminalShellRecoveryBarrier({
     confirmShellForeground: async () => (await subprocess.confirmShellForeground?.()) ?? false,
-    release: (emission) => output.emit(emission),
+    release: (emission) => {
+      observe?.(emission)
+      output.emit(emission)
+    },
     isAlive,
     shellMarkHistoryUnknown: opts.shellMarkHistoryUnknown
   })

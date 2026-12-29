@@ -1,3 +1,4 @@
+import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import type { TerminalScreens, TerminalScreensHost } from './terminal-screens'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
@@ -177,7 +178,7 @@ export class PaintedTerminalReads {
     ptyId: string,
     limit: number | undefined,
     snapshotOptions: RuntimeProviderSnapshotReadOptions = {}
-  ): Promise<RuntimeTerminalProjection> {
+  ): Promise<RuntimeTerminalProjection & { providerFrame?: RuntimeVisibleTerminalState }> {
     const generation = this.host.getLifecycleGeneration(ptyId)
     const lineLimit = terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT)
     const snapshot = await this.providerBuffers.serialize(
@@ -194,11 +195,25 @@ export class PaintedTerminalReads {
       ? (snapshot.visibleProjection ?? (await projectAnsiSnapshot(snapshot)))
       : await projectAnsiSnapshot(snapshot, lineLimit)
     // Live bytes ordered after the provider frame make that frame stale.
-    return projection &&
-      this.host.isCurrentGeneration(ptyId, generation) &&
-      this.host.getOutputSequence(ptyId) <= snapshot.seq
-      ? projection
-      : { lines: [] }
+    if (
+      !projection ||
+      !this.host.isCurrentGeneration(ptyId, generation) ||
+      this.host.getOutputSequence(ptyId) > snapshot.seq
+    ) {
+      return { lines: [] }
+    }
+    if (snapshotOptions.visibleScreenOnly && snapshot.visibleProjection) {
+      return {
+        ...projection,
+        providerFrame: {
+          ...projection,
+          generation,
+          sequence: snapshot.seq,
+          isAlternateScreen: snapshot.alternateScreen ?? false
+        }
+      }
+    }
+    return projection
   }
 
   private async readRendererVisible(ptyId: string): Promise<RuntimeTerminalProjection> {

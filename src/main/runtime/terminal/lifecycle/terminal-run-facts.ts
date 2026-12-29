@@ -61,6 +61,13 @@ export class TerminalRunFactsRegister {
   private readonly typedMailNoticeByPtyId = new Map<string, string>()
   private readonly lastAttentionInputAtByPtyId = new Map<string, number>()
   private readonly lastTypedInputAtByPtyId = new Map<string, number>()
+  private readonly composerInputs = new Map<string, number>()
+  private nextComposerInput = 0
+
+  composerInput(ptyId: string): number {
+    return this.composerInputs.get(ptyId) ?? 0
+  }
+
   private readonly typedInputRevisionByPtyId = new Map<string, number>()
   private readonly personTypingByPtyId = new Set<string>()
   private readonly userOpenedByPtyId = new Set<string>()
@@ -119,6 +126,7 @@ export class TerminalRunFactsRegister {
       this.typedMailNoticeByPtyId.delete(commit.id)
       this.lastTypedInputAtByPtyId.delete(commit.id)
       this.lastAttentionInputAtByPtyId.delete(commit.id)
+      this.composerInputs.delete(commit.id)
       this.typedInputRevisionByPtyId.delete(commit.id)
       this.personTypingByPtyId.delete(commit.id)
       this.userOpenedByPtyId.delete(commit.id)
@@ -146,6 +154,9 @@ export class TerminalRunFactsRegister {
   recordInput(ptyId: string, inputKind: TerminalInputKind, data: string, now = Date.now()): void {
     if (inputKind === 'query-reply' || isUntypedTerminalInput(data)) {
       return
+    }
+    if (!isTerminalHoverOrWheelReportOnly(data)) {
+      this.composerInputs.set(ptyId, ++this.nextComposerInput)
     }
     this.lastInputAtByPtyId.set(ptyId, now)
     const isPointerReport = isTerminalPointerReportOnly(data)
@@ -335,6 +346,7 @@ export class TerminalRunFactsRegister {
     this.typedMailNoticeByPtyId.delete(ptyId)
     this.lastTypedInputAtByPtyId.delete(ptyId)
     this.lastAttentionInputAtByPtyId.delete(ptyId)
+    this.composerInputs.delete(ptyId)
     this.typedInputRevisionByPtyId.delete(ptyId)
     this.personTypingByPtyId.delete(ptyId)
     this.userOpenedByPtyId.delete(ptyId)

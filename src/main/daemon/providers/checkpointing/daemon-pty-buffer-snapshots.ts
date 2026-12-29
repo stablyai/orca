@@ -25,7 +25,8 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 const DURABLE_HISTORY_OVERLAY_DEADLINE_MS = 5_000
 
 type BufferSnapshotsParts = {
-  client: Pick<DaemonClient, 'protocolVersion' | 'request' | 'supportsVisibleProjectionSnapshot'>
+  client: Pick<DaemonClient, 'protocolVersion' | 'request' | 'supportsVisibleProjectionSnapshot'> &
+    Partial<Pick<DaemonClient, 'supportsComposerVerification'>>
   historyManager: HistoryManager | null
   historyReader: HistoryReader | null
   needs: CheckpointNeeds
@@ -57,6 +58,12 @@ export class DaemonPtyBufferSnapshots {
     }
     try {
       const visibleProjection = opts.visibleProjection && this.supportsVisibleProjectionSnapshot()
+      if (
+        opts.verifyComposer &&
+        (!visibleProjection || !this.parts.client.supportsComposerVerification?.())
+      ) {
+        return null
+      }
       const scrollbackRows = opts.visibleProjection
         ? 0
         : normalizeDesktopTerminalSnapshotRows(opts.scrollbackRows)
@@ -65,6 +72,7 @@ export class DaemonPtyBufferSnapshots {
       >('getSnapshot', {
         sessionId: id,
         ...(scrollbackRows !== undefined ? { scrollbackRows } : {}),
+        ...(opts.verifyComposer ? { verifyComposer: true } : {}),
         ...(visibleProjection ? { visibleProjection: true } : {})
       })
       // Older v19 snapshots lack the absolute sequence needed to reconcile data queued on the other socket.

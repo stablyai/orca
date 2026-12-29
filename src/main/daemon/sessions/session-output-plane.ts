@@ -220,8 +220,12 @@ export class SessionOutputPlane {
     }
   }
 
-  getVisibleProjection(): TerminalVisibleProjectionSnapshot | null {
-    const base = this.disposed ? null : this.emulatorSlot.getVisibleProjection()
+  getVisibleProjection(observe = false): TerminalVisibleProjectionSnapshot | null {
+    const base = this.disposed
+      ? null
+      : observe
+        ? this.emulatorSlot.observeComposer()
+        : this.emulatorSlot.getVisibleProjection()
     if (!base) {
       return null
     }

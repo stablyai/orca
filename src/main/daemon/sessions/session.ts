@@ -1,3 +1,8 @@
+import {
+  isTerminalHoverOrWheelReportOnly,
+  isUntypedTerminalInput
+} from '#shared/terminal/input/terminal-untyped-input'
+import type { RuntimeComposerEvidence } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PosixIdlePtyGuard } from '../../pty/process-retirement/idle-pty-teardown-refusal'
 import { createSessionInitialOutput } from './session-initial-output'
@@ -28,7 +33,10 @@ import type {
   ShellReadyState,
   TakePendingOutputResult
 } from '../protocol/daemon-rpc-contract'
-import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
+import type {
+  TerminalSnapshot,
+  TerminalVisibleProjectionSnapshot
+} from '../protocol/terminal-snapshot'
 import type { TerminalExitCause } from '../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 
 export class Session extends SessionProcessInspection {
@@ -52,6 +60,66 @@ export class Session extends SessionProcessInspection {
   protected readonly recoveryBarrier: TerminalShellRecoveryBarrier
   private readonly wslShellExit: WslShellExitMarkerScanner | null
 
+  private readonly observationId = randomUUID()
+  private inputRevision = 0
+  private paintGeneration = 0
+  private cleanStart: number | null = null
+  private needsPaint = true
+  private erasePrefixLength = 0
+
+  private blockedPaint(): boolean {
+    return (
+      this.shellReady.isGatingWrites ||
+      this.shellReady.hasQueuedInput ||
+      this.shellReady.hasHeldOutput ||
+      this.startupIngress.hasHeldOutput ||
+      this.recoveryBarrier.hasHeldOutput
+    )
+  }
+
+  private invalidatePaint(): void {
+    this.paintGeneration++
+    this.cleanStart = null
+    this.needsPaint = true
+    this.erasePrefixLength = 0
+  }
+
+  override noteInputWritten(data?: string): void {
+    super.noteInputWritten(data)
+    if (data && (isUntypedTerminalInput(data) || isTerminalHoverOrWheelReportOnly(data))) {
+      return
+    }
+    this.inputRevision++
+    this.invalidatePaint()
+  }
+
+  async verifyComposer(): Promise<TerminalVisibleProjectionSnapshot | null> {
+    if (!this.isAlive || this.blockedPaint()) {
+      return null
+    }
+    const generation = this.paintGeneration
+    await this.output.flushParsedWrites()
+    if (!this.isAlive || this.blockedPaint() || generation !== this.paintGeneration) {
+      return null
+    }
+    const snapshot = this.output.getVisibleProjection(true)
+    if (!snapshot) {
+      return null
+    }
+    const { observation } = snapshot.visibleProjection
+    const composer: RuntimeComposerEvidence = this.needsPaint
+      ? { state: 'unknown', reason: 'input-pending' }
+      : observation === 'empty' || observation === 'text'
+        ? {
+            state: observation,
+            incarnationId: this.incarnationId,
+            inputRevision: `${this.observationId}.${this.inputRevision}`
+          }
+        : { state: 'unknown', reason: observation ?? 'unrecognized' }
+    snapshot.visibleProjection.composer = composer
+    return snapshot
+  }
+
   constructor(opts: SessionOptions) {
     super(opts.subprocess)
     this.initialOutput = createSessionInitialOutput(opts)
@@ -67,7 +135,34 @@ export class Session extends SessionProcessInspection {
     const canSuspend = () =>
       this._state === 'exited' ||
       (this.shellReady !== undefined && this.shellReady.state !== 'pending')
-    const pipeline = createSessionOutputPipeline(opts, isAlive, canSuspend)
+    const pipeline = createSessionOutputPipeline(opts, isAlive, canSuspend, (emission) => {
+      // A delayed release can advance outputSequence after a write, even though the
+      // PTY produced the entire frame before it. Only count synchronous, intact spans.
+      this.paintGeneration++
+      if (
+        this.cleanStart !== emission.rawStartSeq ||
+        emission.transformed ||
+        emission.rawEndSeq - emission.rawStartSeq !== emission.data.length
+      ) {
+        this.invalidatePaint()
+        return
+      }
+      this.cleanStart = emission.rawEndSeq
+      // A complete erase starts a new screen. The projected frame still has to
+      // contain a recognized composer once all its chunks have been parsed.
+      if (this.needsPaint) {
+        const erase = '\x1b[2J'
+        const prefix = erase.slice(0, this.erasePrefixLength)
+        const data = prefix + emission.data
+        // Only retain a count of split CSI bytes. Input or a delayed release resets it.
+        this.erasePrefixLength =
+          data.length < erase.length && erase.startsWith(data) ? data.length : 0
+        // oxlint-disable-next-line no-control-regex -- CSI erase display after optional mode controls.
+        if (/^(?:\x1b\[[?0-9;]*[a-zA-Z])*\x1b\[2J/.test(data)) {
+          this.needsPaint = false
+        }
+      }
+    })
     this.output = pipeline.output
     this.recoveryBarrier = pipeline.recoveryBarrier
     this.startupIngress = pipeline.startupIngress
@@ -84,6 +179,11 @@ export class Session extends SessionProcessInspection {
       shellReady = createSessionShellReady(opts, this.output, this)
       this.shellReady = shellReady
       this.subprocess.onData((data) => {
+        const startRevision = this.paintGeneration
+        const startSeq = this.startupIngress.acceptedRawSequence
+        const clean =
+          !this.blockedPaint() &&
+          (this.erasePrefixLength > 0 || !this.output.getPartialEscapeTailAnsi())
         this.noteOutput()
         // Only the startup command has been written. Under a login wrapper the shell names its own PID.
         const shellPid = this.shellIsRootChild ? this.shellReady.startupShellPid : this.pid
@@ -95,7 +195,15 @@ export class Session extends SessionProcessInspection {
         }
         this.wslShellExit?.observe(data)
         if (!this._disposed) {
-          this.shellReady.ingestSubprocessData(data)
+          this.cleanStart = clean && startRevision === this.paintGeneration ? startSeq : null
+          try {
+            this.shellReady.ingestSubprocessData(data)
+          } finally {
+            this.cleanStart = null
+            if (this.blockedPaint()) {
+              this.invalidatePaint()
+            }
+          }
         }
       })
       this.subprocess.onExit((code, cause) => this.handleSubprocessExit(code, cause))
@@ -179,6 +287,7 @@ export class Session extends SessionProcessInspection {
       return
     }
     this.repaintNudge.retire()
+    this.invalidatePaint()
     this.output.resize(next.cols, next.rows)
     this.subprocess.resize(next.cols, next.rows, cell)
   }
@@ -248,6 +357,7 @@ export class Session extends SessionProcessInspection {
     await this.output.flushParsedWrites()
   }
   clearScrollback = (): void => {
+    this.invalidatePaint()
     const sentCtrlL = this.output.clearScrollback(this.subprocess, this.shellReady.isGatingWrites)
     // A running program keeps diffing against the frame the clear erased; an idle prompt needs no redraw.
     if (!sentCtrlL && this.recoveryBarrier.commandActivity !== 'idle') {

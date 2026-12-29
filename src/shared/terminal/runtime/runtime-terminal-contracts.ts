@@ -215,13 +215,31 @@ export type RuntimeTerminalRowMetadata = {
   trailingSpaces: number
 }
 
+export type ComposerObservation = 'empty' | 'text' | 'ambiguous' | 'unrecognized'
+export type RuntimeComposerEvidence =
+  | { state: 'empty' | 'text'; incarnationId: string; inputRevision: string }
+  | {
+      state: 'unknown'
+      reason:
+        | 'screen-unavailable'
+        | 'unbound'
+        | 'stale-frame'
+        | 'grid-mismatch'
+        | 'input-pending'
+        | 'ambiguous'
+        | 'unrecognized'
+    }
+
 export type RuntimeTerminalProjection = Pick<RuntimeTerminalRead, 'draft' | 'tailRows'> & {
   lines: string[]
   /** The composer as painted, dim suggestions included, for internal held-prompt checks. */
   composerDraft?: string
+  observation?: ComposerObservation
+  composer?: RuntimeComposerEvidence
 }
 
 export type RuntimeTerminalRead = {
+  composer?: RuntimeComposerEvidence
   handle: string
   status: RuntimeTerminalState
   tail: string[]

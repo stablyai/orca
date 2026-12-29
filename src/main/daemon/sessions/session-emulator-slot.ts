@@ -52,6 +52,9 @@ export class SessionEmulatorSlot {
     this.state = opts.initialCheckpoint
       ? { kind: 'suspended', checkpoint: opts.initialCheckpoint }
       : { kind: 'resident', emulator: opts.emulator! }
+    if (this.state.kind === 'resident') {
+      this.state.emulator.trackComposerBuffer()
+    }
     this.recreateOptions = opts.recreateOptions
     this.canSuspend = opts.canSuspend
     this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
@@ -236,6 +239,18 @@ export class SessionEmulatorSlot {
     return emulator.hasWriteGap ? null : emulator.getSnapshot(opts)
   }
 
+  // Observation must neither wake a suspended terminal nor extend its idle deadline.
+  observeComposer(): BaseVisibleProjectionSnapshot | null {
+    if (this.state.kind !== 'resident' || this.state.emulator.hasPendingPaint) {
+      return null
+    }
+    const frame = projectResidentVisibleProjection(this.state.emulator, true)
+    if (!this.state.emulator.hasClearedActiveBuffer) {
+      frame.visibleProjection.observation = 'ambiguous'
+    }
+    return frame
+  }
+
   getVisibleProjection(): BaseVisibleProjectionSnapshot | null {
     if (this.state.kind === 'disposed') {
       return null
@@ -290,6 +305,7 @@ export class SessionEmulatorSlot {
     if (recoveredFromFailure) {
       this.currentDelayMs = null
     }
+    emulator.trackComposerBuffer()
     this.state = { kind: 'resident', emulator }
     this.lastActivityAt = Date.now()
     this.activitySinceArm = false

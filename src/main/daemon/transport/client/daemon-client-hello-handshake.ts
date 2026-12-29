@@ -45,6 +45,7 @@ export type DaemonClientOptions = {
 }
 
 export type DaemonControlCapabilities = {
+  readonly composerVerification?: boolean
   readonly visibleProjectionSnapshots: boolean
   readonly inputFocusClaim: boolean
 }
@@ -143,6 +144,7 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             streamFraming,
             resizeModel,
             capabilities: {
+              composerVerification: role === 'control' && response.composerVerification === true,
               visibleProjectionSnapshots:
                 role === 'control' && response.visibleProjectionSnapshots === true,
               inputFocusClaim: role === 'control' && response.inputFocusClaim === true

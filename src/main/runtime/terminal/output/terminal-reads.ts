@@ -1,3 +1,4 @@
+import { VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS } from './provider-snapshot-budget'
 import type { RuntimeTerminalRead } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrchestrationDb } from '../../orchestration/db/orchestration-db'
 import { readStructuredWorkerTerminal } from '../../orchestration/terminal-authority/structured-sessions/structured-worker-terminal-read'
@@ -20,6 +21,12 @@ import {
 import type { TerminalScreens } from './terminal-screens'
 
 export type TerminalReadsHost = {
+  composerBinding(ptyId: string): {
+    incarnationId: string | null | undefined
+    input: number
+    controller: number
+    pending: boolean
+  }
   getOrchestrationDb(): OrchestrationDb | null
   /** The kept output of a handle that names a slept agent. */
   sleptAgentHandle(handle: string): Parameters<typeof readSleptAgentTerminal>[1] | null
@@ -47,6 +54,17 @@ export class TerminalReads {
     handle: string,
     opts: { cursor?: number; limit?: number; screen?: boolean } = {},
     providerSnapshot: RuntimeProviderSnapshotReadOptions = {}
+  ): Promise<RuntimeTerminalRead> {
+    const result = await this.readOutput(handle, opts, providerSnapshot)
+    return opts.screen && !result.composer
+      ? { ...result, composer: { state: 'unknown', reason: 'screen-unavailable' } }
+      : result
+  }
+
+  private async readOutput(
+    handle: string,
+    opts: { cursor?: number; limit?: number; screen?: boolean },
+    providerSnapshot: RuntimeProviderSnapshotReadOptions
   ): Promise<RuntimeTerminalRead> {
     // Structured workers have no PTY/leaf; read their journal before PTY lookup can falsely call the handle stale.
     const structured = await readStructuredWorkerTerminal({
@@ -113,19 +131,45 @@ export class TerminalReads {
     read: RuntimeTerminalRead,
     opts: { limit?: number } = {}
   ): Promise<RuntimeTerminalRead> {
+    const start = performance.now()
+    const before = this.host.composerBinding(ptyId)
     const visibleState = await this.screens.readVisible(ptyId)
-    const projection =
-      visibleState ??
-      (await this.painted.readProviderTail(ptyId, opts.limit, { visibleScreenOnly: true }))
-    if (projection.lines.length === 0) {
+    const fallback = visibleState
+      ? undefined
+      : await this.painted.readProviderTail(ptyId, opts.limit, { visibleScreenOnly: true })
+    const frame = visibleState ?? fallback?.providerFrame
+    const projection = frame ?? fallback
+    if (!projection || projection.lines.length === 0) {
       return { ...read, source: 'screen-unavailable' }
     }
-    return buildVisibleSnapshotReadFallback(
+    const result = buildVisibleSnapshotReadFallback(
       read,
       projection.lines,
       opts.limit,
       projection.draft,
       projection.tailRows
     )
+    if (!frame || !before.incarnationId || before.pending) {
+      return {
+        ...result,
+        composer: { state: 'unknown', reason: before.pending ? 'input-pending' : 'unbound' }
+      }
+    }
+    const composer = await this.screens.verifyComposer(
+      ptyId,
+      frame,
+      VISIBLE_TERMINAL_SNAPSHOT_TIMEOUT_MS - (performance.now() - start)
+    )
+    const after = this.host.composerBinding(ptyId)
+    if (
+      before.incarnationId !== after.incarnationId ||
+      before.input !== after.input ||
+      after.pending ||
+      before.controller !== after.controller ||
+      (composer.state !== 'unknown' && composer.incarnationId !== after.incarnationId)
+    ) {
+      return { ...result, composer: { state: 'unknown', reason: 'stale-frame' } }
+    }
+    return { ...result, composer }
   }
 }

@@ -146,7 +146,7 @@ export abstract class SessionProcessInspection {
   }
 
   protected writeInput(data: string): void {
-    this.noteInputWritten()
+    this.noteInputWritten(data)
     this.subprocess.write(data)
   }
 
@@ -154,7 +154,7 @@ export abstract class SessionProcessInspection {
   startupInputQueued: () => boolean = () => false
 
   /** Every PTY write, queued startup commands included, ends the recorded idle prompt. */
-  noteInputWritten(): void {
+  noteInputWritten(_data?: string): void {
     this.recoveryBarrier.forgetIdlePromptOnInput()
     this._inputWrites += 1
     this.lastInputAt = this._lastActivityAt = Date.now()

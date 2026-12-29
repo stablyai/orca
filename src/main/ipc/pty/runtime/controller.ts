@@ -187,6 +187,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return requestSerializedBuffer(ptyId, opts)
     },
     serializeProviderBuffer: serializeProviderBufferFromRuntimeController,
+    hasQueuedInput: (ptyId) => deps.pendingHeldInputWriteByPty?.has(ptyId) === true,
     supportsVisibleProjectionSnapshot: supportsVisibleProjectionSnapshotFromRuntimeController,
     canProvideAuthoritativeBufferSnapshot:
       canProvideAuthoritativeBufferSnapshotFromRuntimeController,
