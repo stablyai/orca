@@ -61,6 +61,14 @@ export class SparseCells<T> {
   }
 
   public set(col: number, value: T): void {
+    if (col - this._start === this._values.length) {
+      this._values.push(value);
+    } else {
+      this._setOutOfOrder(col, value);
+    }
+  }
+
+  private _setOutOfOrder(col: number, value: T): void {
     const values = this._values;
     if (col < this._start) {
       // Rebase once to column 0, so right-to-left writes stay linear.
@@ -507,6 +515,13 @@ export class BufferLine implements IBufferLine {
 
   /** Expand a compacted scrollback line back to `this.length` cells before mutating it. */
   public _ensureUnpacked(): void {
+    // Runs for every cell written: small enough to be inlined there.
+    if (this._compactChars !== null || this._data.length < this.length * Constants.CELL_INDICIES) {
+      this._unpack();
+    }
+  }
+
+  private _unpack(): void {
     const target = this.length * Constants.CELL_INDICIES;
     if (this._compactChars !== null) {
       const data = new Uint32Array(target);
@@ -539,9 +554,6 @@ export class BufferLine implements IBufferLine {
       this._data = data;
       this._compactChars = null;
       this._styleOrCombined = null;
-      return;
-    }
-    if (this._data.length >= target) {
       return;
     }
     const data = new Uint32Array(target);

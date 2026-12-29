@@ -1,11 +1,13 @@
 {
   "arms": {
     "base": "936d16c9b179710a104ad5d117e773a95efef05b",
-    "fix": "21b4c834cb2581411bdc248f6871394890b6b459",
-    "fixB": "7379c77f7f1059b811da667375f0b4c4bcb91285"
+    "fix": "5ceaba6c008132f6658f8176ad0de149ed00bb1d",
+    "evMain": "73c6eb466b5d20be385ee6bfd06b4723663c9520",
+    "bothMain": "a9f799a2e4cec421812777463fecf8d6a7e87d16",
+    "setStore": "7f7eed00d9f8e20c2d457fc9a255822a6ed99f6c"
   },
-  "rounds": 24,
+  "rounds": 18,
   "only": {
-    "page": "read seq,read logs,parse marks,read marks,parse wide,read wide,read tui,parse linkrow,read linkrow,open"
+    "page": "read logs,parse marks,read marks,parse wide,read wide,parse linkrow,read linkrow,open"
   }
 }
