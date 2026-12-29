@@ -244,14 +244,16 @@ function endAtProseMark(construct: Construct): Construct {
   }
 }
 
-/** The processor's own GFM url rules, tried first and ended at prose marks. */
+/** The processor's own GFM url rules, tried first and ended at prose marks. An email rule keeps its place before them. */
 function proseUrlSyntax(extensions: readonly Extension[] = []): Extension {
   const text: Record<number, Construct[]> = {}
   for (const start of [72, 87, 104, 119]) {
     text[start] = extensions
       .flatMap((extension) => extension.text?.[start] ?? [])
-      .filter(({ name }) => name === 'protocolAutolink' || name === 'wwwAutolink')
-      .map(endAtProseMark)
+      .filter(({ name }) => name?.endsWith('Autolink'))
+      .map((construct) =>
+        construct.name === 'emailAutolink' ? construct : endAtProseMark(construct)
+      )
   }
   return { text }
 }
@@ -321,7 +323,13 @@ export function remarkAutolinkLiteralProseBoundary(
         remaining[run] -= parses
         remaining.strikeChars -= parsedChars
       }
-      const split = pieces.flatMap((piece, index) => plain[index] ?? parseInline(piece))
+      // A link found in the finished text has nothing left to parse, and its text no longer shows what was escaped.
+      const isParsed = literal?.start === Infinity
+      const split = pieces.flatMap(
+        (piece, index) =>
+          plain[index] ??
+          (isParsed && index > 0 ? { type: 'text', value: piece } : parseInline(piece))
+      )
       if (literal) {
         emphasizeCutUrl(children, split, pieces[0], source, literal.start, strikesSingleTilde)
       }
