@@ -167,7 +167,7 @@ export class RuntimeBrowserPart implements RuntimeBrowser {
 
   // Why: browser profiles change in main's session registry, outside runtime methods.
   notifyBrowserProfilesChanged(): void {
-    this.deps.window.notifier?.browserProfilesChanged?.()
+    this.deps.window.notifier?.browserProfilesChanged()
     this.deps.events.emitClientEvent({ type: 'browserProfilesChanged' })
   }
 

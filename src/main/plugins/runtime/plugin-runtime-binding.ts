@@ -143,7 +143,10 @@ export function bindPluginRuntime(
   installPluginHookRunner(service, runtime.parts.records)
   const stopOpenedTerminalPruning = installPluginOpenedTerminalPruning(service)
   registerCleanup?.(stopOpenedTerminalPruning)
-  const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(service, runtime)
+  const stopAutomationOwnershipEnd = installPluginAutomationOwnershipEnd(
+    service,
+    runtime.parts.commands.automations
+  )
   registerCleanup?.(stopAutomationOwnershipEnd)
   const stopMcpServerSync = installPluginMcpServerSync(service, () => {
     runtime.parts.events.notifyMcpServersChanged()

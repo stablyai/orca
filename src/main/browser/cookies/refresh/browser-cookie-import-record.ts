@@ -117,7 +117,8 @@ function change(apply: (records: StoredRecords) => StoredRecords | null): Promis
       )
       await renameFileWithWindowsRetryAsync(tmp, path)
       loaded = Promise.resolve(next)
-    } catch {
+    } catch (error) {
+      console.warn('[browser-cookies] Failed to save import records:', error)
       await unlink(tmp).catch(() => {})
     }
   })

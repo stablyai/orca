@@ -701,8 +701,7 @@
 3 src/main/native-chat/chat-deletion/orca-chat-delete.ts
 2 src/main/native-chat/session-file-resolver.ts
 1 src/main/network/macos-tailscale-dns-diagnostic.ts
-3 src/main/node-runtime/managed-runtime-installation.ts
-1 src/main/node-runtime/managed-runtime-release-install.ts
+2 src/main/node-runtime/managed-runtime-installation.ts
 1 src/main/node-runtime/managed-runtime-release-users.ts # the windows-process-tree loader: one cached readFileSync per process (relay addon check); read only when a launch runs from a managed release
 1 src/main/node-runtime/managed-runtime-release.ts
 9 src/main/notebook/python-environments.ts
@@ -1199,7 +1198,7 @@
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-calls.ts
 2 src/main/runtime/orchestration/federation/remote-owned/remote-owned-item-mail.ts
 3 src/main/runtime/orchestration/federation/remote-owned/remote-owned-reads.ts
-27 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
+26 src/main/runtime/orchestration/federation/remote-owned/remote-owned-route.ts
 9 src/main/runtime/orchestration/federation/remote-owned/remote-owned-start.ts
 6 src/main/runtime/orchestration/federation/remote-owned/remote-owned-stop.ts
 8 src/main/runtime/orchestration/federation/remote-owned/remote-stop-proof-settlement.ts # one lifecycle transaction reconciling a remote dispatch's proven terminal state and interruption Task half on workerStop, around orchestration DB writes that were already synchronous

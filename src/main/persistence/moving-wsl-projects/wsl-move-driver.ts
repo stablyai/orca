@@ -23,6 +23,7 @@ import {
   writeWslMoveCutover
 } from './cutover-recovery/wsl-move-cutover-journal'
 import { journalSleptWslMove } from './execution/wsl-move-driver-journal'
+import { unlistedWslMoveWorkspacesCheck } from './execution/wsl-move-unlisted-workspaces'
 import { withWslMoveLeftOnSource } from './execution/wsl-move-driver-left-on-source'
 import type { WslMoveDriverDeps, WslMoveHost } from './execution/wsl-move-driver-ports'
 import {
@@ -82,15 +83,17 @@ export async function moveProjectsToWslHost(
   const migrationId = deps.newMigrationId()
   running.migrationId = migrationId
   let pausedFocus: WslMoveFocusBeforePause | null = null
+  const afterMove: { checkUnlisted?: () => Promise<string[]> } = {}
   // Anything unforeseen: back to zero without the host, which never resets a possible commit.
   // The run may read a bridge project that is offline: moving it is the way out.
-  return runAsWslBridgeMove(() =>
+  const result = await runAsWslBridgeMove(() =>
     reportWslMoveRunEnd(
       deps,
       request.distro,
       (tracked) =>
-        runMove(tracked, request, migrationId, running, (focus) => {
+        runMove(tracked, request, migrationId, running, (focus, prepared) => {
           pausedFocus = focus
+          afterMove.checkUnlisted = unlistedWslMoveWorkspacesCheck(tracked, prepared)
         })
           .catch((error: unknown) =>
             putBack(tracked, null, migrationId, errorMessage(error), error)
@@ -103,6 +106,15 @@ export async function moveProjectsToWslHost(
       () => pausedFocus
     )
   )
+  if (result.outcome === 'moved' && afterMove.checkUnlisted) {
+    // Not awaited: the projects are usable, and the result must not wait for it.
+    void runAsWslBridgeMove(afterMove.checkUnlisted).then((names) => {
+      if (names.length > 0) {
+        deps.noteUnlistedWorkspaces?.(request.distro, names)
+      }
+    })
+  }
+  return result
 }
 
 async function runMove(
@@ -110,7 +122,7 @@ async function runMove(
   request: WslMoveRequest,
   migrationId: string,
   running: RunningWslMove,
-  onPausing: (focus: WslMoveFocusBeforePause | null) => void = () => {}
+  onPausing: (focus: WslMoveFocusBeforePause | null, prepared: WslMovePrepared) => void = () => {}
 ): Promise<WslMoveResult> {
   const { signal } = running.controller
   const { distro } = request
@@ -145,7 +157,14 @@ async function runMove(
   if (starting.length > 0) {
     return refusal('wsl_move_terminals_blocked', {
       detail: 'terminals-starting',
-      blockers: [{ kind: 'unverifiable', ids: starting, actions: ['wait'] }]
+      blockers: [
+        {
+          kind: 'unverifiable',
+          ids: starting,
+          actions: ['wait'],
+          causes: Object.fromEntries(starting.map((id) => [id, 'starting' as const]))
+        }
+      ]
     })
   }
   // The wait can take 20 s.
@@ -159,7 +178,7 @@ async function runMove(
   deps.progress({ distro, step: 'pausing-terminals', migrationId })
   // Before the pause: sleeping the active workspace clears the focus the rewrite moves to the host.
   const focusBeforePause = deps.sessionFocus()
-  onPausing(wslMoveFocusInScope(focusBeforePause, scope.workspaceIds))
+  onPausing(wslMoveFocusInScope(focusBeforePause, scope.workspaceIds), prepared)
   const paused = await pauseWslMoveScope(deps, scope, request.sleptPanes)
   if ('outcome' in paused) {
     return paused
@@ -257,7 +276,7 @@ async function moveQuiesced(
   deps.progress({ distro, step: 'copying', migrationId, phase: quiesced.phase })
   const staged = await stageWslMove(deps, host, quiesced)
   stopIfCancelled()
-  const blobs = await collectWslMoveBlobs(deps, quiesced, again.worktrees, slept)
+  const blobs = await collectWslMoveBlobs(deps, quiesced, again, slept)
   const { snapshotBytes, bytesTotal } = wslMoveCopyBytes(quiesced, blobs.descriptors)
   deps.progress({
     distro,

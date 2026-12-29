@@ -12,7 +12,7 @@ import type { AgentSessionCapabilities } from '../../capabilities/agent-session-
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<
-    'model' | 'effort' | 'fastMode' | 'serviceTier' | 'interactionMode',
+    'model' | 'effort' | 'ultracode' | 'fastMode' | 'serviceTier' | 'interactionMode',
     'saved' | 'seeded' | 'policy'
   >
 >
@@ -67,6 +67,8 @@ export type AgentSessionOptionsResult = {
     effort?: string
     /** Child-scoped actual for display only; effort remains accepted raw input. */
     reportedEffort?: string
+    /** Claude's Ultracode, beside the level; a legacy `ultracode` effort means Extra high with it on. */
+    ultracode?: boolean
     /** Canonical preference for the next turn. Explicit false is meaningful. */
     fastMode?: boolean
     /** Next-turn service tier id where the model lists `serviceTiers`; `default` is standard. */
