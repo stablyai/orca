@@ -214,7 +214,7 @@ function inlineTokens(
       break
     }
   }
-  const markup = maskQuotedGlobMarks(text)
+  const markup = maskQuotedGlobMarks(source)
   const tokens: InlineToken[] = []
   let literalStart = 0
   let literalEnd = 0
