@@ -97,28 +97,22 @@ function wslMoveChatBlockerTitle(
 /** Waiting helps only while no terminal is one that Orca can never check. */
 function unverifiableHint(blocker: WslMoveBlocker, t: Translate): string {
   const toClose = wslMovePanesToClose(blocker).length
-  const noTab = Object.values(blocker.causes ?? {}).filter((cause) => cause === 'no_pane').length
+  // Resource Manager also lists other projects' terminals, so the text names whose to end.
+  const hasNoTab = Object.values(blocker.causes ?? {}).includes('no_pane')
   const hints = [
     ...(toClose === 1
       ? [t('wslMove.blockerHint.closeTerminal', 'Close this terminal, then check again.')]
       : toClose > 1
         ? [t('wslMove.blockerHint.closeTerminals', 'Close these terminals, then check again.')]
         : []),
-    ...(noTab === 1
+    ...(hasNoTab
       ? [
           t(
-            'wslMove.blockerHint.endTerminalNoTab',
-            'Open Resource Manager in the status bar, end the terminal that has no tab, then check again.'
+            'wslMove.blockerHint.endTerminalsNoTab',
+            'Open Resource Manager in the status bar and end the terminals of these projects that have no tab, then check again.'
           )
         ]
-      : noTab > 1
-        ? [
-            t(
-              'wslMove.blockerHint.endTerminalsNoTab',
-              'Open Resource Manager in the status bar, end the terminals that have no tab, then check again.'
-            )
-          ]
-        : [])
+      : [])
   ]
   return hints.length > 0
     ? hints.join(' ')

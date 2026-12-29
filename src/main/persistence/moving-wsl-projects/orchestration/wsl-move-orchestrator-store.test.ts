@@ -165,7 +165,7 @@ describe('WSL move orchestrator sidecar', () => {
   it.each([
     ['of an older build, without reasons', undefined, undefined],
     ['with its reasons', { p: 'no_shell' }, { p: 'no_shell' }],
-    ["with a newer build's reason", { p: 'from_a_newer_build' }, undefined]
+    ["with a newer build's reason", { p: 'no_shell', q: 'from_a_newer_build' }, { p: 'no_shell' }]
   ])('keeps a waiting move %s', (_name, causes, read) => {
     const blocker = { kind: 'unverifiable', ids: ['p'], actions: ['wait', 'skip-project'] }
     const record = {

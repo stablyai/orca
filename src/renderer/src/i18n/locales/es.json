@@ -31357,8 +31357,7 @@
       "unverifiable": "Espera un momento y vuelve a comprobarlo. No se detiene nada para hacer el traslado.",
       "closeTerminal": "Cierra esta terminal y vuelve a comprobarlo.",
       "closeTerminals": "Cierra estas terminales y vuelve a comprobarlo.",
-      "endTerminalNoTab": "Abre el Administrador de recursos en la barra de estado, finaliza la terminal sin pestaña y vuelve a comprobarlo.",
-      "endTerminalsNoTab": "Abre el Administrador de recursos en la barra de estado, finaliza las terminales sin pestaña y vuelve a comprobarlo.",
+      "endTerminalsNoTab": "Abre el Administrador de recursos en la barra de estado, finaliza las terminales de estos proyectos que no tienen pestaña y vuelve a comprobarlo.",
       "wait": "Espera a que termine y vuelve a comprobarlo.",
       "scrollbackTooLarge": "Borra la salida de esas terminales y vuelve a comprobarlo."
     },

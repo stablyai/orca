@@ -29958,8 +29958,7 @@
       "unverifiable": "Wait a moment, then check again. Nothing is stopped to make the move happen.",
       "closeTerminal": "Close this terminal, then check again.",
       "closeTerminals": "Close these terminals, then check again.",
-      "endTerminalNoTab": "Open Resource Manager in the status bar, end the terminal that has no tab, then check again.",
-      "endTerminalsNoTab": "Open Resource Manager in the status bar, end the terminals that have no tab, then check again.",
+      "endTerminalsNoTab": "Open Resource Manager in the status bar and end the terminals of these projects that have no tab, then check again.",
       "wait": "Wait for it to finish, then check again.",
       "scrollbackTooLarge": "Clear the terminal output in those terminals, then check again."
     },

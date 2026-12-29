@@ -30701,8 +30701,7 @@
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
       "closeTerminal": "关闭此终端，然后重新检查",
       "closeTerminals": "关闭这些终端，然后重新检查",
-      "endTerminalNoTab": "在状态栏中打开资源管理器，结束没有标签页的终端，然后重新检查",
-      "endTerminalsNoTab": "在状态栏中打开资源管理器，结束所有没有标签页的终端，然后重新检查",
+      "endTerminalsNoTab": "在状态栏中打开资源管理器，结束这些项目中没有标签页的终端，然后重新检查",
       "wait": "等待其完成，然后重新检查",
       "scrollbackTooLarge": "清除这些终端中的输出，然后重新检查"
     },

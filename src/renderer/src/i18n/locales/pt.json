@@ -31281,8 +31281,7 @@
       "unverifiable": "Aguarde um momento e verifique novamente. Nada é interrompido para que a movimentação aconteça.",
       "closeTerminal": "Feche este terminal e verifique novamente.",
       "closeTerminals": "Feche estes terminais e verifique novamente.",
-      "endTerminalNoTab": "Abra o Gerenciador de Recursos na barra de status, encerre o terminal sem aba e verifique novamente.",
-      "endTerminalsNoTab": "Abra o Gerenciador de Recursos na barra de status, encerre os terminais sem aba e verifique novamente.",
+      "endTerminalsNoTab": "Abra o Gerenciador de Recursos na barra de status, encerre os terminais destes projetos que não têm aba e verifique novamente.",
       "wait": "Aguarde até que termine e verifique novamente.",
       "scrollbackTooLarge": "Limpe a saída desses terminais e verifique novamente."
     },

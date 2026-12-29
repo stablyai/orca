@@ -30,6 +30,18 @@ export type WslBridgeHoldDetails = {
   conflictWith?: WslMovePathConflictWith[]
 }
 
+/** Saved causes without a newer build's reasons, which must not cost the record or the others. */
+export function knownWslMoveCauses(
+  saved: Readonly<Record<string, unknown>>
+): Record<string, WslMoveUnverifiableReason> {
+  return Object.fromEntries(
+    Object.entries(saved).flatMap(([id, cause]) => {
+      const known = WSL_MOVE_UNVERIFIABLE_REASON_VALUES.find((reason) => reason === cause)
+      return known ? [[id, known]] : []
+    })
+  )
+}
+
 type WithCauses = { causes?: Readonly<Record<string, WslMoveUnverifiableReason>> }
 
 export function wslMoveUnverifiableReasons(
