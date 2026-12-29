@@ -51,6 +51,20 @@ describe('isDesktopHookRepoTrusted', () => {
   })
 })
 
+it('reports a fresh Always trust for a VM as revocable repo-wide trust', async () => {
+  const saved = { r1: { all: { approvedAt: 1 } } }
+  const state = Object.assign(stateWith('git', {}), {
+    openModal: (
+      _modal: string,
+      data: { onResolve: (decision: 'trust', persistence: Promise<typeof saved>) => void }
+    ) => data.onResolve('trust', Promise.resolve(saved))
+  })
+  const args = ['local', undefined, undefined, undefined, 'vm'] as const
+  expect(
+    await confirmScriptContent(state, 'r1', 'issueCommand', 'echo fixture', ...args)
+  ).toMatchObject({ decision: 'run', repoWideTrusted: true })
+})
+
 describe('desktop setup trust', () => {
   it('requires inspection even when another hook has been approved', () => {
     const state = stateWith('folder', { r1: { archive: setupApproved.r1.setup } })

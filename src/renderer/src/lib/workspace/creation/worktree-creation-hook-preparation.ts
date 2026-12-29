@@ -57,7 +57,7 @@ export async function prepareWorktreeCreationHooks(
   let issueCommandSource: WorktreeCreationRequest['issueCommandSource']
   if (preparation.issueCommand && preparation.executionHostId && trustDecision !== 'skip') {
     const confirmed = await readAndConfirmRuntimeIssueCommand(
-      useAppStore.getState(),
+      useAppStore.getState,
       request.repoId,
       preparation.executionHostId,
       isCancelled,
