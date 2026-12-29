@@ -8,7 +8,7 @@ import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 const LEFT_PANEL = `#${WORKSPACE_LIST_REGION_ID}`
 const RIGHT_PANEL = '[data-right-sidebar-open]'
 
-/** Hiding a side panel removes the control that had focus; the front pane takes the keyboard. */
+/** Hiding a side panel removes or clips the control that had focus; the front pane takes the keyboard. */
 export function useHiddenPanelFocusReturn(): void {
   useEffect(() => {
     let previous = useAppStore.getState()
@@ -23,15 +23,25 @@ export function useHiddenPanelFocusReturn(): void {
       if (hiddenPanels.length === 0 || !activeWorktreeId) {
         return
       }
-      // The panel is still on screen here; React removes it before the next frame.
-      if (document.activeElement?.closest(hiddenPanels.join(','))) {
-        requestAnimationFrame(() => {
-          const isFocusLost = document.activeElement === document.body
-          if (isFocusLost && selectWorkspaceShown(useAppStore.getState(), activeWorktreeId)) {
-            focusFrontPane(activeWorktreeId)
-          }
-        })
+      // The panel is still on screen here; React hides it before the next frame.
+      const panel = document.activeElement?.closest(hiddenPanels.join(','))
+      if (!panel) {
+        return
       }
+      const openKey = panel.id === WORKSPACE_LIST_REGION_ID ? 'sidebarOpen' : 'rightSidebarOpen'
+      requestAnimationFrame(() => {
+        const current = useAppStore.getState()
+        if (current[openKey] || !selectWorkspaceShown(current, activeWorktreeId)) {
+          return
+        }
+        const focused = document.activeElement
+        // Some controls stay mounted at zero width and would keep the keyboard.
+        if (focused instanceof HTMLElement && panel.contains(focused)) {
+          focused.blur()
+        }
+        // This leaves a control that has taken the keyboard since then alone.
+        focusFrontPane(activeWorktreeId)
+      })
     })
   }, [])
 }
