@@ -268,16 +268,16 @@ export function getWorkspaceDecisionDetails(
   const linkedIssue = workspaceRecord?.linkedIssue ?? null
   const issueCacheKey =
     linkedIssue && repo && workspaceRecord
-      ? getIssueCacheKey(
-          repo.path,
-          repo.id,
-          linkedIssue,
-          inputs.settings,
-          repo.connectionId,
-          ownerExecutionHostId,
-          true,
-          getWorktreeGitHubIssueRepository(workspaceRecord)
-        )
+      ? getIssueCacheKey({
+          repoPath: repo.path,
+          repoId: repo.id,
+          issueNumber: linkedIssue,
+          settings: inputs.settings,
+          connectionId: repo.connectionId,
+          executionHostId: ownerExecutionHostId,
+          hasRepoOwner: true,
+          ownerRepo: getWorktreeGitHubIssueRepository(workspaceRecord)
+        })
       : null
   const issue = issueCacheKey ? inputs.issueCache[issueCacheKey]?.data : null
   const issueLabel = linkedIssue
