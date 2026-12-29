@@ -17,6 +17,7 @@ const STATUS_BAR_ITEM_VALUES = [
   'muse',
   'deepseek',
   'mistral-vibe',
+  'trae',
   'ssh',
   'resource-usage',
   'ports',

@@ -106,14 +106,17 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       refreshLocal: refreshProviderUsage
     })
 
+  const traeItemEnabled = statusBarItems.includes('trae')
   const trae = useTraeUsage(
     statusBarVisible &&
+      traeItemEnabled &&
       !isWebClientLocation() &&
       !remoteOwned &&
       usageMachine.shownHostId === LOCAL_EXECUTION_HOST_ID &&
       settings != null &&
       isTuiAgentEnabled('trae', settings.disabledTuiAgents)
   )
+  const visibleTraeUsage = traeItemEnabled ? trae.usage : null
 
   if (!statusBarVisible) {
     return null
@@ -174,7 +177,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const rosterProviders = sortUsageRosterProviders(
     availableUsageProviders.filter((p) => statusBarItems.includes(p.provider))
   )
-  const hasVisibleUsageMeters = rosterProviders.length > 0 || Boolean(trae.usage)
+  const hasVisibleUsageMeters = rosterProviders.length > 0 || Boolean(visibleTraeUsage)
   // Why not a closed local bar: starting up on this computer shows no loading state.
   const awaitsReadings = remoteOwned || usageMachine.pickedHostId !== null || usageMenuOpen
   // Shown meters whose machine has not answered; hidden ones never count as loading.
@@ -193,7 +196,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   const usageLoading = pendingUsageProviders.length > 0
   const usageSurface = usageAreaSurface({
     pickedMachine: usageMachine.pickedHostId,
-    empty: !trae.usage && isUsageEmptyState(rateLimits, usageSettings),
+    empty: !visibleTraeUsage && isUsageEmptyState(rateLimits, usageSettings),
     hasMeters: hasVisibleUsageMeters,
     menuOpen: usageMenuOpen,
     loading: usageLoading
@@ -220,10 +223,11 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
       rosterProviders.some((entry) => entry.provider === provider)
     )
     setIsRefreshing(true)
+    // TRAE executable discovery runs independently so it cannot hold the shared refresh button.
+    void trae.refresh()
     await runWithFinally(
       () =>
         Promise.all([
-          trae.refresh(),
           (refreshRemote ?? refreshRateLimits)(displayedAccounts),
           refreshDetectedAgents(undefined, { wakeWslDistro: true, userInitiated: true })
         ]),
@@ -271,7 +275,7 @@ export function useStatusBarController(floatingTerminalOpen: boolean) {
   }
 
   return {
-    traeUsage: trae.usage,
+    traeUsage: visibleTraeUsage,
     answeredUsageProviders,
     anyFetching,
     anyVisible,

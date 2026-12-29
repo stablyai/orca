@@ -112,6 +112,12 @@ export function statusBarVisibilityItems(
       feature: 'usage-tracking'
     },
     {
+      id: 'trae',
+      icon: <AgentIcon agent="trae" size={14} />,
+      label: t('auto.components.status.bar.StatusBar.traeUsageMenu', 'TRAE Usage'),
+      feature: 'usage-tracking'
+    },
+    {
       id: 'ssh',
       icon: <Server className="size-3.5" />,
       label: t('auto.components.status.bar.StatusBar.24ac89df1a', 'Remote Hosts'),

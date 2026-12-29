@@ -303,7 +303,7 @@ export function UsageRosterPanel({
 
   const { bodyRef, beforeChange, waitingRows } = useUsageRosterSwitch({
     loading,
-    order: sorted.map((p) => p.provider),
+    order: traeUsage ? [...sorted.map((p) => p.provider), 'trae'] : sorted.map((p) => p.provider),
     mode: statusBarUsageMode,
     machineKey: `${machine?.pickedHostId}|${machine?.shownHostId}`
   })
@@ -408,7 +408,11 @@ export function UsageRosterPanel({
             </DropdownMenuItem>
           )
         })}
-        {traeUsage ? <TraeUsageMeter usage={traeUsage} display={display} roster /> : null}
+        {traeUsage ? (
+          <DropdownMenuItem key="trae" onSelect={(event) => event.preventDefault()}>
+            <TraeUsageMeter usage={traeUsage} display={display} roster />
+          </DropdownMenuItem>
+        ) : null}
         <UsageRosterRest
           isLoading={loading.isLoading}
           isEmpty={!traeUsage && sorted.length === 0}

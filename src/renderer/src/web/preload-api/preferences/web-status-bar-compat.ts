@@ -56,6 +56,7 @@ const LEGACY_BASELINE_STATUS_BAR_ITEMS: ReadonlySet<string> = new Set<StatusBarI
 
 // Reverse chronological order so downgraded hosts recover without dropping older supported items.
 const RECENT_STATUS_BAR_ITEMS_NEWEST_FIRST: readonly StatusBarItem[] = [
+  'trae',
   'mistral-vibe',
   'gemini',
   'copilot'

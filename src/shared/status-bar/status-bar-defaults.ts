@@ -16,6 +16,7 @@ export const DEFAULT_STATUS_BAR_ITEMS: StatusBarItem[] = [
   'muse',
   'deepseek',
   'mistral-vibe',
+  'trae',
   'ssh',
   'resource-usage',
   'ports',

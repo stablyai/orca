@@ -34,7 +34,7 @@ import { sortUsageRosterProviders } from './usage/usage-headline-sections'
 import { useResetExpiryClock } from './usage/useResetCountdownClock'
 import { usageResetTimes } from '../../../../shared/agent-usage/rate-limits/without-reset-windows'
 import { useWaitingUsageRows, withUnreadChipWidths } from './usage/usage-row-shape'
-import { TRAE_USAGE_LABEL } from '#shared/agent-usage/trae-usage'
+import { TRAE_USAGE_LABEL, type TraeUsage } from '#shared/agent-usage/trae-usage'
 import { TraeUsageMeter } from './usage/TraeUsageMeter'
 import { UsageWaitingChip } from './usage/UsageRosterSkeleton'
 import { usageAfterReset } from '../../../../shared/agent-usage/display/usage-after-reset'
@@ -130,6 +130,46 @@ function UsageNotices(p: {
   )
 }
 
+function traeChipFacts(traeUsage: TraeUsage): UsageChipFacts[] {
+  if (!traeUsage) {
+    return []
+  }
+  const remaining = traeUsage.status === 'available' ? traeUsage.remainingPercent : undefined
+  return [
+    {
+      provider: 'trae',
+      urgent: remaining === 0,
+      percentage: [remaining != null, remaining != null, remaining != null]
+    }
+  ]
+}
+
+function TraeMeasurementChips({
+  traeUsage,
+  traeChip
+}: {
+  traeUsage: TraeUsage
+  traeChip: (tight: boolean) => React.ReactNode
+}): React.JSX.Element | null {
+  if (!traeUsage) {
+    return null
+  }
+  return (
+    <>
+      {(['wide', 'medium', 'tight'] as const).map((slot, index) => (
+        <span
+          key={slot}
+          data-measure-chip="trae"
+          data-measure-level={index}
+          className="inline-flex"
+        >
+          {traeChip(USAGE_ROW_LEVELS[index]?.tightestOnly ?? false)}
+        </span>
+      ))}
+    </>
+  )
+}
+
 /** The status bar's usage chips, their roster popover and the refresh button. */
 export function StatusBarUsageArea({
   view,
@@ -172,17 +212,10 @@ export function StatusBarUsageArea({
     ]
   }))
   const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
-  const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
   const { traeUsage } = view
   const remaining = traeUsage?.status === 'available' ? traeUsage.remainingPercent : undefined
   const hasPercent = remaining != null
-  if (traeUsage) {
-    allChips.push({
-      provider: 'trae',
-      urgent: remaining === 0,
-      percentage: [hasPercent, hasPercent, hasPercent]
-    })
-  }
+  const allChips = [...chipFacts, ...waiting.map((row) => row.chip), ...traeChipFacts(traeUsage)]
   const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
   const usageLayout: UsageRowLayout = usageWidths
     ? chooseUsageRowLayout(usageWidths, allChips)
@@ -420,17 +453,7 @@ export function StatusBarUsageArea({
               </span>
             ))
           )}
-          {traeUsage &&
-            USAGE_ROW_LEVELS.map((level, index) => (
-              <span
-                key={index}
-                data-measure-chip="trae"
-                data-measure-level={index}
-                className="inline-flex"
-              >
-                {traeChip(level.tightestOnly)}
-              </span>
-            ))}
+          <TraeMeasurementChips traeUsage={traeUsage} traeChip={traeChip} />
           <span data-measure-more="" className="inline-flex">
             <UsageOverflowChip
               hidden={[]}

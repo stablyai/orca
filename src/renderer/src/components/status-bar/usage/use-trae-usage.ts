@@ -15,8 +15,16 @@ export function useTraeUsage(enabled: boolean) {
     let pending: Promise<void> | undefined
     let nextRead = 0
     let timer: ReturnType<typeof setTimeout> | undefined
-    async function read(): Promise<void> {
+
+    function schedule(): void {
+      if (disposed) {
+        return
+      }
       clearTimeout(timer)
+      timer = setTimeout(refreshIfVisible, Math.max(1, nextRead - Date.now()))
+    }
+
+    async function read(): Promise<void> {
       const result = await window.api.rateLimits
         .readTraeUsage()
         .catch((): TraeUsage => ({ status: 'unavailable' }))
@@ -25,10 +33,9 @@ export function useTraeUsage(enabled: boolean) {
       }
       setUsage(result)
       nextRead = Date.now() + REFRESH_INTERVAL
-      if (result) {
-        timer = setTimeout(refreshIfVisible, REFRESH_INTERVAL)
-      }
+      schedule()
     }
+
     function load(): Promise<void> {
       if (!pending) {
         pending = read().finally(() => {
@@ -37,18 +44,33 @@ export function useTraeUsage(enabled: boolean) {
       }
       return pending
     }
+
     function refreshIfVisible(): void {
-      if (!document.hidden && Date.now() >= nextRead) {
-        void load()
+      if (disposed) {
+        return
+      }
+      if (document.hidden || Date.now() < nextRead) {
+        schedule()
+        return
+      }
+      void load()
+    }
+
+    function onVisibilityChange(): void {
+      if (document.hidden) {
+        schedule()
+      } else {
+        refreshIfVisible()
       }
     }
+
     refresh.current = load
     refreshIfVisible()
-    document.addEventListener('visibilitychange', refreshIfVisible)
+    document.addEventListener('visibilitychange', onVisibilityChange)
     return () => {
       disposed = true
       clearTimeout(timer)
-      document.removeEventListener('visibilitychange', refreshIfVisible)
+      document.removeEventListener('visibilitychange', onVisibilityChange)
       refresh.current = undefined
       setUsage(null)
     }

@@ -8,6 +8,9 @@ import { resolveExecutableCommandAsync } from '#shared/shell/command-resolution/
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 const unavailable: TraeUsage = { status: 'unavailable' }
+const TOTAL_DEADLINE_MS = 15_000
+const EXIT_GRACE_MS = 1_000
+const FORCE_EXIT_MS = 3_000
 
 function personalUsage(result: unknown): TraeUsage {
   if (!isPlainRecord(result)) {
@@ -41,7 +44,10 @@ function personalUsage(result: unknown): TraeUsage {
   }
 }
 
-async function queryUsage(program: string): Promise<TraeUsage> {
+async function queryUsage(program: string, timeoutMs: number): Promise<TraeUsage> {
+  if (activeChildExit) {
+    await Promise.race([activeChildExit, new Promise((r) => setTimeout(r, FORCE_EXIT_MS))])
+  }
   const child = spawnProcess({
     program,
     args: ['app-server', '--stdio'],
@@ -49,31 +55,77 @@ async function queryUsage(program: string): Promise<TraeUsage> {
     env: process.env,
     stdio: 'pipe'
   })
+  const exited = new Promise<void>((resolve) => {
+    child.once('close', () => resolve())
+    child.once('error', () => resolve())
+  })
+  activeChildExit = exited
+  void exited.finally(() => {
+    if (activeChildExit === exited) {
+      activeChildExit = null
+    }
+  })
+
   return new Promise((resolve) => {
     let expected = 1
-    const deadline = setTimeout(fail, 15_000)
-    function fail(): void {
-      finish(unavailable)
-    }
+    let outcome: TraeUsage = unavailable
+    let done = false
+    let killTimer: ReturnType<typeof setTimeout> | undefined
+    let giveUpTimer: ReturnType<typeof setTimeout> | undefined
+    const deadline = setTimeout(fail, Math.max(1, timeoutMs))
+
     function finish(usage: TraeUsage): void {
-      if (!expected) {
+      if (expected === 0) {
         return
       }
+      outcome = usage
       expected = 0
       clearTimeout(deadline)
       child.stdin.end()
-      if (child.exitCode === null && child.signalCode === null) {
-        const stop = setTimeout(() => child.kill(), 1000)
-        stop.unref()
-        child.once('close', () => clearTimeout(stop))
-      }
-      resolve(usage)
+      killTimer = setTimeout(() => {
+        if (child.exitCode === null && child.signalCode === null) {
+          child.kill('SIGKILL')
+        }
+      }, EXIT_GRACE_MS)
+      giveUpTimer = setTimeout(complete, FORCE_EXIT_MS)
+      killTimer.unref?.()
+      giveUpTimer.unref?.()
     }
+
+    function fail(): void {
+      finish(unavailable)
+    }
+
+    function complete(): void {
+      if (done) {
+        return
+      }
+      done = true
+      clearTimeout(deadline)
+      if (killTimer) {
+        clearTimeout(killTimer)
+      }
+      if (giveUpTimer) {
+        clearTimeout(giveUpTimer)
+      }
+      resolve(outcome)
+    }
+
     function send(method: string, id?: number, params?: unknown): void {
+      if (expected === 0 || done) {
+        return
+      }
       child.stdin.write(`${JSON.stringify({ method, id, params })}\n`)
     }
+
     function receive(message: unknown): void {
-      if (!expected || !isPlainRecord(message) || message.method || message.id !== expected) {
+      if (
+        expected === 0 ||
+        done ||
+        !isPlainRecord(message) ||
+        message.method ||
+        message.id !== expected
+      ) {
         return
       }
       const { result } = message
@@ -94,9 +146,10 @@ async function queryUsage(program: string): Promise<TraeUsage> {
         finish(personalUsage(result))
       }
     }
+
     const framer = createIncrementalNdjsonFramer(receive, () => {}, { maxLineBytes: 256 * 1024 })
-    child.on('error', fail)
-    child.once('close', fail)
+    // Hold the shared read slot until the child has actually exited so sessions cannot overlap.
+    void exited.then(complete)
     child.stdin.on('error', fail)
     child.stderr.on('error', fail).resume()
     child.stdout
@@ -110,15 +163,45 @@ async function queryUsage(program: string): Promise<TraeUsage> {
   })
 }
 
+let activeChildExit: Promise<void> | null = null
 let pending: Promise<TraeUsage> | undefined
+
+type LocatedTrae = { kind: 'found'; program: string } | { kind: 'missing' } | { kind: 'timeout' }
+
+async function locateWithDeadline(deadlineAt: number): Promise<LocatedTrae> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  try {
+    return await Promise.race([
+      resolveExecutableCommandAsync(process.platform === 'win32' ? 'traex.exe' : 'traecli').then(
+        (program): LocatedTrae => (program ? { kind: 'found', program } : { kind: 'missing' })
+      ),
+      new Promise<LocatedTrae>((resolve) => {
+        timer = setTimeout(() => resolve({ kind: 'timeout' }), Math.max(1, deadlineAt - Date.now()))
+      })
+    ])
+  } finally {
+    if (timer) {
+      clearTimeout(timer)
+    }
+  }
+}
 
 export async function readTraeUsage(getSettings: () => GlobalSettings): Promise<TraeUsage> {
   const enabled = () => isTuiAgentEnabled('trae', getSettings().disabledTuiAgents)
   if (!enabled()) {
     return null
   }
-  pending ??= resolveExecutableCommandAsync(process.platform === 'win32' ? 'traex.exe' : 'traecli')
-    .then((program) => (program && enabled() ? queryUsage(program) : null))
+  const deadlineAt = Date.now() + TOTAL_DEADLINE_MS
+  pending ??= locateWithDeadline(deadlineAt)
+    .then((located) => {
+      if (located.kind === 'missing') {
+        return null
+      }
+      if (located.kind === 'timeout') {
+        return unavailable
+      }
+      return enabled() ? queryUsage(located.program, deadlineAt - Date.now()) : null
+    })
     .catch(() => unavailable)
     .finally(() => {
       pending = undefined
