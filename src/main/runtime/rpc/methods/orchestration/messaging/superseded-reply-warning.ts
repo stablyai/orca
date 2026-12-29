@@ -97,9 +97,8 @@ function isTaskMailToWorker(
   ) {
     return true
   }
-  // A follow-up gives a worker a new Dispatch, so match parent and helper by assignee, not by id.
-  const parent = creatorDispatch(db, worker)
-  if (parent && isDispatchAssignee(parent, from, mail.sender_pane_key)) {
+  // The Run's binding moves on run-use; the Dispatch keeps who started it.
+  if (isDispatchCreator(worker, from, mail.sender_pane_key)) {
     return true
   }
   // Mail addressed to a Dispatch records no sender Dispatch, so find it by the sender's terminal.
@@ -112,6 +111,22 @@ function isTaskMailToWorker(
     !!senderParent &&
     worker.assignee_handle !== null &&
     isDispatchAssignee(senderParent, worker.assignee_handle, worker.assignee_pane_key)
+  )
+}
+
+function isDispatchCreator(
+  dispatch: DispatchContextRow,
+  handle: string,
+  paneKey: string | null
+): boolean {
+  const session = parseOrcaSessionAddress(handle)
+  return (
+    isDispatchAssignee(
+      { assignee_handle: dispatch.creator_handle, assignee_pane_key: dispatch.creator_pane_key },
+      handle,
+      paneKey
+    ) ||
+    (session !== null && session === dispatch.creator_orca_session_id)
   )
 }
 
