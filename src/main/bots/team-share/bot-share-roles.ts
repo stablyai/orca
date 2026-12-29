@@ -3,7 +3,6 @@
 import { readFileSync } from 'node:fs'
 import { z } from 'zod'
 import type { Bot } from '#shared/bot-types'
-import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import {
   botShareAccessOf,
   BotShareOriginSchema,
@@ -66,13 +65,14 @@ export class BotShareRoles {
     return this.unreadable ? 'member' : role
   }
 
-  /** Who a Member is sent to: the bot's owner, then the team's owners and admins it is shared with. */
+  /** Who a Member is sent to: the bot's owner, then the team's owners and admins it is shared with,
+   *  by name: an unnamed one's email never goes into a bot's words. */
   adminNames(botId: string, ownerName: string | null): string[] {
     const shares = this.deps.bots().find((bot) => bot.id === botId)?.shares ?? []
     const names = shares.flatMap((share) => {
       const role = this.origins().get(share.shareId)?.role
       return share.kind === 'account' && botShareUsable(share) && role && role !== 'member'
-        ? (botAccountDisplayName(share) ?? [])
+        ? share.name?.trim() || []
         : []
     })
     return [...new Set([...(ownerName ? [ownerName] : []), ...names])]
