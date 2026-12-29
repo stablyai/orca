@@ -84,7 +84,7 @@ export function createCreateWorktree(
       const createSettings = get().settings
       // Runtime creates run on the host, whose store never saw this machine's local Settings scripts.
       // Why: Settings edits land on the desktop-owned row, not the destination runtime's catalog copy.
-      const pickedHookSettings =
+      const pickCurrentHookSettings = () =>
         target.kind === 'environment'
           ? pickClientHookSettings(
               (
@@ -94,19 +94,28 @@ export function createCreateWorktree(
                 get().repos.find((repo) => repoMatchesHostIdentity(repo, repoId, creationHostId))
               )?.hookSettings
             )
-          : { warnings: [] }
+          : { warnings: [] as string[] }
+      const pickedHookSettings = pickCurrentHookSettings()
       const clientHookSettings = pickedHookSettings.hookSettings
-      // Why: shown only once a capable host accepted the create, and not again on a name-conflict retry.
       let hookWarningsShown = false
-      const onHookSettingsAccepted =
-        pickedHookSettings.warnings.length > 0
-          ? (): void => {
-              if (hookWarningsShown) {
-                return
-              }
-              hookWarningsShown = true
-              for (const warning of pickedHookSettings.warnings) {
-                showWorktreeCreateWarningToast({ warning })
+      let hookWarnings = pickedHookSettings.warnings
+      const onHookSettingsAccepted = (): void => {
+        if (hookWarningsShown) {
+          return
+        }
+        hookWarningsShown = true
+        for (const warning of hookWarnings) {
+          showWorktreeCreateWarningToast({ warning })
+        }
+      }
+      const refreshHookSettings =
+        target.kind === 'environment'
+          ? () => {
+              const picked = pickCurrentHookSettings()
+              hookWarnings = picked.warnings
+              return {
+                hookSettings: picked.hookSettings,
+                ...(picked.warnings.length > 0 ? { onAccepted: onHookSettingsAccepted } : {})
               }
             }
           : undefined
@@ -196,7 +205,8 @@ export function createCreateWorktree(
             target,
             pickClientWorktreeCreateSettings(createSettings),
             clientHookSettings,
-            onHookSettingsAccepted
+            onHookSettingsAccepted,
+            refreshHookSettings
           )
           if (lostRequestedParent(outcome, parent, target)) {
             warnParentDroppedOnce()

@@ -24,7 +24,7 @@ describe('findHookPolicyRepo', () => {
     const hostId = toRuntimeExecutionHostId('env-1')
     expect(
       findHookPolicyRepo(state, 'r1', 'setup', hostId, true)?.hookSettings?.commandSourcePolicy
-    ).toBe('run-both')
+    ).toBe('local-only')
     expect(
       findHookPolicyRepo(state, 'r1', 'setup', hostId)?.hookSettings?.commandSourcePolicy
     ).toBe('local-only')

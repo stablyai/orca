@@ -1,6 +1,9 @@
 import { isRuntimeCompatBlockError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import {
+  runtimeEnvironmentCapabilityProof,
+  runtimeEnvironmentSupportsCapability
+} from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { AGENT_LAUNCH_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
@@ -36,17 +39,28 @@ export async function createWorktreeOnRuntimeHost(
   )
   // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
   const shipsHookSettings = clientHookSettings !== undefined || onHookSettingsAccepted !== undefined
-  let hostSupportsHookSettings = await hostSupportsCapability(
+  const hookSettingsProof = await hostCapabilityProof(
     environmentId,
     WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
   )
+  let hostSupportsHookSettings = hookSettingsProof?.supported ?? null
   const call = async (): Promise<CreatedWorktreeResult> => {
     const created = await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
       'worktree.create',
       unanswered ? undefined : params(),
       // Creating a workspace is the user's act: it may wake an idle-stopped WSL host (#46567).
-      { timeoutMs: 10 * 60_000, wake: true, ...(unanswered ? byOwnCheck : {}) }
+      {
+        timeoutMs: 10 * 60_000,
+        wake: true,
+        ...(unanswered ? byOwnCheck : {}),
+        ...(shipsHookSettings && hookSettingsProof?.supported
+          ? {
+              expectedEnvironmentRuntimeId: hookSettingsProof.runtimeId,
+              expectedEnvironmentPairingRevision: hookSettingsProof.pairingRevision
+            }
+          : {})
+      }
     )
     // Why: only a host that took the settings and created the workspace can have left a script behind.
     if (shipsHookSettings && hostSupportsHookSettings) {
@@ -101,7 +115,8 @@ export async function createWorktreeOnRuntimeHost(
   // Without an answer the create's own check decides its form, under one pairing; lost once more, nothing is sent.
   const byOwnCheck = {
     expectedEnvironmentPairingRevision: captureRuntimeEnvironmentRequestRevision(environmentId),
-    pinCompatibilityRuntimeId: false,
+    // Shipped scripts go only to the runtime that said it takes them.
+    pinCompatibilityRuntimeId: shipsHookSettings,
     paramsForStatus: (status: RuntimeStatus | null) => {
       const answered = (capability: string): boolean =>
         status?.capabilities?.includes(capability) === true
@@ -154,6 +169,17 @@ async function hostSupportsCapability(
       throw error
     }
     return null
+  }
+}
+
+async function hostCapabilityProof(environmentId: string, capability: string) {
+  try {
+    return await runtimeEnvironmentCapabilityProof(environmentId, capability)
+  } catch (error) {
+    if (isRuntimeCompatBlockError(error)) {
+      throw error
+    }
+    return undefined
   }
 }
 
