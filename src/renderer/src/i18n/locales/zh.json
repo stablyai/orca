@@ -11188,7 +11188,7 @@
           "c94cfa634c": "端口",
           "47e082bc17": "部署",
           "dc1dc52aaa": "用户名",
-          "2ee9bcd2e8": "服务器，部署@服务器：2222，ssh：//服务器",
+          "2ee9bcd2e8": "server, deploy@server:2222, ssh://server",
           "ce370ce674": "主机或别名 *",
           "298de87a88": "标签",
           "8c922dffba": "复用 SSH 连接以加快设置",
