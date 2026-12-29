@@ -368,7 +368,7 @@ export async function fetchCursorRateLimits(
         unified
       )
       if (current.kind === 'result') {
-        return current.result
+        return withAttemptedTeam(current.result, activeSession)
       }
       if (current.kind === 'usage') {
         const period = current.usage
@@ -408,7 +408,7 @@ export async function fetchCursorRateLimits(
       options.networkProxySettings
     )
     if (legacy.kind === 'result') {
-      return legacy.result
+      return withAttemptedTeam(legacy.result, activeSession)
     }
     const legacyWindow = mapCursorLegacyRequestQuota(legacy.data)
     if (legacyWindow) {

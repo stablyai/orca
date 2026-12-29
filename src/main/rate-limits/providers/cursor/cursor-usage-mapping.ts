@@ -259,7 +259,7 @@ export function mapCursorUsageStatus(
     return null
   }
   const usedPercent = clampPercent((usedCents / limitCents) * 100)
-  if (monthly.periodStart == null && monthly.resetsAt == null) {
+  if (monthly.periodStart == null || monthly.resetsAt == null) {
     return summaryMonthly
       ? { ...summaryMonthly, usedPercent }
       : {

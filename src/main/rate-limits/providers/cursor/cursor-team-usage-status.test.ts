@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { readCursorProfile } from '../../../foreign-sqlite-readers/readers/cursor-profile'
 import SyncDatabase from '../../../sqlite/sync-database'
 import { hasKnownProvenanceChange } from '../../service/service-result-policy'
@@ -19,6 +19,7 @@ vi.mock('../../../network/http-client', () => ({
 
 const PERIOD_START = '2026-12-01T00:00:00.000Z'
 const RESETS_AT = '2027-01-01T00:00:00.000Z'
+const NOW_MS = Date.parse('2026-12-15T00:00:00.000Z')
 const STALE_USED = 32577
 const STALE_LIMIT = 65000
 const CURRENT_USED = 47859
@@ -93,9 +94,14 @@ function install(
   return calls
 }
 
+beforeEach(() => {
+  vi.spyOn(Date, 'now').mockReturnValue(NOW_MS)
+})
+
 afterEach(() => {
   fetchMock.mockReset()
   clearCursorTeamUsageCooldowns()
+  vi.restoreAllMocks()
 })
 
 it('maps team-limited monthly usage from dashboard v2, not the stale summary (#89159)', async () => {
