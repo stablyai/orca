@@ -137,8 +137,13 @@ function interpret(
     if ('unchanged' in result) {
       const cached = cache.get(key)
       if (cached?.revision === result.revision) {
-        remember(key, cached)
-        return { ok: true, document: cached }
+        // A fork can acquire its own copy while the page bytes stay identical.
+        const document =
+          typeof result.path === 'string' && result.path !== cached.path
+            ? { ...cached, path: result.path }
+            : cached
+        remember(key, document)
+        return { ok: true, document }
       }
       return { ok: false, reason: 'unavailable' }
     }
