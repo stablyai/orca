@@ -49,8 +49,9 @@ async function probe(entry: PendingPath): Promise<void> {
       async () => {
         const startedAt = Date.now()
         const found = await stat(entry.path).catch(() => null)
-        const slowDelay = Math.min(MAX_PATH_DELAY_MS, (Date.now() - startedAt) * SLOW_PROBE_BACKOFF)
-        entry.nextProbe = startedAt + Math.max(MIN_PATH_DELAY_MS, slowDelay)
+        const endedAt = Date.now()
+        const slowDelay = Math.min(MAX_PATH_DELAY_MS, (endedAt - startedAt) * SLOW_PROBE_BACKOFF)
+        entry.nextProbe = endedAt + Math.max(MIN_PATH_DELAY_MS, slowDelay)
         return found
       },
       {
