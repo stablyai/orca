@@ -89,7 +89,7 @@ export function hostedRoute(
   request: HostedRoute,
   unavailable: (error: Error) => void,
   viewer: BrowserRouteViewer = 'own-computer',
-  ssh?: { gone(): void; closeGuests(sessions: Iterable<Electron.Session>): void }
+  ssh?: { gone(): void; closeGuests(sessions: Iterable<Electron.Session>): Promise<void> }
 ) {
   let handle: ReturnType<typeof openHostedHandle> | undefined
   let address: Address | undefined
@@ -158,7 +158,8 @@ export function hostedRoute(
           throw new Error('Invalid browser route response')
         }
         if (ssh && address) {
-          ssh.closeGuests(sessions.keys())
+          await ssh.closeGuests(sessions.keys())
+          assertCurrent()
           address = undefined
           void owner.close().catch(() => {})
           return await connect()

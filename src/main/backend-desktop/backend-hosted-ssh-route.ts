@@ -1,3 +1,4 @@
+import { once } from 'node:events'
 import { webContents } from 'electron'
 import { closeRouteGuest } from '../browser/routing/guest-authority/browser-route-guest-guard'
 import {
@@ -29,16 +30,19 @@ function hostedSshBrowserRoute(targetId: string, clear: ClearStorage): HostedSsh
         console.warn('[browser] Failed to clear removed SSH storage', error)
       )
     },
-    closeGuests(sessions) {
+    async closeGuests(sessions) {
       const affected = new Set(sessions)
-      for (const guest of webContents.getAllWebContents()) {
-        if (!guest.isDestroyed() && affected.has(guest.session)) {
+      const guests = webContents
+        .getAllWebContents()
+        .filter((guest) => !guest.isDestroyed() && affected.has(guest.session))
+      await Promise.all(
+        guests.map(async (guest) => {
           closeRouteGuest(guest)
           if (!guest.isDestroyed()) {
-            throw new Error('Browser guest still open')
+            await once(guest, 'destroyed', { signal: AbortSignal.timeout(5000) })
           }
-        }
-      }
+        })
+      )
     }
   })
   const restart = () => void route.start().catch(() => {})
