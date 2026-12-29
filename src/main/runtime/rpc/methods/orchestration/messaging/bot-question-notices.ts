@@ -45,8 +45,8 @@ type NoticeWords = {
   reason?: string
   /** Its owner is being asked, so it may still answer. */
   awaitsPerson?: boolean
-  /** Its latest turn ended well: no person stopped it and nothing failed. */
-  succeeded?: boolean
+  /** Its live chat, when the latest turn there ended well: no person stopped it and nothing failed. */
+  succeededIn?: string
 }
 
 async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<NoticeWords> {
@@ -65,7 +65,11 @@ async function noticeWords(taker: string, readChat?: ChatStateReader): Promise<N
   const awaitsPerson = state ? chatAwaitsPerson(state) : false
   const request = state?.latestRequest
   if (request?.outcome !== 'failure') {
-    return { why: 'ended', awaitsPerson, succeeded: request?.outcome === 'success' }
+    return {
+      why: 'ended',
+      awaitsPerson,
+      ...(request?.outcome === 'success' ? { succeededIn: live } : {})
+    }
   }
   // The failure report reads its words after the turn ends; until then the notice says it failed.
   const failure = failures.get(live)
@@ -97,7 +101,11 @@ export async function botQuestionNotices(
     if (held) {
       return held === 'unverified' ? 'unverified' : 'held'
     }
-    if (wakeable && words.succeeded && remindQuestionTaker(runtime, db, message)) {
+    if (
+      wakeable &&
+      words.succeededIn &&
+      remindQuestionTaker(runtime, db, message, words.succeededIn)
+    ) {
       return 'held'
     }
     return tellSender(runtime, db, message, outcome, words.why, words.reason)
