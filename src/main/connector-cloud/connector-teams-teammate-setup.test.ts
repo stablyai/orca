@@ -42,7 +42,12 @@ const cloud = {
 }
 
 function call(name: string, params: object, callerScope: object | undefined): Promise<unknown> {
-  const records = { assertEnabled: () => {}, list: () => [], update: async () => null }
+  const records = {
+    assertEnabled: () => {},
+    list: () => [],
+    update: async () => null,
+    shareRoles: { endWithAccess: () => {} }
+  }
   const bots = {
     getConnectorCloud: () => cloud,
     notifyConnectorStatusChanged: () => {},
