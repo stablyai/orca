@@ -41,6 +41,10 @@ import type { deriveNativeChatRowContent } from '../../../../../../shared/native
 const USER_META_REVEAL =
   'transition-opacity can-hover:pointer-events-none can-hover:opacity-0 group-hover:pointer-events-auto group-hover:opacity-100 [.group:has(:focus-visible)_&]:pointer-events-auto [.group:has(:focus-visible)_&]:opacity-100'
 
+/** The bubble's width cap; wrapped lines end on its edge. An agent's row stays on the left. */
+const NOTICE_RAIL =
+  'max-w-[80%] group-data-[native-chat-message-author=user]:justify-end group-data-[native-chat-message-author=user]:text-end'
+
 /** Copy, time and rewind reveal on hover; a send still in flight keeps no rewind. Image-only prompts offer no text copy. */
 function UserMessageMeta({
   markdown,
@@ -170,6 +174,16 @@ export function NativeChatUserMessageRow({
     !from &&
     !(sending && deliveryNotice?.text !== undefined) &&
     (Boolean(markdown) || message.timestamp !== null || rewindAction !== undefined)
+  const refused = deliveryNotice?.text !== undefined && !deliveryNotice.waiting
+  const meta = showsMeta ? (
+    <UserMessageMeta
+      markdown={markdown}
+      messageId={message.id}
+      timestamp={message.timestamp}
+      replyable={replyable}
+      {...(rewindAction ? { rewind: rewindAction } : {})}
+    />
+  ) : null
   return (
     <div
       ref={rowRef}
@@ -271,15 +285,7 @@ export function NativeChatUserMessageRow({
             : t('components.native-chat.steer.notAnswered', 'Not answered')}
         </p>
       ) : null}
-      {showsMeta ? (
-        <UserMessageMeta
-          markdown={markdown}
-          messageId={message.id}
-          timestamp={message.timestamp}
-          replyable={replyable}
-          {...(rewindAction ? { rewind: rewindAction } : {})}
-        />
-      ) : null}
+      {refused ? null : meta}
       {from ? null : <NativeChatSlackMirrorPostLine itemId={message.id} post={slackPost} />}
       {deliveryNotice?.text !== undefined && deliveryNotice.signIn ? (
         <NativeChatTranscriptSignInNotice
@@ -287,14 +293,14 @@ export function NativeChatUserMessageRow({
           account={deliveryNotice.signIn.account}
           rowId={message.id}
           sent
-          className="max-w-[85%]"
+          className={cn('mt-1', NOTICE_RAIL)}
           fallback={() => <NativeChatDeliveryLine notice={deliveryNotice} rowId={message.id} />}
         />
       ) : deliveryNotice?.text !== undefined ? (
         <NativeChatDeliveryLine notice={deliveryNotice} rowId={message.id} />
       ) : null}
       {deliveryNotice?.detail ? (
-        <div className="max-w-[85%]">
+        <div className="max-w-[80%]">
           <NativeChatDetailsDisclosure
             summary={t('components.native-chat.notices.details', 'Details')}
           >
@@ -302,6 +308,8 @@ export function NativeChatUserMessageRow({
           </NativeChatDetailsDisclosure>
         </div>
       ) : null}
+      {/* Its hidden height would push a refusal toward the next message. */}
+      {refused ? meta : null}
     </div>
   )
 }
@@ -319,8 +327,9 @@ function NativeChatDeliveryLine({
     <div
       role={notice.waiting ? undefined : 'alert'}
       className={cn(
-        'flex max-w-[85%] flex-wrap items-center gap-2 text-2xs',
-        notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'text-destructive/80'
+        'flex flex-wrap items-center gap-2 text-2xs',
+        NOTICE_RAIL,
+        notice.waiting ? 'gap-1.5 text-chat-foreground-faint' : 'mt-1 text-destructive/80'
       )}
     >
       {notice.waiting ? <Clock className="size-3 shrink-0" aria-hidden /> : null}
