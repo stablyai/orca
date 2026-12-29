@@ -36571,7 +36571,16 @@
     "search": "Etkinliklerde ara",
     "searchPlaceholder": "Etkinlikleri filtrele…",
     "clearSearch": "Aramayı temizle",
-    "filterByStatusActive": "Filtre: {{status}}"
+    "filterByStatusActive": "Filtre: {{status}}",
+    "guide": {
+      "open": "Mesajlar hakkında",
+      "close": "Kapat",
+      "from": "Orca",
+      "title": "Ajanlar size burada mesaj bırakabilir",
+      "what": "Bir görev bittiğinde bir not, karar sizdeyken bir soru alırsınız. Yanıtınızı veya izninizi bekleyerek duran bir ajan da burada görünür. Ajanına gitmek için bir mesajı açın.",
+      "how": "Ajanlarınızın bunu her seferinde yapması için bu metni CLAUDE.md veya AGENTS.md gibi talimatlarına ekleyin:",
+      "copy": "Ajanlar için talimatları kopyala"
+    }
   },
   "queueBatch": {
     "changed": "Kuyruk değişti. Son mesajları kontrol edip tekrar deneyin.",

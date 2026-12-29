@@ -36573,7 +36573,16 @@
     "unreads": "未读",
     "rowUnread": "未读",
     "rowRead": "已读",
-    "rowCount_one": "{{count}} 项"
+    "rowCount_one": "{{count}} 项",
+    "guide": {
+      "open": "关于消息",
+      "close": "关闭",
+      "from": "Orca",
+      "title": "智能体可以在这里给你留言",
+      "what": "任务完成时你会收到一条备注，需要你做决定时会收到一个问题。停下来等待你回答或授权的智能体也会显示在这里。打开一条消息即可前往它的智能体。",
+      "how": "要让智能体每次都这样做，请把这段文字加入它们的指令，例如 CLAUDE.md 或 AGENTS.md：",
+      "copy": "复制给智能体的指令"
+    }
   },
   "statusBar": {
     "attention": {

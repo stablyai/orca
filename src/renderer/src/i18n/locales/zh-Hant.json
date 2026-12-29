@@ -36573,7 +36573,16 @@
     "searchPlaceholder": "篩選活動…",
     "clearSearch": "清除搜尋",
     "filterByStatusActive": "篩選：{{status}}",
-    "rowCount_one": "{{count}} 項"
+    "rowCount_one": "{{count}} 項",
+    "guide": {
+      "open": "關於訊息",
+      "close": "關閉",
+      "from": "Orca",
+      "title": "代理程式可以在這裡留言給你",
+      "what": "任務完成時你會收到一則備註，需要你做決定時會收到一個問題。停下來等待你回答或授權的代理程式也會顯示在這裡。開啟訊息即可前往它的代理程式。",
+      "how": "若要讓代理程式每次都這樣做，請把這段文字加入它們的指示，例如 CLAUDE.md 或 AGENTS.md：",
+      "copy": "複製給代理程式的指示"
+    }
   },
   "queueBatch": {
     "changed": "佇列已變更。請查看最新訊息後再試一次。",
