@@ -70,6 +70,7 @@ import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { useTranslate } from '@/i18n/use-translate'
 import { AgentWorkspaceTrustSetting } from './behavior/AgentWorkspaceTrustSetting'
+import { ThreadAutoDoneOnTabCloseSetting } from './behavior/ThreadAutoDoneOnTabCloseSetting'
 
 type AgentSettingProps = {
   settings: GlobalSettings
@@ -250,6 +251,7 @@ export function AgentsPane({
           <AgentWorkspaceTrustSetting settings={settings} updateSettings={updateSettings} />
         ) : null}
         <AgentGeneratedTabTitlesSetting settings={settings} updateSettings={updateSettings} />
+        <ThreadAutoDoneOnTabCloseSetting settings={settings} updateSettings={updateSettings} />
         {!isPairedWebClientWindow() ? (
           <>
             <AgentAwakeSetting settings={settings} updateSettings={updateSettings} />

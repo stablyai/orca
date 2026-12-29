@@ -15,6 +15,7 @@ import {
   getAgentGeneratedTabTitlesSearchKeywords,
   getAgentGeneratedTabTitlesTitle
 } from './behavior/agent-generated-tab-title-copy'
+import { getThreadAutoDoneOnTabCloseSearchEntry } from './behavior/thread-auto-done-on-tab-close-copy'
 import {
   getAgentStatusHooksDescription,
   getAgentStatusHooksSearchKeywords,
@@ -224,6 +225,7 @@ const getAllAgentsPaneSearchEntries = createLocalizedCatalog(() => [
     description: getAgentGeneratedTabTitlesDescription(),
     keywords: getAgentGeneratedTabTitlesSearchKeywords()
   },
+  getThreadAutoDoneOnTabCloseSearchEntry(),
   getAgentAwakeSearchEntry(),
   getKeepScreenOnSearchEntry(),
   getDefaultAgentSearchEntry(),

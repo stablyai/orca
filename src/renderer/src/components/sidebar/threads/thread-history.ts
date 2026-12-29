@@ -5,6 +5,7 @@ import { registerThreadChats } from '@/lib/workspace/tabs/close/listed-thread-ch
 import { useTabsSentToOtherWindows } from '@/lib/workspace/tab-moves/tabs-sent-to-other-windows'
 import { useThreadSnapshots } from './use-thread-snapshots'
 import { useClosedThreads } from './use-closed-threads'
+import { useAutoDoneClosedThreads } from './auto-done-closed-threads'
 import { restoreCompletion, rollbackReplacement, sameChoice } from './thread-history-writer'
 import {
   useEffect,
@@ -16,6 +17,7 @@ import {
   type SetStateAction
 } from 'react'
 import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useNow } from '@/lib/window-activity/use-now'
 import {
   matchesDoneChoice,
@@ -159,6 +161,10 @@ export function useThreadHistory(
     const newer = [...departing.values()].filter((row) => closedWakes.get(row.key))
     return newer.length ? new ClosedChoices(closedWakes, newer) : closedWakes
   }, [closedWakes, departing])
+  const autoDoneOnTabClose = useAppStoreKey(
+    'settings',
+    (settings) => settings?.threadAutoDoneOnTabClose === true
+  )
   const closed = useClosedThreads(
     archivedRows,
     closedChoices,
@@ -168,6 +174,7 @@ export function useThreadHistory(
     isBot,
     keepOpenThreads
   )
+  useAutoDoneClosedThreads(autoDoneOnTabClose, opened.visible, closed.records, ready, choose)
   const records = {
     get: (key: string) => opened.records.get(key) ?? closed.records.get(key),
     // Merges preserve the pending object even when both the pane and history key change.
