@@ -23,6 +23,7 @@ export class WebRuntimeConnectionHeartbeat {
   heartbeatProbeSentAt: number | null = null
   lastHeartbeatTickAt = 0
   private cleanup: (() => void) | null = null
+  private lastShownAt = 0
   private resumeProbeTimer: number | null = null
 
   constructor(private readonly options: WebRuntimeConnectionHeartbeatOptions) {}
@@ -90,9 +91,9 @@ export class WebRuntimeConnectionHeartbeat {
     }
   }
 
-  private probeAfterResume(): void {
+  private probeAfterResume(canExtend = true): void {
     const socket = this.getLiveSocket()
-    // A probe already running keeps its deadline, so switching tabs back and forth cannot postpone it.
+    // Repeated tab switches must not restart an outstanding probe.
     if (!socket || this.resumeProbeTimer !== null) {
       return
     }
@@ -100,7 +101,7 @@ export class WebRuntimeConnectionHeartbeat {
     if (sinceFrame >= 0 && sinceFrame < RESUME_RECENT_FRAME_MS) {
       return
     }
-    this.armResumeDeadline(socket, true)
+    this.armResumeDeadline(socket, canExtend)
     this.options.sendProbe()
   }
 
@@ -108,16 +109,18 @@ export class WebRuntimeConnectionHeartbeat {
     const armedAt = this.options.now()
     this.resumeProbeTimer = window.setTimeout(() => {
       this.resumeProbeTimer = null
-      // The computer slept during the probe, so the server never had its full time to answer.
-      if (this.options.now() - armedAt > RESUME_PROBE_TIMEOUT_MS * 1.5) {
-        this.probeAfterResume()
-        return
-      }
       if (this.getLiveSocket() !== socket) {
         return
       }
-      // Closing fails every pending request, so give those a second full wait.
-      if (canExtend && this.options.hasPendingRequests()) {
+      const visible = this.options.isDocumentVisible()
+      // After sleep probe again in the foreground. Hidden tabs keep the original probe.
+      if (visible && this.options.now() - armedAt > RESUME_PROBE_TIMEOUT_MS * 1.5) {
+        this.probeAfterResume(canExtend)
+        return
+      }
+      // A backgrounded tab can have a queued reply. Give it one extra window, like pending work.
+      const wasHidden = !visible || this.lastShownAt > armedAt
+      if (canExtend && (wasHidden || this.options.hasPendingRequests())) {
         this.armResumeDeadline(socket, false)
         return
       }
@@ -140,6 +143,7 @@ export class WebRuntimeConnectionHeartbeat {
 
   private rebaseline(): void {
     this.lastHeartbeatTickAt = this.options.now()
+    this.lastShownAt = this.lastHeartbeatTickAt
     this.heartbeatProbeSentAt = null
   }
 }
