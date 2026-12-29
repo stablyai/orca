@@ -38,7 +38,11 @@ export function botTurnEnded(
     .then(({ settleBotRequestTurn }) => settleBotRequestTurn(runtime, sessionId, turnId, ended))
     .catch((error: unknown) => console.warn('[bots] could not settle a bot request turn', error))
     .finally(() => {
-      const bot = botOfSession(runtime.bots, sessionId, getStructuredAgentSessionHost())
+      const bot = botOfSession(
+        runtime.parts.bots.records,
+        sessionId,
+        getStructuredAgentSessionHost()
+      )
       if (bot) {
         void closeFinishedBotChat(runtime, bot.id, sessionId, 'task').catch((error: unknown) =>
           console.warn('[bots] could not close finished task chat', error)
@@ -128,7 +132,7 @@ export type BotSessionHooks = {
 }
 
 export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
-  const bots = createBotLookupIndex(() => runtime.bots.list())
+  const bots = createBotLookupIndex(() => runtime.parts.bots.records.list())
   const routeIdleItem = createBotIdleItemChatRouter()
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
@@ -159,13 +163,13 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       import('../work/bot-active-work-read').then(({ readBotActiveWork }) =>
         readBotActiveWork(runtime, botId, scope, turn)
       ),
-    bot: (botId) => runtime.bots.list().find((bot) => bot.id === botId) ?? null,
-    choices: (botId) => runtime.bots.workChoices(bots.byId(botId) ?? null),
+    bot: (botId) => runtime.parts.bots.records.list().find((bot) => bot.id === botId) ?? null,
+    choices: (botId) => runtime.parts.bots.records.workChoices(bots.byId(botId) ?? null),
     routeIdleItems: (botId, sessionId, candidates) => {
       const bot = bots.byId(botId)
       const records = bot ? readAgentSessionRecordStore() : null
       return bot && records
-        ? routeIdleItem(bot, records, sessionId, candidates, runtime.bots.list())
+        ? routeIdleItem(bot, records, sessionId, candidates, runtime.parts.bots.records.list())
         : undefined
     },
     mailItemUids: (from) => mailItemUids(runtime.parts.orchestration.getOrchestrationDb(), from),

@@ -27,8 +27,25 @@ export function gitStatusOpenKey(worktreeId: string): string {
 }
 
 export type GitStatusRead =
-  | { kind: 'ready'; status: MobileGitStatusHostPayload }
-  | { kind: 'unavailable' }
+  // `keptRows`: the newest read failed, and the rows are from the last one that worked.
+  { kind: 'ready'; status: MobileGitStatusHostPayload; keptRows?: true } | { kind: 'unavailable' }
+
+// A failed read lists no rows reliably, so the last ones stay; push and merge act on branch and upstream, so those never do.
+function keepLastRead(read: GitStatusRead, previous: GitStatusRead | undefined): GitStatusRead {
+  if (previous?.kind !== 'ready' || read.kind !== 'ready' || read.status.readError === undefined) {
+    return read
+  }
+  // No read has worked yet, so the newest one's partial rows are the best known.
+  if (previous.status.readError !== undefined && !previous.keptRows) {
+    return read
+  }
+  const { entries, ignoreCase, didHitLimit } = previous.status
+  return {
+    kind: 'ready',
+    status: { ...read.status, entries, ignoreCase, didHitLimit },
+    keptRows: true
+  }
+}
 
 async function readGitStatus(
   client: RpcClient,
@@ -103,10 +120,15 @@ export const gitStatusQuery = defineHostQuery({
       // The first read after a user open (taken first, so an action's read ends it too), or an action's read.
       takeUserOpen(gitStatusOpenKey(target.worktree ?? '')) || read.live
     ),
+  keepCached: keepLastRead,
   persist: {
     version: 1,
     dataSchema: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('ready'), status: gitStatusHostPayloadSchema }),
+      z.object({
+        kind: z.literal('ready'),
+        status: gitStatusHostPayloadSchema,
+        keptRows: z.literal(true).optional()
+      }),
       z.object({ kind: z.literal('unavailable') })
     ])
   }
