@@ -393,7 +393,7 @@ export function NativeChatComposerField({
                 />
               ))}
             </ComposerAttachmentRow>
-            <div className={cn('group/suggestion relative', oneRow && 'min-w-0 flex-1')}>
+            <div className={cn('group/suggestion relative', oneRow && 'min-w-1 flex-1')}>
               <NativeChatPromptEditor
                 scopeKey={draftScopeKey}
                 positionTarget={positionTarget}
