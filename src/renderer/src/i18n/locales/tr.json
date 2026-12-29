@@ -37275,6 +37275,7 @@
     "taskPlaceholderFiles": "Bir görev açıklayın, dosyalar için @",
     "baseBranchLookupFailedHelp": "Yeniden deneyin veya Seçenekler bölümünde başlanacak başka bir branch seçin.",
     "missingBaseBranchHelp": "İlk commit'i oluşturun (örneğin main üzerinde) veya Seçenekler bölümünde başlanacak başka bir branch seçip yeniden deneyin.",
+    "moreProjects": "+{{count}} tane daha",
     "projectOrFolder": "Proje veya klasör",
     "clearProject": "Proje olmadan çalış",
     "startFrom": "Şuradan başla",
@@ -37321,5 +37322,13 @@
     "noTypedSources": "Henüz sorun veya pull request yok",
     "alwaysStartNew": "Her zaman yeni bir çalışma alanında başlansın mı?",
     "alwaysStartLast": "Her zaman son çalışma alanında başlansın mı?"
+  },
+  "tabMove": {
+    "busy": "Bu sekme hâlâ başlatılıyor. Birazdan yeniden deneyin.",
+    "stays": "Bu sekme kendi çalışma alanına ait.",
+    "unsaved": "Başka bir pencereye taşımadan önce bu dosyayı kaydedin.",
+    "alreadyOpen": "Bu dosya o çalışma alanında zaten açık.",
+    "failed": "Sekme o çalışma alanına taşınamadı.",
+    "otherHost": "Sekmeler yalnızca aynı ana makinedeki çalışma alanları arasında taşınabilir."
   }
 }
