@@ -161,7 +161,8 @@ export function useGitLabItemDialogState(detailsOwner: string | null) {
     setExpandedJobId,
     setInlineCommentBody: inlineComment.setBody,
     setInlineCommentFilePath: (path: string) => setInlineTarget(path, inlineCommentLine),
-    setInlineCommentLine: (line: string) => setInlineTarget(inlineCommentFilePath, line),
+    setInlineCommentLine: (line: string) =>
+      setInlineTarget(inlineCommentDraft?.filePath ?? '', line),
     setJobTraceById,
     setLabelDraft,
     setLabelOptions,
