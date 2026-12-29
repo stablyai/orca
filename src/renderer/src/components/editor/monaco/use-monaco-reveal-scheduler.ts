@@ -107,6 +107,8 @@ export function useMonacoRevealScheduler(): MonacoRevealScheduler {
                 const listeners = [
                   // A click on the caret's own place does not move it.
                   editorInstance.onMouseDown(stopFollowing),
+                  // Neither does forward Delete.
+                  editorInstance.onKeyDown(stopFollowing),
                   editorInstance.onDidChangeCursorPosition(({ source }) => {
                     if (source === 'keyboard' || source === 'mouse') {
                       stopFollowing()
