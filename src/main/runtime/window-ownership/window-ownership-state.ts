@@ -48,6 +48,7 @@ export class WindowOwnershipState {
   claimsByWindow = new Map<string, WindowClaim[]>()
   claimByItem = new Map<ClaimItemIdentity, string>()
   claimByWorkspace = new Map<WorkspaceIdentity, ClaimItemIdentity>()
+  readonly reservedOwners = new Map<WorkspaceIdentity, string>()
   applied = new Map<WorkspaceIdentity, string>()
   /** Sparse group owners per workspace; empty while no tab window is open. */
   appliedGroups = new Map<WorkspaceIdentity, Map<string, string>>()
@@ -249,11 +250,17 @@ export class WindowOwnershipState {
   }
 
   rememberAppliedClaims(
-    next: Map<WorkspaceIdentity, ClaimItemIdentity>,
-    diff: WorkspaceOwnerDiff
+    plan: ReturnType<typeof planWindowMembership>,
+    diff?: WorkspaceOwnerDiff
   ): void {
+    const next = plan.claimByWorkspace
+    for (const ws of plan.resolvedReservations) {
+      if (this.applied.get(ws) === plan.desired.get(ws)) {
+        this.reservedOwners.delete(ws)
+      }
+    }
     // A postponed or failed holder move still belongs to its original claim.
-    for (const { workspace, fromWindowKey } of diff.changes) {
+    for (const { workspace, fromWindowKey } of diff?.changes ?? []) {
       const previous = this.claimByWorkspace.get(workspace)
       if (previous && this.applied.get(workspace) === fromWindowKey) {
         next.set(workspace, previous)
