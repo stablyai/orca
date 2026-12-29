@@ -4080,9 +4080,9 @@
       "sendSteerQueued": "Steer queued",
       "sendQueueHint": "Runs after the current turn",
       "sendSteerHint": "Goes into what the agent is doing now",
+      "spaceToAcceptSuggestion": "Space to accept",
       "promptSuggestionHint": "Swipe right to accept suggestion",
-      "acceptPromptSuggestion": "Accept suggestion",
-      "spaceToAcceptSuggestion": "Space to accept"
+      "acceptPromptSuggestion": "Accept suggestion"
     },
     "contextUsage": {
       "title": "Context",

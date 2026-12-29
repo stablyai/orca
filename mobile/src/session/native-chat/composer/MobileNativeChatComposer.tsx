@@ -318,7 +318,7 @@ export function MobileNativeChatComposer({
               {collapsed && editable ? <InputFocusBackdrop inputRef={fieldRef} /> : null}
               <MobileNativeChatComposerPromptSuggestionSurface
                 ref={fieldRef}
-                {...{ collapsed, focused, fieldPlaceholder, mentionBots, draftScopeKey }}
+                {...{ collapsed, fieldPlaceholder, mentionBots, draftScopeKey }}
                 promptSuggestion={composerPromptSuggestion}
                 onAcceptSuggestion={menu.acceptSuggestion}
                 value={menu.display.text}
@@ -349,7 +349,7 @@ export function MobileNativeChatComposer({
                   dictation.readSelection(menu.dictationAnchor(e))
                   menu.onSelectionChange(e.nativeEvent.selection)
                 }}
-                editable={editable}
+                {...{ editable, focused }}
               />
             </Animated.View>
             <View

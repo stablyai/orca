@@ -460,9 +460,9 @@
       "sendSteerQueued": "引導下一則",
       "sendQueueHint": "在目前回合結束後執行",
       "sendSteerHint": "加入代理程式目前正在進行的工作",
+      "spaceToAcceptSuggestion": "按空白鍵接受",
       "promptSuggestionHint": "向右滑動即可接受建議",
-      "acceptPromptSuggestion": "接受建議",
-      "spaceToAcceptSuggestion": "按空白鍵接受"
+      "acceptPromptSuggestion": "接受建議"
     },
     "contextUsage": {
       "title": "上下文",
