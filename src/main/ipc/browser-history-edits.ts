@@ -77,14 +77,13 @@ export function registerBrowserHistoryEdits(
       const canStillUndo = (entry: RecentRemoval): boolean =>
         'since' in entry.removal && !('since' in removal && entry.windowKey === windowKey)
       recent = recent.filter((entry) => isRecent(entry) || canStillUndo(entry))
-      const droppedPages = new Set(
-        [...dropped.browserUrlHistory, ...dropped.workspaceDocHistory].map(pageKey)
-      )
+      const removedUrls = dropped.browserUrlHistory.map(pageKey)
+      const droppedPages = new Set([...removedUrls, ...dropped.workspaceDocHistory.map(pageKey)])
       recent.push({ removal, windowKey, receivedAt: Date.now(), dropped, droppedPages })
       publish(
         windowKey,
         filterBrowserHistory(saved, (row) => !removalCovers(removal, row)),
-        edit
+        'since' in removal ? { removed: removal, removedUrls } : { removed: removal }
       )
       return
     }
