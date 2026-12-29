@@ -8221,10 +8221,6 @@
           "openTerminalWarning_one": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다.",
           "openTerminalWarning_other": "이 프로젝트에서 열려 있는 터미널 {{count}}개가 닫힙니다."
         },
-        "SetupGuideSidebarEntry": {
-          "b0a7bfc34c": "사이드바에서 숨기기",
-          "88d402b71d": "온보딩 체크리스트"
-        },
         "SetupScriptCodeBlock": {
           "showLess": "간략히 보기",
           "showMore_one": "{{count}}줄 더 보기",
@@ -9528,8 +9524,7 @@
         "guide": {
           "SetupGuideModal": {
             "3598a3ca0c": "Orca를 병렬 에이전트 작업에 유용하게 만드는 핵심 워크플로를 완료합니다.",
-            "48a9e5ef2d": "시작하기",
-            "f3b5ffb2a6": "체크리스트 숨기기"
+            "48a9e5ef2d": "시작하기"
           },
           "SetupGuideProgressRing": {
             "dac3a4724a": "설정 단계 {{value1}}개 중 {{value0}}개 완료"
@@ -23211,13 +23206,11 @@
         "percentLabel": "컨텍스트 {{percent}}% 사용",
         "title": "컨텍스트",
         "estimated": "마지막 응답 기준 추정치입니다.",
-        "deferredNote": "필요할 때 불러옵니다. 사용량에 포함되지 않습니다.",
+        "onDemand": "필요 시 로드, 사용량에서 제외",
         "categories": {
           "systemPrompt": "시스템 프롬프트",
           "systemTools": "시스템 도구",
-          "deferredSystemTools": "시스템 도구(필요 시 로드)",
           "mcpTools": "MCP 도구",
-          "deferredMcpTools": "MCP 도구(필요 시 로드)",
           "mcpInstructions": "MCP 지침",
           "customAgents": "사용자 지정 에이전트",
           "memoryFiles": "메모리 파일",
@@ -30592,7 +30585,6 @@
     "contactGroup": "봇 그룹",
     "contactBot": "봇",
     "reasoning": "추론",
-    "openInTerminal": "터미널에서 열기",
     "commandNotRunnable": "명령을 실행할 수 없음",
     "otherAgents": "기타 에이전트",
     "terminalIgnoresModel": "{{agent}}은(는) 터미널에서 자체 모델을 사용합니다. 선택한 모델은 채팅에 적용됩니다.",
@@ -36811,8 +36803,7 @@
     "orcaFail": "Orca 업데이트 실패",
     "prep": "준비 중…",
     "ready": "Orca 준비 완료",
-    "readyTitle": "Orca v{{v}} 준비 완료",
-    "restart": "다시 시작"
+    "readyTitle": "Orca v{{v}} 준비 완료"
   },
   "window": {
     "workspaceHeader": {
@@ -37269,6 +37260,8 @@
     "noProject": "프로젝트 없음",
     "command": "실행할 명령",
     "commandPlaceholder": "실행할 명령(선택)",
+    "openBrowser": "브라우저 열기",
+    "newFile": "새 파일",
     "disconnected": "{{name}} 연결이 끊어졌습니다.",
     "branchInUse": "다른 워크스페이스가 이미 {{branch}}를 사용 중입니다.",
     "taskPlaceholder": "작업 설명, 스킬은 /, 파일은 @",
@@ -37318,6 +37311,8 @@
     "noMatchesHelp": "더 적은 단어로 시도하거나 링크를 붙여넣으세요.",
     "showClosedIssues": "닫힌 이슈 표시",
     "showClosedPullRequests": "병합됨 및 닫힘 표시",
-    "noTypedSources": "아직 이슈나 PR 없음"
+    "noTypedSources": "아직 이슈나 PR 없음",
+    "alwaysStartNew": "항상 새 워크스페이스에서 시작할까요?",
+    "alwaysStartLast": "항상 마지막 워크스페이스에서 시작할까요?"
   }
 }

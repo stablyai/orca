@@ -14,13 +14,13 @@ import {
 } from './remote-server-layout-types'
 import type { RemoteServerUpstreamSessionDeps } from './remote-server-overlay-drafts'
 import { RemoteServerWindowFanout } from './remote-server-window-fanout'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
 
 export type { RemoteLayoutStructuralDelta }
 
 const REOPEN_DELAY_MS = 1_000
 const REOPEN_DELAY_CAP_MS = 30_000
 const RESYNC_BUDGET = 3
-const REFUSAL_CODES = ['method_not_found', 'forbidden'] as const
 
 type SeqWaiter = {
   readonly seq: number
@@ -243,7 +243,11 @@ export class RemoteServerUpstreamSession {
       return
     }
     this.releaseUpstream()
-    const refusedCode = REFUSAL_CODES.find((code) => hasRuntimeRpcErrorCode(error, code))
+    const refusedCode = isRefusedByHost(error)
+      ? 'method_not_found'
+      : hasRuntimeRpcErrorCode(error, 'forbidden')
+        ? 'forbidden'
+        : undefined
     if (refusedCode !== undefined) {
       this.cache.markRefused()
       this.failSeqWaiters()
