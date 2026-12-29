@@ -1,3 +1,4 @@
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
 import type {
   MessagePriority,
@@ -32,7 +33,7 @@ import {
   prepareSentSessionRequest,
   type CapturedSentSessionRequest
 } from './sent-session-request-journal'
-import { stageSentSessionRequest } from './sent-session-request-recovery'
+import { stageSentSessionRequest, type FinishPublication } from './sent-session-request-recovery'
 import type { SentSessionRequestReceiptKey } from '../../../../orchestration/db/mutation-receipts/mutation-receipt-store'
 import type { z } from 'zod'
 
@@ -58,7 +59,7 @@ export function sendPointToPointMessage(args: {
   withSendWarnings: SendReceipt
   /** Links the stored mail to the group member's room turn that sent it. */
   bindGroupMail: (messageId: string) => void
-}): { receipt: unknown; finishPublication?: (receipt: unknown) => Promise<unknown> } {
+}): { receipt: OrchestrationSendResult; finishPublication?: FinishPublication } {
   const { params, runtime, db, from, to, dispatchId, messageRunId, senderPaneKey } = args
   const {
     legacyCoordinatorRunId,
@@ -75,10 +76,10 @@ export function sendPointToPointMessage(args: {
     ? resolveProcessIncarnation()
     : undefined
   const commitMessage = (): {
-    receipt: object
+    receipt: OrchestrationSendResult
     nudge: () => void
     notificationId?: string
-    finishPublication?: (receipt: unknown) => Promise<unknown>
+    finishPublication?: FinishPublication
   } => {
     const dispatch = dispatchId ? db.dispatches.getDispatchContextById(dispatchId) : undefined
     const quotedTaskId = parseMessageTaskId(params.payload)
@@ -150,7 +151,7 @@ export function sendPointToPointMessage(args: {
         const receipt = withReportWarnings({
           message: exposeMessage(rejection),
           lifecycle: {
-            action: 'rejected',
+            action: 'rejected' as const,
             code: refusal.code,
             reason: refusal.reason
           }

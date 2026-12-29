@@ -1206,7 +1206,6 @@
       "clear": "Ziel entfernen",
       "expand": "Vollständiges Ziel anzeigen",
       "collapse": "Vollständiges Ziel ausblenden",
-      "attachmentsUnsupported": "Vor dem Festlegen eines Ziels die Anhänge entfernen.",
       "pause": "Pausieren",
       "resume": "Fortsetzen",
       "checks_one": "{{count}} Prüfung",
@@ -1248,7 +1247,7 @@
       "timeout": "Der Chat wurde nach dem Zurücksetzen zu dieser Nachricht nicht aktualisiert. Erneut öffnen, um den neuesten Stand zu sehen.",
       "pending": "Warten, bis das Gespräch zur früheren Nachricht zurückgesetzt wurde.",
       "folderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Es wurde nichts geändert. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
-      "folderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",
+      "folderChanged": "Orca kann nicht bestätigen, dass dieser Pfad noch auf den Ordner verweist, in dem der Snapshot erstellt wurde. Es wurde nichts geändert.",
       "checkpointUnavailable": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar. Es wurde nichts geändert.",
       "workspaceBusy": "Ein anderer Chat ist in diesem Arbeitsbereich aktiv. Stoppe ihn zuerst, um Dateien zurückzusetzen, oder behalte die Dateiänderungen.",
       "gitIndexLocked": "Git ist in diesem Arbeitsbereich beschäftigt (.git/index.lock ist gesperrt). Warte, bis der andere Git-Vorgang abgeschlossen ist, und versuche es erneut.",
@@ -1258,7 +1257,7 @@
       "unavailableCaptureFailed": "Der Datei-Snapshot für diese Nachricht konnte nicht gespeichert werden.",
       "unavailableNoCheckpoint": "Für diese Nachricht wurde kein Datei-Snapshot gespeichert.",
       "unavailableFolderUnverified": "Orca konnte nicht prüfen, worauf dieses Laufwerk verweist. Erneut versuchen. Falls das Problem weiterhin auftritt, Orca neu starten oder aktualisieren.",
-      "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Laufwerksbuchstabe noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
+      "unavailableFolderChanged": "Orca kann nicht bestätigen, dass dieser Pfad noch auf den Ordner verweist, in dem der Snapshot erstellt wurde.",
       "unavailableExpired": "Der Datei-Snapshot für diese Nachricht ist nicht mehr verfügbar.",
       "confirmationBase": "Verwirft diese Nachricht und alles danach. Die Nachricht kehrt ins Eingabefeld zurück, damit du sie bearbeiten und erneut senden kannst.",
       "confirmWithFiles": "Chat & Dateien zurücksetzen",
@@ -1266,6 +1265,7 @@
       "restoreFilesDescription": "Macht sowohl Agenten- als auch manuelle Dateiänderungen seit diesem Durchgang rückgängig.",
       "checkingSnapshot": "Datei-Snapshot wird geprüft…",
       "filesRestoreFailedAfterRewind": "Der Chat wurde zurückgesetzt, aber die Arbeitsbereichsdateien konnten nicht wiederhergestellt werden. Dateiänderungen auf dem Datenträger wurden behalten.",
+      "filesKeptAfterRewind": "Einige Dateien wurden behalten, weil Orca nicht feststellen konnte, ob sie schon vor dieser Nachricht vorhanden waren.",
       "filesPartlyRestored": "Der Chat wurde zurückgesetzt, aber die Dateien in {{folder}} wurden möglicherweise nur teilweise wiederhergestellt. Eine Sicherung deiner vorherigen Dateien blieb in {{backupDir}} erhalten.",
       "filesRestorePartialAfterRewind": "Der Chat wurde zurückgesetzt, aber Wiederherstellung und Rollback der Arbeitsbereichsdateien wurden nicht sauber abgeschlossen. Eine Sicherung deiner vorherigen Dateien blieb auf dem Datenträger erhalten."
     },
@@ -2481,6 +2481,9 @@
       "viewedFile": "{{path}} angesehen"
     },
     "native-chat": {
+      "reasoning": "Denkprozess",
+      "thought": "Nachgedacht",
+      "thoughtForDuration": "{{duration}} nachgedacht",
       "botRuns": {
         "today": "Heute",
         "yesterday": "Gestern",
@@ -3386,7 +3389,10 @@
       "pinsNotSaved": "Anheftungen konnten nicht gespeichert werden",
       "unpinnedOne": "Anheftung von {{name}} aufgehoben",
       "cantReachMany": "{{count}} Computer sind nicht erreichbar. Ihre Bots erscheinen, sobald sie wieder erreichbar sind.",
-      "allBots": "Alle Bots"
+      "allBots": "Alle Bots",
+      "viewAll": "Alle anzeigen",
+      "viewAllNeedsYou": "Alle anzeigen: {{title}}, {{asks}}, {{bots}}",
+      "searchNeedsYou": "„Braucht dich“ durchsuchen"
     },
     "computers": {
       "pairComputer": "Computer koppeln"
@@ -4408,7 +4414,7 @@
       "commandRefusedTryAgain": "Dieser Befehl wurde nicht ausgeführt. Erneut versuchen.",
       "commandUnavailable": "{{agent}} unterstützt diesen Befehl in Chats nicht. Er wurde daher nicht gesendet.",
       "contextFull": "Der Kontext ist voll.",
-      "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen. Starten Sie einen neuen Chat oder kürzen Sie große Anweisungsdateien wie CLAUDE.md.",
+      "contextFullNotFreed": "Der Kontext ist voll, und die Komprimierung konnte nicht genug Platz schaffen. Starte einen neuen Chat oder kürze große Anweisungsdateien wie CLAUDE.md.",
       "compactionFailed": "Die Komprimierung ist fehlgeschlagen.",
       "compactionFailedQuoted": "Die Komprimierung ist fehlgeschlagen: {{detail}}.",
       "compactionTooFewMessages": "Die Komprimierung ist fehlgeschlagen: Es gibt zu wenige frühere Nachrichten zum Komprimieren.",
@@ -4798,6 +4804,7 @@
       "closeFailedPinned": "Löse diesen Tab auf deinem Computer, bevor du ihn hier schließt.",
       "chatNameEmpty": "Ein Chat-Name darf nicht leer sein",
       "chatRenameChangedElsewhere": "Der Chat wurde anderswo umbenannt.",
+      "terminalRenameNotConfirmed": "Prüfe vor dem nächsten Versuch den aktuellen Terminalnamen.",
       "chatRenameNotConfirmed": "Erneut versuchen."
     },
     "useContentCreateActions": {
@@ -6729,7 +6736,8 @@
       "closeIssueTitle": "Issue schließen",
       "closeIssueConfirm": "Issue #{{number}} schließen?",
       "reopenIssueTitle": "Issue wieder öffnen",
-      "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?"
+      "reopenIssueConfirm": "Issue #{{number}} wieder öffnen?",
+      "detailsNotLoaded": "Details sind noch nicht geladen."
     },
     "repositories": {
       "count_one": "{{count}} Repository",
@@ -6950,6 +6958,7 @@
     }
   },
   "automations": {
+    "botPaused": "{{bot}} ist pausiert",
     "mobile": {
       "wslBridgeOffline": "Von Windows aus geöffnete Projekte in {{distro}} sind offline. Verschiebe sie auf dem Computer auf den Host {{distro}} oder entferne sie dort aus Orca. Falls {{distro}} WSL 1 verwendet, konvertiere es dort zuerst: {{command}}",
       "wslBridgeOfflineDrive": "Über {{distro}} geöffnete Projekte auf Windows-Laufwerken sind offline. Öffne sie auf dem Computer unter ihrem Windows-Laufwerkspfad oder entferne sie dort aus Orca.",
@@ -7644,7 +7653,8 @@
       "itemMissing": "Dieses Element ist nicht auf diesem Computer."
     },
     "activity": {
-      "loading": "Aktivität wird geladen…"
+      "loading": "Aktivität wird geladen…",
+      "waitsOnBackground": "Wartet auf seine Hintergrundaufgabe"
     },
     "settings": {
       "remove": "Entfernen",
@@ -7663,6 +7673,11 @@
       "deleteTitle": "{{name}} löschen?",
       "deleteDetail": "Sein Ordner bleibt unter {{path}}, mit Seele und Gedächtnis.",
       "deleteConfirm": "Bot löschen",
+      "useWorkers": "Worker-Agenten verwenden",
+      "trackTasks": "Aufgaben und Fragen nachverfolgen",
+      "onlyForBot": "Nur für {{name}}",
+      "resetToDefault": "Auf Standard zurücksetzen",
+      "default": "Standard",
       "staleTitle": "Elemente als veraltet markieren nach",
       "staleDetail": "So lange ohne Aktivität. Geplante Elemente bekommen dreimal so lange.",
       "staleNever": "Nie",
@@ -8568,7 +8583,8 @@
         "later": "Später heute",
         "monday": "Montag",
         "week": "In einer Woche",
-        "inHours": "In {{count}} Stunden"
+        "inHours_one": "In {{count}} Stunde",
+        "inHours_other": "In {{count}} Stunden"
       },
       "readFailedTitle": "Einträge konnten nicht geladen werden",
       "readFailedClosedPage": "Weitere geschlossene Elemente konnten nicht gelesen werden.",
@@ -8733,6 +8749,7 @@
       "controlBriefIfAddedOnHost": "Alle, die du hinzufügst, können auf {{computer}} in deinem Namen handeln.",
       "yourComputer": "deinem Computer",
       "reachDiscord": "Als {{name}} in Discord posten",
+      "reachTeams": "Als {{name}} in Microsoft Teams posten",
       "reachTelegram": "Als {{name}} in Telegram posten",
       "reachLark": "Als {{name}} in Feishu / Lark posten",
       "titleManyGroups": "{{count}} Gruppen Zugriff auf {{name}} geben?",
@@ -8918,7 +8935,7 @@
       "failed": "Einrichtung konnte nicht abgeschlossen werden",
       "tryAgain": "Erneut versuchen",
       "reading": "Dein Bot lernt deine Arbeitsumgebung kennen…",
-      "read": "Dein Bot lernt deine Arbeitsumgebung kennen",
+      "read": "Arbeitsumgebung",
       "namesMore": "{{names}} und {{count}} weitere",
       "projectsReading": "Projekte: Ich sehe mir an, was du in Orca hast…",
       "projectsDone": "Deine Projekte angesehen",
@@ -9140,6 +9157,15 @@
       "movedSince": "{{reason}} Der Arbeitsbereich {{name}} bleibt dort, wohin du ihn verschoben hast.",
       "leftMoved": "{{reason}} Der Arbeitsbereich {{name}} steht jetzt unter {{bot}}. Verschiebe ihn über sein Menü zurück."
     },
+    "sendTask": {
+      "menu": "An Bot senden…",
+      "title": "In einem neuen Chat an einen Bot senden",
+      "note": "Was soll der Bot tun?",
+      "send": "Senden",
+      "moreWorkspaceActions": "Weitere Arbeitsbereichsaktionen",
+      "notSent": "Senden an {{bot}} fehlgeschlagen. Versuche es erneut.",
+      "unavailable": "{{bot}} kann die Aufgabe gerade nicht übernehmen. Wähle einen anderen Bot."
+    },
     "import": {
       "oldBot": "Alter Bot",
       "importedAs": "Bereits importiert als {{bot}}",
@@ -9265,6 +9291,7 @@
       "kindGithub": "GitHub-Thread",
       "kindAutomation": "Automatisierungslauf",
       "kindSide": "Nebenchat",
+      "personHome": "Home von {{name}}",
       "replyingState": "Antwortet",
       "showMoreWorkers_one": "{{count}} weiteren Worker anzeigen",
       "showMoreWorkers_other": "{{count}} weitere Worker anzeigen",
@@ -9342,7 +9369,7 @@
       "toolNameTakenByCodexStdio": "Codex hat bereits ein Tool namens {{name}}. Benenne das Tool {{name}} dieses Bots um.",
       "toolNotUpdated": "Das Tool wurde nicht aktualisiert.",
       "toolSignInAddressIncomplete": "Füge die vollständige Adresse der Seite ein, auf der du gelandet bist.",
-      "toolSignInAddressWrong": "Das ist nicht die Adresse, auf der diese Anmeldung endet. Beginne die Anmeldung noch einmal, melde dich an und füge dann die Adresse der Seite ein, auf der du gelandet bist.",
+      "toolSignInAddressWrong": "Diese Adresse passt nicht zu dieser Anmeldung. Füge die letzte Adresse ein, die dein Browser nach der Anmeldung angezeigt hat, oder starte die Anmeldung erneut.",
       "toolSignInEnded": "Die Anmeldung war bereits beendet oder abgelaufen. Beginne die Anmeldung noch einmal.",
       "toolNotFound": "Dieser Bot hat kein Tool namens {{name}}.",
       "toolNeedsNoSignIn": "{{name}} verwendet seine gespeicherten Werte und braucht keine Anmeldung.",
@@ -9899,6 +9926,9 @@
       "orca": {
         "only": "Nur {{name}} verbinden",
         "already": "{{workspace}} hat Orca bereits in Slack. Klicke dort auf „Zulassen“, um {{name}} hinzuzufügen.",
+        "first": "Genehmige Orca in Slack, um {{name}} hinzuzufügen. Das ist nur einmal nötig.",
+        "unopened": "Genehmige Orca in Slack, um {{name}} hinzuzufügen.",
+        "declined": "Orca wurde in Slack nicht genehmigt.",
         "waitingDetail": "Schließe den Vorgang in Slack ab. Wenn ein Admin Orca genehmigen muss, komm danach hierher zurück.",
         "continue": "In Slack fortfahren",
         "adding": "{{name}} wird zu Slack hinzugefügt…",

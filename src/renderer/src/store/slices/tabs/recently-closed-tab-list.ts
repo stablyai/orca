@@ -1,5 +1,7 @@
 import { clientRunsWorkspace } from '@/lib/workspace/ownership/resolve-owner'
-import type { WorktreeOperationRouteState } from '@/lib/workspace/ownership/worktree-operation-route'
+import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
+import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import { findChatTabOnHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import type { ClosedTerminalTabSnapshot } from '@/store/terminals/tabs/recently-closed-terminal-tabs'
 import type { AppState } from '../../types'
 import type { ClosedBrowserWorkspaceSnapshot } from '../browser/browser-slice-contract'
@@ -23,7 +25,7 @@ type RecentlyClosedTabListState = Pick<
   | 'unifiedTabsByWorktree'
   | 'openFiles'
 > &
-  WorktreeOperationRouteState
+  WorktreeRuntimeOwnerState
 
 const MAX_LISTED_CLOSED_TABS = 10
 
@@ -45,12 +47,20 @@ export function listRecentlyClosedTabs(
     return true
   }
   const tabs: RecentlyClosedTab[] = (state.recentlyClosedChatTabsByWorktree[worktreeId] ?? [])
-    .filter((closed) => isNew(closed.sessionId))
+    .filter(
+      ({ sessionId, executionHostId }) =>
+        !findChatTabOnHost(state, worktreeId, sessionId, executionHostId) &&
+        isNew(`${executionHostId}:${sessionId}`)
+    )
     .map((closed) => ({ kind: 'chat', closed }))
   // A paired server keeps its own closed tabs and reopens only the newest, so none can be picked here.
   if (clientRunsWorkspace(state, worktreeId)) {
+    const host = getKnownExecutionHostIdForWorktree(state, worktreeId)
     for (const closed of state.recentlyClosedTerminalTabsByWorktree[worktreeId] ?? []) {
-      tabs.push({ kind: 'terminal', closed })
+      // A terminal closed on another host cannot come back here.
+      if (!closed.sourceHostId || closed.sourceHostId === host) {
+        tabs.push({ kind: 'terminal', closed })
+      }
     }
     for (const closed of state.recentlyClosedBrowserTabsByWorktree[worktreeId] ?? []) {
       tabs.push({ kind: 'browser', closed })

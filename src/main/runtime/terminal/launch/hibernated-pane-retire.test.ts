@@ -93,7 +93,7 @@ describe('startPane on a hibernated pane whose terminal printed nothing yet', ()
     fixture.bindPane(TAB, LEAF, ptyId)
     runtime.parts.registry.registerPty(ptyId, WORKTREE_ID, null, { tabId: TAB, leafId: LEAF })
 
-    const settleStop = runtime.intentionalPtyStops.mark(ptyId, 'reversible', null)
+    const settleStop = runtime.parts.records.intentionalPtyStops.mark(ptyId, 'reversible', null)
     runtime.parts.ptyHost.markPtyStopRequested(ptyId)
     await runtime.parts.exits.onPtyExit(ptyId, 0)
     settleStop(true)

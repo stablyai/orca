@@ -194,7 +194,7 @@ export class TypingDelivery {
 
   private call(handle: string, text: string): Promise<{ send: RuntimeTerminalSend }> {
     const { wanted } = this.viewport
-    return this.hostCalls.call<{ send: RuntimeTerminalSend }>('terminal.send', {
+    return this.hostCalls.call('terminal.send', {
       terminal: handle,
       text,
       client: { id: this.clientId, type: 'desktop' },

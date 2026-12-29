@@ -48,6 +48,33 @@ it('redacts Slack xapp- app-level tokens', () => {
   expect(redactSecretLike(names)).toBe(names)
 })
 
+it('redacts classic and routable GitLab personal access tokens without touching lookalikes', () => {
+  const classic = ['glpat', 'a1B2c3D4e5F6g7H8i9J0'].join('-')
+  const trailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J-'].join('-')
+  const longTrailingHyphen = ['glpat', 'a1B2c3D4e5F6g7H8i9J0-'].join('-')
+  const routable = ['glpat', 'c29tZXBheWxvYWR0aGF0aXNyb3V0YWJsZQ.01.120abcdef'].join('-')
+
+  for (const token of [classic, trailingHyphen, longTrailingHyphen, routable]) {
+    expect(containsSecretLike(`gitlab ${token}`)).toBe(true)
+    expect(redactSecretLike(`gitlab ${token}. Retry`)).toBe('gitlab [redacted-secret]. Retry')
+    expect(sanitizeCrashReportString(`gitlab ${token}. Retry`)).toBe(
+      'gitlab [redacted-secret]. Retry'
+    )
+  }
+
+  for (const prefix of ['_', 'foo-', '--']) {
+    expect(redactSecretLike(`prefix ${prefix}${classic}`)).toBe(`prefix ${prefix}[redacted-secret]`)
+    expect(sanitizeCrashReportString(`prefix ${prefix}${classic}`)).toBe(
+      `prefix ${prefix}[redacted-secret]`
+    )
+  }
+
+  const lookalikes = `glpat-dev glpat-short-123 my${classic}`
+  expect(containsSecretLike(lookalikes)).toBe(false)
+  expect(redactSecretLike(lookalikes)).toBe(lookalikes)
+  expect(sanitizeCrashReportString(lookalikes)).toBe(lookalikes)
+})
+
 it('redacts a whole private key that follows a secret key name', () => {
   const key =
     '-----BEGIN RSA PRIVATE KEY-----\nmade-up-body\nmade-up-end\n-----END RSA PRIVATE KEY-----'
@@ -248,4 +275,34 @@ it('never shows a secret that follows or is glued to a path', () => {
   ]) {
     expect(sanitizeCrashReportString(input)).toBe(expected)
   }
+})
+
+it('redacts Google and Gemini API keys without touching lookalikes', () => {
+  const key = ['AIza', 'SyA1B2C3D4E5F6G7H8I9J0K1L2M3N4O5P6Q'].join('')
+  const url = `https://generativelanguage.googleapis.com/v1beta/models?key=${key}&alt=json`
+  const expected =
+    'https://generativelanguage.googleapis.com/v1beta/models?key=[redacted-secret]&alt=json'
+  expect(containsSecretLike(url)).toBe(true)
+  expect(redactSecretLike(url)).toBe(expected)
+  expect(sanitizeCrashReportString(url)).toBe(expected)
+
+  const prose = `short AIzaShort123 prefix my${key} long ${key}X`
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
+})
+
+it('redacts bare JWTs in crash reports and secret checks without touching lookalikes', () => {
+  const jwt = ['eyJFAKEheader01', 'eyJFAKEpayload2', 'FAKE_signature-03'].join('.')
+  const url = `https://example.com/callback?jwt=${jwt}&next=home`
+  const expected = 'https://example.com/callback?jwt=[redacted-secret]&next=home'
+  expect(containsSecretLike(url)).toBe(true)
+  expect(redactSecretLike(url)).toBe(expected)
+  expect(sanitizeCrashReportString(url)).toBe(expected)
+  expect(sanitizeCrashReportString(expected)).toBe(expected)
+
+  const prose = 'A JWT starts with eyJ and reads eyJshort.payload.sig'
+  expect(containsSecretLike(prose)).toBe(false)
+  expect(redactSecretLike(prose)).toBe(prose)
+  expect(sanitizeCrashReportString(prose)).toBe(prose)
 })

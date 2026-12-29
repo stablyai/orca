@@ -26,9 +26,9 @@ function openSessionHistory(): void {
 function closedTabKey(tab: RecentlyClosedTab): string {
   switch (tab.kind) {
     case 'chat':
-      return tab.closed.sessionId
+      return `${tab.closed.executionHostId}:${tab.closed.sessionId}`
     case 'terminal':
-      return tab.closed.tabId
+      return tab.closed.sourceTabId
     case 'browser':
       return tab.closed.workspace.id
     case 'editor':
