@@ -170,7 +170,8 @@ describe('flags on bot text', () => {
       `123456789:${'x'.repeat(35)}`,
       `123456789:${'0'.repeat(35)}`,
       '123456789:shortToken123',
-      `1234:${key('', 35)}`
+      `1234:${key('', 35)}`,
+      'arn:aws:sns:us-east-1:123456789012:OrdersStack-ProdAlarmTopic8F2A1B3C-1ABCDEFGHIJKL'
     ]) {
       expect(kindsOn(line), line).toEqual([])
     }

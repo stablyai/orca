@@ -46,7 +46,7 @@ const FULL_LENGTH_KEY = new RegExp(
     `pypi-AgE${mixed('\\w-', 50)}`,
     `do[opr]_v1_${lowerAlnum('a-f0-9', 'a-f', 64)}`,
     'ASIA[A-Z0-9]{16}\\b',
-    `(?:bot)?\\d{5,15}:${mixed('\\w-', 35)}`
+    `(?:bot)?\\d{5,15}:${mixed('\\w-', 35)}(?![\\w-])`
   ].join('|')})`
 )
 // A URL's query and sign-in part (user:pass@) often carry its key, as MCP addresses do.
