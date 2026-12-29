@@ -43,6 +43,7 @@ export type useMobileTasksGithubCheckFileActionsInput = Pick<
   | 'setDetailPayload'
   | 'setDetailRefreshSeq'
   | 'setError'
+  | 'clearErrors'
   | 'setExpandedPrFilePath'
   | 'tryBeginMutation'
   | 'setPrFileCommentDrafts'
@@ -63,6 +64,7 @@ export function useMobileTasksGithubCheckFileActions<
     setDetailPayload,
     setDetailRefreshSeq,
     setError,
+    clearErrors,
     setExpandedPrFilePath,
     tryBeginMutation,
     setPrFileCommentDrafts,
@@ -77,7 +79,7 @@ export function useMobileTasksGithubCheckFileActions<
     if (!finish) {
       return
     }
-    setError('')
+    clearErrors(item)
     const isCurrent = claimPublication(item, detailPayload)
     try {
       const reply = await githubPullRequestChecksRerun.request(
@@ -136,7 +138,7 @@ export function useMobileTasksGithubCheckFileActions<
     if (!finish) {
       return
     }
-    setError('')
+    clearErrors(item)
     const isCurrent = claimPublication(item, detailPayload)
     try {
       const reply = await githubPullRequestFileViewedWrite.request(
@@ -200,7 +202,7 @@ export function useMobileTasksGithubCheckFileActions<
       if (!finish) {
         return
       }
-      setError('')
+      clearErrors(item)
       const isCurrent = claimPublication(item, detailPayload)
       try {
         const reply = await githubReviewThreadResolve.request(
@@ -266,7 +268,7 @@ export function useMobileTasksGithubCheckFileActions<
       )
       return
     }
-    setError('')
+    clearErrors(item)
     const request = beginFileLoad(
       file.path,
       claimPublication(item, detailPayload),
@@ -351,7 +353,7 @@ export function useMobileTasksGithubCheckFileActions<
     if (!finish) {
       return
     }
-    setError('')
+    clearErrors(item)
     const isCurrent = claimPublication(item, detailPayload)
     try {
       const reply = await githubReviewCommentWrite.request(
