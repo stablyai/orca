@@ -1153,7 +1153,7 @@
 17 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-outcome.ts # the same ready transaction lifts the Task block of a start seen only late, inside orchestration DB writes that were already synchronous
 5 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-settlement.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stage.ts
-9 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts
+10 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-start.ts # +1: a linked worker's sender pair, written in the start's own transaction so both commit together
 19 src/main/runtime/orchestration/db/worker-dispatch/worker-dispatch-stop.ts
 4 src/main/runtime/orchestration/db/worker-dispatch/worker-restart-resume.ts
 2 src/main/runtime/orchestration/db/worker-dispatch/worker-terminal-claim.ts
@@ -1178,7 +1178,7 @@
 1 src/main/runtime/orchestration/dock/worker-dock-acknowledgment.ts # only on the user's Clear, Clear all or Show in dock again click; no passive caller
 1 src/main/runtime/orchestration/dock/worker-dock-activity.ts
 2 src/main/runtime/orchestration/dock/worker-dock-delegation-wake.ts
-12 src/main/runtime/orchestration/dock/worker-dock-delegations.ts # one-time backfill per database, one page per transaction and per turn: at most 500 bot requests by rowid (no index built), newest first, keeping those of the 30 days before it started, its cursor stored with the page; then one primary-key lookup per pair the page wrote (at most 500); only the first page inside a dock read, later pages on later timer turns; live handoffs write inside the mail's own savepoint
+13 src/main/runtime/orchestration/dock/worker-dock-delegations.ts # one-time backfill per database, one page per transaction and per turn: at most 500 bot requests by rowid (no index built), newest first, keeping those of the 30 days before it started, its cursor stored with the page; then one primary-key lookup per pair the page wrote (at most 500); only the first page inside a dock read, later pages on later timer turns; live handoffs write inside the mail's own savepoint # +1: a linked worker's sender pair, written in the start's own transaction so both commit together
 1 src/main/runtime/orchestration/dock/worker-dock-elsewhere-activity.ts
 3 src/main/runtime/orchestration/dock/worker-dock-elsewhere.ts
 2 src/main/runtime/orchestration/dock/worker-dock-provider-failures.ts # only when a provider subagent or command fails: one transaction per failure batch, so a failure stays until the user clears it; successful child events never reach the database
@@ -1415,6 +1415,7 @@
 2 src/main/runtime/rpc/methods/orchestration/worker/start/local-worker-start.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-start-agent-placement.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/placement/worker-worktree-creation.ts
+2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-handoff-link.ts # looks up who an item's handoff mail reached, by primary key, once per new worker started on such an item
 10 src/main/runtime/rpc/methods/orchestration/worker/start/worker-question-link.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/start/worker-retry-launch-defaults.ts
 1 src/main/runtime/rpc/methods/orchestration/worker/start/worker-start-receipt.ts
@@ -1426,7 +1427,7 @@
 7 src/main/runtime/rpc/methods/orchestration/worker/worker-keep-open.ts
 2 src/main/runtime/rpc/methods/orchestration/worker/worker-list-method.ts
 8 src/main/runtime/rpc/methods/orchestration/worker/worker-release.ts
-6 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts
+7 src/main/runtime/rpc/methods/orchestration/worker/worker-start-method.ts # +1: the handoff a new worker is for, read once per start
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-stop.ts
 3 src/main/runtime/rpc/methods/orchestration/worker/worker-transcript.ts
 6 src/main/runtime/rpc/methods/paired-server-asks/paired-server-asks-methods.ts
