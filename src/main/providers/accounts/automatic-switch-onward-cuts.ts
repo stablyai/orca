@@ -93,12 +93,12 @@ export function onwardSwitchMeta(
   return {
     ...(onwardFrom ? { onwardFrom } : {}),
     ...(onwardHop !== undefined ? { onwardHop } : {}),
-    reasonResult: (reason: AutomaticAccountSwitchSkipReason, stopped = cuts) =>
-      onward && stop
+    reasonResult: (reason: AutomaticAccountSwitchSkipReason, capped?: typeof cuts) =>
+      (onward || capped) && stop
         ? stopOnwardSwitchCuts(
             stop.settings(),
             stop.provider,
-            stopped,
+            capped ?? cuts,
             cutIdOf,
             reason,
             onwardFrom,
@@ -147,9 +147,9 @@ export function filterManagedSwitchCuts(
           !readHandledSwitchRoot(handled, cutId).present
   })
   const onward = eligible.some((c) => c.onward !== undefined)
-  const stopOnly = !onward && capped.length > 0
+  const stopOnly = !eligible.length && capped.length > 0
   const pending = stopOnly ? capped : eligible.filter((c) => Boolean(c.onward) === onward)
-  return { onward: onward || stopOnly, pending, capped, stopOnly }
+  return { onward: onward || stopOnly, pending, capped: stopOnly ? [] : capped, stopOnly }
 }
 
 export async function markManagedOnwardSignedOut(

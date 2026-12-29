@@ -178,12 +178,16 @@ export async function switchAccountAfterLimit(
       : undefined,
     { provider, settings: deps.settings, saveState: deps.saveState }
   )
-  if (onward && id !== null && active) {
+  const cappedFailures = capped.filter(
+    (c) => active && active.lastAuthenticatedAt <= c.onward!.signedOutAt && isCurrent(c)
+  )
+  if ((onward || cappedFailures.length) && id !== null && active) {
+    const failures = onward ? affected : cappedFailures
     const next = await markManagedOnwardSignedOut(
       provider,
       id,
       active,
-      affected,
+      onward && cappedFailures.length ? failures.concat(cappedFailures) : failures,
       after,
       () => isCurrent(trigger),
       deps
@@ -194,10 +198,10 @@ export async function switchAccountAfterLimit(
     if (stopOnly) {
       return reasonResult('no-other-account')
     }
-    if (capped.length) {
-      reasonResult('no-other-account', capped.filter(isCurrent))
+    if (cappedFailures.length) {
+      reasonResult('no-other-account', cappedFailures.filter(isCurrent))
     }
-    settings = capped.length ? deps.settings() : next
+    settings = cappedFailures.length ? deps.settings() : next
     accounts = deps.lane.accounts(settings) ?? []
     paused = readPausedAccountIds(settings, provider)
   }
