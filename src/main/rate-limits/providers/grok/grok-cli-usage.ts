@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { runProcess } from '@orca/process-host'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { stripAnsiEscapeSequences } from '../../../../shared/terminal/protocol/escape/ansi-escape-sequences'
+import { stripAnsiEscapeSequences } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import type { GrokAuthSession } from './grok-auth'
 import {
   markGrokUsageSubcommandUnsupported,

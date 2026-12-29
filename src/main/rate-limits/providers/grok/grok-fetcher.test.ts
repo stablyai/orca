@@ -9,8 +9,12 @@ vi.mock('../../../network/http-client', () => ({
   getMainHttpClient: () => ({ fetch: fetchMock })
 }))
 
-it('drops another login’s quota only on a completed plan refusal and keeps retries scoped', async () => {
-  const now = Date.now()
+it('clears stale quota on plan refusal and isolates retries', async ({ onTestFinished }) => {
+  const now = Date.UTC(2026, 11, 28)
+  vi.useFakeTimers({ now, toFake: ['Date'] })
+  onTestFinished(() => {
+    vi.useRealTimers()
+  })
   const session = {
     accessToken: 'expired',
     userId: null,

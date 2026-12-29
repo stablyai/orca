@@ -29,9 +29,13 @@ export function GrokAccountsSection(): React.JSX.Element {
   const loadStatus = useCallback(async (current: () => boolean): Promise<void> => {
     try {
       const next = await window.api.grokAccounts.getStatus()
-      if (current()) setStatus(next)
+      if (current()) {
+        setStatus(next)
+      }
     } catch (error) {
-      if (!current()) return
+      if (!current()) {
+        return
+      }
       console.error('Failed to load Grok account status:', error)
       setStatus({
         signedIn: false,
@@ -50,7 +54,9 @@ export function GrokAccountsSection(): React.JSX.Element {
 
   // Usage refreshes can change sign-in state; reload status on arrival.
   useEffect(() => {
-    if (manual.pending) return
+    if (manual.pending) {
+      return
+    }
     let active = true
     void loadStatus(() => active)
     return () => {
