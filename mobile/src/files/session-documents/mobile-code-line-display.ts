@@ -1,4 +1,5 @@
 import type { MobileSyntaxSegment } from './mobile-file-syntax'
+import { terminalDisplayWidth } from '../../../../src/shared/terminal/display-width/terminal-display-width'
 
 // Cap initial rendered line length and visual columns so minified or tab-heavy lines never allocate million-pixel layout boxes.
 export const MAX_MOBILE_CODE_LINE_DISPLAY_CHARS = 4_000
@@ -28,21 +29,21 @@ export function mobileCodeLinePrefixBudget(
   const charCap = Math.min(limit, start + maxChars)
   let columns = 0
   let index = start
+  let joinsNext = false
   while (index < charCap) {
-    const code = text.charCodeAt(index)
+    const code = text.codePointAt(index) ?? 0
+    const step = code > 0xffff && index + 2 <= limit ? 2 : 1
+    const glyphColumns = terminalDisplayWidth(text.slice(index, index + step))
     const nextColumns =
-      code === 9 ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS : columns + 1
-    const isSurrogate =
-      code >= 0xd800 &&
-      code <= 0xdbff &&
-      index + 1 < limit &&
-      text.charCodeAt(index + 1) >= 0xdc00 &&
-      text.charCodeAt(index + 1) <= 0xdfff
-    if (nextColumns > maxColumns || (isSurrogate && index + 2 > charCap)) {
+      code === 9
+        ? (Math.floor(columns / TAB_COLUMNS) + 1) * TAB_COLUMNS
+        : columns + (joinsNext ? 0 : glyphColumns)
+    if (nextColumns > maxColumns || index + step > charCap) {
       break
     }
     columns = nextColumns
-    index += isSurrogate ? 2 : 1
+    joinsNext = code === 0x200d ? columns > 0 : glyphColumns > 0 ? false : joinsNext
+    index += step
   }
   return { end: index, columns }
 }
