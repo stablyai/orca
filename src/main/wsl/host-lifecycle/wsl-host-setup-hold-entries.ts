@@ -27,6 +27,10 @@ export const UNREADABLE = 'unreadable'
 export const reasonsOf = (entry: unknown): unknown[] =>
   !isPlainRecord(entry) ? [] : Array.isArray(entry.reasons) ? entry.reasons : [entry.reason]
 
+/** Never saved: the next launch doesn't know of it. */
+export type ThisRun = { thisRun?: true }
+export const isThisRun = (entry: unknown): boolean => isPlainRecord(entry) && entry.thisRun === true
+
 export const knownIn = (entry: unknown): unknown[] =>
   isPlainRecord(entry) && Array.isArray(entry.known) ? entry.known : []
 
