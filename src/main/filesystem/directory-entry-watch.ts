@@ -1,4 +1,4 @@
-import { basename } from 'node:path'
+import { basename, resolve } from 'node:path'
 import type { subscribeViaWatcherProcess } from './watcher-process/parcel-watcher-process'
 import type { WatcherProcessSubscription } from './watcher-process/parcel-watcher-process-subscription'
 
@@ -15,16 +15,18 @@ const STALL_TIMEOUT_MS = 30_000
 const subscribeViaWatcherChild: typeof subscribeViaWatcherProcess = async (...args) =>
   (await import('./watcher-process/parcel-watcher-process')).subscribeViaWatcherProcess(...args)
 
-/** Watches `names` in `dir` from the watcher child: on macOS, closing a directory fs.watch on main
- *  blocks until libuv re-registers its shared FSEvents stream, which can take seconds. `onChange`
- *  gets null when events may have been missed; `onError` fires at most once, and never after close. */
+/** Watches `names` in `dir`, or any direct child, from the watcher child: on macOS a directory fs.watch
+ *  on main freezes it while the system's file event service restarts, and closing one can take seconds.
+ *  `onChange` gets null when events may have been missed; `onError` fires at most once, and never after
+ *  close, with whether the watch had worked before (a removed `dir` ends it too). */
 export function watchDirectoryEntries(
   dir: string,
-  names: readonly string[],
+  names: readonly string[] | 'any',
   onChange: (name: string | null) => void,
-  onError: () => void,
+  onError: (wasLive: boolean) => void,
   subscribe = subscribeViaWatcherChild
 ): DirectoryEntryWatch {
+  const root = resolve(dir)
   let closed = false
   let subscription: WatcherProcessSubscription | null = null
   let markReady!: () => void
@@ -49,7 +51,7 @@ export function watchDirectoryEntries(
   const fail = (): void => {
     if (!closed) {
       close()
-      onError()
+      onError(subscription !== null)
     }
   }
   subscribe(
@@ -61,11 +63,11 @@ export function watchDirectoryEntries(
       }
       for (const event of events) {
         if (!closed) {
-          onChange(basename(event.path))
+          onChange(resolve(event.path) === root ? null : basename(event.path))
         }
       }
     },
-    { mode: 'shallow', include: [...names] },
+    names === 'any' ? { mode: 'entries' } : { mode: 'shallow', include: [...names] },
     {
       onInterruption: () => !closed && onChange(null),
       onOverflow: () => !closed && onChange(null),

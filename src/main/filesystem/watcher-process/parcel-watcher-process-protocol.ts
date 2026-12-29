@@ -10,8 +10,9 @@ export type WatcherProcessSubscribeOptions = {
   ignorePaths?: string[]
   ignoreGlobs?: string[]
   backend?: string
-  /** `file`: `dir` is the real path of one regular file, watched without its folder. */
-  mode?: 'recursive' | 'shallow' | 'file'
+  /** `shallow`: the `include` names; `entries`: any direct child, a `dir` event when its name is unknown;
+   *  `file`: `dir` is the real path of one regular file, watched without its folder. */
+  mode?: 'recursive' | 'shallow' | 'entries' | 'file'
   include?: string[]
 }
 

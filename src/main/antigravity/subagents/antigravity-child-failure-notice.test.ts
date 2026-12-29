@@ -1,16 +1,20 @@
-import type * as Fs from 'node:fs'
-import { appendFileSync, mkdirSync, mkdtempSync, rmSync, watch, writeFileSync } from 'node:fs'
+import { appendFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ANTIGRAVITY_ACP_DIALECT } from '../../acp/acp-dialects/antigravity-dialect'
+import type * as WatcherProcess from '../../filesystem/watcher-process/parcel-watcher-process'
+import { subscribeViaWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
 import { AcpTimelineTranslator } from '../../acp/timeline/acp-timeline-translator'
 import { parseParentTranscriptEntry } from './antigravity-child-parent-directives'
 import { createAntigravityChildSessionObserver } from './antigravity-child-session-observer'
 
-vi.mock('node:fs', async (original) => {
-  const fs = await original<typeof Fs>()
-  return { ...fs, watch: vi.fn(fs.watch) }
+vi.mock('../../filesystem/watcher-process/parcel-watcher-process', async (original) => {
+  const actual = await original<typeof WatcherProcess>()
+  return {
+    ...actual,
+    subscribeViaWatcherProcess: vi.fn(actual.subscribeViaWatcherProcess)
+  }
 })
 
 function queueNotice(brain: string, id: string, content: string, timestamp: string): void {
@@ -139,9 +143,7 @@ describe('Antigravity subagent system error notices', () => {
   })
 
   it('finds a late failure after the inbox watcher could not start', async () => {
-    vi.mocked(watch).mockImplementationOnce(() => {
-      throw Object.assign(new Error('watch limit'), { code: 'ENOSPC' })
-    })
+    vi.mocked(subscribeViaWatcherProcess).mockRejectedValueOnce(new Error('watch limit'))
     const brain = makeTempBrain()
     const { observer, parentTranscript, translator } = setupObserver(brain, 'parent')
     await observer.readyForTest

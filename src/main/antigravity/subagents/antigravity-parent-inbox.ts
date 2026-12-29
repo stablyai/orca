@@ -1,4 +1,4 @@
-import { watch, type FSWatcher } from 'node:fs'
+import { existsSync } from 'node:fs'
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
@@ -8,6 +8,10 @@ import {
   FileTooLargeError,
   NOT_A_REGULAR_FILE_MESSAGE
 } from '../../filesystem/local-file-io/local-regular-file-read'
+import {
+  watchDirectoryEntries,
+  type DirectoryEntryWatch
+} from '../../filesystem/directory-entry-watch'
 import { isSafeAntigravityConversationId } from '../transcripts/antigravity-brain-paths'
 import {
   applyAntigravityParentDirective,
@@ -32,7 +36,8 @@ const messageSchema = lazyZodSchema(() =>
 export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?: () => boolean) {
   const messages = join(ctx.brainDir, ctx.providerSessionId, '.system_generated', 'messages')
   const pending = join(messages, 'undelivered')
-  let watcher: FSWatcher | undefined
+  let watcher: DirectoryEntryWatch | undefined
+  let watchedPath: string | undefined
   let dirty = true
   let seen = new Set<string>()
   const interrupted = () => ctx.isDisposed() || ctx.isPaused() || isParentTurnOpen?.()
@@ -45,32 +50,35 @@ export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?:
   }
 
   // agy creates the inbox lazily. Watch its nearest existing ancestor before taking the snapshot.
-  function attach(): void {
+  async function attach(): Promise<void> {
     dirty = false
-    for (const path of [dirname(messages), messages, pending]) {
-      try {
-        const target = path === messages ? 'undelivered' : 'messages'
-        const next = watch(path, { persistent: false }, (_, file) => {
-          if (!file || path === pending || file === target) {
-            dirty = true
-          }
-        })
-        next.on('error', () => {
-          next.close()
-          if (watcher === next) {
-            watcher = undefined
-          }
-        })
-        watcher?.close()
-        watcher = next
-      } catch (error) {
-        if (!isFileMissing(error)) {
-          watcher?.close()
-          watcher = undefined
-        }
-        break
-      }
+    const path = [pending, messages, dirname(messages)].find((dir) => existsSync(dir))
+    if (watcher && path === watchedPath) {
+      return
     }
+    watcher?.close()
+    watcher = undefined
+    watchedPath = path
+    if (!path) {
+      return
+    }
+    const next = watchDirectoryEntries(
+      path,
+      path === pending ? 'any' : [path === messages ? 'undelivered' : 'messages'],
+      () => {
+        if (watcher === next) {
+          dirty = true
+        }
+      },
+      (wasLive) => {
+        if (watcher === next) {
+          watcher = undefined
+          dirty = wasLive
+        }
+      }
+    )
+    watcher = next
+    await next.ready
   }
 
   async function reconcile(): Promise<void> {
@@ -78,7 +86,10 @@ export function createParentInbox(ctx: DirectiveApplyContext, isParentTurnOpen?:
       return close()
     }
     if (dirty) {
-      attach()
+      await attach()
+      if (interrupted()) {
+        return close()
+      }
     } else if (watcher) {
       return
     }

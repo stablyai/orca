@@ -279,6 +279,10 @@ export async function startWatcherDeliveryCanary(
           ? CANARY_STALL_BACKOFF_INITIAL_MS
           : Math.min(stallBackoffMs * 2, CANARY_STALL_BACKOFF_MAX_MS)
       setHealth('stalled')
+      // Streams opened before macOS restarted its file event service stay silent; the next probe opens a new one.
+      if (process.platform === 'darwin' && independentWatch) {
+        closeIndependentWatch(independentWatch)
+      }
       process.stderr.write(
         `[parcel-watcher-process] system file events stalled (canary and fs.watch probe both silent); keeping watcher process, next check in ${stallBackoffMs / 1000}s\n`
       )

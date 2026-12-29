@@ -1,12 +1,12 @@
-import { watch, type FSWatcher, type Stats } from 'node:fs'
+import type { Stats } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename, dirname } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
-import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import {
   BACKGROUND_WORKTREE_FS_PRIORITY,
   withBackgroundWorktreeFsSlot
 } from '../lib/worktree-background-fs-semaphore'
+import { watchDirectoryEntries, type DirectoryEntryWatch } from './directory-entry-watch'
 
 export function isUnavailablePathError(error: unknown): boolean {
   const code = error && typeof error === 'object' && 'code' in error ? error.code : undefined
@@ -23,7 +23,7 @@ type PendingPath = {
   nextProbe: number
   delay: number
 }
-type ParentWatch = { watch: FSWatcher; children: Map<string, Set<PendingPath>> }
+type ParentWatch = { watch: DirectoryEntryWatch; children: Map<string, Set<PendingPath>> }
 
 // Some mounts cover existing directories without a directory event. Bound the shared stat backstop.
 const PROBE_INTERVAL_MS = 5_000
@@ -45,48 +45,39 @@ function enqueueProbe(entry: PendingPath): void {
   armBackstop(0)
 }
 
-function parentWatch(parent: string): ParentWatch | undefined {
+function parentWatch(parent: string): ParentWatch {
   const existing = parentWatches.get(parent)
   if (existing) {
     return existing
   }
   const children = new Map<string, Set<PendingPath>>()
-  const isParentDeleted = watchedDirectoryDeletionCheck(parent)
-  try {
-    const nativeWatch = watch(parent, { persistent: false }, (type, name) => {
-      if (isParentDeleted(type, name)) {
-        // Closing ends libuv's re-arm loop; waiting paths re-arm on a surviving ancestor.
-        releaseWatch()
-        return
+  const probeChildren = (name: string | null): void => {
+    const affected = name === null ? children.values() : [children.get(name) ?? []]
+    for (const entries of affected) {
+      for (const entry of entries) {
+        enqueueProbe(entry)
       }
-      const affected = name === null ? children.values() : [children.get(name) ?? []]
-      for (const entries of affected) {
-        for (const entry of entries) {
-          enqueueProbe(entry)
-        }
-      }
-    })
-    const current = { watch: nativeWatch, children }
-    parentWatches.set(parent, current)
-    const releaseWatch = (): void => {
-      nativeWatch.close()
-      if (parentWatches.get(parent) !== current) {
-        return
-      }
-      parentWatches.delete(parent)
-      for (const entries of children.values()) {
-        for (const entry of entries) {
-          entry.releaseParent = undefined
-          enqueueProbe(entry)
-        }
-      }
-      children.clear()
     }
-    nativeWatch.on('error', releaseWatch)
-    return current
-  } catch {
-    return undefined
   }
+  const watch = watchDirectoryEntries(parent, 'any', probeChildren, (wasLive) => {
+    parentWatches.delete(parent)
+    for (const entries of children.values()) {
+      for (const entry of entries) {
+        // Waiting paths re-arm on a surviving ancestor.
+        entry.releaseParent = undefined
+      }
+    }
+    // A watch that never worked waits for the backstop, or it would be opened again at once, forever.
+    if (wasLive) {
+      probeChildren(null)
+    }
+    children.clear()
+  })
+  const current = { watch, children }
+  parentWatches.set(parent, current)
+  // A path can appear before the watcher process watches its parent.
+  void watch.ready.then(() => probeChildren(null))
+  return current
 }
 
 async function armParent(entry: PendingPath): Promise<void> {

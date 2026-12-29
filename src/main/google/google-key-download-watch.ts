@@ -1,7 +1,6 @@
 // Spots the Google app key landing in a folder (Downloads), for a key downloaded in the person's own
 // browser. Browsers write under a temporary name and rename when done, so the final
 // client_secret_*.json name appearing means the file is whole.
-import { watch } from 'node:fs'
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
@@ -9,8 +8,11 @@ import type {
   GoogleSetupFileResult,
   GoogleSetupFoundKey
 } from '#shared/google/google-setup-ipc-types'
+import {
+  watchDirectoryEntries,
+  type DirectoryEntryWatch
+} from '../filesystem/directory-entry-watch'
 import { parseGoogleClientFile } from './google-client-file'
-import { watchedDirectoryDeletionCheck } from '#shared/file-watch/windows-deleted-directory-watch'
 import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../runtime/construction/runtime-desktop-surface'
 
@@ -60,7 +62,7 @@ export function observeFolderForGoogleKeyFiles(
   let closed = false
   let queued = 0
   let queue: Promise<void> = Promise.resolve()
-  let watcher: ReturnType<typeof watch> | null = null
+  let watcher: DirectoryEntryWatch | null = null
   const close = (): void => {
     if (!closed) {
       closed = true
@@ -150,6 +152,7 @@ export function observeFolderForGoogleKeyFiles(
       text === null ||
       !after?.isFile() ||
       googleKeyFileStamp(after) !== stamp ||
+      seen.has(stamp) ||
       closed ||
       signal.aborted
     ) {
@@ -165,24 +168,22 @@ export function observeFolderForGoogleKeyFiles(
     return close
   }
   signal.addEventListener('abort', close, { once: true })
-  const isFolderDeleted = watchedDirectoryDeletionCheck(folder)
-  const failUnwatchable = (): void => {
-    watcher?.close()
-    watcher = null
-    deliver({ ok: false, message: unwatchableDownloadsMessage(), unwatchable: true })
+  const checkFolder = (): void => {
+    void readdir(folder)
+      .then((names) => Promise.all(names.map(check)))
+      .catch(() => {})
   }
-  try {
-    watcher = watch(folder, (kind, name) => {
-      if (isFolderDeleted(kind, name)) {
-        failUnwatchable()
-      } else if (name) {
-        void check(String(name)).catch(() => {})
-      }
-    })
-    watcher.on('error', failUnwatchable)
-  } catch {
-    failUnwatchable()
-  }
+  watcher = watchDirectoryEntries(
+    folder,
+    'any',
+    (name) => (name === null ? checkFolder() : void check(name).catch(() => {})),
+    () => {
+      watcher = null
+      deliver({ ok: false, message: unwatchableDownloadsMessage(), unwatchable: true })
+    }
+  )
+  // The key can land before the watcher process watches the folder.
+  void watcher.ready.then(checkFolder)
   return close
 }
 

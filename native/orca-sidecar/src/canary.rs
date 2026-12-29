@@ -7,6 +7,8 @@ use notify::{Config, Event, RecommendedWatcher, RecursiveMode, Watcher};
 use std::os::fd::{AsRawFd, RawFd};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+#[cfg(target_os = "macos")]
+use std::sync::mpsc;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
@@ -455,6 +457,8 @@ fn run_canary_loop(
 ) {
     let probe_path = canary_dir.join("orca-sidecar-canary.probe");
     let mut seq: u64 = 0;
+    #[cfg(target_os = "macos")]
+    let mut fresh_stream: Option<mpsc::Receiver<()>> = None;
     let (lock, cv) = &*shared;
 
     while !stop.load(Ordering::Acquire) {
@@ -544,6 +548,17 @@ fn run_canary_loop(
         if stop.load(Ordering::Acquire) {
             break;
         }
+        #[cfg(target_os = "macos")]
+        let restart_after = if delivered {
+            fresh_stream = None;
+            STALL_RESTART_AFTER
+        } else if fresh_stream_delivered(&mut fresh_stream, &canary_dir) {
+            Duration::ZERO
+        } else {
+            STALL_RESTART_AFTER
+        };
+        #[cfg(not(target_os = "macos"))]
+        let restart_after = STALL_RESTART_AFTER;
         // Check generation AND publish health atomically under the shared lock so disarm/rearm
         // races can never publish a stale generation's result or leak misses across generations.
         let restart_after_secs: Option<u64> = {
@@ -561,7 +576,7 @@ fn run_canary_loop(
             } else {
                 match guard
                     .probe_state
-                    .on_missed(Instant::now(), STALL_RESTART_AFTER)
+                    .on_missed(Instant::now(), restart_after)
                 {
                     CanaryMissAction::Continue => None,
                     CanaryMissAction::EmitStalled => {
@@ -596,6 +611,44 @@ fn run_canary_loop(
         }
     }
     let _ = std::fs::remove_file(&probe_path);
+}
+
+/// Streams opened before macOS restarted its file event service stay silent for good, so a new
+/// stream that delivers proves this process must restart. Polls one attempt at a time on its own
+/// thread, because opening a stream blocks until the service answers.
+#[cfg(target_os = "macos")]
+fn fresh_stream_delivered(
+    pending: &mut Option<mpsc::Receiver<()>>,
+    canary_dir: &std::path::Path,
+) -> bool {
+    match pending.as_ref().map(mpsc::Receiver::try_recv) {
+        Some(Ok(())) => return true,
+        Some(Err(mpsc::TryRecvError::Empty)) => return false,
+        Some(Err(mpsc::TryRecvError::Disconnected)) | None => {}
+    }
+    let (done, receiver) = mpsc::channel();
+    let dir = canary_dir.to_path_buf();
+    let spawned = thread::Builder::new()
+        .name("orca-canary-new".into())
+        .spawn(move || {
+            let (tx, rx) = mpsc::channel();
+            let on_event = move |res: notify::Result<Event>| {
+                if res.is_ok() {
+                    let _ = tx.send(());
+                }
+            };
+            let Ok(mut watcher) = RecommendedWatcher::new(on_event, Config::default()) else {
+                return;
+            };
+            if watcher.watch(&dir, RecursiveMode::NonRecursive).is_ok()
+                && std::fs::write(dir.join("orca-sidecar-canary.new"), "").is_ok()
+                && rx.recv_timeout(PROBE_TIMEOUT).is_ok()
+            {
+                let _ = done.send(());
+            }
+        });
+    *pending = spawned.is_ok().then_some(receiver);
+    false
 }
 
 #[cfg(test)]

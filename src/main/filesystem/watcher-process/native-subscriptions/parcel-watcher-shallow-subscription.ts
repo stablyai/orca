@@ -15,26 +15,30 @@ export type ShallowWatcherSubscription = {
 // fs.watch can silently stay bound to a replaced inode; periodically check root and nested directory identity.
 const REBIND_CHECK_INTERVAL_MS = 30_000
 
+/** Null `relativePaths` watches every direct child; an event for `rootPath` then means an unknown name. */
 export function startShallowWatcher(
   rootPath: string,
-  relativePaths: readonly string[],
+  relativePaths: readonly string[] | null,
   onEvents: (events: ParcelWatcherEvent[]) => void,
   onError: (error: Error) => void
 ): ShallowWatcherSubscription {
   // macOS directory watches stream recursive .git churn; watch individual metadata files instead.
-  return process.platform === 'darwin'
+  return process.platform === 'darwin' && relativePaths
     ? startShallowFileWatcher(rootPath, relativePaths, onEvents, onError)
     : startShallowDirectoryWatcher(rootPath, relativePaths, onEvents, onError)
 }
 
 export function startShallowDirectoryWatcher(
   rootPath: string,
-  relativePaths: readonly string[],
+  relativePaths: readonly string[] | null,
   onEvents: (events: ParcelWatcherEvent[]) => void,
   onError: (error: Error) => void
 ): ShallowWatcherSubscription {
   const pathsByDirectory = new Map<string, Set<string>>()
-  for (const relativePath of relativePaths) {
+  if (!relativePaths) {
+    pathsByDirectory.set('', new Set(['']))
+  }
+  for (const relativePath of relativePaths ?? []) {
     const parts = relativePath
       .split(process.platform === 'win32' ? /[\\/]+/ : /\/+/)
       .filter(Boolean)
@@ -114,7 +118,7 @@ export function startShallowDirectoryWatcher(
             emitUpdates(name, nestedNames)
           }
         }
-        if (fileNames.has(name)) {
+        if (!relativePaths || fileNames.has(name)) {
           emitUpdates(parent, [name])
         }
       })

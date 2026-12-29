@@ -57,6 +57,7 @@ pub struct WatchFilter {
     #[cfg_attr(not(target_os = "windows"), allow(dead_code))]
     native_root: PathBuf,
     shallow: bool,
+    any_entry: bool,
     ignore_paths: Vec<PathBuf>,
     ignore_glob_set: Option<RegexMatcher>,
     ignore_pattern_set: Option<RegexMatcher>,
@@ -545,7 +546,8 @@ impl WatchFilter {
         let native_root = std::fs::canonicalize(&root).unwrap_or_else(|_| root.clone());
         let requested_root = strip_windows_verbatim(root.clone());
         let canonical_root = canonicalize_clean(&root);
-        let shallow = opts.mode.as_deref() == Some("shallow");
+        let any_entry = opts.mode.as_deref() == Some("entries");
+        let shallow = any_entry || opts.mode.as_deref() == Some("shallow");
         #[allow(unused_mut)]
         let mut ignore_paths: Vec<PathBuf> = opts
             .ignore_paths
@@ -645,6 +647,7 @@ impl WatchFilter {
             root: canonical_root,
             native_root,
             shallow,
+            any_entry,
             ignore_paths,
             ignore_glob_set,
             ignore_pattern_set,
@@ -672,6 +675,12 @@ impl WatchFilter {
 
     pub fn is_shallow(&self) -> bool {
         self.shallow
+    }
+
+    /// True for `entries` mode: every direct child of the root, without a list of names.
+    #[cfg(target_os = "macos")]
+    pub fn watches_any_entry(&self) -> bool {
+        self.any_entry
     }
 
     #[cfg(target_os = "macos")]
@@ -767,6 +776,9 @@ impl WatchFilter {
             let Some(rel) = strip_prefix_clean(path, &self.root) else {
                 return false;
             };
+            if self.any_entry {
+                return rel.components().count() == 1;
+            }
             // Match Node shallow watcher contract: an empty include list watches no paths.
             if self.include_rel.is_empty() {
                 return false;
