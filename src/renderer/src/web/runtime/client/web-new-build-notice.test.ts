@@ -88,6 +88,15 @@ it('keeps the notice when an older check answers last', async () => {
   expect(toast.getToasts()).toHaveLength(1)
 })
 
+it('ignores a reconnect response after the notice service stops', async () => {
+  openPage('web-rOf1A2uL.js')
+  connect()
+  stop()
+  await answer(0, 'web-Bx-9_kQz.js')
+
+  expect(toast.getToasts()).toEqual([])
+})
+
 async function clickReload(): Promise<void> {
   const notice = toast.getToasts()[0]
   const action = notice && 'action' in notice ? notice.action : undefined
@@ -132,6 +141,7 @@ it('keeps the pending restart through repeated Reload clicks and allows retry af
     await new Promise((resolve) => setImmediate(resolve))
     expect(isIntentionalAppRestartInProgress()).toBe(false)
     await clickReload()
+    stop()
     expect(isIntentionalAppRestartInProgress()).toBe(true)
   } finally {
     window.removeEventListener(ORCA_EDITOR_PREPARE_HOT_EXIT_EVENT, waitForSave)
@@ -139,4 +149,5 @@ it('keeps the pending restart through repeated Reload clicks and allows retry af
     await new Promise((resolve) => setImmediate(resolve))
     unregister()
   }
+  expect(toast.getToasts()).toEqual([])
 })

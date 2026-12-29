@@ -97,7 +97,7 @@ export function startWebNewBuildNotice(): () => void {
       toast.dismiss(NOTICE_ID)
     }
   }
-  return subscribeWebRuntimeStatus((host) => {
+  const unsubscribe = subscribeWebRuntimeStatus((host) => {
     const client = webRuntimeState.activeClient
     if (!client || host.transport !== 'ready') {
       return
@@ -113,4 +113,12 @@ export function startWebNewBuildNotice(): () => void {
       void check(checked).catch(() => {})
     }
   })
+  return () => {
+    unsubscribe()
+    checked = null
+    if (updateAvailable) {
+      updateAvailable = false
+      toast.dismiss(NOTICE_ID)
+    }
+  }
 }
