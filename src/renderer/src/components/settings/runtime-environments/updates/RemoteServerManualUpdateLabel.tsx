@@ -12,7 +12,7 @@ import {
   isOldOrcadManualUpdate
 } from './RemoteServerUpdateStatus'
 
-const MANUAL_UPDATE_STEPS_URL =
+export const MANUAL_UPDATE_STEPS_URL =
   'https://orca.dev/docs/remote-servers#install-only-the-server-on-linux'
 // Lets the pointer cross the gap from the icon into the help without closing it.
 const HOVER_CLOSE_DELAY_MS = 150
@@ -142,13 +142,9 @@ export function RemoteServerManualUpdateLabel({
           onBlur={hideUnlessFocusStays}
           onOpenAutoFocus={(event) => event.preventDefault()}
           onCloseAutoFocus={(event) => {
-            const shouldFocus = returnFocusOnClose.current
-            returnFocusOnClose.current = false
-            if (event.defaultPrevented) {
-              return
-            }
             event.preventDefault()
-            if (shouldFocus) {
+            if (returnFocusOnClose.current) {
+              returnFocusOnClose.current = false
               suppressFocusOpen.current = true
               triggerRef.current?.focus()
             }

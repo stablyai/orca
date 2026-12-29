@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import { translateSearchKeyword } from '../search/settings-search-keywords'
+import { searchKeywords } from '../search/settings-search-keywords'
 
 // Shared by the row, GitPane's filter and the search catalog so a localized search can't drift between them.
 export function getSyncWorkspaceStatusFromPRTitle(t: Translate = translate): string {
@@ -18,29 +18,17 @@ export function getSyncWorkspaceStatusFromPRDescription(t: Translate = translate
 }
 
 export function getSyncWorkspaceStatusFromPRKeywords(t: Translate = translate): string[] {
-  return [
-    ...translateSearchKeyword('auto.components.settings.git.search.board', 'board', undefined, t),
-    ...translateSearchKeyword(
-      'auto.components.settings.git.search.workspaceStatus',
-      'workspace status',
-      undefined,
-      t
-    ),
-    ...translateSearchKeyword(
-      'auto.components.settings.git.search.pullRequest',
-      'pull request',
-      undefined,
-      t
-    ),
-    ...translateSearchKeyword('auto.components.settings.git.search.merged', 'merged', undefined, t),
-    ...translateSearchKeyword('auto.components.settings.git.search.done', 'done', undefined, t),
-    ...translateSearchKeyword(
-      'auto.components.settings.git.search.inReview',
-      'in review',
-      undefined,
-      t
-    ),
-    ...translateSearchKeyword('auto.components.settings.git.search.kanban', 'kanban', undefined, t),
-    ...translateSearchKeyword('auto.components.settings.git.search.sync', 'sync', undefined, t)
-  ]
+  return searchKeywords(
+    [
+      ['auto.components.settings.git.search.board', 'board'],
+      ['auto.components.settings.git.search.workspaceStatus', 'workspace status'],
+      ['auto.components.settings.git.search.pullRequest', 'pull request'],
+      ['auto.components.settings.git.search.merged', 'merged'],
+      ['auto.components.settings.git.search.done', 'done'],
+      ['auto.components.settings.git.search.inReview', 'in review'],
+      ['auto.components.settings.git.search.kanban', 'kanban'],
+      ['auto.components.settings.git.search.sync', 'sync']
+    ],
+    t
+  )
 }

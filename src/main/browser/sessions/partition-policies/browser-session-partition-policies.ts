@@ -62,13 +62,9 @@ export function forgetBrowserSessionPartitionConfiguration(partition: string): v
   configuredPartitions.delete(partition)
 }
 
-export function isBrowserSessionPartitionConfigured(partition: string): boolean {
-  return configuredPartitions.has(partition)
-}
+type BrowserPartitionPermissionPolicy = 'browser' | 'deny'
 
-export type BrowserPartitionPermissionPolicy = 'browser' | 'deny'
-
-export type BrowserSessionPartitionPolicyOptions = BrowserSessionPermissionOptions & {
+type BrowserSessionPartitionPolicyOptions = BrowserSessionPermissionOptions & {
   downloads?: BrowserPartitionDownloadPolicy
   permissions?: BrowserPartitionPermissionPolicy
   applyAppWideProxy?: boolean
@@ -138,12 +134,6 @@ export async function installBrowserSessionPartitionPolicies(
     throw error
   })
   return proxyReady
-}
-
-export function restoreBrowserSessionPartitionPolicies(profile: BrowserSessionProfile): void {
-  void installBrowserSessionPartitionPolicies(profile).catch(() => {
-    console.warn('[proxy] Failed to apply proxy to browser partition', profile.partition)
-  })
 }
 
 export function clearBrowserSessionPartitionPolicies(partition: string, sess: Session): void {

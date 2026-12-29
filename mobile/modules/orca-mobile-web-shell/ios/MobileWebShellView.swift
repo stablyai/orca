@@ -8,18 +8,29 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
   let onBridgeMessage = EventDispatcher()
   let onExternalNavigation = EventDispatcher()
   let onBackEdgeSwipe = EventDispatcher()
+  let onInteractiveKeyboardDragChange = EventDispatcher()
 
   // The page's own Back: the stack's swipe is off while the page claims Back, and a strip overlay would eat taps.
   private let backEdgePan = UIPanGestureRecognizer()
+  private let interactiveKeyboardDismiss = MobileWebShellInteractiveKeyboardDismiss()
+  private let statusBarTap = MobileWebShellStatusBarTap()
   /// Taken on the first prop commit, not in init: the session id says whether a spare was booted for it.
   private var document: MobileWebShellDocument?
   private var generationDirectory = ""
   private var sessionId = ""
   private var bridgeEnabled = false
+  private var appPage = false
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
     document?.loadWhenIsolated()
+    interactiveKeyboardDismiss.windowAttachmentDidChange(attached: window != nil)
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    interactiveKeyboardDismiss.hostLayoutDidChange(bounds: bounds)
+    statusBarTap.layout(bounds: bounds)
   }
 
   required init(appContext: AppContext? = nil) {
@@ -28,6 +39,12 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
     backEdgePan.addTarget(self, action: #selector(handleBackEdgePan(_:)))
     backEdgePan.delegate = self
     addGestureRecognizer(backEdgePan)
+    interactiveKeyboardDismiss.onDragActiveChange = { [weak self] active in
+      self?.onInteractiveKeyboardDragChange(["active": active])
+    }
+    interactiveKeyboardDismiss.install(in: self, backEdgePan: backEdgePan)
+    statusBarTap.onTap = { [weak self] in self?.document?.statusBarTapped() }
+    statusBarTap.install(in: self)
   }
 
   private func hostDocument() -> MobileWebShellDocument {
@@ -42,11 +59,16 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
       webView.trailingAnchor.constraint(equalTo: trailingAnchor)
     ])
     webView.scrollView.panGestureRecognizer.require(toFail: backEdgePan)
+    interactiveKeyboardDismiss.attach(webView: webView)
     return document
   }
 
   func setBackEdgeSwipe(_ value: Bool) {
     backEdgePan.isEnabled = value
+  }
+
+  func setChatDismissZone(_ value: [String: Double]?) {
+    interactiveKeyboardDismiss.setDismissZone(value)
   }
 
   /// Only touches that start at the shell's left edge; a landscape safe area insets it from the screen's.
@@ -82,9 +104,14 @@ final class OrcaMobileWebShellView: ExpoView, MobileWebShellDocumentSink,
     bridgeEnabled = value
   }
 
+  func setAppPage(_ value: Bool) {
+    appPage = value
+  }
+
   func propsDidUpdate() {
     let document = self.document ?? hostDocument()
     self.document = document
+    document.isAppPage = appPage
     document.apply(
       generationDirectory: generationDirectory,
       sessionId: sessionId,

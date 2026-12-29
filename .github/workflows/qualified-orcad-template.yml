@@ -18,6 +18,13 @@ on:
         description: Skip restoring or saving the cached orcad template (for credentialed signing workflows)
         type: boolean
         default: false
+      sign_mobile_page:
+        description: Sign the page the server gives phones; only official releases do
+        type: boolean
+        default: false
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS:
+        required: false
 
 permissions:
   contents: read
@@ -41,8 +48,15 @@ jobs:
           sparse-checkout: |
             /package.json
             /config/dark-build-switches.cjs
-            /config/scripts/orcad-distribution/template/
+            /config/scripts/orcad-distribution/template/verify-packaged-orcad-template.cjs
+            /config/scripts/native-build/native-binary-format.mjs
+            /config/scripts/native-build/linux/verify-linux-glibc-floor.cjs
+            /src/shared/node-runtime/node-runtime-pin.ts
+            /src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts
+            /src/shared/remote-runtime/orcad-distribution/orcad-standalone-artifacts.ts
             /config/scripts/verify-packaged-orcad-template.cjs
+            /src/shared/node-runtime-pin.ts
+            /src/shared/orcad-artifacts.ts
           sparse-checkout-cone-mode: false
           persist-credentials: false
       - name: Checkout the workflow policy
@@ -62,7 +76,11 @@ jobs:
         env:
           RUNNER_PROFILE: github-hosted
           ORCAD_RUNTIME_MODE: ${{ inputs.standalone_bun && 'bun' || 'node' }}
-        run: echo "key=orcad-qualified-template-v2-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
+          PAGE_KEYS: ${{ inputs.sign_mobile_page && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS || '' }}
+        run: |
+          # Only the key ids: `-s` drops anything that is not `id:private`.
+          page_key_ids=$(tr ',' '\n' <<< "$PAGE_KEYS" | cut -s -d: -f1 | tr -d ' ' | paste -sd+ -)
+          echo "key=orcad-qualified-template-v3-${page_key_ids:+signed:}${page_key_ids:-unsigned}-$ORCAD_RUNTIME_MODE-$RUNNER_PROFILE-$(git -C .build/workflow-policy rev-parse HEAD:.github)-$(git rev-parse HEAD)-$(date -u +%Y%m%d)" >> "$GITHUB_OUTPUT"
       - if: ${{ !inputs.disable_cache }}
         uses: actions/cache/restore@v5
         id: restore
@@ -106,6 +124,8 @@ jobs:
       reuse_windows_prebuild_cache: ${{ inputs.reuse_windows_prebuild_cache }}
       standalone_bun: ${{ inputs.standalone_bun }}
       disable_cache: ${{ inputs.disable_cache }}
+    secrets:
+      ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ inputs.sign_mobile_page && secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS || '' }}
 
   save:
     needs: [cache, qualify]

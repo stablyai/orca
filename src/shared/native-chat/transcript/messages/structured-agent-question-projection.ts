@@ -313,8 +313,3 @@ export function createStructuredQuestionProjection(
     messages: (items: readonly AgentJournalRenderItem[]) => transcript(items).messages
   }
 }
-
-export const {
-  transcript: structuredQuestionTranscript,
-  messages: projectStructuredQuestionMessages
-} = createStructuredQuestionProjection()

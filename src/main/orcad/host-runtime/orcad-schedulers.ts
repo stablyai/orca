@@ -1,5 +1,8 @@
 import { registerAgentCliConsent } from '../../runtime/host-runtime-capabilities'
-import { disposeAgentCliAutoUpdate } from '../../runtime/construction/runtime-agent-cli-auto-update'
+import {
+  agentCliAutoUpdate,
+  disposeAgentCliAutoUpdate
+} from '../../runtime/construction/runtime-agent-cli-auto-update'
 import type { AutomationService } from '../../automations/automation-service'
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -20,10 +23,10 @@ export function startOrcadSchedulers(
   const cleanupRunner = startWorkspaceCleanupRunner(runtime, store)
   registerCleanup(() => cleanupRunner?.stop())
   registerAgentCliConsent(runtime, store)
-  void store.gcStaleWorktreeMeta().catch((error) => {
+  void store.parts.metadata.gcStaleWorktreeMeta().catch((error) => {
     console.warn('[worktrees] Failed to collect stale worktree metadata:', error)
   })
-  runtime.agentCliAutoUpdate().activate()
+  agentCliAutoUpdate(runtime).activate()
   registerCleanup(() => disposeAgentCliAutoUpdate(runtime))
   registerCleanup(startPRStatusSyncRunner(runtime, store))
   return { automations }
@@ -32,7 +35,7 @@ export function startOrcadSchedulers(
 /** A cleanup run mid-removal must finish before idle exit, like a pending automation run. */
 export function orcadSchedulersKeepHostBusy(runtime: OrcaRuntimeService, store: Store): boolean {
   return (
-    runtime.agentCliAutoUpdate().loaded?.installing() === true ||
+    agentCliAutoUpdate(runtime).loaded?.installing() === true ||
     orcadAutomationsKeepHostBusy(store) ||
     getWorkspaceCleanupRunner(runtime)?.isRunning() === true
   )

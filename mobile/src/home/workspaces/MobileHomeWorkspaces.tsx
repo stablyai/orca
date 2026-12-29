@@ -1,4 +1,4 @@
-import { FolderGit2, Plus, SlidersHorizontal } from 'lucide-react-native'
+import { FolderGit2, Plus, ListFilter } from 'lucide-react-native'
 import { useCallback, useMemo, useState, type ReactElement } from 'react'
 import { View, type RefreshControlProps, type StyleProp, type ViewStyle } from 'react-native'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
@@ -8,6 +8,7 @@ import { WorkspaceOptionsDrawer } from '../../host-screen/workspace-options/work
 import type { WorkspaceOptionsModel } from '../../host-screen/workspace-options/workspace-options-model'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { worktreeReadStateWrite } from '../../host-screen/workspace-actions/workspace-row-menu-operations'
 import { useOpenMobileSession } from '../../session/use-open-mobile-session'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -18,6 +19,7 @@ import type { MobileHomeTabTitleState } from '../tabs/MobileHomeTabHeader'
 import { useWhileActive } from '../tabs/use-while-active'
 import { homeComputerTitle, useHomeWorkspaceSections } from './use-home-workspace-sections'
 import type { useHomeWorkspaceView } from './use-home-workspace-view'
+import { withoutTakenRows, type useHomeWorkspaceSheets } from './use-home-workspace-sheets'
 import { MobileHomeWorkspaceList } from './MobileHomeWorkspaceList'
 
 const COMPUTER_GROUP = 'computer'
@@ -41,17 +43,21 @@ export function MobileHomeWorkspaces(props: {
   contentContainerStyle: StyleProp<ViewStyle>
   onCoveredHeightChange: (height: number) => void
   onNewWorkspace?: () => void
+  rowPresses: Pick<ReturnType<typeof useHomeWorkspaceSheets>, 'taken' | 'pressRow'>
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const { data, search } = props
+  const { taken, pressRow } = props.rowPresses
   const hosts = data.sortedHosts
   const liveInfo = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(data.worktreeInfo).filter(([id]) => data.hostStates[id] === 'connected')
+        Object.entries(data.worktreeInfo)
+          .filter(([id]) => data.hostStates[id] === 'connected')
+          .map(([id, info]) => [id, taken[id] ? withoutTakenRows(info, taken[id]) : info])
       ),
-    [data.worktreeInfo, data.hostStates]
+    [data.worktreeInfo, data.hostStates, taken]
   )
   const worktreeInfo = useWhileActive(liveInfo, props.active)
   const { value, settings } = props.workspaceView
@@ -67,11 +73,29 @@ export function MobileHomeWorkspaces(props: {
   const openMobileSession = useOpenMobileSession()
   const { computerOf } = listed
   const computerOfRow = useCallback((row: Worktree) => computerOf.get(row), [computerOf])
+  const computerTitles = useMemo(
+    () => new Map(hosts.map((host) => [host.id, homeComputerTitle(host)])),
+    [hosts]
+  )
+  // Only a list that really mixes computers names them; one computer on every row tells you nothing.
+  const mixesComputers = useMemo(
+    () => new Set(listed.rows.map((row) => computerOf.get(row))).size > 1,
+    [listed.rows, computerOf]
+  )
+  const computerTitle = useCallback(
+    (row: Worktree) => {
+      const hostId = mixesComputers ? computerOf.get(row) : undefined
+      return hostId ? (computerTitles.get(hostId) ?? null) : null
+    },
+    [mixesComputers, computerOf, computerTitles]
+  )
   const open = useCallback(
-    (row: Worktree, paneKey?: string) => {
-      const hostId = computerOf.get(row)
+    (row: Worktree, hostId?: string, paneKey?: string) => {
       if (!hostId) {
         return
+      }
+      if (row.unread) {
+        readOnArrival(data.allClients, hostId, row)
       }
       openMobileSession({
         hostId,
@@ -83,8 +107,19 @@ export function MobileHomeWorkspaces(props: {
         ...(paneKey ? { paneKey } : {})
       })
     },
-    [computerOf, openMobileSession]
+    [openMobileSession, data.allClients]
   )
+  const press = useCallback(
+    (row: Worktree, hostId: string | undefined, swiped: boolean) => {
+      if (hostId) {
+        const computer = mixesComputers ? computerTitles.get(hostId) : undefined
+        pressRow({ row, hostId, swiped, computer })
+      }
+    },
+    [mixesComputers, computerTitles, pressRow]
+  )
+  const openMenu = useCallback((row: Worktree, id?: string) => press(row, id, false), [press])
+  const askDelete = useCallback((row: Worktree, id?: string) => press(row, id, true), [press])
 
   const { visibleComputerIds } = listed
   const optionHosts = useMemo(
@@ -196,7 +231,6 @@ export function MobileHomeWorkspaces(props: {
     <>
       <MobileHomeWorkspaceList
         sections={listed.sections}
-        rawSections={listed.rawSections}
         repoById={listed.repoById}
         view={value.view}
         collapsedGroups={listed.collapsedGroups}
@@ -205,11 +239,16 @@ export function MobileHomeWorkspaces(props: {
         computerOf={computerOfRow}
         tabTitle={props.tabTitle}
         onOpen={open}
+        onOpenMenu={openMenu}
+        onDelete={askDelete}
         onToggleCollapsed={settings.toggleCollapsed}
         onToggleLineage={settings.toggleWorktreeLineage}
         empty={data.hostCatalogLoaded ? <View style={styles.content}>{emptyState()}</View> : null}
         refreshControl={props.refreshControl}
         contentContainerStyle={props.contentContainerStyle}
+        allRows={listed.rows}
+        lineageScopeOf={listed.lineageScopeOf}
+        computerTitle={computerTitle}
       />
       {props.active ? (
         <BottomSearchBar
@@ -218,8 +257,9 @@ export function MobileHomeWorkspaces(props: {
           placeholder={t('homeWorkspaces.search', 'Search workspaces')}
           // The tab bar under it already keeps clear of the home indicator.
           bottomInset={0}
+          grouped
           leading={{
-            icon: SlidersHorizontal,
+            icon: ListFilter,
             accessibilityLabel:
               filterCount === 0
                 ? t('hostScreen.workspaceOptionsSheet.workspaceOptions', 'Workspace options')
@@ -233,7 +273,7 @@ export function MobileHomeWorkspaces(props: {
             props.onNewWorkspace
               ? {
                   icon: Plus,
-                  accessibilityLabel: t('home.bottomBar.newWorkspace', 'New workspace'),
+                  accessibilityLabel: t('home.bottomBar.new', 'New'),
                   onPress: props.onNewWorkspace
                 }
               : undefined
@@ -261,3 +301,15 @@ function WorkspacesEmpty(props: {
 const stylesSheet = themedStyleSheet(() => ({
   content: { paddingHorizontal: spacing.lg }
 }))
+
+// Opening a workspace reads its flag, as arriving at it on the desktop does; the next list read shows it.
+// A row relayed from another server needs that server's route, which Home doesn't hold, so it keeps its flag.
+function readOnArrival(clients: MobileHomeData['allClients'], hostId: string, row: Worktree): void {
+  const entry = clients.find((candidate) => candidate.hostId === hostId)
+  if (!entry || entry.state !== 'connected' || row.hostId?.startsWith('runtime:')) {
+    return
+  }
+  void worktreeReadStateWrite
+    .request(entry.client, { worktree: `id:${row.worktreeId}`, isUnread: false })
+    .catch((error: unknown) => console.warn('[home] could not read the workspace on open', error))
+}

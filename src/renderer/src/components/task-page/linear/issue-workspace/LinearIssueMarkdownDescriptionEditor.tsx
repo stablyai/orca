@@ -9,7 +9,8 @@ import { LoaderCircle } from 'lucide-react'
 
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown/images/rich-markdown-image-context'
-import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { keepLoadedCodeEmphasis } from '@/components/editor/rich-markdown/document/rich-markdown-code-emphasis'
 import {
   createRichMarkdownEditorCodec,
   type RichMarkdownEditorCodec
@@ -17,6 +18,7 @@ import {
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,9 +28,11 @@ import {
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown/instance/rich-markdown-spellcheck'
 import { recomputeOn } from '@/lib/recompute-on'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 
 type LinearIssueMarkdownDescriptionEditorProps = {
   value: string
+  savedValue: string
   imageUrls?: Record<string, string>
   onChange: (value: string) => void
   onSave: (value: string) => void
@@ -50,8 +54,22 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
   ]
 }
 
+function readLoadedDescription(editor: Editor, value: string) {
+  keepLoadedCodeEmphasis(editor.state.doc)
+  return { value, markdown: editor.getMarkdown() }
+}
+
+function loadDescription(editor: Editor, value: string, codec: RichMarkdownEditorCodec) {
+  editor.commands.setContent(encodeLoadedMarkdownForRichEditor(value, codec), {
+    contentType: 'markdown',
+    emitUpdate: false
+  })
+  return readLoadedDescription(editor, value)
+}
+
 export function LinearIssueMarkdownDescriptionEditor({
   value,
+  savedValue,
   imageUrls,
   onChange,
   onSave,
@@ -78,11 +96,20 @@ export function LinearIssueMarkdownDescriptionEditor({
   )
   const [initialEncoded, setInitialEncoded] = useState(() => ({
     codec,
-    content: encodeRawMarkdownHtmlForRichEditor(value, codec)
+    content: encodeLoadedMarkdownForRichEditor(value, codec)
   }))
   if (initialEncoded.codec !== codec) {
-    setInitialEncoded({ codec, content: encodeRawMarkdownHtmlForRichEditor(value, codec) })
+    setInitialEncoded({ codec, content: encodeLoadedMarkdownForRichEditor(value, codec) })
   }
+  const discardDraft = useLatestHandler(() => {
+    const current = editorRef.current
+    if (!current) {
+      return
+    }
+    // Blur saves the draft, so the saved description must be back before it.
+    loadedRef.current = loadDescription(current, savedValue, codec)
+    current.commands.blur()
+  })
   const editorProps = useMemo(
     () => ({
       attributes: {
@@ -94,6 +121,15 @@ export function LinearIssueMarkdownDescriptionEditor({
         )
       },
       handleKeyDown: (_view: unknown, event: KeyboardEvent) => {
+        if (
+          event.key === 'Escape' &&
+          !isImeOwnedKeyboardEvent(event) &&
+          editorRef.current?.view.composing !== true
+        ) {
+          event.preventDefault()
+          discardDraft()
+          return true
+        }
         if (!isScreenSubmitShortcut(event)) {
           return false
         }
@@ -102,7 +138,7 @@ export function LinearIssueMarkdownDescriptionEditor({
         return true
       }
     }),
-    [richMarkdownSpellcheckEnabled, t]
+    [discardDraft, richMarkdownSpellcheckEnabled, t]
   )
   const mirrorMarkdownEditorFocus = (focused: boolean): void => {
     mirroredMarkdownFocusRef.current = focused
@@ -163,7 +199,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   useEffect(() => {
     editorRef.current = editor
     if (editor) {
-      loadedRef.current = { value: lastEditorMarkdownRef.current, markdown: editor.getMarkdown() }
+      loadedRef.current = readLoadedDescription(editor, lastEditorMarkdownRef.current)
     }
   }, [editor])
 
@@ -184,12 +220,8 @@ export function LinearIssueMarkdownDescriptionEditor({
     }
 
     // Follow Linear’s value on issue changes and optimistic rollback.
-    editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
-      contentType: 'markdown',
-      emitUpdate: false
-    })
+    loadedRef.current = loadDescription(editor, value, codec)
     lastEditorMarkdownRef.current = value
-    loadedRef.current = { value, markdown: editor.getMarkdown() }
   }, [codec, editor, value])
 
   return (

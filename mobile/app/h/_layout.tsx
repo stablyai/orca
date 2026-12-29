@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
+import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
 import { themedStyleSheet, useThemedStyles } from '../../src/theme/themed-styles'
 import { useResponsiveLayout } from '../../src/layout/responsive-layout'
@@ -12,13 +13,16 @@ import {
   saveHostSidebarWidth
 } from '../../src/storage/preferences'
 import { HostProtocolGate } from '../../src/components/host-connection/HostProtocolGate'
+import { useHostProtocolGates } from '../../src/components/host-connection/host-protocol-gates-context'
 import { HostScreen } from '../../src/host-screen/HostScreen'
+import { updateLastConnected } from '../../src/host-catalog/host-connection-history'
 import { HostStack } from '../../src/navigation/host-stack'
 import { RouteShownContext, useRouteShown } from '../../src/navigation/route-shown'
 import { AgentSpinnerActiveContext } from '../../src/agents/presentation/agent-spinner-visibility'
 import { HostSidebarRevealContext } from '../../src/layout/host-sidebar-reveal'
 import { HostAreaServingContext } from '../../src/mobile-web-shell/host-gates/host-area-serving'
 import { usePageOwnsHostArea } from '../../src/mobile-web-shell/routing/page-owns-host-area'
+import { NEW_WORKSPACE_OVERLAY_PATH } from '../../src/new-workspace/new-workspace-overlay-route'
 import { isOverlayPageRoute } from '../../src/new-workspace/overlay-page-route'
 import { MobileDictationHostProvider } from '../../src/dictation/mobile-dictation-host'
 import { MobileDictationPillLayer } from '../../src/dictation/MobileDictationPill'
@@ -36,12 +40,40 @@ function clampSidebarToWindow(width: number, windowWidth: number): number {
   return Math.min(hardMax, Math.max(HOST_SIDEBAR_MIN_WIDTH, Math.round(width)))
 }
 
+// Native, since a phone's host screen runs in the page; an unreachable or blocked host never counts.
+function HostConnectionRecorder({ hostId }: { hostId: string | undefined }) {
+  const { statusReadable } = useHostProtocolGates()
+  useEffect(() => {
+    if (hostId && statusReadable) {
+      void updateLastConnected(hostId)
+    }
+  }, [hostId, statusReadable])
+  return null
+}
+
+// The launcher is see-through: the screens under it keep their route while it is on top.
+function useRouteUnderLauncher(): { hostId: string | undefined; pathname: string } {
+  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
+  const pathname = usePathname()
+  const [underHostId, setUnderHostId] = useState(hostId)
+  const [underPathname, setUnderPathname] = useState(pathname)
+  if (pathname === NEW_WORKSPACE_OVERLAY_PATH) {
+    return { hostId: underHostId, pathname: underPathname }
+  }
+  if (underHostId !== hostId) {
+    setUnderHostId(hostId)
+  }
+  if (underPathname !== pathname) {
+    setUnderPathname(pathname)
+  }
+  return { hostId, pathname }
+}
+
 export default function HostGroupLayout() {
   const styles = useThemedStyles(stylesSheet)
   // Wide layout = tablet/foldable canvas (see responsive-layout-metrics).
   const { isWideLayout, width: windowWidth } = useResponsiveLayout()
-  const { hostId } = useGlobalSearchParams<{ hostId?: string }>()
-  const pathname = usePathname()
+  const { hostId, pathname } = useRouteUnderLauncher()
   const overlayRoute = isOverlayPageRoute(pathname)
   const [sidebarOpen, setSidebarOpen] = useState(true)
   // Keep the chosen width and clamp it per window, so a narrow pose (fold, rotation) never shrinks it for good.
@@ -140,6 +172,7 @@ export default function HostGroupLayout() {
   // Keep detail Stack at a stable tree position so fold/rotation cannot remount navigation.
   return (
     <HostProtocolGate hostId={hostId} transparentWhilePending={overlayRoute}>
+      <HostConnectionRecorder hostId={hostId} />
       {/* One dictation per host document, outliving the session screen that started it. */}
       <MobileDictationHostProvider>
         <View style={[styles.row, overlayRoute && styles.transparent]}>
@@ -158,12 +191,15 @@ export default function HostGroupLayout() {
             >
               <RouteShownContext value={routeShown && sidebarVisible}>
                 <AgentSpinnerActiveContext value={sidebarVisible}>
-                  <HostScreen
-                    embedded
-                    hostId={hostId}
-                    hidden={!sidebarVisible}
-                    onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
-                  />
+                  {/* Android ignores a GestureDetector that has no root above it. */}
+                  <GestureHandlerRootView>
+                    <HostScreen
+                      embedded
+                      hostId={hostId}
+                      hidden={!sidebarVisible}
+                      onHideSidebar={canCollapseSidebar ? hideSidebar : undefined}
+                    />
+                  </GestureHandlerRootView>
                 </AgentSpinnerActiveContext>
               </RouteShownContext>
               {/* Edge drag handle captures Android gestures above the list. */}

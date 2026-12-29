@@ -1,7 +1,8 @@
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { subscribeTeammateViewStatus } from '@/runtime/hosts/teammate-views/teammate-view-environment'
+import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { RuntimeHostConnectionState } from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { createPairedRuntimeParkingEnvironmentIdsSelector } from '@/components/terminal-pane/parking/retention/paired-runtime-parking-capabilities'
+import { createPairedRuntimeParkingEnvironmentIdsSelector } from '@/store/terminals/parking/paired-runtime-parking-capabilities'
 import {
   diffStatuses,
   runtimeHostStatusEntry,
@@ -9,13 +10,10 @@ import {
   type RuntimeStatuses
 } from './runtime-host-status-entry'
 
-export {
-  runtimeHostStatusEntry,
-  type RuntimeStatusChange,
-  type RuntimeStatuses
-} from './runtime-host-status-entry'
+export { runtimeHostStatusEntry, type RuntimeStatuses } from './runtime-host-status-entry'
 
 type RuntimeStatusState = {
+  runtimeEnvironments?: readonly PublicKnownRuntimeEnvironment[]
   runtimeStatusByEnvironmentId: RuntimeStatuses
 }
 export type RuntimeStatusStore = {
@@ -33,7 +31,7 @@ type ConnectionSubscription = {
   stopView: () => void
 }
 
-export function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
+function createRuntimeStatusSubscriptions(store: RuntimeStatusStore) {
   const connections = new Map<string, ConnectionSubscription>()
   const entryListeners = new Map<string, Set<Listener>>()
   const statusesListeners = new Set<Listener>()

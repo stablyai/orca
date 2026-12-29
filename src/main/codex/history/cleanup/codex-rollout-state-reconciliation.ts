@@ -22,7 +22,6 @@ import {
   mergeCodexReconciliationSummaries,
   probeCodexDeleteSupport,
   readHomeStateDbStatus,
-  recordCodexReconciliationIssue,
   rolloutPathWithZstTwin,
   type CodexDeleteSupportProbe,
   type DbGroup,
@@ -35,7 +34,7 @@ import {
   pathKey
 } from './codex-rollout-reconcile-unlink'
 
-export { mergeCodexReconciliationSummaries, recordCodexReconciliationIssue }
+export { mergeCodexReconciliationSummaries }
 export type CodexSessionCliDeleter = (args: {
   homePath: string
   sessionId: string

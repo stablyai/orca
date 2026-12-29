@@ -21,12 +21,15 @@ runs:
         import { orcaTerminalHostFingerprint } from './config/scripts/native-build/build-orca-terminal-host.mjs'
         const { platform, arch } = process
         const hash = createHash('sha256')
-          .update(execFileSync('rustc', ['-Vv']))
+          .update(execFileSync('rustc', ['-Vv'], { cwd: 'native' }))
           .update(orcaSidecarFingerprint(process.cwd(), platform, arch))
         const binaries = [`native/orca-sidecar/.build/${platform}-${arch}/orca-sidecar${platform === 'win32' ? '.exe' : ''}`]
-        if (platform === 'linux') {
+        if (platform === 'darwin') {
+          hash.update(execFileSync('xcodebuild', ['-version']))
+        }
+        if (platform === 'linux' || platform === 'darwin') {
           hash.update(orcaTerminalHostFingerprint(process.cwd(), platform, arch))
-          binaries.push(`native/orca-terminal-host/.build/linux-${arch}/orca-terminal-host`)
+          binaries.push(`native/orca-terminal-host/.build/${platform}-${arch}/orca-terminal-host`)
         }
         const files = binaries.flatMap(path => [path, path + '.sha256'])
         appendFileSync(process.env.GITHUB_OUTPUT, `key=desktop-rust-v1-${platform}-${arch}-${hash.digest('hex')}\n`)
@@ -45,11 +48,11 @@ runs:
       shell: bash
       run: |
         node config/scripts/native-build/build-orca-sidecar.mjs
-        if [[ "$RUNNER_OS" == Linux ]]; then
+        if [[ "$RUNNER_OS" != Windows ]]; then
           node config/scripts/native-build/build-orca-terminal-host.mjs
         fi
 
-    - name: Limit cache inputs to 16 MiB per platform
+    - name: Limit desktop Rust cache inputs
       id: size
       if: inputs.warm == 'true'
       shell: bash
@@ -60,7 +63,8 @@ runs:
         import { appendFileSync, statSync } from 'node:fs'
         const bytes = process.env.FILES.trim().split(/\r?\n/).reduce((sum, file) => sum + statSync(file).size, 0)
         console.log(`Desktop Rust cache inputs: ${bytes} bytes`)
-        if (bytes <= 16 * 1024 * 1024) appendFileSync(process.env.GITHUB_OUTPUT, 'fits=true\n')
+        const limitMiB = process.platform === 'darwin' ? 4 : 16
+        if (bytes <= limitMiB * 1024 * 1024) appendFileSync(process.env.GITHUB_OUTPUT, 'fits=true\n')
         else console.log('::warning::Skipping oversized desktop Rust cache')
         NODE
 

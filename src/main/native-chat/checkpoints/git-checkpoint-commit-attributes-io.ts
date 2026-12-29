@@ -1,5 +1,5 @@
 import path from 'node:path'
-import { parseWslUncPath, toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
 import {
   assertSafeWslPosixPath,

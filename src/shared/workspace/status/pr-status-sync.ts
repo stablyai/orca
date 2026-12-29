@@ -1,4 +1,4 @@
-import type { PRGroupKey } from '../../workspace-view/workspace-pr-groups'
+import type { PRGroupKey } from '../../worktree/meta-types'
 import type { WorkspaceStatus, WorkspaceStatusDefinition } from '../../worktree/types'
 
 /** The board column each PR lane moves a workspace to; closed without merge may be unfinished, so it stays put. */

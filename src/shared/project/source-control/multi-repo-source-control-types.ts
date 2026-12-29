@@ -25,6 +25,7 @@ export type MultiRepoRepositoryStatus = {
   displayName: string
   memberId?: string
   statusToken?: string
+  headOid?: string
   branch: string | null
   upstream: string | null
   ahead: number
@@ -38,4 +39,6 @@ export type MultiRepoWorkspaceStatusSnapshot = {
   repositories: MultiRepoRepositoryStatus[]
   totalChangedFiles: number
   scannedAt: number
+  /** Git members whose checkout and source repository were both deleted, so nothing is left to check. */
+  deletedMemberIds?: string[]
 }

@@ -6,10 +6,23 @@ import { useClipboardWriter } from './clipboard'
 
 export function useMobileCopyFeedback() {
   const clipboard = useClipboardWriter()
+  const result = useMobileCopyResult()
+  const copyText = (text: string, onFailure: () => void) =>
+    result.runCopy(text, () => clipboard.writeText(text), onFailure)
+  return {
+    copyText,
+    copiedText: result.copiedKey,
+    copiedLabel: result.copiedLabel,
+    copyAnnouncement: result.copyAnnouncement
+  }
+}
+
+// Host-managed copies identify the control without retaining its secret in feedback state.
+export function useMobileCopyResult(announcement?: string) {
   const announce = useAccessibilityAnnouncer()
   const t = useMobileTranslation()
   const writes = useRef({ latest: 0 })
-  const [feedback, setFeedback] = useState<{ text: string; id: number } | null>(null)
+  const [feedback, setFeedback] = useState<{ key: string; id: number } | null>(null)
   const [unspoken, setUnspoken] = useState<number | null>(null)
   const copiedLabel = t('common.copied', 'Copied')
 
@@ -28,20 +41,29 @@ export function useMobileCopyFeedback() {
     return () => clearTimeout(timer)
   }, [feedback])
 
-  const copyText = async (text: string, onFailure: () => void) => {
+  const runCopy = async (
+    key: string,
+    write: () => Promise<boolean | void>,
+    onFailure?: () => void
+  ) => {
     const attempt = ++writes.current.latest
+    let copied: boolean
     try {
-      await clipboard.writeText(text)
+      copied = (await write()) !== false
     } catch {
       if (attempt === writes.current.latest) {
         setFeedback(null)
-        onFailure()
+        onFailure?.()
       }
       return
     }
     if (attempt === writes.current.latest) {
-      setFeedback({ text, id: attempt })
-      if (!(await announce(copiedLabel)) && attempt === writes.current.latest) {
+      if (!copied) {
+        setFeedback(null)
+        return
+      }
+      setFeedback({ key, id: attempt })
+      if (!(await announce(announcement ?? copiedLabel)) && attempt === writes.current.latest) {
         setUnspoken(attempt)
       }
     }
@@ -54,9 +76,11 @@ export function useMobileCopyFeedback() {
         pointerEvents="none"
         style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', opacity: 0 }}
       >
-        {feedback && feedback.id === unspoken ? <Text key={feedback.id}>{copiedLabel}</Text> : null}
+        {feedback && feedback.id === unspoken ? (
+          <Text key={feedback.id}>{announcement ?? copiedLabel}</Text>
+        ) : null}
       </View>
     ) : null
 
-  return { copyText, copiedText: feedback?.text, copiedLabel, copyAnnouncement }
+  return { runCopy, copiedKey: feedback?.key, copiedLabel, copyAnnouncement }
 }

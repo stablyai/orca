@@ -2,7 +2,8 @@ import type WebSocket from 'ws'
 import type { PairedE2EEClientHandshake } from '../e2ee/paired-e2ee-client-handshake'
 import type { RemoteRuntimeHandshakeState } from '../remote-runtime-client-handshake'
 import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
-import { RuntimeRpcEnvelopeSchema, type RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import { parseRuntimeRpcEnvelope } from '../rpc/runtime-rpc-envelope-parse'
 import {
   parseRemoteRuntimeReplyText,
   remoteRuntimeReadyError
@@ -12,6 +13,7 @@ import {
   readSealedFrame,
   SEALED_FRAME_FAILURE_MESSAGES
 } from '../remote-runtime-sealed-frame'
+import { errorMessage } from '../../errors/error-message'
 
 type SubscriptionFrameRouterOptions<TResult> = {
   handshake: PairedE2EEClientHandshake
@@ -126,11 +128,12 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
       )
       return
     }
-    const parsed = RuntimeRpcEnvelopeSchema.safeParse(raw)
-    if (!parsed.success || '_keepalive' in parsed.data) {
+    const parsed = parseRuntimeRpcEnvelope(raw)
+    if (!parsed || '_keepalive' in parsed) {
       return
     }
-    const response = parsed.data as RuntimeRpcResponse<TResult>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the RPC envelope is validated; TResult is the caller's contract.
+    const response = parsed as RuntimeRpcResponse<TResult>
     if (response.id === this.options.requestId) {
       this.deliver(() => this.options.callbacks.onResponse(response))
       return
@@ -183,10 +186,7 @@ export class RemoteRuntimeSubscriptionFrameRouter<TResult> {
       this.options.fail(
         error instanceof RemoteRuntimeClientError
           ? error
-          : new RemoteRuntimeClientError(
-              'runtime_error',
-              error instanceof Error ? error.message : String(error)
-            )
+          : new RemoteRuntimeClientError('runtime_error', errorMessage(error))
       )
     }
   }

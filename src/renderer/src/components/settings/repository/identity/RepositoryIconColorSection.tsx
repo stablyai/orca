@@ -19,45 +19,31 @@ type RepositoryIconColorSectionProps = {
   compact?: boolean
   /** The color Auto currently resolves to, so the Auto swatch previews it. */
   autoColor?: string
-  /** Names the default swatch where it means no color; it then draws neutral, not as Auto. */
-  noColorLabel?: string
-  onClearColor?: () => void
 }
 
 export function RepositoryIconColorSection({
   badgeColor,
   onBadgeColorChange,
   compact = false,
-  autoColor,
-  noColorLabel,
-  onClearColor
+  autoColor
 }: RepositoryIconColorSectionProps): React.JSX.Element {
   const t = useTranslate()
   const selectedBadgeColor = normalizeRepoBadgeColor(badgeColor) ?? DEFAULT_REPO_BADGE_COLOR
-  const selected = (color: string) =>
-    color === DEFAULT_REPO_BADGE_COLOR && onClearColor ? !badgeColor : color === selectedBadgeColor
+  const selected = (color: string) => color === selectedBadgeColor
   const isPresetBadgeColor = REPO_COLORS.some(selected)
-  const customLabel = noColorLabel
-    ? isPresetBadgeColor
-      ? t('bots.folders.chooseColor', 'Choose custom folder color')
-      : t('bots.folders.customColor', 'Custom folder color {{color}}', {
-          color: selectedBadgeColor
-        })
-    : isPresetBadgeColor
-      ? t('auto.components.settings.RepositoryIconPicker.0e5f0693c1', 'Choose custom repo color')
-      : t(
-          'auto.components.settings.RepositoryIconPicker.913c55833d',
-          'Custom repo color {{value0}}',
-          {
-            value0: selectedBadgeColor
-          }
-        )
-  const autoLabel =
-    noColorLabel ??
-    t(
-      'auto.components.settings.RepositoryIconPicker.autoColor',
-      'Automatic color (kept distinct from other projects)'
-    )
+  const customLabel = isPresetBadgeColor
+    ? t('auto.components.settings.RepositoryIconPicker.0e5f0693c1', 'Choose custom repo color')
+    : t(
+        'auto.components.settings.RepositoryIconPicker.913c55833d',
+        'Custom repo color {{value0}}',
+        {
+          value0: selectedBadgeColor
+        }
+      )
+  const autoLabel = t(
+    'auto.components.settings.RepositoryIconPicker.autoColor',
+    'Automatic color (kept distinct from other projects)'
+  )
 
   return (
     <div className={cn(!compact && 'space-y-2')}>
@@ -78,27 +64,23 @@ export function RepositoryIconColorSection({
           const isAuto = color === DEFAULT_REPO_BADGE_COLOR
           const label = isAuto
             ? autoLabel
-            : noColorLabel
-              ? t('bots.folders.useColor', 'Use {{color}} folder color', { color })
-              : t(
-                  'auto.components.settings.RepositoryIconPicker.2b7d27b93c',
-                  'Use {{value0}} repo color',
-                  { value0: color }
-                )
+            : t(
+                'auto.components.settings.RepositoryIconPicker.2b7d27b93c',
+                'Use {{value0}} repo color',
+                { value0: color }
+              )
           return (
             <button
               key={color}
               type="button"
-              onClick={isAuto && onClearColor ? onClearColor : () => onBadgeColorChange(color)}
+              onClick={() => onBadgeColorChange(color)}
               aria-label={label}
               title={isAuto ? autoLabel : undefined}
               aria-pressed={selected(color)}
               className={cn(
                 'inline-flex items-center justify-center outline-none transition-all focus-visible:ring-[3px] focus-visible:ring-ring/50',
                 compact ? 'size-6 rounded-md' : 'size-7 rounded-[4px]',
-                isAuto && noColorLabel && 'bg-muted-foreground',
                 isAuto &&
-                  !noColorLabel &&
                   (compact
                     ? null
                     : 'border border-dashed border-muted-foreground/60 text-muted-foreground'),
@@ -110,7 +92,7 @@ export function RepositoryIconColorSection({
               )}
               style={
                 isAuto
-                  ? compact && !noColorLabel
+                  ? compact
                     ? {
                         // Why: Auto reads as "any of these", centered on what it picks right now.
                         backgroundImage:
@@ -122,7 +104,7 @@ export function RepositoryIconColorSection({
                   : { backgroundColor: color }
               }
             >
-              {isAuto && !compact && !noColorLabel && <Sparkles className="size-3.5" />}
+              {isAuto && !compact && <Sparkles className="size-3.5" />}
             </button>
           )
         })}

@@ -1,34 +1,30 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Accessibility, Camera, ExternalLink, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Accessibility, Camera, RefreshCw, ShieldCheck } from 'lucide-react'
+import { useStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { toast } from 'sonner'
 import type {
   ComputerUsePermissionId,
-  ComputerUsePermissionState,
-  ComputerUsePermissionStatus
+  ComputerUsePermissionState
 } from '../../../../../shared/computer/computer-use-permissions-types'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { useAppStore } from '@/store/index'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { Button } from '../../ui/button'
 import { Badge } from '../../ui/badge'
+import {
+  ComputerUsePermissionRow,
+  type ComputerUsePermissionDefinition
+} from './ComputerUsePermissionRow'
+import { computerUseSetupSummary } from './computer-use-setup-summary'
 import { ComputerUseSkillSetupPanel } from './ComputerUseSkillSetupPanel'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { COMPUTER_USE_SETTINGS_TARGET_ID } from './computer-use-search'
 import { translate } from '@/i18n/i18n'
-import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
-type PermissionDefinition = {
-  id: ComputerUsePermissionId
-  labelKey: string
-  labelDefault: string
-  descriptionKey: string
-  descriptionDefault: string
-  icon: ReactNode
-}
-
-const PERMISSIONS: PermissionDefinition[] = [
+const PERMISSIONS: ComputerUsePermissionDefinition[] = [
   {
     id: 'accessibility',
     labelKey: 'auto.components.settings.ComputerUsePane.6b5a2cd3a5',
@@ -46,28 +42,6 @@ const PERMISSIONS: PermissionDefinition[] = [
     icon: <Camera className="size-4" />
   }
 ]
-
-function statusLabel(
-  status: ComputerUsePermissionStatus | undefined,
-  t: Translate = translate
-): string {
-  switch (status) {
-    case 'granted':
-      return t('auto.components.settings.ComputerUsePane.statusGranted', 'Granted')
-    case 'unsupported':
-      return t('auto.components.settings.ComputerUsePane.statusUnsupported', 'macOS only')
-    case 'not-granted':
-    case undefined:
-      return t('auto.components.settings.ComputerUsePane.statusNotEnabled', 'Not enabled')
-  }
-}
-
-function statusClass(status: ComputerUsePermissionStatus | undefined): string {
-  if (status === 'granted') {
-    return 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-  }
-  return 'border-border bg-muted text-muted-foreground'
-}
 
 export function ComputerUsePane(): React.JSX.Element {
   const t = useTranslate()
@@ -106,53 +80,18 @@ function ComputerUseSetup(): React.JSX.Element {
     (permission) => stateById.get(permission.id) === 'granted'
   ).length
   const allGranted = grantedCount === PERMISSIONS.length
+  const feedback = useStatusAnnouncement(
+    4000,
+    allGranted ? 'sr-only' : 'block text-xs text-muted-foreground'
+  )
   const checking = loading && states.length === 0
   const setupUnavailable = helperUnavailableReason !== null
   const resetAccessDisabled =
     resetting || loading || states.length === 0 || pendingId !== null || setupUnavailable
-  const summaryTitle = checking
-    ? t(
-        'auto.components.settings.computerUseSummary.checkingTitle',
-        'Checking Computer Use access.'
-      )
-    : setupUnavailable
-      ? t(
-          'auto.components.settings.computerUseSummary.unavailableTitle',
-          'Computer Use is unavailable.'
-        )
-      : allGranted
-        ? t('auto.components.settings.computerUseSummary.readyTitle', 'Computer Use is ready.')
-        : t(
-            'auto.components.settings.computerUseSummary.permissionsTitle',
-            'Finish setup to use local apps.'
-          )
-  const missingCount = PERMISSIONS.length - grantedCount
-  const summaryDescription = checking
-    ? t(
-        'auto.components.settings.computerUseSummary.checkingDescription',
-        'Orca is checking macOS privacy permissions for the Computer Use helper.'
-      )
-    : setupUnavailable
-      ? t(
-          'auto.components.settings.computerUseSummary.unavailableDescription',
-          'Computer Use permissions are unavailable because {{value0}}.',
-          { value0: helperUnavailableReason }
-        )
-      : allGranted
-        ? t(
-            'auto.components.settings.computerUseSummary.readyDescription',
-            'Agents can inspect and operate app windows when you ask.'
-          )
-        : t(
-            'auto.components.settings.computerUseSummary.permissionsRequired',
-            '{{value0}} permissions required before agents can operate app windows.',
-            {
-              value0: missingCount,
-              count: missingCount,
-              defaultValue_one:
-                '{{value0}} permission required before agents can operate app windows.'
-            }
-          )
+  const summary = computerUseSetupSummary(
+    { checking, helperUnavailableReason, missingCount: PERMISSIONS.length - grantedCount },
+    t
+  )
 
   useEffect(() => {
     mountedRef.current = true
@@ -171,10 +110,7 @@ function ComputerUseSetup(): React.JSX.Element {
     setLoading(true)
     try {
       const result = await window.api.computerUsePermissions.getStatus()
-      if (operationId !== permissionOperationSequence.current) {
-        return
-      }
-      if (!mountedRef.current) {
+      if (operationId !== permissionOperationSequence.current || !mountedRef.current) {
         return
       }
       setPlatform(result.platform)
@@ -213,6 +149,7 @@ function ComputerUseSetup(): React.JSX.Element {
 
   const openPermission = async (id: ComputerUsePermissionId): Promise<void> => {
     useAppStore.getState().recordFeatureInteraction('computer-use-setup')
+    feedback.clear()
     setPendingId(id)
     try {
       const result = await window.api.computerUsePermissions.openSetup({ id })
@@ -234,7 +171,7 @@ function ComputerUseSetup(): React.JSX.Element {
           )
         )
       } else {
-        toast.message(
+        feedback.announce(
           result.platform === 'darwin'
             ? t(
                 'auto.components.settings.ComputerUsePane.740766c291',
@@ -268,6 +205,7 @@ function ComputerUseSetup(): React.JSX.Element {
       return
     }
 
+    feedback.clear()
     resettingRef.current = true
     const operationId = ++permissionOperationSequence.current
     setResetting(true)
@@ -282,7 +220,7 @@ function ComputerUseSetup(): React.JSX.Element {
       setPlatform(result.platform)
       setStates(result.permissions)
       setHelperUnavailableReason(result.helperUnavailableReason)
-      toast.message(
+      feedback.announce(
         t('auto.components.settings.ComputerUsePane.f189f448a3', 'Reset Computer Use access')
       )
     } catch (error) {
@@ -315,7 +253,7 @@ function ComputerUseSetup(): React.JSX.Element {
             <div className="space-y-1">
               <div className="flex items-center gap-2 text-sm font-medium">
                 <ShieldCheck className="size-4" />
-                {summaryTitle}
+                {summary.title}
                 {allGranted ? (
                   <Badge
                     variant="outline"
@@ -325,7 +263,8 @@ function ComputerUseSetup(): React.JSX.Element {
                   </Badge>
                 ) : null}
               </div>
-              <p className="text-xs text-muted-foreground">{summaryDescription}</p>
+              <p className="text-xs text-muted-foreground">{summary.description}</p>
+              {feedback.statusRegion}
             </div>
             <Button
               variant="outline"
@@ -344,49 +283,18 @@ function ComputerUseSetup(): React.JSX.Element {
             const pending = pendingId === permission.id
 
             return (
-              <div
+              <ComputerUsePermissionRow
                 key={permission.id}
-                data-settings-row=""
-                className="flex flex-wrap items-center gap-x-4 gap-y-2 py-3"
-              >
-                <div className="flex min-w-0 grow basis-48 items-start gap-3">
-                  <div className="mt-0.5 text-muted-foreground">{permission.icon}</div>
-                  <div className="min-w-0 space-y-1">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-medium">
-                        {t(permission.labelKey, permission.labelDefault)}
-                      </span>
-                      <span
-                        className={`rounded-full border px-2 py-0.5 text-[10px] font-medium uppercase tracking-wider ${statusClass(
-                          status
-                        )}`}
-                      >
-                        {statusLabel(status, t)}
-                      </span>
-                    </div>
-                    <p className="text-xs text-muted-foreground">
-                      {t(permission.descriptionKey, permission.descriptionDefault)}
-                    </p>
-                  </div>
-                </div>
-                <div className="ml-auto flex shrink-0 justify-end">
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    disabled={
-                      resetting ||
-                      pending ||
-                      status === 'unsupported' ||
-                      helperUnavailableReason !== null
-                    }
-                    onClick={() => void openPermission(permission.id)}
-                    className="gap-1.5"
-                  >
-                    <ExternalLink className="size-3.5" />
-                    {t('auto.components.settings.ComputerUsePane.45f8e22c2e', 'Open')}
-                  </Button>
-                </div>
-              </div>
+                permission={permission}
+                status={status}
+                disabled={
+                  resetting ||
+                  pending ||
+                  status === 'unsupported' ||
+                  helperUnavailableReason !== null
+                }
+                onOpen={() => void openPermission(permission.id)}
+              />
             )
           })}
           <button

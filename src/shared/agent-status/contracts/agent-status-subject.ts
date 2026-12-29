@@ -4,6 +4,9 @@ import {
 } from '../../agent-session/lifecycle/agent-session-record'
 import { isAgentStatusRunId, type AgentStatusRunId } from './agent-status-run'
 import { canonicalExecutionHostId, parseExecutionHostId } from '../../execution-host/execution-host'
+import { isPlainRecord } from '../../validation/plain-record'
+import { isWorkspaceIdSpacingValid } from '../../worktree/id'
+import { hasExactKeys } from './agent-status-record-keys'
 
 const SUBJECT_KEY_PREFIX = 'agent-status-subject-v1:'
 const MAX_SCOPE_PART_LENGTH = 512
@@ -40,23 +43,17 @@ type AgentStatusSubjectKeyTuple = readonly [
   identity: string
 ]
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
-function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
-  const actualKeys = Object.keys(record)
-  return actualKeys.length === keys.length && actualKeys.every((key) => keys.includes(key))
-}
-
-function isBoundedIdentity(value: unknown, maxLength: number): value is string {
+function isBoundedText(value: unknown, maxLength: number): value is string {
   return (
     typeof value === 'string' &&
     value.length > 0 &&
     value.length <= maxLength &&
-    value === value.trim() &&
     !value.includes('\0')
   )
+}
+
+function isBoundedIdentity(value: unknown, maxLength: number): value is string {
+  return isBoundedText(value, maxLength) && value === value.trim()
 }
 
 function parseExecutionScope(record: Record<string, unknown>): AgentStatusExecutionScope | null {
@@ -69,7 +66,8 @@ function parseExecutionScope(record: Record<string, unknown>): AgentStatusExecut
     canonicalExecutionHostId(record.executionHostId) !== record.executionHostId ||
     (parsedHost.kind !== 'local' && record.wslDistro !== null) ||
     (record.wslDistro !== null && !isBoundedIdentity(record.wslDistro, MAX_SCOPE_PART_LENGTH)) ||
-    !isBoundedIdentity(record.workspaceId, MAX_SCOPE_PART_LENGTH) ||
+    !isBoundedText(record.workspaceId, MAX_SCOPE_PART_LENGTH) ||
+    !isWorkspaceIdSpacingValid(record.workspaceId) ||
     (record.workspaceKind !== 'git-worktree' && record.workspaceKind !== 'folder')
   ) {
     return null
@@ -84,7 +82,7 @@ function parseExecutionScope(record: Record<string, unknown>): AgentStatusExecut
 
 export function parseAgentStatusExecutionScope(value: unknown): AgentStatusExecutionScope | null {
   if (
-    !isRecord(value) ||
+    !isPlainRecord(value) ||
     !hasExactKeys(value, ['executionHostId', 'wslDistro', 'workspaceId', 'workspaceKind'])
   ) {
     return null
@@ -94,7 +92,7 @@ export function parseAgentStatusExecutionScope(value: unknown): AgentStatusExecu
 
 /** Strictly decode an untrusted subject without trimming or dropping unknown fields. */
 export function parseAgentStatusSubject(value: unknown): AgentStatusSubject | null {
-  if (!isRecord(value)) {
+  if (!isPlainRecord(value)) {
     return null
   }
   const scope = parseExecutionScope(value)
@@ -235,28 +233,6 @@ export function agentStatusSubjectsEqual(
   right: AgentStatusSubject
 ): boolean {
   return serializeAgentStatusSubject(left) === serializeAgentStatusSubject(right)
-}
-
-export function makePtyRunAgentStatusSubject(
-  scope: AgentStatusExecutionScope,
-  runId: AgentStatusRunId
-): AgentStatusPtyRunSubject {
-  const subject = parseAgentStatusSubject({ ...scope, kind: 'pty-run', runId })
-  if (!subject || subject.kind !== 'pty-run') {
-    throw new Error('Invalid PTY run agent status subject')
-  }
-  return subject
-}
-
-export function makePtyAgentStatusSubject(
-  scope: AgentStatusExecutionScope,
-  paneKey: string
-): AgentStatusPtySubject {
-  const subject = parseAgentStatusSubject({ ...scope, kind: 'pty', paneKey })
-  if (!subject || subject.kind !== 'pty') {
-    throw new Error('Invalid PTY fallback agent status subject')
-  }
-  return subject
 }
 
 export function makeStructuredAgentStatusSubject(

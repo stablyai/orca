@@ -18,6 +18,7 @@ import {
   AGENT_SESSION_MESSAGE_IMAGE_MAX_COUNT,
   AGENT_SESSION_MESSAGE_IMAGE_MAX_TOTAL_BYTES
 } from '../../../../shared/agent-session/agent-session-attachments'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
 import { agentInlineImageMimeType } from '../../../../shared/native-chat/input/composer/agent-inline-image-types'
 import { claudeRecord } from '../journal/claude-structured-item-translation'
 import type { ClaudeSlashCommandCatalog } from '../../command-catalog/claude-slash-command-catalog'
@@ -141,7 +142,7 @@ async function imageContent(
       }
     )
   }
-  const mediaType = agentInlineImageMimeType(block.path)
+  const mediaType = detectImageFileSignature(data)?.mimeType ?? agentInlineImageMimeType(block.path)
   if (!mediaType) {
     throw attachmentError(`Claude does not support the image type ${extname(block.path)}`, {
       reason: 'unsupportedType'

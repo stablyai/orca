@@ -5,11 +5,15 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { requestScrollToCurrentWorkspaceReveal } from '@/lib/workspace/navigation/scroll-to-current-workspace-status'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
+import { useSidebarListTitle } from '../../use-sidebar-list-title'
 import { useSidebarRevealUnavailableReason } from '../../sidebar-reveal-target-state'
 import type { SidebarRevealNoneReason } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
 
 function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   const t = useTranslate()
+  const listTitle = useSidebarListTitle(useAppStoreKey('settings', showsThreadListOnly))
   switch (reason) {
     case null:
       return null
@@ -19,8 +23,19 @@ function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
       return t('sidebar.revealCurrent.fullPageView', 'This page has no row in the sidebar')
     case 'archived':
       return t('sidebar.revealCurrent.archived', 'Archived workspaces aren’t listed in the sidebar')
+    case 'projects-hidden':
+      return t(
+        'sidebar.revealCurrent.projectsHidden',
+        'Show {{section}} to reveal this workspace',
+        {
+          section: listTitle
+        }
+      )
     case 'bots-off':
-      return t('sidebar.revealCurrent.botsOff', 'Bots are turned off, so this bot isn’t listed')
+      return t(
+        'sidebar.revealCurrent.botsOff',
+        'Bots aren’t shown in the sidebar, so this bot isn’t listed'
+      )
     case 'bot-hidden':
       return t('sidebar.revealCurrent.botHidden', 'This bot is paused and hidden by Bot options')
   }
@@ -63,7 +78,7 @@ export function useRevealCurrentControl(): RevealCurrentControl {
   }
 }
 
-/** Shows what is in front in the sidebar, in Projects or in Bots; off, with its reason, when nothing lists it. */
+/** Shows what is in front in the sidebar, in the list or in Bots; off, with its reason, when nothing lists it. */
 export function ScrollToCurrentWorkspaceToolbarButton(): React.JSX.Element {
   const control = useRevealCurrentControl()
   const unavailable = control.reasonText !== null

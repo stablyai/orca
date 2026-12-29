@@ -1,24 +1,21 @@
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../runtime/workspaces/catalog/runtime-worktree-path-identity'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { resolveHostOwnedSetting } from '../../../shared/settings/host-owned-settings'
-import { readWorkspaceReviewPR } from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { getPRGroupKeyForState } from '../../../shared/workspace-view/workspace-pr-groups'
+} from '#shared/execution-host/execution-host'
+import { resolveHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import { readWorkspaceReviewPR } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { getPRGroupKeyForState } from '#shared/workspace-view/workspace-pr-groups'
 import {
   DEFAULT_WORKSPACE_STATUS_ID,
   getWorkspaceStatus,
   normalizeWorkspaceStatuses
-} from '../../../shared/workspace/status/workspace-statuses'
-import {
-  planPRStatusSync,
-  type PRStatusSyncRow
-} from '../../../shared/workspace/status/pr-status-sync'
-import { worktreeMetaIdentityKey } from '../../../shared/worktree/identity'
+} from '#shared/workspace/status/workspace-statuses'
+import { planPRStatusSync, type PRStatusSyncRow } from '#shared/workspace/status/pr-status-sync'
+import { worktreeMetaIdentityKey } from '#shared/worktree/identity'
 import { listWorkspaceCleanupOwnedRepos } from '../cleanup/workspace-cleanup-host-evidence'
 
 const STARTUP_DELAY_MS = 30_000
@@ -42,14 +39,9 @@ export function prStatusSyncWriteSelector(
   return identityKey ? `identity:${identityKey}` : null
 }
 
-type PRStatusSyncRuntime = Pick<
-  OrcaRuntimeService,
-  'onClientEvent' | 'readResolvedWorktrees' | 'updateManagedWorktreeMeta' | 'getUIState'
->
-
 /** One pass over the workspaces this host owns: desktop main for local/WSL, each orcad for its own. */
 export async function syncWorkspaceStatusFromPRs(
-  runtime: PRStatusSyncRuntime,
+  runtime: OrcaRuntimeService,
   store: RuntimeStore,
   signal?: AbortSignal
 ): Promise<void> {
@@ -58,8 +50,8 @@ export async function syncWorkspaceStatusFromPRs(
   }
   const repos = listWorkspaceCleanupOwnedRepos(store)
   const prCache = store.getGitHubCache().pr
-  const statuses = normalizeWorkspaceStatuses(runtime.getUIState().workspaceStatuses)
-  const worktrees = await runtime.readResolvedWorktrees()
+  const statuses = normalizeWorkspaceStatuses(runtime.parts.commands.getUIState().workspaceStatuses)
+  const worktrees = await runtime.parts.catalog.listResolvedWorktrees()
   const rowsPerId = new Map<string, number>()
   for (const worktree of worktrees) {
     rowsPerId.set(worktree.id, (rowsPerId.get(worktree.id) ?? 0) + 1)
@@ -104,7 +96,7 @@ export async function syncWorkspaceStatusFromPRs(
     }
     const ifWorkspaceStatus = updates.workspaceStatus ? savedStatus.get(worktreeId) : undefined
     // One workspace's failed write must not skip the rest of the pass.
-    await runtime
+    await runtime.parts.workspaces
       .updateManagedWorktreeMeta(
         selector,
         ifWorkspaceStatus ? { ...updates, ifWorkspaceStatus } : updates,
@@ -116,7 +108,7 @@ export async function syncWorkspaceStatusFromPRs(
 
 /** Debounced passes on PR cache writes, settings and workspace changes; stopping also ends a pass mid-way. */
 export function startPRStatusSyncRunner(
-  runtime: PRStatusSyncRuntime,
+  runtime: OrcaRuntimeService,
   store: RuntimeStore
 ): () => void {
   const stopped = new AbortController()
@@ -151,7 +143,7 @@ export function startPRStatusSyncRunner(
       }
     }
   }
-  const unsubscribe = runtime.onClientEvent(
+  const unsubscribe = runtime.parts.events.clientEvents.on(
     (event) => {
       if (TRIGGER_EVENTS.has(event.type)) {
         schedule(DEBOUNCE_MS)

@@ -15,6 +15,7 @@ import {
   readOpenCodeTranscriptSignal
 } from '../../../../native-chat/transcript-history/opencode/transcript-opencode-sqlite-query'
 import type { AiVaultScanIssue } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { captureOpenCodeSqliteSession } from '../sqlite/session-scanner-opencode-sqlite-capture'
 import {
   listOpenCodeSqliteSessions,
@@ -28,7 +29,8 @@ import {
 } from '../../opencode2/session-scanner-opencode2-sqlite'
 import {
   hasHermesSession,
-  readHermesChatTranscript
+  readHermesChatTranscript,
+  readHermesChatTranscriptWithAliases
 } from '../../../../native-chat/transcript-history/hermes/transcript-hermes-sqlite'
 import {
   captureHermesSqliteSession,
@@ -93,7 +95,13 @@ export async function handleOpenCodeSqliteRequest(
       return { id: request.id, ok: true, value }
     }
     if (request.kind === 'hermes-history') {
-      return { id: request.id, ok: true, value: readHermesChatTranscript(request) }
+      return {
+        id: request.id,
+        ok: true,
+        value: request.includeAliases
+          ? readHermesChatTranscriptWithAliases(request)
+          : readHermesChatTranscript(request)
+      }
     }
     if (request.kind === 'hermes-exists') {
       return { id: request.id, ok: true, value: { exists: hasHermesSession(request) } }
@@ -131,6 +139,6 @@ export async function handleOpenCodeSqliteRequest(
       : await parse()
     return { id: request.id, ok: true, value: session }
   } catch (err) {
-    return { id: request.id, ok: false, error: err instanceof Error ? err.message : String(err) }
+    return { id: request.id, ok: false, error: errorMessage(err) }
   }
 }

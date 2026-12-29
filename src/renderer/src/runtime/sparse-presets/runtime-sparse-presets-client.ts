@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { SparsePreset } from '../../../../shared/worktree/create-types'
 import type { SparsePresetFailure } from '../../../../shared/worktree/creation/sparse-preset-failure'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -5,7 +6,6 @@ import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../rpc/targets/runtime-client-target'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 
 /** A server-hosted repo's presets live in that server's store; local and SSH repos use this app's. */
 function presetHostTarget(hostId: ExecutionHostId): RuntimeClientTarget {
@@ -24,7 +24,7 @@ export async function listRuntimeSparsePresets(
   if (target.kind !== 'environment') {
     return window.api.sparsePresets.list({ repoId })
   }
-  const result = await callRuntimeRpc<{ presets: SparsePreset[] }>(
+  const result = await callRuntimeRpc(
     target,
     'repo.sparsePresets',
     { repo: `id:${repoId}` },
@@ -41,7 +41,7 @@ export async function saveRuntimeSparsePreset(
   if (target.kind !== 'environment') {
     return window.api.sparsePresets.save(args)
   }
-  const result = await callRuntimeRpc<{ preset: SparsePreset }>(
+  const result = await callRuntimeRpc(
     target,
     'repo.saveSparsePreset',
     {
@@ -73,7 +73,7 @@ export async function removeRuntimeSparsePreset(
     )
   } catch (error) {
     // Servers older than repo.removeSparsePreset can list and save presets but not remove them.
-    if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_263)) {
       throw new Error(
         translate(
           'sparsePreset.updateServerToRemove',

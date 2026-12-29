@@ -1,3 +1,4 @@
+import type { OrcadStayedTabNotTaken } from '../orcad-migration/orcad-stayed-tabs-import'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { TaskSourceContext } from '../work-items/task-source-context'
 import type { EphemeralVmCheckoutMode } from '../workspace-setup/orca-yaml-hook-types'
@@ -16,7 +17,6 @@ import type { TuiAgent } from '../agent-launch/catalog/tui-agent'
 import type { OrcaWorkspaceLayout } from './paths/orca-workspace-layout'
 import type { DiffComment, MobileDiffReviewState } from '../file-review/diff-comment-types'
 import type { SmartTier } from '../sidebar-list/sorting/sort-stamps'
-import type { PRGroupKey } from '../workspace-view/workspace-pr-groups'
 import type { ExternalConversationLink } from '../connectors/external-conversation-link'
 import type { TaskFolderMemberCheckout } from '../project/task-folder/task-folder-types'
 
@@ -25,7 +25,12 @@ export type ArchivedCheckout = {
   archivedAt: number
   /** isArchived before the archive, so a refused archive puts it back. */
   wasArchived?: boolean
+  /** After an unconfirmed archive, resume only a checkout this restore created. */
+  restoreGuard?: 'vacant' | { root: string; gitdir: string }
 }
+
+/** A workspace's PR lane, as the sidebar groups it and the board sync records it. */
+export type PRGroupKey = 'done' | 'in-review' | 'in-progress' | 'closed'
 
 export type WorktreeMeta = {
   /** Immutable per-workspace-instance ID used to reject stale lineage after path reuse. */
@@ -129,4 +134,8 @@ export type WorktreeMeta = {
   botOwner?: WorkspaceBotOwner
   /** System-owned connector threads whose agents run here; never published on `Worktree`. */
   externalConversations?: ExternalConversationLink[]
+  /** The move whose tabs for this workspace arrived after it, so a repeat never reopens closed ones. */
+  stayedTabsFromMigration?: string
+  /** What the host left out of them, for a repeat after a lost answer. */
+  stayedTabsNotTaken?: OrcadStayedTabNotTaken[]
 }

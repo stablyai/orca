@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
+import { useRef, useState, type RefObject } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
@@ -8,13 +8,17 @@ import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useOrcaTeamFeatureBlocked } from '@/lib/orca-team-policy'
 import { ORCA_CLOUD_TEAM_POLICY_FLAGS } from '../../../../shared/orca-profiles/orca-cloud-team-policy'
-import { ArtifactPublishContent, type PublishedLinkLookup } from './ArtifactPublishContent'
-import { getPublishedArtifactLink } from './artifact-published-link-client'
+import { ArtifactPublishedLinkPanel } from './ArtifactPublishedLinkPanel'
+import { ArtifactSharingOffNotice } from './ArtifactSharingOffNotice'
+import { ArtifactSignInPrompt } from './ArtifactSignInPrompt'
+import { useDismissOnEmbeddedPageFocus } from './use-dismiss-on-embedded-page-focus'
+import { usePublishedArtifactLink } from './use-published-artifact-link'
 import {
   publishArtifactFromSurface,
   type ArtifactRequestSource,
   type PreparedArtifactRequest
 } from './artifact-publish-flow'
+import { OrcaSignInWaitNotice } from '../orca-profiles/OrcaSignInProgress'
 import { appStoreActions } from '@/store/actions'
 
 export function ArtifactPublishButton({
@@ -57,11 +61,7 @@ export function ArtifactPublishButton({
   const held = heldFor?.sourceKey === sourceKey && open ? heldFor.prepared : null
   const setHeld = (prepared: PreparedArtifactRequest | null): void =>
     setHeldFor(prepared ? { sourceKey, prepared } : null)
-  const [lookupRevision, setLookupRevision] = useState(0)
-  const [linkLookup, setLinkLookup] = useState<PublishedLinkLookup | null>(null)
-  const lookupSequence = useRef(0)
   const popoverContentRef = useRef<HTMLDivElement>(null)
-  const dismissedByExternalFocusRef = useRef(false)
   const authStatus = useAppStoreKey('orcaProfileAuthStatus')
   const openSettingsPage = appStoreActions.openSettingsPage
   const openSettingsTarget = appStoreActions.openSettingsTarget
@@ -79,63 +79,13 @@ export function ArtifactPublishButton({
         ])
       : null
   const lookupKey = accountKey ? JSON.stringify([accountKey, sourceKey]) : null
-  const currentLookup = linkLookup?.key === lookupKey ? linkLookup : null
   const busy = publishing
   const blocked = disabled || busy
 
-  useEffect(() => {
-    const sequence = ++lookupSequence.current
-    if (!open || !lookupKey) {
-      setLinkLookup(null)
-      return
-    }
-    setLinkLookup({ key: lookupKey, status: 'loading', shareUrl: null })
-    void getPublishedArtifactLink(sourceKey)
-      .then((shareUrl) => {
-        if (lookupSequence.current === sequence) {
-          setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl })
-        }
-      })
-      .catch((error: unknown) => {
-        console.error('Failed to check published artifact link:', error)
-        if (lookupSequence.current === sequence) {
-          setLinkLookup({ key: lookupKey, status: 'error', shareUrl: null })
-        }
-      })
-    return () => {
-      lookupSequence.current += 1
-    }
-  }, [lookupKey, lookupRevision, open, sourceKey])
-
-  // Why: out-of-process <webview> and <iframe> clicks bypass Radix's document pointerdown outside-dismiss.
-  useEffect(() => {
-    if (!open || busy) {
-      return
-    }
-    dismissedByExternalFocusRef.current = false
-    const isEmbeddedPageElement = (target: EventTarget | null): boolean =>
-      target instanceof HTMLElement && (target.tagName === 'WEBVIEW' || target.tagName === 'IFRAME')
-    const dismiss = (): void => {
-      dismissedByExternalFocusRef.current = true
-      setOpen(false)
-    }
-    const handleWindowBlur = (): void => {
-      if (isEmbeddedPageElement(document.activeElement)) {
-        dismiss()
-      }
-    }
-    const handleFocusIn = (event: FocusEvent): void => {
-      if (isEmbeddedPageElement(event.target)) {
-        dismiss()
-      }
-    }
-    window.addEventListener('blur', handleWindowBlur)
-    document.addEventListener('focusin', handleFocusIn, true)
-    return () => {
-      window.removeEventListener('blur', handleWindowBlur)
-      document.removeEventListener('focusin', handleFocusIn, true)
-    }
-  }, [busy, open, setOpen])
+  const publishedLinkLookup = usePublishedArtifactLink({ sourceKey, lookupKey, open })
+  const { status: lookupStatus, shareUrl: publishedLink } = publishedLinkLookup
+  const checkingLink = signedIn && lookupStatus !== 'loaded' && lookupStatus !== 'error'
+  const dismissedByExternalFocusRef = useDismissOnEmbeddedPageFocus(open && !busy, setOpen)
 
   const publish = async (): Promise<void> => {
     if (blocked || !signedIn || !sharingEnabled) {
@@ -149,9 +99,7 @@ export function ArtifactPublishButton({
         ? await publishArtifactFromSurface(async () => confirmed.request)
         : await publishArtifactFromSurface(createRequest, setHeld)
       if (result) {
-        if (lookupKey) {
-          setLinkLookup({ key: lookupKey, status: 'loaded', shareUrl: result.item.shareUrl })
-        }
+        publishedLinkLookup.recordPublished(result.item.shareUrl)
       }
     } finally {
       setPublishing(false)
@@ -218,24 +166,113 @@ export function ArtifactPublishButton({
             event.preventDefault()
             return
           }
-          if (event.defaultPrevented || !anchorRef) {
+          if (!anchorRef) {
             return
           }
           event.preventDefault()
           anchorRef.current?.focus({ preventScroll: true })
         }}
       >
-        <ArtifactPublishContent
-          authStatus={authStatus}
-          teamBlocked={teamBlocked}
-          sharingEnabled={sharingEnabled}
-          publishing={publishing}
-          currentLookup={currentLookup}
-          held={held}
-          onRetry={() => setLookupRevision((current) => current + 1)}
-          onPublish={() => void publish()}
-          openArtifactsSettings={openArtifactsSettings}
-        />
+        <div className="space-y-1 border-b border-border/60 px-4 py-3.5">
+          <h3 className="text-sm font-semibold">
+            {t('auto.components.artifacts.ArtifactPublishButton.confirmTitle', 'Share as artifact')}
+          </h3>
+          <p className="text-xs leading-5 text-muted-foreground">
+            {publishedLink
+              ? t(
+                  'auto.components.artifacts.ArtifactPublishButton.publishedDescription',
+                  'Anyone with this link can view the shared file.'
+                )
+              : t(
+                  'auto.components.artifacts.ArtifactPublishButton.confirmDescription',
+                  'This publishes the current file at a link anyone with the URL can view.'
+                )}
+          </p>
+        </div>
+
+        <div className="space-y-3 p-4">
+          {!signedIn ? (
+            <ArtifactSignInPrompt
+              configured={authStatus?.configured === true}
+              reconnectRequired={authStatus?.state === 'reconnect-required'}
+            />
+          ) : null}
+          {!signedIn ? <OrcaSignInWaitNotice /> : null}
+
+          {!sharingEnabled ? (
+            <ArtifactSharingOffNotice
+              teamBlocked={teamBlocked}
+              signedIn={signedIn}
+              onOpenSettings={openArtifactsSettings}
+            />
+          ) : null}
+
+          {checkingLink ? (
+            <div className="flex items-center justify-center gap-2 py-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              {t(
+                'auto.components.artifacts.ArtifactPublishButton.checkingLink',
+                'Checking for an existing link…'
+              )}
+            </div>
+          ) : lookupStatus === 'error' ? (
+            <div className="space-y-2">
+              <p className="text-xs leading-5 text-muted-foreground">
+                {t(
+                  'auto.components.artifacts.ArtifactPublishButton.checkFailed',
+                  'Could not check for an existing link.'
+                )}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full"
+                onClick={publishedLinkLookup.retry}
+              >
+                {t('auto.components.artifacts.ArtifactPublishButton.tryAgain', 'Try again')}
+              </Button>
+            </div>
+          ) : held ? (
+            <div className="space-y-2">
+              <p className="text-xs leading-5 text-muted-foreground">{held.notice}</p>
+              <Button
+                type="button"
+                size="sm"
+                className="w-full"
+                disabled={!signedIn || !sharingEnabled || busy}
+                onClick={() => void publish()}
+              >
+                {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
+                {t('auto.components.artifacts.ArtifactPublishButton.shareAnyway', 'Share anyway')}
+              </Button>
+            </div>
+          ) : publishedLink ? (
+            <ArtifactPublishedLinkPanel
+              key={publishedLink}
+              shareUrl={publishedLink}
+              publishing={publishing}
+              sharingEnabled={sharingEnabled}
+              onUpdate={() => void publish()}
+            />
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              className="w-full"
+              disabled={!signedIn || !sharingEnabled || busy}
+              onClick={() => void publish()}
+            >
+              {publishing ? <Loader2 className="animate-spin" /> : <Share2 />}
+              {publishing
+                ? t('auto.components.artifacts.ArtifactPublishButton.sharing', 'Sharing…')
+                : t(
+                    'auto.components.artifacts.ArtifactPublishButton.sharePublicLink',
+                    'Generate link'
+                  )}
+            </Button>
+          )}
+        </div>
       </PopoverContent>
     </Popover>
   )
