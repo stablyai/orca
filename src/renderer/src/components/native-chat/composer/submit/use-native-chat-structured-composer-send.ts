@@ -58,6 +58,7 @@ export type UseNativeChatStructuredComposerSendArgs = {
   imageAttachments: readonly NativeChatComposerImageAttachment[]
   structuredTransport?: NativeChatStructuredComposerTransport
   isComposing: () => boolean
+  imeSubmission?: React.RefObject<string | null>
   /** The picker's reading of the text: a command, the chat's or the agent's, never carries a reply. */
   classifySend: NativeChatPickerState['classifySend']
   clearSkillOrigin: () => void
@@ -78,6 +79,7 @@ export function useNativeChatStructuredComposerSend({
   imageAttachments,
   structuredTransport,
   isComposing,
+  imeSubmission,
   classifySend,
   clearSkillOrigin,
   setDraft,
@@ -225,8 +227,11 @@ export function useNativeChatStructuredComposerSend({
           return
         }
         updateNativeChatComposerDraft(draftScopeKey, { images: left.images }, 'immediate')
-        // A live composition owns the field, which keeps only what it composed once cleared.
+        // The next message can already have committed text by the time this composition starts.
         const composing = isComposing()
+        if (composing && imeSubmission) {
+          imeSubmission.current = submitted.text
+        }
         setDraft(composing ? '' : left.text)
         setCaret(composing ? 0 : left.text.length)
         clearSkillOrigin()
@@ -316,6 +321,7 @@ export function useNativeChatStructuredComposerSend({
       clearSkillOrigin,
       draftScopeKey,
       imageAttachments,
+      imeSubmission,
       isComposing,
       setCaret,
       setDraft,

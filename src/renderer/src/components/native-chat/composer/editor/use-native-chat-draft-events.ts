@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useRef } from 'react'
 import type { NativeChatComposerInput } from './native-chat-composer-input'
 
 const EDITOR_INPUT = { fromEditor: true } as const
@@ -20,9 +20,11 @@ export function useNativeChatDraftEvents({
   flushDraftAppends: () => void
   flushPendingAttachments: () => void
 }) {
+  const lastEditEnd = useRef(0)
   const onDraftChange = useCallback(
     (value: string, element: NativeChatComposerInput) => {
       const caret = element.selectionStart ?? value.length
+      lastEditEnd.current = caret
       setDraft(value, EDITOR_INPUT)
       setCaret(caret)
       handleDraftOrCaretChange(value, caret)
@@ -31,6 +33,7 @@ export function useNativeChatDraftEvents({
     [setDraft, setCaret, handleDraftOrCaretChange, setActiveSuggestion]
   )
   return {
+    lastEditEnd,
     onDraftChange,
     onTextareaSelect: (element: NativeChatComposerInput) => {
       const caret = element.selectionStart ?? element.value.length

@@ -65,6 +65,8 @@ export type NativeChatComposerFieldProps = {
   isDictating: boolean
   isDictationHoldMode: boolean
   imeEnterGesture: ReturnType<typeof useImeEnterGestureOwnership>
+  takeImeSubmission?: () => string | null
+  lastEditEnd?: React.RefObject<number>
   onDraftChange: (value: string, element: NativeChatComposerInput) => void
   onTextareaSelect: (element: NativeChatComposerInput) => void
   onKeyDown: React.KeyboardEventHandler<HTMLElement>
