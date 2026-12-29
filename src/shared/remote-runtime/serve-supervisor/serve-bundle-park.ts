@@ -46,15 +46,32 @@ function writeJsonAtomic(path: string, value: unknown): void {
   renameSync(temporary, path)
 }
 
-function readParkRecord(dir: string): ServeParkRecord | null {
+export function readJsonFileSync(path: string): unknown {
   try {
-    return parseServeParkRecord(JSON.parse(readFileSync(parkRecordPath(dir), 'utf8')))
+    return JSON.parse(readFileSync(path, 'utf8'))
   } catch {
     return null
   }
 }
 
-function readBundleIdentity(bundlePath: string): string {
+export function resolveRealPathSync(path: string): string | null {
+  try {
+    return realpathSync(path)
+  } catch {
+    return null
+  }
+}
+
+export function resolveRealMacAppBundleSync(executable: string): string | null {
+  const bundle = macAppBundleOf(executable)
+  return bundle ? resolveRealPathSync(bundle) : null
+}
+
+export function readServeParkRecordSync(dir: string): ServeParkRecord | null {
+  return parseServeParkRecord(readJsonFileSync(parkRecordPath(dir)))
+}
+
+export function readMacBundleIdentitySync(bundlePath: string): string {
   try {
     return formatBundleIdentity(statSync(bundleInfoPlistPath(bundlePath)))
   } catch {
@@ -77,14 +94,8 @@ export function openServeBundlePark(input: {
   if ((input.platform ?? process.platform) !== 'darwin' || !isServeSupervisorLabel(label)) {
     return null
   }
-  const bundle = macAppBundleOf(input.executable)
-  if (!bundle) {
-    return null
-  }
-  let realBundle: string
-  try {
-    realBundle = realpathSync(bundle)
-  } catch {
+  const realBundle = resolveRealMacAppBundleSync(input.executable)
+  if (!realBundle) {
     return null
   }
   const now = input.now ?? Date.now
@@ -116,7 +127,7 @@ export function openServeBundlePark(input: {
       }
     },
     pendingPark: () => {
-      const record = readParkRecord(dir)
+      const record = readServeParkRecordSync(dir)
       return record?.phase === 'park' &&
         record.supervisorPids.includes(process.pid) &&
         decideServeParkHold(record, {
@@ -138,12 +149,12 @@ export function openServeBundlePark(input: {
       }
     },
     holds: () => {
-      const record = readParkRecord(dir)
+      const record = readServeParkRecordSync(dir)
       return (
         decideServeParkHold(record, {
           now: now(),
           installerAlive: record ? isProcessAlive(record.installerPid) : false,
-          bundleNow: readBundleIdentity(realBundle)
+          bundleNow: readMacBundleIdentitySync(realBundle)
         }) === 'hold'
       )
     }

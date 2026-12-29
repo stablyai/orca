@@ -1,3 +1,4 @@
+import { app } from 'electron'
 import { withUpdaterSpan } from '../../observability/instrumentation'
 import { runWithLaunchPath } from '../../shell-environment/hydrate-shell-path'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
@@ -138,7 +139,21 @@ export class UpdateInstaller {
         if (!canProceed()) {
           return
         }
-        await commitServeSupervisorPark(() => getMacUpdateRunningInstances())
+        const sourceVersion = app.getVersion()
+        const desktopRestart =
+          process.platform === 'darwin' &&
+          app.isPackaged &&
+          settings.installMode === 'interactive' &&
+          sourceVersion.length > 0 &&
+          pendingVersion.length > 0 &&
+          sourceVersion !== pendingVersion
+            ? { sourceVersion, targetVersion: pendingVersion }
+            : undefined
+        await commitServeSupervisorPark(
+          () => getMacUpdateRunningInstances(),
+          Date.now,
+          desktopRestart
+        )
         // Deferred staging begins inside the native install call below.
         await (quitTimeInstall.isMacStagingDeferred() ? prepareRestart() : null)
         recordUpdaterLifecycle('quit_and_install_invoking_native', {
