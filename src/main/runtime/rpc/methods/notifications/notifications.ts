@@ -16,7 +16,7 @@ import {
 let notificationsSubscriptionSeq = 0
 
 type DesktopPresenceReportContext = Pick<RpcContext, 'clientKind' | 'connectionId' | 'signal'> & {
-  runtime: Pick<OrcaRuntimeService, 'parts' | 'registerSubscriptionCleanup'>
+  runtime: Pick<OrcaRuntimeService, 'parts'>
 }
 
 /** Only a paired desktop's or browser's own socket speaks for its user; the report lives as long as it. */
@@ -32,7 +32,11 @@ export function reportDesktopPresence(
     connectionId,
     params.away,
     (forget) =>
-      runtime.registerSubscriptionCleanup(`desktop-presence-${connectionId}`, forget, connectionId)
+      runtime.parts.events.subscriptions.register(
+        `desktop-presence-${connectionId}`,
+        forget,
+        connectionId
+      )
   )
   return { recorded: true }
 }
@@ -71,7 +75,7 @@ export const NOTIFICATION_METHODS = [
         // Key cleanup by socket plus sequence so concurrent subscriptions cannot evict each other.
         const seq = ++notificationsSubscriptionSeq
         const subscriptionId = `notifications-${connectionId ?? 'inproc'}-${seq}`
-        runtime.registerSubscriptionCleanup(
+        runtime.parts.events.subscriptions.register(
           subscriptionId,
           () => {
             unsubscribe()
@@ -97,7 +101,7 @@ export const NOTIFICATION_METHODS = [
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: NotificationUnsubscribeParams,
     handler: async (params, { runtime }) => {
-      runtime.cleanupSubscription(params.subscriptionId)
+      runtime.parts.events.subscriptions.cleanup(params.subscriptionId)
       return { unsubscribed: true }
     }
   }),
