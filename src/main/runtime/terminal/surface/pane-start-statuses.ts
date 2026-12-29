@@ -199,7 +199,7 @@ export function isPaneStartHeld(
 export function paneStartFailure(error: unknown, automatic = false): PaneStartFact {
   const reason = errorMessage(error)
   if (automatic && parseTerminalSpawnDeferral(reason)) {
-    return { status: 'sleeping' }
+    return { status: 'sleeping', reason }
   }
   return { status: reason === NEWER_DAEMON_HOLD_ERROR ? 'held' : 'failed', reason }
 }

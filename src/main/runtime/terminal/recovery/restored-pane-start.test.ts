@@ -156,7 +156,7 @@ describe('a resume the host puts off', () => {
     ).rejects.toThrow(deferral)
     // Never failed in between: a view waiting on the start would keep that error.
     expect(statuses).not.toContainEqual(expect.objectContaining({ status: 'failed' }))
-    expect(runtime.startStatusOf(paneKey)).toEqual({ status: 'sleeping' })
+    expect(runtime.startStatusOf(paneKey)).toEqual({ status: 'sleeping', reason: deferral })
 
     await expect(restoredPanes.ensureRestoredPaneStarted(saved)).resolves.toMatchObject({
       id: 'pty-1'
