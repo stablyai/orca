@@ -40,6 +40,14 @@ export class ThreadRecordStore {
     return !!this.host.store && threadSnoozes(this.host.store)?.[pane] !== undefined
   }
 
+  hasSnoozes(): boolean {
+    const { store } = this.host
+    const now = Date.now()
+    return Object.values((store && threadSnoozes(store)) ?? {}).some(
+      (row) => typeof row === 'object' && !('cleared' in row) && row.until > now
+    )
+  }
+
   snoozeState(thread: ThreadIdentity, row: ThreadRow | undefined, now: number): ThreadSnoozeState {
     const { store } = this.host
     const state = threadSnoozeState(
