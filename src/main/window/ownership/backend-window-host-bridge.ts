@@ -16,7 +16,7 @@ import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
 } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
-import { settleHeldPtyInput } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import { settleHeldPtyInput } from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import { setDesktopWindowHostActionHandler } from '../../ipc/runtime-client/backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backend-runtime-forwarding'
 import { windowTableRowOf } from '../../ipc/runtime-client/backend-worktree-visibility'

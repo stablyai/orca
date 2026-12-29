@@ -1,4 +1,4 @@
-import { useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -7,7 +7,7 @@ import type {
 import type { GitHubRepoSlugCacheEntry } from '../project-board/github-project-repo-match'
 import { useHostClient } from '../../transport/connection/host-client-hooks'
 import { useHostRepoList } from '../repositories/use-host-repo-list'
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo, useRef, useState, type SetStateAction } from 'react'
 import { reconcileRepoSelection } from '../repositories/hosted-repo-selection'
 import { useHostConnectionInputs } from '../../transport/connection/client-context-connection-metrics'
 import { useLocalSearchParams } from 'expo-router'
@@ -40,6 +40,7 @@ import type {
   TasksSupportState
 } from '../mobile-tasks-provider-detail-types'
 import type {
+  ActionableTaskItem,
   PendingHostedMerge,
   PendingHostedStateChange,
   PendingProjectGitHubMerge,
@@ -193,7 +194,17 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [error, setError] = useState('')
+  const [{ error, errorItemKey }, setFailure] = useState({ error: '', errorItemKey: '' })
+  const setError = useCallback((update: SetStateAction<string>, item?: ActionableTaskItem) => {
+    setFailure((current) => {
+      const error = typeof update === 'function' ? update(current.error) : update
+      const errorItemKey = item ? taskItemIdentity(item) : ''
+      return error === current.error &&
+        (typeof update === 'function' || errorItemKey === current.errorItemKey)
+        ? current
+        : { error, errorItemKey }
+    })
+  }, [])
   const itemState = useMobileTasksItemState()
   const itemSelection = useMobileTasksSelection(
     client,
@@ -338,6 +349,7 @@ export function useMobileTasksRouteAndItemState() {
     tasksSupportState,
     setTasksSupportState,
     error,
+    errorItemKey,
     setError,
     ...itemSelection,
     mergeMethodTaskItem,

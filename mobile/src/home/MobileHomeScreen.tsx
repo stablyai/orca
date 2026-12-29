@@ -109,6 +109,7 @@ export function MobileHomeScreen() {
   const [tabBarHeight, setTabBarHeight] = useState(0)
   const [agentsBarHeight, setAgentsBarHeight] = useState(0)
   const [botsBarHeight, setBotsBarHeight] = useState(0)
+  const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
   // An older tap cannot open a chat after leaving Home or making another choice.
   const botTap = useRef(0)
@@ -139,7 +140,7 @@ export function MobileHomeScreen() {
 
   // Android Back from another tab returns to Feed before it leaves the app.
   useBackClaim(
-    focused && !atStart && (openingBot || tab !== 'feed')
+    focused && !atStart && (openingBot || (tab !== 'feed' && !(tab === 'bots' && botsSubViewOpen)))
       ? () => {
           if (openingBot) {
             cancelBot()
@@ -195,8 +196,9 @@ export function MobileHomeScreen() {
     [setActionTarget, setConfirmRemove]
   )
 
-  const openAutomations = useCallback(
-    (hostId: string) => openMobileAutomations(hostId),
+  const openAutomation = useCallback(
+    (hostId: string, automation: string, run?: string) =>
+      openMobileAutomations(hostId, { automation, run }),
     [openMobileAutomations]
   )
 
@@ -324,6 +326,8 @@ export function MobileHomeScreen() {
                     data={data}
                     bottomInset={spacing.xl}
                     active={id === tab}
+                    screenFocused={focused}
+                    onSubViewOpenChange={setBotsSubViewOpen}
                     onBarHeightChange={setBotsBarHeight}
                     onPairDesktop={pairDesktop}
                     onReconnect={reconnectHost}
@@ -373,7 +377,7 @@ export function MobileHomeScreen() {
                     hostCatalogAuthoritative={data.hostCatalogAuthoritative}
                     hostStates={data.hostStates}
                     bottomInset={automationsBottomInset}
-                    onOpenAutomations={openAutomations}
+                    onOpenAutomation={openAutomation}
                     onHostChange={setAutomationsHostId}
                   />
                 )}

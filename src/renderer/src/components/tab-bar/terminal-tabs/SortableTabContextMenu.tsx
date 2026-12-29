@@ -43,6 +43,7 @@ type SortableTabContextMenuProps = {
   onCloseToLeft: (tabId: string) => void
   onCloseSplitPane?: () => void
   onRenameOpen: () => void
+  renameBlockedReason?: string | null
   onSetTabColor: (tabId: string, color: string | null) => void
   onTogglePin: () => void
   /** Only terminal-backed agent tabs can switch view; structured chats have no terminal beneath them. */
@@ -72,6 +73,7 @@ export function SortableTabContextMenu({
   onCloseOthers,
   onCloseSplitPane,
   onRenameOpen,
+  renameBlockedReason,
   onSetTabColor,
   onTogglePin,
   canToggleViewMode = false,
@@ -174,7 +176,7 @@ export function SortableTabContextMenu({
       <CloseSplitPaneMenuItem menuKind="context" onCloseSplitPane={onCloseSplitPane} />
       <ContextMenuSeparator />
       {closable ? (
-        <ContextMenuItem onSelect={onRenameOpen}>
+        <ContextMenuItem blockedReason={renameBlockedReason} onSelect={onRenameOpen}>
           <Pencil className="size-3.5" />
           {t('auto.components.tab.bar.SortableTabContextMenu.2f697b3c31', 'Change Title')}
           {renameShortcut ? <ContextMenuShortcut>{renameShortcut}</ContextMenuShortcut> : null}

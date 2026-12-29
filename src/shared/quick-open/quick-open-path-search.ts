@@ -257,24 +257,63 @@ function startsWord({ lowerPath, boundaries }: QuickOpenIndexedFile, at: number)
   return boundaries?.has(at) || !/^[\p{L}\p{N}]{2}/u.test(lowerPath.slice(at - 1, at + 1))
 }
 
+function matchesCompactPathTerm(
+  file: QuickOpenIndexedFile,
+  characters: readonly string[],
+  atWordStart: boolean
+): boolean {
+  const count = characters.length
+  if (count === 0) {
+    return true
+  }
+  const { lowerPath } = file
+  const pathLength = lowerPath.length
+  const first = characters[0]
+  const firstLength = first.length
+  let pos = lowerPath.indexOf(first)
+  while (pos !== -1) {
+    if (!atWordStart || startsWord(file, pos)) {
+      let cursor = pos + firstLength
+      let matched = true
+      for (let i = 1; i < count; i += 1) {
+        while (cursor < pathLength) {
+          const code = lowerPath.charCodeAt(cursor)
+          if (code !== 45 && code !== 95 && code !== 32) {
+            break
+          }
+          cursor += 1
+        }
+        const expected = characters[i]
+        if (!lowerPath.startsWith(expected, cursor)) {
+          matched = false
+          break
+        }
+        cursor += expected.length
+      }
+      if (matched) {
+        return true
+      }
+    }
+    pos = lowerPath.indexOf(first, pos + 1)
+  }
+  return false
+}
+
 /** Whether a path contains every query term, ignoring `-`, `_` and spaces, optionally only where a word starts. */
 export function quickOpenTextMatcher(
   query: string
 ): (path: string, atWordStart?: boolean) => boolean {
-  const patterns = normalizeQuickOpenQuery(query).map(({ text }) => {
-    const characters = Array.from(text.replace(/[-_]/g, ''), (character) =>
-      character.replace(/[$()*+.?[\\\]^{|}]/, '\\$&')
-    )
-    // The lookahead also finds matches that overlap.
-    return new RegExp(`(?=${characters.join('[-_ ]*')})`, 'g')
-  })
+  const termCharacters = normalizeQuickOpenQuery(query).map(({ text }) =>
+    Array.from(text.replace(/[-_]/g, ''))
+  )
   return (path, atWordStart = false) => {
     const file = prepareFile(path, 0)
-    return patterns.every((pattern) =>
-      Array.from(file.lowerPath.matchAll(pattern)).some(
-        ({ index }) => !atWordStart || startsWord(file, index)
-      )
-    )
+    for (let i = 0; i < termCharacters.length; i += 1) {
+      if (!matchesCompactPathTerm(file, termCharacters[i], atWordStart)) {
+        return false
+      }
+    }
+    return true
   }
 }
 
