@@ -1,4 +1,5 @@
 import { DndContext } from '@dnd-kit/core'
+import { setRendererUiLanguage } from '@/i18n/i18n'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots, stubServerBots } from '../../../../component-fixtures/fixture-bots'
 import { publishBots, readBots, setBotHostListing } from '@/lib/bot-catalog-snapshot'
@@ -12,8 +13,11 @@ import TabBar from '../../../tab-bar/TabBar'
 import { NativeChatMessageList } from '../../NativeChatMessageList'
 import type { NativeChatLiveSession } from '../../session/terminal/read/native-chat-live-session-contract'
 import { NativeChatPaneHeader } from './NativeChatPaneHeader'
+import { NativeChatSessionIdButton } from './NativeChatSessionIdButton'
 
-function splitScene(width: number, height: number) {
+const SESSION_ADDRESS = 'orca_session_id:12345678-1234-4567-89ab-123456789abc'
+
+function splitScene(width: number, height: number, address: string | null = SESSION_ADDRESS) {
   return defineFixture({
     width: width + 48,
     render: () => (
@@ -28,6 +32,7 @@ function splitScene(width: number, height: number) {
             worktreeId="fixture-workspace"
             groupId="fixture-group"
             nativeChat={{ sessionId: 'fixture-session', agent: undefined }}
+            sessionInfo={<NativeChatSessionIdButton resolveOrcaSessionId={async () => address} />}
             focused
             colorScheme={undefined}
           />
@@ -42,6 +47,18 @@ function splitScene(width: number, height: number) {
 
 export const splitShortcut = splitScene(420, 240)
 export const splitShortcutTall = splitScene(320, 440)
+
+async function openSessionId(frame: HTMLElement): Promise<void> {
+  await setRendererUiLanguage('en')
+  frame.querySelector<HTMLButtonElement>('button[aria-label="Orca session ID"]')?.click()
+}
+
+export const sessionId = defineFixture({ ...splitShortcut, interact: openSessionId })
+export const sessionIdNarrow = defineFixture({ ...splitShortcutTall, interact: openSessionId })
+export const sessionIdUnavailable = defineFixture({
+  ...splitScene(320, 240, null),
+  interact: openSessionId
+})
 
 export const settings = defineFixture({
   ...splitShortcut,
