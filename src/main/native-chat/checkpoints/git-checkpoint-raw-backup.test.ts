@@ -14,6 +14,7 @@ import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
+import type * as MappedDrives from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
 
 // What another program does in the middle of a rollback.
@@ -21,14 +22,21 @@ const race = vi.hoisted((): { beforeMkdir: (() => Promise<void>) | null } => ({
   beforeMkdir: null
 }))
 // Linux links as Windows sees them over the \\wsl.localhost share.
-const share = vi.hoisted((): { hidesLinks: boolean } => ({ hidesLinks: false }))
+const share = vi.hoisted((): { hidesLinks: boolean; hidesFile: string | null } => ({
+  hidesLinks: false,
+  hidesFile: null
+}))
+vi.mock('../../wsl/filesystem/wsl-mapped-drive-last-known-read', async (importOriginal) => ({
+  ...(await importOriginal<typeof MappedDrives>()),
+  wslMappedDriveDistroForPath: () => (share.hidesLinks ? 'Ubuntu' : null)
+}))
 vi.mock('node:fs/promises', async (importOriginal) => {
   const actual = await importOriginal<typeof FsPromises>()
   const mocked = {
     ...actual,
     lstat: async (file: string, options: { bigint: true }) => {
       const info = await actual.lstat(file, options)
-      if (share.hidesLinks && info.isSymbolicLink()) {
+      if ((share.hidesLinks && info.isSymbolicLink()) || file === share.hidesFile) {
         throw Object.assign(new Error(`EISDIR: ${file}`), { code: 'EISDIR' })
       }
       return info
@@ -47,6 +55,7 @@ afterEach(async () => {
   vi.restoreAllMocks()
   race.beforeMkdir = null
   share.hidesLinks = false
+  share.hidesFile = null
   for (const root of roots.splice(0)) {
     await rm(root, { recursive: true, force: true })
   }
@@ -215,3 +224,14 @@ it.skipIf(process.platform === 'win32')(
     expect(await readFile(path.join(docs, 'guide.txt'), 'utf8')).toBe('guide\n')
   }
 )
+
+it('does not take an ordinary file outside a distro for a link, which would leave it without a copy', async () => {
+  const { workspace, docs, backup } = await backedUpGuide()
+  const notes = path.join(docs, 'notes.txt')
+  await writeFile(notes, 'user text\n')
+  share.hidesFile = notes
+
+  await expect(backup.capturePath(workspace, 'docs/notes.txt')).rejects.toThrow('EISDIR')
+  await expect(backup.rollback()).resolves.toEqual({ failed: 0, errors: [] })
+  expect(await readFile(notes, 'utf8')).toBe('user text\n')
+})

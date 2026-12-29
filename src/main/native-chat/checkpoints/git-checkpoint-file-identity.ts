@@ -4,7 +4,9 @@ import { lstat, open, readdir, readlink, realpath } from 'node:fs/promises'
 import path from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { hasErrorCode } from '#shared/errors/errno-code'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { wslMappedDriveDistroForPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
 export {
   isSafeWslHostPosixPath,
@@ -15,9 +17,15 @@ export {
 
 const CHUNK_BYTES = 64 * 1024
 
-/** Windows' answer to `lstat` of a Linux symlink, which it can neither read nor follow. */
-export function isUnreadableLinkError(error: unknown): boolean {
-  return hasErrorCode(error, 'EISDIR')
+/**
+ * Windows' answer to `lstat` of a Linux symlink, which it can neither read nor follow. Outside a
+ * distro it may be the answer for an ordinary file, which must not be taken for a link.
+ */
+export function isUnreadableLinkError(error: unknown, hostPath: string): boolean {
+  return (
+    hasErrorCode(error, 'EISDIR') &&
+    (isWslUncPath(hostPath) || wslMappedDriveDistroForPath(hostPath) !== null)
+  )
 }
 
 /** Stands for any such link, whose target is not known. */
@@ -29,7 +37,7 @@ export async function pathStatFingerprint(hostPath: string): Promise<string> {
     const info = await lstat(hostPath, { bigint: true })
     return `${info.dev}:${info.ino}:${info.mode}:${info.size}:${info.mtimeNs}:${info.ctimeNs}`
   } catch (error) {
-    if (isUnreadableLinkError(error)) {
+    if (isUnreadableLinkError(error, hostPath)) {
       return UNREADABLE_LINK_FINGERPRINT
     }
     if (!isDefinitiveAbsence(error)) {
@@ -56,7 +64,7 @@ export async function findLinkedParent(entry: HostLocation): Promise<string | nu
         return parent
       }
     } catch (error) {
-      if (isUnreadableLinkError(error)) {
+      if (isUnreadableLinkError(error, parent)) {
         return parent
       }
       if (!isDefinitiveAbsence(error)) {

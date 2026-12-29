@@ -100,7 +100,7 @@ export class RawWorkspaceBackup {
     try {
       info = await lstat(hostPath, { bigint: true })
     } catch (error) {
-      if (isUnreadableLinkError(error)) {
+      if (isUnreadableLinkError(error, hostPath)) {
         this.entries.set(hostPath, {
           ...loc,
           kind: 'symlink',
@@ -180,7 +180,7 @@ export class RawWorkspaceBackup {
       const isDirectory = await lstat(ancestor.hostPath).then(
         (info) => info.isDirectory(),
         (error: unknown) => {
-          if (isUnreadableLinkError(error)) {
+          if (isUnreadableLinkError(error, ancestor.hostPath)) {
             return false
           }
           if (!isDefinitiveAbsence(error)) {
