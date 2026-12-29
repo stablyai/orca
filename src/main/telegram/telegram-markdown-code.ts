@@ -33,10 +33,37 @@ function isClosingFence(line: string, fence: CodeFence): boolean {
   return run !== undefined && run.startsWith(fence.char) && run.length >= fence.length
 }
 
+// Restore only indentation, never the unredacted source of a connector reply.
+export function telegramFenceIndent(text: string, original?: string | null): string {
+  if (!original || !/^(?:`{4,}|~{4,})/.test(text)) {
+    return text
+  }
+  const indent = /^(?:[ \t]*\r?\n)*( {4,})(?=`{4,}|~{4,})/.exec(original)?.[1]
+  return indent ? indent + text : text
+}
+
+function canBeLiteralExample(lines: readonly string[], start: number, fence: CodeFence): boolean {
+  if (fence.indent < 4) {
+    return false
+  }
+  let previous = start - 1
+  while (previous >= 0 && !lines[previous]?.trim()) {
+    previous -= 1
+  }
+  // With no surrounding prose, keep ordinary three-marker bot snippets highlighted.
+  if (previous < 0) {
+    return fence.length >= 4
+  }
+  // Indentation immediately after an instruction, or under a step, belongs to that step.
+  const prior = lines[previous] ?? ''
+  return previous < start - 1 && !/^(?:\s|[-*+]\s|\d+[.)]\s|#{1,6}\s|\*\*|__)/.test(prior)
+}
+
 /** Reads the fenced code block opening at lines[start]; an unclosed fence runs to the end. */
 export function readFencedCodeBlock(
   lines: readonly string[],
-  start: number
+  start: number,
+  literalExamples = false
 ): FencedCodeBlock | null {
   const fence = parseOpeningFence(lines[start] ?? '')
   if (!fence) {
@@ -48,6 +75,18 @@ export function readFencedCodeBlock(
   while (i < lines.length && !isClosingFence(lines[i] ?? '', fence)) {
     codeLines.push((lines[i] ?? '').replace(fenceIndent, ''))
     i += 1
+  }
+  if (
+    literalExamples &&
+    i < lines.length &&
+    canBeLiteralExample(lines, start, fence) &&
+    lines.slice(start + 1, i + 1).every((line) => !line.trim() || line.startsWith('    '))
+  ) {
+    return {
+      lang: '',
+      codeLines: lines.slice(start, i + 1).map((line) => line.slice(4)),
+      nextLine: i + 1
+    }
   }
   return {
     lang: fence.lang,

@@ -202,7 +202,7 @@ export function markdownToTelegramHtml(
   let i = 0
   while (i < lines.length) {
     const line = lines[i] ?? ''
-    const codeBlock = readFencedCodeBlock(lines, i)
+    const codeBlock = readFencedCodeBlock(lines, i, layout === 'telegram')
     if (codeBlock) {
       const body = escapeTelegramHtml(codeBlock.codeLines.join('\n'))
       blocks.push(

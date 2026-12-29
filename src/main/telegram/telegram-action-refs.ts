@@ -1,4 +1,5 @@
 // Canonical Telegram ref parsing/formatting, waking-target guard, outbound post, and error mapping.
+import { telegramFenceIndent } from './telegram-markdown-code'
 import { botTelegramHandle, type Bot } from '../../shared/bot-types'
 import type {
   ConnectorActionArgs,
@@ -238,7 +239,10 @@ export async function sendTelegramActionPost(
       message: 'Pass message text to post. Nothing sent.'
     }
   }
-  const html = rawText.length <= TELEGRAM_MAX_MESSAGE_CHARS ? markdownToTelegramHtml(rawText) : ''
+  const html =
+    rawText.length <= TELEGRAM_MAX_MESSAGE_CHARS
+      ? markdownToTelegramHtml(telegramFenceIndent(rawText, args.text))
+      : ''
   const plainFallback = html ? stripTelegramHtml(html) : ''
   if (
     rawText.length > TELEGRAM_MAX_MESSAGE_CHARS ||

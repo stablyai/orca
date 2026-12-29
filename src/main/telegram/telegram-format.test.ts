@@ -1,3 +1,4 @@
+import { telegramFenceIndent } from './telegram-markdown-code'
 import { describe, expect, it } from 'vitest'
 import {
   buildReplyDocumentSummary,
@@ -91,6 +92,16 @@ describe('telegram-format', () => {
     expect(fenced).toBe('<pre><code>one\n```not-a-close\ntwo</code></pre>\n<b>after</b>')
 
     expect(markdownToTelegramHtml('[x](https://example.com/`a`)')).not.toContain('href=')
+  })
+
+  it('keeps literal Markdown examples through connector trimming without breaking step fences', () => {
+    const example = '    ````ts\n    a < b\n    ````'
+    const literal = '<pre><code>````ts\na &lt; b\n````</code></pre>'
+    expect(markdownToTelegramHtml(telegramFenceIndent(example.trim(), example))).toBe(literal)
+    expect(markdownToTelegramHtml(`Example\n\n${example}`)).toBe(`Example\n\n${literal}`)
+    expect(markdownToTelegramHtml(`1. One\n\n${example}`)).toBe(
+      '1. One\n\n<pre><code class="language-ts">a &lt; b</code></pre>'
+    )
   })
 
   it('parses CommonMark code fences without swallowing prose on inline backticks or rich info strings', () => {

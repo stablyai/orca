@@ -1,4 +1,5 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
+import { telegramFenceIndent } from './telegram-markdown-code'
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -247,7 +248,10 @@ async function drainAnswer(
         stateStore: p.stateStore,
         externalId,
         target,
-        markdown: !fill.prose?.trim() && fill.outcome === 'no_answer' ? `_${sentence}_` : sentence,
+        markdown:
+          !fill.prose?.trim() && fill.outcome === 'no_answer'
+            ? `_${sentence}_`
+            : telegramFenceIndent(sentence, fill.prose),
         botName,
         replyToMessageId,
         durationSec,
