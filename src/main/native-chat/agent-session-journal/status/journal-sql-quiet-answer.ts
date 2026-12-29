@@ -31,13 +31,7 @@ function markerFollowsWork(tools: Iterable<JournalStatusItem>): boolean {
   return suffix?.kind === 'lookup'
 }
 
-const END_OF_JOURNAL: JournalStatusPosition = {
-  sequence: Number.MAX_SAFE_INTEGER,
-  sequenceIndex: Number.MAX_SAFE_INTEGER,
-  ordinal: Number.MAX_SAFE_INTEGER
-}
-
-export function resolveQuietSqlAssistant(input: {
+type QuietSqlInput = {
   selects: JournalSqlStatusContext['select']
   floor: number
   commands: Pick<ReadonlySet<string>, 'has'>
@@ -47,7 +41,162 @@ export function resolveQuietSqlAssistant(input: {
   blockingUser: JournalStatusItem | undefined
   latestRequest: StructuredAgentSessionLatestRequest | null
   latestTurnOrdinal: { itemId: string; ordinal: number } | undefined
-}): { assistant: string; quietAnswer: boolean } {
+}
+
+/** What one turn ending in a quiet marker holds. */
+type QuietTurn = {
+  /** Its answer ahead of the marker; finding one means the turn was not quiet. */
+  answer?: string
+  newest?: string
+  /** Its newest question asked without waiting. */
+  asked?: string
+  /** The first row read past the turn. */
+  next?: JournalStatusItem
+}
+
+const END_OF_JOURNAL: JournalStatusPosition = {
+  sequence: Number.MAX_SAFE_INTEGER,
+  sequenceIndex: Number.MAX_SAFE_INTEGER,
+  ordinal: Number.MAX_SAFE_INTEGER
+}
+
+function quietProse(input: QuietSqlInput, item: JournalStatusItem['item']): string {
+  return isStructuredAgentSessionCommandRow(item, input.commands)
+    ? ''
+    : latestStructuredAgentSessionAssistantMessage([item], input.bodyOf)
+}
+
+/** `rows`: assistant prose newest first, read up to the marker or through it. */
+function readQuietTurn(
+  input: QuietSqlInput,
+  marker: JournalStatusItem,
+  rows: Iterator<JournalStatusItem>
+): QuietTurn {
+  const { selects, floor, latestTurnOrdinal } = input
+  const scope = marker.item.turnScope
+  let newest: string | undefined
+  let asked: string | undefined
+  /** False once no earlier prose can be the answer. */
+  let open = true
+  let nextTurn: JournalStatusItem | undefined
+  let nextTurnLoaded = false
+  let boundaries: Iterator<JournalStatusItem> | undefined
+  let boundary: JournalStatusPosition | undefined
+  let nextBoundary: JournalStatusPosition | undefined
+  for (let row = rows.next(); !row.done; row = rows.next()) {
+    const { item, position } = row.value
+    const prose = quietProse(input, item)
+    if (!prose.trim()) {
+      continue
+    }
+    const sameTurn =
+      scope?.kind === 'turn' &&
+      item.turnScope?.kind === 'turn' &&
+      item.turnScope.turnItemId === scope.turnItemId
+    const quiet = isQuietAssistantRow(item, prose)
+    if (!sameTurn && (!quiet || item.turnScope?.kind === 'turn')) {
+      return { newest, asked, next: row.value }
+    }
+    if (quiet) {
+      continue
+    }
+    newest ??= prose
+    if (questionAskedWithoutWaiting(item.body) !== undefined) {
+      asked ??= prose
+    }
+    if (!open || scope?.kind !== 'turn') {
+      continue
+    }
+    // Execution turns run serially, even when local commands interleave with an active turn.
+    if (!nextTurnLoaded) {
+      nextTurn = selects({ kind: 'next-execution-turn', after: marker.position })
+        [Symbol.iterator]()
+        .next().value
+      nextTurnLoaded = true
+    }
+    if (boundaries === undefined) {
+      const blocked = markerFollowsWork(
+        selects({
+          kind: 'tools',
+          after: position,
+          before: nextTurn?.position,
+          turnItemId: scope.turnItemId
+        })
+      )
+      if (!blocked) {
+        return { answer: prose }
+      }
+      boundaries = selects({
+        kind: 'reply-boundaries',
+        turnItemId: scope.turnItemId,
+        before: marker.position,
+        ...(latestTurnOrdinal?.itemId === scope.turnItemId
+          ? { afterOrdinal: latestTurnOrdinal.ordinal }
+          : {}),
+        floor
+      })[Symbol.iterator]()
+      boundary = boundaries.next().value?.position
+      if (!boundary) {
+        open = false
+        continue
+      }
+    }
+    // Both iterators descend in order: advance past boundaries after this prose to find the nearest one.
+    while (boundary && compareJournalStatusPositions(boundary, position) > 0) {
+      nextBoundary = boundary
+      boundary = boundaries.next().value?.position
+    }
+    if (
+      nextBoundary &&
+      compareJournalStatusPositions(nextBoundary, position) > 0 &&
+      !markerFollowsWork(
+        selects({
+          kind: 'tools',
+          after: position,
+          before: nextBoundary,
+          turnItemId: scope.turnItemId
+        })
+      )
+    ) {
+      return { answer: prose }
+    }
+    open = Boolean(boundary)
+  }
+  return { newest, asked }
+}
+
+/** The preview of a turn with no answer; undefined to look at earlier turns. */
+function unansweredPreview(
+  input: QuietSqlInput,
+  marker: JournalStatusItem,
+  { newest, asked }: QuietTurn
+): string | undefined {
+  const { selects, floor, bodyOf } = input
+  const scope = marker.item.turnScope
+  if (newest === undefined || scope?.kind !== 'turn') {
+    return undefined
+  }
+  const turn = readAgentJournalTurn(bodyOf(scope.turnItemId) ?? undefined)
+  if (turn?.outcome !== 'success') {
+    return newest
+  }
+  const [nextTurn] = selects({ kind: 'next-execution-turn', after: marker.position })
+  const [lastBoundary] = selects({
+    kind: 'reply-boundaries',
+    turnItemId: scope.turnItemId,
+    before: nextTurn?.position ?? END_OF_JOURNAL,
+    floor
+  })
+  // A wakeup past the marker leaves the reply's step behind it, so its words stay shown.
+  const woken =
+    lastBoundary && compareJournalStatusPositions(lastBoundary.position, marker.position) > 0
+  return woken ? newest : asked
+}
+
+export function resolveQuietSqlAssistant(input: QuietSqlInput): {
+  assistant: string
+  quietAnswer: boolean
+} {
   const { selects, floor, commands, bodyOf, latestRequest, latestTurnOrdinal } = input
   let { assistant, assistantRow } = input
   const keepAssistant = Boolean(assistantRow)
@@ -106,119 +255,29 @@ export function resolveQuietSqlAssistant(input: {
   }
   // After a bot's quiet answer, its preview is its newest answer that said something.
   assistant = ''
-  /** The quiet marker ending the turn being read; prose before its work there is not an answer. */
-  let marker = assistantRow
-  let asked = ''
-  /** An unsuccessful turn keeps its newest words when nothing in it counts. */
-  let unfinished = ''
-  let onlyCommentary = false
-  let nextTurn: JournalStatusItem | undefined
-  let nextTurnLoaded = false
-  let boundaries: Iterator<JournalStatusItem> | undefined
-  let boundary: JournalStatusPosition | undefined
-  let nextBoundary: JournalStatusPosition | undefined
-  for (const { item, position } of selects({
+  const rows = selects({
     kind: 'assistant-prose',
     ...(keepAssistant ? {} : { turnItemId: latestTurnOrdinal?.itemId }),
     floor
-  })) {
-    const prose = isStructuredAgentSessionCommandRow(item, commands)
-      ? ''
-      : latestStructuredAgentSessionAssistantMessage([item], bodyOf)
-    if (!prose.trim()) {
-      continue
+  })[Symbol.iterator]()
+  let marker = assistantRow
+  while (marker) {
+    const turn = readQuietTurn(input, marker, rows)
+    // Only the newest marker's turn says whether this reply was quiet.
+    if (marker === assistantRow) {
+      quietAnswer = turn.answer === undefined
     }
-    const scope = marker?.item.turnScope
-    const sameTurn =
-      scope?.kind === 'turn' &&
-      item.turnScope?.kind === 'turn' &&
-      item.turnScope.turnItemId === scope.turnItemId
-    if (!sameTurn && (asked || unfinished)) {
+    const shown = turn.answer ?? unansweredPreview(input, marker, turn)
+    if (shown !== undefined || !turn.next) {
+      assistant = shown ?? ''
       break
     }
-    if (isQuietAssistantRow(item, prose)) {
-      if (!sameTurn) {
-        marker = { item, position }
-        onlyCommentary = false
-        nextTurnLoaded = false
-        boundaries = boundary = nextBoundary = undefined
-      }
-      continue
-    }
-    if (!marker || scope?.kind !== 'turn' || !sameTurn) {
+    const prose = quietProse(input, turn.next.item)
+    if (!isQuietAssistantRow(turn.next.item, prose)) {
       assistant = prose
       break
     }
-    let answer = false
-    if (!onlyCommentary) {
-      // Execution turns run serially, even when local commands interleave with an active turn.
-      if (!nextTurnLoaded) {
-        nextTurn = selects({ kind: 'next-execution-turn', after: marker.position })
-          [Symbol.iterator]()
-          .next().value
-        nextTurnLoaded = true
-      }
-      if (boundaries === undefined) {
-        answer = !markerFollowsWork(
-          selects({
-            kind: 'tools',
-            after: position,
-            before: nextTurn?.position,
-            turnItemId: scope.turnItemId
-          })
-        )
-        if (!answer) {
-          // A wakeup after the marker can end the reply's step too.
-          boundaries = selects({
-            kind: 'reply-boundaries',
-            turnItemId: scope.turnItemId,
-            before: nextTurn?.position ?? END_OF_JOURNAL,
-            ...(latestTurnOrdinal?.itemId === scope.turnItemId
-              ? { afterOrdinal: latestTurnOrdinal.ordinal }
-              : {}),
-            floor
-          })[Symbol.iterator]()
-          boundary = boundaries.next().value?.position
-          onlyCommentary = !boundary
-        }
-      }
-      if (!answer && boundaries) {
-        // Both iterators descend in order: advance past boundaries after this prose to find the nearest one.
-        while (boundary && compareJournalStatusPositions(boundary, position) > 0) {
-          nextBoundary = boundary
-          boundary = boundaries.next().value?.position
-        }
-        answer =
-          nextBoundary !== undefined &&
-          compareJournalStatusPositions(nextBoundary, position) > 0 &&
-          !markerFollowsWork(
-            selects({
-              kind: 'tools',
-              after: position,
-              before: nextBoundary,
-              turnItemId: scope.turnItemId
-            })
-          )
-        onlyCommentary = !answer && !boundary
-      }
-    }
-    if (answer) {
-      assistant = prose
-      // Only a boundary ahead of the marker unquiets the turn; a later wakeup stays quiet.
-      if (
-        marker === assistantRow &&
-        (!nextBoundary || compareJournalStatusPositions(nextBoundary, marker.position) < 0)
-      ) {
-        quietAnswer = false
-      }
-      break
-    }
-    if (readAgentJournalTurn(bodyOf(scope.turnItemId) ?? undefined)?.outcome !== 'success') {
-      unfinished ||= prose
-    } else if (questionAskedWithoutWaiting(item.body) !== undefined) {
-      // A question asked without waiting is never commentary.
-      asked ||= prose
-    }
+    marker = turn.next
   }
-  return { assistant: keepAssistant ? asked || assistant || unfinished : '', quietAnswer }
+  return { assistant: keepAssistant ? assistant : '', quietAnswer }
 }

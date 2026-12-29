@@ -202,26 +202,49 @@ it('alerts with a reply whose turn end was never observed before the next turn r
   }
 })
 
-it("keeps a bot's report as its preview when a wakeup past its quiet marker runs a tool", () => {
+const REPLY_BOUNDARY: AgentJournalItemBody = {
+  kind: 'status',
+  text: '',
+  providerFrame: {
+    ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
+    payload: { head: '', byteLength: 0, digest: '', truncated: false }
+  }
+}
+
+it('previews the last answer, not the progress note of a turn that ended quietly', () => {
+  const db = new Database(':memory:')
+  try {
+    const { write, close } = openAlertedChat(db)
+
+    write('turn-2', turn('agent:2', 'turn-2'))
+    write('note-2', message('assistant', 'Tidying up'), 'turn-2')
+    write('tool-2', toolCall('call-2'), 'turn-2')
+    write('quiet-2', message('assistant', 'NO_REPLY'), 'turn-2')
+    const state = readJournalSqlStatusState(
+      new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
+      1,
+      undefined,
+      true
+    )
+    expect(state.summary.lastAssistantMessage).toBe('PR merged')
+    expect(state.quietAnswer).toBe(true)
+    close()
+  } finally {
+    db.close()
+  }
+})
+
+it('keeps the answer ahead of an earlier wakeup when a second one runs a tool past the marker', () => {
   const db = new Database(':memory:')
   try {
     const { write, close } = openAlertedChat(db)
 
     write('turn-2', turn('agent:2', 'turn-2'))
     write('reply-2', message('assistant', 'CI green, merged'), 'turn-2')
+    write('boundary-2', REPLY_BOUNDARY, 'turn-2')
+    write('note-2', message('assistant', 'Tidying up'), 'turn-2')
     write('quiet-2', message('assistant', 'NO_REPLY'), 'turn-2')
-    write(
-      'boundary-2',
-      {
-        kind: 'status',
-        text: '',
-        providerFrame: {
-          ...AGENT_SESSION_REPLY_BOUNDARY_FRAME,
-          payload: { head: '', byteLength: 0, digest: '', truncated: false }
-        }
-      },
-      'turn-2'
-    )
+    write('boundary-3', REPLY_BOUNDARY, 'turn-2')
     write('tool-2', toolCall('call-2'), 'turn-2')
     const state = readJournalSqlStatusState(
       new JournalSqlStatusContext(new JournalSqlScope(db, 'chat', 'epoch')),
@@ -230,7 +253,8 @@ it("keeps a bot's report as its preview when a wakeup past its quiet marker runs
       true
     )
     expect(state.summary.lastAssistantMessage).toBe('CI green, merged')
-    expect(state.quietAnswer).toBe(true)
+    expect(state.lastAssistantItemId).toBe('quiet-2')
+    expect(state.quietAnswer).toBeUndefined()
     close()
   } finally {
     db.close()
