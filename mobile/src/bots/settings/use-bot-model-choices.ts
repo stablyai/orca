@@ -14,6 +14,10 @@ import type { BotLaunch } from '../../../../src/shared/bots/chats/bot-launch'
 import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
 import { listedModelDescribing } from '../../../../src/shared/agent-session/options/model-catalog/structured-agent-session-listed-model'
 import { parseStructuredLaunchSeedOptions } from '../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import {
+  ULTRACODE_EFFORT,
+  ULTRACODE_EFFORT_LEVEL
+} from '../../../../src/shared/native-chat/input/session-options/native-chat-effort-levels'
 import { AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import { usesModelSpecificAcpEfforts } from '../../../../src/shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
@@ -29,6 +33,8 @@ export type BotModelChoices = {
   modelId: string | undefined
   model: AgentPickerModel | undefined
   effort: { option: EffortOption; value: string } | undefined
+  /** Whether Ultracode is on; undefined where the model or its computer doesn't offer it. */
+  ultracode: boolean | undefined
 }
 
 // Past the host's own wait for a listing (30 s), so its answer arrives rather than a timeout.
@@ -221,17 +227,24 @@ export function useBotModelChoices(
   const modelId =
     bot.launch?.model ?? host.seed?.model ?? models.find((model) => model.isDefault)?.id
   const model = modelId ? listedModelDescribing(models, undefined, modelId) : undefined
-  const option = agentPickerEntryOptions(entry, modelId, 'chat').find(
+  const options = agentPickerEntryOptions(entry, modelId, 'chat')
+  const option = options.find(
     (candidate): candidate is EffortOption =>
       candidate.id === 'effort' && candidate.kind.type === 'select'
   )
-  const effort = bot.launch?.model
-    ? bot.launch.options?.effort
-    : (bot.launch?.options?.effort ?? host.seed?.effort)
+  const picked = (id: string): string | undefined =>
+    bot.launch?.model ? bot.launch.options?.[id] : (bot.launch?.options?.[id] ?? host.seed?.[id])
+  const offersUltracode = options.some(({ id }) => id === 'ultracode')
+  const saved = picked('effort')
+  // A bot saved before Ultracode was a setting of its own holds it as the level.
+  const effort = offersUltracode && saved === ULTRACODE_EFFORT ? ULTRACODE_EFFORT_LEVEL : saved
   return {
     models,
     modelId,
     model,
-    effort: option ? { option, value: effort ?? option.kind.defaultValue } : undefined
+    effort: option ? { option, value: effort ?? option.kind.defaultValue } : undefined,
+    ultracode: offersUltracode
+      ? (picked('ultracode') ?? String(saved === ULTRACODE_EFFORT)) === 'true'
+      : undefined
   }
 }
