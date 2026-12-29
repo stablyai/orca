@@ -31,7 +31,7 @@ export function attachAgentStatusStore(
   bots.externalConversations.current()
   // Before any row is read: each is filed under its terminal's workspace as it arrives.
   store.setHookRowWorkspace?.((row) =>
-    hookRowWorkspace(row, records.getPtyRecordForPaneKey(row.paneKey), () => bots.bots.list())
+    hookRowWorkspace(row, records.getPtyRecordForPaneKey(row.paneKey), () => bots.records.list())
   )
   const detachTransitions = agents.agentTransitions.attach(store)
   const detachCrew = watchHookRowsForCrews(store, crewChanges, crewStatusFreshness)

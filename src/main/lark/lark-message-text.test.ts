@@ -232,6 +232,45 @@ describe('formatLarkListedMessage interactive card mentions and Card 2.0 payload
     )
   })
 
+  it('keeps Card 2.0 container, column set and column links in reading order and skips callbacks', () => {
+    const card = JSON.stringify({
+      schema: '2.0',
+      body: {
+        elements: [
+          {
+            tag: 'interactive_container',
+            behaviors: [{ type: 'open_url', default_url: 'https://a.test/guide' }],
+            elements: [{ tag: 'markdown', content: 'Guide' }]
+          },
+          {
+            tag: 'interactive_container',
+            behaviors: [{ type: 'callback', value: { url: 'https://a.test/hidden' } }],
+            elements: [{ tag: 'markdown', content: 'Approve' }]
+          },
+          {
+            tag: 'column_set',
+            action: { multi_url: { url: 'https://a.test/overview' } },
+            columns: [
+              {
+                tag: 'column',
+                action: { multi_url: { url: 'https://a.test/status' } },
+                elements: [{ tag: 'markdown', content: 'Status' }]
+              },
+              {
+                tag: 'column',
+                action: { multi_url: { url: 'https://a.test/logs' } },
+                elements: [{ tag: 'markdown', content: 'Logs' }]
+              }
+            ]
+          }
+        ]
+      }
+    })
+    expect(extractLarkCardText(card)).toBe(
+      'https://a.test/guide\nGuide\nApprove\nhttps://a.test/overview\nhttps://a.test/status\nStatus\nhttps://a.test/logs\nLogs'
+    )
+  })
+
   it('keeps the address of link buttons in either card version, also when two share one', () => {
     const button = (label: string, link: object) => ({
       tag: 'button',
