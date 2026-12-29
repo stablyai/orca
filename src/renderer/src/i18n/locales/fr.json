@@ -6633,6 +6633,7 @@
             "ownerUnaskedDaemon": "Un ancien service de terminal exécute peut-être encore ce terminal, Orca n'en a donc pas démarré une deuxième copie. Quittez puis rouvrez Orca pour tenter de le reconnecter.",
             "retryStillHeld": "Toujours retenu. Quittez puis rouvrez Orca.",
             "retryRunningElsewhere": "Cette session d'agent est déjà en cours dans un autre onglet.",
+            "hostStoppedIdle": "Cet hôte s’est arrêté pendant qu’il était inactif. Ouvrez son espace de travail ou démarrez un terminal pour le redémarrer.",
             "openNewTerminal": "Ouvrir un nouveau terminal",
             "ownerUnknown": "Orca n'a pas pu vérifier le propriétaire de ce terminal.",
             "42b283ecfc": "Orca n'a pas pu reconnecter ce terminal en toute sécurité car l'hôte n'a pas pu vérifier sa session enregistrée. Orca a laissé la session enregistrée inchangée. Cliquez sur Réessayer pour essayer de vous reconnecter maintenant. S'il ne parvient toujours pas à se reconnecter, ouvrez un nouveau terminal.",
@@ -25513,9 +25514,14 @@
       },
       "mcpApp": {
         "closed": "L'application {{server}} a été fermée",
+        "hide": "Masquer l’application",
+        "hideServer": "Masquer l’application {{server}}",
+        "hideServerEverywhere": "Masquer les applications {{server}} dans tous les chats",
         "loading": "Chargement de l'application {{server}}",
         "retry": "Réessayer",
+        "serverHidden": "Les applications {{server}} restent désormais masquées",
         "show": "Afficher l'application",
+        "showServer": "Afficher l’application {{server}}",
         "stopped": "L'application {{server}} s'est arrêtée",
         "title": "Application {{server}}",
         "unavailable": "L'application {{server}} est indisponible",
@@ -26143,6 +26149,13 @@
         "openedPullRequestsCopy": "Listez les pull requests ouvertes à chaque tour avec leurs titres et nombres de lignes.",
         "openedPullRequestsSearchPr": "PR",
         "openedPullRequestsSearchCard": "carte de pull request",
+        "hiddenMcpApp": "Les applications {{server}} sont masquées",
+        "mcpAppsCopy": "Ouvrez les applications interactives renvoyées par certains outils. Lorsque cette option est désactivée, choisissez Afficher l’application sur un appel d’outil pour en ouvrir une.",
+        "mcpAppsSearchCard": "carte d’application",
+        "mcpAppsSearchMcp": "Applications MCP",
+        "mcpAppsTitle": "Applications d’outils",
+        "showMcpApp": "Afficher",
+        "showMcpAppLabel": "Afficher les applications {{server}}",
         "ciResultLinesTitle": "Résultats CI",
         "ciResultLinesCopy": "Affichez les résultats CI des pull requests que l’agent a ouvertes ou sur lesquelles il a poussé.",
         "ciResultLinesSearchChecks": "vérifications",
@@ -31360,7 +31373,8 @@
       "tooLargeRunHistoryStep": "Déplacez moins de projets à la fois ou supprimez les automatisations dont vous n’avez plus besoin : leur historique d’exécution sera supprimé avec elles.",
       "tooLargeDetailsStep": "La majeure partie correspond aux détails des espaces de travail, comme les notes et les commentaires de revue. Déplacez moins de projets à la fois ou supprimez d’abord les espaces de travail dont vous n’avez plus besoin.",
       "tooLargeTabsStep": "Déplacez moins de projets à la fois ou fermez d’abord les onglets inutilisés et effacez l’ancien historique du terminal.",
-      "tooLargeStep": "Déplacez moins de projets à la fois."
+      "tooLargeStep": "Déplacez moins de projets à la fois.",
+      "notMainWindow": "Les déplacements vers un hôte WSL commencent dans la fenêtre principale d’Orca. Si ce projet est ouvert dans sa propre fenêtre, ramenez-le d’abord dans la fenêtre principale."
     },
     "step": {
       "preparing": "Préparation",
@@ -31393,6 +31407,7 @@
     "blockerHint": {
       "chatWorking": "Laissez-le finir ou arrêtez-le dans le chat, puis vérifiez à nouveau.",
       "agentWorking": "Laissez-le terminer, ou arrêtez-le dans son terminal, puis revérifiez.",
+      "openCodeService": "OpenCode s’exécute toujours en arrière-plan. Exécutez `opencode service stop` dans ce terminal pour l’arrêter. Cela arrête également le travail d’OpenCode dans les autres terminaux.",
       "processRunning": "Arrêtez le programme (par exemple un serveur de développement ou un éditeur), puis revérifiez.",
       "agentNotResumable": "Quittez l'agent dans son terminal, puis revérifiez.",
       "unverifiable": "Patientez un instant, puis revérifiez. Rien n'est arrêté pour permettre le déplacement.",
@@ -31574,7 +31589,13 @@
       "cannotMoveWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et celui-ci ne peut pas être déplacé vers l’hôte {{distro}} en l’état. Voyez pourquoi et ce que vous pouvez faire, ou retirez-le d’Orca. Vos fichiers restent où ils sont.",
       "triesFailed": "Les dernières tentatives de déplacement de projets vers l’hôte {{distro}} ont échoué.",
       "moveToDrive": "Déplacer vers votre lecteur Windows…",
-      "workspaceMoveInSettings": "Orca n’ouvre plus les dossiers situés dans WSL depuis Windows. Pour continuer à utiliser cet espace de travail, déplacez-le vers votre lecteur Windows dans les paramètres du projet, sous « Runtime du projet ». Vous pouvez aussi ouvrir le dossier dans un terminal WSL ou le retirer d’Orca (ses fichiers restent dans WSL)."
+      "workspaceMoveInSettings": "Orca n’ouvre plus les dossiers situés dans WSL depuis Windows. Pour continuer à utiliser cet espace de travail, déplacez-le vers votre lecteur Windows dans les paramètres du projet, sous « Runtime du projet ». Vous pouvez aussi ouvrir le dossier dans un terminal WSL ou le retirer d’Orca (ses fichiers restent dans WSL).",
+      "mainWindowWhy": "Orca n’ouvre plus les projets WSL depuis Windows, et les déplacements vers l’hôte {{distro}} commencent dans la fenêtre principale. Choisissez d’abord « {{action}} ». Vos fichiers restent où ils sont.",
+      "notInstalledWhy": "WSL ne répertorie plus {{distro}} comme installé, Orca ne peut donc pas ouvrir de projets dedans. Si vous le réinstallez sous le même nom, choisissez Vérifier à nouveau. Sinon, vous pouvez le retirer d’Orca.",
+      "driveProjectRefusalPaired": "Cet espace de travail se trouve dans {{distro}} sur un autre ordinateur, où Orca ne l’ouvre plus depuis Windows. Sur cet ordinateur, retirez-le d’Orca (ses fichiers restent dans {{distro}}) ou ouvrez-le depuis un terminal WSL.",
+      "driveRefusalPaired": "Les projets de lecteur Windows ouverts via {{distro}} sur un autre ordinateur sont hors ligne. Sur cet ordinateur, ouvrez-les à leur chemin de lecteur Windows ou retirez-les d’Orca.",
+      "refusalPaired": "Les projets dans {{distro}} ouverts depuis Windows sur un autre ordinateur sont hors ligne. Sur cet ordinateur, déplacez-les vers l’hôte {{distro}} ou retirez-les d’Orca. Si {{distro}} utilise WSL 1, convertissez-le d’abord là-bas : {{command}}",
+      "removeNotInstalled": "Cela retire uniquement {{name}} d’Orca. Ses fichiers se trouvaient dans {{distro}}, que WSL ne répertorie plus comme installé."
     },
     "typingLock": {
       "title": "Finalisation du déplacement du projet…",
