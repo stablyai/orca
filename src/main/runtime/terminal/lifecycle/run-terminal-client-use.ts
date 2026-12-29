@@ -17,7 +17,7 @@ export function readRunTerminalClientUse(
     return 'used'
   }
   const run = facts.read(ptyId, undefined)
-  if (run.firstUserInputAt !== null || facts.wasOpenedByUser(ptyId)) {
+  if (run.firstClientInputAt !== null || facts.wasOpenedByUser(ptyId)) {
     return 'used'
   }
   return run.freshSpawn ? 'unused' : 'unknown'
