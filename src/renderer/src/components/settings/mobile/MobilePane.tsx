@@ -8,6 +8,7 @@ import {
   usePairedMobileDevices
 } from '../../mobile/paired-mobile-devices'
 import { useMobilePairingDevicePolling } from '../../mobile/pairing/mobile-pairing-device-polling'
+import { useUsedPairingCodeReplacement } from '../../mobile/pairing/use-used-pairing-code-replacement'
 import { useMobilePairedDeviceRevocation } from './pairing/use-mobile-paired-device-revocation'
 import type { PairingNetworkInterface } from '../../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { MachineNameField } from '../../machine-identity/MachineNameField'
@@ -333,6 +334,11 @@ export function MobilePane(): React.JSX.Element {
     currentDeviceCount: devices.length,
     loadDevices
   })
+  useUsedPairingCodeReplacement(
+    pairingUrl,
+    devicesLoaded ? devices.length : null,
+    () => void generateQR()
+  )
 
   const canGenerate = canMintMobilePairingOffer({ connectionMode, signedIn })
   useAutoGenerateMobileQr('local', canGenerate, () => {

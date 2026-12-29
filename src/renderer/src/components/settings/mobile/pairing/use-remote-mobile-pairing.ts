@@ -7,6 +7,7 @@ import { refreshBotHostOrcaAccount, useBotHostOrcaAccount } from '@/lib/bot-host
 import { translate } from '@/i18n/i18n'
 import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url'
 import { useMobilePairingDevicePolling } from '../../../mobile/pairing/mobile-pairing-device-polling'
+import { useUsedPairingCodeReplacement } from '../../../mobile/pairing/use-used-pairing-code-replacement'
 import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
 import {
@@ -54,6 +55,7 @@ export function useRemoteMobilePairing(args: {
   const [unavailable, setUnavailable] = useState<RemoteMobileOfferUnavailable | null>(null)
   const [loading, setLoading] = useState(false)
   const [devices, setDevices] = useState<PairedMobileDevice[]>([])
+  const [devicesLoaded, setDevicesLoaded] = useState(false)
   const [deviceCountAtQr, setDeviceCountAtQr] = useState<number | null>(null)
   const requestIdRef = useRef(0)
   const lastOfferExpiryRef = useRef<number | null>(null)
@@ -102,6 +104,7 @@ export function useRemoteMobilePairing(args: {
         RpcResultByMethod[typeof PAIRED_DESKTOP_LIST_MOBILE_METHOD]
       >({ kind: 'environment', environmentId }, PAIRED_DESKTOP_LIST_MOBILE_METHOD, null)
       if (mountedRef.current) {
+        setDevicesLoaded(true)
         setDevices(
           result.devices.map((d) => ({
             deviceId: d.deviceId,
@@ -277,6 +280,11 @@ export function useRemoteMobilePairing(args: {
     currentDeviceCount: devices.length,
     loadDevices
   })
+  useUsedPairingCodeReplacement(
+    connected && capable ? (offer?.pairingUrl ?? null) : null,
+    devicesLoaded ? devices.length : null,
+    () => void generateOffer()
+  )
 
   return {
     connectionMode,
