@@ -77,7 +77,8 @@ export function createConnectorHostState<View>({
   returnUrl,
   followBotsSettings,
   setupOf,
-  connector
+  connector,
+  onUnused
 }: {
   /** Before any answer, and after this window's Orca account changes. */
   loading: View
@@ -94,6 +95,8 @@ export function createConnectorHostState<View>({
   setupOf?: (view: View, hostId: ExecutionHostId) => ConnectionSetup
   /** Whose setups make an answer worth asking for again. */
   connector?: SetupConnector
+  /** The last surface that showed this state closed. */
+  onUnused?: () => void
 }) {
   const hosts = new Map<ExecutionHostId, Host<View>>()
   const listeners = new Set<() => void>()
@@ -176,7 +179,11 @@ export function createConnectorHostState<View>({
   const subscribe = (listener: () => void): (() => void) => {
     watchSignedInAccount(accountChanged)
     listeners.add(listener)
-    return () => listeners.delete(listener)
+    return () => {
+      if (listeners.delete(listener) && listeners.size === 0) {
+        onUnused?.()
+      }
+    }
   }
 
   const readAwait = (hostId: ExecutionHostId): ConnectorAwait => {

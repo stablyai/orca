@@ -13,7 +13,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { isSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { botTeamsCalls } from './bot-connector-host-calls'
-import { readHostBots, subscribeToBotChanges } from './bot-catalog-snapshot'
+import { botsExpect, subscribeToBotChanges } from './bot-catalog-snapshot'
 import type { BotRef } from './bot-hosts'
 import { createConnectorHostState } from './connector-host-state'
 import { hostConnectorAccount } from './signed-in-orca-account'
@@ -157,6 +157,8 @@ function createTeamsState(bot: BotRef): TeamsState {
   const state: TeamsState = createConnectorHostState<BotTeamsView>({
     loading: LOADING,
     connector: 'teams',
+    // Deleted from its own settings, it is still shown when the list changes.
+    onUnused: dropDeletedBots,
     ask: async (hostId) => {
       const last = state.read(hostId)
       const next = await askTeams(bot)
@@ -200,9 +202,8 @@ let droppingDeleted = false
 /** Once a computer no longer lists a bot, nothing is kept of it. */
 function dropDeletedBots(): void {
   for (const [hostId, onHost] of states) {
-    const listed = new Set(readHostBots(hostId).map(({ id }) => id))
     for (const [id, state] of onHost) {
-      if (!listed.has(id) && state.release()) {
+      if (!botsExpect(hostId, (bot) => bot.id === id) && state.release()) {
         onHost.delete(id)
       }
     }
