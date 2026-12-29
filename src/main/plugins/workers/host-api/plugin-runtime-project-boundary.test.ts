@@ -157,7 +157,7 @@ it('routes creation to the selected runtime host without granting extra capabili
     method: 'workspace.create',
     params: {
       projectId: 'project',
-      hostId: 'runtime:wsl%3AUbuntu',
+      hostId: 'runtime:wsl%3Aorca-lab',
       name: 'issue',
       open: true
     },
@@ -165,6 +165,15 @@ it('routes creation to the selected runtime host without granting extra capabili
     services,
     audit: { record: async () => {} }
   }
+
+  await expect(
+    executePluginHostCall({
+      ...input,
+      params: { ...input.params, hostId: 'runtime:wsl:orca-lab' },
+      grantedCapabilities: ['workspace:create']
+    })
+  ).resolves.toMatchObject({ ok: false, code: 'invalid_params' })
+  expect(effects).toEqual([])
 
   await expect(executePluginHostCall({ ...input, grantedCapabilities: [] })).resolves.toMatchObject(
     {
@@ -178,12 +187,12 @@ it('routes creation to the selected runtime host without granting extra capabili
     executePluginHostCall({ ...input, grantedCapabilities: ['workspace:create'] })
   ).resolves.toEqual({
     ok: true,
-    value: { workspaceId: 'runtime:wsl%3AUbuntu|project::/worktrees/issue' }
+    value: { workspaceId: 'runtime:wsl%3Aorca-lab|project::/worktrees/issue' }
   })
   expect(effects.map(({ environmentId, method }) => [environmentId, method])).toEqual([
-    ['wsl:Ubuntu', 'repo.list'],
-    ['wsl:Ubuntu', 'worktree.list'],
-    ['wsl:Ubuntu', 'worktree.create']
+    ['wsl:orca-lab', 'repo.list'],
+    ['wsl:orca-lab', 'worktree.list'],
+    ['wsl:orca-lab', 'worktree.create']
   ])
   expect(effects.at(-1)?.params).toMatchObject({
     repo: 'id:project',

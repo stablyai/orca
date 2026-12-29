@@ -1,4 +1,7 @@
-import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import {
+  canonicalExecutionHostId,
+  parseExecutionHostId
+} from '#shared/execution-host/execution-host'
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import { PluginHostCallError, PluginRuntimeCallError } from './plugin-host-call-scope'
 import { pluginRuntimeFailure, type PluginRuntimeRpc } from './plugin-host-runtime-call'
@@ -55,7 +58,7 @@ export async function resolvePluginRuntimeProject(
   hostId: string
 ): Promise<PluginRuntimeProjectTarget> {
   const host = parseExecutionHostId(hostId)
-  if (host?.kind !== 'runtime' || host.id !== hostId) {
+  if (host?.kind !== 'runtime' || canonicalExecutionHostId(hostId) !== hostId) {
     throw new PluginHostCallError('invalid_params', 'hostId must be the value project.list gives')
   }
   if (!pairedHosts) {
