@@ -5,9 +5,11 @@ import { getOpenRemoteRunLink, type RemoteRunLinkRow } from '../../db/remote-own
 import { settleRemoteAttemptHere } from '../../db/remote-owned/remote-placements'
 import { OrchestrationError } from '../../orchestration-error'
 import type { RemoteForwardKey } from './remote-forward-caller'
-import { inServerTerms, serverNeverAnswered } from './remote-owned-answers'
+import { inServerTerms, serverNeverAnswered, stringField } from './remote-owned-answers'
 import { sendOwedRemoteStop } from './remote-owed-actions'
 import { remoteServerName } from './remote-owned-reads'
+
+const ENDED_WITHOUT_RESULT = ['failed', 'stopped', 'abandoned']
 
 /** A stop is owed until the server proves it; the ordinary stop answers when it can, and the pull loop resends otherwise. */
 export async function stopRemoteWorker(
@@ -59,16 +61,26 @@ async function settleUnansweredStop(
 }
 
 /**
- * The server did not answer an abandon: as a local abandon, nothing is stopped; the Task half runs
- * here at once, so the Task can be retried, and the worker there is left to run.
+ * As a local abandon, nothing is stopped and the Task half runs here at once, so the Task can be
+ * retried: when the server did not answer (`answer` undefined), or when it answered that the worker
+ * ended without a result, which its queue may never bring home.
  */
-export async function settleUnansweredAbandon(
+export async function settleRemoteAbandon(
   runtime: OrcaRuntimeService,
   link: RemoteRunLinkRow,
-  dispatchId: string
-) {
+  dispatchId: string,
+  answer: unknown
+): Promise<unknown> {
+  const answered = answer !== undefined
+  const state = answer && typeof answer === 'object' ? stringField({ ...answer }, 'state') : ''
+  if (!answered || (state && ENDED_WITHOUT_RESULT.includes(state))) {
+    const db = runtime.parts.orchestration.getOrchestrationDb()
+    settleRemoteAttemptHere(db, dispatchId, 'abandoned', { onlyWhileWaiting: answered })
+  }
+  if (answered) {
+    return answer
+  }
   const server = await remoteServerName(runtime, link.environment_id)
-  settleRemoteAttemptHere(runtime.parts.orchestration.getOrchestrationDb(), dispatchId, 'abandoned')
   return {
     dispatchId,
     state: 'abandoned',

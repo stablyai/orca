@@ -432,3 +432,43 @@ it('says no worker started only while no send of that start may have reached the
     }
   })
 })
+
+it('frees a Task for a retry when its abandon proves the worker failed, never when it succeeded', async () => {
+  await withPairedServer(async (paired) => {
+    const { home, server } = paired
+    const live = await paired.startOnServer({ spec: 'runs there', agent: 'codex' }, 'req_live')
+    if (!isStartReceipt(live) || !('taskId' in live) || typeof live.taskId !== 'string') {
+      throw new Error('expected a start receipt from the server')
+    }
+    const { taskId, dispatchId } = live
+    const conversationId = getRemoteDispatch(home.db, dispatchId)!.conversation_id
+    paired.deliver(conversationId)
+    const dispatcher = new RpcDispatcher({ runtime: home.runtime, methods: ORCHESTRATION_METHODS })
+    const abandon = async (state: string) => {
+      paired.forgeNextAnswer(() => ({ dispatchId, state, alreadySettled: true }))
+      const answer = await dispatcher.dispatch({
+        id: 'abandon',
+        authToken: 'fixture',
+        method: 'orchestration.workerAbandon',
+        params: { dispatch: dispatchId },
+        orchestrationRequestId: `req_abandon_${state}`,
+        orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+      })
+      expect(answer).toMatchObject({ ok: true, result: { state } })
+    }
+
+    await abandon('succeeded')
+    expect(home.db.tasks.getTask(taskId)?.status).toBe('dispatched')
+
+    // The worker ends there, but its queue item has not come home.
+    server.db.workerStops.beginWorkerStop(dispatchId, 'epoch')
+    server.db.workerStops.settleWorkerStop(dispatchId)
+    await abandon('failed')
+    expect(home.db.tasks.getTask(taskId)?.status).toBe('blocked')
+
+    const retried = await paired.startOnServer({ task: taskId, retryOf: dispatchId }, 'req_retry')
+    expect(retried).toMatchObject({ state: 'ready', taskId })
+    paired.deliver(conversationId)
+    expect(home.db.tasks.getTask(taskId)?.status).toBe('dispatched')
+  })
+})

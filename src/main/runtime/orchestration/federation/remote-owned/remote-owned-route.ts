@@ -51,7 +51,7 @@ import {
   unlinkedOnPairedComputer,
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
-import { settleUnansweredAbandon, stopRemoteWorker } from './remote-owned-stop'
+import { settleRemoteAbandon, stopRemoteWorker } from './remote-owned-stop'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -118,19 +118,17 @@ export async function routeRemoteOwnedCall(
     }
   }
   if (request.method === 'orchestration.workerAbandon' && subject.dispatchId) {
+    let answer: unknown
     try {
-      return {
-        handled: true,
-        result: await forwardToLink(runtime, subject, request.method, access, values, forward)
-      }
+      answer = await forwardToLink(runtime, subject, request.method, access, values, forward)
     } catch (error) {
       if (!serverNeverAnswered(error) || !getOpenRemoteRunLink(db, subject.link.conversation_id)) {
         throw error
       }
-      return {
-        handled: true,
-        result: await settleUnansweredAbandon(runtime, subject.link, subject.dispatchId)
-      }
+    }
+    return {
+      handled: true,
+      result: await settleRemoteAbandon(runtime, subject.link, subject.dispatchId, answer)
     }
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)

@@ -323,25 +323,26 @@ export function remoteHoldOnTask(
 /**
  * A stop or abandon the server did not answer: the Task half runs here at once, as a local stop's
  * does (blocked, so it can be retried), while the stop stays owed. The first result stands, so a
- * later state from the server changes only this attempt's record.
+ * later state from the server changes only this attempt's record. `onlyWhileWaiting` leaves an
+ * attempt alone once its Task no longer waits on it.
  */
 export function settleRemoteAttemptHere(
   db: OrchestrationDb,
   dispatchId: string,
-  how: 'stopped' | 'abandoned'
+  how: 'stopped' | 'abandoned',
+  { onlyWhileWaiting = false }: { onlyWhileWaiting?: boolean } = {}
 ): void {
   const settled = runLifecycleWriteTransaction(db.db, 'settle_remote_attempt_here', () => {
     const record = getRemoteDispatch(db, dispatchId)
-    if (record) {
+    const current = record && currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
+    const waiting = current && db.tasks.getTask(record.task_id)?.status === 'dispatched'
+    if (record && (waiting || !onlyWhileWaiting)) {
       if (how === 'abandoned' || !record.task_settled_here) {
         db.db
           .prepare('UPDATE remote_dispatches SET task_settled_here = ? WHERE dispatch_id = ?')
           .run(how === 'abandoned' ? ABANDONED_HERE : 1, dispatchId)
       }
-      if (
-        !record.task_settled_here &&
-        currentRemoteAttempt(db, record.task_id)?.dispatch_id === dispatchId
-      ) {
+      if (!record.task_settled_here && current) {
         reconcileTaskAfterDispatchInterruption(db, record.task_id, dispatchId)
       }
     }
