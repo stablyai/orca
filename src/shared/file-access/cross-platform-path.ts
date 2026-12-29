@@ -349,9 +349,10 @@ export function rebasePathInsideRoot(
   if (!relative) {
     return newRoot
   }
-  const useBackslash = isWindowsAbsolutePathLike(newRoot) && newRoot.includes('\\')
+  const windowsRoot = isWindowsAbsolutePathLike(newRoot)
+  const useBackslash = windowsRoot && newRoot.includes('\\')
   const separator = useBackslash ? '\\' : '/'
-  const base = newRoot.replace(/[\\/]+$/g, '')
+  const base = windowsRoot ? newRoot.replace(/[\\/]+$/g, '') : newRoot.replace(/\/+$/g, '')
   const suffix = useBackslash ? relative.replace(/\//g, '\\') : relative
   return `${base}${separator}${suffix}`
 }
