@@ -154,12 +154,23 @@ export function encodeRawMarkdownHtmlWithEnvelopeEnds(
   return { encoded: encodeMarkdownSource(content, codec, options, envelopeEnds), envelopeEnds }
 }
 
-function formatRawMarkdownAtomBody(source: string, start: number, atom: RawMarkdownAtom): string {
+/** The item's indentation stays outside an envelope, because the list writes it in front of every line. */
+function cutItemIndentBelow(html: string, contentColumn: number): string {
+  const [first, ...below] = html.split('\n')
+  return [first, ...below.map((line) => cutColumns(line, contentColumn).rest)].join('\n')
+}
+
+function formatRawMarkdownAtomBody(
+  source: string,
+  start: number,
+  atom: RawMarkdownAtom,
+  listContentColumn: number
+): string {
   switch (atom.kind) {
     case 'html-superscript-link':
       return JSON.stringify(atom.superscriptLink)
     case 'inline-html':
-      return source.slice(start, atom.end)
+      return cutItemIndentBelow(source.slice(start, atom.end), listContentColumn)
     case 'document-link':
       return formatMarkdownDocLinkBody(atom.link.target, atom.link.alias)
   }
@@ -358,7 +369,8 @@ function encodeMarkdownSource(
     // Match atoms only after excluding fenced and inline code from semantic preprocessing.
     const atom = matchRawMarkdownAtomAt(source, index, atomScan)
     if (atom) {
-      result += transport.create(atom.kind, formatRawMarkdownAtomBody(source, index, atom))
+      const body = formatRawMarkdownAtomBody(source, index, atom, listContentColumn)
+      result += transport.create(atom.kind, body)
       index = atom.end
       envelopeEnds?.push({ encoded: result.length, source: index })
       continue
