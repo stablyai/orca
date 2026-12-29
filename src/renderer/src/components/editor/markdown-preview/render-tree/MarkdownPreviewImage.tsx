@@ -1,4 +1,4 @@
-import { createContext, useContext } from 'react'
+import { createContext, useContext, useState } from 'react'
 import type { ExtraProps } from 'react-markdown'
 import { setWithLRU } from '@/lib/editor/view-state/editor-view-state-cache'
 import { useLocalImageSrcResult } from '../../document-images/useLocalImageSrc'
@@ -32,9 +32,13 @@ export function MarkdownPreviewImage({
     imageContext.runtimeContext,
     documentResourceAccess(imageContext.filePath)
   )
-  const key = props.width == null && props.height == null ? image.cacheKey : null
+  const explicitWidth = props.width ?? props.style?.width
+  const explicitHeight = props.height ?? props.style?.height
+  const key = explicitWidth == null && explicitHeight == null ? image.cacheKey : null
+  // Even a cached blob URL can lack intrinsic dimensions during the first layout.
+  const [settledSrc, setSettledSrc] = useState<string | null>(null)
   const placeholder =
-    key && image.status === 'loading' && !image.src ? placeholders.get(key) : undefined
+    key && image.status !== 'failed' && image.src !== settledSrc ? placeholders.get(key) : undefined
   return (
     <img
       {...props}
@@ -42,14 +46,25 @@ export function MarkdownPreviewImage({
       style={placeholder ? { ...placeholder, ...props.style } : props.style}
       onLoad={(event) => {
         const { naturalWidth: width, naturalHeight: height } = event.currentTarget
+        if (key && image.src) {
+          setSettledSrc(image.src)
+        }
         if (key && width && height) {
           setWithLRU(placeholders, key, {
             display: 'inline-block',
+            overflow: 'hidden',
             width,
             aspectRatio: `${width} / ${height}`
           })
         }
         props.onLoad?.(event)
+      }}
+      onError={(event) => {
+        if (key && image.src) {
+          placeholders.delete(key)
+          setSettledSrc(image.src)
+        }
+        props.onError?.(event)
       }}
       alt={alt ?? ''}
       onClick={(event) => void onModifierClick?.(event, src)}
