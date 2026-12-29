@@ -43,14 +43,15 @@ it.skipIf(process.platform === 'win32')(
         `unix:path=${join(root, 'profile', 'xdg-runtime')}/no-session-bus`
       )
     }
-    const run = (path: string): string =>
-      execFileSync(
-        '/bin/sh',
-        ['-c', '. "$HOME/.profile"; claude; machine-tool; command -v agy || echo none'],
-        { env: { ...env, PATH: path }, encoding: 'utf8' }
-      )
+    const run = (path: string, setup = ''): string =>
+      execFileSync('/bin/sh', ['-c', `${setup}claude; machine-tool; command -v agy || echo none`], {
+        env: { ...env, PATH: path },
+        encoding: 'utf8'
+      })
+    const login = '. "$HOME/.profile"; '
     expect(run(env.PATH!)).toBe('stand-in\ntool\nnone\n')
+    expect(run(env.PATH!, login)).toBe('stand-in\ntool\nnone\n')
     // What a login shell does: /etc/profile puts the machine's folders back.
-    expect(run(`${join(root, 'stand-ins')}:${machinePath}`)).toBe('stand-in\ntool\nnone\n')
+    expect(run(`${join(root, 'stand-ins')}:${machinePath}`, login)).toBe('stand-in\ntool\nnone\n')
   }
 )
