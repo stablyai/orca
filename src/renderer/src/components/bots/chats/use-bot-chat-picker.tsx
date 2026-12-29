@@ -210,7 +210,11 @@ export function useBotChatPicker(
   }, [capable, hostId, botOf, selfId, watch, reads, caller, shown, viewed, pick, title])
 }
 
-function tokenOf(bot: Bot | undefined, chat: NativeChatMentionChat | null, self: boolean): string {
+function tokenOf(
+  bot: Bot | undefined,
+  chat: Pick<NativeChatMentionChat, 'id' | 'plain'> | null,
+  self: boolean
+): string {
   if (!bot) {
     return ''
   }

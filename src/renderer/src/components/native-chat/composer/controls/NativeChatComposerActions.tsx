@@ -401,8 +401,13 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
         ) : sendHint ? (
           <Tooltip>
             <TooltipTrigger asChild>
-              {/* A disabled button gets no pointer events, so the wrapper carries the hover. */}
-              <span className="inline-flex">{sendButton}</span>
+              {/* A disabled button gets no pointer events. Keep its press from blurring the editor. */}
+              <span
+                className="inline-flex"
+                onMouseDown={sendDisabled ? (event) => event.preventDefault() : undefined}
+              >
+                {sendButton}
+              </span>
             </TooltipTrigger>
             <TooltipContent side="top" sideOffset={4}>
               {sendHint}

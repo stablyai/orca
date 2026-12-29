@@ -14,7 +14,7 @@ export const BotChatDragContext = createContext<ChatDrag | null>(null)
 export function dropSidebarBot(
   event: globalThis.PointerEvent,
   entries: readonly BotSidebarSelectionEntry[],
-  id: string,
+  keys: readonly string[],
   chatId?: string
 ): boolean {
   const hit = document.elementFromPoint(event.clientX, event.clientY)
@@ -22,8 +22,12 @@ export function dropSidebarBot(
   if (!root) {
     return false
   }
+  // Consume a batch too, so the sidebar cannot reorder by the editor's Y coordinate.
+  if (keys.length !== 1) {
+    return true
+  }
   const handle = nativeChatComposerHandleForElement(root)
-  const entry = entries.find((candidate) => candidate.id === id)
+  const entry = entries.find((candidate) => candidate.id === keys[0])
   if (entry?.kind === 'bot' && !entry.bot.paused && hit && handle?.contains(hit)) {
     handle.insertBotMention?.(entry.bot, chatId)
   }
@@ -46,7 +50,7 @@ export function useBotChatDrag(
     getScrollContainer: () => list.current,
     onCommitHeaderOrder: () => {},
     onWindowDrop: (event, id) =>
-      chat.current !== null && dropSidebarBot(event, entries, id, chat.current)
+      chat.current !== null && dropSidebarBot(event, entries, [id], chat.current)
   })
   return useCallback(
     (event, bot, chatId) => {

@@ -192,7 +192,7 @@ export function useBotSidebarReorder(
     onWindowDrop:
       canReorder || pins.length || window.api?.ownership?.dropTarget
         ? (event, id) => {
-            if (batchRef.current.keys.length === 1 && dropSidebarBot(event, entries, id)) {
+            if (dropSidebarBot(event, entries, draggedIdsFor(id))) {
               return true
             }
             if (folderDrag || pins.includes(id)) {

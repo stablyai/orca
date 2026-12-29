@@ -193,11 +193,14 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
 
     const localHandle = useRef<ComposerHandle>(null)
     const root = useRef<HTMLDivElement>(null)
-    const insertBotMention = useBotMentionDrop(
+    const { insertBotMention, cancelDrop } = useBotMentionDrop(
       textareaRef,
       imeEnterGesture.isComposing,
-      room || inputOwnedByCard || disabled ? undefined : structuredTransport?.sessionId
+      room || inputOwnedByCard || disabled ? undefined : structuredTransport?.sessionId,
+      draftScopeKey,
+      setNotice
     )
+    const preparingDrop = fileDrops.preparingDrop || Boolean(cancelDrop)
     const handlePasteEvent = useNativeChatComposerHandle(localHandle, {
       insertBotMention,
       resend: (text, imagePaths) => !structuredTransport && sendPty({ text, imagePaths }),
@@ -293,7 +296,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       imageAttachments,
       disabled,
       ...mentions.submitHold,
-      preparingDrop: fileDrops.preparingDrop,
+      preparingDrop,
       sendPty,
       sendStructured,
       submitEmpty: launchPrompt?.onEmptySubmit,
@@ -317,6 +320,7 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       orcaCommand: submission.orcaCommand,
       goalMode: goalMode.active,
       ...mentions.sendHold,
+      mentionHold: mentions.sendHeld || Boolean(cancelDrop),
       sideChatOpening: !pending && !launchPrompt && sideChatOpening(draft),
       sideChatSent: !pending && !launchPrompt && sideChatSent(draft)
     })
@@ -364,17 +368,17 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       completePickerItem: editSession ? chooseEditItem : goalMode.interceptPick(completeItem),
       // Like an edit, a drop awaiting its first chip may complete text but cannot dispatch it.
       dispatchPickerCommand:
-        editSession || fileDrops.preparingDrop
+        editSession || preparingDrop
           ? chooseEditItem
           : goalMode.interceptPick(orcaCommands.interceptPick(dispatchPickerCommand)),
       dismissPicker: picker.dismiss,
       interrupt: editSession?.cancel ?? (escapeStops ? interrupt : undefined),
       send: sendDraft,
-      hasAttachments: imageAttachments.length > 0 || fileDrops.preparingDrop,
+      hasAttachments: imageAttachments.length > 0 || preparingDrop,
       ...(!editSession && steerHead ? { steerHead } : {}),
       editNewestQueued,
       ...sendButton,
-      onPageEscape: launchPrompt?.toolbar?.onEscape,
+      onPageEscape: cancelDrop ?? launchPrompt?.toolbar?.onEscape,
       chordHold: steerChord.hold,
       setActiveSuggestion: mentions.navigateSuggestion,
       setDraft,
