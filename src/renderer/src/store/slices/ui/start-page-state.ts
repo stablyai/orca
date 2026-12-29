@@ -42,6 +42,7 @@ export type StartPageState = {
   resting?: true
   /** What was sent from it is still on its way, so New and Back leave it alone. */
   handingOver?: boolean
+  terminalDelivery?: symbol
 }
 
 export type SavedStartPage = Pick<StartPageState, 'key' | 'openedAt' | 'draft'>
@@ -102,6 +103,7 @@ export function isStartPageHandingOver(
 ): boolean {
   const scope = startPageDraftScope(page)
   return (
+    page.terminalDelivery !== undefined ||
     page.handingOver === true ||
     Object.values(pendingWorktreeCreations).some(
       ({ status, request }) => status === 'creating' && request.startPageDraft?.scope === scope
@@ -185,12 +187,14 @@ export function parkStartPage(
 /** An opener that names nothing new: the open page already answers it. */
 function isPlainOpening(page: StartPageState, data: Record<string, unknown>): boolean {
   const { draft } = currentStartPage(page)
+  const { resumed } = draft.resume
   const target =
     draft === NO_DRAFT
       ? page.data
       : {
           ...page.data,
           ...draft.resume,
+          startInChat: isPlainRecord(resumed) && resumed.projectless === true && !resumed.contact,
           initialRepoId: draft.repoId ?? undefined,
           initialProjectGroupId: draft.projectGroupId ?? undefined,
           initialWorkspaceTarget: draft.repoId ? draft.resume.initialWorkspaceTarget : undefined
@@ -331,7 +335,11 @@ export function showStartPage(pages: StartPages, id: number, state: StartPageOpe
   })
 }
 
-export function restoreStartPages(pages: StartPages, saved: readonly SavedStartPage[]): StartPages {
+export function restoreStartPages(
+  pages: StartPages,
+  saved: readonly SavedStartPage[],
+  deliveries?: ReadonlyMap<string, symbol>
+): StartPages {
   const known = new Set(pages.map(({ key }) => key))
   const restored = saved
     .filter(({ key }) => !known.has(key))
@@ -339,6 +347,7 @@ export function restoreStartPages(pages: StartPages, saved: readonly SavedStartP
       id: ++lastStartPageId,
       key,
       openedAt,
+      terminalDelivery: deliveries?.get(startPageDraftScope({ key })),
       data: draft.resume,
       shown: false,
       returnTo: 'terminal',

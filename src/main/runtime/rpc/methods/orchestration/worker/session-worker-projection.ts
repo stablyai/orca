@@ -1,3 +1,4 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
@@ -102,17 +103,25 @@ export function projectSessionWorker(
     pendingQuestion: hasPendingQuestion(worker),
     liveness: worker.liveness.verdict,
     host: worker.host.kind,
-    ...(worker.host.kind === 'remote' ? { hostEnvironmentId: worker.host.id } : {}),
+    ...(worker.host.kind === 'remote'
+      ? ({ hostEnvironmentId: worker.host.id } satisfies AddedReplyField<
+          OrchestrationSessionWorker,
+          'hostEnvironmentId'
+        >)
+      : {}),
     worktreeId: durable.worktreeId ?? structured?.worktreeId ?? null,
     address: durable.agentTerminalHandle ?? null,
     paneKey: structured ? null : durable.paneKey,
     chatSessionId,
     summary,
     ...(dispatch?.progress_note
-      ? {
+      ? ({
           progressNote: dispatch.progress_note,
           progressUpdatedAt: epochMs(dispatch.progress_updated_at)
-        }
+        } satisfies AddedReplyField<
+          OrchestrationSessionWorker,
+          'progressNote' | 'progressUpdatedAt'
+        >)
       : {}),
     startedAt: epochMs(dispatch?.dispatched_at ?? dispatch?.created_at ?? null) ?? Date.now(),
     settledAt

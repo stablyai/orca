@@ -34,6 +34,9 @@ import { isAgentRpcCaller, rpcCallerOperationKey } from '../../callers/rpc-calle
 import { googleCallerAccount } from '../../google-caller-api'
 import { botGoogleAccess } from '#shared/google/google-bot-accounts'
 import { tellBotCardAnswer } from '../bots/requests/offer-answer'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
+import { endSignInWithAccess } from '../../../../bots/team-share/bot-share-chats'
 
 const GOOGLE_UNAVAILABLE = 'Google is not available on this computer. Update Orca on it.'
 
@@ -110,7 +113,7 @@ export const GOOGLE_METHODS = [
     name: 'google.status',
     permission: 'workspace',
     share: SHARE_SCOPED,
-    callers: { phone: 'execution-host', teammate: { class: 'filtered', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: GoogleStatusParams,
     handler: async (params, context): Promise<GoogleStatusView> => {
       const connect = await google()
@@ -143,7 +146,7 @@ export const GOOGLE_METHODS = [
       const connect = await google()
       if (setup) {
         await googleSetupRuns().load(setup.botId)
-        if (!ctx.runtime.bots.list().some((bot) => bot.id === setup.botId)) {
+        if (!ctx.runtime.parts.bots.records.list().some((bot) => bot.id === setup.botId)) {
           throw new InvalidArgumentError('No such bot.')
         }
         const run = googleSetupRuns().get(setup.botId)
@@ -176,13 +179,16 @@ export const GOOGLE_METHODS = [
       refuseFromBot(botToken, ctx)
       // Only a person at this host sees a browser opened here; a paired device opens its own.
       const here = ctx.caller?.kind === 'local-cli' || ctx.caller?.kind === 'desktop'
-      return (await google()).startSignIn(flowOwner(ctx), {
+      const connect = await google()
+      const flow = await connect.startSignIn(flowOwner(ctx), {
         ...(callerLoopbackPort !== undefined ? { callerLoopbackPort } : {}),
         ...(account ? { loginHint: account } : {}),
         ...(services ? { services } : {}),
         ...(currentApp ? { currentApp } : {}),
         openBrowser: here && callerLoopbackPort === undefined
       })
+      endSignInWithAccess(ctx, () => connect.cancelSignIn(flowOwner(ctx), flow.flowId))
+      return flow
     }
   }),
   defineMethod({
@@ -210,7 +216,8 @@ export const GOOGLE_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: GoogleSignInFlowParams,
-    handler: async ({ flowId }, ctx) => (await google()).cancelSignIn(flowOwner(ctx), flowId)
+    handler: async ({ flowId }, ctx): Promise<RpcResultByMethod['google.signIn.cancel']> =>
+      (await google()).cancelSignIn(flowOwner(ctx), flowId)
   }),
   defineMethod({
     name: 'google.disconnect',
@@ -252,8 +259,8 @@ export const GOOGLE_METHODS = [
       ctx
     ) => {
       refuseFromBot(botToken, ctx)
-      ctx.runtime.bots.assertEnabled()
-      const bot = await ctx.runtime.bots.update(botId, (current) => {
+      ctx.runtime.parts.bots.records.assertEnabled()
+      const bot = await ctx.runtime.parts.bots.records.update(botId, (current) => {
         if (on && confirmedAskers && !sameKeys(confirmedAskers, botAskerKeys(current))) {
           throw new InvalidArgumentError(GOOGLE_ASKERS_CHANGED)
         }
@@ -295,7 +302,7 @@ export const GOOGLE_METHODS = [
       if (isAgentRpcCaller(ctx.caller)) {
         throw new InvalidArgumentError(GOOGLE_OWNER_ONLY)
       }
-      ctx.runtime.bots.assertEnabled()
+      ctx.runtime.parts.bots.records.assertEnabled()
       // Nothing reaches the bot before tellBotCardAnswer, so a failure here is a refusal: the card can
       // be pressed again.
       let line: string
