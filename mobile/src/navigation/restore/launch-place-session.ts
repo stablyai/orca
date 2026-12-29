@@ -8,6 +8,7 @@ import {
   type LaunchPlace,
   type PlaceNavigationState
 } from './launch-place'
+import { markLaunchReopened } from './launch-reopened'
 
 export const LAUNCH_PLACE_KEY = 'orca:launchPlace:v1'
 
@@ -39,6 +40,7 @@ export function decideLaunchPlace(restored: LaunchPlace | null): void {
     return
   }
   decided = true
+  markLaunchReopened(restored?.href != null)
   tab = restored?.tab ?? tab
   attempts = restored?.attempts ?? 0
   resolveDecision(restored?.tab ?? null)
@@ -111,6 +113,11 @@ function savePageReport(): void {
 export function settleLaunchPlace(): void {
   attempts = 0
   saveLaunchPlace()
+}
+
+/** The Home tab in view, for a page that takes Home over from another. */
+export function currentHomeTab(): string {
+  return tab
 }
 
 export function recordHomeTab(next: string): void {

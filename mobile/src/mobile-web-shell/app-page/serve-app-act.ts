@@ -12,6 +12,7 @@ import { removeHostAndCloseClient } from '../../host-catalog/host-removal-lifecy
 import type { HostStackRouteTarget } from '../../navigation/host-stack-navigation'
 import { recordHomeTab } from '../../navigation/restore/launch-place-session'
 import { extractPairingCodeFromUrl } from '../../pairing/pairing'
+import { dismissSentWorkspace } from '../../new-workspace/sent/sent-workspaces'
 import type { RpcClientContextValue } from '../../transport/connection/rpc-client-context-contract'
 import {
   appActParamsSchema,
@@ -38,6 +39,8 @@ export async function serveAppAct(
     /** Not one of the account's, which stays listed. */
     isRemovable: (hostId: string) => boolean
     renewComputer: (hostId: string) => Promise<boolean>
+    /** Drawn behind the page in view, so the tab it opened with is not the one the user is on. */
+    isWaiting: () => boolean
     keepLaunchPicture: () => void
     backFromEdgeOnly: (on: boolean) => void
     filled: () => void
@@ -121,6 +124,9 @@ export async function serveAppAct(
       )
       return { done: true }
     case 'home-tab':
+      if (app.isWaiting()) {
+        return { done: false }
+      }
       recordHomeTab(act.tab)
       return { done: true }
     case 'open-update': {
@@ -137,6 +143,9 @@ export async function serveAppAct(
     }
     case 'check-update':
       return { done: true, value: await appUpdateChecker.checkNow() }
+    case 'dismiss-sent-workspace':
+      dismissSentWorkspace(act.id)
+      return { done: true }
     case 'crash-test':
       if (act.part === 'app') {
         crashApp()

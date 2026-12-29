@@ -1,5 +1,5 @@
 // A fold that extends the log replay in place must commit the same checkpoint as replaying its serialization.
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, assert, beforeEach, describe, expect, it } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -8,13 +8,19 @@ import {
   foldDurableHistorySnapshot
 } from './daemon-durable-history-snapshot'
 import {
+  FOLD_COLS,
   FOLD_LOG_SEQ,
+  FOLD_ROWS,
   numberedLines,
   writeDurableHistoryFoldSession,
   type DurableHistoryFoldSession
 } from './daemon-durable-history-fold.test-fixture'
+import { HeadlessEmulator } from '../../emulation/headless-emulator'
+import { coldRestorePayloadFromInfo } from '../../history/restoration/cold-restore-payload-cache'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { replayTerminalSnapshot } from '../../history/restoration/terminal-checkpoint-serializer'
+import { getHistorySessionDirName } from '../../history/storage/history-paths'
+import { TerminalHistorySessionWriter } from '../../history/storage/terminal-history-session-writer'
 import type { PendingOutputRecord } from '../../protocol/daemon-rpc-contract'
 
 const output = (data: string): PendingOutputRecord => ({ kind: 'output', data })
@@ -209,6 +215,54 @@ describe('foldDurableHistorySnapshot', () => {
     try {
       const rows = restored.getBufferTailLines(5_024).filter((row) => row.length > 0)
       expect(rows).toEqual(numberedLines(1, 1800).trimEnd().split('\r\n'))
+    } finally {
+      restored.dispose()
+    }
+  })
+
+  it('preserves a wrapped record across the checkpoint seam after cold restore', async () => {
+    // Why: the seam used to hard-break a log line that wrapped across it, so it stayed split after a resize.
+    const sessionId = 'wrapped-record'
+    const records = Array.from(
+      { length: 600 },
+      (_, i) =>
+        `${JSON.stringify({
+          id: i + 1,
+          path: '/api/v1/customers/active/subscriptions/renewals/invoices/2026/summary',
+          status: 200
+        })}\r\n`
+    )
+    const pending = [output(`${records.slice(40).join('')}$ `)]
+    const liveSnapshot = writeDurableHistoryFoldSession(dir, sessionId, {
+      base: records.slice(0, 20).join(''),
+      log: [output(records.slice(20, 40).join(''))],
+      pending
+    })
+    const folded = await foldDurableHistorySnapshot({
+      historyReader: reader,
+      sessionId,
+      liveSnapshot,
+      pendingRecords: pending,
+      isFirstTake: false,
+      requiredPreviousPendingOutputSeq: FOLD_LOG_SEQ
+    })
+    const writer = new TerminalHistorySessionWriter(
+      join(dir, getHistorySessionDirName(sessionId)),
+      false
+    )
+    await writer.checkpoint(folded)
+    const info = await reader.detectColdRestore(sessionId)
+    const payload = info && coldRestorePayloadFromInfo(info)
+    assert(payload)
+    const restored = new HeadlessEmulator({ cols: FOLD_COLS, rows: FOLD_ROWS })
+    try {
+      restored.writeSync(payload.scrollback)
+      restored.resize(140, FOLD_ROWS)
+      const rows = restored.getBufferTailLines(5_024)
+      expect(rows[88]).toBe(
+        '{"id":89,"path":"/api/v1/customers/active/subscriptions/renewals/invoices/2026/summary","status":200}'
+      )
+      expect(rows).toHaveLength(601)
     } finally {
       restored.dispose()
     }

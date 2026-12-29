@@ -195,7 +195,10 @@ export type EventStartGate = {
 /** The event was a message the bot answered: its turn, in this chat, ran it instead of a run of its own. */
 export type EventInTurn = { inTurn: { worktreeId: string; sessionId: string } | null }
 
-export type EventRunOptions = EventStartGate | EventInTurn
+/** The event starts nothing: the automation's history shows why instead. */
+export type EventSkip = { skip: AutomationRunFailure }
+
+export type EventRunOptions = EventStartGate | EventInTurn | EventSkip
 
 type EventAdmission = {
   run: AutomationRun
@@ -211,6 +214,21 @@ export async function runForEvent(
 ): Promise<AutomationRun | null> {
   if (gate && 'inTurn' in gate) {
     return await recordRunInTurn(ctx, automationId, event, gate.inTurn)
+  }
+  if (gate && 'skip' in gate) {
+    return await ctx.inLane(automationId, async () => {
+      const automation = takingAutomation(ctx.store, automationId, event)
+      const claimed = automation?.once && onceClaimed(ctx.store.listAutomationRuns(automationId))
+      return automation && !claimed && !eventRun(ctx.store, automationId, event)
+        ? await recordMissedRun({
+            runs: ctx.runs,
+            automation,
+            scheduledFor: event.occurredAt,
+            event,
+            failure: gate.skip
+          })
+        : null
+    })
   }
   // Admit one event at a time, so two on one subject cannot both miss the run to fold into.
   const admitted = await ctx.inLane(automationId, () => admitEvent(ctx, automationId, event, gate))
@@ -334,7 +352,7 @@ export function latestAutomationEvent(
   // A run's event is the latest one folded into it, so pick by when events happened.
   return store
     .listAutomationRuns(automation.id)
-    .map((run) => run.event)
+    .map((run) => (run.errorCode === 'mailSenderNotConfirmed' ? undefined : run.event))
     .reduce<AutomationRunEvent | undefined>(
       (latest, event) =>
         event && (!latest || event.occurredAt > latest.occurredAt) ? event : latest,

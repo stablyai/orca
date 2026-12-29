@@ -1,0 +1,71 @@
+import { homedir } from 'node:os'
+import { delimiter, join } from 'node:path'
+import { CLAUDE_HOOK_PLUGIN_DIR_ENV } from '#shared/agent-hook-listener/providers/claude/claude-hook-plugin'
+import { getCustomCliAgentConfig } from '#shared/agent-status/process/custom-cli-process-registry'
+import { getClaudeHookPluginDir } from '../../claude/hooks/claude-hook-plugin'
+import { piTitlebarExtensionService } from '../../pi/managed-extensions/titlebar-extension-service'
+import { exposePiManagedExtensionEnv } from './pi-agent'
+import type { BuildPtyHostEnvOptions } from './types'
+
+function expandLeadingTilde(value: string | undefined): string | undefined {
+  if (!value) {
+    return undefined
+  }
+  const trimmed = value.trim()
+  if (trimmed === '~') {
+    return homedir()
+  }
+  if (trimmed.startsWith('~/') || trimmed.startsWith('~\\')) {
+    return join(homedir(), trimmed.slice(2))
+  }
+  return trimmed
+}
+
+/** Wires Orca hook presets (`claude-hooks`, `pi-extension`) into PTY env for custom CLI agents. */
+export function applyCustomCliHookPresetEnv(
+  ptyId: string,
+  baseEnv: Record<string, string>,
+  opts: BuildPtyHostEnvOptions,
+  preexistingPiAgentDir: string | undefined
+): void {
+  delete baseEnv.ORCA_CUSTOM_HOOK_PATH
+  const agentId =
+    typeof opts.launchAgent === 'string' ? opts.launchAgent : baseEnv.ORCA_CUSTOM_CLI_AGENT_ID
+  if (!opts.agentStatusHooksEnabled || typeof agentId !== 'string') {
+    return
+  }
+  const customCli = getCustomCliAgentConfig(agentId)
+  if (!customCli?.hookPreset || customCli.hookPreset === 'none') {
+    return
+  }
+  if (customCli.hookPreset === 'http-status') {
+    baseEnv.ORCA_CUSTOM_HOOK_PATH = `/hook/custom/status/${customCli.id}`
+    return
+  }
+  if (customCli.hookPreset === 'claude-hooks') {
+    baseEnv.ORCA_CUSTOM_HOOK_PATH = `/hook/custom/claude/${customCli.id}`
+    if (opts.isWsl !== true) {
+      const pluginDir = getClaudeHookPluginDir(opts.userDataPath)
+      baseEnv[CLAUDE_HOOK_PLUGIN_DIR_ENV] = pluginDir
+      const existingDirs = (baseEnv.CLAUDE_CODE_PLUGIN_DIRS ?? '').split(delimiter).filter(Boolean)
+      if (!existingDirs.includes(pluginDir)) {
+        baseEnv.CLAUDE_CODE_PLUGIN_DIRS = [...existingDirs, pluginDir].join(delimiter)
+      }
+    }
+    return
+  }
+  if (customCli.hookPreset === 'pi-extension') {
+    baseEnv.ORCA_CUSTOM_HOOK_PATH = `/hook/custom/pi/${customCli.id}`
+    if (opts.isWsl !== true) {
+      const targetPiDir =
+        expandLeadingTilde(customCli.env?.PI_CODING_AGENT_DIR ?? baseEnv.PI_CODING_AGENT_DIR) ??
+        preexistingPiAgentDir
+      const piEnv = piTitlebarExtensionService.buildPtyEnv(ptyId, targetPiDir, 'pi', {
+        materializeDefaultHome: true,
+        cliOnPath: true
+      })
+      Object.assign(baseEnv, piEnv)
+      exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
+    }
+  }
+}
