@@ -105,34 +105,3 @@ export function hydrateBrowserDrivers(
   }
   snapshotListeners.notify()
 }
-
-/** Reconcile only a subset of pages (e.g. local floating pages while viewing a remote server) without touching other pages. */
-export function reconcileBrowserDriversForPages(
-  ownedPageIds: ReadonlySet<string>,
-  drivers: readonly { browserPageId: string; driver: RuntimeTerminalDriverState }[]
-): void {
-  const affectedPageIds = new Set<string>()
-  for (const pageId of ownedPageIds) {
-    if (driverByBrowserPageId.delete(pageId)) {
-      affectedPageIds.add(pageId)
-    }
-  }
-  for (const { browserPageId, driver } of drivers) {
-    if (!ownedPageIds.has(browserPageId) || driver.kind === 'idle') {
-      continue
-    }
-    driverByBrowserPageId.set(browserPageId, driver)
-    affectedPageIds.add(browserPageId)
-  }
-  if (affectedPageIds.size === 0) {
-    return
-  }
-  version += 1
-  for (const browserPageId of affectedPageIds) {
-    const event = { browserPageId, driver: getDriverForBrowserPage(browserPageId) }
-    for (const listener of changeListeners) {
-      listener(event)
-    }
-  }
-  snapshotListeners.notify()
-}

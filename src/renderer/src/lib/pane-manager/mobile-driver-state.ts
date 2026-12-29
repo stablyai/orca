@@ -1,6 +1,7 @@
 // Mirror runtime PTY driver presence from IPC: mobile ownership locks xterm input/resize and shows Take back.
 
 import type { RuntimeTerminalDriverState } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 const driverByPtyId = new Map<string, RuntimeTerminalDriverState>()
 
@@ -58,8 +59,13 @@ export function isPtyLocked(ptyId: string): boolean {
 export function hydrateDrivers(
   drivers: { ptyId: string; driver: RuntimeTerminalDriverState }[]
 ): void {
-  const affectedPtyIds = new Set(driverByPtyId.keys())
-  driverByPtyId.clear()
+  // Why own ids only: a server pane learns its driver from its own stream, maybe before this reply.
+  const affectedPtyIds = new Set(
+    [...driverByPtyId.keys()].filter((id) => !isRemoteRuntimePtyId(id))
+  )
+  for (const ptyId of affectedPtyIds) {
+    driverByPtyId.delete(ptyId)
+  }
 
   for (const { ptyId, driver } of drivers) {
     affectedPtyIds.add(ptyId)

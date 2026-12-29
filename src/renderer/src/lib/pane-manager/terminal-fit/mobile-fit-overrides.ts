@@ -1,5 +1,7 @@
 // Non-owners hold xterm at the phone/desktop owner’s PTY grid to avoid passive-fit resize wars.
 
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+
 export type FitHoldMode = 'mobile-fit' | 'remote-desktop-fit' | 'desktop-fit'
 
 type FitOverride = {
@@ -92,14 +94,18 @@ export function hydrateOverrides(
     rows: number
   }[]
 ): void {
-  const previous = new Map(overridesByPtyId)
-  overridesByPtyId.clear()
-  for (const o of overrides) {
-    overridesByPtyId.set(o.ptyId, { mode: o.mode, cols: o.cols, rows: o.rows })
+  // Why own ids only: a server pane learns its hold from its own stream, maybe before this reply.
+  const previous = new Map([...overridesByPtyId].filter(([id]) => !isRemoteRuntimePtyId(id)))
+  for (const ptyId of previous.keys()) {
+    overridesByPtyId.delete(ptyId)
+  }
+  const own = new Map(overrides.map((o) => [o.ptyId, { mode: o.mode, cols: o.cols, rows: o.rows }]))
+  for (const [ptyId, override] of own) {
+    overridesByPtyId.set(ptyId, override)
   }
 
   // Hydration can follow pane mount; notify overlays even without another live IPC event.
-  for (const [ptyId, override] of overridesByPtyId) {
+  for (const [ptyId, override] of own) {
     const prior = previous.get(ptyId) ?? null
     notifyChange({
       ptyId,
