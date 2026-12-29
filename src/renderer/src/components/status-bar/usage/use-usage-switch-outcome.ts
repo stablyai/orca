@@ -22,7 +22,9 @@ function readOutcome(pick: MachinePick, mode: StatusBarUsageMode): Outcome | nul
   if (body.ariaBusy === 'true') {
     return pick.mode === mode && body.offsetHeight < pick.height - 1 ? 'collapsed' : null
   }
-  return body.querySelector('[role="menuitem"], [data-usage-empty]') ? 'retained' : 'collapsed'
+  return body.querySelector('[role="menuitem"], [data-usage-empty], [data-usage-extra]')
+    ? 'retained'
+    : 'collapsed'
 }
 
 /** Returns a function to call as a machine is picked; reports once whether the roster survived until it answered. */

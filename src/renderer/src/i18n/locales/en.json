@@ -1,4 +1,22 @@
 {
+  "geminiAppUsage": {
+    "loading": "Checking usage…",
+    "notReady": "Open the default Orca browser profile and refresh.",
+    "unavailable": "Unavailable. Try refreshing.",
+    "timeout": "Timed out. Try refreshing.",
+    "signIn": "Sign in to Gemini in the default Orca browser and refresh.",
+    "unsupported": "Cannot read this page. Check the English usage page.",
+    "stale": "Out of date",
+    "unknown": "Unknown",
+    "current": "Current window",
+    "weekly": "Weekly limit",
+    "reset": "Resets",
+    "updated": "Source update (estimated)",
+    "fetched": "Last read",
+    "source": "Default Orca browser profile. The Mac app account may differ.",
+    "title": "Gemini App usage",
+    "description": "Read current and weekly limits from the default Orca browser profile every 15 minutes."
+  },
   "queueBatch": {
     "changed": "The queue changed. Check the latest messages and try again.",
     "stopping": "Wait for the agent to stop before sending the queue.",

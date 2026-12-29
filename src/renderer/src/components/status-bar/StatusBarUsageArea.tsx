@@ -11,6 +11,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from './composition/status-bar-context-menu-policy'
+import { GeminiAppChip } from './usage/GeminiAppUsageRow'
 import { StatusBarUsageEmptyCta } from './usage/StatusBarUsageEmptyCta'
 import { UsagePreviewDescription } from './usage/usage-preview-description'
 import { StatusBarUsageChangeNotices } from './usage/StatusBarUsageChangeNotices'
@@ -142,6 +143,7 @@ export function StatusBarUsageArea({
     answeredUsageProviders: readings,
     anyFetching,
     anyVisible,
+    geminiApp,
     hasVisibleUsageMeters,
     isEmptyUsageState,
     isRefreshing,
@@ -172,8 +174,17 @@ export function StatusBarUsageArea({
   const waiting = useWaitingUsageRows(rosterProviders, chipFacts, view)
   const allChips = [...chipFacts, ...waiting.map((row) => row.chip)]
   const usageWidths = measuredWidths && withUnreadChipWidths(measuredWidths, waiting)
+  const compactApp = (usageWidths?.available ?? Infinity) < 220
   const usageLayout: UsageRowLayout = usageWidths
-    ? chooseUsageRowLayout(usageWidths, allChips)
+    ? chooseUsageRowLayout(
+        geminiApp
+          ? {
+              ...usageWidths,
+              available: Math.max(0, usageWidths.available - (compactApp ? 60 : 158))
+            }
+          : usageWidths,
+        allChips
+      )
     : { level: 0, collapsed: [] }
   const usageMode = levelMode(usageLayout.level)
   const usageCompact = USAGE_ROW_LEVELS[usageLayout.level]?.compact ?? false
@@ -244,8 +255,15 @@ export function StatusBarUsageArea({
                     </span>
                   ) : null}
                   {showUnitLabel ? <UsageUnitLabel display={usagePercentageDisplay} /> : null}
+                  {geminiApp && (
+                    <GeminiAppChip
+                      usage={geminiApp}
+                      display={usagePercentageDisplay}
+                      compact={compactApp}
+                    />
+                  )}
                   {/* A picked machine with no usage still needs something to click. */}
-                  {allChips.length === 0 ? (
+                  {!geminiApp && allChips.length === 0 ? (
                     <span className="text-muted-foreground">
                       {t('auto.components.status.bar.UsageRosterPanel.title', 'Usage')}
                     </span>

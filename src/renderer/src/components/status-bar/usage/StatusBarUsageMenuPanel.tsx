@@ -1,5 +1,6 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
+import { GeminiAppUsageRow } from './GeminiAppUsageRow'
 import { UsageRosterPanel } from './UsageRosterPanel'
 import { ClaudeSwitcherMenu } from '../accounts/ClaudeSwitcherMenu'
 import { CodexSwitcherMenu } from '../accounts/CodexSwitcherMenu'
@@ -24,6 +25,7 @@ export function StatusBarUsageMenuPanel({
     answeredUsageProviders,
     anyFetching,
     canSignInFromUsageRow,
+    geminiApp,
     handleManageAccounts,
     handleOpenProviderAccounts,
     handleRefresh,
@@ -44,6 +46,9 @@ export function StatusBarUsageMenuPanel({
         remoteOwner === null ||
         remoteOwner.environmentId !== null ||
         remoteOwner.wslDistro !== undefined
+      }
+      extraRow={
+        geminiApp && <GeminiAppUsageRow usage={geminiApp} display={usagePercentageDisplay} />
       }
       providers={answeredUsageProviders}
       loading={loading}
