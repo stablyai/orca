@@ -228,56 +228,55 @@ function findCSharpLocalFunction(user: Node | null, names: Node[]): Node | null 
     }
   }
   for (let scope = parent.parent; scope; scope = scope.parent) {
-    const local = byBlock.get(scope.id)
-    if (local) {
-      return local
-    }
     // Top-level statements share a scope that does not extend into types in the same file.
-    if (scope.type === 'global_statement') {
-      return topLevel
+    const local = scope.type === 'global_statement' ? topLevel : byBlock.get(scope.id)
+    if (!local) {
+      continue
     }
-    if (shadowsCSharpLocalFunction(scope, user)) {
-      return null
-    }
+    // Variables and parameters cannot bind a name with explicit type arguments.
+    const statement = reference === user ? scope.childWithDescendant(user) : null
+    return statement && shadowsCSharpLocalFunction(statement, user) ? null : local
   }
   return null
 }
 
-function shadowsCSharpLocalFunction(scope: Node, user: Node): boolean {
-  const declaresVariable = (declaration: Node | null) =>
-    declaration?.type === 'variable_declaration' &&
-    declaration.namedChildren.some(
-      (child) =>
-        child?.type === 'variable_declarator' && child.childForFieldName('name')?.text === user.text
-    )
-  switch (scope.type) {
-    case 'block':
-      return scope.namedChildren.some(
-        (statement) =>
-          statement?.type === 'local_declaration_statement' &&
-          statement.namedChildren.some(declaresVariable)
-      )
-    case 'for_statement':
-      return declaresVariable(scope.childForFieldName('initializer'))
-    case 'foreach_statement':
+const CSHARP_BINDING_SCOPE =
+  /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
+
+function shadowsCSharpLocalFunction(statement: Node, user: Node): boolean {
+  const symbol = user.text
+  const bindings = statement.descendantsOfType([
+    'variable_declarator',
+    'parameter',
+    'implicit_parameter',
+    'foreach_statement',
+    'catch_declaration',
+    'declaration_expression',
+    'declaration_pattern',
+    'recursive_pattern'
+  ])
+  return bindings.some((binding) => {
+    if (!binding) {
+      return false
+    }
+    if (binding.type === 'foreach_statement') {
       return (
-        scope.childForFieldName('left')?.text === user.text &&
-        scope.childForFieldName('body')?.id === scope.childWithDescendant(user)?.id
-      )
-    case 'lambda_expression':
-    case 'anonymous_method_expression':
-    case 'local_function_statement': {
-      const params = scope.childForFieldName('parameters')
-      return (
-        params?.text === user.text ||
-        !!params?.namedChildren.some(
-          (param) => param?.childForFieldName('name')?.text === user.text
-        )
+        binding.childForFieldName('left')?.text === symbol &&
+        binding.childForFieldName('body')?.id === binding.childWithDescendant(user)?.id
       )
     }
-    default:
+    const name = binding.type === 'implicit_parameter' ? binding : binding.childForFieldName('name')
+    if (name?.text !== symbol) {
       return false
-  }
+    }
+    // A pattern or out variable may occur deep inside an expression in a sibling function.
+    for (let scope = binding.parent; scope; scope = scope.parent) {
+      if (CSHARP_BINDING_SCOPE.test(scope.type)) {
+        return isInScope(scope, user)
+      }
+    }
+    return false
+  })
 }
 
 /** Methods and fields that the plain name at the cursor cannot mean: `load()` never calls `this.load`. */

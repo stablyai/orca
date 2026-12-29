@@ -142,6 +142,12 @@ class Service {
     Action useLocal = () => { Action Validate = () => {}; Validate(); };
     Action loop = () => { foreach (Action Validate in actions) Validate(); };
     Action useOuter = () => { Validate(1); };
+    Action generic = () => { Action Validate = () => {}; Validate<int>(1); };
+    Action pattern = () => { if (obj is Action Validate) Validate(); };
+    Action output = () => { TryGet(out var Validate); Validate(); };
+    Action caught = () => { try {} catch (Exception Validate) { Log(Validate); } };
+    Action resource = () => { using (IDisposable Validate = Open()) Log(Validate); };
+    Action sibling = () => { Action inner = () => TryGet(out var Validate); Validate(1); };
   }
   void Other() { Validate(1); GetHealth(); }
 }`
@@ -159,8 +165,14 @@ class Service {
     expect(await lines(11, 'Validate')).toEqual([])
     expect(await lines(12, 'Validate')).toEqual([])
     expect(await lines(13, 'Validate')).toEqual([8])
+    expect(await lines(14, 'Validate')).toEqual([8])
     expect(await lines(15, 'Validate')).toEqual([])
-    expect(await lines(15, 'GetHealth')).toEqual([])
+    expect(await lines(16, 'Validate')).toEqual([])
+    expect(await lines(17, 'Validate')).toEqual([])
+    expect(await lines(18, 'Validate')).toEqual([])
+    expect(await lines(19, 'Validate')).toEqual([8])
+    expect(await lines(21, 'Validate')).toEqual([])
+    expect(await lines(21, 'GetHealth')).toEqual([])
     expect(await findDefinitionsInText('csharp', source, 'Validate')).toEqual([])
   })
 
