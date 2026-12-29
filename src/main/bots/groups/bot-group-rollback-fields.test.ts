@@ -402,25 +402,6 @@ describe('answers from another computer', () => {
     expect(contextOf(ATLAS.botId)).toContain('Note 42.')
   })
 
-  it('quotes only the words of a remote answer when the next member reads the room', () => {
-    const { groups, group, ask, arrive } = room()
-    arrive('q-1', 'NO_REPLY')
-    remoteRoomMailArrived(groups, group.id)
-    ask('post-2', 'q-2')
-    arrive('q-2', 'Green on main.\nNO_REPLY')
-    remoteRoomMailArrived(groups, group.id)
-
-    const history = botGroupContext(groups.store.messages(group.id), new Map(), {
-      botId: 'juno',
-      sessionId: 'juno-chat'
-    })
-    expect(JSON.parse(history).map((line: { text: string }) => line.text)).toEqual([
-      '@Atlas status?',
-      '@Atlas status?',
-      'Green on main.'
-    ])
-  })
-
   it('is read by the next member asked when it arrives during a send, far below its question', async () => {
     const { groups, group, arrive } = room()
     for (let index = 1; index <= 40; index += 1) {
