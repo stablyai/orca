@@ -15,11 +15,7 @@ import {
 import type { ConnectionState } from './connection-state'
 import { PageClientContext } from './page-client-context.web'
 import type { HostProfile } from '../../host-catalog/host-profile'
-import {
-  RpcClientContext,
-  useOptionalRpcClientContext,
-  type RpcClientContextValue
-} from './rpc-client-context-contract'
+import { RpcClientContext, type RpcClientContextValue } from './rpc-client-context-contract'
 
 // Inject the entry’s initialized client; building another would compete for the channel’s one onmessage slot.
 export function RpcClientProvider({
@@ -135,8 +131,6 @@ export function usePageBridgeClient(): BridgeRpcClient {
   }
   return client
 }
-
-export { useOptionalRpcClientContext }
 
 export function useRpcClientContext(): RpcClientContextValue {
   const value = useContext(RpcClientContext)
