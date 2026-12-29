@@ -1,0 +1,23 @@
+// the check at launch covers every distro with unmoved projects, not only the open project's: a Windows project is open, two distros without a host hold one project each. Nobody opens them
+import { mkdirSync, writeFileSync } from 'node:fs'
+import * as q from './lib.mjs'
+import { app } from './repoint.mjs'
+import { asPrerelease, moveRecords } from './released.mjs'
+import { cases, verdict } from './mv.mjs'
+const { step, log, js, sleep } = q, DS = ['qarun', 'qastop'], J = (x, n = 1500) => String(JSON.stringify(x)).slice(0, n), up = (d) => q.running().split(',').includes(d), ON = { ORCA_QA_WSL_AUTO_MOVE_STAGE2: 'on' }
+const facts = () => js(`return {repos:g().repos.map(r=>[r.path,r.executionHostId??'local']),active:(g().activeWorktreeId||'').replace(/^.*?::/,''),on:g().settings.experimentalWslHosts,hosts:(await window.api.runtimeEnvironments.wslHosts.getStatuses()).map(x=>[x.distro,x.state])}`).catch(() => null)
+async function stop(d) { for (let i = 0; i < 5 && up(d); i++) await q.stopDistro(d); if (up(d)) throw new Error(`SETUP: ${d} does not stay stopped`) }
+async function one(name, start) {
+  const w = 'la' + Date.now().toString(36).slice(-5), WIN = `C:\\qa-${w}\\win`, U = (d) => `\\\\wsl.localhost\\${d}\\home\\u\\${w}\\cw`, moved = (f, d) => !!f && f.repos.some(([p, h]) => p === `/home/u/${w}/cw` && decodeURIComponent(h).includes(d)) && !f.repos.some(([p]) => p === U(d))
+  mkdirSync(WIN, { recursive: true }); writeFileSync(WIN + '\\a.txt', 'base win\n'); for (const a of [['init', '-q', '-b', 'main'], ['add', '-A'], ['-c', 'user.name=qa', '-c', 'user.email=qa@example.invalid', 'commit', '-qm', 'base']]) q.sh('git', ['-C', WIN, ...a])
+  for (const d of DS) { q.hold(d); log(q.guest(d, 'guest-811.sh', w, 'unused' + w, '', '').slice(0, 160)) }
+  await step('start app', () => q.startApp(w, { ORCA_WSL_MOVE_AUTO: '0' })); await step('settings', q.basics); for (const p of [...DS.map(U), WIN]) { const r = await step('project ' + p, () => q.addProject(p, 'git')); if (!r?.id || r.host !== 'local') throw new Error('SETUP: not added on this computer: ' + J(r)); if (p === WIN) await q.openWorkspace(r.id) }
+  log('WSL hosts on ' + await q.setBridge(true)); await sleep(5000); const f0 = await facts(); log('before the restart ' + J(f0)); if (f0.hosts.length || !f0.on) throw new Error('SETUP: a host is there already, or WSL hosts are off'); await step('quit', () => q.quitApp()); for (const d of DS) if (start === 'running') q.hold(d); else await stop(d)
+  globalThis.PAGE_UP = async () => log('nobody is there: ' + J(await q.mainJs(`const e=require('electron');e.powerMonitor.getSystemIdleTime=()=>9999;return e.BrowserWindow.getAllWindows().map(w=>w.isVisible())`))); await step('start again, automatic moves allowed', () => q.startApp(w, ON)); globalThis.PAGE_UP = null
+  const t0 = Date.now(), watch = async (t, ms, end) => { const o = {}, s0 = Date.now(); let last = ''; while (Date.now() - s0 < ms) { const f = await facts(), r = Object.fromEntries(DS.map((d) => [d, up(d)])), s = J([f?.active, f?.hosts, f && DS.map((d) => [d, moved(f, d)]), r]); if (s !== last) { last = s; log(`${t} +${Math.round((Date.now() - s0) / 1000)} s ${s}`) } for (const d of DS) { if (moved(f, d)) o[d] ??= Math.round((Date.now() - s0) / 1000); if (r[d]) o['up ' + d] ??= Math.round((Date.now() - s0) / 1000) } if (end(o)) break; await sleep(2000) } return o }, both = (o) => DS.every((d) => o[d] !== undefined)
+  const a0 = await facts(); if (a0 && !a0.active.replaceAll('/', '\\').toLowerCase().endsWith('\\win')) log('NOTE another project is in front: ' + a0.active)
+  if (start === 'running') { const o = await watch(name, 780000, both); for (const d of DS) verdict(`${name}: the project in ${d} moves by itself, nobody opened it`, o[d] !== undefined, { seconds: o[d] ?? null, records: moveRecords(w).slice(0, 300) }) }
+  else { const o = await watch(name, 660000, (x) => DS.some((d) => x['up ' + d] !== undefined)); for (const d of DS) verdict(`${name}: ${d} stays stopped for 11 min`, o['up ' + d] === undefined, { startedAfter: o['up ' + d] ?? null }); if (DS.some((d) => o['up ' + d] !== undefined)) return; for (const d of DS) q.hold(d); log('both distros started from outside Orca'); const p = await watch(name + ', after the outside start', 780000, both); for (const d of DS) verdict(`${name}: after an outside start the project in ${d} moves`, p[d] !== undefined, { seconds: p[d] ?? null, records: moveRecords(w).slice(0, 300) }) }
+  await q.shot('launch-' + start); log('MOVES\n' + moveRecords(w))
+}
+export async function run(start) { app(); asPrerelease(); await cases([start, () => one(start === 'running' ? 'distros running' : 'distros stopped', start)]); await q.killApp().catch(() => ''); process.exit(0) }
