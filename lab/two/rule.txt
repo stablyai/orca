@@ -1,0 +1,30 @@
+ONE TERMINAL, TWO VIEWERS, and MACOS / WINDOWS. Functional proof for #89021 (server) and #91471 (app) together. No speed is judged. Written before any code or run of it exists.
+
+BUILDS, the ones of the counted run: main c8f48c7bbe9; both 8884fa57189 = that main with #89021 and #91471. App and server always from the same build. Packaged app, published packaging.
+
+PART 1. Linux app, SSH host in a container, x64. Four jobs: server on Node or on Bun, second viewer a window or a phone. Each job runs the same rounds with main and with both.
+  Window: a second desktop app with its own home, profile and display, on the same host and in the same terminal. (Inside one app a workspace is open in one window only, so two windows on one terminal are two desktops.)
+  Phone: a client without a screen that uses the phone's own request, credit and resume code and draws into the same terminal library without a screen. It is paired with the first desktop and reaches the host through it.
+FLOODS. paced: 1 to 1,000,000, one a line, at about 1 MB/s, so that a healthy viewer never falls behind. natural: seq 1 1000000 at full speed.
+ROUNDS for each build in each job
+  3   paced, nobody disturbed
+  10  paced, the first viewer stands still for 4 s: 5 in the middle of the flood, 5 over its end
+  10  paced, the second viewer stands still in the same way
+  10  natural
+  12  paced, one viewer is resized twice: 6 each
+  12  paced, one viewer disconnects and connects again: 6 each. If the first window disconnects, a phone behind it is cut off as well; then only the lines are judged for both.
+READ after every round, for each viewer: every row that its terminal still holds above the end marker must be the next number, up to 1,000,000, with the marker once and only the prompt after it; the rows around every joint
+between a picture and new output while the flood runs; for the phone also every number in all the text it got between two pictures. The check is tested first with a made-up repeat and a made-up gap, in both viewers.
+LIMITS for both, all rounds, each viewer
+  0 repeated, 0 missing, 0 changed lines, at the end and at the joints; the marker shown within 25 s; the terminal still takes a command and shows its output to both.
+  Stand-still rounds: the other viewer gets 0 pictures, 0 gaps and 0 losses. Its longest time without new output is at most 1 s; a round above it blocks unless main has at least as many.
+  Reconnect rounds: the same for the viewer that stayed.
+PROOF of the case: the viewer that stood still must really have lost output (a picture ahead of what it had, or a gap) in at least 8 of its 10 rounds, on both builds, else VOID for that pair.
+  The app's version and the SHA-256 of the server file on the host are those of the build, the server runs on the asked runtime, and both viewers show the same shell and the same tty.
+main is shown beside it, without a limit. If main has the same fault as both, it is reported as a fault that the PRs don't cause and don't cure; it still counts against "no viewer may lose, repeat or change a line".
+
+PART 2. The packaged app of both on macOS and on Windows in CI, unsigned, against a Linux host on Node: 10 paced rounds in which the only window stands still (5 middle, 5 over the end) and 5 natural floods.
+  Same reading and the same limits for that window; at least 8 of 10 rounds with a real loss, else VOID.
+
+TRIAL of part 1: the same jobs with 1, 2+2, 2, 2+2 and 2+2 rounds. It is not counted; a fault in it is read and reported all the same. The run is judged once.
+At most 16 jobs at once.
