@@ -489,7 +489,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.teams.linkMe': CALLERS_13,
   'bots.teams.name': CALLERS_10,
   'bots.teams.offered': CALLERS_11,
-  'bots.teams.people': CALLERS_10,
+  'bots.teams.people': CALLERS_8,
   'bots.teams.redeem': CALLERS_15,
   'bots.teams.setUp': CALLERS_15,
   'bots.teams.state': CALLERS_11,

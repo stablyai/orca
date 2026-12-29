@@ -1,4 +1,5 @@
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { getProposedPaneDimensions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
 import {
   getFitOverrideForPty,
   onOverrideChange,
@@ -7,6 +8,7 @@ import {
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
+import { claimRemoteDesktopViewport } from '../../viewport/remote-desktop-viewport-claim'
 import { lastKnownMode2031ByPtyId } from '../../emulation/terminal-mode-2031-replies'
 
 type PaneViewportClaimSession = PaneSessionBase & Pick<ConnectPanePtySession, 'catchUpMode2031'>
@@ -47,18 +49,8 @@ export class PaneViewportClaim {
     if (input !== undefined && isPassiveTerminalInputReport(input)) {
       return
     }
-    let proposed: { cols: number; rows: number } | undefined
-    try {
-      proposed = pane.fitAddon.proposeDimensions()
-    } catch {
-      proposed = undefined
-    }
-    const cols = proposed?.cols ?? pane.terminal.cols
-    const rows = proposed?.rows ?? pane.terminal.rows
-    if (cols > 0 && rows > 0) {
-      // Keep parked until runtime confirms desktop-fit; queued claims must remain retryable after transient failure.
-      transport.claimViewport?.(cols, rows)
-    }
+    // Keep parked until runtime confirms desktop-fit; queued claims must remain retryable after transient failure.
+    claimRemoteDesktopViewport(pane, transport, getProposedPaneDimensions(pane))
   }
 
   claimPending(): void {

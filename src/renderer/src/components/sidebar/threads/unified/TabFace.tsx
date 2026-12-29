@@ -1,13 +1,16 @@
 import { createElement, type ReactElement, type ReactNode } from 'react'
 import { Smartphone, Terminal } from 'lucide-react'
+import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { BrowserFavicon } from '@/components/browser-pane/describe-page/browser-favicon'
 import { useBrowserPagesHaveHeldPrompt } from '@/components/browser-pane/page-prompts/browser-page-prompt-held-state'
 import { FileTypeIcon } from '@/components/icons/FileTypeIcon'
 import { getBrowserTabLabel } from '@/components/tab-bar/browser-tabs/browser-tab-label'
 import { getEditorFileTabModeIcon } from '@/components/tab-bar/editor-tabs/editor-file-tab-mode-icon'
+import { chatTabLabel } from '@/components/tab-bar/model/tab-bar-item-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatSimulatorTabLabel } from '@/lib/simulator/tabs/simulator-tab-label'
+import { useStructuredChatTabPresentation } from '@/runtime/native-chat/naming/structured-conversation-name'
 import {
   useLiveTabLabel,
   useLiveTerminalTabTitle
@@ -15,6 +18,8 @@ import {
 import { getEditorDisplayLabel } from '@/store/slices/editor/presentation/editor-labels'
 import { firstOpenFileById } from '@/store/slices/editor/tabs/workspace-editor-files'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { disambiguatePlainShellTabTitles } from '#shared/workspace-layout/tab-groups/tab-title-resolution'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
@@ -39,6 +44,7 @@ export function TabFace(props: Props): ReactElement {
     case 'simulator':
       return <SimulatorFace {...props} />
     case 'agent-session':
+      return <ChatFace {...props} />
     case 'check-details':
     case 'conflict-review':
     case 'diff':
@@ -120,6 +126,20 @@ function SimulatorFace({ tab, children }: Props): ReactElement {
   return children({
     icon: <Smartphone className="size-full" />,
     title: formatSimulatorTabLabel(label, t)
+  })
+}
+
+function ChatFace({ tab, children }: Props): ReactElement {
+  const t = useTranslate()
+  const { chatNaming, preWork } = useStructuredChatTabPresentation(tab, tab.label, false, undefined)
+  return children({
+    icon: <AgentIcon agent={agentTypeToIconAgent(preWork?.agent)} className="size-full" />,
+    title: structuredChatDisplayName(
+      tab.customLabel,
+      chatNaming.name,
+      chatTabLabel(preWork?.label ?? tab.label, t),
+      chatNaming.userNamed ? 'user' : undefined
+    )
   })
 }
 
