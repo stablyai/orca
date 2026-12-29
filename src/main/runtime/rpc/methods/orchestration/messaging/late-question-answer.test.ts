@@ -10,6 +10,8 @@ import { reserveRemotePlacement } from '../../../../orchestration/db/remote-owne
 import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import { continueAllUnreadWorkerMail } from './settled-worker-follow-through'
 import { workerAskNotices } from './worker-ask-notices'
+import { ORCHESTRATION_ASK_METHODS } from './ask-methods'
+import { AskParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
 import { questionAnswerWaitHandle } from '../../../../orchestration/mailbox/questions/question-answer-delivery'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -638,6 +640,28 @@ it('gives the answer once, to the ask still waiting', async () => {
     // A restart finds nothing left to continue the worker with either.
     continueAllUnreadWorkerMail(runtime, db)
     expect(await settledMail()).toEqual({ followUp: undefined, second: undefined, unread: [] })
+  } finally {
+    db.close()
+  }
+})
+
+it('continues the worker when its ask is cancelled just as the answer wakes it', async () => {
+  const { db, runtime, questionId, answer, settledMail } = await finishedWorkerAsking()
+  try {
+    const cancel = new AbortController()
+    const params = AskParams.parse({ from: 'term_worker', question: 'Which bucket?' })
+    const asked = ORCHESTRATION_ASK_METHODS[0].handler(params, { runtime, signal: cancel.signal })
+    await askIsWaiting(runtime, db)
+    const notify = runtime.notifyMessageWaiters
+    vi.spyOn(runtime, 'notifyMessageWaiters').mockImplementation((handle) => {
+      const woken = notify(handle)
+      cancel.abort()
+      return woken
+    })
+    await answer()
+
+    expect(await asked).toMatchObject({ messageId: questionId(), answer: null, cancelled: true })
+    expect((await settledMail()).unread).toEqual([ANSWER])
   } finally {
     db.close()
   }

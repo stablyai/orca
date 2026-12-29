@@ -101,9 +101,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
       const target = receipt.message.to_handle
       const recorded = recordReceiptForPostCommitNudge(recordMutationReceipt, receipt, () => {
         const taken = deliverQuestionAnswer(runtime, question, target)
-        // The ask shows the answer it took; a follow-up would deliver it again.
-        if (continuesWorker && taken !== 'ask') {
-          continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+        if (continuesWorker) {
+          const resume = () => continueUnreadWorkerMail(runtime, db, question.dispatch_id)
+          // A woken ask reads the answer first; only one cancelled meanwhile leaves it unread.
+          if (taken === 'ask') {
+            setImmediate(resume)
+          } else {
+            resume()
+          }
         }
         return taken
       })
