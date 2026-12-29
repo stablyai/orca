@@ -43,3 +43,27 @@ describe.each([false, true])('Codex recovery with full access blocked=%s', (bloc
     expect(recover()?.launchCommand.includes('--approve-for-me')).toBe(blocked || fork)
   })
 })
+
+it('drops recorded full access from a command saved with a quoted home folder', () => {
+  const plan = buildAgentResumeStartupPlan({
+    agent: 'codex',
+    providerSession: { key: 'session_id', id: 'abc' },
+    cmdOverrides: {},
+    platform: 'linux',
+    agentArgs: '--dangerously-bypass-approvals-and-sandbox --add-dir ~/notes',
+    agentCommand: "codex '--dangerously-bypass-approvals-and-sandbox' '--add-dir' '~/notes'"
+  })
+  expect(plan?.launchCommand).toMatch(/^codex '--add-dir' ~\/'notes' /)
+})
+
+it('drops recorded full access from a command saved without its quoted backslash', () => {
+  const plan = buildAgentResumeStartupPlan({
+    agent: 'codex',
+    providerSession: { key: 'session_id', id: 'abc' },
+    cmdOverrides: {},
+    platform: 'linux',
+    agentArgs: String.raw`--dangerously-bypass-approvals-and-sandbox -c "x=\.env"`,
+    agentCommand: "codex '--dangerously-bypass-approvals-and-sandbox' '-c' 'x=.env'"
+  })
+  expect(plan?.launchCommand).toMatch(/^codex '-c' 'x='"\\\\"'\.env' /)
+})
