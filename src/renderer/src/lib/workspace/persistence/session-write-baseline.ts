@@ -2,7 +2,7 @@ import type { AppState } from '../../../store/types'
 import type {
   BrowserPage,
   BrowserWorkspace
-} from '../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   createReposSessionOwnershipProjection,
@@ -51,23 +51,27 @@ export function createSessionWriteBaselineReader() {
   return {
     read: (state: AppState, previous: SessionWriteBaseline | null): SessionWriteBaseline => {
       const stored = pickSessionFields(state)
+      const tabsByWorktree = terminalTabs.project(state.tabsByWorktree)
+      const unifiedTabsByWorktree = unifiedTabs.project(state.unifiedTabsByWorktree)
+      const browserTabsByWorktree = browserTabs.project(state.browserTabsByWorktree)
+      const ptyIdsByTabId = projectPtyIdsByTabIdForSession(
+        previous?.stored.ptyIdsByTabId ?? null,
+        previous?.saved.ptyIdsByTabId ?? null,
+        state.ptyIdsByTabId
+      )
       return {
         stored,
         saved: {
           ...stored,
-          tabsByWorktree: terminalTabs.project(state.tabsByWorktree),
-          unifiedTabsByWorktree: unifiedTabs.project(state.unifiedTabsByWorktree),
-          browserTabsByWorktree: browserTabs.project(state.browserTabsByWorktree),
+          tabsByWorktree,
+          unifiedTabsByWorktree,
+          browserTabsByWorktree,
           browserPagesByWorkspace: browserPages.project(state.browserPagesByWorkspace),
           browserUrlHistory: browserHistory(state.browserUrlHistory),
           remoteBrowserPageHandlesByPageId: browserHandles(state.remoteBrowserPageHandlesByPageId),
           repos: reposOwnership(state.repos),
           worktreesByRepo: worktreesOwnership(selectWorktreesByRepo(state)),
-          ptyIdsByTabId: projectPtyIdsByTabIdForSession(
-            previous?.stored.ptyIdsByTabId ?? null,
-            previous?.saved.ptyIdsByTabId ?? null,
-            state.ptyIdsByTabId
-          ),
+          ptyIdsByTabId,
           lastKnownRelayPtyIdByTabId: projectLastKnownRelayPtyIdForSession(
             previous?.stored.lastKnownRelayPtyIdByTabId ?? null,
             previous?.saved.lastKnownRelayPtyIdByTabId ?? null,
@@ -79,12 +83,6 @@ export function createSessionWriteBaselineReader() {
         }
       }
     },
-    withUnifiedTabs: (
-      { stored, saved }: SessionWriteBaseline,
-      tabs: AppState['unifiedTabsByWorktree']
-    ): SessionWriteBaseline => ({
-      stored: { ...stored, unifiedTabsByWorktree: tabs },
-      saved: { ...saved, unifiedTabsByWorktree: unifiedTabs.project(tabs) }
-    })
+    projectUnifiedTabs: unifiedTabs.project
   }
 }

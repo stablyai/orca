@@ -144,11 +144,17 @@ export function createSessionWriteSubscriber({
     try {
       apply()
       if (canAdvance && !runner.isDisposed() && baseline) {
-        const nextTabs = store.getState().unifiedTabsByWorktree
+        const { unifiedTabsByWorktree } = store.getState()
         if (import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test') {
-          verifyUnifiedTabBaselineUpdateOracle(beforeTabs, nextTabs)
+          verifyUnifiedTabBaselineUpdateOracle(beforeTabs, unifiedTabsByWorktree)
         }
-        baseline = baselineReader.withUnifiedTabs(baseline, nextTabs)
+        baseline = {
+          stored: { ...baseline.stored, unifiedTabsByWorktree },
+          saved: {
+            ...baseline.saved,
+            unifiedTabsByWorktree: baselineReader.projectUnifiedTabs(unifiedTabsByWorktree)
+          }
+        }
       }
     } finally {
       hydrating = false
