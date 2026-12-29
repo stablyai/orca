@@ -195,7 +195,7 @@ export function BrowserPagePane({
     addressBarValueRef,
     browserTabUrl: getBrowserPageAddress(browserTab)
   })
-  const { documentGeneration, waitingForFirstDocument } = useBrowserPageWebviewLifecycle({
+  const { documentGeneration } = useBrowserPageWebviewLifecycle({
     browserTabId: browserTab.id,
     browserTabUrl: browserTab.url,
     browserTabLoading: browserTab.loading,
@@ -372,7 +372,6 @@ export function BrowserPagePane({
       {pageViewport?.container
         ? createPortal(
             <BrowserPageViewportOverlays
-              waitingForFirstDocument={waitingForFirstDocument}
               isActive={isActive}
               markup={markup}
               toolSwitch={toolSwitch}

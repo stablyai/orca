@@ -47,7 +47,6 @@ export type AttachBrowserPageWebviewArgs = {
   keepAddressBarFocusRef: MutableRefObject<boolean>
   viewportPresetIdRef: MutableRefObject<BrowserViewportPresetId | null>
   onUpdatePageStateRef: MutableRefObject<(tabId: string, updates: BrowserTabPageState) => void>
-  setWaitingForFirstDocument: (waiting: boolean) => void
   setGuestRecoveryGeneration: Dispatch<SetStateAction<number>>
   focusAddressBarNow: () => boolean
   syncBrowserAnnotationViewportBridge: () => void
