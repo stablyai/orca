@@ -4,7 +4,7 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import { translateMain } from '../i18n/main-i18n'
 import { showWhenAppActive } from './activation/foreground-activation-policy'
 import { openAppWindow } from './app-window-factory'
-import { hasFullTrustWindow, onAppWindowsChanged } from './app-window-registry'
+import { hasShownFullWindow, onAppWindowsChanged } from './app-window-registry'
 
 const FOCUS_SETTLE_MS = 150
 
@@ -68,7 +68,11 @@ export function createOrFocusActivityWindow(
       stops.push(
         hideWhileOrcaInactive(window),
         onAppWindowsChanged(({ type, entry }) => {
-          if (type !== 'registered' && entry.trust === 'full' && !hasFullTrustWindow()) {
+          if (
+            type !== 'registered' &&
+            entry.trust === 'full' &&
+            !hasShownFullWindow(entry.window)
+          ) {
             window.close()
           }
         })

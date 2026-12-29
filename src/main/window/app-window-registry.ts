@@ -307,6 +307,13 @@ export function hasFullTrustWindow(): boolean {
   return false
 }
 
+/** True while a full window other than `except` is on screen or minimized, not hidden to the tray. */
+export function hasShownFullWindow(except?: AppWindowEntry['window']): boolean {
+  return fullAppWindows().some(
+    ({ window }) => window !== except && (window.isVisible() || window.isMinimized())
+  )
+}
+
 /** True while any registered full window is live, or an unregistered fallback window is live. */
 export function hasLiveFullWindowOrFallback(
   fallbackWindow: { isDestroyed(): boolean } | null | undefined
