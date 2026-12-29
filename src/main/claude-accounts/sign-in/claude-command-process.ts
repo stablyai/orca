@@ -51,9 +51,6 @@ export async function runClaudeCommandProcess(
     args[0] === 'auth' &&
     args[1] === 'login'
   const isWindowsHostInteractiveLogin = isHostLogin && process.platform === 'win32'
-  if (options?.signal?.aborted) {
-    throw new Error('Claude sign-in was cancelled.')
-  }
   const chatBase =
     isHostLogin && options?.resolveBaseEnvironment
       ? await waitForPromiseWithSignal(options.resolveBaseEnvironment(), options.signal).catch(
