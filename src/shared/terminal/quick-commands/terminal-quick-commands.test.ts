@@ -417,7 +417,8 @@ it('keeps a command whose agent this version lacks until a version has it again'
 
 it.each([
   ['a quote inside a substitution inside quotes', `printf '%s' "$(echo '"')"\necho "done"`],
-  ['an escaped dollar before a quote', `printf '%s' \\$'\\'\nprintf '%s' '\\'`]
+  ['an escaped dollar before a quote', `printf '%s' \\$'\\'\nprintf '%s' '\\'`],
+  ['an apostrophe in a comment after a quoted backslash', `echo '\\' # don't\necho '\\'`]
 ])('inserts a saved script without running it: %s', (_, command) => {
   const saved: TerminalCommandQuickCommand = {
     id: 'insert',

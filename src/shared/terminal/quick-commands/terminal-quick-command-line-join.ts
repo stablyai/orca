@@ -53,7 +53,11 @@ const HOLDS_TEXT = new Set([...QUOTES, '{'])
  * The innermost quote, array, `case` or bracket still open at the end of each line.
  * With `commentStarts`, also records where each line's `#` comment starts and skips the comment.
  */
-function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | undefined)[] {
+function findOpenSyntax(
+  lines: string[],
+  commentStarts?: number[],
+  onUnclearQuote?: () => void
+): (string | undefined)[] {
   // Innermost last, so commands in an array element's `$(...)` still get their `;`.
   const open: string[] = []
   let recordedStarts = commentStarts
@@ -83,6 +87,7 @@ function findOpenSyntax(lines: string[], commentStarts?: number[]): (string | un
           // Fish reads `\'` here as an escaped quote, so what follows may still be text.
           if (inside === "'" && line[index - 1] === '\\') {
             recordedStarts = undefined
+            onUnclearQuote?.()
           }
         } else if (char === '\\' && inside === "$'") {
           index += 1
@@ -303,9 +308,12 @@ function findCasePatternLines(lines: string[], opensCase: boolean[]): boolean[] 
 /** A line break inside quotes is text, such as a JSON body or a prompt, so its line goes on after it. */
 function splitOutsideQuotes(script: string): string[] {
   const rawLines = script.split('\n')
-  const openSyntax = findOpenSyntax(rawLines)
-  // A quote that never closes was misread, such as fish's `\'` in single quotes.
-  if (HOLDS_TEXT.has(openSyntax.at(-1))) {
+  let isUnclear = false
+  const openSyntax = findOpenSyntax(rawLines, undefined, () => {
+    isUnclear = true
+  })
+  // Kept breaks run commands that are only inserted, so a script read with doubt stays on one line.
+  if (isUnclear || HOLDS_TEXT.has(openSyntax.at(-1))) {
     return rawLines
   }
   const lines: string[] = []
