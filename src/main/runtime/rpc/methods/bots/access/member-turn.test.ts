@@ -124,6 +124,8 @@ beforeEach(async () => {
     'bots.memory.forget',
     'bots.madeUpLater',
     'google.disconnect',
+    'linear.connect',
+    'orcaAccount.signOut',
     'bots.chats.close',
     'google.gmail.search',
     'terminal.create'
@@ -168,7 +170,13 @@ const REFUSED = expect.stringMatching(/^forbidden: Only an Admin can do this\.$/
 
 it('refuses what changes the bot in a Member’s turn, a method nobody decided on too, and nothing else', async () => {
   journals[RANGER_THREAD] = [message('m1', typed('lea'))]
-  for (const method of ['bots.memory.forget', 'bots.madeUpLater', 'google.disconnect']) {
+  for (const method of [
+    'bots.memory.forget',
+    'bots.madeUpLater',
+    'google.disconnect',
+    'linear.connect',
+    'orcaAccount.signOut'
+  ]) {
     expect(await run(method), method).toEqual(REFUSED)
   }
   for (const method of ['bots.chats.close', 'google.gmail.search', 'terminal.create']) {
