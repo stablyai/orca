@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
 import { endThreadSnoozeOnNews, threadSnoozeState } from './thread-notification-snoozes'
@@ -16,7 +16,7 @@ const store = {
   }
 }
 const saved = () => ui.threadNotificationSnoozes?.[pane]
-let now: number
+const now = 1_800_000_000_000
 
 const row = (fields: Partial<AgentStatusIpcPayload>): AgentStatusIpcPayload => ({
   paneKey: pane,
@@ -32,7 +32,7 @@ const row = (fields: Partial<AgentStatusIpcPayload>): AgentStatusIpcPayload => (
 })
 
 beforeEach(() => {
-  now = Date.now()
+  vi.useFakeTimers({ now })
   ui = {
     threadNotificationSnoozes: {
       [pane]: {
@@ -46,16 +46,24 @@ beforeEach(() => {
   }
 })
 
+afterEach(() => {
+  vi.useRealTimers()
+})
+
 describe('a snooze another computer set', () => {
-  it('outlasts a question that a hook answers at once', () => {
-    expect(endThreadSnoozeOnNews(store, row({}))).toBe(true)
+  it('outlasts questions that a hook answers at once, however many', () => {
+    for (const askedAt of [now, now + 2900]) {
+      vi.setSystemTime(askedAt)
+      expect(endThreadSnoozeOnNews(store, row({ stateStartedAt: askedAt }))).toBe(true)
+    }
+    vi.setSystemTime(now + 3000)
+    expect(endThreadSnoozeOnNews(store, row({ stateStartedAt: now + 2900 }))).toBe(true)
     expect(saved()).toMatchObject({ until: now + HOUR })
-    expect(endThreadSnoozeOnNews(store, row({ state: 'done' }), true)).toBe(false)
-    expect(saved()).not.toHaveProperty('cleared')
   })
 
   it('ends on a question that stands, and says when', () => {
-    endThreadSnoozeOnNews(store, row({}), true)
+    vi.setSystemTime(now + 3000)
+    expect(endThreadSnoozeOnNews(store, row({}))).toBe(false)
     expect(saved()).toMatchObject({ cleared: true, returnedAt: now })
   })
 
@@ -66,8 +74,9 @@ describe('a snooze another computer set', () => {
 
   it('is left alone by another session in the pane, also one that has no name yet', () => {
     const other = { providerSession: { key: 'session_id' as const, id: 'session-2' } }
-    endThreadSnoozeOnNews(store, row(other), true)
-    endThreadSnoozeOnNews(store, row({ providerSession: undefined }), true)
+    vi.setSystemTime(now + 3000)
+    endThreadSnoozeOnNews(store, row(other))
+    endThreadSnoozeOnNews(store, row({ providerSession: undefined }))
     expect(saved()).not.toHaveProperty('cleared')
   })
 })
