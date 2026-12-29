@@ -35,7 +35,7 @@ export function SidebarWorktreeStatus({ worktree }: { worktree: Worktree }) {
           tabIndex={0}
           className="inline-flex size-5 shrink-0 items-center justify-center rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
-          <meta.icon className={cn('size-3.5', meta.tone)} />
+          <meta.icon className={cn('size-3.5 [&>circle[stroke]]:fill-none', meta.tone)} />
         </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
