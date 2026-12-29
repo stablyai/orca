@@ -6,10 +6,10 @@ import {
   verifiedProcessKeyFor,
   verifiedProcessKeyValue
 } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
-import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { PaneAgentsPart } from '../../agent-session/status/pane-agents-part'
 import type { TerminalOutputPart } from '../output/terminal-output-part'
 import type { TerminalQueriesPart } from '../query/terminal-queries-part'
+import type { TerminalRecordsPart } from '../records/terminal-records-part'
 import type { LaunchedAgentForeground } from './launched-agent-foreground-verdict'
 import type { ExactAgentName } from './launched-agent-foreground'
 import { readConsistentForegroundEvidence } from './launched-agent-foreground-owner'
@@ -30,12 +30,17 @@ export type LaunchedAgentWriteGuardRuntime = {
   }
 }
 
-export type ReusedWorkerBriefWriteGuardRuntime = LaunchedAgentWriteGuardRuntime &
-  Partial<Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>> & {
-    parts: {
-      queries: Pick<TerminalQueriesPart, 'inspectTerminalProcess'>
-    }
+export type LaunchedAgentForegroundPinRuntime = LaunchedAgentWriteGuardRuntime & {
+  parts: {
+    records: Pick<TerminalRecordsPart, 'getTerminalPtyIdForHandle'>
   }
+}
+
+export type ReusedWorkerBriefWriteGuardRuntime = LaunchedAgentForegroundPinRuntime & {
+  parts: {
+    queries: Pick<TerminalQueriesPart, 'inspectTerminalProcess'>
+  }
+}
 
 /** refuse: write only on agent proof. write-unless-shell: permit unknown. write-if-shell-provable: permit unknown only where a lone shell is provable. */
 export type UnprovableHostPolicy = 'refuse' | 'write-unless-shell' | 'write-if-shell-provable'
@@ -87,9 +92,6 @@ export function pinLaunchedAgentWriteOwnership(
   return { ptyId, ...launchedAgentTerminalBinding(runtime, ptyId), processKey: key }
 }
 
-export type LaunchedAgentForegroundPinRuntime = LaunchedAgentWriteGuardRuntime &
-  Pick<OrcaRuntimeService, 'getTerminalPtyIdForHandle'>
-
 /** Pins the exact verified process in front of a launched or woken agent, refusing a pane that
  *  changes while the host reads it. Null when the host cannot name that process. */
 export async function pinVerifiedLaunchedAgentForeground(
@@ -98,7 +100,7 @@ export async function pinVerifiedLaunchedAgentForeground(
   agent: TuiAgent
 ): Promise<LaunchedAgentWriteOwnership | null> {
   try {
-    const ptyId = runtime.getTerminalPtyIdForHandle(terminalHandle)
+    const ptyId = runtime.parts.records.getTerminalPtyIdForHandle(terminalHandle)
     if (!ptyId) {
       return null
     }
@@ -115,7 +117,7 @@ export async function pinVerifiedLaunchedAgentForeground(
       foreground !== 'agent' ||
       !exact.named ||
       !verifiedProcessKeyValue(exact.foregroundProcessKey) ||
-      runtime.getTerminalPtyIdForHandle(terminalHandle) !== ptyId ||
+      runtime.parts.records.getTerminalPtyIdForHandle(terminalHandle) !== ptyId ||
       after.identity !== before.identity ||
       after.incarnation !== before.incarnation
     ) {
@@ -352,7 +354,7 @@ function readReusedPtyId(
   terminalHandle: string
 ): string | null {
   try {
-    return runtime.getTerminalPtyIdForHandle?.(terminalHandle) ?? null
+    return runtime.parts.records.getTerminalPtyIdForHandle(terminalHandle)
   } catch {
     return null
   }

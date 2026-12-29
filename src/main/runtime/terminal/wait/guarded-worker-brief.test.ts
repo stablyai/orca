@@ -346,9 +346,9 @@ function stepGuardRuntime(options: { readKey: () => string | undefined }): {
         launchedAgentHostProvesAgent: () => false,
         launchedAgentHostProvesShellAlone: () => true
       },
-      output: { subscribeToTerminalData: () => () => {} }
-    },
-    getTerminalPtyIdForHandle: () => 'pty-1'
+      output: { subscribeToTerminalData: () => () => {} },
+      records: { getTerminalPtyIdForHandle: () => 'pty-1' }
+    }
   }
   return { runtime, exactReads: () => exactReads }
 }
@@ -730,7 +730,7 @@ it.each([
   async ({ reusesTerminal }) => {
     let key = 'step-a'
     const fixture = stepFollowupFixture({ foregroundKey: () => key })
-    vi.spyOn(fixture.runtime, 'getTerminalPtyIdForHandle').mockReturnValue('pty-1')
+    vi.spyOn(fixture.runtime.parts.records, 'getTerminalPtyIdForHandle').mockReturnValue('pty-1')
     vi.spyOn(fixture.runtime.parts.input, 'waitForTerminal').mockResolvedValue({
       handle: 'term-1',
       condition: 'tui-idle',
