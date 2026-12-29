@@ -232,8 +232,8 @@ platform :ios do
 
     upload_to_testflight(
       api_key: api_key,
-      # Separate distribution retries processing timeouts against the same binary.
-      skip_waiting_for_build_processing: true,
+      skip_waiting_for_build_processing: false,
+      wait_processing_timeout_duration: TESTFLIGHT_PROCESSING_TIMEOUT_SECONDS,
       distribute_external: false,
     )
   end
