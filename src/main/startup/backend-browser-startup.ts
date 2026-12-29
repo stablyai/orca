@@ -1,3 +1,6 @@
+import { BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD } from '#shared/backend/backend-document-ipc'
+import { BrowserPageCreationPlacement } from '#shared/browser/client-hosting/browser-client-host-placement'
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
 import type { DesktopBrowserBridgeManager } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
@@ -90,6 +93,19 @@ export function startBackendBrowserStartup(
       starting = false
     }
   }
+  registerPairedRuntimeBrowserNextTabPlacement(async (selector) => {
+    const result = await backend.readRuntimeControl(
+      BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+      {
+        channel: 'runtimeEnvironments:prepareBrowserClientHostPlacement',
+        senderId: 0,
+        args: [{ selector }]
+      },
+      AbortSignal.timeout(60_000)
+    )
+    return BrowserPageCreationPlacement.parse(result)
+  })
+
   const offRules = onBrowserPermissionChanged(() => void syncBridge())
   let disposeSsh: (() => void) | undefined
 
@@ -267,6 +283,7 @@ export function startBackendBrowserStartup(
       }
       disposed = true
       stopFollowingPolicy()
+      registerPairedRuntimeBrowserNextTabPlacement(null)
       savedBrowserTabs.dispose()
       offRules()
       manager?.dispose()

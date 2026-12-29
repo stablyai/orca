@@ -1,5 +1,6 @@
 import { loadBrowserHub } from '../../../browser/hub/browser-hub-loader'
 import {
+  prepareNextTabPlacement,
   prepareRuntimeEnvironmentBrowserPlacement as prepare,
   type PlacementHost
 } from './prepare-browser-placement'
@@ -22,4 +23,10 @@ export function prepareRuntimeEnvironmentBrowserPlacement(
   return prepare(userDataPath, args, loadDesktopPlacementHost)
 }
 
-export { lastKnownServerCanStream } from './prepare-browser-placement'
+export function prepareDesktopNextTabPlacement(
+  userDataPath: string,
+  selector: string,
+  enabled: boolean
+) {
+  return prepareNextTabPlacement(userDataPath, selector, enabled, loadDesktopPlacementHost)
+}
