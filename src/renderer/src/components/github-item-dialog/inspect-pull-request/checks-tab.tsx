@@ -213,12 +213,26 @@ export function ChecksTab({
     await fixBrokenGitHubChecks({
       item,
       repoId,
+      repoPath,
+      prRepo,
+      sourceContext,
       fixingChecks,
       failedChecksLength: failedChecks.length,
       list,
+      mountedRef,
       setFixingChecks
     })
-  }, [failedChecks.length, fixingChecks, item, list, repoId])
+  }, [
+    failedChecks.length,
+    fixingChecks,
+    item,
+    list,
+    mountedRef,
+    prRepo,
+    repoId,
+    repoPath,
+    sourceContext
+  ])
 
   const requestCheckDetails = useCallback(
     (check: PRCheckDetail, key: string): void => {

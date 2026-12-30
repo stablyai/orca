@@ -54,6 +54,7 @@ import {
 import { proveStillExited, WslMoveStop } from './execution/wsl-move-driver-exit-recheck'
 import { refuseForUnkeptText } from './execution/wsl-move-driver-unkept-text'
 import { saveWindowsBeforeCommit } from './execution/wsl-move-driver-window-save'
+import { stopIfWslMoveChanged } from './execution/wsl-move-driver-unchanged'
 import { pauseWslMoveScope } from './execution/wsl-move-driver-pause'
 import { quiesceWslMove } from './quiescence/wsl-move-quiesce'
 import { finishWslMove as finish } from './execution/wsl-move-driver-finish'
@@ -269,15 +270,7 @@ async function moveQuiesced(
   } catch (error) {
     throw isWslMoveScopeChanged(error) ? new WslMoveStop('wsl_move_scope_changed') : error
   }
-  // State the payload leaves out (left-behind items, automations on here) is outside the digest.
-  if (
-    again.manifest.manifestSha256 !== quiesced.manifestSha256 ||
-    again.blockers.length > 0 ||
-    JSON.stringify(again.automationsToReenable) !==
-      JSON.stringify(quiesced.automationsToReenable ?? [])
-  ) {
-    throw new WslMoveStop('wsl_move_scope_changed')
-  }
+  stopIfWslMoveChanged(quiesced, again)
   stopIfCancelled()
   deps.progress({ distro, step: 'copying', migrationId, phase: quiesced.phase })
   const staged = await stageWslMove(deps, host, quiesced)
@@ -346,11 +339,11 @@ async function putBack(
   if (detail === 'wsl_move_cancelled') {
     return refusal(detail, { afterPause: true })
   }
-  if (detail === 'wsl_move_scope_changed') {
-    return refusal(detail)
-  }
   if (cause instanceof WslMoveStop && cause.refusal) {
     return cause.refusal
+  }
+  if (detail === 'wsl_move_scope_changed') {
+    return refusal(detail)
   }
   return { outcome: 'reset', ...failed, detail }
 }
