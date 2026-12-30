@@ -32,6 +32,12 @@ const nextFrame = (): Promise<void> => new Promise((resolve) => setTimeout(resol
 
 /** Opens a fold by its label; the button's text also holds its summary or narrow copy. */
 function expand(frame: HTMLElement, label: string): void {
+  if (label === 'Servers') {
+    frame
+      .querySelector<HTMLButtonElement>('[class*="about-servers"] button[aria-expanded]')
+      ?.click()
+    return
+  }
   Array.from(frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
     .find((button) => button.textContent?.trim().startsWith(label))
     ?.click()
@@ -203,7 +209,7 @@ function clickButton(frame: HTMLElement, label: string, index = 0): HTMLButtonEl
 
 /** B · Two-step: the first click arms the same button; nothing restarts until a second click. */
 async function armUpdateAll(frame: HTMLElement): Promise<void> {
-  clickButton(frame, 'Update all')
+  clickButton(frame, 'Update 2')
   await nextFrame()
 }
 

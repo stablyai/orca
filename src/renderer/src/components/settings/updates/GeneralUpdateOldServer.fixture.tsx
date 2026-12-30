@@ -7,9 +7,7 @@ const nextFrame = (): Promise<void> => new Promise((resolve) => setTimeout(resol
 const HELP = 'button[aria-label="About manual update"]'
 
 async function expandServers(frame: HTMLElement): Promise<void> {
-  Array.from(frame.querySelectorAll<HTMLButtonElement>('button[aria-expanded]'))
-    .find((button) => button.textContent?.trim().startsWith('Servers'))
-    ?.click()
+  frame.querySelector<HTMLButtonElement>('[class*="about-servers"] button[aria-expanded]')?.click()
   await nextFrame()
 }
 
