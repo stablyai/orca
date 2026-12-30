@@ -2,7 +2,7 @@ import { useMobileTasksItemSelection } from './use-mobile-tasks-item-selection'
 import { withHostedItemState, type HostedItemState } from './mobile-tasks-item-mapping'
 import { useCallback, useLayoutEffect, useRef, type SetStateAction } from 'react'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { DetailPayload, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
+import type { GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import {
@@ -44,13 +44,7 @@ export function requireGitHubTaskTarget(source: GitHubWorkItem) {
   return target
 }
 
-export function useMobileTasksSelection(
-  hostId: string | undefined,
-  client: RpcClient | null,
-  readDetails: () => DetailPayload | null,
-  // The shared file owner's retire/recover step, run from this listener for each real connection change.
-  onConnectionChange: (connected: boolean) => void
-) {
+export function useMobileTasksSelection(hostId: string | undefined, client: RpcClient | null) {
   const {
     actionItem,
     detailRequestItem,
@@ -83,7 +77,6 @@ export function useMobileTasksSelection(
       if (state !== 'connected') {
         owner.current.revision += 1
       }
-      onConnectionChange(state === 'connected')
     }
     const stop = client?.onStateChange(reconcile)
     if (client) {
@@ -94,7 +87,7 @@ export function useMobileTasksSelection(
       owner.current.live = false
       owner.current.revision += 1
     }
-  }, [client, onConnectionChange])
+  }, [client])
   const setActionItem = useCallback(
     (update: SetStateAction<ActionableTaskItem | null>) => {
       const current = owner.current
@@ -141,31 +134,22 @@ export function useMobileTasksSelection(
     },
     [setActionItem]
   )
-  const claimPublication = useCallback(
-    (item: TaskItem | null, accepted?: DetailPayload | null) => {
-      const current = owner.current
-      const { visit, client: selected, revision } = current
-      const generation = selected?.getGeneration?.()
-      return () => {
-        const details = readDetails()
-        return (
-          current.live &&
-          current.visit === visit &&
-          current.client === selected &&
-          current.revision === revision &&
-          selected?.getState() === 'connected' &&
-          selected.getGeneration?.() === generation &&
-          (item?.provider !== 'github' || sameGitHubTask(current.item, item)) &&
-          (accepted?.provider !== 'github' ||
-            (details?.provider === 'github' &&
-              details.targetKey === accepted.targetKey &&
-              details.headSha === accepted.headSha &&
-              details.baseSha === accepted.baseSha))
-        )
-      }
-    },
-    [readDetails]
-  )
+  const claimPublication = useCallback((item: TaskItem) => {
+    const current = owner.current
+    const { visit, client: selected, revision } = current
+    const generation = selected?.getGeneration?.()
+    return () => {
+      return (
+        current.live &&
+        current.visit === visit &&
+        current.client === selected &&
+        current.revision === revision &&
+        selected?.getState() === 'connected' &&
+        selected.getGeneration?.() === generation &&
+        (item.provider !== 'github' || sameGitHubTask(current.item, item))
+      )
+    }
+  }, [])
   return {
     actionItem,
     detailRequestItem,
