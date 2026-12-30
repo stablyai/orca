@@ -249,7 +249,9 @@ export function createAgentCliAutoUpdate(
         })
         if (!disposed && allowed(fence)) {
           changed?.(
-            result.ok ? { ...update, status: 'succeeded' } : { ...update, status: 'failed', detail }
+            result.ok
+              ? { ...update, status: 'succeeded', version: result.version }
+              : { ...update, status: 'failed', detail }
           )
         }
         return terminal

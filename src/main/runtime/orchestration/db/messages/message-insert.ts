@@ -51,6 +51,9 @@ export type MessageInsert = {
   senderDispatchId?: string
   /** Orca wrote this mail itself, so its payload (and for item mail its sender) stands. */
   orcaAuthored?: OrcaAuthoredMail
+  /** The bot request this answers or tells of, by Orca's own finding; kept in the payload, where a
+   *  sender's word for it never stands. */
+  aboutRequest?: string
   /** The chat the sender addressed (bare session id), before routing rewrote `to` to its mailbox. */
   addressedSession?: string
   /** The Dispatch addressed before its worker's Run took over delivery. */

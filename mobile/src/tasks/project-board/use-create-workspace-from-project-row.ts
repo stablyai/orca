@@ -9,14 +9,14 @@ import {
   splitRepositorySlug
 } from '../item-detail/mobile-tasks-item-mapping'
 import type { WorkspaceCreation } from '../workspace-creation/use-workspace-creation'
-import type { ItemDetailMetadataEffectsModel } from '../item-detail/use-mobile-tasks-item-detail-metadata-effects'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import type { OpenProjectRow } from './use-open-project-row'
 import type { ProjectBoard } from './use-project-board'
 
 /** Opens the create workspace form for a board row, or says that its repository is not in Orca. */
 export function useCreateWorkspaceFromProjectRow(
   screen: Pick<
-    ItemDetailMetadataEffectsModel & ProjectBoard & OpenProjectRow,
+    ListAndDetailEffectsModel & ProjectBoard & OpenProjectRow,
     | 'activeGitHubProjectHost'
     | 'findProjectRowRepo'
     | 'setError'
