@@ -175,6 +175,9 @@ export class RepoLifecycleOperations {
     }
     this.catalog.syncProjectHostSetups()
     // Paired repos may be absent locally while same-ID rows remain on another host; prune only this host.
+    if (removedRepo && !idStillPresent && !pairedHost) {
+      bindProjectMembersToRepoPath(state.projects, removedRepo)
+    }
     const pruneHostId = idStillPresent || scopeToHost ? hostId : null
     const removedWorktreeMetaIds = collectRemovedRepoWorktreeMetaIds(
       state.worktreeMeta,
