@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { mergeGitConfigEnvProtocol } from '#shared/git/commands/git-credential-prompt-env'
 import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import {
@@ -221,6 +222,7 @@ describe('resolveProjectRuntimeContext', () => {
       TF_VAR_region: 'new',
       npm_token: 'plain',
       App_Mode: 'project',
+      database_url: 'project',
       http_proxy: 'blocked',
       Orca_User_Data_Path: 'blocked'
     }
@@ -239,15 +241,21 @@ describe('resolveProjectRuntimeContext', () => {
         const env = { APP_MODE: 'launch' }
         mergeProjectEnvDefaults(context.env, spawnOptions, env)
         expect(env).toEqual(spawnOptions.env)
-        return env
+        return mergeGitConfigEnvProtocol({ DATABASE_URL: 'machine' }, env)
       } finally {
         spy.mockRestore()
       }
     }
-    const windows = { TF_VAR_region: 'new', NPM_TOKEN: 'val:npm', APP_MODE: 'launch' }
+    const windows = {
+      TF_VAR_region: 'new',
+      NPM_TOKEN: 'val:npm',
+      APP_MODE: 'launch',
+      database_url: 'project'
+    }
     expect(await launchOn('win32')).toEqual(windows)
     expect(await launchOn('linux')).toEqual({
       ...windows,
+      DATABASE_URL: 'machine',
       TF_VAR_REGION: 'old',
       npm_token: 'plain',
       App_Mode: 'project'
