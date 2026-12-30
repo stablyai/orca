@@ -29,6 +29,7 @@ export const emptyOutbox = {
   disconnected: () => undefined,
   repliesFilled: () => undefined
 }
+export const noPresses = { pressed: async () => ({}), forget: () => undefined }
 /** For an Orca in which nobody writes. */
 export const noConversations = {
   bot: () => undefined,
@@ -109,6 +110,7 @@ export class FakePlugin {
   }
 
   mentions = false
+  onHistory: PluginChatConnection['history'] = async () => ({ kind: 'unknown' })
 
   private newProcess(): PluginWorkerChatHandle {
     return {
@@ -151,6 +153,7 @@ export class FakePlugin {
         return this.onChange()
       },
       download: async () => ({ kind: 'unknown' }),
+      history: async (...asked) => this.onHistory(...asked),
       busy: async ({ message }, on) => {
         this.changes.push(['busy', message, String(on)])
         return this.onChange()
@@ -234,6 +237,7 @@ class ChatAppTestWorld {
       listAccounts: async () => undefined,
       inbox: emptyInbox,
       outbox: emptyOutbox,
+      presses: noPresses,
       clearPluginData: (pluginKey, account) => {
         if (this.clearFails) {
           throw new Error('disk is full')

@@ -18,6 +18,7 @@ import { PaneOpenings } from './attachment/pane-openings'
 import {
   isHostRefusalError,
   isRecoverablePaneBindingError,
+  isRefusedUntilUserReconnects,
   isRemoteTerminalGoneMessage,
   isRemoteTerminalStaleMessage,
   isRetryableUnboundAttachError
@@ -61,6 +62,7 @@ import type {
 } from '../pty-transport-types'
 import { createPtyOutputProcessor } from '../output/pty-output-processor'
 import { isSshSessionGoneError } from '../host-ownership/ssh-session-gone-verdict'
+import { isRuntimeRequestUnsent } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { isServerTooOldError } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { isServerTooOld } from '@/runtime/rpc/compatibility/too-old-servers'
 import {
@@ -511,8 +513,8 @@ export function createRemoteRuntimePtyTransport(
     return isServerTooOldError(error) && !isServerTooOld(runtimeEnvironmentId)
   }
 
-  /** Nothing retries until the user pairs again or updates the server; the parked replay lets that, or Reconnect, reopen it. */
-  function stopConnectOnHostRefusal(error: unknown): void {
+  /** Stops until the user pairs or connects again, or updates the server; that, or Reconnect, runs the parked replay. */
+  function stopConnectUntilUserReconnects(error: unknown): void {
     bound.stopOpening()
     dropTypingForTooOldServer()
     setAwaitingSshSignIn(false)
@@ -882,7 +884,7 @@ export function createRemoteRuntimePtyTransport(
           return
         }
         if (isServerTooOldError(error)) {
-          stopConnectOnHostRefusal(error)
+          stopConnectUntilUserReconnects(error)
         } else if (bound.handle === expiredHandle) {
           shownErrors.show(runtimeTerminalErrorMessage(error))
         }
@@ -1227,7 +1229,7 @@ export function createRemoteRuntimePtyTransport(
 
   function handleRemoteTerminalError(error: unknown): void {
     if (isServerTooOldError(error)) {
-      stopConnectOnHostRefusal(error)
+      stopConnectUntilUserReconnects(error)
       return
     }
     const message = runtimeTerminalErrorMessage(error)
@@ -1536,8 +1538,8 @@ export function createRemoteRuntimePtyTransport(
             if (!runtimeTerminalErrorMessage(error).includes(ownerChanged)) {
               recovery.markDisconnected()
             }
-            // The pane's card gives the reason; an error over it would outlive pairing again.
-            if (isHostRefusalError(error)) {
+            // The pane's card gives the reason; an error over it would outlive the reconnect.
+            if (isRefusedUntilUserReconnects(error)) {
               dropTypingForTooOldServer()
               return
             }
@@ -1993,8 +1995,8 @@ export function createRemoteRuntimePtyTransport(
         return
       }
       claimGatedInput.abandon()
-      if (isHostRefusalError(error)) {
-        stopConnectOnHostRefusal(error)
+      if (isRefusedUntilUserReconnects(error)) {
+        stopConnectUntilUserReconnects(error)
         return
       }
       if (!bound.connected && isRetryableUnboundAttachError(error)) {
@@ -2021,10 +2023,13 @@ export function createRemoteRuntimePtyTransport(
       userWake.noteReopened()
     }
     const expectation = typing.expectForConnect(options.sessionId)
+    // During a sign-in wait the first connect is still pending, and its caller settles the reattach.
+    const replayEnd = replay && !signInConnectWait ? Promise.withResolvers<void>() : null
     let result: PtyConnectResult | undefined
     try {
-      result = await connectPane(options)
+      result = await connectPane(options, replayEnd?.promise)
     } finally {
+      replayEnd?.resolve()
       const createdFresh = Boolean(result && !result.isReattach && !result.coldRestore)
       typing.settleConnect(expectation, createdFresh)
     }
@@ -2044,7 +2049,8 @@ export function createRemoteRuntimePtyTransport(
   }
 
   async function connectPane(
-    options: Parameters<PtyTransport['connect']>[0]
+    options: Parameters<PtyTransport['connect']>[0],
+    replayEnd?: Promise<void>
   ): Promise<PtyConnectResult | undefined> {
     creation.cancelWait()
     if (recovery.hasOwnerRefresh) {
@@ -2169,7 +2175,7 @@ export function createRemoteRuntimePtyTransport(
       bound.nameHandle(createdTerminal.handle)
 
       if (createdTerminal.isReattach === true) {
-        openings.callbacks.onReattachDetermined?.()
+        openings.callbacks.onReattachDetermined?.(replayEnd)
       }
       bound.bindPty()
       shutdownOutput.register(bound.ptyId)
@@ -2210,8 +2216,17 @@ export function createRemoteRuntimePtyTransport(
           return await reconcilePaneOwner(options, connectLifecycleEpoch)
         }
         const deferral = readTerminalSpawnDeferral(error)
-        if (isHostRefusalError(error)) {
-          stopConnectOnHostRefusal(error)
+        // Why unsent: a create the host may have run would start a second terminal on the replay.
+        if (
+          isHostRefusalError(error) ||
+          (isRefusedUntilUserReconnects(error) && isRuntimeRequestUnsent(error))
+        ) {
+          // The refused capability probes chose this launch; unless a create may have run, the replay asks again.
+          if (!creation.mustReconcile) {
+            creation.forgetReplay()
+            savedOriginOptions = undefined
+          }
+          stopConnectUntilUserReconnects(error)
         } else if (deferral) {
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
           creation.forgetReplay()
