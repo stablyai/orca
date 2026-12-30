@@ -1,5 +1,7 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AppState } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
+import type { BotItemsListRead } from '../../../src/shared/bots/items/bot-item-schema'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -30,7 +32,7 @@ import {
   type PhoneAsk
 } from './items/phone-needs-you-asks'
 import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
-import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
+import { botItemsQueryKey, usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
 import { useBotGroupItemsScope } from './bot-group-items-scope-store'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
 import { phoneAskChatId, useMobileGroupList } from './phone-group-item-source'
@@ -80,6 +82,8 @@ const MemberItemsReader = memo(function MemberItemsReader({
   hostKey,
   botId,
   chatIds,
+  offlineGroupChats,
+  itemsShowing,
   showing,
   reads,
   askReads,
@@ -90,6 +94,8 @@ const MemberItemsReader = memo(function MemberItemsReader({
   hostKey: string
   botId: string
   chatIds: readonly string[] | null
+  offlineGroupChats: readonly string[] | null
+  itemsShowing: boolean
   showing: boolean
   reads: number
   askReads: number
@@ -102,7 +108,21 @@ const MemberItemsReader = memo(function MemberItemsReader({
   ) => void
 }) {
   useLayoutEffect(() => () => forget(botId), [botId, forget])
-  const items = usePhoneBotItems({ client, hostKey, botId, chatIds, showing, reads })
+  const cache = useQueryClient()
+  const current = usePhoneBotItems({
+    client,
+    hostKey,
+    botId,
+    chatIds,
+    showing: itemsShowing,
+    reads
+  })
+  // Everywhere includes the group. Its own cache may still be restoring from the phone.
+  const retained =
+    !current.read && offlineGroupChats
+      ? cache.getQueryData<BotItemsListRead>(botItemsQueryKey(hostKey, botId, offlineGroupChats))
+      : null
+  const items = retained ? { ...current, read: retained } : current
   const tree = usePhoneBotChatTree({ client, botId, showing, reads: askReads })
   const workers = useMemberWorkers(client, botId, showing, askReads)
   const chats = tree.kind === 'tree' ? tree.chats : null
@@ -158,7 +178,8 @@ export function useMobileBotGroupItems({
   now: number
 }) {
   const settledRef = useRef(true)
-  const reads = useRelayedGroupItemReads(incomingReads, visible, online, executionHost, settledRef)
+  const relayed = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
+  const reads = useRelayedGroupItemReads(incomingReads, visible, online, relayed, settledRef)
   const [groupAttempt, setGroupAttempt] = useState(0)
   const groupState = useMobileGroupList(visible, client, groupId, reads.rooms, groupAttempt)
   const { group, allGroups, groupChatIds, groupError } = groupState
@@ -335,6 +356,7 @@ export function useMobileBotGroupItems({
       ).length ?? 0
     )
   }
+  // Direct rooms refresh reads on reconnect. A relay polls only after the first read settles.
   const readers = members.map((bot) => (
     <MemberItemsReader
       key={bot.id}
@@ -342,6 +364,11 @@ export function useMobileBotGroupItems({
       hostKey={hostKey}
       botId={bot.id}
       chatIds={scope === 'group' ? groupChatIds : null}
+      offlineGroupChats={!online && scope === 'all' ? groupChatIds : null}
+      itemsShowing={
+        visible &&
+        (online || !relayed || readOf(bot)?.currentReads === memberItemReads(reads, bot.id))
+      }
       showing={visible}
       reads={memberItemReads(reads, bot.id)}
       askReads={memberAskReads(reads, bot.id)}
@@ -388,11 +415,10 @@ export function useRelayedGroupItemReads(
   reads: BotGroupItemReads,
   visible: boolean,
   online: boolean,
-  executionHost: ExecutionHostId | undefined,
+  relayed: boolean,
   settledRef: RefObject<boolean>
 ): BotGroupItemReads {
   const [tick, setTick] = useState(0)
-  const relayed = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
   useEffect(() => {
     if (!visible || !online || !relayed) {
       return
