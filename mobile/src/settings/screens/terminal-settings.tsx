@@ -147,8 +147,8 @@ export default function TerminalSettingsScreen() {
   // Keep host values/picker at screen root: row-nested PickerModal clips drawer backdrop to ScrollView content.
   const [hostMs, setHostMs] = useState<Record<string, number | null | undefined>>({})
   const [pickerHostId, setPickerHostId] = useState<string | null>(null)
-  const [unsavedHostName, setUnsavedHostName] = useState<string | null>(null)
-  const latestPick = useRef(0)
+  const [unsavedHostIds, setUnsavedHostIds] = useState<readonly string[]>([])
+  const latestPicks = useRef(new Map<string, number>())
 
   const fontSettings = useTerminalFontSettings()
   const predictiveEchoSettings = useTerminalPredictiveEchoSettings()
@@ -179,11 +179,14 @@ export default function TerminalSettingsScreen() {
     }
   }, [hosts, hostClientsById])
 
-  async function selectValue({ id: hostId, name }: HostProfile, value: RestoreValue) {
+  const markSaved = (hostId: string, saved: boolean) =>
+    setUnsavedHostIds((ids) => [...ids.filter((id) => id !== hostId), ...(saved ? [] : [hostId])])
+
+  async function selectValue(hostId: string, value: RestoreValue) {
     const client = hostClientsById.get(hostId) ?? null
     if (!client) {
       triggerError()
-      setUnsavedHostName(name)
+      markSaved(hostId, false)
       return
     }
     const opt = autoRestoreFitOptions(t).find((o) => o.value === value)
@@ -191,26 +194,29 @@ export default function TerminalSettingsScreen() {
       return
     }
     const before = hostMs[hostId]
-    const pick = ++latestPick.current
+    const pick = (latestPicks.current.get(hostId) ?? 0) + 1
+    latestPicks.current.set(hostId, pick)
+    const isLatest = () => pick === latestPicks.current.get(hostId)
     const show = (ms: number | null | undefined) => {
-      if (pick === latestPick.current) {
+      if (isLatest()) {
         setHostMs((prev) => setTerminalAutoRestoreFitMsForHost(prev, hostId, ms))
       }
     }
-    setUnsavedHostName(null)
+    markSaved(hostId, true)
     show(opt.ms)
     try {
       show(await saveTerminalAutoRestoreFitMs(client, opt.ms))
     } catch {
-      if (pick === latestPick.current) {
+      if (isLatest()) {
         triggerError()
-        setUnsavedHostName(name)
+        markSaved(hostId, false)
       }
       // A lost reply may still have saved it.
       show(await readTerminalAutoRestoreFitMs(client).catch(() => before))
     }
   }
 
+  const unsavedHosts = hosts.filter((host) => unsavedHostIds.includes(host.id))
   const pickerHost = pickerHostId ? hosts.find((h) => h.id === pickerHostId) : null
 
   return (
@@ -227,7 +233,7 @@ export default function TerminalSettingsScreen() {
             selected={valueFromMs(pickerHost ? hostMs[pickerHost.id] : null, t)}
             onSelect={(v) => {
               if (pickerHost) {
-                void selectValue(pickerHost, v)
+                void selectValue(pickerHost.id, v)
               }
             }}
             onClose={() => setPickerHostId(null)}
@@ -268,15 +274,17 @@ export default function TerminalSettingsScreen() {
               </SettingsNote>
             ) : null}
             <Presence>
-              {unsavedHostName === null ? null : (
-                <SettingsNote error>
-                  {t(
-                    'app.terminalSettings.leaveAppSaveFailed',
-                    'Your choice for {{name}} wasn’t saved. Try again.',
-                    { name: unsavedHostName }
-                  )}
-                </SettingsNote>
-              )}
+              {unsavedHosts.length === 0
+                ? null
+                : unsavedHosts.map(({ id, name }) => (
+                    <SettingsNote key={id} error>
+                      {t(
+                        'app.terminalSettings.leaveAppSaveFailed',
+                        'Your choice for {{name}} wasn’t saved. Try again.',
+                        { name }
+                      )}
+                    </SettingsNote>
+                  ))}
             </Presence>
           </>
         }

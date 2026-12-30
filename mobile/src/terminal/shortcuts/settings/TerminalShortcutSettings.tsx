@@ -59,8 +59,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
   const loadShortcutLayout = useCallback(() => loadTerminalAccessoryLayout(hasPad), [hasPad])
   const {
     value: customKeys,
-    setValue: setCustomKeys,
-    persist: persistCustomKeys,
+    update: updateCustomKeys,
     refresh: refreshCustomKeys,
     adoptStored: adoptStoredCustomKeys
   } = useSerializedStoredState<CustomKey[]>([], loadCustomKeys, saveCustomKeys)
@@ -71,8 +70,7 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
   const [newKeyAfterPicker, setNewKeyAfterPicker] = useState(false)
   const {
     value: shortcutLayout,
-    setValue: setShortcutLayout,
-    persist: persistLayout,
+    update: updateLayout,
     refresh: refreshShortcutLayout
   } = useSerializedStoredState(defaultLayout, loadShortcutLayout, saveTerminalAccessoryLayout)
 
@@ -92,28 +90,6 @@ export function TerminalShortcutSettings(props: TerminalKeySettingsProps): React
     })
     return () => sub.remove()
   }, [refreshShortcutLayout, refreshCustomKeys])
-
-  const updateLayout = useCallback(
-    (change: (current: typeof shortcutLayout) => typeof shortcutLayout) =>
-      setShortcutLayout((current) => {
-        const next = change(current)
-        persistLayout(next)
-        return next
-      }),
-    [persistLayout]
-  )
-
-  const updateCustomKeys = useCallback(
-    (change: (current: CustomKey[]) => CustomKey[]) =>
-      setCustomKeys((current) => {
-        const next = change(current)
-        if (next !== current) {
-          persistCustomKeys(next)
-        }
-        return next
-      }),
-    [persistCustomKeys]
-  )
 
   const { shownKeys, hiddenKeys } = useMemo(() => {
     const byId = new Map(TERMINAL_ACCESSORY_KEYS.map((key) => [key.id, key]))

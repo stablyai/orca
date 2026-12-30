@@ -11,7 +11,6 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { hostOs } from '../platform/host-os'
 import {
-  defaultNativeChatTextSettings,
   nativeChatFontFamily,
   resetNativeChatTextSettings,
   updateNativeChatTextSettings,
@@ -63,18 +62,11 @@ export default function NativeChatSettingsScreen({ onBack }: { onBack?: () => vo
   const fonts = fontOptions(t)
   const insets = useSafeAreaInsets()
   const { message, action, showActionToast } = useTransientToast()
-  const reset = () => {
-    const { font, ...rest } = settings
-    void resetNativeChatTextSettings()
+  const reset = () =>
     showActionToast(t('settings.nativeChatText.resetDone', 'Text settings reset'), {
       label: t('common.undo', 'Undo'),
-      onPress: () =>
-        void updateNativeChatTextSettings(
-          // The default font was never a choice, so it isn't saved as one.
-          font === defaultNativeChatTextSettings().font ? rest : settings
-        )
+      onPress: resetNativeChatTextSettings()
     })
-  }
 
   // The slider's gesture needs a root here, as Terminal settings has.
   return (
