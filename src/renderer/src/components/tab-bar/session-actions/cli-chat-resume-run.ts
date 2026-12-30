@@ -1,5 +1,5 @@
 import { captureStructuredLaunchSurfaceAddress } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
-import { closeCliChatResumeTerminal, isCliChatResumeSplit } from './cli-chat-resume-close-terminal'
+import { closeCliChatResumeTerminal } from './cli-chat-resume-close-terminal'
 import {
   admitCliChatResumeClose,
   showCliChatResumeLaunchHolder,
@@ -230,10 +230,9 @@ export async function runCliChatResume(
     if (!launch) {
       return
     }
-    // A split's tab stays, and keeps its color.
-    const tabColor = isCliChatResumeSplit(useAppStore.getState(), source)
-      ? null
-      : cliChatResumeTabColor(source)
+    // A split's tab stays and keeps its color; decide transfer from the final close scope.
+    const sourceTabColor = cliChatResumeTabColor(source)
+    let tabColor: string | null = sourceTabColor
     if (chatTabId) {
       if (!isCurrent()) {
         return
@@ -249,6 +248,9 @@ export async function runCliChatResume(
           },
           reopened: () => {
             closing = false
+          },
+          onCloseScope: (split) => {
+            tabColor = split ? null : sourceTabColor
           },
           refused: () => {
             // A newer continuation of this terminal tab answers the merged confirmation itself.

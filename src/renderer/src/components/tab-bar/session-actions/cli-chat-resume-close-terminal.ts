@@ -5,11 +5,11 @@ import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/sessi
 import {
   collectLeafPtyIds,
   collectTabPtyIds
-} from '../../terminal/tab-lifecycle/terminal-close-ptys'
-import { guardRunningTerminalClose } from '../../terminal/tab-lifecycle/running-terminal-close-guard'
-import { closeTerminalSplitPane } from '../../right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
+} from '@/components/terminal/tab-lifecycle/terminal-close-ptys'
+import { guardRunningTerminalClose } from '@/components/terminal/tab-lifecycle/running-terminal-close-guard'
+import { closeTerminalSplitPane } from '@/components/right-sidebar/ai-vault/session-actions/ai-vault-unmounted-split-close'
 import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import { closeTerminalTab } from '../../terminal/tab-lifecycle/terminal-tab-actions'
+import { closeTerminalTab } from '@/components/terminal/tab-lifecycle/terminal-tab-actions'
 import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import {
   captureTerminalSurfaceIdentity,
@@ -32,6 +32,8 @@ export type CliChatResumeCloseHooks = {
   closing: () => void
   /** The host kept the terminal after all, so it runs on. */
   reopened: () => void
+  /** Final close scope once decided: true if only a split leaf closed, false if the whole tab closed. */
+  onCloseScope?: (split: boolean) => void
   /** The user agreed to close, but the terminal changed first, so it stays open; the run
    *  decides whether it, or a newer continuation of the tab, answers. */
   refused: () => void
@@ -46,7 +48,7 @@ export function cliChatResumeClosingPaneKeys(
 }
 
 /** Continuing from a split closes only its own pane. */
-export function isCliChatResumeSplit(state: AppState, source: CliChatResumeSource): boolean {
+function isCliChatResumeSplit(state: AppState, source: CliChatResumeSource): boolean {
   const root = state.terminalLayoutsByTabId[source.tabId]?.root
   return !!root && collectLayoutLeafIdsInOrder(root).length > 1
 }
@@ -387,6 +389,7 @@ export async function closeCliChatResumeTerminal(
       }
       if (stopped) {
         const splitAtClose = isCliChatResumeSplit(useAppStore.getState(), source)
+        hooks.onCloseScope?.(splitAtClose)
         finishAfterExit(splitAtClose)
         closeResumeTerminalSurface(source, leafId, splitAtClose)
         return
@@ -418,6 +421,7 @@ export async function closeCliChatResumeTerminal(
       }
       if (outcome === 'gone' || outcome === 'replaced') {
         const after = validateResumeCloseScope(useAppStore.getState(), scope)
+        hooks.onCloseScope?.(outcome === 'replaced' || after.split)
         finishAfterExit(after.split)
         if (outcome === 'gone' && after.ok) {
           closeResumeTerminalSurface(source, leafId, after.split)
@@ -436,18 +440,37 @@ export async function closeCliChatResumeTerminal(
     }
     const onCancel = (): void => (settling ? undefined : cancel())
     const { workspaceId: worktreeId, tabId } = source
-    if (!isCliChatResumeSplit(useAppStore.getState(), source)) {
+    const closeWholeTab = (skipRunningProcessConfirm: boolean): void => {
       closeTerminalTab(source.tabId, {
         reason: 'user',
         // Continuing is the user's consent to stop this pane's agent, so only other panes' work asks.
-        ...(consents && bindings[leafId] ? { consentedPtyId: bindings[leafId] } : {}),
+        ...(skipRunningProcessConfirm
+          ? { skipRunningProcessConfirm: true }
+          : consents && bindings[leafId]
+            ? { consentedPtyId: bindings[leafId] }
+            : {}),
         preserveWorktreeSelection: true,
         onCancel,
         beforeClose
       })
+    }
+    if (!isCliChatResumeSplit(useAppStore.getState(), source)) {
+      closeWholeTab(false)
       return
     }
     const closePane = (): void => {
+      const checked = validateScope(useAppStore.getState())
+      if (!checked.ok) {
+        if (!started) {
+          hooks.refused()
+        }
+        onCancel()
+        return
+      }
+      if (!checked.split) {
+        closeWholeTab(true)
+        return
+      }
       beforeClose()
       onCancel()
     }
