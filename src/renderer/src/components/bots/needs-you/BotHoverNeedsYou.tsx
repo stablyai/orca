@@ -54,7 +54,10 @@ function askOf(need: BotNeedView, bot: Bot, t: Translate): Ask {
         key: need.key,
         icon: <CircleAlert className={cn(GLYPH, 'text-destructive')} />,
         title: botConnectorTitleText(need.connector.title),
-        detail: t('bots.hover.signIn', 'Needs you to sign in')
+        detail:
+          need.connector.kind === 'telegram' || need.connector.kind === 'lark'
+            ? t('bots.teams.status.attention', 'Needs attention')
+            : t('bots.hover.signIn', 'Needs you to sign in')
       }
     case 'access':
       return {
