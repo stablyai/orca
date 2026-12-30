@@ -10,7 +10,8 @@ import { registerIpcHandlers, type IpcHandleRegistrar } from './lazy-ipc-group'
 import type { ACTIVITY_WINDOW_IPC_CHANNELS } from './register-core-handlers/lazy-secondary-ipc-handlers'
 import { isFullTrustUIRenderer } from './ui'
 
-let latestAgentOpen = 0
+let lastAgentOpen = 0
+let lastDeliveredAgentOpen = 0
 
 export function registerActivityWindowHandlers(
   nativeSettings: NativeSettingsProjection,
@@ -28,13 +29,14 @@ export function registerActivityWindowHandlers(
       if (!target) {
         return false
       }
-      // A click waiting for a reopened owner to load must not replace a newer one.
-      const click = ++latestAgentOpen
+      // A click waiting for a reopened owner to load must not replace a newer one already delivered.
+      const click = ++lastAgentOpen
       return selectWorkspace(workspaceIdentityOf(target.executionHostId, target.worktreeId), {
         focus: true,
         ownerTabId: target.tabId,
         deliver: (owner) => {
-          if (click === latestAgentOpen) {
+          if (click > lastDeliveredAgentOpen) {
+            lastDeliveredAgentOpen = click
             deliverActivityAgentOpen(owner, target)
           }
         }

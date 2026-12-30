@@ -3,6 +3,8 @@ import type { WebContents } from 'electron'
 export type WindowReadyBuffer<T> = {
   deliver: (contents: WebContents, value: T, send: () => void, hold?: boolean) => void
   consume: (contents: WebContents) => T | null
+  /** Drops what every window holds, keeping which renderers are ready. */
+  discardPending: () => void
   reset: () => void
 }
 
@@ -61,6 +63,9 @@ export function createWindowReadyBuffer<T>(ttlMs: number): WindowReadyBuffer<T> 
       const entry = pending.get(contents.id)
       pending.delete(contents.id)
       return entry && Date.now() <= entry.until ? entry.value : null
+    },
+    discardPending: () => {
+      pending.clear()
     },
     reset: () => {
       ready.clear()

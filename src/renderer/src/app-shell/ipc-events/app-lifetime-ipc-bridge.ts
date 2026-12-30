@@ -90,6 +90,7 @@ import { hasNoOwnProjectInWslDistro } from '@/components/wsl-move/wsl-own-distro
 import { setNoOwnWslProjectCheck } from '@/runtime/errors/wsl-bridge-offline-refusal-text'
 import { registerWslHostIpcBridge } from '@/runtime/hosts/wsl/wsl-host-ipc-bridge'
 import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
+import { isLinkOpenModifier } from '@/lib/links/link-open-request'
 
 function isRuntimeEnvironmentActive(): boolean {
   return Boolean(useAppStore.getState().settings?.activeRuntimeEnvironmentId?.trim())
@@ -256,14 +257,36 @@ export function installAppLifetimeIpcEvents(): () => void {
   const agentStatusBridge = registerAgentStatusIpcBridge(unsubs)
   const activityWindow = window.api.activityWindow
   if (activityWindow) {
+    let lastOpen = 0
+    let lastInputAt = 0
+    const recordInput = (event: Event): void => {
+      if (!isLinkOpenModifier(event)) {
+        lastInputAt = Date.now()
+      }
+    }
+    const inputs = new AbortController()
+    window.addEventListener('keydown', recordInput, { capture: true, signal: inputs.signal })
+    window.addEventListener('pointerdown', recordInput, { capture: true, signal: inputs.signal })
+    unsubs.push(() => inputs.abort())
     const openAgent = (target: ActivityAgentTarget): void => {
+      const open = ++lastOpen
+      const clickedAt = Date.now()
+      // A newer click, or the user working in this window meanwhile, takes over from a waiting one.
+      const superseded = (): boolean => open !== lastOpen || lastInputAt >= clickedAt
       void Promise.all([
         import('@/components/activity/thread-list/activity-thread-actions'),
         import('@/lib/workspace/activation/worktree-agent-activation-gate')
       ])
         .then(async ([{ openActivityAgent }, { waitForWorkspaceSessionReady }]) => {
-          await waitForWorkspaceSessionReady()
-          return openActivityAgent(target)
+          // A slow restore (an unreachable SSH host) keeps the click: half-restored state reads as missing.
+          while (!(await waitForWorkspaceSessionReady())) {
+            if (superseded()) {
+              return
+            }
+          }
+          if (!superseded()) {
+            openActivityAgent(target)
+          }
         })
         .catch((error: unknown) => console.error('[activity] agent open failed', error))
     }
