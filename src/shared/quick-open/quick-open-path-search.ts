@@ -258,7 +258,9 @@ function scoreQuickOpenFile(
     const searchStart = endBonus && !term.endsWith('/') ? file.lowerPath.length - term.length : 0
     let termScore = fuzzyMatchIndexedFile(term, file, undefined, searchStart)
     if (termScore !== null) {
-      termScore -= filenameBonus(term, withoutSeparators, file) + endBonus
+      termScore =
+        (nestedTermScore(term, file) ?? termScore - filenameBonus(term, withoutSeparators, file)) -
+        endBonus
     } else if (withoutSeparators !== undefined) {
       let fallback = fuzzyMatchIndexedFile(term, file, withoutSeparators)
       // Only camel-case boundaries can make a later start succeed where the greedy scan failed.
@@ -281,6 +283,26 @@ function scoreQuickOpenFile(
     score += termScore
   }
   return score
+}
+
+/**
+ * Scores a `folder/file` term where the path really holds it, nearest the filename, instead of on
+ * letters scattered over the parent folders. Null for a term without `/` or a path without the term.
+ */
+function nestedTermScore(term: string, file: QuickOpenIndexedFile): number | null {
+  const { lowerPath, lowerFilename } = file
+  const nestedAt = term.includes('/') ? lowerPath.lastIndexOf(term) : -1
+  const score = nestedAt === -1 ? null : fuzzyMatchIndexedFile(term, file, undefined, nestedAt)
+  if (score === null) {
+    return null
+  }
+  // The last `/` typed starts a filename when no other follows, except the one ending a folder path.
+  const name = term.slice(term.lastIndexOf('/') + 1)
+  const nextSlash = lowerPath.indexOf('/', nestedAt + term.length)
+  const inFilename = name !== '' && (nextSlash === -1 || nextSlash === lowerPath.length - 1)
+  return (
+    score - FILENAME_BONUS - (inFilename ? filenamePrefixBonus(lowerFilename, name, undefined) : 0)
+  )
 }
 
 function startsWord({ lowerPath, boundaries }: QuickOpenIndexedFile, at: number): boolean {
