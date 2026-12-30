@@ -1,5 +1,7 @@
 // Fenced code block parsing for Telegram formatting; fence lines keep any indentation.
 
+import { BLOCK_LINE, DIVIDER_LINE, isTableDelimiterRow } from './telegram-markdown-blocks'
+
 type FencedCodeBlock = {
   lang: string
   codeLines: string[]
@@ -59,17 +61,25 @@ function canBeLiteralExample(
   if (previous < 0 || previous === lastLiteralClose) {
     return true
   }
-  if (previous === start - 1 || /^(?:\s|#{1,6}\s|\*\*|__)/.test(lines[previous] ?? '')) {
+  if (previous === start - 1) {
     return false
   }
-  // A list marker can be several lines above a wrapped instruction.
+  // A list marker can be several lines above a wrapped instruction. Stop at the
+  // same block boundaries as the formatter, before a spaced divider can look like a bullet.
   for (let i = previous; i >= 0; i--) {
-    const line = lines[i]?.trimStart()
-    if (!line || /^(?:#{1,6}\s|```|~~~)/.test(line)) {
+    const line = lines[i] ?? ''
+    if (
+      DIVIDER_LINE.test(line) ||
+      parseOpeningFence(line) ||
+      (line.includes('|') && isTableDelimiterRow(lines[i - 1] ?? '', line))
+    ) {
       break
     }
-    if (/^(?:[-*+]|\d+[.)])\s/.test(line)) {
+    if (i === previous && /^(?:\s|#{1,6}\s|\*\*|__)/.test(line)) {
       return false
+    }
+    if (BLOCK_LINE.test(line)) {
+      return !/^\s*(?:[-*+]|\d+[.)])\s/.test(line)
     }
   }
   return true

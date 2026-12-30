@@ -111,9 +111,11 @@ describe('telegram-format', () => {
         '<pre><code class="language-sh">echo ok</code></pre>'
       )
     }
-    expect(markdownToTelegramHtml(`- Finish\n\nMarkdown example\n\n${block}`)).toContain(
-      '<pre><code>````sh\necho ok\n````</code></pre>'
-    )
+    for (const boundary of ['', '---', '___', '* * *', '> note', 'A | B\n--- | ---\na | b']) {
+      expect(
+        markdownToTelegramHtml(`- Finish\n${boundary}\nMarkdown example\n\n${block}`)
+      ).toContain('<pre><code>````sh\necho ok\n````</code></pre>')
+    }
   })
 
   it('restores a literal fence after a CR-only blank line', () => {
