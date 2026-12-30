@@ -4,10 +4,10 @@ import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE as CLAUDE_CODE_REFUSED } from '../c
 import * as codex from '../../shared/agent-accounts/codex/codex-auth-errors'
 import type { AccountSignInResultProps as Props } from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
+import { signInReason, type SignInReason } from './sign-in-failure'
 import { track } from './client'
 
 type Result = Props['result']
-export type SignInReason = NonNullable<Props['reason']>
 export type SignInOutcome = Exclude<Result, 'ok'>
 type Target = { accountId?: string; runtime?: string }
 type Stoppable = { signal: AbortSignal; stopped?: () => string | null }
@@ -49,7 +49,11 @@ export function createSignInAttempt(
   let activeWay = way
   return {
     setWay: (next: Props['way']) => void (activeWay = next),
-    finish: (result?: Result, reason?: SignInReason, planSingleAnswered?: boolean): void => {
+    finish: (
+      result?: Result,
+      reason: SignInReason = 'unknown',
+      planSingleAnswered?: boolean
+    ): void => {
       if (!done && result) {
         done = true
         try {
@@ -59,7 +63,9 @@ export function createSignInAttempt(
             way: activeWay,
             result,
             runtime,
-            ...(reason && (result === 'error' || result === 'refused') ? { reason } : {}),
+            ...(result === 'error' || (provider === 'antigravity' && result === 'refused')
+              ? { reason }
+              : {}),
             ...(planSingleAnswered ? { plan_single_answered: true } : {})
           })
         } catch {}
@@ -101,7 +107,7 @@ export function createSignInTracker(
         return res
       } catch (err) {
         const wasReplaced = replaced || ch?.signal.reason === SIGN_IN_REPLACED
-        attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()))
+        attempt.finish(classifySignInError(err, wasReplaced, ch?.stopped?.()), signInReason(err))
         throw err
       } finally {
         active = active === mark ? null : active

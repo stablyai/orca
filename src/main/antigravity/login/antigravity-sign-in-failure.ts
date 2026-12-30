@@ -17,7 +17,7 @@ import {
   TERMINAL_CONTROL_CHARACTER_PATTERN
 } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
 import { isProxyAuthenticationError } from '../../network/system-proxy-pac-rules'
-import type { SignInReason } from '../../telemetry/account-sign-in-telemetry'
+import type { SignInReason } from '../../telemetry/sign-in-failure'
 import { agyLoginLink } from './antigravity-sign-in-url'
 
 export const SIGN_IN_FAILED = 'Google sign-in for Antigravity failed. Start sign-in again.'
