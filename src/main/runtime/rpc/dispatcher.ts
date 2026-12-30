@@ -18,6 +18,7 @@ import { OrchestrationDispatchRouting } from './orchestration/orchestration-disp
 import type { RpcDispatchStreamingOptions } from './dispatch/dispatcher-stream-options'
 import { mapDispatcherError } from './responses/dispatcher-error-response'
 import { createDispatcherStreamingFeatureEmitter } from './dispatch/dispatcher-streaming-feature-emitter'
+import { keepReadRunActedOn } from './dispatch/keep-read-run'
 import { recordRuntimeFeatureInteraction } from './dispatch/runtime-feature-interaction'
 import type { RpcCallerScope } from './callers/rpc-caller-scope'
 import { runWithActiveRpcCaller } from './callers/active-call'
@@ -217,6 +218,7 @@ export class RpcDispatcher {
   ): Promise<unknown> {
     const { runtime, pinnedCallerScope: scope } = this
     const context = guardedRpcCallContext(runtime, request, options, scope, caller, params)
+    await keepReadRunActedOn(context, request.method, params)
     const { browserRpcRouting } = runtime.parts.browser
     const clientHostedBrowser = await browserRpcRouting.routeToClientPages(
       request.method,

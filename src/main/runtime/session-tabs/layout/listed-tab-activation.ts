@@ -89,6 +89,17 @@ export class ListedTabActivation {
     // Why: the renderer can publish the host's spelling while inventory refresh is pending.
     const worktreeId =
       catalog.getExplicitSessionWorktreeIdSelector(worktreeSelector) ?? askedWorktreeId
+    const readRun = tabs.readRuns.read(opts.clientNavigationId, tabId)
+    if (readRun) {
+      opts.beforeActivate?.({
+        sessionId: readRun.sessionId,
+        worktreeId: toWireWorkspaceId(worktreeId)
+      })
+      const list = await tabs.getMobileSessionTabsForWorktree(worktreeId, undefined, {
+        includeAgentSenders: opts.includeAgentSenders
+      })
+      return this.clientNavigation.apply(list, tabId, 'caller', opts.clientNavigationId)
+    }
     const activation = this.find(worktreeId, tabId, leafId, opts)
     const { tab } = activation
     this.checkWithCaller(activation, tab)
