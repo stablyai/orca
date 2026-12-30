@@ -3,9 +3,9 @@
 import {
   isOrcaSessionId,
   parseOrcaSessionAddress
-} from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '../../../../../../shared/rpc-contract/orchestration/orchestration-params'
-import { sliceAtCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/agent-session/identity/orca-session-address'
+import { ORCHESTRATION_PROGRESS_NOTE_MAX } from '#shared/rpc-contract/orchestration/orchestration-params'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { isDispatchAssignee } from '../../../../orchestration/db/dispatch-context/dispatch-lookup'
 import { resolveWorkerLineage } from '../../../../orchestration/db/dispatch-context/worker-follow-up-lineage'

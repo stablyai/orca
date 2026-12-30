@@ -13,7 +13,7 @@ import {
 } from './workspace-space-decision-details'
 import { getWorkspaceSpaceDeleteState } from '../manager/workspace-space-state-resolution'
 import { getWorkspaceSpaceWorktreeIdentity } from '../manager/workspace-space-delete-selection'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
 import type { useWorkspaceSpaceManagerBindings } from '../manager/use-workspace-space-manager-bindings'
 
 type WorkspaceSpaceManagerBindings = ReturnType<typeof useWorkspaceSpaceManagerBindings>

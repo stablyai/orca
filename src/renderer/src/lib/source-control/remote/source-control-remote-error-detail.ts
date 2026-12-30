@@ -1,8 +1,8 @@
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   PUSH_SUMMARY_ERROR_LINE_PREFIX,
   REMOTE_READ_FAILURE_CAUSE_PATTERN
-} from '../../../../../shared/git/remotes/git-remote-error'
+} from '#shared/git/remotes/git-remote-error'
 
 const REMOTE_OPERATION_DETAIL_MAX_LENGTH = 200
 

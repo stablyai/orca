@@ -1,8 +1,8 @@
 import type { AppState } from '@/store/types'
-import { isRemoteExecutionHostPtyId } from '../../../../../shared/execution-host/remote-execution-host-pty-id'
-import { parsePtySessionId } from '../../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { paneKeyOf } from '../../../../../shared/workspace-layout/workspace-layout-model'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execution-host-pty-id'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { paneKeyOf } from '#shared/workspace-layout/workspace-layout-model'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   terminalProviderSessionIsGone,
   terminalProviderSessionProbePending

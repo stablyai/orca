@@ -10,7 +10,7 @@ import {
   startFileExplorerOp,
   undoFileExplorer
 } from './fileExplorerUndoRedo'
-import { FileWriteRefusedError } from '../../../../../shared/file-write/file-write-disk-precondition'
+import { FileWriteRefusedError } from '#shared/file-write/file-write-disk-precondition'
 
 function gate(): { wait: Promise<void>; open: () => void } {
   let open = (): void => {}
