@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { View } from 'react-native'
+import { Keyboard, View } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
 import { MessageBox } from '../../components/composer-input/MessageBox'
@@ -124,7 +124,15 @@ function NewBotForm(props: NewBotSheetProps) {
   const [receiving, setReceiving] = useState(false)
   const typed = Boolean(typedName?.trim() || purpose.trim())
   const [askingToDiscard, setAskingToDiscard] = useState(false)
-  const leave = () => (typed ? setAskingToDiscard(true) : props.onClose())
+  const leave = () => {
+    if (!typed) {
+      props.onClose()
+      return
+    }
+    // The app's own sheets open at the bottom edge, under a keyboard that is already up.
+    Keyboard.dismiss()
+    setAskingToDiscard(true)
+  }
   const listed = props.computers.find((entry) => entry.id === computerId)
   // A chosen computer that drops out keeps its name, unreachable, so Runs on can move the draft.
   const [lastChosen, setLastChosen] = useState(listed)
