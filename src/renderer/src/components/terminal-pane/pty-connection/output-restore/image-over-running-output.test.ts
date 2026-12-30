@@ -246,6 +246,12 @@ it.each([
     ['onetwo', 'answer']
   ],
   [
+    'answers a query whose start came behind the image that shows it',
+    'o|n|e\x1b[|c|two',
+    'print 1, ask, wait, print 2, image 3, print 3, answer 3, image 4, print 4, print 5',
+    ['onetwo', 'answer']
+  ],
+  [
     'answers a query behind an image that ends in a color',
     'o|ne\x1b[3|1mtwo',
     'print 1, image 2, query, wait, print 3',

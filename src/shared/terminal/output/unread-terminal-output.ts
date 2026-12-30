@@ -275,8 +275,9 @@ export class UnreadOutputScan {
         const text = data.slice(this.readChars, end)
         const found = this.scan.read(text)
         signals += isSkipped ? '' : found
-        this.text += isSkipped ? '\x18' : text
         this.textTail = advanceWholeEscapeTail(this.textTail, text)
+        // The output behind a skipped block can still end a query that began in it.
+        this.text += isSkipped ? `\x18${this.openEscape}` : text
         this.readChars = end
         if (maxNewChars < Infinity && read === undefined) {
           newChars += data.length + BLOCK_CHARS
