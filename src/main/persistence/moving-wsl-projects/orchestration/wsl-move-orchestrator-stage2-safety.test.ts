@@ -123,6 +123,34 @@ describe("Stage 2's own moves", () => {
     expect(ports.start).toHaveBeenCalledTimes(3)
   })
 
+  it('go on once a day, also after a restart, while something merely changed; then stop', async () => {
+    away = true
+    const changed = { outcome: 'refused', code: 'wsl_move_scope_changed', paused: true } as const
+    vi.mocked(ports.start).mockResolvedValue(changed)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000)
+    await ports.advance(6 * 60 * 60_000)
+    expect(ports.start).toHaveBeenCalledTimes(3)
+    restartAs('2.0.0')
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(DAY - 1)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(3)
+    vi.mocked(ports.start).mockResolvedValue({ ...pauseFailed, detail: 'terminals-changed' })
+    await ports.advance(1)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(4)
+    expect(stateOf(orchestrator, 'Ubuntu')).toMatchObject({ kind: 'backoff' })
+    vi.mocked(ports.start).mockResolvedValue(pauseFailed)
+    await ports.advance(DAY)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    expect(ports.start).toHaveBeenCalledTimes(5)
+    expect(stateOf(orchestrator, 'Ubuntu')).toEqual({
+      kind: 'parked',
+      reason: 'attempts-exhausted'
+    })
+  })
+
   it('try a first undone pause again after 2 minutes, a later one after 6 hours', async () => {
     away = true
     vi.mocked(ports.start).mockResolvedValue(pauseFailed)
