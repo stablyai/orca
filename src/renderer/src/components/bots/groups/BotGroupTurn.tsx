@@ -281,12 +281,15 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     const turnKeys = rows.map(() => turn.operationId)
     return nativeChatTurnDiffs(rows, turnKeys).has(turn.operationId)
   }, [working, subagentOpen, messages, projected.subagentRows, turn.operationId])
+  // The person's message was taken out above, so the room's rows cannot prove this turn quiet.
+  // One that wrote to another member did not have "nothing to report" either.
+  const partialTurnKey =
+    subagentOpen || quietAfterChanges || turn.mailed?.length ? undefined : turn.operationId
   const slots = useMemo(
     () =>
       buildNativeChatTranscriptSlots({
         messages: scopeMessages,
-        // The person's message was taken out above, so the room's rows cannot prove this turn quiet.
-        partialTurnKey: subagentOpen || quietAfterChanges ? undefined : turn.operationId,
+        partialTurnKey,
         // A subagent's own rows sit in no turn of the room's.
         turnKeys: scopeMessages.map(() => (subagentOpen ? undefined : turn.operationId)),
         liveTurnKey: working && !subagentOpen ? turn.operationId : undefined,
@@ -306,7 +309,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [
       scopeMessages,
       subagentOpen,
-      quietAfterChanges,
+      partialTurnKey,
       turn.operationId,
       working,
       projection.receipts,
