@@ -27,7 +27,10 @@ export type AutomationOnceEffects = {
 export type AutomationTriggerRunContext = {
   store: Pick<Store, 'listAutomations' | 'listAutomationRuns'> &
     StorePartsPick<{
-      automations: 'getLatestAutomationOccurrence' | 'getAutomationScheduleSpreadMs'
+      automations:
+        | 'getLatestAutomationOccurrence'
+        | 'getAutomationScheduleSpreadMs'
+        | 'recordMissedAutomationGap'
     }> &
     Partial<Pick<Store, 'listAutomationRunsByAutomation'>>
   runs: AutomationRunWriter
@@ -41,6 +44,8 @@ export type AutomationTriggerRunContext = {
     trigger: AutomationRun['trigger']
   ): Promise<AutomationRunFailure | null>
   resolveTarget(automation: Automation): AutomationRunTargetResult
+  /** A WSL host is taking this schedule, or already has: its history must stay as copied. */
+  heldByWslMove(target: AutomationRunTargetResult): boolean
   dispatch(
     automation: Automation,
     run: AutomationRun,
@@ -74,6 +79,11 @@ export async function runScheduledOccurrence(
   if (now < scheduledFor + spreadMs) {
     return
   }
+  const target = ctx.resolveTarget(automation)
+  if (!ctx.heldByWslMove(target)) {
+    // Saved by the write below. A wait here would let a move or a removal in before that write.
+    ctx.store.parts.automations.recordMissedAutomationGap(automation, scheduledFor)
+  }
   if (
     missedBeyondGrace({
       automation,
@@ -89,7 +99,6 @@ export async function runScheduledOccurrence(
   }
 
   // Fold recurring refusals before creating rows so they do not evict real run history.
-  const target = ctx.resolveTarget(automation)
   const refusal = await ctx.describeRefusal(target, automation, 'scheduled')
   // The move can have locked the project during that check.
   if (isAutomationMovingToWsl(automation)) {

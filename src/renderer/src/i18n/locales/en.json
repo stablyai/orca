@@ -22135,6 +22135,7 @@
         "runHistory": {
           "runCountSummary_one": "{{count}} run · {{completed}} completed",
           "runCountSummary_other": "{{count}} runs · {{completed}} completed",
+          "occurrencesAtLeastWithLatest": "At least {{minimum}} times, most recently {{date}}",
           "occurrencesWithLatestCount_other": "{{count}} times, most recently {{date}}",
           "occurrencesCount_other": "{{count}} times",
           "occurrencesCount_one": "{{count}} time",
@@ -31455,6 +31456,7 @@
       "wslMoveOwnedByHost": "This automation's project now runs on its WSL host, which runs this automation there. Orca no longer runs this local copy.",
       "managedHostServer": "Needs migration to {{host}}",
       "missedGraceWindow": "This run was past its missed-run grace window when Orca next checked.",
+      "newerOccurrenceDue": "Orca skipped this because a newer scheduled run was due.",
       "targetMissing": "The automation host is no longer registered, so this automation has nowhere to run.",
       "targetReplaced": "The automation host was removed and re-registered, so this automation must be re-adopted before it can run.",
       "workspaceHostAmbiguous": "The automation workspace spans more than one host, so Orca cannot tell which one to run it on.",

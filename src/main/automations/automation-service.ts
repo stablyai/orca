@@ -29,6 +29,7 @@ import { reportAutomationScheduleDrift } from './dispatch/schedule-drift-report'
 import {
   canDispatchTo,
   describeAdmissionRefusal,
+  isHeldByWslMove,
   recordRefusedAutomationRun
 } from './dispatch/dispatch-refusal'
 import type { RunTerminalRetention } from './terminal-retention/run-terminal-retention'
@@ -319,6 +320,7 @@ export class AutomationService {
         )
         return describeAdmissionRefusal(this.store, automation, trigger, { target, canDispatch })
       },
+      heldByWslMove: isHeldByWslMove,
       resolveTarget: this.resolveTarget,
       dispatch: (automation, run, target) =>
         this.requestDispatch(automation, run, target, generation),

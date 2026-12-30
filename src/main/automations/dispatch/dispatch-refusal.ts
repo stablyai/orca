@@ -36,6 +36,10 @@ export function canDispatchTo(
   return target.ok && 'bot' in target ? launchers.bot : launchers.repo
 }
 
+export function isHeldByWslMove(target: AutomationRunTargetResult): boolean {
+  return target.ok && 'repo' in target && wslMoveRepoBackoff(target.repo) !== null
+}
+
 /** Decide refusals before creating rows so repeated skips can coalesce. */
 export function describeScheduledRefusal(input: {
   target: AutomationRunTargetResult

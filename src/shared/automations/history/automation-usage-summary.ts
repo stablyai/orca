@@ -1,6 +1,7 @@
 import {
   getAutomationRunLastRunAt,
   getAutomationRunListedAt,
+  isLaterAutomationOutcome,
   type AutomationRun,
   type AutomationRunStatus
 } from './automation-run'
@@ -45,7 +46,7 @@ export function summarizeAutomationRunUsage(
   let latest: AutomationRun | null = null
 
   for (const run of runs) {
-    if (!latest || run.createdAt > latest.createdAt) {
+    if (!latest || isLaterAutomationOutcome(run, latest)) {
       latest = run
     }
     const usage = run.usage

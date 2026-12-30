@@ -59,6 +59,8 @@ const COPY: Record<
     ),
   missedGraceWindow: () =>
     translate('automations.runFailures.missedGraceWindow', EN.missedGraceWindow),
+  newerOccurrenceDue: () =>
+    translate('automations.runFailures.newerOccurrenceDue', EN.newerOccurrenceDue),
   targetMissing: () => translate('automations.runFailures.targetMissing', EN.targetMissing),
   targetReplaced: () => translate('automations.runFailures.targetReplaced', EN.targetReplaced),
   workspaceHostAmbiguous: () =>

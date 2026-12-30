@@ -161,6 +161,7 @@ export type BotAutomationRunFacts = Pick<
   | 'automationId'
   | 'createdAt'
   | 'status'
+  | 'errorCode'
   | 'dispatchedAt'
   | 'startedAt'
   | 'occurrenceCount'

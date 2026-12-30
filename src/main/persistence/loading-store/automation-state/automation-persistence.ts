@@ -37,6 +37,7 @@ import {
 } from '../../scheduling-automations/automation-definition-operations'
 import { deleteAutomation as deleteAutomationOperation } from '../../scheduling-automations/automation-definition-removal'
 import { foldAutomationEvent as foldAutomationEventOperation } from '../../scheduling-automations/automation-run-occurrence-folding'
+import { recordMissedAutomationGap as recordMissedAutomationGapOperation } from '../../scheduling-automations/automation-missed-gap'
 import { moveAutomationRunChat as moveAutomationRunChatOperation } from '../../scheduling-automations/automation-run-chat-move'
 import {
   updateAutomations as updateAutomationsOperation,
@@ -190,6 +191,12 @@ export class AutomationPersistence {
 
   createAutomationRun(...args: ArgsAfterOperations<typeof createAutomationRunOperation>) {
     return createAutomationRunOperation(this.getAutomationRunOperations(), ...args)
+  }
+
+  recordMissedAutomationGap(automation: Automation, before: number): AutomationRun | null {
+    const operations = this.getAutomationRunOperations()
+    const { storageAuthority } = this.runtime
+    return recordMissedAutomationGapOperation(operations, storageAuthority, automation, before)
   }
 
   recordRepeatedAutomationSkip(
