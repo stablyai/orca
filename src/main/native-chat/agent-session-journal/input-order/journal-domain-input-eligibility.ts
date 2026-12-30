@@ -105,7 +105,7 @@ export function selectJournalEligibleQueueCard(
   childAcceptsInput = true,
   mailJoinsTurn: boolean | 'urgent' = true,
   picks?: JournalQueuePicks,
-  takesSendNow = false,
+  takesSendNow: boolean | 'past-mail' = false,
   queueBoundary?: 'drain' | 'hold',
   cardJoinsTurn?: (
     card: QueuedMessageRow,
@@ -124,9 +124,10 @@ export function selectJournalEligibleQueueCard(
     return none
   }
   const owed = state.handover.length > 0
-  const mailOnly = owed && !takesSendNow
+  const anySender = takesSendNow === true
+  const mailOnly = owed && !anySender
   // Earlier mail used to stop selection here; a child that cannot take input yet still does.
-  if (owed && !(steer && childAcceptsInput && owedSendsJoin(state.handover, takesSendNow))) {
+  if (owed && !(steer && childAcceptsInput && owedSendsJoin(state.handover, anySender))) {
     return none
   }
   return {
@@ -140,6 +141,7 @@ export function selectJournalEligibleQueueCard(
         activeTurnItemId: state.activeTurnItemId,
         automatic: true,
         mailOnly,
+        personPastMail: takesSendNow === 'past-mail',
         mailJoinsTurn,
         // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.
         ...(queueBoundary

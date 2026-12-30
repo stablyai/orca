@@ -224,6 +224,8 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
   permissionPickedWhileStarting = keptPermission.pickedWhileStarting(this.sessions)
   runningPermissionMode = keptPermission.runningMode(this.sessions)
   permissionModeRefusedByPolicy = keptPermission.refusedByPolicy(this.sessions)
+  /** A person's message cuts the running request; mail Claude has yet to read comes after it. */
+  takesSendNow = () => 'past-mail' as const
   liveTurnId = (id: string) => this.sessions.get(id)?.translator?.currentTurnId
   promptCacheClock = (id: string) => this.sessions.get(id)?.translator?.promptCache.current ?? null
   heldSends = liveChild.claudeHeldSendsOf(this.sessions, this.exits, this.settledExitErrors)

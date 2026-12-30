@@ -165,3 +165,20 @@ it('neither loses nor repeats a message when an update closes partway through a 
     bindOrcadStopTerminalAdmission(new TerminalUpdateAdmission())
   }
 })
+
+it("hands one of a person's steers past unread mail and holds the rest in order", async () => {
+  const current = await turnWithUnread('mail', {
+    wrapAdapter: (adapter) => Object.assign(adapter, { takesSendNow: () => 'past-mail' as const })
+  })
+  await current.send('one').result
+  await eventually(() => expect(texts(current)).toEqual(['work on this', 'unread', 'one']))
+  const two = current.send('two')
+  await two.result
+  const mail = current.send('later mail', undefined, { from: MAIL })
+  await mail.result
+  expect(texts(current)).toEqual(['work on this', 'unread', 'one'])
+  expect(await current.drafts()).toEqual([
+    { messageId: two.id, state: 'waiting' },
+    { messageId: mail.id, state: 'waiting' }
+  ])
+})

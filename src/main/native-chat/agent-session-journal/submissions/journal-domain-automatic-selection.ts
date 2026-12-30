@@ -48,7 +48,7 @@ export function selectJournalAutomaticSubmission(
     ),
     selection.mailJoinsTurn,
     selection.picks,
-    selection.takesSendNow === true,
+    selection.takesSendNow,
     selection.queueBoundary,
     // Codex's boundary is inside a goal turn, which is still at work: a Task waits for its end.
     (card, chat) =>

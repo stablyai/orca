@@ -80,6 +80,7 @@ export function wireStructuredAgentSessionQueuedMessages(
       // Handing a card over after an approval mode pick would cancel the running turn.
       const approvalModeDiffers =
         live.steering.kind === 'codex' && live.steering.approvalModeDiffers
+      const takesSendNow = ctx.deps.adapter.takesSendNow?.(sessionId)
       const queueBoundary = approvalModeDiffers
         ? undefined
         : ctx.deps.adapter.queueBoundaryState?.(sessionId)
@@ -97,7 +98,7 @@ export function wireStructuredAgentSessionQueuedMessages(
             (ctx.deps.adapter.steeringMode?.(sessionId) ??
               ctx.deps.agents.capabilities(record.provider)?.steering) !== 'queue' &&
             (live.steering.kind === 'codex' && live.steering.writingAnswer ? 'urgent' : true)),
-        ...(ctx.deps.adapter.takesSendNow?.(sessionId) ? { takesSendNow: true as const } : {}),
+        ...(takesSendNow ? { takesSendNow } : {}),
         ...(queueBoundary ? { queueBoundary } : {}),
         ...(released ? { cardPicksApply: true as const } : {}),
         ...(released && record ? { picks: { owner: record.provider, saved } } : {})

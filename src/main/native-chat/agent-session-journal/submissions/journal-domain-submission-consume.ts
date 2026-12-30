@@ -44,6 +44,8 @@ type JournalDomainQueueSelection = {
   mail?: JournalMailCustody
   /** Only other agents' mail may join a turn that has not taken in earlier mail yet. */
   mailOnly?: boolean
+  /** The agent reads a person's message ahead of that mail, so theirs may join too. */
+  personPastMail?: boolean
   /** False keeps mail out of a running turn, as for a person's card queued without steering. */
   mailJoinsTurn?: boolean | 'urgent'
   /** Model-step queue boundary while background work keeps the prompt open: `'drain'` drains
@@ -265,7 +267,8 @@ export function nextJournalDomainQueueCard(
         }
         continue
       }
-      if (selection.mailOnly && !mail) {
+      const passesMail = selection.personPastMail && journalDomainAdmittedPersonal(card)
+      if (selection.mailOnly && !mail && !passesMail) {
         // A person's card that could go now holds every later card until earlier mail is taken in.
         return { kind: 'selected', card: null }
       }

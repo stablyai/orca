@@ -270,8 +270,9 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   /** Narrow declared steering to the live acquisition's negotiated support. */
   steeringMode?(sessionId: string): 'inject' | 'queue' | undefined
   /** The live agent takes another send now though earlier ones are still unread: it reads every
-   *  waiting send together. Otherwise later sends wait for the earlier one's turn. */
-  takesSendNow?(sessionId: string): boolean
+   *  waiting send together. Otherwise later sends wait for the earlier one's turn. `'past-mail'`:
+   *  only a person's send, and only past agents' mail, which the agent then reads after it. */
+  takesSendNow?(sessionId: string): boolean | 'past-mail'
   /** Model-step queue boundary while background work keeps a prompt open, or while the provider
    *  runs turns of its own back to back: `'drain'` drains queued follow-ups now; `'hold'` keeps
    *  later mail behind boundary-eligible follow-ups until it settles. */

@@ -21,8 +21,9 @@ export type JournalAutomaticSelection = {
    *  new message by cancelling its prompt (`steering: 'queue'`); that mail waits for the turn's end.
    *  'urgent': only mail marked so, since Codex is writing its answer. */
   mailJoinsTurn: boolean | 'urgent'
-  /** The agent reads a send now with those it has yet to read, so unread sends hold no card. */
-  takesSendNow?: true
+  /** The agent reads a send now with those it has yet to read, so unread sends hold no card.
+   *  'past-mail': unread mail holds no card of a person's, which is read first. */
+  takesSendNow?: true | 'past-mail'
   /** Model-step queue boundary while background work keeps the running prompt open: `'drain'`
    *  drains non-command follow-ups now; `'hold'` keeps later mail behind them until the step ends. */
   queueBoundary?: 'drain' | 'hold'
