@@ -4,7 +4,6 @@ import { useCallback, useEffect, useRef } from 'react'
 import { stripRepoQualifiers } from '../../../../../../shared/work-items/task-query'
 import { taskPageToGitHubApiPage } from '../../../../../../shared/work-items/work-item-pagination'
 import {
-  resolveEmptyPageOutcome,
   applyEmptyPageClamp,
   applyWindowPageLimit
 } from '../../../../../../shared/work-items/work-item-empty-page'
@@ -14,6 +13,10 @@ import { overlayPendingOnTaskPagePages } from '@/components/task-page/github/mut
 import { scopeGitHubTaskSearch } from '../../../../../../shared/work-items/task-github-search'
 import { useGitHubTaskSearchCommit } from '@/components/task-page/github/listing/use-github-task-search-commit'
 import { getTaskPageGitHubRepoArgs } from '@/components/task-page/task-page-source-context'
+import {
+  classifyGitHubNumberedPage,
+  showGitHubNumberedPageFailure
+} from './task-page-github-numbered-result'
 import type { TaskViewPresetId } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 export function useTaskPageGitHubSearchPagination(
   groups: Pick<
@@ -90,14 +93,12 @@ export function useTaskPageGitHubSearchPagination(
         if (paginationGenerationRef.current !== requestGeneration) {
           return
         }
-        if (items.length === 0) {
-          // Derive the count-independent failure reason now, but clamp against committed count in the updater.
-          const { reason } = resolveEmptyPageOutcome({
-            target,
-            failedCount,
-            errorTypes,
-            countedTotalPages: null
-          })
+        const reason = classifyGitHubNumberedPage(result, target)
+        if (reason === 'load-failed') {
+          showGitHubNumberedPageFailure(target)
+          return
+        }
+        if (reason !== 'loaded') {
           if (reason === 'window-unreachable') {
             toast.error(
               translate(
@@ -112,19 +113,6 @@ export function useTaskPageGitHubSearchPagination(
               }
             )
             setProvenPageLimit((previous) => applyWindowPageLimit(previous, target))
-          } else if (reason === 'load-failed') {
-            toast.error(
-              translate(
-                'auto.components.TaskPage.loadPageFailed',
-                'Page {{value0}} could not be loaded from GitHub.',
-                {
-                  value0: String(target + 1)
-                }
-              ),
-              {
-                id: 'work-items-page-load-failed'
-              }
-            )
           } else {
             // Real counts block speculative clamps; use the committed-count ref to explain clean empty clicks without a false failure.
             const committedCount = countedTotalPagesRef.current
