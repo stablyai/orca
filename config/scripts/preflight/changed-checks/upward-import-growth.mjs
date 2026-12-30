@@ -1,4 +1,4 @@
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 import { sourceImportPath } from '../../workspace/source-imports/source-import-path.mjs'
 import { isGrowthExempt } from './growth-rule-scope.mjs'
 
@@ -130,6 +130,7 @@ function upwardImports(file, source, { lower, upper }) {
   if (!file || source === null || !lower.test(file) || isGrowthExempt(file)) {
     return []
   }
+  const ts = getTypeScript()
   const imports = new Map()
   const lines = source.split(/\r?\n/)
   for (const { fileName: specifier, pos } of ts.preProcessFile(source, true, true).importedFiles) {

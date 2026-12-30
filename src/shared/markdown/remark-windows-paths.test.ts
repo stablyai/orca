@@ -70,3 +70,13 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
   ])
   expect(drawn('%COMMONPROGRAMFILES(X86)%\\.cache')).toEqual(['%COMMONPROGRAMFILES(X86)%\\.cache'])
 })
+
+it('keeps the separator before a dotfile in a relative Windows path', () => {
+  // Why: without an underscore, Markdown read `\.` as an escape and dropped the separator.
+  expect(drawn('Check apps\\web\\.env.local and [open](apps\\web\\.env.local)')).toEqual([
+    'Check apps\\web\\.env.local and ',
+    'apps\\web\\.env.local',
+    'open'
+  ])
+  expect(drawn('v1\\.2\\.3-beta.1')).toEqual(['v1.2.3-beta.1'])
+})

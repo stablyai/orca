@@ -10,6 +10,7 @@ import {
 } from './repository-source-control-ai-labels'
 import { useTranslate } from '@/i18n/use-translate'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 type RepositorySourceControlAiCustomCommandProps = {
   /** Deep-link anchor, so a failing repo command can open Settings on this row. */
@@ -36,7 +37,9 @@ export function RepositorySourceControlAiCustomCommand({
   const selectId = useId()
   // Retain empty Repository command intent so selecting that mode cannot snap back before typing.
   const [forceRepoMode, setForceRepoMode] = useState(false)
-  useSaveBeforeWindowClose(value, async () => onCommit(value || undefined))
+  const saveCommand = async (): Promise<void> => onCommit(value || undefined)
+  useSaveBeforeWindowClose(value, saveCommand)
+  useSaveOnClose(() => void saveCommand())
   const hasRepoCommand = isRepoCommand(value)
   const mode =
     hasRepoCommand || forceRepoMode ? CUSTOM_COMMAND_MODE_REPO : CUSTOM_COMMAND_MODE_INHERIT
