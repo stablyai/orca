@@ -21,7 +21,7 @@ export function formatAutomationRunPrecheck(run: AutomationRun): string {
   return output ? `${outcome}; ${output}` : outcome
 }
 
-export function formatAutomationRuns(result: { runs: AutomationRun[] }): string {
+export function formatAutomationRuns(result: { runs: readonly AutomationRun[] }): string {
   if (result.runs.length === 0) {
     return 'No automation runs found.'
   }
@@ -34,7 +34,7 @@ export function formatAutomationRuns(result: { runs: AutomationRun[] }): string 
 }
 
 export function formatAutomationRunsPage(
-  result: { runs: AutomationRun[]; nextCursor: string | null },
+  result: { runs: readonly AutomationRun[]; nextCursor: string | null },
   active: { automationId?: string; limit?: number } = {}
 ): string {
   const runs = formatAutomationRuns(result)

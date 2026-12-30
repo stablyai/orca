@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Loader2, Share2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
@@ -277,11 +278,17 @@ export function SkillShareDialog({
     }
   }
 
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(
+    () => !shareUrl && releaseNotes.trim() !== ''
+  )
+
   return (
     <Dialog open={open} onOpenChange={(next) => !next && !publishing && void close()}>
       {/* Scroll review independently so progress, errors and publishing controls stay visible in short windows. */}
       <DialogContent
         className="grid max-h-[calc(100vh-3rem)] grid-rows-[auto_minmax(0,1fr)_auto] overflow-hidden sm:max-w-xl [&>*]:min-w-0"
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
         {...(skillShareDialogHasDescription(Boolean(shareUrl), publishingNewVersion)
           ? {}
           : { 'aria-describedby': undefined })}
