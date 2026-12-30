@@ -1,14 +1,9 @@
 /** Where each PTY's escape parser stands between accepted payloads, so deliveries that start inside an escape are marked for the renderer. */
 import { advanceTerminalEscapeBoundary } from '../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import type { PreScannedEscapeBoundary } from '../../../runtime/terminal/output/pty-escape-tails'
 
 /** An open escape's state prefix, '' at ground, or null when bytes main never saw make it unknown. */
 export type PtyEscapeBoundary = string | null
-
-/** Pre-scanned boundary transition computed once per chunk in runtime ingestion. */
-export type PreScannedEscapeBoundary = {
-  readonly beforeStatePrefix: string
-  readonly afterStatePrefix: string
-}
 
 // Absent = ground; most PTYs sit at ground between payloads.
 const boundaryByPty = new Map<string, PtyEscapeBoundary>()
