@@ -160,7 +160,8 @@ class WslCommandLoopHandle implements WslCommandLoop {
   }
 
   get witnessesRunning(): boolean {
-    return this.isReady && this._alive && !this.exitNoted
+    // One told to end proves nothing: a hung one can outlive its kill.
+    return this.isReady && this._alive && !this.exitNoted && !this.stopRequested
   }
 
   run(command: string): RemoteCommandChannel {
