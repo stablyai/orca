@@ -293,7 +293,7 @@ it.each([
     const turns: string[] = []
     const answers: string[] = []
     let turnId = 101
-    const cancelledTurns: (number | undefined)[] = []
+    const cancelledTurns: (number | null | undefined)[] = []
     let messagesReady = false
     let answerReady = false
     let emit: ConversationWatchListener = () => {}

@@ -128,7 +128,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     ) {
       return 'done'
     }
-    const result = await seam.cancel(host, key, id, turnId ?? undefined)
+    const result = await seam.cancel(host, key, id, turnId)
     return result.outcome === 'refused' && result.reason !== 'turn_not_running' ? 'retry' : 'done'
   }
   async function deliver(

@@ -142,11 +142,11 @@ export class ExternalConversationSeam {
     host: ExternalConversationHost,
     key: ConversationKey,
     id: string,
-    turnId?: number
+    turnId?: number | null
   ): Promise<Delivery> {
     const seam = { ...this.deps, chain: this.chain }
-    const args = turnId === undefined ? [] : [turnId]
-    // A Stop bound to a turn never lands on a later one.
+    const args = typeof turnId === 'number' ? [turnId] : []
+    // Omitting the turn allows a session-wide Stop. An explicit null must still see no turn.
     const turnIsCurrent = () =>
       turnId === undefined ||
       this.replyTarget(findLink(this.deps.store, key)?.link.paneKey ?? '')?.turnId === turnId
