@@ -296,7 +296,10 @@ function formatListedRelations(issue: LinearMcpIssueListResult['issues'][number]
       `${relation.relationship} ${safe(relation.relatedIssue?.identifier ?? 'unknown issue')}`
   )
   if (issue.relationsMeta?.hasMore) {
-    links.push(`more: orca linear issue ${safe(issue.identifier)} --relations`)
+    // `linear issue` text prints only a relation count, and two workspaces can share an identifier.
+    links.push(
+      `more: orca linear issue ${safe(issue.identifier)} --workspace ${safe(issue.workspace.id)} --relations --json`
+    )
   }
   return links.length > 0 ? `\n  ${links.join(', ')}` : ''
 }

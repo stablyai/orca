@@ -80,7 +80,7 @@ export const LINEAR_MCP_COMMAND_SPECS: CommandSpec[] = [
       'JSON sets result.truncated when a cap held results back; text prints truncated: showing N.',
       'Reuse --cursor from the previous page. Issued cursors bind the workspace; raw Linear cursors still need --workspace.',
       '--priority is 0=none, 1=urgent, 2=high, 3=medium, 4=low. JSON includes priorityLabel on each issue.',
-      '--relations adds relations and relationsMeta to each issue, up to 8 links in each direction. When relationsMeta.hasMore is true, read that issue with orca linear issue <id> --relations.',
+      '--relations adds relations and relationsMeta to each issue, up to 8 links in each direction. When relationsMeta.hasMore is true, read that issue with orca linear issue <id> --workspace <workspaceId> --relations --json.',
       'Pass --relations again with every --cursor page.'
     ]
   },
