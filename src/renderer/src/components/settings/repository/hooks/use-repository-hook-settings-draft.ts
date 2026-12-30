@@ -11,6 +11,7 @@ import {
   type HookSettingsPolicyDraft,
   type LocalHookName
 } from './repository-hook-settings-draft'
+import { useFailedHookScripts } from './use-failed-hook-scripts'
 
 export type UpdateHookSettings = (
   settings: RepoHookSettings,
@@ -21,25 +22,10 @@ export type UpdateHookSettings = (
 export type ScriptSaveStatus = 'saving' | 'saved'
 type ScriptSaveStatuses = Partial<Record<LocalHookName, ScriptSaveStatus>>
 
-/** A script whose save failed, and the stored one it was meant to replace. */
-type FailedScript = { text: string; over: string | undefined }
-type FailedScripts = Partial<Record<LocalHookName, FailedScript>>
-
 function withoutSaved({ setup, archive }: ScriptSaveStatuses): ScriptSaveStatuses {
   return {
     ...(setup === 'saving' && { setup }),
     ...(archive === 'saving' && { archive })
-  }
-}
-
-/** A script stored since the failed save left is newer than the failed text. */
-function withoutReplaced(
-  { setup, archive }: FailedScripts,
-  stored: RepoHookSettings['scripts']
-): FailedScripts {
-  return {
-    ...(setup?.over === stored.setup && { setup }),
-    ...(archive?.over === stored.archive && { archive })
   }
 }
 
@@ -87,16 +73,13 @@ export function useRepositoryHookSettingsDraft({
   const localCommandsPersistForRepoRef = useRef(onUpdateHookSettings)
   const onSaveFailedRef = useRef(onSaveFailed)
   const [scriptSaveStatus, setScriptSaveStatus] = useState<ScriptSaveStatuses>({})
-  // Only shown, never pending: nothing sends it until the owner edits it or picks a policy beside it.
-  const [failedScripts, setFailedScripts] = useState<FailedScripts>({})
-  const storedScripts = getHookSettingsDraft(repo.hookSettings).scripts
-  const storedScriptsRef = useRef(storedScripts)
+  const { failedSetup, failedArchive, watchScripts, forgetFailedScript, forgetFailedScripts } =
+    useFailedHookScripts(repo.hookSettings)
 
   useEffect(() => {
     persistRef.current = onUpdateHookSettings
     onSaveFailedRef.current = onSaveFailed
-    storedScriptsRef.current = storedScripts
-  }, [onUpdateHookSettings, onSaveFailed, storedScripts])
+  }, [onUpdateHookSettings, onSaveFailed])
 
   useEffect(() => {
     if (scriptSaveStatus.setup !== 'saved' && scriptSaveStatus.archive !== 'saved') {
@@ -106,49 +89,38 @@ export function useRepositoryHookSettingsDraft({
     return () => window.clearTimeout(timer)
   }, [scriptSaveStatus])
 
-  const reportSave = useCallback((saving: void | Promise<unknown>, change: HookSettingsChange) => {
-    const unsaved = unsavedChangeRef.current
-    const over = storedScriptsRef.current
-    lastPersistRef.current = saving
-    void Promise.resolve(saving)
-      .catch(() => false)
-      .then((saved) => {
-        // A newer save carries whatever was still unsaved, so it also stands for this one.
-        if (lastPersistRef.current !== saving) {
-          return
-        }
-        if (saved !== false) {
-          forgetSaved(unsaved, change)
-        }
-        if (localCommandsDraftDirtyRef.current) {
-          return
-        }
-        if (saved === false) {
-          setScriptSaveStatus({})
-          const { setupScript, archiveScript } = change
-          setFailedScripts((shown) =>
-            withoutReplaced(
-              {
-                ...shown,
-                ...(setupScript !== undefined && {
-                  setup: { text: setupScript, over: over.setup }
-                }),
-                ...(archiveScript !== undefined && {
-                  archive: { text: archiveScript, over: over.archive }
-                })
-              },
-              storedScriptsRef.current
-            )
-          )
-          onSaveFailedRef.current?.()
-          return
-        }
-        setScriptSaveStatus((shown) => ({
-          ...(shown.setup && { setup: 'saved' }),
-          ...(shown.archive && { archive: 'saved' })
-        }))
-      })
-  }, [])
+  const reportSave = useCallback(
+    (saving: void | Promise<unknown>, change: HookSettingsChange) => {
+      const unsaved = unsavedChangeRef.current
+      const keepFailedScripts = watchScripts(change)
+      lastPersistRef.current = saving
+      void Promise.resolve(saving)
+        .catch(() => false)
+        .then((saved) => {
+          // A newer save carries whatever was still unsaved, so it also stands for this one.
+          if (lastPersistRef.current !== saving) {
+            return
+          }
+          if (saved !== false) {
+            forgetSaved(unsaved, change)
+          }
+          if (localCommandsDraftDirtyRef.current) {
+            return
+          }
+          if (saved === false) {
+            setScriptSaveStatus({})
+            keepFailedScripts()
+            onSaveFailedRef.current?.()
+            return
+          }
+          setScriptSaveStatus((shown) => ({
+            ...(shown.setup && { setup: 'saved' }),
+            ...(shown.archive && { archive: 'saved' })
+          }))
+        })
+    },
+    [watchScripts]
+  )
 
   const persistDraft = useCallback(
     (persist: UpdateHookSettings) => {
@@ -206,11 +178,11 @@ export function useRepositoryHookSettingsDraft({
       const field = hookName === 'setup' ? 'setupScript' : 'archiveScript'
       unsavedChangeRef.current[field] = nextScript
       setHookSettingsDraft(next)
-      setFailedScripts((shown) => ({ ...shown, [hookName]: undefined }))
+      forgetFailedScript(hookName)
       setScriptSaveStatus((shown) => ({ ...withoutSaved(shown), [hookName]: 'saving' }))
       queueScriptDraftPersist()
     },
-    [queueScriptDraftPersist]
+    [forgetFailedScript, queueScriptDraftPersist]
   )
 
   const commitScriptDraft = useCallback(() => flushScriptDraft(), [flushScriptDraft])
@@ -226,8 +198,6 @@ export function useRepositoryHookSettingsDraft({
     },
     [flushScriptDraft]
   )
-  const failedSetup = failedScripts.setup?.text
-  const failedArchive = failedScripts.archive?.text
   const updateHookSettingsPolicyDraft = useCallback(
     (updates: HookSettingsPolicyDraft) => {
       // Otherwise the policy could switch on the stored script while the field shows another.
@@ -250,7 +220,6 @@ export function useRepositoryHookSettingsDraft({
     const next = getHookSettingsDraft(repo.hookSettings)
     if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
       localCommandsPersistForRepoRef.current = onUpdateHookSettings
-      setFailedScripts((shown) => withoutReplaced(shown, next.scripts))
       if (!localCommandsDraftDirtyRef.current) {
         syncHookSettingsDraft(next)
       }
@@ -262,9 +231,10 @@ export function useRepositoryHookSettingsDraft({
     unsavedChangeRef.current = {}
     hookSettingsDraftRef.current = next
     setHookSettingsDraft(next)
-    setFailedScripts({})
+    forgetFailedScripts()
   }, [
     flushScriptDraft,
+    forgetFailedScripts,
     onUpdateHookSettings,
     repo.hookSettings,
     repoHostIdentity,
