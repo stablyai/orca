@@ -3,6 +3,7 @@
 import { useState, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { MessageSquareText } from 'lucide-react-native'
+import { PushLevels } from '../../components/bottom-drawer/BottomDrawer'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
@@ -196,53 +197,54 @@ function MemoryEditor(
     }
   }
   const disabled = !props.online
-  if (editing && memory.read.status === 'ready') {
-    return (
-      <>
-        <MobileBotMemoryEditPage
-          botId={bot.id}
-          fact={editing.fact}
-          draft={editing.draft}
-          onChange={(draft) => setEditing({ ...editing, draft })}
-          text={memory.read.text}
-          disabled={disabled}
-          actions={actions}
-          onClose={() => setEditing(null)}
-        />
-        {guard.prompt}
-      </>
-    )
-  }
+  const edit = memory.read.status === 'ready' ? editing : null
   return (
     <>
-      <SheetHeader
-        title={t('bots.memory.title', 'Memory')}
-        onBack={{ ...props.onBack, onPress: () => guard.back() || props.onBack.onPress() }}
-      />
-      {guard.prompt}
-      {props.banner}
-      <HomeFileBody
-        read={memory.read}
-        name={MEMORY_FILE}
-        title={t('bots.memory.title', 'Memory')}
-        hostName={props.hostName}
-        onRetry={memory.refresh}
-      >
-        {(text) => (
-          <MobileBotMemoryBody
-            client={client}
+      <PushLevels level={edit ? 'fact' : 'memory'} depth={edit ? 1 : 0}>
+        {edit && memory.read.status === 'ready' ? (
+          <MobileBotMemoryEditPage
             botId={bot.id}
-            text={text}
-            topics={topics}
+            fact={edit.fact}
+            draft={edit.draft}
+            onChange={(draft) => setEditing({ ...edit, draft })}
+            text={memory.read.text}
             disabled={disabled}
             actions={actions}
-            onOpenFile={props.onOpenFile}
-            onEdit={(fact) => setEditing({ fact, draft: fact.text })}
-            quickAdd={quickAdd}
-            setQuickAdd={setQuickAdd}
+            onClose={() => setEditing(null)}
           />
+        ) : (
+          <>
+            <SheetHeader
+              title={t('bots.memory.title', 'Memory')}
+              onBack={{ ...props.onBack, onPress: () => guard.back() || props.onBack.onPress() }}
+            />
+            {props.banner}
+            <HomeFileBody
+              read={memory.read}
+              name={MEMORY_FILE}
+              title={t('bots.memory.title', 'Memory')}
+              hostName={props.hostName}
+              onRetry={memory.refresh}
+            >
+              {(text) => (
+                <MobileBotMemoryBody
+                  client={client}
+                  botId={bot.id}
+                  text={text}
+                  topics={topics}
+                  disabled={disabled}
+                  actions={actions}
+                  onOpenFile={props.onOpenFile}
+                  onEdit={(fact) => setEditing({ fact, draft: fact.text })}
+                  quickAdd={quickAdd}
+                  setQuickAdd={setQuickAdd}
+                />
+              )}
+            </HomeFileBody>
+          </>
         )}
-      </HomeFileBody>
+      </PushLevels>
+      {guard.prompt}
     </>
   )
 }
