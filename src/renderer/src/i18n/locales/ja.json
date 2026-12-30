@@ -30675,7 +30675,8 @@
     "compat": {
       "compatible": "ランタイムのクライアントとサーバーは互換性があります。",
       "clientTooOld": "この Orca クライアントは古すぎるため、選択したサーバーに接続できません。このマシンの Orca を更新してください。クライアントのプロトコルは {{clientProtocol}}、サーバーが要求するクライアントのプロトコルは {{requiredProtocol}} です。",
-      "serverTooOld": "このアプリには、{{host}} に新しいバージョンの Orca が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールしてください。それまで、そこで実行中のものはそのまま動き続けます。"
+      "serverTooOld": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールし、再起動してください。それまで、そこで実行中のものはそのまま動き続けます。",
+      "serverTooOldOpenUpdates": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。ステータスバーの「アップデート」を開くと、更新するか、更新方法を確認できます。それまで、そこで実行中のものはそのまま動き続けます。"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "ペアリングコードが無効です。orca://pair?... 形式の URL または生のペアリングデータが必要です。",
