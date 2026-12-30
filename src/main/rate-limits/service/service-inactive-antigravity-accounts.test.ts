@@ -9,11 +9,9 @@ import {
 } from '../../antigravity/accounts/native-account-service'
 import {
   createEncryptedAntigravityAccountStore,
-  type AntigravityAccountStore,
-  type AntigravityAccountVault,
   type StoredAntigravityAccount
 } from '../../antigravity/accounts/native-account-store'
-import { parseAntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
+import { createHarness } from './service-inactive-antigravity.test-fixture'
 import { _resetSecretStoreForTests, setSecretStore } from '#shared/secure-storage/secret-store'
 import { parseUsageReadingSeriesKey } from '#shared/agent-usage/rate-limits/usage-readings-types'
 import { earliestOtherCoolingDownAccountResetAt } from '../../runtime/agent-session/installation/usage-limit-account-usage'
@@ -21,6 +19,7 @@ import { eventSchemas } from '#shared/telemetry/telemetry-event-registry'
 import { track } from '../../telemetry/client'
 import { UsageReadingsStore } from '../readings/usage-readings-store'
 import { sealOrcadSecret, openOrcadSecret } from '../../orcad/credentials/orcad-secret-sealing'
+import * as agySelection from '../../antigravity/accounts/agy-account-selection'
 import * as host from '../../antigravity/accounts/native-account-host'
 import * as probe from '../../antigravity/accounts/native-account-vault-probe'
 import {
@@ -120,62 +119,6 @@ const okRead = (usedPercent: number) => ({
   kind: 'ok' as const,
   limits: antigravityOk(usedPercent)
 })
-
-function createHarness(
-  accounts: StoredAntigravityAccount[],
-  activeCredential: string | null,
-  readError: Error | null = null
-) {
-  let vault: AntigravityAccountVault = {
-    selectedAccountId: accounts[0]?.id ?? null,
-    accounts: structuredClone(accounts)
-  }
-  let current = activeCredential
-  let writeCount = 0
-  const store: AntigravityAccountStore = {
-    read: async () => {
-      if (readError) {
-        throw readError
-      }
-      return structuredClone(vault)
-    },
-    write: async (next) => {
-      writeCount += 1
-      vault = structuredClone(next)
-    }
-  }
-  const writes: string[] = []
-  const read = async () => (current ? parseAntigravityNativeCredential(current) : null)
-  const backend: AntigravityCredentialBackend = {
-    read,
-    readWithoutPrompt: async () => ({ credential: await read() }),
-    automaticSelection: async () => true,
-    write: async (contents, _expected, beforeWrite) => {
-      beforeWrite?.()
-      writes.push(contents)
-      current = contents
-    }
-  }
-  const rateLimits = new RateLimitService()
-  const restore = { signInHoldsLogin: () => false, mayHaveDrifted: () => true }
-  const service = new AntigravityAccountService(store, backend, Date.now, restore, () => true)
-  const recorder = createAntigravityAccountUsageRecorderForService(service)
-  rateLimits.setAntigravityAccountUsageRecorder(recorder)
-  return {
-    rateLimits,
-    recorder,
-    service,
-    setReadError: (error: Error | null) => {
-      readError = error
-    },
-    getVault: () => vault,
-    writes,
-    getWriteCount: () => writeCount,
-    setActiveCredential: (n: string | null) => {
-      current = n
-    }
-  }
-}
 
 const dummyRunner = {
   homePath: '/tmp/fake-home',
@@ -323,6 +266,33 @@ describe.skipIf(skipInactiveAccountPass)(
       } finally {
         await rm(root, { recursive: true, force: true })
       }
+    })
+
+    it("reads the computer's own login only while agy won't renew it, apart from a saved account", async () => {
+      using _on = vi.spyOn(agySelection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+      const harness = createHarness([makeAccount('active')], null, null, '/unused')
+      const read = vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(18))
+      const account = { id: null, email: 'computer@example.com' }
+      // An hour left, asleep during the pass, nine minutes, unknown: only the first starts agy.
+      for (const [time, key = 'expiry'] of [['12:00'], ['12:06'], ['12:51'], ['15:00', 'other']]) {
+        vi.setSystemTime(Date.parse(`2026-12-08T${time}:00Z`))
+        vi.mocked(prepareHostAntigravityRunner).mockImplementation(async () => {
+          vi.advanceTimersByTime(time === '12:06' ? 50 * 60_000 : 0)
+          return dummyRunner
+        })
+        harness.setActiveCredential(fakeCred('computer').replace('expiry', key))
+        await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+        const { antigravityCliLogin: own } = await harness.rateLimits.getState()
+        expect(own).toMatchObject({ updatedAt: START, usageMetadata: { account } })
+        expect(read).toHaveBeenCalledTimes(1)
+      }
+      // Choosing the computer's login doesn't put a saved account with the same login in use.
+      harness.setActiveCredential(fakeCred('active'))
+      harness.getVault().selectedAccountId = null
+      const target = { runtime: 'host', wslDistro: null } as const
+      const { login, accounts } = await harness.recorder.readSnapshot(target)
+      const result = [login?.accountId, accounts[0].active, harness.getWriteCount()]
+      expect(result).toEqual(['active', false, 0])
     })
 
     it('keeps a legacy login address through rotation so signing in again reuses its row', async () => {

@@ -305,6 +305,9 @@ export function antigravityAccountState(
               subject: known.subject,
               authMethod: known.authMethod,
               identityKnown: known.subject !== null,
+              ...(activeAccountId
+                ? ({ accountId: activeAccountId } satisfies LoginAdds<'accountId'>)
+                : {}),
               ...(known.expiresAt === undefined
                 ? {}
                 : known.expiresAt <= now

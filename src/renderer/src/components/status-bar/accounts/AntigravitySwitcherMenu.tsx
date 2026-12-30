@@ -1,5 +1,5 @@
 import React, { useCallback, useState } from 'react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { runWithFinally } from '@/lib/run-with-finally'
 import {
   loadAntigravityAccountSwitchSessions,
@@ -20,6 +20,13 @@ import type {
   AntigravityAccountState,
   AntigravityAccountTarget
 } from '../../../../../shared/agent-accounts/antigravity/antigravity-account-types'
+import {
+  ANTIGRAVITY_CLI_LOGIN_ID,
+  antigravityCliLogin,
+  antigravityCliLoginUsage
+} from '#shared/agent-accounts/antigravity/antigravity-cli-login'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatResetCreditExpiry, formatTimeAgo } from '../usage/provider-usage-labels'
@@ -87,7 +94,10 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
   }
   const unread = state.currentAccount?.unread === true
   const moved =
-    !unread && state.selectedAccountId !== null && state.activeAccountId !== state.selectedAccountId
+    !unread &&
+    !state.signedOutAccountIds &&
+    state.selectedAccountId !== null &&
+    state.activeAccountId !== state.selectedAccountId
   const launchesUse =
     moved &&
     state.restoresSelectionAtLaunch === true &&
@@ -97,6 +107,34 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
       : null
   const changed = moved && (!state.currentAccount || state.activeAccountId === null)
   return { launchesUse, changed }
+}
+
+function cliLoginRow(
+  state: AntigravityAccountState | null,
+  live: ProviderRateLimits,
+  lastRead: ProviderRateLimits | null | undefined,
+  savedReading: (accountId: string) => ProviderRateLimits | null | undefined,
+  t: Translate
+): AntigravitySwitcherRow | null {
+  const cli = antigravityCliLogin(state)
+  if (!cli) {
+    return null
+  }
+  const label = cliLoginLabel('antigravity', t)
+  const cachedUsage = antigravityCliLoginUsage(cli, live, lastRead, savedReading)
+  return {
+    id: ANTIGRAVITY_CLI_LOGIN_ID,
+    label,
+    detail:
+      !cli.active && cachedUsage?.updatedAt
+        ? t('accounts.antigravity.lastReadAgo', 'Last read {{time}}', {
+            time: formatTimeAgo(cachedUsage.updatedAt, t)
+          })
+        : undefined,
+    active: cli.active,
+    current: cli.active,
+    cachedUsage
+  }
 }
 
 export function AntigravitySwitcherMenu(props: AntigravitySwitcherProps): React.JSX.Element {
@@ -200,7 +238,7 @@ function AntigravitySwitcherForOwner({
     openSettingsPage()
   }, [openSettingsPage, openSettingsTarget, owner.target])
 
-  const handleSelectAccount = async (accountId: string): Promise<void> => {
+  const handleSelectAccount = async (accountId: string | null): Promise<void> => {
     if (isSwitching) {
       return
     }
@@ -284,8 +322,11 @@ function AntigravitySwitcherForOwner({
       : (liveAccountId ?? (liveEmail ? emailMatches[0]?.id : activeAccountId))
   const savedLabel = t('accounts.antigravity.saved', 'Saved Google account')
   const rows: AntigravitySwitcherRow[] = (open ? sourceAccounts : []).map((account) => {
-    const active = activeAccountId === account.id
-    const current = active && (selectedAccountId === null || selectedAccountId === account.id)
+    const active = (state?.signedOutAccountIds ? selectedAccountId : activeAccountId) === account.id
+    const current =
+      active &&
+      (selectedAccountId === null || selectedAccountId === account.id) &&
+      !state?.signedOutAccountIds?.includes(account.id)
     const cachedUsage = cachedById.get(account.id)?.rateLimits ?? null
     const label = getOptionalEmailAccountPrimaryLabel(account, savedLabel)
     const namedEmail = account.email && label !== account.email ? account.email : null
@@ -310,7 +351,23 @@ function AntigravitySwitcherForOwner({
     }
   })
 
-  const liveRow = rows.find((row) => row.id === liveRowId)
+  const cliRow = open
+    ? cliLoginRow(
+        state,
+        antigravity,
+        ownerUsage.rateLimits.antigravityCliLogin,
+        (id) => cachedById.get(id)?.rateLimits,
+        t
+      )
+    : null
+  if (cliRow) {
+    rows.unshift(cliRow)
+  }
+
+  const liveRow =
+    cliRow?.active && cliRow.cachedUsage && !chatBilling
+      ? cliRow
+      : rows.find((row) => row.id === liveRowId)
   const unlistedLabel =
     chatBilling?.name ??
     antigravity.usageMetadata?.account?.email ??
@@ -324,6 +381,9 @@ function AntigravitySwitcherForOwner({
     }
     if (row.cachedUsage) {
       return <LiveAccountUsage limits={row.cachedUsage} fetching={false} />
+    }
+    if (row === cliRow && row.active) {
+      return <InlineUsageSkeleton />
     }
     const unread = unreadStatusFor(row.id)
     return unread === null ? null : <AntigravityUnreadUsage status={unread} />
@@ -409,7 +469,7 @@ function AntigravitySwitcherForOwner({
               // Keep the menu open while switching so any running-terminal prompt stays in flow.
               event.preventDefault()
               if (!row.current) {
-                void handleSelectAccount(row.id)
+                void handleSelectAccount(row.id === ANTIGRAVITY_CLI_LOGIN_ID ? null : row.id)
               }
             }}
           >

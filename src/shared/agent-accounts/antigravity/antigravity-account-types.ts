@@ -18,6 +18,9 @@ export type AntigravityAccountSummary = {
 }
 
 export type AntigravityAccountState = {
+  /** Present on hosts with private saved logins. Null means the computer is signed out. */
+  systemDefault?: AntigravityAccountState['currentAccount']
+  signedOutAccountIds?: string[]
   accounts: AntigravityAccountSummary[]
   activeAccountId: string | null
   currentAccount: {
@@ -25,6 +28,8 @@ export type AntigravityAccountState = {
     subject: string | null
     authMethod: string
     identityKnown: boolean
+    /** The saved account this login belongs to. Absent when none does, and from older hosts. */
+    accountId?: string
     /** agy is signed in, but Orca hasn't read which account since its login last changed: that
      *  read may ask for keychain access, so only `accounts.antigravityReadCurrent` makes it. The
      *  other fields are empty and no saved account is active. Absent from older hosts. */

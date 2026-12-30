@@ -79,6 +79,7 @@ export class InactiveAntigravityUsage {
       antigravityGeneration: () => accounts.generation,
       networkProxySettings: this.deps.networkProxySettings,
       publishAccounts: (list, targetKey) => accounts.publish(list, targetKey),
+      publishCliLogin: (limits) => accounts.publishCliLogin(limits),
       publishReadStatus: push
     }
   }

@@ -1,8 +1,10 @@
+import { ANTIGRAVITY_CLI_LOGIN_ID } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
 import { localAccountRuntimeTargetKey } from '../../../shared/agent-accounts/local-account-runtime'
 import { delayUnlessAborted } from '../../../shared/concurrency/abort-aware-delay'
 import type {
   AntigravityAccountUsage,
   InactiveAntigravityReadStatus,
+  ProviderRateLimits,
   RateLimitRuntimeTarget
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
@@ -48,6 +50,7 @@ export type InactiveAntigravityQueueHost = {
   antigravityGeneration: () => number
   networkProxySettings: () => AntigravityUsageProxySettings | undefined
   publishAccounts: (accounts: AntigravityAccountUsage[], targetKey: string) => void
+  publishCliLogin: (limits: ProviderRateLimits) => void
   publishReadStatus: () => void
 }
 
@@ -277,11 +280,20 @@ async function runInactiveAntigravityPass(
       ) {
         continue
       }
+      // The computer may have slept since the pass began.
+      if (account.readBefore !== undefined && Date.now() >= account.readBefore) {
+        reads.set([account.id], null)
+        continue
+      }
       staggerNext = true
       // Why: a switch check already reading this account owns that read and saves its result.
       let renewed = false
       const { outcome } = await (shared ??
         probeInactiveAccount(host, account, runner, signal, async (input) => {
+          // Orca never changes the computer's login; its read starts only when agy won't renew it.
+          if (account.id === ANTIGRAVITY_CLI_LOGIN_ID) {
+            return
+          }
           renewed = true
           pendingUpdates.push({
             ...input,
@@ -308,6 +320,15 @@ async function runInactiveAntigravityPass(
       }
       if (shared) {
         reads.handOff(account.id)
+        continue
+      }
+      if (outcome.kind === 'ok' && account.id === ANTIGRAVITY_CLI_LOGIN_ID) {
+        const usageMetadata = {
+          ...outcome.limits.usageMetadata,
+          account: { id: null, email: account.email }
+        }
+        reads.put(account.id, null)
+        host.publishCliLogin({ ...outcome.limits, usageMetadata })
         continue
       }
       if (outcome.kind === 'ok' && !renewed) {

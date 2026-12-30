@@ -320,6 +320,9 @@ export type RateLimitState = {
   inactiveCodexAccounts: InactiveAccountUsage[]
   /** Saved Antigravity accounts for `antigravityTarget` with last-known cached readings. */
   antigravityAccounts?: AntigravityAccountUsage[]
+  /** The computer's own Antigravity login, last read while a saved account was in use. Absent where
+   *  choosing a saved account also changes that login. */
+  antigravityCliLogin?: ProviderRateLimits | null
   /** Last inactive-read outcome per saved Antigravity account without a reading; absent on older hosts. */
   inactiveAntigravityReads?: InactiveAntigravityRead[]
 }

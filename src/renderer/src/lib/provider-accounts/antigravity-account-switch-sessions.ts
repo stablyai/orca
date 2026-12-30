@@ -15,6 +15,7 @@ import type {
 } from '../../../../shared/agent-accounts/antigravity/antigravity-account-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { ClaudeHostRunningSessionsMove } from '../../../../shared/agent-accounts/managed-account-types'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { getOptionalEmailAccountInlineLabel } from '../../../../shared/agent-accounts/managed-account-display-names'
 import type { AppState } from '@/store/types'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -55,6 +56,9 @@ export function antigravityAccountLabel(
   accountId: string | null,
   emails: Readonly<Record<string, string>>
 ): string {
+  if (accountId === '') {
+    return cliLoginLabel('antigravity', translate)
+  }
   if (accountId === null) {
     return translate('accounts.antigravity.switchSessions.unsavedLogin', "agy's earlier login")
   }
@@ -217,13 +221,13 @@ function moveUnheldTerminals(
 /** Answers the Ask the host left open; it does nothing once a later switch has replaced it. */
 async function answerHostAsk(
   owner: RuntimeClientTarget,
-  accountId: string,
+  accountId: string | null,
   target: AntigravityAccountTarget = { runtime: 'host' }
 ): Promise<ClaudeHostRunningSessionsMove | undefined> {
   const reply = await callRuntimeRpc(
     owner,
     'accounts.antigravitySelect',
-    { target, accountId, answersAsk: true },
+    { target, accountId: accountId || null, answersAsk: true },
     { timeoutMs: 30_000 }
   )
   return reply.runningSessions
@@ -235,7 +239,7 @@ function savedAccountLabel(
 ): string {
   const account = state?.accounts.find((entry) => entry.id === accountId)
   return accountId === null
-    ? antigravityAccountLabel(null, {})
+    ? antigravityAccountLabel(state?.signedOutAccountIds ? '' : null, {})
     : account
       ? getOptionalEmailAccountInlineLabel(
           account,
@@ -251,7 +255,7 @@ export function handleRunningAntigravityTerminalsAfterSelect(args: {
   target: AntigravityAccountTarget
   previous: AntigravityAccountState | null
   next: AntigravityAccountSelectResult
-  accountId: string
+  accountId: string | null
 }): 'show-confirmation' | 'handled' {
   const { owner, target, next, accountId } = args
   if (next.runningTerminals) {
