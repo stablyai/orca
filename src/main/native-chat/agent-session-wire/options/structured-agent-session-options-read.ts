@@ -1,3 +1,5 @@
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionRewindSupport } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { supportsSessionAccountUsage } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-usage'
 import { AGENT_MODEL_CATALOG_PICKER_WAIT_MS } from '../../agent-model-catalog/agent-model-catalog-listing-waiters'
 import {
@@ -67,7 +69,13 @@ export async function readStructuredAgentSessionOptions(
     ))
   let options: Omit<AgentSessionOptionsResult, 'rewind'>
   if (live) {
-    const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
+    const {
+      answeringFor: _answeringFor,
+      catalogListing,
+      effortFixed: _fixed,
+      projectCurrent: _project,
+      ...answer
+    } = live
     options = answer
     // Fill missing live listings from saved catalog state; absent records keep the child’s answer.
     if (!catalogListing && !answer.listedModelIds && store.getConversation(sessionId)) {
@@ -125,6 +133,13 @@ export async function readStructuredAgentSessionOptions(
       displayDefault,
       projectCurrent: live?.projectCurrent
     })
+  if (
+    live?.answeringFor &&
+    saved.model === live.answeringFor &&
+    current.model !== live.current.model
+  ) {
+    current.answeringModel = live.current.model
+  }
   if (independent) {
     const { inventory, fallback, listedModelIds } = restingOptions
     if (saved.model === undefined && current.model && inventory.origin !== 'unknown') {
@@ -192,13 +207,16 @@ export async function readStructuredAgentSessionOptions(
         ? { reportedPermissionMode: options.current.reportedPermissionMode }
         : { reportedPermissionMode: undefined })
     },
-    rewind:
+    rewind: rewindAfterMove(
       phase === 'prepared' || phase === 'provider-succeeded'
         ? { supported: false, reason: 'outcome-unknown' }
         : (adapter.rewindSupport?.(sessionId, agent) ?? {
             supported: false,
             reason: 'unsupported'
           }),
+      record?.movedFrom?.through,
+      session.journal.physicalCursor().epoch
+    ),
     ...structuredAgentSessionThreadGoalReport(capabilities?.threadGoal === true, goalSource, {
       ...contextFloor,
       afterFence: record?.providerContextBoundary?.afterFence
@@ -218,4 +236,12 @@ async function onChatEndpointProfile(
     await import('../../../endpoint-profiles/endpoint-profile-model-picker')
   const picker = await chatEndpointProfilePicker(agent, sessionId)
   return picker ? chatOptionsOnEndpointProfile(result, agent, picker) : result
+}
+
+function rewindAfterMove(
+  support: AgentSessionRewindSupport,
+  through: AgentJournalCursor | undefined,
+  epoch: string
+): AgentSessionRewindSupport {
+  return through?.epoch === epoch ? { ...support, inheritedThrough: through.sequence } : support
 }

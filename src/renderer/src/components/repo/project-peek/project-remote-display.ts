@@ -1,7 +1,7 @@
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import { buildGitHubRepoUrl } from '../../../../../shared/github/repositories/links'
-import { normalizeGitRemoteUrl } from '../../../../../shared/git/remotes/git-remote-identity'
-import { getGitRemoteProviderIdentity } from '../../../../../shared/project/host-setup/project-host-setup-projection'
+import type { Repo } from '#shared/repository/repo-types'
+import { buildGitHubRepoUrl } from '#shared/github/repositories/links'
+import { normalizeGitRemoteUrl } from '#shared/git/remotes/git-remote-identity'
+import { getGitRemoteProviderIdentity } from '#shared/project/host-setup/project-host-setup-projection'
 import { parseRemoteRepo } from '../../right-sidebar/source-control/review/remote-repo'
 
 export type ProjectRemoteDisplay = {

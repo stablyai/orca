@@ -146,17 +146,20 @@ export async function activateBackendRuntime(
   await configureOrcadSessionScanner(runtimeUserDataPath)
   // Initialize sealing before Store load unseals protected settings.
   await timed('secret-store', () => host.prepareSecrets(runtimeUserDataPath))
-  const {
-    store: profileStore,
-    authority: profileStateAuthority,
-    teamCapabilitiesKnown
-  } = await timed('profile', () => createOrcadProfileStateStartup(runtimeUserDataPath, host))
+  const { store: profileStore, authority: profileStateAuthority } = await timed('profile', () =>
+    createOrcadProfileStateStartup(runtimeUserDataPath, host)
+  )
   profileShutdown.store = profileStore
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
-  await host.prepareFirstRunEducation?.(profileStore, { teamCapabilitiesKnown })
+  await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
   installOrcadDaemonProviderRelayRoute(daemonStartup, profileStore)
   const { installOrcadUsageService } = await import('../orcad/host-runtime/orcad-usage-service')
-  const usageClients = installOrcadUsageService(profileStore, runtimeUserDataPath, registerCleanup)
+  const usageClients = installOrcadUsageService(
+    profileStore,
+    runtimeUserDataPath,
+    registerCleanup,
+    host.getUsageTelemetry?.()
+  )
   registerCleanup(() => worktreeRemovalLifetime.close())
   await timed('worktree-removals', () => prepareWorktreeRemovalsForStore(profileStore))
   const observedPaneIdentities = new AgentStatusObservedPaneIdentities()
@@ -273,7 +276,8 @@ export async function activateBackendRuntime(
     chatJournal.maintenanceAfter,
     chatJournal.open
   )
-  const relay = await attachOrcadRuntimeServices({
+  const { relay, orcaAccount } = await attachOrcadRuntimeServices({
+    openBrowser: host.openBrowser,
     runtime,
     store: profileStore,
     userDataPath: runtimeUserDataPath,
@@ -314,11 +318,17 @@ export async function activateBackendRuntime(
   // Recover browser/orchestration authority before clients attach to the runtime graph.
   attachSharedRuntimeHostPorts(runtime, {})
 
-  await restoreOrcadTerminalAuthority(runtime, timed, featureReadiness, getLocalPtyProvider)
+  await restoreOrcadTerminalAuthority(
+    runtime,
+    timed,
+    featureReadiness,
+    getLocalPtyProvider,
+    host.windowRestoresTerminals
+  )
 
   registerOrcadRuntimeShutdownSteps(runtime, profileStore, registerCleanup)
   returnFreePagesAtStop = () => maintainOrcadOrchestrationDbAtQuit(runtime)
-  // Recovery establishes terminal/dispatch identities before fencing observations; replay startup statuses into the resume recorder too.
+  // Replay startup statuses even when the window will restore terminal identities later.
   const hooks = bindSharedRuntimeAgentHooks(
     runtime,
     agentHookServer,
@@ -326,7 +336,10 @@ export async function activateBackendRuntime(
     observedStatusCapture
   )
   registerCleanup(hooks)
-  await publishOrcadRuntimeGraph(runtime, { permanentHeadless: !host.desktopTerminal })
+  await publishOrcadRuntimeGraph(runtime, {
+    permanentHeadless: !host.desktopTerminal,
+    windowRestoresTerminals: host.windowRestoresTerminals
+  })
 
   const connector = await installOrcadConnectorHost(
     runtime,
@@ -371,7 +384,13 @@ export async function activateBackendRuntime(
   )
   worktreeRemovalLifetime.resume(() => runtime.parts.workspaces.finishInterruptedWorktreeRemovals())
   sweepOrcadWorktreeTrash(profileStore, worktreeRemovalLifetime.signal)
-  const { automations } = startOrcadSchedulers(runtime, profileStore, usageClients, registerCleanup)
+  const { automations } = startOrcadSchedulers(
+    runtime,
+    profileStore,
+    usageClients,
+    registerCleanup,
+    host.getAutomationTelemetryTick?.()
+  )
   connector.connect()
   relay.start(rpc)
   startOrcadDesktopPushService(runtime, rpc)
@@ -405,7 +424,7 @@ export async function activateBackendRuntime(
     registerCleanup
   })
   const codexRuntimeHome = accountLaunch?.codexRuntimeHome ?? null
-  const extra = { stats, automations, getAdditionalCodexHomePaths }
+  const extra = { orcaAccount, stats, automations, getAdditionalCodexHomePaths }
   host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome })
   return { readiness }
 }

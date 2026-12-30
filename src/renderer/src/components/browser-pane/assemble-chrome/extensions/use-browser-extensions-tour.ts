@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { isContextualTourSessionConsumed } from '@/store/slices/ui/contextual-tour-start-gates'
-import type { ContextualTourId } from '../../../../../../shared/feature-education/contextual-tours/contextual-tours'
-import type { FeatureInteractionState } from '../../../../../../shared/feature-education/interactions/feature-interactions'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
 import {
   activeBrowserExtensionsBanner,
   type BrowserExtensionsBannerAssignmentReply
-} from '../../../../../../shared/browser/extensions/browser-extensions-banner'
+} from '#shared/browser/extensions/browser-extensions-banner'
 import { requestContextualTourWhenReady } from '@/components/contextual-tours/request-contextual-tour-when-ready'
 
 // Why renderer start: "a later visit" means the browser was first opened before this app session.

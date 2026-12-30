@@ -141,6 +141,16 @@ describe('bot package export and archive', () => {
           id: 'teammate',
           name: 'A teammate made this in their chat',
           bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat', home: 'acct-teammate' }
+        }),
+        automation({
+          id: 'asker',
+          name: 'Made for somebody who asked',
+          bot: {
+            botId: bot.id,
+            runsIn: 'new',
+            resultsTo: 'chat',
+            isFor: { kind: 'unknown', notOwner: true }
+          }
         })
       ]
     })

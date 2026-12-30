@@ -88,7 +88,7 @@ export function useMobileNativeChatComposerMenu(input: {
   const { cursor, place: placeCaret } = field
   const [menuKind, setMenuKind] = useState<MenuKind | null>(null)
 
-  const { catalog, commandAvailable } = useMobileNativeChatComposerCatalog({
+  const { catalog, acceptsCommandText } = useMobileNativeChatComposerCatalog({
     agent,
     structuredCatalog,
     skillDiscovery,
@@ -138,10 +138,17 @@ export function useMobileNativeChatComposerMenu(input: {
         catalog.discovery,
         null,
         catalog.sessionSkills,
-        commandAvailable,
+        acceptsCommandText,
         fileOnlyActive ? undefined : botMenu.nameMatches
       ),
-    [beforeCaret, catalog, commandAvailable, input.skillsOnly, fileOnlyActive, botMenu.nameMatches]
+    [
+      beforeCaret,
+      catalog,
+      acceptsCommandText,
+      input.skillsOnly,
+      fileOnlyActive,
+      botMenu.nameMatches
+    ]
   )
   const mention = autocomplete.mode === 'mention' ? autocomplete : null
   const isFileOnlyMention = botMenu.isFileOnlyMention(mention)

@@ -8,6 +8,7 @@ import {
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
 } from './structured-agent-session-usage-limit-chain'
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type { UsageLimitContinueDeps } from './structured-agent-session-usage-limit-continue-deps'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
@@ -65,6 +66,20 @@ export function isUsageLimitCutStillBlocked(
   }
   const hold = holds.verdict(id, { ...cut, resetsAt: cut.resetsAt }, now)
   return hold.unknownReset || hold.resetsAt > now
+}
+
+/** False once reset, for one model's limit and for an unnamed one: subagents may be working. */
+export function wholeAccountStillSpent(cut: HostUsageLimitCut & SwitchReset, now: number): boolean {
+  const spent = cut.blockers?.filter(
+    (b) => b.provider === 'codex' || b.scope === '5h' || b.scope === '7d'
+  )
+  if (!spent?.length && cut.window !== 'session' && cut.window !== 'weekly') {
+    return false
+  }
+  // A switch's time only stands in for a reset the limit never named.
+  const resetsAt = cut.resetFromSwitch ? undefined : cut.resetsAt
+  const limit = { resetsAt, turnEndedAt: cut.turnEndedAt ?? now }
+  return effectiveCutCooldownResetAt(limit, now, spent) > now
 }
 
 export function usageLimitAsleep(
@@ -205,13 +220,20 @@ export function resolvePublishedUsageLimitState(args: {
   const published = publishedUsageLimitContinue(cut, hold, state)
   const chainEligible =
     args.record?.provider === 'antigravity' ? cut.chain === 0 : isEligibleSwitchChain(cut.chain)
-  const canSwitch = chainEligible && published?.state === 'scheduled' && !published.limitedAccount
+  const canSwitch =
+    chainEligible &&
+    published?.state === 'scheduled' &&
+    (!published.limitedAccount || hold.spentHost)
   const earlier =
     canSwitch &&
     !hold.unknownReset &&
     args.record?.location.wslDistro === null &&
     args.now !== undefined
-      ? args.auto?.earliestSwitchResetAt?.(args.record, args.now, cut.turnEndedAt)
+      ? args.auto?.earliestSwitchResetAt?.(
+          hold.spentHost ? { ...args.record, launchedAccount: undefined } : args.record,
+          args.now,
+          cut.turnEndedAt
+        )
       : undefined
   return earlier &&
     args.now !== undefined &&

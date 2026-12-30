@@ -1,5 +1,5 @@
 import { AlertTriangle, CheckCircle2, Download, RotateCw } from 'lucide-react'
-import type { BunAotRuntimeStatus } from '../../../../../shared/runtime/bun-aot-runtime-contract'
+import type { BunAotRuntimeStatus } from '#shared/runtime/bun-aot-runtime-contract'
 import { Button } from '../../ui/button'
 import {
   Dialog,
