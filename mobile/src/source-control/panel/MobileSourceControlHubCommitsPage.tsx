@@ -56,6 +56,7 @@ export function MobileSourceControlHubCommitsPage({
       refreshKey={`${statusHead ?? ''}:${upstream?.ahead ?? ''}:${upstream?.behind ?? ''}`}
       branchName={state.branchLabel}
       checkout={status?.branch || (statusHead ?? '')}
+      head={statusHead}
       review={state.baseReview}
       busyAction={state.busyAction}
       actionError={state.actionError}

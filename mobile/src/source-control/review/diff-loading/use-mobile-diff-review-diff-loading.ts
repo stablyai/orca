@@ -249,6 +249,7 @@ export function useMobileDiffReviewDiffLoading(input: DiffLoadingInput): ReviewD
           prefetchPlan.target,
           prefetchPlan.neighbours[index]!
         )
+        trimKeptDiffs(queryClient)
         if (!cancelled && index + 1 < prefetchPlan.neighbours.length) {
           await waitMs(PREFETCH_BETWEEN_NEIGHBOURS_MS)
         }

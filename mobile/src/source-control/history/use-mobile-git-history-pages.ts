@@ -32,6 +32,7 @@ export function useMobileGitHistoryPages({
   connState,
   worktreeId,
   checkout,
+  head,
   review,
   refreshKey,
   refreshNonce
@@ -42,6 +43,7 @@ export function useMobileGitHistoryPages({
   worktreeId: string
   /** The full ref or detached commit listed; the commits last read are kept for it alone. */
   checkout: string
+  head: string | null
   review: SourceControlReviewBase | null
   refreshKey: string
   refreshNonce: number
@@ -131,7 +133,10 @@ export function useMobileGitHistoryPages({
             readAt: Date.now()
           }
           setLoaded(read)
-          queryClient.setQueryData(keptKey, read)
+          // The computer may have switched branches since the status that named this one.
+          if (head && history.result.currentRef?.revision === head) {
+            queryClient.setQueryData(keptKey, read)
+          }
         }
       } catch (err) {
         if (generation.current === current) {
@@ -154,6 +159,7 @@ export function useMobileGitHistoryPages({
   }, [
     client,
     connState,
+    head,
     hostId,
     keptKey,
     queryClient,

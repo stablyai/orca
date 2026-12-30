@@ -46,6 +46,8 @@ export type MobileGitHistoryListProps = {
   branchName?: string
   /** The full ref, or the commit a detached HEAD is on. */
   checkout?: string
+  /** The commit that checkout is at. */
+  head?: string | null
   review?: SourceControlReviewBase | null
   busyAction?: string | null
   actionError?: string | null
@@ -73,6 +75,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   refreshKey = '',
   branchName,
   checkout = '',
+  head = null,
   review = null,
   busyAction = null,
   actionError = null,
@@ -100,6 +103,7 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
       connState,
       worktreeId,
       checkout,
+      head,
       review,
       refreshKey,
       refreshNonce
