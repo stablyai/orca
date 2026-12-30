@@ -5,9 +5,9 @@ import argparse, ctypes, json, os, platform, select, shutil, signal, subprocess,
 
 MAC = platform.system() == 'Darwin'
 ap = argparse.ArgumentParser()
-ap.add_argument('--work', required=True); ap.add_argument('--out', required=True)
-ap.add_argument('--mode', choices=['ready', 'cold', 'work'], required=True)
-ap.add_argument('--rounds', type=int, required=True); ap.add_argument('arms', nargs='+')
+ap.add_argument('--work', required=True); ap.add_argument('--part', required=True); ap.add_argument('--out', required=True)
+ap.add_argument('--mode', choices=['ready', 'cold', 'work', 'cmd'], required=True)
+ap.add_argument('--rounds', type=int, required=True); ap.add_argument('--block', type=int, required=True, help='rounds between page cache refreshes, 0 for never'); ap.add_argument('arms', nargs='+')
 a = ap.parse_args()
 WORK = os.path.realpath(a.work)
 arms = [x.split('=', 1) for x in a.arms]
@@ -86,7 +86,7 @@ def sample(name, slot, rnd, pos):
             if not c: raise RuntimeError('server exited: ' + open(err.name).read()[-800:])
             out += c
         r['ready_ms'] = (time.monotonic() - t0) * 1000
-        if a.mode == 'work':
+        if a.mode in ('work', 'cmd'):
             def cli(*args):
                 t = time.monotonic()
                 q = subprocess.run([exe, '--orca-internal-child', 'cli', *args, '--json'], cwd=base, env=env, capture_output=True, timeout=90)
@@ -94,8 +94,17 @@ def sample(name, slot, rnd, pos):
                 return (time.monotonic() - t) * 1000
             git = ['git', '-c', 'user.name=o', '-c', 'user.email=o@example.invalid']
             for g in (['init', '-q'], ['commit', '-q', '--allow-empty', '-m', 'x']): subprocess.run(git + g, cwd=proj, env=env, check=True)
-            time.sleep(3); r['boot'] = snapshot(slot, p.pid)
             sel = f'path:{proj}'
+        if a.mode == 'cmd':
+            cli('repo', 'add', '--path', proj); time.sleep(1.5)
+            quick = [['status'], ['repo', 'list'], ['worktree', 'list'], ['terminal', 'list'], ['worktree', 'show', '--worktree', sel], ['worktree', 'ps'],
+                ['repo', 'show', '--repo', sel], ['repo', 'search-refs', '--repo', sel, '--query', 'ma'], ['automations', 'list'], ['project', 'list'],
+                ['host', 'list'], ['workspace', 'cleanup', 'rules'], ['environment', 'list'], ['mcp', 'list']]
+            r['calls'] = {' '.join(c[:2]): [] for c in quick}
+            for _ in range(6):
+                for c in quick: r['calls'][' '.join(c[:2])].append(cli(*c))
+        if a.mode == 'work':
+            time.sleep(3); r['boot'] = snapshot(slot, p.pid)
             r['covered'] = {' '.join(c[:2]): cli(*c) for c in (['status'], ['repo', 'add', '--path', proj], ['repo', 'list'], ['worktree', 'list'],
                 ['terminal', 'create', '--worktree', sel, '--command', 'seq 1 20000'], ['terminal', 'list'])}
             time.sleep(3); r['after'] = snapshot(slot, p.pid)
@@ -124,14 +133,20 @@ def sample(name, slot, rnd, pos):
             time.sleep(.1)
     return r
 
-with open(a.out, 'a') as f:
-    for name, slot in arms:  # one uncounted start each, so every arm begins equally warm
+def refresh(order):
+    """Which pages lie together in memory is decided when a file is written or read in, then kept, so read every build in anew the same way."""
+    if a.block: drop_cache()
+    for name, slot in order:
         w = sample(name, slot, -1, 0)
         if not w['ok']: sys.exit(f'warm-up of {name} failed: {w["error"]}')
-    f.write(json.dumps({'plan': a.mode, 'rounds': a.rounds, 'arms': [n for n, _ in arms], 'cpu': platform.processor(), 'machine': platform.machine(), 'system': platform.system(),
+
+with open(a.out, 'a') as f:
+    f.write(json.dumps({'plan': a.mode, 'part': a.part, 'rounds': a.rounds, 'block': a.block, 'arms': [n for n, _ in arms], 'machine': platform.machine(), 'system': platform.system(),
                         'size': {n: os.path.getsize(os.path.join(s, 'orcad')) for n, s in arms}}) + '\n')
     for rnd in range(a.rounds):
         k = rnd % len(arms); order = arms[k:] + arms[:k]
         if (rnd // len(arms)) % 2: order = order[::-1]
+        if rnd == 0 or (a.block and rnd % a.block == 0):
+            b = (rnd // a.block if a.block else 0) % len(arms); refresh(arms[b:] + arms[:b])
         for pos, (name, slot) in enumerate(order):
             f.write(json.dumps(sample(name, slot, rnd, pos)) + '\n'); f.flush()

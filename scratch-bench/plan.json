@@ -1,7 +1,24 @@
 {
-  "os": ["ubuntu-24.04", "ubuntu-24.04-arm"],
-  "machine": [1, 2, 3, 4],
-  "warm": 150,
-  "cold": 60,
-  "work": 60
+  "calibrate": {
+    "machines": [1, 2],
+    "parts": {
+      "oldway": { "mode": "ready", "rounds": 40, "block": 0, "arms": ["built", "copied"] },
+      "copies": { "mode": "ready", "rounds": 100, "block": 10, "arms": ["m1", "m2", "m3", "m4"] },
+      "commands": {
+        "mode": "cmd",
+        "rounds": 40,
+        "block": 10,
+        "arms": ["main", "main2", "run1", "fresh"]
+      }
+    }
+  },
+  "count": {
+    "machines": [1, 2, 3, 4],
+    "parts": {
+      "warm": { "mode": "ready", "rounds": 150, "block": 10, "arms": ["main", "main2", "fresh"] },
+      "cold": { "mode": "cold", "rounds": 60, "block": 0, "arms": ["main", "main2", "fresh"] },
+      "work": { "mode": "work", "rounds": 80, "block": 10, "arms": ["main", "main2", "fresh"] },
+      "commands": { "mode": "cmd", "rounds": 40, "block": 10, "arms": ["main", "main2", "fresh"] }
+    }
+  }
 }
