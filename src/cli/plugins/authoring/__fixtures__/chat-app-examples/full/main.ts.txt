@@ -101,7 +101,7 @@ export default function activate(orca: OrcaWorkerApi) {
         server: app.address,
         limits: {
           text: { max: 16000, rich: ['tables', 'headings'], mentions: true },
-          files: { maxBytes: 50_000_000, perPost: 5, withText: 16000 },
+          files: { maxBytes: 50_000_000 },
           buttons: { max: 5, forms: 5 },
           writesFirst: true,
           onlyFor: true,
