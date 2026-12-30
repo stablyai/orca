@@ -266,11 +266,7 @@ export async function fetchGrokRateLimits(
         return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
       }
       const refreshed = await readGrokAuthSessionAsync()
-      if (
-        refreshed.status === 'ok' &&
-        !refreshed.cursorIssued &&
-        isGrokAccessTokenFresh(refreshed.session)
-      ) {
+      if (refreshed.status === 'ok' && !refreshed.cursorIssued) {
         session = refreshed.session
       }
     }
