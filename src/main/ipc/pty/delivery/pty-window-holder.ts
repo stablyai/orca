@@ -1,3 +1,4 @@
+import { notifyPtyDeliveryChanged } from '../../../pty/pane/delivery-changed'
 import {
   getPtyHostBindings,
   type PtyIpcEvent,
@@ -66,6 +67,7 @@ export class PtyWindowHolderRegistry {
         this.holderByPtyId.delete(ptyId)
       }
     }
+    notifyPtyDeliveryChanged('holder')
     return slot
   }
 
@@ -213,6 +215,7 @@ export class PtyWindowHolderRegistry {
     }
     // 3. Detach previous holder state after the new holder is live and bound.
     onDetachedFromPrevious(ptyId, previousSlot, nextSlot)
+    notifyPtyDeliveryChanged('holder')
     return true
   }
 
@@ -229,6 +232,7 @@ export class PtyWindowHolderRegistry {
         this.holderByPtyId.delete(ptyId)
       }
     }
+    notifyPtyDeliveryChanged('holder')
   }
 
   dispose(): void {

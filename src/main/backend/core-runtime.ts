@@ -38,10 +38,9 @@ export type BackendCoreHost = {
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
   installDesktopAgentStatusPublisher?(
-    runtime: OrcaRuntimeService,
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
-  ): void
+  ): (runtime: OrcaRuntimeService) => void
   startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
