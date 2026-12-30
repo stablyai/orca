@@ -144,10 +144,11 @@ export async function execCommand(
     }
     console.warn('[wsl] A read got no answer in a reused shell; asking in a process of its own')
     try {
-      return await execCommandWithStdinFallback(conn, command, { ...options, ownProcess: true })
+      return await execCommandWithStdinFallback(conn, command, { ...options, secondTryOf: error })
     } catch (secondError) {
       const hang = secondError instanceof Error ? execHangs.get(secondError) : undefined
-      if (hang) {
+      // The first error itself comes back when no second try was made.
+      if (hang && secondError !== error) {
         hang.where = 'both'
         hang.lateMs = Math.max(hang.lateMs, firstHang.lateMs)
       }
