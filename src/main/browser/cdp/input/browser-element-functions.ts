@@ -57,8 +57,15 @@ export const FILL_ELEMENT_FUNCTION = `function (value) {
 }`
 
 export const FOCUS_ELEMENT_FUNCTION = `function () {
+  const root = this.getRootNode();
+  const before = root.activeElement;
   this.focus();
-  return null;
+  const active = root.activeElement;
+  // Part of a rich editor never holds the focus itself.
+  const holdsFocus = this.contains(active) || (this.isContentEditable && active?.contains(this));
+  // Focus that stayed where it was would send the next typed text to the previous field.
+  if (active !== before || holdsFocus) return null;
+  return this.matches(':disabled') ? 'it is disabled' : 'it cannot take the focus';
 }`
 
 // Returns whether an editable element holds focus, so a select-all shortcut would stay inside it.
