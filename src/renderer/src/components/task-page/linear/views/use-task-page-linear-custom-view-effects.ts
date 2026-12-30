@@ -240,12 +240,9 @@ export function useTaskPageLinearCustomViewEffects(
     taskSource
   ])
 }
-export const LINEAR_CUSTOM_VIEW_MODELS = [
-  'issue',
-  'project'
-] satisfies readonly LinearCustomViewModel[]
+const LINEAR_CUSTOM_VIEW_MODELS = ['issue', 'project'] satisfies readonly LinearCustomViewModel[]
 
-export function mergeLinearCollectionResults<T>(
+function mergeLinearCollectionResults<T>(
   results: LinearCollectionResult<T>[]
 ): LinearCollectionResult<T> {
   const errors = results.flatMap((result) => result.errors ?? [])

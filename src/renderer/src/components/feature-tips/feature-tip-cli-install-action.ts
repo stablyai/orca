@@ -1,6 +1,6 @@
 import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 
-export type FeatureTipCliInstallResult =
+type FeatureTipCliInstallResult =
   | { kind: 'installed'; status: CliInstallStatus }
   | { kind: 'needs-attention'; status: CliInstallStatus }
 
