@@ -1,4 +1,8 @@
 import {
+  BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
+  BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS
+} from './backend-accounts-ipc-channels'
+import {
   BACKEND_SSH_IPC_INVOKE_CHANNELS,
   BACKEND_SSH_HOST_SEND_CHANNELS
 } from './backend-ssh-ipc-channels'
@@ -73,6 +77,7 @@ export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
   'agentStatus:hasVerifiableAgentProcess',
   'agentStatus:getMigrationUnsupportedSnapshot',
   'agentStatus:hasRestartOffers',
+  ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
   ...BACKEND_INTEGRATION_IPC_INVOKE_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_IPC_INVOKE_CHANNELS,
   ...BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS,
@@ -110,6 +115,7 @@ export const BACKEND_CORE_IPC_HOST_SEND_CHANNELS = [
   'agentStatus:restartOffersChanged',
   'agentStatus:awakeLease',
   'preflight:wslDistroRunning',
+  ...BACKEND_ACCOUNTS_HOST_SEND_CHANNELS,
   ...BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS,
   ...BACKEND_LOCAL_TOOLS_HOST_SEND_CHANNELS,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
