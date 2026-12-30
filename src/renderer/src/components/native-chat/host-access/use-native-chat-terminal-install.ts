@@ -54,6 +54,8 @@ export function useNativeChatTerminalInstall(input: {
   isVisible: boolean
   /** The chat's program runs, or Orca's own install covers this agent. */
   covered: boolean
+  /** This chat's own start found no program, which the host's last answer may not know yet. */
+  startFoundNone: boolean
   layout: ManagedRuntimeInstallLayout
 }): NativeChatTerminalInstall | null {
   const t = useTranslate()
@@ -102,7 +104,7 @@ export function useNativeChatTerminalInstall(input: {
   }, [found, key])
 
   const lookAgain = useEffectEvent(() => {
-    if (missing && subject) {
+    if ((missing || (applies && input.startFoundNone)) && subject) {
       void lookAgainForAgent(subject)
     }
   })
@@ -119,7 +121,7 @@ export function useNativeChatTerminalInstall(input: {
     if (isVisible) {
       lookAgain()
     }
-  }, [isVisible, key, tabOpen])
+  }, [isVisible, key, tabOpen, input.startFoundNone])
   useEffect(() => {
     if (!missing || !isVisible) {
       return

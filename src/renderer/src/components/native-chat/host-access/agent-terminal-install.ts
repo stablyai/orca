@@ -48,17 +48,11 @@ export function targetAvailabilityOwner(
 
 /** What the host itself last published; undefined until it has, or from a host that doesn't say. */
 function readPublishedChatProgram(
-  owner: HostStructuredAgentAvailabilityOwner | null,
+  { executionHostId, runtimeId, pairingRevision }: HostStructuredAgentAvailabilityOwner,
   agent: string
 ): AgentSessionChatProgram | undefined {
-  const snapshot =
-    owner &&
-    readHostStructuredAgentAvailability(
-      owner.executionHostId,
-      owner.runtimeId,
-      owner.pairingRevision
-    )
-  return snapshot?.state === 'received' ? snapshot.byAgent.get(agent)?.chatProgram : undefined
+  const snapshot = readHostStructuredAgentAvailability(executionHostId, runtimeId, pairingRevision)
+  return snapshot.state === 'received' ? snapshot.byAgent.get(agent)?.chatProgram : undefined
 }
 
 /** An agent on the computer its chats run on, seen from one chat's workspace. */
@@ -96,13 +90,10 @@ export function setAgentTerminalInstall(
   key: string,
   install: AgentTerminalInstall | undefined
 ): void {
-  if (installs.get(key) === install) {
-    return
-  }
   if (install) {
     installs.set(key, install)
-  } else {
-    installs.delete(key)
+  } else if (!installs.delete(key)) {
+    return
   }
   watchRunningInstalls()
   listeners.notify()

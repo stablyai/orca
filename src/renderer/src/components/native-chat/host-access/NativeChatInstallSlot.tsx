@@ -67,7 +67,7 @@ export function useNativeChatInstallSlot(
   props: Pick<
     NativeChatStructuredViewProps,
     'target' | 'agent' | 'isVisible' | 'sessionId' | 'groupId'
-  > & { worktreeId: string | null },
+  > & { worktreeId: string | null; startFoundNone: boolean },
   layout: ManagedRuntimeInstallLayout,
   sessionActive: boolean,
   /** The gate follows a pick for the next message, so its send can carry the switch. */
@@ -95,6 +95,7 @@ export function useNativeChatInstallSlot(
     worktreeId: props.worktreeId,
     groupId: props.groupId,
     isVisible: props.isVisible,
+    startFoundNone: props.startFoundNone,
     // The running session is the chat's own agent; it doesn't vouch for a picked one.
     covered: observation.kind !== 'inactive' || (sessionActive && installAgent === props.agent),
     layout
