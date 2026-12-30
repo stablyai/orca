@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto'
 import { agentSessionLeaseIsReleased } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
 import { isPersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { decodePersistedAgentSessionRecord } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import type { ChatMoveAnswer, ChatMoveIdentity } from '#shared/rpc-contract/chat-move-params'
+import type {
+  ChatMoveAnswer,
+  ChatMoveIdentity
+} from '#shared/rpc-contract/chat-move/chat-move-params'
 import type Database from '../../../sqlite/sync-database'
 import {
   readSavedMove,

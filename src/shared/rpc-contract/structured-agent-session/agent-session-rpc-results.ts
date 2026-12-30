@@ -1,4 +1,4 @@
-import type { ChatMoveFile, ChatMoveAnswer, ChatMoveIdentity } from '../chat-move-params'
+import type { ChatMoveFile, ChatMoveAnswer, ChatMoveIdentity } from '../chat-move/chat-move-params'
 import type {
   AgentSessionAttachResult,
   AgentSessionCancelResult,

@@ -108,11 +108,13 @@ export class JournalForkCapture {
         } else if (omitForkPresentation(body) && !goal) {
           throw new Error('chat_move_busy')
         }
-        // Aliases stay behind, so a link takes the kept row's name. One naming no row arrives as it is.
+        // Aliases stay behind, so a link takes the name of a row that comes along, or stays as it is.
         let renamed = false
+        const header = this.db.prepare('SELECT 1 FROM temp.fork_headers WHERE item_id=?')
         const link = (id: string) => {
           this.keptName ??= journalCanonicalItemId(this.db, prefix)
-          const kept = this.keptName(id)
+          const name = this.keptName(id)
+          const kept = name === id || header.get(name) ? name : id
           renamed ||= kept !== id
           return kept
         }
