@@ -160,7 +160,11 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
     }
   }, [client, linearMetadataItem, tasksSupported])
 
-  useMobileTasksItemSelectionEffects(model)
+  // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
+  const actionIdentity = actionItem && taskItemIdentity(actionItem)
+  useEffect(() => {
+    model.setExpandedResolvedCommentGroups(new Set())
+  }, [actionIdentity])
 
   const detailPayload =
     model.detailPayload?.provider === 'github' &&
@@ -179,53 +183,6 @@ export function useMobileTasksListAndDetailEffects(model: TaskPaginationActionsM
 }
 
 export type ListAndDetailEffectsModel = ReturnType<typeof useMobileTasksListAndDetailEffects>
-
-export function useMobileTasksItemSelectionEffects(
-  model: Pick<
-    TaskPaginationActionsModel,
-    | 'actionItem'
-    | 'client'
-    | 'detailPayload'
-    | 'resetPrFiles'
-    | 'setExpandedPrFilePath'
-    | 'setExpandedResolvedCommentGroups'
-    | 'setItemReplyDrafts'
-    | 'setPrFileCommentDrafts'
-  >
-) {
-  const {
-    actionItem,
-    client,
-    resetPrFiles,
-    setExpandedPrFilePath,
-    setExpandedResolvedCommentGroups,
-    setItemReplyDrafts,
-    setPrFileCommentDrafts
-  } = model
-  const actionIdentity = actionItem && taskItemIdentity(actionItem)
-
-  const fileRevision =
-    model.detailPayload?.provider === 'github'
-      ? [
-          model.detailPayload.targetKey,
-          model.detailPayload.headSha,
-          model.detailPayload.baseSha
-        ].join('\0')
-      : null
-  useLayoutEffect(() => {
-    resetPrFiles()
-  }, [actionIdentity, client, fileRevision, resetPrFiles])
-
-  // Keyed on identity: status edits, refreshes and reconnects hand over a new object for the same item.
-  // The comment box is not reset: it is kept per item in its draft row.
-  useEffect(() => {
-    setItemReplyDrafts({})
-    setExpandedPrFilePath(null)
-    resetPrFiles()
-    setPrFileCommentDrafts({})
-    setExpandedResolvedCommentGroups(new Set())
-  }, [actionIdentity])
-}
 
 // A failed read must not read as a team with no states.
 function statesLoadFailed(): string {
