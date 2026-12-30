@@ -28,6 +28,9 @@ export async function readBrowserHostSnapshot(
   livePages: ReadonlyMap<string, unknown> | undefined,
   signal: AbortSignal
 ): Promise<BrowserHostSnapshot> {
+  if (command.startsWith('browserProfile')) {
+    return { runtimeId: host.getRuntimeId() }
+  }
   const target = isPlainRecord(params) ? params : {}
   const selector = typeof target.worktree === 'string' ? target.worktree : undefined
   const lookup =

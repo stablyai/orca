@@ -289,16 +289,15 @@ describe('popped-out tab window restart hydration and checkpoint', () => {
       state: tabCheckpointPayload,
       hostId: LOCAL_EXECUTION_HOST_ID
     })
-    const fencedTabState = fenceWindowSessionStateSave(
+    const fencedTabState = fenceWindowSessionStateSave({
       stored,
-      tabSave.state,
-      LOCAL_EXECUTION_HOST_ID,
-      'win-tab',
+      incoming: tabSave.state,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      senderWindowKey: 'win-tab',
       ownerOf,
-      true,
-      undefined,
+      hasSecondaryClaims: true,
       shareOf
-    ).state
+    }).state
     const fencedTabView = fenceWindowViewRecord(
       stored,
       tabSave.view,
@@ -351,16 +350,15 @@ describe('popped-out tab window restart hydration and checkpoint', () => {
       state: mainCheckpointPayload,
       hostId: LOCAL_EXECUTION_HOST_ID
     })
-    const fencedMainState = fenceWindowSessionStateSave(
-      afterTabCheckpoint,
-      mainSave.state,
-      LOCAL_EXECUTION_HOST_ID,
-      MAIN_WINDOW_KEY,
+    const fencedMainState = fenceWindowSessionStateSave({
+      stored: afterTabCheckpoint,
+      incoming: mainSave.state,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      senderWindowKey: MAIN_WINDOW_KEY,
       ownerOf,
-      true,
-      undefined,
+      hasSecondaryClaims: true,
       shareOf
-    ).state
+    }).state
     const fencedMainView = fenceWindowViewRecord(
       afterTabCheckpoint,
       mainSave.view,
