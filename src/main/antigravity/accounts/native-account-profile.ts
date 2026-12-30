@@ -34,8 +34,8 @@ export async function systemLogin(
     if (!explicit && quiet && 'fingerprint' in quiet) {
       return logins.listed(vault, quiet.fingerprint, false)
     }
-    const current =
-      quiet && 'credential' in quiet ? quiet.credential : await backend.readForImport!()
+    const { current, fingerprint, createdAt } = await logins.read(quiet)
+    logins.note(fingerprint, current, createdAt)
     return current && logins.view(vault, current)
   }
   return antigravityAccountState(vault, await read(), false, now()).currentAccount
