@@ -17,7 +17,7 @@ import type { StructuredAgentSessionLogger } from '../../native-chat/agent-sessi
 import type { MspConnection } from './msp-connection'
 import { buildMuseReportedOptions, mapMuseModelCatalogEntry } from './msp-options'
 import { MuseMspPrompts } from './msp-prompts'
-import { MspRpcError, type MspModelCatalogEntry } from './msp-protocol'
+import type { MspModelCatalogEntry } from './msp-protocol'
 import { createMuseMspTimelineLane, fillMuseViewGap } from './msp-session-lifecycle'
 import { MuseMspSubagents } from './msp-subagents'
 import { MuseMspTimeline } from './msp-timeline'
@@ -67,7 +67,8 @@ export async function compactMuseMspSession(ctx: {
   } catch (error) {
     onActiveChange(null)
     lane.forgetCommand(command.turnId)
-    if (written && !(error instanceof MspRpcError)) {
+    // Only a closed connection is unknown: its exit settles the send, which a live Muse never would.
+    if (written && connection.closed) {
       throw error
     }
     const detail = errorMessage(error)

@@ -8,7 +8,6 @@ import {
   decodePersistedAgentSessionRecord,
   encodeAgentSessionRecord
 } from '#shared/agent-session/lifecycle/records/agent-session-record-stored-form'
-import { agentJournalTurnBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import type { AgentSessionQuestionAnswer } from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import { parseAgentChildWorkWorkflow } from '#shared/agent-status/child-work/agent-status-child-work-workflow'
 import { providerTimelineRequestRows } from '../../native-chat/agent-session-timeline/provider-timeline-writer-resolution'
@@ -26,6 +25,7 @@ import { assertAdoptedConversationUnowned } from '../../runtime/agent-session/ow
 import { MUSE_MSP_AGENT } from '../muse-msp-agent-definition'
 import {
   acquireAndOpen,
+  compactFakeMuseSession,
   createFakeMuseHarness,
   createFakeMuseSessionRecord,
   FAKE_MUSE_SERVER_SCRIPT,
@@ -35,7 +35,7 @@ import {
   waitUntil
 } from './muse-msp-test-harness'
 import { StdioMspConnection, type MspRequestOptions } from './msp-connection'
-import { MspConnectionClosedError, MspRpcError, MspTimeoutError } from './msp-protocol'
+import { MspConnectionClosedError, MspTimeoutError } from './msp-protocol'
 import { MuseMspSessionAdapter } from './msp-session-adapter'
 import { buildMspTurnInputParts, buildMuseSessionOptionsSnapshot } from './msp-session-dispatch'
 
@@ -511,24 +511,7 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       await waitUntil(() => h.adapter.liveTurnId(IDENTITY.sessionId) === null)
 
       // Compaction must settle the host's command turn so later work is not blocked.
-      const compactOn = (adapter: MuseMspSessionAdapter, id: string) =>
-        adapter.compact!({
-          sessionId: IDENTITY.sessionId,
-          fence: 1,
-          command: {
-            clientMessageId: `cm-${id}`,
-            turnId: `compact:cm-${id}`,
-            identity: { provider: 'orca', clientMessageId: `command-turn:cm-${id}` },
-            resultIdentity: { provider: 'orca', clientMessageId: `command-result:cm-${id}` },
-            running: agentJournalTurnBody({
-              turnId: `compact:cm-${id}`,
-              userItemId: `u-${id}`,
-              startedAt: 1_700_000_000_000,
-              state: 'running'
-            })
-          }
-        })
-      expect((await compactOn(h.adapter, 'compact-1')).state).toBe('accepted')
+      expect((await compactFakeMuseSession(h.adapter, 'compact-1')).state).toBe('accepted')
       expect(h.adapter.liveTurnId(IDENTITY.sessionId)).toBeNull()
       expect(h.adapter.holdsDispatch(IDENTITY.sessionId)).toBe(false)
       const endStep = h.transitions.at(-1)?.steps.find((step) => step.kind === 'settlement')
@@ -536,11 +519,12 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
         scope: { turnItemId: 'orca:command-turn%3Acm-compact-1' },
         ending: { turns: [{ provider: 'orca', clientMessageId: 'command-turn:cm-compact-1' }] }
       })
-      expect((await compactOn(h.adapter, 'compact-2')).state).toBe('accepted')
+      expect((await compactFakeMuseSession(h.adapter, 'compact-2')).state).toBe('accepted')
 
-      // RPC and pre-write failures report rejected; post-write transport errors rethrow as unknown.
+      // Only a connection lost after the write is unknown; a live Muse's failures report rejected.
       let onCompact = (_onWrite?: () => void): void => {}
       let startMuseTurn = (): void => {}
+      let closed = false
       const opened = { session: { sessionId: 's1', approvalMode: 'onRequest' }, viewCursor: '1' }
       const command = async (method: string, _params: unknown, options?: MspRequestOptions) => {
         if (method === 'session/compact') {
@@ -551,28 +535,33 @@ describe('MuseMspSessionAdapter over real stdio MSP JSON-RPC', () => {
       const stub = createFakeMuseHarness('controls', {}, (_launch, { onNotification }) => {
         startMuseTurn = () =>
           onNotification?.('turn/started', { sessionId: 's1', turnId: 'muse-turn' })
-        return stubMspConnection({ pid: 1, command: vi.fn().mockImplementation(command) })
+        const connection = stubMspConnection({
+          pid: 1,
+          command: vi.fn().mockImplementation(command)
+        })
+        return Object.defineProperty(connection, 'closed', { get: () => closed })
       })
-      const failCompact = (error: Error, written: boolean) => {
+      const failCompact = (error: Error, written: boolean, lost: boolean) => {
+        closed = lost
         onCompact = (onWrite) => {
           if (written) {
             onWrite?.()
           }
           throw error
         }
+        return compactFakeMuseSession(stub.adapter, `${error.name}-${written}`)
       }
       try {
         await acquireAndOpen(stub)
-        failCompact(new MspRpcError(-32030, 'Nothing to compact'), true)
-        expect((await compactOn(stub.adapter, 'rpc')).state).toBe('rejected')
-        failCompact(new MspConnectionClosedError(), false)
-        expect((await compactOn(stub.adapter, 'pre-write')).state).toBe('rejected')
-        failCompact(new MspTimeoutError('session/compact', 60_000), true)
-        await expect(compactOn(stub.adapter, 'timeout')).rejects.toBeInstanceOf(MspTimeoutError)
+        const timeout = new MspTimeoutError('session/compact', 60_000)
+        expect((await failCompact(timeout, true, false)).state).toBe('rejected')
+        const drop = new MspConnectionClosedError()
+        expect((await failCompact(drop, false, true)).state).toBe('rejected')
+        await expect(failCompact(drop, true, true)).rejects.toBe(drop)
         expect(stub.adapter.liveTurnId(IDENTITY.sessionId)).toBeNull()
         // A turn Muse starts before the compact reply must stay open.
         onCompact = () => startMuseTurn()
-        expect((await compactOn(stub.adapter, 'raced')).state).toBe('accepted')
+        expect((await compactFakeMuseSession(stub.adapter, 'raced')).state).toBe('accepted')
         expect(stub.adapter.liveTurnId(IDENTITY.sessionId)).toBe('p:s1:muse-turn')
       } finally {
         await stub.adapter.closeAll()
