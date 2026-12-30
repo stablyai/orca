@@ -8,6 +8,7 @@ import { createHash, randomUUID } from 'node:crypto'
 import type { z } from 'zod'
 import type { WorkerStartParams } from '../../../../../shared/rpc-contract/orchestration/orchestration-worker-start-params'
 import {
+  ORCHESTRATION_AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY,
   ORCHESTRATION_CHAT_LINEAGE_RUNTIME_CAPABILITY,
   ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_LAUNCH_PREFERENCES_RUNTIME_CAPABILITY
@@ -87,6 +88,29 @@ export async function forwardedChatLineage(
     : {}
 }
 
+/** Automation keep-open provenance forwarded to the server: dedicated provenance on capable servers
+ *  so helpers inherit it without conflating explicit keepOpen, else keepOpen: true for older servers. */
+export async function forwardedAutomationKeepWorkersOpen(
+  runtime: OrcaRuntimeService,
+  server: OrchestrationWorkerServer,
+  keepOpen: boolean | undefined,
+  keepOpenByAutomation: boolean
+): Promise<{ automationKeepWorkersOpen?: true; keepOpen?: true }> {
+  if (!keepOpenByAutomation) {
+    return {}
+  }
+  if (
+    await serverSupports(
+      runtime,
+      server,
+      ORCHESTRATION_AUTOMATION_KEEP_WORKERS_OPEN_RUNTIME_CAPABILITY
+    )
+  ) {
+    return { automationKeepWorkersOpen: true }
+  }
+  return keepOpen === undefined ? { keepOpen: true } : {}
+}
+
 /** The caller's options a server's start takes; this Orca's own fields, and a lineage claim the
  *  caller made itself, stay here. */
 export function serverStartOptions(params: WorkerStartInput) {
@@ -98,6 +122,7 @@ export function serverStartOptions(params: WorkerStartInput) {
     deps: _deps,
     parent: _parent,
     chatLineage: _chatLineage,
+    automationKeepWorkersOpen: _automationKeepWorkersOpen,
     inheritedLaunchPreferences: _inheritedLaunchPreferences,
     inheritedWorktree: _inheritedWorktree,
     ...options
@@ -150,34 +175,8 @@ export async function startRemoteOwnedWorker(
   const budgets = resolveFederatedWorkerStartBudgets(params.timeoutMs)
   // Before any link is written: a Task an earlier pairing with this server placed is not reused there.
   refuseTaskOfClosedPairing(db, taskId, server)
-  const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
-    runtime.parts.mail.notifyMessageArrived(handle, type)
-  )
-  const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
-    link,
-    taskId,
-    requestKey: forward.key,
-    retryOf: params.retryOf,
-    retriesAttemptHere: attemptHere !== undefined,
-    creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
-    create: existingTask
-      ? undefined
-      : {
-          spec: params.spec!,
-          taskTitle: params.taskTitle,
-          displayName: params.taskDisplayName,
-          deps: taskDeps,
-          parentId: params.parent,
-          createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
-          createdByPaneKey: coordinator?.paneKey ?? undefined,
-          createdByRunGeneration: run.consumer_generation
-        }
-  })
-  // Its queue has a reader from the start, so mail sent before the answer still comes home.
-  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
-  const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
-  // Read before the wait: the server cannot tell a bot's worker from a person's, and the
-  // coordinator's own Dispatch may settle while the server starts this one.
+  // Read before reserving and sending: the server cannot see this host's bots or automations,
+  // and home-side provenance must be stored on the placement so later retries keep inheriting it.
   const keepOpenCaller = {
     orcaSessionId: coordinator?.orcaSessionId ?? null,
     paneKey: coordinator?.paneKey ?? null,
@@ -206,9 +205,42 @@ export async function startRemoteOwnedWorker(
       automationKeepWorkersOpen
     }
   )
+  const forwardedKeepOpen = await forwardedAutomationKeepWorkersOpen(
+    runtime,
+    server,
+    params.keepOpen,
+    keepOpenByAutomation
+  )
+  const link = openRemoteRunLink(db, run.id, server, (handle, type) =>
+    runtime.parts.mail.notifyMessageArrived(handle, type)
+  )
+  const { task, nothingSent, sendAttempt } = reserveRemotePlacement(db, {
+    link,
+    taskId,
+    requestKey: forward.key,
+    retryOf: params.retryOf,
+    retriesAttemptHere: attemptHere !== undefined,
+    creator: resolveDispatchCreator(runtime, params.from, ctx.orchestrationCaller),
+    automationKeepWorkersOpen: keepOpenByAutomation,
+    create: existingTask
+      ? undefined
+      : {
+          spec: params.spec!,
+          taskTitle: params.taskTitle,
+          displayName: params.taskDisplayName,
+          deps: taskDeps,
+          parentId: params.parent,
+          createdByTerminalHandle: coordinator?.terminalHandle ?? undefined,
+          createdByPaneKey: coordinator?.paneKey ?? undefined,
+          createdByRunGeneration: run.consumer_generation
+        }
+  })
+  // Its queue has a reader from the start, so mail sent before the answer still comes home.
+  runtime.parts.orchestration.ensureOrchestrationFederationRelay(run.id)
+  const { retryOf: _retryOf, ...options } = serverStartOptions(launch.params)
   const baseParams = {
     ...options,
-    ...(params.keepOpen === undefined && keepOpenByAutomation ? { keepOpen: true } : {}),
+    ...forwardedKeepOpen,
     // A retry names the server's existing Task, whose ordinary retry checks refuse a spec.
     ...(params.retryOf && !attemptHere
       ? { retryOf: params.retryOf, task: task.id }

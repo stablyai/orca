@@ -146,6 +146,9 @@ async function sendConnectorTurn(
   const stored = asker ? storedConnectorAsker(link.source, asker) : undefined
   const carriedIds = [...carried.deliveryIds, ...(delivery.reply?.carried ?? [])]
   const directedSlack = [...(carried.directedSlack ?? []), ...(delivery.reply?.directedSlack ?? [])]
+  const turnAutomationIds = [
+    ...new Set([...(carried.turnAutomationIds ?? []), ...(delivery.turnAutomationIds ?? [])])
+  ]
   const fence = chat.deps.store.getConversation(link.sessionId)?.currentFence ?? 0
   const record = delivery.resolveSwitch ? chat.deps.store.getRecord?.(link.sessionId) : null
   const targetSelection = record ? (delivery.resolveSwitch?.(record) ?? undefined) : undefined
@@ -195,7 +198,8 @@ async function sendConnectorTurn(
               }
             }
           : {}),
-        ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {})
+        ...(delivery.memorySource ? { memorySource: delivery.memorySource } : {}),
+        ...(turnAutomationIds.length ? { turnAutomationIds } : {})
       },
       operationId: createStructuredAgentSessionOperationId(randomUUID),
       expectedRuntimeFence: fence,

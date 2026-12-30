@@ -128,14 +128,16 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
         receipt: reusedWorkerLaunchReceipt(runtime.parts.mail, preflight.launch.receipt, terminal)
       }
     : preflight.launch
-  const { automationKeepWorkersOpen, keepWorkerOpen } = resolveLocalWorkerKeepOpen({
+  const { automationKeepWorkersOpen, keepOpenRetention } = resolveLocalWorkerKeepOpen({
     runtime,
     db,
     coordinator,
     helperCreatorId: args.helperCreator?.id,
     retryOf: params.retryOf,
     followUpOf: followUp?.of,
-    keepOpen: params.keepOpen
+    keepOpen: params.keepOpen,
+    forwardedAutomationKeepWorkersOpen:
+      params.automationKeepWorkersOpen === true && callerSession?.kind === 'peer'
   })
   const { run, started, retained, effects } = createLocalWorkerStartDispatch(args, {
     params,
@@ -261,7 +263,7 @@ export async function startLocalWorker(args: LocalWorkerStartRequest): Promise<W
       sleptProcessIncarnation: slept?.processIncarnation,
       retained,
       reusedProcess,
-      keepOpen: keepWorkerOpen
+      keepOpenRetention
     })
     if (placement.startupPromptCarried) {
       bindTerminal()

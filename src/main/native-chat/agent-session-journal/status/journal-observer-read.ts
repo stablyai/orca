@@ -77,6 +77,8 @@ export type JournalObserverResult = {
     planWrite?: JournalStatusState['planWrite']
     /** The item events (`e41`) whose mail the running turn has: opened it, or the agent took it in midway. */
     activeTurnItemEvents?: string[]
+    /** Automation ids executing in the running turn (its automation-run opener or handled-in-turn connector automations). */
+    activeTurnAutomationIds?: string[]
     latestTurn: AgentSessionLatestTurn | null
     actionablePrompts: AgentJournalRenderItem[]
     restatedSubmissions: AgentJournalSubmission[]

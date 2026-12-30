@@ -31561,7 +31561,8 @@
       "label": "保持工作者開啟",
       "help": "此自動化建立的工作者在完成後會保持開啟，不會自動關閉。",
       "detailLabel": "工作者",
-      "detailValue": "保持開啟"
+      "detailValue": "保持開啟",
+      "hostUpdateRequired": "請更新此主機上的 Orca，以預設保持自動化工作者開啟。"
     }
   },
   "codeHost": {

@@ -31624,7 +31624,8 @@
       "label": "워커 열어 두기",
       "help": "이 자동화가 만든 워커는 완료 후 자동으로 닫히지 않고 열린 상태를 유지합니다.",
       "detailLabel": "워커",
-      "detailValue": "열어 둠"
+      "detailValue": "열어 둠",
+      "hostUpdateRequired": "자동화 워커를 기본으로 열어 두려면 이 호스트의 Orca를 업데이트하세요."
     }
   },
   "codeHost": {

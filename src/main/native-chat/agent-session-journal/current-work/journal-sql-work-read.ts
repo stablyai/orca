@@ -33,6 +33,46 @@ import { journalInputAttemptEndedFromFacts } from '../input-order/journal-input-
 import { readJournalSqlInput } from '../input-order/journal-sql-input-reads'
 import { readJournalDomainTurnMessages } from '../chat-reads/journal-domain-turn-attribution'
 import { botItemMailEvents } from '../../../../shared/bots/items/bot-item-note-runs'
+import { readAutomationRunMessage } from '../../../../shared/automations/automation-run-message'
+
+function messageTurnAutomationIds(body: AgentJournalRenderItem['body']): string[] {
+  if (body.kind !== 'message') {
+    return []
+  }
+  const ids: string[] = []
+  if (body.origin === 'automation-run') {
+    const automationId = readAutomationRunMessage(body.automationRun)?.automation.id
+    if (automationId) {
+      ids.push(automationId)
+    }
+  }
+  if (body.turnAutomationIds) {
+    for (const id of body.turnAutomationIds) {
+      if (id) {
+        ids.push(id)
+      }
+    }
+  }
+  return ids
+}
+
+function collectActiveTurnAutomationIds(
+  messages: readonly AgentJournalRenderItem[],
+  opener: AgentJournalRenderItem | null
+): string[] {
+  const ids = new Set<string>()
+  for (const message of messages) {
+    for (const id of messageTurnAutomationIds(message.body)) {
+      ids.add(id)
+    }
+  }
+  if (opener) {
+    for (const id of messageTurnAutomationIds(opener.body)) {
+      ids.add(id)
+    }
+  }
+  return [...ids]
+}
 
 /** The same finished work state serves observers and action readers. */
 export function readJournalSqlWorkState(
@@ -77,6 +117,9 @@ export function readJournalSqlWorkState(
   const activeTurnOpener = activeTurn
     ? (commandTurnOpener(context, activeTurn.item) ?? newestTurnOpener(context))
     : null
+  const activeTurnMessages = activeTurn
+    ? readJournalDomainTurnMessages(context.scope, activeTurn.turnId)
+    : []
   const asyncQuestionOpener = openAsyncQuestionItemId
     ? asyncQuestionTurnOpener(context, openAsyncQuestionItemId)
     : undefined
@@ -94,10 +137,9 @@ export function readJournalSqlWorkState(
     owedEnteredSubmissions: owedPhaseSubmissions(context, work, 'entered-submissions'),
     owedSendingSubmissions: owedPhaseSubmissions(context, work, 'sending-submissions'),
     activeTurn,
-    activeTurnItemEvents: activeTurn
-      ? readJournalDomainTurnMessages(context.scope, activeTurn.turnId).flatMap(({ body }) =>
-          botItemMailEvents(body)
-        )
+    activeTurnItemEvents: activeTurnMessages.flatMap(({ body }) => botItemMailEvents(body)),
+    activeTurnAutomationIds: activeTurn
+      ? collectActiveTurnAutomationIds(activeTurnMessages, activeTurnOpener)
       : [],
     activeTurnOpener,
     ...(asyncQuestionOpener !== undefined ? { asyncQuestionOpener } : {}),

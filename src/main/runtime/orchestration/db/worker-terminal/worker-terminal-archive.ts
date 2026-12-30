@@ -269,6 +269,21 @@ export class WorkerTerminalArchiveStore extends OrchestrationStore {
     )
   }
 
+  /** Clears inherited automation keep-open retention when a reused owned worker opts out (`keepOpen: false`), preserving independent user retention. */
+  clearAutomationKeepOpenRetention(dispatchId: string): boolean {
+    const { changes } = this.db
+      .prepare(
+        `UPDATE worker_terminal_resources
+         SET release_state = 'not_requested', retained_reason = NULL, updated_at = datetime('now')
+         WHERE owner_dispatch_id = ?
+           AND ownership_state = 'owned'
+           AND release_state = 'retained'
+           AND retained_reason = 'automation_keep_open'`
+      )
+      .run(dispatchId)
+    return changes > 0
+  }
+
   /** The execution host's half of a forwarded worker-keep-open. */
   retainRemoteAttachmentTerminalResource(dispatchId: string): WorkerTerminalRetainResult {
     return retainOwnedTerminalResource(this.orchestration, dispatchId, () => {

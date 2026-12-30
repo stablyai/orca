@@ -283,8 +283,8 @@ export function createWorkerTerminalBinder(args: {
   retained: { assertStarting: (dispatchId: string) => void } | undefined
   /** The process a reused terminal ran when this start took it; only that one may be bound. */
   reusedProcess?: AgentPromptExpectedBinding
-  /** Retain owned worker terminal on bind so auto-release never closes it after completion. */
-  keepOpen?: boolean
+  /** How bind should update owned terminal retention: retain, clear inherited automation retention, or leave unchanged. */
+  keepOpenRetention?: 'user_requested' | 'automation_keep_open' | 'clear_automation'
 }): () => void {
   const { db, dispatchId, worktreeId, terminalHandle, setup, effects } = args.setupStage
   let bound = false
@@ -311,8 +311,15 @@ export function createWorkerTerminalBinder(args: {
         sleptProcessIncarnation: args.sleptProcessIncarnation
       })
     }
-    if (args.keepOpen && !args.external) {
-      db.terminalArchives.retainWorkerTerminalResource(dispatchId, 'user_requested')
+    if (args.keepOpenRetention) {
+      const boundResource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+      if (boundResource?.ownership_state === 'owned') {
+        if (args.keepOpenRetention === 'clear_automation') {
+          db.terminalArchives.clearAutomationKeepOpenRetention(dispatchId)
+        } else {
+          db.terminalArchives.retainWorkerTerminalResource(dispatchId, args.keepOpenRetention)
+        }
+      }
     }
     bound = true
   }

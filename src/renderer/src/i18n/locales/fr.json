@@ -32236,7 +32236,8 @@
       "label": "Garder les workers ouverts",
       "help": "Les workers créés par cette automatisation restent ouverts une fois terminés au lieu de se fermer automatiquement.",
       "detailLabel": "Workers",
-      "detailValue": "Gardés ouverts"
+      "detailValue": "Gardés ouverts",
+      "hostUpdateRequired": "Mettez à jour Orca sur cet hôte pour garder par défaut les workers d'automatisation ouverts."
     }
   },
   "codeHost": {

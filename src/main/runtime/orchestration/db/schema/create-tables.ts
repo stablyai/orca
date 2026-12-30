@@ -76,7 +76,9 @@ export function createTables(db: Database.Database): void {
   }
   for (const [table, column] of [
     ['remote_placements', 'asker_unproven'],
-    ['remote_dispatches', 'asker_proven']
+    ['remote_dispatches', 'asker_proven'],
+    ['remote_placements', 'automation_keep_workers_open'],
+    ['remote_dispatches', 'automation_keep_workers_open']
   ] as const) {
     if (!hasColumn(db, table, column)) {
       db.exec(`ALTER TABLE ${table} ADD COLUMN ${column} INTEGER NOT NULL DEFAULT 0`)

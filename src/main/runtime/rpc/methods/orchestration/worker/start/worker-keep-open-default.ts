@@ -1,29 +1,23 @@
-import type { Automation } from '#shared/automations/automation-definition'
-import {
-  isFinalAutomationRunStatus,
-  type ReadonlyAutomationRun
-} from '#shared/automations/history/automation-run'
-import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import type { RuntimeBotsPart } from '../../../../../agent-session/runtime-bots-part'
 import type { RuntimeAutomationCommands } from '../../../../../integrations/automations/runtime-automation-commands'
-import { canonicalOrcaSessionId } from '../../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { isEquivalentPaneKey } from '../../../../../orchestration/db/pane-key-match'
 import type { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import type { RuntimeOrchestrationPart } from '../../../../../orchestration/runtime-orchestration-part'
 import { botOfSession } from '../../../../../../bots/chats/bot-session-tabs'
+import {
+  createAutomationKeepWorkersOpenLookup,
+  creatorHasKeepWorkersOpenAutomation,
+  type AutomationKeepWorkersOpenLookup
+} from './automation-keep-workers-open-lookup'
 
-export type AutomationKeepWorkersOpenLookup = {
-  /** Whether the given automation currently has `keepWorkersOpen` enabled. */
-  keepWorkersOpenForAutomation: (automationId: string) => boolean
-  /** Automation id that owns or is actively running in this creator chat or terminal pane. */
-  automationIdForCreator: (creator: {
-    orcaSessionId: string | null
-    paneKey: string | null
-    isBotChat: boolean
-  }) => string | null
-}
+export { createAutomationKeepWorkersOpenLookup, type AutomationKeepWorkersOpenLookup }
+
+type WorkerKeepOpenRetention =
+  | 'user_requested'
+  | 'automation_keep_open'
+  | 'clear_automation'
+  | undefined
 
 type WorkerKeepOpenDefaultOptions = {
   /** Caller override (`--keep-open` / `--no-keep-open`). */
@@ -50,148 +44,6 @@ type KeepOpenLookupRuntime = {
 
 const MAX_CREATOR_WALK = 100
 
-function canonicalSession(sessionId: string): string {
-  return isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
-}
-
-function sameSessionId(left: string, right: string): boolean {
-  return left === right || canonicalSession(left) === canonicalSession(right)
-}
-
-function runOrderAt(
-  run: Pick<ReadonlyAutomationRun, 'dispatchedAt' | 'startedAt' | 'createdAt'>
-): number {
-  return run.dispatchedAt ?? run.startedAt ?? run.createdAt
-}
-
-function newestRun(runs: readonly ReadonlyAutomationRun[]): ReadonlyAutomationRun | undefined {
-  let latest: ReadonlyAutomationRun | undefined
-  let latestAt = -Infinity
-  for (const run of runs) {
-    const at = runOrderAt(run)
-    if (!latest || at > latestAt) {
-      latest = run
-      latestAt = at
-    }
-  }
-  return latest
-}
-
-function safeListAutomations(
-  automations?: Pick<RuntimeAutomationCommands, 'list'>
-): readonly Automation[] {
-  try {
-    return automations?.list() ?? []
-  } catch {
-    return []
-  }
-}
-
-function safeListAutomationRuns(
-  automations?: Pick<RuntimeAutomationCommands, 'listRuns'>
-): readonly ReadonlyAutomationRun[] {
-  try {
-    return automations?.listRuns() ?? []
-  } catch {
-    return []
-  }
-}
-
-function hasRecordedAutomationKeepWorkersOpen(db: OrchestrationDb, dispatchId: string): boolean {
-  const startOptions = db.workerDispatches.getWorkerDispatch(dispatchId)?.start_options
-  if (!startOptions) {
-    return false
-  }
-  try {
-    const parsed: unknown = JSON.parse(startOptions)
-    return (
-      typeof parsed === 'object' &&
-      parsed !== null &&
-      'automationKeepWorkersOpen' in parsed &&
-      parsed.automationKeepWorkersOpen === true
-    )
-  } catch {
-    return false
-  }
-}
-
-/** In-memory lookup connecting creator sessions/panes to automations with `keepWorkersOpen`. */
-export function createAutomationKeepWorkersOpenLookup(
-  automations: Pick<RuntimeAutomationCommands, 'list' | 'listRuns'> | undefined,
-  db: OrchestrationDb
-): AutomationKeepWorkersOpenLookup {
-  const listed = safeListAutomations(automations)
-  const keepOpenById = new Map<string, boolean>()
-  let hasAnyKeepOpen = false
-  for (const automation of listed) {
-    const enabled = automation.keepWorkersOpen === true
-    keepOpenById.set(automation.id, enabled)
-    if (enabled) {
-      hasAnyKeepOpen = true
-    }
-  }
-  if (!hasAnyKeepOpen) {
-    return {
-      keepWorkersOpenForAutomation: () => false,
-      automationIdForCreator: () => null
-    }
-  }
-  let cachedRuns: readonly ReadonlyAutomationRun[] | undefined
-  const getRuns = (): readonly ReadonlyAutomationRun[] => {
-    cachedRuns ??= safeListAutomationRuns(automations)
-    return cachedRuns
-  }
-  return {
-    keepWorkersOpenForAutomation: (automationId) => keepOpenById.get(automationId) === true,
-    automationIdForCreator: ({ orcaSessionId, paneKey, isBotChat }) => {
-      if (orcaSessionId) {
-        const root = canonicalSession(orcaSessionId)
-        const recorded =
-          db.botConversationActsFor.getBotConversationActsFor(root)?.automationId ??
-          (root !== orcaSessionId
-            ? db.botConversationActsFor.getBotConversationActsFor(orcaSessionId)?.automationId
-            : undefined)
-        if (recorded) {
-          return recorded
-        }
-        const chatRuns = getRuns().filter(
-          (run) => run.chatSessionId !== null && sameSessionId(run.chatSessionId, orcaSessionId)
-        )
-        if (chatRuns.length > 0) {
-          const active = newestRun(
-            chatRuns.filter((run) => !isFinalAutomationRunStatus(run.status))
-          )
-          if (active) {
-            return active.automationId
-          }
-          // Shared bot chats (e.g. Home Chat) only inherit while an automation run is active.
-          if (!isBotChat) {
-            const latest = newestRun(chatRuns)
-            if (latest) {
-              return latest.automationId
-            }
-          }
-        }
-      }
-      if (paneKey) {
-        const paneRuns = getRuns().filter((run) =>
-          run.terminalPaneKey ? isEquivalentPaneKey(run.terminalPaneKey, paneKey) : false
-        )
-        if (paneRuns.length > 0) {
-          const active = newestRun(
-            paneRuns.filter((run) => !isFinalAutomationRunStatus(run.status))
-          )
-          const matched = active ?? newestRun(paneRuns)
-          if (matched) {
-            return matched.automationId
-          }
-        }
-      }
-      return null
-    }
-  }
-}
-
 /** Whether `dispatchId` (or any creator/retried/followed-up ancestor) belongs to an automation with `keepWorkersOpen`. */
 function startedByKeepWorkersOpenAutomation(
   db: OrchestrationDb,
@@ -199,9 +51,6 @@ function startedByKeepWorkersOpenAutomation(
   isBotChat: (sessionId: string) => boolean,
   lookup: AutomationKeepWorkersOpenLookup | undefined
 ): boolean {
-  if (!lookup) {
-    return false
-  }
   const seen = new Set<string>()
   const queue: string[] = [dispatchId]
   while (queue.length > 0 && seen.size < MAX_CREATOR_WALK) {
@@ -210,7 +59,7 @@ function startedByKeepWorkersOpenAutomation(
       continue
     }
     seen.add(id)
-    if (hasRecordedAutomationKeepWorkersOpen(db, id)) {
+    if (db.workerDispatches.hasRecordedAutomationKeepWorkersOpen(id)) {
       return true
     }
     const context = db.dispatches.getDispatchContextById(id)
@@ -221,15 +70,14 @@ function startedByKeepWorkersOpenAutomation(
     const orcaSessionId =
       context.creator_orca_session_id ?? run?.coordinator_orca_session_id ?? null
     const paneKey = context.creator_pane_key ?? run?.coordinator_pane_key ?? null
-    if (orcaSessionId || paneKey) {
-      const automationId = lookup.automationIdForCreator({
+    if (
+      creatorHasKeepWorkersOpenAutomation(lookup, {
         orcaSessionId,
         paneKey,
         isBotChat: Boolean(orcaSessionId && isBotChat(orcaSessionId))
       })
-      if (automationId && lookup.keepWorkersOpenForAutomation(automationId)) {
-        return true
-      }
+    ) {
+      return true
     }
     for (const related of [
       context.creator_dispatch_id,
@@ -251,20 +99,16 @@ export function callerStartedByKeepWorkersOpenAutomation(
   isBotChat: (sessionId: string) => boolean,
   lookup: AutomationKeepWorkersOpenLookup | undefined
 ): boolean {
-  if (!lookup) {
-    return false
-  }
   const orcaSessionId = caller.orcaSessionId
   const paneKey = caller.paneKey ?? null
-  if (orcaSessionId || paneKey) {
-    const automationId = lookup.automationIdForCreator({
+  if (
+    creatorHasKeepWorkersOpenAutomation(lookup, {
       orcaSessionId,
       paneKey,
       isBotChat: Boolean(orcaSessionId && isBotChat(orcaSessionId))
     })
-    if (automationId && lookup.keepWorkersOpenForAutomation(automationId)) {
-      return true
-    }
+  ) {
+    return true
   }
   for (const related of [
     caller.creatorDispatchId,
@@ -290,7 +134,7 @@ function resolveAutomationKeepWorkersOpenForCaller(
   return callerStartedByKeepWorkersOpenAutomation(db, caller, isBotChat, lookup)
 }
 
-/** Resolves both automation provenance and effective keep-open flag for a local worker start. */
+/** Resolves both automation provenance and owned-terminal bind retention action for a local worker start. */
 export function resolveLocalWorkerKeepOpen(args: {
   runtime: KeepOpenLookupRuntime
   db: OrchestrationDb
@@ -299,21 +143,29 @@ export function resolveLocalWorkerKeepOpen(args: {
   retryOf?: string
   followUpOf?: string
   keepOpen?: boolean
-}): { automationKeepWorkersOpen: boolean; keepWorkerOpen: boolean } {
-  const automationKeepWorkersOpen = resolveAutomationKeepWorkersOpenForCaller(
-    args.runtime,
-    args.db,
-    {
+  /** Provenance forwarded by a paired home host coordinating this Run. */
+  forwardedAutomationKeepWorkersOpen?: boolean
+}): { automationKeepWorkersOpen: boolean; keepOpenRetention: WorkerKeepOpenRetention } {
+  const automationKeepWorkersOpen =
+    args.forwardedAutomationKeepWorkersOpen === true ||
+    resolveAutomationKeepWorkersOpenForCaller(args.runtime, args.db, {
       orcaSessionId: args.coordinator?.orcaSessionId ?? null,
       paneKey: args.coordinator?.paneKey ?? null,
       creatorDispatchId: args.helperCreatorId ?? null,
       retryOfDispatchId: args.retryOf ?? null,
       followUpOfDispatchId: args.followUpOf ?? null
-    }
-  )
+    })
+  const keepOpenRetention: WorkerKeepOpenRetention =
+    args.keepOpen === true
+      ? 'user_requested'
+      : args.keepOpen === false
+        ? 'clear_automation'
+        : automationKeepWorkersOpen
+          ? 'automation_keep_open'
+          : undefined
   return {
     automationKeepWorkersOpen,
-    keepWorkerOpen: args.keepOpen === true || (args.keepOpen !== false && automationKeepWorkersOpen)
+    keepOpenRetention
   }
 }
 

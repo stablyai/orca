@@ -16,9 +16,14 @@ export function retainTerminalResourceInTransaction(
   const { changes } = database.db
     .prepare(
       `UPDATE worker_terminal_resources
-       SET retained_reason = CASE WHEN ${USER_KEPT_WORKER_TERMINAL_SQL} THEN retained_reason ELSE ? END,
+       SET retained_reason = CASE
+             WHEN ${USER_KEPT_WORKER_TERMINAL_SQL} THEN retained_reason
+             WHEN ?1 = 'automation_keep_open' AND release_state = 'retained' AND retained_reason = 'user_requested'
+               THEN retained_reason
+             ELSE ?1
+           END,
            release_state = 'retained', auto_release_at = NULL, updated_at = datetime('now')
-       WHERE id = ? AND ${retainableSql}`
+       WHERE id = ?2 AND ${retainableSql}`
     )
     .run(reason, resourceId)
   if (changes > 0) {

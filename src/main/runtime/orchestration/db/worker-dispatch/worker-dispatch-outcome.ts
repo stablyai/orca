@@ -303,4 +303,32 @@ export class WorkerDispatchStore extends OrchestrationStore {
     }
     return worker
   }
+
+  hasRecordedAutomationKeepWorkersOpen(dispatchId: string): boolean {
+    const startOptions = this.getWorkerDispatch(dispatchId)?.start_options
+    if (startOptions) {
+      try {
+        const parsed: unknown = JSON.parse(startOptions)
+        if (
+          typeof parsed === 'object' &&
+          parsed !== null &&
+          'automationKeepWorkersOpen' in parsed &&
+          parsed.automationKeepWorkersOpen === true
+        ) {
+          return true
+        }
+      } catch {
+        // Ignore malformed start_options and fall through to remote provenance.
+      }
+    }
+    const row = this.db
+      .prepare('SELECT automation_keep_workers_open FROM remote_dispatches WHERE dispatch_id = ?')
+      .get(dispatchId)
+    return Boolean(
+      row &&
+      typeof row === 'object' &&
+      'automation_keep_workers_open' in row &&
+      row.automation_keep_workers_open === 1
+    )
+  }
 }

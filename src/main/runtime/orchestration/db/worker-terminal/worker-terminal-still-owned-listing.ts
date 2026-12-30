@@ -15,7 +15,7 @@ const RES_WORKER_TERMINAL_RESOURCE_COLUMNS = selectColumns(WORKER_TERMINAL_RESOU
 
 /** Rows a release sweep could ever act on; kept in a partial index so legacy history is never read. */
 export const UNRELEASED_MINTED_WORKER_TERMINAL_SQL = `(release_state = 'not_requested'
-  OR (release_state = 'retained' AND retained_reason = 'user_requested'))
+  OR (release_state = 'retained' AND retained_reason IN ('user_requested', 'automation_keep_open')))
   AND ownership_state = 'owned'
   AND process_incarnation LIKE '%:________-____-____-____-____________'
   AND terminal_handle NOT LIKE 'structworker\\_%' ESCAPE '\\'`
@@ -50,7 +50,7 @@ export function listSettledWorkerTerminalsStillOwned(
           (
             (
               (res.release_state = 'not_requested' AND w.state IN ('succeeded', 'failed', 'stopped', 'abandoned'))
-              OR (res.release_state = 'retained' AND res.retained_reason = 'user_requested' AND w.state IN ('stopped', 'abandoned'))
+              OR (res.release_state = 'retained' AND res.retained_reason IN ('user_requested', 'automation_keep_open') AND w.state IN ('stopped', 'abandoned'))
             )
             AND res.updated_at < ?
           ) AS eligible
@@ -96,10 +96,10 @@ export function canSettleSweptDeadWorkerTerminal(
   if (expectedState === 'not_requested') {
     return true
   }
-  if (
-    current.retained_reason !== 'user_requested' ||
-    release.expectedRetainedReason !== 'user_requested'
-  ) {
+  const sweepableReason =
+    current.retained_reason === 'user_requested' ||
+    current.retained_reason === 'automation_keep_open'
+  if (!sweepableReason || release.expectedRetainedReason !== current.retained_reason) {
     return false
   }
   const owner = database.workerDispatches.getWorkerDispatch(current.owner_dispatch_id)

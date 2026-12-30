@@ -9,6 +9,8 @@ import { triggerRunEvent } from './connector-triggers'
 export type TurnAutomations = {
   /** What the agent reads after the message: each automation's name and instructions. */
   note: string
+  /** Automations matched by this turn, carried on the turn message while it executes. */
+  automationIds?: readonly string[]
   /** Once the turn took the message: a run in each automation's history, handled in this chat. */
   record: (chat: EventInTurn['inTurn']) => Promise<void>
 }
@@ -38,6 +40,7 @@ export function turnAutomations(
   const named = [...new Map(taken.map(({ automation }) => [automation.id, automation])).values()]
   return {
     note: turnAutomationsNote(named),
+    automationIds: named.map(({ id }) => id),
     record: async (chat) => {
       for (const { automation, event } of taken) {
         await deps.run(automation.id, event, { inTurn: chat })

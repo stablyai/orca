@@ -31672,7 +31672,8 @@
       "label": "Keep workers open",
       "help": "Workers created by this automation stay open after they finish instead of closing automatically.",
       "detailLabel": "Workers",
-      "detailValue": "Kept open"
+      "detailValue": "Kept open",
+      "hostUpdateRequired": "Update Orca on this host to keep automation workers open by default."
     }
   },
   "codeHost": {

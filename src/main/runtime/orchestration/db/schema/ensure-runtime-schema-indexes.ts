@@ -52,6 +52,18 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
 
 /** Installs runtime indexes and mail triggers that must exist regardless of how the DB file was created. */
 export function ensureRuntimeIndexesAndTriggers(db: Database.Database): void {
+  const existingSweepIndex = db
+    .prepare(
+      "SELECT sql FROM sqlite_master WHERE type = 'index' AND name = 'idx_worker_terminal_resources_sweepable_minted'"
+    )
+    .get()
+  if (
+    existingSweepIndex &&
+    typeof existingSweepIndex.sql === 'string' &&
+    !existingSweepIndex.sql.includes('automation_keep_open')
+  ) {
+    db.exec('DROP INDEX IF EXISTS idx_worker_terminal_resources_sweepable_minted')
+  }
   db.exec(`
     DROP INDEX IF EXISTS idx_dispatch_creator_account_work; DROP INDEX IF EXISTS idx_worker_terminal_resources_unreleased_minted;
     CREATE INDEX IF NOT EXISTS idx_dispatch_contexts_run ON dispatch_contexts(run_id);

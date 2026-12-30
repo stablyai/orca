@@ -31570,7 +31570,8 @@
       "label": "Worker offen halten",
       "help": "Von dieser Automatisierung erstellte Worker bleiben nach Abschluss geöffnet, statt sich automatisch zu schließen.",
       "detailLabel": "Worker",
-      "detailValue": "Offen gehalten"
+      "detailValue": "Offen gehalten",
+      "hostUpdateRequired": "Orca auf diesem Host aktualisieren, um Automatisierungs-Worker standardmäßig offen zu halten."
     }
   },
   "codeHost": {

@@ -1,11 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Automation } from '#shared/automations/automation-definition'
 import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { formatOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
 import type * as BotSessionTabs from '../../../../../../bots/chats/bot-session-tabs'
 import type * as BotReadFor from '../../../../../../bots/turns/bot-read-for'
+import type * as SessionRegistry from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { turnAutomations } from '../../../../../../connector-cloud/connector-turn-automations'
+import { deliveryNote } from '../../../../../../connector-cloud/connector-delivery-notes'
 import { OrchestrationDb } from '../../../../../orchestration/db/orchestration-db'
 import {
   coordinatorPaneKey,
@@ -19,9 +23,19 @@ import {
   type AutomationKeepWorkersOpenLookup
 } from './worker-keep-open-default'
 
-const { botOfSessionMock, startedWorkIsForMock } = vi.hoisted(() => ({
+const { botOfSessionMock, startedWorkIsForMock, publishedWorkMock } = vi.hoisted(() => ({
   botOfSessionMock: vi.fn<typeof BotSessionTabs.botOfSession>(() => null),
-  startedWorkIsForMock: vi.fn<typeof BotReadFor.startedWorkIsFor>(async () => undefined)
+  startedWorkIsForMock: vi.fn<typeof BotReadFor.startedWorkIsFor>(async () => undefined),
+  publishedWorkMock: vi.fn<
+    (sessionId: string) =>
+      | {
+          working: boolean
+          activeTurn: { item: AgentJournalRenderItem; turnId: string } | null
+          activeTurnOpener?: AgentJournalRenderItem | null
+          activeTurnAutomationIds?: string[]
+        }
+      | undefined
+  >(() => undefined)
 }))
 
 vi.mock('../../../../../../bots/chats/bot-session-tabs', async (original) => ({
@@ -33,6 +47,24 @@ vi.mock('../../../../../../bots/turns/bot-read-for', async (original) => ({
   ...(await original<typeof BotReadFor>()),
   startedWorkIsFor: startedWorkIsForMock
 }))
+
+vi.mock(
+  '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry',
+  async (original) => ({
+    ...(await original<typeof SessionRegistry>()),
+    getStructuredAgentSessionHost: () => ({
+      publishedWork: publishedWorkMock,
+      deps: {
+        store: {
+          getRecord: () => null,
+          getConversation: () => null,
+          listConversations: () => [],
+          getVisibleSessionTabIndex: () => null
+        }
+      }
+    })
+  })
+)
 
 const BOT_SESSION = testOrcaSessionId('5a1f6c2e-8b3d-4e7a-9c15-0d2b6e8f1a41')
 const BOT_ADDRESS = formatOrcaSessionAddress(BOT_SESSION)
@@ -96,6 +128,7 @@ function makeRun(overrides: Partial<AutomationRun> = {}): AutomationRun {
 afterEach(() => {
   botOfSessionMock.mockReset().mockReturnValue(null)
   startedWorkIsForMock.mockReset().mockResolvedValue(undefined)
+  publishedWorkMock.mockReset().mockReturnValue(undefined)
   vi.restoreAllMocks()
 })
 
@@ -429,8 +462,8 @@ describe('worker keep-open inheritance from automations', () => {
     try {
       const lookup: AutomationKeepWorkersOpenLookup = {
         keepWorkersOpenForAutomation: (id) => id === 'auto-keep',
-        automationIdForCreator: ({ orcaSessionId }) =>
-          orcaSessionId === BOT_SESSION ? 'auto-keep' : null
+        automationIdsForCreator: ({ orcaSessionId }) =>
+          orcaSessionId === BOT_SESSION ? ['auto-keep'] : []
       }
 
       expect(
@@ -480,6 +513,218 @@ describe('worker keep-open inheritance from automations', () => {
           automationKeepWorkersOpen: lookup
         })
       ).toBe(true)
+    } finally {
+      db.close()
+    }
+  })
+
+  it('propagates keepWorkersOpen for handledInTurn connector automations only while that executing turn runs', async () => {
+    const { db, runtime } = createWorkerReleaseFixture()
+    try {
+      const bot = makeTestBot({ id: 'bot-1', chatSessionId: HOME_SESSION })
+      botOfSessionMock.mockImplementation((_bots, sessionId) =>
+        sessionId === HOME_SESSION ? bot : null
+      )
+      const automation = makeAutomation({
+        id: 'auto-in-turn',
+        name: 'Triage alert',
+        prompt: 'Inspect alert with a worker',
+        keepWorkersOpen: true,
+        bot: { botId: 'bot-1', runsIn: 'new', resultsTo: 'chat' },
+        on: [{ id: 'trig-1', source: 'slack', event: 'message' }]
+      })
+      const inTurn = turnAutomations(
+        [automation],
+        [bot],
+        [
+          {
+            automationId: 'auto-in-turn',
+            triggerId: 'trig-1',
+            botId: 'bot-1',
+            event: {
+              id: 'ev-1',
+              actorId: 'U1',
+              occurredAt: 1_700_000_000_000
+            }
+          }
+        ],
+        {
+          takes: () => true,
+          run: async () => undefined
+        }
+      )
+      expect(inTurn).not.toBeNull()
+      const noted = deliveryNote({}, [], inTurn)
+      expect(noted).toMatchObject({ turnAutomationIds: ['auto-in-turn'] })
+
+      vi.spyOn(runtime.parts.commands.automations, 'list').mockReturnValue([automation])
+      // recordRunInTurn immediately marks handledInTurn runs as completed.
+      vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([
+        makeRun({
+          id: 'run-in-turn',
+          automationId: 'auto-in-turn',
+          status: 'completed',
+          handledInTurn: true,
+          sessionKind: 'chat',
+          chatSessionId: HOME_SESSION
+        })
+      ])
+
+      const caller = {
+        address: HOME_ADDRESS,
+        terminalHandle: null,
+        paneKey: null,
+        orcaSessionId: HOME_SESSION,
+        sessionId: HOME_SESSION,
+        workspaceId: 'repo::worktree'
+      }
+      const turnItem: AgentJournalRenderItem = {
+        itemId: 'turn-1',
+        sequence: 1,
+        body: { kind: 'turn', turnId: 'turn-1', status: 'running' }
+      }
+      publishedWorkMock.mockReturnValue({
+        working: true,
+        activeTurn: { item: turnItem, turnId: 'turn-1' },
+        activeTurnAutomationIds: ['auto-in-turn'],
+        activeTurnOpener: {
+          itemId: 'msg-1',
+          sequence: 0,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'alert' }],
+            origin: 'connector'
+          }
+        }
+      })
+
+      const duringTurn = await startWorker(
+        { from: HOME_ADDRESS, spec: 'Investigate in-turn alert', agent: 'codex' },
+        { runtime, orchestrationCaller: caller }
+      )
+      expect(duringTurn).toMatchObject({ state: 'ready', keepOpenByDefault: true })
+      if (isStartReceipt(duringTurn)) {
+        const dispatch = db.dispatches.getDispatchContextById(duringTurn.dispatchId)!
+        db.workerReports.settleWorkerReport({
+          taskId: dispatch.task_id,
+          dispatchId: duringTurn.dispatchId,
+          outcome: 'succeeded',
+          result: 'Done'
+        })
+      }
+
+      // Once that turn ends, provenance expires and a later ordinary turn does not inherit keep-open.
+      publishedWorkMock.mockReturnValue({
+        working: true,
+        activeTurn: { item: { ...turnItem, itemId: 'turn-2' }, turnId: 'turn-2' },
+        activeTurnAutomationIds: [],
+        activeTurnOpener: {
+          itemId: 'msg-2',
+          sequence: 2,
+          body: {
+            kind: 'message',
+            role: 'user',
+            blocks: [{ type: 'text', text: 'normal follow-up message' }]
+          }
+        }
+      })
+      const afterTurn = await startWorker(
+        { from: HOME_ADDRESS, spec: 'Manual work after turn ended', agent: 'codex' },
+        { runtime, orchestrationCaller: caller }
+      )
+      expect(afterTurn).toMatchObject({ state: 'ready', keepOpenByDefault: false })
+    } finally {
+      db.close()
+    }
+  })
+
+  it('resolves shared bot chat provenance from the executing turn rather than a queued automation run', async () => {
+    const { db, runtime } = createWorkerReleaseFixture()
+    try {
+      const bot = makeTestBot({ id: 'bot-1', chatSessionId: HOME_SESSION })
+      botOfSessionMock.mockImplementation((_bots, sessionId) =>
+        sessionId === HOME_SESSION ? bot : null
+      )
+      vi.spyOn(runtime.parts.commands.automations, 'list').mockReturnValue([
+        makeAutomation({
+          id: 'auto-a',
+          name: 'Automation A',
+          keepWorkersOpen: true,
+          bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'chat' }
+        }),
+        makeAutomation({
+          id: 'auto-b',
+          name: 'Automation B',
+          keepWorkersOpen: false,
+          bot: { botId: 'bot-1', runsIn: 'chat', resultsTo: 'chat' }
+        })
+      ])
+      // Both A (running) and B (queued behind A) are non-final 'dispatched', with B newer.
+      vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([
+        makeRun({
+          id: 'run-a',
+          automationId: 'auto-a',
+          status: 'dispatched',
+          dispatchedAt: 1_700_000_001_000,
+          chatSessionId: HOME_SESSION
+        }),
+        makeRun({
+          id: 'run-b',
+          automationId: 'auto-b',
+          status: 'dispatched',
+          dispatchedAt: 1_700_000_002_000,
+          chatSessionId: HOME_SESSION
+        })
+      ])
+
+      const caller = {
+        address: HOME_ADDRESS,
+        terminalHandle: null,
+        paneKey: null,
+        orcaSessionId: HOME_SESSION,
+        sessionId: HOME_SESSION,
+        workspaceId: 'repo::worktree'
+      }
+      const turnItem: AgentJournalRenderItem = {
+        itemId: 'turn-a',
+        sequence: 1,
+        body: { kind: 'turn', turnId: 'turn-a', status: 'running' }
+      }
+      publishedWorkMock.mockReturnValue({
+        working: true,
+        activeTurn: { item: turnItem, turnId: 'turn-a' },
+        activeTurnAutomationIds: ['auto-a'],
+        activeTurnOpener: null
+      })
+
+      const duringA = await startWorker(
+        { from: HOME_ADDRESS, spec: 'Worker during running Automation A', agent: 'codex' },
+        { runtime, orchestrationCaller: caller }
+      )
+      expect(duringA).toMatchObject({ state: 'ready', keepOpenByDefault: true })
+      if (isStartReceipt(duringA)) {
+        const dispatch = db.dispatches.getDispatchContextById(duringA.dispatchId)!
+        db.workerReports.settleWorkerReport({
+          taskId: dispatch.task_id,
+          dispatchId: duringA.dispatchId,
+          outcome: 'succeeded',
+          result: 'Done'
+        })
+      }
+
+      // Once A finishes and queued B starts executing, workers inherit B's keepWorkersOpen: false.
+      publishedWorkMock.mockReturnValue({
+        working: true,
+        activeTurn: { item: { ...turnItem, itemId: 'turn-b' }, turnId: 'turn-b' },
+        activeTurnAutomationIds: ['auto-b'],
+        activeTurnOpener: null
+      })
+      const duringB = await startWorker(
+        { from: HOME_ADDRESS, spec: 'Worker during queued Automation B', agent: 'codex' },
+        { runtime, orchestrationCaller: caller }
+      )
+      expect(duringB).toMatchObject({ state: 'ready', keepOpenByDefault: false })
     } finally {
       db.close()
     }

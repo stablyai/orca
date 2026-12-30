@@ -31461,7 +31461,8 @@
       "label": "Çalışanları açık tut",
       "help": "Bu otomasyonun oluşturduğu çalışanlar tamamlandıktan sonra otomatik olarak kapanmak yerine açık kalır.",
       "detailLabel": "Çalışanlar",
-      "detailValue": "Açık tutuluyor"
+      "detailValue": "Açık tutuluyor",
+      "hostUpdateRequired": "Otomasyon çalışanlarını varsayılan olarak açık tutmak için bu ana bilgisayarda Orca'yı güncelleyin."
     }
   },
   "codeHost": {
