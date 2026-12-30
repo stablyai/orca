@@ -63,7 +63,7 @@ type LineEndingModel = Pick<
  * Sets the ending of a model that has at most one line. A model with line breaks is never
  * converted: its text and undo history already carry its ending.
  */
-export function applyNewModelLineEnding(
+function applyNewModelLineEnding(
   model: LineEndingModel,
   lineEnding: EditorLineEnding | null,
   modelKey: string
@@ -96,6 +96,14 @@ export function trackNewModelLineEnding(
   if (model.getLineCount() > 1) {
     markExistingFileModel(model)
   }
+  return subscribeNewModelLineEnding(model, lineEnding, modelKey)
+}
+
+function subscribeNewModelLineEnding(
+  model: LineEndingModel,
+  lineEnding: EditorLineEnding | null,
+  modelKey: string
+): { dispose(): void } {
   applyNewModelLineEnding(model, lineEnding, modelKey)
   let disposed = false
   const subscription = model.onDidChangeContent(() => {
@@ -141,10 +149,15 @@ export function useNewModelLineEnding(
   )
   const lineEnding = useAppStoreWithHostStatuses(selectLineEnding)
   useEffect(() => {
+    if (activeModel && activeModel.getLineCount() > 1) {
+      markExistingFileModel(activeModel)
+    }
+  }, [activeModel, modelUri])
+  useEffect(() => {
     if (!activeModel) {
       return
     }
-    const tracker = trackNewModelLineEnding(activeModel, lineEnding, modelUri)
+    const tracker = subscribeNewModelLineEnding(activeModel, lineEnding, modelUri)
     return () => tracker.dispose()
   }, [activeModel, modelUri, lineEnding])
 }

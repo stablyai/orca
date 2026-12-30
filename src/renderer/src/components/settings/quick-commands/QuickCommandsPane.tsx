@@ -58,7 +58,7 @@ export function shouldOpenQuickCommandAddIntent(
   return Boolean(addCommandIntentSignal && consumedAddIntentSignal !== addCommandIntentSignal)
 }
 
-export function getAvailableQuickCommandHostId(
+function getAvailableQuickCommandHostId(
   selectedHostId: ExecutionHostId,
   hostOptions: readonly { id: ExecutionHostId }[]
 ): ExecutionHostId {
@@ -80,7 +80,7 @@ function getQuickCommandHostPairingRevision(
     : undefined
 }
 
-export function shouldShowQuickCommandsRefreshError(
+function shouldShowQuickCommandsRefreshError(
   commandsAreCurrent: boolean,
   runtimeCommands: { error: string | null; ready: boolean } | undefined
 ): boolean {

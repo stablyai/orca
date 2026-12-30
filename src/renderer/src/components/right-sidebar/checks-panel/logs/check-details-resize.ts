@@ -4,7 +4,7 @@ const DEFAULT_CHECK_DETAILS_HEIGHT = 260
 const MIN_CHECK_DETAILS_HEIGHT = 72
 const MAX_CHECK_DETAILS_HEIGHT = 520
 
-export function clampCheckDetailsHeight(height: number): number {
+function clampCheckDetailsHeight(height: number): number {
   return Math.min(MAX_CHECK_DETAILS_HEIGHT, Math.max(MIN_CHECK_DETAILS_HEIGHT, height))
 }
 

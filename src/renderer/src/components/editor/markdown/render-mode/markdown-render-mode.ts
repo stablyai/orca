@@ -1,6 +1,6 @@
 import type { MarkdownViewMode } from '@/store/slices/editor/types/open-file'
 
-export type MarkdownRenderMode = 'source' | 'rich-editor' | 'preview'
+type MarkdownRenderMode = 'source' | 'rich-editor' | 'preview'
 
 export type MarkdownRenderState = {
   renderMode: MarkdownRenderMode

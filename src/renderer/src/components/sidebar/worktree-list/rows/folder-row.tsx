@@ -78,7 +78,7 @@ export type FolderWorkspaceRowContext = {
 >
 
 /** The folder's own nested workspaces: its disclosure, and their cards when shown inline. */
-export type FolderRowLineage = {
+type FolderRowLineage = {
   onToggle: LineageToggleHandler | undefined
   children?: React.ReactNode
   childIsActive?: boolean

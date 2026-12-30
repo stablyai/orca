@@ -28,7 +28,17 @@ type Params = {
   connState: ConnectionState
   worktreeId: string
   onSyncStopped: (upstream: MobileGitUpstreamStatus) => void
+  onRemoteRefsMoved: () => void
 }
+
+// The branch's base can be the default branch's remote copy or the upstream, and each of these can move one.
+const MOVES_REMOTE_REFS: ReadonlySet<string> = new Set([
+  'git.fetch',
+  'git.pull',
+  'git.fastForward',
+  'git.push',
+  'git.rebaseFromBase'
+])
 
 function waitingForHost(): Error {
   return new Error(translate('common.waitingForHost', 'Waiting for host…'))
@@ -46,7 +56,13 @@ function acceptGitReply<T>(response: RpcResponse): T {
   return (response as RpcSuccess).result as T
 }
 
-export function useMobileGitRequests({ client, connState, worktreeId, onSyncStopped }: Params) {
+export function useMobileGitRequests({
+  client,
+  connState,
+  worktreeId,
+  onSyncStopped,
+  onRemoteRefsMoved
+}: Params) {
   const sendGitRequest: SendMobileGitRequest = useCallback(
     async <Method extends string>(
       method: Method,
@@ -65,9 +81,12 @@ export function useMobileGitRequests({ client, connState, worktreeId, onSyncStop
           ? { responseTimeoutMs: GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS }
           : undefined
       )
+      if (MOVES_REMOTE_REFS.has(method)) {
+        onRemoteRefsMoved()
+      }
       return acceptGitReply<MobileGitReply<Method>>(response)
     },
-    [client, connState, worktreeId]
+    [client, connState, onRemoteRefsMoved, worktreeId]
   )
 
   const sendCommitRequest = useCallback(
