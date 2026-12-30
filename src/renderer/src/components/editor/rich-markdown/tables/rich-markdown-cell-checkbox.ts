@@ -20,7 +20,7 @@ const SHORTCUT_CHECKBOX_LINK = /^\[([ xX])\]$/
 const LEADING_SPACE = /^[ \t]/
 const CELL_CHECKBOX_INPUT_RULE = /^\[([ \u00a0xX]?)\][ \u00a0]$/
 const HTML_LINE_BREAK = /^<br\s*\/?>$/i
-const CELL_CHECKBOX_NORMALIZE_KEY = new PluginKey('richMarkdownCellCheckboxNormalize')
+export const CELL_CHECKBOX_NORMALIZE_KEY = new PluginKey('richMarkdownCellCheckboxNormalize')
 
 const isCheckedChar = (ch: string | undefined): boolean => ch === 'x' || ch === 'X'
 const markerForChecked = (checked: unknown): '[x]' | '[ ]' => (checked ? '[x]' : '[ ]')

@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
+import { closeHistory } from '@tiptap/pm/history'
 import { DOMSerializer } from '@tiptap/pm/model'
 import { NodeSelection } from '@tiptap/pm/state'
 import { CellSelection } from '@tiptap/pm/tables'
@@ -11,6 +12,7 @@ import {
   parseTableCellInline,
   TABLE_CELL_CHECKBOX_NODE
 } from '../tables/rich-markdown-cell-checkbox'
+import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox-toggle'
 import { createRichMarkdownEditorCodec } from './rich-markdown-source-transport'
 import { reconcileSerializedMarkdown } from './rich-markdown-source-reconcile'
 
@@ -563,6 +565,99 @@ describe('rich markdown table source style', () => {
       }
     } finally {
       quotedEditor.destroy()
+    }
+  })
+
+  it('toggles single-cell and multi-cell checklists, preserves CellSelection and undo, respects read-only, and falls back outside tables', () => {
+    const source = '| A | B |\n| --- | --- |\n| Ship |  |\n| [x] Done | Next |\n\nOutside'
+    const editor = createRealEditor(source, true)
+    try {
+      let shipPos = -1
+      let outsidePos = -1
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Ship') {
+          shipPos = pos
+        } else if (node.isText && node.text === 'Outside') {
+          outsidePos = pos
+        }
+      })
+      expect(shipPos).toBeGreaterThan(0)
+      expect(outsidePos).toBeGreaterThan(0)
+
+      // Single-cell toggle inserts a checkbox, closes history, and toggles back off cleanly.
+      editor.commands.setTextSelection(shipPos)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([false, true])
+      expect(editor.getMarkdown()).toContain('| [ ] Ship')
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([true])
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([false, true])
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([true])
+
+      // Empty cell toggle places the caret right after the inserted checkbox and trailing space.
+      const emptyCellPos = collectCellPositions(editor)[1]!
+      editor.commands.setTextSelection(emptyCellPos + 2)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(editor.state.selection.from).toBe(emptyCellPos + 4)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([true])
+
+      // Multi-cell CellSelection bulk insert fills missing cells, preserves existing checked state,
+      // keeps CellSelection intact, removes all on second toggle, and restores cleanly on undo.
+      const cells = collectCellPositions(editor)
+      expect(cells).toHaveLength(4)
+      editor.view.dispatch(
+        closeHistory(
+          editor.state.tr.setSelection(CellSelection.create(editor.state.doc, cells[0]!, cells[3]!))
+        )
+      )
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([
+        false,
+        false,
+        true,
+        false
+      ])
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect(editor.state.selection.ranges).toHaveLength(4)
+
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(collectCellCheckboxes(editor)).toHaveLength(0)
+      expect(editor.state.selection).toBeInstanceOf(CellSelection)
+      expect(editor.state.selection.ranges).toHaveLength(4)
+
+      expect(editor.commands.undo()).toBe(true)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([
+        false,
+        false,
+        true,
+        false
+      ])
+
+      // Read-only via setEditable(false, false) rejects toggling without mutating the doc.
+      editor.setEditable(false, false)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(false)
+      expect(collectCellCheckboxes(editor).map((e) => e.checked)).toEqual([
+        false,
+        false,
+        true,
+        false
+      ])
+      editor.setEditable(true, false)
+
+      // Outside a table, toggleRichMarkdownChecklist falls back to standard taskList toggling.
+      editor.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text === 'Outside') {
+          outsidePos = pos
+        }
+      })
+      editor.commands.setTextSelection(outsidePos)
+      expect(toggleRichMarkdownChecklist(editor)).toBe(true)
+      expect(editor.getMarkdown()).toContain('- [ ] Outside')
+    } finally {
+      editor.destroy()
     }
   })
 })

@@ -5,6 +5,7 @@ import {
   runRichMarkdownTableAction,
   type RichMarkdownTableAction
 } from '../tables/rich-markdown-table-actions'
+import { toggleRichMarkdownChecklist } from '../tables/rich-markdown-cell-checkbox-toggle'
 
 export function isRichMarkdownTableContextCommand(
   command: RichMarkdownContextMenuCommandPayload['command']
@@ -95,7 +96,7 @@ export function runRichMarkdownContextCommand({
       editor.chain().focus().toggleOrderedList().run()
       return
     case 'task-list':
-      editor.chain().focus().toggleTaskList().run()
+      toggleRichMarkdownChecklist(editor)
       return
     case 'image':
       pickImage()
