@@ -415,6 +415,8 @@
       "showMoreWorkers_other": "Show {{count}} more workers"
     },
     "failures": {
+      "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",
+      "agentDisabledWithAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.",
       "attachmentExpired": "{{names}}: this attachment expired. Attach it again.",
       "attachmentTooLarge": "{{name}} is over {{maxMb}} MB.",
       "attachmentUnreadable": "{{name}} can't be read.",
@@ -781,12 +783,6 @@
     "receipt": {
       "answeredCount_one": "You answered <answer>{{count}} question</answer>",
       "answeredCount_other": "You answered <answer>{{count}} questions</answer>"
-    },
-    "restartNote": {
-      "continued": "Orca asked the agent to continue after the restart.",
-      "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue.",
-      "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
-      "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
     },
     "subagentGroup": {
       "ran_one": "Ran {{count}} subagent",

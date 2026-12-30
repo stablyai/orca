@@ -1,5 +1,11 @@
+import { createBackendNoticeSurface } from './backend-notifications'
 import { startBackendSsh } from './backend-ssh-ipc-registration'
-import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
+import {
+  BACKEND_DOCUMENT_OPEN,
+  BACKEND_MAIN_WINDOW_LOADED,
+  BACKEND_PROFILE_OWNER
+} from '#shared/backend/backend-service-constants'
+import { installBackendHeavyWorkerHost } from '../host/backend-heavy-worker-host'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
@@ -77,12 +83,14 @@ export async function startDesktopBackendRuntimeHost(args: {
   incarnation: string
   config: BackendBootstrap
   control: BackendPortRpc
+  registerWorkerReceiver: (receive: ReturnType<typeof installBackendHeavyWorkerHost>) => void
   abortSignal: AbortSignal
   progress: (stage: string) => void
   registerCleanup: (cleanup: BackendServiceCleanup) => void
   runQuitHandlers: () => void
 }): Promise<DesktopBackendRuntimeHost> {
   const { config, control, abortSignal, progress, registerCleanup, runQuitHandlers } = args
+  args.registerWorkerReceiver(installBackendHeavyWorkerHost(control))
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
@@ -131,7 +139,15 @@ export async function startDesktopBackendRuntimeHost(args: {
       sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
-  const terminalIpcHost = createBackendTerminalIpcHost()
+  const terminalIpcHost = createBackendTerminalIpcHost(
+    createBackendNoticeSurface(notifyHost, (signal) =>
+      control.call(
+        BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
+        { op: 'desktopAway' },
+        AbortSignal.any([signal, abortSignal])
+      )
+    )
+  )
   registerCleanup(() => terminalIpcHost.dispose())
   registerCleanup(async () => {
     const closing = closeObservability()
@@ -184,7 +200,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store, startup) => {
+      prepareFirstRunEducation: async (store, startup, profileStateAuthority) => {
         backendBrowser.bindStore(store, startup)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
@@ -210,9 +226,12 @@ export async function startDesktopBackendRuntimeHost(args: {
           config,
           store,
           control,
-          registerCleanup
+          registerCleanup,
+          profileStateAuthority
         })
       },
+      getUsageTelemetry: () => backendTelemetry?.usageTelemetry,
+      getAutomationTelemetryTick: () => backendTelemetry?.onAutomationTelemetryTick,
       startSkillTransactionRecovery: () => startSkillTransactionRecovery(config.paths.userData),
       onPersistenceSaveDelayChanged: (delayed) => {
         profileSaveDelayed = delayed
@@ -292,6 +311,14 @@ export async function startDesktopBackendRuntimeHost(args: {
             documentLifecycle.close(senderId, connectionId)
           }
         }
+        return null
+      }
+      if (method === BACKEND_PROFILE_OWNER) {
+        backendTelemetry?.onProfileOwnerChanged(params)
+        return null
+      }
+      if (method === BACKEND_MAIN_WINDOW_LOADED) {
+        backendTelemetry?.onMainWindowLoaded()
         return null
       }
       params = documentLifecycle.authorize(params)

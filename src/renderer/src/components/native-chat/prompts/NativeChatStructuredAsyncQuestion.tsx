@@ -12,8 +12,7 @@ import type { AgentJournalSubmission } from '../../../../../shared/agent-session
 import {
   type NativeChatAnswerOperation,
   formatAskAnswer,
-  nativeChatAnswerEditedAway,
-  nativeChatAnswerRecorded
+  nativeChatAnswerEditedAway
 } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
 import { createNativeChatAnswerGivenBackHook } from '../../../../../shared/native-chat/input/questions/use-native-chat-answer-given-back'
 import { nativeChatAnswerSendIntent } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
@@ -90,26 +89,18 @@ export function NativeChatStructuredAsyncQuestion({
     KEPT_PROMPT_VIEWS
   )
   const queuedTexts = useMemo(() => queuedCards?.map((card) => card.text), [queuedCards])
-  const {
-    prompt: visible,
-    promptForQueue,
-    omittedOccurrences,
-    announcement,
-    dismiss,
-    ownerKey,
-    answerPending,
-    heldSteers
-  } = useNativeChatAsyncQuestions({
-    paneKey,
-    sourceKey,
-    sourceScope,
-    viewKey: paneKey,
-    messages: session.messages,
-    settled: session.readPhase === 'ready' && !blocked,
-    queuedTexts,
-    submittedAnswer: operation?.submitted,
-    skip
-  })
+  const { prompt, omittedOccurrences, announcement, dismiss, ownerKey, answerPending, heldSteers } =
+    useNativeChatAsyncQuestions({
+      paneKey,
+      sourceKey,
+      sourceScope,
+      viewKey: paneKey,
+      messages: session.messages,
+      settled: session.readPhase === 'ready' && !blocked,
+      queuedTexts,
+      submittedAnswer: operation?.submitted,
+      skip
+    })
   // A held steer is its queue card: withdrawn before its handoff, it gives its answer back.
   const answerCards = useMemo(
     () => (heldSteers.length > 0 ? [...(queuedCards ?? []), ...heldSteers] : queuedCards),
@@ -120,23 +111,6 @@ export function NativeChatStructuredAsyncQuestion({
     queuedCards: answerCards,
     working
   })
-  const prompt = useMemo(() => {
-    if (!queuedCards || !operation?.inFlight || givenBack) {
-      return visible
-    }
-    // A local sending row can vanish before the host publishes its queue. Keep only the same ask.
-    const others = queuedCards.filter(
-      (card) => card.hold !== 'sending' || card.messageId !== operation.clientMessageId
-    )
-    if (others.length === queuedCards.length) {
-      return visible
-    }
-    const pending = promptForQueue(others.map((card) => card.text))
-    return pending &&
-      asyncQuestionCardKeys({ ownerKey, prompt: pending }).promptKey === operation.promptKey
-      ? pending
-      : visible
-  }, [givenBack, operation, ownerKey, promptForQueue, queuedCards, visible])
   const keys = prompt ? asyncQuestionCardKeys({ ownerKey, prompt }) : null
   const [collapsed, setCollapsed] = useNativeChatViewState(
     keys ? `async-question-collapsed:${keys.promptKey}` : undefined,
@@ -164,10 +138,11 @@ export function NativeChatStructuredAsyncQuestion({
   }
   const { promptKey, memoryKey } = keys
   const answer = operation?.promptKey === promptKey ? operation : null
-  if (answer && nativeChatAnswerRecorded(answer, submissions)) {
+  const editedAway = answer && nativeChatAnswerEditedAway(answer, answerCards, submissions)
+  // Its message row stands for the answer in every delivery state, so the card never closes and reopens.
+  if (answer && !givenBack && !editedAway) {
     return status
   }
-  const editedAway = answer && nativeChatAnswerEditedAway(answer, answerCards, submissions)
   return (
     <>
       {status}
@@ -182,7 +157,7 @@ export function NativeChatStructuredAsyncQuestion({
           key={promptKey}
           prompt={prompt}
           memoryKey={memoryKey}
-          isSubmitting={answerPending || (answer !== null && !givenBack && !editedAway)}
+          isSubmitting={answerPending}
           onCollapse={() => setCollapsed(true)}
           onAnswer={(selections) => {
             // A later ask can be answered before the earlier direct answer reaches the agent.
