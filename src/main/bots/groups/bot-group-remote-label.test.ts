@@ -28,10 +28,14 @@ describe('a room’s ask to a paired computer', () => {
       changed: () => {},
       store: { get: () => ({ name: row.name }), message: () => undefined },
       runtime: {
-        readMachineName: () => 'Mac',
-        resolveOrchestrationWorkerServer: async () => ({ name: 'Box' }),
-        getOrchestrationDb: () => ({ peerMail: { openHomePeerMailConversation: () => ({}) } }),
-        ensureOrchestrationPeerMailRelay: () => {}
+        parts: {
+          host: { readMachineName: () => 'Mac' },
+          orchestration: {
+            resolveOrchestrationWorkerServer: async () => ({ name: 'Box' }),
+            getOrchestrationDb: () => ({ peerMail: { openHomePeerMailConversation: () => ({}) } })
+          },
+          mail: { ensureOrchestrationPeerMailRelay: () => {} }
+        }
       }
     }
 
