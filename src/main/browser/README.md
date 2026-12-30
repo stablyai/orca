@@ -4,10 +4,10 @@ This folder runs Orca's built-in browser in the Electron main process, and lets 
 
 Words used on this page:
 
-- **Page**: what one browser tab shows. Its page id (`browserPageId`) stays the same for its whole life.
-- **Guest**: the Electron `WebContents` that shows a page now. Its id changes when the page is freed, moved or given another profile.
+- **Page**: one web page in a browser tab. Its page id (`browserPageId`) stays the same for its whole life.
+- **Guest**: the Electron `WebContents` that shows a page now. Its id changes when the guest is replaced, for example after the page was freed or given another profile.
 - **Partition**: a Chromium storage bucket with its own cookies, cache and permissions. A **profile** is a named partition.
-- **CDP**: the Chrome DevTools Protocol, which agents' commands end up as.
+- **CDP**: the Chrome DevTools Protocol, which most agent commands use.
 - **Helper**: the external `agent-browser` program. It turns a command such as "click" into CDP calls.
 
 ## What it owns
@@ -21,7 +21,7 @@ Words used on this page:
 
 - **The pane.** Toolbar, tabs, layout and the `<webview>` element are in [`browser-pane/`](../../renderer/src/components/browser-pane). It talks to this folder over the IPC in [`browser.ts`](../ipc/browser/browser.ts), which accepts only Orca's own window. The pane decides that a guest exists; main decides what the guest may do.
 - **The commands.** [`src/main/runtime/browser/`](../runtime/browser) picks the page and the host, creates and closes tabs, and streams pages to viewers. RPC methods are in [`rpc/methods/browser/`](../runtime/rpc/methods/browser). This folder is what they call.
-- **The CLI.** [`src/cli/browser/`](../../cli/browser) reads flags, picks a workspace and page, sends one RPC and prints the answer. It never touches a page.
+- **The CLI.** [`src/cli/browser/`](../../cli/browser) reads flags, calls the runtime over RPC and prints the answer. It never touches a page.
 - **Saved passwords** are in [`browser-passwords/`](../browser-passwords), and the browser of a server without Electron is chosen in [`orcad/browser-providers/`](../orcad/browser-providers).
 
 ## Main parts
@@ -42,25 +42,25 @@ Words used on this page:
 
 ## The life of a page
 
-1. **Asked for.** A person's tab starts in the pane. An agent's starts in `browserTabCreate` in [`browser-tab-creation.ts`](../runtime/browser/tabs/browser-tab-creation.ts). That refuses an unknown profile, and a `file:` address from a remote caller. It then picks a paired desktop, an offscreen page, or a tab in this window.
+1. **Asked for.** A person's tab starts in the pane. An agent's usually starts in `browserTabCreate` in [`browser-tab-creation.ts`](../runtime/browser/tabs/browser-tab-creation.ts). That refuses an unknown profile, and a `file:` address from a remote caller. It then picks a paired desktop, an offscreen page, or a tab in this window.
 2. **Given a session.** [`browser-session-registry.ts`](./sessions/profiles/browser-session-registry.ts) turns the profile into a partition. [`browser-session-partition-policies.ts`](./sessions/partition-policies/browser-session-partition-policies.ts) puts the certificate, permission and download rules on it.
 3. **Attached.** (This step and the next are for a tab in the window.) The pane creates the `<webview>`. [`browser-webview-host-policy.ts`](../window/security/browser-webview-host-policy.ts) refuses any partition Orca does not know, replaces any preload with Orca's own, and forces sandbox and context isolation. It then installs the guest policies, before the page is registered.
 4. **Registered.** The pane sends `browser:registerGuest`. [`browser-page-registration.ts`](./guest-lifecycle/manager/registration/browser-page-registration.ts) binds page id to guest id. It refuses a guest that has no policies, or that was already retired. Now commands can find the page.
-5. **Commanded.** The CLI sends an RPC. The [dispatcher](../runtime/rpc/dispatcher.ts) checks who may use the browser, then [`browser-rpc-routing.ts`](../runtime/browser/client-pages/browser-rpc-routing.ts) picks the backend. For a page on this host, [`browser-command-page-admission.ts`](../runtime/browser/commands/browser-command-page-admission.ts) holds the page in memory, wakes it if it was freed, and waits for it to load.
-6. **Queued.** [`agent-page-commands.ts`](./agent-browser/command-queue/agent-page-commands.ts) runs one command at a time per page, and looks the page up again when its turn comes. An open JavaScript dialog ends the wait with `browser_dialog_opened`.
-7. **Run.** [`agent-browser-sessions.ts`](./agent-browser/session-lifecycle/agent-browser-sessions.ts) keeps one helper session and one CDP proxy per page. [`agent-browser-helper-process.ts`](./agent-browser/helper-process/agent-browser-helper-process.ts) runs the helper, which connects to the proxy on loopback. The proxy passes its calls to Electron's debugger through [`cdp-debugger-channel.ts`](./cdp/debugger/cdp-debugger-channel.ts). The answer returns the same way. Some commands skip the helper and send CDP themselves.
-8. **Hidden or freed.** A hidden tab in the window keeps its guest until Memory Saver wants it back. [`browser-page-discard-reservation.ts`](./guest-lifecycle/browser-page-discard-reservation.ts) then saves the history and frees the guest. It refuses while an agent or a command holds the page. The next use makes a new guest for the same page id. Offscreen and client pages are freed by their own code, in [`offscreen-browser-backend.ts`](./backends/offscreen-browser-backend.ts) and [`browser-client-page-memory-saver.ts`](./client-pages/lifecycle/browser-client-page-memory-saver.ts).
-9. **Moved.** A `<webview>` cannot change its partition or its parent, so a move or a profile switch builds a new guest. [`agent-page-lifecycle.ts`](./agent-browser/session-lifecycle/agent-page-lifecycle.ts) ends the old helper session and keeps the page's routes.
+5. **Commanded.** The CLI sends an RPC. The [dispatcher](../runtime/rpc/dispatcher.ts) checks who may use the browser, then [`browser-rpc-routing.ts`](../runtime/browser/client-pages/browser-rpc-routing.ts) picks the backend. For a page on this host, [`browser-command-page-admission.ts`](../runtime/browser/commands/browser-command-page-admission.ts) holds the page in memory, wakes it if it was freed, and usually waits for it to load.
+6. **Queued.** [`agent-page-commands.ts`](./agent-browser/command-queue/agent-page-commands.ts) runs queued commands one at a time per page, and looks the page up again when its turn comes. An open JavaScript dialog ends the wait with `browser_dialog_opened`.
+7. **Run.** [`agent-browser-sessions.ts`](./agent-browser/session-lifecycle/agent-browser-sessions.ts) keeps at most one helper session and one CDP proxy per page. [`agent-browser-helper-process.ts`](./agent-browser/helper-process/agent-browser-helper-process.ts) runs the helper, which connects to the proxy on loopback. The proxy passes most calls to Electron's debugger through [`cdp-debugger-channel.ts`](./cdp/debugger/cdp-debugger-channel.ts). The answer returns the same way. Some commands skip the helper and send CDP themselves.
+8. **Hidden or freed.** A hidden tab in the window usually keeps its guest until Memory Saver wants it back. [`browser-page-discard-reservation.ts`](./guest-lifecycle/browser-page-discard-reservation.ts) then saves the history and frees the guest. It refuses while an agent or a command holds the page. The next use makes a new guest for the same page id. Offscreen and client pages are freed by their own code, in [`offscreen-browser-backend.ts`](./backends/offscreen-browser-backend.ts) and [`browser-client-page-memory-saver.ts`](./client-pages/lifecycle/browser-client-page-memory-saver.ts).
+9. **Replaced.** A `<webview>` cannot change its partition, so a profile switch builds a new guest. Moving a tab to another split keeps the guest. [`agent-page-lifecycle.ts`](./agent-browser/session-lifecycle/agent-page-lifecycle.ts) ends the old helper session and keeps the page's routes.
 10. **Closed.** [`browser-tab-close.ts`](../runtime/browser/tabs/browser-tab-close.ts) closes the page where it lives. For a tab in the window, the pane removes the guest and sends `browser:unregisterGuest`. [`browser-page-teardown.ts`](./guest-lifecycle/manager/registration/browser-page-teardown.ts) then drops the binding.
 
 ### Who may change which state
 
 | State                                                                                                          | Held in                                                                                                | Changed by                                                                                                                |
 | -------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| Page id to guest id, guests with policies                                                                      | [`browser-guest-directory.ts`](./guest-lifecycle/manager/registration/browser-guest-directory.ts)      | Registration, teardown and retirement in the same folder. Everyone else gets the read-only `BrowserGuestLookup`           |
+| Page id to guest id, guests with policies                                                                      | [`browser-guest-directory.ts`](./guest-lifecycle/manager/registration/browser-guest-directory.ts)      | Registration, teardown and retirement in the same folder. Most others get the read-only `BrowserGuestLookup`              |
 | Whether a tab in the window is live, held, freed or restoring                                                  | [`browser-page-memory-state.ts`](./guest-lifecycle/browser-page-memory-state.ts)                       | The functions in [`browser-page-memory.ts`](./guest-lifecycle/browser-page-memory.ts) and its `browser-page-*` neighbours |
-| The page of this host that a command without `--page` uses. An active client page of the workspace comes first | [`agent-page-routing.ts`](./agent-browser/session-routing/agent-page-routing.ts)                       | Agents and people. A person's pick waits while an agent is using its page                                                 |
-| Whether an agent or a person leads the page                                                                    | [`browser-page-control.ts`](./guest-lifecycle/manager/control/browser-page-control.ts)                 | An agent's command takes the lead, a person's input ends it                                                               |
+| The page of this host that a command without `--page` uses. An active client page of the workspace comes first | [`agent-page-routing.ts`](./agent-browser/session-routing/agent-page-routing.ts)                       | Agents, people, and closing a page. A person's pick waits while an agent is using its page                                |
+| Whether an agent or a person leads the page                                                                    | [`browser-page-control.ts`](./guest-lifecycle/manager/control/browser-page-control.ts)                 | Usually an agent's command takes the lead and a person's input ends it                                                    |
 | Pages a paired desktop shows for this host                                                                     | [`runtime-browser-page-registry.ts`](../runtime/browser/client-pages/runtime-browser-page-registry.ts) | The runtime only. The desktop reports, it does not decide                                                                 |
 | Profiles                                                                                                       | [`browser-session-registry.ts`](./sessions/profiles/browser-session-registry.ts)                       | Its own methods only                                                                                                      |
 
@@ -70,44 +70,44 @@ Words used on this page:
 | ------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------- |
 | Tab in the window                                            | The host has an Orca window                                                                                                                                                 | Work without that window                                                               |
 | Offscreen page: a hidden window, seen by viewers as a stream | Orca runs with `--serve`. Installed by [`launch-serve-mode.ts`](../startup/runtime-startup/launch-serve-mode.ts)                                                            | Run without a display. Linux servers need Xvfb                                         |
-| Client page: a paired desktop shows a server's page          | The page was opened on that desktop                                                                                                                                         | Give agents its cookies or clipboard, run `exec`, or open `file:` addresses            |
+| Client page: a paired desktop shows a server's page          | The page was opened on that desktop                                                                                                                                         | Run cookie, clipboard or `exec` commands, or open `file:` addresses                    |
 | Desktop bridge: an SSH host's CLI uses the desktop's browser | The host runs `orcad`, and a desktop chose to share its browser. See [`desktop-browser-bridge-route.ts`](../runtime/desktop-browser-bridge/desktop-browser-bridge-route.ts) | Serve anyone but that host's CLI, or fall back to the host's own browser once attached |
 | `orcad`'s own browser                                        | `orcad` found one. See [`orcad-browser-provider.ts`](../orcad/browser-providers/orcad-browser-provider.ts)                                                                  | With a plain Chromium: profiles other than Default, extensions, streaming to viewers   |
 
 `orcad` prefers an installed Orca app, which it starts with `--serve`, so its pages are offscreen pages. A plain Chromium comes second, and only if `ORCA_BROWSER_EXECUTABLE` names it.
 
-A command picks its backend in this order: the desktop that shows the page, then an attached desktop bridge, then this host. The host's own commands come from [`runtime-browser-commands-factory.ts`](../runtime/browser/installation/runtime-browser-commands-factory.ts), which each kind of process fills at startup. With none set, every command except closing a tab fails with `browser_unavailable`.
+An ordinary command (not a stream) picks its backend in this order: the desktop that shows the page, then an attached desktop bridge, then this host. The host's own commands come from [`runtime-browser-commands-factory.ts`](../runtime/browser/installation/runtime-browser-commands-factory.ts), which each kind of process fills at startup. With none set, nearly all commands fail with `browser_unavailable`.
 
 ## Security borders
 
 - **Page content is untrusted.** So is every address, title and file name it sends. The pane's IPC accepts only Orca's own window, checked in [`browser-renderer-trust.ts`](../ipc/browser/browser-renderer-trust.ts).
 - **Cookies stay in their partition.** A page shown for a remote server gets a partition made from the Orca profile, browser profile, server and execution host, in [`browser-route-identity.ts`](./routing/partitions/browser-route-identity.ts). It never shares cookies with a local tab.
-- **Agents** need the team's permission and the user's Agent Browser Use setting. [`browser-team-policy.ts`](./browser-team-policy.ts) checks both, and lists what people may still do when agents may not. Importing cookies also asks the user, once per site for the same profile and source until Orca quits, in [`browser-cookie-agent-approval.ts`](./cookies/agent-approval/browser-cookie-agent-approval.ts).
+- **Agents** need the team's permission and the user's Agent Browser Use setting. [`browser-team-policy.ts`](./browser-team-policy.ts) checks both, and lists what people may still do when agents may not. Importing cookies also asks the user, once per site for the same profile and source until Orca quits or the cookies are cleared, in [`browser-cookie-agent-approval.ts`](./cookies/agent-approval/browser-cookie-agent-approval.ts).
 - **Teammates** may call only the methods that [`teammate-browser-methods.ts`](../bots/team-share/teammate-browser-methods.ts) opens to them. One under `refused`, or missing there, is refused.
 - **The CDP proxy** listens on loopback. [`cdp-loopback-request-guard.ts`](./cdp/transport/cdp-loopback-request-guard.ts) refuses a wrong token, a host name that is not loopback, and any request with an `Origin` header, which is how a web page's request shows itself.
 - **Certificates** are refused by default. [`browser-certificate-trust-controller.ts`](./certificate-trust/browser-certificate-trust-controller.ts) can offer an exception only for an unknown issuer on a local host. It covers that profile, host, port and certificate, and is forgotten when Orca quits.
-- **Permissions** are refused unless [`browser-session-permission-policy.ts`](./site-settings/permissions/browser-session-permission-policy.ts) grants them or lets the site ask the user.
+- **Permissions** a site asks for are decided in [`browser-session-permission-handlers.ts`](./site-settings/permissions/browser-session-permission-handlers.ts), and refused by default.
 - **Downloads** go where the page belongs. [`browser-download-intake.ts`](./guest-lifecycle/manager/downloads/browser-download-intake.ts) sends a client page's file to the remote workspace. If that fails it blocks the file, and does not save it on the desktop instead. Only a server too old to receive files gets a desktop save.
 
 ## What must stay true
 
-- A `<webview>` guest gets its policies when it attaches, not when it registers. Redirects and popups can come before registration. Guard: [`browser-webview-host-policy.ts`](../window/security/browser-webview-host-policy.ts).
+- A `<webview>` guest should have its policies before it registers. Redirects and popups can come before registration. Guard: [`browser-webview-host-policy.ts`](../window/security/browser-webview-host-policy.ts).
 - An agent cannot wipe a whole profile's cookies through CDP. Guard: [`cdp-agent-storage-wipe-guard.ts`](./cdp/transport/cdp-agent-storage-wipe-guard.ts).
 - A command for a client page names the page's current generation (a number that tells one placement of the page from the next), and an older one is refused. Guard: [`browser-client-page-command-executor.ts`](./client-pages/execution/browser-client-page-command-executor.ts).
-- A route page (one whose traffic goes through another host) stays blank until its network route is checked and navigation is granted. Guard: [`browser-route-webcontents-registry.ts`](./routing/guest-authority/browser-route-webcontents-registry.ts).
+- A page shown for a remote server stays blank until its network route is checked and navigation is granted. Guard: [`browser-route-webcontents-registry.ts`](./routing/guest-authority/browser-route-webcontents-registry.ts).
 - A document preview is not a browser page, and agents cannot target it. Guard: [`doc-preview-guest-policy.ts`](./document-preview/doc-preview-guest-policy.ts).
 - [`browser-error.ts`](./browser-error.ts) imports nothing from Electron, because `orcad` loads it too.
 
 ## Traps
 
 - **Using the default profile when the named one is missing.** The page opens, but with the wrong cookies. Fail instead, as `resolveKnownPartition` does. `resolvePartition` falls back.
-- **Keeping a guest id.** It is stale after a free, a move or a process swap. Keep the page id and look the guest up.
+- **Keeping a guest id.** It is stale once the guest is replaced. Keep the page id and look the guest up.
 - **Treating a lost guest as a closed tab.** When a window reloads or closes, its guests go but its tabs stay. That is why teardown takes a reason: `page-closed` or `guest-destroyed`.
-- **Reading the caller inside a queued command.** It runs in the context of the command before it. Capture the caller when you queue, as `agent-page-commands.ts` does.
+- **Reading the caller inside work you queue yourself.** It may run in the context of another call. Capture the caller when you queue, as `agent-page-commands.ts` does.
 - **Expecting `Page.bringToFront` to work.** The proxy says yes and does nothing, so that an agent cannot take the user's focus.
 - **Clearing cookies with the helper.** Its `cookies clear` ignores filters and would empty the profile, so Orca refuses it. Delete by name, as in [`agent-browser-storage-commands.ts`](./agent-browser/commands/agent-browser-storage-commands.ts).
 - **Adding a command such as stop or zoom without an exception.** It would wait for the page to load first. List it in [`browser-commands-without-page-admission.ts`](../runtime/browser/commands/browser-commands-without-page-admission.ts).
-- **Trusting the network proxy to carry everything.** WebRTC can send UDP around it, so it is limited per guest in [`browser-route-webrtc-policy.ts`](./network/egress/browser-route-webrtc-policy.ts).
+- **Trusting the network proxy to carry everything.** WebRTC can send UDP around it, so it is limited separately, in [`network/egress/`](./network/egress).
 
 ## To change X, start at Y
 

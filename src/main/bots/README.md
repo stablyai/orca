@@ -5,7 +5,7 @@ A bot is an agent the user saved, with a name, a home folder and its own chats. 
 ## What this folder owns
 
 - The bot record, the home folder with `SOUL.md` (who the bot is) and `MEMORY.md` (what it remembers), and creating and deleting bots.
-- Which chat a message to a bot goes to. Each person has one main chat with a bot, its **Home Chat**.
+- Which chat a message to a bot goes to. The owner and each teammate have their own main chat with a bot, the **Home Chat**.
 - What a bot's agent is told at the start and before each turn, and which tools it gets.
 - Who may use a bot, and for whom a turn acts.
 - Items (the bot's list of work), its work record, group rooms, Look around and Tidy-up (background runs), and where an automation's result is posted.
@@ -16,10 +16,10 @@ A bot is an agent the user saved, with a name, a home folder and its own chats. 
 | ---------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | The chat engine: journal (the saved record of a chat), queue, turns, approvals, recovery | [`src/main/native-chat`](../native-chat/README.md). It gets bot behavior through hooks from [`bot-structured-session-wiring.ts`](./chats/bot-structured-session-wiring.ts), plus a few direct imports                                                                               |
 | RPC methods: parsing a call and admitting the caller                                     | [`rpc/methods/bots`](../runtime/rpc/methods/bots), and [`bots.ts`](../runtime/rpc/methods/bots.ts), [`bots-chats.ts`](../runtime/rpc/methods/bots-chats.ts) and [`bots-update.ts`](../runtime/rpc/methods/bots-update.ts) beside it. Some files here import helpers back from there |
-| Mail between bots: sending, waking, outcomes                                             | [`orchestration/messaging`](../runtime/rpc/methods/orchestration/messaging) and [`runtime/orchestration`](../runtime/orchestration). Only the rules are here                                                                                                                        |
+| Mail between bots: sending, waking, outcomes                                             | [`orchestration/messaging`](../runtime/rpc/methods/orchestration/messaging) and [`runtime/orchestration`](../runtime/orchestration). The rules are here                                                                                                                             |
 | Schedules, triggers and the state of an automation run                                   | [`src/main/automations`](../automations)                                                                                                                                                                                                                                            |
 | Messages from Slack and other chat apps, and the replies to them                         | [`src/main/external-conversations`](../external-conversations)                                                                                                                                                                                                                      |
-| Screens                                                                                  | [`renderer/src/components/bots`](../../renderer/src/components/bots). Nothing here imports Electron or the renderer. Clients call `bots.*` methods and hear changes sent by [`bot-change-notices.ts`](./core/bot-change-notices.ts)                                                 |
+| Screens                                                                                  | [`renderer/src/components/bots`](../../renderer/src/components/bots). Nothing here imports Electron or the renderer. Clients mostly call `bots.*` methods, and hear changes sent by [`bot-change-notices.ts`](./core/bot-change-notices.ts)                                         |
 | Types and rules that clients also need                                                   | [`src/shared/bots`](../../shared/bots)                                                                                                                                                                                                                                              |
 
 ## Main parts
@@ -41,17 +41,17 @@ A bot is an agent the user saved, with a name, a home folder and its own chats. 
 
 ## The life of one turn
 
-1. **Something starts it.** Each way ends in a message to a chat session.
+1. **Something starts it.** Most ways end in a message to a chat session.
    - A person types in Orca. The chat engine takes the send. When code here has to send for someone, `runtimeBotChats` in `bot-chat-session.ts` finds or creates the chat.
    - An automation fires. [`bot-automation-launch.ts`](../automations/bot-automation-launch.ts) hands the run to [`bot-automation-sessions.ts`](./runs/bot-automation-sessions.ts), which picks a new chat, the Home Chat, a chosen chat or a group room.
    - A chat app message arrives. [`external-conversation-bots.ts`](../external-conversations/external-conversation-bots.ts) picks the chat, and [`external-conversation-chat-send.ts`](../external-conversations/external-conversation-chat-send.ts) sends into it.
-   - Another bot writes. [`bot-request-send.ts`](../runtime/rpc/methods/orchestration/messaging/bot-request-send.ts) asks [`bot-request-policy.ts`](./requests/bot-request-policy.ts) whether the mail is allowed, then stores a question or handoff and wakes the bot. A status message is noted on an item instead, and wakes no one.
-2. **Orca records whom the chat acts for**, meaning the person whose request its work counts as, before a new chat session is created, with `recordBotConversationActsFor`.
-3. **The message is admitted.** [`bot-chat-delivery.ts`](./chats/bot-chat-delivery.ts) sends what code here writes to an existing chat. It goes through [`send-agent-turn.ts`](../runtime/orchestration/turn-delivery/send-agent-turn.ts), which queues it if the chat is busy. A chat app message uses the same function, but asks to go into the running turn. A new chat's first message is sent with its creation.
-4. **The agent is told what it needs.** [`bot-preamble.ts`](./turns/bot-preamble.ts) builds the first instructions. For later turns, `bot-turn-context.ts` adds only what changed, such as an edited `SOUL.md`.
-5. **The agent works.** Each launch gets its tool servers from [`session-mcp-launch.ts`](../mcp-servers/session-mcp-launch.ts). Calls to a saved tool go through [`bot-tool-relay.ts`](./tool-relay/bot-tool-relay.ts), which adds the saved sign-in, so the agent holds only its own token.
-6. **It asks when it must.** An approval or question is an item in the chat's journal. A person answers in Orca, or in a chat app through [`external-conversation-answer.ts`](../external-conversations/external-conversation-answer.ts). How often it asks follows [`bot-permission-mode.ts`](./bot-permission-mode.ts).
-7. **The turn ends and is settled.** [`bot-turn-ended.ts`](./turns/bot-turn-ended.ts) closes a finished task chat, and has a handoff that got no answer settled. For an automation, [`bot-run-turn-watch.ts`](./runs/bot-run-turn-watch.ts) finds the run's own turn and `deliverBotRunResult` in `bot-run-results.ts` posts its last message. Chat app replies leave through `external-conversations`.
+   - Another bot writes. [`bot-request-send.ts`](../runtime/rpc/methods/orchestration/messaging/bot-request-send.ts) asks [`bot-request-policy.ts`](./requests/bot-request-policy.ts) whether the mail is allowed, then stores it. A question or handoff wakes the bot.
+2. **Orca records whom the chat acts for**, meaning the person whose request its work counts as, usually before a new chat session is created, with `recordBotConversationActsFor`.
+3. **The message is admitted.** [`bot-chat-delivery.ts`](./chats/bot-chat-delivery.ts) sends to a bot's own chats; group rooms have their own sender. It goes through [`send-agent-turn.ts`](../runtime/orchestration/turn-delivery/send-agent-turn.ts), which queues it if the chat is busy. A chat app message uses the same function, but asks to go into the running turn.
+4. **The agent is told what it needs.** [`bot-preamble.ts`](./turns/bot-preamble.ts) builds the first instructions. For later turns, `bot-turn-context.ts` adds changes and short notes, such as an edited `SOUL.md`.
+5. **The agent works.** Each launch gets its tool servers from [`session-mcp-launch.ts`](../mcp-servers/session-mcp-launch.ts). Calls to a tool with a saved sign-in go through [`bot-tool-relay.ts`](./tool-relay/bot-tool-relay.ts), which adds the sign-in outside the agent.
+6. **It asks when it must.** An approval or question is an item in the chat's journal. A person answers in Orca, or in a chat app through [`external-conversation-answer.ts`](../external-conversations/external-conversation-answer.ts). A bot's own permission setting is read in [`bot-permission-mode.ts`](./bot-permission-mode.ts).
+7. **The turn ends and is settled.** [`bot-turn-ended.ts`](./turns/bot-turn-ended.ts) closes a finished task chat, and has a handoff that got no answer settled. For an automation, [`bot-run-turn-watch.ts`](./runs/bot-run-turn-watch.ts) finds the run's own turn and `deliverBotRunResult` in `bot-run-results.ts` delivers its result, if there is one to post. Chat app replies leave through `external-conversations`.
 
 ### States, and who may change them
 
@@ -67,9 +67,9 @@ A bot is an agent the user saved, with a name, a home folder and its own chats. 
 
 ### After a crash or restart
 
-- **Chats.** The chat engine works out which turns were cut. It continues them by itself only when the host's setting allows that. Then [`bot-chat-restart-wake.ts`](./chats/bot-chat-restart-wake.ts) closes finished chats and wakes the idle ones that hold mail. If Orca can't tell which chats were cut, it wakes none.
-- **Automation runs.** Only an automation's newest scheduled run is started again, if it is still `pending`, the automation is still on, and the run is not too late (a one-time run never is), by [`automation-restart-catch-up.ts`](../automations/dispatch/automation-restart-catch-up.ts). A `dispatching` run may already have reached its agent. For a run that was sent, [`runtime-bot-run-observer.ts`](../automations/observation/runtime-bot-run-observer.ts) finds the same message again and delivers its result.
-- **Group rooms.** [`bot-group-recovery.ts`](./groups/bot-group-recovery.ts) resumes pending turns with the id already saved for each, so none runs twice.
+- **Chats.** The chat engine works out which turns were cut. It continues them by itself only when the host's setting allows that. Then [`bot-chat-restart-wake.ts`](./chats/bot-chat-restart-wake.ts) closes finished chats and may wake idle ones that hold mail. If Orca can't tell which chats were cut, it wakes none.
+- **Automation runs.** A run that Orca had not yet begun may be started again. Which one is decided in [`automation-restart-catch-up.ts`](../automations/dispatch/automation-restart-catch-up.ts). A `dispatching` run may already have reached its agent. For a run that was sent, [`runtime-bot-run-observer.ts`](../automations/observation/runtime-bot-run-observer.ts) finds the same message again and delivers its result.
+- **Group rooms.** [`bot-group-recovery.ts`](./groups/bot-group-recovery.ts) resumes pending turns with the id already saved for each, so that none runs twice.
 - **Items.** Mail an item still owes its chat is stored with the item. [`bot-items-runtime.ts`](./items/bot-items-runtime.ts) sends it after the start.
 - **Chat app replies.** [`external-conversation-reply-recovery.ts`](../external-conversations/external-conversation-reply-recovery.ts) picks up unsent replies.
 
@@ -77,7 +77,7 @@ A bot is an agent the user saved, with a name, a home folder and its own chats. 
 
 - **The owner** may do everything, unless bots are turned off in their settings or by their team ([`bot-team-policy.ts`](./access/bot-team-policy.ts)).
 - **A teammate** has `full`, `member`, `paused` or `none` access. `accessOf` in [`bot-share-roles.ts`](./team-share/bot-share-roles.ts) is the one place that decides it. [`teammate-call-admission.ts`](./team-share/teammate-call-admission.ts) checks each call before its handler runs, and refuses a method that is not declared open to teammates.
-- **The agent** runs with the owner's rights, whoever asked. [`owner-turn.ts`](../runtime/rpc/methods/bots/access/owner-turn.ts) refuses some changes unless a person asked for them in that turn. [`member-turn.ts`](../runtime/rpc/methods/bots/access/member-turn.ts) refuses bot changes in a turn written only by people whose team role is Member. Both stop mistakes, not a program that tries to get around them.
+- **The agent**, in a normal chat, runs with the owner's rights, whoever asked. [`owner-turn.ts`](../runtime/rpc/methods/bots/access/owner-turn.ts) refuses some changes unless people typed the request in Orca. [`member-turn.ts`](../runtime/rpc/methods/bots/access/member-turn.ts) refuses most bot changes in a turn written only by people whose team role is Member. Both stop mistakes, not a program that tries to get around them.
 
 ## The database
 
@@ -85,18 +85,18 @@ A bot is an agent the user saved, with a name, a home folder and its own chats. 
 
 ## What must stay true
 
-- Changes to bot records run one at a time, or two creates could write the same home folder. Guard: `serialize` in `bot-controller.ts`. To edit from the current value, pass `update` a function, which reads the bot inside the queue.
+- Edits to bot records run one at a time, or two creates could write the same home folder. Guard: `serialize` in `bot-controller.ts`. To edit from the current value, pass `update` a function, which reads the bot inside the queue.
 - A create or delete is on disk before it is reported, or a crash could bring back a deleted bot. Guard: [`bot-controller-store.ts`](./core/bot-controller-store.ts).
 - One person never gets two Home Chats with a bot. Guard: the locks in `bot-chat-session.ts`, held until the message is admitted.
 - An item change and the mail it owes are saved in one transaction. Guard: [`bot-item-transactions.ts`](./items/bot-item-transactions.ts).
-- A run delivers its own turn's answer or none, never another turn's. Guard: `bot-run-turn-watch.ts`.
+- A run never delivers the answer to another request. Guard: `bot-run-turn-watch.ts`.
 - Whom a turn acts for comes from Orca's records, never from what the model says. Guard: `bot-request-asker.ts`.
 
 ## Traps
 
 - **Starting a new worker after a database timeout.** The old write may still be running inside SQLite and may still land. The client waits for the old worker to end first.
 - **Trusting the session id a command sends.** The agent can change it. Use `botOfToken` in [`bot-of-caller.ts`](./access/bot-of-caller.ts). A command without a token counts as the owner's.
-- **Checking the teammate again in a handler.** The rule is decided once, at admission. Handlers use that answer.
+- **Checking the teammate again in a handler.** The rule is decided once, at admission. Handlers use that answer, and ask again only after a long wait.
 - **Treating item access as a wall.** [`bot-item-access.ts`](./items/bot-item-access.ts) picks only the default list. The owner's agents can still open any item they name. A teammate can open only the shared bot's.
 - **Settling a question when the turn ends.** The agent may have passed it on and still be waiting. The question reconciler decides.
 - **Refusing a bot request because of who it is for.** That travels as information only.
