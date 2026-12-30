@@ -210,6 +210,9 @@ export async function startDesktopBackendRuntimeHost(args: {
       supervised: true,
       desktopProfile: true,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      onRuntimeRpcStartFailure(failure) {
+        void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
+      },
       elevatedTerminalRestart:
         process.platform === 'win32' && config.restartElevatedTerminals
           ? {

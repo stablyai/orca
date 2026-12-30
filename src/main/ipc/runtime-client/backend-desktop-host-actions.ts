@@ -234,6 +234,13 @@ export async function handleDesktopHostAction(
   if (signal?.aborted) {
     return null
   }
+  if (parsed.op === 'runtimeRpcStartFailure') {
+    const { reportBackendRuntimeRpcStartFailure } =
+      await import('../../host/backend-runtime-rpc-startup-failure')
+    signal?.throwIfAborted()
+    reportBackendRuntimeRpcStartFailure(parsed)
+    return null
+  }
   if (parsed.op === 'uninstall') {
     const { uninstallDesktop } = await import('../orca-uninstall-desktop')
     signal?.throwIfAborted()

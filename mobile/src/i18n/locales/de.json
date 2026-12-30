@@ -3343,6 +3343,12 @@
       "activity": "Aktivität",
       "sessions": "Threads"
     },
+    "tabBar": {
+      "workspaces": "Bereiche",
+      "activity": "Aktivität",
+      "automations": "Automation",
+      "artifacts": "Artefakte"
+    },
     "usage": {
       "active": "Aktiv",
       "connectDesktop": "Verbinde dich mit {{desktop}}, um die Nutzung der Agentenkonten zu sehen.",
