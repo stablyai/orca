@@ -7,7 +7,7 @@ import type {
   ConnectorLarkResult,
   LarkRegion
 } from '../../shared/connector-bot-lark-contract'
-import type { Bot } from '../../shared/bot-types'
+import { savedLarkGroupSettings, type Bot } from '#shared/bot-types'
 import type { LarkAppCredentialInput } from './lark-credential-store'
 import type { LarkHostService } from './lark-host-service'
 import {
@@ -322,6 +322,7 @@ export async function saveAndConnectLarkApp(
     larkApps: [
       ...(existing.larkApps ?? []).filter((entry) => entry.appId !== saved.appId),
       {
+        ...savedLarkGroupSettings(existing, saved),
         appId: saved.appId,
         region: saved.region,
         ...(saved.botName ? { botName: saved.botName } : {}),

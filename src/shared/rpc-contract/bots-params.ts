@@ -5,6 +5,7 @@ import {
   BotAgentSchema,
   botLinearWorkspaces,
   botMemberSource,
+  savedLarkGroupSettings,
   botSlackApps,
   withoutBotMember,
   withSlackMembersTagged,
@@ -258,12 +259,39 @@ function membersStillIn(
   )
 }
 
+function applyLarkGroupRule(
+  next: Bot,
+  setLarkGroupRule: NonNullable<BotHostUpdates['setLarkGroupRule']>
+) {
+  const { appId } = setLarkGroupRule
+  const app = next.larkApps?.find((entry) => entry.appId === appId)
+  if (!app) {
+    throw new Error('This Lark app is no longer connected.')
+  }
+  if ('defaults' in setLarkGroupRule) {
+    next.larkApps = next.larkApps?.map((entry) =>
+      entry === app ? { ...entry, groupDefaults: setLarkGroupRule.defaults } : entry
+    )
+    return
+  }
+  const { rule } = setLarkGroupRule
+  const groupRules = (app.groupRules ?? []).filter((entry) => entry.chatId !== rule.chatId)
+  if (rule.allText !== undefined) {
+    groupRules.push(rule)
+  }
+  if (groupRules.length > 100) {
+    throw new Error('Remove a group before adding another.')
+  }
+  next.larkApps = next.larkApps?.map((entry) => (entry === app ? { ...entry, groupRules } : entry))
+}
+
 /** A null permission mode clears the override, so the bot's chats follow the native chat default. */
 export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
   const {
     permissionMode,
     launch,
     projectId,
+    setLarkGroupRule,
     removeMember,
     removeMembers,
     addMembers,
@@ -365,8 +393,15 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.members = membersStillIn(next.members, 'telegram', telegramBotIds)
   }
   if (rest.larkApps) {
+    next.larkApps = rest.larkApps.map((entry) => ({
+      ...entry,
+      ...savedLarkGroupSettings(bot, entry)
+    }))
     const appIds = rest.larkApps.map((app) => app.appId)
     next.members = membersStillIn(next.members, 'lark', appIds)
+  }
+  if (setLarkGroupRule) {
+    applyLarkGroupRule(next, setLarkGroupRule)
   }
   if (permissionMode === null) {
     delete next.permissionMode

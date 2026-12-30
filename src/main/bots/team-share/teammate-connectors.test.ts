@@ -441,6 +441,7 @@ it('refuses a teammate “Link Orca account” in Teams, which links the owner�
 it('refuses a teammate’s bots.update changes to Who can ask removals, mirrors, or connector bindings', async () => {
   const updateSpy = vi.spyOn(runtime.parts.bots.records, 'update')
   const forbidden: Record<string, unknown>[] = [
+    { setLarkGroupRule: { appId: 'cli_scout', defaults: { allText: true } } },
     { removeMember: { id: 'U1', source: 'slack' } },
     { removeMembers: [{ id: 'U1', source: 'slack' }] },
     { slackMirror: true },

@@ -26,6 +26,7 @@ import { BotWhoCanAskInsetList } from '../access/BotWhoCanAskInsetList'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
 import { larkCardFace } from './bot-lark-card-face'
+import { LarkGroupSettings } from './LarkGroupSettings'
 import { LarkHearAppsNote } from './LarkHearAppsNote'
 import { useLarkWhoCanAsk } from './use-lark-who-can-ask'
 import {
@@ -181,7 +182,7 @@ export function BotLarkCard(p: {
       )
     : t(
         'bots.lark.connection.howToAsk',
-        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Reply to its messages to continue.',
+        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group. Some groups allow messages without an @mention. Reply to its messages to continue.',
         { name: appName, ...HOW_TO_ASK_ESCAPED }
       )
 
@@ -418,6 +419,9 @@ export function BotLarkCard(p: {
             app={app}
             className="mt-2 text-xs leading-5 text-muted-foreground"
           />
+          {face.kind === 'connected' && !bot.sharedFrom ? (
+            <LarkGroupSettings key={app.appId} bot={bot} app={app} service={service} />
+          ) : null}
         </>
       }
     >

@@ -216,7 +216,7 @@ export async function resolveLarkTopicTurnContext(params: {
     context = [...base, ...params.extraContext]
   }
   let note: string | undefined = params.extraNote
-  if (routed.isGroup && routed.mentionedBot) {
+  if (routed.isGroup && routed.mentionedBot && !routed.withoutMention) {
     // As on Slack and Discord, a mention with no words gets its own note instead.
     const mention = params.text
       ? deliveryNote({ mentioned: true, asker: buildConnectorAsker(routed) }, [], null).note

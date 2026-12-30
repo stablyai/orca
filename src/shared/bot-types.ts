@@ -107,6 +107,26 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
   return bot.telegramBots ?? []
 }
 
+export function savedLarkGroupSettings(
+  bot: Pick<Bot, 'larkApps'>,
+  app: Pick<BotLarkLink, 'appId' | 'region'>
+) {
+  const previous = bot.larkApps?.find(
+    (entry) => entry.appId === app.appId && entry.region === app.region
+  )
+  return {
+    ...(previous?.groupDefaults ? { groupDefaults: previous.groupDefaults } : {}),
+    ...(previous?.groupRules ? { groupRules: previous.groupRules } : {})
+  }
+}
+
+export function effectiveLarkGroupSettings(app: BotLarkLink | undefined, chatId?: string) {
+  const rule = chatId ? app?.groupRules?.find((item) => item.chatId === chatId) : undefined
+  return {
+    allText: rule?.allText ?? app?.groupDefaults?.allText ?? false
+  }
+}
+
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []

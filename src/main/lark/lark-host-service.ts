@@ -1,6 +1,7 @@
 // Host lifecycle coordinator for Feishu/Lark: runs on Desktop and paired orca serve / orcad.
 import { BOT_IS_MOVING } from '#shared/bots/move/bot-move'
 import { larkToast } from './lark-card-tap-responses'
+import { isFlatLarkGroup } from './lark-chat-members'
 import { join } from 'node:path'
 import { larkAppOfKey } from '#shared/connector-bot-lark-contract'
 import { localItemCards } from '../bots/items/bot-item-local-cards'
@@ -107,6 +108,7 @@ export class LarkHostService {
       isMessageGone: (event) =>
         isLateLarkMessageGone(this.clients.get(event.appId), event, (deps.now ?? Date.now)()),
       answeredByTyping: (routed) => this.bridge.answeredByTyping(routed),
+      isFlatGroup: (id, chat) => isFlatLarkGroup(this.clients.get(id), chat),
       onAuthorizedMessage: (routed) => {
         this.recheck(routed.app)
         return this.bridge.dispatchInbound(routed)

@@ -1,5 +1,8 @@
 // Automations on group messages: a missed guard here starts runs in a loop, twice, or on a group its
 // owner isn't in.
+import { join } from 'node:path'
+import { AgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store'
+import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationEventTrigger, AutomationRunEvent } from '#shared/automation-event-triggers'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
@@ -22,6 +25,7 @@ const GROUP = `lark:${APP_SCOUT}:oc_topic_grp`
 const person = (openId: string, app = APP_SCOUT) => `lark:${app}:user:${openId}`
 const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
 afterEach(async () => {
+  setAgentSessionAttachmentStore(null)
   await cleanupTopicHarness(tracker)
   clearLarkChatMembers()
 })
@@ -121,6 +125,85 @@ describe('Feishu/Lark messages that start automations', () => {
         conversation: { source: 'lark', externalId: `${APP_SCOUT}:${id}` }
       }
     })
+  })
+
+  it('delivers opted-in attachments and cards and keeps forwarded authors in context', async () => {
+    const g = await setUp([automation('triage')], {
+      messagesById: {
+        om_bundle: [
+          { message_id: 'om_bundle', msg_type: 'merge_forward' },
+          {
+            message_id: 'om_child',
+            chat_id: 'oc_topic_grp',
+            msg_type: 'text',
+            sender: { id: 'ou_owner_ada', sender_type: 'user' },
+            body: { content: JSON.stringify({ text: 'inside only' }) },
+            upper_message_id: 'om_bundle'
+          }
+        ]
+      }
+    })
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(join(g.dir, 'files'), { hasSession: () => true })
+    )
+    g.bots[0]!.larkApps![0]!.groupDefaults = { allText: true }
+    const send = async (id: string, type: string, body: object) => {
+      await g.say(
+        '',
+        { message_id: id, message_type: type, content: JSON.stringify(body) },
+        { id: 'ou_member_sam' }
+      )
+    }
+    const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, ...Array(32).fill(3)])
+    for (const id of ['om_image', 'om_post']) {
+      g.server.addResource(id, 'img_1', { bytes: png, contentType: 'image/png' })
+    }
+    await send('om_emoji', 'text', { text: '👍' })
+    await send('om_image', 'image', { image_key: 'img_1' })
+    await send('om_post', 'post', { content: [[{ tag: 'img', image_key: 'img_1' }]] })
+    for (const [type, name, contentType] of [
+      ['file', 'guide.pdf', 'application/pdf'],
+      ['audio', 'note.opus', 'audio/ogg'],
+      ['media', 'clip.mp4', 'video/mp4']
+    ] as const) {
+      const id = `om_${type}`
+      g.server.addResource(id, 'file_1', { bytes: Buffer.from('fixture'), contentType })
+      await send(id, type, { file_key: 'file_1', file_name: name })
+    }
+    await send('om_card', 'interactive', {
+      title: 'Review design',
+      elements: [[{ tag: 'text', text: 'new design' }]]
+    })
+    await send('om_bundle', 'merge_forward', { text: 'Merged and Forwarded Message' })
+    expect(await g.settled()).toEqual([])
+    expect(g.fake.turns).toHaveLength(8)
+    const byId = new Map(g.fake.turns.map((turn) => [turn.deliveryId, turn]))
+    for (const [id, file] of Object.entries({
+      om_image: 'image.png',
+      om_post: 'image.png',
+      om_file: 'guide.pdf',
+      om_audio: 'note.opus',
+      om_media: 'clip.mp4'
+    })) {
+      expect(byId.get(id)?.prompt).toContain(file)
+    }
+    expect(byId.get('om_emoji')?.prompt).toBe('👍')
+    expect(byId.get('om_card')?.prompt).toContain('new design')
+    expect(byId.get('om_bundle')?.asker).toMatchObject({
+      userId: 'ou_member_sam',
+      role: 'member',
+      context: [{ kind: 'forwarded', text: expect.stringContaining('inside only') }]
+    })
+  })
+
+  it('uses the native chat once for eligible text and leaves other messages to automations', async () => {
+    const { say, settled, bots, fake } = await setUp([automation('triage')])
+    bots[0]!.larkApps![0]!.groupDefaults = { allText: true }
+    const id = await say('status', {}, { id: 'ou_owner_ada' })
+    await say('status', { message_id: id }, { id: 'ou_owner_ada' })
+    await say('feedback')
+    expect((await settled()).map((run) => run.event.text)).toEqual(['feedback'])
+    expect(fake.turns.map((turn) => turn.deliveryId)).toEqual([id])
   })
 
   it('starts none on a mention, a reply, a direct message or anything a bot wrote', async () => {
