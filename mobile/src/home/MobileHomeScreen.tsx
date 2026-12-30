@@ -56,7 +56,8 @@ import { HomeSentTray } from './HomeSentTray'
 import { MobileHomeFab } from './tabs/MobileHomeFab'
 import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
-import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
+import { HomeTabPane } from './tabs/MobileHomeTabBar'
+import { AboveTabBar } from '../components/nav-bar/above-tab-bar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
 import { AnnouncingHome } from '../whats-new/AnnouncingHome'
 import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
@@ -234,7 +235,7 @@ export function MobileHomeScreen() {
     // Agent rows swipe; no gesture root sits above Home.
     <AnnouncingHome data={data} focused={focused} onOpenTab={selectTab}>
       <SafeAreaView style={styles.container} edges={['top']}>
-        <View style={styles.fill}>
+        <AboveTabBar height={tabBarHeight} focused={focused}>
           {HOME_TABS.map((id) =>
             visitedTabs.has(id) ? (
               <HomeTabPane key={id} visible={id === tab} spinnerActive={focused && id === tab}>
@@ -342,20 +343,18 @@ export function MobileHomeScreen() {
               })
             }
           />
-        </View>
+        </AboveTabBar>
         <View onLayout={(event) => setTabBarHeight(event.nativeEvent.layout.height)}>
-          <HomeTabBarUnderKeyboard focused={focused}>
-            <MobileHomeNavigation
-              focused={focused}
-              active={tab}
-              bottomInset={insets.bottom}
-              agentsBadge={data.agentsNeedingYou.length}
-              botsBadge={data.botAsks}
-              activityBadge={data.activityNeedsYou}
-              connectedHosts={data.connectedHosts}
-              onSelect={selectTab}
-            />
-          </HomeTabBarUnderKeyboard>
+          <MobileHomeNavigation
+            focused={focused}
+            active={tab}
+            bottomInset={insets.bottom}
+            agentsBadge={data.agentsNeedingYou.length}
+            botsBadge={data.botAsks}
+            activityBadge={data.activityNeedsYou}
+            connectedHosts={data.connectedHosts}
+            onSelect={selectTab}
+          />
         </View>
         {agentActions.sheet}
         <HomeNewBotSheet
