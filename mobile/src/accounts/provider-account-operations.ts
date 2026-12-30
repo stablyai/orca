@@ -9,8 +9,7 @@ const AntigravityAccountStateSchema = z
         id: z.string().min(1),
         email: z.string().nullable(),
         displayName: z.string().optional(),
-        subject: z.string().nullable().optional(),
-        authMethod: z.string().optional()
+        subject: z.string().nullable().optional()
       })
     ),
     activeAccountId: z.string().nullable(),
@@ -24,8 +23,7 @@ const AntigravityAccountStateSchema = z
     systemDefault: z
       .looseObject({
         email: z.string().nullable().optional(),
-        subject: z.string().nullable().optional(),
-        authMethod: z.string().optional(),
+        accountId: z.string().optional(),
         unread: z.literal(true).optional()
       })
       .nullable()
