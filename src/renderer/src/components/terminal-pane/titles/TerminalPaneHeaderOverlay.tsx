@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { MessageSquarePlus, SquareTerminal, X } from 'lucide-react'
+import { SquareTerminal, X } from 'lucide-react'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -21,6 +21,14 @@ import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChat
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
 import { TerminalPaneSplitButton } from './TerminalPaneSplitButton'
+import { PaneHandOffButton } from '../../pane-header/PaneHandOffButton'
+import {
+  PaneHeaderButtons,
+  isPaneHeaderButtonsTarget,
+  paneHeaderButtonShown,
+  type PaneHeaderButtonId,
+  type PaneHeaderSurface
+} from '../../pane-header/PaneHeaderButtons'
 import { PaneHeaderTitle } from './PaneHeaderTitle'
 import { usePaneHeaderTabSources } from './use-pane-header-title'
 import {
@@ -131,6 +139,11 @@ export default function TerminalPaneHeaderOverlay({
   const t = useTranslate()
   const recentImagesEnabled =
     useAppStoreKey('settings', (s) => s?.terminalDroppedImagesPreview) !== false
+  const handOffShown = useAppStoreKey('settings', (s) => paneHeaderButtonShown(s, 'hand_off'))
+  const resumeInChatShown = useAppStoreKey('settings', (s) =>
+    paneHeaderButtonShown(s, 'resume_in_chat')
+  )
+  const splitShown = useAppStoreKey('settings', (s) => paneHeaderButtonShown(s, 'split'))
   const tabSources = usePaneHeaderTabSources(tabId, worktreeId)
 
   const renderPaneHeader = (
@@ -153,6 +166,14 @@ export default function TerminalPaneHeaderOverlay({
     if (!showHeader || !overlayRect) {
       return null
     }
+    const headerSurface: PaneHeaderSurface = isActivePane && canShowTerminal ? 'chat' : 'terminal'
+    const availableButtons: PaneHeaderButtonId[] = [
+      ...(canContinueAgentSessionInNewSession && isActivePane ? (['hand_off'] as const) : []),
+      ...(canResumeInNewNativeChat && !canShowTerminal && isActivePane
+        ? (['resume_in_chat'] as const)
+        : []),
+      ...(showSplitButton ? (['split'] as const) : [])
+    ]
     const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
     return (
       <TerminalPaneHeaderDropSurface
@@ -175,7 +196,11 @@ export default function TerminalPaneHeaderOverlay({
               }
             : undefined
         }
-        onContextMenuCapture={(event) => onPaneTitleContextMenu(event, pane.id)}
+        onContextMenuCapture={(event) => {
+          if (!isPaneHeaderButtonsTarget(event.target)) {
+            onPaneTitleContextMenu(event, pane.id)
+          }
+        }}
         style={{
           left: overlayRect.left,
           top: overlayRect.top,
@@ -255,33 +280,12 @@ export default function TerminalPaneHeaderOverlay({
             </div>
             {/* Actions belong to the active tab; visible inactive groups show titles only. */}
             {showAlwaysOnHeaders ? (
-              <div className="pane-title-actions flex shrink-0 items-center">
-                {canContinueAgentSessionInNewSession && !canShowTerminal && isActivePane ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="pane-title"
-                        size="icon-xs"
-                        aria-label={t(
-                          'components.agentSessionContinuation.handOffToAnotherAgent',
-                          'Hand Off to Agent'
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onContinueAgentSessionInNewSession?.(pane)
-                        }}
-                      >
-                        <MessageSquarePlus className="size-3" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      {t(
-                        'components.agentSessionContinuation.handOffToAnotherAgent',
-                        'Hand Off to Agent'
-                      )}
-                    </TooltipContent>
-                  </Tooltip>
+              <PaneHeaderButtons surface={headerSurface} available={availableButtons}>
+                {handOffShown && canContinueAgentSessionInNewSession && isActivePane ? (
+                  <PaneHandOffButton
+                    surface={headerSurface}
+                    onHandOff={() => onContinueAgentSessionInNewSession?.(pane)}
+                  />
                 ) : null}
                 {canShowTerminal && isActivePane ? (
                   <Tooltip>
@@ -306,14 +310,14 @@ export default function TerminalPaneHeaderOverlay({
                       {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
                     </TooltipContent>
                   </Tooltip>
-                ) : canResumeInNewNativeChat && isActivePane ? (
+                ) : resumeInChatShown && canResumeInNewNativeChat && isActivePane ? (
                   <TerminalPaneResumeInChatButton
                     tabId={tabId}
                     worktreeId={worktreeId}
                     paneKey={makePaneKey(tabId, pane.leafId)}
                   />
                 ) : null}
-                {showSplitButton ? (
+                {showSplitButton && splitShown ? (
                   <TerminalPaneSplitButton
                     isActivePane={isActivePane}
                     side={overlayRect.splitSide}
@@ -368,7 +372,7 @@ export default function TerminalPaneHeaderOverlay({
                   </Tooltip>
                 ) : null}
                 {canShowTerminal && isActivePane ? <NativeChatSettingsButton /> : null}
-              </div>
+              </PaneHeaderButtons>
             ) : null}
           </>
         )}
