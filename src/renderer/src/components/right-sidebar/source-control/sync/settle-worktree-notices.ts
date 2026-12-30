@@ -56,6 +56,11 @@ export function settleCommitNotice(
       if (store.getState().sentCommit !== sentCommit) {
         return
       }
+      // Empty after a commit means Git could not read HEAD, so the next status reads again.
+      if (items.length === 0) {
+        historyReads.delete(sentCommit)
+        return
+      }
       writeSentCommit(store, null)
       if (historyHoldsSentCommit(items, sentCommit)) {
         writeWorktreeCommitDraft(store, (draft) =>
