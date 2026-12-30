@@ -77,8 +77,9 @@ export const OXLINT_SCANS = [
     ]
   },
   {
-    // Gate added lines against existing renderer design debt (~4.7k findings).
+    // The design-system config enables rules only in TSX overrides.
     label: 'design system',
+    matches: (files) => files.some((file) => file.endsWith('.tsx')),
     args: ['--config', 'config/oxlint-design-system.json']
   }
 ]
@@ -487,13 +488,16 @@ export function runAstGrepScan(root, files) {
 }
 
 /** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
+export function isModelListDate(text) {
+  const time = Date.parse(text)
+  return time <= Date.now() + 3_600_000 && new Date(time).toISOString() === text
+}
+
 function modelListDateFailures(change) {
   const [now, before] = [change?.source, change?.baseSource].map(
     (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
   )
-  const time = Date.parse(now)
-  const fits = time <= Date.now() + 3_600_000 && new Date(time).toISOString() === now
-  if (!change?.source || (fits && now > before)) {
+  if (!change?.source || (isModelListDate(now) && now > before)) {
     return 0
   }
   console.error(
@@ -529,6 +533,9 @@ export function main(
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
   for (const scan of OXLINT_SCANS) {
+    if (scan.matches && !scan.matches(files)) {
+      continue
+    }
     const groups = scan.args.includes('--type-aware')
       ? typeAwareScanGroups(root, files)
       : [{ files, env: process.env }]
