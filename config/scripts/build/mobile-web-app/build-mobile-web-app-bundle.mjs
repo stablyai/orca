@@ -461,6 +461,10 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
   const catalogOutputs = localeCatalogOutputs(result.metafile)
   const appOutputs = appScreenOutputs(result.metafile, routes, entryOutputPath)
   const scriptsOf = routeScriptsInRunOrder(result.metafile, entryOutputPath)
+  const pageRoutes = routes.filter(
+    ({ key }) => key.startsWith('./h/') && routePathnameFromKey(key) !== null
+  )
+  const aheadScripts = [...new Set(pageRoutes.flatMap(({ module }) => scriptsOf.get(module)))]
   return {
     script: entry.bytes,
     sourceMaps,
@@ -478,15 +482,17 @@ export async function bundleMobileWebApp({ appDir = defaultAppDir } = {}) {
     chunkCount: pageScriptCount(result.metafile),
     routeKeys: routes.map((route) => route.key),
     routeChunks: routeChunkNames(result.metafile, routes, renamed),
-    // The page loads a next screen's scripts ahead one at a time, so it needs their names.
-    routeScripts: Object.fromEntries(
-      routes
-        .filter(({ key }) => key.startsWith('./h/') && routePathnameFromKey(key) !== null)
-        .map(({ key, module }) => [
+    // The page loads a next screen's scripts ahead one at a time, so it needs their names. Each route lists positions
+    // in `names`, because most scripts are shared and the page has a size budget.
+    routeScripts: {
+      names: aheadScripts.map((path) => renamed.get(basename(path)).name),
+      routes: Object.fromEntries(
+        pageRoutes.map(({ key, module }) => [
           routePathnameFromKey(key),
-          scriptsOf.get(module).map((path) => `/assets/${renamed.get(basename(path)).name}`)
+          scriptsOf.get(module).map((path) => aheadScripts.indexOf(path))
         ])
-    ),
+      )
+    },
     catalogKeep: result.catalogKeep
   }
 }

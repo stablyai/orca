@@ -25,9 +25,13 @@ const NEXT_SCREENS: Record<string, readonly string[]> = {
   '[hostId]/files/[worktreeId]': ['/h/[hostId]/files/preview/[worktreeId]']
 }
 
-// Written into the page by its build: each screen's scripts in the order they run.
-function readRouteScripts(): Record<string, readonly string[]> {
-  return JSON.parse(document.getElementById('orca-route-scripts')?.textContent ?? '{}')
+// Written into the page by its build: each screen's scripts in the order they run, as positions in `names`.
+function readRouteScripts(): {
+  names: readonly string[]
+  routes: Record<string, readonly number[]>
+} {
+  const written = document.getElementById('orca-route-scripts')?.textContent
+  return written ? JSON.parse(written) : { names: [], routes: {} }
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -109,10 +113,10 @@ export function useNextScreenPreload(routeName: string | undefined): void {
     if (next.length === 0) {
       return
     }
-    const routeScripts = readRouteScripts()
+    const { names, routes } = readRouteScripts()
     const screens = next.map(({ pattern, preload }) => ({
       preload,
-      scripts: routeScripts[pattern] ?? []
+      scripts: (routes[pattern] ?? []).map((position) => `/assets/${names[position]}`)
     }))
     const stop = new AbortController()
     void runWhileQuiet(screens, stop.signal).finally(() => stop.abort())
