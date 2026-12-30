@@ -5825,7 +5825,7 @@
       "generateMessage": "Generar mensaje de commit con IA",
       "reconnectingToComputer": "Reconectando…",
       "noChanges": "No hay cambios",
-      "regenerateHint": "Borre el mensaje para regenerar.",
+      "regenerateHint": "Borra el mensaje para regenerar.",
       "stageAllNeedsNewerOrca": "Para preparar todos los cambios se necesita una versión más reciente. No se preparó nada."
     },
     "createPrAction": {
