@@ -260,7 +260,10 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
           submissions: [...state.submissions],
           queuedMessages: {
             returned: async () => [],
-            get: async (id: string) => (cards.has(id) ? { state: 'waiting' } : null)
+            get: async (id: string) => {
+              steps.push(`place:${id}`)
+              return cards.has(id) ? { state: 'waiting' } : null
+            }
           }
         }
       }

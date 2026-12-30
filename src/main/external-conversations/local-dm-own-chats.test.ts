@@ -534,8 +534,14 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       h.seam.dispose('connectors_disabled')
       h.cards.add(entry!.messageId)
       const waiting = h.openSeam()
-      await new Promise((done) => setTimeout(done, 700))
+      // Read again only once the first look has ended, and it said nothing.
+      for (const looks of [1, 2]) {
+        const place = `place:${entry!.messageId}`
+        await vi.waitFor(() => expect(h.steps.filter((s) => s === place)).toHaveLength(looks))
+        h.published(entry!.sessionId)
+      }
       expect(await said()).toEqual([])
+      expect(linkOf().compacting).toHaveLength(1)
       waiting.dispose('connectors_disabled')
       h.cards.clear()
       const restarted = h.openSeam()
