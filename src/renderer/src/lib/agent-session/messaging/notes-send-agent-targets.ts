@@ -35,6 +35,11 @@ export type NotesSendAgentTarget = {
   disabledReason?: string
 }
 
+export type NotesAgent = Pick<NotesSendAgentTarget, 'tabId' | 'messageTarget'>
+
+/** The prompt with paths as one agent needs them, or null when the plain prompt suits it. */
+export type PromptForAgent = (agent: NotesAgent) => string | null
+
 type AgentTitleEvidence = {
   status: NonNullable<ReturnType<typeof detectAgentSendTitleStatus>>
   title: string

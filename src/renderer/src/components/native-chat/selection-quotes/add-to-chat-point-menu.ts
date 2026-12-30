@@ -3,7 +3,13 @@
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
-export type AddToChatSource = { worktreeId: string; quote: string; launchSource: LaunchSource }
+export type AddToChatSource = {
+  worktreeId: string
+  quote: string
+  /** The workspace file the quote names, for an agent that needs its path spelled another way. */
+  file?: { path: string; quoteAs: (path: string) => string }
+  launchSource: LaunchSource
+}
 
 type PointMenu = AddToChatSource & { x: number; y: number }
 export type OpenPointMenu = PointMenu & { returnFocus: HTMLElement | null; cancelled: boolean }
