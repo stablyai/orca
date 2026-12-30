@@ -138,7 +138,10 @@ export function filterManagedSwitchCuts(
     }
     const cutId = cutIdOf(c)
     return c.onward
-      ? c.onward.accountId === id && isOnwardSwitchCutEligible(handled, cutId, id, accountCount)
+      ? c.onward.accountId === id &&
+          isOnwardSwitchCutEligible(handled, cutId, id, accountCount, {
+            delivered: c.onward.delivered
+          })
       : (c.spentHost ||
           (cutResetAt(c.cut, now) > now && switchCutMatchesSelection(c, id) && !hasRoom?.(c))) &&
           !readHandledSwitchRoot(handled, cutId).present

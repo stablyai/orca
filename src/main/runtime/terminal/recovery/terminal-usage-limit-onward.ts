@@ -173,6 +173,7 @@ export function withTerminalOnwardCut(
     onward: {
       accountId: onwardAccountId,
       signedOutAt,
+      delivered: true,
       ...(cause ? { cause } : {}),
       ...(resetsAt !== undefined ? { resetsAt } : {}),
       ...(noSubscription ? { noSubscription } : {})
@@ -182,7 +183,8 @@ export function withTerminalOnwardCut(
 
 export function resolveTerminalOnwardAccount(
   onward: ActiveTerminalOnward | undefined,
-  adapter: Pick<AutomaticSwitchAdapter, 'onwardAccount' | 'followHostMove'>,
+  adapter: Pick<AutomaticSwitchAdapter, 'onwardAccount' | 'followHostMove'> &
+    Partial<Pick<AutomaticSwitchAdapter, 'after'>>,
   pane: AutomaticSwitchTerminalPane,
   paneAccount: string | null | undefined
 ): string | undefined | null {
@@ -201,6 +203,11 @@ export function resolveTerminalOnwardAccount(
   const { cutId, accountId, originalCut, cause } = onward
   if (isManagedQuota(onward)) {
     return accountId
+  }
+  if (onward.provider === 'claude') {
+    return onward.hop < 3 && originalCut.turnEndedAt > (adapter.after?.() ?? 0)
+      ? accountId
+      : undefined
   }
   const follow = adapter.followHostMove
   return (

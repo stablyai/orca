@@ -252,7 +252,7 @@ export async function continueLimitedTerminal(
   if (!switched.ok || !isCurrent() || args.worker?.dispatchId !== args.dispatchId) {
     return UNMOVED
   }
-  const denied = prediction || onward?.cause === 'quota'
+  const denied = prediction || onward !== null
   const reason = terminalSwitchReasonOutcome(switched.value, adapter, denied)
   const freshLimit = recordOffHost()
   if (
@@ -266,7 +266,7 @@ export async function continueLimitedTerminal(
     return UNMOVED
   }
   const moved = switched.value && !('reasons' in switched.value) ? switched.value : undefined
-  const hop = moved?.hop ?? 0
+  const hop = Math.max(moved?.hop ?? 0, onward ? onward.hop + 1 : 0)
   const outcome = await moveLimitedTerminalPane({
     ...args,
     mover: deps.paneMover(),

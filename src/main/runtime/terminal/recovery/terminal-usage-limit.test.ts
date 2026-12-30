@@ -703,7 +703,7 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
     })
   })
 
-  it('keeps the refused terminal and its follower on B when only the follower expires', async () => {
+  it('keeps the policy-refused terminal on B while its signed-out follower continues on C', async () => {
     await withTelemetryCapture(true, async (events) => {
       const g = await createClaudeHookGate([PANE, GOOD_PANE])
       try {
@@ -713,8 +713,11 @@ describe('TerminalUsageLimit Claude refusal and onward gate', () => {
         await g.followupAndAccept(GOOD_PANE, 0)
         await g.stopAuth(PANE, REFUSED_ORG)
         await g.stopAuth(GOOD_PANE, LOGIN_EXPIRED)
-        expect(g.moves).toEqual(['1:acc-b', '2:acc-b'])
-        expect(g.switches).toEqual([{ paneKey: PANE, onward: false, hop: 0 }])
+        expect(g.moves).toEqual(['1:acc-b', '2:acc-b', '2:acc-c'])
+        expect(g.switches).toEqual([
+          { paneKey: PANE, onward: false, hop: 0 },
+          { paneKey: GOOD_PANE, onward: true, hop: 1 }
+        ])
         expect(events().filter((e) => e.properties.result === 'failed_other')).toHaveLength(1)
       } finally {
         g.cleanup()

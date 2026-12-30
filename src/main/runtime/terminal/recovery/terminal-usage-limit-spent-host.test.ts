@@ -1,31 +1,22 @@
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 // @orca-isolated-worker -- Isolates installed Claude profile router, fake app paths, and AGY_HOST_SELECTION.
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
-import { agyCooldownKey } from '../../../antigravity/accounts/agy-quota-group'
 import { installClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { ClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-router'
-import { claudeStateFile } from '../../../claude-accounts/sign-in/claude-account-folder'
-import * as codexHarness from '../../../codex-accounts/runtime-home/runtime-home-service-test-harness'
 import * as agyFixture from '../../../providers/accounts/automatic-antigravity-account-switch.test-fixture'
-import type { AutomaticSwitchTerminalPane } from '../../../providers/accounts/automatic-switch-adapter'
-import {
-  activePatch,
-  delayedDelivery,
-  type PaneRestartOptions
-} from './terminal-usage-limit-restart-cases.test-fixture'
+import { activePatch, delayedDelivery } from './terminal-usage-limit-restart-cases.test-fixture'
 import * as shellEnvironment from '../../agent-session/environment/structured-agent-shell-environment'
 import type * as telemetryClient from '../../../telemetry/client'
-import { makePty, makeRow, movedToDone, PANE_KEY } from './terminal-usage-limit.test-fixture'
+import { movedToDone } from './terminal-usage-limit.test-fixture'
 import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
-import { spentHostTerminal } from './terminal-usage-limit-spent-host.test-fixture'
+import {
+  setupSpentHost,
+  SPENT_HOST_B_CD as B_CD,
+  SPENT_HOST_HOUR as HOUR,
+  SPENT_HOST_NOW as NOW
+} from './terminal-usage-limit-spent-host.test-fixture'
 
 const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
 vi.mock('../../../telemetry/client', async (orig) => ({
@@ -33,22 +24,10 @@ vi.mock('../../../telemetry/client', async (orig) => ({
   track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
 }))
 
-const NOW = Date.UTC(2026, 11, 24, 18, 0, 0)
-const HOUR = 60 * 60_000
-const B_CD = NOW + 3 * HOUR
-const A_RESET = NOW + 2 * HOUR
 const MOVED = { outcome: 'moved', continued: true } as const
-const AGY_CREDS = [agyFixture.SOURCE, agyFixture.DESTINATION, agyFixture.THIRD, agyFixture.FOURTH]
-const CLAUDE_TOK = JSON.stringify({
-  claudeAiOauth: {
-    accessToken: 't',
-    refreshToken: 'r',
-    expiresAt: NOW + HOUR,
-    refreshTokenExpiresAt: NOW + 24 * HOUR
-  }
-})
 const tempDirs: string[] = []
 const tick = () => new Promise<void>((r) => setImmediate(() => setImmediate(() => setImmediate(r))))
+const setup = (o: Parameters<typeof setupSpentHost>[1]) => setupSpentHost(tempDirs, o)
 beforeEach(() => {
   tracked.length = 0
   vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
@@ -63,243 +42,6 @@ afterEach(() => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
-
-async function setup(
-  o: PaneRestartOptions & {
-    agyReadings?: Record<string, Parameters<typeof agyFixture.storedAccount>[2]>
-    extraFb?: Record<string, number>
-    startedAt?: readonly number[]
-    now?: () => number
-  }
-) {
-  const { provider } = o
-  const isAgy = provider === 'antigravity'
-  const host = o.host === undefined ? 'b' : o.host
-  const order = o.order ?? ['a', 'b', 'c']
-  const root = mkdtempSync(join(tmpdir(), `orca-spent-${provider}-`))
-  tempDirs.push(root)
-  const homes = new Map<string, string>()
-  const spent = o.spent ?? (host ? [host] : [])
-  let settings: GlobalSettings = { ...getDefaultSettings(root), automaticAccountSwitching: true }
-  let agy: Awaited<ReturnType<typeof agyFixture.createAgyHarness>> | undefined
-  let [rev, cooldownSaves] = [1, 0]
-  const agyReadings = o.agyReadings ? { ...o.agyReadings } : undefined
-
-  const getSettings = () => settings
-  const updateSettings = (p: Partial<GlobalSettings>) => {
-    if ('accountCooldowns' in p || 'accountFallbackCooldowns' in p) {
-      cooldownSaves += 1
-    }
-    settings = { ...settings, ...p }
-  }
-  const store = { getSettings, updateSettings, flushPendingOrThrowAsync: async () => {} }
-  const now = o.now ?? (() => NOW)
-  const isEnabled = () => settings.automaticAccountSwitching === true
-  const cd = Object.fromEntries(
-    spent.map((id) => [isAgy ? agyCooldownKey(id, 'gemini') : `v1:m:${id}:all`, B_CD])
-  )
-  if (isAgy) {
-    agy = await agyFixture.createAgyHarness(root, {
-      selectedAccountId: host ?? undefined,
-      accounts: order.map((id, i) =>
-        agyFixture.storedAccount(id, AGY_CREDS[i]!, o.agyReadings?.[id])
-      ),
-      onVaultRead: o.onSelect,
-      now
-    })
-    AGY_HOST_SELECTION.note(host === null ? { selectedAccountId: null, accounts: [] } : agy.vault())
-    settings = { ...agy.settings(), automaticAccountSwitching: true }
-  } else {
-    installFakeAppEnvironment({ getPath: () => root })
-    Object.assign(settings, activePatch(provider, host!), {
-      providerAccountOrder: { [provider]: [...order] }
-    })
-    if (provider === 'claude') {
-      const router = new ClaudeProfileRouter({
-        getSettings,
-        dataRoot: root,
-        userHome: root,
-        env: {}
-      })
-      settings.claudeManagedAccounts = order.map((id) => {
-        const home = router.accountHome(id)
-        homes.set(id, home)
-        mkdirSync(home, { recursive: true })
-        const oauthAccount = { emailAddress: `${id}@x.invalid`, organizationUuid: `o-${id}` }
-        writeFileSync(claudeStateFile(home, root), JSON.stringify({ oauthAccount }))
-        writeFileSync(join(home, '.credentials.json'), CLAUDE_TOK)
-        return {
-          id,
-          email: oauthAccount.emailAddress,
-          organizationUuid: oauthAccount.organizationUuid,
-          authMethod: 'subscription-oauth' as const,
-          managedAuthPath: home,
-          createdAt: 1,
-          updatedAt: 1,
-          lastAuthenticatedAt: 1
-        }
-      })
-      installClaudeProfileRouter(router)
-    } else {
-      settings.codexShareHistoryAcrossAccounts = o.resumes ?? true
-      settings.codexManagedAccounts = order.map((id) => {
-        const auth = codexHarness.createCodexAuthJson(`${id}@x.invalid`, `p-${id}`, 'r')
-        const home = codexHarness.createManagedAuth(root, id, auth)
-        homes.set(id, home)
-        return codexHarness.createCodexAccountRecord(id, `${id}@x.invalid`, `p-${id}`, home)
-      })
-    }
-  }
-  settings.accountCooldowns = { [provider]: { ...cd, ...o.extraCd } }
-  if (o.extraFb) {
-    settings.accountFallbackCooldowns = { [provider]: { ...o.extraFb } }
-  }
-
-  const at = (i: number) => o.startedAt?.[i] ?? NOW - 1000 + i * 5
-  const n = o.paneCount ?? 1
-  const paneAccts = new Map<string, string | null | undefined>()
-  const rows = new Map<string, ReturnType<typeof makeRow>>()
-  const failure = {
-    claude: {
-      error: 'rate_limit',
-      message: o.noReset ? "You've hit your limit" : "You've hit your limit · resets 8pm (UTC)"
-    },
-    codex: {
-      error: 'usage_limit_exceeded',
-      message: "You've hit your usage limit.",
-      ...(o.noReset ? {} : { resetsAt: A_RESET })
-    },
-    antigravity: { error: 'error', message: 'Individual quota reached. Resets in 2h0m0s.' }
-  }[provider]
-  const panes: AutomaticSwitchTerminalPane[] = Array.from({ length: n }, (_, i) => {
-    const acct = o.accounts?.[i] ?? order[0] ?? 'a'
-    const paneKey = n === 1 ? PANE_KEY : `tab-1:leaf-${i + 1}`
-    const pty = { ...makePty(`pty-${i}`), launchToken: `launch-${i}` }
-    const session = isAgy
-      ? { key: 'conversation_id' as const, id: `conv-${i}` }
-      : {
-          key: 'session_id' as const,
-          id: `sess-${i}`,
-          transcriptPath: join(homes.get(acct)!, 'projects', `sess-${i}.jsonl`)
-        }
-    paneAccts.set(pty.ptyId, acct)
-    const model = isAgy ? 'gemini-4-neon-high' : o.models?.[i]
-    const paneFailure =
-      o.resets?.[i] !== undefined
-        ? isAgy
-          ? {
-              ...failure,
-              message: `Individual quota reached. Resets in ${Math.round((o.resets[i]! - at(i)) / HOUR)}h0m0s.`
-            }
-          : { ...failure, resetsAt: o.resets[i] }
-        : failure
-    rows.set(
-      paneKey,
-      makeRow({
-        agentType: provider,
-        paneKey,
-        ...(model ? { model } : {}),
-        ...(isAgy ? { providerSession: session } : {}),
-        stateStartedAt: at(i),
-        mainAgent: {
-          state: 'done',
-          outcome: 'failure',
-          stateStartedAt: at(i),
-          failure: paneFailure
-        }
-      })
-    )
-    return {
-      agent: provider,
-      pty,
-      paneKey,
-      session,
-      ...(o.cannotFollow ? { cannotFollow: true } : {})
-    }
-  })
-  const { trigger, hostAccount, noteOffHostLimit, runFacts, switchSpy } = spentHostTerminal({
-    o,
-    root,
-    order,
-    homes,
-    store,
-    agy,
-    agyReadings,
-    isEnabled,
-    now,
-    panes,
-    paneAccts,
-    rows,
-    usageRevision: () => rev,
-    NOW,
-    B_CD
-  })
-  return {
-    send: (kind: 'driving' | 'orchestration') =>
-      runFacts.recordInput(panes[0]!.pty.ptyId, kind, kind === 'driving' ? '\x1b[A' : 'New mail'),
-    switchSpy,
-    noteOffHostLimit,
-    hostAccount,
-    settings: getSettings,
-    setSettings: updateSettings,
-    saves: () => cooldownSaves,
-    setAgyReading: async (id: string, reading: Parameters<typeof agyFixture.storedAccount>[2]) => {
-      if (agyReadings) {
-        agyReadings[id] = reading
-      }
-      rev += 1
-      await agy?.service.runPromptFreeUsageOp(async ({ store: vaultStore }) => {
-        const vault = await vaultStore.read()
-        const acc = vault.accounts.find((a) => a.id === id)
-        if (acc) {
-          acc.usage = reading
-            ? [
-                {
-                  target: { runtime: 'host', wslDistro: null },
-                  rateLimits: reading,
-                  source: 'active'
-                }
-              ]
-            : []
-          await vaultStore.write(vault)
-        }
-      })
-    },
-    paneAccount: (i = 0) => paneAccts.get(panes[i]!.pty.ptyId),
-    stop: (i = 0, turn = 0, signedOut = false, failureMessage?: string) => {
-      const row = rows.get(panes[i]!.paneKey)!
-      if (signedOut && provider === 'claude') {
-        const pane = panes[i]!
-        row.providerSession = pane.session!
-        row.launchToken = pane.pty.launchToken ?? undefined
-        row.turnStartedAt = at(i) + turn - 1
-        row.prompt = CONTINUE_PROMPT
-        row.observation = {
-          origin: 'hook',
-          authorityId: 'test',
-          incarnation: 1,
-          revision: 1,
-          observedAt: NOW
-        }
-        rows.set(pane.paneKey, {
-          ...row,
-          mainAgent: { state: 'working', stateStartedAt: row.turnStartedAt }
-        })
-        trigger.observe(movedToDone({ paneKey: pane.paneKey, from: 'done', to: 'working' }))
-        rows.set(pane.paneKey, row)
-      }
-      if (signedOut) {
-        const error = provider === 'claude' ? 'authentication_failed' : 'unauthorized'
-        row.mainAgent!.failure = { error, message: 'Login expired · Please run /login' }
-      } else if (failureMessage !== undefined) {
-        row.mainAgent!.failure = { error: 'error', message: failureMessage }
-      }
-      row.stateStartedAt = row.mainAgent!.stateStartedAt = at(i) + turn
-      trigger.observe(movedToDone({ paneKey: panes[i]!.paneKey }))
-      return Promise.resolve(trigger.awaitLimitSwitch(panes[i]!.paneKey, row.stateStartedAt))
-    }
-  }
-}
 
 it.each([
   ['claude', 'older', NOW - 500],
@@ -795,4 +537,220 @@ describe('Claude continuation ownership', () => {
       }
     }
   )
+})
+
+describe('Claude terminal follower onward refusals', () => {
+  it.each([
+    ['two panes, leader first, sign-out', 2, [0, 1], true],
+    ['two panes, follower first, sign-out', 2, [1, 0], true],
+    ['two panes, follower first, no plan', 2, [1, 0], 'noSubscription'],
+    ['three panes, leader first, sign-out', 3, [0, 1, 2], true],
+    ['three panes, follower first, sign-out', 3, [2, 1, 0], true],
+    ['three panes, follower first, no plan', 3, [1, 2, 0], 'noSubscription']
+  ] as const)(
+    'moves all group terminals to C once each with one switch and leaves unrelated pane untouched (%s)',
+    async (_label, groupSize, refusalOrder, failure) => {
+      const h = await setup({
+        provider: 'claude',
+        host: 'a',
+        order: ['a', 'b', 'c'],
+        spent: [],
+        paneCount: groupSize + 1,
+        accounts: [...Array.from({ length: groupSize }, () => 'a'), 'b']
+      })
+      for (let i = 0; i < groupSize; i++) {
+        expect(await h.stop(i, 0)).toEqual(MOVED)
+      }
+      expect(h.hostAccount()).toBe('b')
+      expect(h.switchSpy).toHaveBeenCalledTimes(1)
+      for (const i of refusalOrder) {
+        expect(await h.stop(i, 100, failure)).toEqual(MOVED)
+      }
+      // Unrelated pane started on B never had an accepted automatic move.
+      expect(await h.stop(groupSize, 100, failure)).toBeNull()
+      expect(h.hostAccount()).toBe('c')
+      expect(h.switchSpy).toHaveBeenCalledTimes(2)
+      for (let i = 0; i < groupSize; i++) {
+        expect(h.paneAccount(i)).toBe('c')
+      }
+      expect(h.paneAccount(groupSize)).toBe('b')
+      const onC = h.restarts.filter((r) => r.account === 'c')
+      expect(onC).toHaveLength(groupSize)
+      expect(new Set(onC.map((r) => r.sessionId))).toEqual(
+        new Set(Array.from({ length: groupSize }, (_, i) => `sess-${i}`))
+      )
+    }
+  )
+
+  it.each([
+    ['leader starts', [0, 1, 2]],
+    ['follower starts', [1, 0, 2]]
+  ] as const)('joins overlapping refusals on B with one switch (%s)', async (_label, order) => {
+    let gate: PromiseWithResolvers<void> | undefined
+    const h = await setup({
+      provider: 'claude',
+      host: 'a',
+      order: ['a', 'b', 'c'],
+      spent: [],
+      paneCount: 3,
+      accounts: ['a', 'a', 'a'],
+      onSwitchStart: () => gate?.promise
+    })
+    for (const i of [0, 1, 2]) {
+      expect(await h.stop(i, 0)).toEqual(MOVED)
+    }
+    expect(h.switchSpy).toHaveBeenCalledTimes(1)
+    gate = Promise.withResolvers<void>()
+    const pending = order.map((i) => h.stop(i, 100, true))
+    await tick()
+    gate.resolve()
+    expect(await Promise.all(pending)).toEqual([MOVED, MOVED, MOVED])
+    expect(h.hostAccount()).toBe('c')
+    expect(h.switchSpy).toHaveBeenCalledTimes(2)
+    expect([h.paneAccount(0), h.paneAccount(1), h.paneAccount(2)]).toEqual(['c', 'c', 'c'])
+  })
+
+  it('moves a late follower straight to C without another switch', async () => {
+    const h = await setup({
+      provider: 'claude',
+      host: 'a',
+      order: ['a', 'b', 'c'],
+      spent: [],
+      paneCount: 2,
+      accounts: ['a', 'a']
+    })
+    expect(await h.stop(0, 0)).toEqual(MOVED)
+    expect(await h.stop(1, 0)).toEqual(MOVED)
+    expect(await h.stop(0, 100, true)).toEqual(MOVED)
+    expect(h.hostAccount()).toBe('c')
+    expect(h.switchSpy).toHaveBeenCalledTimes(2)
+    expect(await h.stop(1, 300, true)).toEqual(MOVED)
+    expect(h.hostAccount()).toBe('c')
+    expect(h.switchSpy).toHaveBeenCalledTimes(2)
+    expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['c', 'c'])
+  })
+
+  it.each(['terminals switch B->C', 'chat already switched B->C'] as const)(
+    'continues terminals after a chat ran the initial switch (%s)',
+    async (variant) => {
+      const h = await setup({
+        provider: 'claude',
+        host: 'b',
+        order: ['a', 'b', 'c'],
+        spent: ['a'],
+        paneCount: 2,
+        accounts: ['a', 'a']
+      })
+      h.setSettings({ automaticAccountSwitchHandledCuts: { claude: ['chat:sess-chat:1'] } })
+      expect(await h.stop(0, 0)).toEqual(MOVED)
+      expect(await h.stop(1, 0)).toEqual(MOVED)
+      expect(h.switchSpy).toHaveBeenCalledTimes(0)
+      if (variant === 'chat already switched B->C') {
+        h.setSettings(activePatch('claude', 'c'))
+      }
+      expect(await h.stop(1, 100, true)).toEqual(MOVED)
+      expect(await h.stop(0, 100, true)).toEqual(MOVED)
+      expect(h.hostAccount()).toBe('c')
+      expect(h.switchSpy).toHaveBeenCalledTimes(variant === 'terminals switch B->C' ? 1 : 0)
+      expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['c', 'c'])
+    }
+  )
+
+  it('searches again when the next account C is itself out of usage', async () => {
+    const h = await setup({
+      provider: 'claude',
+      host: 'a',
+      order: ['a', 'b', 'c', 'd'],
+      spent: [],
+      paneCount: 2,
+      accounts: ['a', 'a']
+    })
+    expect(await h.stop(0, 0)).toEqual(MOVED)
+    expect(await h.stop(1, 0)).toEqual(MOVED)
+    expect(await h.stop(0, 100, true)).toEqual(MOVED)
+    expect(h.hostAccount()).toBe('c')
+    expect(h.paneAccount(0)).toBe('c')
+    h.setSettings({
+      accountCooldowns: {
+        claude: { ...h.settings().accountCooldowns?.claude, 'v1:m:c:all': B_CD }
+      }
+    })
+    expect(await h.stop(1, 200, true)).toEqual(MOVED)
+    expect(h.hostAccount()).toBe('d')
+    expect(h.paneAccount(1)).toBe('d')
+  })
+
+  it.each(['kept B', 'picked C'] as const)(
+    'respects a later manual account pick (%s)',
+    async (variant) => {
+      const h = await setup({
+        provider: 'claude',
+        host: 'a',
+        order: ['a', 'b', 'c'],
+        spent: [],
+        paneCount: 2,
+        accounts: ['a', 'a']
+      })
+      expect(await h.stop(0, 0)).toEqual(MOVED)
+      expect(await h.stop(1, 0)).toEqual(MOVED)
+      h.setSettings({
+        ...(variant === 'picked C' ? activePatch('claude', 'c') : {}),
+        automaticAccountSwitchFloors: { claude: NOW - 500 }
+      })
+      expect(await h.stop(1, 100, true)).toEqual({ outcome: 'unmoved' })
+      expect(await h.stop(0, 100, true)).toEqual({ outcome: 'unmoved' })
+      expect(h.hostAccount()).toBe(variant === 'picked C' ? 'c' : 'b')
+      expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['b', 'b'])
+      expect(h.switchSpy).toHaveBeenCalledTimes(1)
+    }
+  )
+
+  it.each([true, 'noSubscription'] as const)(
+    'stops each terminal on B with no new wording when no account is left (%s)',
+    async (failure) => {
+      const h = await setup({
+        provider: 'claude',
+        host: 'a',
+        order: ['a', 'b'],
+        spent: [],
+        paneCount: 2,
+        accounts: ['a', 'a']
+      })
+      expect(await h.stop(0, 0)).toEqual(MOVED)
+      expect(await h.stop(1, 0)).toEqual(MOVED)
+      expect(await h.stop(1, 100, failure)).toEqual({ outcome: 'unmoved' })
+      expect(await h.stop(0, 100, failure)).toEqual({ outcome: 'unmoved' })
+      expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['b', 'b'])
+    }
+  )
+
+  it('enforces the three-move onward limit even when leader and follower alternate', async () => {
+    const h = await setup({
+      provider: 'claude',
+      host: 'a',
+      order: ['a', 'b', 'c', 'd', 'e', 'f'],
+      spent: [],
+      paneCount: 2,
+      accounts: ['a', 'a']
+    })
+    expect(await h.stop(0, 0)).toEqual(MOVED)
+    expect(await h.stop(1, 0)).toEqual(MOVED)
+    // Hop 1: B -> C (pane 0 leads)
+    expect(await h.stop(0, 100, true)).toEqual(MOVED)
+    expect(await h.stop(1, 100, true)).toEqual(MOVED)
+    // Hop 2: C -> D (pane 1 leads)
+    expect(await h.stop(1, 200, true)).toEqual(MOVED)
+    expect(await h.stop(0, 200, true)).toEqual(MOVED)
+    // Hop 3: D -> E (pane 0 leads)
+    expect(await h.stop(0, 300, true)).toEqual(MOVED)
+    expect(await h.stop(1, 300, true)).toEqual(MOVED)
+    expect(h.hostAccount()).toBe('e')
+    expect(h.switchSpy).toHaveBeenCalledTimes(4)
+    // Hop 4: E -> F is blocked by the 3-move onward cap for both panes.
+    expect(await h.stop(1, 400, true)).toEqual({ outcome: 'unmoved' })
+    expect(await h.stop(0, 400, true)).toEqual({ outcome: 'unmoved' })
+    expect(h.hostAccount()).toBe('e')
+    expect([h.paneAccount(0), h.paneAccount(1)]).toEqual(['e', 'e'])
+    expect(h.switchSpy).toHaveBeenCalledTimes(4)
+  })
 })

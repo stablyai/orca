@@ -96,10 +96,10 @@ export function isOnwardSwitchCutEligible(
   cutId: string,
   accountId: string,
   accountCount?: number,
-  options?: { maxHops?: number }
+  options?: { maxHops?: number; delivered?: true }
 ): boolean {
   const root = readHandledSwitchRoot(handled, cutId)
-  if (!root.present || root.stopped || root.visited.has(accountId)) {
+  if ((!root.present && !options?.delivered) || root.stopped || root.visited.has(accountId)) {
     return false
   }
   const cap = options?.maxHops ?? 3
