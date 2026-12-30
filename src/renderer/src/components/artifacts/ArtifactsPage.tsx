@@ -169,7 +169,7 @@ export default function ArtifactsPage(): React.JSX.Element {
       ) : artifacts.length === 0 ? (
         <>
           {errorNotice}
-          {hasLoadedCurrentPage ? (
+          {hasLoadedCurrentPage || publishingBlocked || publishingBlockedByTeam ? (
             <ArtifactsPageEmptyState
               hasMore={Boolean(nextCursor)}
               loadingMore={loadingMore}
