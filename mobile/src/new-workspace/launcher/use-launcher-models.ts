@@ -10,7 +10,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../src/shared/execution-host/execution-host'
-import { loadNewAgentSurface } from '../../storage/session-view-preferences'
+import { loadPhoneAgentSurface } from '../../storage/session-view-preferences'
 import { nativeChatDefaultsOf } from '../../session/agent-launch/mobile-agent-launch-queries'
 import { useEffect, useMemo, useState } from 'react'
 import { readAgentChoice, type LauncherAgentChoice } from './launcher-last-choice'
@@ -101,7 +101,7 @@ export function useLauncherModels(args: {
   const [surface, setSurface] = useState<'chat' | 'terminal' | null>()
   useEffect(() => {
     let current = true
-    void loadNewAgentSurface().then((value) => {
+    void loadPhoneAgentSurface().then((value) => {
       if (current) {
         setSurface(value)
       }

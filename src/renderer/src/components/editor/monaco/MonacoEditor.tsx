@@ -421,6 +421,7 @@ export default function MonacoEditor({
         open={gutterMenuOpen}
         onOpenChange={setGutterMenuOpen}
         onRestoreFocus={() => editorRef.current?.focus()}
+        getLines={() => editorRef.current?.getModel()?.getLinesContent()}
         point={gutterMenuPoint}
         line={gutterMenuLine}
         selection={gutterMenuSelection}

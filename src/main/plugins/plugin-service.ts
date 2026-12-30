@@ -34,6 +34,7 @@ import {
   isApprovedWorkerSpec
 } from './workers/worker-admission/plugin-worker-reconciliation'
 import { pluginHoldsConnection } from './workers/worker-admission/plugin-chat-app-connection'
+import type { PluginWorkerHandle } from './workers/parent-process/plugin-host-process-types'
 import type { PluginRunState } from './workers/worker-supervision/plugin-supervisor'
 import {
   isPluginApproved,
@@ -271,6 +272,11 @@ export class PluginService {
   readonly workerState = (pluginKey: string): { state: PluginRunState; restarts: number } =>
     this.workerController.state(pluginKey)
 
+  /** Its live process, without starting one. */
+  runningWorker(pluginKey: string): PluginWorkerHandle | null {
+    return this.workerController.runningHandle(pluginKey)
+  }
+
   activationError(pluginKey: string): string | null {
     return (
       pluginPolicyBlockError(this.options, pluginKey) ??
@@ -317,8 +323,30 @@ export class PluginService {
     logWarning: (pluginKey) => this.installed.captureLog(pluginKey, 'warn')
   }
 
+  /** Its files are still there, but it must not come back. */
+  readonly isBeingRemoved = (pluginKey: string): boolean => {
+    const plugin = this.findValidPlugin(pluginKey)
+    return plugin !== null && this.installed.isRemoving(plugin)
+  }
+
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
+
+  /** Runs `replace`, which brings another version, while the plugin has no chat post under way: of one
+   *  that is cut off nobody knows whether it arrived. */
+  async replaceVersion<T>(pluginKey: string, replace: () => Promise<T>): Promise<T> {
+    const chat = this.runningWorker(pluginKey)?.chat
+    const resume = await chat?.holdPosts()
+    try {
+      if (chat && this.disposed) {
+        // The end of its process ended the wait.
+        throw new Error('Orca is quitting')
+      }
+      return await replace()
+    } finally {
+      resume?.()
+    }
+  }
 
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)

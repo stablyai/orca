@@ -6,6 +6,7 @@ import type { ToolSnapshot } from '../../listener-event'
 import type { HookListenerState } from '../../listener-state'
 import { readString } from '../../tool-input-preview'
 import { extractCodexToolFields } from './codex-tool-fields'
+import { parseJsonOrNull } from '../../../json/parse-json-or-null'
 
 /** One `request_user_input_async` call and the question indexes it still waits on. */
 type CodexAsyncQuestionCall = {
@@ -287,14 +288,14 @@ export function answerCodexAsyncQuestions(
 
 // Each answer is `[{answer, question, questionItemId: '["request_user_input_async", callId, index]'}]`.
 function readReplyItems(json: string): [string, number][] {
-  const items = parseJson(json)
+  const items = parseJsonOrNull(json)
   if (!Array.isArray(items)) {
     return []
   }
   return items.flatMap((item): [string, number][] => {
     const id =
       item && typeof item === 'object' && 'questionItemId' in item
-        ? parseJson(String(item.questionItemId))
+        ? parseJsonOrNull(String(item.questionItemId))
         : null
     return Array.isArray(id) &&
       id[0] === CODEX_ASYNC_QUESTION_TOOL &&
@@ -303,12 +304,4 @@ function readReplyItems(json: string): [string, number][] {
       ? [[id[1], id[2]]]
       : []
   })
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }

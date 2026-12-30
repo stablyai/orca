@@ -20,6 +20,7 @@ import { BrowserTabUserAgents } from './navigation/browser-tab-user-agents'
 import { BrowserGuestPopups } from './popups/browser-guest-popups'
 import { BrowserPopupWindows } from './popups/browser-popup-windows'
 import { BrowserLinkTabs } from './popups/browser-link-tabs'
+import { closeDownloadOnlyLinkTab } from './popups/browser-download-only-link-tab'
 import { resolveAuthorizedBrowserGuest } from './registration/browser-guest-authorization'
 import { BrowserGuestDirectory } from './registration/browser-guest-directory'
 import { BrowserGuestMemoryProtection } from './registration/browser-guest-memory-protection'
@@ -150,6 +151,8 @@ export class BrowserManagerParts {
     guestIdByPageId: this.guests.guestIdByPageId,
     rendererIdByPageId: this.guests.rendererIdByPageId,
     forgetRenderer: (browserPageId) => this.guests.forgetRenderer(browserPageId),
+    closeDownloadOnlyTab: (browserPageId, download) =>
+      closeDownloadOnlyLinkTab(this, browserPageId, download),
     emitPageEvent: (browserPageId, event) => this.pageEvents.emit(browserPageId, event),
     rendererForPage: (pageId, owner) => this.guests.rendererForPage(pageId, owner)
   })

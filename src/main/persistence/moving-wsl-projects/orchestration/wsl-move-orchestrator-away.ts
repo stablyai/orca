@@ -85,7 +85,7 @@ export class WslMoveOrchestratorAwayWaits {
       return
     }
     if ('hostFailed' in end) {
-      const event = { kind: 'host-failed' as const, reason: end.hostFailed }
+      const event = { kind: 'host-failed' as const, reason: end.hostFailed, step: end.step }
       this.reportDaily(key, record, 'host-failed', event)
       return
     }
@@ -200,7 +200,7 @@ export function hostNotReady(
     return { keptDisconnected: true }
   }
   if (typeof readiness === 'object') {
-    return { hostFailed: readiness.failed }
+    return { hostFailed: readiness.failed, step: readiness.step }
   }
   return (own || awayRecheck) && readiness === 'unverifiable' ? { unverified: true } : undefined
 }
