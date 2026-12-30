@@ -206,7 +206,7 @@ export function BotProjectPicker({
               <button
                 type="button"
                 disabled={disabled}
-                className="inline-flex min-w-0 items-center gap-1.5 truncate hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
+                className="inline-flex min-w-0 items-center gap-1.5 truncate rounded-sm outline-offset-2 hover:text-foreground disabled:pointer-events-none disabled:opacity-50"
               >
                 <BotProjectMark project={selectedProject} />
                 <span className="truncate">{selectedProject.displayName}</span>
