@@ -397,7 +397,7 @@
   animation-timeline: scroll(self);
 }
 
-/* The question card's only colour: one hairline, deepest at the top right. */
+/* The question card's accents: its icon, edge and faint top glow. */
 .native-chat-needs-you-tone {
   --needs-you: var(--color-indigo-600);
   --needs-you-far: var(--color-sky-500);
@@ -464,7 +464,7 @@
   }
 
   .native-chat-question-card-question {
-    padding-block: calc(var(--spacing) * 1.5);
+    padding-top: calc(var(--spacing) * 1.5);
   }
 
   .native-chat-question-card-options [data-native-chat-question-option] {

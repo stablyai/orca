@@ -206,7 +206,7 @@ export function NativeChatQuestionAnswerField({
       </div>
       <NativeChatComposerNotices
         notices={notice ? [notice] : []}
-        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-4')}
+        className={cn('mt-2', inline ? 'order-last mx-2 basis-full' : 'mx-5')}
       />
     </>
   )

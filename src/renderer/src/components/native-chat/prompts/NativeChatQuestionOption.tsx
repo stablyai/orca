@@ -106,7 +106,7 @@ export function NativeChatQuestionOption({
             multiSelect ? 'rounded-sm' : 'rounded-full',
             selected
               ? 'bg-primary text-primary-foreground'
-              : 'text-muted-foreground inset-ring inset-ring-foreground/20'
+              : 'text-muted-foreground inset-ring inset-ring-foreground/45'
           )}
         >
           {selected ? (
@@ -128,7 +128,7 @@ export function NativeChatQuestionOption({
                 <span
                   aria-hidden
                   data-native-chat-question-recommended
-                  className="text-xs font-normal whitespace-nowrap text-muted-foreground"
+                  className="inline-block rounded-full bg-foreground/8 px-1.5 align-[1px] text-2xs leading-4 font-medium whitespace-nowrap text-foreground"
                 >
                   {t('components.native-chat.question.recommended', 'Recommended')}
                 </span>

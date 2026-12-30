@@ -321,7 +321,7 @@ export function NativeChatQuestionCard({
   const attachmentChips =
     attachments && takesFiles ? (
       <NativeChatQuestionAttachmentChips
-        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-4 mt-2')}
+        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-5 mt-2')}
         files={attachments.list(index)}
         hostEnvironmentId={attachments.hostEnvironmentId}
         onRemove={
