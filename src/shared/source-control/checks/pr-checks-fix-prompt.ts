@@ -1,6 +1,6 @@
 import type { PRCheckDetail, PRCheckRunDetails } from '../../github/checks/check-types'
 import { PR_CHECK_LOG_TAIL_EARLIER_SEPARATOR } from './logs/check-job-log-tail-slice'
-import { sortChecksBySeverity } from './pr-check-severity-order'
+import { compareJobLogPriority, sortChecksBySeverity } from './pr-check-severity-order'
 import { getCheckStatusLabel } from './pr-check-status-label'
 
 export const PROMPT_LOG_TAIL_LINES = 150
@@ -75,7 +75,9 @@ function findPromptLogTailStart(logTail: string, lineLimit: number): number {
 function getLogTailForCheck(details: PRCheckRunDetails | undefined): string | undefined {
   const logTails =
     details?.jobs
-      .filter((job) => job.logState !== 'error')
+      .filter((job) => job.logState !== 'error' && job.logTail)
+      .toReversed()
+      .sort(compareJobLogPriority)
       .map((job) => job.logTail)
       .filter((logTail): logTail is string => Boolean(logTail)) ?? []
   if (logTails.length === 0) {
@@ -84,7 +86,7 @@ function getLogTailForCheck(details: PRCheckRunDetails | undefined): string | un
   // Earlier errors do not count, so they never push out another job's lines.
   let remainingLines = PROMPT_LOG_TAIL_LINES
   const keptLogTails: string[] = []
-  for (const logTail of logTails.toReversed()) {
+  for (const logTail of logTails) {
     if (remainingLines <= 0) {
       break
     }
