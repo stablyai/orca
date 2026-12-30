@@ -9,14 +9,17 @@ import {
 import {
   CHAT_CALL_TIMEOUT_MS,
   CHAT_HOST_METHODS,
+  CHAT_OPTIONAL_CALLS,
   CHAT_WORKER_METHODS,
   chatCloseParamsSchema,
   chatConnectParamsSchema,
+  chatOptionalCallParamsSchema,
   chatSendParamsSchema,
   chatStatusSchema,
   readChatConnected,
   readChatIncoming,
   readChatSendResult,
+  type ChatOptionalCall,
   type ChatStatus
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import { PLUGIN_CHAT_APP_LIMIT } from '#shared/plugins/contributions/plugin-chat-app-contribution'
@@ -146,7 +149,8 @@ export function createPluginWorkerChat(
     if (!hasFunction(live, 'send') || !hasFunction(live, 'close')) {
       throw new TypeError('connect() must return a connection with send() and close()')
     }
-    return readChatConnected(live)
+    const can = CHAT_OPTIONAL_CALLS.filter((name) => hasFunction(live, name))
+    return { ...readChatConnected(live), can }
   }
 
   async function sendPost(params: unknown, signal: AbortSignal): Promise<unknown> {
@@ -157,6 +161,17 @@ export function createPluginWorkerChat(
     }
     return readChatSendResult(await live.send(post, signal))
   }
+
+  const optional =
+    (name: ChatOptionalCall) =>
+    async (params: unknown, signal: AbortSignal): Promise<unknown> => {
+      const { connection, args } = chatOptionalCallParamsSchema.parse(params)
+      const live = await attempts.get(connection)?.opened
+      if (!hasFunction(live, name)) {
+        throw new Error(`the connection has no ${name}`)
+      }
+      return readChatSendResult(await live[name](...args, signal))
+    }
 
   function close(connection: string): Promise<void> {
     const attempt = attempts.get(connection)
@@ -170,6 +185,7 @@ export function createPluginWorkerChat(
   const handlers = new Map<string, (params: unknown, signal: AbortSignal) => Promise<unknown>>([
     [CHAT_WORKER_METHODS.connect, connect],
     [CHAT_WORKER_METHODS.send, sendPost],
+    ...CHAT_OPTIONAL_CALLS.map((name) => [CHAT_WORKER_METHODS[name], optional(name)] as const),
     [
       CHAT_WORKER_METHODS.close,
       async (params) => close(chatCloseParamsSchema.parse(params).connection)
