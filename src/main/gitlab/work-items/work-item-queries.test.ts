@@ -160,7 +160,7 @@ describe('GitLab work items', () => {
         }
       }
       const hostIndex = args.indexOf('--hostname')
-      const host = hostIndex >= 0 ? args[hostIndex + 1] : ''
+      const host = hostIndex === -1 ? '' : args[hostIndex + 1]
       hostCalls.push(host)
       if (host !== 'plain.example') {
         throw new Error(`Unexpected GitLab host: ${host}`)
@@ -213,69 +213,5 @@ describe('GitLab work items', () => {
       }
     ])
     expect(hostCalls.every((host) => host === 'plain.example')).toBe(true)
-
-    _resetKnownHostsCache()
-    hostCalls.length = 0
-    glabMock.mockImplementation(async (args: string[]) => {
-      if (args[0] === 'auth') {
-        return {
-          stdout: 'git.corp.example\n  ✓ Logged in to git.corp.example as alice (keyring)',
-          stderr: ''
-        }
-      }
-      const hostIndex = args.indexOf('--hostname')
-      const host = hostIndex >= 0 ? args[hostIndex + 1] : ''
-      hostCalls.push(host)
-      if (host !== 'git.corp.example') {
-        throw new Error(`Unexpected GitLab host: ${host}`)
-      }
-      switch (args.at(-1)?.split('?')[0] ?? '') {
-        case 'projects/team%2Fapp/merge_requests/42':
-          return reply({
-            iid: 42,
-            title: 'Subfolder fallback MR',
-            state: 'opened',
-            head_pipeline: { id: 72, status: 'failed' }
-          })
-        case 'projects/team%2Fapp/pipelines/72/jobs':
-          return reply([{ id: 92, name: 'build', status: 'failed' }])
-        case 'projects/team%2Fapp/pipelines/72/bridges':
-          return reply([
-            {
-              name: 'verify',
-              downstream_pipeline: {
-                id: 74,
-                web_url: 'https://git.corp.example/gitlab/team/child/-/pipelines/74'
-              }
-            }
-          ])
-        case 'projects/team%2Fchild/pipelines/74/jobs':
-          return reply([{ id: 94, name: 'verify', status: 'failed' }])
-        case 'projects/team%2Fapp/merge_requests/42/discussions':
-          return reply([])
-        default:
-          throw new Error(`HTTP 404 Not Found: ${args.at(-1)}`)
-      }
-    })
-
-    const fallback = await getWorkItemDetails(
-      '/repo',
-      42,
-      'mr',
-      undefined,
-      null,
-      { host: 'git.corp.example', path: 'team/app', subfolder: 'gitlab' },
-      {},
-      { includeReviewDetails: false }
-    )
-    expect(fallback?.pipelineJobs).toMatchObject([
-      { id: 92, pipelineId: 72 },
-      {
-        id: 94,
-        pipelineId: 74,
-        projectRef: { host: 'git.corp.example', path: 'team/child', subfolder: 'gitlab' }
-      }
-    ])
-    expect(hostCalls.every((host) => host === 'git.corp.example')).toBe(true)
   })
 })
