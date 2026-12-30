@@ -9,6 +9,7 @@ import {
   socketProvenRevisionFailure
 } from './runtime-environment-revision-guard'
 import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { withRemoteRuntimeRequestUnsent } from '#shared/remote-runtime/remote-runtime-client-error'
 
 type Expected = { pairingRevision: number | undefined; runtimeId: string | undefined }
 
@@ -40,13 +41,20 @@ export async function prepareFencedRuntimeRequest(
   if (stale) {
     return { failure: stale }
   }
-  const prepared = await prepareManagedRuntimeRequest(
-    userDataPath,
-    environmentId,
-    preparation,
-    method,
-    signal
-  )
+  let prepared: Awaited<ReturnType<typeof prepareManagedRuntimeRequest>>
+  try {
+    prepared = await prepareManagedRuntimeRequest(
+      userDataPath,
+      environmentId,
+      preparation,
+      method,
+      signal
+    )
+  } catch (error) {
+    // Preparation can reconnect or wake a host, but the method frame does not exist yet. Only
+    // transport errors carry this proof; an arbitrary failure keeps its original uncertainty.
+    throw error instanceof Error ? withRemoteRuntimeRequestUnsent(error) : error
+  }
   const { environment, wokenPairingRevision: woken } = prepared
   const failure =
     woken === null

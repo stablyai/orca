@@ -152,9 +152,14 @@ export function openWslHostWorkspace(
 
 /** A create may answer before its WSL row reaches this window. Waits on catalog changes only. */
 export function waitForWslHostWorkspace(
-  request: Extract<PluginViewRequest, { kind: 'wait-for-wsl-host-workspace' }>
+  request: Extract<PluginViewRequest, { kind: 'wait-for-wsl-host-workspace' }>,
+  signal?: AbortSignal
 ): Promise<PluginViewReply> {
   const { requestId, workspaceId, wslHosts, timeoutMs } = request
+  const cancelled = () => fail(requestId, 'cancelled', 'The request was cancelled.')
+  if (signal?.aborted) {
+    return Promise.resolve(cancelled())
+  }
   const read = () => resolvePluginHostWorkspace(workspaceId, wslHosts)
   const initial = read()
   if (!('code' in initial)) {
@@ -173,8 +178,10 @@ export function waitForWslHostWorkspace(
       settled = true
       clearTimeout(timer)
       unsubscribe()
+      signal?.removeEventListener('abort', onAbort)
       resolve(reply)
     }
+    const onAbort = () => finish(cancelled())
     const check = () => {
       const workspace = read()
       if (!('code' in workspace)) {
@@ -197,6 +204,11 @@ export function waitForWslHostWorkspace(
       ],
       check
     )
+    signal?.addEventListener('abort', onAbort, { once: true })
+    if (signal?.aborted) {
+      onAbort()
+      return
+    }
     // Close the gap between the initial read and installing the subscription.
     check()
   })

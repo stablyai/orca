@@ -93,6 +93,11 @@ function workspaceWslHost(workspaceId: string, hosts: PluginWslHostSnapshot) {
   return environmentId ? hosts?.find((host) => host.environmentId === environmentId) : undefined
 }
 
+function assertPluginCallActive(ctx: PluginHostMethodContext): void {
+  ctx.scope.signal?.throwIfAborted()
+  ctx.scope.assertActive()
+}
+
 async function waitForConnectingWslHost(
   ctx: PluginHostMethodContext,
   workspaceId: string,
@@ -137,7 +142,7 @@ async function waitForConnectingWslHost(
           if (settled) {
             return
           }
-          ctx.scope.assertActive()
+          assertPluginCallActive(ctx)
           const host = workspaceWslHost(workspaceId, current)
           if (host?.running || !host?.connecting) {
             finish(() => resolve(current))
@@ -175,7 +180,7 @@ export async function openPluginWslHostWorkspace(
 ): Promise<void> {
   const deadline = Date.now() + waitUntilListedMs
   let wslHosts = await runningWslHosts(ctx.services)
-  ctx.scope.assertActive()
+  assertPluginCallActive(ctx)
   const actions = renderer(ctx.services)
   if (waitUntilListedMs > 0) {
     wslHosts = await waitForConnectingWslHost(
@@ -184,19 +189,24 @@ export async function openPluginWslHostWorkspace(
       wslHosts,
       Math.max(0, deadline - Date.now())
     )
-    ctx.scope.assertActive()
+    assertPluginCallActive(ctx)
     const host = workspaceWslHost(workspaceId, wslHosts)
     if (host && !host.running && !host.connecting) {
       throw new PluginHostCallError('unavailable', 'That WSL host is not running.')
     }
-    await actions.waitForWslHostWorkspace(workspaceId, wslHosts, Math.max(0, deadline - Date.now()))
+    await actions.waitForWslHostWorkspace(
+      workspaceId,
+      wslHosts,
+      Math.max(0, deadline - Date.now()),
+      ctx.scope.signal
+    )
     // Approval may have been revoked while this window learned about the new workspace.
-    ctx.scope.assertActive()
+    assertPluginCallActive(ctx)
   }
   // A host can stop while its workspace reaches the renderer; do not open from an old snapshot.
   wslHosts = await runningWslHosts(ctx.services)
-  ctx.scope.assertActive()
-  await actions.openWslHostWorkspace(workspaceId, wslHosts)
+  assertPluginCallActive(ctx)
+  await actions.openWslHostWorkspace(workspaceId, wslHosts, ctx.scope.signal)
 }
 
 /** The id of a WSL host's workspace, also for one from before its project moved there; else null. */

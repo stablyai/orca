@@ -145,6 +145,33 @@ describe("a plugin's open on a WSL host", () => {
     })
   })
 
+  it('cancels a catalog wait and removes its timer before a late workspace arrives', async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    useAppStore.setState({ worktreesByRepo: { r1: [row(COPY)] } })
+    const controller = new AbortController()
+    const listed = waitForWslHostWorkspace(
+      {
+        requestId: 'cancelled',
+        kind: 'wait-for-wsl-host-workspace',
+        workspaceId: UBUNTU_ID,
+        wslHosts: running,
+        timeoutMs: 15_000
+      },
+      controller.signal
+    )
+
+    controller.abort()
+    useAppStore.setState({ worktreesByRepo: { r1: [row(COPY), row(UBUNTU)] } })
+
+    await expect(listed).resolves.toEqual({
+      requestId: 'cancelled',
+      ok: false,
+      code: 'cancelled',
+      message: 'The request was cancelled.'
+    })
+    expect(vi.getTimerCount()).toBe(0)
+  })
+
   it('does not hide a rejection unrelated to a workspace arriving late', async () => {
     await expect(
       waitForWslHostWorkspace({

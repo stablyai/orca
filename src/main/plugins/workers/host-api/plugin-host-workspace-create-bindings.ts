@@ -106,6 +106,9 @@ const setupDecisionRequired = (): PluginHostCallError =>
 export const PLUGIN_WORKSPACE_CREATE_HANDLERS = {
   'workspace.create': bind(api['workspace.create'], async (params, ctx) => {
     const runtimeHost = params.hostId ? parseExecutionHostId(params.hostId) : null
+    if (params.hostId?.trim().startsWith('runtime:') && runtimeHost?.kind !== 'runtime') {
+      throw new PluginHostCallError('invalid_params', 'hostId must be the value project.list gives')
+    }
     const paired = runtimeHost?.kind === 'runtime' ? ctx.services.pairedRuntimes : null
     const call =
       runtimeHost?.kind === 'runtime' && paired

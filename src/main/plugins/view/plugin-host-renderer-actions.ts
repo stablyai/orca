@@ -16,14 +16,20 @@ export type PluginHostRendererActions = {
   openFile(worktreeId: string, relativePath: string, wslHosts: WslHosts): Promise<void>
   runAction(action: PluginCommandAliasActionId): Promise<void>
   openFolderWorkspace(folderWorkspaceId: string, wslHosts: WslHosts): Promise<void>
-  waitForWslHostWorkspace(workspaceId: string, wslHosts: WslHosts, timeoutMs: number): Promise<void>
-  openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts): Promise<void>
+  waitForWslHostWorkspace(
+    workspaceId: string,
+    wslHosts: WslHosts,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<void>
+  openWslHostWorkspace(workspaceId: string, wslHosts: WslHosts, signal?: AbortSignal): Promise<void>
 }
 
 /** Sends one request to the main window's renderer; null when there is no window to ask. */
 export type PluginHostRendererRequest = (
   body: PluginViewRequestBody,
-  timeoutMs?: number
+  timeoutMs?: number,
+  signal?: AbortSignal
 ) => Promise<PluginViewReply> | null
 
 // Set by the desktop app's view binding (Electron stays out of this module); null in headless serve.
@@ -33,8 +39,13 @@ export function setPluginHostRendererRequest(next: PluginHostRendererRequest | n
   request = next
 }
 
-async function ask(body: PluginViewRequestBody, timeoutMs?: number): Promise<void> {
-  const pending = request?.(body, timeoutMs) ?? null
+async function ask(
+  body: PluginViewRequestBody,
+  timeoutMs?: number,
+  signal?: AbortSignal
+): Promise<void> {
+  signal?.throwIfAborted()
+  const pending = request?.(body, timeoutMs, signal) ?? null
   if (!pending) {
     throw new PluginHostCallError('unavailable', 'Orca has no window open to do this in')
   }
@@ -58,13 +69,14 @@ export function getPluginHostRendererActions(): PluginHostRendererActions | null
         runAction: (action) => ask({ kind: 'run-action', action }),
         openFolderWorkspace: (folderWorkspaceId, wslHosts) =>
           ask({ kind: 'open-folder-workspace', folderWorkspaceId, wslHosts }),
-        waitForWslHostWorkspace: (workspaceId, wslHosts, timeoutMs) =>
+        waitForWslHostWorkspace: (workspaceId, wslHosts, timeoutMs, signal) =>
           ask(
             { kind: 'wait-for-wsl-host-workspace', workspaceId, wslHosts, timeoutMs },
-            timeoutMs + RENDERER_REPLY_GRACE_MS
+            timeoutMs + RENDERER_REPLY_GRACE_MS,
+            signal
           ),
-        openWslHostWorkspace: (workspaceId, wslHosts) =>
-          ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts })
+        openWslHostWorkspace: (workspaceId, wslHosts, signal) =>
+          ask({ kind: 'open-wsl-host-workspace', workspaceId, wslHosts }, undefined, signal)
       }
     : null
 }

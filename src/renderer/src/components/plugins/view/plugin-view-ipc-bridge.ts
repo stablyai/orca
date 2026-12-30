@@ -7,11 +7,27 @@ export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
     return
   }
   const answer = plugins.answerViewRequest
+  const requests = new Map<string, AbortController>()
+  unsubs.push(() => {
+    for (const controller of requests.values()) {
+      controller.abort()
+    }
+    requests.clear()
+  })
+  if (plugins.onViewRequestCancel) {
+    unsubs.push(
+      plugins.onViewRequestCancel(({ requestId }) => {
+        requests.get(requestId)?.abort()
+      })
+    )
+  }
   unsubs.push(
     plugins.onViewRequest((request) => {
+      const controller = new AbortController()
+      requests.set(request.requestId, controller)
       // Lazy: the handler pulls in plugin stores most sessions never need.
       void import('@/components/plugins/view/plugin-view-request-handler')
-        .then(({ handlePluginViewRequest }) => handlePluginViewRequest(request))
+        .then(({ handlePluginViewRequest }) => handlePluginViewRequest(request, controller.signal))
         .then(answer, (error: unknown) =>
           answer({
             requestId: request.requestId,
@@ -20,6 +36,7 @@ export function registerPluginViewIpcBridge(unsubs: (() => void)[]): void {
             message: errorMessage(error)
           })
         )
+        .finally(() => requests.delete(request.requestId))
     })
   )
 }

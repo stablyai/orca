@@ -42,7 +42,7 @@ export function bindPluginDesktopViews(
     }
     return entry.window.webContents
   }
-  setPluginHostRendererRequest(async (body, timeoutMs = HOST_ACTION_TIMEOUT_MS) => {
+  setPluginHostRendererRequest(async (body, timeoutMs = HOST_ACTION_TIMEOUT_MS, signal) => {
     let key: string = MAIN_WINDOW_KEY
     if (ownership.hasNonMainOwners()) {
       if (body.kind === 'open-folder-workspace') {
@@ -67,7 +67,8 @@ export function bindPluginDesktopViews(
     return requestPluginViewFromRenderer(
       contents(key, body.kind === 'open-folder-workspace'),
       body,
-      timeoutMs
+      timeoutMs,
+      signal
     )
   })
   setPluginViewForRpc(async () => {

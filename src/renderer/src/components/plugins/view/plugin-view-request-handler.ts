@@ -247,9 +247,11 @@ async function openEditor(
 }
 
 export async function handlePluginViewRequest(
-  request: PluginViewRequest
+  request: PluginViewRequest,
+  signal?: AbortSignal
 ): Promise<PluginViewReply> {
   try {
+    signal?.throwIfAborted()
     switch (request.kind) {
       case 'open-panel':
         return await openPanel(request)
@@ -266,9 +268,10 @@ export async function handlePluginViewRequest(
       case 'open-folder-workspace':
         return openFolderWorkspace(request)
       case 'open-wsl-host-workspace':
+        signal?.throwIfAborted()
         return openWslHostWorkspace(request)
       case 'wait-for-wsl-host-workspace':
-        return await waitForWslHostWorkspace(request)
+        return await waitForWslHostWorkspace(request, signal)
       case 'end-capture': {
         endPluginShotReplay()
         usePluginViewCaptureStore.getState().end(request.captureId)
