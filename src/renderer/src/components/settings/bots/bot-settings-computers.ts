@@ -2,12 +2,14 @@
 // computer, then each paired server that lists bots, and each Orca account those computers run as,
 // once, since Slack, Linear and GitHub belong to an account rather than a computer.
 import { useSyncExternalStore } from 'react'
-import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
-import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import { useTranslate } from '@/i18n/use-translate'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStore } from '@/store'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   readBotHostIds,
   readUpdateNeededBotHosts,
@@ -19,7 +21,6 @@ import { botHostHas } from '@/lib/bot-host-status'
 import { useBotHostOrcaAccounts } from '@/lib/bot-host-orca-account'
 import { BOTS_CONNECTORS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
 import {
-  getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
@@ -70,10 +71,13 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
     relayedWslHostsSnapshot
   )
   const runtimeStatusByEnvironmentId = useRuntimeStatusByEnvironmentId()
+  const localName = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t })
+  )
   const names = useAppStore((state) =>
     recomputeOn([relayedWslHosts], () =>
       [...listed, ...tooOld]
-        .map((hostId) => selectExecutionHostDisplayLabel(state, hostId))
+        .map((hostId) => selectExecutionHostDisplayLabel(state, hostId, { t }))
         .join('\n')
     )
   ).split('\n')
@@ -103,7 +107,7 @@ export function useBotSettingsComputers(): BotSettingsComputer[] {
   return [
     {
       hostId: LOCAL_EXECUTION_HOST_ID,
-      name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel(), t),
+      name: localName,
       local: true,
       state: 'live'
     },

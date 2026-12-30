@@ -1,4 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'
@@ -56,8 +58,17 @@ export function getSettingsHostServerName(
   t: Translate
 ): string | null {
   const { target } = model.settingsHostScope
-  return target.kind === 'environment'
-    ? (model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ??
-        t('components.settings.notifications.server.fallbackHost', 'this server'))
-    : null
+  if (target.kind !== 'environment') {
+    return null
+  }
+  const override = getHostSettingOverride(
+    model.settings,
+    toRuntimeExecutionHostId(target.environmentId),
+    'displayLabel'
+  )
+  return (
+    override ??
+    (model.runtimeEnvironments.find((entry) => entry.id === target.environmentId)?.name ||
+      t('components.settings.notifications.server.fallbackHost', 'this server'))
+  )
 }

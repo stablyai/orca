@@ -37,7 +37,7 @@ import {
 } from '../../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
 import { useTranslate } from '@/i18n/use-translate'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
-import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
+import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import { AiVaultSessionLimitMenu } from '../session-list/AiVaultSessionLimitMenu'
 import type { AiVaultSessionLimit } from '@/lib/agent-session/history/ai-vault-session-limit'
 
@@ -172,7 +172,7 @@ export function VaultHostScopeMenu({
   const t = useTranslate()
   const selectedOption = hostOptions.find((option) => option.id === executionHostScope)
   const label = selectedOption
-    ? aiVaultHostScopeLabel(selectedOption, t)
+    ? selectedOption.label
     : getTranslatedExecutionHostLabel(executionHostScope, t)
 
   return (
@@ -210,7 +210,7 @@ export function VaultHostScopeMenu({
         >
           {hostOptions.map((option) => (
             <DropdownMenuRadioItem key={option.id} value={option.id}>
-              {aiVaultHostScopeLabel(option, t)}
+              {option.label}
             </DropdownMenuRadioItem>
           ))}
         </DropdownMenuRadioGroup>

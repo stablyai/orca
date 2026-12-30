@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { getAiVaultResumeWorkspaceExecutionHostId } from '@/lib/agent-session/resume/history/ai-vault-resume-target'
 import { useAppStore } from '@/store/index'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import {
   readRuntimeHostContact,
   type RuntimeHostContact
@@ -9,7 +10,6 @@ import {
 import { findLastVisitedLiveWorkspaceId } from '@/store/slices/ui/workspace-navigation-history'
 import {
   ALL_EXECUTION_HOSTS_SCOPE,
-  getExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
@@ -17,26 +17,25 @@ import {
   type ExecutionHostScope
 } from '../../../../../../shared/execution-host/execution-host'
 import type { AiVaultListResult } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { AiVaultSessionResumeTargetState } from '@/lib/agent-session/resume/history/ai-vault-session-resume'
 
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
-import { translate } from '@/i18n/i18n'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useTranslate } from '@/i18n/use-translate'
+import { recomputeOn } from '@/lib/recompute-on'
+import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
+import {
+  relayedWslHostsSnapshot,
+  subscribeRelayedWslHosts
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { noteAiVaultHostScopeChosen } from './ai-vault-host-scope-choice'
-import type { Translate } from '@/i18n/use-translate'
 
 export type AiVaultHostScopeOption = {
   id: ExecutionHostScope
   label: string
-}
-
-export function aiVaultHostScopeLabel(
-  option: AiVaultHostScopeOption,
-  t: Translate = translate
-): string {
-  return option.id === LOCAL_EXECUTION_HOST_ID || option.id === ALL_EXECUTION_HOSTS_SCOPE
-    ? getTranslatedExecutionHostLabel(option.id, t)
-    : option.label
 }
 
 export function useAiVaultExecutionHostScope(args: {
@@ -106,14 +105,11 @@ export function useAiVaultPanelHostScope(
 ): ReturnType<typeof useAiVaultExecutionHostScope> & {
   hostScopeOptions: AiVaultHostScopeOption[]
 } {
+  const t = useTranslate()
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
-  const runtimeHostOptions = useMemo(
-    () => buildRuntimeAiVaultHostScopeOptions(runtimeEnvironments),
-    [runtimeEnvironments]
-  )
   const availableExecutionHostScopes = useMemo(
-    () => runtimeHostOptions.map((option) => option.id),
-    [runtimeHostOptions]
+    () => runtimeEnvironments.map((environment) => toRuntimeExecutionHostId(environment.id)),
+    [runtimeEnvironments]
   )
   // Why: closing the last tab leaves no workspace, which says nothing about the host; keep the last one's (#40727).
   const navHistory = useAppStoreKey('worktreeNavHistory')
@@ -131,9 +127,37 @@ export function useAiVaultPanelHostScope(
     availableExecutionHostScopes
   })
   const { activeExecutionHostScope } = hostScope
+  const optionIds = useMemo(
+    () => buildAiVaultHostScopeOptionIds(activeExecutionHostScope, availableExecutionHostScopes),
+    [activeExecutionHostScope, availableExecutionHostScopes]
+  )
+  const sharedHosts = useSharedBotHosts()
+  const sharedByEnvironmentId = useMemo(
+    () => new Map(sharedHosts.map((host) => [host.environmentId, host])),
+    [sharedHosts]
+  )
+  const relayedWsl = useSyncExternalStore(subscribeRelayedWslHosts, relayedWslHostsSnapshot)
+  const labels = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
+    useShallow((state) =>
+      recomputeOn([relayedWsl, sharedByEnvironmentId], () =>
+        optionIds.map((id) => {
+          if (id === ALL_EXECUTION_HOSTS_SCOPE) {
+            return getTranslatedExecutionHostLabel(id, t)
+          }
+          const parsed = parseExecutionHostId(id)
+          const sharedHost =
+            parsed?.kind === 'runtime'
+              ? (sharedByEnvironmentId.get(parsed.environmentId) ?? null)
+              : null
+          return selectExecutionHostDisplayLabel(state, id, { t, sharedHost })
+        })
+      )
+    )
+  )
   const hostScopeOptions = useMemo(
-    () => buildAiVaultHostScopeOptions({ activeExecutionHostScope, runtimeHostOptions }),
-    [activeExecutionHostScope, runtimeHostOptions]
+    () => optionIds.map((id, index) => ({ id, label: labels[index] ?? '' })),
+    [optionIds, labels]
   )
   return { ...hostScope, hostScopeOptions }
 }
@@ -160,46 +184,35 @@ export function resolveAiVaultHostScopeDefaults(
   }
 }
 
-export function buildRuntimeAiVaultHostScopeOptions(
-  runtimeEnvironments: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'name'>[]
-): AiVaultHostScopeOption[] {
-  return runtimeEnvironments.map((environment) => {
-    const id = toRuntimeExecutionHostId(environment.id)
-    const label = environment.name.trim() || getExecutionHostLabel(id)
-    return { id, label }
-  })
-}
-
-export function buildAiVaultHostScopeOptions(args: {
-  activeExecutionHostScope: ExecutionHostId | null
-  runtimeHostOptions: readonly AiVaultHostScopeOption[]
-}): AiVaultHostScopeOption[] {
-  const options: AiVaultHostScopeOption[] = []
+function buildAiVaultHostScopeOptionIds(
+  activeExecutionHostScope: ExecutionHostId | null,
+  runtimeHostIds: readonly ExecutionHostId[]
+): ExecutionHostScope[] {
+  const ids: ExecutionHostScope[] = []
   const seen = new Set<ExecutionHostScope>()
-  const add = (option: AiVaultHostScopeOption): void => {
-    if (seen.has(option.id)) {
-      return
+  const add = (id: ExecutionHostScope): void => {
+    if (!seen.has(id)) {
+      seen.add(id)
+      ids.push(id)
     }
-    seen.add(option.id)
-    options.push(option)
   }
-  const activeHost = args.activeExecutionHostScope
-    ? parseExecutionHostId(args.activeExecutionHostScope)
+  const activeHost = activeExecutionHostScope
+    ? parseExecutionHostId(activeExecutionHostScope)
     : null
 
-  add({ id: LOCAL_EXECUTION_HOST_ID, label: getExecutionHostLabel(LOCAL_EXECUTION_HOST_ID) })
+  add(LOCAL_EXECUTION_HOST_ID)
   if (activeHost?.kind === 'ssh') {
-    add({ id: activeHost.id, label: getExecutionHostLabel(activeHost.id) })
+    add(activeHost.id)
   }
-  for (const option of args.runtimeHostOptions) {
-    add(option)
+  for (const id of runtimeHostIds) {
+    add(id)
   }
   if (activeHost?.kind === 'runtime') {
-    add({ id: activeHost.id, label: getExecutionHostLabel(activeHost.id) })
+    add(activeHost.id)
   }
-  add({ id: ALL_EXECUTION_HOSTS_SCOPE, label: getExecutionHostLabel(ALL_EXECUTION_HOSTS_SCOPE) })
+  add(ALL_EXECUTION_HOSTS_SCOPE)
 
-  return options
+  return ids
 }
 
 export type RuntimeHostContacts = ReadonlyMap<string, RuntimeHostContact>

@@ -1,6 +1,14 @@
 import { useTranslate } from '@/i18n/use-translate'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
-import { translateLocalExecutionHostLabel } from '../../../runtime/hosts/display/execution-host-label'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
+import { useAppStoreFields } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -37,21 +45,30 @@ export function SettingsHostScopePicker({
     ? `${ENVIRONMENT_VALUE_PREFIX}${scopeEnvironmentId}`
     : LOCAL_VALUE
   const label = t('auto.components.settings.SettingsHostScopePicker.label', 'Host')
+  const [localLabel = '', ...environmentLabels] = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
+    useShallow((state) => [
+      selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t }),
+      ...environments.map((environment) =>
+        selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(environment.id), { t })
+      )
+    ])
+  )
   const selectedEnvironmentAvailable = environments.some(
     (environment) => environment.id === scopeEnvironmentId
   )
   const options: SettingsSearchableSelectOption[] = [
     {
       value: LOCAL_VALUE,
-      label: translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
+      label: localLabel
     },
     ...environments
-      .filter((environment) => scope.available || environment.id !== scopeEnvironmentId)
-      .map((environment) => ({
+      .map((environment, index) => ({
         value: `${ENVIRONMENT_VALUE_PREFIX}${environment.id}`,
-        label: environment.name,
-        keywords: [environment.id]
+        label: environmentLabels[index] ?? environment.name,
+        keywords: [environment.name, environment.id]
       }))
+      .filter((_, index) => scope.available || environments[index].id !== scopeEnvironmentId)
   ]
   if (scopeEnvironmentId && (!scope.available || !selectedEnvironmentAvailable)) {
     options.push({

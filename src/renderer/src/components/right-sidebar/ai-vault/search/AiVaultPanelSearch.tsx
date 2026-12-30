@@ -7,7 +7,7 @@ import { resolveAiVaultSearchSettings } from '../../../../../../shared/ai-vault/
 import type { AiVaultSearchHostOutcome } from '../../../../../../shared/ai-vault/search/ai-vault-search-types'
 import { canonicalExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
-import { aiVaultHostScopeLabel, type AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
+import type { AiVaultHostScopeOption } from '../scope/ai-vault-host-scope'
 import type { useAiVaultPanelSearch } from './use-ai-vault-search'
 
 // Keep reasons short to match adjacent host labels; null means the host answered.
@@ -62,7 +62,7 @@ function describeSkippedHosts(
     }
     const id = canonicalExecutionHostId(entry.executionHostId)
     const option = id && options.get(id)
-    const label = option ? aiVaultHostScopeLabel(option, t) : getTranslatedExecutionHostLabel(id, t)
+    const label = option ? option.label : getTranslatedExecutionHostLabel(id, t)
     return [`${label} (${reason})`]
   })
   return skipped.length > 0

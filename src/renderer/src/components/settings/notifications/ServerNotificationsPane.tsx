@@ -1,4 +1,6 @@
 import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import { Bot, MessageCircleQuestion, Siren } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
@@ -34,7 +36,12 @@ export function ServerNotificationsPane({
 }): React.JSX.Element {
   const t = useTranslate()
   const hostName = useAppStateValue(
-    (state) => state.runtimeEnvironments.find((entry) => entry.id === environmentId)?.name
+    (state) =>
+      getHostSettingOverride(
+        state.settings,
+        toRuntimeExecutionHostId(environmentId),
+        'displayLabel'
+      ) ?? state.runtimeEnvironments.find((entry) => entry.id === environmentId)?.name
   )
   const host = hostName ?? t('components.settings.notifications.server.fallbackHost', 'this server')
   const { setting, update, retry } = useServerSettingValue({

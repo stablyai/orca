@@ -5,13 +5,15 @@ import {
   resolveAiVaultSearchSettings
 } from '../../../../../shared/ai-vault/search/ai-vault-search-settings'
 import {
-  getLocalExecutionHostLabel,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
-import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
+import {
+  EXECUTION_HOST_LABEL_FIELDS,
+  selectExecutionHostDisplayLabel
+} from '@/runtime/hosts/display/execution-host-display-label'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -36,7 +38,8 @@ import {
 import { useSessionSearchStatus } from '../../session-search/use-session-search-status'
 import { useRuntimeEnvironmentCatalog } from '../runtime-environments/catalog/use-runtime-environment-catalog'
 import { appStoreActions } from '@/store/actions'
-import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useShallow } from '@/store/shallow'
 import { isWslHostRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import { wslHostSessionSearchConnection } from './session-search-wsl-hosts'
 
@@ -80,14 +83,25 @@ export function SessionHistorySettingsPane({
   }, [])
 
   const servers = isWebClient ? [] : [...environments, ...wslHosts]
+  const localLabel = useAppStoreFields(EXECUTION_HOST_LABEL_FIELDS, (state) =>
+    selectExecutionHostDisplayLabel(state, LOCAL_EXECUTION_HOST_ID, { t })
+  )
+  const serverLabels = useAppStoreFields(
+    EXECUTION_HOST_LABEL_FIELDS,
+    useShallow((state) =>
+      servers.map((environment) =>
+        selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(environment.id), { t })
+      )
+    )
+  )
   const localEntry: SessionSearchComputerEntry = {
     id: LOCAL_EXECUTION_HOST_ID,
-    name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel()),
+    name: localLabel,
     state: policy.enabled ? 'on' : 'off'
   }
-  const serverEntries = servers.map((environment) => ({
+  const serverEntries = servers.map((environment, index) => ({
     id: environment.id,
-    name: environment.name,
+    name: serverLabels[index] ?? environment.name,
     state: serverStates[environment.id] ?? 'checking',
     environment
   }))
@@ -236,6 +250,7 @@ export function SessionHistorySettingsPane({
           node: (
             <SessionHistoryServerRow
               environment={entry.environment}
+              name={entry.name}
               details={detailsByEnvironmentId[entry.id]}
               {...(isWslHostRuntimeEnvironment(entry.environment)
                 ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }

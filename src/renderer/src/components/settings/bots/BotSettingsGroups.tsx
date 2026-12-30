@@ -15,6 +15,7 @@ import { BotHostSignInNotice } from '@/components/bots/connectors/BotConnectorsH
 import { ComposioKeyControl } from '@/components/bots/composio/ComposioKeyControl'
 import { useComposioEventsHolder } from '@/components/bots/composio/composio-key-client'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
 import { DiscordAccountSettings } from '@/components/bots/discord/DiscordAccountSettings'
 import { useOrcaCloudSignedOut } from '@/components/bots/connectors/orca-cloud-signed-out'
 import { useBotDiscordRead } from '@/lib/bot-discord-state'
@@ -388,21 +389,29 @@ function LocalPairedServers(catalog: LocalServers): React.JSX.Element | null {
     ...catalog.environmentIds,
     ...sharedIds
   ])
-  // A shared agent's host reads as the sidebar names it: a rename, else its owner's computer.
-  const sharedLabels = useAppStore((state) =>
-    sharedIds
-      .map((id) => selectExecutionHostDisplayLabel(state, toRuntimeExecutionHostId(id)))
+  // Name every server as the sidebar does: a rename, then its environment name. Blank keeps the RPC name.
+  const serverIds = [...servers.keys()]
+  const serverLabels = useAppStore((state) =>
+    serverIds
+      .map((id) => {
+        const hostId = toRuntimeExecutionHostId(id)
+        const override = getHostSettingOverride(state.settings, hostId, 'displayLabel')
+        if (override) {
+          return override
+        }
+        const label = selectExecutionHostDisplayLabel(state, hostId)
+        return label === id ? '' : label
+      })
       .join('\n')
   ).split('\n')
-  const labelOf = new Map(sharedIds.map((id, index) => [id, sharedLabels[index]]))
+  const labelOf = new Map(serverIds.map((id, index) => [id, serverLabels[index]]))
   return (
     <PairedServerAgentAccessSection
       updateHosts={catalog.updateHosts}
-      servers={[...servers.values()].map((server) =>
-        server.sharedAgentName && labelOf.get(server.environmentId)
-          ? { ...server, serverName: labelOf.get(server.environmentId)! }
-          : server
-      )}
+      servers={[...servers.values()].map((server) => {
+        const name = labelOf.get(server.environmentId)
+        return name ? { ...server, serverName: name } : server
+      })}
       onChange={(server, allowed) => setAccess(server.environmentId, allowed)}
     />
   )
