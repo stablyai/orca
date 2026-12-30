@@ -34,6 +34,8 @@ vi.mock('./linux-display/single-i915-gpu', () => ({ hasSingleI915Gpu: () => fals
 
 import { configureOrcaUserDataPathEnv, enableMainProcessGpuFeatures } from './configure-process'
 import { ensureVirtualDisplayForHeadlessServe } from './linux-display/ensure-virtual-display'
+import { dropE2eSpawnLogOutsideE2e } from './testing/e2e-spawn-log-env'
+import { removeWin32OpenSshPosixFdStateEnv } from '../../shared/shell/launch/win32-openssh-posix-fd-state-env'
 
 const ORIGINAL_PLATFORM = process.platform
 const ORIGINAL_ARGV = process.argv
@@ -42,7 +44,9 @@ const ENV_KEYS = [
   'XAUTHORITY',
   'ORCA_DISABLE_GPU',
   'ORCA_SERVE_GPU',
+  'ORCA_E2E_SPAWN_LOG',
   'ORCA_E2E_USER_DATA_DIR',
+  'ORCA_SERVE_USER_DATA_PATH',
   'ORCA_USER_DATA_PATH',
   'ORCA_RUNTIME_SOURCE_ID',
   'ORCA_RUNTIME_SOURCE_INCARNATION',
@@ -299,5 +303,49 @@ describe('enableMainProcessGpuFeatures Linux policy', () => {
     expect(switches.has('use-gl')).toBe(false)
     expect(switches.has('use-angle')).toBe(false)
     expect(process.env.ORCA_DISABLE_GPU).toBe('1')
+  })
+
+  it('preserves ORCA_SERVE_GPU=1 through full main-entry env sanitization (including configureOrcaUserDataPathEnv / stampRuntimeSourceEnv) into GPU and virtual-display init', () => {
+    setPlatform('linux')
+    process.argv = ['orca-ide', '--serve', '--user-data-dir=/tmp/orcad-browser-profile']
+    process.env.DISPLAY = '127.0.0.1:0'
+    process.env.WAYLAND_DISPLAY = 'wayland-0'
+    process.env.XDG_SESSION_TYPE = 'wayland'
+    process.env.ORCA_SERVE_GPU = '1'
+    process.env.ORCA_E2E_SPAWN_LOG = '/tmp/stale-e2e-spawn.log'
+    process.env.ORCA_SERVE_USER_DATA_PATH = '/tmp/orca-profile'
+    process.env.ORCA_USER_DATA_PATH = '/tmp/stale-profile'
+    process.env.ORCA_RUNTIME_SOURCE_ID = 'source-id'
+    process.env.ORCA_RUNTIME_SOURCE_INCARNATION = 'incarnation'
+    process.env.ORCA_RUNTIME_SOURCE_PROFILE_PATH = '/tmp/parent-profile'
+
+    dropE2eSpawnLogOutsideE2e()
+    removeWin32OpenSshPosixFdStateEnv(process.env)
+    // Runs unmocked checkServeUserDataPath + stampRuntimeSourceEnv(process.env, null) (minified hd() / o.In(process.env, null) in #76278).
+    configureOrcaUserDataPathEnv()
+
+    expect(process.env.ORCA_E2E_SPAWN_LOG).toBeUndefined()
+    expect(process.env.ORCA_SERVE_USER_DATA_PATH).toBeUndefined()
+    expect(process.env.ORCA_USER_DATA_PATH).toBe('/tmp/orca-profile')
+    expect(process.env.ORCA_RUNTIME_SOURCE_ID).toBeUndefined()
+    expect(process.env.ORCA_RUNTIME_SOURCE_INCARNATION).toBeUndefined()
+    expect(process.env.ORCA_RUNTIME_SOURCE_PROFILE_PATH).toBeUndefined()
+    expect(process.env.ORCA_SERVE_GPU).toBe('1')
+
+    enableMainProcessGpuFeatures()
+    expect(process.env.ORCA_SERVE_GPU).toBe('1')
+
+    const displayAvailable = ensureVirtualDisplayForHeadlessServe({ isServeMode: true })
+
+    expect(displayAvailable).toBe(true)
+    expect(process.env.ORCA_SERVE_GPU).toBe('1')
+    expect(appMock.disableHardwareAcceleration).not.toHaveBeenCalled()
+    expect(switches.get('max-active-webgl-contexts')).toBe('128')
+    expect(switches.has('disable-gpu')).toBe(false)
+    expect(switches.has('disable-gpu-sandbox')).toBe(false)
+    expect(switches.has('disable-dev-shm-usage')).toBe(true)
+    expect(switches.has('enable-unsafe-swiftshader')).toBe(true)
+    expect(switches.has('use-gl')).toBe(false)
+    expect(switches.has('use-angle')).toBe(false)
   })
 })
