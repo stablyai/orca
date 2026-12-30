@@ -3576,7 +3576,8 @@
       "couldNotLoad": "Falha ao carregar o host.",
       "couldNotSave": "Falha ao salvar o host.",
       "save": "Salvar",
-      "updateStepsServerOld": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui."
+      "updateStepsServerOld": "Este servidor está em uma versão mais antiga que não oferece suporte a atualizações entre máquinas. Atualize-o uma vez no próprio servidor e depois você poderá atualizá-lo daqui.",
+      "discardMessage": "As alterações no nome ou endereço deste computador não foram salvas."
     },
     "updates": {
       "cliFailedTitle": "Falha ao atualizar {{product}}",

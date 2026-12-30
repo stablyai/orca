@@ -3576,7 +3576,8 @@
       "save": "Guardar",
       "removeComputer": "Eliminar host",
       "updateStepsDesktop": "En el equipo, abre Orca y busca actualizaciones.",
-      "updateStepsServerOld": "Este servidor usa una versión anterior que no admite actualizaciones entre equipos. Actualízalo una vez en el propio servidor y después podrás actualizarlo desde aquí."
+      "updateStepsServerOld": "Este servidor usa una versión anterior que no admite actualizaciones entre equipos. Actualízalo una vez en el propio servidor y después podrás actualizarlo desde aquí.",
+      "discardMessage": "Los cambios en el nombre o la dirección de este equipo no se han guardado."
     },
     "updates": {
       "cliFailedTitle": "Falló la actualización de {{product}}",

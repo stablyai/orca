@@ -3484,7 +3484,8 @@
       "save": "저장",
       "removeComputer": "컴퓨터 제거",
       "updateStepsDesktop": "컴퓨터에서 Orca를 열고 업데이트를 확인하세요.",
-      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다."
+      "updateStepsServerOld": "이 서버는 다른 기기에서의 업데이트를 지원하지 않는 구버전을 실행 중입니다. 서버에서 직접 한 번 업데이트하면 이후에는 여기에서 업데이트할 수 있습니다.",
+      "discardMessage": "이 컴퓨터의 이름 또는 주소 변경 사항이 저장되지 않았습니다."
     },
     "updates": {
       "cliFailedTitle": "{{product}} 업데이트 실패",

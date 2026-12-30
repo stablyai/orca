@@ -3491,7 +3491,8 @@
       "save": "Speichern",
       "removeComputer": "Computer entfernen",
       "updateStepsDesktop": "Auf dem Computer Orca öffnen und nach Updates suchen.",
-      "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren."
+      "updateStepsServerOld": "Auf diesem Server läuft eine ältere Version, die keine geräteübergreifenden Updates unterstützt. Aktualisiere ihn einmal direkt auf dem Server, danach kannst du ihn von hier aus aktualisieren.",
+      "discardMessage": "Deine Änderungen an Name oder Adresse dieses Computers sind nicht gespeichert."
     },
     "updates": {
       "cliFailedTitle": "{{product}}: Update fehlgeschlagen",
