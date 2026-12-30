@@ -122,9 +122,9 @@ export function isWorkspaceHiddenBySidebarFilters(
     if (listed.length > 0) {
       return listed.filter((row) => !row.isArchived).map((row) => ({ listed: row }))
     }
-    // The legacy row stands for its first host only, so it cannot vouch for other hosts' rows.
+    // The legacy row stands for its first host only: it vouches only for a repo on exactly one host.
     const hosts = deps.store.getRepoRegistrations(getRepoIdFromWorktreeId(id)).length
-    return meta && hosts <= 1 ? [{ meta }] : []
+    return meta && hosts === 1 ? [{ meta }] : []
   }
   const isRowHidden = (id: string, { listed, meta }: Row): boolean => {
     if (
