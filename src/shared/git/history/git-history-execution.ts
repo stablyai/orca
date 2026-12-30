@@ -113,11 +113,11 @@ async function addMergeStatistics(
       ],
       cwd,
       `${merges.map((item) => `${item.id} ${item.parentIds[0]}`).join('\n')}\n`,
-      AbortSignal.timeout(MERGE_STATISTICS_TIMEOUT_MS)
+      { signal: AbortSignal.timeout(MERGE_STATISTICS_TIMEOUT_MS) }
     )
     stdout = result.stdout
   } catch {
-    // Missing blobs or the time limit must not cost the readable history page.
+    // Offline and time-limited: without the blobs or the time, the page shows no merge counts.
     return
   }
 
