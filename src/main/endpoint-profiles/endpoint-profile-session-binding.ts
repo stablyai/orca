@@ -122,6 +122,9 @@ export function terminalEndpointProfileBindingKey(ptyId: string): string {
   return `terminal:${ptyId}`
 }
 
+// A terminal binding whose save is still pending, until that save settles.
+const terminalBindingSaves = new WeakMap<EndpointProfileSessionBinding, Promise<unknown>>()
+
 /** Records the profile whose key a terminal's spawn env got. The spawn may only reattach a live
  *  process that kept an earlier key, so a terminal never forgets a key it was given: a launch with
  *  no key changes nothing, and a new key joins the earlier ones. */
@@ -132,7 +135,12 @@ export async function recordEndpointProfileTerminalLaunch(
   const bindings = await loadedBindings()
   const key = terminalEndpointProfileBindingKey(ptyId)
   const existing = bindings[key]
-  if (profileId === null || existing?.profileId === profileId) {
+  if (profileId === null) {
+    return
+  }
+  if (existing?.profileId === profileId) {
+    // A concurrent spawn's binding may still be saving: its failure withholds this key too.
+    await terminalBindingSaves.get(existing)
     return
   }
   const earlier = [
@@ -149,6 +157,7 @@ export async function recordEndpointProfileTerminalLaunch(
   // only its saved binding then says it holds the key.
   const write = writes.then(() => persist(bindings))
   writes = write.catch(() => undefined)
+  terminalBindingSaves.set(binding, write)
   try {
     await write
   } catch (error) {
@@ -160,6 +169,8 @@ export async function recordEndpointProfileTerminalLaunch(
       }
     }
     throw error
+  } finally {
+    terminalBindingSaves.delete(binding)
   }
 }
 
