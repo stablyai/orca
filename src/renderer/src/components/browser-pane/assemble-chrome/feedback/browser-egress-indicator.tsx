@@ -269,7 +269,7 @@ export function SshEgressIndicator({
 }
 
 /** A teammate's page sends only loopback through the shared host (browserRouteProxyBypassRules); null while unknown. */
-export function remoteRuntimeEgressCopy(
+function remoteRuntimeEgressCopy(
   t: Translate,
   args: {
     presentation: 'client-hosted' | 'streamed'
