@@ -5,7 +5,6 @@ import { useAppStore } from '@/store/index'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
 import { insertRichMarkdownImageFromPath } from './rich-markdown-image-insert'
 import { captureRichMarkdownImageInsertionTarget } from './rich-markdown-image-insertion-target'
-import { showRichMarkdownImageInsertionCanceled } from './rich-markdown-image-insertion-feedback'
 import { translate } from '@/i18n/i18n'
 import { clipboardEventHasRealText } from '@/lib/clipboard/clipboard-real-text'
 import { stripIpcInvokeWrapper } from '@/runtime/errors/ipc-invoke-wrapper'
@@ -64,10 +63,6 @@ export function handleRichMarkdownImagePaste({
   void saved
     .then((sourcePath) => {
       if (!sourcePath) {
-        return
-      }
-      if (!target.getRange()) {
-        showRichMarkdownImageInsertionCanceled()
         return
       }
       return insertRichMarkdownImageFromPath({

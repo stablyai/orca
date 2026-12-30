@@ -122,6 +122,10 @@ export async function insertRichMarkdownImageFromPath({
   getInsertionRange
 }: RichMarkdownImageInsertArgs): Promise<void> {
   try {
+    if (!getInsertionRange()) {
+      showRichMarkdownImageInsertionCanceled()
+      return
+    }
     const destination = captureRichMarkdownImageImportDestination({
       filePath,
       worktreeId,
