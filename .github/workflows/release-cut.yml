@@ -84,6 +84,7 @@ jobs:
           sparse-checkout: |
             /package.json
             /config/scripts/release/
+            /config/scripts/desktop-distribution/windows/package-windows-portable.ps1
           sparse-checkout-cone-mode: false
           persist-credentials: false
 
@@ -495,6 +496,7 @@ jobs:
       source_sha: ${{ steps.resolve.outputs.sha }}
       source_short_sha: ${{ steps.resolve.outputs.short_sha }}
       ships_orcad_template: ${{ steps.orcad-template-support.outputs.ships }}
+      ships_windows_portable: ${{ steps.windows-portable-support.outputs.ships }}
     steps:
       # Render dispatch audit summary locally rather than run mutable external action beside write token/secrets; parse env JSON with jq as data.
       - name: Summarize workflow inputs
@@ -743,6 +745,20 @@ jobs:
             echo "::notice::$TAG predates the orcad template; skipping its build and download."
           fi
 
+      - name: Detect whether the tag ships the Windows portable packager
+        id: windows-portable-support
+        if: steps.tag.outputs.tag != '' || needs.resolve.outputs.recovered_tag != ''
+        env:
+          TAG: ${{ steps.tag.outputs.tag || needs.resolve.outputs.recovered_tag }}
+        run: |
+          set -euo pipefail
+          if git cat-file -e "refs/tags/${TAG}^{commit}:config/scripts/desktop-distribution/windows/package-windows-portable.ps1" 2>/dev/null; then
+            echo "ships=true" >>"$GITHUB_OUTPUT"
+          else
+            echo "ships=false" >>"$GITHUB_OUTPUT"
+            echo "::notice::$TAG predates the Windows portable packager; skipping portable assets."
+          fi
+
       - name: Release E2E signal summary
         if: always()
         run: |
@@ -781,6 +797,7 @@ jobs:
       source_sha: ${{ needs.resolve.outputs.sha }}
       source_short_sha: ${{ needs.prepare.outputs.source_short_sha }}
       ships_orcad_template: ${{ needs.prepare.outputs.ships_orcad_template }}
+      ships_windows_portable: ${{ needs.prepare.outputs.ships_windows_portable }}
     env:
       SOURCE_SHA: ${{ needs.resolve.outputs.sha }}
       PREPARED_SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
@@ -1836,6 +1853,18 @@ jobs:
             Get-Item -LiteralPath $file
           }
 
+      # The launcher's signature then covers every packaged file. Without a seal only the portable ZIP is refused.
+      - name: Seal the Windows x64 app for the portable archive
+        if: matrix.platform == 'win' && github.run_attempt == 1 && hashFiles('native/windows-cli-launcher/src/portable_seal.rs') != ''
+        timeout-minutes: 5
+        shell: pwsh
+        env:
+          TAG: ${{ needs.cut.outputs.tag }}
+        run: |
+          $launcher = 'native/windows-cli-launcher/.build/orca-portable.exe'
+          $seal = Start-Process -FilePath $launcher -ArgumentList '--seal', "`"$(Resolve-Path $env:WIN_UNPACKED_DIR)`"", $env:TAG.Substring(1) -Wait -PassThru -NoNewWindow
+          if ($seal.ExitCode) { throw 'Sealing failed' }
+
       # #7785/#23383: sign inner PE zip, including captured NSIS uninstaller, then rebuild/sign installer; SignPath cannot deep-sign inside NSIS and this avoids a third approval.
 
       # Stage only unsigned PE files; preserve existing vendor signatures such as Microsoft OpenConsole.
@@ -2098,6 +2127,25 @@ jobs:
             sign_x64="false"
           fi
 
+          publish_portable_x64="false"
+          if [ -f config/scripts/desktop-distribution/windows/package-windows-portable.ps1 ]; then
+            missing_portable_x64=()
+            for asset in orca-windows-x64-portable.zip orca-windows-x64-portable.zip.sha256; do
+              if ! grep -Fxq "$asset" <<<"$release_assets"; then
+                missing_portable_x64+=("$asset")
+              fi
+            done
+            if [ "$sign_x64" != "true" ] && [ "${#missing_portable_x64[@]}" -gt 0 ]; then
+              portable_artifact="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/artifacts?per_page=100" --jq ".artifacts[] | select(.expired == false and .name == \"orca-windows-x64-portable-$TAG\") | .name" | tr -d '\r' | head -n 1)"
+              if [ -z "$portable_artifact" ]; then
+                echo "::error::Draft $TAG is missing portable assets (${missing_portable_x64[*]}) and run $RUN_ID has no signed portable archive artifact to publish. Dispatch a fresh release cut after fixing the portable packager."
+                exit 1
+              fi
+              publish_portable_x64="true"
+              echo "Draft $TAG is missing portable assets (${missing_portable_x64[*]}); republishing the signed portable archive from run $RUN_ID without re-signing."
+            fi
+          fi
+
           repair_arm64_bridge="false"
           if [ "$RELEASE_WINDOWS_ARM64" = "true" ]; then
             missing_arm64=("${missing_arm64_core[@]}")
@@ -2147,6 +2195,7 @@ jobs:
           {
             echo "sign_x64=$sign_x64"
             echo "sign_arm64=$sign_arm64"
+            echo "publish_portable_x64=$publish_portable_x64"
             echo "signing_arches=$signing_arches"
             echo "carry_forward_arm64=$carry_forward"
             echo "verify_draft_arm64=$verify_draft_arm64"
@@ -3493,6 +3542,7 @@ jobs:
           retention-days: 30
 
       - name: Publish signed Windows x64 release artifacts
+        id: publish-signed-x64
         if: steps.rerun-gate.outputs.sign_x64 == 'true'
         uses: nick-fields/retry@v4
         with:
@@ -3565,8 +3615,51 @@ jobs:
             repair_manifest "latest-arm64.yml" "stable-arm64.yml"
           fi
 
+      # Both Windows installers run before portable publication. Preserve the portable retry artifact even if a later ARM64 upload fails so same-run retries with publish_portable_x64=true can still recover.
+      - name: Package Windows x64 portable archive
+        id: package-portable-x64
+        if: ${{ !cancelled() && steps.rerun-gate.outputs.sign_x64 == 'true' && steps.publish-signed-x64.outcome == 'success' && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != '' }}
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          TAG: ${{ needs.cut.outputs.tag }}
+        run: |
+          ./config/scripts/desktop-distribution/windows/package-windows-portable.ps1 -Version $env:TAG.Substring(1)
+
+      - name: Upload signed portable archive for same-run retries
+        if: ${{ !cancelled() && steps.package-portable-x64.outcome == 'success' }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: orca-windows-x64-portable-${{ needs.cut.outputs.tag }}
+          path: |
+            dist/orca-windows-x64-portable.zip
+            dist/orca-windows-x64-portable.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 7
+
+      - name: Download signed portable archive for publication retry
+        if: steps.rerun-gate.outputs.publish_portable_x64 == 'true'
+        uses: actions/download-artifact@v8
+        with:
+          name: orca-windows-x64-portable-${{ needs.cut.outputs.tag }}
+          path: portable-release
+
+      - name: Publish Windows x64 portable archive
+        if: (steps.rerun-gate.outputs.sign_x64 == 'true' || steps.rerun-gate.outputs.publish_portable_x64 == 'true') && hashFiles('config/scripts/desktop-distribution/windows/package-windows-portable.ps1') != ''
+        timeout-minutes: 20
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ needs.cut.outputs.tag }}
+          SIGN_X64: ${{ steps.rerun-gate.outputs.sign_x64 }}
+        run: |
+          $dir = if ($env:SIGN_X64 -eq 'true') { 'dist' } else { 'portable-release' }
+          gh release upload $env:TAG "$dir/orca-windows-x64-portable.zip" "$dir/orca-windows-x64-portable.zip.sha256" --clobber --repo $env:GITHUB_REPOSITORY
+          if ($LASTEXITCODE) { throw 'Portable archive upload failed' }
+
       - name: Verify release remains draft after artifact upload
-        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true' || steps.carry-forward-arm64.outputs.repair_bridge_manifest == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
+        if: steps.rerun-gate.outputs.run_signing == 'true' || steps.rerun-gate.outputs.publish_portable_x64 == 'true' || steps.carry-forward-arm64.outputs.prepared == 'true' || steps.carry-forward-arm64.outputs.repair_bridge_manifest == 'true' || steps.rerun-gate.outputs.repair_x64_bridge == 'true' || steps.rerun-gate.outputs.repair_arm64_bridge == 'true'
         shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -3800,6 +3893,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           TAG: ${{ needs.cut.outputs.tag }}
           REQUIRE_FRESH_WINDOWS_ARM64: ${{ needs.cut.outputs.release_windows_arm64 }}
+          ORCA_REQUIRE_WINDOWS_PORTABLE: ${{ needs.cut.outputs.ships_windows_portable }}
         run: node config/scripts/release/publication/verify-release-required-assets.mjs "$TAG"
 
       - name: Verify release tag still matches the drafted source

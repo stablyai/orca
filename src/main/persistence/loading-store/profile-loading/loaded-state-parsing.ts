@@ -33,6 +33,7 @@ import {
 } from '../../tracking-repos/project-host-compatibility'
 import { backfillFolderScopeConnectionIds } from '../../restoring-sessions/folder-scope-migration'
 import { prepareLoadedTerminalSettings } from './prepare-loaded-terminal-settings'
+import { relocatePortableWorkspace } from '../../applying-settings/terminal-settings-migrations'
 import { prepareLoadedProfileSettings } from './prepare-loaded-profile-settings'
 import { normalizeLoadedProfileState } from './normalize-loaded-profile-state'
 import { keepBotWorkspacesCleanupOffForExistingProfiles } from './bot-workspaces-cleanup-cohort'
@@ -208,6 +209,10 @@ export class LoadedStateParsingOperations {
 
     if (result === null) {
       result = this.cohorts.migrateCohortSeeds(getDefaultPersistedState(homedir()), false)
+    }
+
+    if (relocatePortableWorkspace(result.settings, fileExistedOnLoad)) {
+      this.runtime.load.requestSave()
     }
 
     const workspaceSession = pruneWorkspaceSessionBrowserHistory(

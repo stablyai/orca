@@ -1,5 +1,6 @@
 import { applySidebarIntroUpdate } from '../../../shared/settings/sidebar-sections-intro'
 import { publishSettingsUpdate } from './settings-update-effects'
+import { portableWorkspaceDir } from '../../portable/portable-package'
 import { legacyChatPermissionWrite } from './legacy-chat-permission-write'
 import { stampDefaultOnMigrationGuards } from './default-on-migration-guards'
 import { normalizeNativeChatAppearanceSettings } from '../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -63,6 +64,11 @@ export function updateSettings(
   options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
 ): GlobalSettings {
   const sanitizedUpdates = normalizeWorkspaceDirSetting(stripRetiredGlobalSettings(updates))
+  if (portableWorkspaceDir && typeof updates.workspaceDir === 'string') {
+    sanitizedUpdates.portableWorkspaceDefault = updates.workspaceDir.trim()
+      ? null
+      : portableWorkspaceDir
+  }
   applySidebarIntroUpdate(operations.state.settings, sanitizedUpdates)
   applyProviderAccountOrderUpdate(operations.state.settings, sanitizedUpdates)
   applyAutomaticAccountSwitchSettingsUpdate(operations.state.settings, updates, sanitizedUpdates)

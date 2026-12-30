@@ -1,4 +1,5 @@
 import { homedir } from 'node:os'
+import { portableWorkspaceDir } from '../../portable/portable-package'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { getDefaultWorkspaceDir } from '../../../shared/orca-profiles/constants'
 import type { OrcaWorkspaceLayout } from '../../../shared/worktree/paths/orca-workspace-layout'
@@ -30,9 +31,41 @@ export function normalizeWorkspaceDirSetting(
               normalizeWorkspaceDirInput(settings.workspaceDir, process.platform === 'win32'),
               homedir()
             )
-          : getDefaultWorkspaceDir(homedir())
+          : (portableWorkspaceDir ?? getDefaultWorkspaceDir(homedir()))
       }
     : settings
+}
+
+/** Follow a moved portable folder only while the profile still uses its seeded workspace. */
+export function relocatePortableWorkspace(settings: GlobalSettings, existing: boolean): boolean {
+  if (!portableWorkspaceDir || settings.portableWorkspaceDefault === null) {
+    return false
+  }
+  const previous = settings.portableWorkspaceDefault ?? getDefaultWorkspaceDir(homedir())
+  if (typeof previous !== 'string' || typeof settings.workspaceDir !== 'string') {
+    return false
+  }
+  const current = normalizeRuntimePathForComparison(settings.workspaceDir)
+  if (
+    current !== normalizeRuntimePathForComparison(previous) &&
+    current !== normalizeRuntimePathForComparison(portableWorkspaceDir)
+  ) {
+    return false
+  }
+  if (settings.workspaceDir === portableWorkspaceDir && previous === portableWorkspaceDir) {
+    return false
+  }
+  if (existing) {
+    const history = buildWorkspaceDirHistoryForUpdate(settings, {
+      workspaceDir: portableWorkspaceDir
+    })
+    if (history) {
+      settings.workspaceDirHistory = history
+    }
+  }
+  settings.workspaceDir = portableWorkspaceDir
+  settings.portableWorkspaceDefault = portableWorkspaceDir
+  return true
 }
 
 /** Keep a repaired saved spelling in history so checkouts under its old root keep their visibility. */

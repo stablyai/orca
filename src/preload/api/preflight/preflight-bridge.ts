@@ -5,6 +5,9 @@ import type { PreloadApi } from '../../api-types'
 import type { ZCodeInteractiveCapability } from '#shared/agent-launch/installation/zcode-missing-tui'
 
 export const preflightApi = {
+  portableBackends: () => ipcRenderer.invoke('desktop:portableBackends'),
+  portableBackendVersion: (index: number) =>
+    ipcRenderer.invoke('desktop:portableBackendVersion', index),
   check: (args?: {
     reuseWslHostedCli?: boolean
     force?: boolean

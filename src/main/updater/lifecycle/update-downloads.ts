@@ -1,5 +1,5 @@
+import { portableRoot } from '../../portable/portable-package'
 import { app } from 'electron'
-import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import type {
   ChangelogData,
   UpdateCheckOptions,
@@ -21,12 +21,13 @@ import type { UpdateFeed } from '../releases/update-feed'
 import { isPerfPrereleaseTag } from '../releases/updater-prerelease-feed'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { AvailableUpdate } from './available-update'
-import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import { isMeteredNetwork, MeteredDownloadGate } from './metered-network'
 import type { TeamUpdateRules } from './team-update-rules'
 import type { UpdateStatusPublisher } from './update-status-publisher'
 import type { UpdaterSettings } from './updater-settings'
 import {
+  clearAttemptStallTimer,
+  startUpdateTransfer,
   classifyDownloadError,
   createActiveDownload,
   evaluateDownloadingProgress,
@@ -52,7 +53,7 @@ export class UpdateDownloads {
 
   constructor(
     private readonly updater: {
-      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
+      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled' | 'installMode'>
       feed: UpdateFeed
       available: AvailableUpdate
       check: Pick<UpdateCheckRun, 'launchPending' | 'queuedUserCheck'>
@@ -236,7 +237,7 @@ export class UpdateDownloads {
       return false
     }
     if (action === 'clear-timer' && attempt) {
-      this.clearStallTimer(attempt)
+      clearAttemptStallTimer(attempt)
     } else if (action === 'arm-timer' && attempt) {
       this.armStallTimer(attempt)
     }
@@ -253,7 +254,7 @@ export class UpdateDownloads {
     return (
       app.isPackaged &&
       settings.isAutomaticDownloadAndInstallEnabled() &&
-      quitTimeInstall.isSupported &&
+      (quitTimeInstall.isSupported || (!!portableRoot && settings.installMode === 'interactive')) &&
       available.isAutomaticOffer(version) &&
       !this.hasExhaustedAutomaticDownloads(version) &&
       !this.metered.isDeferred(version) &&
@@ -265,13 +266,8 @@ export class UpdateDownloads {
     return this.activeDownload === attempt && this.nextAttemptId === attempt.id
   }
 
-  private clearStallTimer(attempt: ActiveDownload): void {
-    clearTimeout(attempt.stallTimer ?? undefined)
-    attempt.stallTimer = null
-  }
-
   private clearActiveDownload(attempt: ActiveDownload): void {
-    this.clearStallTimer(attempt)
+    clearAttemptStallTimer(attempt)
     this.pendingRetry = this.pendingRetry === attempt ? null : this.pendingRetry
     this.updater.macStaging.finish()
     attempt.token?.dispose()
@@ -279,7 +275,7 @@ export class UpdateDownloads {
   }
 
   private armStallTimer(attempt: ActiveDownload): void {
-    this.clearStallTimer(attempt)
+    clearAttemptStallTimer(attempt)
     attempt.stallTimer = setTimeout(() => {
       if (this.isAttemptActive(attempt)) {
         attempt.token?.cancel()
@@ -505,7 +501,7 @@ export class UpdateDownloads {
   }
 
   private async launchNativeTransfer(attempt: ActiveDownload): Promise<void> {
-    const { feed, available, teamRules } = this.updater
+    const { available, teamRules } = this.updater
     if (!this.isAttemptActive(attempt)) {
       return
     }
@@ -514,12 +510,15 @@ export class UpdateDownloads {
       available.endDownload()
       return
     }
-    void prestageBunAotRuntimeForUpdate(attempt.version)
     try {
-      prepareElectronUpdaterProxySession()
-      const updater = feed.autoUpdater()
       this.activeNativeDownload = attempt
-      await (attempt.token ? updater.downloadUpdate(attempt.token) : updater.downloadUpdate())
+      await startUpdateTransfer(
+        attempt,
+        this.updater,
+        () => this.isAttemptActive(attempt),
+        () => this.clearActiveDownload(attempt),
+        (update, bytes) => this.publishProgress(update, bytes)
+      )
     } catch (err) {
       if (this.isAttemptActive(attempt)) {
         this.settleDownloadError(attempt, err)

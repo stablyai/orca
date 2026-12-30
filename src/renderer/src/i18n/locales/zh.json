@@ -1,4 +1,14 @@
 {
+  "portableBackends": {
+    "title": "便携后端",
+    "open": "打开目录",
+    "help": "将可信的命令行工具分别放入子目录，或在 paths.txt 中填写外部目录。重启 Orca 后重新识别。可在下方为每个智能体单独设置命令和环境变量。",
+    "openError": "无法打开目录，请检查目录是否存在。",
+    "skipped": "部分目录未能使用，请检查路径和命令文件名。",
+    "version": "检查版本",
+    "checking": "检查中…",
+    "retry": "重新检查版本"
+  },
   "agentLaunch": {
     "connectSsh": "连接到此工作区的 SSH 主机，然后重试",
     "sshUnavailable": "此 SSH 主机无法启动终端会话。请在工作区中打开终端，并在那里启动智能体",

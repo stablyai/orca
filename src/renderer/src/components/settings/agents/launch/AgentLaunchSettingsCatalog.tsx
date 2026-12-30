@@ -1,5 +1,6 @@
 import { useAppStateValue } from '@/store/retained-views/app-state-view'
 import { useAppStateValueWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { PortableBackends } from './PortableBackends'
 import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
 
 import { AgentLaunchChoiceEditor } from '@/components/agent/launch-settings/AgentLaunchChoiceEditor'
@@ -340,6 +341,9 @@ export function AgentLaunchSettingsCatalog({
   }
   return (
     <ResetUndoSessionContext value={resetUndoSession}>
+      {local && isLocalTarget && window.api.platform.get().platform === 'win32' && (
+        <PortableBackends />
+      )}
       <AgentLaunchDefaultsGroup
         defaultAgent={
           <DefaultAgentSetting

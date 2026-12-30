@@ -15,9 +15,12 @@ import {
 
 const API_VERSION = '2022-11-28'
 
-export function getRequiredReleaseAssetNames(tag) {
+export const WINDOWS_X64_PORTABLE_ASSET = 'orca-windows-x64-portable.zip'
+export const WINDOWS_X64_PORTABLE_CHECKSUM_ASSET = `${WINDOWS_X64_PORTABLE_ASSET}.sha256`
+
+export function getRequiredReleaseAssetNames(tag, { requireWindowsPortable = false } = {}) {
   const version = tag.replace(/^v/i, '')
-  return [
+  const required = [
     'latest-linux.yml',
     'latest-linux-arm64.yml',
     'latest-mac.yml',
@@ -44,6 +47,10 @@ export function getRequiredReleaseAssetNames(tag) {
     'orca-macos-arm64.dmg',
     'orca-macos-arm64.dmg.blockmap'
   ]
+  if (requireWindowsPortable) {
+    required.push(WINDOWS_X64_PORTABLE_ASSET, WINDOWS_X64_PORTABLE_CHECKSUM_ASSET)
+  }
+  return required
 }
 
 export function extractManifestAssetNames(manifestText) {
@@ -106,14 +113,14 @@ async function fetchAssetBuffer(repo, asset, token, fetchImpl) {
   return Buffer.from(await res.arrayBuffer())
 }
 
-async function fetchAssetSha512AndSize(repo, asset, token, fetchImpl) {
+async function fetchAssetDigestAndSize(repo, asset, token, fetchImpl, algorithm, encoding) {
   const res = await githubFetch(
     fetchImpl,
     `https://api.github.com/repos/${repo}/releases/assets/${asset.id}`,
     token,
     'application/octet-stream'
   )
-  const hash = createHash('sha512')
+  const hash = createHash(algorithm)
   let bytes = 0
   if (res.body && typeof res.body.getReader === 'function') {
     const reader = res.body.getReader()
@@ -130,7 +137,7 @@ async function fetchAssetSha512AndSize(repo, asset, token, fetchImpl) {
     hash.update(buf)
     bytes = buf.length
   }
-  return { sha512: hash.digest('base64'), bytes }
+  return { digest: hash.digest(encoding), bytes }
 }
 
 export async function verifyRequiredReleaseAssets({
@@ -138,12 +145,13 @@ export async function verifyRequiredReleaseAssets({
   tag,
   token,
   requireFreshWindowsArm64 = false,
+  requireWindowsPortable = false,
   fetchImpl = fetch
 }) {
   const release = await fetchRelease(repo, tag, token, fetchImpl)
   const assetsByName = new Map(release.assets.map((asset) => [asset.name, asset]))
 
-  const requiredNames = new Set(getRequiredReleaseAssetNames(tag))
+  const requiredNames = new Set(getRequiredReleaseAssetNames(tag, { requireWindowsPortable }))
   const manifestNames = [
     'latest-linux.yml',
     'latest-linux-arm64.yml',
@@ -233,16 +241,51 @@ export async function verifyRequiredReleaseAssets({
   const blockmapBuffer = await fetchAssetBuffer(repo, arm64BlockmapAsset, token, fetchImpl)
   validateBlockmapBuffer(blockmapBuffer, arm64Manifest.size)
 
-  const actualArm64Exe = await fetchAssetSha512AndSize(repo, arm64ExeAsset, token, fetchImpl)
+  const actualArm64Exe = await fetchAssetDigestAndSize(
+    repo,
+    arm64ExeAsset,
+    token,
+    fetchImpl,
+    'sha512',
+    'base64'
+  )
   if (actualArm64Exe.bytes !== arm64Manifest.size) {
     throw new Error(
       `Release ${tag} ${WINDOWS_ARM64_INSTALLER_ASSET} downloaded size (${actualArm64Exe.bytes}) does not match ${WINDOWS_ARM64_MANIFEST_ASSET} (${arm64Manifest.size})`
     )
   }
-  if (actualArm64Exe.sha512 !== arm64Manifest.sha512) {
+  if (actualArm64Exe.digest !== arm64Manifest.sha512) {
     throw new Error(
-      `Release ${tag} ${WINDOWS_ARM64_INSTALLER_ASSET} sha512 (${actualArm64Exe.sha512}) does not match ${WINDOWS_ARM64_MANIFEST_ASSET} (${arm64Manifest.sha512})`
+      `Release ${tag} ${WINDOWS_ARM64_INSTALLER_ASSET} sha512 (${actualArm64Exe.digest}) does not match ${WINDOWS_ARM64_MANIFEST_ASSET} (${arm64Manifest.sha512})`
     )
+  }
+
+  if (requireWindowsPortable) {
+    const portableChecksumAsset = assetsByName.get(WINDOWS_X64_PORTABLE_CHECKSUM_ASSET)
+    const portableChecksum = (
+      await fetchAssetBuffer(repo, portableChecksumAsset, token, fetchImpl)
+    ).toString('utf8')
+    const portableChecksumMatch = /^([0-9a-f]{64}) {2}(orca-windows-x64-portable\.zip)\r?\n?$/.exec(
+      portableChecksum
+    )
+    if (!portableChecksumMatch) {
+      throw new Error(
+        `Release ${tag} ${WINDOWS_X64_PORTABLE_CHECKSUM_ASSET} does not list the SHA-256 of ${WINDOWS_X64_PORTABLE_ASSET}.`
+      )
+    }
+    const actualPortable = await fetchAssetDigestAndSize(
+      repo,
+      assetsByName.get(WINDOWS_X64_PORTABLE_ASSET),
+      token,
+      fetchImpl,
+      'sha256',
+      'hex'
+    )
+    if (actualPortable.digest !== portableChecksumMatch[1]) {
+      throw new Error(
+        `Release ${tag} ${WINDOWS_X64_PORTABLE_ASSET} sha256 (${actualPortable.digest}) does not match ${WINDOWS_X64_PORTABLE_CHECKSUM_ASSET} (${portableChecksumMatch[1]})`
+      )
+    }
   }
 
   return {
@@ -275,11 +318,13 @@ async function main() {
   const repo = process.env.GITHUB_REPOSITORY || 'stablyai/orca'
   const requireFreshWindowsArm64 =
     requireFreshFlag || process.env.REQUIRE_FRESH_WINDOWS_ARM64 === 'true'
+  const requireWindowsPortable = process.env.ORCA_REQUIRE_WINDOWS_PORTABLE === 'true'
   const result = await verifyRequiredReleaseAssets({
     repo,
     tag,
     token,
-    requireFreshWindowsArm64
+    requireFreshWindowsArm64,
+    requireWindowsPortable
   })
   const arm64Note = result.windowsArm64.carriedForward
     ? `Windows ARM64 ${result.windowsArm64.version} carried forward`

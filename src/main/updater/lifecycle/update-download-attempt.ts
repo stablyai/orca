@@ -1,3 +1,9 @@
+import { portableRoot } from '../../portable/portable-package'
+import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
+import type { UpdateFeed } from '../releases/update-feed'
+import type { AvailableUpdate } from './available-update'
+import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
+import type { TeamUpdateRules } from './team-update-rules'
 import { errorMessage } from '../../../shared/errors/error-message'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
@@ -92,4 +98,72 @@ export function evaluateDownloadingProgress(
     return 'clear-timer'
   }
   return advanced ? 'arm-timer' : 'keep'
+}
+
+export function clearAttemptStallTimer(attempt: ActiveDownload): void {
+  clearTimeout(attempt.stallTimer ?? undefined)
+  attempt.stallTimer = null
+}
+
+export function startUpdateTransfer(
+  attempt: ActiveDownload,
+  {
+    feed,
+    available,
+    teamRules
+  }: { feed: UpdateFeed; available: AvailableUpdate; teamRules: TeamUpdateRules },
+  isCurrent: () => boolean,
+  discard: () => void,
+  publish: (update: UpdateStatus, transferred?: number) => void
+): Promise<unknown> {
+  if (!portableRoot) {
+    void prestageBunAotRuntimeForUpdate(attempt.version)
+    prepareElectronUpdaterProxySession()
+    const updater = feed.autoUpdater()
+    return attempt.token ? updater.downloadUpdate(attempt.token) : updater.downloadUpdate()
+  }
+  return downloadPortable()
+
+  async function downloadPortable(): Promise<void> {
+    const { version, token } = attempt
+    if (attempt.localBuild) {
+      throw new Error('Local installer builds cannot update a portable copy.')
+    }
+    const controller = new AbortController()
+    const cancel = (): void => controller.abort()
+    token?.once('cancel', cancel)
+    try {
+      const { stagePortableUpdate } = await import('../windows-portable/portable-update')
+      controller.signal.throwIfAborted()
+      await stagePortableUpdate(
+        version,
+        controller.signal,
+        (percent, bytes) => {
+          if (isCurrent()) {
+            publish({ state: 'downloading', version, percent }, bytes)
+          }
+        },
+        () => {
+          if (isCurrent()) {
+            clearAttemptStallTimer(attempt)
+          }
+        }
+      )
+    } finally {
+      token?.off('cancel', cancel)
+    }
+    if (!isCurrent()) {
+      return
+    }
+    available.endDownload()
+    if (available.version !== version || teamRules.hold(version)) {
+      discard()
+      return
+    }
+    publish({
+      state: 'downloaded',
+      version,
+      releaseUrl: available.releaseUrl ?? undefined
+    })
+  }
 }

@@ -64,6 +64,14 @@ import { configureWslHostsGateForApp } from './wsl/host-lifecycle/wsl-host-gate-
 import { configureRemoteRuntimeE2EEV2HostLatch } from '../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import { ignoreInheritedWslHostsGateState } from '../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
 import { registerOrcaProtocolClient } from './startup/open-routing/orca-protocol-registration'
+import {
+  portableBackends,
+  portableBackendVersion,
+  waitForPortableBackendsAtStartup
+} from './updater/windows-portable/portable-backends'
+import { portableRoot } from './portable/portable-package'
+import { applyPortableAgentPaths } from './startup/configure-process'
+import { win32 } from 'node:path'
 import { clearWindowsStdHandleInheritance } from './startup/windows-startup/windows-std-handle-inheritance'
 import { holdWindowsParentProcess } from './windows/windows-host-job'
 import { installWindowsIsolatedSpawner } from './startup/windows-startup/windows-isolated-spawner'
@@ -103,6 +111,11 @@ if (process.platform === 'linux') {
   // Register the exit hook synchronously before preflight can call app.exit(1); /proc discovery runs async.
   void installAppImageMountExit()
 }
+
+ipcMain.handle('desktop:portableBackends', () => portableBackends)
+ipcMain.handle('desktop:portableBackendVersion', (_event, index: number) =>
+  portableBackendVersion(index)
+)
 
 setMainWindowOpener(openMainWindow)
 setBackgroundWindowOpener(() => requestDesktopActivation([BACKGROUND_OPEN_ARG]))
@@ -258,7 +271,9 @@ if (preflightReady) {
   })
   registerOrcaProtocolClient(app, {
     platform: process.platform,
-    desktopLaunch: !state.isServeMode && !isBackgroundLaunch() && !isOrcadSidecarLaunch()
+    // A portable copy must not take orca:// links away from an installed Orca.
+    desktopLaunch:
+      !portableRoot && !state.isServeMode && !isBackgroundLaunch() && !isOrcadSidecarLaunch()
   })
   state.deepLinks.capture(process.argv)
   state.pluginInstallLinks.capture(process.argv)
@@ -268,6 +283,16 @@ if (preflightReady) {
   installMainProcessQuitHandlers()
   void app.whenReady().then(async () => {
     try {
+      if (portableBackends) {
+        const inventory = await waitForPortableBackendsAtStartup()
+        if (inventory) {
+          applyPortableAgentPaths([...new Set(inventory.files.map((file) => win32.dirname(file)))])
+        } else {
+          console.warn(
+            '[portable] Portable backend discovery exceeded startup timeout; continuing without portable backend PATH entries.'
+          )
+        }
+      }
       await wslHostsGateReady
       await initializeMainProcessReady({
         openMainWindow,

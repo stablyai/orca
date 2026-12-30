@@ -996,6 +996,10 @@ module.exports = {
         from: 'native/windows-cli-launcher/.build/orca-administrator-restart.exe',
         to: 'bin/orca-administrator-restart.exe'
       },
+      {
+        from: 'native/windows-cli-launcher/.build/orca-portable.exe',
+        to: 'bin/orca-portable.exe'
+      },
       // Why resources/bin: SignPath signs every unsigned PE under win-unpacked, and the hook
       // installer copies this signed file into ~/.orca/agent-hooks (#20913).
       {

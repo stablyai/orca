@@ -36,6 +36,25 @@ function splitPathSegments(pathValue: string, pathDelimiter: string): string[] {
     .filter(Boolean)
 }
 
+let portableBins: readonly string[] = []
+
+export function setPortableAgentBins(dirs: readonly string[]): void {
+  portableBins = dirs
+}
+
+// A shell refresh may restore the desktop CLI ahead of a portable copy. Preserve explicit PATHs that omit it.
+export function orderPortableAgentBins(segments: string[]): string[] {
+  if (!portableBins.length) {
+    return segments
+  }
+  const present = new Set(segments.map(normalizeWindowsPathSegmentKey))
+  const preferred = portableBins.filter((dir) => present.has(normalizeWindowsPathSegmentKey(dir)))
+  if (!preferred.length) {
+    return segments
+  }
+  return dedupeSegments([...preferred, ...segments], normalizeWindowsPathSegmentKey)
+}
+
 export function mergeWindowsPathSegments(
   env: NodeJS.ProcessEnv,
   persistedSegments: string[],
@@ -68,7 +87,11 @@ export function mergeWindowsPathSegments(
       : [...injected.filter((segment) => !isAppendOnly(segment)), ...persisted, ...appended].join(
           pathDelimiter
         )
-  applyWindowsAppPath(env, merged === currentPath ? env[pathKey] : merged, {
+  const ordered =
+    platform === 'win32' && portableBins.length && merged
+      ? orderPortableAgentBins(merged.split(';')).join(';')
+      : merged
+  applyWindowsAppPath(env, ordered === currentPath ? env[pathKey] : ordered, {
     platform,
     owner,
     sourceEnv,
