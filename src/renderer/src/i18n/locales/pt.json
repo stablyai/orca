@@ -31861,7 +31861,7 @@
       "loading": "Carregando canais…",
       "searching": "Buscando…",
       "typeChannel": "Digite um canal ou cole um link.",
-      "more": "Nem todos os canais aparecem. Cole um link para os demais.",
+      "more": "Nem todos os canais aparecem. Digite um nome ou cole um link para os demais.",
       "noMatch": "Nenhum canal corresponde à sua busca.",
       "noChannels": "{{name}} ainda não está em nenhum canal ou grupo. Adicione-o a um no app de chat e abra esta lista de novo.",
       "issueHelp": "Digite uma chave como ENG-123 ou cole um link.",

@@ -9,6 +9,7 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { useTranslate } from '@/i18n/use-translate'
+import { botRefKey } from '@/lib/bot-hosts'
 import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
 import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS, Field } from '../automation-page-parts'
 import { AutomationResultsPicker, type ResultsPickerBot } from './AutomationResultsPicker'
@@ -78,51 +79,49 @@ export function AutomationBotTargetFields({
         </Select>
       </Field>
       {agentField}
-      {bot ? (
-        <Field
-          labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
-          label={t('automations.botTarget.resultsTo', 'Send results to')}
-        >
-          <div className="flex flex-col">
-            <AutomationResultsPicker
-              // Another bot has other places.
-              key={bot.id}
-              attempted={attempted}
-              target={target}
-              bot={bot}
-              hasEventThread={hasEventThread}
-              threadReplies={threadReplies}
-              onChange={onChange}
-            />
-            {/* A run in the Chat itself already left its result there for the bot. */}
-            <Collapse open={target.resultsTo === 'chat' && target.runsIn === 'new'}>
-              <div className="pt-1.5">
-                <div className="flex items-start justify-between gap-3">
-                  <div className="flex min-w-0 flex-col gap-0.5">
-                    <label htmlFor={reactId} className="text-sm">
-                      {t('automations.botTarget.letBotReact', 'Let {{name}} react', {
-                        name: botName
-                      })}
-                    </label>
-                    <p className="text-xs text-muted-foreground">
-                      {t(
-                        'automations.botTarget.letBotReactHelp',
-                        'Each result starts a turn so {{name}} can act on it.',
-                        { name: botName }
-                      )}
-                    </p>
-                  </div>
-                  <Switch
-                    id={reactId}
-                    checked={target.letBotReact === true}
-                    onCheckedChange={(letBotReact) => onChange({ ...target, letBotReact })}
-                  />
+      <Field
+        labelClassName={AUTOMATION_EDITOR_SECTION_LABEL_CLASS}
+        label={t('automations.botTarget.resultsTo', 'Send results to')}
+      >
+        <div className="flex flex-col">
+          <AutomationResultsPicker
+            // Another bot has other places.
+            key={bot ? botRefKey(bot) : target.botId}
+            attempted={attempted}
+            target={target}
+            bot={bot}
+            hasEventThread={hasEventThread}
+            threadReplies={threadReplies}
+            onChange={onChange}
+          />
+          {/* A run in the Chat itself already left its result there for the bot. */}
+          <Collapse open={target.resultsTo === 'chat' && target.runsIn === 'new'}>
+            <div className="pt-1.5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex min-w-0 flex-col gap-0.5">
+                  <label htmlFor={reactId} className="text-sm">
+                    {t('automations.botTarget.letBotReact', 'Let {{name}} react', {
+                      name: botName
+                    })}
+                  </label>
+                  <p className="text-xs text-muted-foreground">
+                    {t(
+                      'automations.botTarget.letBotReactHelp',
+                      'Each result starts a turn so {{name}} can act on it.',
+                      { name: botName }
+                    )}
+                  </p>
                 </div>
+                <Switch
+                  id={reactId}
+                  checked={target.letBotReact === true}
+                  onCheckedChange={(letBotReact) => onChange({ ...target, letBotReact })}
+                />
               </div>
-            </Collapse>
-          </div>
-        </Field>
-      ) : null}
+            </div>
+          </Collapse>
+        </div>
+      </Field>
     </div>
   )
 }

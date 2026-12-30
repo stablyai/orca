@@ -156,7 +156,12 @@ const place = (app: 'slack' | 'discord', id: number, name: string): BotResultPla
 const DISCORD_PLACES = [place('discord', 81, '#announcements'), place('discord', 82, '#boat-talk')]
 const RELEASES = { channel: 'slack:T1:C2', ref: 'slack:T1:C2', label: '#releases' }
 
-function resultsFixture(answer: BotResultPlaces, resultsTo: AutomationBotResultsTo, opens = true) {
+function resultsFixture(
+  answer: BotResultPlaces,
+  resultsTo: AutomationBotResultsTo,
+  opens = true,
+  search = ''
+) {
   return defineFixture({
     width: 1112,
     setup: () => stubBots([HARBOR], undefined, { results: { 'bots.resultPlaces': answer } }),
@@ -182,6 +187,10 @@ function resultsFixture(answer: BotResultPlaces, resultsTo: AutomationBotResults
         document.querySelector<HTMLElement>('[aria-label^="Send results to"]')?.click()
         await new Promise((resolve) => setTimeout(resolve, 400))
       }
+      if (search) {
+        document.execCommand('insertText', false, search)
+        await new Promise((resolve) => setTimeout(resolve, 700))
+      }
     }
   })
 }
@@ -204,4 +213,20 @@ export const resultsChannelGone = resultsFixture(
   { places: DISCORD_PLACES, saved: { gone: true } },
   RELEASES,
   false
+)
+
+const SLACK_PLACES = [place('slack', 1, '#harbor-team'), place('slack', 2, '#releases')]
+const GROUPS: BotResultPlace[] = [
+  { ref: 'telegram:800101:-1001', app: 'telegram', name: 'Weekend sailors' },
+  { ref: 'lark:cli_1:oc_1', app: 'lark', name: 'Launch planning' }
+]
+export const resultsSeveralApps = resultsFixture(
+  { places: [...SLACK_PLACES, ...DISCORD_PLACES, ...GROUPS] },
+  'chat'
+)
+export const resultsSearch = resultsFixture(
+  { places: [...SLACK_PLACES, { ...place('slack', 9, '#release-notes'), joins: true }] },
+  'chat',
+  true,
+  'rele'
 )

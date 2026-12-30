@@ -31342,7 +31342,7 @@
       "loading": "Kanäle werden geladen…",
       "searching": "Suche läuft…",
       "typeChannel": "Gib einen Kanal ein oder füge einen Link ein.",
-      "more": "Es werden nicht alle Kanäle angezeigt. Füge für die übrigen einen Link ein.",
+      "more": "Es werden nicht alle Kanäle angezeigt. Gib für die übrigen einen Namen ein oder füge einen Link ein.",
       "noMatch": "Keine Kanäle entsprechen deiner Suche.",
       "noChannels": "{{name}} ist noch in keinem Kanal und keiner Gruppe. Füge den Bot in der Chat-App hinzu und öffne diese Liste dann erneut.",
       "issueHelp": "Gib einen Schlüssel wie ENG-123 ein oder füge einen Link ein.",

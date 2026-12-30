@@ -2,7 +2,7 @@ import React from 'react'
 import { CircleOff, CornerDownLeft, MessageCircle, MessageSquare } from 'lucide-react'
 import { CONNECTOR_SOURCE_ICONS } from '@/components/native-chat/NativeChatConnectorAskerTag'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { useBotHostHas } from '@/lib/bot-host-status'
+import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import { botResultsPlace } from '#shared/automation-bot-target'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
 import {
@@ -13,40 +13,36 @@ import type { Bot } from '#shared/bot-types'
 import type { BotResultPlace } from '#shared/bots/connectors/bot-result-places'
 import {
   botResultApps,
+  CHAT_APP_SOURCES,
   CHAT_APPS,
   explicitRefSourceOf,
   isChatAppSource,
-  type BotChatAppLinks
+  type BotChatAppLinks,
+  type ChatAppSource
 } from '#shared/connectors/chat-app-registry'
-import { parseLinearIssueInput } from '#shared/linear/links'
-import { filterWorkspaceComboboxOptions } from './automation-picker-search'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  type ExecutionHostId
+} from '#shared/execution-host/execution-host'
+import {
+  isResultsLink,
+  isSavedPlace,
+  matchingPlaces,
+  mayBeChannel,
+  typedIssueKey
+} from './automation-results-choices'
 import { AutomationListPicker, type PickerRow, type PickerSection } from './AutomationListPicker'
 import { botTargetError } from './automation-validation'
 import { useBotResultPlaces } from './use-bot-result-places'
 
-export type ResultsPickerBot = Pick<Bot, 'id' | 'name' | 'linear' | 'hostId'> & BotChatAppLinks
+export type ResultsPickerBot = Pick<Bot, 'id' | 'name' | 'linear' | 'shareViewer'> &
+  BotChatAppLinks & { hostId: ExecutionHostId }
 
 const ICON = 'size-3.5'
-const LINK = /^https?:\/\//i
 
 function AppIcon({ app }: { app: keyof typeof CONNECTOR_SOURCE_ICONS }): React.JSX.Element {
   const Icon = CONNECTOR_SOURCE_ICONS[app]
   return <Icon className={ICON} />
-}
-
-/** The channels that fit what is typed: a link's own, else by name. */
-function matchingPlaces(places: readonly BotResultPlace[], typed: string) {
-  if (LINK.test(typed)) {
-    const ids = typed.split(/[/?#]/)
-    return places.filter(({ ref }) => ids.includes(ref.split(':').at(-1) ?? ''))
-  }
-  // Its # would rank "#harbor-releases" above "#releases" for "rele".
-  const named = places.map((place) => ({
-    place,
-    displayName: place.name.replace(/^#/, ''),
-    project: place.workspace
-  }))
-  return filterWorkspaceComboboxOptions(named, typed.replace(/^#/, '')).map(({ place }) => place)
 }
 
 /** Apps the bot is in more than one workspace of, whose rows say which. */
@@ -65,17 +61,19 @@ function appsInSeveral(places: readonly BotResultPlace[]): ReadonlySet<string> {
 /** The places that are one row each, whatever chat apps the bot is in. */
 function plainRows({
   target: { resultsTo },
-  bot,
+  name,
   threadReady,
   linear,
+  offersIssue,
   pick,
   askIssue,
   t
 }: {
   target: AutomationBotTarget
-  bot: ResultsPickerBot
+  name: string
   threadReady: boolean
   linear: Pick<PickerRow, 'icon' | 'detail'>
+  offersIssue: boolean
   pick: (next: AutomationBotTarget['resultsTo']) => void
   askIssue: () => void
   t: Translate
@@ -84,7 +82,7 @@ function plainRows({
     {
       id: 'chat',
       icon: <MessageSquare className={ICON} />,
-      title: t('automations.botTarget.chat', "{{name}}'s Chat", { name: bot.name }),
+      title: t('automations.botTarget.chat', "{{name}}'s Chat", { name }),
       onPick: () => pick('chat')
     }
   ]
@@ -108,7 +106,7 @@ function plainRows({
   if (typeof resultsTo === 'object' && 'linearIssue' in resultsTo) {
     plain.push({ ...linear, id: 'issue', title: botResultsPlace(resultsTo), onPick: () => {} })
   }
-  if (bot.linear) {
+  if (offersIssue) {
     plain.push({
       id: 'ask-issue',
       icon: linear.icon,
@@ -131,19 +129,19 @@ function channelNote({
   places,
   typed,
   name,
-  hasApps,
+  mayType,
   found,
   t
 }: {
   places: ReturnType<typeof useBotResultPlaces>
   typed: string
   name: string
-  hasApps: boolean
+  mayType: boolean
   /** Something answers what is typed. */
   found: boolean
   t: Translate
 }): string | null {
-  if (!hasApps) {
+  if (!mayType) {
     return typed
       ? null
       : t(
@@ -161,8 +159,11 @@ function channelNote({
   if (places.typedOnly) {
     return typed ? null : t('automations.results.typeChannel', 'Type a channel, or paste a link.')
   }
-  if (places.hasMore && !LINK.test(typed)) {
-    return t('automations.results.more', 'Not all channels are shown. Paste a link for the others.')
+  if (places.hasMore && !isResultsLink(typed)) {
+    return t(
+      'automations.results.more',
+      'Not all channels are shown. Type a name or paste a link for the others.'
+    )
   }
   if (found) {
     return null
@@ -181,24 +182,25 @@ function channelNote({
 /** Why the saved choice can't work now, or null. */
 function choiceProblem(
   { resultsTo }: AutomationBotTarget,
-  bot: ResultsPickerBot,
+  bot: ResultsPickerBot | null,
   {
     gone,
+    verified,
     threadReady,
     threadReplies
-  }: { gone: boolean; threadReady: boolean; threadReplies: boolean },
+  }: { gone: boolean; verified: boolean; threadReady: boolean; threadReplies: boolean },
   t: Translate
 ): string | null {
-  const { name } = bot
+  const name = bot?.name ?? ''
   if (gone) {
     return t(
       'automations.results.gone',
-      "{{name}} can't post in this channel any more. Pick another one.",
+      "{{name}} can't post in this channel anymore. Pick another one.",
       { name }
     )
   }
-  if (typeof resultsTo === 'object' && 'linearIssue' in resultsTo && !bot.linear) {
-    return t('automations.results.noLinear', "{{name}} isn't connected to Linear any more.", {
+  if (typeof resultsTo === 'object' && 'linearIssue' in resultsTo && verified && !bot?.linear) {
+    return t('automations.results.noLinear', "{{name}} isn't connected to Linear anymore.", {
       name
     })
   }
@@ -224,30 +226,35 @@ export function AutomationResultsPicker({
 }: {
   attempted?: boolean
   target: AutomationBotTarget
-  bot: ResultsPickerBot
+  /** Null: its computer lists no such bot now. */
+  bot: ResultsPickerBot | null
   hasEventThread: boolean
   threadReplies: boolean
   onChange: (target: AutomationBotTarget) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { name } = bot
+  const name = bot?.name ?? ''
+  const hostId = bot?.hostId ?? LOCAL_EXECUTION_HOST_ID
   const { resultsTo } = target
   const [query, setQuery] = React.useState('')
   const [asksIssue, setAsksIssue] = React.useState(false)
   const typed = query.trim()
-  const anyApp = useBotHostHas(bot.hostId, AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY)
-  const canList = useBotHostHas(bot.hostId, AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY)
-  const apps = botResultApps(bot).filter((app) => anyApp || app === 'slack')
+  const verified = useBotHostVerified(hostId) && bot !== null
+  const anyApp = useBotHostHas(hostId, AUTOMATION_RESULT_APPS_RUNTIME_CAPABILITY)
+  const hasList = useBotHostHas(hostId, AUTOMATION_RESULT_PLACES_RUNTIME_CAPABILITY)
+  const apps = bot ? botResultApps(bot).filter((app) => anyApp || !verified || app === 'slack') : []
   const channel = typeof resultsTo === 'object' && 'channel' in resultsTo ? resultsTo : null
   const issue = typeof resultsTo === 'object' && 'linearIssue' in resultsTo ? resultsTo : null
   const savedRef = channel ? (channel.ref ?? channel.channel) : ''
   const places = useBotResultPlaces({
-    botId: bot.id,
-    hostId: bot.hostId,
-    canList: canList && apps.length > 0,
+    botId: target.botId,
+    hostId,
+    // A shared bot's channels are its owner's to see.
+    canList: hasList && verified && !bot?.shareViewer,
     saved: savedRef,
     // Only Slack has channels a bot can post in before it is in them.
-    search: apps.includes('slack') && !asksIssue && !LINK.test(typed) ? typed.replace(/^#/, '') : ''
+    search:
+      apps.includes('slack') && !asksIssue && !isResultsLink(typed) ? typed.replace(/^#/, '') : ''
   })
   const pick = (next: AutomationBotTarget['resultsTo']) => onChange({ ...target, resultsTo: next })
 
@@ -256,11 +263,13 @@ export function AutomationResultsPicker({
     icon: <AppIcon app="linear" />,
     detail: t('automations.botTarget.linearIssueLabel', 'Linear issue')
   }
+  const offersIssue = Boolean(bot?.linear) || issue !== null
   const plain = plainRows({
     target,
-    bot,
+    name,
     threadReady,
     linear,
+    offersIssue,
     pick,
     askIssue: () => {
       setQuery('')
@@ -268,7 +277,7 @@ export function AutomationResultsPicker({
     },
     t
   })
-  const key = bot.linear ? parseLinearIssueInput(typed)?.identifier : undefined
+  const key = offersIssue ? typedIssueKey(typed, asksIssue) : undefined
   // Saved as typed, since a link also says which Linear workspace.
   const typedIssue: PickerRow[] = key
     ? [
@@ -284,40 +293,44 @@ export function AutomationResultsPicker({
   const listed = places.listed ?? []
   const inList = new Set(listed.map(({ ref }) => ref))
   const all = [...listed, ...places.found.filter(({ ref }) => !inList.has(ref))]
-  const saved = all.find(({ ref }) => ref === savedRef)
-  const gone =
-    channel !== null &&
-    (apps.length === 0 || (places.saved !== undefined && 'gone' in places.saved))
-  const savedRow: PickerRow = {
-    id: savedRef,
-    icon: <AppIcon app={appOf(savedRef)} />,
-    title:
-      saved?.name ??
-      (places.saved && 'name' in places.saved ? places.saved.name : undefined) ??
-      (channel ? botResultsPlace(channel) : ''),
-    onPick: () => {}
-  }
+  const saved = channel && all.find(({ ref }) => isSavedPlace(ref, savedRef))
+  const said = places.saved
+  const gone = !saved && said !== undefined && 'gone' in said
   const several = appsInSeveral(all)
-  const rowOf = ({ ref, app, name: title, workspace }: BotResultPlace): PickerRow =>
-    ref === savedRef
-      ? savedRow
-      : {
-          id: ref,
-          icon: <AppIcon app={app} />,
-          title,
-          detail: several.has(app) ? workspace : undefined,
-          onPick: () => pick({ channel: ref, ref, label: title })
-        }
+  const placeRow = (
+    { ref, app, name: title, workspace }: BotResultPlace,
+    isSaved: boolean
+  ): PickerRow => ({
+    id: `place:${ref}`,
+    icon: <AppIcon app={app} />,
+    title,
+    detail: several.has(app) ? workspace : undefined,
+    onPick: isSaved ? () => {} : () => pick({ channel: ref, ref, label: title })
+  })
+  const savedRow =
+    channel &&
+    placeRow(
+      saved ?? {
+        ref: savedRef,
+        app: appOf(savedRef),
+        name: (said && 'name' in said && said.name) || botResultsPlace(channel)
+      },
+      true
+    )
   const matches = matchingPlaces(all, typed)
+  const rowOf = (place: BotResultPlace) => (place === saved ? savedRow! : placeRow(place, false))
   const joined = matches.filter(({ joins }) => !joins).map(rowOf)
   const others = matches.filter(({ joins }) => joins).map(rowOf)
-  if (channel && !saved && !gone && !typed) {
+  if (savedRow && !saved && !typed) {
     joined.unshift(savedRow)
   }
-  // Without a whole list, the host looks the name up as the automation is saved.
-  const takesNames = places.typedOnly || places.failed || places.failedApps.length > 0
-  if (apps.length > 0 && matches.length === 0 && (LINK.test(typed) ? !key : typed && takesNames)) {
-    joined.push({
+  const mayType = channel !== null || !verified || apps.length > 0
+  // The saved issue has its row above.
+  const isSavedIssue = issue && !isResultsLink(typed) && key === botResultsPlace(issue)
+  const typedRows = isSavedIssue ? [] : [...typedIssue]
+  // Always there: a list may lack a place, and the bot's computer looks the words up at saving.
+  if (mayType && !key && mayBeChannel(typed)) {
+    typedRows.push({
       id: 'typed-channel',
       icon: <CornerDownLeft className={ICON} />,
       title: t('automations.results.useTyped', 'Use “{{place}}”', { place: typed }),
@@ -325,13 +338,12 @@ export function AutomationResultsPicker({
     })
   }
   const first = plain.filter(({ title }) => title.toLowerCase().includes(typed.toLowerCase()))
-  const firstFound = typed ? first.length + typedIssue.length : 0
   const note = channelNote({
     places,
     typed,
     name,
-    hasApps: apps.length > 0,
-    found: matches.length + joined.length + firstFound > 0,
+    mayType,
+    found: joined.length + others.length + (typed ? first.length + typedRows.length : 0) > 0,
     t
   })
   const sections: PickerSection[] = asksIssue
@@ -345,7 +357,7 @@ export function AutomationResultsPicker({
         }
       ]
     : [
-        { key: 'places', rows: matches.length > 0 ? first : [...typedIssue, ...first] },
+        { key: 'places', rows: first },
         {
           key: 'joined',
           heading: joined.length > 0 ? t('automations.results.channels', 'Channels') : undefined,
@@ -358,16 +370,19 @@ export function AutomationResultsPicker({
           rows: others,
           note: others.length > 0 ? note : null
         },
-        // A channel's name may read as an issue key (#team-15).
-        { key: 'issue', rows: matches.length > 0 ? typedIssue : [] }
+        { key: 'typed', rows: typedRows }
       ]
-  const failedApps = places.failed ? apps : places.failedApps
+  const failedApps = places.failed
+    ? apps
+    : CHAT_APP_SOURCES.filter(
+        (app) => places.failedApps.includes(app) || (app === 'slack' && places.searchFailed)
+      )
 
-  const selectedId = channel ? savedRef : issue ? 'issue' : String(resultsTo)
+  const selectedId = savedRow ? savedRow.id : issue ? 'issue' : String(resultsTo)
   return (
     <AutomationListPicker
       label={t('automations.botTarget.resultsTo', 'Send results to')}
-      chosen={channel ? savedRow : plain.find(({ id }) => id === selectedId)}
+      chosen={savedRow ?? plain.find(({ id }) => id === selectedId)}
       selectedId={selectedId}
       sections={sections}
       search={{
@@ -377,27 +392,28 @@ export function AutomationResultsPicker({
           : t('automations.results.search', 'Search or paste a link'),
         onChange: setQuery
       }}
+      waiting={!asksIssue && !isResultsLink(typed) && (places.loading || places.searching)}
       failure={
-        asksIssue || places.loading || apps.length === 0 || failedApps.length === 0
+        asksIssue || places.loading || failedApps.length === 0
           ? null
           : t('automations.results.failed', "Couldn't load the channels from {{app}}", {
               app: failedApps.map((app) => CHAT_APPS[app].label).join(', ')
             })
       }
-      onRetry={() => void places.load()}
+      onRetry={places.load}
       onOpen={() => {
         setAsksIssue(false)
-        void places.load()
+        places.load()
       }}
       error={
-        choiceProblem(target, bot, { gone, threadReady, threadReplies }, t) ??
+        choiceProblem(target, bot, { gone, verified, threadReady, threadReplies }, t) ??
         (attempted ? botTargetError(target) : null)
       }
     />
   )
 }
 
-function appOf(place: string): keyof typeof CONNECTOR_SOURCE_ICONS {
-  const source = explicitRefSourceOf(place)
+function appOf(place: string): ChatAppSource {
+  const source = /^feishu:/i.test(place) ? 'lark' : explicitRefSourceOf(place)
   return source && isChatAppSource(source) ? source : 'slack'
 }

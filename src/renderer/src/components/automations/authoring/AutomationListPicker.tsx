@@ -12,9 +12,10 @@ import { CommandPlaceItem } from '@/components/ui/command-place-item'
 import { useFieldError } from '@/components/ui/field-error'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useWindowedCommandKeys } from '@/components/ui/use-windowed-command-keys'
-import { VirtualizedList, VIRTUALIZED_LIST_MIN_ROWS } from '@/components/ui/virtualized-list'
+import { VirtualizedList } from '@/components/ui/virtualized-list'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { rowForTyped } from './automation-results-choices'
 
 export type PickerRow = {
   id: string
@@ -51,16 +52,19 @@ export function AutomationListPicker({
   selectedId,
   sections: allSections,
   search,
+  waiting,
   failure,
   onRetry,
   error,
   onOpen
 }: {
   label: string
-  chosen: { icon: React.ReactNode; title: string } | undefined
+  chosen: Pick<PickerRow, 'icon' | 'title' | 'detail'> | undefined
   selectedId: string
   sections: readonly PickerSection[]
   search: { value: string; placeholder: string; onChange: (query: string) => void }
+  /** Rows for what is typed may still come. */
+  waiting: boolean
   failure: string | null
   onRetry: () => void
   error: string | null
@@ -68,36 +72,33 @@ export function AutomationListPicker({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = React.useState(false)
-  const [highlighted, setHighlighted] = React.useState('')
+  // The row a person moved to, for as long as the search stays.
+  const [moved, setMoved] = React.useState({ id: '', search: '' })
   const [side, setSide] = React.useState<'top' | 'bottom'>('bottom')
   const [list, setList] = React.useState<HTMLDivElement | null>(null)
   const trigger = React.useRef<HTMLButtonElement>(null)
   const input = React.useRef<HTMLInputElement>(null)
-  const field = useFieldError(error)
+  const field = useFieldError(error, 'mt-1.5 text-xs text-destructive')
 
   const sections = allSections.filter(({ rows, note }) => rows.length > 0 || note)
-  const ids = [...sections.flatMap(({ rows }) => rows.map(rowKey)), ...(failure ? [RETRY] : [])]
-  const top = ids[0] ?? ''
-  const windowed = ids.length >= VIRTUALIZED_LIST_MIN_ROWS ? ids : null
-  // cmdk also picks its first mounted item as the text changes; the top match is that item.
-  const [highlightedFor, setHighlightedFor] = React.useState(search.value)
-  if (highlightedFor !== search.value || (windowed && !windowed.includes(highlighted))) {
-    setHighlightedFor(search.value)
-    if (highlighted !== top) {
-      setHighlighted(top)
-    }
-  }
+  const rows = sections.flatMap((section) => section.rows)
+  const ids = [...rows.map(rowKey), ...(failure ? [RETRY] : [])]
+  const highlighted =
+    moved.search === search.value && ids.includes(moved.id)
+      ? moved.id
+      : search.value.trim()
+        ? rowForTyped(rows, search.value, waiting)
+        : selectedId
   const { commandProps, moveByKey } = useWindowedCommandKeys({
-    ids: windowed,
+    ids,
     highlighted,
-    onHighlight: setHighlighted,
+    onHighlight: (id) => setMoved({ id, search: search.value }),
     list
   })
   const changeOpen = (next: boolean): void => {
     setOpen(next)
     search.onChange('')
-    setHighlightedFor('')
-    setHighlighted(next ? selectedId : '')
+    setMoved({ id: '', search: '' })
     if (next) {
       const bottom = trigger.current?.getBoundingClientRect().bottom ?? 0
       setSide(window.innerHeight - bottom >= MIN_SPACE_BELOW ? 'bottom' : 'top')
@@ -117,7 +118,7 @@ export function AutomationListPicker({
         if (row.staysOpen) {
           input.current?.focus()
         } else {
-          setOpen(false)
+          changeOpen(false)
         }
       }}
     />
@@ -133,12 +134,15 @@ export function AutomationListPicker({
           variant="outline"
           role="combobox"
           aria-expanded={open}
-          aria-label={chosen ? `${label}: ${chosen.title}` : label}
+          aria-label={[label, chosen?.title, chosen?.detail].filter(Boolean).join(', ')}
           className="h-9 w-full justify-between"
         >
           <span className="inline-flex min-w-0 items-center gap-2.5 font-normal">
             <span className="text-muted-foreground">{chosen?.icon}</span>
             <span className="truncate">{chosen?.title}</span>
+            {chosen?.detail ? (
+              <span className="truncate text-xs text-muted-foreground">{chosen.detail}</span>
+            ) : null}
           </span>
           <ChevronsUpDown className="size-4 opacity-50" />
         </Button>
@@ -194,7 +198,7 @@ export function AutomationListPicker({
                     revealActiveRowOnKeyChangeOnly
                     estimateRowHeightPx={32}
                   />
-                  {note ? <ListHeading>{note}</ListHeading> : null}
+                  <div role="status">{note ? <ListHeading>{note}</ListHeading> : null}</div>
                 </CommandGroup>
               </React.Fragment>
             ))}

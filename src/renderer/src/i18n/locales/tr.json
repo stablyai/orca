@@ -31233,7 +31233,7 @@
       "loading": "Kanallar yükleniyor…",
       "searching": "Aranıyor…",
       "typeChannel": "Bir kanal yazın veya bağlantı yapıştırın.",
-      "more": "Kanalların tümü gösterilmiyor. Diğerleri için bağlantı yapıştırın.",
+      "more": "Kanalların tümü gösterilmiyor. Diğerleri için bir ad yazın veya bağlantı yapıştırın.",
       "noMatch": "Aramanızla eşleşen kanal yok.",
       "noChannels": "{{name}} henüz bir kanalda veya grupta değil. Sohbet uygulamasında birine ekleyin, ardından bu listeyi yeniden açın.",
       "issueHelp": "ENG-123 gibi bir anahtar yazın veya bağlantı yapıştırın.",

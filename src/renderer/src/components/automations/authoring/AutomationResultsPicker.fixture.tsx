@@ -38,7 +38,13 @@ const listing =
     ...more
   })
 
-function Form({ resultsTo = 'chat' }: { resultsTo?: AutomationBotTarget['resultsTo'] }) {
+function Form({
+  resultsTo = 'chat',
+  bot
+}: {
+  resultsTo?: AutomationBotTarget['resultsTo']
+  bot: ResultsPickerBot | null
+}) {
   const [target, setTarget] = useState<AutomationBotTarget>({
     botId: harbor.id,
     runsIn: 'new',
@@ -48,7 +54,7 @@ function Form({ resultsTo = 'chat' }: { resultsTo?: AutomationBotTarget['results
     <div className="min-h-[480px] w-[280px]" data-results-to={JSON.stringify(target.resultsTo)}>
       <AutomationResultsPicker
         target={target}
-        bot={harbor}
+        bot={bot}
         hasEventThread={false}
         threadReplies
         onChange={setTarget}
@@ -57,18 +63,25 @@ function Form({ resultsTo = 'chat' }: { resultsTo?: AutomationBotTarget['results
   )
 }
 
-function picker(host: Host, resultsTo?: AutomationBotTarget['resultsTo'], opens = true) {
+function picker(
+  host: Host,
+  resultsTo?: AutomationBotTarget['resultsTo'],
+  opens = true,
+  bot: ResultsPickerBot | null = harbor
+) {
   return defineFixture({
     width: 320,
     setup: () => {
       window.api.runtime.call = async ({ params }) => {
+        const calls = Number(document.body.dataset.calls ?? 0)
+        document.body.dataset.calls = String(calls + 1)
         await new Promise((resolve) => setTimeout(resolve, 60))
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the picker makes one call.
         const result = await host(params as Parameters<Host>[0])
         return { ok: true, id: 'fixture', result, _meta: { runtimeId: 'fixture' } }
       }
     },
-    render: () => <Form resultsTo={resultsTo} />,
+    render: () => <Form resultsTo={resultsTo} bot={bot} />,
     interact: async () => {
       if (opens) {
         document.querySelector<HTMLElement>('[role="combobox"]')?.click()
@@ -79,7 +92,8 @@ function picker(host: Host, resultsTo?: AutomationBotTarget['resultsTo'], opens 
 }
 
 export const open = picker(listing(PLACES), SAVED)
-export const gone = picker(listing(PLACES, { saved: { gone: true } }), { ...SAVED }, false)
+const OTHER_PLACES = PLACES.filter(({ ref }) => ref !== SAVED.ref)
+export const gone = picker(listing(OTHER_PLACES, { saved: { gone: true } }), { ...SAVED }, false)
 export const oneAppFailed = picker(listing(PLACES.slice(2), { failed: ['slack'] }), SAVED)
 export const olderCloud = picker(() => ({ places: null }), SAVED)
 export const offline = picker(() => Promise.reject(new Error('offline')), SAVED)
@@ -90,3 +104,24 @@ export const long = picker(
     { more: ['slack'] }
   )
 )
+/** Two workspaces with a channel of one name, saved by its id alone. */
+export const twoWorkspaces = picker(
+  listing([
+    slack('C2', '#releases'),
+    { ref: 'slack:T2:C9', app: 'slack', name: '#releases', workspace: 'Harbor Works' }
+  ]),
+  { channel: 'C2' }
+)
+/** A teammate's view of a shared bot. */
+export const shared = picker(listing(PLACES), SAVED, true, {
+  ...harbor,
+  shareViewer: { accountId: 'usr_ada', role: 'admin', ownerName: 'Ada', teammates: [] }
+})
+/** Its computer is off and was never asked what it can do. */
+export const computerOff = picker(
+  listing(PLACES),
+  { channel: 'discord:7:81', ref: 'discord:7:81', label: '#announcements' },
+  true,
+  { ...harbor, hostId: 'runtime:env-off', slack: null }
+)
+export const missingBot = picker(listing(PLACES), SAVED, true, null)

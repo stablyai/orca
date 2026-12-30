@@ -31984,7 +31984,7 @@
       "loading": "Chargement des canaux…",
       "searching": "Recherche…",
       "typeChannel": "Saisissez un canal ou collez un lien.",
-      "more": "Tous les canaux ne sont pas affichés. Collez un lien pour les autres.",
+      "more": "Tous les canaux ne sont pas affichés. Saisissez un nom ou collez un lien pour les autres.",
       "noMatch": "Aucun canal ne correspond à votre recherche.",
       "noChannels": "{{name}} n’est encore dans aucun canal ni groupe. Ajoutez-le dans l’application de chat, puis rouvrez cette liste.",
       "issueHelp": "Saisissez une clé comme ENG-123 ou collez un lien.",
