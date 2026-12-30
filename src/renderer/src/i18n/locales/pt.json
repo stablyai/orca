@@ -24089,10 +24089,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Gerenciar agentes",
           "986f946354": "Terminal em Branco",
           "579c768bde": "Nenhum agente corresponde à sua busca.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Definir como padrão",
           "1b0d6965fa": "Padrão atual"
         },
@@ -27708,7 +27706,6 @@
     "agentSessionContinuation": {
       "untitledSession": "Sessão atual",
       "agent": "Agente",
-      "selectAgent": "Selecionar um Agente",
       "detectingAgents": "Detectando Agentes neste host do espaço de trabalho…",
       "detectionFailed": "Não foi possível detectar Agentes neste host do espaço de trabalho.",
       "noAgents": "Nenhum agente habilitado foi detectado no host deste espaço de trabalho.",
@@ -28649,10 +28646,6 @@
       "terminal": "Terminal",
       "runChatUnavailable": "O chat da execução está indisponível. O espaço de trabalho está aberto; a saída salva continua nos detalhes da execução.",
       "runTerminalUnavailable": "O terminal da execução está indisponível."
-    },
-    "agentCombobox": {
-      "clearSelection": "Limpar seleção de agente",
-      "startInTerminal": "Iniciar {{value0}} em um terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
@@ -36463,6 +36456,7 @@
       "removeNote": "O login é excluído e ninguém mais poderá pedir algo a {{name}} por lá. O plugin continua instalado.",
       "removeConfirm": "Remover",
       "removeFailed": "Não foi possível remover {{app}}.",
+      "unreachable": "Não é possível conectar ao {{app}} no momento. O Orca continua tentando.",
       "through": "Pelo plugin {{plugin}}",
       "removeAction": "Remover {{app}}…",
       "notRunning": "O plugin {{plugin}} não está em execução.",
