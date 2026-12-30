@@ -818,10 +818,11 @@ async function chatAskedAnotherChat() {
 }
 
 it('hands another chat’s late answer to the finished worker’s own chat once', async () => {
-  const { db, rig, answer, deliverAgain, handedOver } = await chatAskedAnotherChat()
-  const { message } = (await answer()) as { message: { id: string } }
+  const { db, rig, questionId, answer, deliverAgain, handedOver } = await chatAskedAnotherChat()
+  await answer()
   // Orca worked out the answering chat itself, so its answer carries no mark.
-  expect(db.inbox.getMessageById(message.id)?.sender_unverified).toBe(0)
+  const answerId = db.questions.getQuestion(questionId)?.answer_message_id ?? ''
+  expect(db.inbox.getMessageById(answerId)?.sender_unverified).toBe(0)
   await answer()
   await vi.waitFor(() => expect(handedOver()).toBe(1))
   await rig.settleAccepted(rig.dispatch.mock.calls[0]![0].clientMessageId, 'answer-item')
