@@ -24,10 +24,7 @@ import type { AiVaultSessionResumeTargetState } from '@/lib/agent-session/resume
 import { getTranslatedExecutionHostLabel } from '../../../../runtime/hosts/display/execution-host-label'
 import { translate } from '@/i18n/i18n'
 import { noteAiVaultHostScopeChosen } from './ai-vault-host-scope-choice'
-import {
-  getPersistedAiVaultExecutionHostScope,
-  setPersistedAiVaultExecutionHostScope
-} from './use-persisted-ai-vault-view-options'
+import { usePersistedAiVaultExecutionHostScope } from './use-persisted-ai-vault-view-options'
 import type { Translate } from '@/i18n/use-translate'
 
 export type AiVaultHostScopeOption = {
@@ -79,6 +76,8 @@ export function useAiVaultExecutionHostScope(args: {
   activeWorktreeId: string | null
   resumeTargetState: AiVaultSessionResumeTargetState
   availableExecutionHostScopes?: readonly ExecutionHostScope[]
+  runtimeEnvironmentCatalogSettled?: boolean
+  hasActiveSearch?: boolean
   persistedExecutionHostScope?: ExecutionHostScope | null
   onPersistExecutionHostScope?: (scope: ExecutionHostScope) => void
 }): {
@@ -86,7 +85,13 @@ export function useAiVaultExecutionHostScope(args: {
   activeExecutionHostScope: ExecutionHostId | null
   onExecutionHostScopeChange: (scope: ExecutionHostScope) => void
 } {
-  const { availableExecutionHostScopes, onPersistExecutionHostScope } = args
+  const {
+    availableExecutionHostScopes: availableHosts,
+    runtimeEnvironmentCatalogSettled: catalogSettled = true,
+    persistedExecutionHostScope: savedHost = null,
+    hasActiveSearch,
+    onPersistExecutionHostScope
+  } = args
   const activeExecutionHostId = useMemo(
     () => getAiVaultResumeWorkspaceExecutionHostId(args.resumeTargetState, args.activeWorktreeId),
     [args.activeWorktreeId, args.resumeTargetState]
@@ -95,43 +100,58 @@ export function useAiVaultExecutionHostScope(args: {
     activeExecutionHostId,
     args.activeWorktreeId
   )
-  // A host that becomes available later must not take over an in-progress search.
   const [initialHostScope] = useState(() =>
     resolveInitialAiVaultHostScope({
-      persistedExecutionHostScope: args.persistedExecutionHostScope ?? null,
+      persistedExecutionHostScope: savedHost,
       defaultExecutionHostScope,
       activeExecutionHostScope,
-      availableExecutionHostScopes
+      availableExecutionHostScopes: availableHosts
     })
+  )
+  const lastSeenPersistedHostRef = useRef(savedHost)
+  const pendingCatalogHostScopeRef = useRef(
+    !catalogSettled && !initialHostScope.usedPersistedScope ? savedHost : null
   )
   const userChangedHostScopeRef = useRef(initialHostScope.usedPersistedScope)
   const [executionHostScope, setExecutionHostScope] = useState(initialHostScope.executionHostScope)
 
   useEffect(() => {
-    if (
-      !isAllowedHostScope(
-        executionHostScope,
-        activeExecutionHostScope,
-        availableExecutionHostScopes
-      )
-    ) {
-      setExecutionHostScope(defaultExecutionHostScope)
+    const changed = lastSeenPersistedHostRef.current !== savedHost
+    lastSeenPersistedHostRef.current = savedHost
+    if (changed || hasActiveSearch) {
+      pendingCatalogHostScopeRef.current = hasActiveSearch ? null : savedHost
+    }
+    // Only the first catalog can complete a restore. Later host additions must leave the panel alone.
+    const pending = pendingCatalogHostScopeRef.current
+    if (pending !== null && (changed || catalogSettled)) {
+      const allowed = isAllowedHostScope(pending, activeExecutionHostScope, availableHosts)
+      pendingCatalogHostScopeRef.current = allowed || catalogSettled ? null : pending
+      if (allowed) {
+        userChangedHostScopeRef.current = true
+        setExecutionHostScope(pending)
+        return
+      }
+    }
+    if (!isAllowedHostScope(executionHostScope, activeExecutionHostScope, availableHosts)) {
       userChangedHostScopeRef.current = false
-      return
     }
     if (!userChangedHostScopeRef.current && executionHostScope !== defaultExecutionHostScope) {
       setExecutionHostScope(defaultExecutionHostScope)
     }
   }, [
     activeExecutionHostScope,
-    availableExecutionHostScopes,
+    availableHosts,
+    catalogSettled,
     defaultExecutionHostScope,
-    executionHostScope
+    executionHostScope,
+    hasActiveSearch,
+    savedHost
   ])
 
   const handleExecutionHostScopeChange = useCallback(
     (nextScope: ExecutionHostScope) => {
       noteAiVaultHostScopeChosen(nextScope)
+      pendingCatalogHostScopeRef.current = null
       userChangedHostScopeRef.current = true
       onPersistExecutionHostScope?.(nextScope)
       setExecutionHostScope(nextScope)
@@ -149,11 +169,14 @@ export function useAiVaultExecutionHostScope(args: {
 /** Follow the workspace host until the user chooses a host. */
 export function useAiVaultPanelHostScope(
   workspaceId: string | null,
-  resumeTargetState: AiVaultSessionResumeTargetState
+  resumeTargetState: AiVaultSessionResumeTargetState,
+  hasActiveSearch = false
 ): ReturnType<typeof useAiVaultExecutionHostScope> & {
   hostScopeOptions: AiVaultHostScopeOption[]
 } {
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
+  const runtimeEnvironmentCatalogSettled = useAppStoreKey('runtimeEnvironmentCatalogSettled')
+  const preference = usePersistedAiVaultExecutionHostScope()
   const runtimeHostOptions = useMemo(
     () => buildRuntimeAiVaultHostScopeOptions(runtimeEnvironments),
     [runtimeEnvironments]
@@ -176,8 +199,10 @@ export function useAiVaultPanelHostScope(
     activeWorktreeId: workspaceId ?? lastVisitedWorkspaceId,
     resumeTargetState,
     availableExecutionHostScopes,
-    persistedExecutionHostScope: getPersistedAiVaultExecutionHostScope(),
-    onPersistExecutionHostScope: setPersistedAiVaultExecutionHostScope
+    runtimeEnvironmentCatalogSettled,
+    hasActiveSearch,
+    persistedExecutionHostScope: preference.persistedExecutionHostScope,
+    onPersistExecutionHostScope: preference.setPersistedExecutionHostScope
   })
   const { activeExecutionHostScope } = hostScope
   const hostSettingOverrides = useAppStoreKey(

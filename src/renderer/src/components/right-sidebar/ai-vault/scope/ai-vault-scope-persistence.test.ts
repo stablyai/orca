@@ -11,8 +11,7 @@ import {
 } from './ai-vault-view-options-persistence'
 import { useAiVaultPanelScope } from './use-ai-vault-panel-scope'
 import {
-  getPersistedAiVaultExecutionHostScope,
-  setPersistedAiVaultExecutionHostScope,
+  usePersistedAiVaultExecutionHostScope,
   usePersistedAiVaultViewOptions
 } from './use-persisted-ai-vault-view-options'
 
@@ -27,7 +26,7 @@ function storeOptions(options: Record<string, unknown>): void {
 afterEach(() => {
   cleanup()
   window.localStorage.removeItem(AI_VAULT_VIEW_OPTIONS_STORAGE_KEY)
-  useAppStore.setState({ runtimeEnvironments: [] })
+  useAppStore.setState({ runtimeEnvironments: [], runtimeEnvironmentCatalogSettled: false })
 })
 
 it('rejects corrupt scope preferences without widening a search to all hosts', () => {
@@ -48,21 +47,24 @@ it('rejects corrupt scope preferences without widening a search to all hosts', (
 })
 
 it('uses an SSH choice saved by another window between mounts even if it matches the default', () => {
-  setPersistedAiVaultExecutionHostScope('all')
+  const first = renderHook(usePersistedAiVaultExecutionHostScope)
+  act(() => first.result.current.setPersistedExecutionHostScope('all'))
+  first.unmount()
   storeOptions({ executionHostScope: 'ssh:dev' })
+  const next = renderHook(usePersistedAiVaultExecutionHostScope)
   expect(
     resolveInitialAiVaultHostScope({
-      persistedExecutionHostScope: getPersistedAiVaultExecutionHostScope(),
+      persistedExecutionHostScope: next.result.current.persistedExecutionHostScope,
       defaultExecutionHostScope: 'ssh:dev',
       activeExecutionHostScope: 'ssh:dev'
     })
   ).toEqual({ executionHostScope: 'ssh:dev', usedPersistedScope: true })
 })
 
-function usePanel(local: boolean) {
+function usePanel(local: boolean, hasActiveSearch = false) {
   return {
     ...useAiVaultPanelScope({ ...workspace, local }),
-    ...useAiVaultPanelHostScope(null, catalog),
+    ...useAiVaultPanelHostScope(null, catalog, hasActiveSearch),
     ...usePersistedAiVaultViewOptions(local ? ['claude'] : undefined)
   }
 }
@@ -113,9 +115,49 @@ it('keeps a saved scope through missing context and temporary search widening', 
   expect(readAiVaultViewOptions().scope).toBe('workspace')
 })
 
-it('restores a late WSL host only on remount and preserves the preference on disconnect', () => {
+it('syncs /resume host choices to an idle sidebar without redirecting an active search', () => {
+  const sidebar = renderHook((searching: boolean) => usePanel(false, searching), {
+    initialProps: false
+  })
+  const resume = renderHook(() => usePanel(true))
+  act(() => resume.result.current.onExecutionHostScopeChange('all'))
+  expect(sidebar.result.current.executionHostScope).toBe('all')
+  sidebar.rerender(true)
+  act(() => resume.result.current.onExecutionHostScopeChange('local'))
+  expect(readAiVaultViewOptions().executionHostScope).toBe('local')
+  expect(sidebar.result.current.executionHostScope).toBe('all')
+  sidebar.rerender(false)
+  expect(sidebar.result.current.executionHostScope).toBe('all')
+})
+
+it('restores a saved WSL host when the startup catalog settles unless a search has begun', () => {
+  storeOptions({ executionHostScope: 'runtime:wsl:Ubuntu' })
+  const idle = renderHook(() => useAiVaultPanelHostScope(null, catalog))
+  const typing = renderHook(
+    (searching: boolean) => useAiVaultPanelHostScope(null, catalog, searching),
+    {
+      initialProps: false
+    }
+  )
+  expect(idle.result.current.executionHostScope).toBe('local')
+  typing.rerender(true)
+  act(() => {
+    useAppStore.setState({
+      runtimeEnvironments: [publicRuntimeEnvironment({ id: 'wsl:Ubuntu' })],
+      runtimeEnvironmentCatalogSettled: true
+    })
+  })
+  expect(idle.result.current.executionHostScope).toBe('runtime:wsl%3AUbuntu')
+  expect(isAiVaultScopeListAskedByPerson('runtime:wsl%3AUbuntu')).toBe(false)
+  expect(typing.result.current.executionHostScope).toBe('local')
+})
+
+it('ignores a host added after catalog settlement until remount and preserves it on disconnect', () => {
   storeOptions({ executionHostScope: 'runtime:wsl:Ubuntu' })
   const first = renderHook(() => useAiVaultPanelHostScope(null, catalog))
+  act(() => {
+    useAppStore.setState({ runtimeEnvironmentCatalogSettled: true })
+  })
   expect(first.result.current.executionHostScope).toBe('local')
   act(() => {
     useAppStore.setState({ runtimeEnvironments: [publicRuntimeEnvironment({ id: 'wsl:Ubuntu' })] })

@@ -102,15 +102,16 @@ export function usePersistedAiVaultScope() {
   return { scope, setScope: setPersistedScope }
 }
 
-export function getPersistedAiVaultExecutionHostScope(): ExecutionHostScope | null {
-  return (mountedOptions ?? readAiVaultViewOptions()).executionHostScope
-}
-
-export function setPersistedAiVaultExecutionHostScope(scope: ExecutionHostScope): void {
+function setPersistedExecutionHostScope(scope: ExecutionHostScope): void {
   const executionHostScope = normalizePersistedExecutionHostScope(scope)
   updateOptions((current) =>
     current.executionHostScope === executionHostScope ? current : { ...current, executionHostScope }
   )
+}
+
+export function usePersistedAiVaultExecutionHostScope() {
+  const { executionHostScope } = useSyncExternalStore(subscribe, getOptions)
+  return { persistedExecutionHostScope: executionHostScope, setPersistedExecutionHostScope }
 }
 
 function togglePersistedGroup(key: string): void {
