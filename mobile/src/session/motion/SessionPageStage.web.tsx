@@ -64,7 +64,8 @@ export function SessionPageStage({
     }
     const page: unknown = pageRef.current
     const look = page instanceof HTMLElement ? takeSessionLook(page) : null
-    if (from.tabId === to.tabId || from.opening) {
+    const swiped = to.tabId !== null && motion.arriving.current?.tabId === to.tabId
+    if (from.tabId === to.tabId || (from.opening && !swiped)) {
       const fading: unknown = coverRef.current
       // Turned back half way: it starts from the mix on screen.
       const shown = fading instanceof HTMLElement ? 1 - Number(getComputedStyle(fading).opacity) : 1
@@ -73,7 +74,7 @@ export function SessionPageStage({
     if (look && from.tabId) {
       looks.keep(from.tabId, look, ground)
     }
-    if (!to.tabId || motion.arriving.current?.tabId !== to.tabId) {
+    if (!to.tabId || !swiped) {
       return 'none'
     }
     if (readReduceMotion()) {
