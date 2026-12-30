@@ -8,14 +8,11 @@ export function MobileAccountsLoadState({
   connState,
   hostName,
   error,
-  refreshing,
   onRetry
 }: {
   connState: ConnectionState
   hostName: string
   error: string | null
-  /** A one-shot read is out: Retry asks for it again rather than replace it. */
-  refreshing: boolean
   onRetry: () => void
 }) {
   const t = useMobileTranslation()
@@ -43,7 +40,7 @@ export function MobileAccountsLoadState({
   return (
     <MobileStateView
       loading
-      onRetry={refreshing ? undefined : onRetry}
+      onRetry={onRetry}
       title={t('accounts.screen.loadingAccounts', 'Loading accounts…')}
     />
   )
