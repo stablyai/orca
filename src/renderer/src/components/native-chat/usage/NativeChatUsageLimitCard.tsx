@@ -143,7 +143,12 @@ export function NativeChatUsageLimitCard({
   const manualTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey, true)
   const manualTooltipTime = manualAt === undefined ? null : formatCardClock(manualAt, manualCopyKey)
   const sameTime = scheduled !== null && scheduled.resetsAt === manualAt
-  const modelFamily = usageLimitModelFamily(model)
+  const blockers = limit?.blockers
+  const modelFamily =
+    blockers?.length &&
+    blockers.every((blocker) => blocker.provider === 'claude' && blocker.scope === 'fableWeekly')
+      ? 'Fable'
+      : usageLimitModelFamily(model)
   const words = usageLimitRowWords(
     {
       phase,
@@ -298,34 +303,22 @@ export function NativeChatUsageLimitCard({
             {words.title}
           </span>
           {words.subline ? (
-            words.sublineTooltip ? (
-              <Tooltip>
-                <TooltipTrigger asChild>
-                  <span
-                    className={
-                      limitedAccount === undefined
-                        ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
-                        : 'min-w-0 text-chat-foreground-faint tabular-nums'
-                    }
-                  >
-                    {words.subline}
-                  </span>
-                </TooltipTrigger>
-                <TooltipContent side="top" sideOffset={4}>
-                  {words.sublineTooltip}
-                </TooltipContent>
-              </Tooltip>
-            ) : (
-              <span
-                className={
-                  limitedAccount === undefined
-                    ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
-                    : 'min-w-0 text-chat-foreground-faint tabular-nums'
-                }
-              >
-                {words.subline}
-              </span>
-            )
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <span
+                  className={
+                    limitedAccount === undefined
+                      ? 'min-w-0 whitespace-nowrap text-chat-foreground-faint tabular-nums'
+                      : 'min-w-0 text-chat-foreground-faint tabular-nums'
+                  }
+                >
+                  {words.subline}
+                </span>
+              </TooltipTrigger>
+              <TooltipContent side="top" sideOffset={4}>
+                {words.sublineTooltip}
+              </TooltipContent>
+            </Tooltip>
           ) : null}
         </div>
         <div
@@ -341,7 +334,11 @@ export function NativeChatUsageLimitCard({
               <>
                 {actions?.account ? <span className="contents">{actions.account}</span> : null}
                 {autoSwitchButton && shownClockAuto ? (
-                  <UsageLimitAutoSwitchButton auto={shownClockAuto} disabled={!actionable} />
+                  <UsageLimitAutoSwitchButton
+                    auto={shownClockAuto}
+                    agent={actions?.agent}
+                    disabled={!actionable}
+                  />
                 ) : shownClockAuto ? (
                   // Locally, a host still loading or yet to publish offers the setting as "off".
                   <UsageLimitAutoContinueTool
@@ -349,6 +346,7 @@ export function NativeChatUsageLimitCard({
                     autoTime={cancelAutoTime ?? autoTime}
                     ownResetTime={ownResetTime}
                     canAutoSwitch={showResumeMenu}
+                    agent={actions?.agent}
                     disabled={!actionable}
                     closing={closing}
                     portalOwnerId={portalOwnerId}

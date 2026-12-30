@@ -2,12 +2,12 @@ import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { openServerLoopbackInSystemBrowser } from '@/lib/workspace-ports/server-port-forward-open'
 import { workspaceRunsOnServer } from '@/lib/workspace-ports/server-port-forward-support'
-import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
+import { NETWORK_PORT_FORWARD_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/workspace-ports-runtime-capabilities'
 import {
   normalizeExternalBrowserUrl,
   redactKagiSessionToken
-} from '../../../../../shared/browser/navigation/browser-url'
-import { isLoopbackBrowserUrl } from '../../../../../shared/browser/navigation/loopback-browser-url'
+} from '#shared/browser/navigation/browser-url'
+import { isLoopbackBrowserUrl } from '#shared/browser/navigation/loopback-browser-url'
 import { getRemoteRoutedOpenableExternalUrl } from './browser-page-url-display'
 
 /** Resolves ⋯ › Open in default browser for any URL on a paired server's page; null when nothing can open. */

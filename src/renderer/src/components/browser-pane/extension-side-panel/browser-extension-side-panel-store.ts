@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import type { BrowserExtensionSidePanel } from '../../../../../shared/browser/extensions/browser-extension-side-panel-types'
+import type { BrowserExtensionSidePanel } from '#shared/browser/extensions/browser-extension-side-panel-types'
 
 const EMPTY: readonly BrowserExtensionSidePanel[] = []
 

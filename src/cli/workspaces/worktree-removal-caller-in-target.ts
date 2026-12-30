@@ -202,7 +202,7 @@ async function resolveCallerPane(
       executionHostId: terminal.executionHostId
     }
   } catch (error) {
-    if (hasErrorCode(error, NO_TERMINAL_CODES) || saysMethodMissing(error, HOSTS_BEFORE.v1_4_82)) {
+    if (hasErrorCode(error, NO_TERMINAL_CODES)) {
       return undefined
     }
     throw error

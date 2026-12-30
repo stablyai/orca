@@ -15,7 +15,7 @@ import {
   type CsvTextDocument,
   type CsvTableMutation
 } from '@/lib/editor/csv/csv-text-document'
-import { useCsvPendingCell } from './useCsvPendingCell'
+import { pendingCsvCellEdit, useCsvPendingCell } from './useCsvPendingCell'
 import { useCsvEditHistory, type CsvColumnWidthChange } from './useCsvEditHistory'
 import { useCsvTableSave } from './useCsvTableSave'
 import type { CsvColumnWidths } from '@/lib/editor/csv/csv-column-width-preferences'
@@ -123,17 +123,15 @@ export function useCsvTableEditor({
       return null
     }
     try {
-      const cellMutation: CsvTableMutation = {
-        kind: 'cells',
-        edits: draft
-          ? [{ row: draft.sourceRow, column: draft.position.column, value: draft.value }]
-          : []
-      }
-      const typed = draft ? mutateCsvTextDocument(document, cellMutation) : document.source
+      const edit = pendingCsvCellEdit(document, draft)
+      const cellMutation: CsvTableMutation = { kind: 'cells', edits: edit ? [edit] : [] }
+      const typed = edit ? mutateCsvTextDocument(document, cellMutation) : document.source
       let source = typed
       if (mutation) {
         const next =
-          typed === document.source ? document : parseCsvTextDocument(typed, document.delimiter)
+          typed === document.source
+            ? document
+            : parseCsvTextDocument(typed, document.delimiter, document.filePath)
         source = mutateCsvTextDocument(next, mutation)
       }
       if (source !== document.source) {
@@ -233,14 +231,19 @@ export function useCsvTableEditor({
           if (!previous) {
             return
           }
-          setCellEditing({ ...previous, value })
-          onDirtyStateHint?.(
-            previous.wasDirty ||
-              value !== document?.rows[previous.sourceRow]?.[previous.position.column]
-          )
+          const next = { ...previous, value }
+          setCellEditing(next)
+          const pending = pendingCsvCellEdit(document, next) !== null
+          // Text typed after a reload still needs a save prompt, but must not mark newer edits clean.
+          if (pending || previous.source === document?.source) {
+            onDirtyStateHint?.(previous.wasDirty || pending)
+          }
         },
         commit,
-        save: () => void save(),
+        save: () => {
+          void save()
+          return editingRef.current === null
+        },
         cancel: () => {
           const previous = editingRef.current
           setCellEditing(null)

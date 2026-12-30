@@ -1,6 +1,6 @@
 import { useRef } from 'react'
 import { Loader2 } from 'lucide-react'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../ui/button'
 import { usePluginRollbackVersion } from '../state/use-plugin-rollback-version'
@@ -31,7 +31,7 @@ export function PluginRollbackDialog({
 }: PluginRollbackDialogProps): React.JSX.Element {
   const t = useTranslate()
   const cancelRef = useRef<HTMLButtonElement>(null)
-  const version = usePluginRollbackVersion(plugin?.pluginKey ?? null)
+  const version = usePluginRollbackVersion(plugin)
   return (
     <Dialog open={Boolean(plugin)} onOpenChange={(open) => !open && !busy && onCancel()}>
       <DialogContent

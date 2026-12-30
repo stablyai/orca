@@ -6,7 +6,7 @@ import type {
   CodexUsageRange,
   CodexUsageScope,
   CodexUsageSummary
-} from '../../shared/agent-usage/analytics/codex-usage-types'
+} from '#shared/agent-usage/analytics/codex-usage-types'
 import type { CodexUsageDailyAggregate, CodexUsagePersistedState } from './types'
 import { withoutFastLabel } from './codex-model-pricing'
 import { estimateCostUsd } from './codex-usage-cost-estimate'

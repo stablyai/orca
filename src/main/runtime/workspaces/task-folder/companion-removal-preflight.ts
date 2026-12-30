@@ -14,6 +14,7 @@ import {
   assertRemovableSubmodules
 } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import { rethrowWslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { isTaskFolderMemberDeleted } from './deleted-task-folder-member'
 import { assertTaskFolderMembersOnlineForRemoval } from './task-folder-offline-member-refusal'
 import { isTaskFolderGitDirty } from './task-folder-git'
 
@@ -75,6 +76,8 @@ export async function assertCompanionSubmodulesSafe(
 export async function assertCompanionMembersCleanForRemoval(args: {
   members: readonly TaskFolderMemberCheckout[]
   anchorCheckoutPath: string
+  taskFolderRoot?: string
+  worktreeId?: string
   force?: boolean
   discardSubmoduleWork?: boolean
   /** A phone always forces, but its delete sheet never lists these repositories' changes. */
@@ -108,7 +111,7 @@ export async function assertCompanionMembersCleanForRemoval(args: {
     }
     if (!(await pathExists(member.checkoutPath))) {
       // A forced delete of a missing checkout loses nothing.
-      if (!args.force) {
+      if (!args.force && !(await isTaskFolderMemberDeleted(member, args))) {
         unreadableMembers.push(member.displayName)
       }
       continue

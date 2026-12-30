@@ -22,7 +22,7 @@ import { TelemetryFirstLaunchSurface } from '../components/onboarding/telemetry/
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { ZoomOverlay } from './chrome/ZoomOverlay'
 import { HistorySwipeIndicator } from './chrome/HistorySwipeIndicator'
-import { WindowDropHighlightOverlay } from './chrome/WindowDropHighlightOverlay'
+import { WindowDropSurfaces } from './WindowDropSurfaces'
 import { WslHostSetAsideDialogHost } from '../components/wsl-host-set-aside/WslHostSetAsideDialogHost'
 import { SidebarModalHost } from '../components/sidebar/SidebarModalHost'
 import { WslMoveDialogHost } from '../components/wsl-move/WslMoveDialog'
@@ -65,6 +65,7 @@ import {
   FloatingTerminalPanel,
   NativeChatAccountUsageDialog,
   NativeChatResumeToasts,
+  MoveTabToWorkspaceDialog,
   NodeDistMirrorDialog,
   NonGitFolderDialog,
   OnboardingFlow,
@@ -208,6 +209,11 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
             <NodeDistMirrorDialog />
           </ModalBoundary>
         ) : null}
+        {activeModal === 'move-tab-to-workspace' ? (
+          <ModalBoundary boundaryId="modal.move-tab-to-workspace" resetKey>
+            <MoveTabToWorkspaceDialog />
+          </ModalBoundary>
+        ) : null}
         <AgentCliUpdateFailedDialogHost />
         <AgentHookNotices />
         {/* The viewer must outlive the virtualized chat row that opened it. */}
@@ -320,7 +326,7 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         <HistorySwipeIndicator />
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.window-drop-highlight" resetKey>
-        <WindowDropHighlightOverlay />
+        <WindowDropSurfaces />
       </OverlayBoundary>
       <Suspense fallback={null}>
         {activeModal === 'delete-old-orca-chats' ? (

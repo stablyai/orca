@@ -65,6 +65,7 @@ export type HomeBotRowsInput = {
   worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>
   now: number
   t: Translate
+  intlLocale: string
 }
 
 /** Needs you first, then the most recent; name and key keep equal rows in place. */
@@ -237,7 +238,7 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
     const first = rows.length
     if (entry.mode !== 'live') {
       const lastActivity = input.kept[pairedHostId]?.lastActivity ?? {}
-      rows.push(...keptRows(place, answer, entry.mode, groups, lastActivity, input.now, input.t))
+      rows.push(...keptRows(place, answer, entry, groups, lastActivity, input.now, input.t))
       if (entry.mode === 'offline') {
         nextTimeChangeAt = Math.min(nextTimeChangeAt, nextRowsAgeChangeAt(rows, first, input.now))
       }
@@ -255,7 +256,8 @@ export function homeBotRows(input: HomeBotRowsInput): HomeBots {
         // Only the paired computer's own agents answered its own-work read.
         ownWork: own ? input.ownWorkByHost?.[pairedHostId] : undefined,
         now: input.now,
-        t: input.t
+        t: input.t,
+        intlLocale: input.intlLocale
       })
       rows.push(...built.rows)
       nextTimeChangeAt = Math.min(nextTimeChangeAt, built.nextTimeChangeAt)

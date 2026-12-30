@@ -2,14 +2,11 @@ import { resolveTerminalLayoutActiveLeafId } from './terminal-layout-active-leaf
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import {
-  isTerminalLeafId,
-  type TerminalLeafId
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { isTerminalLeafId, type TerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import { mintStablePaneId } from '@/lib/pane-manager/pane-layout/mint-stable-pane-id'
-import { normalizeTerminalLayoutPtyOwnership } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import { resolveRootlessTerminalLayoutLeafId } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { normalizeTerminalLayoutPtyOwnership } from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+import { resolveRootlessTerminalLayoutLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 
 const EMPTY_TERMINAL_LAYOUT: TerminalLayoutSnapshot = {
   root: null,

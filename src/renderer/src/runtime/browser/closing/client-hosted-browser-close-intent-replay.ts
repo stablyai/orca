@@ -1,6 +1,6 @@
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
-import { hasRuntimeRpcErrorCode } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   listClientHostedBrowserCloseIntents,
   type ClientHostedBrowserCloseIntentsByEnvironment
@@ -74,7 +74,8 @@ export async function replayClientHostedBrowserCloseIntents(
             worktree: toRuntimeWorktreeSelector(intent.worktreeId),
             page: intent.browserPageId
           },
-          { timeoutMs: REPLAY_TIMEOUT_MS }
+          // An automatic resend must not start a WSL host again.
+          { timeoutMs: REPLAY_TIMEOUT_MS, background: true }
         )
         settled.push(intent.browserPageId)
       } catch (error) {

@@ -40,7 +40,7 @@ export type BridgePortPair<TRpc extends RpcClient = FakeRpcClient> = {
   readonly routeParamClears: () => readonly { param: string; value: string }[]
   readonly routeRefusals: string[]
   flush: () => Promise<void>
-  // Flush init synchronously only for first-render recording; every other exchange must retain asynchronous lane delivery.
+  // Flush init synchronously only for a first render; every other exchange must retain asynchronous lane delivery.
   drainNow: () => number
   receiveFromShell: (json: string) => void
   deliverToPage: (json: string) => void
@@ -56,9 +56,6 @@ export type BridgePortPairOptions<TRpc extends RpcClient> = {
   pageRoutes?: readonly string[]
   storage?: Readonly<Record<string, string>>
   storageOversize?: readonly string[]
-  // Test-only frame rewrite lets golden replay isolate narrower-reader behavior from payload changes; product transport never rewrites in-flight frames.
-  holdToPage?: (json: string) => boolean
-  rewriteToPage?: (json: string) => string
   routeGrants?: readonly string[]
   pageRouteGrants?: readonly { pathname: string; grants: readonly string[] }[]
   sessionEstablished?: boolean
@@ -72,20 +69,6 @@ export type BridgePortPairOptions<TRpc extends RpcClient> = {
   onStorageWrite?: (key: string, value: string | null) => void
   onConnectorReturnClaim?: (sources: readonly ConnectorLinkSource[], reassert: boolean) => void
   onChatDismissZone?: (zone: BridgeChatDismissZone | null) => void
-  observation?: BridgePortObservation
-}
-
-export type BridgeQueuedObservation = {
-  enqueued: () => void
-  runDelivery: (receive: () => void) => void
-  captureReceipt?: (json: string) => BridgeQueuedObservation
 }
 
 export type BridgeFixturePost = { readonly json: string; receiveAgain: (json: string) => void }
-
-// Test evidence travels beside each item; no observer value enters the protocol.
-export type BridgePortObservation = {
-  invokePage?: <T>(args: Parameters<RpcClient['sendRequest']>, invoke: () => T) => T
-  capturePost: (json: string, direction: 'shell' | 'page') => BridgeQueuedObservation
-  receivePage: (original: string, delivered: string) => void
-}

@@ -102,6 +102,8 @@ export type NativeChatComposerProps = {
   onStop?: () => void
   /** False while Escape must not stop the turn, e.g. a new bot's first turn: only the Stop button does. */
   escapeStops?: boolean
+  /** The running turn, where the host names it: Escape's first press only counts for this one. */
+  turnId?: string | null
   /** Render an optimistic echo until the real transcript turn lands. */
   onOptimisticSend?: (text: string, imagePaths?: string[]) => string | undefined
   /** Settle an optimistic echo whose write was refused or never acknowledged. */
@@ -133,6 +135,8 @@ export type NativeChatComposerProps = {
   }
   /** Cmd/Ctrl+Shift+Enter steers the head queued card; false when it can't. */
   steerHead?: () => boolean
+  /** Up in an empty composer edits the newest queued message; false when there is none to edit. */
+  editNewestQueued?: () => boolean
   /** The chat's own notices, shown in the composer's notice card above its input. */
   notices?: readonly NativeChatComposerNotice[]
   /** The conversation Up/Down recalls prompts from. */

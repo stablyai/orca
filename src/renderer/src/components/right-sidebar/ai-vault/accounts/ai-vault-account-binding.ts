@@ -1,4 +1,5 @@
 import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { isLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
@@ -23,8 +24,11 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     return { value: null }
   }
   const home = session.accountHome
+  const agent: string = session.agent
   const defaultValue = () =>
-    translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
+    agent === 'claude' || agent === 'codex'
+      ? cliLoginLabel(agent, translate)
+      : translate('auto.components.status.bar.StatusBar.c676918adc', 'System default')
   if (home === null) {
     return { value: defaultValue() }
   }
@@ -38,12 +42,15 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     const binding = { kind: 'opencode' as const, id: home.locator.managedProfileId }
     return { key: JSON.stringify([session.agent, session.executionHostId, binding]), binding }
   }
-  if (
-    (session.agent === 'claude' && home.variable === 'CLAUDE_CONFIG_DIR') ||
-    (session.agent === 'codex' && home.variable === 'CODEX_HOME')
-  ) {
+  const bindingKind =
+    session.agent === 'claude' && home.variable === 'CLAUDE_CONFIG_DIR'
+      ? ('claude' as const)
+      : session.agent === 'codex' && home.variable === 'CODEX_HOME'
+        ? ('codex' as const)
+        : null
+  if (bindingKind) {
     const binding: NativeAccountBinding = {
-      kind: session.agent,
+      kind: bindingKind,
       scope: accountRuntimeScope(
         session.accountWslDistro ? 'wsl' : 'host',
         session.accountWslDistro

@@ -2,8 +2,8 @@
 import { useEffect, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { BotImportSource } from '../../../../../shared/bots/create/bot-import'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { BotImportSource } from '#shared/bots/create/bot-import'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export type BotImportSourcesRead =
   | { status: 'loading' }

@@ -7,12 +7,14 @@ import { orderEffortLevels } from '../../../agent-session/options/view/effort-le
 
 /** A workflow mode stored as an effort value; it is a toggle beside the levels, not a stop. */
 export const ULTRACODE_EFFORT = 'ultracode'
+/** The level Claude runs at where Ultracode is still an effort of its own. */
+export const ULTRACODE_EFFORT_LEVEL = 'xhigh'
 
 /** Effort set by a recipe's own Arguments: a state to show, never a level to pick. */
-export const ARGUMENTS_EFFORT = 'arguments'
+const ARGUMENTS_EFFORT = 'arguments'
 
 /** The agent's own default level: no effort chosen means this stop. */
-export const isDefaultEffortLevel = (choice: SessionOptionSelectChoice): boolean =>
+const isDefaultEffortLevel = (choice: SessionOptionSelectChoice): boolean =>
   choice.value === TEXT_ACTION_DEFAULT_MODEL || choice.value.toLowerCase() === 'default'
 
 /** The slider's stops weakest first, with the agent's own default leading, and the Ultracode mode apart. */
@@ -40,7 +42,7 @@ export function displayedEffortLevel(
 ): string | undefined {
   // Claude runs Ultracode at xhigh. The remembered level is only for switching back.
   return current === ULTRACODE_EFFORT
-    ? 'xhigh'
+    ? ULTRACODE_EFFORT_LEVEL
     : (current ?? stops.find(isDefaultEffortLevel)?.value)
 }
 
@@ -54,7 +56,7 @@ export function effortLevelUnderUltracode(
   if (has(remembered)) {
     return remembered
   }
-  return has('xhigh') ? 'xhigh' : stops[0]?.value
+  return has(ULTRACODE_EFFORT_LEVEL) ? ULTRACODE_EFFORT_LEVEL : stops[0]?.value
 }
 
 /** Moves effort one level; false when it cannot, so the key keeps its text meaning. */

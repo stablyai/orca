@@ -224,7 +224,7 @@ export function MobileSourceControlContent({
     return (
       <View style={hubStyles.tabBody}>
         {feedback}
-        <View style={hubStyles.changesControls}>{header}</View>
+        {state.folderProject ? null : <View style={hubStyles.changesControls}>{header}</View>}
         <CleanStateFade animate={cleanedByCommit}>
           <MobileStateView
             icon={CircleCheck}
