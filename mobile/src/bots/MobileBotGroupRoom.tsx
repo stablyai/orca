@@ -337,7 +337,7 @@ export function MobileBotGroupRoom({
         ) : (
           <MobileBotGroupRoomWait
             {...{ outage, hostName, failure: transcript.failure }}
-            onRetry={transcript.refresh}
+            onRetry={transcript.retry}
           />
         )}
         {group ? (

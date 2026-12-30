@@ -104,6 +104,8 @@ export function useMobileStructuredAgentSession(
 
   const linked = useMobileStructuredLinkedPrompts(sessionState, args, sessionKey)
   const { approvalPrompt, questionPrompt } = linked
+  // The read starts a commit after the chat shows, which is part of the same wait.
+  const status = online && state.status === 'idle' ? 'loading' : state.status
 
   const sends = useMobileStructuredSends({
     ...common,
@@ -258,8 +260,8 @@ export function useMobileStructuredAgentSession(
     session: {
       itemNavigation: savedAt === null ? linked.navigation : null,
       messages,
-      status: state.status,
-      transcriptLoading: state.status === 'loading' || savedAt !== null,
+      status,
+      transcriptLoading: status === 'loading' || savedAt !== null,
       ...useMobileStructuredReadError(state),
       clearing,
       hasMore: state.hasOlder && sessionState.olderPages !== 'unavailable' && !clearing,

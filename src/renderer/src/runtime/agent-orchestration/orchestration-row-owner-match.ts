@@ -43,7 +43,7 @@ export type RowLedger = {
   rows: RowIdentities
 }
 
-export type RowOwnerChange =
+type RowOwnerChange =
   | { kind: 'same' }
   | { kind: 'active-only'; worktreeIds: string[] }
   | { kind: 'changed' }

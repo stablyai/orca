@@ -37,7 +37,7 @@ export type SmartGitHubSubmitResolution = {
   branchNameOverride?: string
 }
 
-export type SmartGitHubSubmitLookup = {
+type SmartGitHubSubmitLookup = {
   repoId: string
   repoPath: string
   sourceContext?: TaskSourceContext | null
