@@ -272,7 +272,8 @@ export function installAppLifetimeIpcEvents(): () => void {
       const open = ++lastOpen
       const clickedAt = Date.now()
       // A newer click, or the user working in this window meanwhile, takes over from a waiting one.
-      const superseded = (): boolean => open !== lastOpen || lastInputAt >= clickedAt
+      const superseded = (): boolean =>
+        inputs.signal.aborted || open !== lastOpen || lastInputAt >= clickedAt
       void Promise.all([
         import('@/components/activity/thread-list/activity-thread-actions'),
         import('@/lib/workspace/activation/worktree-agent-activation-gate')
