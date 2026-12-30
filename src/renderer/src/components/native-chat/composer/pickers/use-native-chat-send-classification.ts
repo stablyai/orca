@@ -3,7 +3,7 @@ import {
   classifyNativeChatSend,
   type NativeChatSendClassification,
   type SlashCommandSuggestion
-} from '../../../../../../shared/native-chat/input/commands/native-chat-slash-commands'
+} from '#shared/native-chat/input/commands/native-chat-slash-commands'
 
 /** How Enter would send a draft; `peekSendClassification` asks without starting a send. */
 export function useNativeChatSendClassification(

@@ -21,27 +21,27 @@ export function useMobileTasksLinearItemActions<
     | 'commentSendNotice'
     | 'detailPayload'
     | 'claimItemResult'
-    | 'linearCommentDraft'
+    | 'itemCommentDraft'
     | 'requestDetailRefresh'
     | 'tryBeginMutation'
     | 'setActionItem'
     | 'setDetailPayload'
     | 'setError'
     | 'clearErrors'
-    | 'setLinearCommentDraft'
+    | 'setItemCommentDraft'
   >
 >(model: Model) {
   const {
     claimPublication,
     client,
     claimItemResult,
-    linearCommentDraft,
+    itemCommentDraft,
     tryBeginMutation,
     setActionItem,
     setDetailPayload,
     setError,
     clearErrors,
-    setLinearCommentDraft
+    setItemCommentDraft
   } = model
   const {
     commentSendNotice,
@@ -55,7 +55,7 @@ export function useMobileTasksLinearItemActions<
       if (!client) {
         return
       }
-      const body = linearCommentDraft.trim()
+      const body = itemCommentDraft.trim()
       if (!body) {
         return
       }
@@ -67,7 +67,7 @@ export function useMobileTasksLinearItemActions<
       const send = beginCommentSend(item)
       const isCurrent = claimPublication(item)
       const clearDraft = () =>
-        setLinearCommentDraft((current) => (current.trim() === body ? '' : current))
+        setItemCommentDraft((current) => (current.trim() === body ? '' : current))
       try {
         const reply = await linearIssueCommentWrite.request(
           client,
@@ -120,7 +120,7 @@ export function useMobileTasksLinearItemActions<
         finish()
       }
     },
-    [claimPublication, client, linearCommentDraft, setLinearCommentDraft, tryBeginMutation]
+    [claimPublication, client, itemCommentDraft, setItemCommentDraft, tryBeginMutation]
   )
 
   const openLinearSubIssue = useCallback(

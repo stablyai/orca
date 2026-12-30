@@ -5,6 +5,7 @@ import type {
   BrowserDataImportResult,
   BrowserImportFileChoice,
   BrowserImportFolderChoice,
+  BrowserImportFolderCounts,
   BrowserImportFolderPreview
 } from '#shared/browser/import/browser-data-import-types'
 import { isChromeExtensionId } from '#shared/browser/extensions/browser-extension-url'
@@ -85,17 +86,23 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
   )
   ipc.handle(
     'browser:session:previewImportFolder',
-    async ({ sender }, id: unknown): Promise<BrowserImportFolderPreview> => {
+    async (
+      { sender },
+      id: unknown,
+      mode?: unknown
+    ): Promise<BrowserImportFolderPreview | BrowserImportFolderCounts> => {
       if (!isTrustedBrowserRenderer(sender) || typeof id !== 'string') {
-        return { historyCount: 0, extensions: [], issue: 'expired' }
+        return { historyCount: 0, extensionCount: 0, extensions: [], issue: 'expired' }
       }
-      const { previewImportFolder } = await import('../../browser/import/browser-import-folder')
-      return previewImportFolder(sender, id)
+      const folder = await import('../../browser/import/browser-import-folder')
+      return mode === 'counts'
+        ? folder.previewImportFolderCounts(sender, id)
+        : folder.previewImportFolder(sender, id, mode === 'allow-pending' ? mode : 'review')
     }
   )
   ipc.handle(
     'browser:session:previewImportBrowser',
-    async ({ sender }, family: unknown, directory: unknown) => {
+    async ({ sender }, family: unknown, directory: unknown, mode?: unknown) => {
       if (
         !isTrustedBrowserRenderer(sender) ||
         typeof family !== 'string' ||
@@ -104,7 +111,12 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
         return {}
       }
       const { previewImportBrowser } = await import('../../browser/import/browser-import-preview')
-      return previewImportBrowser(family, directory)
+      return previewImportBrowser(
+        family,
+        directory,
+        sender,
+        mode === 'extensionNames' ? mode : 'preview'
+      )
     }
   )
 

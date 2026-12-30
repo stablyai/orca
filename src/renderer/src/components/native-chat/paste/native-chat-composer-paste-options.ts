@@ -1,5 +1,5 @@
 import type { CapturedNativeChatDrop } from '../attachments/intake/native-chat-pane-file-drop'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import type {
   NativeChatPendingAttachmentChips,

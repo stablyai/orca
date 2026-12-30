@@ -228,7 +228,7 @@ export function useGitLabReviewActions(
       return false
     })
     if (sent) {
-      clearInlineCommentTarget({ filePath: inlineCommentFilePath, line: inlineCommentLine })
+      clearInlineCommentTarget()
     }
   }, [
     claimDetailsOwner,

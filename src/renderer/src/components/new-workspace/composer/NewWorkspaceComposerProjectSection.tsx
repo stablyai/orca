@@ -178,6 +178,7 @@ export function NewWorkspaceComposerProjectSection(
         projects={startPage.projectChips}
         chatSelected={noProject?.selected === true}
         onChat={noProject?.onSelect}
+        onNewChat={noProject?.onNewChat}
       />
     )
   }

@@ -1,3 +1,4 @@
+import type { AutomaticSwitchPreferences } from './automatic-account-switching'
 import * as z from 'zod'
 import type { GlobalSettings } from './global-settings-types'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -25,7 +26,6 @@ import { customCliAgentsSchema } from '../agent-launch/custom-cli-agents'
 /** Where a setting is saved: on the host the Settings picker names, or on the computer showing Settings. */
 export type SettingScope = 'host' | 'this-computer'
 
-export type AutomaticAccountSwitching = boolean
 export { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS }
 export type AutomaticAccountSwitchProvider = (typeof AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)[number]
 export type AccountCooldowns = Partial<
@@ -35,8 +35,7 @@ export type AutomaticAccountSwitchHandledCuts = Partial<
   Record<AutomaticAccountSwitchProvider, string[]>
 >
 export type AutomaticAccountSwitchFloors = Partial<Record<AutomaticAccountSwitchProvider, number>>
-export type AutomaticAccountSwitchSettings = {
-  automaticAccountSwitching?: AutomaticAccountSwitching
+export type AutomaticAccountSwitchSettings = AutomaticSwitchPreferences & {
   accountCooldowns?: AccountCooldowns
   // Refusal time + 5h. Older versions treat equality with the end as a guess, so offset exact provider matches by 1ms.
   accountFallbackCooldowns?: AccountCooldowns
@@ -75,6 +74,10 @@ const HOST_OWNED_SETTINGS = {
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
+  automaticAccountSwitchingByProvider: hostSetting(
+    () => z.partialRecord(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS), z.boolean()),
+    {}
+  ),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),

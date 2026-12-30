@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import type {
   BrowserExtensionContextMenuItem,
   BrowserExtensionContextMenuPayload
-} from '../../../../../../shared/browser/extensions/browser-extension-context-menu-types'
+} from '#shared/browser/extensions/browser-extension-context-menu-types'
 import { browserExtensionMenuCheck } from './browser-extension-menu-check'
 
 type ItemProps = {
