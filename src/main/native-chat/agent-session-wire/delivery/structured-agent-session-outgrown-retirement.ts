@@ -55,9 +55,8 @@ export function retainedStructuredAgentSessionWork(
     childWorkOpen: () => source.childWorkOpen(id),
     holdsAccountSwitch: () => switchingOn() && scheduled(),
     nonAgentChildWorkOpen: (atLimit) =>
-      atLimit && switchingOn()
-        ? scheduled() || source.childWorkOpen(id, 'blocks-limit-switch')
-        : source.childWorkOpen(id, 'non-agent'),
+      (atLimit && scheduled()) ||
+      source.childWorkOpen(id, atLimit && switchingOn() ? 'blocks-limit-switch' : 'non-agent'),
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||
