@@ -49,14 +49,15 @@ async function presetShouldHaveApplied(
   presetId: BrowserViewportPresetId | null,
   webContentsId: number | null
 ): Promise<boolean> {
+  if (webContentsId === null) {
+    return false
+  }
+  const registered = await window.api.browser
+    .isGuestRegistered({ browserPageId, webContentsId })
+    .catch(() => false)
+  // Read last, so a pick made during the check above counts.
   const page = findPage(useAppStore.getState().browserPagesByWorkspace, browserPageId)
-  return (
-    webContentsId !== null &&
-    (page?.viewportPresetId ?? null) === presetId &&
-    (await window.api.browser
-      .isGuestRegistered({ browserPageId, webContentsId })
-      .catch(() => false))
-  )
+  return registered && (page?.viewportPresetId ?? null) === presetId
 }
 
 /** Mirrors main, the agent size's only owner; a closed page's late event leaves nothing behind. */
