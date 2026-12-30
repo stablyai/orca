@@ -260,7 +260,7 @@ export function MobileBotComposioFixKey(props: ComposioScope & { onClose: () => 
 }
 
 /** The host's Composio key: asked before an app's sign-in, or alone (Fix key) to replace a refused one. */
-export function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
+function MobileBotComposioKey(props: ComposioScope & { onClose: () => void }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()

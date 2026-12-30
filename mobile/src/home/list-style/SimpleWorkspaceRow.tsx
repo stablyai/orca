@@ -35,7 +35,7 @@ const MAX_FACES = 3
 // Deeper lineage steps stop growing.
 const MAX_LINEAGE_STEPS = 2
 
-export type SimpleRowSwipe = {
+type SimpleRowSwipe = {
   onToggleRead: (item: Worktree) => void
   onTogglePin: (item: Worktree) => void
   pinned: boolean

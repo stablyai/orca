@@ -22,6 +22,7 @@ import { useClipboardWriter } from '../../platform/clipboard/clipboard'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { chatAttachmentPreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import type { MobileFilePreviewRouteParams } from '../preview/mobile-file-preview-route'
+import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { useRetryOnReadyResource } from '../preview/use-mobile-file-preview-load'
 
@@ -80,7 +81,11 @@ export function MobileChatAttachmentPreview({ params }: { params: MobileFilePrev
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={onActivate}
-      style={[styles.backButton, disabled && styles.saveButtonDisabled]}
+      style={({ pressed }) => [
+        styles.backButton,
+        disabled && styles.saveButtonDisabled,
+        pressed && pressedStyle
+      ]}
     >
       <Text style={styles.meta}>{label}</Text>
     </Pressable>

@@ -21,12 +21,12 @@ export {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from './opencode-model-refusals'
 
-export type AgentLaunchModelPreferenceRefusal = {
+type AgentLaunchModelPreferenceRefusal = {
   code: 'invalid_argument' | 'capability_unsupported'
   message: string
 }
 
-export type AgentLaunchModelPreferenceCheck =
+type AgentLaunchModelPreferenceCheck =
   | { preferences: Omit<AgentLaunchPreferences, 'listedEfforts'> | undefined }
   | { refusal: AgentLaunchModelPreferenceRefusal }
 

@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import { isAgentSessionQuestionAttentionKey } from '../../../../shared/agent-session/view/agent-session-attention'
+import { isAgentSessionQuestionAttentionKey } from '#shared/agent-session/view/agent-session-attention'
 import type { MobileNotificationDismissalStore } from './mobile-notification-dismissal-store'
 import type { StructuredQuestionRecovery } from './structured-question-recovery'
 import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'

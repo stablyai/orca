@@ -1,5 +1,5 @@
 import { watchChatSwitchSend } from '../../../telemetry/native-chat-switch-outcome'
-import { refuse } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { StructuredSendAnswer } from '../../agent-session-journal/submissions/journal-mail-observation'
 import { conversationCommandInFlight } from './structured-conversation-command-admission'
 import { sendStructuredAgentSessionTurn } from './structured-agent-session-host-mutations'

@@ -1,11 +1,11 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
-import type { Bot } from '../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import {
   botItemsChangeScope,
   type BotChangeScope,
   type BotNeedsYouCounts
-} from '../../../shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 import type { BotItemShown } from '#shared/bots/items/bot-item-question-view'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
@@ -29,7 +29,7 @@ import {
   type BotItemsRemote,
   type BotNeedsYouCountOptions
 } from './bot-items-ops'
-import type { ItemWaitEnded } from '../../../shared/automations/item-wait-events'
+import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'

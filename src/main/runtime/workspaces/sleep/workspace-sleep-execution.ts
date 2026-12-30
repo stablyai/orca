@@ -1,23 +1,23 @@
 import type {
   AgentSessionMovePauseRefusal,
   AgentSessionWorkspaceSleepResult
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
-import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { toRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/execution-host/execution-host'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type {
   WorkspaceChatStopReceipt,
   WorkspaceSleepHost,
   WorkspaceSleepNotice,
   WorkspaceSleepOutcome,
   WorkspaceSleepTarget
-} from '../../../../shared/workspace/lifecycle/workspace-sleep'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/workspace/lifecycle/workspace-sleep'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   requestRemoteWorktreeSleep,
   type RemoteWorkspaceCall
