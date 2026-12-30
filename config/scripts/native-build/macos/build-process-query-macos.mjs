@@ -68,7 +68,8 @@ export function buildProcessQueryMacos({
   const outputDir = join(root, 'native', 'process-query-macos', '.build', target)
   const output = join(outputDir, PROCESS_QUERY_EXECUTABLE)
   const fingerprint = processQueryFingerprint(root, target)
-  const stamp = `${output}.sha256`
+  // Not `.sha256`: a file of that name beside the helper is read as the helper's own checksum.
+  const stamp = `${output}.source-stamp`
   if (existsSync(output) && existsSync(stamp) && readFileSync(stamp, 'utf8') === fingerprint) {
     verifyMachO(output, arch)
     chmodSync(output, 0o755)
@@ -76,6 +77,7 @@ export function buildProcessQueryMacos({
   }
   mkdirSync(outputDir, { recursive: true })
   rmSync(stamp, { force: true })
+  rmSync(`${output}.sha256`, { force: true })
   rmSync(output, { force: true })
   const result = run(
     'xcrun',
