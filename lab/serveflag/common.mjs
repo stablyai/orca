@@ -176,7 +176,12 @@ export async function startSsh(build, data) {
     () => (existsSync(file) ? readFileSync(file, 'utf8') : ''),
     `SSH start in ${build.root}`
   )
-  return { ready, cli: null, log: () => '' }
+  const log = join(build.slot, 'orcad.log')
+  return {
+    ready,
+    cli: null,
+    log: () => (existsSync(log) ? readFileSync(log, 'utf8').slice(-4000) : '')
+  }
 }
 
 /** The server process of a build: its launcher with server arguments, not the CLI or a helper. */

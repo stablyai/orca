@@ -42,7 +42,7 @@ jobs:
     needs: build
     strategy:
       fail-fast: false
-      max-parallel: 6
+      max-parallel: ${{ fromJSON(needs.build.outputs.plan).parallel }}
       matrix:
         row: '${{ fromJSON(needs.build.outputs.plan).rows }}'
     name: '${{ matrix.row.name }} ${{ matrix.row.n }}'
@@ -95,11 +95,8 @@ jobs:
               gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-linux.AppImage -D ~/rel; chmod +x ~/rel/orca-linux.AppImage; export ORCA_APPIMAGE=$HOME/rel/orca-linux.AppImage
             fi
             node starts.mjs node "bench-$JOB_N.jsonl"
-          elif [ "$(get .kind)" = diag ]; then
-            O=(off,same,on on,off,same same,on,off on,same,off off,on,same same,off,on); N=$(get .n)
-            for i in $(seq 1 "$(get .rounds)"); do for P in 100 300 1000; do echo "{\"pause\":$P}" >> "bench-$JOB_N.jsonl"; DIAG_PAUSE=$P DIAG_ORDER=${O[$(((i + N) % 6))]} node diag.mjs 1 "bench-$JOB_N.jsonl"; done; done
           else
-            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl"
+            node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl" "$(get .n)" $(jq -r 'if .dry then "dry" else "" end' <<<"$PLAN")
           fi
       - if: always()
         uses: actions/upload-artifact@v7

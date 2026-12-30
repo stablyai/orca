@@ -15,12 +15,13 @@ Both sides are built from the same sources; only this PR differs. `off` = its pa
 | win     | windows-2025 | `orca serve`                                                 | 4 x 12        |
 | win-ssh | windows-2025 | the command a desktop sends over SSH                         | 4 x 12        |
 
-A round starts all three side by side, each with its own files and profile, and measures them in turns, in rotating order.
+A round starts all three side by side, each with its own files and profile, and measures them in turns. The six orders take turns over the rounds and jobs, so each build is first, second and third equally often.
 
 ## Numbers, server process only
 
 - `idle0`: 45 s after the last start. `idle1`: 240 s after all work. `peak`: highest value since the start. Linux: Pss, peak resident (`VmHWM`). macOS: physical footprint and its peak. Windows: private bytes and their peak.
 - `output`: time until a client has 100 MB of one terminal's output. `cpu`: the server's processor time for it.
+- A round in which a build dropped text during `output` gives that build no `output` and no `cpu`; at least three quarters of the rounds must have both, otherwise NO ANSWER.
 - `delay50`, `delay95`: median and 95th percentile of 200 key presses echoed in one terminal while another floods.
 
 One number per round: `on` against `off` as a difference of logarithms, in %. Mean and two-sided 95% t interval over all rounds.
@@ -38,7 +39,17 @@ A row set with a NO ANSWER is run once more, whole, with twice the rounds per jo
 
 The saving is whatever `idle1` and `peak` show, in MB with the interval. If neither has its interval wholly below 0 in a row set, the flag has no shown use there and the PR text says so.
 
-Every job counts, except one that ends without a result file; it is repeated once.
+Every job counts, except one that ends without a finished counted round for a reason outside Orca; it is repeated once. A job that breaks later counts with its finished rounds. A wait that runs out with the end mark in neither text nor image counts against Orca until shown otherwise: stop and report.
+
+## Dropped text
+
+When a client confirms output too slowly, the server drops held text and sends a screen image. The flag must not cause more of that.
+
+- Edge: at the end of each round, 40 blocks. In a block each build prints 10 MB while the client stands still at 6 MB, for the same time in all builds. `off` alone moves that time for the next block, 10 ms down after a drop and 10 ms up otherwise, so it drops about half the time on every machine. The six orders take turns. Number: share of floods with a drop per round, `on` minus `off`, in percentage points, mean and 95% t interval over all rounds.
+- Control: `same` inside ±7 points and `off` between 30 and 70%, otherwise NO ANSWER.
+- LOSS if the lower end is above 0. Passed if not and the upper end is at most +7 points. Otherwise NO ANSWER, run once more like the other numbers.
+- Without a pause: rounds with a drop per build, warm-up included, over the whole row set. LOSS if so many or more in `on` had a chance below 2.5% with all builds equal.
+- A LOSS in either means the PR doesn't merge.
 
 ## Starts and restarts
 
@@ -52,8 +63,10 @@ The finished trial (3 rounds on Linux, 2 over Windows SSH) led to one more: all 
 
 The self-update check first failed because its folder lacked the command that marks a server tarball, so the supervisor offered no updates; the PR was not changed for it.
 
-## Job `linux 4` of run 52651679342, written before any other job's result was read
+## Run 52651679342 is void
 
-It ended in the uncounted warm-up round with the PR build, waiting 180 s for an end mark. Very likely the mark came in a screen image, which `client.mjs` doesn't search: a client that pauses 300 ms at 6 of 10 MB causes this every time, on main and on the PR (run 52687475533). Not proven for this job, and not shown to be independent of the flag.
+Its job `linux 4` ended in the uncounted warm-up with the PR build, waiting 180 s for an end mark. Very likely the mark came in a screen image, which the client didn't search: a client that pauses 300 ms at 6 of 10 MB caused this every time, on main and on the PR (run 52687475533). Not proven for this job, and not shown to be independent of the flag.
 
-The rule has no answer for it. The exception is for a job "without a result file"; this one left a file, but without a finished round. The rule also doesn't say whether the client may be repaired. The same drop would shorten an `output` time unseen in the other jobs, since received bytes were not counted. Until this is decided no result is read and nothing is repeated.
+The other 11 jobs are void too: their files don't say whether text was dropped, and a drop would shorten a flood time unseen. No result of any of them was read. The lead decided this and the repeat of the whole run. The client now finds the mark in images, counts bytes and frames, and records server log and process state when a wait runs out.
+
+The section on dropped text, the order and the rule for broken jobs were added before the repeat. Nothing else changed.

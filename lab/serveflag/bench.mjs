@@ -1,4 +1,4 @@
-// LAB ONLY. node bench.mjs <serve|ssh> <off,same,on> <rounds> <out.jsonl>   see RULE.md
+// LAB ONLY. node bench.mjs <serve|ssh> <off,same,on> <rounds> <out.jsonl> <job number> [dry]   see RULE.md
 import { execFileSync } from 'node:child_process'
 import {
   appendFileSync,
@@ -29,9 +29,11 @@ import {
 } from './common.mjs'
 import { connect } from './client.mjs'
 
-const [kind, armList, roundsText, OUT] = process.argv.slice(2)
+const [kind, armList, roundsText, OUT, jobNumber, dry] = process.argv.slice(2)
 const ARMS = armList.split(',')
 const MB = 100
+const EDGE_BLOCKS = 40
+const EDGE_STEP_MS = 10
 const put = (row) => {
   appendFileSync(OUT, `${JSON.stringify({ job: process.env.JOB_N ?? '0', ...row })}\n`)
 }
@@ -80,13 +82,56 @@ function cpu(pid) {
 let marks = 0
 async function output(x, mb) {
   const mark = ++marks
-  const done = x.t1.until(`Q${mark}Z`)
+  x.t1.count()
+  const done = endMark(x, x.t1, `Q${mark}Z`)
   const c0 = cpu(x.pid)
   const t0 = performance.now()
   x.t1.run('out.js', mb, mark)
   const ms = (await done) - t0
   await sleep(300)
-  return { ms, cpu: cpu(x.pid) - c0 }
+  return { mb, ms, cpu: cpu(x.pid) - c0, ...seen(x.t1) }
+}
+
+const seen = (t) => ({ dropped: t.dropped(), where: t.where, ...t.seen })
+
+/** Waits for text or an image with the mark. If neither comes, records what the server is doing. */
+async function endMark(x, t, mark, ms) {
+  try {
+    return await t.until(mark, ms, true)
+  } catch (error) {
+    const silentMs = Math.round(performance.now() - t.lastOutput)
+    const row = { op: 'timeout', arm: x.arm, mark, error: error.message, silentMs, ...seen(t) }
+    try {
+      const before = cpu(x.pid)
+      await sleep(5000)
+      Object.assign(row, { cpuIn5s: cpu(x.pid) - before, memory: memory(x.pid) })
+      row.process = processes().find((p) => p.pid === x.pid) ?? 'gone'
+      if (!WINDOWS) {
+        row.state = execFileSync('ps', ['-o', 'state=,time=', '-p', String(x.pid)], {
+          encoding: 'utf8'
+        })
+      }
+      t.image = ''
+      t.ask()
+      await sleep(3000)
+      row.screenHasMark = t.image.includes(mark)
+      row.screenTail = t.image.slice(-300)
+    } catch (e) {
+      row.stateError = String(e)
+    }
+    row.connectionClosed = x.link.closed()
+    row.log = x.log().slice(-3000)
+    put(row)
+    throw error
+  }
+}
+
+/** 10 MB while the client stands still for `ms` at 6 MB: does the server drop text? */
+async function paused(x, ms) {
+  x.t1.pause = { at: 6e6, ms }
+  const row = await output(x, 10)
+  x.t1.pause = null
+  return row
 }
 
 async function delay(x, keys, data) {
@@ -96,7 +141,8 @@ async function delay(x, keys, data) {
   let ready = x.t2.until(`R${echo}Y`)
   x.t2.run('echo.js', echo)
   await ready
-  const flooded = x.t1.until(`Q${flood}Z`)
+  x.t1.count()
+  const flooded = endMark(x, x.t1, `Q${flood}Z`)
   x.t1.run('flood.js', stop, flood)
   await sleep(1500)
   const all = []
@@ -113,7 +159,7 @@ async function delay(x, keys, data) {
   ready = x.t2.until(`Q${echo}Z`)
   x.t2.type('\x04')
   await ready
-  return all
+  return { all, ...seen(x.t1) }
 }
 
 const source = join(LAB, 'released')
@@ -142,11 +188,27 @@ const alive = (pid) => {
   }
 }
 
-const rotated = (r) => ARMS.map((_, i) => ARMS[(i + r) % ARMS.length])
+// Every order equally often, so each build is first, second and third equally often.
+const ORDERS =
+  ARMS.length === 3
+    ? [
+        [0, 1, 2],
+        [1, 0, 2],
+        [1, 2, 0],
+        [2, 1, 0],
+        [2, 0, 1],
+        [0, 2, 1]
+      ]
+    : [
+        [0, 1],
+        [1, 0]
+      ]
+const orderOf = (n) => ORDERS[(n + 6 * ORDERS.length) % ORDERS.length].map((i) => ARMS[i])
+let edgeMs = 190
 // Round -1 fills the compile caches and is not counted.
 for (let r = -1; r < +roundsText; r++) {
   const S = {}
-  const order = r % 2 ? rotated(r + 1) : rotated(r + 1).toReversed()
+  const order = orderOf(r + +jobNumber)
   for (const arm of order) {
     const data = join(work, `data-${r}-${arm}`)
     mkdirSync(data, { recursive: true })
@@ -163,7 +225,14 @@ for (let r = -1; r < +roundsText; r++) {
     if (server.command.includes(FLAG) !== (arm === 'on')) {
       throw new Error(`${arm} has the wrong flags: ${server.command}`)
     }
-    S[arm] = { arm, data, pid: server.pid, cli: started.cli, ready: started.ready }
+    S[arm] = {
+      arm,
+      data,
+      pid: server.pid,
+      cli: started.cli,
+      ready: started.ready,
+      log: started.log
+    }
     put({ r, op: 'up', arm, cache, command: server.command.slice(0, 400) })
   }
   await sleep(r < 0 ? 5000 : 45_000)
@@ -175,7 +244,7 @@ for (let r = -1; r < +roundsText; r++) {
     x.link = await connect(x.ready, x.data)
     x.t1 = await x.link.terminal()
     x.t2 = await x.link.terminal()
-    await output(x, 10)
+    put({ r, op: 'first', arm, ...(await output(x, 10)) })
   }
   for (let turn = 0; turn < (r < 0 ? 1 : 3); turn++) {
     for (const arm of order) {
@@ -183,7 +252,7 @@ for (let r = -1; r < +roundsText; r++) {
     }
   }
   for (const arm of order) {
-    put({ r, op: 'delay', arm, all: await delay(S[arm], r < 0 ? 20 : 200, S[arm].data) })
+    put({ r, op: 'delay', arm, ...(await delay(S[arm], r < 0 ? 20 : 200, S[arm].data)) })
   }
   if (r >= 0) {
     // Eight more terminals, each with a full scrollback.
@@ -191,9 +260,11 @@ for (let r = -1; r < +roundsText; r++) {
       for (let i = 0; i < 8; i++) {
         const t = await S[arm].link.terminal()
         const mark = ++marks
-        const done = t.until(`Q${mark}Z`)
+        t.count()
+        const done = endMark(S[arm], t, `Q${mark}Z`)
         t.run('out.js', 1, mark)
         await done
+        put({ r, op: 'fill', arm, ...seen(t) })
       }
     }
     // Glibc gets freed memory back only after some idle minutes, and not at the same moment in each server.
@@ -201,6 +272,30 @@ for (let r = -1; r < +roundsText; r++) {
     for (const arm of order) {
       put({ r, op: 'idle1', arm, ...memory(S[arm].pid) })
     }
+  }
+  if (dry && r < 0) {
+    // The two things the first version could not see: a mark in an image, and why a wait ran out.
+    for (const arm of order) {
+      const row = await paused(S[arm], 1000)
+      put({ r, op: 'forced', arm, ...row })
+      if (!row.dropped || row.where !== 'image') {
+        throw new Error(`forced drop not seen: ${JSON.stringify(row)}`)
+      }
+    }
+    S[order[0]].t1.count()
+    await endMark(S[order[0]], S[order[0]].t1, 'NEVERSENT', 3000).catch(() => {})
+  }
+  // Last, so that nothing above changes. All builds get the same pause; the first build alone moves it, to where it drops half the time.
+  for (let block = 0; block < EDGE_BLOCKS; block++) {
+    let moved = 0
+    for (const arm of orderOf(block)) {
+      const row = await paused(S[arm], edgeMs)
+      put({ r, op: 'edge', arm, block, pause: edgeMs, ...row })
+      if (arm === ARMS[0]) {
+        moved = row.dropped ? -EDGE_STEP_MS : EDGE_STEP_MS
+      }
+    }
+    edgeMs = Math.min(1500, Math.max(20, edgeMs + moved))
   }
   for (const arm of order) {
     S[arm].link.close()
