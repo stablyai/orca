@@ -413,7 +413,7 @@ it("never takes the pane's own screen for a repair of what it lost", async () =>
   const { getMainBufferSnapshot, answer } = createSnapshotRequests()
   const { session, writes } = createRemotePane(getMainBufferSnapshot)
   session.markHiddenOutputRestoreNeeded()
-  const own = { data: 'own screen', seq: 104, source: 'renderer' }
+  const own = { data: 'own screen', seq: 104, source: 'renderer', hostCopyLate: true }
   answer(0, own)
   await vi.advanceTimersByTimeAsync(HIDDEN_OUTPUT_RESTORE_FLOOD_SUPPRESS_MS)
   expect(getMainBufferSnapshot).toHaveBeenCalledTimes(2)

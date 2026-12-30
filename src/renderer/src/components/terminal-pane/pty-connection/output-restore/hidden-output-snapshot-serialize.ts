@@ -47,8 +47,7 @@ export function bindSerializeHiddenOutputSnapshot(
     }
     if (session.canUseMainBufferSnapshot(ptyId)) {
       const snapshot = await window.api.pty.getMainBufferSnapshot(ptyId, opts)
-      // Main sends back this pane's own screen when the host's copy is late; that repairs nothing.
-      if (snapshot?.source === 'renderer') {
+      if (snapshot?.hostCopyLate) {
         return { kind: 'retry-worthy', source: 'local' }
       }
       return snapshot ? { kind: 'snapshot', snapshot } : { kind: 'unavailable' }
