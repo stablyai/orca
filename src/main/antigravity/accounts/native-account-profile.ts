@@ -22,7 +22,7 @@ export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['re
 
 export function privateAccountLogin(vault: AntigravityAccountVault) {
   const row = vault.accounts.find((account) => account.id === vault.selectedAccountId)
-  if (!row || (row.signedOutAt ?? -1) >= row.updatedAt) {
+  if (!row || row.profileOwnerMismatch || (row.signedOutAt ?? -1) >= row.updatedAt) {
     return null
   }
   const { id: accountId, email, subject, authMethod } = row
@@ -47,6 +47,7 @@ export async function selectPrivateAccount(
       previous === guard.source &&
       id !== previous &&
       selected &&
+      !selected.profileOwnerMismatch &&
       selected.updatedAt > (selected.signedOutAt ?? -1) &&
       eligible?.() &&
       (await guard.prepare())
@@ -147,16 +148,20 @@ async function syncAccountProfile(
     })
     if (next === 'mismatch') {
       countAgy('identity_mismatch')
-      if ((row.signedOutAt ?? -1) < row.updatedAt) {
-        row.signedOutAt = Math.max(now(), row.updatedAt)
+      if (!row.profileOwnerMismatch) {
+        row.profileOwnerMismatch = true
         await store.write(vault)
       }
       throw new Error('Sign in again with the original Antigravity account.')
     }
-    if (next && next.contents !== row.credentials) {
+    const changed = next && next.contents !== row.credentials
+    if (changed) {
       row.credentials = next.contents
       row.updatedAt = now()
       delete row.signedOutAt
+    }
+    if (changed || row.profileOwnerMismatch) {
+      delete row.profileOwnerMismatch
       await store.write(vault)
     }
     if (terminal) {
@@ -175,11 +180,15 @@ export async function removePrivateAccount(
   const { antigravityProfileDir, withAntigravityProfileLock } =
     await import('../profiles/antigravity-profile-paths')
   const { removeProfileCredentials } = await import('../profiles/antigravity-profile-credential')
-  return withAntigravityProfileLock(antigravityProfileDir(userData, id), () =>
-    removeAntigravityVaultAccount(store, id, undefined, () =>
-      removeProfileCredentials(userData, id)
-    )
+  const { removeAccountChatLogins } = await import('../sessions/removed-account-chat-logins')
+  let accounts: AntigravityAccountVault['accounts'] = []
+  const vault = await withAntigravityProfileLock(antigravityProfileDir(userData, id), () =>
+    removeAntigravityVaultAccount(store, id, undefined, (before) => {
+      accounts = before
+      return removeProfileCredentials(userData, id)
+    })
   )
+  return { vault, removeCopies: () => removeAccountChatLogins(userData, id, accounts) }
 }
 
 export function profileUsageRead(
