@@ -449,7 +449,6 @@
     "pairScan": {
       "invalidQrCode": "Not a valid Orca QR code",
       "invalidPairingCode": "Not a valid pairing code — copy it from your computer and paste again",
-      "pairingFailed": "Pairing failed: {{error}}",
       "openSettings": "Open Settings",
       "pasteCodeTitle": "Paste pairing code",
       "pasteCodeMessage": "Copy the code shown under the QR on your computer.",
@@ -524,7 +523,6 @@
       "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
-      "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
       "codeExpired": "This code expired or was already used. Show a new one on your computer.",
       "noAnswer": "Your computer didn’t answer. Make sure it’s awake with Orca open, then try again.",
       "looking": "Looking for your computer…",
@@ -1001,7 +999,8 @@
     },
     "emptyState": {
       "connectComputer": "Connect your computer",
-      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile."
+      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile.",
+      "getOrca": "No Orca on your computer yet? Get it at orca.dev"
     },
     "listFooter": {
       "openTasksOn": "Open Tasks on"
@@ -1050,6 +1049,12 @@
       "more": "More",
       "activity": "Activity",
       "sessions": "Threads"
+    },
+    "tabBar": {
+      "workspaces": "Workspaces",
+      "activity": "Activity",
+      "automations": "Automations",
+      "artifacts": "Artifacts"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -3260,8 +3265,7 @@
       "copyCommand": "Copy {{label}}",
       "nothingToCopy": "Nothing to copy",
       "runCommand": "Run {{label}}",
-      "editCommand": "Edit {{label}}",
-      "deleteCommand": "Delete {{label}}"
+      "editCommand": "Edit {{label}}"
     },
     "quickCommandsList": {
       "searchPlaceholder": "Search quick commands...",
@@ -3450,8 +3454,8 @@
       "messageNotSent": "Message not sent"
     },
     "terminalActionSheetActions": {
-      "switchToDesktop": "Switch to desktop",
-      "switchToPhone": "Switch to phone",
+      "useDesktopWidth": "Use desktop width",
+      "fitToPhone": "Fit to phone",
       "rename": "Rename",
       "clearTerminal": "Clear terminal"
     },
@@ -4002,8 +4006,8 @@
       "stopWorking": "{{title}} is still working. Closing the tab stops it.",
       "stopConfirm": "Stop and close",
       "olderCount": "{{count}} older",
-      "closeFinished_one": "Close {{count}} finished tab",
-      "closeFinished_other": "Close {{count}} finished tabs",
+      "closeFinished": "Close finished",
+      "tabs": "Tabs",
       "closeFinishedTitle_one": "Close {{count}} finished tab?",
       "closeFinishedTitle_other": "Close {{count}} finished tabs?"
     },
@@ -10694,7 +10698,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Couldn’t check artifact sharing. Try again to check this computer.",
     "openError": "Couldn’t open the link",
     "back": "Back to artifacts",
     "phone": "Use phone layout",

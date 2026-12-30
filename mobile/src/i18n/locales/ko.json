@@ -261,7 +261,6 @@
       "invalidPairingCode": "유효한 페어링 코드가 아닙니다. 컴퓨터에서 코드를 복사해 다시 붙여넣으세요.",
       "invalidQrCode": "유효한 Orca QR 코드가 아닙니다.",
       "openSettings": "설정 열기",
-      "pairingFailed": "페어링 실패: {{error}}",
       "pasteCodeMessage": "컴퓨터의 QR 코드 아래에 표시된 코드를 복사하세요.",
       "pasteCodePlaceholder": "orca://pair?code=... 또는 코드 붙여넣기",
       "pasteCodeTitle": "페어링 코드 붙여넣기",
@@ -330,7 +329,6 @@
       "predictiveEchoStyle": "예측 텍스트 스타일"
     },
     "pairing": {
-      "connectTimedOut": "컴퓨터가 {{seconds}}초 안에 응답하지 않았습니다.",
       "codeExpired": "이 코드는 만료되었거나 이미 사용되었습니다. 컴퓨터에 새 코드를 표시하세요.",
       "noAnswer": "컴퓨터가 응답하지 않았습니다. 컴퓨터가 절전 상태가 아니고 Orca가 열려 있는지 확인한 후 다시 시도하세요.",
       "looking": "컴퓨터를 찾는 중…",
@@ -3331,7 +3329,8 @@
     },
     "emptyState": {
       "connectComputer": "컴퓨터 연결",
-      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요."
+      "openSettingsMobile": "컴퓨터에서 Orca를 열고 설정 → 모바일로 이동하세요.",
+      "getOrca": "컴퓨터에 아직 Orca가 없나요? orca.dev에서 받으세요"
     },
     "automationsTab": {
       "connectDesktop": "자동화를 보고 실행하려면 {{desktop}}에 연결하세요.",
@@ -3380,6 +3379,12 @@
       "more": "더 보기",
       "activity": "활동",
       "sessions": "스레드"
+    },
+    "tabBar": {
+      "workspaces": "워크스페이스",
+      "activity": "활동",
+      "automations": "자동화",
+      "artifacts": "아티팩트"
     },
     "usage": {
       "active": "사용 중",
@@ -4776,7 +4781,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} 복사",
       "copyFailed": "복사하지 못함",
-      "deleteCommand": "{{label}} 삭제",
       "editCommand": "{{label}} 편집",
       "nothingToCopy": "복사할 내용 없음",
       "runCommand": "{{label}} 실행"
@@ -4869,8 +4873,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "터미널 지우기",
       "rename": "이름 바꾸기",
-      "switchToDesktop": "데스크톱 모드로 전환",
-      "switchToPhone": "휴대폰 모드로 전환"
+      "useDesktopWidth": "데스크톱 너비 사용",
+      "fitToPhone": "휴대폰에 맞추기"
     },
     "terminalLiveInputStatus": {
       "listening": "듣는 중",
@@ -5245,8 +5249,8 @@
       "stopWorking": "{{title}}이(가) 아직 작업 중입니다. 탭을 닫으면 중지됩니다.",
       "stopConfirm": "중지하고 닫기",
       "olderCount": "오래된 탭 {{count}}개",
-      "closeFinished_one": "완료된 탭 {{count}}개 닫기",
-      "closeFinished_other": "완료된 탭 {{count}}개 닫기",
+      "closeFinished": "완료된 탭 닫기",
+      "tabs": "탭",
       "closeFinishedTitle_one": "완료된 탭 {{count}}개를 닫을까요?",
       "closeFinishedTitle_other": "완료된 탭 {{count}}개를 닫을까요?"
     },
@@ -10760,7 +10764,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "아티팩트 공유를 확인하지 못했습니다. 다시 시도하여 이 컴퓨터를 확인하세요.",
     "openError": "링크를 열지 못했습니다",
     "back": "아티팩트로 돌아가기",
     "phone": "휴대폰 레이아웃 사용",

@@ -189,7 +189,6 @@
       "invalidPairingCode": "配對碼無效，請從電腦複製後重新貼上",
       "invalidQrCode": "無效的 Orca QR Code",
       "openSettings": "開啟設定",
-      "pairingFailed": "配對失敗：{{error}}",
       "pasteCodeMessage": "複製電腦上 QR Code 下方顯示的配對碼。",
       "pasteCodePlaceholder": "orca://pair?code=... 或貼上配對碼",
       "pasteCodeTitle": "貼上配對碼",
@@ -258,7 +257,6 @@
       "predictiveEchoStyle": "預測文字樣式"
     },
     "pairing": {
-      "connectTimedOut": "你的電腦在 {{seconds}} 秒內沒有回應。",
       "codeExpired": "此配對碼已過期或已被使用。請在電腦上顯示新的配對碼。",
       "noAnswer": "你的電腦沒有回應。請確認電腦未進入睡眠且已開啟 Orca，然後再試一次。",
       "looking": "正在尋找你的電腦…",
@@ -3218,7 +3216,8 @@
     },
     "emptyState": {
       "connectComputer": "連線至你的電腦",
-      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。"
+      "openSettingsMobile": "在電腦上開啟 Orca，然後前往「設定」→「行動版」。",
+      "getOrca": "電腦上還沒有 Orca？前往 orca.dev 取得"
     },
     "automationsTab": {
       "connectDesktop": "請連線 {{desktop}}，才能檢視及執行自動化。",
@@ -3267,6 +3266,12 @@
       "more": "更多",
       "activity": "活動",
       "sessions": "討論串"
+    },
+    "tabBar": {
+      "workspaces": "工作區",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成品"
     },
     "usage": {
       "active": "使用中",
@@ -4701,7 +4706,6 @@
     "quickCommandRow": {
       "copyCommand": "複製 {{label}}",
       "copyFailed": "無法複製",
-      "deleteCommand": "刪除 {{label}}",
       "editCommand": "編輯 {{label}}",
       "nothingToCopy": "無可複製內容",
       "runCommand": "執行 {{label}}"
@@ -4794,8 +4798,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "清除終端機",
       "rename": "重新命名",
-      "switchToDesktop": "切換為桌面模式",
-      "switchToPhone": "切換為手機模式"
+      "useDesktopWidth": "使用桌面寬度",
+      "fitToPhone": "符合手機寬度"
     },
     "terminalLiveInputStatus": {
       "listening": "正在聆聽",
@@ -5176,9 +5180,9 @@
       "stopWorking": "{{title}} 仍在工作中。關閉分頁會將其停止。",
       "stopConfirm": "停止並關閉",
       "olderCount": "較舊的 {{count}} 個",
-      "closeFinished_other": "關閉 {{count}} 個已完成的分頁",
+      "closeFinished": "關閉已完成",
+      "tabs": "分頁",
       "closeFinishedTitle_other": "要關閉 {{count}} 個已完成的分頁嗎？",
-      "closeFinished_one": "關閉 {{count}} 個已完成的分頁",
       "closeFinishedTitle_one": "要關閉 {{count}} 個已完成的分頁嗎？"
     },
     "tabMenu": {
@@ -10694,7 +10698,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "無法檢查成品分享狀態。請再試一次以檢查這台電腦。",
     "openError": "無法開啟連結",
     "back": "返回成品",
     "phone": "使用手機版面",

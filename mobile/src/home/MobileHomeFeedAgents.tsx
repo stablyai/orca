@@ -12,6 +12,7 @@ import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
+import { ListMoves } from '../components/motion/ListMoves'
 import { MobileHomeFeedAskRow } from './MobileHomeFeedAskRow'
 import { feedAskRows, feedAskText, type FeedAskRow } from './feed-ask-rows'
 import type { HomeBotRow } from './bots/home-bot-row-views'
@@ -21,33 +22,24 @@ import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 import { FEED_ASKS_SHOWN, type FeedAsk } from './use-feed-asks'
 import type { HomeAnswers } from './use-home-answers'
-import { type ListOrderHold, useHeldListOrder } from './tabs/use-list-order-hold'
+import { type ListOrderHold, useStillWhileHeld } from './tabs/use-list-order-hold'
 import { useOpenFeedAsk } from './use-open-feed-ask'
 
 // Enough to see what's running without pushing Computers off the first screen; Sessions has the rest.
 export const FEED_WORKING_SHOWN = 3
 const noToggle = () => {}
-const agentRowKey = (row: AgentListRow) => row.key
-const feedAskRowKey = (line: FeedAskRow) => line.key
-
-// A new row must appear at its live rank even if the preceding row is below the cutoff.
-function mergeFeedOrder(previous: string[], live: readonly string[]): string[] {
-  const current = new Set(live)
-  const known = new Set(previous)
-  if (known.size !== previous.length || current.size !== live.length) {
-    return [...live]
-  }
-  const kept = previous.filter((key) => current.has(key))
-  let index = 0
-  return live.map((key) => (known.has(key) ? kept[index++]! : key))
-}
+const askHost = (line: FeedAskRow) =>
+  line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId
+// A plain chat is known by its workspace.
+const askTitle = (line: FeedAskRow) =>
+  line.kind === 'agent' ? line.ask.row.entry.workspaceName : line.bot.title
 
 /**
  * Feed's agents: one row per thing waiting on you, each saying what (a chat's ask, an item's question,
  * someone asking to use a bot), then what's working and where. With nothing waiting, Working leads;
  * with nothing at all, one muted line says so while a computer answers, and as of when once none does.
  */
-export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
+export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(live: {
   rows: readonly AgentListRow[]
   asks: readonly FeedAsk[]
   /** What waited on computers Home gave up reaching: listed after the rest, not counted. */
@@ -76,21 +68,21 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   bots: readonly HomeBotRow[]
   holdOrder: ListOrderHold
 }) {
+  const props = useStillWhileHeld(live, live.holdOrder)
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const locale = useMobileUiLocale()
-  const { asks, awayAsks, holdOrder } = props
+  const { asks, awayAsks } = props
   const { answering, silentSince } = props.answers
   const readTime = (at: number) => formatOfflineAsOfTime(at, t, locale)
   const working = useMemo(
     () => props.rows.filter((row) => rowWorks(row, props.now)),
     [props.rows, props.now]
   )
-  const heldWorking = useHeldListOrder(working, agentRowKey, holdOrder, { merge: mergeFeedOrder })
   const hostById = new Map(props.hosts.map((host) => [host.id, host]))
   // Named only when what's working really spans computers.
-  const nameDesktop = new Set(heldWorking.map((agent) => agent.hostId)).size > 1
-  const shownWorking = heldWorking.slice(0, FEED_WORKING_SHOWN)
+  const nameDesktop = new Set(working.map((agent) => agent.hostId)).size > 1
+  const shownWorking = working.slice(0, FEED_WORKING_SHOWN)
   const shownWorkspaces = shownWorking.map(agentRowWorkspaceKey)
   const sharesWorkspace = (key: string) =>
     shownWorkspaces.indexOf(key) !== shownWorkspaces.lastIndexOf(key)
@@ -121,21 +113,25 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
     }
   })
   const askRow = (line: FeedAskRow) => {
-    const silentAt =
-      silentSince[line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId]
+    const hostId = askHost(line)
+    const silentAt = silentSince[hostId]
+    const sharesTitle = shownLines.some(
+      (other) => askTitle(other) === askTitle(line) && askHost(other) !== hostId
+    )
+    const computer = sharesTitle ? (hostById.get(hostId) ?? null) : null
     const silent = silentAt !== undefined
     const age = silent
       ? t('components.hostOfflineBanner.asOf', 'As of {{time}}', { time: readTime(silentAt) })
       : formatTimeAgo(line.at, props.now, t)
     if (line.kind === 'agent') {
-      // A plain chat is known by its workspace.
       const { row: agent } = line.ask
       const { agentType } = agent.entry.agent
       return (
         <MobileHomeFeedAskRow
           key={line.key}
           leading={agentType ? <MobileAgentIcon agentId={agentType} size={16} /> : null}
-          title={agent.entry.workspaceName}
+          title={askTitle(line)}
+          computer={computer}
           ask={feedAskText(line.ask, t)}
           more={0}
           age={age}
@@ -158,7 +154,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             circular
           />
         }
-        title={bot.title}
+        title={askTitle(line)}
+        computer={computer}
         ask={feedAskText(line.first, t)}
         more={line.more}
         age={age}
@@ -173,10 +170,9 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
     () => feedAskRows([...asks, ...awayAsks], props.bots, props.unfetchedItemsByBot),
     [asks, awayAsks, props.bots, props.unfetchedItemsByBot]
   )
-  const heldLines = useHeldListOrder(lines, feedAskRowKey, holdOrder, { merge: mergeFeedOrder })
-  const shownLines = heldLines.slice(0, FEED_ASKS_SHOWN)
+  const shownLines = lines.slice(0, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
-  const hiddenAsks = heldLines
+  const hiddenAsks = lines
     .slice(FEED_ASKS_SHOWN)
     .map((line) => (line.kind === 'agent' ? line.ask : line.first))
   // Activity lists no computer that is away; Threads still lists its chats.
@@ -185,7 +181,8 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const moreAsks = hiddenAsks.length - moreAway.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)
   const lastAnsweredAt = Math.max(0, ...Object.values(silentSince))
-  const moreWorking = heldWorking.length - FEED_WORKING_SHOWN
+  const moreWorking = working.length - FEED_WORKING_SHOWN
+  const shown = useMemo(() => [lines, working], [lines, working])
   if (props.pending) {
     return <>{props.placeholder}</>
   }
@@ -252,6 +249,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           ) : null}
         </>
       ) : null}
+      <ListMoves inline data={shown} />
     </>
   )
 })

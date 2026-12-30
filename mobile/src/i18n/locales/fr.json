@@ -265,7 +265,6 @@
       "invalidPairingCode": "Code d'appairage invalide — copiez-le depuis votre ordinateur et collez-le à nouveau.",
       "invalidQrCode": "QR code Orca invalide",
       "openSettings": "Ouvrir les paramètres",
-      "pairingFailed": "Échec de l'appairage : {{error}}",
       "pasteCodeMessage": "Copiez le code affiché sous le QR code sur votre ordinateur.",
       "pasteCodePlaceholder": "orca://pair?code=... ou collez le code",
       "pasteCodeTitle": "Coller le code d'appairage",
@@ -337,7 +336,6 @@
       "predictiveEchoStyle": "Style du texte prédit"
     },
     "pairing": {
-      "connectTimedOut": "Votre ordinateur n’a pas répondu en {{seconds}} secondes.",
       "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur.",
       "noAnswer": "Votre ordinateur n’a pas répondu. Vérifiez qu’il n’est pas en veille et qu’Orca est ouvert, puis réessayez.",
       "looking": "Recherche de votre ordinateur…",
@@ -3374,7 +3372,8 @@
     },
     "emptyState": {
       "connectComputer": "Connectez votre ordinateur",
-      "openSettingsMobile": "Ouvrez Orca sur votre ordinateur, puis Paramètres → Mobile."
+      "openSettingsMobile": "Ouvrez Orca sur votre ordinateur, puis Paramètres → Mobile.",
+      "getOrca": "Pas encore Orca sur votre ordinateur ? Téléchargez-le sur orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Connectez {{desktop}} pour afficher et exécuter des automatisations.",
@@ -3423,6 +3422,12 @@
       "more": "Plus",
       "activity": "Activité",
       "sessions": "Discussions"
+    },
+    "tabBar": {
+      "workspaces": "Espaces",
+      "activity": "Activité",
+      "automations": "Routines",
+      "artifacts": "Artefacts"
     },
     "usage": {
       "active": "Actif",
@@ -4903,7 +4908,6 @@
     "quickCommandRow": {
       "copyCommand": "Copier {{label}}",
       "copyFailed": "Impossible de copier",
-      "deleteCommand": "Supprimer {{label}}",
       "editCommand": "Modifier {{label}}",
       "nothingToCopy": "Rien à copier",
       "runCommand": "Exécuter {{label}}"
@@ -4996,8 +5000,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Effacer le terminal",
       "rename": "Renommer",
-      "switchToDesktop": "Passer en mode ordinateur",
-      "switchToPhone": "Passer en mode téléphone"
+      "useDesktopWidth": "Utiliser la largeur bureau",
+      "fitToPhone": "Adapter au téléphone"
     },
     "terminalLiveInputStatus": {
       "listening": "Écoute en cours",
@@ -5373,9 +5377,8 @@
       "stopWorking": "{{title}} travaille encore. Fermer l’onglet l’arrêtera.",
       "stopConfirm": "Arrêter et fermer",
       "olderCount": "Plus anciens : {{count}}",
-      "closeFinished_many": "Fermer {{count}} onglets terminés",
-      "closeFinished_one": "Fermer {{count}} onglet terminé",
-      "closeFinished_other": "Fermer {{count}} onglets terminés",
+      "closeFinished": "Fermer les terminés",
+      "tabs": "Onglets",
       "closeFinishedTitle_many": "Fermer {{count}} onglets terminés ?",
       "closeFinishedTitle_one": "Fermer {{count}} onglet terminé ?",
       "closeFinishedTitle_other": "Fermer {{count}} onglets terminés ?"
@@ -10986,7 +10989,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Impossible de vérifier le partage d’artefacts. Réessayez pour vérifier cet ordinateur.",
     "openError": "Impossible d’ouvrir le lien",
     "back": "Retour aux artefacts",
     "phone": "Utiliser la mise en page pour téléphone",

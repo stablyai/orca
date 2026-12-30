@@ -189,7 +189,6 @@
       "invalidPairingCode": "Geçerli bir eşleştirme kodu değil — bilgisayarınızdan kopyalayıp yeniden yapıştırın",
       "invalidQrCode": "Geçerli bir Orca QR kodu değil",
       "openSettings": "Ayarları Aç",
-      "pairingFailed": "Eşleştirme yapılamadı: {{error}}",
       "pasteCodeMessage": "Bilgisayarınızda QR kodunun altında gösterilen kodu kopyalayın.",
       "pasteCodePlaceholder": "orca://pair?code=... veya kodu yapıştırın",
       "pasteCodeTitle": "Eşleştirme kodunu yapıştır",
@@ -258,7 +257,6 @@
       "predictiveEchoStyle": "Tahmin edilen metin stili"
     },
     "pairing": {
-      "connectTimedOut": "Bilgisayarınız {{seconds}} saniye içinde yanıt vermedi.",
       "codeExpired": "Bu kodun süresi doldu veya kod daha önce kullanıldı. Bilgisayarınızda yeni bir kod gösterin.",
       "noAnswer": "Bilgisayarınız yanıt vermedi. Uyku modunda olmadığından ve Orca'nın açık olduğundan emin olup tekrar deneyin.",
       "looking": "Bilgisayarınız aranıyor…",
@@ -3222,7 +3220,8 @@
     },
     "emptyState": {
       "connectComputer": "Bilgisayarınızı bağlayın",
-      "openSettingsMobile": "Bilgisayarınızda Orca'yı açın, ardından Ayarlar → Mobil bölümüne gidin."
+      "openSettingsMobile": "Bilgisayarınızda Orca'yı açın, ardından Ayarlar → Mobil bölümüne gidin.",
+      "getOrca": "Bilgisayarınızda henüz Orca yok mu? orca.dev adresinden edinin"
     },
     "automationsTab": {
       "connectDesktop": "Otomasyonları görüntülemek ve çalıştırmak için {{desktop}} ile bağlantı kurun.",
@@ -3268,6 +3267,12 @@
       "more": "Diğer",
       "activity": "Etkinlik",
       "sessions": "İleti dizileri"
+    },
+    "tabBar": {
+      "workspaces": "Alanlar",
+      "activity": "Etkinlik",
+      "automations": "Otomasyon",
+      "artifacts": "Artifact'ler"
     },
     "usage": {
       "active": "Etkin",
@@ -4697,7 +4702,6 @@
     "quickCommandRow": {
       "copyCommand": "{{label}} komutunu kopyala",
       "copyFailed": "Kopyalanamadı",
-      "deleteCommand": "{{label}} komutunu sil",
       "editCommand": "{{label}} komutunu düzenle",
       "nothingToCopy": "Kopyalanacak bir şey yok",
       "runCommand": "{{label}} komutunu çalıştır"
@@ -4790,8 +4794,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Terminali Temizle",
       "rename": "Yeniden Adlandır",
-      "switchToDesktop": "Masaüstü Moduna Geç",
-      "switchToPhone": "Telefon Moduna Geç"
+      "useDesktopWidth": "Masaüstü genişliğini kullan",
+      "fitToPhone": "Telefona sığdır"
     },
     "terminalLiveInputStatus": {
       "listening": "Dinliyor",
@@ -5132,8 +5136,8 @@
       "stopWorking": "{{title}} hâlâ çalışıyor. Sekmeyi kapatmak işlemi durdurur.",
       "stopConfirm": "Durdur ve kapat",
       "olderCount": "{{count}} daha eski",
-      "closeFinished_one": "Biten {{count}} sekmeyi kapat",
-      "closeFinished_other": "Biten {{count}} sekmeyi kapat",
+      "closeFinished": "Bitenleri kapat",
+      "tabs": "Sekmeler",
       "closeFinishedTitle_one": "Biten {{count}} sekme kapatılsın mı?",
       "closeFinishedTitle_other": "Biten {{count}} sekme kapatılsın mı?"
     },
@@ -10730,7 +10734,6 @@
     "clean": "Temiz"
   },
   "artifacts": {
-    "checkFailed": "Artifact paylaşımı denetlenemedi. Bu bilgisayarı denetlemek için yeniden deneyin.",
     "openError": "Bağlantı açılamadı",
     "back": "Artifact'lere dön",
     "phone": "Telefon düzenini kullan",

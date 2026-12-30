@@ -7,6 +7,7 @@ import type { TerminalFrame } from '../webview/terminal-webview-messages'
 import { noteExplicitTerminalOpen } from './streaming/mobile-terminal-stream-subscribe'
 import { useReconcileVisibleTerminalSubscriptions } from './streaming/use-reconcile-visible-terminal-subscriptions'
 import { useMobileSessionTerminalInputSenders } from './use-mobile-session-terminal-input-senders'
+import { useTerminalLastRows } from './use-terminal-last-rows'
 
 export function useMobileSessionTerminalWebview(
   scope: Pick<
@@ -29,6 +30,7 @@ export function useMobileSessionTerminalWebview(
     | 'terminalSubscriber'
     | 'streamDisplay'
     | 'tabApplication'
+    | 'tabReconciliation'
     | 'documentReaders'
     | 'keyboardState'
     | 'tabSwitching'
@@ -122,10 +124,14 @@ export function useMobileSessionTerminalWebview(
     }
   }, [terminals, terminalPaneViewportsRef])
 
+  const { keepTerminalLastRows, drawTerminalLastRows } = useTerminalLastRows(scope)
   const handleTerminalWebReady = useCallback(
     (handle: string) => {
       const wasAlreadyReady = webReadyHandlesRef.current.has(handle)
       webReadyHandlesRef.current.add(handle)
+      if (!wasAlreadyReady) {
+        drawTerminalLastRows(handle)
+      }
       nativeChatStream.notifyWebReady(handle, wasAlreadyReady)
       terminalDiagnosticsRef.current.webViewReady(
         handle,
@@ -157,7 +163,13 @@ export function useMobileSessionTerminalWebview(
         subscribeToTerminal(handle)
       }
     },
-    [nativeChatStream, subscribeToTerminal, terminalResume, unsubscribeTerminal]
+    [
+      drawTerminalLastRows,
+      nativeChatStream,
+      subscribeToTerminal,
+      terminalResume,
+      unsubscribeTerminal
+    ]
   )
 
   const notifyTerminalFrame = useCallback(
@@ -312,6 +324,7 @@ export function useMobileSessionTerminalWebview(
     sendTerminalOrderedInput,
     stopTerminalScroll,
     setTerminalWebViewRef,
+    keepTerminalLastRows,
     handleTerminalWebReady,
     notifyTerminalFrame,
     notifyTerminalPaneFrame,

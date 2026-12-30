@@ -261,7 +261,6 @@
       "invalidPairingCode": "ペアリングコードが無効です。コンピュータからコピーして、もう一度貼り付けてください。",
       "invalidQrCode": "Orca の有効な QR コードではありません",
       "openSettings": "設定を開く",
-      "pairingFailed": "ペアリングに失敗しました：{{error}}",
       "pasteCodeMessage": "コンピュータの QR コードの下に表示されているコードをコピーしてください。",
       "pasteCodePlaceholder": "orca://pair?code=... またはコードを貼り付け",
       "pasteCodeTitle": "ペアリングコードを貼り付け",
@@ -330,7 +329,6 @@
       "predictiveEchoStyle": "予測テキストのスタイル"
     },
     "pairing": {
-      "connectTimedOut": "{{seconds}} 秒以内にコンピュータから応答がありませんでした。",
       "codeExpired": "このコードは期限切れか、すでに使用されています。コンピュータで新たにコードを表示してください。",
       "noAnswer": "コンピュータから応答がありませんでした。スリープしておらず、Orca が開いていることを確認して、もう一度お試しください。",
       "looking": "コンピュータを探しています…",
@@ -3287,7 +3285,8 @@
     },
     "emptyState": {
       "connectComputer": "コンピュータを接続",
-      "openSettingsMobile": "コンピュータで Orca を開き、「設定」→「モバイル」に進んでください。"
+      "openSettingsMobile": "コンピュータで Orca を開き、「設定」→「モバイル」に進んでください。",
+      "getOrca": "コンピュータにまだ Orca がありませんか？orca.dev で入手できます"
     },
     "automationsTab": {
       "connectDesktop": "自動化を表示・実行するには、{{desktop}} に接続してください。",
@@ -3336,6 +3335,12 @@
       "more": "その他",
       "activity": "アクティビティ",
       "sessions": "スレッド"
+    },
+    "tabBar": {
+      "workspaces": "スペース",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成果物"
     },
     "usage": {
       "active": "使用中",
@@ -4770,7 +4775,6 @@
     "quickCommandRow": {
       "copyCommand": "「{{label}}」をコピー",
       "copyFailed": "コピーできませんでした",
-      "deleteCommand": "「{{label}}」を削除",
       "editCommand": "「{{label}}」を編集",
       "nothingToCopy": "コピーする内容がありません",
       "runCommand": "「{{label}}」を実行"
@@ -4863,8 +4867,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "ターミナルをクリア",
       "rename": "名前を変更する",
-      "switchToDesktop": "デスクトップ表示に切り替え",
-      "switchToPhone": "スマートフォン表示に切り替え"
+      "useDesktopWidth": "デスクトップ幅を使う",
+      "fitToPhone": "スマートフォンに合わせる"
     },
     "terminalLiveInputStatus": {
       "listening": "聞き取り中",
@@ -5239,9 +5243,9 @@
       "stopWorking": "{{title}} はまだ作業中です。タブを閉じると停止します。",
       "stopConfirm": "停止して閉じる",
       "olderCount": "以前の {{count}} 件",
-      "closeFinished_other": "完了した {{count}} 個のタブを閉じる",
+      "closeFinished": "完了したタブを閉じる",
+      "tabs": "タブ",
       "closeFinishedTitle_other": "完了した {{count}} 個のタブを閉じますか？",
-      "closeFinished_one": "完了した {{count}} 個のタブを閉じる",
       "closeFinishedTitle_one": "完了した {{count}} 個のタブを閉じますか？"
     },
     "tabMenu": {
@@ -10760,7 +10764,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "このコンピュータでアーティファクトの共有を確認できませんでした。もう一度お試しください。",
     "openError": "リンクを開けませんでした",
     "back": "アーティファクトに戻る",
     "phone": "スマートフォン用レイアウトを使用",

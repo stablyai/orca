@@ -197,7 +197,6 @@
       "invalidPairingCode": "Неверный код сопряжения — скопируйте его с компьютера и вставьте ещё раз",
       "invalidQrCode": "Неверный QR-код Orca",
       "openSettings": "Открыть настройки",
-      "pairingFailed": "Не удалось выполнить сопряжение: {{error}}",
       "pasteCodeMessage": "Скопируйте код, показанный под QR-кодом на компьютере.",
       "pasteCodePlaceholder": "orca://pair?code=... или вставьте код",
       "pasteCodeTitle": "Вставить код сопряжения",
@@ -272,7 +271,6 @@
       "predictiveEchoStyle": "Стиль предсказанного текста"
     },
     "pairing": {
-      "connectTimedOut": "Компьютер не ответил за {{seconds}} с.",
       "codeExpired": "Срок действия этого кода истёк, или он уже использован. Покажите новый код на компьютере.",
       "noAnswer": "Компьютер не ответил. Убедитесь, что он не в спящем режиме и Orca открыта, затем повторите попытку.",
       "looking": "Поиск вашего компьютера…",
@@ -3382,7 +3380,8 @@
     },
     "emptyState": {
       "connectComputer": "Подключите компьютер",
-      "openSettingsMobile": "Откройте Orca на компьютере, затем «Настройки → Мобильные устройства»."
+      "openSettingsMobile": "Откройте Orca на компьютере, затем «Настройки → Мобильные устройства».",
+      "getOrca": "На компьютере ещё нет Orca? Скачайте её на orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Подключите {{desktop}}, чтобы просматривать и запускать автоматизации.",
@@ -3428,6 +3427,12 @@
       "more": "Ещё",
       "activity": "Активность",
       "sessions": "Обсуждения"
+    },
+    "tabBar": {
+      "workspaces": "Области",
+      "activity": "Активность",
+      "automations": "Сценарии",
+      "artifacts": "Артефакты"
     },
     "usage": {
       "active": "Активна",
@@ -4957,7 +4962,6 @@
     "quickCommandRow": {
       "copyCommand": "Скопировать «{{label}}»",
       "copyFailed": "Не удалось скопировать",
-      "deleteCommand": "Удалить «{{label}}»",
       "editCommand": "Изменить «{{label}}»",
       "nothingToCopy": "Копировать нечего",
       "runCommand": "Запустить «{{label}}»"
@@ -5050,8 +5054,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Очистить терминал",
       "rename": "Переименовать",
-      "switchToDesktop": "Включить режим компьютера",
-      "switchToPhone": "Включить режим телефона"
+      "useDesktopWidth": "Использовать ширину компьютера",
+      "fitToPhone": "Подогнать под телефон"
     },
     "terminalLiveInputStatus": {
       "listening": "Прослушивание",
@@ -5386,10 +5390,8 @@
       "stopWorking": "{{title}} ещё работает. При закрытии вкладки работа остановится.",
       "stopConfirm": "Остановить и закрыть",
       "olderCount": "Более старых: {{count}}",
-      "closeFinished_few": "Закрыть {{count}} завершённые вкладки",
-      "closeFinished_many": "Закрыть {{count}} завершённых вкладок",
-      "closeFinished_one": "Закрыть {{count}} завершённую вкладку",
-      "closeFinished_other": "Закрыть {{count}} завершённой вкладки",
+      "closeFinished": "Закрыть завершённые",
+      "tabs": "Вкладки",
       "closeFinishedTitle_few": "Закрыть {{count}} завершённые вкладки?",
       "closeFinishedTitle_many": "Закрыть {{count}} завершённых вкладок?",
       "closeFinishedTitle_one": "Закрыть {{count}} завершённую вкладку?",
@@ -11130,7 +11132,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Не удалось проверить публикацию артефактов. Повторите попытку, чтобы проверить этот компьютер.",
     "openError": "Не удалось открыть ссылку",
     "back": "Назад к артефактам",
     "phone": "Использовать макет для телефона",
