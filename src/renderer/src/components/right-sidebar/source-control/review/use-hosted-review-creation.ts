@@ -145,12 +145,13 @@ export function useSourceControlHostedReviewCreation({
       }
 
       setCreatePrIntentNotice(operationStore, null)
+      const startedInForeground = createdReviewIsForeground(activeWorktreeId)
       const createdContext = (): HostedReviewCreatedContext => ({
         repoPath: activeRepo.path,
         repoId: activeRepo.id,
         branch: branchName,
         worktreeId: activeWorktreeId,
-        openChecks: createdReviewIsForeground(activeWorktreeId)
+        openChecks: startedInForeground && createdReviewIsForeground(activeWorktreeId)
       })
       try {
         const createInput = {
@@ -164,7 +165,6 @@ export function useSourceControlHostedReviewCreation({
           worktreePath,
           useTemplate: currentDefaults.useTemplate
         }
-        const startedInForeground = createdReviewIsForeground(activeWorktreeId)
         const result = stacked
           ? await createStackedHostedReview(activeRepo.path, createInput)
           : await createHostedReview(activeRepo.path, createInput)
@@ -181,7 +181,6 @@ export function useSourceControlHostedReviewCreation({
             context
           )
           if (
-            startedInForeground &&
             context.openChecks &&
             currentDefaults.openAfterCreate &&
             createdReviewIsForeground(context.worktreeId)
