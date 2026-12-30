@@ -1,6 +1,7 @@
 // Signs out/mobile-web so phones let it draw the app's own screens (Home, Settings) for every computer.
 //   node sign-mobile-web-bundle.mjs --new-key          prints a key pair
-//   node sign-mobile-web-bundle.mjs [bundleDir]        signs with ORCA_MOBILE_PAGE_SIGNING_KEYS ("id:private,id2:private2")
+//   node sign-mobile-web-bundle.mjs [bundleDir]        signs with ORCA_MOBILE_PAGE_SIGNING_KEYS ("id:private,id2:private2"),
+//                                                      as version ORCA_MOBILE_PAGE_VERSION when that is set
 import { createPrivateKey, createPublicKey, generateKeyPairSync, sign, verify } from 'node:crypto'
 import { rename, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
@@ -65,8 +66,13 @@ export function newPageKey() {
 }
 
 /** Signs the manifest in place; the files it lists are left alone, so its build id stays. */
-export async function signMobileWebBundle({ bundleDir = MOBILE_WEB_BUNDLE_DIR, keys }) {
-  const manifest = assertMobileWebBundleBuilt(bundleDir)
+export async function signMobileWebBundle({
+  bundleDir = MOBILE_WEB_BUNDLE_DIR,
+  keys,
+  version: as
+}) {
+  const built = assertMobileWebBundleBuilt(bundleDir)
+  const manifest = as ? { ...built, desktopVersion: as } : built
   if (manifest.app === undefined) {
     throw new Error("[sign-mobile-web-bundle] this build has none of the app's own screens")
   }
@@ -99,9 +105,10 @@ if (isDirectInvocation(import.meta.url, process.argv[1])) {
       process.exit(1)
     }
     const bundleDir = process.argv[2] ?? MOBILE_WEB_BUNDLE_DIR
-    const { buildId } = await signMobileWebBundle({ bundleDir, keys })
+    const version = process.env.ORCA_MOBILE_PAGE_VERSION
+    const { buildId, desktopVersion } = await signMobileWebBundle({ bundleDir, keys, version })
     console.log(
-      `[sign-mobile-web-bundle] OK — ${buildId} signed by ${keys.map(({ keyId }) => keyId).join(', ')}`
+      `[sign-mobile-web-bundle] OK — ${buildId} (${desktopVersion}) signed by ${keys.map(({ keyId }) => keyId).join(', ')}`
     )
   }
 }

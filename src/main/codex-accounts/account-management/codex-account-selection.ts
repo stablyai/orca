@@ -132,17 +132,20 @@ export class CodexAccountSelection {
       account.managedHomePath,
       account.id
     )
-    const latest = this.dependencies.store.getSettings()
-    const names = withManagedAccountDisplayName(
-      latest.managedAccountDisplayNames,
-      'codex',
-      accountId,
-      null
+    // A delayed save could bring back a row without its login after a crash.
+    await this.dependencies.store.updateSettingsAndFlush(
+      {},
+      {
+        notifyListeners: true,
+        deriveUpdates: ({ codexManagedAccounts, managedAccountDisplayNames: display }) => {
+          const names = withManagedAccountDisplayName(display, 'codex', accountId, null)
+          return {
+            codexManagedAccounts: codexManagedAccounts.filter((entry) => entry.id !== accountId),
+            ...(names ? { managedAccountDisplayNames: names } : {})
+          }
+        }
+      }
     )
-    this.saveSettings({
-      codexManagedAccounts: latest.codexManagedAccounts.filter((entry) => entry.id !== accountId),
-      ...(names ? { managedAccountDisplayNames: names } : {})
-    })
     this.dependencies.rateLimits.evictInactiveCodexCache(accountId)
     this.dependencies.rateLimits.deleteAccountReadings?.('codex', accountId)
     try {

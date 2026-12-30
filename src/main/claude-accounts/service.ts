@@ -57,7 +57,8 @@ export class ClaudeAccountService {
     private readonly store: ClaudeAccountServiceStore,
     private readonly rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountServiceRuntime,
-    private readonly runLoginCommand = runClaudeCommandProcess
+    private readonly runLoginCommand = runClaudeCommandProcess,
+    private readonly resolveBaseEnvironment?: () => Promise<Record<string, string>>
   ) {
     this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
       runtimeAuth.router.coveredBySystemDefault(id)
@@ -82,6 +83,7 @@ export class ClaudeAccountService {
     const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
     return this.runLoginCommand(args, config, timeoutMs, {
       ...options,
+      resolveBaseEnvironment: this.resolveBaseEnvironment,
       networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
     })
   }

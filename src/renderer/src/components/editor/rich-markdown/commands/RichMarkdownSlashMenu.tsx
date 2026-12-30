@@ -3,10 +3,12 @@ import type { Editor } from '@tiptap/react'
 import { Search } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { runSlashCommand } from './rich-markdown-slash-commands'
-import type {
-  SlashCommand,
-  SlashMenuState,
-  SlashCommandGroup
+import {
+  isRichMarkdownBlockInsertDisabled,
+  isSelectionInTable,
+  type SlashCommand,
+  type SlashMenuState,
+  type SlashCommandGroup
 } from './rich-markdown-slash-command-primitives'
 
 import { translate } from '@/i18n/i18n'
@@ -58,6 +60,7 @@ export function RichMarkdownSlashMenu({
     selectedIndex,
     filteredCommands
   )
+  const inTable = isSelectionInTable(editor?.state)
   let currentGroup: SlashCommand['group'] | null = null
 
   return (
@@ -95,6 +98,7 @@ export function RichMarkdownSlashMenu({
         ) : (
           filteredCommands.map((command, index) => {
             const showGroup = command.group !== currentGroup
+            const isDisabled = isRichMarkdownBlockInsertDisabled(editor, command.id, inTable)
             currentGroup = command.group
             return (
               <React.Fragment key={command.id}>
@@ -109,11 +113,13 @@ export function RichMarkdownSlashMenu({
                   title={command.description}
                   role="option"
                   aria-selected={index === selectedIndex}
+                  disabled={isDisabled}
                   className={cn('rich-markdown-slash-item', index === selectedIndex && 'is-active')}
                   onMouseDown={(event) => event.preventDefault()}
                   // A click while an IME composes would run the command and then the IME's own commit.
                   onClick={() =>
                     editor &&
+                    !isDisabled &&
                     !editor.view.composing &&
                     runSlashCommand(editor, slashMenu, command, onImagePick, onEmojiPick)
                   }

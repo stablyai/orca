@@ -1572,3 +1572,43 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'worktree.sleep': CALLERS_29,
   'worktree.teardownMissingTerminals': CALLERS_10
 }
+
+// Why: the server must know a stream by name before its lazy method loads.
+export const STREAMING_RPC_METHODS: readonly string[] = [
+  'accounts.antigravityChatSignInSubscribe',
+  'accounts.antigravityLoginSubscribe',
+  'accounts.subscribe',
+  'agentCliUpdate.subscribe',
+  'agentSession.subscribe',
+  'agentSession.subscribeAvailability',
+  'agentSession.subscribeStatus',
+  'agentSession.subscribeTurnCompletions',
+  'agentSessionAttachment.uploadStream',
+  'browser.clientHost.attach',
+  'browser.downloadCopyStream',
+  'browser.grab.watch',
+  'browser.screencast',
+  'desktopBrowserBridge.attach',
+  'files.watch',
+  'jira.attachmentImage',
+  'jira.getIssueStream',
+  'jira.issueCommentsStream',
+  'layout.subscribe',
+  'managedRuntime.subscribe',
+  'mobileWeb.bundle.packStream',
+  'nativeChat.subscribe',
+  'network.browserTunnel',
+  'network.portForward',
+  'notifications.subscribe',
+  'orcaAccount.subscribe',
+  'orchestration.workerApprovalsSubscribe',
+  'orchestration.workerDockSubscribe',
+  'runtime.clientEvents.subscribe',
+  'session.tabs.subscribe',
+  'session.tabs.subscribeAll',
+  'terminal.multiplex',
+  'terminal.subscribe',
+  'terminal.subscribeClaudeAgentViews',
+  'workspaceCleanup.scanStream',
+  'workspaceSpace.analyzeStream'
+]

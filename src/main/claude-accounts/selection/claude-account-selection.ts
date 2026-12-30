@@ -194,9 +194,16 @@ export class ClaudeAccountSelection {
           )),
       verifiedWslHome
     )
-    const removal = claudeAccountRemovalPatch(this.store.getSettings(), accountId)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)
-    this.saveSettings(removal)
+    invalidateClaudeLoginRenewalChecks()
+    // A delayed save could bring back a row without its login after a crash.
+    const { claudeManagedAccounts: accounts } = await this.store.updateSettingsAndFlush(
+      {},
+      {
+        notifyListeners: true,
+        deriveUpdates: (current) => claudeAccountRemovalPatch(current, accountId)
+      }
+    )
     this.rateLimits.evictInactiveClaudeCache(accountId)
     const { router } = this.runtimeAuth
     const toH = (a: ClaudeManagedAccount) => ({
@@ -206,7 +213,7 @@ export class ClaudeAccountSelection {
       wslDistro: a.wslDistro
     })
     const sys = target.runtime === 'wsl' ? [] : [router.systemDefaultHome(), router.userConfigDir()]
-    clearUnsharedClaudeHomeHolds(account, removal.claudeManagedAccounts ?? [], toH, sys)
+    clearUnsharedClaudeHomeHolds(account, accounts, toH, sys)
     await this.runtimeAuth.syncForCurrentSelection(target)
     this.refreshUsage(wasSelected ? accountId : undefined, target)
     this.rateLimits.deleteAccountReadings?.('claude', accountId)

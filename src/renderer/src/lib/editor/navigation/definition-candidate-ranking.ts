@@ -1,4 +1,8 @@
-import type { SearchFileResult } from '../../../../../shared/file-search/code-search-types'
+import type {
+  SearchFileResult,
+  SearchOptions
+} from '../../../../../shared/file-search/code-search-types'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import { normalizeRelativePath } from '../../../../../shared/file-access/cross-platform-path'
 import { areSameFilePaths } from './same-file-paths'
 import {
@@ -20,6 +24,11 @@ export const DECLARATION_KEYWORDS = `${NAMED_BLOCK_KEYWORDS}|${VARIABLE_KEYWORDS
 const MEMBER_MODIFIERS = 'public|private|protected|internal|static|override|virtual|abstract|async'
 /** Declarations are far rarer than uses, so they can afford the full result cap of the host. */
 export const MAX_DECLARATION_RESULTS = 2_000
+
+// A Go const group can omit both the type and value after the first entry.
+export function buildGoGroupEntryPattern(name: string): string {
+  return `^\\s+(${name})(?:[ \\t]+[\\w.]+)?\\s*(?:$|//|=(?:[^=]|$))`
+}
 
 /** Regex source, for ripgrep and JavaScript, for lines that declare `name` (also a source). */
 export function buildDeclarationPattern(name: string, family?: LanguageFamilyId): string {
@@ -51,6 +60,35 @@ export function buildDeclarationPattern(name: string, family?: LanguageFamilyId)
     alternatives.push(`^\\w[^;=(){}\\n]{0,160}[^\\w$.](${name})\\s*\\([^;\\n]*$`)
   }
   return alternatives.join('|')
+}
+
+export function declarationSearches(
+  textSearch: SearchOptions,
+  family: LanguageFamilyId
+): [SearchOptions, ...SearchOptions[]] {
+  const name = escapeRegex(textSearch.query)
+  const keywords = {
+    ...textSearch,
+    query: buildDeclarationPattern(name, family),
+    useRegex: true,
+    wholeWord: false,
+    maxResults: MAX_DECLARATION_RESULTS
+  }
+  // Ordinary writes can fill the result cap. Let keyword declarations go first.
+  return family === 'go'
+    ? [keywords, { ...keywords, query: buildGoGroupEntryPattern(name) }]
+    : [keywords]
+}
+
+/** Returns the paths of files with a search snippet that matches a declaration pattern. */
+export async function findDeclaringFilePaths(
+  files: readonly SearchFileResult[],
+  pattern: string
+): Promise<string[]> {
+  const declaration = new RegExp(pattern)
+  return files
+    .filter((file) => file.matches.some((match) => declaration.test(match.lineContent)))
+    .map((file) => file.filePath)
 }
 
 /** Returns an anchored ripgrep exclude pattern for a worktree-relative path, or undefined if it contains glob metacharacters (filtered in JS instead for Windows/POSIX safety). */

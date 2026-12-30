@@ -67,7 +67,8 @@
       "tryAgain": "Réessayer",
       "companyRule": "Impossible d’ouvrir {{name}}",
       "companyRuleDetail": "Votre entreprise n’autorise pas son ouverture depuis un téléphone.",
-      "online": "En ligne"
+      "online": "En ligne",
+      "updateNeeded": "Certains ordinateurs ont besoin d’une mise à jour d’Orca pour apparaître ici."
     }
   },
   "accounts": {

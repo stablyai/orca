@@ -38,6 +38,8 @@ export type SmartGitLabMrStartPointSelection = {
   repoId: string
   item: GitLabWorkItem
   pending?: Promise<GitLabMrStartPoint>
+  /** Create awaits this lookup and shows its failure, so the picker stays quiet. */
+  failureReportedBySubmit?: boolean
 }
 
 export type SmartSourceSelection =

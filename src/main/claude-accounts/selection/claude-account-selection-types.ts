@@ -3,6 +3,7 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 import type { ClaudeRuntimeAuthService } from '../runtime-auth-service'
 import type { ListingRouter, SelectionRouter } from './claude-listing-logins'
 import type { NetworkProxySettings } from '#shared/network/network-proxy'
+import type { Store } from '../../persistence/loading-store/store'
 
 export type ClaudeAccountSettings = Pick<
   GlobalSettings,
@@ -13,7 +14,7 @@ export type ClaudeAccountSettings = Pick<
   | 'automaticAccountSwitchFloors'
 >
 
-export type ClaudeAccountStore = {
+export type ClaudeAccountStore = Pick<Store, 'updateSettingsAndFlush'> & {
   getSettings: () => ClaudeAccountSettings
   updateSettings: (
     patch: Partial<ClaudeAccountSettings>,
