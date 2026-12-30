@@ -1,6 +1,6 @@
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import type { TopLevelView } from '../../../../shared/ui-chrome/ui-chrome-types'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { TopLevelView } from '#shared/ui-chrome/ui-chrome-types'
 
 type ActiveViewUnloadState = {
   appRailPreview?: { activeView: TopLevelView } | null

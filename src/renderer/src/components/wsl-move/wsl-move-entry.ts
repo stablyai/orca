@@ -10,12 +10,12 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { wslHostMovableDistroOfPath } from '../../../../shared/file-access/wsl-paths'
-import { wslMappedDrivePathToShare } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import { isWslHostRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/execution-host/execution-host'
+import { wslHostMovableDistroOfPath } from '#shared/file-access/wsl-paths'
+import { wslMappedDrivePathToShare } from '#shared/wsl-move/wsl-mapped-drive-paths'
+import type { Repo } from '#shared/repository/repo-types'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   useWslHostsAcceptNewWork,
   useWslHostServerFilesMissing

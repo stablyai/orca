@@ -1,20 +1,17 @@
 import type { BrowserWindow } from 'electron'
-import {
-  stepUIZoomLevel,
-  type UIZoomDirection
-} from '../../shared/app-lifecycle/windows/ui-zoom-level'
+import { stepUIZoomLevel, type UIZoomDirection } from '#shared/app-lifecycle/windows/ui-zoom-level'
 import {
   ModifierDoubleTapDetector,
   toModifierDoubleTapEvent
 } from '#shared/keybindings/modifier-double-tap-detector'
 import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
-import { nativeZoomCommandMatchesKeybindings } from '../../shared/keybindings/window-shortcut-policy'
-import { resolveZoomShortcutDirection as resolvePlatformZoomShortcutDirection } from '../../shared/keybindings/zoom-shortcut-direction'
+import { nativeZoomCommandMatchesKeybindings } from '#shared/keybindings/window-shortcut-policy'
+import { resolveZoomShortcutDirection as resolvePlatformZoomShortcutDirection } from '#shared/keybindings/zoom-shortcut-direction'
 import type {
   KeybindingInput,
   KeybindingMatchOptions,
   KeybindingOverrides
-} from '../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 
 export function resolveZoomShortcutDirection(
   input: KeybindingInput,
