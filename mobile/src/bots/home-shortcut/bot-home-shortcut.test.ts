@@ -7,6 +7,8 @@ import {
   createFakeRpcClient,
   rpcSuccess
 } from '../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { RpcClientConnectionState } from '../../transport/rpc/rpc-client-connection-state'
+import { RpcClientRequestTracker } from '../../transport/rpc/rpc-client-request-tracker'
 import { pinBotShortcut, refreshBotShortcuts } from './bot-home-shortcut'
 
 const launcher = vi.hoisted(() => ({ icons: new Map<string, HomeShortcut>() }))
@@ -228,3 +230,62 @@ it('marks a refresh’s relayed reads as nobody asking, but not a pin’s', asyn
   ])
   expect(icons()).toEqual({ a: 'Second on desk' })
 })
+
+/** The computer behind the app's own connection code, whose connection drops once it answers `method`. */
+function dropsAfter(method: string, { client: computerClient }: ReturnType<typeof computer>) {
+  const link = new RpcClientConnectionState({
+    endpoint: 'ws://desk',
+    getReconnectAttempt: () => 0,
+    isClosed: () => false
+  })
+  link.publish('connected')
+  let nextId = 0
+  let drops = true
+  const requests = new RpcClientRequestTracker({
+    nextId: () => String((nextId += 1)),
+    getState: () => link.get(),
+    waitForConnected: (timeoutMs) => link.waitForConnected(timeoutMs),
+    sendFrame: ({ id, method: asked, params, envelope }) => {
+      void computerClient.sendRequest(asked, params, { envelope }).then((reply) => {
+        requests.resolve({ ...reply, id })
+        if (drops && asked === method) {
+          drops = false
+          link.publish('reconnecting')
+        }
+      })
+      return true
+    }
+  })
+  const client = createFakeRpcClient({ getState: () => link.get() })
+  client.sendRequest = (...request) => requests.sendRequest(...request)
+  return { client, reconnect: () => link.publish('connected') }
+}
+
+it.each([
+  ['local', 'status.get'],
+  ['local', 'bots.list'],
+  ['runtime:server', 'status.get'],
+  ['runtime:server', 'bots.list']
+] as const)(
+  'fails a pin on %s when the connection drops after %s, and never pins it later',
+  async (executionHost, method) => {
+    const desk = computer()
+    desk.bots.set('a', { name: 'First', avatar: 'upload:1' })
+    const { client, reconnect } = dropsAfter(method, desk)
+    const host = { pairedHostId: 'desk', executionHost }
+    let outcome = 'waiting'
+    const pin = pinBotShortcut(client, host, 'a').then(
+      () => (outcome = 'pinned'),
+      () => (outcome = 'failed')
+    )
+    await settle()
+    expect(outcome).toBe('failed')
+    reconnect()
+    await pin
+    await settle()
+    expect(icons()).toEqual({})
+
+    await pinBotShortcut(client, host, 'a')
+    expect(icons()).toEqual({ a: 'First on desk' })
+  }
+)

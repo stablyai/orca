@@ -116,7 +116,9 @@ async function readBots(
 ): Promise<HostBots | null> {
   const local = host.executionHost === LOCAL_EXECUTION_HOST_ID
   if (!local) {
-    const status = decodeHostStatusReply(await readHostStatusReply(client))?.status
+    const failWhenDisconnected = options?.failWhenDisconnected
+    const reply = await readHostStatusReply(client, { failWhenDisconnected })
+    const status = decodeHostStatusReply(reply)?.status
     if (!relaysToServers(client, status?.capabilities ?? [])) {
       return null
     }
@@ -179,12 +181,14 @@ export async function pinBotShortcut(
   if (!shortcuts || !canPinBotShortcuts()) {
     return false
   }
-  const read = await readBots(client, host)
+  // A tap that waited for the connection would open the launcher's prompt long after it.
+  const options = { failWhenDisconnected: true }
+  const read = await readBots(client, host, options)
   const bot = read?.bots.find(({ id }) => id === botId)
   if (!read || !bot) {
     throw new Error('the computer does not list this bot')
   }
-  const shortcut = await shortcutOf(read.client, host, bot)
+  const shortcut = await shortcutOf(read.client, host, bot, options)
   const requested = await inTurn(DRAWING, () => shortcuts.requestPin(shortcut))
   // The user shouldn't wait behind a refresh, so one that drew a newer look meanwhile is redone.
   void refreshBotShortcuts(client, host.pairedHostId).catch(warnNotUpdated)
