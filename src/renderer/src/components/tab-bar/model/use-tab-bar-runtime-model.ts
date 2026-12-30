@@ -142,12 +142,6 @@ export function useTabBarRuntimeModel({
   const worktreeConnectionId = useAppStore(
     (s) => getConnectionIdFromState(s, worktreeId)?.trim() || null
   )
-  const worktreeRemotePlatform = useAppStoreKey('sshConnectionStates', (sshConnectionStates) => {
-    if (!worktreeConnectionId) {
-      return null
-    }
-    return sshConnectionStates.get(worktreeConnectionId)?.remotePlatform ?? null
-  })
   const isWebClient = (globalThis as { __ORCA_WEB_CLIENT__?: boolean }).__ORCA_WEB_CLIENT__ === true
   const windowsTerminalCapabilityOwnerKey = getWindowsTerminalCapabilityOwnerKey(
     activeRuntimeEnvironmentId,
@@ -198,12 +192,10 @@ export function useTabBarRuntimeModel({
     worktreeConnectionId,
     returningStrip
   )
-  const shellMenuHostPlatform = worktreeConnectionId
-    ? (worktreeRemotePlatform ?? windowsTerminalCapabilities.hostPlatform)
-    : windowsTerminalCapabilities.hostPlatform
   const showWindowsShellMenu = shouldShowWindowsShellMenu({
     activeRuntimeEnvironmentId,
-    hostPlatform: shellMenuHostPlatform,
+    // Why not the SSH state's platform: an SSH terminal ignores the shell picked here.
+    hostPlatform: windowsTerminalCapabilities.hostPlatform,
     isWindowsClient: isWindows,
     worktreeHasRemoteConnection: Boolean(worktreeConnectionId)
   })

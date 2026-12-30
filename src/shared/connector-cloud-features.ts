@@ -59,6 +59,12 @@ export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 /** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
 export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
 
+/** The cloud posts in a Discord channel, outside any conversation. */
+export const CONNECTOR_CLOUD_DISCORD_POST_FEATURE = 'discord.post'
+
+/** The cloud lists the channels a bot's results can go to. */
+export const CONNECTOR_CLOUD_RESULT_PLACES_FEATURE = 'results.places'
+
 /** The cloud takes a turn's answer up to maxLongAnswerBytes; without it this Orca keeps to
  *  maxLastAssistantMessageBytes. Its own constant, as the cloud's contract keeps it. */
 export const CONNECTOR_CLOUD_LONG_ANSWERS_FEATURE = 'answers.long'
@@ -162,6 +168,10 @@ export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup
 
 export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boolean =>
   cloudFeatures.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)
+
+/** The cloud's Slack sign-in can be held to one person or workspace, and a bot's Slack state says
+ *  `needsOwner`. */
+export const CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE = 'slack.ownerSignIn'
 
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'

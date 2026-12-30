@@ -1,7 +1,6 @@
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import React, { useId } from 'react'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { selectWorkspaceListAutoHidden } from '@/lib/workspace/sidebar-visibility/workspace-list-auto-hide'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { SidebarHeaderActions } from './sidebar-header-actions'
 import { cancelPendingProjectsReveal } from '../worktree-list/navigation/pending-reveal-inputs'
@@ -9,21 +8,10 @@ import { SidebarSectionHeader } from '../SidebarSectionHeader'
 import { useSidebarListTitle } from '../use-sidebar-list-title'
 import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
 import { Button } from '@/components/ui/button'
-import { Popover, PopoverAnchor } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { preloadSidebarActivityList } from '@/components/activity/sidebar/sidebar-activity-list-preload'
 import { Bell } from 'lucide-react'
-import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { appStoreActions } from '@/store/actions'
-
-const LazyAgentsSidebarIntroPopoverContent = lazyWithPreload(
-  () =>
-    import('./AgentsSidebarIntroPopoverContent').then((module) => ({
-      default: module.AgentsSidebarIntroPopoverContent
-    })),
-  { reloadKey: 'agents-sidebar-intro-popover-content' }
-)
 
 type SidebarHeaderProps = {
   activityOnly?: boolean
@@ -73,7 +61,6 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const groupBy = useAppStoreKey('groupBy')
   const setSidebarBody = appStoreActions.setSidebarBody
-  const updateSettings = appStoreActions.updateSettings
   const unified = useAppStoreKey(
     'settings',
     (settings) => !scopedWindow && settings?.experimentalUnifiedSidebar === true
@@ -84,32 +71,6 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const agentsViewActive = (!unified || activityInbox) && sidebarBody === 'agents'
   const activityBadgeId = useId()
-  const agentsSidebarIntroShown = useAppStoreKey(
-    'settings',
-    (settings) => settings?.agentsSidebarIntroShown === true
-  )
-  const migratedFromExperimental = useAppStoreKey(
-    'settings',
-    (settings) => settings?.agentsSidebarMigratedFromExperimental === true
-  )
-  const introTitleId = useId()
-  const introDescriptionId = useId()
-  const listAutoHidden = useAppStoreFields(
-    ['settings', 'sidebarOpen'],
-    selectWorkspaceListAutoHidden
-  )
-  // Existing users who opted into the former Experimental Agents view get one explanation.
-  const introOpen =
-    !unified &&
-    migratedFromExperimental &&
-    !agentsSidebarIntroShown &&
-    !activityInbox &&
-    !scopedWindow &&
-    !listAutoHidden
-  const hasOpenedIntro = useLatchedOpen(introOpen)
-  const acknowledgeIntro = React.useCallback(() => {
-    void updateSettings?.({ agentsSidebarIntroShown: true })
-  }, [updateSettings])
   const projectsCollapsed = useAppStoreKey(
     'collapsedGroups',
     (collapsedGroups) => collapsible && collapsedGroups.has(PROJECTS_SECTION_GROUP_KEY)
@@ -125,55 +86,33 @@ const SidebarHeader = React.memo(function SidebarHeader({
 
   const activityBell =
     unified || activityInbox || scopedWindow || hideActivityBell ? null : (
-      <Popover
-        open={introOpen}
-        onOpenChange={(open) => {
-          if (!open) {
-            acknowledgeIntro()
-          }
-        }}
-      >
-        <Tooltip>
-          <TooltipTrigger asChild>
-            <span className="inline-flex shrink-0">
-              <PopoverAnchor asChild>
-                <Button
-                  type="button"
-                  variant={agentsViewActive ? 'muted-field-icon' : 'ghost-muted'}
-                  size="icon-xs"
-                  className="relative"
-                  onPointerEnter={preloadSidebarActivityList}
-                  onFocus={preloadSidebarActivityList}
-                  aria-label={activityLabel}
-                  aria-pressed={agentsViewActive}
-                  aria-describedby={activityBadgeId}
-                  onClick={() => setSidebarBody?.(agentsViewActive ? 'workspaces' : 'agents')}
-                >
-                  <Bell className="size-3.5" />
-                  <span
-                    id={activityBadgeId}
-                    ref={activityBadgeTarget}
-                    className="pointer-events-none absolute inset-0"
-                  />
-                </Button>
-              </PopoverAnchor>
-            </span>
-          </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={6}>
-            {activityLabel}
-            <span ref={activityTooltipTarget} className="block empty:hidden" />
-          </TooltipContent>
-        </Tooltip>
-        {hasOpenedIntro ? (
-          <LazyAgentsSidebarIntroPopoverContent.WithFallback
-            fallback={null}
-            recoveryEnabled={introOpen}
-            introTitleId={introTitleId}
-            introDescriptionId={introDescriptionId}
-            onAcknowledge={acknowledgeIntro}
-          />
-        ) : null}
-      </Popover>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <Button
+            type="button"
+            variant={agentsViewActive ? 'muted-field-icon' : 'ghost-muted'}
+            size="icon-xs"
+            className="relative"
+            onPointerEnter={preloadSidebarActivityList}
+            onFocus={preloadSidebarActivityList}
+            aria-label={activityLabel}
+            aria-pressed={agentsViewActive}
+            aria-describedby={activityBadgeId}
+            onClick={() => setSidebarBody?.(agentsViewActive ? 'workspaces' : 'agents')}
+          >
+            <Bell className="size-3.5" />
+            <span
+              id={activityBadgeId}
+              ref={activityBadgeTarget}
+              className="pointer-events-none absolute inset-0"
+            />
+          </Button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" sideOffset={6}>
+          {activityLabel}
+          <span ref={activityTooltipTarget} className="block empty:hidden" />
+        </TooltipContent>
+      </Tooltip>
     )
   if (activityOnly) {
     return activityBell
