@@ -281,7 +281,7 @@ async function runInactiveAntigravityPass(
       let renewed = false
       const { outcome } = await (shared ??
         probeInactiveAccount(host, account, runner, signal, async (input) => {
-          // The computer's login is only read, never written back.
+          // Orca never changes the computer's login; its read starts only when agy won't renew it.
           if (account.id === ANTIGRAVITY_CLI_LOGIN_ID) {
             return
           }

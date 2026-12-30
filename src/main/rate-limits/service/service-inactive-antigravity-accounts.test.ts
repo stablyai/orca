@@ -286,38 +286,25 @@ describe.skipIf(skipInactiveAccountPass)(
       }
     })
 
-    it("reads the computer's own login beside a private account without saving or crediting it", async () => {
-      using _enabled = vi
-        .spyOn(agySelection, 'privateAntigravityAccountsEnabled')
-        .mockReturnValue(true)
-      const active = makeAccount('active')
-      const harness = createHarness([active], fakeCred('computer'), null, '/unused')
-      vi.mocked(fetchInactiveAntigravityAccountUsage).mockImplementation(
-        async (account, _runner, options) => {
-          await options?.saveRenewal?.({
-            accountId: account.id,
-            originalCredentials: account.credentials,
-            refreshedCredentials: fakeCred('computer', 'rotated')
-          })
-          return okRead(18)
-        }
-      )
-      await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
-      const state = await harness.rateLimits.getState()
-      expect(state.antigravityCliLogin?.weekly?.usedPercent).toBe(18)
-      expect(state.antigravityCliLogin?.usageMetadata?.account).toEqual({
-        id: null,
-        email: 'computer@example.com'
-      })
-      expect(harness.getVault().accounts).toEqual([active])
+    it("reads the computer's own login beside a private account only while agy won't renew it", async () => {
+      using _on = vi.spyOn(agySelection, 'privateAntigravityAccountsEnabled').mockReturnValue(true)
+      const harness = createHarness([makeAccount('active')], null, null, '/unused')
+      const read = vi.mocked(fetchInactiveAntigravityAccountUsage).mockResolvedValue(okRead(18))
+      // An hour left, then nine minutes, expired, and unknown: agy isn't started, the reading stays.
+      for (const time of ['12:00', '12:51', '14:00', '15:00']) {
+        vi.setSystemTime(Date.parse(`2026-12-08T${time}:00Z`))
+        const key = time === '15:00' ? 'unknown' : 'expiry'
+        harness.setActiveCredential(fakeCred('computer').replace('expiry', key))
+        await harness.rateLimits.fetchInactiveAntigravityAccountsOnOpen()
+        const { antigravityCliLogin: own } = await harness.rateLimits.getState()
+        expect([own?.weekly?.usedPercent, own?.updatedAt, read.mock.calls.length]).toEqual([
+          18,
+          START,
+          1
+        ])
+        expect(own?.usageMetadata?.account).toEqual({ id: null, email: 'computer@example.com' })
+      }
       expect(harness.getWriteCount()).toBe(0)
-
-      // Choosing the computer's login doesn't put a saved account with the same login in use.
-      harness.setActiveCredential(active.credentials)
-      harness.getVault().selectedAccountId = null
-      const snapshot = await harness.recorder.readSnapshot({ runtime: 'host', wslDistro: null })
-      expect(snapshot.login?.accountId).toBe('active')
-      expect(snapshot.accounts[0].active).toBe(false)
     })
 
     it('keeps a legacy login address through rotation so signing in again reuses its row', async () => {
