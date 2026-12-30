@@ -16,6 +16,10 @@ import {
   startConnectorTrip,
   waitConnectorTrip
 } from '../../../../../connector-cloud/connector-connect-trips'
+import {
+  UNREADABLE_ANSWER,
+  type ConnectorFailure
+} from '../../../../../connector-cloud/connector-cloud-request'
 import { keepConnectedLinearLogin } from '../../../../../linear/accounts/linear-login-store'
 import { CONNECTOR_CONNECT_CODE_PATTERN } from '../../../../../../../cloud/packages/connector-contract/src/connect-messages'
 import {
@@ -47,7 +51,7 @@ function assertConnectSourceAllowed(source: ConnectorConnectSource, context: Rpc
 /** Runs only on a cloud that holds a Slack sign-in to whom it is for: an older one links anybody. */
 async function withSlackOwnerSignIn<T>(
   context: RpcContext,
-  run: () => Promise<BotSlackResult<T>>,
+  run: (accountChanged: () => ConnectorFailure | undefined) => Promise<BotSlackResult<T>>,
   expectedAccountId?: string
 ): Promise<BotSlackResult<T>> {
   // The list to undo a link in is team sharing's too.
@@ -60,25 +64,30 @@ async function withSlackOwnerSignIn<T>(
   if (!cloud || account === null) {
     return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.signedOut }
   }
+  const expected = expectedAccountId ?? account
+  const accountChanged = () =>
+    cloud.signedInAccount() === expected
+      ? undefined
+      : { ...UNREADABLE_ANSWER, error: CONNECT_ACCOUNT_CHANGED }
   return cloud.withConnection(
     async () => {
       let features = cloud.cloudFeatures()
       if (features && !features.has(CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE)) {
         // Switched on since the last hello: the button in Slack is there before this computer's turn to hear of it.
-        await cloud.refreshCloudFeatures()
-        features = cloud.cloudFeatures()
+        const heard = cloud.hasActiveHello() && (await cloud.refreshCloudFeatures())
+        features = heard ? cloud.cloudFeatures() : null
       }
-      if (cloud.signedInAccount() !== (expectedAccountId ?? account)) {
+      if (accountChanged()) {
         return { ok: false, error: CONNECT_ACCOUNT_CHANGED }
       }
       if (!features) {
         return { ok: false, error: BOT_SLACK_DESKTOP_ERRORS.unreachable }
       }
       return features.has(CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE)
-        ? run()
+        ? run(accountChanged)
         : { ok: false, error: BOT_SLACK_SIGN_IN_OFF }
     },
-    { temporary: true }
+    { temporary: true, attended: true }
   )
 }
 
@@ -109,15 +118,22 @@ export const BOT_CONNECT_METHODS = [
       if (!heldTo) {
         assertConnectSourceAllowed(source, context)
       }
-      const start = () =>
+      const start = (accountChanged?: () => ConnectorFailure | undefined) =>
         withHostCloudClient(context, (client) =>
           startConnectorTrip(
             source,
             heldTo
               ? {
                   ...client,
-                  startConnect: (of, options) =>
-                    client.startConnect(of, { ...options, slackPerson: heldTo })
+                  // It can wait for another start and for a token: checked again as it is taken up and sent.
+                  startConnect: async (of, options) =>
+                    accountChanged?.()
+                      ? { ok: false, error: CONNECT_ACCOUNT_CHANGED }
+                      : await client.startConnect(of, {
+                          ...options,
+                          slackPerson: heldTo,
+                          beforeSend: accountChanged
+                        })
                 }
               : client,
             {

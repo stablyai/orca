@@ -134,13 +134,15 @@ export class ConnectorPollClient {
     this.pollBackoff.requestForegroundHello()
   }
 
-  /** Says hello again although nothing changed here: what the cloud offers did. */
-  sayAgain(): Promise<void> {
+  /** Says hello again although nothing changed here: what the cloud offers did. False when the cloud didn't take it. */
+  async sayAgain(): Promise<boolean> {
+    let asked = false
     // After a hello in flight, which would otherwise mark this one as already said.
-    const forget = () => ((this.helloSaid = ''), null)
+    const forget = () => ((asked = true), (this.helloSaid = ''), null)
     this.saying = this.saying.then(forget, forget)
     this.sayChanged()
-    return this.helloTaken()
+    await this.helloTaken()
+    return asked && this.helloRev !== null && this.helloSaid !== ''
   }
 
   /** Posts an agent's reply to its conversation's thread while this client runs. `observe` sees
@@ -169,7 +171,12 @@ export class ConnectorPollClient {
   }
 
   /** Resolves after an accepted hello, a stop, or the setup wait's deadline. */
-  helloTaken(): Promise<void> {
+  helloTaken(attended = false): Promise<void> {
+    if (attended && this.helloRev === null) {
+      // Somebody waits: not for the rest of a wait a dropped connection left.
+      this.pollBackoff.cut()
+      this.respread.cut()
+    }
     return this.pollBackoff.waitForegroundUntil(
       () => this.helloRev !== null && this.botsSaid,
       () => this.saying,

@@ -19,6 +19,9 @@ const OWNER_AT_CY = { ...CY, viewedBy: 'owner' }
 
 let features: Set<string>
 let switchedOn: string[]
+let reachable: boolean
+let signedIn: string
+let beforeSending: () => unknown
 let asked: string[]
 let sent: unknown[]
 let answers: Record<string, object>
@@ -27,6 +30,9 @@ afterEach(() => vi.unstubAllEnvs())
 beforeEach(() => {
   features = new Set(['teams', 'teams.teammateSetup'])
   switchedOn = []
+  reachable = true
+  signedIn = 'ada'
+  beforeSending = () => {}
   asked = []
   sent = []
   answers = {
@@ -37,15 +43,27 @@ beforeEach(() => {
 })
 
 const cloud = {
-  signedInAccount: () => 'ada',
+  signedInAccount: () => signedIn,
+  hasActiveHello: () => true,
   knownAccount: () => 'ada',
   origin: () => 'https://connect.example',
   cloudFeatures: () => features,
   refreshCloudFeatures: async () => {
-    features = new Set([...features, ...switchedOn])
+    features = new Set([...features, ...(reachable ? switchedOn : [])])
+    return reachable
   },
   withConnection: (run: () => Promise<unknown>) => run(),
-  call: async (path: string, body?: unknown) => {
+  call: async (
+    path: string,
+    body?: unknown,
+    _schema?: unknown,
+    options?: { beforeSend?: () => object | undefined }
+  ) => {
+    await beforeSending()
+    const refused = options?.beforeSend?.()
+    if (refused) {
+      return refused
+    }
     asked.push(path)
     sent.push(body)
     return answers[path]
@@ -212,6 +230,41 @@ it('sends a Slack sign-in held to one person only to a cloud that holds it to th
     error: 'account_changed'
   })
   expect(sent).toEqual([])
+})
+
+it('sends a Slack sign-in only as the account it was started for, and says when the cloud can’t be asked', async () => {
+  vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
+  const path = `${CONNECTOR_PATHS.slack}/connect`
+  const held = { ...PAGE, authorizeUrl: `${PAGE.authorizeUrl}?team=T1` }
+  answers[path] = { ok: true, value: held }
+  const client = { switchAccount: false, returnTo: 'client' }
+  const slack = { source: 'slack', ...client, slackPerson: { pressed: 'sealed' } }
+  const start = () => call('bots.connect.start', slack, OWNER)
+  switchedOn = ['slack.ownerSignIn']
+  reachable = false
+  expect(await start()).toEqual({ ok: false, error: 'cloud_unreachable' })
+  reachable = true
+
+  // Another account signs in while the start waits for its token.
+  const changed = { ok: false, error: 'account_changed' }
+  beforeSending = () => (signedIn = 'cy')
+  expect(await start()).toEqual(changed)
+  expect(asked).toEqual([])
+
+  // Or while it waits for another start, and the first is back by the time this one is sent.
+  signedIn = 'ada'
+  const githubSent = Promise.withResolvers<void>()
+  beforeSending = () => githubSent.promise
+  const github = call('bots.connect.start', { source: 'github', ...client }, OWNER)
+  const waiting = start()
+  await new Promise((resolve) => setTimeout(resolve))
+  signedIn = 'cy'
+  beforeSending = () => (signedIn = 'ada')
+  githubSent.resolve()
+  expect(await github).toMatchObject({ ok: true })
+  expect(await waiting).toEqual(changed)
+  expect(asked).not.toContain(path)
+  await call('bots.connect.cancel', { source: 'github' }, OWNER)
 })
 
 it('asks for the owner’s Slack sign-in only where this computer would take it', async () => {

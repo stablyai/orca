@@ -233,6 +233,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         loginKey?: string
         addAccess?: { workspace?: string }
         slackPerson?: SlackPerson
+        beforeSend?: ConnectorCallOptions['beforeSend']
       }
     ): Promise<BotSlackResult<ConnectorConnectStart>> => {
       const started = sourceAnswer(source)(
@@ -247,7 +248,8 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
             }),
             ...options.slackPerson
           },
-          ConnectorConnectStartSchema
+          ConnectorConnectStartSchema,
+          { beforeSend: options.beforeSend }
         )
       )
       // A cloud that holds the sign-in to one person names their workspace in Slack's address. An older one
