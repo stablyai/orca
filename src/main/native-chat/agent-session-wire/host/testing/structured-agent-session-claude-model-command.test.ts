@@ -144,7 +144,12 @@ function scriptedCli(startModel: string, handlers: ClaudeStreamJsonConnectionHan
       commands: [],
       output_style: 'default',
       available_output_styles: ['default'],
-      models: [],
+      models: Object.entries(RESOLVED).map(([value, resolvedModel]) => ({
+        value,
+        resolvedModel,
+        displayName: value,
+        description: ''
+      })),
       account: { tokenSource: 'x' }
     }),
     getSettings: async () => {
@@ -302,6 +307,18 @@ it.each(UNSAVED)('keeps the saved model after $name', async ({ asked, options })
   const chat = await sonnetChat()
   await chat.send(`/model ${asked}`, options)
   expect(await chat.reopen()).toMatchObject({ startModel: 'sonnet', turns: ['claude-sonnet-5-5'] })
+})
+
+it.each([
+  { name: 'agent mail', asked: 'opus', options: AGENT_MAIL },
+  { name: 'a refusal fallback', asked: 'refused-model', options: undefined }
+])('saves a short name for the model $name already switched to', async ({ asked, options }) => {
+  const chat = await sonnetChat()
+  await chat.send(`/model ${asked}`, options)
+  expect(chat.starts[0]!.model).toBe('claude-opus-5-5')
+  expect(chat.saved()).toBe('sonnet')
+  await chat.send('/model opus')
+  expect(await chat.reopen()).toMatchObject({ startModel: 'opus', turns: ['claude-opus-5-5'] })
 })
 
 it('keeps a pick made before the command is saved, and runs it', async () => {

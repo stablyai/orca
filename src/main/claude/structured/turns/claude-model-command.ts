@@ -2,6 +2,7 @@
 
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import { asPlainRecord } from '#shared/validation/plain-record'
 import type { StructuredAgentSessionOptionsReportedEvent } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { ClaudeDispatchWaiter } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
@@ -18,6 +19,8 @@ const MODEL_ALIAS = /^(?:default|best|opus|sonnet|haiku|fable|opusplan)(?:\[1m\]
 export type ClaudeModelCommand = {
   clientMessageId: string
   value: string
+  /** The model Claude's own list says `value` runs, when it lists it. */
+  resolved?: string
   /** Sent by agent mail or a chat app: it moves Claude but never chooses the chat's model. */
   excluded: boolean
   /** The model choice the message was sent with. */
@@ -61,14 +64,18 @@ export async function claudeModelCommand(
   const running = unsavedCommands(session).filter(
     ({ waiter }) => waiter && session.dispatchWaiters.includes(waiter)
   )
-  const settings = await session.connection
-    .getSettings({ timeoutMs: Math.min(timeoutMs, SETTINGS_READ_TIMEOUT_MS) })
-    .catch(() => null)
+  const [settings, resolved] = await Promise.all([
+    session.connection
+      .getSettings({ timeoutMs: Math.min(timeoutMs, SETTINGS_READ_TIMEOUT_MS) })
+      .catch(() => null),
+    listedClaudeModel(session, asked.value)
+  ])
   const ran = readClaudeSettingsApplied(settings)?.model
   const chosen = input.executionOptions?.model
   return {
     clientMessageId: input.clientMessageId,
     ...asked,
+    ...(resolved ? { resolved } : {}),
     chosen,
     previous: chosen ?? claudeExecutionObservations(session).model ?? ran ?? '',
     // An excluded command still running could be what changes the model after this read.
@@ -77,6 +84,17 @@ export async function claudeModelCommand(
     overlaps: running.length > 0,
     picks
   }
+}
+
+/** Reads the start-up answer the connection keeps; Claude is not asked again. */
+async function listedClaudeModel(
+  session: ClaudeSession,
+  value: string
+): Promise<string | undefined> {
+  const started = asPlainRecord(await session.connection.initializationResult().catch(() => null))
+  const rows = Array.isArray(started?.models) ? started.models.map(asPlainRecord) : []
+  const resolved = rows.find((row) => row?.value === value && row.disabled !== true)?.resolvedModel
+  return typeof resolved === 'string' ? resolved : undefined
 }
 
 /** Newest first. */
@@ -114,15 +132,16 @@ export function endedClaudeModelCommand(session: ClaudeSession): ClaudeModelComm
 /** Claude's settings prove the switch, since a failed command ends like one that worked. A fallback
  *  it made meanwhile is no choice of the person's. */
 function commandedClaudeModel(
-  { value, excluded, ran, fallback, overlaps }: ClaudeModelCommand,
+  { value, resolved, excluded, ran, fallback, overlaps }: ClaudeModelCommand,
   applied: string,
   appliedFallback: ClaudeSession['modelFallback']
 ): string | null {
   if (excluded) {
     return null
   }
-  if (applied === value) {
-    return value
+  // Claude runs what was asked for, even if something else had already switched it there.
+  if (applied === value || applied === resolved) {
+    return value === 'default' ? applied : value
   }
   if (ran === undefined || applied === ran || appliedFallback !== fallback) {
     return null
