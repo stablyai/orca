@@ -9,7 +9,11 @@ import {
   prepareAppProviderOwnerScope,
   resolveStandaloneAppProviderOwnerScope
 } from '../../daemon/process-scopes/app-provider-owner-scope'
-import { wrapProviderOwnerInTerminalScope } from '../../daemon/process-scopes/terminal-scopes-runtime'
+import { userManagerOutlivesCaller } from '../../daemon/process-scopes/daemon-user-manager-lifetime'
+import {
+  initializeAppProviderOwnerScope,
+  wrapProviderOwnerInTerminalScope
+} from '../../daemon/process-scopes/terminal-scopes-runtime'
 import {
   adoptExistingLazyRelayClients,
   currentLazyRelayClient,
@@ -72,6 +76,15 @@ function prepareDesktopOwnerScope(
   })
 }
 
+async function prepareServeProviderScopes(): Promise<boolean> {
+  // A system service can outlive the user manager after SSH logout (#24201).
+  if (!(await userManagerOutlivesCaller({ log: () => {} }))) {
+    return false
+  }
+  await initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+  return true
+}
+
 export function installDesktopDaemonProviderRoutes(): void {
   if (process.platform === 'darwin' && !state.isServeMode) {
     installProviderProcessHost(
@@ -113,8 +126,20 @@ export function installDesktopDaemonProviderRoutes(): void {
       }
     )
   }
-  if (process.platform === 'linux' && !state.isServeMode) {
-    installProviderOwnerScope(wrapProviderOwnerInTerminalScope, prepareDesktopOwnerScope)
+  if (process.platform === 'linux') {
+    if (state.isServeMode) {
+      // Only direct runs need this probe. Relayed chats already use the daemon's scope.
+      let ready: Promise<boolean> | undefined
+      installProviderOwnerScope(null, async (env) => {
+        ready ??= prepareServeProviderScopes()
+        if (!(await ready)) {
+          return undefined
+        }
+        return (await prepareDesktopOwnerScope(env)) ?? wrapProviderOwnerInTerminalScope
+      })
+    } else {
+      installProviderOwnerScope(wrapProviderOwnerInTerminalScope, prepareDesktopOwnerScope)
+    }
   }
   // Chat agents run under the terminal daemon so they outlive a restart.
   if (!state.isServeMode) {
