@@ -1,4 +1,3 @@
-import { LEAVE_SEQUENCE } from '../../../../../shared/terminal/output/terminal-covered-output-signals'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
@@ -22,18 +21,14 @@ import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-v
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
-  dropQueuedOutputShownBySnapshot,
-  isHalfEndedString,
-  noteSentImage,
-  receivedEscapeTail,
+  continueBehindAnswer,
+  continueBehindImage,
   requestedImageEscapeTail,
   takeImageNotBehind
 } from './terminal-multiplex-recovery-image'
 import {
   answerUndeliveredYieldedQueries,
   discardPendingMultiplexOutput,
-  escapeTailFrame,
-  replayQueriesDroppedBehindRequestedSnapshot,
   replaySnapshotCoveredQueries
 } from './terminal-multiplex-yielded-queries'
 import {
@@ -197,13 +192,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const requestId = request.requestId
     let sentSnapshotOutputSeq: number | undefined
     let sentSnapshotEscapeTail: string | undefined
-    const { outputSequences } = runtime.parts.output
-    const numbering = outputSequences.numberingOf(stream.ptyId)
-    const readPosition = () => ({
-      seq: outputSequences.of(stream.ptyId),
-      escapeTail: receivedEscapeTail(state, stream)
-    })
-    let beforeBuffer = readPosition()
+    const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
     try {
       const scrollbackRows = normalizeMultiplexSnapshotScrollbackRows(request.scrollbackRows)
       const takeImage = () =>
@@ -218,7 +207,6 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         // Overflow tail is newer than the initial snapshot; request a current image rather than return null.
         stream.canDrainSnapshotOutput = false
         discardPendingMultiplexOutput(stream)
-        beforeBuffer = readPosition()
         serialized = await takeImageNotBehind(takeImage, () => stream.recoveryImage, numbering)
         if (!isLive(stream)) {
           return
@@ -292,49 +280,26 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         }
         const pendingOutput = stream.pendingOutput.splice(0)
         if (shouldFlushPendingOutput) {
-          if (typeof requestId !== 'number') {
-            if (typeof sentSnapshotOutputSeq === 'number') {
-              noteSentImage(state, stream, {
-                seq: sentSnapshotOutputSeq,
-                pendingEscapeTailAnsi: sentSnapshotEscapeTail,
-                numbering
-              })
-              if (stream.readsCoveredOutput) {
-                sentSnapshotEscapeTail = dropQueuedOutputShownBySnapshot(
-                  state,
-                  stream,
-                  sentSnapshotOutputSeq
-                )
-              }
-              stream.droppedThroughSeq = 0
+          if (!stream.readsCoveredOutput) {
+            if (typeof requestId !== 'number') {
+              replaySnapshotCoveredQueries(
+                state,
+                stream,
+                pendingOutput,
+                sentSnapshotOutputSeq,
+                sentSnapshotEscapeTail
+              )
             }
-            replaySnapshotCoveredQueries(
-              state,
-              stream,
-              pendingOutput,
-              sentSnapshotOutputSeq,
-              sentSnapshotEscapeTail
-            )
-          } else {
-            const image = stream.recoveryImage
-            if (
-              image?.isFirst &&
-              image.numbering === numbering &&
-              (sentSnapshotOutputSeq ?? Infinity) < image.seq
-            ) {
-              // The viewer now shows an older image, so it needs the output between the two.
-              stream.recoveryImage = null
-              const { seq, escapeTail } = beforeBuffer
-              stream.outputBeforeQueue = {
-                seq,
-                // The frame below completes such a string.
-                escapeTail: isHalfEndedString(escapeTail) ? '\x1b' : escapeTail
-              }
-              if (escapeTail) {
-                state.queueOrSendOutput(stream, escapeTailFrame(stream, escapeTail, LEAVE_SEQUENCE))
-              }
-            }
-            replayQueriesDroppedBehindRequestedSnapshot(state, stream, sentSnapshotEscapeTail)
+          } else if (typeof requestId === 'number') {
+            continueBehindAnswer(state, stream, sentSnapshotOutputSeq)
+          } else if (typeof sentSnapshotOutputSeq === 'number') {
+            continueBehindImage(state, stream, {
+              seq: sentSnapshotOutputSeq,
+              pendingEscapeTailAnsi: sentSnapshotEscapeTail,
+              numbering
+            })
+            stream.droppedThroughSeq = 0
+            state.flushAckPendingOutput(stream)
           }
           for (const chunk of pendingOutput) {
             // Untagged snapshots reset live high-water, so suppress covered bytes; tagged side-consumer snapshots still owe live every chunk.

@@ -19,9 +19,9 @@ export type TerminalOutputFrameChunk = {
   seq?: number
   opcode?: TerminalStreamOpcode
   replayedQuery?: { seq: number; data: string }
-  replayedEscapeTail?: string
-  /** Bells, titles and the like from output that an image replaced. */
-  isSignals?: true
+  replayedEscapeTail?: true
+  /** What output that an image replaced still says: signals or a query. No newer image shows it either. */
+  isStandIn?: true
   /** The front of this block went out as signals; the frame holds it for the app's text detectors. */
   isCutBehindImage?: true
 }

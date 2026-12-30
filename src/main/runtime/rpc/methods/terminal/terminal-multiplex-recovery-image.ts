@@ -1,10 +1,6 @@
-import { ownRetainedString } from '#shared/text/own-retained-string'
-import { advanceWholeEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-signals'
 import {
-  CoveredOutputSignals,
-  LEAVE_SEQUENCE
-} from '#shared/terminal/output/terminal-covered-output-signals'
-import {
+  cutOutputFrame,
   standInOutputFrame,
   type TerminalOutputFrameChunk
 } from '../../terminal/terminal-output-frame-chunks'
@@ -15,30 +11,25 @@ import {
 import type { TerminalMultiplexStream } from './terminal-stream-types'
 import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-window'
 import {
-  cutFrameAtSnapshot,
-  escapeTailFrame,
   markYieldedQueriesDiscardedInFrames,
-  outputFrameText,
-  oweQueriesBehindImage,
-  queryReplayFrames
+  takeOwedQueries
 } from './terminal-multiplex-yielded-queries'
 
 const RECOVERY_REPEAT_MAX_DELAY_MS = 1_600
 // A frame larger than the viewer's window would never go out, and a control character takes six bytes as JSON.
 const SIGNAL_FRAME_CHARS = 16 * 1024
+// Images can follow each other faster than a full window takes what they replaced.
+const MAX_STAND_IN_BYTES = 256 * 1024
 // oxlint-disable-next-line no-control-regex -- terminal control sequences
 const SEQUENCE_BORDER = /\x07|\x1b(?!\\)/g
+// oxlint-disable-next-line no-control-regex -- terminal control sequences
+const HALF_ENDED_STRING = /\x1b[\]PX^_][^\x1b]*\x1b$/
 
-/** The last recovery image sent; a daemon's image can show output that has yet to reach this process. */
+/** The last image sent other than an answer; a daemon's image can show output that has yet to reach this process. */
 export type SentRecoveryImage = {
   seq: number
-  pendingEscapeTailAnsi?: string
   /** The numbering `seq` was taken in, read before the image was asked for. */
   numbering: number
-  /** Reads the output that the image shows, so far up to `seq`. Counts until output past the image goes out. */
-  covered: { seq: number; signals: CoveredOutputSignals }
-  /** Something went out behind the image, so output past it needs the escape that the image ends in again. */
-  needsResume?: boolean
   /** The viewer itself skips output that a later image shows, but not what its first image shows. */
   isFirst?: boolean
 }
@@ -60,281 +51,243 @@ export async function takeImageNotBehind<T extends { seq?: number } | null | und
   return image
 }
 
-/** Notes an image that is current through all output that reached this process, or ahead of it. */
-export function noteSentImage(
+/** An image replaces the output still queued up to its end. What that output says besides its text goes out behind it. */
+export function continueBehindImage(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
-  image: Omit<SentRecoveryImage, 'covered'>
+  { pendingEscapeTailAnsi, ...image }: SentRecoveryImage & { pendingEscapeTailAnsi?: string }
 ): void {
-  if (!stream.readsCoveredOutput) {
-    return
+  const standIns = stream.ackPendingOutput.filter(({ isStandIn }) => isStandIn)
+  const covered: TerminalOutputFrameChunk[] = []
+  const retained: TerminalOutputFrameChunk[] = []
+  for (const frame of stream.ackPendingOutput) {
+    const rest = cutFrameAtImage(frame, image.seq)
+    if (rest !== frame) {
+      covered.push({ ...frame, seq: Math.min(frame.seq!, image.seq) })
+    }
+    if (rest && !frame.isStandIn && !frame.replayedEscapeTail) {
+      retained.push(rest)
+    }
   }
-  const received = receivedEscapeTail(connection, stream)
-  const receivedSeq = connection.runtime.parts.output.outputSequences.of(stream.ptyId)
-  const { recoveryImage: before, outputBeforeQueue: sent } = stream
-  let covered = { seq: receivedSeq, signals: new CoveredOutputSignals(received) }
-  // Output that has arrived can still wait for an answer to be sent.
-  if (before?.numbering === image.numbering && (sent?.seq ?? 0) <= before.seq) {
-    covered = before.covered
-  } else if (sent && sent.seq < receivedSeq) {
-    covered = { seq: sent.seq, signals: new CoveredOutputSignals(sent.escapeTail) }
+  markYieldedQueriesDiscardedInFrames(stream, covered)
+  stream.recoveryImage = image
+  stream.openEscape = standIns.length > 0 ? '' : (pendingEscapeTailAnsi ?? '')
+  standIns.push(...takeStandIns(connection, stream, image.seq))
+  const next = retained.find(({ seq }) => seq !== undefined)
+  const escape = next && takeEscapeBefore(stream, next)
+  const queue = [...standIns, ...(escape ? [escape] : []), ...retained]
+  stream.ackPendingOutput = queue
+  stream.ackPendingOutputBytes = queue.reduce((total, chunk) => total + chunk.bytes.byteLength, 0)
+  boundStandIns(stream)
+  releaseAckPendingHoldbackIfDrained(connection, stream)
+}
+
+/** The viewer cuts the output behind an answer itself, so all of it goes out. */
+export function continueBehindAnswer(
+  connection: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream,
+  seq = Infinity
+): void {
+  if (stream.recoveryImage?.isFirst && seq < stream.recoveryImage.seq) {
+    // The viewer now shows this older image, so it needs the output between the two.
+    stream.recoveryImage = null
   }
-  stream.recoveryImage = {
-    ...image,
-    covered,
-    // The image makes the viewer drop the start of a string whose end it cuts in half.
-    needsResume: image.seq === receivedSeq && isHalfEndedString(received)
-  }
-  if (image.isFirst) {
-    noteImageBeforeQueue(stream, stream.recoveryImage)
+  if (stream.droppedThroughSeq > 0 && !stream.outputPaused) {
+    // Output behind the lost part must wait: only a recovery image shows that part to every viewer.
+    stream.ackPendingOutputOverflowed = true
+    connection.flushAckPendingOutput(stream)
   }
 }
 
-/** The part of newly arrived output that the last recovery image does not show, or null when it shows all of it. */
+/** The viewer got the output up to `seq`, or never will. */
+export function settleOutput(stream: TerminalMultiplexStream, seq: number | undefined): void {
+  if (seq !== undefined && stream.unreadOutput) {
+    stream.unreadOutput.output.settle(stream.unreadOutput.reader, seq)
+  }
+}
+
+/** The part of newly arrived output that the last image does not show, or null when it shows all of it. */
 export function takeOutputAfterRecoveryImage(
   connection: TerminalMultiplexConnection,
   stream: TerminalMultiplexStream,
   frame: TerminalOutputFrameChunk
 ): TerminalOutputFrameChunk | null {
+  if (typeof frame.seq !== 'number' || !stream.unreadOutput) {
+    return frame
+  }
   const image = stream.recoveryImage
-  if (!image || typeof frame.seq !== 'number') {
-    return frame
-  }
   const startSeq = frame.seq - frame.displayLength
-  if (startSeq > image.seq || (startSeq === image.seq && !image.needsResume)) {
-    return frame
-  }
-  if (
-    image.numbering !== connection.runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
-  ) {
-    // New output now has the numbers of output that never arrived. The viewer skips those too, until a new image.
-    stream.recoveryImage = null
-    stream.ackPendingOutputOverflowed = true
-    stream.ackRecoveryImageOutdated = true
-    void connection.sendAckRecoverySnapshot(stream)
-    return frame
-  }
-  const isShown = startSeq < image.seq && frame.seq <= image.seq
-  const queries =
-    isShown || frame.opcode === undefined
-      ? oweQueriesBehindImage(stream, startSeq, Math.min(frame.seq, image.seq))
-      : []
-  if (isShown) {
-    markYieldedQueriesDiscardedInFrames(stream, [frame])
-  }
-  const { covered, rest } = isShown
-    ? { covered: outputFrameText(frame), rest: null }
-    : cutFrameAtSnapshot(stream, frame, image.seq)
-  if (covered) {
-    if (image.covered.seq !== startSeq) {
-      // Output between the two was lost.
-      image.covered.signals = new CoveredOutputSignals()
+  let rest: TerminalOutputFrameChunk | null = frame
+  if (image && startSeq < image.seq) {
+    if (
+      image.numbering !== connection.runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
+    ) {
+      // New output now has the numbers of output that never arrived. The viewer skips those too, until a new image.
+      stream.recoveryImage = null
+      stream.openEscape = undefined
+      stream.ackPendingOutputOverflowed = true
+      stream.ackRecoveryImageOutdated = true
+      void connection.sendAckRecoverySnapshot(stream)
+      return frame
     }
-    image.covered.seq = Math.min(frame.seq, image.seq)
-    const { signals } = image.covered
+    rest = cutFrameAtImage(frame, image.seq)
     // The rest brings the text along; what the viewer would drop itself never reached its text detectors either.
-    let coveredOutput = !rest && image.isFirst ? covered : ''
-    let readTo = 0
-    // Each answer depends on the modes and colors set before its query. The viewer has shown nothing past the image yet.
-    for (const query of queries) {
-      const end = frame.opcode === undefined ? query.seq - startSeq : covered.length
-      sendSignals(connection, stream, signals.read(covered.slice(readTo, end)), coveredOutput)
-      coveredOutput = ''
-      readTo = end
-      for (const replay of queryReplayFrames(stream, [query], image.pendingEscapeTailAnsi, false)) {
-        connection.queueOrSendOutput(stream, replay)
-      }
+    const text = !rest && image.isFirst ? readOutputFrame(frame).data : ''
+    const standIns = takeStandIns(connection, stream, Math.min(frame.seq, image.seq), text)
+    for (const standIn of standIns) {
+      connection.queueOrSendOutput(stream, standIn)
     }
-    sendSignals(connection, stream, signals.read(covered.slice(readTo)), coveredOutput)
-    image.needsResume = true
   }
-  if (rest && image.needsResume) {
-    image.needsResume = false
-    const tail = image.covered.signals.openSequence || image.pendingEscapeTailAnsi
-    if (tail) {
-      connection.queueOrSendOutput(stream, escapeTailFrame(stream, tail, LEAVE_SEQUENCE))
-    }
+  const escape = rest && takeEscapeBefore(stream, rest)
+  if (escape) {
+    connection.queueOrSendOutput(stream, escape)
   }
   return rest
 }
 
-/** Cuts signals into pieces, between whole sequences. */
-function* splitSignals(signals: string): Generator<string> {
-  let start = 0
-  while (start < signals.length) {
+/** The signals and queries up to `seq` that the viewer has yet to get. It has them from now on. */
+function takeStandIns(
+  { runtime }: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream,
+  seq: number,
+  coveredOutput = ''
+): TerminalOutputFrameChunk[] {
+  const { unreadOutput: unread } = stream
+  if (!unread) {
+    return []
+  }
+  const { reader, output } = unread
+  // The rest of what the image shows has yet to arrive.
+  const endSeq = Math.min(seq, runtime.parts.output.outputSequences.of(stream.ptyId))
+  const frames = coveredOutput ? [standInOutputFrame('', coveredOutput)] : []
+  if (endSeq > reader.settledSeq) {
+    const queries = takeOwedQueries(stream, reader.settledSeq, endSeq)
+    const scan = output.readFor(reader)
+    // Each answer depends on the modes and colors set before its query.
+    for (const query of queries) {
+      frames.push(...signalFrames(scan.readTo(query.seq)))
+      frames.push({ ...standInOutputFrame(LEAVE_SEQUENCE + query.data), replayedQuery: query })
+    }
+    frames.push(...signalFrames(scan.readTo(endSeq)))
+    output.settle(reader, endSeq)
+  }
+  if (frames.some(({ displayLength }) => displayLength > 0)) {
+    stream.openEscape = ''
+  }
+  // Without a position they pass the viewer's cutoff.
+  return frames.map((frame) => ({ ...frame, isStandIn: true }))
+}
+
+function signalFrames(signals: string): TerminalOutputFrameChunk[] {
+  const frames: TerminalOutputFrameChunk[] = []
+  for (let start = 0; start < signals.length;) {
+    // Between whole sequences.
     SEQUENCE_BORDER.lastIndex = start + SIGNAL_FRAME_CHARS
     const border = SEQUENCE_BORDER.exec(signals)
     const end = border ? border.index + (border[0] === '\x07' ? 1 : 0) : signals.length
-    yield signals.slice(start, end)
+    // They must not land in the escape that an image ends in.
+    frames.push(standInOutputFrame(LEAVE_SEQUENCE + signals.slice(start, end)))
     start = end
   }
+  return frames
 }
 
-function signalFrames(signals: string, coveredOutput = ''): TerminalOutputFrameChunk[] {
-  // Large signals and the replaced text together could be too large as well.
-  const isTogether = !coveredOutput || signals.length <= SIGNAL_FRAME_CHARS
-  const [first = '', ...more] = isTogether ? splitSignals(signals) : ['', ...splitSignals(signals)]
-  const frames = [
-    standInOutputFrame(first, coveredOutput),
-    ...more.map((data) => standInOutputFrame(data))
-  ]
-  // Without a position they pass the viewer's cutoff.
-  return frames.map((frame) => ({ ...frame, isSignals: true }))
-}
-
-function sendSignals(
-  connection: TerminalMultiplexConnection,
+/** Behind an image or a stand-in, output that goes on inside an escape needs the start of it. */
+function takeEscapeBefore(
   stream: TerminalMultiplexStream,
-  signals: string,
-  coveredOutput = ''
-): void {
-  if (signals || coveredOutput) {
-    // Signals must not land in the escape that the image ends in.
-    const data = signals && `${LEAVE_SEQUENCE}${signals}`
-    for (const frame of signalFrames(data, coveredOutput)) {
-      connection.queueOrSendOutput(stream, frame)
-    }
+  { seq, displayLength }: TerminalOutputFrameChunk
+): TerminalOutputFrameChunk | null {
+  const { openEscape, unreadOutput } = stream
+  if (openEscape === undefined || !unreadOutput || seq === undefined) {
+    return null
   }
+  stream.openEscape = undefined
+  const scan = unreadOutput.output.readFor(unreadOutput.reader)
+  scan.readTo(seq - displayLength)
+  const escape = scan.openEscape
+  if (escape === openEscape) {
+    return null
+  }
+  // The app keeps back an ESC at the end, and what it writes first would abort the string: end it here.
+  const text = HALF_ENDED_STRING.test(escape) ? `${escape}\\\x1b` : escape
+  return { ...standInOutputFrame(LEAVE_SEQUENCE + text), replayedEscapeTail: true }
 }
 
-/** The escape that the output before `seq` ends in, as far as it is known. */
-function escapeTailAt(stream: TerminalMultiplexStream, seq: number): string {
-  const { outputBeforeQueue } = stream
-  return outputBeforeQueue?.seq === seq ? outputBeforeQueue.escapeTail : ''
-}
-
-export function isHalfEndedString(tail: string): boolean {
-  return tail.length > 1 && tail.endsWith('\x1b')
-}
-
-/** A scan of the screen or of one block keeps only an ESC of a string that is about to end. */
-function withOpenString(stream: TerminalMultiplexStream, tail: string, seq: number): string {
-  return tail === '\x1b' ? escapeTailAt(stream, seq) || tail : tail
-}
-
-/** The escape that a requested image ends in, with the string before it when the viewer has that already. */
+/** The escape that a requested image ends in, with the string before it: the image tells only the last ESC. */
 export function requestedImageEscapeTail(
   stream: TerminalMultiplexStream,
   image: { seq?: number; pendingEscapeTailAnsi?: string } | null | undefined
 ): string | undefined {
-  const { seq, pendingEscapeTailAnsi } = image ?? {}
-  return stream.readsCoveredOutput && pendingEscapeTailAnsi && seq !== undefined
-    ? withOpenString(stream, pendingEscapeTailAnsi, seq)
-    : pendingEscapeTailAnsi
+  const { seq, pendingEscapeTailAnsi: tail } = image ?? {}
+  const { unreadOutput } = stream
+  if (tail !== '\x1b' || seq === undefined || !unreadOutput) {
+    return tail
+  }
+  const scan = unreadOutput.output.readFor(unreadOutput.reader)
+  scan.readTo(seq)
+  return scan.openEscape.endsWith(tail) ? scan.openEscape : tail
 }
 
-/** The escape that all output so far ends in. */
-export function receivedEscapeTail(
-  { runtime }: TerminalMultiplexConnection,
-  stream: TerminalMultiplexStream
-): string {
-  const { escapeTails, outputSequences } = runtime.parts.output
-  const { ptyId, recoveryImage } = stream
-  const tail = escapeTails.tailOf(ptyId)
-  const seq = outputSequences.of(ptyId)
-  // That image shows all output so far, so its scan read it.
-  const isRead =
-    recoveryImage?.covered.seq === seq &&
-    recoveryImage.numbering === outputSequences.numberingOf(ptyId)
-  return isRead && tail === '\x1b'
-    ? recoveryImage.covered.signals.openSequence || tail
-    : withOpenString(stream, tail, seq)
-}
-
-/** The output that is sent or queued next continues an image. */
-function noteImageBeforeQueue(
+/** Overflow drops output that an image will show, but not what no image shows. */
+export function keepStandIns(
   stream: TerminalMultiplexStream,
-  { seq, pendingEscapeTailAnsi }: SentRecoveryImage
+  dropped: readonly TerminalOutputFrameChunk[]
 ): void {
-  if (seq > (stream.outputBeforeQueue?.seq ?? -1)) {
-    stream.outputBeforeQueue = { seq, escapeTail: pendingEscapeTailAnsi ?? '' }
+  const standIns = dropped.filter(({ isStandIn }) => isStandIn)
+  stream.ackPendingOutput.unshift(...standIns)
+  for (const { bytes } of standIns) {
+    stream.ackPendingOutputBytes += bytes.byteLength
+  }
+  boundStandIns(stream)
+}
+
+function boundStandIns(stream: TerminalMultiplexStream): void {
+  const queue = stream.ackPendingOutput
+  let bytes = 0
+  for (const frame of queue) {
+    bytes += frame.isStandIn ? frame.bytes.byteLength : 0
+  }
+  while (bytes > MAX_STAND_IN_BYTES && queue[0]?.isStandIn) {
+    const { byteLength } = queue.shift()!.bytes
+    bytes -= byteLength
+    stream.ackPendingOutputBytes -= byteLength
   }
 }
 
-export function noteOutputBeforeQueue(
-  stream: TerminalMultiplexStream,
-  frame: TerminalOutputFrameChunk
-): void {
-  if (typeof frame.seq !== 'number' || !stream.readsCoveredOutput) {
-    return
-  }
-  const before = escapeTailAt(stream, frame.seq - frame.displayLength)
-  stream.outputBeforeQueue = {
-    seq: frame.seq,
-    escapeTail: ownRetainedString(advanceWholeEscapeTail(before, outputFrameText(frame)))
-  }
+function readOutputFrame(frame: TerminalOutputFrameChunk): {
+  data: string
+  coveredOutput?: string
+} {
+  // Seqs count UTF-16 units. Buffer keeps a leading byte order mark, which TextDecoder drops, shifting every position.
+  const text = Buffer.from(frame.bytes).toString('utf8')
+  return frame.opcode === undefined ? { data: text } : JSON.parse(text)
 }
 
-/**
- * Output still queued that a snapshot already shows would be drawn twice, or dropped by the viewer with its queries.
- * Its signals stay. Returns the escape tail that must precede the output past the snapshot.
- */
-export function dropQueuedOutputShownBySnapshot(
-  connection: TerminalMultiplexConnection,
-  stream: TerminalMultiplexStream,
-  snapshotSeq: number
-): string | undefined {
-  const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
-    typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
-  markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
-  const image = stream.recoveryImage
-  if (!image) {
-    replaceQueue(
-      connection,
-      stream,
-      stream.ackPendingOutput.filter((chunk) => !isCovered(chunk))
-    )
-    return undefined
+/** Cuts a held frame where the image ends, as one frame can join output from both sides; null when nothing is left. */
+function cutFrameAtImage(
+  frame: TerminalOutputFrameChunk,
+  imageSeq: number
+): TerminalOutputFrameChunk | null {
+  if (typeof frame.seq !== 'number') {
+    return frame
   }
-  const firstIndex = stream.ackPendingOutput.findIndex(({ seq }) => seq !== undefined)
-  const first = stream.ackPendingOutput[firstIndex]
-  // An escape queued before the output goes with the queue, so the viewer has not got it.
-  const queuedTail = stream.ackPendingOutput
-    .slice(0, Math.max(firstIndex, 0))
-    .findLast(({ replayedEscapeTail }) => replayedEscapeTail !== undefined)?.replayedEscapeTail
-  const before = first && (queuedTail || escapeTailAt(stream, first.seq! - first.displayLength))
-  const scan = new CoveredOutputSignals(before)
-  const kept = stream.ackPendingOutput.filter(({ isSignals }) => isSignals)
-  const retained: TerminalOutputFrameChunk[] = []
-  let signals = ''
-  let lastCovered: TerminalOutputFrameChunk | undefined
-  for (const chunk of stream.ackPendingOutput) {
-    if (isCovered(chunk)) {
-      signals += scan.read(outputFrameText(chunk))
-      lastCovered = chunk
-    } else if (!chunk.isSignals) {
-      const { covered, rest } = cutFrameAtSnapshot(stream, chunk, image.seq)
-      signals += covered && scan.read(covered)
-      lastCovered = covered ? chunk : lastCovered
-      retained.push(rest)
-    }
+  if (frame.seq <= imageSeq) {
+    return null
   }
-  const cutsString = !!before && isHalfEndedString(before)
-  // Replayed queries have no position.
-  const hasOutputNext = retained.some(({ seq }) => seq !== undefined)
-  const isOutputNext = (lastCovered !== undefined || cutsString) && hasOutputNext
-  const { isInSequence, openSequence } = scan
-  if (hasOutputNext || lastCovered) {
-    // The output after the queue continues where this scan ends.
-    image.covered = { seq: Math.min(lastCovered?.seq ?? image.seq, image.seq), signals: scan }
-    image.needsResume ||= !hasOutputNext && isHalfEndedString(openSequence)
+  let covered = imageSeq - (frame.seq - frame.displayLength)
+  // Rewritten output (OutputSpan) has no character positions to cut at.
+  if (covered <= 0 || (frame.opcode !== undefined && !frame.isCutBehindImage)) {
+    return frame
   }
-  if (signals || (isOutputNext && (isInSequence || before))) {
-    kept.push(...signalFrames(`${LEAVE_SEQUENCE}${signals}`))
+  const { data: text, coveredOutput = '' } = readOutputFrame(frame)
+  if (/^[\ud800-\udbff][\udc00-\udfff]/.test(text.slice(covered - 1, covered + 1))) {
+    // The image cannot show half a character, so the viewer still needs the whole one.
+    covered -= 1
   }
-  replaceQueue(connection, stream, [...kept, ...retained])
-  noteImageBeforeQueue(stream, image)
-  return (isOutputNext && openSequence) || image.pendingEscapeTailAnsi
-}
-
-function replaceQueue(
-  connection: TerminalMultiplexConnection,
-  stream: TerminalMultiplexStream,
-  queue: TerminalOutputFrameChunk[]
-): void {
-  stream.ackPendingOutput = queue
-  stream.ackPendingOutputBytes = queue.reduce((total, chunk) => total + chunk.bytes.byteLength, 0)
-  releaseAckPendingHoldbackIfDrained(connection, stream)
+  if (covered === 0) {
+    return frame
+  }
+  return cutOutputFrame(text.slice(covered), coveredOutput + text.slice(0, covered), frame.seq)
 }
 
 /**

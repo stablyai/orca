@@ -4,7 +4,7 @@ import {
   decodeTerminalStreamText
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
-import { noteSentImage } from './terminal-multiplex-recovery-image'
+import { continueBehindImage } from './terminal-multiplex-recovery-image'
 
 const NOW = 1_000
 
@@ -121,7 +121,7 @@ it('sends the output that only the first image showed when the app then gets an 
   ingestion.onPtyData(stream.ptyId, 'one', NOW)
   stream.outputBatcher.flush()
   const numbering = output.outputSequences.numberingOf(stream.ptyId)
-  noteSentImage(state, stream, { seq: 7, numbering, isFirst: true })
+  continueBehindImage(state, stream, { seq: 7, numbering, isFirst: true })
   vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
     data: 'one',
     cols: 80,
@@ -145,7 +145,7 @@ it('leaves no hole when a recovery image is behind the first image', async () =>
   ingestion.onPtyData(stream.ptyId, 'one', NOW)
   stream.outputBatcher.flush()
   const numbering = output.outputSequences.numberingOf(stream.ptyId)
-  noteSentImage(state, stream, { seq: 7, numbering, isFirst: true })
+  continueBehindImage(state, stream, { seq: 7, numbering, isFirst: true })
   const image = Promise.withResolvers<{
     data: string
     cols: number
@@ -172,7 +172,7 @@ it('answers with no image older than the one it pushed before', async () => {
     .mockResolvedValueOnce({ ...image, data: 'old', seq: 3 })
     .mockResolvedValueOnce({ ...image, data: 'old new', seq: 7 })
   const numbering = runtime.parts.output.outputSequences.numberingOf(stream.ptyId)
-  noteSentImage(state, stream, { seq: 7, numbering })
+  continueBehindImage(state, stream, { seq: 7, numbering })
   await state.sendRequestedSnapshot(stream, { requestId: 1 })
 
   expect(events.at(-1)).toEqual([1, 'old new'])
@@ -225,7 +225,7 @@ it('keeps a clipboard write whose end is cut by one image and covered by the nex
   const stream = await open(1)
   const { ingestion, output, screens } = runtime.parts
   const start = CLIPBOARD.slice(0, -1)
-  noteSentImage(state, stream, {
+  continueBehindImage(state, stream, {
     seq: start.length,
     pendingEscapeTailAnsi: '\x1b',
     numbering: output.outputSequences.numberingOf(stream.ptyId),
@@ -354,7 +354,7 @@ it('keeps a clipboard write when a second image comes in the middle of its end',
   const { ingestion, output, screens } = runtime.parts
   const [start, seq] = [CLIPBOARD.slice(0, -1), CLIPBOARD.length + 3]
   const numbering = output.outputSequences.numberingOf(stream.ptyId)
-  noteSentImage(state, stream, { seq, numbering, isFirst: true })
+  continueBehindImage(state, stream, { seq, numbering, isFirst: true })
   ingestion.onPtyData(stream.ptyId, start.slice(0, 9), NOW)
   stream.outputBatcher.flush()
   ingestion.onPtyData(stream.ptyId, start.slice(9), NOW)
@@ -389,7 +389,7 @@ it.each([
     stream.outputBatcher.flush()
     if (where.startsWith('covered')) {
       const numbering = output.outputSequences.numberingOf(stream.ptyId)
-      noteSentImage(state, stream, { seq: 2 + CLIPBOARD.length, numbering })
+      continueBehindImage(state, stream, { seq: 2 + CLIPBOARD.length, numbering })
     }
     stream.ackWindowBytes = ackWindowBytes
     ingestion.onPtyData(stream.ptyId, CLIPBOARD.slice(0, -1), NOW)

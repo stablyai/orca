@@ -9,6 +9,7 @@ import { TERMINAL_MULTIPLEX_ACK_STREAM_INITIAL_WINDOW_BYTES } from '../../../../
 import { createTerminalOutputBatcher } from './terminal-output-batcher'
 import { appendPendingMultiplexOutput } from './terminal-stream-replay'
 import { updateViewportForClient } from './terminal-viewport-update'
+import { settleOutput } from './terminal-multiplex-recovery-image'
 import { notePausedOutputDropped } from './terminal-multiplex-paused-output-drop'
 import {
   isMultiplexStreamAttached,
@@ -73,7 +74,7 @@ export async function initializeMultiplexStream(
     yieldedQueryScan: EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
     ackRecoveryHistoryOwed: false,
     recoveryImage: null,
-    outputBeforeQueue: null,
+    unreadOutput: null,
     droppedThroughSeq: 0,
     recoveryRepeats: 0,
     pendingOutput: [],
@@ -112,11 +113,16 @@ export async function initializeMultiplexStream(
   onInstalled(stream)
 
   const { output } = runtime.parts
+  if (stream.readsCoveredOutput) {
+    const reader = { settledSeq: output.outputSequences.of(ptyId) }
+    stream.unreadOutput = { reader, ...output.retainUnreadOutput(ptyId, reader) }
+  }
   const unsubscribeStreamData = output.subscribeToTerminalData(ptyId, (data, meta) => {
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
     if (stream.outputPaused) {
+      settleOutput(stream, meta?.seq)
       notePausedOutputDropped(state, stream)
       return
     }
@@ -151,6 +157,7 @@ export async function initializeMultiplexStream(
     releaseViewSubscriber()
     unsubscribeStreamData()
     unsubscribeEndpointLoss()
+    stream.unreadOutput?.release()
   }
 
   if (isMobile && request.client?.id) {

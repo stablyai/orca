@@ -17,7 +17,7 @@ import {
   type TerminalMultiplexConnection
 } from './terminal-multiplex-connection'
 import type { TerminalMultiplexStream } from './terminal-stream-types'
-import { noteSentImage } from './terminal-multiplex-recovery-image'
+import { continueBehindImage } from './terminal-multiplex-recovery-image'
 import {
   discardPendingMultiplexOutput,
   replaySnapshotCoveredQueries
@@ -147,26 +147,28 @@ export async function publishMultiplexInitialSnapshot(
         ? `${read.tail.join('\r\n')}\r\n`
         : '')
   })
-  if (typeof snapshotOutputSeq === 'number') {
+  // Seed resize re-stream columns from the initial snapshot the client already rewrapped.
+  stream.lastResizeCols = serialized?.cols ?? size?.cols
+  stream.buffering = false
+  const pendingOutput = stream.pendingOutput.splice(0)
+  if (stream.readsCoveredOutput && typeof snapshotOutputSeq === 'number') {
     // The daemon's screen can be ahead of the output that has reached this process.
-    noteSentImage(state, stream, {
+    continueBehindImage(state, stream, {
       isFirst: true,
       seq: snapshotOutputSeq,
       pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
       numbering
     })
+    state.flushAckPendingOutput(stream)
+  } else {
+    replaySnapshotCoveredQueries(
+      state,
+      stream,
+      pendingOutput,
+      snapshotOutputSeq,
+      serialized?.pendingEscapeTailAnsi
+    )
   }
-  // Seed resize re-stream columns from the initial snapshot the client already rewrapped.
-  stream.lastResizeCols = serialized?.cols ?? size?.cols
-  stream.buffering = false
-  const pendingOutput = stream.pendingOutput.splice(0)
-  replaySnapshotCoveredQueries(
-    state,
-    stream,
-    pendingOutput,
-    snapshotOutputSeq,
-    serialized?.pendingEscapeTailAnsi
-  )
   if (!initialOutputOverflowed) {
     for (const chunk of pendingOutput) {
       const uncovered = getOutputAfterSnapshotSeq(chunk, snapshotOutputSeq)

@@ -13,7 +13,8 @@ import {
   settleReplayedYieldedQuery
 } from './terminal-multiplex-yielded-queries'
 import {
-  noteOutputBeforeQueue,
+  keepStandIns,
+  settleOutput,
   takeOutputAfterRecoveryImage
 } from './terminal-multiplex-recovery-image'
 import {
@@ -136,7 +137,7 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
     } else {
       settleDeliveredYieldedQueries(stream, chunk.seq)
     }
-    noteOutputBeforeQueue(stream, chunk)
+    settleOutput(stream, chunk.seq)
     if (stream.ackOutput) {
       if (state.linkEstimate.enabled) {
         noteAckGatedSend(
@@ -176,9 +177,7 @@ export function installMultiplexFrameDelivery(state: TerminalMultiplexConnection
         chunk,
         ackPendingOutputBudgetBytes(state, stream)
       )
-      for (const lost of dropped) {
-        noteOutputBeforeQueue(stream, lost)
-      }
+      keepStandIns(stream, dropped)
       stream.droppedThroughSeq = dropped.findLast(({ seq }) => seq)?.seq ?? stream.droppedThroughSeq
       markYieldedQueriesDiscardedInFrames(stream, dropped)
       return

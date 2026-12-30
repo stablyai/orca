@@ -15,12 +15,15 @@ import {
   releaseAckPendingHoldbackIfDrained
 } from './terminal-multiplex-ack-window'
 import {
-  dropQueuedOutputShownBySnapshot,
+  continueBehindImage,
   holdOutputLostAfterSnapshot,
-  noteSentImage,
   takeImageNotBehind
 } from './terminal-multiplex-recovery-image'
-import { replaySnapshotCoveredQueries } from './terminal-multiplex-yielded-queries'
+import type { TerminalOutputFrameChunk } from '../../terminal/terminal-output-frame-chunks'
+import {
+  markYieldedQueriesDiscardedInFrames,
+  replaySnapshotCoveredQueries
+} from './terminal-multiplex-yielded-queries'
 
 export function installMultiplexFlowControl(state: TerminalMultiplexConnection): void {
   const { runtime, streams } = state
@@ -119,20 +122,28 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         throw new Error('Remote terminal recovery snapshot stream detached.')
       }
       let losesOutput = false
-      let escapeTail = serialized.pendingEscapeTailAnsi
-      if (typeof serialized.seq === 'number') {
+      if (typeof serialized.seq === 'number' && stream.readsCoveredOutput) {
+        const { seq, pendingEscapeTailAnsi } = serialized
+        continueBehindImage(state, stream, { seq, pendingEscapeTailAnsi, numbering })
+        losesOutput = holdOutputLostAfterSnapshot(state, stream, seq)
+      } else if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
-        noteSentImage(state, stream, {
-          seq: snapshotSeq,
-          pendingEscapeTailAnsi: escapeTail,
-          numbering
-        })
-        escapeTail = dropQueuedOutputShownBySnapshot(state, stream, snapshotSeq)
-        losesOutput = holdOutputLostAfterSnapshot(state, stream, snapshotSeq)
+        const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>
+          typeof chunk.seq === 'number' && chunk.seq <= snapshotSeq
+        markYieldedQueriesDiscardedInFrames(stream, stream.ackPendingOutput.filter(isCovered))
+        const retained = stream.ackPendingOutput.filter((chunk) => !isCovered(chunk))
+        stream.ackPendingOutput = retained
+        stream.ackPendingOutputBytes = retained.reduce(
+          (total, chunk) => total + chunk.bytes.byteLength,
+          0
+        )
+        releaseAckPendingHoldbackIfDrained(state, stream)
       }
       stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated || losesOutput
       stream.ackRecoveryHistoryOwed = !carriesHistory
-      replaySnapshotCoveredQueries(state, stream, [], serialized.seq, escapeTail)
+      if (!stream.readsCoveredOutput) {
+        replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
+      }
     } catch (error) {
       if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return

@@ -4,7 +4,7 @@ import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-pr
 import { standInOutputFrame } from '../../terminal/terminal-output-frame-chunks'
 import type { TerminalMultiplexConnection } from './terminal-multiplex-connection'
 import { connectionWithSixBytesOfCredit, isOutput } from './terminal-multiplex-connection-fixture'
-import { noteSentImage } from './terminal-multiplex-recovery-image'
+import { continueBehindImage } from './terminal-multiplex-recovery-image'
 
 const NOW = 1_000
 
@@ -56,7 +56,7 @@ it('keeps the largest block behind the first image within the smallest window', 
   state.ackTotalWindowBytes = 2 * 1024 * 1024
   const stream = await open(1)
   const sizes = noteOutputSizes(state)
-  noteSentImage(state, stream, {
+  continueBehindImage(state, stream, {
     seq: 48 * 1024,
     numbering: runtime.parts.output.outputSequences.numberingOf(stream.ptyId),
     isFirst: true

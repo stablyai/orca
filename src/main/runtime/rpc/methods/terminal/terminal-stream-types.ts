@@ -8,6 +8,10 @@ import type { TerminalOutputBatcher } from './terminal-output-batcher'
 import type { TerminalReplyQueryScanState } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { YieldedTerminalQuery } from './terminal-multiplex-yielded-queries'
 import type { SentRecoveryImage } from './terminal-multiplex-recovery-image'
+import type {
+  PtyUnreadOutput,
+  UnreadOutputReader
+} from '../../../terminal/output/pty-unread-output'
 
 export type SnapshotFrameOptions = {
   kind: 'scrollback' | 'resized'
@@ -59,6 +63,12 @@ export type SerializedSnapshot = {
 export type TerminalViewportClient = {
   id: string
   type?: 'mobile' | 'desktop'
+}
+
+type UnreadOutputOfStream = {
+  reader: UnreadOutputReader
+  output: PtyUnreadOutput
+  release: () => void
 }
 
 export type TerminalMultiplexStream = {
@@ -118,8 +128,10 @@ export type TerminalMultiplexStream = {
   recoveryImage: SentRecoveryImage | null
   /** The last image sent for a tagged request; the viewer may show it. */
   answeredImage?: { seq: number; numbering: number }
-  /** Where the output that was sent or dropped before the queue ends, and what it ends in. */
-  outputBeforeQueue: { seq: number; escapeTail: string } | null
+  /** The output that this viewer has yet to get. Only viewers that `readsCoveredOutput` keep it. */
+  unreadOutput: UnreadOutputOfStream | null
+  /** The escape that an image or a stand-in leaves the viewer in, until output goes out behind it. */
+  openEscape?: string
   /** End of the output that overflow dropped; an image still on its way may not show all of it. */
   droppedThroughSeq: number
   /** Recovery images in a row that each lost output behind them. */
