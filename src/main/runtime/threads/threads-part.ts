@@ -186,7 +186,7 @@ export class ThreadsPart implements Threads {
 
   standingRequests(paneKey: string): readonly string[] | undefined {
     const [row] = this.deps.agents.readAgentStatusOfPanes([paneKey])
-    return row && standingRequests(withChatFacts(row))
+    return row && (standingRequests(withChatFacts(row)) ?? [])
   }
 
   /** Its row can outlive the tab, or go before this is told. */
