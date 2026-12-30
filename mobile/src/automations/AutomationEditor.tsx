@@ -192,12 +192,14 @@ export function AutomationEditor(props: {
   // A failed read keeps its Refresh row while the form is typed in.
   const clearError = () => (settled ? setError(null) : undefined)
   function change(patch: Partial<AutomationDraft>) {
+    form.choose(Object.keys(patch))
     chosenAgent.current = patch.agentId ?? chosenAgent.current
     setDraft((current) => ({ ...current, ...patch }))
     clearError()
   }
   function changeTarget(patch: Partial<AutomationDraft>) {
-    form.keepTarget()
+    // The project and workspace are one choice.
+    form.choose(['setupId', 'workspaceMode', 'workspaceId'])
     setDraft((current) => selectTargetDraft(current, patch))
     clearError()
   }

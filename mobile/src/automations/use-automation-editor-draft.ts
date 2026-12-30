@@ -80,12 +80,8 @@ export function useAutomationEditorDraft(
         return { ...form, ...Object.fromEntries(edits) }
       })
     },
-    /** The project and workspace are one choice: `rebase` keeps all of it. */
-    keepTarget: () => {
-      for (const field of ['setupId', 'workspaceMode', 'workspaceId']) {
-        chosen.current.add(field)
-      }
-    },
+    /** Marks fields the user set, so `rebase` keeps them whatever they hold. */
+    choose: (fields: readonly string[]) => fields.forEach((field) => chosen.current.add(field)),
     discard: () => discardAutomationEditorDraft(draftKey)
   }
 }
