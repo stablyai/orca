@@ -17,6 +17,7 @@ import { nativeChatSendShortcut } from '../../../../../shared/native-chat/input/
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { nativeChatQueueFollowUps } from '../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
 import {
+  nativeChatLinksBareGitHubReferences,
   nativeChatMarksNewMessages,
   nativeChatScrollsToLatestOnSend
 } from '../../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -91,7 +92,7 @@ export function ChatBehaviorSetting({
   const scrollToLatestOnSend = nativeChatScrollsToLatestOnSend(settings)
   const markNewMessages = nativeChatMarksNewMessages(settings)
   const linkPreviewsEnabled = settings.nativeChatLinkPreviews !== false
-  const linksBareGitHubReferences = settings.nativeChatLinkBareGitHubReferences !== false
+  const linksBareGitHubReferences = nativeChatLinksBareGitHubReferences(settings)
   const composerSpellcheckEnabled = settings.nativeChatComposerSpellcheck !== false
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true

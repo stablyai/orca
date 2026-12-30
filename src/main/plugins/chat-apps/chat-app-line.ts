@@ -63,7 +63,10 @@ export type ChatAppLineDeps = {
   plugin: (pluginKey: string, app: string) => RunningChatApp | null
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
-  clearPluginData: (pluginKey: string, account: string) => void
+  /** Everything kept for the account, except its login. */
+  clearData: (record: ChatAppAccount) => Promise<void>
+  /** The bot's record lists its accounts, and who may ask there, as the file does. */
+  updateBot: (botId: string) => Promise<void>
   log: (pluginKey: string, line: string) => void
   onStatus: () => void
 }
@@ -227,7 +230,7 @@ export class ChatAppLine {
       })
     const connection = await Promise.race([opening, over.promise.then(() => null)])
     if (connection && !said.end) {
-      const refused = await this.meet(connection, attempt)
+      const refused = await this.meet(connection, plugin.name, attempt)
       if (refused) {
         finish(refused)
       }
@@ -284,18 +287,20 @@ export class ChatAppLine {
   /** Who is it? Before the connection is started, so that no message of a wrong one is taken. */
   private async meet(
     { me: { id, name }, server }: PluginChatConnection,
+    appName: string,
     attempt: Attempt | null
   ): Promise<ChatAppEnd | null> {
     const known = this.record
     if (known?.me && (known.me.id !== id || known.server !== server)) {
       return { state: 'other-bot', text: name ?? id }
     }
-    const who = { me: { id, name }, server }
+    const who = { me: { id, name }, server, appName }
     if (attempt) {
       return (await this.prove(attempt, who)) ? null : LOST
     }
-    if (known?.me?.name !== name) {
+    if (known?.me?.name !== name || known?.appName !== appName) {
       await this.save(who)
+      await this.updateBot()
     }
     return null
   }
@@ -303,7 +308,7 @@ export class ChatAppLine {
   /** Writes the login, unless the account left meanwhile or is connected already. */
   private async prove(
     attempt: Attempt,
-    who: { me: NonNullable<ChatAppAccount['me']>; server: string | undefined }
+    who: Required<Pick<ChatAppAccount, 'me' | 'appName'>> & { server: string | undefined }
   ): Promise<boolean> {
     const { account, pluginKey, app } = this.key
     const { store, botExists } = this.deps
@@ -339,7 +344,17 @@ export class ChatAppLine {
     this.attempt = null
     this.halted = null
     this.failures = 0
+    await this.updateBot()
     return true
+  }
+
+  /** What could not be written now is written at the next start. */
+  private async updateBot(): Promise<void> {
+    if (this.record) {
+      await this.deps
+        .updateBot(this.record.botId)
+        .catch((error: unknown) => this.log(`could not be listed: ${errorMessage(error)}`))
+    }
   }
 
   /** Ends the attempt, if there is one, once nothing of it is open. */
@@ -362,9 +377,11 @@ export class ChatAppLine {
   }
 
   /** The login goes last: while it is there, the next start finishes this. */
-  private async erase({ account, pluginKey }: ChatAppAccount): Promise<void> {
+  private async erase(record: ChatAppAccount): Promise<void> {
+    const { account, botId } = record
     try {
-      this.deps.clearPluginData(pluginKey, account)
+      await this.deps.clearData(record)
+      await this.deps.updateBot(botId)
       await this.deps.store.change(({ [account]: _erased, ...rest }) => rest)
     } catch (error) {
       this.log(`could not be removed: ${errorMessage(error)}`)

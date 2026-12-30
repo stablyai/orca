@@ -308,12 +308,11 @@ export function buildSmartWorkspaceSourceRows({
     if (trimmed && mode === 'branches' && !branchExactMatch) {
       nextRows.push({ kind: 'create-branch', value: 'create-branch', name: trimmed })
     }
-    const visibleBranches = excludedBranchNames?.size
-      ? branches.filter(
-          (b) =>
-            !(b.refName.startsWith('refs/heads/') && excludedBranchNames.has(b.localBranchName))
-        )
-      : branches
+    const visibleBranches = branches
+      .filter(
+        (b) => !(b.refName.startsWith('refs/heads/') && excludedBranchNames?.has(b.localBranchName))
+      )
+      .slice(0, resultLimit)
     const labels = branchRefLabels(visibleBranches.map((b) => b.refName))
     for (const b of visibleBranches) {
       const label = labels.get(b.refName)
@@ -340,13 +339,15 @@ export function buildSmartWorkspaceSourceRows({
     nextRows.push(...jiraIssues.map(toJiraSourceRow))
   }
   if (matterAvailable && (mode === 'smart' || mode === 'matter')) {
+    // Match branches: limit this source on its own, never the shared row list.
     nextRows.push(
-      ...matterIssues.map((issue) => ({
+      ...matterIssues.slice(0, resultLimit).map((issue) => ({
         kind: 'matter' as const,
         value: `matter-${issue.id}`,
         issue
       }))
     )
   }
-  return nextRows.slice(0, resultLimit + 1)
+  // Each source is limited on its own: one shared limit let a full GitHub page hide every branch.
+  return nextRows
 }

@@ -267,6 +267,36 @@ describe('orca.chat between Orca and a plugin', () => {
   })
 
   // A log is pasted into a bug report, and the owner's card may be on a shared screen.
+  // Such a name could write a second line into a terminal, and two such ids could pass for one.
+  it('cleans the names of a plugin, and refuses an id with something hidden in it', async () => {
+    let me: { id: string; name?: string } = {
+      id: 'scout',
+      name: ' Scout\n  slack:T1 \u001b[31m\u202e#ops '
+    }
+    let chat: PluginChat | null = null
+    const world = await start((input) => {
+      chat = input.chat
+      return { ...ME, me, send: () => undefined, close: () => undefined }
+    })
+    const names: (string | undefined)[] = []
+    world.listener.received = async ({ sender, chat: room }) =>
+      void names.push(sender.name, room.name)
+    const connection = await world.connect()
+    expect(connection.me.name).toBe('Scout slack:T1 [31m#ops')
+    connection.start()
+    const sent = message('m1')
+    await chat!.received({
+      ...sent,
+      chat: { ...sent.chat, name: 'Launch\u2028day' },
+      sender: { id: 'maya', name: '\u202e\u200b' }
+    })
+    expect(names).toEqual([undefined, 'Launch day'])
+    await expect(chat!.received({ ...sent, sender: { id: 'maya\u200b' } })).rejects.toThrow()
+    expect(world.events).toEqual(['refused unreadable in ops'])
+    me = { id: 'scout\nslack:T1' }
+    await expect(world.connect()).rejects.toThrow('me.id')
+  })
+
   it('keeps a secret out of an error that comes after the connection was closed', async () => {
     const { connect, lines } = await start(() => {
       const sending = Promise.withResolvers<void>()

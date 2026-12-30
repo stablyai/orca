@@ -4,11 +4,14 @@ import type {
   JournalConnectorFilledReply,
   JournalConnectorReplyRow
 } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorDeliveryCheck } from '../native-chat/agent-session-journal/connector-replies/journal-connector-replies-read'
+import type { LocalGroupChatSource } from '#shared/connectors/external-conversation-link'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 
 export type DiscardableReplyJournal = ConnectorReplyJournal & {
   discardAccount?(account: string): Promise<boolean>
+  delivered?(delivery: JournalConnectorDeliveryCheck): Promise<boolean>
 }
 
 const activeBindings = new Map<string, { bindingId: string; owner: object }>()
@@ -18,7 +21,7 @@ export const localReplyJournal = (): DiscardableReplyJournal | null =>
 
 /** Per-host helper tracking active connection bindings and discarding outbox rows on disconnect. */
 export function createLocalReplyBinding(
-  prefix: 'lark' | 'telegram',
+  prefix: LocalGroupChatSource,
   getResolveJournal?: () => (() => DiscardableReplyJournal | null) | undefined
 ) {
   const owner = {}
