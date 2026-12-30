@@ -1,9 +1,8 @@
 import type { AgentType } from '../../agent-status/contracts/agent-status-types'
-import type { MayLack } from '../../rpc-contract/older-host-reply'
 import type { SkillDiscoveryResult, SkillDiscoverySource } from './skills'
 
 export type SkillDiscoveryReply = Omit<SkillDiscoveryResult, 'sources'> & {
-  sources: MayLack<SkillDiscoverySource, 'owner'>[]
+  sources: (Omit<SkillDiscoverySource, 'owner'> & Partial<Pick<SkillDiscoverySource, 'owner'>>)[]
 }
 
 // Every other source those hosts list is a shared folder; `providers` calls six of these shared too.
