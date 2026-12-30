@@ -157,6 +157,11 @@ describe('withoutFullAccessArgs', () => {
     ['cursor', '-f --model x', '--model x'],
     ['kimi', '--yolo', '--yolo'],
     [
+      'qoder',
+      '--permission-mode bypass_permissions --YOLO --permission-mode accept_edits -- --yolo',
+      '--permission-mode accept_edits -- --yolo'
+    ],
+    [
       'mistral-vibe',
       '--yolo --auto-approve --approval-policy auto-approve --approval-policy smart-approve',
       '--approval-policy smart-approve'
@@ -214,6 +219,11 @@ describe('withoutFullAccessCommand', () => {
     ['codex', 'codex -- resume', 'codex -- resume'],
     ['kiro', 'kiro-cli chat -a', 'kiro-cli chat'],
     ['devin', 'devin --permission-mode dangerous', 'devin'],
+    [
+      'qoder-cn',
+      'qoderclicn --permission-mode=Bypass-Permissions --permission-mode yOlO --model x',
+      'qoderclicn --model x'
+    ],
     ['copilot', 'copilot --allow-all-paths --allow-all-urls --model x', 'copilot --model x'],
     ['goose', 'GOOSE_MODE=auto goose session', 'goose session'],
     ['goose', 'env GOOSE_MODE=auto goose session', 'env goose session'],

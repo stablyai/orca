@@ -39,8 +39,20 @@ function fullAccessLength(
   tokens: readonly string[],
   index: number
 ): number {
-  const token = tokens[index]!
+  const raw = tokens[index]!
+  const qoder = (agent === 'qoder' || agent === 'qoder-cn') && raw.startsWith('--')
+  const token = qoder ? raw.toLowerCase() : raw
   const next = tokens[index + 1]
+  if (qoder && (token === '--permission-mode' || token.startsWith('--permission-mode='))) {
+    // Qoder folds case and strips non-alphanumerics before resolving mode aliases.
+    const inline = token !== '--permission-mode'
+    const mode = inline ? token.slice('--permission-mode='.length) : next
+    const normalized = mode?.toLowerCase().replace(/[^a-z0-9]/g, '')
+    if (normalized === 'bypasspermissions' || normalized === 'yolo') {
+      return inline ? 1 : 2
+    }
+    return 0
+  }
   for (const [flag, value] of forms) {
     if (value === undefined) {
       if (

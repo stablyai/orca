@@ -3,11 +3,15 @@ import type { TuiAgent } from '../catalog/tui-agent'
 /** A bare switch, or an option and the value that makes it full access. */
 export type FullAccessForm = readonly [flag: string, value?: string]
 
-const CLAUDE_FORMS: readonly FullAccessForm[] = [
+const SKIP_PERMISSION_FLAGS: readonly FullAccessForm[] = [
   ['--dangerously-skip-permissions'],
-  ['--allow-dangerously-skip-permissions'],
+  ['--allow-dangerously-skip-permissions']
+]
+const CLAUDE_FORMS: readonly FullAccessForm[] = [
+  ...SKIP_PERMISSION_FLAGS,
   ['--permission-mode', 'bypassPermissions']
 ]
+const QODER_FORMS: readonly FullAccessForm[] = [...SKIP_PERMISSION_FLAGS, ['--yolo']]
 
 // OpenCode documents --auto; the other two are its hidden aliases.
 const OPENCODE_FORMS: readonly FullAccessForm[] = [
@@ -22,8 +26,8 @@ export const EXTRA_FULL_ACCESS_FORMS: Partial<Record<TuiAgent, readonly FullAcce
   'claude-agent-teams': CLAUDE_FORMS,
   openclaude: [...CLAUDE_FORMS, ['--yolo'], ['--permission-mode', 'fullAccess']],
   codebuddy: CLAUDE_FORMS,
-  qoder: CLAUDE_FORMS,
-  'qoder-cn': CLAUDE_FORMS,
+  qoder: QODER_FORMS,
+  'qoder-cn': QODER_FORMS,
   opencode: OPENCODE_FORMS,
   opencode2: OPENCODE_FORMS,
   kilo: [['--dangerously-skip-permissions']],
