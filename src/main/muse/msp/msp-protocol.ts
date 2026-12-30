@@ -180,8 +180,8 @@ export const mspSessionResumeResultSchema = lazyZodSchema(() =>
     history: z
       .looseObject({
         mode: z.string().optional(),
-        items: z.array(z.unknown()).optional(),
-        events: z.array(z.unknown()).optional()
+        items: z.array(z.unknown()).nullish(),
+        events: z.array(z.unknown()).nullish()
       })
       .optional()
   })
