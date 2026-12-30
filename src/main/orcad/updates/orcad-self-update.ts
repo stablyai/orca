@@ -21,7 +21,8 @@ export type OrcadSelfUpdatePorts = {
   setStatus: (status: UpdateStatus) => void
   getOffered: () => OrcadReleaseTarget | null
   getStaged: () => OrcadStagedRelease | null
-  checkNewest: () => Promise<OrcadReleaseCheckAnswer>
+  /** The newest stable release old enough for this delay. */
+  checkNewest: (delayMs: number) => Promise<OrcadReleaseCheckAnswer>
   showCheckAnswer: (answer: OrcadReleaseCheckAnswer) => void
   publishedAtMs: (tag: string) => Promise<number | null>
   download: (release: OrcadReleaseTarget) => Promise<void>
@@ -51,7 +52,7 @@ export function createOrcadSelfUpdate(
     if (updater.isOperating() || (keepFailure && before.state === 'error')) {
       return true
     }
-    const answer = await updater.checkNewest()
+    const answer = await updater.checkNewest(updateDelayDaysToMs(host.delayDays()))
     if (answer.status.state === 'error') {
       return false
     }

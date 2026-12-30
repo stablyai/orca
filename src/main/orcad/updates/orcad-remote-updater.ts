@@ -15,8 +15,15 @@ import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import { configureRemoteServerUpdater } from '../../runtime/hosts/management/remote-server-updater'
 import { getRemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
-import { answerOrcadReleaseCheck, type OrcadReleaseCheckAnswer } from './orcad-release-check'
-import { fetchOrcadReleasePublishedAtMs } from './orcad-release-age-policy'
+import {
+  answerOrcadReleaseCheck,
+  noAgedOrcadReleaseAnswer,
+  type OrcadReleaseCheckAnswer
+} from './orcad-release-check'
+import {
+  fetchNewestAgedOrcadRelease,
+  fetchOrcadReleasePublishedAtMs
+} from './orcad-release-age-policy'
 import {
   resolveOrcadReleaseTarget,
   stagedOrcadReleaseStands,
@@ -281,7 +288,13 @@ export async function createOrcadRemoteUpdaterController(
     },
     getOffered: () => checkedRelease,
     getStaged: () => stagedCandidate,
-    checkNewest: () => answerCheck(undefined),
+    checkNewest: async (delayMs) => {
+      if (delayMs === 0) {
+        return answerCheck(undefined)
+      }
+      const aged = await fetchNewestAgedOrcadRelease(delayMs, options.fetch ?? fetch, signal)
+      return typeof aged === 'string' ? answerCheck(`v${aged}`) : noAgedOrcadReleaseAnswer(aged)
+    },
     showCheckAnswer,
     publishedAtMs: (tag) => fetchOrcadReleasePublishedAtMs(tag, options.fetch ?? fetch, signal),
     download: startDownload,

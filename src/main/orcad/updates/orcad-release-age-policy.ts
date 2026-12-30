@@ -97,6 +97,23 @@ export async function fetchQualifyingOrcadReleases(
   return releases
 }
 
+/** The newest stable release that has been public for `delayMs`: null when none has, undefined when
+ *  GitHub didn't say. Waiting for the newest of all to age would never end while releases keep coming. */
+export async function fetchNewestAgedOrcadRelease(
+  delayMs: number,
+  fetchFn: OrcadUpdatePolicyFetch,
+  signal?: AbortSignal
+): Promise<string | null | undefined> {
+  const releases = await fetchQualifyingOrcadReleases(false, fetchFn, signal)
+  return releases
+    ?.filter((release) => Date.now() - release.publishedAtMs >= delayMs)
+    .reduce<string | null>(
+      (newest, { version }) =>
+        newest === null || compareVersions(version, newest) > 0 ? version : newest,
+      null
+    )
+}
+
 /** Matches desktop's minimumVersion delay bypass: allow the lowest release >= minimum when none has aged out. */
 export function isLowestMinimumReleaseExemption(
   releases: readonly DatedOrcadRelease[],

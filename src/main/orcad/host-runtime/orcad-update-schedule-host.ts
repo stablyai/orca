@@ -1,5 +1,5 @@
 import { AGENT_STATUS_STALE_AFTER_MS } from '#shared/agent-status/contracts/agent-status-freshness'
-import { resolveHostOwnedSetting } from '#shared/settings/host-owned-settings'
+import { serverUpdatesItself } from '#shared/settings/host-owned-settings'
 import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
 import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
 import type { Store } from '../../persistence/loading-store/store'
@@ -15,7 +15,7 @@ export function startOrcadUpdateSchedule(
   store: Store,
   agentStatuses: () => readonly { state: string; receivedAt: number }[]
 ): void {
-  const mode = () => resolveAutomaticUpdateMode(store.getSettings())
+  const installsEnabled = (): boolean => serverUpdatesItself(store.getSettings())
   const hasWork = (): boolean =>
     hasAutomaticInstallBlockingWork() ||
     chatMoveInstallHeld() ||
@@ -25,9 +25,9 @@ export function startOrcadUpdateSchedule(
       (row) => row.state === 'working' && Date.now() - row.receivedAt <= AGENT_STATUS_STALE_AFTER_MS
     )
   startRemoteServerUpdateSchedule({
-    checksEnabled: () => mode() !== 'off',
-    installsEnabled: () =>
-      mode() === 'auto' && resolveHostOwnedSetting(store.getSettings(), 'serverAutomaticUpdates'),
+    checksEnabled: () =>
+      installsEnabled() || resolveAutomaticUpdateMode(store.getSettings()) !== 'off',
+    installsEnabled,
     delayDays: () => normalizeUpdateDelayDays(store.getSettings().updateDelayDays),
     hasWork,
     isQuiet: async () =>

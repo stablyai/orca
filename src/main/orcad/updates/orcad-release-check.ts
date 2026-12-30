@@ -88,3 +88,14 @@ function isNewerPin(targetTag: string | undefined, currentVersion: string): bool
     compareAppVersions(requested, currentVersion) > 0
   )
 }
+
+/** `null`: every newer release is still held back. `undefined`: GitHub didn't answer. */
+export function noAgedOrcadReleaseAnswer(aged: null | undefined): OrcadReleaseCheckAnswer {
+  return {
+    release: null,
+    status:
+      aged === null
+        ? { state: 'not-available', userInitiated: true }
+        : { state: 'error', ...updaterCodedMessage('updateServerUnreachable'), retryable: true }
+  }
+}
