@@ -133,14 +133,6 @@ export function larkPostedRef(dest: ParsedLarkRef, sent: LarkMessageResult): str
     : `lark:${dest.appId}:${chatId}`
 }
 
-/** `<@all>` rings only a group; a direct message can be named by its chat too. */
-const mayRing = async (
-  client: LarkRestClient,
-  target: ResolvedLarkDeliveryTarget,
-  text: string
-): Promise<boolean> =>
-  target.kind !== 'user' && /<@all\b/i.test(text) && (await larkChatIsGroup(client, target.chatId))
-
 export async function handleLarkPost(
   host: LarkActionHost,
   dest: ParsedLarkRef,
@@ -173,10 +165,13 @@ export async function handleLarkPost(
     if ('ok' in target) {
       return target
     }
-    const text = await larkMentionText(client, target, rawText, {
-      everyone: await mayRing(client, target, rawText)
-    })
+    let text = await larkMentionText(client, target, rawText, { everyone: target.kind !== 'user' })
     everyone = text.markdown.includes(LARK_EVERYONE_TAG)
+    // A direct message can be named by its chat too, and there is no one else to ring in it.
+    if (everyone && target.kind !== 'user' && !(await larkChatIsGroup(client, target.chatId))) {
+      everyone = false
+      text = await larkMentionText(client, target, rawText)
+    }
     const delivery = await prepareAnswerDelivery(text)
     if (everyone && delivery.mode === 'file_upload') {
       return {

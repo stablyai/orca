@@ -66,11 +66,14 @@ export async function larkMentionText(
   if (text.search(TAG) === -1) {
     return { markdown: text, message: text, plain: text, file: text }
   }
-  const [names, outsideCode, outsideAll] = await Promise.all([
+  const [names, outsideCode, outsideAll, writtenOutside] = await Promise.all([
     larkNamesAt(client, place),
     blankMarkdown(text, MARKDOWN_CODE),
-    blankMarkdown(text, NOT_OWN_WORDS)
+    blankMarkdown(text, NOT_OWN_WORDS),
+    everyone ? blankMarkdown(written, NOT_OWN_WORDS) : ''
   ])
+  // Unwrapping a local link must not turn its text or file name into a ring.
+  const ring = /<@all\b/i.test(writtenOutside)
   const own = outsideAll.replace(HTML_CODE_OR_LINK, (html) => ' '.repeat(html.length))
   const render = (form: keyof LarkMentionText): string =>
     text.replace(
@@ -93,7 +96,7 @@ export async function larkMentionText(
           form === 'plain' ||
           form === 'file' ||
           escaped ||
-          !(all ? everyone : names.has(id)) ||
+          !(all ? ring : names.has(id)) ||
           !own.startsWith(raw, at)
         ) {
           return `@${name}`

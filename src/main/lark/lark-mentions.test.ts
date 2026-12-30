@@ -145,6 +145,8 @@ describe('Feishu/Lark tags in what a bot writes', () => {
       await larkChatActions.act({ verb: 'post', ref: to, args: { text: 'Hi <@all>' } }, context(h))
       expect(cards(h).at(-1)!.text).toBe('Hi @all')
     }
+    await post(h, '[<@all>](file:///tmp/a.md) [b](file:///tmp/%3C@all%3E.md)')
+    expect(cards(h).at(-1)!.text).not.toContain('<at')
     const sent = h.server.ops.length
     expect(await post(h, `${'x'.repeat(40_000)}\n\n<@all>`)).toMatchObject({ refusal: 'too_large' })
     expect(h.server.ops).toHaveLength(sent)
