@@ -65,63 +65,31 @@ describe('tsconfig-paths-resolver & path security', () => {
     expect(badBase.config.rules).toEqual([])
   })
 
-  it('uses the tsconfig nearest to the importing file, then the one at the root', async () => {
-    const paths = (map: Record<string, string[]>, rest = {}) =>
-      JSON.stringify({ compilerOptions: { paths: map }, ...rest })
-    const files: Record<string, string> = {
-      '/repo/tsconfig.json': paths({ '@/*': ['./src/*'], '#root/*': ['./src/*'] }),
-      '/repo/tsconfig.base.json': paths({ '@base/*': ['./libs/*'] }),
-      '/repo/apps/web/jsconfig.json': paths({ '@/*': ['./src/*'], '#shared/*': ['../../src/*'] }),
-      '/repo/apps/api/tsconfig.json': JSON.stringify({ extends: '../../tsconfig.base.json' }),
-      '/repo/tsconfig.url.json': JSON.stringify({
-        compilerOptions: { baseUrl: '.', paths: { '@url/*': ['libs/*'] } }
-      }),
-      '/repo/apps/own-paths/tsconfig.json': paths(
-        { '@own/*': ['libs/*'] },
-        { extends: '../../tsconfig.url.json' }
-      ),
-      '/repo/apps/own-url/tsconfig.json': JSON.stringify({
-        extends: '../../tsconfig.url.json',
-        compilerOptions: { baseUrl: '.' }
-      }),
-      '/repo/apps/list/tsconfig.json': JSON.stringify({ extends: ['./one.json', './two.json'] }),
-      '/repo/apps/list/one.json': JSON.stringify({
-        compilerOptions: { baseUrl: './one', paths: { '@list/*': ['*'], '@list/a': ['b'] } }
-      }),
-      '/repo/apps/list/two.json': JSON.stringify({
-        compilerOptions: { baseUrl: './two', paths: { '@list/*': ['*'] } }
-      }),
-      '/repo/apps/mixed/tsconfig.json': JSON.stringify({
-        extends: ['../list/two.json', './paths.json', '../list/url.json']
-      }),
-      '/repo/apps/mixed/paths.json': paths({ '@mixed/*': ['./*'] }),
-      '/repo/apps/list/url.json': JSON.stringify({ compilerOptions: { baseUrl: './one' } }),
-      '/repo/apps/list/one/a.ts': '',
-      '/repo/apps/list/one/b.ts': '',
-      '/repo/apps/list/two/a.ts': '',
-      '/repo/apps/mixed/a.ts': '',
-      '/repo/apps/cleared/tsconfig.json': JSON.stringify({
-        extends: ['../web/jsconfig.json', './reset.json']
-      }),
-      '/repo/apps/cleared/reset.json': paths({}),
-      '/repo/apps/broken/tsconfig.json': paths(
-        { '@/*': ['./src/*'] },
-        { extends: './.svelte-kit/tsconfig.json' }
-      ),
-      '/repo/apps/broken/src/a.ts': '',
-      '/repo/apps/tsconfig.json': JSON.stringify({
-        extends: '../tsconfig.url.json',
-        compilerOptions: { baseUrl: null, paths: { '#root/*': ['./*'] } }
-      }),
-      '/repo/apps/a.ts': '',
-      '/repo/src/a.ts': '',
-      '/repo/apps/web/src/a.ts': '',
-      '/repo/libs/a.ts': '',
-      '/repo/apps/own-paths/libs/a.ts': '',
-      '/repo/apps/own-url/libs/a.ts': ''
+  it('uses the nearest tsconfig only when that file alone defines its paths', async () => {
+    const paths = { '@/*': ['./src/*'] }
+    const configs: Record<string, object> = {
+      '': { compilerOptions: { paths: { ...paths, '#root/*': ['./src/*'] } } },
+      next: { compilerOptions: { paths } },
+      base: {
+        extends: '../base.json',
+        compilerOptions: { baseUrl: './src', paths: { '@/*': ['*'] } }
+      },
+      parent: { extends: '../base.json', compilerOptions: { paths } },
+      package: { extends: '@org/tsconfig', compilerOptions: { paths } },
+      inherited: { extends: '../next/tsconfig.json' },
+      references: { references: [{ path: './app' }], compilerOptions: { paths } },
+      cleared: { compilerOptions: { paths: {} } },
+      absolute: { compilerOptions: { baseUrl: '/repo', paths } },
+      target: { compilerOptions: { paths: { '@/*': ['./src/*', '/repo/src/*'] } } }
+    }
+    const files: Record<string, string> = {}
+    for (const [dir, config] of Object.entries(configs)) {
+      const folder = dir ? `/repo/${dir}` : '/repo'
+      files[`${folder}/tsconfig.json`] = JSON.stringify(config)
+      files[`${folder}/src/a.ts`] = ''
     }
     let isHostFailing = false
-    const resolve = async (from: string, specifier: string) =>
+    const resolve = async (from: string, specifier = '@/a') =>
       (
         await resolveImportTargetPath(
           '/repo',
@@ -131,37 +99,30 @@ describe('tsconfig-paths-resolver & path security', () => {
           async (candidates, options) =>
             isHostFailing && options?.codedAbsenceOnly
               ? []
-              : candidates.map((path) => !isHostFailing && path in files),
-          async (path) => {
-            if (!(path in files)) {
-              throw new Error('ENOENT')
-            }
-            return { content: files[path] }
-          }
+              : candidates.map((path) => path in files),
+          async (path) => (path in files ? { content: files[path] } : null)
         )
       )?.relativePath
-    const page = 'apps/web/src/pages/home.ts'
+
     isHostFailing = true
-    expect(await resolve(page, '#shared/a')).toBeUndefined()
+    expect(await resolve('next/app/page.ts')).toBe('src/a.ts')
     isHostFailing = false
-    expect(await resolve(page, '@/a')).toBe('apps/web/src/a.ts')
-    expect(await resolve(page, '#shared/a')).toBe('src/a.ts')
-    expect(await resolve(page, '#root/a')).toBe('src/a.ts')
-    expect(await resolve('apps/api/main.ts', '@base/a')).toBe('libs/a.ts')
-    expect(await resolve('apps/own-paths/main.ts', '@own/a')).toBe('libs/a.ts')
-    expect(await resolve('apps/own-url/main.ts', '@url/a')).toBe('apps/own-url/libs/a.ts')
-    expect(await resolve('apps/cleared/main.ts', '@/a')).toBe('src/a.ts')
-    // A missing `extends` could change where these paths point, so the root decides, also from the cache.
-    expect(await resolve('apps/broken/main.ts', '@/a')).toBe('src/a.ts')
-    expect(await resolve('apps/broken/main.ts', '@/a')).toBe('src/a.ts')
-    expect(await resolve('apps\\web\\main.ts', '@/a')).toBe('src/a.ts')
-    // A `baseUrl` removed with `null` is beyond this parser, so the root decides.
-    expect(await resolve('apps/main.ts', '#root/a')).toBe('src/a.ts')
-    // Expected values from TypeScript 6.0: the last entry wins for `baseUrl` and for the whole `paths`.
-    expect(await resolve('apps/list/main.ts', '@list/a')).toBe('apps/list/two/a.ts')
-    expect(await resolve('apps/mixed/main.ts', '@mixed/a')).toBe('apps/list/one/a.ts')
-    expect(await resolve('src/main.ts', '@/a')).toBe('src/a.ts')
-    expect(await resolve('apps/web/src/other.ts', '@/a')).toBe('apps/web/src/a.ts')
+    expect(await resolve('next/app/page.ts')).toBe('next/src/a.ts')
+    expect(await resolve('next/app/page.ts', '#root/a')).toBe('src/a.ts')
+    expect(await resolve('base/main.ts')).toBe('base/src/a.ts')
+    const rootDecides = [
+      'parent',
+      'package',
+      'inherited',
+      'references',
+      'cleared',
+      'absolute',
+      'target'
+    ]
+    for (const dir of rootDecides) {
+      expect(await resolve(`${dir}/main.ts`), dir).toBe('src/a.ts')
+    }
+    expect(await resolve('next\\main.ts')).toBe('src/a.ts')
   })
 
   it('resolves a specifier that names a folder to its index file only', () => {

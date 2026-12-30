@@ -1,7 +1,6 @@
 // Perf contract for #66037: a plain hover makes at most two existence batches of 16 paths and two
 // candidate reads, plus one batch per folder and cache period to find an alias's nearest tsconfig and
-// one when that config misses and the root's names other files. Its barrel hop never loads package or
-// tsconfig metadata.
+// one when that config misses. Its barrel hop never loads package or tsconfig metadata.
 import { beforeEach, expect, it } from 'vitest'
 import {
   clearDefinitionResolutionCache,

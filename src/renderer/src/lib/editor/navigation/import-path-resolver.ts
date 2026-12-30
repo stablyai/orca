@@ -280,29 +280,24 @@ export async function resolveImportTargetPath(
   packageMode: PackageSubpathMode = 'import',
   passive = false
 ): Promise<{ filePath: string; relativePath: string } | null> {
-  const findExisting = (relCandidates: string[], probed = new Set<string>()) => {
+  const findExisting = (relCandidates: string[]) => {
     // Plain hover skips extensionless candidates, whose directory check costs an extra read.
     const candidates = passive
       ? relCandidates
           .filter((rel) => rel.slice(rel.lastIndexOf('/') + 1).includes('.'))
           .slice(0, MAX_PASSIVE_PROBES)
       : relCandidates
-    const unprobed = candidates.filter((rel) => !probed.has(rel))
-    unprobed.forEach((rel) => probed.add(rel))
-    return resolveFirstExistingCandidatePaths(worktreePath, unprobed, pathsExist, readFile)
+    return resolveFirstExistingCandidatePaths(worktreePath, candidates, pathsExist, readFile)
   }
-  const findTsconfigAliasTarget = (targetPath: string) => {
-    // The nested config and the root often name the same files.
-    const probed = new Set<string>()
-    return resolveTsconfigAliasTarget(
+  const findTsconfigAliasTarget = (targetPath: string) =>
+    resolveTsconfigAliasTarget(
       targetPath,
       { worktreePath, relativePath: currentRelativePath, cacheScopeKey },
       pathsExist,
       readFile,
-      (relCandidates) => findExisting(relCandidates, probed),
+      findExisting,
       signal
     )
-  }
   const resolvePath = async (targetPath: string) => {
     let relCandidates: string[] = []
     if (family === 'python' ? targetPath.startsWith('.') : isRelativeSpecifier(targetPath)) {
