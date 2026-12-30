@@ -68,10 +68,13 @@ export function noteSentImage(
   if (!stream.readsCoveredOutput) {
     return
   }
-  const { escapeTails } = connection.runtime.parts.output
+  const received = receivedEscapeTail(connection, stream)
+  const receivedSeq = connection.runtime.parts.output.outputSequences.of(stream.ptyId)
   stream.recoveryImage = {
     ...image,
-    signals: new CoveredOutputSignals(escapeTails.tailOf(stream.ptyId))
+    signals: new CoveredOutputSignals(received),
+    // The image makes the viewer drop the start of a string whose end it cuts in half.
+    needsResume: image.seq === receivedSeq && received.length > 1 && received.endsWith('\x1b')
   }
   if (image.isFirst) {
     noteImageBeforeQueue(stream, stream.recoveryImage)
@@ -134,6 +137,10 @@ export function takeOutputAfterRecoveryImage(
     image.needsResume = false
     const tail = image.signals.openSequence || image.pendingEscapeTailAnsi
     if (tail) {
+      if (stream.outputBeforeQueue?.seq === image.seq) {
+        // The next image can cover the output that ends this escape.
+        stream.outputBeforeQueue = { seq: image.seq, escapeTail: ownRetainedString(tail) }
+      }
       connection.queueOrSendOutput(stream, escapeTailFrame(stream, `${LEAVE_SEQUENCE}${tail}`))
     }
   }
@@ -183,6 +190,31 @@ function sendSignals(
 function escapeTailAt(stream: TerminalMultiplexStream, seq: number): string {
   const { outputBeforeQueue } = stream
   return outputBeforeQueue?.seq === seq ? outputBeforeQueue.escapeTail : ''
+}
+
+/** A scan of the screen or of one block keeps only an ESC of a string that is about to end. */
+function withOpenString(stream: TerminalMultiplexStream, tail: string, seq: number): string {
+  return tail === '\x1b' ? escapeTailAt(stream, seq) || tail : tail
+}
+
+/** The escape that a requested image ends in, with the string before it when the viewer has that already. */
+export function requestedImageEscapeTail(
+  stream: TerminalMultiplexStream,
+  image: { seq?: number; pendingEscapeTailAnsi?: string } | null | undefined
+): string | undefined {
+  const { seq, pendingEscapeTailAnsi } = image ?? {}
+  return stream.readsCoveredOutput && pendingEscapeTailAnsi && seq !== undefined
+    ? withOpenString(stream, pendingEscapeTailAnsi, seq)
+    : pendingEscapeTailAnsi
+}
+
+/** The escape that all output so far ends in. */
+export function receivedEscapeTail(
+  { runtime }: TerminalMultiplexConnection,
+  stream: TerminalMultiplexStream
+): string {
+  const { escapeTails, outputSequences } = runtime.parts.output
+  return withOpenString(stream, escapeTails.tailOf(stream.ptyId), outputSequences.of(stream.ptyId))
 }
 
 /** The output that is sent or queued next continues an image. */

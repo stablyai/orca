@@ -27,6 +27,8 @@ import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-win
 import {
   dropQueuedOutputShownBySnapshot,
   noteSentImage,
+  receivedEscapeTail,
+  requestedImageEscapeTail,
   takeImageNotBehind
 } from './terminal-multiplex-recovery-image'
 import {
@@ -197,12 +199,12 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
     const requestId = request.requestId
     let sentSnapshotOutputSeq: number | undefined
     let sentSnapshotEscapeTail: string | undefined
-    const { outputSequences, escapeTails } = runtime.parts.output
+    const { outputSequences } = runtime.parts.output
     const numbering = outputSequences.numberingOf(stream.ptyId)
     const readPosition = () => ({
       image: stream.recoveryImage,
       seq: outputSequences.of(stream.ptyId),
-      escapeTail: escapeTails.tailOf(stream.ptyId)
+      escapeTail: receivedEscapeTail(state, stream)
     })
     let beforeBuffer = readPosition()
     try {
@@ -267,7 +269,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         terminalOwner: serialized?.terminalOwner,
         lastTitle: serialized?.lastTitle,
         oscLinks: serialized?.oscLinks,
-        pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
+        pendingEscapeTailAnsi: requestedImageEscapeTail(stream, serialized),
         truncated: false,
         truncatedByByteBudget: serialized?.truncatedByByteBudget,
         scrollbackRows: serialized?.scrollbackRows,

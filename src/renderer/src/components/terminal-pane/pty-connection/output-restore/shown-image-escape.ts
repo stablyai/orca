@@ -6,6 +6,13 @@ const NEW_SEQUENCE = /^\x1b[^\\]/
 // eslint-disable-next-line no-control-regex -- terminal control sequences
 const REPORT_END = /[\x07\x1b]/
 
+function mayBeReport(escape: string): boolean {
+  return (
+    escape !== '' &&
+    (escape.startsWith(STATUS_REPORT_START) || STATUS_REPORT_START.startsWith(escape))
+  )
+}
+
 /**
  * The unfinished escape that the image on screen left the terminal in, until output follows it. Whatever is
  * written behind an image must leave the terminal there again.
@@ -16,6 +23,7 @@ export class ShownImageEscape {
     seq: number | undefined
     pushedAs: number
     heldBack?: { tail: string; seq: number }
+    isStringEnded?: boolean
   } | null = null
 
   /** @param imageNumber which of the images that the host pushed it is */
@@ -28,9 +36,13 @@ export class ShownImageEscape {
    * report and takes the rest out of the output, so such a start waits until the output shows who reads the rest.
    */
   noteAnswerPainted(tail = '', seq: number | undefined): string {
-    const mayBeReport =
-      tail !== '' && (tail.startsWith(STATUS_REPORT_START) || STATUS_REPORT_START.startsWith(tail))
-    const heldBack = mayBeReport && seq !== undefined ? { tail, seq } : undefined
+    if (tail.length > 1 && tail.endsWith('\x1b') && !mayBeReport(tail)) {
+      // The app may keep back that ESC and all that follows it, so the string ends here.
+      const heldBack = seq === undefined ? undefined : { tail: '\x1b', seq }
+      this.image = { tail: '', seq, pushedAs: Infinity, heldBack, isStringEnded: true }
+      return `${tail}\\`
+    }
+    const heldBack = mayBeReport(tail) && seq !== undefined ? { tail, seq } : undefined
     this.image = { tail: heldBack ? '' : tail, seq, pushedAs: Infinity, heldBack }
     return this.image.tail
   }
@@ -64,8 +76,11 @@ export class ShownImageEscape {
     }
     const rest = (unstrippedData ?? data).slice(-restLength)
     const end = rest.search(REPORT_END)
+    // The app takes out, or keeps back, only what can be a report.
+    const isUpToReport = end > 0 && mayBeReport(rest.slice(end))
     const isRestInData =
-      rest.length === restLength && data.startsWith(end === -1 ? rest : rest.slice(0, end + 1))
+      rest.length === restLength &&
+      data.startsWith(end === -1 ? rest : rest.slice(0, isUpToReport ? end : end + 1))
     return isRestInData ? heldBack.tail : ''
   }
 
@@ -84,6 +99,11 @@ export class ShownImageEscape {
     return (
       tail !== '' && this.image?.seq === seq && (this.image.heldBack?.tail ?? this.tail) === tail
     )
+  }
+
+  /** Whether the image ends at `seq` in the first half of a string's end, and does not tell the string. */
+  hidesStringAt(seq: number): boolean {
+    return this.endsAt(seq, '\x1b') && this.image?.isStringEnded !== true
   }
 
   get isPushed(): boolean {
