@@ -6,7 +6,7 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { TextInputModal } from '../components/sheets/TextInputModal'
 
-export type AutomationSheet =
+type AutomationSheet =
   | {
       kind: 'picker'
       title: string
@@ -34,33 +34,18 @@ export type AutomationSheet =
 
 export type PresentAutomationSheet = (sheet: AutomationSheet) => void
 
-type PickerSheet = Extract<AutomationSheet, { kind: 'picker' }>
-type ConfirmSheet = Extract<AutomationSheet, { kind: 'confirm' }>
-type TextSheet = Extract<AutomationSheet, { kind: 'text' }>
-
-/** The sheet an owner holds for its rows: open one, and close only the one that closed. Each kind
- *  keeps its last content, so a closing sheet slides away with what it showed. */
+/** The sheet an owner holds for its rows: open one, and close only the one that closed. */
 export function useAutomationSheet() {
-  const [open, setOpen] = useState<AutomationSheet | null>(null)
-  const [picker, setPicker] = useState<PickerSheet | null>(null)
-  const [confirm, setConfirm] = useState<ConfirmSheet | null>(null)
-  const [text, setText] = useState<TextSheet | null>(null)
-  const present: PresentAutomationSheet = (next) => {
-    if (next.kind === 'picker') {
-      setPicker(next)
-    } else if (next.kind === 'text') {
-      setText(next)
-    } else {
-      setConfirm(next)
-    }
-    setOpen(next)
-  }
+  const [open, present] = useState<AutomationSheet | null>(null)
+  const picker = open?.kind === 'picker' ? open : null
+  const text = open?.kind === 'text' ? open : null
+  const confirm = open?.kind === 'confirm' ? open : null
   const close = (closed: AutomationSheet | null) =>
-    setOpen((current) => (current === closed ? null : current))
+    present((current) => (current === closed ? null : current))
   const host = (
     <>
       <PickerModal
-        visible={open !== null && open === picker}
+        visible={picker !== null}
         title={picker?.title ?? ''}
         options={picker?.options ?? []}
         selected={picker?.selected ?? ''}
@@ -69,7 +54,7 @@ export function useAutomationSheet() {
         searchable={picker?.searchable}
       />
       <TextInputModal
-        visible={open !== null && open === text}
+        visible={text !== null}
         title={text?.title ?? ''}
         defaultValue={text?.value ?? ''}
         placeholder={text?.placeholder}
@@ -81,7 +66,7 @@ export function useAutomationSheet() {
         onCancel={() => close(text)}
       />
       <ConfirmModal
-        visible={open !== null && open === confirm}
+        visible={confirm !== null}
         title={confirm?.title ?? ''}
         message={confirm?.message ?? ''}
         confirmLabel={confirm?.confirmLabel ?? ''}

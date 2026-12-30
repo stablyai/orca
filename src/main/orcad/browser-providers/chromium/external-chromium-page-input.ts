@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { BrowserError } from '../../../browser/browser-error'
 import {
   FILL_ELEMENT_FUNCTION,
@@ -20,7 +20,7 @@ import {
   type AgentBrowserStep,
   type ExternalChromiumBrowserSession
 } from './external-chromium-browser-session'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type PageInputSession = Pick<ExternalChromiumBrowserSession, 'run' | 'runSteps'>
 

@@ -11,8 +11,8 @@ import type { JournalSqlDatabase } from '../../agent-session-journal/database/jo
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import { openAgentSessionJournal } from '../../agent-session-journal/store/journal-store-factory'
 import { restoreJournalSqlFailure } from '../../agent-session-journal/journal-sql-failure'
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { UsageLimitContinueIdentity } from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import {
   attachParamsForRecord,
   journalIdentityFor
@@ -28,8 +28,8 @@ import type {
 } from './structured-agent-session-host-types'
 import { catchUpGoneRun } from './structured-agent-session-gone-run-history'
 import type { StructuredAgentRegistry } from '../providers/structured-agent-registry'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { isRootAgentJournalItem } from '../../../../shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 
 export type OpenedStructuredAgentSessionConversation = {
   session: StructuredAgentSessionHostSession
@@ -134,6 +134,15 @@ export async function openStructuredAgentSessionConversationJournal(
     expectedRuntimeFence: fence
   })
   const identity = journalIdentityFor(record, params)
+  if (record.chatMove) {
+    const journal = await openAgentSessionJournal({
+      identity,
+      database: deps.journalDatabase,
+      signal: options.signal,
+      locked: true
+    })
+    return { session: { journal, params, child: null } }
+  }
   const { store } = deps
   // An agent the terminal host kept running is not gone: its turn, sends and queue go on once it
   // reattaches, so nothing of the last run is recovered or settled here.

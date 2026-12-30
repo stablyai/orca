@@ -2,10 +2,10 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
-import type * as events from '../../shared/telemetry/telemetry-event-classification'
-import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+import type * as events from '#shared/telemetry/telemetry-event-classification'
+import type { OptInVia } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../persistence/loading-store/store'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createSidebarChoiceReporter } from './sidebar-choice'
@@ -13,6 +13,7 @@ import * as sampling from './event-sampling'
 import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
 import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './agent-hook-telemetry'
+import { bindUpdaterTelemetrySession } from './updater-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
@@ -35,7 +36,7 @@ import {
 import { commonPropsSchema, validate } from './validator'
 import { createAppOpenedTracker, mergeAppOpenedProps } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
-import { createListenerSet } from '../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
 
@@ -71,6 +72,18 @@ let stopObservingAppOpenedFlush: (() => void) | null = null
 let activeLaunchId: string | null = null
 let appOpenedUuid: string | null = null
 let appOpenedSkippedForLaunch = false
+
+export type MainTelemetryForwarder = (
+  name: events.EventName,
+  props: Readonly<Record<string, unknown>>
+) => Promise<boolean>
+
+let mainTelemetryForwarder: MainTelemetryForwarder | null = null
+
+/** Backend mode only: forwards main's own events to the backend, which checks consent on arrival. */
+export function setMainTelemetryForwarder(forwarder: MainTelemetryForwarder | null): void {
+  mainTelemetryForwarder = forwarder
+}
 
 export type InitTelemetryOptions = {
   sessionId?: string
@@ -127,6 +140,7 @@ export function initTelemetry(
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
   bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
+  bindUpdaterTelemetrySession(track)
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -173,16 +187,26 @@ export function initTelemetry(
     onTelemetryDisabled: syncFirstHookHeardListener
   })
   postHogStart.deferStart(WRITE_KEY, store, scheduleStart, () => void startPostHogClient())
-  if (isDesktopProfileTelemetryOwner()) {
-    sidebarChoices = createSidebarChoiceReporter(
-      store,
-      track,
-      () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
-      onTelemetryAvailable
-    )
-  }
+  startOwnedSidebarChoices(false)
   openPerformanceSummary.bindOpenPerformanceSummary(store, isTelemetryEnabled, track)
   telemetryAdmissionListeners.notify()
+}
+
+export function startOwnedSidebarChoices(resumeNow = true): void {
+  if (sidebarChoices || !storeRef || !commonProps || !isDesktopProfileTelemetryOwner()) {
+    return
+  }
+  sidebarChoices = createSidebarChoiceReporter(
+    storeRef,
+    track,
+    () => isDesktopProfileTelemetryOwner() && isTelemetryEnabled(),
+    (resume) => {
+      if (resumeNow) {
+        resume()
+      }
+      return onTelemetryAvailable(resume)
+    }
+  )
 }
 
 /** Load the SDK chunk, then claim the deferred start; captures stay held while it loads. */
@@ -244,14 +268,17 @@ function attachAppOpenedFlushPersistence(client: PostHog): void {
     }
     stopObservingAppOpenedFlush?.()
     stopObservingAppOpenedFlush = null
-    const store = shuttingDown ? null : storeRef
+    const store = storeRef
     const telemetry = store?.getSettings().telemetry
     if (!store || !telemetry || telemetry.appOpenedLastLaunchId === launchId) {
       return
     }
     try {
       store.updateSettings({ telemetry: { ...telemetry, appOpenedLastLaunchId: launchId } })
-      void store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }).catch(() => {})
+      // Shutdown already joins a final profile save after the SDK drains.
+      if (!shuttingDown) {
+        store.parts.flushBarriers.flushTracked()
+      }
     } catch (err) {
       console.warn('[telemetry] failed to persist app_opened launch id', err)
     }
@@ -276,7 +303,22 @@ export function isTelemetryEnabled(): boolean {
 
 export const onTelemetryAvailable = telemetryAdmissionListeners.subscribe
 
+/** Returns synchronous admission in normal mode, or the backend's real admission promise in backend mode. */
+export function trackAndConfirm<N extends events.EventName>(
+  name: N,
+  props: events.EventProps<N>
+): boolean | Promise<boolean> {
+  if (!storeRef && mainTelemetryForwarder) {
+    return mainTelemetryForwarder(name, props).catch(() => false)
+  }
+  return track(name, props)
+}
+
 export function track<N extends events.EventName>(name: N, props: events.EventProps<N>): boolean {
+  if (!storeRef && mainTelemetryForwarder) {
+    void mainTelemetryForwarder(name, props).catch(() => false)
+    return false
+  }
   const id = activeInstallId()
   if (!id || !storeRef) {
     return false
@@ -457,13 +499,9 @@ export async function shutdownTelemetry(): Promise<void> {
   sidebarChoices = undefined
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
   bindAgentHookTelemetrySession(null)
+  bindUpdaterTelemetrySession(null)
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
-  stopObservingAppOpenedFlush?.()
-  stopObservingAppOpenedFlush = null
-  activeLaunchId = null
-  appOpenedUuid = null
-  appOpenedSkippedForLaunch = false
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
   try {
@@ -472,6 +510,12 @@ export async function shutdownTelemetry(): Promise<void> {
   } catch (err) {
     // Telemetry failure must never prevent quit.
     console.warn('[telemetry] shutdown error (ignored):', err)
+  } finally {
+    stopObservingAppOpenedFlush?.()
+    stopObservingAppOpenedFlush = null
+    activeLaunchId = null
+    appOpenedUuid = null
+    appOpenedSkippedForLaunch = false
   }
 }
 

@@ -19,7 +19,7 @@ import {
   type MobileStructuredAskSession
 } from './use-mobile-structured-async-question'
 
-export type MobileNativeChatPrompts = {
+type MobileNativeChatPrompts = {
   /** A terminal chat's approval; a structured chat's journal prompts are its own cards. */
   permission: ChatApproval | null
   ask: AskPrompt | null
@@ -106,7 +106,7 @@ export function useMobileNativeChatPrompts(args: {
     return {
       permission: null,
       ask: enabled ? structuredAsk.ask : null,
-      answerPending: scan?.answerPending === true,
+      answerPending: scan?.pendingAnswerId !== undefined,
       waitStartedAt: null,
       structuredAnswer: structuredAsk.answer,
       newestAsyncQuestionRow: newestShownAsyncQuestionRow(

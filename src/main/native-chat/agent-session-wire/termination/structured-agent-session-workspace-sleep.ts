@@ -1,12 +1,12 @@
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionMovePauseRefusal,
   AgentSessionWorkspaceSleepResult
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-workspace-sleep'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionConversationLifetime
@@ -148,7 +148,11 @@ export async function sleepStructuredAgentSessionWorkspace(
     ...records.filter((record) => belongs(record.location)).map((record) => record.sessionId),
     ...host.tasks.pendingMembers(workspaceId, LOCAL_EXECUTION_HOST_ID)
   ])
-  const sessionIds = [...candidates].filter(member)
+  const sessionIds = [...candidates].filter(
+    (id) =>
+      member(id) &&
+      host.deps.store.workspaceChatStatus(id, projectMove ? 'retain' : 'sleep') !== 'absent'
+  )
   const moveRefused = new Map<string, AgentSessionMovePauseRefusal>()
   // The last word before the stop, in the chat's lane: a turn can start after the move's own check.
   const admitStop: WorkspaceChatStopAdmission | undefined = projectMove

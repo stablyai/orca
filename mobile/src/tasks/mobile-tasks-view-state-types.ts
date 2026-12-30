@@ -5,6 +5,7 @@ import type { GitHubProjectSettings } from './project-board/github-project-refer
 import type { GitHubProjectIdentity as GitHubProjectRef } from '../../../src/shared/github/projects/project-identity'
 import type { GitHubProjectSortDirection } from '../../../src/shared/github/projects/project-types'
 import type { JiraIssueFilter } from '../../../src/shared/jira/jira-types'
+import type { JiraIssueKeyCasing } from '../../../src/shared/ui-chrome/ui-chrome-types'
 
 export type GitHubTaskKind = 'issues' | 'prs'
 
@@ -55,6 +56,7 @@ export type RuntimeTaskSettings = {
   defaultRepoSelection?: string[] | null
   defaultLinearTeamSelection?: string[] | null
   githubProjects?: GitHubProjectSettings
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
 }
 
 export type LinearWorkspace = {
@@ -63,7 +65,7 @@ export type LinearWorkspace = {
   displayName?: string
 }
 
-export type GitHubIssueType = {
+type GitHubIssueType = {
   id: string
   name: string
   color: string | null
@@ -98,12 +100,12 @@ export type GitHubProjectField =
       }>
     }
 
-export type GitHubProjectSort = {
+type GitHubProjectSort = {
   direction: GitHubProjectSortDirection
   field: GitHubProjectField
 }
 
-export type GitHubProjectFieldValue =
+type GitHubProjectFieldValue =
   | { kind: 'single-select'; fieldId: string; optionId: string; name: string; color: string }
   | {
       kind: 'iteration'
@@ -118,13 +120,6 @@ export type GitHubProjectFieldValue =
   | { kind: 'date'; fieldId: string; date: string }
   | { kind: 'labels'; fieldId: string; labels: Array<{ name: string; color: string }> }
   | { kind: 'users'; fieldId: string; users: Array<{ login: string; name: string | null }> }
-
-export type GitHubProjectFieldMutationValue =
-  | { kind: 'text'; text: string }
-  | { kind: 'number'; number: number }
-  | { kind: 'date'; date: string }
-  | { kind: 'single-select'; optionId: string }
-  | { kind: 'iteration'; iterationId: string }
 
 export type GitHubProjectRow = {
   id: string

@@ -1,9 +1,9 @@
 // Unreadable journals fail closed; source-specific directories preserve older-build compatibility.
 import { existsSync, mkdirSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
-import { writeSecureJsonFileWithinLimit } from '../../../../shared/secure-storage/bounded-secure-json-file'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { readNodeFileSyncWithinLimit } from '../../../../shared/file-content/node-bounded-file-reader'
+import { writeSecureJsonFileWithinLimit } from '#shared/secure-storage/bounded-secure-json-file'
+import { errorMessage } from '#shared/errors/error-message'
+import { readNodeFileSyncWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 
 const JOURNAL_FILE = /^[A-Za-z0-9_-]{1,128}\.json$/
@@ -33,6 +33,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
   // Frequent hidden-row checks would otherwise reparse full manifests; cache per file so one write spares the rest.
   const parsed = new Map<string, Map<string, { version: string; record: T }>>()
   const swept = new Set<string>()
+  const loggedDamage = new Map<string, string>()
   const directory = (userDataPath: string): string => join(userDataPath, options.directoryName)
   const fileVersion = (path: string): string => {
     try {
@@ -43,7 +44,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       throw options.unreadable(errorMessage(error))
     }
   }
-  const readFile = (path: string, migrationId: string): T => {
+  const readFile = (path: string, migrationId: string, version: string): T => {
     try {
       const raw = readNodeFileSyncWithinLimit(path, options.maxFileBytes).buffer.toString('utf8')
       const record = options.parse(JSON.parse(raw))
@@ -52,6 +53,11 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       }
       return record
     } catch (error) {
+      // Hosts are asked about often; name each version of a damaged file once.
+      if (loggedDamage.get(path) !== version) {
+        loggedDamage.set(path, version)
+        console.error(`[migration-journal] Could not read this journal; left it unchanged: ${path}`)
+      }
       throw options.unreadable(errorMessage(error))
     }
   }
@@ -100,7 +106,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
         const record =
           cached?.version === version
             ? cached.record
-            : readFile(file.path, file.name.slice(0, -'.json'.length))
+            : readFile(file.path, file.name.slice(0, -'.json'.length), version)
         next.set(file.name, { version, record })
         records.push(record)
       }

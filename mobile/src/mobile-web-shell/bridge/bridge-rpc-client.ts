@@ -1,3 +1,4 @@
+import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from './page-lifecycle/workspace-peer-route-support'
 import type {
   BridgeRpcClient,
   BridgeRpcClientOptions
@@ -310,6 +311,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
     isShellHostStatusComplete: () => shellSession.current()?.hostStatusComplete === true,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),
+    supportsWorkspacePeerRoutes: () => hasGrant(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT),
     // Allow listener registration before init so providers can observe the first state change; it reads no unprimed value.
     onStateChange: (listener) => cache.onStateChange(listener),
     notifyForeground: notifications.notifyForeground,
@@ -317,6 +319,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
+    notifyThreadPutAside: notifications.notifyThreadPutAside,
     callNativeVerb: nativeVerbCaller(sendRequest),
     notifyStorageWrite: (key, value) =>
       shellSession.writeStorage(key, value, notifications.notifyStorageWrite),

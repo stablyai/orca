@@ -263,33 +263,20 @@ export function removePendingStatusMessage(
   return true
 }
 
-/** Null when the move is told again, or too late: then all stays as it is. */
-export function migrateBotThreads(
+/** False when the move is told again, or too late: then all stays as it is. Conversations stay with
+ *  the older id, as the numbers of messages begin again under the new one. */
+export function moveBotGroup(
   bot: TelegramBotRuntimeState,
   oldChatId: number,
   newChatId: number
-): { oldConversationId: string; newConversationId: string }[] | null {
+): boolean {
   if (!noteMovedGroup(bot.movedGroups, String(oldChatId), String(newChatId))) {
-    return null
+    return false
   }
-  const migrated: { oldConversationId: string; newConversationId: string }[] = []
-  const nextThreads: Record<string, TelegramTrackedThread> = {}
-  const oldToken = `:${oldChatId}:`
-  const newToken = `:${newChatId}:`
-  for (const [key, thread] of Object.entries(bot.threads)) {
-    if (thread.chatId === oldChatId) {
-      const nextId = key.replace(oldToken, newToken)
-      nextThreads[nextId] = { ...thread, conversationId: nextId, chatId: newChatId }
-      migrated.push({ oldConversationId: key, newConversationId: nextId })
-    } else {
-      nextThreads[key] = thread
-    }
-  }
-  bot.threads = nextThreads
   bot.knownGroupChatIds = [
     ...new Set(bot.knownGroupChatIds.map((id) => (id === oldChatId ? newChatId : id)))
   ]
-  return migrated
+  return true
 }
 
 function parsePendingStatusMessages(raw: unknown): TelegramPendingStatusMessage[] {

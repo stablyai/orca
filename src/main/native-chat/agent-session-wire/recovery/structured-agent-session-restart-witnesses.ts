@@ -4,14 +4,14 @@ import type {
   StructuredAgentSessionRestartCut,
   StructuredAgentSessionRestartResume
 } from './structured-agent-session-restart-resume-contract'
-import { restartActivityWaitsOnPerson } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import { restartActivityWaitsOnPerson } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-activity'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionResumeMarker,
   AgentSessionResumeTrigger
-} from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/agent-session-recovery-capsule'
+} from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionRecoveryCapsule } from '../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import { structuredAgentSessionWorkingAtStop } from '../termination/structured-agent-session-working-at-teardown'
 import { crashCutResumeMarker } from './structured-agent-session-crash-cut-marker'
 

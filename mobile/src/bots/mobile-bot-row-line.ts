@@ -133,6 +133,7 @@ export function mobileBotRowLineText(
   line: BotRowLine,
   now: number,
   t: Translate,
+  intlLocale: string,
   preview = true
 ): string {
   const shown =
@@ -140,13 +141,13 @@ export function mobileBotRowLineText(
       ? { ...line, text: messagePreview(line.text) }
       : line
   return botRowLineText(shown, t, (by) =>
-    new Intl.DateTimeFormat(undefined, botWaitTimeFormat(by, now)).format(by)
+    new Intl.DateTimeFormat(intlLocale, botWaitTimeFormat(by, now)).format(by)
   )
 }
 
 /** The usage-limit line, said in place of a quiet line; null while the bot or a worker works or
  *  asks. Its own Home Chat goes unnamed: tapping the row opens it. */
-export function mobileBotRowLimitText(
+function mobileBotRowLimitText(
   stop: NamedUsageLimitStop | null,
   line: BotRowLine | null,
   bot: {

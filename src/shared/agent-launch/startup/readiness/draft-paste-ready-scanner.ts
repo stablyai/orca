@@ -159,7 +159,7 @@ export function draftPasteReadySignalHasMarker(readySignal: DraftPasteReadySigna
   return !isSingleSignal(readySignal) || DRAFT_PASTE_READY_SIGNALS[readySignal].marker !== null
 }
 
-export type DraftPasteReadyScanResult = {
+type DraftPasteReadyScanResult = {
   /** The agent-specific ready signal fired — caller should deliver the paste now. */
   ready: boolean
   /** Caller should (re)arm the quiet-window fallback timer for this chunk. */

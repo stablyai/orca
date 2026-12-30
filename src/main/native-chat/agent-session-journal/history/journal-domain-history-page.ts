@@ -10,11 +10,11 @@ import {
   type AgentSessionHistoryPage,
   type AgentSessionHistoryRequest,
   type AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
   resolveHistoryLimit,
@@ -208,18 +208,18 @@ function readHistory(
       resolveHistoryLimit(request.limit),
       reader,
       (ids, forms, states, ordinals, orderedIds) =>
-        readJournalDomainHistorySnapshot(
+        readJournalDomainHistorySnapshot({
           db,
           head,
           ids,
-          queuedImageSourceIds(request),
-          reader.presentSubmission,
+          sourceIds: queuedImageSourceIds(request),
+          present: reader.presentSubmission,
           forms,
           states,
           ordinals,
           orderedIds,
           ownAgent
-        ),
+        }),
       reset,
       request.reader?.queuedImages,
       reader.form === CLIENT_HISTORY_READER.form &&

@@ -1,13 +1,13 @@
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { stampRuntimeSourceEnv } from '../../../../shared/remote-runtime/host-catalog/runtime-source-env'
-import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '../../../../shared/agent-launch/startup/setup-agent-sequencing'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import { readEnvironmentVariable } from '../../../../shared/shell/launch/environment-overlay'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { stampRuntimeSourceEnv } from '#shared/remote-runtime/host-catalog/runtime-source-env'
+import { SETUP_AGENT_SEQUENCE_SETUP_SCRIPT_ENV } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import { isClaudeSideloadingRefused } from '../../../claude/configuration/claude-sideload-policy'
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys } from '#shared/shell/wsl/wsl-env'
 import {
   awaitWslAgentPluginGuestReadiness,
   loadWslHookRelayManager
@@ -35,6 +35,7 @@ import {
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
 import { createPtyHostBaseEnv, promoteAgentTeamsShimPath } from '../../../pty/host-env/path'
 import type { PtySpawnHostEnv, PtySpawnHostEnvArgs } from './spawn-host-env-types'
+import { savedCodexRestoreAccount } from './spawn-account'
 import { clearProviderPtyState } from '../provider/state-cleanup'
 
 /**
@@ -62,6 +63,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
     : deps.prepareCodexResumeHome({
         launchAgent: args.launchAgent,
         providerSession: args.resumeProviderSession,
+        savedCodexAccountId: args.savedCodexAccountId,
         target,
         // Client-supplied CODEX_HOME can bypass host resume preparation.
         launchEnv: args.env,
@@ -159,6 +161,12 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
         settings: ptySettings
       }),
     ...(validateCodexResumeDispatch ? { validateCodexResumeDispatch } : {})
+  }
+  if (args.savedRestore && hostEnv.codexResumeHomeSelected && target.runtime !== 'wsl') {
+    codexResumeLaunch.restoredFromAccountId = savedCodexRestoreAccount(
+      args.savedCodexAccountId,
+      codexResumePreparation?.providerSession.transcriptPath
+    )
   }
   const sessionId = args.sessionId
   if (

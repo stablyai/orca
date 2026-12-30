@@ -1,6 +1,6 @@
-import type { AgentStatusState } from '../../shared/agent-status/contracts/agent-status-types'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { AgentStatusState } from '#shared/agent-status/contracts/agent-status-types'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { chatPaneKey, liveLinkAgent, type ChatNews } from './external-conversation-chat'
 import { PromptTurns } from './external-conversation-prompt-turns'
 import type { LinkedConversation } from './external-conversation-links'
@@ -83,7 +83,7 @@ export class ChatTurns {
     this.turnOf(paneKey) !== null || this.settling.has(paneKey)
 
   private readonly notifySettled = (...links: (ExternalConversationLink | undefined)[]): void =>
-    new Set(links.flatMap((l) => (l?.source === 'slack' ? [l.externalId] : []))).forEach((id) =>
+    new Set(links.flatMap((l) => (l ? [l.externalId] : []))).forEach((id) =>
       this.deps.turnEndSettled?.(id)
     )
 

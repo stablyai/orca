@@ -38,11 +38,14 @@ export const TEAMS_COMMAND_SPECS: CommandSpec[] = buildChatAppCommandSpecs({
     },
     post: {
       summary: 'Post a new message in a Microsoft Teams channel as this bot',
-      usage: 'orca teams post <channel> (<text> | --text-file <path|->) [--json]',
+      usage:
+        'orca teams post <channel> (<text> | --text-file <path|->) [--json]\n       orca teams post <channel> [<text> | --text-file <path|->] --card-file <path|-> [--json]',
+      extraFlags: ['card-file'],
       notes: [
         AS_BOT,
         `${CHANNEL}, never its name. A private channel must have the bot in it.`,
         'Replies under the post reach the bot.',
+        '--card-file <path|-> posts a JSON card (- reads stdin); in the thread that woke you use `orca bot reply --card-file`. It is the same card as in Slack: `orca skills get orca-cli --reference slack-cards` has its format. Teams draws an area chart as lines, and shows only PNG, JPEG or GIF pictures up to 1 MB and 1024 x 1024, at an address that does not redirect.',
         `It takes no files; link to them instead. ${CHAT_WOKEN_NOTE}`,
         CHAT_TEXT_FILE_NOTE
       ]

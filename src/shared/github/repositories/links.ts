@@ -1,8 +1,11 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
 import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
 import { findLinkInText, soleLinkField } from '../../text/link-in-text'
+import { openItemUrl } from '../../text/open-item-url'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
+// The generic scanner needs a scheme; without one, a later https link wins over a bare one.
+const SCHEMELESS_GITHUB_IN_TEXT_RE = /(^|[\s<|"'`\p{Ps}\p{Pi}])([*_~]*)((?:www\.)?github\.com\/)/giu
 
 export type RepoSlug = {
   owner: string
@@ -38,7 +41,7 @@ function parseHttpUrl(value: string): URL | null {
   const link = soleLinkField(value)
   try {
     const url = new URL(isSchemelessGitHubUrl(link) ? `https://${link}` : link)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+    return url.protocol === 'https:' || url.protocol === 'http:' ? openItemUrl(url) : null
   } catch {
     return null
   }
@@ -115,5 +118,6 @@ function readGitHubItemLink(url: URL): GitHubIssueOrPRLink | null {
 
 /** Parse text that is, or contains, a GitHub issue/PR URL; the first one wins. */
 export function findGitHubIssueOrPRLinkInText(input: string): GitHubIssueOrPRLink | null {
-  return findLinkInText(input, parseGitHubIssueOrPRLink)
+  const normalized = input.replace(SCHEMELESS_GITHUB_IN_TEXT_RE, '$1$2https://$3')
+  return findLinkInText(normalized, parseGitHubIssueOrPRLink)
 }

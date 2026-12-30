@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useId, useState } from 'react'
+import { useId, useRef, useState } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -20,7 +20,7 @@ import {
   GRAB_BUDGET,
   type BrowserAnnotationIntent,
   type BrowserPageAnnotation
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { BROWSER_ANNOTATION_INTENT_OPTIONS } from '../describe-page/browser-annotation-geometry'
 import { browserAnnotationCopyTooltip } from './delivery/BrowserAnnotationSendMenuContent'
 import { BrowserAnnotationSendMenu } from './delivery/BrowserAnnotationSendMenu'
@@ -59,6 +59,7 @@ export function BrowserPageAnnotationTray({
   const listId = useId()
   const [editingAnnotationId, setEditingAnnotationId] = useState<string | null>(null)
   const [editComment, setEditComment] = useState('')
+  const editCommentRef = useRef<HTMLTextAreaElement>(null)
   const [editIntent, setEditIntent] = useState<BrowserAnnotationIntent>('change')
   const editImages = useBrowserAnnotationImages(worktreeId)
   const { expanded, setExpanded, headerRef } = useAnnotationTrayReveal(revealSignal)
@@ -235,6 +236,7 @@ export function BrowserPageAnnotationTray({
                     }}
                   >
                     <ImeTextarea
+                      ref={editCommentRef}
                       value={editComment}
                       onChange={(event) => setEditComment(event.target.value)}
                       onPaste={editImages.handlePaste}
@@ -255,7 +257,10 @@ export function BrowserPageAnnotationTray({
                     />
                     <BrowserAnnotationImageStrip
                       images={editImages.images}
-                      onRemove={editImages.removeImage}
+                      onRemove={(id) => {
+                        editImages.removeImage(id)
+                        editCommentRef.current?.focus({ preventScroll: true })
+                      }}
                     />
                     <ToggleGroup
                       type="single"

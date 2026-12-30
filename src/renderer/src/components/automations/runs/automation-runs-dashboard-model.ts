@@ -2,19 +2,20 @@ import {
   getAutomationRunListedAt,
   type AutomationRun,
   type AutomationRunStatus
-} from '../../../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { AutomationRunWorkspaceRecord } from './automation-run-view-state'
 import {
   getAutomationPrecheckSkipDetail,
   type AutomationPrecheckSkipDetail
-} from '../../../../../shared/automations/launch/automation-precheck'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/automations/launch/automation-precheck'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AutomationActionNotice } from '../hosts/automation-row-action-dispatch'
 import type { AutomationListRow } from '../listing/automation-list-row-identity'
+import { automationRunFocusKey } from './automations-reveal-run'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type AutomationRunsDashboardRun = AutomationRunWorkspaceRecord &
   Pick<
@@ -69,6 +70,18 @@ export function projectAutomationRunsDashboardRun(run: AutomationRun): Automatio
 
 export type AutomationRunsScope = 'local' | 'remote'
 export type AutomationRunsStatusFilter = 'all' | 'successful' | 'failed' | 'active' | 'skipped'
+
+export type AutomationRunsFilter = {
+  status: AutomationRunsStatusFilter
+  hostKeys: string[]
+  query: string
+}
+
+export const DEFAULT_AUTOMATION_RUNS_FILTER: AutomationRunsFilter = {
+  status: 'all',
+  hostKeys: [],
+  query: ''
+}
 
 export type AutomationRunsDashboardEntry = {
   key: string
@@ -174,6 +187,23 @@ export function filterAutomationRunsDashboardEntries({
     }
     return includesComposedSearchText(entry.searchText, search)
   })
+}
+
+/** False for a run that is not loaded: only a listed run is known to be filtered out. */
+export function isAutomationRunHiddenByFilter(
+  entries: readonly AutomationRunsDashboardEntry[],
+  filter: AutomationRunsFilter,
+  runId: string,
+  runKey?: string
+): boolean {
+  const entry = entries.find(
+    ({ row, run }) =>
+      run.id === runId && (!runKey || automationRunFocusKey(row.key, run.id) === runKey)
+  )
+  return (
+    entry !== undefined &&
+    filterAutomationRunsDashboardEntries({ entries: [entry], ...filter }).length === 0
+  )
 }
 
 export function countAutomationRunOutcomes(

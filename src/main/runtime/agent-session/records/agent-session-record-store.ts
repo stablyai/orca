@@ -1,15 +1,16 @@
+import { readSavedMove, movedRecord, type ChatMoveCommand } from './agent-session-move'
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
-import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type * as usageLimitContinue from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-attention'
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
-import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
 import type { DeletedChat, DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
@@ -24,6 +25,7 @@ import {
   selectWritableAgentSessionRecord,
   listAgentSessionConversations,
   listAgentSessionWorkspaceSessions,
+  workspaceChatStatus,
   requireWritableAgentSessionRecord,
   heldAgentSessionIds,
   type LoadedAgentSessionStoreState,
@@ -77,6 +79,8 @@ export class AgentSessionRecordStore {
       transactions,
       loadedLocalFolderWorkspaceIds
     )
+    journalDatabase.conversions.lockedForMove = (id) =>
+      !!this.state.unreadableRecords.get(id)?.conversation?.chatMove
     this.chatReads = new AgentSessionJournalChatReads(journalDatabase)
     this.forgets = new AgentSessionRecordForgets(
       transactions,
@@ -147,6 +151,12 @@ export class AgentSessionRecordStore {
     () => this.transactions.lineageRevision(),
     () => this.teammateHomeBots()
   )
+  moveChat = (move: ChatMoveCommand) => this.transactions.command({ kind: 'chat-move', move })
+  chatMove = (id: string) => readSavedMove(id, this.state.unreadableRecords.get(id)?.raw)?.move
+  workspaceChatStatus = (id: string, operation: 'sleep' | 'retain') =>
+    workspaceChatStatus(this.state, id, operation)
+  private movedChats = () =>
+    [...this.state.unreadableRecords].flatMap(([id, row]) => movedRecord(id, row.raw) ?? [])
   getRecord = (sessionId: string): AgentSessionRecord | null =>
     this.titles.one(this.state.records.get(sessionId) ?? null)
   getConversation = (id: string) => this.titles.one(getAgentSessionConversation(this.state, id))
@@ -176,7 +186,12 @@ export class AgentSessionRecordStore {
   requireWritableRecord = (sessionId: string) =>
     requireWritableAgentSessionRecord(this.state, sessionId)
 
-  listRecords = (): AgentSessionRecord[] => this.titles.all([...this.state.records.values()])
+  listRecords = (scope?: 'deletion'): AgentSessionRecord[] => {
+    const records = this.titles.all([...this.state.records.values()])
+    return scope === 'deletion' && this.state.unreadableRecords.size
+      ? records.concat(this.movedChats())
+      : records
+  }
 
   /** Include unreadable records in presence queries. */
   listHeldSessionIds = (): string[] => heldAgentSessionIds(this.state)

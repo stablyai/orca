@@ -27,7 +27,7 @@ export type MobileWorktreeFileMedia = {
   mimeType: string
 }
 
-export type MobileTerminalArtifactFileMedia = {
+type MobileTerminalArtifactFileMedia = {
   source: 'terminalArtifact'
   artifact: MobileTerminalArtifactPreviewSource
   mimeType: string

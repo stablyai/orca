@@ -21,17 +21,21 @@ import { gitStatusProjectionRead } from '../../git/mobile-git-read-operations'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../git/git-status-reply-schema'
 import type { UnvalidatedRpcRequestPort } from '../../../transport/rpc/unvalidated-rpc-request-port'
 
-export type MobileHostedReviewStatusReadResult =
+type MobileHostedReviewStatusReadResult =
   | { ok: true; status: MobileGitStatusResult | null }
   | { ok: false; error: string }
 
-export type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error: string }
+type MobileHostedReviewMutationResult = { ok: true } | { ok: false; error: string }
 
 export async function readMobileHostedReviewGitStatus(
   client: UnvalidatedRpcRequestPort,
-  worktreeId: string
+  worktreeId: string,
+  wakeWslDistro = false
 ): Promise<MobileHostedReviewStatusReadResult> {
-  const reply = await gitStatusProjectionRead.request(client, { worktree: `id:${worktreeId}` })
+  const reply = await gitStatusProjectionRead.request(client, {
+    worktree: `id:${worktreeId}`,
+    ...(wakeWslDistro && { wakeWslDistro: true })
+  })
   try {
     return { ok: true, status: gitStatusProjectionRead.interpret(reply) }
   } catch (error) {

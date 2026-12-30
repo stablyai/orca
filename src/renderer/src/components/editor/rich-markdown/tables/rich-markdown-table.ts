@@ -1,13 +1,21 @@
-import type { JSONContent } from '@tiptap/core'
+import type { Command, JSONContent, MarkdownToken } from '@tiptap/core'
 import { renderTableToMarkdown, Table, TableCell, TableHeader } from '@tiptap/extension-table'
+import { isInTable, selectedRect } from '@tiptap/pm/tables'
 import { createRawMarkdownAtomScan, matchRawMarkdownAtomAt } from '../raw-source/raw-markdown-html'
-import type { MarkdownCodeSpanScanner } from '../../../../../../shared/markdown/markdown-code-span-runs'
+import { isEscapedAt } from '#shared/markdown/markdown-plain-delimiters'
+import type { MarkdownCodeSpanScanner } from '#shared/markdown/markdown-code-span-runs'
 import {
   createMarkdownCodeSpanScanner,
   skipMarkdownBacktickRun
-} from '../../../../../../shared/markdown/markdown-code-span-scanner'
+} from '#shared/markdown/markdown-code-span-scanner'
+
+import {
+  ensureSpaceAfterLeadingCellCheckbox,
+  parseTableCellInline
+} from './rich-markdown-cell-checkbox'
 
 const tokenizer = Table.config.markdownTokenizer
+const baseParseMarkdown = Table.config.parseMarkdown
 
 // Tiptap's own check of the delimiter row.
 const TABLE_START = /^[^\n]*\n(?=[^\n]*\|)[ \t|:]*-[ \t|:-]*(?:\n|$)/
@@ -19,6 +27,53 @@ const CELL_PIPE = /(?<!\\)((?:\\\\)*)\|/g
 
 function escapePlainCellPipes(markdown: string): string {
   return markdown.replace(CELL_PIPE, '$1\\|')
+}
+
+// GFM consumes one backslash at each cell pipe, so backticks can only preserve an even run.
+const NEEDS_CODE_TAG = /(?:^|[^\\])(?:\\\\)*\\\|/
+
+function encodeTableCode(text: string): string {
+  return text.replace(/[^\S\v]|[\\|&<>`*+_~$[\]@.:]/g, (char) => `&#${char.charCodeAt(0)};`)
+}
+
+function renderCodeSpan(span: string, save: (value: string) => string): string {
+  if (!NEEDS_CODE_TAG.test(span)) {
+    return escapePlainCellPipes(span).replace(/\0| {2,}|[^\S \r\n]/g, save)
+  }
+  const fence = skipMarkdownBacktickRun(span, 0)
+  const pad = span[fence] === ' ' && span.at(-fence - 1) === ' ' ? 1 : 0
+  const body = encodeTableCode(span.slice(fence + pad, -fence - pad))
+  return `<code>${body.replace(/\p{Cc}/gu, save)}</code>`
+}
+
+function restoreTableCode(tokens: MarkdownToken[] = []): MarkdownToken[] {
+  if (!tokens.some((token) => token.raw?.includes('&#92;&#124;'))) {
+    return tokens
+  }
+  const result: MarkdownToken[] = []
+  for (let i = 0; i < tokens.length; i++) {
+    const token = tokens[i]
+    const body = tokens[i + 1]
+    const close = tokens[i + 2]
+    if (
+      token.type === 'rawMarkdownHtmlInline' &&
+      token.text === '<code>' &&
+      body?.type === 'text' &&
+      body.raw &&
+      close?.type === 'rawMarkdownHtmlInline' &&
+      close.text === '</code>'
+    ) {
+      const text = body.raw.replace(/&#(\d{1,5});/g, (_, n) => String.fromCharCode(Number(n)))
+      // Leave authored HTML alone unless it exactly matches the writer's fallback.
+      if (NEEDS_CODE_TAG.test(text) && encodeTableCode(text) === body.raw) {
+        result.push({ type: 'codespan', text })
+        i += 2
+        continue
+      }
+    }
+    result.push(token.tokens ? { ...token, tokens: restoreTableCode(token.tokens) } : token)
+  }
+  return result
 }
 
 // Why: the reader hides raw-source atoms in envelopes before rows split, so their pipes must not get a backslash.
@@ -33,7 +88,7 @@ function renderCell(
   let codeSpans: MarkdownCodeSpanScanner | undefined
   const atomScan = createRawMarkdownAtomScan(markdown, { htmlSuperscriptLinks })
   for (let i = 0; i < markdown.length; i += 1) {
-    if (markdown[i] === '`') {
+    if (markdown[i] === '`' && !isEscapedAt(markdown, i)) {
       codeSpans ??= createMarkdownCodeSpanScanner(markdown)
       const end = codeSpans.findSpanEnd(i)
       if (end === null) {
@@ -41,7 +96,7 @@ function renderCell(
         continue
       }
       result += escapePlainCellPipes(markdown.slice(plainStart, i)).replace(SAVED_IN_CELL, save)
-      result += escapePlainCellPipes(markdown.slice(i, end)).replace(/\0| {2,}|[^\S \r\n]/g, save)
+      result += renderCodeSpan(markdown.slice(i, end), save)
       plainStart = end
       i = end - 1
       continue
@@ -123,14 +178,92 @@ export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
   })
 )
 
+function preserveInsertedRowAlignment(
+  addRow: () => Command,
+  edge: 'top' | 'bottom'
+): () => Command {
+  return () => {
+    const insert = addRow()
+    return (props) => {
+      const { state, dispatch, tr } = props
+      if (!dispatch || !isInTable(state)) {
+        return insert(props)
+      }
+
+      const rect = selectedRect(state)
+      if (!insert(props)) {
+        return false
+      }
+
+      const table = tr.doc.nodeAt(rect.tableStart - 1)
+      const rowIndex = rect[edge]
+      const row = table?.maybeChild(rowIndex)
+      const header = rect.table.firstChild
+      // A full set of cells in each row gives a one-to-one match by logical column.
+      if (!table || row?.childCount !== rect.map.width || header?.childCount !== rect.map.width) {
+        return true
+      }
+
+      let rowStart = rect.tableStart + 1
+      for (let index = 0; index < rowIndex; index++) {
+        rowStart += table.child(index).nodeSize
+      }
+      row.forEach((_cell, offset, column) => {
+        const headerCell = header.child(column)
+        if (headerCell.type.spec.tableRole === 'header_cell' && headerCell.attrs.align != null) {
+          tr.setNodeAttribute(rowStart + offset, 'align', headerCell.attrs.align)
+        }
+      })
+      return true
+    }
+  }
+}
+
 const RichMarkdownTable = Table.extend({
+  addCommands() {
+    const commands = this.parent?.() ?? {}
+    if (!commands.addRowBefore || !commands.addRowAfter) {
+      return commands
+    }
+    return {
+      ...commands,
+      addRowBefore: preserveInsertedRowAlignment(commands.addRowBefore, 'top'),
+      addRowAfter: preserveInsertedRowAlignment(commands.addRowAfter, 'bottom')
+    }
+  },
+  parseMarkdown(token, helpers) {
+    if (!baseParseMarkdown) {
+      return helpers.createNode('table')
+    }
+    return baseParseMarkdown.call(this, token, {
+      ...helpers,
+      parseInline: (tokens) => parseTableCellInline(restoreTableCode(tokens), helpers)
+    })
+  },
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
       ? {
           ...tokenizer,
           // Tiptap splits the rest of the document into lines here, so rule out a table first.
           tokenize(source, tokens, lexer) {
-            return TABLE_START.test(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
+            if (!TABLE_START.test(source)) {
+              return undefined
+            }
+            const token = tokenizer.tokenize(source, tokens, lexer)
+            if (!token || token.type !== 'table' || !token.raw || !Array.isArray(token.rows)) {
+              return token
+            }
+
+            // Tiptap can count the trailing newline as an extra row and swallow the next block.
+            let end = 0
+            for (let line = 0; line < token.rows.length + 2; line++) {
+              const newline = token.raw.indexOf('\n', end)
+              if (newline === -1) {
+                return token
+              }
+              end = newline + 1
+            }
+            return end < token.raw.length ? { ...token, raw: token.raw.slice(0, end) } : token
           },
           start(source) {
             const firstEnd = source.indexOf('\n')
@@ -159,7 +292,10 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
       const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
-          const markdown = h.renderChildren(nodes, separator)
+          const markdown = ensureSpaceAfterLeadingCellCheckbox(
+            nodes,
+            h.renderChildren(nodes, separator)
+          )
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))
             ? renderCell(markdown, htmlSuperscriptLinks, save)

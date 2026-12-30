@@ -5,7 +5,7 @@ import { NativeChatComposerField } from '@/components/native-chat/composer/edito
 import { NativeChatQueuedMessageCard } from '@/components/native-chat/queue/NativeChatQueuedMessageCard'
 import { NativeChatThreadGoalBanner } from '@/components/native-chat/session/goals/NativeChatThreadGoalBanner'
 import { NotificationCardStack } from '@/components/notifications/NotificationCardStack'
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import { WorkspaceCleanupRunCard } from './WorkspaceCleanupRunCard'
 import './WorkspaceCleanupRunCardContent'
 import { WorkspaceCleanupStatusChip } from './WorkspaceCleanupStatusChip'

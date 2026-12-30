@@ -1,24 +1,24 @@
 import { lstat, readFile } from 'node:fs/promises'
 import { iterateNulDelimitedFields } from '#shared/git/commands/nul-delimited-fields'
 import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
-import { isRasterImagePath } from '../../../../shared/file-preview/file-preview-kind'
-import { hasPdfHeader, isBinaryBuffer } from '../../../../shared/file-preview/binary-buffer'
-import { isMissingGitBlobPath } from '../../../../shared/git/diff/git-blob-absence'
-import { readGitCommandFailureStderr } from '../../../../shared/git/commands/git-command-failure-text'
+import { filePreviewForPath, isRasterImageOrPdfPath } from '#shared/file-preview/file-preview-kind'
+import { hasPdfHeader, isBinaryBuffer } from '#shared/file-preview/binary-buffer'
+import { isMissingGitBlobPath } from '#shared/git/diff/git-blob-absence'
+import { readGitCommandFailureStderr } from '#shared/git/commands/git-command-failure-text'
 
 import {
   type GitRuntimeOptions,
   gitReadOptionsForWorktree
 } from '../../command-runner/git-runtime-options'
 import { parseGitLfsPointer } from '../../objects/git-lfs-pointer'
-import { readCachedLfsImage } from './git-lfs-image'
+import { readCachedLfsPreview } from './git-lfs-image'
 import { gitExecFileAsyncBuffer } from '../../command-runner/git-exec-file'
 import { offlineGitEnv } from '../../command-runner/git-environment/git-process-env'
 import { isMaxBufferOverflowError } from '../../command-runner/process-capture/max-buffer-overflow'
 import { MAX_GIT_SHOW_BYTES } from '../git-show-max-bytes'
 import { gitReportedPath, literalPathspec } from '../git-pathspec'
 import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
-import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
+import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 import { readModifiedDiskBaseline, type ModifiedDiskBaseline } from './modified-disk-baseline'
 import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 import { tryReadGitBlobFromBatchPool } from './git-cat-file-batch-pool'
@@ -233,7 +233,7 @@ async function readGitBlob(
   const { mode, hasDriver } = selectedConversion
   const retainUtf8DiskSignature = mode === 'checkout'
   const useDriver = await hasDriver
-  const pointer = !useDriver && isRasterImagePath(filePath) ? parseGitLfsPointer(raw) : null
+  const pointer = !useDriver && isRasterImageOrPdfPath(filePath) ? parseGitLfsPointer(raw) : null
   if (
     pointer &&
     !pointer.hasExtensions &&
@@ -242,14 +242,15 @@ async function readGitBlob(
   ) {
     const fallback = await bufferToBlob(raw, filePath, options, retainUtf8DiskSignature)
     const maxBytes = options.maxContentBytes
-    const image =
+    const kind = filePreviewForPath(filePath)?.kind === 'pdf' ? 'pdf' : 'image'
+    const preview =
       maxBytes === undefined || 4 * Math.ceil(Number(pointer.size) / 3) <= maxBytes
-        ? await readCachedLfsImage(worktreePath, pointer, options)
+        ? await readCachedLfsPreview(worktreePath, pointer, kind, options)
         : null
     return {
       ...fallback,
       lfsPointer: fallback.content,
-      ...(image ? { content: image.toString('base64'), isBinary: true } : {})
+      ...(preview ? { content: preview.toString('base64'), isBinary: true } : {})
     }
   }
   if (!useDriver) {

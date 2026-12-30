@@ -19,7 +19,11 @@ import {
   buildJiraWorkspaceSource,
   getWorkspaceSourceName
 } from '../../../../src/shared/new-workspace/workspace-source'
-import { resolveWorkspaceCreateName } from '../../../../src/shared/workspace/naming/workspace-name'
+import {
+  applyJiraIssueKeyCasing,
+  resolveWorkspaceCreateName
+} from '../../../../src/shared/workspace/naming/workspace-name'
+import type { JiraIssueKeyCasing } from '../../../../src/shared/ui-chrome/ui-chrome-types'
 import { hostRepoId } from '../../tasks/repositories/twin-repo-ids'
 import type { WorkspaceAgentChoice } from './workspace-agent-selection'
 
@@ -138,6 +142,7 @@ export function buildTaskWorkspaceCreateParams(args: {
   pushTarget?: WorkspaceCreateGitPushTarget
   sparseCheckout?: WorkspaceCreateSparseCheckout
   nameIsAutoManaged?: boolean
+  jiraIssueKeyCasing?: JiraIssueKeyCasing
 }): WorkspaceCreateParams {
   const {
     item,
@@ -227,11 +232,12 @@ export function buildTaskWorkspaceCreateParams(args: {
   }
 
   if (item.provider === 'jira') {
+    const { key } = item.source
     return {
       repo: `id:${targetRepo.id}`,
       name: resolveWorkspaceCreateName({
         draft: workspaceName,
-        fallback: item.source.key.toLowerCase()
+        fallback: applyJiraIssueKeyCasing(key.toLowerCase(), key, args.jiraIssueKeyCasing)
       }),
       ...displayName,
       linkedWorkItem: buildJiraWorkspaceSource(item.source),

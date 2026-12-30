@@ -9,7 +9,7 @@ import type { HostClientAcquisition } from './host-client-acquisition-registry'
 import { PageClientContext } from './page-client-context.web'
 import { RpcClientContext, type RpcClientContextValue } from './rpc-client-context-contract'
 
-export function createAppPageConnections(computers: PageComputers): RpcClientContextValue {
+function createAppPageConnections(computers: PageComputers): RpcClientContextValue {
   const holders = new Map<string, Set<HostClientAcquisition>>()
   const { clientOf } = computers
   // A bridge kept open between two screens is taken up again without a word from it.
@@ -110,6 +110,7 @@ export function createAppPageConnections(computers: PageComputers): RpcClientCon
     disconnectHostClient: (hostId) => act({ action: 'disconnect', hostId }),
     getState: (hostId) => knownState(hostId) ?? 'connecting',
     getKnownState: knownState,
+    isUserDisconnected: disconnected,
     getExistingClient: clientOf,
     getClientId: () => BRIDGE_PAGE_CLIENT_ID,
     getReconnectAttempt: (hostId) => clientOf(hostId)?.getReconnectAttempt() ?? 0,

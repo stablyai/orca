@@ -3,8 +3,8 @@ import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { resolveWorktreeOperationRoute } from '../../workspace/ownership/worktree-operation-route'
 
 const STORAGE_KEY = 'orca.quick-open-history.v1'
@@ -73,9 +73,13 @@ export function useQuickOpenHistory(
   return useSyncExternalStore(listeners.subscribe, () => readQuickOpenHistory(scope))
 }
 
-export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undefined): void {
+export function recordQuickOpenFileVisit(
+  state: AppState,
+  file: OpenFile | undefined,
+  isNewVisit = true
+): boolean {
   if (!file || file.mode !== 'edit' || file.isUntitled) {
-    return
+    return false
   }
   const route = file.operationProvenance?.generation.route
   const worktree = state.getKnownWorktreeById?.(
@@ -83,7 +87,7 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     route?.executionHostId ?? undefined
   )
   if (!worktree) {
-    return
+    return false
   }
   const currentRoute = resolveWorktreeOperationRoute(state, file.worktreeId)
   if (
@@ -91,7 +95,7 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     (route.executionHostId !== currentRoute?.executionHostId ||
       route.runtimeEnvironmentId !== currentRoute?.runtimeEnvironmentId)
   ) {
-    return
+    return false
   }
   const scope = quickOpenHistoryScope(
     state,
@@ -99,22 +103,26 @@ export function recordQuickOpenFileVisit(state: AppState, file: OpenFile | undef
     workspaceFileRoot(worktree) ?? worktree.path
   )
   if (!scope) {
-    return
+    return false
   }
   const map = historyMap()
   const previous = map.get(scope) ?? EMPTY_HISTORY
-  if (previous[0] === file.relativePath) {
-    return
+  const isTopFile = previous[0] === file.relativePath
+  if (isTopFile && (!isNewVisit || [...map.keys()].at(-1) === scope)) {
+    return true
   }
   map.delete(scope)
   map.set(
     scope,
-    [file.relativePath, ...previous.filter((path) => path !== file.relativePath)].slice(
-      0,
-      MAX_HISTORY_FILES
-    )
+    isTopFile
+      ? previous
+      : [file.relativePath, ...previous.filter((path) => path !== file.relativePath)].slice(
+          0,
+          MAX_HISTORY_FILES
+        )
   )
   saveHistories(map)
+  return true
 }
 
 /**

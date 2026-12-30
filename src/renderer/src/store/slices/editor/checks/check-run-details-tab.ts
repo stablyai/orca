@@ -1,6 +1,6 @@
-import type { OpenCheckRunDetailsState } from '../../../../../../shared/editor/views/editor-tab-view-types'
-import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
-import type { GitHubRepositoryIdentity } from '../../../../../../shared/github/repositories/repository-identity'
+import type { OpenCheckRunDetailsState } from '#shared/editor/views/editor-tab-view-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 
 export type CheckRunDetailsTabPatch = Pick<
   OpenCheckRunDetailsState,

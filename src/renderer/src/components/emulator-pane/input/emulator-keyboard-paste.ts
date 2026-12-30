@@ -1,4 +1,4 @@
-import { measureUtf8ByteLength } from '../../../../../shared/text/utf8-byte-limits'
+import { measureUtf8ByteLength } from '#shared/text/utf8-byte-limits'
 
 export const EMULATOR_KEYBOARD_PASTE_MAX_BYTES = 4 * 1024
 

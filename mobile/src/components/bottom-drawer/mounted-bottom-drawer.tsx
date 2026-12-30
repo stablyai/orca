@@ -27,6 +27,7 @@ import {
   useBottomDrawerModalHost,
   useBottomDrawerModalHostBackClaim
 } from './bottom-drawer-modal-host-scope'
+import { PagerScrollContext, type PagerScroll } from '../nav-bar/sheet-page-scroll'
 import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
 import { RouteModal } from '../../navigation/route-modal'
@@ -68,6 +69,8 @@ export type MountedBottomDrawerProps = {
   zIndex?: number
   /** When this changes to a non-null value the content scrolls back to its top, e.g. a new page. */
   scrollResetKey?: string | null
+  /** The content runs to the sheet's edges and under its grabber, e.g. a picture across the top. */
+  edgeToEdge?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
   /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
@@ -90,6 +93,7 @@ export function MountedBottomDrawer({
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
+  edgeToEdge = false,
   footer,
   position
 }: MountedBottomDrawerProps) {
@@ -102,12 +106,26 @@ export function MountedBottomDrawer({
   const keyboardOffset = useSharedValue(0)
   const scrollOffsetY = useSharedValue(0)
   const scrollRef = useRef<ScrollViewInstance>(null)
+  const [overflows, setOverflows] = useState(false)
+  const pagerScroll = useMemo<PagerScroll>(
+    () => ({
+      offset: scrollOffsetY,
+      scrollTo: (y) => {
+        scrollRef.current?.scrollTo({ y, animated: false })
+        // Any other place comes back as a scroll event, held to what the content allows.
+        if (y === 0) {
+          scrollOffsetY.value = 0
+        }
+      },
+      setOverflows
+    }),
+    [scrollOffsetY]
+  )
   useEffect(() => {
     if (scrollResetKey !== null) {
-      scrollRef.current?.scrollTo({ y: 0, animated: false })
-      scrollOffsetY.value = 0
+      pagerScroll.scrollTo(0)
     }
-  }, [scrollOffsetY, scrollResetKey])
+  }, [pagerScroll, scrollResetKey])
   // Use React layout inset for fill height shrink plus lift; translation alone can cross status-bar gap.
   const [keyboardInset, setKeyboardInset] = useState(0)
   const [footerHeight, setFooterHeight] = useState(0)
@@ -124,6 +142,7 @@ export function MountedBottomDrawer({
     progress,
     fade,
     sheetHeight,
+    lift: keyboardOffset,
     screenHeight: stageHeight
   })
   const fillHeight = fillAvailable
@@ -273,18 +292,19 @@ export function MountedBottomDrawer({
     <GestureDetector gesture={handlePanGesture}>
       {/* Drag only: the backdrop is the one "Dismiss drawer" button a screen reader meets. */}
       <Animated.View
-        style={styles.handleHitArea}
+        style={[styles.handleHitArea, edgeToEdge && styles.handleOverContent]}
         accessibilityElementsHidden
         importantForAccessibility="no-hide-descendants"
         aria-hidden
       >
-        <View style={styles.handle} />
+        <View style={[styles.handle, edgeToEdge && styles.handleOnPicture]} />
       </Animated.View>
     </GestureDetector>
   )
 
+  const contentInset = !edgeToEdge && styles.contentInset
   const content = !contentScrollable ? (
-    <View style={[styles.staticContent, fillAvailable && styles.staticContentFill]}>
+    <View style={[contentInset, styles.staticContent, fillAvailable && styles.staticContentFill]}>
       {children}
     </View>
   ) : dragContentToDismiss ? (
@@ -293,6 +313,8 @@ export function MountedBottomDrawer({
         <GestureDetector gesture={scrollGesture}>
           <Animated.ScrollView
             ref={scrollRef}
+            style={overflows && styles.overflows}
+            contentContainerStyle={contentInset}
             bounces={false}
             keyboardShouldPersistTaps="handled"
             onScroll={scrollHandler}
@@ -307,6 +329,8 @@ export function MountedBottomDrawer({
   ) : (
     <ScrollView
       ref={scrollRef}
+      style={overflows && styles.overflows}
+      contentContainerStyle={contentInset}
       bounces={false}
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
@@ -322,11 +346,16 @@ export function MountedBottomDrawer({
   )
   // Content-sized sheets ease to a new height when what they show changes; fill sheets have a fixed one.
   const belowContent = footer ? 0 : insets.bottom + spacing.lg
-  const contentCap = Math.max(0, sheetMaxHeight - belowContent - HANDLE_AREA_HEIGHT)
+  const contentCap = Math.max(
+    0,
+    sheetMaxHeight - belowContent - (edgeToEdge ? 0 : HANDLE_AREA_HEIGHT)
+  )
   const body = (
     <>
       {handle}
-      {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      <PagerScrollContext.Provider value={contentScrollable ? pagerScroll : null}>
+        {fillAvailable ? content : <AutoHeight maxHeight={contentCap}>{content}</AutoHeight>}
+      </PagerScrollContext.Provider>
     </>
   )
 

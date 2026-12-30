@@ -6,9 +6,9 @@ import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { findPage } from '@/store/slices/browser/pages/browser-page-records'
-import { DEFAULT_SEARCH_ENGINE } from '../../../../../../shared/browser/navigation/browser-url'
-import type { SearchEngine } from '../../../../../../shared/browser/navigation/browser-url'
-import type { BrowserPageDocLocation } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { DEFAULT_SEARCH_ENGINE } from '#shared/browser/navigation/browser-url'
+import type { SearchEngine } from '#shared/browser/navigation/browser-url'
+import type { BrowserPageDocLocation } from '#shared/browser/workspaces/browser-workspace-types'
 import { buildBrowserAddressBarSuggestions } from './browser-address-bar-suggestions'
 import { useBrowserAddressBarInlineCompletion } from './use-browser-address-bar-inline-completion'
 import { useBrowserAddressBarSwitchToTab } from './use-browser-address-bar-switch-to-tab'
@@ -443,7 +443,7 @@ export default function BrowserAddressBar({
                 <span
                   aria-hidden
                   data-orca-browser-address-display="true"
-                  className="pointer-events-none absolute inset-0 flex items-center text-sm"
+                  className="pointer-events-none absolute inset-0 flex items-center text-sm select-none"
                 >
                   <span className="truncate">
                     <span className="text-foreground">{unfocusedAddress.host}</span>

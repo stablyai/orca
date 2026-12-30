@@ -25,6 +25,7 @@ import { BotTelegramCard } from '@/components/bots/telegram/BotTelegramCard'
 import { BotGoogleCard } from '@/components/bots/google/BotGoogleCard'
 import { BotLarkCard } from '@/components/bots/lark/BotLarkCard'
 import { BotLinearCard } from '@/components/bots/linear/BotLinearCard'
+import { BotPluginChatCard } from '@/components/bots/plugin-chat/BotPluginChatCard'
 import { BotSlackCard } from '@/components/bots/slack/BotSlackCard'
 import { BotTeamsCard } from '@/components/bots/teams/BotTeamsCard'
 import { BotWebhooksCard } from '@/components/bots/webhooks/BotWebhooksCard'
@@ -40,7 +41,7 @@ import {
   useBotConnectorPage
 } from '@/lib/bots/settings/bot-connector-page'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 
 /** One connector's row in the list, which opens its own page in the list's place. */
 function BotConnectorEntryRow({
@@ -81,6 +82,8 @@ function BotConnectorEntryCard({
       return <BotTelegramCard bot={bot} link={entry.telegram} title={title} />
     case 'lark':
       return <BotLarkCard bot={bot} app={entry.lark} title={title} />
+    case 'plugin':
+      return <BotPluginChatCard bot={bot} account={entry.account} title={title} />
     case 'github':
       return <BotGitHubCard bot={bot} installation={entry.installation} title={title} />
     case 'google':

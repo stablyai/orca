@@ -1,6 +1,7 @@
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import { randomUUID } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
@@ -25,6 +26,7 @@ import {
   mapLarkCardText,
   type LarkCardText
 } from './lark-card-words'
+import { LarkApiError } from './lark-http-transport'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
@@ -138,6 +140,69 @@ export async function postLarkPromptCard(
         options: prompt.options
       }
     : null
+}
+
+// 230031 older than 14 days; 230011 recalled; 230110 deleted: https://open.larksuite.com/document/server-docs/im-v1/message-card/patch
+const UNEDITABLE_CODES = new Set([230031, 230011, 230110])
+
+/** Posts an item's question card, or rewrites the one at `ref`; its message id. */
+export async function putLarkItemCard(
+  client: LarkRestClient,
+  target: LarkDeliveryTarget,
+  externalId: string,
+  { key, title, body, options, closed }: BotItemChatCard,
+  ref: string | undefined,
+  replyInThreadDisabled: Set<string>
+): Promise<string> {
+  const card = closed
+    ? buildResolvedPromptCard({
+        title,
+        text: larkPlainWords(body),
+        note: larkCardText((words) => {
+          const line = words[closed.how]
+          return closed.label
+            ? larkAnswerLine(closed.label, line)
+            : closed.how.startsWith('answered')
+              ? larkAnswerLine(line)
+              : line
+        })
+      })
+    : buildPromptCard({
+        promptId: key,
+        externalId,
+        kind: 'question',
+        title,
+        body,
+        ...(options.length === 0
+          ? { note: larkCardText((words) => words.answerHereOrInOrca) }
+          : {}),
+        options: options.map(({ label, recommended }, index) => ({
+          id: String(index),
+          label,
+          style: recommended ? 'primary' : 'default'
+        }))
+      })
+  if (ref) {
+    try {
+      await client.patchCardMessage(ref, card)
+      return ref
+    } catch (error) {
+      if (!(error instanceof LarkApiError && UNEDITABLE_CODES.has(error.code ?? 0))) {
+        throw error
+      }
+      // An open question is posted anew.
+      if (closed) {
+        return ref
+      }
+    }
+  }
+  // Lark posts nothing twice within the hour under one id. A card posted anew has its own, or Lark
+  // would take it for the first one.
+  const sent = await deliverLarkMessage(client, target, 'interactive', card, {
+    replyInThreadDisabled,
+    uuid: ref ? `${key}:${ref}` : key
+  })
+  return sent.messageId
 }
 
 function escapeLarkMarkdownInline(text: string): string {

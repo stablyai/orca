@@ -45,7 +45,7 @@ export type PhoneBotItems = {
   closedEnded: boolean
 }
 
-export const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
+const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
   family: 'bots.items',
   persist: {
     version: 1,
@@ -147,7 +147,7 @@ export function usePhoneBotItems({
   const generation = useRef(0)
 
   useEffect(() => {
-    if (!showing || !client) {
+    if (!showing || !client || client.getState() !== 'connected') {
       return
     }
     let current = true

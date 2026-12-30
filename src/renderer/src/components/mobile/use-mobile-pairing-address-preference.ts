@@ -5,7 +5,7 @@ import {
   readSavedPairingInterface,
   selectRefreshedNetworkAddress
 } from './pairing/mobile-network-interface-selection'
-import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import {
   useMobilePairingCustomAddress,
   useMobilePairingCustomAddresses
@@ -13,7 +13,7 @@ import {
 import {
   addMobilePairingCustomAddress,
   removeMobilePairingCustomAddress
-} from '../../../../shared/remote-runtime/pairing/mobile-pairing-custom-address'
+} from '#shared/remote-runtime/pairing/mobile-pairing-custom-address'
 import { appStoreActions } from '@/store/actions'
 
 function haveSameAddresses(left: readonly string[], right: readonly string[]): boolean {

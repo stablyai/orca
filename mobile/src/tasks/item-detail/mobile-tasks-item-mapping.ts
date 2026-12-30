@@ -3,7 +3,6 @@ import { translate, type Translate } from '../../i18n/mobile-i18n'
 import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../src/shared/github/repositories/repository-identity'
 import type { GitHubProjectRow, LinearFilter } from '../mobile-tasks-view-state-types'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { MobilePalette } from '../../theme/mobile-theme'
 import type { JiraIssue } from '../../../../src/shared/jira/jira-types'
 import type {
   GitHubWorkItem,
@@ -75,33 +74,6 @@ export function projectRowGitHubRepository(
 ): GitHubOwnerRepo | null {
   const slug = splitRepositorySlug(row.content.repository)
   return slug ? { ...slug, host } : null
-}
-
-const GITHUB_PROJECT_OPTION_COLORS: Record<string, string> = {
-  GRAY: '#8b949e',
-  RED: '#f85149',
-  ORANGE: '#db6d28',
-  YELLOW: '#d29922',
-  GREEN: '#3fb950',
-  BLUE: '#58a6ff',
-  PURPLE: '#bc8cff',
-  PINK: '#db61a2'
-}
-
-export function githubProjectOptionColor(
-  color: string | null | undefined,
-  colors: MobilePalette
-): string {
-  if (!color) {
-    return colors.textMuted
-  }
-  const upper = color.toUpperCase()
-  const mapped = GITHUB_PROJECT_OPTION_COLORS[upper]
-  if (mapped) {
-    return mapped
-  }
-  const hex = color.startsWith('#') ? color : `#${color}`
-  return /^#[0-9a-fA-F]{6}$/.test(hex) ? hex : colors.textMuted
 }
 
 export const englishStatusFallback: Translate = (_key, fallback) => fallback
