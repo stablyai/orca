@@ -4,6 +4,13 @@ import { isHostAttachTimeout } from '../../../../src/shared/remote-runtime/relay
 import { RelayConnectivityHandoff } from './relay-connectivity-handoff'
 import { isRelayGoingAway } from './relay-credential-eligibility'
 
+function isSpareRefusal(error: Error | null | undefined): boolean {
+  return (
+    error instanceof RelayDirectorHttpError ||
+    (error instanceof RelayOuterError && error.code >= 4000)
+  )
+}
+
 export class RelayRecoveryFailureCount {
   private count = 0
   private attachTimeoutRedialSpent = false
@@ -18,11 +25,9 @@ export class RelayRecoveryFailureCount {
 
   constructor(private readonly stableConnectionMs: number) {}
 
-  noteSpareFailure(error: Error | null): number {
+  noteSpareFailure(error: Error | null, earlier?: Error): number {
     // A live socket answering does not mean the director or cell will admit a new one.
-    this.spareRefused ||=
-      error instanceof RelayDirectorHttpError ||
-      (error instanceof RelayOuterError && error.code >= 4000)
+    this.spareRefused ||= isSpareRefusal(error) || isSpareRefusal(earlier)
     return ++this.spareFailures
   }
 
