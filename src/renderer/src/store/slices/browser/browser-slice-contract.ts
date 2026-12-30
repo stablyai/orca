@@ -17,6 +17,7 @@ import type {
   BrowserPage,
   BrowserPageDocLocation,
   BrowserSessionProfile,
+  BrowserSessionProfileChange,
   BrowserViewportPresetId,
   BrowserWorkspace
 } from '../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -285,7 +286,10 @@ export type BrowserSlice = {
     error: string | null
   } | null
   /** Loads one host's profiles; defaults to the host Browser settings is showing. */
-  fetchBrowserSessionProfiles: (hostId?: ExecutionHostId) => Promise<void | {
+  fetchBrowserSessionProfiles: (
+    hostId?: ExecutionHostId,
+    change?: BrowserSessionProfileChange
+  ) => Promise<void | {
     hostId: ExecutionHostId
     environmentId: string
     pairingRevision: number | undefined
