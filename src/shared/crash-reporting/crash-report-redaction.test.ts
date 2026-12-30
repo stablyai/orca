@@ -266,6 +266,18 @@ it.each([
     name: 'prose after a path',
     input: 'open C:\\Users\\bob\\a.ts and Retry later, /Users/bob read/write access denied',
     expected: 'open [redacted-path] and Retry later, [redacted-path] read/write access denied'
+  },
+  {
+    name: 'a quoted path, which the quoted rules take whole',
+    input: 'open "C:/Users/John Smith/My Docs/a.txt" failed',
+    expected: 'open [redacted-path] failed'
+  },
+  {
+    name: 'a secret key at the end of a path, whose value stays redacted',
+    input:
+      'cwd C:/Users/John Smith/password: hunter2abc9 x, /Users/John Smith/Bearer abcdefghijklmnopqrstuvwxyz',
+    expected:
+      'cwd [redacted-path] Smith/password=[redacted] x, [redacted-path] Smith/[redacted-secret]'
   }
 ])('redacts profile names with spaces in crash reports: $name', ({ input, expected }) => {
   const once = sanitizeCrashReportString(input)
