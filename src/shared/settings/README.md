@@ -1,15 +1,15 @@
 # Settings
 
-Every setting is a key of `GlobalSettings`. First decide who needs its value:
+This guide covers settings in `GlobalSettings`. First decide who needs its value:
 
 | Who needs the value                                              | Kind            | Do     | Example                              |
 | ---------------------------------------------------------------- | --------------- | ------ | ------------------------------------ |
 | Only this computer, and it is a path, command, account or secret | Neither         | -      | `androidSdkPath`                     |
 | Only this computer, and it is a preference people may share      | Portable        | Step 4 | `editorHighlightAmbiguousCharacters` |
 | The machine that does the work, which may be a remote server     | Host-owned      | Step 5 | `experimentalShallowCloneRepack`     |
-| Phones and paired browsers, which follow this computer's choice  | Client-readable | Step 8 | `nativeChatLinkBareGitHubReferences` |
+| Phones, which follow this computer's choice                      | Client-readable | Step 8 | `nativeChatLinkBareGitHubReferences` |
 
-A portable setting can also be host-owned or client-readable. A host-owned one is sent to phones already, so it is never client-readable too.
+A portable setting can also be host-owned or client-readable. A host-owned one is in the `settings.get` reply already, so it needs no entry in step 8.
 
 To add a setting, do steps 1 to 3, 6 and 7, and the step of its kind:
 
@@ -22,11 +22,12 @@ To add a setting, do steps 1 to 3, 6 and 7, and the step of its kind:
 7. **Text.** Run `pnpm sync:localization-catalog` to add the new strings to `en.json`.
 8. **Client-readable.** Add one entry to [`client-readable-setting-declarations.ts`](../rpc-contract/client-ui/client-readable-setting-declarations.ts), such as `yourKey: ON_UNLESS_OFF`. That puts it in the `settings.get` reply, the client's type and the runtime's store type.
    - **Read only?** The type check then asks for `leftOutOfUpdateReply`. Answer `true`, or an older paired browser would overwrite its own value when another setting is saved.
-   - **May the phone change it?** Add it to `SettingsUpdate` in [`client-settings-params.ts`](../rpc-contract/client-ui/client-settings-params.ts), the only list of what it may change.
+   - **May the phone change it?** Add it to `SettingsUpdate` in [`client-settings-params.ts`](../rpc-contract/client-ui/client-settings-params.ts), which lists what `settings.update` accepts.
    - **Yes/no?** `windowMustSendBoolean: true` ignores any other value from this computer's window.
    - **Needs more than its own saved value?** Leave it out of the table. Work it out in `get()` in [`runtime-client-settings.ts`](../../main/runtime/client/settings/runtime-client-settings.ts), and add it to `RuntimeClientSettings` in [`client-settings-rpc-results.ts`](../rpc-contract/client-ui/client-settings-rpc-results.ts).
+   - **Should a paired browser follow it too?** It keeps its own value unless you copy the computer's in `hostSettingsKeptByBrowser` in [`web-preferences-store.ts`](../../renderer/src/web/preload-api/preferences/web-preferences-store.ts).
    - **On the phone,** read it in a host query with `signal: settingsSignal(['yourKey'])`, which rereads when the setting changes, as in [`use-mobile-native-chat-bare-github-references.ts`](../../../mobile/src/session/native-chat/preferences/use-mobile-native-chat-bare-github-references.ts). The read it calls is declared in [`mobile-native-chat-host-preference-operations.ts`](../../../mobile/src/session/native-chat/preferences/mobile-native-chat-host-preference-operations.ts). An older computer does not send the key, so give it a default there too.
 
-`pnpm tc:node` finds a wrong key and a missing `leftOutOfUpdateReply`. Nothing reports a missing default or a missing line in `settings.mdx`.
+A missing default gives no type error.
 
 For a whole row to copy, see [`EditorAmbiguousCharactersSetting.tsx`](../../renderer/src/components/settings/editor/EditorAmbiguousCharactersSetting.tsx).
