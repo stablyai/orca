@@ -12,14 +12,14 @@ import {
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
-import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
-  readonly runtime: ChatHostRuntime
+  readonly runtime: OrcaRuntimeService
   readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
 }
 
@@ -54,6 +54,18 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         if (Object.keys(req.args.updates).length > 0) {
           store.updateUI(req.args.updates)
         }
+        return true
+      }
+      if (req.call === 'restoreTerminals') {
+        const { restoreTerminalsForWindow } =
+          await import('../startup/pty-startup/legacy-worker-renderer-recovery')
+        await restoreTerminalsForWindow(runtime, req.args.step)
+        return true
+      }
+      if (req.call === 'settleCloudSessions') {
+        const { settleCloudSessions } =
+          await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
+        await settleCloudSessions()
         return true
       }
       if (req.call === 'prepareRestart') {

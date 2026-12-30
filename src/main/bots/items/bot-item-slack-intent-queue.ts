@@ -13,6 +13,7 @@ import {
   readItemSlackIntents,
   reconcileSlackIntents,
   retireBotSlackIntents,
+  setSlackIntentCard,
   syncSlackIntentsForAction
 } from './bot-item-slack-intents'
 import type { BotItemTransactions } from './bot-item-transactions'
@@ -36,8 +37,9 @@ export class BotItemSlackIntentQueue {
   }
 
   dirty = (limit = 100) => (this.hasTable() ? readDirtySlackIntents(this.db, limit) : [])
+  /** Nothing while read-only: what is sent couldn't be noted, so it would be sent again and again. */
   dirtyPage = (accountId: string, hostId: string, afterUid = '', afterCycle = 0, limit = 100) =>
-    this.hasTable()
+    !this.readOnly && this.hasTable()
       ? readDirtySlackIntentsPage(this.db, accountId, hostId, afterUid, afterCycle, limit)
       : []
   open = (limit = 200, afterUid = '', afterCycle = 0) =>
@@ -47,6 +49,10 @@ export class BotItemSlackIntentQueue {
     !this.readOnly &&
     this.hasTable() &&
     this.transactions.run(() => ackSlackIntent(this.db, uid, cycle, revision))
+  setCard = (uid: string, cycle: number, card: string) =>
+    !this.readOnly &&
+    this.hasTable() &&
+    this.transactions.run(() => setSlackIntentCard(this.db, uid, cycle, card))
   retire = (
     target: Parameters<typeof retireSlackIntents>[1],
     reason?: Parameters<typeof retireSlackIntents>[2],
