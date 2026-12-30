@@ -239,6 +239,7 @@ export async function fetchGrokRateLimits(
     return result('error', readResult.error)
   }
   let session = readResult.session
+  let loginSession = session
   const cursorSession = readResult.cursorIssued ? readResult.session : readResult.freshCursorSession
   if (cursorSession) {
     const cliUsage = await fetchGrokCliUsage(cursorSession, options)
@@ -266,8 +267,11 @@ export async function fetchGrokRateLimits(
         return result('error', 'Grok usage refresh was cancelled.', { source: 'cli' })
       }
       const refreshed = await readGrokAuthSessionAsync()
-      if (refreshed.status === 'ok' && !refreshed.cursorIssued) {
-        session = refreshed.session
+      if (refreshed.status === 'ok') {
+        loginSession = refreshed.session
+        if (!refreshed.cursorIssued) {
+          session = refreshed.session
+        }
       }
     }
   }
@@ -279,7 +283,7 @@ export async function fetchGrokRateLimits(
       {
         failureKind: 'delegated-refresh-required',
         source: 'oauth',
-        loginIdentity: grokLoginIdentity(session)
+        loginIdentity: grokLoginIdentity(loginSession)
       }
     )
   }
