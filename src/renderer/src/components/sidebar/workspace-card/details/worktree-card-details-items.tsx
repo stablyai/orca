@@ -407,7 +407,6 @@ export function WorktreeCardIdentityHover({
   return (
     <WorktreeCardDetailsHover
       {...identityHoverContent(card, { branchName, workspaceTitle })}
-      openDelay={100}
       hoverControl={{
         ...hoverControl,
         handleHoverOpenChange: (open) => {
