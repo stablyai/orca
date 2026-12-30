@@ -93,6 +93,8 @@ function noticeText(
     const skipped = skippedText(distro, notice, nameOf)
     // The user's own later move took the rest.
     const allMoved = state.kind === 'done' && state.nextCheckAt === undefined
+    const nothingNext =
+      state.kind === 'idle' || state.kind === 'distro-gone' || state.kind === 'distro-replaced'
     if (notice.later && !allMoved) {
       return {
         title: notice.byUser
@@ -112,14 +114,14 @@ function noticeText(
             'Together they hold too much for one move.'
           ),
           // Not once the user said Not now, or cancelled the next move.
-          notice.byUser
-            ? translate(
-                'wslMove.orchestrator.movedPartNoticeNext',
-                'To move the others, use Move projects on the {{distro}} host in Settings.',
-                { distro }
-              )
-            : state.kind === 'parked'
-              ? null
+          nothingNext || (state.kind === 'parked' && !notice.byUser)
+            ? null
+            : notice.byUser
+              ? translate(
+                  'wslMove.orchestrator.movedPartNoticeNext',
+                  'To move the others, use Move projects on the {{distro}} host in Settings.',
+                  { distro }
+                )
               : nextMoveText(notice.later),
           keptChatsText(chats),
           skipped

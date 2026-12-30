@@ -216,12 +216,12 @@ function earnedNotice(
   outcome: WslMoveOutcome
 ): WslMoveOrchestratorNotice | null {
   if (outcome.next === 'done' || outcome.next === 'waiting') {
-    const { migrationId, skipped, skippedMore } = outcome
+    const { migrationId, later, skipped, skippedMore } = outcome
     return {
       kind: 'moved',
       migrationId,
       ...(outcome.next === 'waiting' ? { pending: true as const } : {}),
-      ...(outcome.next === 'done' && outcome.later ? { later: outcome.later } : {}),
+      ...(later ? { later } : {}),
       ...(skipped ? { skipped } : {}),
       ...(skippedMore ? { skippedMore } : {})
     }

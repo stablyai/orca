@@ -51,8 +51,8 @@ export type WslMoveOutcome =
       excused?: true
     }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
-  | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
   /** `later`: how many projects wait for the next move, as one could not carry them all. */
+  | ({ next: 'waiting'; migrationId: string; later?: number } & WslMoveOutcomeSkipped)
   | ({ next: 'done'; migrationId: string; later?: number } & WslMoveOutcomeSkipped)
   | { next: 'distro-replaced' }
 
@@ -194,6 +194,11 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
     case 'reset':
       return pathConflictOutcome(result.detail) ?? { next: 'transient', reason: result.detail }
     case 'waiting-for-host':
-      return { next: 'waiting', migrationId: result.migrationId, ...skippedOf(result.refused) }
+      return {
+        next: 'waiting',
+        migrationId: result.migrationId,
+        ...(result.later?.length ? { later: result.later.length } : {}),
+        ...skippedOf(result.refused)
+      }
   }
 }
