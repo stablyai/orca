@@ -38,6 +38,7 @@ export const HOST_COPY = {
   claudeLoginMismatch:
     'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
   claudeAccountAlreadyAdded: 'This Claude account is already added.',
+  folderInaccessible: 'Cannot access folder: {{path}}. Check its permissions and try again.',
   kimiHookHandEdited:
     'Could not safely update a hand-edited Orca hook. Check its [[hooks]] table in config.toml.',
   kimiHookUnfinishedConfig:

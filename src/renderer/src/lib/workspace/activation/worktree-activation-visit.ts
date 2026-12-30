@@ -112,7 +112,7 @@ export function buildActivationStateTransition(
               )
             }
           : {}),
-        ...(recordsHistory ? appendWorkspaceVisit(current, worktreeId) : {})
+        ...(recordsHistory ? appendWorkspaceVisit(current, worktreeId, nextHostId) : {})
       }
     })
   }

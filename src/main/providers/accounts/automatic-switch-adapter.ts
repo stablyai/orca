@@ -113,8 +113,9 @@ export function provenManagedSwitchCooldown(
   if (onward) {
     return { ...codec.emptyCooldownUpdates(), resetAt: 0 }
   }
-  const proven = affected.filter(isProvenChargeCut)
-  const resetSource = proven.length > 0 ? proven : affected
+  const local = affected.filter((c) => !c.spentHost)
+  const proven = local.filter(isProvenChargeCut)
+  const resetSource = proven.length > 0 ? proven : local
   const hasEx = (e: AutomaticAccountSwitchCut) =>
     e.cut.resetsAt !== undefined || Boolean(e.cut.blockers?.some((b) => b.resetsAt !== undefined))
   const ex = resetSource.filter(hasEx)
@@ -158,6 +159,7 @@ export type AutomaticAccountSwitchSourceProof =
   | { kind: 'unknown' }
 
 export type AutomaticAccountSwitchCut = {
+  commandsRunning?: boolean
   id: string
   record?: AgentSessionRecord
   subject?: AutomaticAccountSwitchTerminalSubject
@@ -166,6 +168,9 @@ export type AutomaticAccountSwitchCut = {
   launchedAccountId?: string
   /** Explicit attribution proof; `legacy` and `unknown` may route by home but never mark cooldowns. */
   sourceProof?: AutomaticAccountSwitchSourceProof
+  /** A follower may move the selected account only while its own quota hold still applies. */
+  spentHost?: () => boolean
+  childWorkActive?: boolean
   /** Set when hopping onward from a switched-to account that failed on continue. */
   onward?: {
     accountId: string

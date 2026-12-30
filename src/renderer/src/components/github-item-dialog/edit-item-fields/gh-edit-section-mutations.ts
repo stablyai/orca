@@ -122,8 +122,6 @@ export function runGHEditStateChange({
   })
 }
 
-export { closeGHEditAsDuplicate } from './gh-edit-close-as-duplicate'
-
 export function runGHEditLabelToggle({
   item,
   label,
