@@ -1380,7 +1380,7 @@
       "browserComputerUse": "瀏覽器與電腦控制",
       "skillsMcp": "技能與 MCP",
       "remoteHosts": "遠端主機",
-      "mobile": "行動裝置",
+      "mobile": "行動版",
       "integrations": "整合",
       "sharing": "分享",
       "workspacesInput": "工作區與輸入",
@@ -23350,8 +23350,7 @@
       },
       "errors": {
         "hostChangedInFlight": "執行 {{method}} 期間主機已變更；請重新整理以確認是否已執行。",
-        "linearFilterUpdateRequired": "必須更新此遠端執行環境才能篩選 Linear 議題。",
-        "remoteDownloadUpdateRequired": "遠端檔案下載需要較新版本的 Orca 伺服器。請更新無頭伺服器後再試一次。"
+        "linearFilterUpdateRequired": "必須更新此遠端執行環境才能篩選 Linear 議題。"
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 及另外 {{count}} 個",
@@ -23948,7 +23947,11 @@
         "automaticSwitchOnwardMoved": "{{from}} 已登出。已切換至 {{to}}",
         "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
-        "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
+        "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
+        "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更新版本。",
+        "modelRequiresNewerCli": "{{model}} 需要較新版本的 {{cli}}。",
+        "cliUpdatedSendAgain": "{{cli}} 已更新。請重新傳送。",
+        "cliUpdatedNewChat": "{{cli}} 已更新。開始新對話即可使用新版本。"
       },
       "composer": {
         "planMode": "計畫",
@@ -33024,7 +33027,7 @@
       "wslSetup": {
         "waiting": "正在等待 {{distro}}…",
         "installing": "將 Orca 的伺服器安裝到 ~/.orca-remote",
-        "connecting": "連線",
+        "connecting": "正在連線",
         "installingHint": "第一次還會下載它的 Linux Node 執行環境。",
         "failedTitle": "無法設定 {{distro}}",
         "details": "詳細資料",
