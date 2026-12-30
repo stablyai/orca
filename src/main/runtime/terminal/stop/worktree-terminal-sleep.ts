@@ -16,7 +16,7 @@ import {
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { withoutCwdGuesses } from './worktree-pty-collection'
-import { sleepStopFailure, sleptNothing } from './worktree-terminal-sleep-result'
+import { findFailedStop, sleepStopFailure, sleptNothing } from './worktree-terminal-sleep-result'
 import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 
@@ -204,9 +204,7 @@ export class WorktreeTerminalSleep {
         const result = stopResults[index]
         return result?.status === 'fulfilled' && result.value.stopped
       })
-      const failedStopIndex = stopResults.findIndex((result) =>
-        result.status === 'rejected' ? true : !result.value.stopped
-      )
+      const failedStopIndex = findFailedStop(stopResults)
       const postStopLiveness = await this.inventory.refresh(
         resolvedWorktrees,
         worktree.id,
