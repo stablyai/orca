@@ -18,7 +18,8 @@ export function peerMailLocalCaller(args: {
   const paneKey =
     args.from === undefined
       ? null
-      : (args.attestedCaller?.paneKey ?? args.runtime.getLiveTerminalPaneKey(args.from))
+      : (args.attestedCaller?.paneKey ??
+        args.runtime.parts.records.getLiveTerminalPaneKey(args.from))
   if (!args.from || !paneKey) {
     throw new OrchestrationError(
       'invalid_argument',

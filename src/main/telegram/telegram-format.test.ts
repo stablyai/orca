@@ -9,6 +9,14 @@ import {
 } from './telegram-format'
 
 describe('telegram-format', () => {
+  it.each([
+    'rg --glob "**/*.ts" --glob "**/*.tsx"',
+    'rg --glob "**/src/*.ts" --glob "**/test/*.ts"',
+    `paths: ['src/**', 'lib/**']`
+  ])('keeps the stars of quoted recursive globs: %s', (command) => {
+    expect(markdownToTelegramHtml(command)).toBe(command)
+  })
+
   it('escapes HTML, formats inline markdown, rejects unsafe URL schemes, and converts tables into phone cards', () => {
     expect(escapeTelegramHtml('<script>&"test"</script>')).toBe(
       '&lt;script&gt;&amp;"test"&lt;/script&gt;'

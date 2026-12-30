@@ -6,8 +6,12 @@ import {
   CONNECTOR_TRIP_CANCELLED as CANCELLED,
   CONNECTOR_TRIP_EXPIRED as EXPIRED,
   connectorTripCalls,
-  waitForConnectorTrip
+  teamsLinkMeStart,
+  teamsSetupStart,
+  waitForConnectorTrip,
+  type ConnectorTripCalls
 } from './bot-connector-host-calls'
+import { nextTeamsQuestion, noteTeamsRefusal } from './bot-teams-state'
 import { botHostHasPageBot, openBotHostPage } from './bot-host-page'
 import { CONNECT_NO_BOT, CONNECT_NOT_ROUTED } from '@/lib/host-copy/bot-host-copy'
 import type { BotRef } from './bot-hosts'
@@ -37,6 +41,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
+import { CONNECTOR_CONNECT_CODE_PATTERN } from '#shared/connectors/connector-return-link-url'
+import type { SlackPersonLink } from '#shared/rpc-contract/bots-connector-setup-params'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 import {
@@ -65,43 +71,92 @@ async function settle(
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   if (!result.ok) {
+    // Another account's sign-in starts a new count, so an older refusal never speaks for it.
     if (request === trip.latest) {
+      if (source === 'teams') {
+        noteTeamsRefusal(hostId, result.error, trip.question)
+      }
       const error = result.error
       setConnectorTrip(trip, error === CANCELLED ? IDLE : { status: 'failed', error })
     }
     return
   }
-  await refreshAfterConnectorConnect(source, hostId)
+  await refreshAfterConnectorConnect(source, hostId, result.value)
   if (request === trip.latest) {
     setConnectorTrip(trip, { status: 'linked', link: result.value })
   }
+}
+
+type StartConnectOptions = {
+  switchAccount?: boolean
+  bot?: BotRef
+  destination?: ConnectorBrowser
+  /** The surface starting it, which alone carries on once it links (see useResumeAfterConnect). */
+  owner?: string
+  /** Where the page opened, e.g. so a dialog in front of Orca's browser can step aside. */
+  onOpened?: (destination: HttpLinkDestination) => void
+  /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
+  addAccess?: { workspace?: string }
+  /** Slack: whom alone the trip may link. */
+  slackLink?: SlackPersonLink
+  /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
+  onOlderHost?: () => void
 }
 
 /**
  * Starts the host's trip and opens its page; `switchAccount` is "Not you?", which lets the person
  * pick another account. `bot` lends its workspace for a server's page.
  */
-export async function startConnectorConnect(
+export function startConnectorConnect(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
-  options: {
-    switchAccount?: boolean
-    bot?: BotRef
-    destination?: ConnectorBrowser
-    /** The surface starting it, which alone carries on once it links (see useResumeAfterConnect). */
-    owner?: string
-    /** Where the page opened, e.g. so a dialog in front of Orca's browser can step aside. */
-    onOpened?: (destination: HttpLinkDestination) => void
-    /** GitHub: the trip adds access, for `workspace` if named (see ConnectorConnectStartRequest). */
-    addAccess?: { workspace?: string }
-    /** A host too old to add access, or to return it to this browser: no sign-in page opens. */
-    onOlderHost?: () => void
-  } = {}
+  options: StartConnectOptions = {}
+): Promise<void> {
+  return startTrip(
+    hostId,
+    source,
+    (pairingRevision) =>
+      connectorTripCalls(hostId, source, pairingRevision, options.slackLink).start,
+    options
+  )
+}
+
+/** Starts Microsoft's sign-in for `botId`: it begins or goes on with the setup in that person's company. */
+export function startTeamsSetup(
+  hostId: ExecutionHostId,
+  botId: string,
+  options: StartConnectOptions = {}
+): Promise<void> {
+  return startTrip(
+    hostId,
+    'teams',
+    (pairingRevision) => teamsSetupStart(hostId, botId, pairingRevision),
+    options
+  )
+}
+
+/** Starts the sign-in "Link Orca account" in Teams asks for, which links that person to this computer's account. */
+export function startTeamsLinkMe(pressed: string, owner: string): Promise<void> {
+  return startTrip(
+    LOCAL_EXECUTION_HOST_ID,
+    'teams',
+    () => teamsLinkMeStart(LOCAL_EXECUTION_HOST_ID, pressed),
+    { destination: 'regular', owner }
+  )
+}
+
+async function startTrip(
+  hostId: ExecutionHostId,
+  source: ConnectorConnectSource,
+  startOf: (pairingRevision?: number) => ConnectorTripCalls['start'],
+  options: StartConnectOptions
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
   cancelPairedConnectorReturn(source, hostId)
+  trip.paired = undefined
   trip.owner = options.owner ?? null
+  trip.question = source === 'teams' ? nextTeamsQuestion() : undefined
   setConnectorTrip(trip, { status: 'waiting' })
   const { bot, destination } = options
   let pairedReturn: PairedConnectorReturn | undefined
@@ -127,7 +182,7 @@ export async function startConnectorConnect(
     }
   }
   const calls = connectorTripCalls(hostId, source, pairedReturn?.pairingRevision)
-  const started = await calls.start(
+  const started = await startOf(pairedReturn?.pairingRevision)(
     options.switchAccount === true,
     options.addAccess,
     pairedReturn ? 'client' : undefined,
@@ -150,11 +205,19 @@ export async function startConnectorConnect(
   }
   if (request !== trip.latest) {
     loopback?.cancel()
+    // Cancelled before the host had begun it, which it then did; a newer start replaces it by itself.
+    // Only a computer that takes `slackLink` surely ends this one trip, not another window's newer one.
+    if (options.slackLink && trip.view.status !== 'waiting') {
+      void calls.cancel(started.value.tripId)
+    }
     return
   }
   const activeLoopback = loopback && started.value.clientLoopback === true ? loopback : null
   if (loopback && !activeLoopback) {
     loopback.cancel()
+  }
+  if (started.value.allowUrl) {
+    setConnectorTrip(trip, { status: 'waiting', allowUrl: started.value.allowUrl })
   }
   let opened: HttpLinkDestination | 'unrouted'
   const useChosenBrowser = Boolean(
@@ -165,6 +228,7 @@ export async function startConnectorConnect(
     // The browser can return a link before its open call reports back.
     if (pairedReturn) {
       rememberConnectorReturnHost(source, pairedReturn, activeLoopback?.cancel)
+      trip.paired = pairedReturn
       activeLoopback?.watch(
         async (code) => ({
           ok: (await redeemConnectorLink(source, code, undefined, pairedReturn)).ok
@@ -255,7 +319,7 @@ export async function connectAnotherAccount(
   hostId: ExecutionHostId,
   source: ConnectorSignInSource,
   unlink: () => Promise<BotSlackResult<undefined>>,
-  options: Omit<Parameters<typeof startConnectorConnect>[2] & object, 'switchAccount'> = {}
+  options: Omit<StartConnectOptions, 'switchAccount'> = {}
 ): Promise<void> {
   const trip = tripOf(hostId, source)
   const request = ++trip.latest
@@ -305,6 +369,7 @@ export async function redeemConnectorLink(
     return expired
   }
   const request = ++trip.latest
+  trip.paired = typeof route === 'string' ? undefined : route
   setConnectorTrip(trip, { status: 'waiting' })
   const redemption = connectorTripCalls(hostId, source, pairingRevision)
     .redeem(result)
@@ -318,13 +383,62 @@ export async function redeemConnectorLink(
   return trackConnectorRedemption(trip, request, result, redemption, generation)
 }
 
-/** Ends the trip; the browser tab is left as is, and its return is no longer listened for. */
+// Said only once the cloud took the link for this account; any other may be of somebody else's.
+const TEAMS_SETUP_REFUSALS: ReadonlySet<string> = new Set(['not_the_maker', 'not_a_member'])
+
+/**
+ * Teams' "Open Orca". One that ends no sign-in begun here is ignored and changes nothing: it may be
+ * somebody else's. Null then.
+ */
+export async function redeemTeamsLink(
+  result: string
+): Promise<{ hostId: ExecutionHostId; link: ConnectorLinkedAccount } | null> {
+  const route = connectorReturnHost('teams')
+  if (
+    route === null ||
+    !CONNECTOR_CONNECT_CODE_PATTERN.test(result) ||
+    (typeof route !== 'string' && !(await isCurrentPairedConnectorReturn('teams', route)))
+  ) {
+    return null
+  }
+  const paired = typeof route === 'string' ? undefined : route
+  const hostId = typeof route === 'string' ? route : route.hostId
+  const trip = tripOf(hostId, 'teams')
+  const pending = trip.latest
+  const redeemed = await connectorTripCalls(hostId, 'teams', paired?.pairingRevision).redeem(result)
+  const waiting = trip.view.status === 'waiting'
+  if (
+    trip.latest !== pending ||
+    (!redeemed.ok && !(waiting && TEAMS_SETUP_REFUSALS.has(redeemed.error)))
+  ) {
+    return null
+  }
+  forgetPairedConnectorReturn('teams', paired)
+  const request = ++trip.latest
+  await settle(hostId, 'teams', request, redeemed)
+  return redeemed.ok ? { hostId, link: redeemed.value } : null
+}
+
+/** Ends the trip; the browser tab is left as is, and its return is no longer listened for. With
+ *  `owner`, only a trip that surface started. */
 export function cancelConnectorConnect(
   hostId: ExecutionHostId,
-  source: ConnectorConnectSource
+  source: ConnectorConnectSource,
+  owner?: string
 ): void {
   const trip = tripOf(hostId, source)
+  if (owner !== undefined && trip.owner !== owner) {
+    return
+  }
+  const waiting = trip.view.status === 'waiting'
   trip.latest++
   setConnectorTrip(trip, IDLE)
-  void connectorTripCalls(hostId, source, cancelPairedConnectorReturn(source, hostId)).cancel()
+  const { paired } = trip
+  trip.paired = undefined
+  // The host's trip and its way back are another window's when none waits here, or a newer one began there.
+  if (!waiting || (paired && !hasConnectorReturnHost(source, paired))) {
+    return
+  }
+  forgetPairedConnectorReturn(source, paired)
+  void connectorTripCalls(hostId, source, paired?.pairingRevision).cancel()
 }

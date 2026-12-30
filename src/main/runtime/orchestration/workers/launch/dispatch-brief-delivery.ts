@@ -3,7 +3,7 @@ import { workerSettings } from '../../../../../shared/orchestration/workers/work
 import type { AgentLaunchProfileSettings } from '../../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 import { formatOrcaSessionAddress } from '../../../../../shared/agent-session/identity/orca-session-address'
 import { buildWindowsDispatchBriefPointer } from '../../../../../shared/orchestration/workers/dispatch-brief-pointer'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 import type { RpcContext } from '../../../rpc/core'
 import { orcaSessionIdOrHandle } from '../../addressing/orchestration-party'
@@ -39,14 +39,16 @@ export function resolveBriefPointerCliCommand(
   return devMode ? 'orca-dev' : cliTarget.cliCommand
 }
 
+type LaunchProfileSettingsHost = { requireStore(): { getSettings(): AgentLaunchProfileSettings } }
+
 function readRuntimeLaunchProfileSettings(
-  runtime: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } } | undefined
+  host: LaunchProfileSettingsHost | undefined
 ): AgentLaunchProfileSettings | undefined {
-  if (!runtime?.requireStore) {
+  if (!host) {
     return undefined
   }
   try {
-    return runtime.requireStore().getSettings()
+    return host.requireStore().getSettings()
   } catch {
     return undefined
   }
@@ -56,12 +58,12 @@ export function buildWindowsDispatchBriefPointerForTarget(
   dispatchId: string,
   cliTarget: OrchestrationCliTarget | undefined,
   devMode: boolean | undefined,
-  runtime?: { requireStore?: () => { getSettings(): AgentLaunchProfileSettings } }
+  host?: LaunchProfileSettingsHost
 ): string {
   const cli = resolveBriefPointerCliCommand(cliTarget ?? { cliCommand: 'orca' }, devMode)
   const sandboxHint = resolveWindowsBriefPointerSandboxHint({
     agent: cliTarget?.agent,
-    settings: readRuntimeLaunchProfileSettings(runtime)
+    settings: readRuntimeLaunchProfileSettings(host)
   })
   return buildWindowsDispatchBriefPointerWithHint(dispatchId, cli, sandboxHint)
 }
@@ -135,8 +137,9 @@ export function buildStoredDispatchBriefPreamble(args: {
 export function authorizeDispatchBriefAccess(args: {
   dispatch: DispatchContextRow
   db: OrchestrationDb
-  runtime: Pick<OrcaRuntimeService, 'getTerminalPaneKey'> & {
+  runtime: {
     parts: {
+      records: Pick<TerminalRecordsPart, 'getTerminalPaneKey'>
       orchestration: Pick<RuntimeOrchestrationPart, 'verifyOrchestrationCompatibilityCaller'>
     }
   }
@@ -189,7 +192,7 @@ export function authorizeDispatchBriefAccess(args: {
   const callerPaneKey =
     attested?.paneKey ??
     authority?.paneKey ??
-    (callerHandle ? runtime.getTerminalPaneKey(callerHandle) : null) ??
+    (callerHandle ? runtime.parts.records.getTerminalPaneKey(callerHandle) : null) ??
     evidence?.paneKey ??
     null
 
