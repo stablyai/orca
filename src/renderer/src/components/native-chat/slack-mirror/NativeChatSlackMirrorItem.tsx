@@ -18,13 +18,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { openOwnedHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import { openSlackSetup } from '@/components/bots/slack/slack-setup-request'
-import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
 import {
   slackMirrorView,
   slackPlaceOfConversation,
   slackThreadUrl,
   type SlackMirrorCopy
-} from '../../../../../shared/connectors/slack-mirror-state'
+} from '#shared/connectors/slack-mirror-state'
 import { useNativeChatSlackMirrorContext } from './native-chat-slack-mirror'
 
 const FOOTER_TEXT =

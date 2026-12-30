@@ -56,7 +56,7 @@ function notify(): void {
   listeners.notify()
 }
 
-export function folderRepoCreateKey(target: FolderRepoTarget): string {
+function folderRepoCreateKey(target: FolderRepoTarget): string {
   return [target.hostId, target.executionHost ?? '', target.folderWorktreeId, target.repoId].join(
     '\0'
   )
@@ -150,7 +150,7 @@ export function reconcileFolderRepoCreates(
   }
 }
 
-export type FolderRepoCreateOutcome =
+type FolderRepoCreateOutcome =
   | { kind: 'created'; name: string; warning?: string }
   /** Refused before creating: a branch with that name exists, or the repo asks to run or skip setup. The repository stays reserved for the composer. */
   | { kind: 'needs-composer'; reservation: number }
@@ -265,7 +265,7 @@ export function releaseFolderComposerReservation(
   }
 }
 
-export type FolderComposerSubmission = {
+type FolderComposerSubmission = {
   /** `created` and `uncertain` are kept until the folder shows them; `failed` and `cancelled` give the repository back. */
   settle: (outcome: 'created' | 'uncertain' | 'failed' | 'cancelled') => void
 }

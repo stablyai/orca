@@ -68,6 +68,9 @@
       "enterCodeStep": "输入此代码",
       "waitingForPage": "正在等待你在页面上完成",
       "signedInAs": "已登录为 {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI 登录"
     }
   },
   "agentHistory": {
@@ -3474,7 +3477,9 @@
         "runningInstancesCheckFailed": "无法检查是否有其他正在运行的 Orca 实例。Orca 将保持打开状态。请重试。如果检查持续失败，请关闭其他 Orca 实例和后台的 orca serve 服务器，然后退出 Orca 以在退出时安装更新。完成后再重新打开 Orca。",
         "serveRestartPrepareFailed": "无法准备受托管服务器的重启。Orca 将继续运行。",
         "serveNotSupervised": "此 orca serve 进程并非由支持更新的监控程序启动。请保持其运行，并通过对应的服务管理器更新 Orca。",
-        "serveUpdateIncomplete": "服务器更新未完成：{{reason}}"
+        "serveUpdateIncomplete": "服务器更新未完成：{{reason}}",
+        "updateServerUnreachable": "无法连接更新服务器。请几分钟后重试",
+        "releaseNotReady": "此设备暂时还无法获取更新的版本。请稍后再检查"
       }
     },
     "updateNotice": {
@@ -4514,7 +4519,7 @@
       "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
       "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
-      "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
+      "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
       "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
       "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
@@ -5027,6 +5032,7 @@
       "waitForWorkerTask": "请在该任务结束后重试。"
     },
     "workerAutoClose": {
+      "changeFailed": "无法更改自动关闭设置。请重试。",
       "badge": "工作者",
       "badgeTooltip": "编排工作者",
       "keepOpen": "保持打开",
@@ -10233,7 +10239,9 @@
       "workspace": "工作区",
       "project": "项目",
       "agent": "智能体",
-      "computer": "电脑"
+      "computer": "电脑",
+      "none": "无",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "分组依据",
@@ -10257,7 +10265,13 @@
       "idle": "空闲",
       "results": "结果",
       "needYouCount_one": "{{count}} 个需要你",
-      "needYouCount_other": "{{count}} 个需要你"
+      "needYouCount_other": "{{count}} 个需要你",
+      "recent": "最近",
+      "noPullRequest": "无 PR",
+      "limited": "受限",
+      "stopped": "已停止",
+      "finished": "已结束",
+      "snoozed": "已暂缓"
     },
     "swipe": {
       "read": "已读",
@@ -10276,7 +10290,48 @@
       "computer": "电脑",
       "allComputers": "所有电脑",
       "show": "显示",
-      "workers": "工作者"
+      "workers": "工作者",
+      "projects": "项目",
+      "all": "全部",
+      "backToFilter": "返回筛选"
+    },
+    "threads": {
+      "woke": "暂缓结束",
+      "wokeFrom": "暂缓后恢复",
+      "snoozedUntil": "暂缓至 {{when}}",
+      "caughtUpBody": "已暂缓的对话会自动回到这里。",
+      "done": "已完成",
+      "sessionMissing": "此对话已不在智能体历史记录中。",
+      "reopenFailed": "无法重新打开对话。",
+      "reopening": "正在重新打开…",
+      "snoozeQuarterHour": "15 分钟",
+      "snoozeTomorrow": "明天",
+      "snoozeNextWeek": "下周",
+      "snooze": "暂缓",
+      "markNotDone": "标为未完成",
+      "markDone": "标为已完成",
+      "changed": "对话已更改，请重试。",
+      "deleteTitle": "删除对话“{{title}}”？",
+      "delete": "删除对话",
+      "markedDone": "已标为已完成",
+      "snoozeHour": "1 小时",
+      "snoozeThreeHours": "3 小时",
+      "snoozeEarly": "需要你或失败时会提前回来。",
+      "notDone": "未完成",
+      "wake": "取消暂缓",
+      "wakeNow": "立即取消暂缓",
+      "running": "运行中",
+      "stillRunning": "仍在运行。停止后请重试。",
+      "closeFailed": "无法关闭对话的标签页。",
+      "failed": "无法更新对话。",
+      "undo": "撤销",
+      "back": "已回到列表",
+      "deleteClosed": "此操作会从列表中移除该对话。已保存的会话和工作区文件会保留。",
+      "deleteOpen": "此操作会关闭其标签页，停止正在运行的智能体，并从列表中移除该对话。已保存的会话和工作区文件会保留。",
+      "pickTime": "选择时间",
+      "snoozeTime": "时间",
+      "pickLater": "请选择更晚的时间",
+      "snoozeUntil": "暂缓至 {{when}}"
     }
   },
   "sidebar": {
@@ -10534,7 +10589,7 @@
     "codexLoginExited": "Codex 登录已退出，退出代码为 {{code}}。",
     "codexLoginExitedWithoutCode": "Codex 登录已退出，退出代码未知。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用系统默认账户，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "codexSignInTimedOut": "Codex 登录等待超时，请重试",
     "codexSignInClosedEarly": "Codex 登录未完成",
     "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `claude` 位于 PATH 中（如果刚刚安装，请重启 Orca），然后重试。",
@@ -10662,7 +10717,8 @@
     "emptyBody": "启动智能体后，其对话会显示在这里。",
     "segments": {
       "workspaces": "工作区"
-    }
+    },
+    "filteredTitle": "没有符合这些筛选条件的对话"
   },
   "homeWorkspaces": {
     "groupByComputer": "电脑",
@@ -10799,5 +10855,9 @@
       "update": "需要更新",
       "waking": "唤醒中"
     }
+  },
+  "whatsNew": {
+    "title": "新功能",
+    "page": "第 {{number}} 页，共 {{count}} 页"
   }
 }

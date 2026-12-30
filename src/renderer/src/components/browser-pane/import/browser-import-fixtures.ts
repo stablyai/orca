@@ -89,10 +89,8 @@ export function setupImportExample() {
   let locked = true
   let prompt: ((request: BrowserExtensionInstallPromptRequest) => void) | undefined
   let answer: ((accepted: boolean) => void) | undefined
-  Reflect.set(window.api, 'browserPasswords', {
-    getStatus: async () => ({ availability: { available: true }, reauthMethod: 'none' })
-  })
   window.api.browser.sessionImportSources = {
+    canOfferPasswordFile: async () => true,
     chooseFolder: async (_id, path = FOLDER) => {
       if (!path.includes('Thorium')) {
         return { status: 'unrecognized' }

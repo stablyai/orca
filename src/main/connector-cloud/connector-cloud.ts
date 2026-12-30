@@ -4,7 +4,7 @@ import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
-import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
+import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
 import {
   connectorStopNeedsSignIn,
   SIGNED_OUT,
@@ -19,7 +19,7 @@ import { postConnectorOutboxReply } from './connector-replies'
 import type {
   ConnectorCloudFeature,
   ConnectorConversation
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { InviteWake } from './connector-invite-wake'
 import { connectorBotListFacts, type ConnectorBotListFacts } from './connector-bot-list-facts'
 

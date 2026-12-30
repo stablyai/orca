@@ -9,7 +9,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
 import { useSidebarListTitle } from '../../use-sidebar-list-title'
 import { useSidebarRevealUnavailableReason } from '../../sidebar-reveal-target-state'
-import type { SidebarRevealNoneReason } from '../../../../../../shared/sidebar-list/sidebar-reveal-target'
+import type { SidebarRevealNoneReason } from '#shared/sidebar-list/sidebar-reveal-target'
 
 function useReasonText(reason: SidebarRevealNoneReason | null): string | null {
   const t = useTranslate()

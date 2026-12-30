@@ -398,7 +398,9 @@
         "runningInstancesCheckFailed": "Could not check for other running Orca instances. Orca remains open. Try again. If the check keeps failing, close the other Orca instances and background orca serve servers, then quit Orca to let the update install on exit. Reopen Orca afterwards.",
         "serveRestartPrepareFailed": "Could not prepare the supervised server restart. Orca remains running.",
         "serveNotSupervised": "This orca serve process was not started by an update-capable supervisor. Keep it running and update Orca through its service manager.",
-        "serveUpdateIncomplete": "The server update did not complete: {{reason}}"
+        "serveUpdateIncomplete": "The server update did not complete: {{reason}}",
+        "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes.",
+        "releaseNotReady": "A newer release isn't available for this device yet. Check again later."
       }
     },
     "updateNotice": {
@@ -609,6 +611,9 @@
       "copyCode": "Copy code",
       "waitingForPage": "Waiting for you to finish on the page",
       "signedInAs": "Signed in as {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI login"
     }
   },
   "agentHistory": {
@@ -3751,7 +3756,7 @@
       "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
       "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
       "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
-      "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+      "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -3859,6 +3864,7 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "changeFailed": "Couldn't change auto-close. Try again.",
       "badge": "Worker",
       "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
@@ -10247,7 +10253,9 @@
       "workspace": "Workspace",
       "project": "Project",
       "agent": "Agent",
-      "computer": "Computer"
+      "computer": "Computer",
+      "none": "None",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Group by",
@@ -10271,7 +10279,13 @@
       "idle": "Idle",
       "results": "Results",
       "needYouCount_one": "{{count}} needs you",
-      "needYouCount_other": "{{count}} need you"
+      "needYouCount_other": "{{count}} need you",
+      "recent": "Recent",
+      "noPullRequest": "No pull request",
+      "limited": "Limited",
+      "stopped": "Stopped",
+      "finished": "Finished",
+      "snoozed": "Snoozed"
     },
     "swipe": {
       "read": "Read",
@@ -10290,7 +10304,48 @@
       "computer": "Computer",
       "allComputers": "All computers",
       "show": "Show",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Projects",
+      "all": "All",
+      "backToFilter": "Back to Filter"
+    },
+    "threads": {
+      "woke": "Woke",
+      "caughtUpBody": "Snoozed threads come back here by themselves.",
+      "snoozedUntil": "Snoozed until {{when}}",
+      "wokeFrom": "Woke from snooze",
+      "done": "Done",
+      "sessionMissing": "This conversation is no longer in Agent history.",
+      "reopenFailed": "Couldn’t reopen the thread.",
+      "reopening": "Reopening…",
+      "snoozeQuarterHour": "15 minutes",
+      "snoozeHour": "1 hour",
+      "snoozeThreeHours": "3 hours",
+      "snoozeTomorrow": "Tomorrow",
+      "snoozeNextWeek": "Next week",
+      "snooze": "Snooze",
+      "snoozeEarly": "Comes back early if it needs you or fails.",
+      "notDone": "Not done",
+      "wake": "Wake",
+      "markNotDone": "Mark as not done",
+      "wakeNow": "Wake now",
+      "markDone": "Mark as done",
+      "running": "Running",
+      "stillRunning": "It’s still running. Try again when it stops.",
+      "changed": "The thread changed. Try again.",
+      "closeFailed": "Couldn’t close the thread’s tab.",
+      "failed": "Couldn’t update the thread.",
+      "undo": "Undo",
+      "back": "Back in your list",
+      "markedDone": "Marked as done",
+      "deleteTitle": "Delete thread “{{title}}”?",
+      "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
+      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
+      "delete": "Delete thread",
+      "snoozeTime": "Time",
+      "pickTime": "Pick a time",
+      "pickLater": "Pick a later time",
+      "snoozeUntil": "Snooze until {{when}}"
     }
   },
   "sidebar": {
@@ -10534,7 +10589,7 @@
     "codexLoginExited": "Codex login exited with code {{code}}.",
     "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
     "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
-    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the Codex CLI login for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
     "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
     "codexSignInClosedEarly": "Codex sign-in didn't finish",
     "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",
@@ -10662,7 +10717,8 @@
     "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
-    }
+    },
+    "filteredTitle": "No threads match these filters"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",
@@ -10799,5 +10855,9 @@
       "update": "Update needed",
       "waking": "Waking"
     }
+  },
+  "whatsNew": {
+    "title": "What’s new",
+    "page": "Page {{number}} of {{count}}"
   }
 }

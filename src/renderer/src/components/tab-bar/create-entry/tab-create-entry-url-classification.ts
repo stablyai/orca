@@ -5,10 +5,10 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   classifySchemeLessLocalDevAddress,
   LOCAL_DOMAIN_PATTERN
-} from '../../../../../shared/browser/navigation/browser-url'
-import { IPV4_PATTERN } from '../../../../../shared/browser/navigation/http-default-local-host'
-import { parseLocalFileUrl } from '../../../../../shared/file-links/html-file-url'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/browser/navigation/browser-url'
+import { IPV4_PATTERN } from '#shared/browser/navigation/http-default-local-host'
+import { parseLocalFileUrl } from '#shared/file-links/html-file-url'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const HOST_FILE_EXTENSIONS = new Set([
   'css',

@@ -16,7 +16,7 @@ import {
   isLocalFileWatchPaused,
   useLocalFileWatchPaused
 } from '@/lib/editor/external-changes/editor-watch-pause-store'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import {
   isUnwatchedWslHostDrivePath,
   isWslHostDistroDown

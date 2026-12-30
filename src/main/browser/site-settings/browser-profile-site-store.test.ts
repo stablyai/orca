@@ -10,6 +10,7 @@ import {
 } from './display/browser-site-display-store'
 import {
   BROWSER_SITE_PERMISSIONS_FILE_NAME,
+  browserSitePermissionsSaved,
   configureBrowserSitePermissionStore,
   forgetBrowserSitePermissions,
   getBrowserSitePermissionDecision,
@@ -81,11 +82,13 @@ describe('site settings whose file cannot be read', () => {
   it('uses an answer given meanwhile at once, and adds it to the saved ones later', () => {
     readFailure.code = 'EBUSY'
     setBrowserSitePermissionDecisions('work', MEET, ['location'], 'allow')
+    expect(browserSitePermissionsSaved()).toBe(false)
     expect(getBrowserSitePermissionDecision('work', MEET, 'location')).toBe('allow')
     readFailure.code = null
     expect(onDisk()).toEqual(saved)
 
     expect(listBrowserSitePermissions('work')).toHaveLength(2)
+    expect(browserSitePermissionsSaved()).toBe(true)
     expect(onDisk()).toEqual({
       ...saved,
       work: { ...saved.work, [MEET]: { ...saved.work[MEET], location: 'allow' } }
@@ -123,9 +126,11 @@ it('saves an answer again when it is repeated after a failed save', () => {
   // A folder in the file's place makes the save fail.
   mkdirSync(file)
   setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')
+  expect(browserSitePermissionsSaved()).toBe(false)
   rmSync(file, { recursive: true })
 
   setBrowserSitePermissionDecisions('work', NEW_SITE, ['camera'], 'block')
+  expect(browserSitePermissionsSaved()).toBe(true)
   expect(onDisk()).toEqual({ ...saved, work: { ...saved.work, [NEW_SITE]: { camera: 'block' } } })
 })
 

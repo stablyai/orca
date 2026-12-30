@@ -3,7 +3,7 @@ import { EyeOff, Quote } from 'lucide-react'
 import {
   hiddenCharacterRemovalNotice,
   stripHiddenPromptCharacters
-} from '../../../../../shared/text/prompt-hidden-characters'
+} from '#shared/text/prompt-hidden-characters'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'

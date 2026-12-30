@@ -167,20 +167,20 @@ export const MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP = [
   ['./h/[hostId]/pr/[worktreeId].tsx', 75],
   ['./h/[hostId]/review/[worktreeId].tsx', 85],
   ['./h/[hostId]/session/[worktreeId].tsx', 83],
-  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 91],
-  ['./h/[hostId]/shared/[environmentId]/index.tsx', 98],
-  ['./h/[hostId]/source-control/[worktreeId].tsx', 101],
+  ['./h/[hostId]/shared/[environmentId]/[sessionId].tsx', 92],
+  ['./h/[hostId]/shared/[environmentId]/index.tsx', 99],
+  ['./h/[hostId]/source-control/[worktreeId].tsx', 100],
   ['./h/[hostId]/tasks.tsx', 110],
   ['./h/_layout.tsx', 112],
   ['./host-settings.tsx', 113],
-  ['./index.tsx', 120],
-  ['./native-chat-settings.tsx', 121],
-  ['./notifications.tsx', 123],
-  ['./settings.tsx', 125],
-  ['./terminal-font-settings.tsx', 129],
-  ['./terminal-keys.tsx', 131],
-  ['./terminal-settings.tsx', 133],
-  ['./voice-settings.tsx', 133]
+  ['./index.tsx', 127],
+  ['./native-chat-settings.tsx', 128],
+  ['./notifications.tsx', 130],
+  ['./settings.tsx', 132],
+  ['./terminal-font-settings.tsx', 136],
+  ['./terminal-keys.tsx', 137],
+  ['./terminal-settings.tsx', 139],
+  ['./voice-settings.tsx', 140]
 ]
 
 const sweptScripts = MOBILE_WEB_APP_BUNDLE_SCRIPT_SWEEP.map(([, scripts]) => scripts)

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Fragment, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { Archive, Check, MessageSquare, Plus, Users, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
@@ -115,7 +115,7 @@ export function MobileBotGroupRoomBar({
         dragContentToDismiss
       >
         {view === 'closed' ? (
-          <>
+          <Fragment key="closed">
             <SheetHeader
               title={closedThreadsLabel}
               onBack={{
@@ -136,7 +136,7 @@ export function MobileBotGroupRoomBar({
                 />
               ))}
             </ListGroup>
-          </>
+          </Fragment>
         ) : (
           <>
             <SheetHeader title={groupLabel} />
