@@ -6,6 +6,31 @@ const LIMITS = { inlineHeadBytes: 64 * 1024 }
 const BUDGET = { fullDiffTextLimit: 0, timeoutMs: 4 }
 const EDIT_FIELDS = new Set(['file_path', 'old_string', 'new_string', 'replace_all'])
 
+// What stands around the text on its lines is not known; these stand for it.
+const BEFORE = '\uE000'
+const AFTER = '\uE001'
+
+function editHunks(path: string, oldText: string, newText: string): string | null {
+  const patch = boundedPatch(path, oldText, newText, BUDGET)
+  const start = patch.search(/^@@ /m)
+  return start === -1 ? null : patch.slice(start).replace(/\n$/, '')
+}
+
+const changedLines = (hunks: string | null): string | undefined =>
+  hunks?.match(/^[+-].*$/gm)?.join('\n')
+
+/** The same lines change whatever stands around the text. Not so where the edit joins or splits the
+ *  lines at its ends: the file's own lines are then others than the text shows. */
+function changesTheSameLines(
+  path: string,
+  oldText: string,
+  newText: string,
+  hunks: string
+): boolean {
+  const placed = editHunks(path, BEFORE + oldText + AFTER, BEFORE + newText + AFTER)
+  return changedLines(placed)?.replaceAll(BEFORE, '').replaceAll(AFTER, '') === changedLines(hunks)
+}
+
 /** The one change an Edit asks for, as other agents' file approvals write theirs. Null for any input
  *  it would not show whole, or whose place in the file is not known: those keep the plain detail. */
 export function claudeEditApprovalDetail(
@@ -26,12 +51,8 @@ export function claudeEditApprovalDetail(
   ) {
     return null
   }
-  const patch = boundedPatch(path, oldText, newText, BUDGET)
-  const hunks = patch.search(/^@@ /m)
-  return hunks === -1
+  const hunks = editHunks(path, oldText, newText)
+  return hunks === null || !changesTheSameLines(path, oldText, newText, hunks)
     ? null
-    : fileChangeApprovalDetail(
-        [{ path, label: `edit ${path}`, diff: patch.slice(hunks).replace(/\n$/, '') }],
-        LIMITS
-      )
+    : fileChangeApprovalDetail([{ path, label: `edit ${path}`, diff: hunks }], LIMITS)
 }

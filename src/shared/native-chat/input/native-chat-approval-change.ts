@@ -14,8 +14,6 @@ export type NativeChatApprovalChange = {
   lines: NativeChatApprovalChangeLine[]
   added: number
   removed: number
-  /** The detail was cut, so the counts are not the whole change's. */
-  cut: boolean
 }
 
 /** The description says no more than the file row above the change. */
@@ -34,7 +32,6 @@ const WHOLE_FILE = /^@@ (?:-0,0 |-\S+ \+0,0 @@)/
 const EDIT_LABEL = /^(?:update|edit) (.+)$/
 /** Agents that name no kind write the path alone; these words mean it is no plain edit. */
 const OTHER_LABEL = /^(?:add|create|write|delete|remove|move|rename) | -> /
-const CUT = /^\[Orca: output truncated/
 const PREVIEW_LINES = 12
 
 /** The people deciding read this, so anything but one plain edit of one existing file gives null and
@@ -55,8 +52,7 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
     path: edited ?? label ?? null,
     lines: [],
     added: 0,
-    removed: 0,
-    cut: false
+    removed: 0
   }
   let startsRegion = false
   for (let row = first; row < all.length; row += 1) {
@@ -64,10 +60,6 @@ export function readNativeChatApprovalChange(detail: string): NativeChatApproval
     // The note that a side ends without a line break is no context between two changes.
     if (line.startsWith('\\ ')) {
       continue
-    }
-    if (CUT.test(line)) {
-      change.cut = true
-      break
     }
     if (line.startsWith('+') || line.startsWith('-')) {
       const kind = line.startsWith('+') ? 'add' : 'del'
