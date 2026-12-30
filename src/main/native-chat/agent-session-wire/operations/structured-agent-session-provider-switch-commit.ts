@@ -212,9 +212,11 @@ async function commitProviderSwitchRecord(
   )
   const switchBoundaryOperationId = `switch:${now}:${target.provider}`
   const providerChanged = record.provider !== target.provider
+  const sameAgentRecovery =
+    !providerChanged && (!previousHandoff || previousHandoff.sameAgentRecovery === true)
   const hasOpenWorkerTask =
     target.hasOpenWorkerTask ??
-    (providerChanged &&
+    (!sameAgentRecovery &&
       !hasHistory &&
       !restorePrevious &&
       Boolean(context.deps.readOpenWorkerTaskHandoff?.({ ...record, provider: target.provider })))
@@ -226,6 +228,7 @@ async function commitProviderSwitchRecord(
           fromProvider: previousHandoff?.fromProvider ?? record.provider,
           targetProvider: target.provider,
           switchBoundaryOperationId,
+          sameAgentRecovery,
           now
         })
       : undefined

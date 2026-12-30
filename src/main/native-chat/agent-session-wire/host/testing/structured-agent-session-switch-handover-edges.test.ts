@@ -12,6 +12,7 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { buildOpenWorkerTaskSwitchHandoff } from '../../../../runtime/orchestration/workers/launch/worker-switch-handoff'
+import { AgentSessionAcquisitionRefusal } from '../../providers/structured-agent-session-adapter-errors'
 import { childRecord } from '../../recovery/testing/structured-agent-session-restart-resume.test-fixture'
 import {
   createQueuedMessageTestRig,
@@ -742,5 +743,94 @@ describe('send-bound in-chat switching edge invariants', () => {
       kind: 'agentSwitchFailed',
       neverReachedAgent: true
     })
+  })
+
+  it('keeps open worker task handoff required and fail-closed across a non-restoring A -> B -> A round-trip switch', async () => {
+    const roundTripSession = testOrcaSessionId('6a4b5c6d-1e2f-4a3b-8c4d-5e6f7a8b9c01')
+    const spec = 'Carry task instructions across non-restoring A -> B -> A switch.'
+    const { database, task, dispatch } = seedOpenWorkerTask(roundTripSession, spec)
+    const altHome = { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude-2' } as const
+    let failDeliveryRead = false
+    const current = await createWorkerRig(database, {
+      sessionId: roundTripSession,
+      hostDeps: {
+        resolveSwitchAccountHome: async (agent) => (agent === 'codex' ? codexHome : altHome),
+        readOpenWorkerTaskHandoff: (record) => {
+          if (failDeliveryRead) {
+            throw new Error('handoff lost at delivery')
+          }
+          return buildOpenWorkerTaskSwitchHandoff({ db: database, record, devMode: false })
+        }
+      }
+    })
+
+    // 1. Switch Claude -> Codex before any turn completes (no previousHandleChain to restore).
+    current.failNextStart(new AgentSessionAcquisitionRefusal('temporary', 'notSignedIn'))
+    const toCodex = await current.send('Try Codex first', undefined, {
+      targetSelection: { agent: 'codex' }
+    }).result
+    const toCodexId =
+      toCodex.ok && 'submission' in toCodex.value ? toCodex.value.clientMessageId : ''
+    await eventually(async () => {
+      expect(current.store.getRecord(roundTripSession)?.provider).toBe('codex')
+      expect((await current.submission(toCodexId, roundTripSession))?.dispatchState).toBe(
+        'rejected'
+      )
+    })
+
+    // 2. Non-restoring switch back Codex -> Claude leaves fromProvider === toProvider === 'claude'.
+    current.failNextStart(new AgentSessionAcquisitionRefusal('temporary', 'notSignedIn'))
+    const backToClaude = await current.send('Return to Claude', undefined, {
+      fence: current.store.getConversation(roundTripSession)!.currentFence,
+      targetSelection: { agent: 'claude' }
+    }).result
+    const backId =
+      backToClaude.ok && 'submission' in backToClaude.value
+        ? backToClaude.value.clientMessageId
+        : ''
+    await eventually(async () => {
+      expect(current.store.getRecord(roundTripSession)?.provider).toBe('claude')
+      expect((await current.submission(backId, roundTripSession))?.dispatchState).toBe('rejected')
+    })
+    const roundTripHandoff = current.store.getRecord(roundTripSession)?.providerHandoff
+    expect(roundTripHandoff).toMatchObject({
+      fromProvider: 'claude',
+      toProvider: 'claude',
+      contextRequired: true
+    })
+    expect(roundTripHandoff?.sameAgentRecovery).toBeUndefined()
+
+    // 3. Delivery fails closed if building task handoff fails even though fromProvider === toProvider.
+    failDeliveryRead = true
+    const failedDelivery = await current.send('Deliver while handoff fails', undefined, {
+      fence: current.store.getConversation(roundTripSession)!.currentFence
+    }).result
+    const failedDeliveryId =
+      failedDelivery.ok && 'submission' in failedDelivery.value
+        ? failedDelivery.value.clientMessageId
+        : ''
+    await eventually(async () =>
+      expect((await current.submission(failedDeliveryId, roundTripSession))?.dispatchState).toBe(
+        'rejected'
+      )
+    )
+    expect(current.dispatch).not.toHaveBeenCalled()
+    expect(current.store.getRecord(roundTripSession)?.providerHandoff?.contextRequired).toBe(true)
+
+    // 4. Once task handoff succeeds, delivery injects full open worker task instructions.
+    failDeliveryRead = false
+    const recovered = await current.send('Deliver once handoff recovers', undefined, {
+      fence: current.store.getConversation(roundTripSession)!.currentFence
+    }).result
+    expect(recovered).toMatchObject({ ok: true, value: { submission: {} } })
+    await eventually(() => expect(current.dispatch.mock.calls).toHaveLength(1))
+    const handed = dispatchedText(current.dispatch.mock.calls[0]!)
+    expect(handed).toContain('Open worker task carried over to you in this chat.')
+    expect(handed).toContain(`Your task ID is: ${task.id}`)
+    expect(handed).toContain(spec)
+    expect(handed).toContain(
+      `--task-id ${task.id} --dispatch-id ${dispatch.id} --outcome succeeded`
+    )
+    expect(handed).toContain('Deliver once handoff recovers')
   })
 })

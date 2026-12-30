@@ -71,6 +71,7 @@ export function buildProviderSwitchHandoff(args: {
   fromProvider: StructuredAgentId
   targetProvider: StructuredAgentId
   switchBoundaryOperationId: string
+  sameAgentRecovery?: boolean
   now: number
 }): AgentSessionProviderHandoff {
   const { record, previousHandoff, fromProvider, targetProvider, now } = args
@@ -95,6 +96,7 @@ export function buildProviderSwitchHandoff(args: {
     ...(preservedContextBoundary ? { previousContextBoundary: preservedContextBoundary } : {}),
     ...(preservedHandleChain ? { previousAccountHome: preservedAccountHome } : {}),
     switchBoundaryOperationId: args.switchBoundaryOperationId,
+    ...(args.sameAgentRecovery ? { sameAgentRecovery: true as const } : {}),
     contextRequired: true
   }
 }

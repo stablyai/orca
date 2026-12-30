@@ -22,6 +22,7 @@ import {
   journalDomainAdmittedPersonal,
   queuedForSavedAgent
 } from '../../agent-session-journal/queued-messages/queued-message-table'
+import { isProviderHandoffBoundaryIntact } from '../../../runtime/agent-session/records/agent-session-record-provider-switch'
 import { clearMatchingStagedTargetOnSwitchFailure } from './structured-agent-session-target-selection'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import {
@@ -253,10 +254,8 @@ export function readSwitchWorkerTaskHandoff(
   record: AgentSessionRecord,
   targetProvider: StructuredAgentId
 ): { ok: true; hasOpenTask: boolean } | { ok: false } {
-  if (
-    targetProvider === record.provider &&
-    (!record.providerHandoff || record.providerHandoff.fromProvider === targetProvider)
-  ) {
+  const intact = isProviderHandoffBoundaryIntact(record) ? record.providerHandoff : undefined
+  if (targetProvider === record.provider && (!intact || intact.sameAgentRecovery === true)) {
     return { ok: true, hasOpenTask: false }
   }
   const hasOpen = ctx.deps.hasOpenDispatch?.(record) === true

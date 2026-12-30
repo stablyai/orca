@@ -66,6 +66,8 @@ export type AgentSessionProviderHandoff = {
   previousAccountHome?: AgentSessionAccountHome
   /** Operation ID of the `providerContextBoundary` minted by this switch; mismatch proves a newer `/clear`. */
   switchBoundaryOperationId?: string
+  /** Set when continuing the same agent on a replacement login, not switching agents. */
+  sameAgentRecovery?: true
   contextRequired: true
 }
 
@@ -210,7 +212,8 @@ export function isAgentSessionProviderHandoff(
     (handoff.switchBoundaryOperationId === undefined ||
       (typeof handoff.switchBoundaryOperationId === 'string' &&
         handoff.switchBoundaryOperationId.length > 0 &&
-        handoff.switchBoundaryOperationId.length <= MAX_DIVIDER_ID_LENGTH))
+        handoff.switchBoundaryOperationId.length <= MAX_DIVIDER_ID_LENGTH)) &&
+    (handoff.sameAgentRecovery === undefined || handoff.sameAgentRecovery === true)
   )
 }
 
