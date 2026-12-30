@@ -18,10 +18,13 @@ function endsInsideEscape(text: string): boolean {
   return signals.isInSequence
 }
 
-/** The pane never writes output that an image replaced, so the terminal still needs its clipboard writes and the like. */
+/**
+ * The pane never writes output that an image replaced, so the terminal still needs its clipboard writes and the like.
+ * Returns the escape that an older host left out of its image, as far as these signals tell.
+ */
 export function createImageSignalWriter(
   session: Pick<ConnectPanePtySession, 'transport' | 'writePtyOutputToXterm' | 'shownImageEscape'>
-): (chunk: PendingHiddenOutputRestoreChunk, startSeq: number, imageSeq: number) => void {
+): (chunk: PendingHiddenOutputRestoreChunk, startSeq: number, imageSeq: number) => string {
   let pushedImage: { ptyId: string | null; endSeq: number; readThrough: number } = {
     ptyId: null,
     endSeq: 0,
@@ -34,7 +37,7 @@ export function createImageSignalWriter(
     const pushedSeq = chunk.coveredThroughSeq ?? 0
     const endSeq = isRemoteRuntimePtyId(ptyId) ? Math.max(imageSeq, pushedSeq) : pushedSeq
     if (endSeq === 0 || chunk.seq === undefined) {
-      return
+      return ''
     }
     if (pushedImage.ptyId !== ptyId || pushedImage.endSeq !== endSeq) {
       // Output that goes on behind the next image can finish a write that began behind the last one.
@@ -47,7 +50,7 @@ export function createImageSignalWriter(
     const readFrom = Math.max(startSeq, pushedImage.readThrough)
     const readTo = Math.min(chunk.seq, endSeq)
     if (readTo <= readFrom) {
-      return
+      return ''
     }
     const rawLength = chunk.seq - startSeq
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
@@ -75,11 +78,11 @@ export function createImageSignalWriter(
     }
     // An image that the pane asked for came with its escape. One that starts in this chunk is cut with the chunk.
     const isCutWithChunk = chunk.seq > endSeq && endsInsideEscape(heldBefore + covered)
-    if (readTo === endSeq && isPushed && !tail && !isCutWithChunk) {
-      output += pushedImageSignals.resumeSequence
-    }
     if (output) {
       session.writePtyOutputToXterm(output, true)
     }
+    return readTo === endSeq && isPushed && !tail && !isCutWithChunk
+      ? pushedImageSignals.resumeSequence
+      : ''
   }
 }

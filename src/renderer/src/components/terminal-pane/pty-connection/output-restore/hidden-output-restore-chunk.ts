@@ -108,7 +108,7 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     if (coveredLength <= 0) {
       return
     }
-    writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
+    let omittedEscape = writeSignalsBehindImage(chunk, startSeq, snapshotSeq)
     const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
     if (
       sent !== null &&
@@ -117,10 +117,10 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq)
     ) {
       const cut = cutSentOutput(chunk, sent, rawLength - coveredLength)
-      const escapeTail = cut.escapeTail || (sent === chunk.data ? cut.statusTail : '')
-      if (escapeTail) {
-        session.writePtyOutputToXterm(escapeTail, true)
-      }
+      omittedEscape = cut.escapeTail || (sent === chunk.data ? cut.statusTail : '') || omittedEscape
+    }
+    if (omittedEscape) {
+      session.writePtyOutputToXterm(omittedEscape, true)
     }
     const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
     const mapsToSeq = rawLength === text.length

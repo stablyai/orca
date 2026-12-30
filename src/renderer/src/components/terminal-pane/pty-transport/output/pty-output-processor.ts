@@ -20,7 +20,7 @@ import {
   createPtyOutputSideEffectQueue,
   type PendingPtySideEffect
 } from './pty-output-side-effect-queue'
-import { ImageStatusRecord } from './image-status-record'
+import { ImageStatusRecord, mayStartStatusRecord } from './image-status-record'
 import { createPtyOutputTitleObserver } from './pty-output-title-observer'
 import { advancePartialEscapeTail } from '../../../../../../shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-types'
@@ -202,7 +202,12 @@ export function createPtyOutputProcessor({
     const before = outputBeforeImage
     outputBeforeImage = null
     const continuesImage = imageSeq === undefined || startSeq === imageSeq
-    if (before?.seq === startSeq && !(continuesImage && partialEscapeTail)) {
+    // Past both, some output is missing; the reader goes on as if it were not.
+    const isAfterBoth = !continuesImage && startSeq > (before?.seq ?? Infinity)
+    if (
+      before &&
+      (isAfterBoth || (before.seq === startSeq && !(continuesImage && partialEscapeTail)))
+    ) {
       ;({ processAgentStatusChunk, partialEscapeTail, titleScanTail } = before)
       return false
     }
@@ -237,6 +242,13 @@ export function createPtyOutputProcessor({
     }
     if (followsImage) {
       imageSeq = options.snapshotSeq
+    }
+    if (outputBeforeImage && outputBeforeImage.seq === options.snapshotSeq && data) {
+      // An older host leaves out the escape that its image ends in, but the output has just shown it.
+      const escape = outputBeforeImage.partialEscapeTail
+      if (escape && !mayStartStatusRecord(escape)) {
+        options = { pendingEscapeTailAnsi: escape, ...options }
+      }
     }
     outputSeq = meta?.seq ?? (followsImage ? outputSeq : undefined)
     partialEscapeTail = advancePartialEscapeTail(partialEscapeTail, data)

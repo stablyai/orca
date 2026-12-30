@@ -307,7 +307,7 @@ it.each([['\x1b]8;;https://exa'], ['']])(
     session.replayDataCallback('one', { snapshotSeq: output.length, pendingEscapeTailAnsi })
     await vi.advanceTimersByTimeAsync(100)
     expect(written).toBe(
-      `\x18\x1b^\x1b\\\x1b]52;c;aGk=\x07${pendingEscapeTailAnsi || '\x1b]x;\x1b]8;;https://exa'}`
+      `\x18\x1b^\x1b\\\x1b]52;c;aGk=\x07${pendingEscapeTailAnsi || '\x1b]8;;https://exa'}`
     )
   }
 )

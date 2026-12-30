@@ -11,13 +11,14 @@ const REPORT_END = /[\x07\x1b]/
 export class ShownImageEscape {
   private image: {
     tail: string
+    seq: number | undefined
     pushedAs: number
     heldBack?: { tail: string; seq: number }
   } | null = null
 
   /** @param imageNumber which of the images that the host pushed it is */
-  notePushedPainted(tail = '', imageNumber: number): void {
-    this.image = { tail, pushedAs: imageNumber }
+  notePushedPainted(tail = '', imageNumber: number, seq?: number): void {
+    this.image = { tail, seq, pushedAs: imageNumber }
   }
 
   /**
@@ -28,7 +29,7 @@ export class ShownImageEscape {
     const mayBeReport =
       tail !== '' && (tail.startsWith(STATUS_REPORT_START) || STATUS_REPORT_START.startsWith(tail))
     const heldBack = mayBeReport && seq !== undefined ? { tail, seq } : undefined
-    this.image = { tail: heldBack ? '' : tail, pushedAs: Infinity, heldBack }
+    this.image = { tail: heldBack ? '' : tail, seq, pushedAs: Infinity, heldBack }
     return this.image.tail
   }
 
@@ -44,8 +45,12 @@ export class ShownImageEscape {
     if (!data || seq === undefined) {
       return ''
     }
-    const heldBack = this.image?.heldBack
+    const { heldBack, tail, seq: imageSeq } = this.image ?? {}
     this.noteContinued()
+    if (tail && imageSeq !== undefined && rawLength !== undefined && seq - rawLength < imageSeq) {
+      // An older host sent a block that began before its image, so this is not the rest of the escape.
+      return '\x18'
+    }
     const restLength = heldBack ? seq - heldBack.seq : 0
     if (!heldBack || restLength <= 0 || restLength > (rawLength ?? data.length)) {
       return ''

@@ -8,14 +8,18 @@ const RECORD_START = '\x1b]9999;'
 const RECORD_END = /\x07|\x1b\\/
 const MAX_RECORD_CHARS = 64 * 1024
 
+/** Whether the app keeps `escape` back until more output shows if it is a status record. */
+export function mayStartStatusRecord(escape: string): boolean {
+  return escape.startsWith(RECORD_START) || RECORD_START.startsWith(escape)
+}
+
 /** Reads the status record that an image ended in the middle of; its rest is in the output that continues the image. */
 export class ImageStatusRecord {
   private record = ''
   private nextSeq: number | undefined
 
   noteImage(escapeTail = '', seq: number | undefined): void {
-    const mayBeRecord = escapeTail.startsWith(RECORD_START) || RECORD_START.startsWith(escapeTail)
-    this.record = mayBeRecord && seq !== undefined ? escapeTail : ''
+    this.record = mayStartStatusRecord(escapeTail) && seq !== undefined ? escapeTail : ''
     this.nextSeq = seq
   }
 
@@ -32,7 +36,7 @@ export class ImageStatusRecord {
     }
     const record = this.record + data
     const end = RECORD_END.exec(record)
-    const isRecord = record.startsWith(RECORD_START) || RECORD_START.startsWith(record)
+    const isRecord = mayStartStatusRecord(record)
     const isOpen =
       startSeq === this.nextSeq && isRecord && !end && record.length <= MAX_RECORD_CHARS
     const isWhole = startSeq === this.nextSeq && isRecord && end
