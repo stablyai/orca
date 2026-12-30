@@ -5,7 +5,8 @@ import {
   type PanZoomView,
   containPanZoomView,
   getFittedPanZoomView,
-  getPanZoomViewOffset
+  getPanZoomViewOffset,
+  zoomViewAt
 } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import { EDGE_GIVE } from './pan-zoom-motion'
 
@@ -59,6 +60,39 @@ export function draggedBy(
   const from = placeOf({ view, pull: { x: pull.x / EDGE_GIVE, y: pull.y / EDGE_GIVE } }, g)
   const next = shownAt({ ...from, x: from.x + delta.x, y: from.y + delta.y }, g)
   return { view: next.view, pull: { x: next.pull.x * EDGE_GIVE, y: next.pull.y * EDGE_GIVE } }
+}
+
+export type PanZoomPinch = { mid: PanZoomPoint; distance: number }
+
+export function pinchOf(points: PanZoomPoint[]): PanZoomPinch {
+  const [a, b] = points
+  return {
+    mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
+    distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
+  }
+}
+
+/** Zooms by the spread, and carries what was under the old midpoint to the new one. */
+export function pinchedBy(
+  { view, pull }: PanZoomShown,
+  from: PanZoomPinch,
+  to: PanZoomPinch,
+  g: PanZoomGeometry
+): PanZoomShown {
+  const current = containedView(view, g)
+  // The view is drawn `pull` away from itself.
+  const inView = ({ mid }: PanZoomPinch) => ({ x: mid.x - pull.x, y: mid.y - pull.y })
+  return {
+    view: zoomViewAt({
+      ...g,
+      view: current,
+      nextZoom: current.zoom * (to.distance / from.distance),
+      anchor: inView(from),
+      target: inView(to),
+      contain: true
+    }),
+    pull
+  }
 }
 
 /** Where the image's corner can rest at this zoom. */

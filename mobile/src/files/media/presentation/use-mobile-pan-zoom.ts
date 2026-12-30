@@ -15,6 +15,9 @@ import {
   containedView,
   draggedBy,
   FITTED,
+  type PanZoomPinch,
+  pinchedBy,
+  pinchOf,
   type PanZoomGeometry,
   placeOf,
   transformOf
@@ -33,7 +36,6 @@ const VELOCITY_WINDOW_MS = 80
 
 export type MobilePanZoomInsets = PanZoomInsets & { topCornerWidth?: number }
 
-type Pinch = { mid: PanZoomPoint; distance: number }
 type Tap = { at: number; point: PanZoomPoint }
 type Move = { at: number; point: PanZoomPoint }
 // `sideways` is null until the drag leaves tap slop and picks an axis.
@@ -60,14 +62,6 @@ export type MobilePanZoom = {
   image: { width: number; height: number; transform: string } | null
 }
 
-function pinchOf(points: PanZoomPoint[]): Pinch {
-  const [a, b] = points
-  return {
-    mid: { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 },
-    distance: Math.max(1, Math.hypot(a.x - b.x, a.y - b.y))
-  }
-}
-
 function speedOf(moves: readonly Move[], liftedAt: number): PanZoomPoint {
   const recent = moves.filter(({ at }) => liftedAt - at < VELOCITY_WINDOW_MS)
   const first = recent[0]
@@ -91,7 +85,7 @@ export function useMobilePanZoom(
   const [viewport, setViewport] = useState<PanZoomSize | null>(null)
   const pointers = useRef(new Map<number, PanZoomPoint>())
   const moves = useRef<Move[]>([])
-  const pinch = useRef<Pinch | null>(null)
+  const pinch = useRef<PanZoomPinch | null>(null)
   const tap = useRef<{ start: PanZoomPoint; moved: boolean } | null>(null)
   const lastTap = useRef<Tap | null>(null)
   const swiping = useRef<Swipe | null>(null)
@@ -270,24 +264,11 @@ export function useMobilePanZoom(
         ) {
           tap.current.moved = true
         }
-        const { view, pull } = latest.current
         const previousPinch = pinch.current
         if (previousPinch && pointers.current.size === 2 && geometry) {
           const next = pinchOf([...pointers.current.values()])
           pinch.current = next
-          const from = containedView(view, geometry)
-          // Zoom by the spread and carry the content under the old midpoint to the new one. The view is drawn `pull` away from itself.
-          motion.show({
-            view: zoomViewAt({
-              ...geometry,
-              view: from,
-              nextZoom: from.zoom * (next.distance / previousPinch.distance),
-              anchor: { x: previousPinch.mid.x - pull.x, y: previousPinch.mid.y - pull.y },
-              target: { x: next.mid.x - pull.x, y: next.mid.y - pull.y },
-              contain: true
-            }),
-            pull
-          })
+          motion.show(pinchedBy(latest.current, previousPinch, next, geometry))
           return
         }
         if (pointers.current.size !== 1) {
@@ -305,7 +286,7 @@ export function useMobilePanZoom(
             drag.sideways = Math.abs(dx) > Math.abs(dy)
           }
           if (drag.sideways) {
-            motion.show({ view, pull: { x: dx * swipeGive(dx), y: 0 } })
+            motion.show({ view: latest.current.view, pull: { x: dx * swipeGive(dx), y: 0 } })
             return
           }
         }

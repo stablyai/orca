@@ -1,4 +1,4 @@
-import { useState, type SyntheticEvent } from 'react'
+import { useState, type Ref, type SyntheticEvent } from 'react'
 import type { PanZoomSize } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import {
   useMobilePanZoom,
@@ -19,6 +19,8 @@ type Props = {
   swipe?: MobilePanZoomSwipe | null
   /** False once another image takes its place. */
   active?: boolean
+  /** What slides as a step brings the image in or takes it out; the surface under the finger stays. */
+  slideRef?: Ref<HTMLDivElement>
   onLoad?: () => void
   onError?: () => void
 }
@@ -32,6 +34,7 @@ export function MobilePanZoomImage({
   insets,
   swipe,
   active,
+  slideRef,
   onLoad: onLoaded,
   onError
 }: Props) {
@@ -49,17 +52,19 @@ export function MobilePanZoomImage({
 
   return (
     <div ref={panZoom.setCanvas} style={CANVAS_STYLE} {...panZoom.handlers}>
-      {uri ? (
-        <img
-          ref={panZoom.setImage}
-          src={uri}
-          alt={label}
-          draggable={false}
-          onLoad={onLoad}
-          onError={onError}
-          style={panZoom.image ? { ...IMAGE_STYLE, ...panZoom.image } : HIDDEN_IMAGE_STYLE}
-        />
-      ) : null}
+      <div ref={slideRef} style={SLIDE_STYLE}>
+        {uri ? (
+          <img
+            ref={panZoom.setImage}
+            src={uri}
+            alt={label}
+            draggable={false}
+            onLoad={onLoad}
+            onError={onError}
+            style={panZoom.image ? { ...IMAGE_STYLE, ...panZoom.image } : HIDDEN_IMAGE_STYLE}
+          />
+        ) : null}
+      </div>
     </div>
   )
 }
@@ -73,6 +78,8 @@ const CANVAS_STYLE = {
   touchAction: 'none',
   userSelect: 'none'
 } as const
+
+const SLIDE_STYLE = { width: '100%', height: '100%', pointerEvents: 'none' } as const
 
 const IMAGE_STYLE = {
   position: 'absolute',
