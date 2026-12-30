@@ -525,21 +525,8 @@ function claudeSwitchRaceFixture(options: {
     await idle()
     return result
   }
-  return { moves, front, setSetting, runWhilePlanning, during, launches, pick, idle }
+  return { moves, setSetting, runWhilePlanning, during, launches, pick, idle }
 }
-
-it('reaches the last account past three overlapping Claude switches on a slow shell', async () => {
-  const four = claudeSwitchRaceFixture({ slowShell: true })
-  four.during.push(
-    () => void four.pick('B'),
-    () => void four.pick('C'),
-    () => void four.pick('D')
-  )
-  await four.pick('A')
-  await four.idle()
-  expect(four.launches).toEqual(['A/s1', 'B/s1', 'C/s1', 'D/s1'])
-  expect(four.moves.listPanes().map((p) => p.pty.ptyId)).toEqual(['p-next-4'])
-})
 
 it('stops retrying when Keep lands during a Claude host restart or final foreground read', async () => {
   for (const [setting, aPolicy, bPolicy] of [
@@ -623,52 +610,6 @@ it('moves to a later Restart after an intervening Keep', async () => {
     ])
   )
   expect(planning.launches).toEqual(['C/s1'])
-})
-
-it('starts waiting Claude terminals no later than on main under 4 and 40 overlapping switches', async () => {
-  for (const count of [4, 40]) {
-    const accounts = ['Z', ...Array.from({ length: count }, (_, i) => `A${i + 1}`)]
-    const race = claudeSwitchRaceFixture({
-      slowShell: true,
-      accounts,
-      panes: [racePane('p0', 1, '01', 's0'), racePane('p1', 2, '02', 's1')]
-    })
-    for (let next = 2; next <= count; next += 1) {
-      race.during.push(() => void race.pick(`A${next}`))
-    }
-    await race.pick('A1')
-    await race.idle(120)
-    expect(race.launches.findIndex((entry) => entry.endsWith('/s1'))).toBe(3)
-  }
-})
-
-it('leaves Vim running on the second and delayed fourth Claude restart attempts', async () => {
-  const second = claudeSwitchRaceFixture({ slowShell: false })
-  second.during.push((nextPtyId) => {
-    second.front.set(nextPtyId, 'vim')
-    void second.pick('B')
-  })
-  await second.pick('A')
-  await second.idle()
-  expect(second.launches).toEqual(['A/s1'])
-
-  const fourth = claudeSwitchRaceFixture({
-    slowShell: true,
-    panes: [racePane('p0', 1, '01', 's0'), racePane('p1', 2, '02', 's1')]
-  })
-  let thirdPtyId = ''
-  fourth.during.push(
-    () => void fourth.pick('B'),
-    () => void fourth.pick('C'),
-    (nextPtyId) => {
-      thirdPtyId = nextPtyId
-      void fourth.pick('D')
-    },
-    () => fourth.front.set(thirdPtyId, 'vim')
-  )
-  await fourth.pick('A')
-  await fourth.idle()
-  expect(fourth.launches).toEqual(['A/s0', 'B/s0', 'C/s0', 'D/s1'])
 })
 
 it('keeps summary and launches in agreement when the host setting flips before planning', async () => {

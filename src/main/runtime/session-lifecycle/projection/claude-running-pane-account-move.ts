@@ -1,4 +1,3 @@
-import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -28,7 +27,6 @@ import type {
 } from '../../../../shared/agent-accounts/managed-account-types'
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 
-type QueuedClaudeRestart = ClaudePaneRestart & { justRestarted?: true }
 type ClaudeSwitchPolicy = NonNullable<ClaudeHostSelectionChange['runningSessions']>
 
 export type ClaudeRunningPaneMovesHost = {
@@ -248,7 +246,7 @@ export class ClaudeRunningPaneMoves {
     }
   }
 
-  private async restartPanes(panes: readonly QueuedClaudeRestart[]): Promise<void> {
+  private async restartPanes(panes: readonly ClaudePaneRestart[]): Promise<void> {
     for (const pane of panes) {
       const { pty, paneKey } = pane
       let requeued = false
@@ -268,8 +266,8 @@ export class ClaudeRunningPaneMoves {
   }
 
   /** Whether, right now, the pane still runs `session` in Claude, outside Agent Teams, on an
-   *  account other than the selected one: earlier restarts take seconds. A pane just restarted
-   *  may still be typing its own resume command, so a shell in front also passes. */
+   *  account other than the selected one: earlier restarts take seconds. A pane this pass just
+   *  restarted may still be typing its own resume command, so its foreground isn't required. */
   private async stillMoves(
     ptyId: string,
     session: AgentProviderSessionMetadata,
@@ -295,17 +293,15 @@ export class ClaudeRunningPaneMoves {
     if (isClaudePaneOnAccount(folder, claudeLaunchAccountId(host, host.activeAccountId), host)) {
       return false
     }
-    const running = await this.panes.readForeground(ptyId, 'claude', this.panes.restartRead)
-    if (running === true) {
-      return true
-    }
-    const name = running === false && justRestarted ? await this.panes.foregroundName(ptyId) : null
-    return !!name && isShellProcess(name.replace(/^-/, ''))
+    return (
+      justRestarted ||
+      (await this.panes.readForeground(ptyId, 'claude', this.panes.restartRead)) === true
+    )
   }
 
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again
    *  then, and past the limit hand the pane, still reserved, to a fresh pass. True when handed on. */
-  private async restartOnSelectedAccount(pane: QueuedClaudeRestart): Promise<boolean> {
+  private async restartOnSelectedAccount(pane: ClaudePaneRestart): Promise<boolean> {
     const { session, keepsUnsentText } = pane
     let ptyId = pane.pty.ptyId
     for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -316,11 +312,7 @@ export class ClaudeRunningPaneMoves {
         restarting,
         { agent: 'claude', providerSession: session },
         async () => {
-          const moves = await this.stillMoves(
-            restarting,
-            session,
-            attempt > 0 || !!pane.justRestarted
-          )
+          const moves = await this.stillMoves(restarting, session, attempt > 0)
           // The switch already said this restarts, so only text surely typed since holds it.
           heldForUnsentText =
             moves && keepsUnsentText && (await this.restarts.readUnsentText(restarting)) === true
@@ -363,7 +355,7 @@ export class ClaudeRunningPaneMoves {
       return false
     }
     this.restartQueue = this.restartQueue.then(() =>
-      this.restartPanes([{ ...pane, pty: replaced, justRestarted: true }])
+      this.restartPanes([{ ...pane, pty: replaced }])
     )
     return true
   }
