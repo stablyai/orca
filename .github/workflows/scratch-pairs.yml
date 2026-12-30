@@ -51,6 +51,10 @@ jobs:
           (Xvfb :99 -screen 0 1600x1000x24 >/dev/null 2>&1 &); sleep 2; (DISPLAY=:99 openbox >/dev/null 2>&1 &)
       - name: Make the pairs
         run: python3 -I lab/pair_up.py lab/pairs.json "$HOME" "$MODE"
+      - name: Record the load of the machine
+        run: |
+          (nproc; free -m; df -m /) > ~/out/load.txt
+          nohup sh -c 'while sleep 5; do echo "T $(date +%s) $(free -m | awk "/Mem:/{print \$2,\$7}/Swap:/{print \$3}" | tr "\n" " ") $(cut -d" " -f1-3 /proc/loadavg) disk $(df -m / | awk "NR==2{print \$4}") $(head -1 /proc/stat) $(sed -n 1p /proc/pressure/memory | cut -d" " -f2) $(sed -n 1p /proc/pressure/cpu | cut -d" " -f2)"; done' >> ~/out/load.txt 2>/dev/null &
       - name: Take turns
         run: |
           set -euo pipefail

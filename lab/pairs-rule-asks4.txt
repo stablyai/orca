@@ -46,3 +46,4 @@ The old jobs are not added. Judge: asktime.py <dir> bun-daemon, once; it also ch
 
 A JOB LOST BY ITS MACHINE, written 2026-12-30T04:20:17Z, before any result of part 3 was read. The rule above already needs 48 complete jobs and runs a void job again in full. Made exact: a job whose runner loses contact with GitHub, with no failed step and no uploaded result, is void. Only that job is repeated, once, in the same run and so with the same
   commit, builds and order. If the repeat is lost too, or more jobs end like this, I stop and report it before judging. Pair 12 ended so at 04:09:15Z (run 52669220996).
+LOAD: one extra job (name "load") with the same builds and sessions records memory, CPU and disk every 5 s, to see whether our load can starve a runner. It is not part of the 48 and its output times are not read.
