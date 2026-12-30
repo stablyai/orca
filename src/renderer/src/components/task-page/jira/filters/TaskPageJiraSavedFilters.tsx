@@ -132,13 +132,7 @@ export function TaskPageJiraSavedFilters({
     <>
       <Popover open={popoverOpen} onOpenChange={setPopoverOpen}>
         <PopoverTrigger asChild>
-          <Button
-            type="button"
-            variant="outline"
-            size="toolbar"
-            aria-label={savedFiltersLabel}
-            title={savedFiltersLabel}
-          >
+          <Button type="button" variant="outline" size="toolbar" aria-label={savedFiltersLabel}>
             <ListFilter />
             <span className="@max-[60rem]/rail-page:hidden">{savedFiltersLabel}</span>
           </Button>

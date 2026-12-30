@@ -62,7 +62,7 @@ export function TaskPageJiraFavouriteFilters({
           variant="outline"
           size="toolbar"
           className="max-w-44"
-          title={active?.name ?? t('jira.favourites.label', 'Jira favourites')}
+          title={active?.name}
           aria-label={
             active
               ? t('jira.favourites.activeLabel', 'Jira favourites: {{name}}', {
