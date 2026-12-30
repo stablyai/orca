@@ -175,7 +175,8 @@ export function useAddRepoHostSelection({
           const response = await window.api.runtimeEnvironments.connect({
             selector: parsed.environmentId
           })
-          assertRuntimeStatusCompatible(unwrapRuntimeRpcResult<RuntimeStatus>(response))
+          const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
+          assertRuntimeStatusCompatible(status, parsed.environmentId)
           setSelectedAddProjectHostId(hostId)
           return true
         } catch (err) {

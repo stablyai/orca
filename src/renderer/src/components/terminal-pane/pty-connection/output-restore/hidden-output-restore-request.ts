@@ -57,6 +57,17 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
       session.armHiddenOutputRestoreForegroundDeadline()
       return true
     }
+    if (session.hiddenRestore.isAbandonedRunning(ptyId)) {
+      // One at a time, since each can hold many megabytes; the repaint once quiet asks again. A hidden pane asks at reveal.
+      if (shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
+        session.noteHiddenOutputRestoreFloodBackpressure()
+        session.abandonHiddenOutputRestoreAndDrainPendingForeground(ptyId, {
+          quiet: true,
+          preserveReplayState: !session.hiddenRestoreQueue.lostOutputAfter(undefined)
+        })
+      }
+      return true
+    }
     if (!opts?.bypassScheduler) {
       if (!session.isActiveSplitPane?.()) {
         const scheduledGeneration = session.hiddenRestore.generation
@@ -186,6 +197,7 @@ export function bindHiddenOutputRestoreRequest(session: HiddenOutputRestoreReque
           session.scheduleHiddenOutputRestoreDeferredRetry()
           return
         }
+        session.hiddenRestore.noteSnapshotAnswered()
         const snapshot = snapshotResult.snapshot
         session.hiddenRestoreBudget.reset()
         const newerImageSeq = await session.applyMainBufferSnapshot(snapshot)
