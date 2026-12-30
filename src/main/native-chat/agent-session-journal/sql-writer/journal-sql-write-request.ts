@@ -109,6 +109,12 @@ export function journalSqlWriteDurability(
     requests.some(
       (request) =>
         (request.command.type === 'write' && request.command.command.forkInstall?.move) ||
+        (request.command.type === 'effects' &&
+          request.command.effects.length === 1 &&
+          request.command.effects[0].kind === 'store' &&
+          request.command.effects[0].mutation.input.kind === 'command' &&
+          request.command.effects[0].mutation.input.command.kind === 'chat-move' &&
+          request.command.effects[0].mutation.input.command.move.action !== 'decision') ||
         (request.command.type === 'maintenance' &&
           request.command.operation.kind === 'legacy-retirement-save' &&
           request.command.operation.durable)

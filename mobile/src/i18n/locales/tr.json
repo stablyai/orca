@@ -3463,6 +3463,10 @@
       "updateAnywayCounted": "Bu sunucuda terminaller çalışıyor. Güncelleme boyunca çalışmaya devam ederler ve Orca sunucusu yeniden başladığında bölmeleri yeniden bağlanır.",
       "serverUpdatedTo": "{{server}}, {{version}} sürümüne güncellendi",
       "updateComputerFirst": "Önce {{computer}} bilgisayarını güncelleyin",
+      "requiresVersion": "{{product}} {{version}}+ gerekir",
+      "switchTo": "{{target}} hedefine geç",
+      "channelLag": "{{product}} {{version}}+ gerekir (kanal v{{latest}})",
+      "runItOn": "{{host}} üzerinde çalıştırın",
       "updateInstructions": "Güncelleme talimatları:",
       "failure": {
         "restartToInstallFailedMac": "Güncellemeyi yüklemek için yeniden başlatılamadı. Orca’dan çıkıp yeniden açın, ardından tekrar deneyin.",
@@ -4153,7 +4157,10 @@
       "noConflicts": "Çakışma yok"
     },
     "checkStatus": {
-      "cancelled": "İptal edildi"
+      "cancelled": "İptal edildi",
+      "actionRequired": "Eylem gerekli",
+      "checksNeedAction_other": "{{count}} kontrol işlem gerektiriyor",
+      "checksNeedAction_one": "{{count}} kontrol işlem gerektiriyor"
     },
     "gitlabMergeState": {
       "mergedHint": "Bu merge request zaten merge edilmiş",
@@ -10769,6 +10776,19 @@
       "resolved": "{{author}} yorumu çözüldü olarak işaretlendi",
       "spam": "{{author}} yorumu spam olarak işaretlendi",
       "hidden": "{{author}} tarafından yazılan gizli yorum"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Bağlanıyor",
+      "disconnected": "Bağlantı kesildi",
+      "error": "Dikkat gerektiriyor",
+      "provisioning": "Hazırlanıyor",
+      "resumeFailed": "Devam edilemedi",
+      "setupFailed": "Kurulum başarısız oldu",
+      "suspended": "Askıya alındı",
+      "update": "Güncelleme gerekiyor",
+      "waking": "Uyandırılıyor"
     }
   }
 }

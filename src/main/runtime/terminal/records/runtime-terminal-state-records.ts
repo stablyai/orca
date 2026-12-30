@@ -164,6 +164,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchEvidence?: LaunchEvidence
   /** Identify flagged unmanaged --command panes before foreground reads; null for adopted/restored panes. */
   launchCommandAgent: TuiAgent | null
+  /** The command it was started with goes on after its first program (`claude; make`). */
+  launchHasMoreSteps?: boolean
   agentSessionOwners: AgentSessionOwnerBinding[]
   foregroundAgent: TerminalAgent | null
   readonly connected: boolean

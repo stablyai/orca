@@ -3528,6 +3528,10 @@
       "serverUpdatedTo": "{{server}} を {{version}} に更新しました",
       "updateComputerFirst": "先に {{computer}} をアップデート",
       "terminals_one": "{{count}} 個のターミナル",
+      "requiresVersion": "{{product}} {{version}}+ が必要",
+      "switchTo": "{{target}} に切り替え",
+      "channelLag": "{{product}} {{version}}+ が必要（チャンネル v{{latest}}）",
+      "runItOn": "{{host}} で実行してください",
       "updateInstructions": "更新手順：",
       "failure": {
         "restartToInstallFailedMac": "アップデートをインストールするための再起動に失敗しました。Orca を終了して再度開いてから、もう一度お試しください。",
@@ -4183,7 +4187,10 @@
       "noConflicts": "競合なし"
     },
     "checkStatus": {
-      "cancelled": "キャンセル済み"
+      "cancelled": "キャンセル済み",
+      "actionRequired": "操作が必要です",
+      "checksNeedAction_other": "{{count}} 件のチェックに対応が必要",
+      "checksNeedAction_one": "{{count}} 件のチェックに対応が必要"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "PR を作成する前にブランチをチェックアウトしてください。",
@@ -10759,6 +10766,19 @@
       "resolved": "{{author}} のコメントは解決済みとしてマークされました",
       "spam": "{{author}} のコメントはスパムとしてマークされました",
       "hidden": "{{author}} の非表示コメント"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "接続中",
+      "disconnected": "切断済み",
+      "error": "対応が必要",
+      "provisioning": "プロビジョニング中",
+      "resumeFailed": "再開に失敗しました",
+      "setupFailed": "セットアップに失敗しました",
+      "suspended": "一時停止中",
+      "update": "更新が必要",
+      "waking": "復帰中"
     }
   }
 }

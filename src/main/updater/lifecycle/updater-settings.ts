@@ -13,7 +13,7 @@ import type { UpdateCheckVariant } from './updater-types'
 
 export type UpdaterSettingsSource = {
   getLastUpdateCheckAt?: () => number | null
-  setLastUpdateCheckAt?: (timestamp: number) => void
+  setLastUpdateCheckAt?: (timestamp: number | null) => void
   getReleaseChannelOverride?: () => ReleaseChannel | null
   getTeamUpdatePolicy?: () => TeamUpdatePolicy | undefined
   getUpdateDelayDays?: () => number
@@ -59,6 +59,10 @@ export class UpdaterSettings {
 
   saveLastCheckAt(): void {
     this.source.setLastUpdateCheckAt?.(Date.now())
+  }
+
+  clearLastCheckAt(): void {
+    this.source.setLastUpdateCheckAt?.(null)
   }
 
   isTeamUpdatesDisabled(): boolean {
