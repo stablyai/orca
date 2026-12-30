@@ -1,9 +1,9 @@
-import type { AgentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionExecutionLocationsEqual,
   agentSessionScopeKey,
   type AgentSessionExecutionLocation
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   getAgentSessionConversation,
   listAgentSessionConversations,

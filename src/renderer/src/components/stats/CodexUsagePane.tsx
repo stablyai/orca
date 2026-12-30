@@ -205,7 +205,7 @@ export function CodexUsagePane(): React.JSX.Element {
           />
           <StatCard
             label={costCardLabel}
-            value={formatCost(summary?.estimatedCostUsd ?? null)}
+            value={formatCost(summary?.estimatedCostUsd ?? null, intlLocale)}
             icon={<Coins className="size-4" />}
           />
         </div>

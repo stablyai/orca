@@ -1,9 +1,9 @@
 import { translate } from '@/i18n/i18n'
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { NotebookOutput } from './ipynb-kernel-outputs'
 import { noticeOutput } from './ipynb-kernel-runs'
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 // Why: a larger text block stalls the cell's rendering; rich outputs need more room for images.
 const MAX_STREAM_CHARS = 2 * 1024 * 1024
