@@ -330,6 +330,44 @@ it('finding 1c: writes only the hold row after a third-attempt 401 retry, typed 
   })
 })
 
+it('batch-check 1: keeps a pending hold retry when a root model_not_found notice precedes aborted_streaming', () => {
+  const { items, send } = claudeChat()
+  send({ ...retry(403, 1), error: 'account_on_hold' })
+  send(authAssistant('a-model', 'Model not found.', { error: 'model_not_found' }))
+  send(interrupted)
+  expect(turnOutcome(items)).toBe('failure')
+  expect(statusFailures(items)).toEqual([
+    expect.objectContaining({ fact: expect.objectContaining({ kind: 'modelUnavailable' }) }),
+    expect.objectContaining({
+      fact: expect.objectContaining({
+        kind: 'providerResponseFailed',
+        noSubscription: true,
+        detail: { text: HOLD_SENTENCE, audience: 'person' }
+      })
+    })
+  ])
+})
+
+it('batch-check 2: ends a pending hold retry as a hold when oauth_org_not_allowed arrives before aborted_streaming', () => {
+  const { items, send } = claudeChat()
+  send({ ...retry(403, 1), error: 'account_on_hold' })
+  send(
+    authAssistant('a-plan-after-hold', "Claude Code can't use your Claude subscription.", {
+      error: 'oauth_org_not_allowed'
+    })
+  )
+  send(interrupted)
+  expect(turnOutcome(items)).toBe('failure')
+  const rows = statusFailures(items)
+  expect(rows).toHaveLength(1)
+  expect(rows[0]?.fact).toMatchObject({
+    kind: 'providerResponseFailed',
+    noSubscription: true,
+    detail: { text: HOLD_SENTENCE }
+  })
+  expect(isClaudeAccountOnHoldDetail(rows[0]?.fact?.detail?.text)).toBe(true)
+})
+
 it('finding 2: stores the canonical hold sentence when a typed hold lacks the known opening', () => {
   const { items, send } = claudeChat()
   send(authAssistant('a-hold-403', 'API Error: 403 Forbidden', { error: 'account_on_hold' }))

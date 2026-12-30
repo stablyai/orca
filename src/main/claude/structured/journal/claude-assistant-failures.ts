@@ -130,8 +130,8 @@ export class ClaudeAssistantFailures {
         : null
     let row = notice
     if (pending) {
-      pending.shown = true
       if (message.error === 'authentication_failed') {
+        pending.shown = true
         const text = claudeAssistantText(message).trim()
         if (pending.noSubscription) {
           row = this.holdRow(text)
@@ -141,6 +141,13 @@ export class ClaudeAssistantFailures {
           if (kind === 'notSignedIn' && isFirstPartySignInApiError(message)) {
             this.confirmedSignInRows.add(row)
           }
+        }
+      } else if (notice?.failure.noSubscription) {
+        if (message.error !== CLAUDE_NO_SUBSCRIPTION_ERROR) {
+          pending.shown = true
+        } else if (pending.noSubscription) {
+          pending.shown = true
+          row = this.holdRow(claudeAssistantText(message))
         }
       }
     }
