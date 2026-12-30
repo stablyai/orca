@@ -1,17 +1,17 @@
 import {
   accessRank,
   type AgentChatPermissionChoice
-} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   hasTypedAgentPermission,
   resolveAgentPermission,
   type AgentPermissionSettings
-} from '../../../../../../../shared/agent-launch/permissions/tui-agent-permission-choice'
-import type { TuiAgent } from '../../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/permissions/tui-agent-permission-choice'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   agentChatPermissionModes,
   savedChatPermissionMode
-} from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
+} from '#shared/agent-launch/permissions/agent-chat-permission-support'
 import { getStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   sessionCallerOf,

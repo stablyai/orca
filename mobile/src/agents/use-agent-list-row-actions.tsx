@@ -48,7 +48,17 @@ export function useAgentListRowActions(
       }),
     [openMobileSession]
   )
-  const reopen = useReopenThread(clients, focused, showToast)
+  const { takeOutOfDone } = threads
+  const opened = useCallback(
+    (row: AgentListRow) => {
+      const subject = rowThreadSubject(row)
+      if (subject) {
+        takeOutOfDone(subject)
+      }
+    },
+    [takeOutOfDone]
+  )
+  const reopen = useReopenThread(clients, focused, showToast, opened)
   const change = useCallback(
     (rows: readonly AgentListRow[], next: AgentActivityChange) => {
       if (rows.length === 0) {
@@ -82,6 +92,7 @@ export function useAgentListRowActions(
         if (row.unread || row.thread?.state === 'woke') {
           void applyActivity([row], { unread: false })
         }
+        opened(row)
         open(row, true)
       },
       onLongPress: (row, asThread = false) => setHeld({ row, asThread }),
@@ -98,7 +109,7 @@ export function useAgentListRowActions(
         ),
       thread: threads.handlers
     }),
-    [applyActivity, change, open, reopen, threads.handlers]
+    [applyActivity, change, open, opened, reopen, threads.handlers]
   )
 
   const target = held?.row
@@ -207,5 +218,11 @@ export function useAgentListRowActions(
       {threads.sheets}
     </>
   )
-  return { handlers, sheet, message, action }
+  return {
+    handlers,
+    sheet,
+    message,
+    toast: { message, action },
+    showPutAside: threads.showPutAside
+  }
 }
