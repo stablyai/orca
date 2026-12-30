@@ -58,6 +58,12 @@ afterEach(() => {
 })
 
 describe('a snooze another computer set', () => {
+  it('stays with its own session when another one runs in the pane', () => {
+    const finish = (provider: string) => ({ state: 'done' as const, agent: 'claude', provider })
+    expect(isPhoneFinishSnoozed(store, pane, finish('session-2'))).toBe(false)
+    expect(isPhoneFinishSnoozed(store, pane, finish('session-1'))).toBe(true)
+  })
+
   it('outlasts a question until it has stood, by when it was first seen', () => {
     vi.setSystemTime(now + 2900)
     // The agent already waited on something else when this was asked.
