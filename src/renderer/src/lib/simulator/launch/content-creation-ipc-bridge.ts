@@ -5,28 +5,44 @@ export type EmulatorEvent<K extends 'onAutoAttach' | 'onPaneFocus' | 'onSessionE
   Parameters<EmulatorApi[K]>[0]
 >[0]
 
-export function registerContentCreationIpcBridge(unsubs: (() => void)[]): void {
+export function registerContentCreationIpcBridge(
+  unsubs: (() => void)[],
+  isRuntimeEnvironmentActive: () => boolean
+): void {
   const emulator = window.api.emulator
   if (!emulator) {
     return
   }
-  // Simulator tab code loads on the first emulator event.
+  // Simulator tab code loads on the first emulator event; the runtime gate reads arrival-time state.
   const handlers = createLazyEventBridge(() => import('./content-creation-handlers'))
+  const unlessRuntime =
+    <T>(deliver: (payload: T) => void) =>
+    (payload: T): void => {
+      if (!isRuntimeEnvironmentActive()) {
+        deliver(payload)
+      }
+    }
   unsubs.push(
     handlers.dispose,
     emulator.onAutoAttach(
-      handlers.bind((module, payload: EmulatorEvent<'onAutoAttach'>) =>
-        module.applyEmulatorAutoAttach(payload)
+      unlessRuntime(
+        handlers.bind((module, payload: EmulatorEvent<'onAutoAttach'>) =>
+          module.applyEmulatorAutoAttach(payload)
+        )
       )
     ),
     emulator.onPaneFocus(
-      handlers.bind((module, payload: EmulatorEvent<'onPaneFocus'>) =>
-        module.applyEmulatorPaneFocus(payload)
+      unlessRuntime(
+        handlers.bind((module, payload: EmulatorEvent<'onPaneFocus'>) =>
+          module.applyEmulatorPaneFocus(payload)
+        )
       )
     ),
     emulator.onSessionEnded(
-      handlers.bind((module, detail: EmulatorEvent<'onSessionEnded'>) =>
-        module.publishEmulatorSessionEnded(detail)
+      unlessRuntime(
+        handlers.bind((module, detail: EmulatorEvent<'onSessionEnded'>) =>
+          module.publishEmulatorSessionEnded(detail)
+        )
       )
     )
   )

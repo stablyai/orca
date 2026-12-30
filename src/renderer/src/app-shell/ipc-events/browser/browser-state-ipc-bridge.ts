@@ -66,7 +66,7 @@ function createMainOwnedPaintHolds(): {
   }
 }
 
-// Why no runtime guard here: only guests in this process report, whichever host is the default.
+// This desktop reports its own guests and automation targets regardless of the default host.
 export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.ui.onFullscreenChanged((isFullScreen) => {
@@ -245,10 +245,9 @@ export function registerBrowserStateIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(
     window.api.browser.onPaneFocus(({ worktreeId, browserPageId }) => {
       const store = useAppStore.getState()
-      const targetWorktreeId =
-        worktreeId ?? findPage(store.browserPagesByWorkspace, browserPageId)?.worktreeId
-      if (targetWorktreeId) {
-        store.focusBrowserTabInWorktree(targetWorktreeId, browserPageId)
+      const page = findPage(store.browserPagesByWorkspace, browserPageId)
+      if (page && (!worktreeId || worktreeId === page.worktreeId)) {
+        store.focusBrowserTabInWorktree(page.worktreeId, browserPageId)
       }
     })
   )

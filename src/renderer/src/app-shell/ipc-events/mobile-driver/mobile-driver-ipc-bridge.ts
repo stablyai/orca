@@ -157,7 +157,13 @@ export function registerMobileDriverIpcBridge(unsubs: (() => void)[]): () => voi
   }
   void window.api.runtime
     .getBrowserDrivers()
-    .then(settleBrowserDrivers, () => settleBrowserDrivers())
+    .then(settleBrowserDrivers)
+    .catch((error: unknown) => {
+      if (!disposed) {
+        console.error('Failed to hydrate mobile browser state:', error)
+        settleBrowserDrivers()
+      }
+    })
 
   // Subscribed above; queued pushes replay after these. Local terminals stay on screen under any default host.
   void Promise.all([

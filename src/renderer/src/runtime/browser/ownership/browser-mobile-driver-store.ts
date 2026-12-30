@@ -6,7 +6,7 @@ const driverByBrowserPageId = new Map<string, RuntimeTerminalDriverState>()
 // Why: a shared instance keeps getDriverForBrowserPage referentially stable for useSyncExternalStore snapshots.
 export const IDLE_BROWSER_DRIVER: RuntimeTerminalDriverState = { kind: 'idle' }
 
-type BrowserDriverChangeEvent = {
+export type BrowserDriverChangeEvent = {
   browserPageId: string
   driver: RuntimeTerminalDriverState
 }
@@ -79,9 +79,7 @@ export function getBrowserMobileDrivenPageIds(
   return mobileDrivenPageIds
 }
 
-export function hydrateBrowserDrivers(
-  drivers: { browserPageId: string; driver: RuntimeTerminalDriverState }[]
-): void {
+export function hydrateBrowserDrivers(drivers: BrowserDriverChangeEvent[]): void {
   const affectedPageIds = new Set(driverByBrowserPageId.keys())
   driverByBrowserPageId.clear()
 
