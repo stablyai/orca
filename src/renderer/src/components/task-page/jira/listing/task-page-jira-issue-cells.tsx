@@ -5,8 +5,8 @@ import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
 import { cn } from '@/lib/class-names'
-import type { JiraIssue } from '../../../../../../shared/jira/jira-types'
-import { avatarInitialFor } from '../../../../../../shared/text/avatar-initial'
+import type { JiraIssue } from '#shared/jira/jira-types'
+import { avatarInitialFor } from '#shared/text/avatar-initial'
 import {
   formatJiraEstimate,
   formatJiraStoryPoints,

@@ -2,18 +2,18 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 import { useAppViewExternalStore } from '@/store/retained-views/app-state-view'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useCallback } from 'react'
-import type { AgentSessionRegisteredAgent } from '../../../../../shared/agent-session/agent-discovery/agent-session-registered-agents'
-import type { AgentSessionCapabilities } from '../../../../../shared/agent-session/capabilities/agent-session-capabilities'
+import type { AgentSessionRegisteredAgent } from '#shared/agent-session/agent-discovery/agent-session-registered-agents'
+import type { AgentSessionCapabilities } from '#shared/agent-session/capabilities/agent-session-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+} from '#shared/execution-host/execution-host'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   readHostStructuredAgentsForRuntime,
   subscribeHostStructuredAgents
 } from './host-structured-agents'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** Whether a mid-turn send cancels the running turn: live session report first, else host's registered capability. */
 export function structuredAgentSteerInterrupts(
