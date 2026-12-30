@@ -1,11 +1,11 @@
 // Per-window RendererStatusReplica pool so every full window's status batches reach phones
 // without resetting another window's replica.
 
-import type { AgentStatusEntry } from '../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   RendererStatusAck,
   RendererStatusPublication
-} from '../../../shared/agent-status/renderer-status-publication'
+} from '#shared/agent-status/renderer-status-publication'
 import type { RuntimeKey } from '../construction/runtime-key'
 import { RendererStatusReplica, type RendererStatusMember } from './renderer-status-replica'
 

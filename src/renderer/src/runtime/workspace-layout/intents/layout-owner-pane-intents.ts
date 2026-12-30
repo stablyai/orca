@@ -1,5 +1,5 @@
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import type { TabDragActivationSnapshot } from '@/store/slices/tabs/tabs-slice-contract'
 
 /** Intents outlive their frame only when a tab never mounts again; keep the newest few. */
