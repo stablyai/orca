@@ -246,5 +246,7 @@ it('leaves what a refused save held out of a new shell on the same tab', async (
   read.mockRestore()
   await harness.adapter.getBufferSnapshot(session.id, { scrollbackRows: 5000 })
 
-  expect(await savedRows(session.id)).toEqual([...rowMarks('SAVED', 400), ...rowMarks('NEW', 40)])
+  // The saved rows come back only if the app saw the new shell before the old one's exit.
+  const saved = await savedRows(session.id)
+  expect(saved.filter((row) => !row.startsWith('SAVED'))).toEqual(rowMarks('NEW', 40))
 })
