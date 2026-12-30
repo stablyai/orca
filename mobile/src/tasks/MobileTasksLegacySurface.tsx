@@ -29,6 +29,7 @@ import {
   getHostedStateConfirmLabel
 } from './hosted-review/mobile-tasks-hosted-review'
 import { renderMobileTasksChrome } from './screen/mobile-tasks-screen-chrome'
+import { newTaskTabLists } from './task-list/use-task-list-place'
 import { renderMobileTasksListSurface } from './task-list/mobile-tasks-list-surface'
 import { renderMobileTasksJiraConnectDrawer } from './providers/jira/MobileTasksJiraConnectDrawer'
 import { renderMobileTasksSearchControl } from './screen/mobile-tasks-search-control'
@@ -73,6 +74,7 @@ export function MobileTasksLegacySurface({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const [bottomBarHeight, setBottomBarHeight] = useState(0)
+  const [tabLists] = useState(newTaskTabLists)
   const addProject = useMobileTasksAddProject(projectRowSheet, workspaceCreation.form.target)
   const sendToBot = useSendTaskToBot(screen, projectRow)
   const {
@@ -110,7 +112,7 @@ export function MobileTasksLegacySurface({
         sendToBot={sendToBot}
       >
         <SafeAreaView style={styles.container} edges={['top']}>
-          {renderMobileTasksChrome(boardScreen)}
+          {renderMobileTasksChrome(boardScreen, tabLists)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
@@ -208,7 +210,8 @@ export function MobileTasksLegacySurface({
             boardScreen,
             setProjectRowItem,
             colorScheme,
-            bottomBarHeight
+            bottomBarHeight,
+            tabLists
           )}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
