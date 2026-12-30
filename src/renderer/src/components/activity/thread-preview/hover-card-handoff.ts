@@ -28,13 +28,13 @@ export function holdsSelection(node: HTMLElement | null): boolean {
   return Boolean(node && selection?.isCollapsed === false && node.contains(selection.anchorNode))
 }
 
+export function cardInUse(): boolean {
+  const node = openCard?.node()
+  return Boolean(node && (holdsSelection(node) || node.contains(document.activeElement)))
+}
+
 export function opensAtOnce(): boolean {
-  if (openCard) {
-    // A card being copied from or typed in shouldn't be replaced in passing.
-    const node = openCard.node()
-    return !holdsSelection(node) && !node?.contains(document.activeElement)
-  }
-  return window.performance.now() - lastClosedAt < REOPEN_WINDOW_MS
+  return openCard !== null || window.performance.now() - lastClosedAt < REOPEN_WINDOW_MS
 }
 
 /** Makes `card` the only one waiting to open. */

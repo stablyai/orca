@@ -145,6 +145,7 @@ function HoverCardContent({
       <HoverCardPrimitive.Content
         ref={composedRef}
         data-slot="hover-card-content"
+        data-row-hover-card={motion === 'row' ? '' : undefined}
         data-inside-popover={insidePopover ? '' : undefined}
         align={align}
         sideOffset={sideOffset}

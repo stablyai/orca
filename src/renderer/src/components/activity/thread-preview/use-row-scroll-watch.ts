@@ -15,24 +15,28 @@ export function useRowScrollWatch(
     },
     []
   )
-  return useCallback(() => {
-    if (!isNeeded()) {
-      detachRef.current?.()
-      detachRef.current = null
-      return
-    }
-    const row = rowRef.current
-    if (detachRef.current || !row) {
-      return
-    }
-    const handleScroll = (event: Event): void => {
-      // Scrolls inside the portaled card (or anywhere unrelated) don't move this row.
-      if (event.target instanceof Node && event.target.contains(row)) {
-        onScroll()
+  return useCallback(
+    function sync() {
+      if (!isNeeded()) {
+        detachRef.current?.()
+        detachRef.current = null
+        return
       }
-    }
-    document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
-    detachRef.current = () =>
-      document.removeEventListener('scroll', handleScroll, { capture: true })
-  }, [rowRef, isNeeded, onScroll])
+      const row = rowRef.current
+      if (detachRef.current || !row) {
+        return
+      }
+      const handleScroll = (event: Event): void => {
+        // Scrolls inside the portaled card (or anywhere unrelated) don't move this row.
+        if (event.target instanceof Node && event.target.contains(row)) {
+          onScroll()
+          sync()
+        }
+      }
+      document.addEventListener('scroll', handleScroll, { capture: true, passive: true })
+      detachRef.current = () =>
+        document.removeEventListener('scroll', handleScroll, { capture: true })
+    },
+    [rowRef, isNeeded, onScroll]
+  )
 }

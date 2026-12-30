@@ -1,5 +1,4 @@
 import { Suspense, useEffect, type ReactElement } from 'react'
-import { WorkspaceDetailsReader } from '@/components/activity/thread-preview/activity-thread-hover-card'
 import { ActivityThreadHoverCardRoot } from '@/components/activity/thread-preview/activity-thread-hover-card-root'
 import { useOpenThroughExit } from '@/hooks/use-open-through-exit'
 import type { Repo } from '#shared/repository/repo-types'
@@ -76,7 +75,7 @@ function WorkspaceDetails({
   contentMounted: boolean
   control: WorktreeCardDetailsHoverControl
   onTitleEditingChange: (editing: boolean) => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const card = useWorktreeCardController({
     worktree,
     repo,
@@ -95,40 +94,27 @@ function WorkspaceDetails({
     isLineageDropTarget: false,
     affiliateListMode: false,
     statusPrDisplay: null,
-    compactLine: false
+    compactLine: false,
+    previewDetailsWanted: control.detailsWanted
   })
-  const { reportReferenceHoverOpen } = card
-  const { detailsWanted } = control
   useEffect(() => {
     void loadWorktreeCardHoverContent().catch(() => {})
   }, [])
-  useEffect(() => {
-    if (!detailsWanted) {
-      return
-    }
-    reportReferenceHoverOpen(true)
-    return () => reportReferenceHoverOpen(false)
-  }, [detailsWanted, reportReferenceHoverOpen])
   const branch = branchDisplayName(worktree.branch) || undefined
   const content = identityHoverContent(card, {
     branchName: branch,
     workspaceTitle: title.trim() || branch
   })
-  return (
-    <>
-      {detailsWanted ? <WorkspaceDetailsReader worktree={worktree} repo={repo ?? null} /> : null}
-      {contentMounted ? (
-        <Suspense fallback={null}>
-          <LazyWorktreeCardHoverContent
-            {...content}
-            onRenameWorkspaceTitle={titleFixed ? undefined : content.onRenameWorkspaceTitle}
-            onWorkspaceTitleEditingChange={onTitleEditingChange}
-            detailsHoverControl={control}
-            showIdentityHeader={Boolean(content.branchName || content.workspaceTitle)}
-            showAttachmentCollection={showsAttachmentCollection(content, true)}
-          />
-        </Suspense>
-      ) : null}
-    </>
-  )
+  return contentMounted ? (
+    <Suspense fallback={null}>
+      <LazyWorktreeCardHoverContent
+        {...content}
+        onRenameWorkspaceTitle={titleFixed ? undefined : content.onRenameWorkspaceTitle}
+        onWorkspaceTitleEditingChange={onTitleEditingChange}
+        detailsHoverControl={control}
+        showIdentityHeader={Boolean(content.branchName || content.workspaceTitle)}
+        showAttachmentCollection={showsAttachmentCollection(content, true)}
+      />
+    </Suspense>
+  ) : null
 }

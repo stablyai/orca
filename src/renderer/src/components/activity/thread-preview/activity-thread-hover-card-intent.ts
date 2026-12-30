@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
 import {
+  cardInUse,
   endCrossing,
   forgetCard,
   holdsSelection,
@@ -80,27 +81,31 @@ export function useActivityThreadHoverCardIntent({
     }
   }, [])
 
-  const [card] = useState<RowCard>(() => ({
-    node: () => contentRef.current,
-    close: () => latestRef.current.onOpenChange(false),
-    cancelPending: () => {
-      clearOpenTimers()
-      setResting(false)
-    }
-  }))
-
   const isScrollWatchNeeded = useCallback(
     () => latestRef.current.open || openTimersRef.current !== null,
     []
   )
   const closeForScroll = useCallback(() => {
-    card.cancelPending()
+    clearOpenTimers()
+    setResting(false)
     if (latestRef.current.open) {
       closesColdRef.current = true
-      card.close()
+      latestRef.current.onOpenChange(false)
     }
-  }, [card])
+  }, [clearOpenTimers])
   const syncScrollWatch = useRowScrollWatch(triggerRef, isScrollWatchNeeded, closeForScroll)
+
+  const [card] = useState<RowCard>(() => ({
+    node: () => contentRef.current,
+    close: () => latestRef.current.onOpenChange(false),
+    cancelPending: () => {
+      if (openTimersRef.current) {
+        clearOpenTimers()
+        setResting(false)
+        syncScrollWatch()
+      }
+    }
+  }))
 
   const openNow = useCallback(() => {
     card.cancelPending()
@@ -110,6 +115,9 @@ export function useActivityThreadHoverCardIntent({
   }, [card])
 
   const openOrWait = useCallback(() => {
+    if (cardInUse()) {
+      return
+    }
     if (opensAtOnce()) {
       openNow()
       return
@@ -125,8 +133,7 @@ export function useActivityThreadHoverCardIntent({
   const cancelPendingOpen = useCallback(() => {
     card.cancelPending()
     leaveCrossing(card)
-    syncScrollWatch()
-  }, [card, syncScrollWatch])
+  }, [card])
 
   useEffect(() => {
     if (!enabled) {
@@ -149,11 +156,11 @@ export function useActivityThreadHoverCardIntent({
 
   useEffect(
     () => () => {
-      card.cancelPending()
+      clearOpenTimers()
       leaveCrossing(card)
       forgetCard(card)
     },
-    [card]
+    [card, clearOpenTimers]
   )
 
   const closeForPointer = useCallback(() => {
@@ -165,7 +172,6 @@ export function useActivityThreadHoverCardIntent({
   // A row's own control takes over from its card; coming off the control brings the card back.
   const dismissForControl = useCallback(() => {
     cancelPendingOpen()
-    dismissedRef.current = false
     if (latestRef.current.open) {
       latestRef.current.onOpenChange(false)
     }
