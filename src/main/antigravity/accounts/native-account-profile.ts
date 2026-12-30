@@ -1,3 +1,4 @@
+import { recordAgyAccountResult as countAgy } from '../../telemetry/agy-account-result'
 import {
   AntigravityKeychainAccessError,
   withBriefKeychainAccess
@@ -50,6 +51,7 @@ export async function selectPrivateAccount(
       eligible?.() &&
       (await guard.prepare())
     if (!commit || !eligible?.()) {
+      countAgy('stale_choice')
       throw new AntigravitySelectionSuperseded()
     }
     commit()
@@ -61,6 +63,7 @@ export async function selectPrivateAccount(
     delete vault.driftingAccountIds
     await store.write(vault)
     if (previous !== id) {
+      countAgy(id === null ? 'default' : 'selected')
       switched?.(previous)
     }
   }
@@ -81,7 +84,12 @@ export async function prepareAccountProfile(
     if (!backend.readForImport) {
       throw new Error('The computer’s Antigravity login could not be read.')
     }
-    return backend.readForImport()
+    return backend.readForImport().catch((error: unknown) => {
+      if (error instanceof AntigravityKeychainAccessError && error.locked) {
+        countAgy('locked')
+      }
+      throw error
+    })
   }
   const sync = (firstUse?: NativeBackend['read']) =>
     locked(() => syncAccountProfile(userData, id, store, now, purpose === 'terminal', firstUse))
@@ -132,6 +140,7 @@ async function syncAccountProfile(
       return owner?.status === 'match' && owner.account === row ? current : null
     })
     if (next === 'mismatch') {
+      countAgy('identity_mismatch')
       if ((row.signedOutAt ?? -1) < row.updatedAt) {
         row.signedOutAt = Math.max(now(), row.updatedAt)
         await store.write(vault)
