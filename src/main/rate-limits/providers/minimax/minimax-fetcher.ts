@@ -122,7 +122,20 @@ export async function fetchMiniMaxRateLimits(
     endpointMode === 'cn' ? process.env.MINIMAX_CN_ADMIN_API_KEY : process.env.MINIMAX_ADMIN_API_KEY
   )?.trim()
   if (adminKey && (isPayAsYouGo || (!rawApiKey && !rawCookie))) {
-    return await fetchMiniMaxBalance(adminKey, endpointMode, options.signal, 'admin')
+    const adminBalance = await fetchMiniMaxBalance(adminKey, endpointMode, options.signal, 'admin')
+    if (
+      adminBalance.status === 'ok' ||
+      !isPayAsYouGo ||
+      options.signal?.aborted ||
+      adminBalance.usageMetadata?.failureKind === 'rate-limited'
+    ) {
+      return adminBalance
+    }
+    const balance = await fetchMiniMaxBalance(rawApiKey, endpointMode, options.signal)
+    if (balance.prepaidBalance) {
+      balance.prepaidBalance.billing = null
+    }
+    return balance
   }
   if (isPayAsYouGo) {
     return await fetchMiniMaxBalance(rawApiKey, endpointMode, options.signal)

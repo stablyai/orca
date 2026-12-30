@@ -22,6 +22,9 @@ export async function fetchMiniMaxBalance(
 ): Promise<ProviderRateLimits> {
   const origin = region === 'cn' ? 'https://api.minimax.cn' : 'https://api.minimax.io'
   const defaultCurrency = region === 'cn' ? 'CNY' : 'USD'
+  const credentialSource = mode === 'admin' ? 'admin-api-key' : 'api-key'
+  const rejectedKey =
+    mode === 'admin' ? 'MiniMax rejected the Admin Key' : 'MiniMax rejected the API key'
   const signal = abortSignalWithTimeout(parentSignal, MINIMAX_API_KEY_TIMEOUT_MS)
   let response: Response
   try {
@@ -33,14 +36,14 @@ export async function fetchMiniMaxBalance(
     })
     response = result.response
   } catch {
-    return makeMiniMaxError('MiniMax balance request failed', 'network', 'api-key')
+    return makeMiniMaxError('MiniMax balance request failed', 'network', credentialSource)
   }
 
   if (!response.ok) {
     const retryAfterMs = parseUsageRetryAfterMs(response.headers.get('retry-after'))
     await response.body?.cancel().catch(() => undefined)
     if (response.status === 401 || response.status === 403) {
-      return makeMiniMaxError('MiniMax rejected the API key', 'stale-token', 'api-key')
+      return makeMiniMaxError(rejectedKey, 'stale-token', credentialSource)
     }
     if (response.status === 429) {
       const result = makeMiniMaxError('MiniMax balance request was rate-limited', 'rate-limited')
@@ -56,7 +59,7 @@ export async function fetchMiniMaxBalance(
     const payload = await readFetchResponseJsonWithinLimit<MiniMaxBalancePayload>(response, 32_768)
     const status = payload?.base_resp?.status_code
     if (status === 1004) {
-      return makeMiniMaxError('MiniMax rejected the API key', 'stale-token', 'api-key')
+      return makeMiniMaxError(rejectedKey, 'stale-token', credentialSource)
     }
     if (status === 1013) {
       return makeMiniMaxError('MiniMax balance request was rate-limited', 'rate-limited')
@@ -83,7 +86,7 @@ export async function fetchMiniMaxBalance(
         updatedAt: Date.now(),
         error: null,
         status: 'ok',
-        usageMetadata: { source: 'web', lastSuccessfulSource: 'web', credentialSource: 'api-key' }
+        usageMetadata: { source: 'web', lastSuccessfulSource: 'web', credentialSource }
       }
     }
   } catch {
