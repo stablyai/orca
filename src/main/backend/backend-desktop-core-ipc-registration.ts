@@ -1,3 +1,4 @@
+import { toggleAppearanceSetting } from '../persistence/applying-settings/toggle-appearance-setting'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
 import {
   BackendDesktopCoreCallSchema,
@@ -45,6 +46,10 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         throw new Error('Backend desktop core calls are disposed.')
       }
       const req = BackendDesktopCoreCallSchema.parse(raw)
+      if (req.call === 'toggleAppearance') {
+        toggleAppearanceSetting(store, req.args.key)
+        return true
+      }
       if (req.call === 'authorizeLocalPath') {
         const { resolveDesktopAuthorizedPath } =
           await import('../filesystem/access/local-file-access-resolution')
