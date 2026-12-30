@@ -5,7 +5,7 @@ import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-tra
 import type {
   AgentHookInstallState,
   AgentHookInstallStatus
-} from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-types'
 
 import {
   type HermesConfig,
@@ -28,8 +28,8 @@ import {
 } from './hermes-home-filesystem'
 import { installHermesHooksRemote } from './hermes-remote-hook-install'
 import type { ManagedAgentHookInstallOptions } from '../agent-hooks/installation/managed-agent-hook-registry'
-import type { AgentLaunchProfileSettings } from '../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { hermesProfileRoot } from '../../shared/agent-launch/startup/hermes-profile'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import { hermesProfileRoot } from '#shared/agent-launch/startup/hermes-profile'
 
 function buildStatus(configPath: string, config: HermesConfig): AgentHookInstallStatus {
   const pluginFiles = getPluginFilesState()

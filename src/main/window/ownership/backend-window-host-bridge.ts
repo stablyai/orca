@@ -1,22 +1,22 @@
 import { webContents, type BrowserWindow } from 'electron'
-import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '../../../shared/backend/backend-control-lane'
+import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '#shared/backend/backend-control-lane'
 import {
   BACKEND_WINDOW_HOST_CORE_CHANNEL,
   WindowOwnershipSnapshotSchema,
   type BackendWindowRestore,
   type BackendWindowHostAction,
   type BackendWindowHostCoreCall
-} from '../../../shared/backend/backend-window-host-contract'
+} from '#shared/backend/backend-window-host-contract'
 import {
   OWNERSHIP_HELD_INPUT_SETTLED_CHANNEL,
   type OtherWindowTabOverview
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '../../../shared/window-ownership/window-ownership-lookup'
+} from '#shared/window-ownership/window-ownership-contracts'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import { EMPTY_WINDOW_OWNERSHIP_LOOKUP } from '#shared/window-ownership/window-ownership-lookup'
 import {
   createWindowOwnershipSnapshotReader,
   type WindowOwnershipSnapshotReader
-} from '../../../shared/window-ownership/window-ownership-snapshot-reader'
+} from '#shared/window-ownership/window-ownership-snapshot-reader'
 import { settleHeldPtyInput } from '../../runtime/terminal/pty/pty-window-holder-bridge'
 import { setDesktopWindowHostActionHandler } from '../../ipc/runtime-client/backend-desktop-host-actions'
 import type { BackendRuntimeControlClient } from '../../ipc/runtime-client/backend-runtime-forwarding'

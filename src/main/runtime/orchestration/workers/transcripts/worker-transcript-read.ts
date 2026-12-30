@@ -1,9 +1,9 @@
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { resolveNativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
-import type { OrchestrationWorkerReadFallbackReason } from '../../../../../shared/orchestration/workers/orchestration-worker-output'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { resolveNativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
+import type { OrchestrationWorkerReadFallbackReason } from '#shared/orchestration/workers/orchestration-worker-output'
 import { findCodexArchivedRollout } from '../../../../codex/history/rollouts/codex-store-rollout'
 import {
   hostCodexSessionsDirs,
