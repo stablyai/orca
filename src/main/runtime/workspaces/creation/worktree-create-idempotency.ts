@@ -100,6 +100,8 @@ function worktreeCreateFingerprintPayload(
     crossStoreParentInferredFrom,
     botOwner: _botOwner,
     noParent: _noParent,
+    // Execution settings, not identity: a retry after a setup edit is still the same create.
+    hookSettings: _hookSettings,
     ...semantic
   } = params
   if (crossStoreParentInferredFrom !== undefined) {

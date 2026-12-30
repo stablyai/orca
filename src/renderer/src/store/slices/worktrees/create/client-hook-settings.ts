@@ -7,9 +7,10 @@ import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
 } from '#shared/execution-host/execution-host'
+import { areDevcontainerSetupSteps } from '#shared/workspace-setup/devcontainer-setup-commands'
 import { mergeShippedHookSettings } from '#shared/workspace-setup/hooks/merge-shipped-hook-settings'
-import { repoMatchesHostIdentity } from '../../../repos/repo-host-identity'
-import { getIntlLocale, translate } from '../../../../i18n/i18n'
+import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
+import { getIntlLocale, translate } from '@/i18n/i18n'
 
 /**
  * Matches the `worktree.create` schema cap. Settings can hold longer scripts, but
@@ -56,6 +57,10 @@ export function pickClientHookSettings(
     }
     scripts[kind] = script
   }
+  const commands = hookSettings.scripts?.devcontainerCommands
+  if (areDevcontainerSetupSteps(commands, scripts.setup)) {
+    scripts.devcontainerCommands = commands
+  }
   const picked: ShippedRepoHookSettings = {
     ...(Object.keys(scripts).length > 0 ? { scripts } : {}),
     ...(hookSettings.setupRunPolicy ? { setupRunPolicy: hookSettings.setupRunPolicy } : {}),
@@ -71,7 +76,7 @@ export function pickClientHookSettings(
 }
 
 /** The desktop-owned row whose Settings scripts travel with a runtime create. */
-function findClientHookRepo(repos: readonly Repo[], repo: Repo): Repo | undefined {
+export function findClientHookRepo(repos: readonly Repo[], repo: Repo): Repo | undefined {
   return (
     repos.find((row) => repoMatchesHostIdentity(row, repo.id, LOCAL_EXECUTION_HOST_ID)) ??
     repos.find((row) => repoMatchesHostIdentity(row, repo.id, getRepoExecutionHostId(repo)))

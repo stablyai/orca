@@ -235,6 +235,7 @@ export function retryWithoutSetup(creationId: string): void {
     approvedSetupHash: _hash,
     approvedSetupHashes: _hashes,
     setupNotChecked: _mark,
+    setupNeedsClientScript: _needsScript,
     ...request
   } = entry.request
   appStoreActions.updatePendingWorktreeCreation(creationId, {

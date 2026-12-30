@@ -5,6 +5,7 @@ import {
   isProjectGroupHookTrustKey,
   type WorkspaceHookOwner
 } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import { areDevcontainerSetupSteps } from '#shared/workspace-setup/devcontainer-setup-commands'
 import { resolveHookCommandSourcePolicy } from '#shared/workspace-setup/hooks/hook-command-source-policy'
 
 export type DevcontainerSetup = {
@@ -21,13 +22,7 @@ export function devcontainerSetup(
   const settings = repo.hookSettings
   const commands = settings?.scripts.devcontainerCommands
   const local = settings?.scripts.setup
-  if (
-    !local ||
-    !Array.isArray(commands) ||
-    commands.length === 0 ||
-    !commands.every((command) => typeof command === 'string' && command.trim()) ||
-    commands.join('\n') !== local
-  ) {
+  if (!local || !areDevcontainerSetupSteps(commands, local)) {
     return
   }
   const policy = resolveHookCommandSourcePolicy(settings.commandSourcePolicy, {

@@ -103,6 +103,8 @@ export type HookSettingsChange = Partial<
 export type ShippedRepoHookSettings = {
   scripts?: {
     setup?: string
+    /** The steps `setup` was joined from, so an early exit in one doesn't skip the rest. */
+    devcontainerCommands?: string[]
     archive?: string
   }
   setupRunPolicy?: SetupRunPolicy

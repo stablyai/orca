@@ -84,6 +84,7 @@ export type WorktreeCreationRequest = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   setupNotChecked?: true | 'unreadable'
+  setupNeedsClientScript?: true
   /** Inspect and confirm scripts on the captured host after the composer closes. */
   hookPreparation?: {
     executionHostId?: ExecutionHostId

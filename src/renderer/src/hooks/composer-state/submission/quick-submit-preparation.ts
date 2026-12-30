@@ -7,7 +7,10 @@ import { canUseIssueCommandForLinkedItemProvider } from '@/lib/workspace/creatio
 import type { SetupDecision } from '../../../../../shared/worktree/create-types'
 import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-worktree-creation'
 import { resolveComposerBranchNameOverrideForCreate } from '../../../../../shared/new-workspace/composer-branch-selection'
-import { resolveFolderSetupSupported } from '@/lib/workspace/creation/setup/folder-setup-support'
+import {
+  resolveClientHookSettingsSupported,
+  resolveFolderSetupSupported
+} from '@/lib/workspace/creation/setup/folder-setup-support'
 import { translate } from '@/i18n/i18n'
 import { resolveWorktreeCreateBaseBranch } from '@/runtime/source-control/worktree-creation/worktree-create-base'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -38,7 +41,8 @@ export function useQuickSubmitPreparation(
     parentBranchPrefill
   } = groups.workspaceIdentityState
   const { branchAutoNameRef, stopForSetupChoice } = groups.asyncComposerState
-  const { needsChoice, needsRecheck, recheck, resolvedSetupDecision } = groups.setupScript
+  const { needsChoice, needsRecheck, recheck, resolvedSetupDecision, showsClientSettings } =
+    groups.setupScript
   const { prepareQuickSubmitSource } = groups.quickSubmitSourcePreparation
 
   const prepareQuickSubmit = useCallback(
@@ -69,24 +73,28 @@ export function useQuickSubmitPreparation(
       } = source
 
       const supportSettlement = await settleComposerSubmit(
-        resolveFolderSetupSupported(selectedRepo).catch(() => {
-          throw new Error(
-            translate(
-              'auto.hooks.useComposerState.folderSetupSupportCheckFailed',
-              "Couldn't confirm whether this host runs folder setup scripts. Try again."
+        Promise.all([
+          resolveFolderSetupSupported(selectedRepo).catch(() => {
+            throw new Error(
+              translate(
+                'auto.hooks.useComposerState.folderSetupSupportCheckFailed',
+                "Couldn't confirm whether this host runs folder setup scripts. Try again."
+              )
             )
-          )
-        }),
+          }),
+          // A failed check must not drop a choice the form already asks for.
+          resolveClientHookSettingsSupported(selectedRepo).catch(() => showsClientSettings)
+        ]),
         isSubmissionCancelled
       )
       if (supportSettlement.status === 'cancelled') {
         return null
       }
-      const setupSupported = supportSettlement.value
+      const [setupSupported, clientSettingsSupported] = supportSettlement.value
       let setup = { resolvedSetupDecision, needsChoice: needsChoice && setupSupported }
 
-      if (setupSupported && needsRecheck) {
-        const rechecked = await recheck(isSubmissionCancelled)
+      if (setupSupported && needsRecheck(clientSettingsSupported)) {
+        const rechecked = await recheck(isSubmissionCancelled, clientSettingsSupported)
         if (!rechecked) {
           return null
         }
@@ -232,6 +240,7 @@ export function useQuickSubmitPreparation(
       selectedRepo,
       selectedRepoExecutionHostId,
       selectedRepoIsGit,
+      showsClientSettings,
       stopForSetupChoice,
       settings,
       branchListNamesBranch,

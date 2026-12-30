@@ -19,15 +19,17 @@ export function mergeShippedHookSettings<T extends WorkspaceHookOwner>(
     return repo
   }
   const defaults = getDefaultRepoHookSettings()
+  const shippedSetup = shipped.scripts?.setup?.trim() ? shipped.scripts : undefined
   return {
     ...repo,
     hookSettings: {
       ...defaults,
       ...repo.hookSettings,
       scripts: {
-        setup: shipped.scripts?.setup?.trim()
-          ? shipped.scripts.setup
-          : (repo.hookSettings?.scripts.setup ?? defaults.scripts.setup),
+        setup: shippedSetup?.setup ?? repo.hookSettings?.scripts.setup ?? defaults.scripts.setup,
+        ...(shippedSetup?.devcontainerCommands
+          ? { devcontainerCommands: shippedSetup.devcontainerCommands }
+          : {}),
         archive: shipped.scripts?.archive?.trim()
           ? shipped.scripts.archive
           : (repo.hookSettings?.scripts.archive ?? defaults.scripts.archive)

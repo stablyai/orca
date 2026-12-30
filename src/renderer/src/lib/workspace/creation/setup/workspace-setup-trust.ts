@@ -82,7 +82,8 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
       trustDecision,
       ...(trust.value.skipReason === 'inspection-failed' && setupWasDue
         ? { setupNotChecked: true as const }
-        : {})
+        : {}),
+      ...(trust.value.needsClientScript ? { setupNeedsClientScript: true as const } : {})
     }
   }
   // The host runs shared setup only if the created branch's content hashes to one of these.

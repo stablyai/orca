@@ -103,6 +103,16 @@ export function resolveClientHookSettingsSupported(
       )
 }
 
+/** Whether a create on the repo's host runs this window's own setup script. */
+export function useClientHookSettingsSupport(
+  repo: WorkspaceHookOwner | null | undefined
+): FolderSetupSupport {
+  return useRuntimeCapabilitySupport(
+    clientHookSettingsHost(repo),
+    WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+  )
+}
+
 export function useFolderSetupSupport(
   repo: WorkspaceHookOwner | null | undefined,
   capability: RuntimeCapability = WORKTREE_FOLDER_SETUP_RUNTIME_CAPABILITY

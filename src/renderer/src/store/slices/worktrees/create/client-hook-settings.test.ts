@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Repo } from '#shared/repository/repo-types'
 import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
-import { withClientSetupSettings } from './client-hook-settings'
+import { pickClientHookSettings, withClientSetupSettings } from './client-hook-settings'
 
 function repo(
   executionHostId: Repo['executionHostId'],
@@ -25,6 +25,25 @@ function repo(
     }
   }
 }
+
+describe('pickClientHookSettings', () => {
+  it('ships Dev Container steps only with the script they make up', () => {
+    const shipped = (setup: string, devcontainerCommands: string[]) =>
+      pickClientHookSettings({
+        ...getDefaultRepoHookSettings(),
+        scripts: { setup, devcontainerCommands, archive: '' }
+      }).hookSettings?.scripts
+
+    expect(shipped('exit 0\nmake', ['exit 0', 'make'])).toEqual({
+      setup: 'exit 0\nmake',
+      devcontainerCommands: ['exit 0', 'make']
+    })
+    expect(shipped('make all', ['exit 0', 'make'])).toEqual({ setup: 'make all' })
+    expect(shipped('', ['exit 0', 'make'])).toBeUndefined()
+    const oversized = 'x'.repeat(100_001)
+    expect(shipped(oversized, [oversized])).toBeUndefined()
+  })
+})
 
 describe('withClientSetupSettings', () => {
   it('lets the prompt see the desktop script without changing runtime policy', () => {

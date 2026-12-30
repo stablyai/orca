@@ -60,6 +60,7 @@ export type CreateWorktreeCallOptions = {
   approvedSetupHash?: string
   approvedSetupHashes?: string[]
   setupNotChecked?: true | 'unreadable'
+  setupNeedsClientScript?: true
   /** True only when `name` came from the creature-name generator; gates host-side retirement. */
   nameWasGenerated?: boolean
   displayNameKind?: CreateWorktreeArgs['displayNameKind']

@@ -39,11 +39,16 @@ export async function createWorktreeOnRuntimeHost(
   )
   // Older hosts strip hookSettings and simply warn when an explicit setup run finds no script there.
   const shipsHookSettings = clientHookSettings !== undefined || onHookSettingsAccepted !== undefined
-  const hookSettingsProof = await hostCapabilityProof(
-    environmentId,
-    WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
-  )
-  let hostSupportsHookSettings = hookSettingsProof?.supported ?? null
+  const needsClientScript =
+    request.setupDecision !== 'skip' && request.options?.setupNeedsClientScript === true
+  const asksHookSettings = shipsHookSettings || needsClientScript
+  const hookSettingsProof = asksHookSettings
+    ? await hostCapabilityProof(
+        environmentId,
+        WORKTREE_CREATE_CLIENT_HOOK_SETTINGS_RUNTIME_CAPABILITY
+      )
+    : undefined
+  let hostSupportsHookSettings = asksHookSettings ? (hookSettingsProof?.supported ?? null) : false
   const call = async (): Promise<CreatedWorktreeResult> => {
     const created = await callRuntimeRpc<RpcResultByMethod['worktree.create']>(
       { kind: 'environment', environmentId },
@@ -85,7 +90,12 @@ export async function createWorktreeOnRuntimeHost(
   let legacyRequest: WorktreeCreateRequest | undefined
   const withLegacy = (): WorktreeCreateRequest => (legacyRequest ??= withLegacyStartup(request))
   const params = (): Record<string, unknown> => {
-    assertLegacyHostSetupApproved(request, hostSupportsHookSettings === true)
+    // Without this window's script the host would run the orca.yaml setup nobody reviewed.
+    if (needsClientScript && !hostSupportsHookSettings) {
+      throw new Error(
+        'This workspace host cannot verify setup approval. Update Orca on the host or skip setup and retry.'
+      )
+    }
     const hookSettings = hostSupportsHookSettings ? clientHookSettings : undefined
     const planned = hostPlansLaunch && !agentRefused
     return {
@@ -135,25 +145,6 @@ export async function createWorktreeOnRuntimeHost(
     // Why: a host older than the agent refuses its name while validating, before creating anything.
     agentRefused = true
     return call()
-  }
-}
-
-export function assertLegacyHostSetupApproved(
-  request: Pick<
-    WorktreeCreateRequest,
-    'setupDecision' | 'options' | 'approvedSetupHash' | 'approvedSetupHashes'
-  >,
-  hostSupportsHookSettings: boolean
-): void {
-  if (
-    !hostSupportsHookSettings &&
-    request.setupDecision !== 'skip' &&
-    !request.options?.approvedSetupHash &&
-    !request.options?.approvedSetupHashes?.length
-  ) {
-    throw new Error(
-      'This workspace host cannot verify setup approval. Update Orca on the host or skip setup and retry.'
-    )
   }
 }
 

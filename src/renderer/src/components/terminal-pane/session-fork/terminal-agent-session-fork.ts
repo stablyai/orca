@@ -9,7 +9,10 @@ import {
 } from '@/runtime/window-ownership/window-ownership-created-elsewhere-toast'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { findRepoOfTwinSafeWorktree } from '@/store/repos/repo-host-identity'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import {
+  getRepoExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../../shared/execution-host/execution-host'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
@@ -23,6 +26,7 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { confirmWorkspaceSetupDecision } from '@/lib/workspace/creation/setup/workspace-setup-trust'
+import { prepareDirectWorkItemSetup } from '@/lib/workspace/creation/work-item/direct-work-item-setup'
 import { pickCheckedSetupApproval } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { setupHooksCreateSource } from '../../../../../shared/worktree/setup-hooks-create-source'
 
@@ -168,10 +172,21 @@ export async function startAgentSessionFork(fork: PreparedAgentSessionFork): Pro
     return false
   }
   const forkName = buildForkWorkspaceName(sourceWorktree.displayName || sourceBranch)
+  // The host refuses a create that leaves an "ask" project's choice open.
+  const setupDecision =
+    sourceRepo?.hookSettings?.setupRunPolicy === 'ask'
+      ? await prepareDirectWorkItemSetup(
+          sourceRepo,
+          creationHostId ?? getRepoExecutionHostId(sourceRepo)
+        )
+      : 'inherit'
+  if (setupDecision === 'cancelled' || setupDecision === 'review-request') {
+    return false
+  }
   const confirmedSetup = await confirmWorkspaceSetupDecision(
     useAppStore.getState,
     sourceWorktree.repoId,
-    'inherit',
+    setupDecision,
     creationHostId,
     () => false,
     undefined,
