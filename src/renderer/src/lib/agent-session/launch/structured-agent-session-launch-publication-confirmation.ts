@@ -36,15 +36,25 @@ export function confirmStructuredLaunchFirstMessagePublication(
       .catch(() => {})
     return
   }
-  state.callers.outcome = 'pending'
-  state.visibilityUnknown = false
-  state.promise = recoverPublishedSessionReceipt(state)
-    .then((receipt) => publishStructuredLaunchCreateOptions(state, receipt))
-    .catch((error: unknown) => {
-      state.visibilityUnknown = true
-      throw error
+  const attempt = state.promise
+  // The attempt keeps its Retry until the host's history shows the chat.
+  void recoverPublishedSessionReceipt(state)
+    .then((receipt) => {
+      if (state.cancelled || state.promise !== attempt) {
+        return
+      }
+      state.hostListed = true
+      state.callers.outcome = 'pending'
+      state.visibilityUnknown = false
+      state.promise = Promise.resolve(receipt)
+        .then((recovered) => publishStructuredLaunchCreateOptions(state, recovered))
+        .catch((error: unknown) => {
+          state.visibilityUnknown = true
+          throw error
+        })
+      trackLaunchSettlement(state, state.promise)
+      trackStructuredLaunchConfirmationDeadline(state, state.promise)
+      notifyStructuredLaunchListeners(sessionId)
     })
-  trackLaunchSettlement(state, state.promise)
-  trackStructuredLaunchConfirmationDeadline(state, state.promise)
-  notifyStructuredLaunchListeners(state.intent.sessionId)
+    .catch(() => {})
 }
