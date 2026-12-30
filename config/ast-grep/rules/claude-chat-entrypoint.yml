@@ -37,7 +37,7 @@ rule:
 id: claude-chat-entrypoint-callers
 language: typescript
 severity: error
-message: Only structured native chat and its own probes may apply the chat identity.
+message: Only the Claude stream-json connection may normalize an explicit entrypoint env key.
 files: ['src/**']
 ignores:
   - '**/*.test.*'
@@ -45,21 +45,18 @@ ignores:
   - '**/__fixtures__/**'
   - 'src/shared/agent-launch/startup/claude-chat-entrypoint.ts'
   - 'src/main/claude/claude-stream-json-connection.ts'
-  - 'src/main/claude/child-process/claude-agent-sdk-process-spawn.ts'
-  - 'src/main/claude/structured/launch/claude-structured-child-env.ts'
-  - 'src/main/claude/model-catalog/claude-model-catalog-probe.ts'
 rule:
   all:
     - any:
         - kind: string_fragment
         - kind: property_identifier
         - kind: identifier
-    - regex: '^withOrcaClaudeChatEntrypoint$'
+    - regex: '^(withOrcaClaudeChatEntrypoint|normalizeClaudeEntrypointEnv)$'
 ---
 id: claude-chat-entrypoint-callers-tsx
 language: tsx
 severity: error
-message: Only structured native chat and its own probes may apply the chat identity.
+message: Only the Claude stream-json connection may normalize an explicit entrypoint env key.
 files: ['src/**']
 ignores:
   - '**/*.test.*'
@@ -67,16 +64,13 @@ ignores:
   - '**/__fixtures__/**'
   - 'src/shared/agent-launch/startup/claude-chat-entrypoint.ts'
   - 'src/main/claude/claude-stream-json-connection.ts'
-  - 'src/main/claude/child-process/claude-agent-sdk-process-spawn.ts'
-  - 'src/main/claude/structured/launch/claude-structured-child-env.ts'
-  - 'src/main/claude/model-catalog/claude-model-catalog-probe.ts'
 rule:
   all:
     - any:
         - kind: string_fragment
         - kind: property_identifier
         - kind: identifier
-    - regex: '^withOrcaClaudeChatEntrypoint$'
+    - regex: '^(withOrcaClaudeChatEntrypoint|normalizeClaudeEntrypointEnv)$'
 ---
 id: claude-entrypoint-key-owner
 language: typescript

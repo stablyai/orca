@@ -213,6 +213,8 @@ export type ProviderSupervisorOptions = {
   scriptOwner?: boolean
   stdinEndGraceMs?: number
   sigtermGraceMs?: number
+  /** Wait for Claude's `.oauth_refresh.lock` to clear before stopping this process. */
+  waitForClaudeRefresh?: boolean
 }
 
 // Keep user Node/Bun startup options on the provider, outside the supervisor bootstrap.
@@ -311,7 +313,8 @@ export function createProviderSpawnSpec(
     stdinEndGraceMs = PROVIDER_STDIN_END_GRACE_MS,
     sigtermGraceMs = PROVIDER_SIGTERM_GRACE_MS,
     ownerExecutable,
-    scriptOwner = false
+    scriptOwner = false,
+    waitForClaudeRefresh = false
   }: ProviderSupervisorOptions = {}
 ) {
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
@@ -346,7 +349,8 @@ export function createProviderSpawnSpec(
     lifetime,
     closeRequest,
     stdinEndGraceMs,
-    sigtermGraceMs
+    sigtermGraceMs,
+    waitForClaudeRefresh
   }
 }
 

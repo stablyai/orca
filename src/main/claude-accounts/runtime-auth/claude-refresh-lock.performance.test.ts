@@ -46,8 +46,9 @@ function chat(dir = cwd, answered = true) {
     child,
     supervisor.createProviderSpawnSpec(
       { command: 'claude', args: [], cwd },
-      { CLAUDE_CODE_ENTRYPOINT: 'orca', CLAUDE_CONFIG_DIR: dir },
-      'win32'
+      { CLAUDE_CONFIG_DIR: dir },
+      'win32',
+      { waitForClaudeRefresh: true }
     )
   )
   return { stdout, close: (interrupt?: () => void) => child.waitForClaudeRefresh!(interrupt) }

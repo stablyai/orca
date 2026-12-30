@@ -142,7 +142,7 @@ export class ProviderRelayHost {
         inheritedEnv: {},
         ownerExecutable: spec.ownerExecutable,
         useOwnerScope,
-        ...providerRelayProcessOptions(this.platform),
+        ...providerRelayProcessOptions(this.platform, agent),
         ...(job ? { spawnImpl: job.spawn } : {})
       }
     )
