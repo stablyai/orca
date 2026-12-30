@@ -298,14 +298,15 @@
     "offline": {
       "waitingFor": "Waiting for {{host}}",
       "waiting": "Waiting for your computer",
-      "reconnect": "Reconnect"
+      "reconnect": "Reconnect",
+      "nothingChanged": "Can’t reach your computer. Nothing was changed."
     },
     "noMatch": {
       "title": "No matches",
       "clearSearch": "Clear search"
     },
-    "waitingForHost": "Waiting for host…",
-    "connectingToHost": "Connecting to host…",
+    "waitingForHost": "Waiting for your computer…",
+    "connectingToHost": "Connecting to your computer…",
     "loading": "Loading…",
     "listSeparator": ", ",
     "listAnd": "{{head}} and {{last}}",
@@ -568,7 +569,6 @@
       "title": "Accounts",
       "refreshAccounts": "Refresh accounts",
       "connectingTo": "Connecting to {{name}}…",
-      "connecting": "Connecting to host…",
       "loadingAccounts": "Loading accounts…",
       "manageAccountsHint": "Add or re-authenticate accounts from desktop Settings → Accounts.",
       "useReset": "Use reset",
@@ -643,7 +643,6 @@
       "workspace": "Workspace",
       "project": "Project",
       "all": "All",
-      "waitingForHost": "Waiting for host...",
       "missingResumeId": "This thread is missing a resume id.",
       "unknownHostPlatform": "Unable to determine host platform.",
       "sessionQueued": "Agent thread queued.",
@@ -671,7 +670,6 @@
       "untitledSession": "Untitled thread"
     },
     "useAgentHistoryState": {
-      "waitingForHost": "Waiting for host…",
       "hostUnreachable": "Unable to reach host",
       "loadFailed": "Unable to load agent threads"
     },
@@ -3536,9 +3534,6 @@
     "usePrCommentActions": {
       "actionFailed": "Comment action failed"
     },
-    "usePrTitleAction": {
-      "disconnected": "Not connected to desktop."
-    },
     "useAccessorySelection": {
       "copyFailed": "Couldn't copy",
       "selectionCleared": "Selection cleared (scrolled out of buffer)"
@@ -5784,7 +5779,6 @@
       "regenerateHint": "Clear the message to regenerate.",
       "cancelGeneration": "Cancel commit message generation",
       "generateMessage": "Generate commit message with AI",
-      "reconnectingToComputer": "Reconnecting…",
       "noChanges": "No changes",
       "stageAllNeedsNewerOrca": "Staging all changes needs a newer version. Nothing was staged."
     },
@@ -9781,7 +9775,6 @@
       "notSet": "Not set",
       "catchUpHours": "Within {{count}} hours",
       "catchUpMinutes": "Within {{count}} minutes",
-      "offlineSaved": "Offline. Showing saved automations.",
       "noAutomations": "No automations yet",
       "noAutomationsHint": "Schedule an agent to work on this computer.",
       "runNoLongerRetained": "This run is no longer in the host’s history.",
@@ -9796,7 +9789,8 @@
       "done": "Done",
       "noMatchingRuns": "No matching runs",
       "needsNewerOrca": "Needed to run automations here",
-      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version.",
+      "runsWhenBack": "Runs show when {{host}} is back"
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",

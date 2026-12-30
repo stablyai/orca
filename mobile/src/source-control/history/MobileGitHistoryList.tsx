@@ -3,6 +3,7 @@ import { ActivityIndicator, FlatList, Pressable, Text, View } from 'react-native
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { ArrowDownUp, ArrowUp, ChevronLeft, GitCommitHorizontal } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
@@ -250,6 +251,10 @@ export const MobileGitHistoryList = memo(function MobileGitHistoryList({
   return (
     <View style={styles.screen}>
       {header}
+      <RouteOfflineBanner
+        hasData={view.kind === 'rows' || view.kind === 'empty'}
+        asOf={loaded?.readAt}
+      />
       {body}
       {push ? (
         <MobileNextStepButtonBar bottomInset={bottomInset} onHeightChange={setPushBarHeight}>
