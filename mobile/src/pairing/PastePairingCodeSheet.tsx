@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import type { PairingOffer } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { MobileStateButton } from '../components/feedback/MobileStateView'
@@ -28,6 +28,8 @@ function PastePairingCode({ onCode, onCancel }: Props) {
   const clipboard = useClipboardReader()
   const [code, setCode] = useState('')
   const [problem, setProblem] = useState<string | null>(null)
+  // A clipboard answer that comes after more typing is dropped.
+  const edits = useRef(0)
 
   function refuse(message: string) {
     triggerError()
@@ -35,13 +37,17 @@ function PastePairingCode({ onCode, onCancel }: Props) {
   }
 
   async function paste() {
+    const edit = ++edits.current
     const text = await clipboard.readText().catch(() => null)
+    if (edit !== edits.current) {
+      return
+    }
     if (text === null) {
       refuse(t('session.useTerminalPaste.clipboardReadFailed', "Couldn't read the clipboard"))
     } else if (!text.trim()) {
       refuse(t('app.pairScan.nothingToPaste', 'Nothing to paste. Copy the code first.'))
     } else {
-      setCode((typed) => typed || text.trim())
+      setCode(text.trim())
       setProblem(null)
     }
   }
@@ -73,6 +79,7 @@ function PastePairingCode({ onCode, onCancel }: Props) {
       submitLabel={t('app.pairConfirm.pairButton', 'Pair')}
       value={code}
       onChangeText={(text) => {
+        edits.current++
         setCode(text)
         setProblem(null)
       }}

@@ -263,7 +263,7 @@
     "pairing": {
       "connectTimedOut": "Bilgisayarınız {{seconds}} saniye içinde yanıt vermedi.",
       "codeExpired": "Bu kodun süresi doldu veya kod daha önce kullanıldı. Bilgisayarınızda yeni bir kod gösterin.",
-      "noAnswer": "Bilgisayarınız yanıt vermedi. Açık olduğundan ve Orca'nın çalıştığından emin olup tekrar deneyin.",
+      "noAnswer": "Bilgisayarınız yanıt vermedi. Uyku modunda olmadığından ve Orca'nın açık olduğundan emin olup tekrar deneyin.",
       "looking": "Bilgisayarınız aranıyor…",
       "stillTrying": "Hâlâ deneniyor. Bilgisayarınızda Orca'yı açık tutun."
     }

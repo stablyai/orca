@@ -50,7 +50,7 @@ function PairConfirmContent({
   const navigation = useNavigation()
   const insets = useSafeAreaInsets()
   const pairing = useFirstPairing()
-  const { state } = pairing
+  const { state, stop } = pairing
   const [pasteVisible, setPasteVisible] = useState(false)
 
   const offer = routeState.offer
@@ -63,6 +63,7 @@ function PairConfirmContent({
         : null
 
   const cancel = useCallback(() => {
+    stop()
     // A link opens this screen twice, over whatever it replaced (usePairingLinks and Expo's own /pair), so its Back goes Home.
     const { index, routes } = navigation.getState() ?? { index: 0, routes: [] }
     const beneath = routes[index - 1]?.name
@@ -71,7 +72,7 @@ function PairConfirmContent({
     } else {
       router.replace('/')
     }
-  }, [navigation, router])
+  }, [navigation, router, stop])
 
   useFocusEffect(
     useCallback(() => {
