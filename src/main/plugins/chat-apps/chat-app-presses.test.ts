@@ -204,7 +204,7 @@ it('takes the buttons away when the question is answered in Orca', async () => {
   await vi.advanceTimersByTimeAsync(0)
   expect(edit.mock.calls[0]).toEqual([
     { chat: 'room', message: 'post-1', thread: 't1' },
-    { text: 'Tea or coffee?\n\n✓ Selected: Tea in Orca', buttons: [] }
+    { text: 'Tea or coffee?\n\n✓ Tea · Answered in Orca', buttons: [] }
   ])
   expect(say).toHaveBeenCalledOnce()
   expect(await press()).toMatchObject({ note: expect.stringContaining('no longer') })
