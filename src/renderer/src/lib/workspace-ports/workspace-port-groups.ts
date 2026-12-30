@@ -1,19 +1,19 @@
-import { hostAuthorityFromOperationRoute } from '../../../../shared/execution-host/host-authority'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
+import { hostAuthorityFromOperationRoute } from '#shared/execution-host/host-authority'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   getRuntimeTargetHostId,
   hostRouteForAuthority
 } from '@/runtime/rpc/targets/runtime-client-target'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { workspacePortHostForScanKey } from './workspace-port-host-availability'
-import { compareDisplayName } from '../../../../shared/worktree/display-name-order'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
 import type {
   WorkspacePort,
   WorkspacePortScanResult
-} from '../../../../shared/workspace/ports/workspace-ports'
+} from '#shared/workspace/ports/workspace-ports'
 
 type OwnedPort = Extract<WorkspacePort, { kind: 'workspace' }>
 
