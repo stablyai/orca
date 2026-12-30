@@ -27048,7 +27048,8 @@
         "installCanceled": "설치가 취소되었습니다",
         "manifestV2Unsupported": "Manifest V2 확장 프로그램은 더 이상 지원되지 않습니다",
         "onlyChromeWebStore": "Chrome Web Store 확장 프로그램만 가져올 수 있습니다",
-        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다."
+        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다.",
+        "alreadyDisabled": "이미 설치되었습니다. 확장 프로그램에서 켜세요."
       },
       "historyNotFound": "{{browser}}에서 방문 기록을 찾을 수 없습니다.",
       "historyPermissionDenied": "macOS가 {{browser}} 방문 기록 접근을 거부했습니다. 시스템 설정에서 Orca에 전체 디스크 접근 권한을 부여하세요.",
