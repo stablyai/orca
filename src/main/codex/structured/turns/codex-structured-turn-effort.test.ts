@@ -15,6 +15,7 @@ import { CodexAppliedSettings } from '../catalog/codex-structured-applied-settin
 import { installCodexRequestedSettings } from '../catalog/codex-structured-requested-settings'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
+import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
 import { dispatchCodexTurn, startCodexTurn } from './codex-structured-turn-start'
 import type { CodexTurnHost } from './codex-structured-turn-contract'
@@ -284,6 +285,64 @@ it('installs the model default for work that starts without a turn, and remember
   ])
   expect(session.appliedTurnOptions.effort).toBe('medium')
   expect(session.appliedTurnInputOptions.effort).toBe('minimal')
+})
+
+it.each([
+  { chat: 'left Plan', reported: 'plan', sends: true },
+  { chat: 'was never in Plan', reported: 'default', sends: false },
+  { chat: 'resumed on a Codex that does not name its mode', reported: undefined, sends: false }
+])('tells Codex the mode of a goal in a chat that $chat: $sends', async ({ reported, sends }) => {
+  const saved = { model: MODEL, effort: 'high', interactionMode: 'default' } as const
+  const { host, sent } = await codexHost(row(LEVELS, 'medium'), saved, 'high')
+  const appliedSettings = new CodexAppliedSettings()
+  const settings = { model: MODEL, effort: 'high' }
+  appliedSettings.observe({
+    ...settings,
+    ...(reported ? { collaborationMode: { mode: reported } } : {})
+  })
+  const request = host.connection.request
+  host.connection.request = async (method, params) => {
+    if (method === 'thread/settings/update') {
+      appliedSettings.observe({ ...settings, collaborationMode: params?.collaborationMode })
+    }
+    return request(method, params)
+  }
+
+  const changed = await changeCodexThreadGoalWithSettings(
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a goal change reads only these session fields.
+    { ...host, fence: 1, appliedSettings } as unknown as Parameters<
+      typeof changeCodexThreadGoalWithSettings
+    >[0],
+    {
+      sessionId: 'chat',
+      fence: 1,
+      change: { kind: 'status', status: 'active' },
+      replacesGoal: false,
+      executionOptions: saved
+    },
+    1000,
+    () => true
+  )
+
+  expect(changed).toEqual({ ok: true })
+  const update = {
+    method: 'thread/settings/update',
+    params: {
+      threadId: 'thread',
+      ...settings,
+      collaborationMode: {
+        mode: 'default',
+        settings: { model: MODEL, reasoning_effort: 'high', developer_instructions: null }
+      }
+    }
+  }
+  expect(sent).toEqual([
+    ...(sends ? [update] : []),
+    {
+      method: 'thread/goal/set',
+      params: { threadId: 'thread', origin: 'user', status: 'active' }
+    }
+  ])
 })
 
 async function coldBotKickoff(listModels: (activeTurnIds: Set<string>) => unknown) {
