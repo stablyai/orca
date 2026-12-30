@@ -373,6 +373,33 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       expect(await chatsLeft(storage)).toEqual([])
     })
 
+    // An interactive bash without a terminal, as in the login-shell route, always prints this.
+    const bashNoise =
+      'bash: cannot set terminal process group (-1): Inappropriate ioctl for device\nbash: no job control in this shell\n'
+    it.each([
+      ['rev-parse', bashNoise],
+      ['for-each-ref', '']
+    ])(
+      'starts nothing and keeps the rows when a stop cuts off %s unnoticed',
+      async (cutOff, stderr) => {
+        const { storage } = createSqliteStorage()
+        const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+        await leaveRow(storage, 'Ubuntu')
+        wsl.running.add('Ubuntu')
+        gitExecOverride = async (args) => {
+          if (args.includes(cutOff)) {
+            throw Object.assign(new Error('cut off'), { code: 1, stdout: '', stderr })
+          }
+          return { stdout: '', stderr: '' }
+        }
+
+        await service.deleteSessionCheckpoints('sess-Ubuntu')
+        expect(recordedGitCalls.at(-1)?.args).toContain(cutOff)
+        expect(recordedGitCalls).toHaveLength(cutOff === 'rev-parse' ? 1 : 2)
+        expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+      }
+    )
+
     it('still removes a checkpoint whose chat was deleted while it was being taken', async () => {
       const { storage } = createSqliteStorage()
       const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
