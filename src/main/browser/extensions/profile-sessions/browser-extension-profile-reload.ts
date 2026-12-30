@@ -85,7 +85,6 @@ export async function reloadBrowserExtensionWhereEnabled(
       continue
     }
     if (prepareError !== undefined) {
-      recordBrowserExtensionLoadFailure(profileId, extension.id, prepareError)
       continue
     }
     try {
@@ -105,7 +104,7 @@ export async function reloadBrowserExtensionWhereEnabled(
     }
   }
   if (prepareError !== undefined) {
-    for (const profileId of idleProfileIds) {
+    for (const profileId of enabledProfileIds) {
       // Why: turning extensions off during the copy already forgot every failure.
       if (isBrowserExtensionSupportEnabled() && isEnabledIn(profileId, extension.id)) {
         recordBrowserExtensionLoadFailure(profileId, extension.id, prepareError)
