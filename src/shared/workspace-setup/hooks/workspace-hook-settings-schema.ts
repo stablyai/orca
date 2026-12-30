@@ -2,10 +2,13 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { SETUP_AGENT_STARTUP_POLICIES } from '../orca-yaml-hook-types'
 
+export const SETUP_RUN_POLICIES = ['ask', 'run-by-default', 'skip-by-default'] as const
+export const HOOK_COMMAND_SOURCE_POLICIES = ['shared-only', 'local-only', 'run-both'] as const
+
 const policyFields = () => ({
-  setupRunPolicy: z.enum(['ask', 'run-by-default', 'skip-by-default']).optional(),
+  setupRunPolicy: z.enum(SETUP_RUN_POLICIES).optional(),
   setupAgentStartupPolicy: z.enum(SETUP_AGENT_STARTUP_POLICIES).optional(),
-  commandSourcePolicy: z.enum(['shared-only', 'local-only', 'run-both']).optional()
+  commandSourcePolicy: z.enum(HOOK_COMMAND_SOURCE_POLICIES).optional()
 })
 
 export const hookSettingsChangeFields = () => ({
