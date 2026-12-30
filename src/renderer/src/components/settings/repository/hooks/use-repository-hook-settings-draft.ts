@@ -134,7 +134,13 @@ export function useRepositoryHookSettingsDraft({
     (persist: UpdateHookSettings) => {
       const change = { ...unsavedChangeRef.current }
       localCommandsDraftDirtyRef.current = false
-      scriptSaveFailedRef.current = false
+      if (scriptSaveFailedRef.current) {
+        scriptSaveFailedRef.current = false
+        setScriptSaveStatus({
+          ...(change.setupScript !== undefined && { setup: 'saving' }),
+          ...(change.archiveScript !== undefined && { archive: 'saving' })
+        })
+      }
       reportSave(persist(hookSettingsDraftRef.current, change), change)
     },
     [reportSave]
