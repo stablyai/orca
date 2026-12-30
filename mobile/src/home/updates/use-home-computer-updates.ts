@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import { hasReachedAppVersion } from '../../../../src/shared/app-lifecycle/identity/app-version'
+import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import {
   checkHostOrcaUpdate,
   discardHostOrcaUpdate,
