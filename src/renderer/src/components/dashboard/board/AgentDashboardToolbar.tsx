@@ -18,12 +18,11 @@ import type {
   DashboardCard,
   DashboardFilterOptions
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import {
-  activeDashboardFilterCount,
-  type DashboardFilters,
-  type DashboardReviewFilter,
-  toggleDashboardFilter
-} from './agent-board-filtering'
+import type {
+  DashboardFilters,
+  DashboardReviewFilter
+} from '#shared/agent-status/presentation/dashboard-filters'
+import { activeDashboardFilterCount, toggleDashboardFilter } from './agent-board-filtering'
 import {
   projectOptions,
   REVIEW_OPTIONS,
@@ -43,6 +42,8 @@ type AgentDashboardToolbarProps = {
   onQueryChange: (query: string) => void
   filters: DashboardFilters
   onFiltersChange: (filters: DashboardFilters) => void
+  /** Also true while a saved filter is inactive because its project or status is gone. */
+  canClearFilters: boolean
   searchInputRef: React.RefObject<HTMLInputElement | null>
   /** Use a popover for range sliders; Radix menus consume their arrow keys. */
   filterControl?: React.ReactNode
@@ -56,6 +57,7 @@ export function AgentDashboardToolbar({
   onQueryChange,
   filters,
   onFiltersChange,
+  canClearFilters,
   searchInputRef,
   filterControl
 }: AgentDashboardToolbarProps): React.JSX.Element {
@@ -213,7 +215,7 @@ export function AgentDashboardToolbar({
               ))}
               <DropdownMenuSeparator />
               <DropdownMenuItem
-                disabled={activeCount === 0}
+                disabled={!canClearFilters}
                 onSelect={clearFilters}
                 className="text-muted-foreground"
               >

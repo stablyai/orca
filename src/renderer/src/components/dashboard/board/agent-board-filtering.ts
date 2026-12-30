@@ -1,25 +1,37 @@
+import type { DashboardFilters } from '#shared/agent-status/presentation/dashboard-filters'
 import type {
   DashboardCard,
-  DashboardCardReview
-} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+  DashboardFilterOption,
+  DashboardFilterOptions
+} from '#shared/agent-status/presentation/dashboard-snapshot'
 import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
 import {
   composeQuickOpenText,
   type ComposedSearchQuery
 } from '../../../../../shared/quick-open/quick-open-path-search'
 
-export type DashboardReviewFilter = DashboardCardReview['state'] | 'none'
-
-export type DashboardFilters = {
-  projects: string[]
-  workspaceStatuses: string[]
-  reviewStates: DashboardReviewFilter[]
-}
-
 export const EMPTY_DASHBOARD_FILTERS: DashboardFilters = {
   projects: [],
   workspaceStatuses: [],
   reviewStates: []
+}
+
+/** Ignores saved projects and statuses the board no longer offers, which would hide every card. */
+export function availableDashboardFilters(
+  filters: DashboardFilters,
+  options: DashboardFilterOptions | undefined
+): DashboardFilters {
+  if (!options) {
+    return filters
+  }
+  const offered = (ids: string[], choices: DashboardFilterOption[]): string[] =>
+    ids.filter((id) => choices.some((choice) => choice.id === id))
+  const projects = offered(filters.projects, options.projects)
+  const workspaceStatuses = offered(filters.workspaceStatuses, options.workspaceStatuses)
+  return projects.length === filters.projects.length &&
+    workspaceStatuses.length === filters.workspaceStatuses.length
+    ? filters
+    : { ...filters, projects, workspaceStatuses }
 }
 
 export function activeDashboardFilterCount(filters: DashboardFilters): number {

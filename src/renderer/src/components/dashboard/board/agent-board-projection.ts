@@ -4,7 +4,8 @@ import type {
 } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
 import { toComposedSearchQuery } from '../../../../../shared/quick-open/quick-open-path-search'
 import { dashboardCardChangesSince } from '../snapshot/dashboard-card-changes'
-import { matchesDashboardCard, type DashboardFilters } from './agent-board-filtering'
+import type { DashboardFilters } from '#shared/agent-status/presentation/dashboard-filters'
+import { matchesDashboardCard } from './agent-board-filtering'
 
 export type DashboardLane = { indexes: number[]; paneKeys: string[]; subagentCounts: number[] }
 const hasTimestamp = (card: DashboardCard) => (card.finishedAt ?? card.startedAt) > 0

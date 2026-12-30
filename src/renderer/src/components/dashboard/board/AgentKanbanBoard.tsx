@@ -18,7 +18,16 @@ import { installWindowVisibilityInterval } from '@/lib/window-activity/window-vi
 import { AgentKanbanLaneCardList } from './AgentKanbanLaneCardList'
 import { AgentDashboardToolbar } from './AgentDashboardToolbar'
 import { AgentTerminalDialog } from '../terminal-preview/AgentTerminalDialog'
-import { EMPTY_DASHBOARD_FILTERS, type DashboardFilters } from './agent-board-filtering'
+import type { DashboardFilters } from '#shared/agent-status/presentation/dashboard-filters'
+import {
+  activeDashboardFilterCount,
+  availableDashboardFilters,
+  EMPTY_DASHBOARD_FILTERS
+} from './agent-board-filtering'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { appStoreActions } from '@/store/actions'
+import { useAppStore } from '@/store'
+import type { AppState } from '@/store/types'
 import './agent-board-transitions.css'
 import { useTranslate } from '@/i18n/use-translate'
 import type { AgentSubjectReadIntent } from '@/attention/agent-subject-read-actions'
@@ -96,6 +105,9 @@ function KanbanColumn({
   )
 }
 
+const savedDashboardFilters = (settings: AppState['settings']): DashboardFilters =>
+  settings?.agentDashboardFilters ?? EMPTY_DASHBOARD_FILTERS
+
 type AgentKanbanBoardProps = {
   snapshot: DashboardSnapshot
   /** Fill the pop-out window or the in-window drawer’s host. */
@@ -132,7 +144,38 @@ export function AgentKanbanBoard({
   )
   const [query, setQuery] = useState('')
   const searchInputRef = useRef<HTMLInputElement>(null)
-  const [filters, setFilters] = useState<DashboardFilters>(EMPTY_DASHBOARD_FILTERS)
+  // Saved with the board settings, so both hosts and the next launch share them.
+  const savedFilters = useAppStoreKey('settings', savedDashboardFilters)
+  // A pick shows until the saved value changes after its write; an overlapping save can skip that publish.
+  const [pick, setPick] = useState<{
+    filters: DashboardFilters
+    savedAtWrite?: DashboardFilters
+  } | null>(null)
+  const pickIsCurrent =
+    pick !== null && (pick.savedAtWrite === undefined || pick.savedAtWrite === savedFilters)
+  const chosenFilters = pickIsCurrent ? pick.filters : savedFilters
+  const saveFilters = (next: DashboardFilters): void => {
+    setPick({ filters: next })
+    appStoreActions.updateSettingsOrThrow({ agentDashboardFilters: next }).then(
+      () =>
+        setPick((current) =>
+          current?.filters === next
+            ? {
+                filters: next,
+                savedAtWrite: savedDashboardFilters(useAppStore.getState().settings)
+              }
+            : current
+        ),
+      (error) => {
+        console.error('Failed to save dashboard filters:', error)
+        setPick((current) => (current?.filters === next ? null : current))
+      }
+    )
+  }
+  const filters = useMemo(
+    () => availableDashboardFilters(chosenFilters, snapshot.filterOptions),
+    [chosenFilters, snapshot.filterOptions]
+  )
   const [projectBoard] = useState(createDashboardBoardProjection)
   const { lanes, visibleCards, hasRelativeTimestamps } = projectBoard(
     snapshot.cards,
@@ -276,7 +319,8 @@ export function AgentKanbanBoard({
           query={query}
           onQueryChange={setQuery}
           filters={filters}
-          onFiltersChange={setFilters}
+          onFiltersChange={saveFilters}
+          canClearFilters={activeDashboardFilterCount(chosenFilters) > 0}
           searchInputRef={searchInputRef}
         />
         <div className="scrollbar-sleek flex min-h-0 flex-1 overflow-x-auto p-3">

@@ -1,3 +1,4 @@
+import type { DashboardFilters } from '../agent-status/presentation/dashboard-filters'
 import type { ThreadRowDisplay } from './thread-row-display'
 import type { AgentLaunchChoices } from '../agent-launch/choices/agent-launch-choices'
 import type { TelemetrySettings } from '../telemetry/telemetry-settings-types'
@@ -467,6 +468,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   experimentalAgentDashboardMode?: AgentDashboardMode
   /** Includes stale quiet agents as a fourth Agent Dashboard column. */
   experimentalAgentDashboardShowIdle?: boolean
+  /** Agent Dashboard filters, shared by the in-window board and the pop-out. */
+  agentDashboardFilters?: DashboardFilters
   /** One-shot migration guard for defaulting the Agents view off; later explicit opt-ins persist normally. */
   experimentalActivityDefaultedOffForAllUsers?: boolean
   /** Experimental: automatically sleep completed, resumable background agent terminals. */
