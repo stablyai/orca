@@ -4,13 +4,13 @@ import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
 import type { z } from 'zod'
-import type { ConnectorCloudStatus } from '../../shared/bots/connectors/connector-cloud-status'
+import type { ConnectorCloudStatus } from '#shared/bots/connectors/connector-cloud-status'
 import {
   connectorStopNeedsSignIn,
   SIGNED_OUT,
   type ConnectorResult
 } from './connector-cloud-request'
-import { ConnectorPollClient } from './connector-poll-client'
+import { ConnectorPollClient } from './polling/connector-poll-client'
 import { ConnectorAccountTransport, type ConnectorCallOptions } from './connector-transport'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { ConnectorReach } from './connector-reach'
@@ -19,7 +19,7 @@ import { postConnectorOutboxReply } from './connector-replies'
 import type {
   ConnectorCloudFeature,
   ConnectorConversation
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import { InviteWake } from './connector-invite-wake'
 import { connectorBotListFacts, type ConnectorBotListFacts } from './connector-bot-list-facts'
 
@@ -216,7 +216,14 @@ export class ConnectorCloud {
     options?: ConnectorCallOptions
   ): Promise<ConnectorResult<z.infer<TSchema>>> {
     const account = this.activeAccount()
-    return account ? await this.transportFor(account).call(path, body, schema, options) : SIGNED_OUT
+    // The client running now, never one that replaced it by the time the answer comes.
+    const { client } = this
+    return account
+      ? await this.transportFor(account).call(path, body, schema, {
+          ...options,
+          onBotMoved: client?.botMoved
+        })
+      : SIGNED_OUT
   }
 
   /** Reads a shares route as the signed-in account: see `InviteWake.readShares`. */
@@ -349,6 +356,9 @@ export class ConnectorCloud {
 
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
+
+  /** Asks the cloud now what it offers, rather than at the next hello. */
+  readonly refreshCloudFeatures = (): void => this.client?.sayAgain()
 
   /** Whether this host currently holds an active connector hello. */
   readonly hasActiveHello = (): boolean => this.client?.hasActiveHello() === true

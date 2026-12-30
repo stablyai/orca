@@ -1,4 +1,4 @@
-import type { SpeechModelManifest } from '../../../../../shared/speech/speech-types'
+import type { SpeechModelManifest } from '#shared/speech/speech-types'
 import type { Translate } from '@/i18n/use-translate'
 
 export function speechModelLabel(

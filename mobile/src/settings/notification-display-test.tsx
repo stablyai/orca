@@ -25,6 +25,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
   )
   const hosts = useShownRead(loadHostCatalog, { onFailed })
   const hostIds = useMemo(() => hosts?.map((host) => host.id) ?? [], [hosts])
+  const outdatedShown = outdatedHostIds.filter((hostId) => hostIds.includes(hostId))
   const clients = useAllHostClients(hostIds)
   const run = async () => {
     if (pending.current !== null) {
@@ -85,7 +86,7 @@ export function NotificationDisplayTest({ onTroubleshoot }: { onTroubleshoot: ()
         disabled={sending}
         onPress={() => void run()}
       />
-      {outdatedHostIds.map((hostId) => (
+      {outdatedShown.map((hostId) => (
         <HostUpdateNotice
           key={hostId}
           hostId={hostId}

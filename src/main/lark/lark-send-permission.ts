@@ -6,6 +6,7 @@ import {
   asLarkRecord,
   asLarkString,
   isLarkAuthError,
+  isLarkPassingSendError,
   isLarkTokenExpiredError,
   isLarkTransientError,
   LarkApiError
@@ -43,8 +44,6 @@ const PERMANENT_SEND_CODES = new Set([
   230111, // message about to self-destruct
   232009 // chat dissolved
 ])
-// Refusals that pass on their own: 230020 frequency limit; 230049 message is still being sent.
-const PASSING_SEND_CODES = new Set([230020, 230049])
 const inFlightOutcomeWrites = new Map<string, number>()
 
 export type LarkSendOutcome = 'sent' | 'missing_permission'
@@ -70,7 +69,7 @@ export const isLarkPermanentSendFailure = (error: unknown): boolean =>
 
 /** A refusal likely to last until someone changes a setting, or one Orca doesn't know. */
 export const isLarkLastingRefusal = (error: unknown): boolean =>
-  hasLarkRefusalCode(error) && !PASSING_SEND_CODES.has(error.code)
+  hasLarkRefusalCode(error) && !isLarkPassingSendError(error)
 
 type ScopeClient = Pick<LarkRestClient, 'authedGet'>
 

@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { matchesSettingsSearch } from '../search/settings-search'
@@ -116,15 +116,6 @@ export function ExperimentalPane({
         {showMacTerminalHostIdentity ? (
           <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
         ) : null}
-
-        <HostExperimentalSetting
-          id="experimental-slack-question-cards"
-          settingKey="experimentalSlackQuestionCards"
-          entry={getExperimentalSearchEntry(t).slackQuestionCards}
-          hostScope={hostScope}
-          settings={settings}
-          updateSettings={updateSettings}
-        />
 
         <HostExperimentalSetting
           id="experimental-shallow-clone-repack"

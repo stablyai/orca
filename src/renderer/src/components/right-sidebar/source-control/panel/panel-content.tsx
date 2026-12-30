@@ -32,6 +32,7 @@ export function SourceControlPanelContent({
     activeOpenRowKeys,
     branchEntries,
     branchSummary,
+    compareBaseRef,
     changeScope,
     collapsedSections,
     commitScopeFiles,
@@ -122,6 +123,7 @@ export function SourceControlPanelContent({
     statusReadError === undefined &&
     !hasUncommittedEntries &&
     branchSummary?.status === 'ready' &&
+    (compareBaseRef === null || branchSummary.baseRef === compareBaseRef) &&
     branchEntries.length === 0
 
   return (

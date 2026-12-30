@@ -1,24 +1,22 @@
 // What a paired client reads and may write of this host's settings.
 
 import type * as z from 'zod'
-import { isBotsEnabled } from '../../../../shared/bots-switch'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { normalizeGlobalWindowsRuntimeDefault } from '../../../../shared/execution-host/project-runtime-preference'
-import { hostNativeChatDefaults } from '../../../../shared/native-chat/settings/native-chat-providers'
-import { mergeWorkspaceCleanupRulesInput } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
-import { legacyLaunchTextUpdates } from '../../../../shared/agent-launch/choices/agent-launch-permission-updates'
-import { getDefaultNotificationSettings } from '../../../../shared/notifications/notification-settings-defaults'
-import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
+import { isBotsEnabled } from '#shared/bots-switch'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeGlobalWindowsRuntimeDefault } from '#shared/execution-host/project-runtime-preference'
+import { hostNativeChatDefaults } from '#shared/native-chat/settings/native-chat-providers'
+import { mergeWorkspaceCleanupRulesInput } from '#shared/workspace-cleanup/workspace-cleanup-policy'
+import { legacyLaunchTextUpdates } from '#shared/agent-launch/choices/agent-launch-permission-updates'
+import { getDefaultNotificationSettings } from '#shared/notifications/notification-settings-defaults'
+import type { NotificationSettings } from '#shared/notifications/notification-settings-types'
 import {
   applyHostChatNamingUpdate,
   projectHostChatNamingSettings
-} from '../../../../shared/settings/host-chat-naming-settings'
+} from '#shared/settings/host-chat-naming-settings'
 import type { RuntimeClientSettings } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
-import type { SettingsUpdate } from '../../../../shared/rpc-contract/client-ui/client-settings-params'
-import {
-  withoutSettingsLeftOutOfUpdateReply,
-  type SettingLeftOutOfUpdateReply
-} from './client-readable-settings'
+import type { SettingsUpdate } from '#shared/rpc-contract/client-ui/client-settings-params'
+import type { SettingLeftOutOfUpdateReply } from '#shared/rpc-contract/client-ui/client-readable-setting-declarations'
+import { withoutSettingsLeftOutOfUpdateReply } from './client-readable-settings'
 
 /** Which Orca cloud services this host registered; hosts that predate them register none. */
 export type RuntimeSharingServicePresence = {

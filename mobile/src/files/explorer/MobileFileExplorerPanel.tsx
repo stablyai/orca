@@ -16,6 +16,10 @@ import { useWorkspaceRouteHandoff } from '../../navigation/workspace-route-hando
 import { useHostQueries, useHostQuery } from '../../query/host-query'
 import { hostQueryKey, hostScopeKey } from '../../query/host-query-key'
 import { hostScreenState } from '../../query/host-query-screen-state'
+import {
+  useHostScreenConnection,
+  useHostConnectionInputs
+} from '../../transport/connection/client-context-connection-metrics'
 import { useForceReconnect } from '../../transport/connection/host-client-hooks'
 import { HostRouteNoticeBanner } from '../../components/host-connection/HostRouteNoticeBanner'
 import { useWorkspaceClient } from '../../worktree/execution-hosts/use-workspace-client'
@@ -81,8 +85,9 @@ export function MobileFileExplorerPanel(props: {
   const { hostId, worktreeId, name, embedded, headerless, onRequestClose, scrollProps } = props
   const router = useWorkspaceRouteHandoff()
   const executionHost = useWorkspaceExecutionHost()
-  const { client, state: connState } = useWorkspaceClient(hostId)
+  const { client, state: connState, pairedHostState } = useWorkspaceClient(hostId)
   const forceReconnect = useForceReconnect()
+  const connectionInputs = useHostConnectionInputs(hostId)
   const queryClient = useQueryClient()
   const scope = JSON.stringify([hostId, executionHost, worktreeId])
   const exec = executionHost ?? 'local'
@@ -326,6 +331,12 @@ export function MobileFileExplorerPanel(props: {
           connState
         )
       : 'empty-connecting'
+  const { waiting } = useHostScreenConnection(
+    pairedHostState,
+    connectionInputs,
+    t,
+    rootScreen === 'data' ? undefined : hostId
+  )
   const treeReady = rootScreen === 'data' && (rows.length > 0 || filtering)
   const listProps = {
     data: rows,
@@ -346,7 +357,7 @@ export function MobileFileExplorerPanel(props: {
     keyboardDismissMode: 'on-drag' as const
   }
   const body =
-    rootScreen !== 'data' && connState !== 'connected' ? (
+    rootScreen !== 'data' && connState !== 'connected' && !waiting ? (
       <MobileOfflineState onReconnect={rootRetry} />
     ) : rootScreen === 'empty-error' ? (
       <MobileLoadErrorState

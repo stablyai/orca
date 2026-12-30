@@ -2,11 +2,11 @@ import {
   isEmptyLinearIssueAttributeFilter,
   linearIssueAttributeFilterSignature,
   type LinearIssueAttributeFilter
-} from '../../../../../../shared/linear/issue-attribute-filter'
+} from '#shared/linear/issue-attribute-filter'
 import {
   getTaskSourceCacheScope,
   type TaskSourceContext
-} from '../../../../../../shared/work-items/task-source-context'
+} from '#shared/work-items/task-source-context'
 import type { LinearIssueListReadArgs } from '../../../../store/slices/linear/linear-slice-contract'
 
 export function isLinearIssueSearchActive(immediateQuery: string, appliedQuery: string): boolean {
@@ -50,7 +50,7 @@ export function buildLinearIssueListRequestSignature(options: {
     : 'local'
   const workspace = options.workspaceId ?? 'default'
   if (options.searchQuery && options.searchQuery.trim().length > 0) {
-    return `${sourceScope}::${workspace}::search::${options.searchQuery.trim()}`
+    return `${sourceScope}::${workspace}::search::${options.searchQuery.trim()}::${options.teamIds?.join() ?? ''}`
   }
   const signature = linearIssueAttributeFilterSignature(options.attributeFilter)
   return `${sourceScope}::${workspace}::list::${options.filter ?? 'all'}::${options.limit}::${options.teamIds?.join() ?? ''}::${signature}`

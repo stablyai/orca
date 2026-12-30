@@ -5,7 +5,7 @@ import {
   matchesGitHubWorkItemTarget,
   GitHubWorkItemTargetError
 } from '../../../../src/shared/github/work-items/work-item-target'
-import type { ItemDetailMetadataEffectsModel } from './use-mobile-tasks-item-detail-metadata-effects'
+import type { ListAndDetailEffectsModel } from '../task-list/use-mobile-tasks-list-and-detail-effects'
 import { fetchJiraIssueDetail } from '../providers/jira/mobile-jira-task-source'
 import { createJiraTask, createLinearTask } from './mobile-tasks-item-mapping'
 import {
@@ -30,8 +30,8 @@ import {
   linearIssueRead
 } from './mobile-task-item-detail-operations'
 
-export type ItemDetailLoadingInput = Pick<
-  ItemDetailMetadataEffectsModel,
+type ItemDetailLoadingInput = Pick<
+  ListAndDetailEffectsModel,
   | 'actionItem'
   | 'invalidateTaskStreams'
   | 'detailRequestItem'
@@ -134,14 +134,8 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
             commentsLoaded: details.commentsLoaded,
             labels: details.item?.labels ?? actionItem.source.labels,
             assignees: details.assignees ?? [],
-            reviewDecision: details.item?.reviewDecision ?? actionItem.source.reviewDecision,
-            reviewRequests: details.item?.reviewRequests ?? actionItem.source.reviewRequests ?? [],
-            latestReviews: details.item?.latestReviews ?? actionItem.source.latestReviews ?? [],
             headSha: details.headSha,
-            baseSha: details.baseSha,
-            pullRequestId: details.pullRequestId,
-            checks: details.checks ?? [],
-            files: details.files ?? []
+            checks: details.checks ?? []
           })
           const listedChecks = details.checks?.length
             ? buildGitHubCheckSummary(details.checks)

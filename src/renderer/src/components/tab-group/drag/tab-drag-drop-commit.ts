@@ -36,14 +36,14 @@ import {
 
 type AppState = ReturnType<typeof useAppStore.getState>
 
-export type ResolvedTabDragDrop = {
+type ResolvedTabDragDrop = {
   activeData: TabDragItemData
   targetGroupId: string
   drop: TabDrop
 }
 
 /** Resolve the drag-end event into a concrete split, reorder, or cross-group move; null on no-op. */
-export function resolveTabDragDrop({
+function resolveTabDragDrop({
   event,
   worktreeId,
   dragGeometryRef

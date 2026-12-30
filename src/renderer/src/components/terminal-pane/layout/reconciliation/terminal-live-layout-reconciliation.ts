@@ -1,9 +1,9 @@
 import type {
   TerminalPaneLayoutNode,
   TerminalPaneSplitDirection
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { collectLeafIds } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 
 /** Materialize host-published layouts for web/mobile and desktop remote-runtime tabs; local desktop splits create panes directly. */
 export function isHostAuthoritativeLayout(args: {
@@ -18,7 +18,7 @@ export function isHostAuthoritativeLayout(args: {
   )
 }
 
-export type TerminalLiveLayoutInsertion = {
+type TerminalLiveLayoutInsertion = {
   sourceLeafId: string
   sourceLeafIds: string[]
   newLeafId: string

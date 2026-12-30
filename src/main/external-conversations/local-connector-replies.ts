@@ -1,18 +1,25 @@
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createHash } from 'node:crypto'
-import { chatPaneKeySessionId } from '../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   JOURNAL_CONNECTOR_REPLY_PROSE_BYTES,
   type JournalConnectorFilledReply,
   type JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
+} from '#shared/agent-session/journal/journal-connector-reply'
+import {
+  isLocalChatAppSource,
+  type ConnectorSource,
+  type LocalChatAppSource
+} from '#shared/connectors/external-conversation-link'
+import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-chat-app-contribution'
+import { pluginAccountOfConversation } from '#shared/connectors/plugin-chat-accounts'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import { capAnswer } from '../connector-cloud/connector-snapshot'
 import type { ConversationEvent } from './external-conversation-events'
-import { connectorFailureSentence } from '../../shared/connectors/connector-failure-copy'
+import { connectorFailureSentence } from '#shared/connectors/connector-failure-copy'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import { unwrapLocalLinks } from '../../shared/markdown/unwrap-local-links'
+import { unwrapLocalLinks } from '#shared/markdown/unwrap-local-links'
 import { connectorPostAttempts } from './connector-post-attempts'
 import { botLarkApps, botTelegramBots, type Bot } from '#shared/bot-types'
 import { parseTelegramRef } from '../telegram/telegram-action-refs'
@@ -130,7 +137,7 @@ type ConversationKey = { source: string; externalId: string }
 
 // Each local connector's outbox account for a conversation, loaded with this module so a reply never
 // waits on its connector's lazy start.
-const LOCAL_REPLY_ACCOUNTS: Record<string, (externalId: string) => string | null> = {
+const LOCAL_REPLY_ACCOUNTS: Record<LocalChatAppSource, (externalId: string) => string | null> = {
   telegram: (id) => {
     const target = parseTelegramConversationExternalId(id)
     return target ? telegramReplyAccount(target.telegramBotId) : null
@@ -140,16 +147,21 @@ const LOCAL_REPLY_ACCOUNTS: Record<string, (externalId: string) => string | null
     return parsed ? larkReplyAccount(parsed.appId) : null
   },
   // A binding's conversation id is its outbox account.
-  imessage: (id) => (id.startsWith('imessage:') ? id : null)
+  imessage: (id) => (id.startsWith('imessage:') ? id : null),
+  // Switched off, nobody would ever send what is written for them.
+  plugin: (id) => (PLUGIN_CHAT_APPS_ENABLED ? `plugin:${pluginAccountOfConversation(id)}` : null)
 }
+
+/** Led by the turn's start: the same row across restarts, and before the turn's final report. */
+export const localReplyDeliveryId = (
+  reply: Pick<LocalReply, 'paneKey' | 'replyId' | 'turnId'>
+): string => reportDeliveryId(reply.turnId, reply.paneKey, reply.replyId)
 
 // Replies being written, by pane and reply id.
 const queueing = new Map<string, Promise<void>>()
 
 export function localReplyAccount(key: ConversationKey): string | null {
-  return Object.hasOwn(LOCAL_REPLY_ACCOUNTS, key.source)
-    ? LOCAL_REPLY_ACCOUNTS[key.source](key.externalId)
-    : null
+  return isLocalChatAppSource(key.source) ? LOCAL_REPLY_ACCOUNTS[key.source](key.externalId) : null
 }
 
 /** Where the outbox posts a new message in a saved group, while the bot still has that connection. */
@@ -191,8 +203,7 @@ export async function queueLocalReply(
   }
   const run = enqueueLocalFilledReply(journal, {
     account,
-    // Led by the turn's start: the same row across restarts, and before the turn's final report.
-    deliveryId: reportDeliveryId(turnId, paneKey, replyId),
+    deliveryId: localReplyDeliveryId({ paneKey, replyId, turnId }),
     conversation: key,
     sessionId: chatPaneKeySessionId(paneKey) ?? paneKey,
     prose: capAnswer(text, JOURNAL_CONNECTOR_REPLY_PROSE_BYTES),
@@ -310,6 +321,7 @@ export async function drainLocalReplies(
       if (await deliver(group[0], ids)) {
         await journal.sent(ids.map((deliveryId) => ({ account, deliveryId })))
         afterSent?.(group[0], ids)
+        localItemCards()?.replySent(account, group[0].conversation.externalId)
         localPostsSettled(ids, null)
       }
     } catch (error) {

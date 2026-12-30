@@ -14,7 +14,7 @@ import {
   Terminal,
   type LucideIcon
 } from 'lucide-react'
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-types'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-types'
 import type { PluginListEntry } from './plugin-list-entries'
 import { pluginFilterKinds } from './plugin-list-filter'
 
@@ -23,7 +23,7 @@ import { pluginFilterKinds } from './plugin-list-filter'
  * languages, translations, icons, editors, commands, machines) are keys too, so a chip reads its
  * kind's row.
  */
-export const PLUGIN_CATEGORY_ICONS: Readonly<Record<string, LucideIcon>> = {
+const PLUGIN_CATEGORY_ICONS: Readonly<Record<string, LucideIcon>> = {
   themes: Palette,
   'app-themes': Palette,
   'terminal-themes': Palette,
@@ -49,7 +49,7 @@ export const PLUGIN_CATEGORY_ICONS: Readonly<Record<string, LucideIcon>> = {
   games: Gamepad2
 }
 
-export const PLUGIN_UNKNOWN_CATEGORY_ICON: LucideIcon = Puzzle
+const PLUGIN_UNKNOWN_CATEGORY_ICON: LucideIcon = Puzzle
 
 // Why: local and dev plugins have no catalog categories, so what they add picks the icon.
 const TYPE_ICONS: Partial<Readonly<Record<PluginCatalogType, LucideIcon>>> = {

@@ -2,15 +2,15 @@ import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
 import type { PairedConnectorReturn } from './connector-return-host'
 import { signedInOrcaAccount } from './signed-in-orca-account'
-import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
+import type { BotSlackResult } from '#shared/connector-bot-slack-contract'
 import {
   CONNECTOR_TRIP_SOURCES,
   type ConnectorConnectSource
-} from '../../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { ConnectorLinkedAccount } from '#shared/connectors/connector-connect-result'
 
 /** `linked` carries what the trip linked; the account's state is refreshed before it shows. */

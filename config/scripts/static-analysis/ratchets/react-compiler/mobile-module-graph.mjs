@@ -1,6 +1,11 @@
 import path from 'node:path'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../../tool-invocation/typescript-api.mjs'
 import { isShadowed } from '../../../localization/reactive-translate/render-path-translate.mjs'
+
+let ts
+function ensureTypeScript() {
+  ts ??= getTypeScript()
+}
 
 // How mobile modules refer to each other and which of their functions run a call synchronously.
 
@@ -25,6 +30,7 @@ export function stripExtension(rel) {
 }
 
 export function moduleFunctions(sf) {
+  ensureTypeScript()
   const functions = new Map()
   for (const statement of sf.statements) {
     if (ts.isFunctionDeclaration(statement) && statement.name && statement.body) {
@@ -46,6 +52,7 @@ export function moduleFunctions(sf) {
 }
 
 export function liveCalls(node, names) {
+  ensureTypeScript()
   const calls = []
   const visit = (child) => {
     if (
@@ -63,6 +70,7 @@ export function liveCalls(node, names) {
 }
 
 export function readsSynchronously(node, fn) {
+  ensureTypeScript()
   for (let current = node.parent; current && current !== fn; current = current.parent) {
     if (
       ts.isFunctionDeclaration(current) ||

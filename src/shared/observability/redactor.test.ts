@@ -310,6 +310,20 @@ describe('redactor — server-mode path redaction', () => {
       name: 'a quoted path with a space before a separator in a stack frame',
       input: 'at open "/Users/alice/Client Secret /x/a.js":1:2',
       expected: 'at open [redacted:path]:1:2'
+    },
+    {
+      name: 'unquoted profile names with spaces',
+      input:
+        'Saved to C:\\Users\\John Smith\\Documents\\secret.txt now, C:/Users/John Smith/a now, /Users/John Smith/Documents/secret.txt now, /Users/Mary Jane Smith/x.txt now, spawn C:\\Users\\John Smith\\x.exe ENOENT',
+      expected:
+        'Saved to [redacted:path] now, [redacted:path] now, [redacted:path] now, [redacted:path] now, spawn [redacted:path] ENOENT'
+    },
+    {
+      name: 'prose, URLs and paths after an unquoted path',
+      input:
+        '/tmp/report.txt https://example.com/help now, /Users/bob read/write access denied, spawn /usr/bin/git origin/main ENOENT, C:\\Users\\bob D:\\c\\d.txt x, HOME=/Users/bob PATH=/usr/bin',
+      expected:
+        '[redacted:path] https://example.com/help now, [redacted:path] read/write access denied, spawn [redacted:path] origin/main ENOENT, [redacted:path] [redacted:path] x, HOME=[redacted:path] PATH=[redacted:path]'
     }
   ])('redacts paths in server mode: $name', ({ input, expected }) => {
     const once = redactString(input, 'server')

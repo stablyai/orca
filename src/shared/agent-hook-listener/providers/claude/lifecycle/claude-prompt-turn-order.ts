@@ -31,7 +31,7 @@ export type ClaudePromptTurns = {
   promptArrived: boolean
 }
 
-export type ClaudeTurnOrder = {
+type ClaudeTurnOrder = {
   eventName: unknown
   /** This live main-agent event is the first of a new Claude turn, whatever its event type. */
   opensTurn: boolean

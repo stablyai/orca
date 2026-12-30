@@ -9,9 +9,10 @@ import {
   useState,
   type SetStateAction
 } from 'react'
-import { useQueryClient } from '@tanstack/react-query'
+import { hashKey, useQueryClient } from '@tanstack/react-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
+import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
 import { hostStatusProbe } from '../transport/connection/host-status-probe-operations'
 import { hostConnectionEpoch, readHostStatusReply } from '../query/host-status-query'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
@@ -20,6 +21,7 @@ import { hostQueryKey, type HostQueryTarget } from '../query/host-query-key'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import { readViewBase } from '../query/host-read-client'
 import { automationListRead } from './automation-operations'
+import { noteReadTap, PollRefusedError, readAfterTap, useReadTap } from './automation-read-tap'
 import {
   automationErrorMessage,
   automationOutcomeUnknownMessage,
@@ -41,10 +43,13 @@ const PAIRED_TARGET: HostQueryTarget = { exec: 'local' }
 // Server automation events are not relayed to phones yet, so a visible server list polls.
 const SERVER_POLL_MS = 15_000
 
-async function readAutomationCatalog(client: RpcClient): Promise<AutomationCatalog> {
+async function readAutomationCatalog(
+  client: RpcClient,
+  options?: SendRequestOptions
+): Promise<AutomationCatalog> {
   const [rows, host] = await Promise.all([
-    automationListRead.request(client, {}).then(automationListRead.interpret),
-    readHostStatusReply(client).then(hostStatusProbe.interpret)
+    automationListRead.request(client, {}, options).then(automationListRead.interpret),
+    readHostStatusReply(client, options).then(hostStatusProbe.interpret)
   ])
   return {
     rows,
@@ -66,6 +71,10 @@ const automationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalo
 
 const serverAutomationCatalogQuery = defineHostQuery<typeof NO_INPUT, AutomationCatalog>({
   ...automationCatalogQuery,
+  fetch: (client, _target, _input, _previous, { queryKey }) =>
+    readAfterTap(client, hashKey(queryKey ?? []), (options) =>
+      readAutomationCatalog(client, options)
+    ),
   signal: undefined
 })
 
@@ -75,7 +84,9 @@ type ActionWarning = { failure: unknown } | typeof OUTCOME_UNKNOWN
 export function useAutomationCatalog(
   hostId: string,
   client: RpcClient | null,
-  executionHost?: ExecutionHostId
+  executionHost?: ExecutionHostId,
+  /** `tap` changes when the user opens the view; null when the app opened it by itself. */
+  { reading = true, tap = '' }: { reading?: boolean; tap?: string | null } = {}
 ) {
   const queryClient = useQueryClient()
   const t = useMobileTranslation()
@@ -90,15 +101,22 @@ export function useAutomationCatalog(
       ),
     [hostId, executionHost]
   )
+  const tapKey = hashKey(queryKey)
+  useReadTap(tapKey, server ? tap : null)
   useHostEventRouter(hostId, server ? null : client)
   const catalog = useHostQuery(
     server ? serverAutomationCatalogQuery : automationCatalogQuery,
     { hostId, client },
     queryKey[3],
     NO_INPUT,
-    { refetchInterval: server ? SERVER_POLL_MS : false }
+    { enabled: !server || reading, refetchInterval: server ? SERVER_POLL_MS : false }
   )
-  const rows = useRowsWithPausedBots(hostId, client, catalog.data?.rows ?? NO_ROWS, executionHost)
+  const rows = useRowsWithPausedBots(
+    hostId,
+    !server || reading ? client : null,
+    catalog.data?.rows ?? NO_ROWS,
+    executionHost
+  )
   // What went wrong, kept untranslated so its line follows a language change and its kind is read from the failure.
   const [actionWarning, setActionWarningState] = useState<ActionWarning | null>(null)
   // The automation of the last action; null for one not created yet.
@@ -157,6 +175,9 @@ export function useAutomationCatalog(
       }
       const warning = warningAuthority.current
       const startedAt = Date.now()
+      if (explicit) {
+        noteReadTap(tapKey)
+      }
       await queryClient.refetchQueries({ queryKey, exact: true })
       const read = queryClient.getQueryState(queryKey)
       if (
@@ -169,7 +190,7 @@ export function useAutomationCatalog(
         setActionWarning(null)
       }
     },
-    [client, queryClient, queryKey, setActionWarning]
+    [client, queryClient, queryKey, tapKey, setActionWarning]
   )
 
   async function perform<T>(
@@ -216,8 +237,13 @@ export function useAutomationCatalog(
     }
   }
   // Reads while disconnected fail fast; the screen already says it is offline.
+  // A refused poll leaves the list as it was: its server is asleep until the next tap.
   const readFailure =
-    catalog.error && !isHostNotConnectedError(catalog.error) ? catalog.error : null
+    catalog.error &&
+    !isHostNotConnectedError(catalog.error) &&
+    !(catalog.data && catalog.error instanceof PollRefusedError)
+      ? catalog.error
+      : null
   const readError = readFailure ? automationErrorMessage(readFailure, t) : null
   const actionError =
     actionWarning === null

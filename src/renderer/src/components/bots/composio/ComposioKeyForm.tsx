@@ -1,14 +1,14 @@
 // The owner's Composio key, pasted in place wherever Orca asks for it (a bot's Tools, its chat's key
 // card, Settings), straight to the bots' host; bots never see it. Saving checks it with Composio first.
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import React, { useId, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { botToolErrorMessage } from '../tools/bot-tools-client'
-import { COMPOSIO_PAGES } from '../../../../../shared/composio/composio-apps'
-import type { ComposioSetupApp } from '../../../../../shared/composio/composio-setup-card'
+import { COMPOSIO_PAGES } from '#shared/composio/composio-apps'
+import type { ComposioSetupApp } from '#shared/composio/composio-setup-card'
 import { openComposioPage, saveComposioKey } from './composio-client'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 
