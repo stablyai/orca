@@ -27,7 +27,7 @@ import type { IpcPtyTransportOptions, PtyTransport } from '../pty-transport-type
 
 // A record holds no other control characters.
 // eslint-disable-next-line no-control-regex -- terminal control sequences
-const REST_OF_STATUS_RECORD = /^[^\x00-\x1f]*(?:\x07|\x1b\\|$)/
+const REST_OF_STATUS_RECORD = /^[^\x00-\x1f]*(\x07|\x1b\\|$)/
 
 type PtyOutputCallbacks = Parameters<PtyTransport['connect']>[0]['callbacks']
 
@@ -221,10 +221,13 @@ export function createPtyOutputProcessor({
       startSeq > (before?.seq ?? Infinity) &&
       before?.partialEscapeTail.startsWith(STATUS_RECORD_START) === true &&
       REST_OF_STATUS_RECORD.test(data)
-    if (before && (continuesOutput || endsRecord)) {
-      // After missing output too: the end of a status record must not show.
+    if (continuesOutput) {
       processAgentStatusChunk = before.processAgentStatusChunk
-      ignoresOpenStatusRecord = !continuesOutput
+    } else if (endsRecord) {
+      // The end of a status record must not show, but what is left of it is no report.
+      processAgentStatusChunk = createAgentStatusOscProcessor()
+      processAgentStatusChunk(`${STATUS_RECORD_START}!`)
+      ignoresOpenStatusRecord = true
     }
   }
 
@@ -295,19 +298,15 @@ export function createPtyOutputProcessor({
     if (options.snapshotSeq !== undefined) {
       imageStatusRecord.noteImage(options.pendingEscapeTailAnsi, options.snapshotSeq)
     }
-    if (ignoresOpenStatusRecord && !REST_OF_STATUS_RECORD.test(data)) {
-      // It was no status record after all.
-      processAgentStatusChunk = createAgentStatusOscProcessor()
-      ignoresOpenStatusRecord = false
+    if (ignoresOpenStatusRecord) {
+      const rest = REST_OF_STATUS_RECORD.exec(data)
+      if (!rest) {
+        // It was no status record after all.
+        processAgentStatusChunk = createAgentStatusOscProcessor()
+      }
+      ignoresOpenStatusRecord = rest !== null && rest[1] === ''
     }
     const processed = processAgentStatusChunk(data)
-    if (ignoresOpenStatusRecord && (processed.payloads.length > 0 || processed.cleanData)) {
-      // Its middle is missing. A record that begins after some text is another one.
-      if (processed.payloadCleanOffsets?.[0] === 0) {
-        processed.payloads.shift()
-      }
-      ignoresOpenStatusRecord = false
-    }
     if (meta?.seq !== undefined) {
       processed.payloads.unshift(...imageStatusRecord.readRest(data, meta.seq - rawLength))
     } else if (meta) {
