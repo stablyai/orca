@@ -1158,6 +1158,9 @@
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway",
+      "tableCellCheckbox": {
+        "label": "Toggle checkbox"
+      },
       "toolbar": {
         "insert": "Insert",
         "codeBlock": "Code block",
@@ -29156,6 +29159,7 @@
       "removeTitle": "Remove managed account?",
       "removeFilesInUse": "Another program is still using this account's files. Close it, then try again.",
       "removeOpenCode": "Running OpenCode chats on this account stop. Your chats stay and continue on another login.",
+      "removeOpenCodeTerminalHistory": "Conversations from OpenCode terminals on this account are deleted.",
       "systemHistory": "OpenCode then saves them in this computer's own history.",
       "removeDescription": "Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.",
       "cancel": "Cancel"

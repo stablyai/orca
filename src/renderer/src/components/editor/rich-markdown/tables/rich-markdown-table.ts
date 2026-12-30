@@ -7,7 +7,13 @@ import {
   skipMarkdownBacktickRun
 } from '../../../../../../shared/markdown/markdown-code-span-scanner'
 
+import {
+  ensureSpaceAfterLeadingCellCheckbox,
+  parseTableCellInline
+} from './rich-markdown-cell-checkbox'
+
 const tokenizer = Table.config.markdownTokenizer
+const baseParseMarkdown = Table.config.parseMarkdown
 
 // Tiptap's own check of the delimiter row.
 const TABLE_START = /^[^\n]*\n(?=[^\n]*\|)[ \t|:]*-[ \t|:-]*(?:\n|$)/
@@ -124,6 +130,15 @@ export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
 )
 
 const RichMarkdownTable = Table.extend({
+  parseMarkdown(token, helpers) {
+    if (!baseParseMarkdown) {
+      return helpers.createNode('table')
+    }
+    return baseParseMarkdown.call(this, token, {
+      ...helpers,
+      parseInline: (tokens) => parseTableCellInline(tokens, helpers)
+    })
+  },
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
       ? {
@@ -176,7 +191,10 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
       const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
-          const markdown = h.renderChildren(nodes, separator)
+          const markdown = ensureSpaceAfterLeadingCellCheckbox(
+            nodes,
+            h.renderChildren(nodes, separator)
+          )
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))
             ? renderCell(markdown, htmlSuperscriptLinks, save)

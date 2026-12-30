@@ -9,7 +9,10 @@ import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-ru
 import type { NotificationDispatchRequest } from '#shared/notifications/notification-settings-types'
 import { isOwnerWorkPane } from '../bots/team-share/work-person'
 import type { BackendCoreIpcHost } from './backend-core-ipc-host'
-import { createNotificationChatFacts } from '../notifications/notification-chat-facts'
+import {
+  createNotificationChatFacts,
+  isQuietBotReply
+} from '../notifications/notification-chat-facts'
 import { notificationNeedsSlackReplyCheck } from '../notifications/notification-options'
 import { resolveNotificationWorkspace } from '../notifications/notification-workspace'
 import type { Store } from '../persistence/loading-store/store'
@@ -47,15 +50,21 @@ export function installBackendNotifications(
         )
       }
       const session = request.structuredOrigin?.sessionId
+      const owner =
+        !!request.executionHost ||
+        !request.paneKey ||
+        isOwnerWorkPane(runtime, request.paneKey, request.worktreeId)
+      const bot =
+        request.source === 'agent-task-complete' &&
+        !request.agentBotSession &&
+        chat.isBotSession(request)
       return {
-        owner:
-          !!request.executionHost ||
-          !request.paneKey ||
-          isOwnerWorkPane(runtime, request.paneKey, request.worktreeId),
-        bot:
-          request.source === 'agent-task-complete' &&
-          !request.agentBotSession &&
-          chat.isBotSession(request),
+        owner,
+        bot,
+        phoneSnoozed:
+          owner &&
+          !isQuietBotReply(request, bot || !!request.agentBotSession) &&
+          chat.isPhoneFinishSnoozed(request),
         slack:
           !!session && notificationNeedsSlackReplyCheck(request) && chat.repliesInSlack(session),
         workspace: resolveNotificationWorkspace(request, runtime.parts.catalog)

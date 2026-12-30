@@ -1,3 +1,4 @@
+import { withSignInReason, loginFailureReason } from '../../telemetry/sign-in-failure'
 import { join } from 'node:path'
 import { buildWindowsHostInteractiveLoginSpawn } from '../../providers/shell-launch/windows/windows-interactive-login-spawn'
 import { withCliRuntimeOnPath } from '../../../shared/shell/command-resolution/node-cli-command-resolution'
@@ -249,9 +250,13 @@ async function runCodexLoginProcess(
       settle(() => {
         const isEnoent = (error as NodeJS.ErrnoException).code === 'ENOENT'
         // ENOENT can mean the CLI or its Node interpreter is missing.
-        rejectPromise(
-          isEnoent ? codexLoginSpawnError(spawnConfig.codexCommand) : new Error(error.message)
-        )
+        const failure = isEnoent
+          ? codexLoginSpawnError(spawnConfig.codexCommand)
+          : new Error(error.message)
+        if (wslInfo || !isEnoent) {
+          withSignInReason(failure, wslInfo ? 'wsl_setup' : 'cli_unrunnable')
+        }
+        rejectPromise(failure)
       })
     }
 
@@ -267,17 +272,27 @@ async function runCodexLoginProcess(
       if (settled) {
         return
       }
+      const code = typeof relayExitCode === 'string' ? 1 : (relayExitCode ?? closeEventCode)
       const failure = await resolveCodexLoginCloseError({
         authJsonPath,
         initialSnapshot: initialAuthSnapshot,
         hasBaseline: !wslInfo,
         postAuthKillStarted,
-        code: relayExitCode ?? closeEventCode,
+        code,
         exitCodeUnknown: spawnConfig.interactiveLogin !== null && relayExitCode === null,
         output
       })
-      if (failure && (relayExitCode ?? closeEventCode) !== 0 && hasOAuthDenialText(output)) {
-        Object.assign(failure, { signInOutcome: 'refused' })
+      if (failure && code !== 0) {
+        if (hasOAuthDenialText(output)) {
+          Object.assign(failure, { signInOutcome: 'refused' })
+        } else if (/^Error logging in: Login cancelled$/m.test(output)) {
+          withSignInReason(failure, 'taken_over')
+        } else {
+          withSignInReason(
+            failure,
+            typeof relayExitCode === 'string' ? relayExitCode : loginFailureReason(output)
+          )
+        }
       }
       settle(() => (failure ? rejectPromise(failure) : resolvePromise()))
     }
@@ -326,12 +341,14 @@ async function assertWslCodexCliAvailable(wslInfo: {
   })
   if (result.code !== 0 && !result.environmentResolved) {
     // An unresolved login environment cannot prove the CLI is absent (#9725).
-    throw new Error('Could not check the Codex CLI in WSL. Try again.')
+    const error = new Error('Could not check the Codex CLI in WSL. Try again.')
+    throw withSignInReason(error, 'wsl_setup')
   }
   if (result.code !== 0 || result.timedOut) {
-    throw new Error(
+    const error = new Error(
       `Codex CLI is not available in WSL ${wslInfo.distro}. Install Codex in that distro or switch Account location to Windows.`,
       { cause: new Error(result.stderr.trim() || `codex lookup exited with ${result.code}`) }
     )
+    throw withSignInReason(error, result.timedOut ? 'wsl_setup' : 'cli_missing')
   }
 }
