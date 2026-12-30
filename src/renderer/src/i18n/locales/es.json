@@ -26538,6 +26538,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "No se pudo cambiar el cierre automático. Inténtalo de nuevo.",
         "badgeTooltip": "Worker de orquestación",
         "keepOpen": "Mantener abierto",
         "badge": "Worker",

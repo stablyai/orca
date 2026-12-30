@@ -1,7 +1,7 @@
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
-} from '../../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import {
   claudePlanRefusedAt,
   CLAUDE_NO_PLAN_COOLDOWN_MS
@@ -17,13 +17,13 @@ import {
   spentUntilKnownReset,
   usageRejectsLogin
 } from '../../../providers/accounts/next-account-resolution'
-import { normalizeProviderAccountOrder } from '../../../../shared/agent-accounts/provider-account-order'
-import { switchDestinationBlock } from '../../../../shared/agent-accounts/switch-destination'
-import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
-import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+import { normalizeProviderAccountOrder } from '#shared/agent-accounts/provider-account-order'
+import { switchDestinationBlock } from '#shared/agent-accounts/switch-destination'
+import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { STALE_THRESHOLD_MS as STALE } from '../../../rate-limits/service/service-types'
-import * as demandEval from '../../../../shared/agent-accounts/next-account-in-order'
-import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
+import * as demandEval from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
 import type { AgyQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import { AGY_HOST_SELECTION } from '../../../antigravity/accounts/agy-account-selection'
 import { savedChatAuthIsPersonal } from '../../../antigravity/chat/antigravity-chat-route'
