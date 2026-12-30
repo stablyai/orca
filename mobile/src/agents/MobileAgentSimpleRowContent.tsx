@@ -28,6 +28,8 @@ export function MobileAgentSimpleRowContent(props: {
   /** The row's computer when the list names computers; a bot with no request shows it. */
   computer: string | null
   feedLead?: FeedRowLead
+  /** Sessions only: read titles recede and unread times stand out; other lists keep their colours. */
+  unreadContrast?: boolean
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -70,10 +72,20 @@ export function MobileAgentSimpleRowContent(props: {
       : needYouCount === 1
         ? t('agents.sections.needYouCount_one', '{{count}} needs you', { count: 1 })
         : t('agents.sections.needYouCount_other', '{{count}} need you', { count: needYouCount })
+  const needsYouRow = rowNeedsYou(row)
+  // Unread and needs-you rows stand a little heavier than settled ones.
+  const read = props.unreadContrast === true && row.unread === false && !needsYouRow
+  const ageStyle = [
+    styles.age,
+    props.unreadContrast === true && row.unread === true && styles.ageUnread
+  ]
   const title = (
     <Text
-      // Unread and needs-you rows stand a little heavier than settled ones.
-      style={[styles.title, (row.unread === true || rowNeedsYou(row)) && styles.titleUnread]}
+      style={[
+        styles.title,
+        (row.unread === true || needsYouRow) && styles.titleUnread,
+        read && styles.titleRead
+      ]}
       numberOfLines={1}
     >
       {row.forked && lines.chatTitle ? <MobileForkMarkedName name={row.title} /> : lines.title}
@@ -86,7 +98,7 @@ export function MobileAgentSimpleRowContent(props: {
         {title}
         <View style={styles.side}>
           {mark}
-          {age ? <Text style={styles.age}>{age}</Text> : null}
+          {age ? <Text style={ageStyle}>{age}</Text> : null}
         </View>
       </View>
     )
@@ -109,7 +121,7 @@ export function MobileAgentSimpleRowContent(props: {
               {lines.detail ? ` · ${lines.place}` : lines.place}
             </Text>
           ) : null}
-          {age ? <Text style={styles.age}>{age}</Text> : null}
+          {age ? <Text style={ageStyle}>{age}</Text> : null}
         </View>
       ) : null}
       {workers ? (
@@ -165,6 +177,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textPrimary
   },
   titleUnread: { fontWeight: '500' },
+  titleRead: { color: colors.textSecondary },
+  ageUnread: { color: colors.textPrimary },
   lone: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   side: { alignItems: 'flex-end', gap: 1 },
   whereLine: { flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
