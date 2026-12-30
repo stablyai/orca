@@ -11005,6 +11005,7 @@
           "serverReplaced": "{{value0}}은(는) 이 컴퓨터와 페어링한 Orca 서버가 아닙니다. Orca가 다른 SSH 사용자로 연결하거나 서버가 다시 설치되었습니다. 여기서 ⋯ 메뉴를 열고 잊기…를 선택한 다음 SSH 호스트에 연결하여 현재 서버와 페어링하세요.",
           "6f303a89a3": "서버 전환",
           "4ae8a4a381": "서버 제거",
+          "removeForgottenWebDefault": "이 서버를 제거하면 새 프로젝트의 기본 호스트에서도 제외됩니다.",
           "removeDefaultServerRowMenuDescription": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요. 호스트의 기존 세션은 그대로 유지됩니다.",
           "connectedNewProjectsRowMenuHint": "{{value0}}에 연결되었습니다. 기본적으로 이 서버에서 새 프로젝트를 만들려면 이 서버의 ⋯ 메뉴에서 “새 프로젝트를 여기에서 열기”를 선택하세요.",
           "removeDefaultServerRowMenuBlocked": "이 서버는 새 프로젝트의 기본 호스트입니다. 제거하기 전에 서버의 ⋯ 메뉴에서 기본 호스트를 변경하세요.",
@@ -14270,6 +14271,7 @@
           "reconsent": "승인 이후 변경됨",
           "instructionalWarning": "명령이 사용자나 에이전트를 대신해 동작할 수 있습니다",
           "mcpServersWarning": "에이전트에 이 플러그인의 MCP 서버를 제공하며, 이 서버는 프로그램을 시작하고 에이전트를 대신해 동작할 수 있습니다",
+          "chatAppWarning": "채팅 앱에서 사용자로서 읽고 쓰며, 사용자 이름으로 봇에게 지시와 승인을 내릴 수 있습니다",
           "declarativeWarning": "콘텐츠 전용입니다. 코드는 실행되지 않습니다.",
           "enable": "플러그인 활성화",
           "capability": {
@@ -15616,6 +15618,7 @@
           "panel": "사이드바 패널",
           "recipe": "머신 레시피",
           "mcpServer": "MCP 서버",
+          "chatApp": "채팅 앱",
           "access": "접근 가능 범위",
           "accessLoading": "플러그인을 읽는 중…",
           "logs": "로그",
@@ -26960,7 +26963,7 @@
       "completeTitle": "가져오기 완료",
       "retry": "다시 시도",
       "done": "완료",
-      "title": "브라우저에서 가져오기",
+      "title": "브라우저 데이터 가져오기",
       "subtitle": "내장 브라우저로 가져올 데이터를 선택하세요",
       "fromLabel": "가져오기 원본",
       "noBrowsers": "이 기기에서 지원되는 브라우저를 찾지 못했습니다.",
@@ -27055,12 +27058,78 @@
       "cookiesUndecryptable_one": "쿠키 {{count}}개를 복호화할 수 없습니다. 브라우저가 완전히 종료되었는지 확인하세요.",
       "passwordsUndecryptableCsvHint_one": "저장된 비밀번호 {{count}}개를 복호화할 수 없습니다. {{browser}}에서 CSV로 내보낸 뒤 가져오세요.",
       "detectFailed": "설치된 브라우저를 찾지 못했습니다.",
+      "unavailable": "이 프로필에서 가져올 수 있는 데이터가 없습니다.",
       "folder": {
-        "expired": "계속하려면 프로필 폴더를 다시 선택하세요."
+        "copyAddress": "{{address}} 복사",
+        "reading": "프로필 확인 중…",
+        "pages_one": "최근 방문한 페이지 {{count, number}}개",
+        "pages_other": "최근 방문한 페이지 {{count, number}}개",
+        "notFound": "프로필이 없습니다. 프로필 폴더나 상위 폴더를 선택하세요.",
+        "tooMany": "이 폴더에 항목이 너무 많습니다. 개별 프로필 폴더를 선택하세요.",
+        "unreadable": "Orca에서 이 프로필을 읽을 수 없습니다. 권한을 확인하거나 다른 폴더를 선택하세요.",
+        "empty": "이 프로필에 호환되는 방문 기록이나 확장 프로그램이 없습니다.",
+        "locked": "방문 기록이 사용 중입니다. 다른 브라우저를 종료하고 다시 시도하세요.",
+        "expired": "계속하려면 프로필 폴더를 다시 선택하세요.",
+        "extensionsOff": "확장 프로그램을 가져오려면 브라우저 설정에서 확장 프로그램을 켜세요.",
+        "historyLimit": "이 프로필의 방문 기록이 가져오기 한도인 1GB를 초과합니다.",
+        "extensionLimit": "이 프로필에는 확장 프로그램이 너무 많아 한 번에 검토할 수 없습니다.",
+        "address": "브라우저에서 해당 주소를 열고 표시된 프로필 폴더 경로를 복사하세요.",
+        "invalidPath": "전체 경로를 붙여넣거나 폴더를 찾아보세요.",
+        "where": "경로를 찾는 방법",
+        "firefox": "Firefox, Zen, LibreWolf",
+        "most": "대부분의 브라우저",
+        "open": "열 주소",
+        "andCopy": "복사할 항목",
+        "profileFolder": "프로필 폴더",
+        "profilePath": "프로필 경로",
+        "extensionCount_one": "확장 프로그램 {{count}}개",
+        "extensionCount_other": "확장 프로그램 {{count}}개",
+        "none": "이 컴퓨터에서 브라우저를 찾을 수 없습니다. 사용 중인 브라우저의 위치를 지정하세요.",
+        "guide": "브라우저 데이터가 저장된 폴더를 지정하세요.",
+        "profileLabel": "프로필 폴더",
+        "paste": "경로 붙여넣기",
+        "use": "이 폴더 사용",
+        "browse": "찾아보기…",
+        "hint": "프로필이 여러 개인 폴더도 선택할 수 있습니다.",
+        "profilesIn_other": "{{browser}}의 프로필 {{count}}개",
+        "profilesIn_one": "{{browser}}의 프로필 {{count}}개"
       },
       "files": {
+        "failed": "파일을 가져올 수 없습니다. 형식을 확인하고 다시 시도하세요.",
+        "invalid": "{{file}}에 비밀번호나 쿠키가 없습니다.",
+        "large": "내보낸 파일이 너무 큽니다. 더 작은 파일을 선택하세요.",
+        "unavailable": "이 컴퓨터에서는 이 파일을 가져올 수 없습니다.",
+        "detail": "비밀번호는 CSV, 쿠키는 JSON 형식",
+        "passwords": "CSV 형식의 비밀번호",
+        "cookies": "JSON 형식의 쿠키",
+        "label": "내보낸 파일",
+        "deleteCsv": "지금 {{file}} 파일을 삭제하세요. 이 파일을 열면 누구나 비밀번호를 볼 수 있습니다.",
+        "warnCsv": "{{file}} 파일을 열면 누구나 비밀번호를 볼 수 있습니다. 가져온 후 삭제하세요.",
+        "deleteJson": "지금 {{file}} 파일을 삭제하세요. 이 파일을 열면 누구나 로그인 정보를 볼 수 있습니다.",
+        "warnJson": "{{file}} 파일을 열면 누구나 로그인 정보를 볼 수 있습니다. 가져온 후 삭제하세요.",
+        "have": "내보낸 파일이 있나요?",
         "expired": "계속하려면 내보낸 파일을 다시 선택하세요."
-      }
+      },
+      "another": "다른 브라우저",
+      "kinds": {
+        "passwords": "비밀번호",
+        "cookies": "쿠키",
+        "history": "방문 기록",
+        "extensions": "확장 프로그램"
+      },
+      "onComputer": "이 컴퓨터",
+      "moreProfiles": "외 {{count}}개",
+      "notListed": "목록에 없나요?",
+      "anotherDetail": "프로필 폴더에서 Zen, Thorium, LibreWolf 등 가져오기",
+      "chooseProfile": "프로필 {{count}}개 중 하나를 선택하세요.",
+      "profiles": "프로필",
+      "profileFolderHidden": "폴더 표시 안 됨",
+      "whichProfile": "어느 {{name}} 프로필인가요? 원하는 프로필에서",
+      "profileMatch": "주소를 여세요. {{field}} 항목이 {{folders}} 중 하나로 끝납니다.",
+      "back": "뒤로",
+      "failed": "데이터를 가져오지 못했습니다. 다시 시도하세요.",
+      "profilesCount_other": "프로필 {{count}}개",
+      "profilesCount_one": "프로필 {{count}}개"
     },
     "passkey": {
       "notice": {
@@ -27607,7 +27676,15 @@
     },
     "richMarkdown": {
       "tooLarge": "파일이 {{limit}} 리치 편집 한도보다 큽니다. 대신 소스 모드를 표시합니다.",
-      "openAnyway": "무시하고 열기"
+      "openAnyway": "무시하고 열기",
+      "tableCellCheckbox": {
+        "label": "체크박스 전환"
+      },
+      "toolbar": {
+        "insert": "삽입",
+        "codeBlock": "코드 블록",
+        "math": "수식"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "호스트가 이 파일의 워크스페이스를 찾을 수 없습니다. 삭제되었거나 호스트가 아직 이에 대해 알지 못할 수도 있습니다. 다시 시도하거나 탭 표시줄에서 이 탭을 닫으세요.",
@@ -27674,6 +27751,11 @@
         "stoppedBySignal": "{{signal}} 시그널로 중지되었습니다.",
         "timedOut": "시간이 초과되었습니다."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown 복사됨",
+      "copyAsMarkdownFailed": "Markdown을 복사하지 못했습니다.",
+      "copyAsMarkdown": "Markdown으로 복사"
     }
   },
   "featureTips": {
@@ -28539,6 +28621,7 @@
       "removeTitle": "관리 계정을 삭제할까요?",
       "removeFilesInUse": "다른 프로그램이 아직 이 계정의 파일을 사용 중입니다. 해당 프로그램을 닫고 다시 시도하세요.",
       "removeOpenCode": "이 계정에서 실행 중인 OpenCode 채팅이 중지됩니다. 채팅은 그대로 유지되며 다른 로그인 계정에서 이어집니다.",
+      "removeOpenCodeTerminalHistory": "이 계정의 OpenCode 터미널에서 나눈 대화는 삭제됩니다.",
       "systemHistory": "이 경우 OpenCode는 이 컴퓨터의 로컬 기록에 채팅을 저장합니다.",
       "removeDescription": "먼저 이 프로필을 사용하는 에이전트를 중지하세요. 삭제하면 저장된 자격 증명과 대화 데이터가 지워집니다. 시스템 로그인은 변경되지 않습니다.",
       "cancel": "취소"
@@ -29663,6 +29746,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "로드 중…",
       "retry": "다시 시도",
       "find": "저장된 필터 검색",
       "noMatch": "일치하는 필터가 없습니다.",
@@ -31367,15 +31451,8 @@
       "runsIn": "실행 위치",
       "runsInNew": "매번 새 대화",
       "resultsTo": "결과 보낼 곳",
-      "resultsToChannel": "채널",
-      "resultsToChannelNeedsSlack": "채널(먼저 Slack 연결 필요)",
       "resultsToThread": "이벤트의 스레드",
-      "resultsToThreadNeedsEvents": "이벤트의 스레드(이벤트 발생 시에만, 매번 새 대화)",
-      "resultsToThreadUnsupported": "이벤트의 스레드(Orca Cloud는 아직 지원하지 않음)",
       "resultsToNone": "보내지 않음",
-      "channelPlaceholder": "#채널 또는 Slack 링크",
-      "anyChannelPlaceholder": "채널 또는 그룹 이름",
-      "channelLabel": "채널",
       "prompt": "무엇을 할까요?",
       "when": "시점",
       "option": "봇 · {{name}}",
@@ -31388,9 +31465,6 @@
       "fieldPlaceholder": "봇 또는 프로젝트 선택",
       "search": "봇 및 프로젝트 검색...",
       "searchEmpty": "검색과 일치하는 봇이나 프로젝트가 없습니다.",
-      "resultsToLinear": "Linear 이슈",
-      "resultsToLinearNeedsLinear": "Linear 이슈(먼저 Linear 연결 필요)",
-      "linearIssuePlaceholder": "이슈 키(예: ENG-123) 또는 Linear 링크",
       "linearIssueLabel": "Linear 이슈",
       "linearIssueInvalid": "결과를 보낼 Linear 이슈를 ENG-123 형식으로 입력하세요.",
       "never": "실행 안 함",
@@ -31404,6 +31478,29 @@
       "agentInChatHelp": "채팅에서 실행하면 해당 채팅의 에이전트로 이어집니다.",
       "agentSameAsBot": "{{name}}과(와) 동일",
       "sessionInChat": "이 채팅 이어서 진행"
+    },
+    "results": {
+      "ownerDm": "내 DM",
+      "linearIssueAsk": "Linear 이슈…",
+      "useTyped": "“{{place}}” 사용",
+      "connectChatApp": "결과를 채널로 보내려면 {{name}}을(를) 채팅 앱에 연결하세요.",
+      "loading": "채널 불러오는 중…",
+      "searching": "검색 중…",
+      "typeChannel": "채널을 입력하거나 링크를 붙여 넣으세요.",
+      "more": "일부 채널만 표시됩니다. 다른 채널은 이름을 입력하거나 링크를 붙여 넣으세요.",
+      "noMatch": "검색과 일치하는 채널이 없습니다.",
+      "noChannels": "{{name}}이(가) 아직 채널이나 그룹에 없습니다. 채팅 앱에서 추가한 다음 이 목록을 다시 여세요.",
+      "issueHelp": "ENG-123 같은 키를 입력하거나 링크를 붙여 넣으세요.",
+      "channels": "채널",
+      "joins": "{{name}}이(가) 게시할 때 참여",
+      "gone": "{{name}}이(가) 더 이상 이 채널에 게시할 수 없습니다. 다른 채널을 선택하세요.",
+      "noLinear": "{{name}}이(가) 더 이상 Linear에 연결되어 있지 않습니다.",
+      "threadNeeds": "이벤트로 시작되고 매번 새 대화를 사용할 때만 작동합니다.",
+      "threadNeedsCloud": "Orca Cloud는 아직 지원하지 않습니다.",
+      "issueSearch": "이슈 키 또는 링크",
+      "search": "검색하거나 링크 붙여넣기",
+      "failed": "{{app}}의 채널을 불러오지 못했습니다",
+      "retry": "다시 시도"
     },
     "botEvents": {
       "label": "이벤트",
