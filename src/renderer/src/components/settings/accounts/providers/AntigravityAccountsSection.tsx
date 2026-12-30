@@ -1,4 +1,8 @@
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
+import { ANTIGRAVITY_CLI_LOGIN_ID } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
+import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
+import { useAgentCliUpdate } from '@/components/agent-cli-update/use-agent-cli-update'
+import { toast } from 'sonner'
 import { runWithFinally } from '@/lib/run-with-finally'
 import { useContext, useEffect, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
@@ -40,9 +44,7 @@ import {
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
-import { SignInAgainButton } from '../account-problem'
 import { AccountRowActionButton } from '../provider-account-list'
-import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
 import {
   agyExpiredOn,
@@ -55,6 +57,11 @@ import {
   type AntigravityAccountAction,
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
+import {
+  agyTooOldForSavedAccounts,
+  antigravityCliLoginView,
+  antigravityClosedRow
+} from './antigravity-cli-login-view'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
 
 export function AntigravityAccountsSection({
@@ -67,6 +74,7 @@ export function AntigravityAccountsSection({
   limits,
   accountUsage,
   inactiveReads,
+  cliLoginUsage,
   renameHostLabel,
   ownerPlatform
 }: {
@@ -79,6 +87,7 @@ export function AntigravityAccountsSection({
   limits?: Parameters<typeof agyAccountView>[1]
   accountUsage?: Parameters<typeof agyAccountView>[2]
   inactiveReads?: Parameters<typeof agyAccountView>[3]
+  cliLoginUsage?: Parameters<typeof agyAccountView>[1]
   renameHostLabel: string | null
   ownerPlatform?: string | null
 }): React.JSX.Element {
@@ -173,7 +182,7 @@ export function AntigravityAccountsSection({
   /** `keepShown`: a background re-read, which leaves an error on screen. */
   async function perform(
     action: AntigravityAccountAction | 'Reorder',
-    argument: string | readonly string[] | undefined,
+    argument: string | readonly string[] | null | undefined,
     keepShown: boolean
   ) {
     const accountId = typeof argument === 'string' ? argument : undefined
@@ -188,13 +197,14 @@ export function AntigravityAccountsSection({
             return
           }
           const startedAt = captureSequence()
-          if (action === 'Select' && accountId) {
-            setSelectingId(accountId)
+          if (action === 'Select' && (accountId || argument === null)) {
+            const chosen = accountId ?? null
+            setSelectingId(chosen ?? ANTIGRAVITY_CLI_LOGIN_ID)
             const previous = state
             const next = await selectAntigravityAccount(
               owner,
               target,
-              accountId,
+              chosen,
               readAntigravityRunningSessionsPolicy()
             )
             apply(next, startedAt)
@@ -204,10 +214,10 @@ export function AntigravityAccountsSection({
                 target,
                 previous,
                 next,
-                accountId
+                accountId: chosen
               }) !== 'handled'
             ) {
-              announceAntigravityAccountSwitch(next, accountId, target.runtime === 'host')
+              announceAntigravityAccountSwitch(next, chosen, target.runtime === 'host')
             }
             return
           }
@@ -216,7 +226,7 @@ export function AntigravityAccountsSection({
               ? await reorderAntigravityAccounts(
                   owner,
                   target,
-                  typeof argument === 'object' ? argument : []
+                  Array.isArray(argument) ? argument : []
                 )
               : await callAntigravityAccounts(owner, target, action, accountId)
           apply(next, startedAt)
@@ -232,15 +242,17 @@ export function AntigravityAccountsSection({
           ) {
             await refresh({ fresh: true, quiet: true })
           }
+          const message =
+            cause instanceof Error
+              ? hostRpcErrorText(cause, t)
+              : 'Antigravity account action failed.'
+          if (action === 'ReadCurrent' && state?.signedOutAccountIds) {
+            toast.error(message)
+            return
+          }
           // A background re-read fails quietly, and a failed switch says why in its toast.
           if (mounted.current && !keepShown && action !== 'Select') {
-            setActionError({
-              message:
-                cause instanceof Error
-                  ? hostRpcErrorText(cause, t)
-                  : 'Antigravity account action failed.',
-              accountId: accountId ?? null
-            })
+            setActionError({ message, accountId: accountId ?? null })
           }
         }
       },
@@ -256,15 +268,70 @@ export function AntigravityAccountsSection({
   useOnLaterChange(accountSwitchingEnabled ? 'on' : 'off', () => void reread())
   const view = agyAccountView(state, limits, accountUsage, inactiveReads)
   const login = state?.currentAccount
-  const unsaved = login && !login.unread && !state?.activeAccountId
+  const { installedVersion } = useAgentCliUpdate(chats ? owner : null, 'antigravity')
+  const privateLogins = state?.signedOutAccountIds !== undefined
+  const unsaved = login && !privateLogins && !login.unread && !state?.activeAccountId
   const fallback = t('accounts.antigravity.saved', 'Saved Google account')
   const showSetup = !query || match('agy')
   const showCurrent = showSetup || Boolean(unsaved && match(login.email, login.subject))
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
-  const expiredText = agyExpiredOn(view.currentExpiredAt, locale, t)
-  const launch = view.launchAccount
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
+  const oldAgy = agyTooOldForSavedAccounts(state, installedVersion, ownerPlatform)
+  const addBlocked = antigravityAddDisabledReason(t, {
+    chats,
+    chatsHere,
+    state,
+    listFailed: Boolean(listError),
+    agyInstalled,
+    oldAgy,
+    expired: view.currentExpiredAt !== undefined,
+    busy,
+    signIn
+  })
+  const startAdd = () => {
+    directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+    signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
+  }
+  const cli = antigravityCliLoginView({
+    state,
+    view,
+    live: limits,
+    lastRead: cliLoginUsage,
+    here: owner.kind === 'local',
+    host: label,
+    tooOld: oldAgy,
+    signIn: { start: startAdd, disabled: Boolean(addBlocked) },
+    matches: (...values) => showSetup || match(...values),
+    locale,
+    t
+  })
+  const updateAgy = oldAgy ? (
+    <AgentCliUpdateButton
+      detectionTarget={environmentId ? { kind: 'runtime', environmentId } : { kind: 'local' }}
+      agent="antigravity"
+      label={t('accounts.antigravity.updateAgy', 'Update agy')}
+      size="toolbar"
+    />
+  ) : null
+  const closed = antigravityClosedRow({
+    state,
+    view,
+    cli,
+    updateAgy,
+    current,
+    name,
+    problem: expired ? agyExpiredOn(view.currentExpiredAt, locale, t) : null,
+    signInAgain: signInControls && {
+      disabled: busy || signIn.signInDisabled,
+      start: (accountId) => {
+        // The link, the pasted code and Cancel show inside the open provider.
+        directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
+        signIn.addAccount(accountId)
+      }
+    },
+    t
+  })
   const reorder =
     reorderEnabled && (ownerKind === 'local' || remoteCanReorder)
       ? (ids: string[]) => void run('Reorder', ids)
@@ -284,22 +351,10 @@ export function AntigravityAccountsSection({
       headerAction={
         <AntigravityAddAccountMenu
           provider={name}
-          googleBlocked={antigravityAddDisabledReason(t, {
-            chats,
-            chatsHere,
-            state,
-            listFailed: Boolean(listError),
-            agyInstalled,
-            expired: view.currentExpiredAt !== undefined,
-            busy,
-            signIn
-          })}
+          googleBlocked={addBlocked}
           gateway={chatAuth.gateway}
           otherMethods={chatsHere ? chatAuth.otherMethods : []}
-          onSignIn={() => {
-            directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-            signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
-          }}
+          onSignIn={startAdd}
           onPick={(method) => {
             directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
             chatAuth.edit(method)
@@ -307,39 +362,29 @@ export function AntigravityAccountsSection({
         />
       }
       refreshAction={
-        <AccountRowActionButton
-          className="size-8"
-          icon={<RefreshCw className="size-3.5" />}
-          label={t('accounts.antigravity.refresh', 'Refresh accounts')}
-          pending={busy}
-          onClick={() => {
-            void run('List')
-            chatAuth.retry()
-          }}
-        />
-      }
-      signInAgain={
-        !expired || state?.agyAdcAuth ? null : signInControls ? (
-          <SignInAgainButton
-            identity={joinAccountDetails([name, current])}
-            problem={{ lines: [expiredText] }}
-            disabled={busy || signIn.signInDisabled}
-            onSignIn={() => {
-              // The link, the pasted code and Cancel show inside the open provider.
-              directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
-              signIn.addAccount()
+        // The closed row has no room for it beside a button.
+        privateLogins && closed.button ? undefined : (
+          <AccountRowActionButton
+            className="size-8"
+            icon={<RefreshCw className="size-3.5" />}
+            label={t('accounts.antigravity.refresh', 'Refresh accounts')}
+            pending={busy}
+            onClick={() => {
+              void run('List')
+              chatAuth.retry()
             }}
           />
-        ) : (
-          <span className="text-xs text-muted-foreground">{expiredText}</span>
         )
       }
+      shortSignIn={closed.short}
+      signInAgain={closed.button}
       signIn={google && <AntigravityAccountSignIn signIn={signIn} busy={busy} />}
       finishingSignIn={finishingSignIn}
-      current={current}
+      current={closed.current}
+      currentHint={closed.hint}
       configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
-      limits={launch && !expired && !state?.agyAdcAuth ? view.readings.get(launch.id) : undefined}
-      matches={showCurrent}
+      limits={closed.limits}
+      matches={showCurrent || cli !== null}
       matchedCount={
         query
           ? state?.accounts.filter((account) => match(agyAccountSearchText(account, fallback)))
@@ -353,7 +398,9 @@ export function AntigravityAccountsSection({
       <AntigravityAgyAccountRows
         state={state}
         view={view}
-        showCurrent={showCurrent}
+        showCurrent={showCurrent && !privateLogins}
+        cli={cli}
+        updateAgy={updateAgy}
         selectingId={selectingId}
         showSetup={showSetup}
         error={error}
@@ -376,7 +423,7 @@ export function AntigravityAccountsSection({
         terminalOnly={chatAuth.skipsGoogleLogin}
         {...(signInControls ? { signIn: signInControls } : {})}
       />
-      {chats && showSetup ? (
+      {chats && showSetup && !(updateAgy && view.launchAccount) ? (
         <AntigravityAgyCliRow
           owner={owner}
           installed={agyInstalled}

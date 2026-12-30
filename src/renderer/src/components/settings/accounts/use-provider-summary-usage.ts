@@ -15,6 +15,10 @@ export function useProviderSummaryUsage(
     'rateLimits',
     (rateLimits) => rateLimits.inactiveAntigravityReads
   )
+  const localAgyCliLogin = useAppStoreKey(
+    'rateLimits',
+    (rateLimits) => rateLimits.antigravityCliLogin
+  )
   const geminiUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.gemini)
   const openCodeUsage = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.opencodeGo)
   const openCodeConfigured = useAppStoreKey(
@@ -49,6 +53,11 @@ export function useProviderSummaryUsage(
         ? isRemoteAccountScope
           ? remoteRateLimits?.inactiveAntigravityReads
           : localAgyReads
+        : undefined,
+      cliLoginUsage: matchesAgyRuntime
+        ? isRemoteAccountScope
+          ? remoteRateLimits?.antigravityCliLogin
+          : localAgyCliLogin
         : undefined
     }
   }

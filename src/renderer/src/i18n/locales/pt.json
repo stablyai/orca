@@ -29603,6 +29603,8 @@
       "dismissVerification": "Dispensar",
       "addExpired": "Faça login novamente na conta expirada primeiro.",
       "addInstall": "Instale a CLI agy neste host para adicionar uma conta.",
+      "addUpdate": "Atualize a CLI agy neste host para adicionar uma conta.",
+      "updateAgy": "Atualizar agy",
       "addPlatform": "Use agy em um terminal para fazer login neste host.",
       "addWsl": "Faça login com agy no seu terminal WSL para adicionar uma conta."
     },

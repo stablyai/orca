@@ -28342,6 +28342,8 @@
       "dismissVerification": "Descartar",
       "addExpired": "Vuelve a iniciar sesión en la cuenta caducada primero.",
       "addInstall": "Instala la CLI de agy en este host para agregar una cuenta.",
+      "addUpdate": "Actualiza la CLI de agy en este host para agregar una cuenta.",
+      "updateAgy": "Actualizar agy",
       "addPlatform": "Usa agy en una terminal para iniciar sesión en este host.",
       "addWsl": "Inicia sesión con agy en tu terminal WSL para agregar una cuenta."
     },

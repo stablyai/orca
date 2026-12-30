@@ -29,8 +29,8 @@ export function agyAccountView(
   readings: Map<string, ProviderRateLimits>
   unreadStatus: ReturnType<typeof antigravityUnreadStatusResolver>
 } {
-  // agy normally renews expired tokens on the next run.
-  const current = state?.currentAccount
+  // agy normally renews expired tokens on the next run. A login of its own row says so there.
+  const current = state?.signedOutAccountIds ? null : state?.currentAccount
   const currentExpiredAt =
     current?.expiredAt !== undefined &&
     (current.cannotRefresh || state?.agyAdcAuth || state?.chatAgySignedOut)
@@ -44,7 +44,8 @@ export function agyAccountView(
     state.accounts.some((account) => account.id === state.selectedAccountId)
       ? state.selectedAccountId
       : null
-  const launchId = launchesUse ?? state?.activeAccountId
+  const launchId =
+    launchesUse ?? (state?.signedOutAccountIds ? state.selectedAccountId : state?.activeAccountId)
   const launchAccount = state?.accounts.find((account) => account.id === launchId)
   const readings = new Map<string, ProviderRateLimits>()
   if (!limits?.usageMetadata?.unverifiableOwner) {

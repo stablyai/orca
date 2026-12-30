@@ -50,15 +50,20 @@ export function cliLoginIsSaved(
   )
 }
 
+/** The provider whose + it starts, or that sign-in itself where the provider's own section holds it. */
+type CliLoginSignIn =
+  | { provider: 'claude' | 'codex'; signIn?: undefined }
+  | { provider?: undefined; signIn: { start: () => void; disabled: boolean } }
+
 /** The sign-in that + starts, on the CLI login's own row: `hint` says why it is offered there. */
 function StartSignInButton({
   provider,
+  signIn,
   identity,
   label,
   hint,
   noLogin = false
-}: {
-  provider: 'claude' | 'codex'
+}: CliLoginSignIn & {
   identity: string
   label: string
   hint: string
@@ -66,21 +71,21 @@ function StartSignInButton({
 }): React.JSX.Element | null {
   const directory = useContext(ProviderDirectory)
   const trackAction = useTrackAccountAction()
-  if (!directory) {
+  const start = signIn ?? (provider && directory?.signInNew(provider))
+  if (!start) {
     return null
   }
-  const { start, disabled } = directory.signInNew(provider)
   return (
     <AccountTextTooltip text={hint}>
       <Button
         type="button"
         variant="outline"
         size="toolbar"
-        disabled={disabled}
+        disabled={start.disabled}
         aria-label={`${label} · ${identity}`}
         onClick={() => {
           trackAction(noLogin ? 'sign_in_again' : 'add_cli_login')
-          start()
+          start.start()
         }}
       >
         {label}
@@ -90,10 +95,7 @@ function StartSignInButton({
 }
 
 /** Signs in to the CLI's account once more, as an account Orca keeps. The CLI's login stays as it is. */
-export function AddCliLoginButton(props: {
-  provider: 'claude' | 'codex'
-  identity: string
-}): React.JSX.Element {
+export function AddCliLoginButton(props: CliLoginSignIn & { identity: string }): React.JSX.Element {
   const t = useTranslate()
   return (
     <StartSignInButton
@@ -108,11 +110,9 @@ export function AddCliLoginButton(props: {
 }
 
 /** Where the CLI has no login at all: adds an account to Orca and puts it in use. */
-export function NoCliLoginButton(props: {
-  provider: 'claude' | 'codex'
-  identity: string
-  hint: string
-}): React.JSX.Element {
+export function NoCliLoginButton(
+  props: CliLoginSignIn & { identity: string; hint: string }
+): React.JSX.Element {
   const t = useTranslate()
   return <StartSignInButton {...props} label={t('accounts.cliLogin.signIn', 'Sign in')} noLogin />
 }

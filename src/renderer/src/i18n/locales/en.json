@@ -29128,6 +29128,8 @@
       "addPlatform": "Use agy in a terminal to sign in on this host.",
       "addAdc": "This host uses gcloud. Unset AGY_ADC_AUTH to add a Google account.",
       "addInstall": "Install the agy CLI on this host to add an account.",
+      "addUpdate": "Update the agy CLI on this host to add an account.",
+      "updateAgy": "Update agy",
       "addExpired": "Sign in again to the expired account first.",
       "addCheck": "Checking Antigravity sign-in availability…",
       "replaceKeyMenu": "Replace key…",

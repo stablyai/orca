@@ -29055,6 +29055,8 @@
       "dismissVerification": "Schließen",
       "addExpired": "Melde dich zuerst erneut beim abgelaufenen Konto an.",
       "addInstall": "Installiere die agy-CLI auf diesem Host, um ein Konto hinzuzufügen.",
+      "addUpdate": "Aktualisiere die agy-CLI auf diesem Host, um ein Konto hinzuzufügen.",
+      "updateAgy": "agy aktualisieren",
       "addPlatform": "Verwende agy in einem Terminal, um dich auf diesem Host anzumelden.",
       "addWsl": "Melde dich mit agy in deinem WSL-Terminal an, um ein Konto hinzuzufügen."
     },

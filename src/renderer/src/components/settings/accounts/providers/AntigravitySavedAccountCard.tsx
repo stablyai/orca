@@ -40,6 +40,7 @@ export function AntigravitySavedAccountCard({
   busy,
   rename,
   signInAgain,
+  updateAgy,
   savedAccountFallback,
   t,
   onSelect,
@@ -64,9 +65,12 @@ export function AntigravitySavedAccountCard({
   busy: boolean
   rename?: AntigravityAccountRename
   signInAgain?: { disabled: boolean; onClick: () => void }
+  /** The update this account needs before it works. */
+  updateAgy?: React.ReactNode
   savedAccountFallback: string
   t: Translate
-  onSelect: () => void
+  /** Absent while this account can't be used. */
+  onSelect?: () => void
   onRemove: () => void
   onTogglePause?: () => void
 }): React.JSX.Element {
@@ -183,7 +187,9 @@ export function AntigravitySavedAccountCard({
       selecting={selecting}
       selectDisabled={busy}
       action={
-        problem && signInAgain ? (
+        updateAgy ? (
+          updateAgy
+        ) : problem && signInAgain ? (
           <SignInAgainButton
             identity={label}
             problem={problem}
@@ -192,6 +198,7 @@ export function AntigravitySavedAccountCard({
           />
         ) : undefined
       }
+      shortAction={Boolean(updateAgy)}
       menu={moreMenu}
     />
   )

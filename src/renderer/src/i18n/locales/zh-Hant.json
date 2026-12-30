@@ -29037,6 +29037,8 @@
       "addCheck": "正在檢查 Antigravity 登入可用性…",
       "addExpired": "請先重新登入已過期的帳戶。",
       "addInstall": "請在此主機上安裝 agy CLI 以新增帳戶。",
+      "addUpdate": "請更新此主機上的 agy CLI 以新增帳戶。",
+      "updateAgy": "更新 agy",
       "addPlatform": "請在終端機中使用 agy 在此主機上登入。",
       "addWsl": "請在 WSL 終端機中使用 agy 登入以新增帳戶。",
       "replaceKeyMenu": "更換金鑰…",
