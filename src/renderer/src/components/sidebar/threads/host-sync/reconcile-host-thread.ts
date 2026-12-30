@@ -113,6 +113,7 @@ function backSinceDelete(
         ...row,
         ...snoozeOf(),
         deleted: undefined,
+        archived: undefined,
         done: false,
         completionAt: undefined,
         title: last.title,

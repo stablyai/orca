@@ -117,7 +117,9 @@ function isSnoozedElsewhere(
     if (worker ? worker === 'same' : isQuietThreadFinish(row, news)) {
       return true
     }
-    endSharedSnooze(profile, row, now)
+    if (!row.snoozeFromHost) {
+      endSharedSnooze(profile, row, now)
+    }
   }
   return false
 }
