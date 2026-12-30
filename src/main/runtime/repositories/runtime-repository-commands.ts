@@ -9,7 +9,7 @@ import {
   LazyRuntimeServerEnvironmentCommands
 } from '../construction/lazy-runtime-host-controllers'
 import type { Repo } from '#shared/repository/repo-types'
-import { keepAddedProject } from '../../workspaces/catalog/project-add-claims'
+import { keepAddedProject } from '../../persistence/tracking-repos/project-add-claims'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimeRepoSelector } from '../workspaces/catalog/runtime-repo-selector'
 import { RuntimeProjectHostSetupController } from './runtime-project-host-setup-controller'

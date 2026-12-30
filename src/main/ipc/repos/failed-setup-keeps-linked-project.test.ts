@@ -17,7 +17,7 @@ import {
   keepAddedProject,
   releaseProjectRow,
   runProjectAdd
-} from '../../workspaces/catalog/project-add-claims'
+} from '../../persistence/tracking-repos/project-add-claims'
 import { addLocalRepoFromPath } from './local-repo-registration'
 import { registerRepoCreationHandlers } from './repo-creation-handlers'
 import { registerProjectHostSetupHandlers } from './project-host-setup-handlers'
