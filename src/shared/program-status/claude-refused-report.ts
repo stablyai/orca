@@ -33,6 +33,23 @@ export function isClaudeTerminalSignOut(normalized: string): boolean {
   )
 }
 
+export const CLAUDE_ACCOUNT_ON_HOLD_ERROR = 'account_on_hold'
+export const CLAUDE_ACCOUNT_ON_HOLD_MESSAGE =
+  "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted"
+
+const CLAUDE_ACCOUNT_ON_HOLD_TEXT =
+  /^Your account is on hold and can't use Claude Code\. View details or appeal: https:\/\/claude\.ai\/restricted(?: \(Reference: TS-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\))?$/
+
+/** Exact untyped match for a real error carrying Claude's hold sentence and optional reference. */
+export function isClaudeAccountOnHoldText(text: string | null | undefined): boolean {
+  const trimmed = text?.trim()
+  return Boolean(trimmed && trimmed.length <= 160 && CLAUDE_ACCOUNT_ON_HOLD_TEXT.test(trimmed))
+}
+
+/** Matches a row already marked noSubscription whose detail is a hold, even if reworded. */
+export const isClaudeAccountOnHoldDetail = (text: unknown): boolean =>
+  typeof text === 'string' && text.trimStart().startsWith('Your account is on hold')
+
 /** Claude reports a turn refused with a 403 as a sign-in block, but any other failed request as `error`.
  *  It is back at its prompt after both, so only a real sign-out waits for a person (#95799). */
 export function claudeRefusalAsFailedTurn(report: ProgramStatusReport): ProgramStatusReport {

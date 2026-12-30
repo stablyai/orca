@@ -139,6 +139,7 @@ export const automaticAccountSwitchAttemptSchema = lazyZodSchema(() =>
       failure_class: automaticAccountSwitchFailureClassSchema.optional(),
       onward: z.boolean(),
       onward_cause: z.enum(onwardCauses).optional(),
+      refusal: z.enum(['hold', 'plan']).optional(),
       hop: z.number().int().min(0).max(5),
       runtime: automaticAccountSwitchRuntimeSchema
     })

@@ -158,6 +158,132 @@ it("records Claude's refusal of an account without a plan once, in Claude's word
   expect(facts(true)).toEqual([undefined])
 })
 
+const HOLD_SENTENCE =
+  "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted"
+const HOLD_WITH_REF = `${HOLD_SENTENCE} (Reference: TS-12345678-1234-4123-8123-123456789abc)`
+
+const statusFailures = (items: AgentJournalRenderItem[]) =>
+  items.flatMap(({ body }) =>
+    body.kind === 'status' && body.tone === 'error'
+      ? [{ text: body.text, fact: readAgentSessionFailureFact(body.failure) }]
+      : []
+  )
+
+it('marks typed and untyped API-error holds once, ignoring prose, child frames, gateways and 403s', () => {
+  const run = (
+    frame: Record<string, unknown>,
+    { externalAuth = false, result }: { externalAuth?: boolean; result?: string } = {}
+  ) => {
+    const { items, send } = claudeChat({ externalAuth: () => externalAuth })
+    send(frame)
+    if (result !== undefined) {
+      send(errResult(403, result, { terminal_reason: 'api_error' }))
+    }
+    return statusFailures(items)
+  }
+  const typed = run(authAssistant('a-hold', HOLD_WITH_REF, { error: 'account_on_hold' }), {
+    result: HOLD_WITH_REF
+  })
+  expect(typed).toHaveLength(1)
+  expect(typed[0].fact).toMatchObject({ kind: 'providerResponseFailed', noSubscription: true })
+  expect(typed[0].text).toContain(HOLD_WITH_REF)
+
+  const missingDetail = run(authAssistant('a-hold-empty', '', { error: 'account_on_hold' }))
+  expect(missingDetail).toHaveLength(1)
+  expect(missingDetail[0].fact).toMatchObject({
+    kind: 'providerResponseFailed',
+    noSubscription: true,
+    detail: { text: HOLD_SENTENCE }
+  })
+
+  const untypedApi = run({
+    ...authAssistant('a-hold-untyped', HOLD_WITH_REF),
+    error: undefined
+  })
+  expect(untypedApi).toHaveLength(1)
+  expect(untypedApi[0].fact).toMatchObject({ kind: 'providerResponseFailed', noSubscription: true })
+
+  // Negatives: external auth/gateway, child frame, quoted prose without API error marker, generic 403.
+  expect(
+    run(authAssistant('a-ext', HOLD_WITH_REF, { error: 'account_on_hold' }), { externalAuth: true })
+  ).toEqual([])
+  expect(
+    run(
+      authAssistant('a-child', HOLD_WITH_REF, {
+        error: 'account_on_hold',
+        parent_tool_use_id: 'toolu_child'
+      })
+    )
+  ).toEqual([])
+  expect(
+    run({
+      type: 'assistant',
+      uuid: 'a-prose',
+      message: {
+        id: 'msg_prose',
+        role: 'assistant',
+        model: 'claude-opus-5-5',
+        content: [{ type: 'text', text: HOLD_SENTENCE }]
+      }
+    })
+  ).toEqual([])
+  const generic403 = run(
+    authAssistant('a-403', 'API Error: 403 Forbidden', { api_error_status: 403 })
+  )
+  expect(generic403[0]?.fact?.noSubscription).toBeUndefined()
+})
+
+it('marks result-only holds and upgrades generic auth rows in place, ignoring non-hold results', () => {
+  const resultOnly = claudeChat()
+  resultOnly.send(errResult(403, HOLD_WITH_REF, { terminal_reason: 'api_error' }))
+  expect(turnOutcome(resultOnly.items)).toBe('failure')
+  expect(statusFailures(resultOnly.items)).toEqual([
+    expect.objectContaining({
+      text: expect.stringContaining(HOLD_WITH_REF),
+      fact: expect.objectContaining({ kind: 'providerResponseFailed', noSubscription: true })
+    })
+  ])
+
+  const upgraded = claudeChat()
+  upgraded.send(authAssistant('a-generic', 'Failed to authenticate.', { api_error_status: 403 }))
+  upgraded.send(errResult(403, HOLD_WITH_REF, { terminal_reason: 'api_error' }))
+  expect(statusFailures(upgraded.items)).toHaveLength(1)
+  expect(statusFailures(upgraded.items)[0]?.fact).toMatchObject({
+    kind: 'providerResponseFailed',
+    noSubscription: true,
+    detail: { text: HOLD_WITH_REF }
+  })
+
+  for (const frame of [
+    errResult(403, `Quoted: ${HOLD_SENTENCE}`, { terminal_reason: 'api_error' }),
+    errResult(403, UPSTREAM_403, { terminal_reason: 'api_error' }),
+    errResult(403, 'API Error: 403 Forbidden', { terminal_reason: 'api_error' }),
+    { ...interrupted, result: HOLD_SENTENCE }
+  ]) {
+    const neg = claudeChat()
+    neg.send(frame)
+    expect(statusFailures(neg.items).some((row) => row.fact?.noSubscription)).toBe(false)
+  }
+})
+
+it('marks a retried 403 account_on_hold without marking generic 403 or external-auth retries', () => {
+  const run = (error: string, externalAuth = false) => {
+    const { items, send } = claudeChat({ externalAuth: () => externalAuth })
+    send({ ...retry(403, 1), error })
+    send(interrupted)
+    return statusFailures(items)
+  }
+  const held = run('account_on_hold')
+  expect(held).toHaveLength(1)
+  expect(held[0].fact).toMatchObject({
+    kind: 'providerResponseFailed',
+    noSubscription: true,
+    detail: { text: HOLD_SENTENCE }
+  })
+  expect(run('authentication_failed')[0]?.fact?.noSubscription).toBeUndefined()
+  expect(run('account_on_hold', true)[0]?.fact?.noSubscription).toBeUndefined()
+})
+
 it('classifies HTTP 403, subagent 403, and transcript camelCase apiErrorStatus 403 as providerResponseFailed', () => {
   const { items, send } = claudeChat()
   send(authAssistant('a-403', UPSTREAM_403))

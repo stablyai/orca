@@ -8,6 +8,7 @@ import type { PaneRestartWorker } from '../lifecycle/pane-restart-worker'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
 import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import { noSubscriptionRefusal } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { automaticSwitchCutIdentity } from '../../../providers/accounts/automatic-account-switch'
 import {
   runTrackedTerminalAccountSwitch,
@@ -358,17 +359,18 @@ export async function runTerminalSwitch(args: {
     args.onward,
     args.onwardAccount
   )
-  const answer = await runTrackedTerminalAccountSwitch(
-    args.adapter.provider,
-    args.reportAttempt,
-    () =>
-      args.adapter.switch({
-        provider: args.adapter.provider,
-        hostId: LOCAL_EXECUTION_HOST_ID,
-        cuts: [cut],
-        isCurrent: args.isCurrent,
-        commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
-      })
+  const refusal = noSubscriptionRefusal(cut.onward?.noSubscription)
+  const reportAttempt: typeof trackAutomaticAccountSwitchAttempt = refusal
+    ? (props) => args.reportAttempt({ ...props, refusal })
+    : args.reportAttempt
+  const answer = await runTrackedTerminalAccountSwitch(args.adapter.provider, reportAttempt, () =>
+    args.adapter.switch({
+      provider: args.adapter.provider,
+      hostId: LOCAL_EXECUTION_HOST_ID,
+      cuts: [cut],
+      isCurrent: args.isCurrent,
+      commitAtCut: async (_trigger, run) => (args.isCurrent() ? run() : undefined)
+    })
   )
   return answer && 'deferred' in answer && !answer.reasons.length ? undefined : answer
 }

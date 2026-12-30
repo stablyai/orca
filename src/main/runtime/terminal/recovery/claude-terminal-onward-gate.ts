@@ -2,6 +2,7 @@ import { paneIdentityKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalUsageLimitDeps } from './terminal-usage-limit-detect'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE as CONTINUE_PROMPT } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { CLAUDE_ACCOUNT_ON_HOLD_ERROR } from '#shared/program-status/claude-refused-report'
 import { classifyClaudeTerminalAuthFailure } from '../../../claude/structured/journal/claude-auth-error-classification'
 import type { PendingDeliveries, PendingTerminalOnward } from './terminal-outcome-tracking'
 
@@ -59,17 +60,20 @@ export function takeClaudeTerminalOnward(
   if (!pending.accepted || pending.superseded || !pending.opening) {
     return null
   }
-  const auth = classifyClaudeTerminalAuthFailure(
-    row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
-  )
+  const failure = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
+  const auth = classifyClaudeTerminalAuthFailure(failure)
   if (auth === 'signedOut' || auth === 'noSubscription') {
     const signedOutAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt
     const limitedAccountId = pending.originalCut.refused?.[0]?.id
+    const hold = failure?.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR
     return {
       ...pending,
       signedOutAt,
       ...(auth === 'noSubscription' && {
-        noSubscription: limitedAccountId ? { limitedAccountId } : {}
+        noSubscription: {
+          ...(limitedAccountId ? { limitedAccountId } : {}),
+          ...(hold ? { hold: true as const } : {})
+        }
       })
     }
   }

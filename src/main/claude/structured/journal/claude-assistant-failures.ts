@@ -13,6 +13,13 @@ import { BoundedMap } from '../../../../shared/collections/bounded-map'
 import { claudeRecord, claudeText } from './claude-structured-item-translation'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
+import { isClaudeTranscriptErrorRow } from '#shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+import {
+  CLAUDE_ACCOUNT_ON_HOLD_ERROR,
+  CLAUDE_ACCOUNT_ON_HOLD_MESSAGE,
+  isClaudeAccountOnHoldDetail,
+  isClaudeAccountOnHoldText
+} from '#shared/program-status/claude-refused-report'
 import {
   CLAUDE_NO_SUBSCRIPTION_ERROR,
   GENERIC_ASSISTANT_AUTH_TEXT,
@@ -74,6 +81,7 @@ export class ClaudeAssistantFailures {
     turnId: string
     status: 401 | 403
     detailText: string
+    noSubscription: boolean
     row: ClaudeFailureRow
     shown: boolean
   } | null = null
@@ -129,8 +137,14 @@ export class ClaudeAssistantFailures {
       pending.shown = true
       const text = claudeAssistantText(message).trim()
       const kind = this.retryAuthKind(message, pending.status, text)
-      row = this.failureRow(kind, providerDiagnostic(text || pending.detailText, 'person'))
-      if (kind === 'notSignedIn' && isFirstPartySignInApiError(message)) {
+      row = pending.noSubscription
+        ? this.noSubscriptionRow(isClaudeAccountOnHoldDetail(text) ? text : pending.detailText)
+        : this.failureRow(kind, providerDiagnostic(text || pending.detailText, 'person'))
+      if (
+        !pending.noSubscription &&
+        kind === 'notSignedIn' &&
+        isFirstPartySignInApiError(message)
+      ) {
         this.confirmedSignInRows.add(row)
       }
     }
@@ -185,6 +199,13 @@ export class ClaudeAssistantFailures {
       return null
     }
     const resultText = claudeResultErrorText(message)
+    if (
+      !this.isExternalAuth() &&
+      isClaudeAccountOnHoldText(resultText) &&
+      (!written.noSubscription || resultText !== written.text)
+    ) {
+      return { identity: written.identity, row: this.noSubscriptionRow(resultText) }
+    }
     const text = resultText || written.text.trim()
     const nextKind =
       written.kind === 'providerResponseFailed'
@@ -270,9 +291,20 @@ export class ClaudeAssistantFailures {
         return tooOld
       }
     }
-    if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR && !this.isExternalAuth()) {
-      const detail = providerDiagnostic(claudeAssistantText(message), 'person')
-      return this.failureRow('providerResponseFailed', detail, { noSubscription: true })
+    if (!this.isExternalAuth()) {
+      const text = claudeAssistantText(message)
+      if (message.error === CLAUDE_NO_SUBSCRIPTION_ERROR) {
+        return this.noSubscriptionRow(text)
+      }
+      if (
+        isRootClaudeFrame(message) &&
+        (message.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR ||
+          (!message.error &&
+            isClaudeTranscriptErrorRow(message) &&
+            isClaudeAccountOnHoldText(text)))
+      ) {
+        return this.noSubscriptionRow(text.trim() || CLAUDE_ACCOUNT_ON_HOLD_MESSAGE)
+      }
     }
     if (message.error !== 'authentication_failed') {
       return null
@@ -297,19 +329,24 @@ export class ClaudeAssistantFailures {
     if (status === null) {
       return
     }
-    const detailText = claudeText(message.error)?.trim() || `HTTP ${status}`
-    const detail = providerDiagnostic(detailText, 'person')
+    const hold = !externalAuth && message.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR
+    const detailText = hold
+      ? CLAUDE_ACCOUNT_ON_HOLD_MESSAGE
+      : claudeText(message.error)?.trim() || `HTTP ${status}`
     if (this.authFailure?.turnId !== turnId) {
       this.authFailure = {
         turnId,
         status,
         detailText,
+        noSubscription: hold,
         shown: false,
         // A 403 or external-auth failure is not a first-party sign-out.
-        row: this.failureRow(
-          status === 401 && !externalAuth ? 'notSignedIn' : 'providerResponseFailed',
-          detail
-        )
+        row: hold
+          ? this.noSubscriptionRow(detailText)
+          : this.failureRow(
+              status === 401 && !externalAuth ? 'notSignedIn' : 'providerResponseFailed',
+              providerDiagnostic(detailText, 'person')
+            )
       }
     }
   }
@@ -329,14 +366,26 @@ export class ClaudeAssistantFailures {
       return failure
     }
     const resultText = claudeResultErrorText(message)
-    if (!resultText) {
+    if (!resultText || (failure.noSubscription && !isClaudeAccountOnHoldDetail(resultText))) {
       return failure
     }
-    const kind = this.retryAuthKind(message, failure.status, resultText)
     return {
       shown: false,
-      row: this.failureRow(kind, providerDiagnostic(resultText, 'person'))
+      row: failure.noSubscription
+        ? this.noSubscriptionRow(resultText)
+        : this.failureRow(
+            this.retryAuthKind(message, failure.status, resultText),
+            providerDiagnostic(resultText, 'person')
+          )
     }
+  }
+
+  resultHoldFailure(message: Record<string, unknown>): ClaudeFailureRow | null {
+    const text =
+      !this.isExternalAuth() && !this.resultAlreadyShown(message, false)
+        ? claudeResultErrorText(message)
+        : ''
+    return isClaudeAccountOnHoldText(text) ? this.noSubscriptionRow(text) : null
   }
 
   private retryAuthKind(
@@ -369,6 +418,12 @@ export class ClaudeAssistantFailures {
     })
   }
 
+  private noSubscriptionRow(text: string): ClaudeFailureRow {
+    return this.failureRow('providerResponseFailed', providerDiagnostic(text, 'person'), {
+      noSubscription: true
+    })
+  }
+
   private failureRow(
     kind: 'modelUnavailable' | 'notSignedIn' | 'providerResponseFailed',
     detail: ReturnType<typeof providerDiagnostic>,
@@ -392,13 +447,15 @@ export class ClaudeAssistantFailures {
     return { kind: 'status', tone: 'error', ...agentSessionFailureWords(fact, context) }
   }
 
-  resultAlreadyShown(message: Record<string, unknown>): boolean {
+  resultAlreadyShown(message: Record<string, unknown>, consume = true): boolean {
     const key = this.scopeKey(message)
     const shownUuid = this.shown.get(key)
     if (shownUuid === undefined) {
       return false
     }
-    this.shown.delete(key)
+    if (consume) {
+      this.shown.delete(key)
+    }
     const resultUuids = Array.isArray(message.user_message_uuids)
       ? message.user_message_uuids.filter(
           (uuid): uuid is string => typeof uuid === 'string' && uuid.length > 0

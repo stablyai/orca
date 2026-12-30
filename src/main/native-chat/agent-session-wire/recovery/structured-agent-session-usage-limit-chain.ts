@@ -75,7 +75,9 @@ export type HostUsageLimitFailedContinue = {
 }
 
 /** Names the account whose usage limit started the walk, when its turn recorded one. */
-export type NoSubscriptionStop = { limitedAccountId?: string }
+export type NoSubscriptionStop = { limitedAccountId?: string; hold?: true }
+export const noSubscriptionRefusal = (stop?: NoSubscriptionStop): 'hold' | 'plan' | undefined =>
+  stop ? (stop.hold ? 'hold' : 'plan') : undefined
 
 /** A cut as the host's sweep reads it: with the chain that led to it and the runtime fence that
  *  ran its turn, which names the account it hit. */

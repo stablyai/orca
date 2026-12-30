@@ -1,3 +1,7 @@
+import {
+  CLAUDE_ACCOUNT_ON_HOLD_ERROR,
+  isClaudeAccountOnHoldText
+} from '#shared/program-status/claude-refused-report'
 import type { readClaudeBackgroundAgentTasks } from '../background-tasks/claude-background-task-inventory'
 import { isAskUserQuestionTool } from '../../../../agent-status/lifecycle/agent-question-answered-intent'
 import type { HookListenerState } from '../../../listener-state'
@@ -29,8 +33,15 @@ export function readClaudeTurnVerdict(
     return {}
   }
   // StopFailure names why the turn failed (`rate_limit`, `authentication_failed`, ...) and says it.
-  const error = readString(hookPayload, 'error')
-  const message = error && readString(hookPayload, 'last_assistant_message')
+  const rawError = readString(hookPayload, 'error')
+  const lastMessage = readString(hookPayload, 'last_assistant_message')
+  const details = !rawError && isLeadEvent ? readString(hookPayload, 'error_details') : undefined
+  const untypedHold =
+    !rawError &&
+    isLeadEvent &&
+    (isClaudeAccountOnHoldText(details) || isClaudeAccountOnHoldText(lastMessage))
+  const error = rawError ?? (untypedHold ? CLAUDE_ACCOUNT_ON_HOLD_ERROR : undefined)
+  const message = rawError ? lastMessage : untypedHold ? (lastMessage ?? details) : undefined
   return {
     outcome: 'failure',
     ...(error ? { failure: { error, ...(message ? { message } : {}) } } : {})

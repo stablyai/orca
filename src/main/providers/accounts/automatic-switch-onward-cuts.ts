@@ -188,7 +188,8 @@ export async function markManagedOnwardSignedOut(
     return null
   }
   if (stoppedWithoutPlan(affected)) {
-    recordNoSubscriptionCooldown(provider, id, signedOutAt, deps.now(), deps)
+    const hold = affected.some((cut) => cut.onward?.noSubscription?.hold)
+    recordNoSubscriptionCooldown(provider, id, signedOutAt, deps.now(), deps, hold)
   } else {
     await deps.markSignedOut?.(id, signedOutAt)
   }

@@ -4,7 +4,10 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, vi } from 'vitest'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import { agentSessionFailureFact } from '../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  providerDiagnostic
+} from '../../../shared/agent-session/failures/agent-session-failure'
 import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
 import { installClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { ClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-router'
@@ -247,6 +250,20 @@ export async function createRenewalRig(
     /** A usage reading of another account. */
     readInactive: (id: string, usedPercent: number, resetsAt: number, updatedAt = clock) =>
       void cache.set(id, makeReading(provider, id, { weekly: [usedPercent, resetsAt], updatedAt })),
+    /** A failed usage reading (such as 429) of another account. */
+    readInactiveError: (id: string, failureKind: 'rate-limited' | 'server', updatedAt = clock) =>
+      void cache.set(id, {
+        provider,
+        status: 'error',
+        error: failureKind === 'rate-limited' ? 'HTTP 429' : 'HTTP 500',
+        session: null,
+        weekly: null,
+        updatedAt,
+        usageMetadata: {
+          failureKind,
+          readingAccount: { accountId: id, runtime: 'host', wslDistro: null }
+        }
+      }),
     /** A usage reading of the selected account. */
     readLive: (usedPercent: number, resetsAt: number) =>
       readings.set(
@@ -287,7 +304,7 @@ export async function createRenewalRig(
       }),
     stop: async (
       id: string,
-      resetsAt: number | 'signed-out' | 'no-plan' | undefined,
+      resetsAt: number | 'signed-out' | 'no-plan' | 'hold' | undefined,
       at: number,
       weekly = false,
       name = 'usage-limited',
@@ -301,8 +318,18 @@ export async function createRenewalRig(
       const failure =
         resetsAt === 'signed-out'
           ? agentSessionFailureFact('notSignedIn')
-          : resetsAt === 'no-plan'
-            ? agentSessionFailureFact('providerResponseFailed', { noSubscription: true })
+          : resetsAt === 'no-plan' || resetsAt === 'hold'
+            ? agentSessionFailureFact('providerResponseFailed', {
+                noSubscription: true,
+                ...(resetsAt === 'hold'
+                  ? {
+                      detail: providerDiagnostic(
+                        "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted",
+                        'person'
+                      )
+                    }
+                  : {})
+              })
             : makeLimitFailure(provider, resetsAt, weekly)
       await appendFailedTurn(journal, turn, failure)
     },

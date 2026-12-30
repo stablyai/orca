@@ -1,5 +1,6 @@
 import type { AgentTurnFailure } from '#shared/agent-status/lifecycle/main-agent-status'
 import {
+  CLAUDE_ACCOUNT_ON_HOLD_ERROR,
   isClaudeTerminalSignOut,
   normalizeClaudeTerminalError
 } from '#shared/program-status/claude-refused-report'
@@ -167,7 +168,10 @@ const CLAUDE_TERMINAL_POLICY_DENIAL =
 export const CLAUDE_NO_SUBSCRIPTION_ERROR = 'oauth_org_not_allowed'
 
 export function classifyClaudeTerminalAuthFailure(failure: AgentTurnFailure | undefined) {
-  if (failure?.error === CLAUDE_NO_SUBSCRIPTION_ERROR) {
+  if (
+    failure?.error === CLAUDE_NO_SUBSCRIPTION_ERROR ||
+    failure?.error === CLAUDE_ACCOUNT_ON_HOLD_ERROR
+  ) {
     return 'noSubscription'
   }
   if (failure?.error !== 'authentication_failed') {

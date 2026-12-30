@@ -3,7 +3,10 @@
 
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type { AgentSessionRecord } from '../../shared/agent-session/lifecycle/agent-session-record'
-import type { HostUsageLimitCut } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import {
+  noSubscriptionRefusal,
+  type HostUsageLimitCut
+} from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
 import { usageLimitCutLaunch } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type {
   AutomaticSwitchAdapter,
@@ -175,6 +178,7 @@ export class AutomaticSwitchLimitReachedDeduper {
     limit.last = reason
     limit.outcome = outcome
     limit.movedHop = hop
+    const refusal = noSubscriptionRefusal(cut.signedOut?.noSubscription)
     const common = {
       provider,
       surface: 'chat' as const,
@@ -182,6 +186,7 @@ export class AutomaticSwitchLimitReachedDeduper {
       hop: clampAutomaticSwitchHop(hop),
       onward: Boolean(cut.signedOut || hop),
       ...(cut.signedOut && { onward_cause: cut.signedOut.cause ?? ('signed-out' as const) }),
+      ...(refusal && { refusal }),
       ...(previous && { previous })
     }
     trackAutomaticAccountSwitchAttempt({

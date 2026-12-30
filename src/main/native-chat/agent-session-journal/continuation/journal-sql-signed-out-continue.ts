@@ -1,3 +1,4 @@
+import { isClaudeAccountOnHoldDetail } from '#shared/program-status/claude-refused-report'
 import { usageLimitStopWithdrawal } from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { UsageLimitContinueIdentity } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { agentTurnVerdict } from '../../../../shared/agent-status/lifecycle/agent-turn-outcome'
@@ -41,7 +42,12 @@ const isFailedTurn = (
   agentTurnVerdict({ state: turn!.state, outcome: readAgentJournalTurnOutcome(turn!) }) ===
     'failure'
 
-type Failure = { cause: HostUsageLimitOnwardCause; resetsAt?: number; noSubscription?: boolean }
+type Failure = {
+  cause: HostUsageLimitOnwardCause
+  resetsAt?: number
+  noSubscription?: boolean
+  hold?: boolean
+}
 
 function turnSignedOut(
   state: JournalSqlStatusContext,
@@ -50,7 +56,8 @@ function turnSignedOut(
 ): Failure | undefined {
   const row = state.scope.db
     .prepare(
-      `SELECT json_extract(payload_json,'$.body.failure.noSubscription') AS no_subscription
+      `SELECT json_extract(payload_json,'$.body.failure.noSubscription') AS no_subscription,
+        json_extract(payload_json,'$.body.failure.detail.text') AS detail_text
       FROM journal_items INDEXED BY journal_items_signed_out
       WHERE session_id=? AND epoch=? AND hidden=0 AND root=1 AND kind='status' AND turn_item_id=?
         AND signed_out=1 ${floor ? 'AND sequence>?' : ''} LIMIT 1`
@@ -60,7 +67,9 @@ function turnSignedOut(
     return undefined
   }
   state.scope.examined(row)
-  return { cause: 'signed-out', noSubscription: Boolean(row.no_subscription) }
+  const noSubscription = Boolean(row.no_subscription)
+  const hold = noSubscription && isClaudeAccountOnHoldDetail(row.detail_text)
+  return { cause: 'signed-out', noSubscription, ...(hold && { hold: true }) }
 }
 
 function noSubscriptionStop(
@@ -68,10 +77,16 @@ function noSubscriptionStop(
   head: Failure,
   limitedTurnItemId: string
 ): Pick<NonNullable<HostUsageLimitCut['signedOut']>, 'noSubscription'> {
-  const accountId = head.noSubscription && state.itemLaunchAccount(limitedTurnItemId)?.accountId
-  return head.noSubscription
-    ? { noSubscription: accountId ? { limitedAccountId: accountId } : {} }
-    : {}
+  if (!head.noSubscription) {
+    return {}
+  }
+  const limitedAccountId = state.itemLaunchAccount(limitedTurnItemId)?.accountId
+  return {
+    noSubscription: {
+      ...(limitedAccountId && { limitedAccountId }),
+      ...(head.hold && { hold: true })
+    }
+  }
 }
 
 function failedContinueOpener(

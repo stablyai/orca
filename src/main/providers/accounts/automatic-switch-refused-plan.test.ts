@@ -1,9 +1,17 @@
 import { afterEach, expect, it, vi } from 'vitest'
+import * as fbCd from '../../../shared/settings/account-fallback-cooldowns'
+import type * as telemetryClient from '../../telemetry/client'
 import { HOST_TEST_SESSION as SESSION } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import type * as recoveryHistory from './account-recovery-history'
 import { createRenewalRig, HOUR, NOW } from './automatic-switch-renewal.test-fixture'
 
+const DAY = 24 * HOUR
+const tracked = vi.hoisted((): { event: string; props: Record<string, unknown> }[] => [])
+vi.mock('../../telemetry/client', async (original) => ({
+  ...(await original<typeof telemetryClient>()),
+  track: (event: string, props: Record<string, unknown>) => tracked.push({ event, props })
+}))
 vi.mock('../../rate-limits/providers/claude/claude-managed-account-usage', () => ({
   fetchInactiveClaudeAccountUsage: async () => {
     throw new Error('offline')
@@ -22,7 +30,12 @@ vi.mock('./account-recovery-history', async (original) => {
 })
 
 let open: Awaited<ReturnType<typeof createRenewalRig>> | undefined
-afterEach(() => open?.dispose())
+afterEach(async () => {
+  homeCheck.during = undefined
+  tracked.length = 0
+  await open?.dispose()
+  open = undefined
+})
 
 it('records no cooldown for an account signed in again while its refused plan is handled', async () => {
   const t = (open = await createRenewalRig('claude', ['a', 'b', 'c'], 'a', {}))
@@ -47,4 +60,92 @@ it('records no cooldown for an account signed in again while its refused plan is
   expect(signIn).toHaveBeenCalled()
   expect(t.moves).toEqual(['b'])
   expect(t.marks()).not.toHaveProperty('v1:m:b:all')
+})
+
+it.each(['hold', 'no-plan'] as const)(
+  'keeps a hold skip through an ok reading with room while an ended plan clears (%s)',
+  async (kind) => {
+    const t = (open = await createRenewalRig('claude', ['a', 'b', 'c'], 'a', {}))
+    t.setClock(NOW + 2000)
+    await t.stop(SESSION, NOW + 3 * HOUR, NOW + 1500)
+    t.enable()
+    await t.sweep()
+    await eventually(() => expect(t.sends()).toBe(1))
+    await t.acceptLast(SESSION)
+    t.setClock(NOW + 5000)
+    await t.stop(SESSION, kind, NOW + 4000, false, 'second', true)
+    await t.sweep()
+    await eventually(() => expect(t.moves).toEqual(['b', 'c']))
+    await eventually(() => expect(t.sends()).toBe(2))
+    expect(t.settings().claudeManagedAccounts[1]).not.toHaveProperty('signedOutAt')
+
+    // Ten minutes later, an ok usage reading with room clears an ended plan but must not clear a hold.
+    t.setClock(NOW + 10 * 60_000)
+    t.readInactive('b', 10, NOW + 7 * DAY)
+    const keysAfterOk = fbCd.activeCooldownKeys(
+      t.settings(),
+      'claude',
+      t.rateLimits.cachedAccountUsage('claude', true),
+      t.now()
+    )
+    expect(keysAfterOk.includes('v1:m:b:all')).toBe(kind === 'hold')
+    const onwardAttempt = tracked
+      .filter((e) => e.event === 'automatic_account_switch_attempt')
+      .find((e) => e.props.onward === true)
+    expect(onwardAttempt?.props.refusal).toBe(kind === 'hold' ? 'hold' : 'plan')
+    if (kind === 'hold') {
+      t.setClock(NOW + 4000 + DAY)
+      expect(
+        fbCd.activeCooldownKeys(
+          t.settings(),
+          'claude',
+          t.rateLimits.cachedAccountUsage('claude', true),
+          t.now()
+        )
+      ).not.toContain('v1:m:b:all')
+    }
+  }
+)
+
+it('keeps a hold skip across a settings reload with a 429 reading and picks C instead of B', async () => {
+  const first = (open = await createRenewalRig('claude', ['a', 'b', 'c'], 'a', {}))
+  first.setClock(NOW + 2000)
+  await first.stop(SESSION, NOW + 3 * HOUR, NOW + 1500)
+  first.enable()
+  await first.sweep()
+  await eventually(() => expect(first.sends()).toBe(1))
+  await first.acceptLast(SESSION)
+  first.setClock(NOW + 5000)
+  await first.stop(SESSION, 'hold', NOW + 4000, false, 'second', true)
+  await first.sweep()
+  await eventually(() => expect(first.moves).toEqual(['b', 'c']))
+  const savedCooldowns = structuredClone(first.settings().accountCooldowns?.claude ?? {})
+  const savedFallback = structuredClone(first.settings().accountFallbackCooldowns?.claude ?? {})
+  const firstRefusal = tracked.find(
+    (e) => e.event === 'automatic_account_switch_attempt' && e.props.onward === true
+  )?.props.refusal
+  await first.dispose()
+  open = undefined
+
+  const reloaded = (open = await createRenewalRig('claude', ['a', 'b', 'c'], 'a', savedCooldowns))
+  reloaded.updateSettings({ accountFallbackCooldowns: { claude: savedFallback } })
+  reloaded.setClock(NOW + 15 * 60_000)
+  reloaded.readInactiveError('b', 'rate-limited')
+  reloaded.readInactive('c', 10, NOW + 7 * DAY)
+  await reloaded.stop(SESSION, NOW + 4 * HOUR, NOW + 14 * 60_000)
+  reloaded.enable()
+  await reloaded.sweep()
+  await eventually(() => expect(reloaded.moves).toEqual(['c']))
+  await eventually(() => expect(reloaded.sends()).toBe(1))
+  reloaded.setClock(NOW + 20 * 60_000)
+  reloaded.readInactive('b', 10, NOW + 7 * DAY)
+  expect(
+    fbCd.activeCooldownKeys(
+      reloaded.settings(),
+      'claude',
+      reloaded.rateLimits.cachedAccountUsage('claude', true),
+      reloaded.now()
+    )
+  ).toContain('v1:m:b:all')
+  expect(firstRefusal).toBe('hold')
 })

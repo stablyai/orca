@@ -103,7 +103,7 @@ export function resolveManagedCutSourceKey(
     : undefined
 }
 
-/** Skips an account without a plan until a reading shows room, a person picks it, or a day passes. */
+/** Skips an account without a plan (or on hold) for a day; room clears ended plans, not holds. */
 export function recordNoSubscriptionCooldown(
   provider: OrderedAccountProvider,
   accountId: string,
@@ -112,21 +112,21 @@ export function recordNoSubscriptionCooldown(
   deps: {
     settings: () => AccountSwitchSettings
     saveState: (patch: AccountSwitchStatePatch) => void
-  }
+  },
+  hold = false
 ): void {
   const payer = codec.hostCooldownPayer(provider, accountId)
   const key = payer && codec.encodeAccountCooldownKey(provider, payer)
   if (!key) {
     return
   }
+  const until = refusedAt + CLAUDE_NO_PLAN_COOLDOWN_MS
+  // Room in usage says nothing about a hold, so no reading before expiry counts as newer.
+  const clearAfter = hold ? until : refusedAt
   const patch = applyManagedCooldownUpdates(
     deps.settings(),
     provider,
-    {
-      explicit: { [key]: refusedAt + CLAUDE_NO_PLAN_COOLDOWN_MS },
-      guessed: {},
-      refusedAt: { [key]: refusedAt }
-    },
+    { explicit: { [key]: until }, guessed: {}, refusedAt: { [key]: clearAfter } },
     now
   )
   if (patch) {

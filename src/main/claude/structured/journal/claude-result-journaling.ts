@@ -173,14 +173,14 @@ export function journalClaudeResult(
     holdClaudeTurnForSteer(ctx, message, ending.id, observedAt)
     return
   }
-  if (endsReply) {
-    const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, ending.id)
-    if (reclassifiedAuth) {
-      sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {
-        turnScope: ending.scope,
-        lifecycle: true
-      })
-    }
+  const reclassifiedAuth = endsReply
+    ? assistantFailures.reclassifyFromResult(message, ending.id)
+    : null
+  if (reclassifiedAuth) {
+    sink.appendItem(reclassifiedAuth.identity, reclassifiedAuth.row, {
+      turnScope: ending.scope,
+      lifecycle: true
+    })
   }
   const failure = claudeResultFailure(message)
   const compactionFailure = claudeCompactionFailure(
@@ -205,8 +205,15 @@ export function journalClaudeResult(
     : null
   // A retry that got through before the interrupt landed is no failure.
   const authFailure = claudeResultOutcome(message) === 'success' ? null : authRetry
+  const resultHold =
+    endsReply && !reclassifiedAuth && !authFailure?.shown
+      ? assistantFailures.resultHoldFailure(message)
+      : null
   const terminalFailure =
-    notice || usageLimit || (authFailure && !authFailure.shown ? authFailure.row : null)
+    notice ||
+    usageLimit ||
+    resultHold ||
+    (authFailure && !authFailure.shown ? authFailure.row : null)
 
   if (command && commandResult?.row) {
     const { end, row } = commandResult
