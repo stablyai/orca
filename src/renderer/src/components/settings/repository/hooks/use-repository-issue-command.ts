@@ -4,6 +4,7 @@ import {
   readRuntimeIssueCommand,
   writeRuntimeIssueCommand
 } from '@/runtime/repo-hooks/runtime-hooks-client'
+import type { RepoCommandKind } from '#shared/workspace-setup/repo-command-kind'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { watchRefusedWslRead } from '@/runtime/hosts/wsl/wsl-refused-read-watch'
 import { translate } from '@/i18n/i18n'
@@ -16,7 +17,11 @@ type IssueCommandSave = {
   written: Promise<void>
 }
 
-function createIssueCommandSaveScope(hostId: ExecutionHostId, repoId: string) {
+function createIssueCommandSaveScope(
+  hostId: ExecutionHostId,
+  repoId: string,
+  kind: RepoCommandKind
+) {
   const unread: IssueCommandSave = { draft: undefined, written: Promise.resolve() }
   const scope = {
     // Unknown content must never be saved over: an empty draft would delete a hidden override.
@@ -31,12 +36,13 @@ function createIssueCommandSaveScope(hostId: ExecutionHostId, repoId: string) {
       }
       const save: IssueCommandSave = {
         draft,
-        written: writeRuntimeIssueCommand(hostId, repoId, draft, { wakeWslDistro: true }).catch(
-          (error) => {
-            save.draft = undefined
-            throw error
-          }
-        )
+        written: writeRuntimeIssueCommand(hostId, repoId, draft, {
+          wakeWslDistro: true,
+          kind
+        }).catch((error) => {
+          save.draft = undefined
+          throw error
+        })
       }
       scope.latestSave = save
       return save
@@ -48,11 +54,13 @@ function createIssueCommandSaveScope(hostId: ExecutionHostId, repoId: string) {
 export function useRepositoryIssueCommand({
   repoId,
   repoHostIdentity,
-  selectedHostId
+  selectedHostId,
+  kind
 }: {
   repoId: string
   repoHostIdentity: string
   selectedHostId: ExecutionHostId
+  kind: RepoCommandKind
 }): {
   issueCommandDraft: string
   setIssueCommandDraft: (value: string) => void
@@ -84,12 +92,12 @@ export function useRepositoryIssueCommand({
     setIssueCommandReadOnly(false)
     setIssueCommandStoppedDistro(null)
     stoppedDraftRef.current = null
-    const scope = createIssueCommandSaveScope(selectedHostId, repoId)
+    const scope = createIssueCommandSaveScope(selectedHostId, repoId, kind)
     saveScopeRef.current = scope
     // A refused read is re-asked once its distro runs: main's signal here, a bounded re-poll for a paired host.
     const stopWatching = watchRefusedWslRead({
       hostId: selectedHostId,
-      read: () => readRuntimeIssueCommand(selectedHostId, repoId),
+      read: () => readRuntimeIssueCommand(selectedHostId, repoId, { kind }),
       refusedDistro: (result) => (result.status === 'error' ? result.refusedWslDistro : undefined),
       onResult: (result) => {
         scope.readAnswered.resolve()
@@ -102,6 +110,9 @@ export function useRepositoryIssueCommand({
         scope.canSave = true
         setIssueCommandReadOnly(false)
         setIssueCommandStoppedDistro(null)
+        if (kind === 'review') {
+          setIssueCommandSaveError(null)
+        }
         // Text typed while the read was pending is the user's; the read fills only an empty box.
         if (!issueCommandDraftRef.current.trim()) {
           updateIssueCommandDraft(localContent)
@@ -115,6 +126,14 @@ export function useRepositoryIssueCommand({
         scope.canSave = true
         setHasSharedIssueCommand(false)
         scope.latestSave = { draft: '', written: Promise.resolve() }
+        if (kind === 'review') {
+          setIssueCommandSaveError(
+            translate(
+              'auto.components.settings.RepositoryHooksSection.readReviewCommandFailed',
+              "Couldn't read the review command. This project's host may be running an older version of Orca."
+            )
+          )
+        }
       }
     })
 
@@ -124,11 +143,14 @@ export function useRepositoryIssueCommand({
       scope.readAnswered.resolve()
       if (scope.canSave) {
         void scope.save(issueCommandDraftRef.current.trim()).written.catch((error) => {
-          console.error('[RepositoryHooksSection] Failed to save issue command on unmount:', error)
+          console.error(
+            `[RepositoryHooksSection] Failed to save ${kind} command on unmount:`,
+            error
+          )
         })
       }
     }
-  }, [repoHostIdentity, repoId, selectedHostId, updateIssueCommandDraft])
+  }, [kind, repoHostIdentity, repoId, selectedHostId, updateIssueCommandDraft])
 
   const commitIssueCommand = useCallback(async (): Promise<boolean> => {
     const scope = saveScopeRef.current
@@ -149,20 +171,25 @@ export function useRepositoryIssueCommand({
       }
       return true
     } catch (error) {
-      console.error('[RepositoryHooksSection] Failed to write issue command:', error)
+      console.error(`[RepositoryHooksSection] Failed to write ${kind} command:`, error)
       const message =
         readIpcErrorDetail(error) ??
-        translate(
-          'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
-          'Failed to save GitHub issue command.'
-        )
+        (kind === 'review'
+          ? translate(
+              'auto.components.settings.RepositoryHooksSection.saveReviewCommandFailed',
+              'Failed to save review command.'
+            )
+          : translate(
+              'auto.components.settings.RepositoryHooksSection.saveIssueCommandFailed',
+              'Failed to save GitHub issue command.'
+            ))
       if (isNewest()) {
         setIssueCommandSaveError(message)
       }
       toast.error(message)
       return false
     }
-  }, [updateIssueCommandDraft])
+  }, [kind, updateIssueCommandDraft])
   useSaveBeforeWindowClose(issueCommandDraft, async (automatic, closeWaits) => {
     const draft = issueCommandDraftRef.current.trim()
     const scope = saveScopeRef.current

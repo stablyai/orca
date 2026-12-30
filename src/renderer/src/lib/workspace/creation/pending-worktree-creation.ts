@@ -95,6 +95,8 @@ export type WorktreeCreationRequest = {
       issueNumber: number
       artifactUrl: string | null
     }
+    /** Replaces the plain linked-URL draft of a pull or merge request with the repo's review prompt. */
+    reviewPrompt?: { number: number; artifactUrl: string }
   }
   /** What the issue command is made from; a retry reads and checks it again. */
   issueCommandSource?: NonNullable<WorktreeCreationRequest['hookPreparation']>['issueCommand']

@@ -232,7 +232,8 @@ it.each(['finishes', 'hangs'])(
       useRepositoryIssueCommand({
         repoId: 'repo-1',
         repoHostIdentity: 'local repo-1',
-        selectedHostId: 'local'
+        selectedHostId: 'local',
+        kind: 'issue'
       })
     )
     await settled(() => {})
@@ -270,7 +271,8 @@ it.each([
     useRepositoryIssueCommand({
       repoId: 'repo-1',
       repoHostIdentity: 'local repo-1',
-      selectedHostId: 'local'
+      selectedHostId: 'local',
+      kind: 'issue'
     })
   )
   await settled(() => result.current.setIssueCommandDraft('typed'))
@@ -305,7 +307,8 @@ it('keeps the window open once when saving an issue command fails on close', asy
     useRepositoryIssueCommand({
       repoId: 'repo-1',
       repoHostIdentity: 'local repo-1',
-      selectedHostId: 'local'
+      selectedHostId: 'local',
+      kind: 'issue'
     })
   )
   await settled(() => {})
@@ -335,7 +338,8 @@ it('sends an issue command revert before the first edit finishes writing', async
     useRepositoryIssueCommand({
       repoId: 'repo-1',
       repoHostIdentity: 'local repo-1',
-      selectedHostId: 'local'
+      selectedHostId: 'local',
+      kind: 'issue'
     })
   )
   await settled(() => {})

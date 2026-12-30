@@ -43,7 +43,8 @@ export function useQuickSubmitAction(
   } = groups.runtimeTargetSelection
   const { name } = groups.sourceContextState
   const { linkedGitLabMR, linkedPR, sourceIntentBlocksCreate } = groups.workspaceIdentityState
-  const { setCreateError, setCreating, stopForSetupChoice } = groups.asyncComposerState
+  const { lastAutoNoteRef, setCreateError, setCreating, stopForSetupChoice } =
+    groups.asyncComposerState
   const { effectiveLinkedPR, fallbackCreatureName, parsedLinkedIssueNumber } =
     groups.derivedComposerState
   const { decision: setupDecision, needsChoice } = groups.setupScript
@@ -138,6 +139,9 @@ export function useQuickSubmitAction(
         null
       const memberDraft = getComposerMemberDraft(draftScopeKey, activeProjectId)
 
+      // The PR lookup below can replace this while the submitted note keeps its old text.
+      const submittedAutoNote = lastAutoNoteRef.current
+
       setCreating(true)
       const startPageDraft = options.startPageDraft
       const handoff = scheduleComposerCreateHandoff({
@@ -193,7 +197,8 @@ export function useQuickSubmitAction(
           {
             activeWorkspaceKey: liveStore.activeWorkspaceKey,
             activeWorkspaceExecutionHostId: liveStore.activeWorkspaceExecutionHostId
-          }
+          },
+          submittedAutoNote
         )
       } catch (error) {
         if (isSubmissionCancelled()) {
@@ -220,6 +225,7 @@ export function useQuickSubmitAction(
       isSubmissionCancelled,
       linkedGitLabMR,
       linkedPR,
+      lastAutoNoteRef,
       name,
       onCreated,
       parsedLinkedIssueNumber,

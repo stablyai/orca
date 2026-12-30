@@ -136,11 +136,9 @@ export function renderYamlScriptPreview(
 ): string {
   const formatScript = (key: string, command?: string): string =>
     command ? `\n  ${key}: |\n${command.replace(/^/gm, '    ')}` : ''
-  const issueCommand =
-    support.issueCommand && hooks?.issueCommand
-      ? `\nissueCommand: |\n${hooks.issueCommand.replace(/^/gm, '  ')}`
-      : ''
-  return `scripts:${formatScript('setup', hooks?.scripts.setup)}${support.archive ? formatScript('archive', hooks?.scripts.archive) : ''}${issueCommand}`
+  const formatCommand = (key: 'issueCommand' | 'reviewCommand'): string =>
+    support.issueCommand && hooks?.[key] ? `\n${key}: |\n${hooks[key].replace(/^/gm, '  ')}` : ''
+  return `scripts:${formatScript('setup', hooks?.scripts.setup)}${support.archive ? formatScript('archive', hooks?.scripts.archive) : ''}${formatCommand('issueCommand')}${formatCommand('reviewCommand')}`
 }
 
 export const GROUP_SETUP_HOOKS_TEMPLATE = 'scripts:\n  setup: |\n    echo "Setting up workspace"'

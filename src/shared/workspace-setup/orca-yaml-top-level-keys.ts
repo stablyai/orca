@@ -3,6 +3,7 @@ export const ORCA_YAML_TOP_LEVEL_KEYS = [
   'scripts',
   'setupAgentStartupPolicy',
   'issueCommand',
+  'reviewCommand',
   'defaultTabs',
   'commands',
   'secrets',

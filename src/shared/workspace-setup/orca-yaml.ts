@@ -247,6 +247,7 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     (policy) => policy === record.setupAgentStartupPolicy
   )
   const issueCommand = asTrimmedString(record.issueCommand)
+  const reviewCommand = asTrimmedString(record.reviewCommand)
   const defaultTabs = normalizeDefaultTabs(record.defaultTabs)
   const commands = normalizeProjectCommands(record.commands)
   const secrets = normalizeSecretDeclarations(record.secrets)
@@ -265,6 +266,7 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     !refresh &&
     !archive &&
     !issueCommand &&
+    !reviewCommand &&
     !setupAgentStartupPolicy &&
     defaultTabs.length === 0 &&
     commands.length === 0 &&
@@ -286,6 +288,7 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
     },
     ...(setupAgentStartupPolicy ? { setupAgentStartupPolicy } : {}),
     ...(issueCommand ? { issueCommand } : {}),
+    ...(reviewCommand ? { reviewCommand } : {}),
     ...(defaultTabs.length > 0 ? { defaultTabs } : {}),
     ...(commands.length > 0 ? { commands } : {}),
     ...(secrets.length > 0 ? { secrets } : {}),

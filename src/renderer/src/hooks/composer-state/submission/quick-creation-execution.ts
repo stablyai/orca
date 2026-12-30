@@ -73,7 +73,8 @@ export function useQuickCreationExecution(
       options?: QuickSubmitOptions,
       handoff?: ComposerCreateHandoff,
       memberDraft?: Pick<WorktreeCreationRequest, 'memberBaseBranches' | 'selectedGitMemberIds'>,
-      submittedActiveWorkspace?: WorktreeCreationRequest['submittedActiveWorkspace']
+      submittedActiveWorkspace?: WorktreeCreationRequest['submittedActiveWorkspace'],
+      submittedAutoNote = ''
     ): Promise<void> => {
       const activeProjectId =
         workspaceRunContext?.projectId ??
@@ -86,7 +87,8 @@ export function useQuickCreationExecution(
         smartGitHubResolution,
         requestedAgent,
         workspaceNameSeed,
-        handoff
+        handoff,
+        submittedAutoNote
       )
 
       if (!prepared) {
