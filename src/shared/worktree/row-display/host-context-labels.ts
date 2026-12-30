@@ -93,12 +93,39 @@ export function getMixedHostContextLabels<T>(
   if (!isMixed) {
     return undefined
   }
+  const hostIds = items.map((item) => args.getHostId(item))
+  // An unlabelled row reads as the majority host, so only off-majority rows need a pill.
+  const majorityHostId = getUniqueMostCommonHostId(hostIds)
   const labelsByIdentity = new Map<string, string>()
-  for (const item of items) {
-    labelsByIdentity.set(
-      args.getIdentity(item),
-      getHostContextLabel(args.getHostId(item), args.sources)
-    )
+  for (let i = 0; i < items.length; i += 1) {
+    const hostId = hostIds[i]
+    if (hostId === majorityHostId) {
+      continue
+    }
+    labelsByIdentity.set(args.getIdentity(items[i]), getHostContextLabel(hostId, args.sources))
   }
   return labelsByIdentity
+}
+
+/** Undefined on a tie for most common, so no row is left ambiguous. */
+function getUniqueMostCommonHostId(
+  hostIds: readonly ExecutionHostId[]
+): ExecutionHostId | undefined {
+  const countByHostId = new Map<ExecutionHostId, number>()
+  for (const hostId of hostIds) {
+    countByHostId.set(hostId, (countByHostId.get(hostId) ?? 0) + 1)
+  }
+  let mostCommonHostId: ExecutionHostId | undefined
+  let mostCommonCount = 0
+  let isTied = false
+  for (const [hostId, count] of countByHostId) {
+    if (count > mostCommonCount) {
+      mostCommonHostId = hostId
+      mostCommonCount = count
+      isTied = false
+    } else if (count === mostCommonCount) {
+      isTied = true
+    }
+  }
+  return isTied ? undefined : mostCommonHostId
 }
