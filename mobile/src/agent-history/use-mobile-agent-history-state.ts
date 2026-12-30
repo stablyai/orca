@@ -320,13 +320,16 @@ export function useMobileAgentHistoryState(params: MobileAgentHistoryStateParams
   // Until worktree.ps names this workspace, the cached rows' own scope stands in for the live one.
   const shownScan = !(worktreesLoaded && canScan) && read?.kind === 'ready' ? read : liveScan
 
+  const rowsAwaitWorktrees =
+    read?.kind === 'ready' && connState === 'connected' && !canScan && !worktreesLoaded
+
   return {
     connState,
     scope,
     screenState,
     refreshing,
-    // Shown rows are being re-read in the background; feeds the header's refresh line.
-    revalidating: isRefetching && !refreshing,
+    // Shown rows are being re-read, or wait for the workspace list to be; feeds the header's refresh line.
+    revalidating: (isRefetching || rowsAwaitWorktrees) && !refreshing,
     activeWorktreePath: shownScan.activeWorktreePath,
     scopeFilterPaths: shownScan.scopeFilterPaths,
     onSelectScope,
