@@ -93,8 +93,13 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     isGit: runtimeTargetSelection.selectedRepoIsGit,
     target: runtimeTargetSelection.selectedRepoTarget
   })
-  const { initialChoices, initialProjectGroupId, initialRepoId, preparingWorkspace } =
-    composerTargetStore
+  const {
+    initialChoices,
+    initialProjectGroupId,
+    initialRepoId,
+    initialWorkspaceTarget,
+    preparingWorkspace
+  } = composerTargetStore
   const { selectedProjectGroup } = initialTargetState
   // Both can ask a server, so they stay before the retired names, presets and agents.
   const groupSetup = useProjectGroupSetup(
@@ -118,6 +123,7 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
   })
   const sparseCheckout = useSparseCheckout({
     initial: options.initialChoices?.sparse,
+    isRestoredTarget: runtimeTargetSelection.isRestoredTarget,
     enabled: preparingWorkspace,
     repoId: runtimeTargetSelection.repoId,
     executionHostId: runtimeTargetSelection.selectedRepoExecutionHostId,
@@ -140,8 +146,13 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     // A project group keeps its own answer.
     initialChoice:
       initialRepoId && !initialProjectGroupId && initialChoices?.setupDecision
-        ? { repoId: initialRepoId, decision: initialChoices.setupDecision }
+        ? {
+            repoId: initialRepoId,
+            hostId: initialWorkspaceTarget?.hostId ?? null,
+            decision: initialChoices.setupDecision
+          }
         : null,
+    isRestoredTarget: runtimeTargetSelection.isRestoredTarget,
     keepsChoice: composerTargetStore.keepsSetupChoice
   })
   const sshConnectActions = useSshConnectActions({

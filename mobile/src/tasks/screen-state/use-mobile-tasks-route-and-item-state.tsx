@@ -1,4 +1,4 @@
-import { taskItemIdentity, useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -48,55 +48,11 @@ import type {
   ProjectMergeStart,
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
-import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
-import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
+import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
+import { useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
-
-const MAX_TASK_ERRORS = 8
-type TaskFailure = {
-  error: string
-  errorItemKey?: string
-  itemErrors?: ReadonlyMap<string, { message: string; action?: 'copy' }>
-}
-
-// The list shows the latest failure. Late replies must not erase another task's banner.
-function taskFailure(
-  current: TaskFailure,
-  update: SetStateAction<string>,
-  item?: ActionableTaskItem,
-  action?: 'copy'
-): TaskFailure {
-  const error = typeof update === 'function' ? update(current.error) : update
-  if (typeof update === 'function' && error === current.error) {
-    return current
-  }
-  if (!item) {
-    return error === current.error && !current.itemErrors ? current : { error }
-  }
-  const key = taskItemIdentity(item)
-  const prior = current.itemErrors?.get(key)
-  if (error === current.error && key === current.errorItemKey && prior?.action === action) {
-    return current
-  }
-  if (!error && (!prior || prior.action !== action)) {
-    return current
-  }
-  const itemErrors = new Map(current.itemErrors)
-  itemErrors.delete(key)
-  if (!error) {
-    const latest = [...itemErrors].at(-1)
-    return latest
-      ? { error: latest[1].message, errorItemKey: latest[0], itemErrors }
-      : { error: '' }
-  }
-  itemErrors.set(key, { message: error, action })
-  if (itemErrors.size > MAX_TASK_ERRORS) {
-    itemErrors.delete(itemErrors.keys().next().value ?? '')
-  }
-  return { error, errorItemKey: key, itemErrors }
-}
 
 export function useMobileTasksRouteAndItemState() {
   const { hostId } = useLocalSearchParams<{ hostId: string }>()
@@ -238,20 +194,32 @@ export function useMobileTasksRouteAndItemState() {
     kind: 'unknown',
     client: null
   })
-  const [{ error, itemErrors }, setFailure] = useState<TaskFailure>({ error: '' })
+  const [error, setListError] = useState('')
+  const { itemFailures, failItem, clearItemFailure } = useTaskItemFailures(hostId)
+  // An item's failure is kept under its name; without an item the text is the list's own.
   const setError = useCallback(
-    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: 'copy') => {
-      setFailure((current) => taskFailure(current, update, item, action))
+    (update: SetStateAction<string>, item?: ActionableTaskItem, action?: SideAction) => {
+      if (item) {
+        failItem(item, typeof update === 'function' ? update('') : update, action)
+      } else {
+        setListError(update)
+      }
     },
-    []
+    [failItem]
   )
-  const itemState = useMobileTasksItemState()
-  const itemSelection = useMobileTasksSelection(
-    client,
-    itemState.readDetailPayload,
-    itemState.reconcilePrFileConnection
+  // An action on an item starts with nothing said about it, and the list's error read.
+  const clearErrors = useCallback(
+    (item: ActionableTaskItem) => {
+      setListError('')
+      clearItemFailure(taskItemResultKey(item))
+    },
+    [clearItemFailure]
   )
-  const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
+  const [copiedLinkKey, setCopiedLinkKey] = useState<string | null>(null)
+  const copiedLinkResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [expandedResolvedCommentGroups, setExpandedResolvedCommentGroups] = useState<Set<string>>(
+    () => new Set()
+  )
   const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
   const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
@@ -389,9 +357,10 @@ export function useMobileTasksRouteAndItemState() {
     tasksSupportState,
     setTasksSupportState,
     error,
-    itemErrors,
     setError,
-    ...itemSelection,
+    clearErrors,
+    itemFailures,
+    clearItemFailure,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,
     mergeMethodProjectRow,
@@ -402,9 +371,11 @@ export function useMobileTasksRouteAndItemState() {
     setPendingProjectGitHubMerge,
     pendingHostedStateChange,
     setPendingHostedStateChange,
-    ...itemState,
-    itemCommentDraft,
-    setItemCommentDraft
+    copiedLinkKey,
+    setCopiedLinkKey,
+    copiedLinkResetTimerRef,
+    expandedResolvedCommentGroups,
+    setExpandedResolvedCommentGroups
   }
 }
 

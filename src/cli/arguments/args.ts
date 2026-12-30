@@ -30,14 +30,15 @@ function setFlagValue(
   name: string,
   value: string,
   repeatable: ReadonlySet<string>,
-  preserveMissingValueFlags?: readonly string[]
+  preserveMissingValueFlags?: readonly string[],
+  isBoolean = false
 ): void {
   const existing = flags.get(name)
   if ((existing === true || existing === '') && preserveMissingValueFlags?.includes(name)) {
     return
   }
   // A later value must not erase an earlier missing repeatable-string value.
-  if (existing === true && repeatable.has(name) && !BOOLEAN_FLAGS.has(name)) {
+  if (existing === true && repeatable.has(name) && !isBoolean) {
     return
   }
   if (typeof existing === 'string' && repeatable.has(name)) {
@@ -135,7 +136,14 @@ export function parseArgs(
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
-      setFlagValue(flags, name, value, repeatable, commandSpec?.preserveMissingValueFlags)
+      setFlagValue(
+        flags,
+        name,
+        value,
+        repeatable,
+        commandSpec?.preserveMissingValueFlags,
+        isBooleanFlag(name, commandSpec)
+      )
     } else if (value) {
       // Why: a later bare switch must not hide `--secure=false` from the does-not-take-a-value check.
       if (!(typeof flags.get(name) === 'string' && isBooleanFlag(name, commandSpec))) {
@@ -290,7 +298,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
     if (typeof value === 'string' && isBooleanFlag(flag, spec)) {
       throw new RuntimeClientError('invalid_argument', `--${flag} does not take a value.`)
     }
-    if (repeatable.has(flag) && !BOOLEAN_FLAGS.has(flag) && typeof value !== 'string') {
+    if (repeatable.has(flag) && !isBooleanFlag(flag, spec) && typeof value !== 'string') {
       throw new RuntimeClientError('invalid_argument', `Flag --${flag} requires a value.`)
     }
   }

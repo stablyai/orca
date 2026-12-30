@@ -279,6 +279,7 @@ function read(
     case 'item':
     case 'item-detail':
     case 'item-launch-account':
+    case 'handoff-carrier':
     case 'submission':
     case 'submission-body':
     case 'acceptance':

@@ -54,20 +54,11 @@ export function isSqliteAvailable(): boolean {
   }
 }
 
-type BunGcHost = { gc: (sync?: boolean) => void }
-
-function hasBunGcHost(value: unknown): value is { Bun: BunGcHost } {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'Bun' in value &&
-    hasFunctionProperty(value.Bun, 'gc')
-  )
-}
+declare const Bun: { gc?: (sync?: boolean) => void } | undefined
 
 export function runBunSyncGc(): void {
-  const root: unknown = globalThis
-  if (hasBunGcHost(root)) {
-    root.Bun.gc(true)
+  // oxlint-disable-next-line unicorn/no-typeof-undefined -- Bun is an optional runtime global; direct access avoids tainting globalThis for Bun AOT --trim.
+  if (typeof Bun !== 'undefined' && typeof Bun.gc === 'function') {
+    Bun.gc(true)
   }
 }

@@ -53,6 +53,7 @@ export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
 
   return {
     fallbackKeys: [...visibleItems.slice(1), ...stickyFallbacks].map((item) => item.key),
+    fallbackOffsets: visibleItems.slice(1).map((item) => scrollRect.top - item.rect.top),
     key: firstVisible.key,
     offset: Math.min(firstVisible.rect.height, Math.max(0, scrollRect.top - firstVisible.rect.top)),
     scrollTop: scrollElement.scrollTop
@@ -76,12 +77,12 @@ export function getVirtualizedScrollAnchorForOffset<TRow>({
     return null
   }
 
+  const following = virtualItems
+    .slice(virtualItems.indexOf(firstVisible) + 1)
+    .filter((item) => rows[item.index] != null)
   return {
-    fallbackKeys: virtualItems
-      .slice(virtualItems.indexOf(firstVisible) + 1)
-      .map((item) => rows[item.index])
-      .filter((row): row is TRow => row != null)
-      .map(getRowKey),
+    fallbackKeys: following.map((item) => getRowKey(rows[item.index])),
+    fallbackOffsets: following.map((item) => scrollTop - item.start),
     key: getRowKey(row),
     offset: Math.max(0, scrollTop - firstVisible.start),
     scrollTop

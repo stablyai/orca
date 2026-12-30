@@ -1,5 +1,6 @@
 import {
   useCallback,
+  useContext,
   useEffect,
   useLayoutEffect,
   useRef,
@@ -8,7 +9,6 @@ import {
   type RefObject
 } from 'react'
 import {
-  Modal,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -19,6 +19,8 @@ import {
 } from 'react-native'
 import { Check } from 'lucide-react-native'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
+import { RouteModal } from '../../navigation/route-modal'
+import { RouteBackActiveContext } from '../../navigation/route-shown'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -204,7 +206,13 @@ export function PullDownMenu({
     },
     [keepsKeyboard]
   )
-  useInWindowMenuFocusTrap(visible && keyboardInset !== undefined, inWindowNodeRef, onClose)
+  // Covered by another screen, the menu must leave that screen its Tab and Escape.
+  const front = useContext(RouteBackActiveContext)
+  useInWindowMenuFocusTrap(
+    visible && front && keyboardInset !== undefined,
+    inWindowNodeRef,
+    onClose
+  )
   const content = (
     <>
       <Pressable
@@ -272,9 +280,9 @@ export function PullDownMenu({
     ) : null
   }
   return (
-    <Modal visible={presented} transparent animationType="none" onRequestClose={onClose}>
+    <RouteModal visible={presented} transparent animationType="none" onRequestClose={onClose}>
       {content}
-    </Modal>
+    </RouteModal>
   )
 }
 
