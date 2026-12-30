@@ -40,6 +40,11 @@ const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
   chat.type === 'group' || chat.type === 'supergroup'
 
+/** An assistant's status line, which is gone once it has answered. A caption, a forward or a link
+ *  (its address is added) says more. */
+const isStatusLine = (msg: TelegramMessage): boolean =>
+  msg.text !== undefined && !msg.forward_origin && telegramTextWithLinks(msg) === WORKING_TEXT
+
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
   private readonly privateTopics = new Map<string, { threadId: number; at: number }>()
@@ -246,11 +251,7 @@ export class TelegramRouter {
       )
     if (decision.kind !== 'admit') {
       // A paused bot keeps nothing, so no paused message reaches a later request's context.
-      // Nor another assistant's status line, which is gone once it has answered; a caption, a forward
-      // or a link (`text` has its address) says more.
-      const isStatus =
-        author.fromBot && Boolean(msg.text) && !msg.forward_origin && text === WORKING_TEXT
-      if (!bot.paused && !isStatus) {
+      if (!bot.paused && !(author.fromBot && isStatusLine(msg))) {
         hear(author.fromBot)
       }
       // Another bot's is only context for a person's request: it starts and answers nothing.
