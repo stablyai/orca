@@ -1,3 +1,5 @@
+import { captureMoveQueue } from './chat-move-queue'
+import type { MoveReferences } from './chat-move-paths'
 import { chatMoveProof } from './journal-chat-move'
 import { ChatMoveWriter } from './chat-move-rows'
 import { JournalForkCapture } from './journal-fork-capture'
@@ -33,7 +35,8 @@ export type JournalForkPreparationResult =
       kind: 'complete'
       count: number
       lastItemId: string | null
-      file?: { byteLength: number; sha256: string }
+      file?: { byteLength: number }
+      refs?: MoveReferences
     }
 
 const MAX_ROWS = 64
@@ -82,17 +85,9 @@ export class JournalForkPreparation {
         this.epoch = String(head.epoch)
         this.sequence = Number(head.last_sequence)
         this.proof = chatMoveProof(db, input.source.sessionId)
-        if (
-          db
-            .prepare(
-              "SELECT 1 FROM journal_queue_cards WHERE session_id=? AND epoch=? AND state IN ('waiting','returned') LIMIT 1"
-            )
-            .get(input.source.sessionId, this.epoch)
-        ) {
-          throw new Error('chat_move_busy')
-        }
+        const queue = captureMoveQueue(db, { sessionId: input.source.sessionId, epoch: this.epoch })
         db.exec('CREATE TEMP TABLE move_failed(item_id TEXT PRIMARY KEY, payload TEXT NOT NULL)')
-        this.moveFile = new ChatMoveWriter(input.source)
+        this.moveFile = new ChatMoveWriter(input.source, queue, db)
       } else {
         const validated = validateJournalForkSource(db, input.source)
         this.epoch = validated.epoch
