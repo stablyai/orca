@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, render } from '@testing-library/react'
+import { createElement, type ReactNode } from 'react'
 import { beforeEach, expect, it, vi } from 'vitest'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { FileWriteDiskPrecondition } from '#shared/file-write/file-write-disk-precondition'
@@ -13,7 +14,11 @@ import { useSoulDraft } from './use-soul-draft'
 import { type BotHomeFile, useBotHomeFile } from './use-bot-home-file'
 import type { BotHome } from './bot-home-files'
 
-const host = vi.hoisted(() => ({ disk: '', unreachable: false }))
+const host = vi.hoisted(() => {
+  const written: string[] = []
+  const slow: { save: Promise<void> | null } = { save: null }
+  return { disk: '', unreachable: false, written, slow }
+})
 vi.mock('@/runtime/files/reads/runtime-file-read-client', () => ({
   readRuntimeFileContent: async () => ({ content: host.disk })
 }))
@@ -25,6 +30,7 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
     _encoding: undefined,
     { expectedSignature }: Extract<FileWriteDiskPrecondition, { expectedSignature: unknown }>
   ) => {
+    await host.slow.save
     if (host.unreachable) {
       throw new Error('unreachable')
     }
@@ -32,6 +38,7 @@ vi.mock('@/runtime/files/mutations/runtime-file-mutation-client', () => ({
       JSON.stringify(getDiskBaselineSignature(host.disk)) === JSON.stringify(expectedSignature)
     if (ok) {
       host.disk = next
+      host.written.push(next)
     }
     return { ok }
   }
@@ -44,7 +51,9 @@ let homes = 0
 let home: BotHome
 beforeEach(() => {
   host.disk = 'start'
+  host.written.length = 0
   host.unreachable = false
+  host.slow.save = null
   home = { bot: { hostId: 'local', folderWorkspaceId: 'f' }, folderPath: `/bot-${homes++}` }
 })
 
@@ -57,24 +66,24 @@ async function openSoul(choice?: 'mine' | 'theirs') {
     soul.current = useSoulDraft(file, opened)
     return null
   }
-  function Page(): React.JSX.Element | null {
+  function Page(): ReactNode {
     const file = useBotHomeFile(opened, 'SOUL.md')
     refreshFile = file.refresh
-    return file.disk === null ? null : <Editor file={{ ...file, disk: file.disk }} />
+    return file.disk === null ? null : createElement(Editor, { file: { ...file, disk: file.disk } })
   }
   const page = render(
-    <ConfirmationDialogContext
-      value={async ({ onCancelClicked }) => {
-        if (choice === 'theirs') {
-          onCancelClicked?.()
+    createElement(
+      ConfirmationDialogContext,
+      {
+        value: async ({ onCancelClicked }) => {
+          if (choice === 'theirs') {
+            onCancelClicked?.()
+          }
+          return choice === 'mine'
         }
-        return choice === 'mine'
-      }}
-    >
-      <BotSettingsLeaveGuardContext value={guards}>
-        <Page />
-      </BotSettingsLeaveGuardContext>
-    </ConfirmationDialogContext>
+      },
+      createElement(BotSettingsLeaveGuardContext, { value: guards }, createElement(Page))
+    )
   )
   await act(async () => {})
   return {
@@ -162,6 +171,8 @@ it('shows kept text only for its bot, on its host, under its account', async () 
   const page = await openSoul()
   act(() => page.soul.current.setDraft('mine'))
   host.disk = 'theirs'
+  // Signing out before the page closes must not hand the text to the next account.
+  signIn(null)
   await page.leave()
 
   const own = home
@@ -199,6 +210,26 @@ it('sees no conflict in its own text after two saves failed', async () => {
   host.unreachable = false
   const { soul } = await openSoul()
   expect(soul.current).toMatchObject({ draft: 'two', changedOnDisk: false, state: 'unsaved' })
+})
+
+it('hands a running save to the page that opens meanwhile', async () => {
+  const page = await openSoul()
+  let land = (): void => {}
+  host.slow.save = new Promise((resolve) => {
+    land = resolve
+  })
+  act(() => page.soul.current.setDraft('one'))
+  act(() => page.soul.current.saveDraft())
+  act(() => page.soul.current.setDraft('two'))
+  await page.leave()
+
+  const again = await openSoul()
+  expect(again.soul.current).toMatchObject({ draft: 'two', state: 'saving' })
+  act(() => again.soul.current.setDraft('start'))
+  await again.leave()
+  land()
+  await vi.waitFor(() => expect(host.written).toEqual(['one', 'two', 'start']))
+  expect((await openSoul()).soul.current).toMatchObject({ draft: 'start', changedOnDisk: false })
 })
 
 it.each(['keepMine', 'takeTheirs'] as const)('forgets kept text after %s', async (choice) => {

@@ -45,8 +45,12 @@ function warnKeptOverConflict(): void {
 }
 
 /** Keeps the edit of a closed editor for the next one, until its save lands. */
-export async function keepSoulDraftUntilSaved(home: BotHome, kept: KeptSoulDraft): Promise<void> {
-  const key = draftKey(home, signedInOrcaAccount())
+export async function keepSoulDraftUntilSaved(
+  home: BotHome,
+  account: string | null,
+  kept: KeptSoulDraft
+): Promise<void> {
+  const key = draftKey(home, account)
   keptDrafts.set(key, kept)
   // Without a save, a conflict was open.
   const write = await kept.landing

@@ -3,6 +3,7 @@ import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-co
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
+import { signedInOrcaAccount } from '@/lib/signed-in-orca-account'
 import { useTranslate } from '@/i18n/use-translate'
 import type { BotHome } from './bot-home-files'
 import {
@@ -30,6 +31,8 @@ type SoulDraft = {
 /** The owner's edit of SOUL.md: saved on close, and asked about when the file moved under it. */
 export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome): SoulDraft {
   const t = useTranslate()
+  // The account the edit is made under, which can sign out before the page closes.
+  const [account] = useState(signedInOrcaAccount)
   const [kept] = useState(() => keptSoulDraft(home))
   const [landing] = useState(() => kept?.landing ?? null)
   // Kept by this editor's own close, which StrictMode runs once on opening too.
@@ -103,7 +106,7 @@ export function useSoulDraft(file: BotHomeFile & { disk: string }, home: BotHome
     const conflict = changedOnDisk && saving === null
     const landing = conflict ? null : unsaved ? write(draft) : lastWrite.current
     keptOnClose.current = { draft, base, landing }
-    void keepSoulDraftUntilSaved(home, keptOnClose.current)
+    void keepSoulDraftUntilSaved(home, account, keptOnClose.current)
   })
   // A conflict stops the first close, so its notice can be answered; the next close goes through.
   const conflictStoppedClose = useRef(false)
