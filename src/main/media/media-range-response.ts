@@ -21,9 +21,12 @@ export async function createMediaRangeResponse(
     'Cache-Control': 'no-store'
   })
   const range = request.headers.get('range')
+  // Only one byte range can be answered here. A multi-range request is satisfiable, so ignore
+  // the header and send the whole file (RFC 9110) rather than answering 416.
+  const singleRange = range !== null && !range.includes(',') ? range : null
   let start = 0
   let end = reader.size - 1
-  if (range) {
+  if (singleRange) {
     const match = /^bytes=(\d*)-(\d*)$/.exec(range)
     if (
       match &&
@@ -46,7 +49,7 @@ export async function createMediaRangeResponse(
   headers.set('Content-Length', String(Math.max(0, end - start + 1)))
   if (request.method === 'HEAD' || reader.size === 0) {
     await reader.close()
-    return new Response(null, { status: range ? 206 : 200, headers })
+    return new Response(null, { status: singleRange ? 206 : 200, headers })
   }
   let closed = false
   let streamController: ReadableStreamDefaultController<Uint8Array> | undefined
@@ -95,5 +98,5 @@ export async function createMediaRangeResponse(
     },
     cancel: close
   })
-  return new Response(body, { status: range ? 206 : 200, headers })
+  return new Response(body, { status: singleRange ? 206 : 200, headers })
 }
