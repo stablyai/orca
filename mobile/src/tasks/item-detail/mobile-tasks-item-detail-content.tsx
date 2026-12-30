@@ -14,19 +14,18 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { discussionSummary } from './mobile-tasks-item-comments'
 import {
-  renderMobileTasksItemBodyEditor,
-  renderMobileTasksItemReviewPanel,
-  renderMobileTasksItemFiles
-} from './mobile-tasks-item-review-sections'
-import { renderMobileTasksItemFieldEditors } from './mobile-tasks-item-field-editors'
-import {
   LIST_LEADING_INSET,
   ListGroup,
   ListRow,
   SectionHeader
 } from '../../components/list/ListGroup'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
-import type { DetailPayload, GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
+import {
+  detailPayloadBody,
+  type DetailPayload,
+  type GitHubDetailCheck
+} from '../mobile-tasks-provider-detail-types'
+import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 
 export type MobileTasksDetailSubpage = 'checks' | 'subIssues'
 
@@ -177,7 +176,7 @@ export function MobileTasksItemDetailContent({
     mutatingStatus,
     renderCommentComposer,
     renderDetailCommentGroup,
-    setDetailRefreshSeq,
+    requestDetailRefresh,
     setItemCommentDraft,
     setLinearCommentDraft
   } = model
@@ -193,7 +192,8 @@ export function MobileTasksItemDetailContent({
     return (
       <MobileLoadErrorState
         error={detailError}
-        onRetry={() => setDetailRefreshSeq((current) => current + 1)}
+        // Retry is the user's act, read like Refresh (it may start a stopped WSL distro).
+        onRetry={requestDetailRefresh}
       />
     )
   }
@@ -203,6 +203,12 @@ export function MobileTasksItemDetailContent({
   const isPullRequest =
     (actionItem.provider === 'github' && actionItem.source.type === 'pr') ||
     (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr')
+  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
+  const discussionUnread =
+    (!isPullRequest &&
+      detailPayload.provider === 'github' &&
+      detailPayload.bodyUnavailable === true) ||
+    (detailPayload.provider !== 'gitlab' && detailPayload.commentsLoaded === false)
   const facts = factRows(detailPayload, isPullRequest, openSubpage, t, colors)
   return (
     <>
@@ -223,11 +229,23 @@ export function MobileTasksItemDetailContent({
       ) : null}
 
       <SectionHeader title={t('tasks.itemDetailContent.description', 'Description')} />
-      <View style={styles.body}>{renderMobileTasksItemBodyEditor(model)}</View>
-
-      {renderMobileTasksItemFieldEditors(model)}
-      {renderMobileTasksItemReviewPanel(model)}
-      {renderMobileTasksItemFiles(model)}
+      <View style={styles.body}>
+        {detailPayload.provider === 'github' && detailPayload.bodyUnavailable ? (
+          <Text style={legacyStyles.detailMuted}>
+            {t(
+              'pullRequest.commentsSection.descriptionLoadFailed',
+              'Could not load description. Tap refresh to try again.'
+            )}
+          </Text>
+        ) : (
+          <MobileMarkdown
+            content={detailPayloadBody(detailPayload)}
+            autoLoadRemoteImages
+            imageUrls={'imageUrls' in detailPayload ? detailPayload.imageUrls : undefined}
+            fallback={t('tasks.itemReviewSections.noDescription', 'No description.')}
+          />
+        )}
+      </View>
 
       <SectionHeader
         title={t('tasks.itemDetailContent.discussion', 'Discussion')}
@@ -237,14 +255,16 @@ export function MobileTasksItemDetailContent({
       />
       <View style={styles.body}>
         {detailPayload.comments.length === 0 ? (
-          <Text style={legacyStyles.detailMuted}>
-            {discussionSummary(t, detailPayload.comments.length)}
-          </Text>
+          discussionUnread ? null : (
+            <Text style={legacyStyles.detailMuted}>
+              {discussionSummary(t, detailPayload.comments.length)}
+            </Text>
+          )
         ) : (
           detailCommentGroups.map(renderDetailCommentGroup)
         )}
         {commentSendNotice ? (
-          <Text style={legacyStyles.detailError}>{commentSendNotice.text}</Text>
+          <Text style={legacyStyles.detailError}>{commentSendNotice}</Text>
         ) : null}
         {(detailPayload.provider === 'github' && actionItem.provider === 'github') ||
         (detailPayload.provider === 'gitlab' && actionItem.provider === 'gitlab')

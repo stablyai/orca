@@ -7,6 +7,10 @@ import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-ho
 import { mergePR } from '../../../github/client/merge/merge-pr'
 import { markPRDraft, markPRReadyForReview } from '../../../github/client/update/pr-ready'
 import { removePRReviewers, requestPRReviewers } from '../../../github/client/update/pr-reviewers'
+import {
+  submitPRReview,
+  type SubmitPRReviewInput
+} from '../../../github/client/create/submit-pr-review'
 import { rerunPRChecks } from '../../../github/client/check/rerun-pr-checks'
 import { resolveReviewThread } from '../../../github/client/update/resolve-review-thread'
 import { setPRAutoMerge } from '../../../github/client/merge/pr-auto-merge'
@@ -245,6 +249,19 @@ export class RuntimeGitHubReviewMutationCommands {
       reviewers,
       getRepoRoutingConnectionId(repo),
       prRepo ?? null,
+      ...this.deps.getLocalGitArgs(repo)
+    )
+  }
+
+  async submitRepoPRReview(
+    repoSelector: string,
+    input: SubmitPRReviewInput
+  ): Promise<Awaited<ReturnType<typeof submitPRReview>>> {
+    const repo = await this.deps.resolveRepo(repoSelector)
+    return submitPRReview(
+      repo.path,
+      input,
+      getRepoRoutingConnectionId(repo),
       ...this.deps.getLocalGitArgs(repo)
     )
   }

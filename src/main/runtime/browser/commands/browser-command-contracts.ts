@@ -1,3 +1,4 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import type { ClientPageList } from '../client-pages/runtime-browser-client-page'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -10,6 +11,7 @@ import type { BrowserSessionTabSelectionOptions } from '../tabs/browser-tab-crea
 import type { ServeBrowserTabs } from '../headless/serve-browser-tabs'
 import type { BrowserTabBarEntry } from '../tabs/browser-tab-listing'
 import type { BrowserPageAnnotation } from '../../../../shared/browser/element-grab/browser-grab-types'
+import type { DesktopBrowserBridgeUnroutedReason } from '../../../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
 
 export type BrowserCommandTargetParams = {
   worktree?: string
@@ -19,6 +21,7 @@ export type BrowserCommandTargetParams = {
 
 export type ResolvedBrowserCommandTarget = {
   worktreeId?: string
+  hostId?: ExecutionHostId
   browserPageId?: string
 }
 
@@ -37,6 +40,13 @@ export type ReadBrowserWorkspace = () =>
   | undefined
   | Promise<BrowserWorkspace | undefined>
 
+export type BrowserOwnerWindowTarget = {
+  worktreeId?: string
+  hostId?: ExecutionHostId
+  tabId?: string
+  browserPageId?: string
+}
+
 export type RuntimeBrowserCommandHost = {
   getRuntimeId(): string
   getAgentBrowserBridge(): AgentBrowserBridge | null
@@ -49,6 +59,7 @@ export type RuntimeBrowserCommandHost = {
   resolveBrowserWorkspace(selector: string): Promise<{
     id: string
     repoId?: string
+    instanceId?: string
     hostId?: ExecutionHostId
   }>
   resolveBrowserNetworkExecutionHost(worktree?: {
@@ -63,8 +74,12 @@ export type RuntimeBrowserCommandHost = {
   /** The name a paired desktop registered with, for errors that must say which one. */
   getPairedDeviceName?(pairedDeviceId: string): string | null
   getRuntimeBrowserPageRegistry(): RuntimeBrowserPageRegistry
+  /** Non-null while a connected, permitted desktop withholds browser control due to This-device routing. */
+  getDesktopBrowserBridgeUnroutedReason?(): DesktopBrowserBridgeUnroutedReason | null
   getAuthoritativeWindowId(): number
   getAvailableAuthoritativeWindowId(): number | null
+  /** The window key that owns this workspace, tab, or browser page; null if unknown or headless. */
+  ownerWindowKeyForBrowserTarget?(target: BrowserOwnerWindowTarget): string | null
   /** Headless offscreen backend, or null where unsupported. */
   getOffscreenBrowserBackend(): BrowserBackend | null
   // Update snapshot focus or paired clients snap back to a terminal.
@@ -73,6 +88,7 @@ export type RuntimeBrowserCommandHost = {
     browserPageId: string,
     options?: BrowserSessionTabSelectionOptions
   ): Promise<void>
+  notifyBrowserProfilesChanged?(change: BrowserSessionProfileChange): void
   /** A workspace's engine tabs changed; a client page's change goes through `notifyBrowserPageList`. */
   notifyHeadlessBrowserSessionTabsChanged?(worktreeId: string): void
   /** A client page changed: only the list that holds it hears (`notifyBrowserPageList`). */

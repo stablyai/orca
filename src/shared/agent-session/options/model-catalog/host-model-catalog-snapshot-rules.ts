@@ -21,7 +21,11 @@ export type HostModelCatalogLaunch = { newLaunch: boolean; worktree?: string; se
 function withoutNamedDefault(catalog: ListedHostModelCatalog): ListedHostModelCatalog {
   return {
     ...catalog,
-    models: catalog.models.map((model) => ({ ...model, isDefault: false })),
+    models: catalog.models.map(({ defaultFastMode, ...model }) => ({
+      ...model,
+      ...(defaultFastMode !== undefined && !model.serviceTiers?.length ? { defaultFastMode } : {}),
+      isDefault: false
+    })),
     listingNamesConfiguredModel: false
   }
 }
@@ -50,7 +54,12 @@ export function selectHostModelCatalogSnapshot(
     return exact
   }
   const listed = snapshot.account ?? snapshot.byWorktree.values().next().value
-  if (!listed || listed.modelsDifferByWorkspace) {
+  // An account-level answer (read with no workspace) fits a launch naming no workspace even when
+  // per-workspace configs can differ; another workspace's list never does.
+  if (
+    !listed ||
+    (listed.modelsDifferByWorkspace && (Boolean(launch.worktree) || listed !== snapshot.account))
+  ) {
     return undefined
   }
   if (

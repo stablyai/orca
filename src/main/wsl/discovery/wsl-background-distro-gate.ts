@@ -36,6 +36,9 @@ export {
 
 // Background work must not boot stopped distros: old WSL idle-stop can erase VM-wide WSLInterop (microsoft/WSL#13885).
 
+// A burst of callers that name no start time shares one list this recent.
+const RUNNING_LIST_SHARE_MS = 1_000
+
 let unsubscribeStops: (() => void) | null = null
 let unsubscribeObserved: (() => void) | null = null
 
@@ -69,7 +72,13 @@ export async function readConfirmedRunningWslDistros(
 }
 
 // `shellExit`: the stop was a guest shell's own reported exit, so only the settle applies.
-export type WslDistroGateNote = { kind: 'stopped' | 'woken'; distro: string; shellExit?: boolean }
+// `seen`: a confirmed running list omitted the distro, so the stop is proven (not just possible).
+export type WslDistroGateNote = {
+  kind: 'stopped' | 'woken'
+  distro: string
+  shellExit?: boolean
+  seen?: boolean
+}
 const noteListeners = new Set<(note: WslDistroGateNote) => void>()
 
 function ensureStopSubscription(): void {
@@ -77,7 +86,7 @@ function ensureStopSubscription(): void {
   unsubscribeStops ??= onRunningWslDistrosStopped((stopped) => {
     for (const candidate of stopped) {
       recordWslDistroMayHaveStopped(candidate, { seen: true })
-      notifyGateNoteListeners({ kind: 'stopped', distro: candidate })
+      notifyGateNoteListeners({ kind: 'stopped', distro: candidate, seen: true })
     }
   })
 }
@@ -102,16 +111,18 @@ function notifyGateNoteListeners(note: WslDistroGateNote): void {
  * A link into the distro died, or a read saw it stop: later running reads must start after it
  * settles. `shellExit`: a bridge pane's guest shell reported its own exit first (a terminate or
  * shutdown kills it without that), so a list naming the distro needs no confirm window.
+ * `seen`: a confirmed running list read after it omits the distro, which proves the stop.
  */
 export function noteWslDistroMayHaveStopped(
   distro: string,
-  options: { shellExit?: boolean } = {}
+  options: { shellExit?: boolean; seen?: boolean } = {}
 ): void {
   recordWslDistroMayHaveStopped(distro, options)
   notifyGateNoteListeners({
     kind: 'stopped',
     distro,
-    ...(options.shellExit ? { shellExit: true } : {})
+    ...(options.shellExit ? { shellExit: true } : {}),
+    ...(options.seen ? { seen: true } : {})
   })
 }
 
@@ -138,6 +149,14 @@ export function wasWslDistroWokenSince(distro: string, since: number): boolean {
   return wslDistroWokenAt(distro) >= since
 }
 
+/**
+ * Whether a succeeded user act that began after the last stop woke `distro`: that act started it.
+ * Not any wake: a wake is stamped when an act settles, even a failed act begun before the stop.
+ */
+export function wasWslDistroStartedByActSinceLastStop(distro: string): boolean {
+  return wslDistroWakeActStartedAt(distro) > wslDistroMayHaveStoppedAt(distro)
+}
+
 /** Whether a link into `distro` died, or a read saw it stop, at or after `since`. */
 export function wasWslDistroMayHaveStoppedSince(distro: string, since: number): boolean {
   return wslDistroMayHaveStoppedAt(distro) >= since
@@ -159,13 +178,17 @@ export async function settledWslRunningReadAnchor(
 ): Promise<number | undefined> {
   ensureStopSubscription()
   const floor = settledRunningFloor(distro)
+  if (startedAfter === undefined && floor === -Infinity) {
+    return undefined
+  }
   // Further ahead than a settle window is the wrong clock (say, Date.now()) and would never be reached.
+  // Unnamed: the floor alone would accept every list since that stop or wake, however old.
   const requested =
     startedAfter === undefined
-      ? undefined
+      ? performance.now() - RUNNING_LIST_SHARE_MS
       : Math.min(startedAfter, performance.now() + WSL_STOP_SETTLE_MS)
-  const anchor = floor === -Infinity ? requested : Math.max(requested ?? -Infinity, floor)
-  await sleepUntilPerformanceTime(anchor ?? -Infinity)
+  const anchor = Math.max(requested, floor)
+  await sleepUntilPerformanceTime(anchor)
   return anchor
 }
 
@@ -207,7 +230,7 @@ function namesDistro(read: WslRunningDistrosRead, distro: string): boolean {
 function runningProofSince(
   distro: string,
   startedAfter: number | undefined
-): WslRunningDistrosRead | null {
+): readonly string[] | null {
   const observation = peekConfirmedRunningWslDistrosObservation()
   if (
     startedAfter === undefined ||
@@ -217,7 +240,11 @@ function runningProofSince(
   ) {
     return null
   }
-  return { status: 'confirmed', distros: [...observation.distros] }
+  return observation.distros
+}
+
+export function hasWslRunningProofWithin(distro: string, maxAgeMs: number): boolean {
+  return runningProofSince(distro, performance.now() - maxAgeMs) !== null
 }
 
 /**
@@ -232,7 +259,7 @@ async function readConfirmingRunning(
 ): Promise<WslRunningDistrosRead> {
   const proof = runningProofSince(distro, startedAfter)
   if (proof) {
-    return proof
+    return { status: 'confirmed', distros: [...proof] }
   }
   let anchor = await settledWslRunningReadAnchor(distro, startedAfter)
   let running = await read(anchor)
@@ -254,10 +281,11 @@ async function readConfirmingRunning(
 /**
  * Without probing: the last confirmed list names `distro` and was probed after any stop settled.
  * `maxAgeMs` also bounds the list's age, for stops nothing reports (e.g. WSL's own idle stop).
+ * `answeredWithinMs` bounds it from the answer, so a slow wsl.exe doesn't age its own list.
  */
 export function wasWslDistroLastSeenRunningSettled(
   distro: string,
-  options: { maxAgeMs?: number } = {}
+  options: { maxAgeMs?: number; answeredWithinMs?: number } = {}
 ): boolean {
   const observation = peekConfirmedRunningWslDistrosObservation()
   return (
@@ -265,6 +293,8 @@ export function wasWslDistroLastSeenRunningSettled(
     observation.probeStartedAt >= confirmedWslRunningFloor(distro) &&
     (options.maxAgeMs === undefined ||
       performance.now() - observation.probeStartedAt <= options.maxAgeMs) &&
+    (options.answeredWithinMs === undefined ||
+      performance.now() - observation.answeredAt <= options.answeredWithinMs) &&
     observation.distros.some((candidate) => distroKey(candidate) === distroKey(distro))
   )
 }

@@ -1,5 +1,5 @@
 import { access, lstat, open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
-import type { Dirent } from 'node:fs'
+import { realpath, type Dirent } from 'node:fs'
 import {
   invalidTranscriptHandleError,
   type WslTranscriptFsDirent,
@@ -26,6 +26,10 @@ export class WslTranscriptFsProcessOperations {
 
   async execute(request: WslTranscriptFsProcessRequest): Promise<unknown> {
     switch (request.operation) {
+      case 'drive-root':
+        return new Promise<string>((resolve, reject) =>
+          realpath.native(request.path, (error, path) => (error ? reject(error) : resolve(path)))
+        )
       case 'access':
         await access(request.path)
         return true
@@ -48,9 +52,25 @@ export class WslTranscriptFsProcessOperations {
         if (!handle) {
           throw invalidTranscriptHandleError()
         }
+        if (request.length <= 0) {
+          return Buffer.alloc(0)
+        }
         const buffer = Buffer.allocUnsafe(request.length)
         const { bytesRead } = await handle.read(buffer, 0, request.length, request.position)
-        return buffer.subarray(0, bytesRead)
+        if (bytesRead === 0) {
+          return Buffer.alloc(0)
+        }
+        if (
+          bytesRead === request.length &&
+          buffer.byteOffset === 0 &&
+          buffer.buffer.byteLength === bytesRead
+        ) {
+          return buffer
+        }
+        // Copy short reads into an exact-sized backing buffer so advanced IPC never sends the full 1 MiB slab.
+        const exact = Buffer.allocUnsafeSlow(bytesRead)
+        buffer.copy(exact, 0, 0, bytesRead)
+        return exact
       }
       case 'close': {
         const handle = this.handles.get(request.handleId)

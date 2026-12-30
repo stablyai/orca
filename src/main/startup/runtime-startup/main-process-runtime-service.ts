@@ -1,12 +1,13 @@
 import {
   desktopWorkspaceSleepPlatform,
-  installDesktopWorkspaceVmWaker,
-  configureDesktopCloudServices
+  installDesktopWorkspaceVmWaker
 } from '../../runtime/construction/desktop-workspace-services'
+import { forgetServersExcept } from '../../runtime/workspace-layout/remote-server-removed-servers'
 import {
   setAfterRuntimeEnvironmentRemoval,
+  setForgetRemovedRuntimeEnvironments,
   setBeforeRuntimeEnvironmentRemoval
-} from '../../ipc/runtime-environments/catalog/runtime-environment-removal-hooks'
+} from '../../runtime/environments/catalog/runtime-environment-removal-hooks'
 import { wireRecipeWorkspaceRemoval } from '../../ephemeral-vm/recipe-workspace-removal-wiring'
 import { wireGitHubIssueLinkTitleFill } from '../../github/workspace-links/github-issue-link-title-wiring'
 import {
@@ -20,32 +21,38 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { setWindowOwnershipReader } from '../../runtime/window-ownership/window-ownership-reader'
 import { clearProviderPtyState } from '../../ipc/pty/provider/state-cleanup'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
-import { toAgentStatusIpcPayload } from '../../agent-hooks/server/server-status-identity'
 import { loadAgentSessionClaimSigner } from '../../runtime/agent-session/ownership/agent-session-claim-identity'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { Store } from '../../persistence/loading-store/store'
 import type { StatsCollector } from '../../stats/collector'
 import type { DesktopCore } from '../../core-desktop/desktop-core'
-import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  daemonOwnsFreshPersistentPtys,
+  canRecoverPersistentLocalPtys
+} from '../../daemon/providers/lifecycle/daemon-provider-state'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { createOrchestrationEnvironmentTransport } from '../../ipc/runtime-environments/requests/orchestration-environment-transport'
-import { createRemoteServerLayoutTransport } from '../../ipc/runtime-environments/workspace-layout/remote-server-layout-transport'
-import { trackRuntimeEnvironmentVerifiedTransitions } from '../../ipc/runtime-environments/status/runtime-environment-verified-transitions'
-import { onRuntimeEnvironmentStatusPublished } from '../../ipc/runtime-environments/status/runtime-environment-status-owner'
+import { createOrchestrationEnvironmentTransport } from '../../runtime/environments/requests/orchestration-environment-transport'
+import { createRemoteServerLayoutTransport } from '../../runtime/environments/workspace-layout/remote-server-layout-transport'
+import { trackRuntimeEnvironmentVerifiedTransitions } from '../../runtime/environments/status/runtime-environment-verified-transitions'
+import { onRuntimeEnvironmentStatusPublished } from '../../runtime/environments/status/runtime-environment-status-owner'
+import { installOrcadMigrationSettledServerDrafts } from '../../persistence/migrating-orcad-catalog/retained-source/orcad-migration-source-retention'
+import { readStayingHandOver } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-staying-hand-over'
+import { readKeptWslMoveUnsavedEdits } from '../../persistence/moving-wsl-projects/desktop-state/wsl-move-unsaved-edits'
+import { isWslMoveWindowWriteHeld } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold'
 import { installWslOrcadAccountShim } from '../wsl-startup/wsl-orcad-account-env-wiring'
 import { codexStructuredLaunchHomeResolvers } from '../agent-accounts/codex-launch-preparation'
 import { recordObservedAgentStatusPaneIdentity } from '../../runtime/terminal/identity/agent-status-observed-pane-identity'
 import { bindTerminalPaneStatusLifecycle } from '../../ipc/pty/pane/terminal-pane-status-lifecycle'
 import { startAgentStateRulesLiveUpdates } from '../../runtime/agent-state-rules/agent-state-rules-live-update'
 import { recordDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
-import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/journal-legacy-retirement-reporting'
-import { providePairedDesktopComputerName } from '../../ipc/runtime-environments/connections/paired-desktop-account-declaration'
-import type { RuntimeDesktopHostPorts } from '../../backend/runtime-desktop-host-ports'
+import { installLegacyJournalRetirementReporting } from '../../native-chat/agent-session-journal/legacy-retirement/journal-legacy-retirement-reporting'
+import { providePairedDesktopComputerName } from '../../runtime/environments/connections/paired-desktop-account-declaration'
+import type { RuntimeDesktopHostPorts } from '../../host/runtime-desktop-host-ports'
 import { fullAppWindows, onAppWindowsChanged } from '../../window/app-window-registry'
 import {
   attachSharedRuntimeHostPorts,
   bindSharedRuntimeAgentHooks,
-  configureSharedBotShareClient,
+  configureSharedCloudServices,
   createSharedOrcaRuntime
 } from '../../backend/shared-runtime-construction'
 
@@ -56,6 +63,7 @@ export type DesktopRuntimeServiceDeps = {
   isPackaged: boolean
   servedOrcaProfileId: string | undefined
   desktopHost: RuntimeDesktopHostPorts
+  awaitLocalPtyProviderStartup?: () => Promise<void>
   registerCleanup: (cleanup: () => void) => void
 }
 
@@ -75,7 +83,6 @@ export function initializeMainProcessRuntime(
       getProfileUserDataPath()
     ),
     agentHookServer,
-    attestAgentHookCompatibilityAuthority: true,
     servedOrcaProfileId: deps.servedOrcaProfileId,
     skillTransactionRecovery: core.skillTransactionRecovery,
     // Paired/local settings writes must reconcile the scanner child through the same path.
@@ -84,7 +91,11 @@ export function initializeMainProcessRuntime(
     desktopHost: deps.desktopHost,
     ptyHost: {
       onPtyStopped: clearProviderPtyState,
-      canRecoverPersistentLocalPtys: () => getDaemonProvider() !== null
+      canRecoverPersistentLocalPtys,
+      areFreshLocalPtysPersistent: () => daemonOwnsFreshPersistentPtys(),
+      ...(deps.awaitLocalPtyProviderStartup
+        ? { awaitLocalPtyProviderStartup: deps.awaitLocalPtyProviderStartup }
+        : {})
     },
     pairedEnvironments: {
       // Resolve per call: the RPC server/device registry is constructed later with this runtime.
@@ -147,29 +158,34 @@ export function initializeMainProcessRuntime(
   deps.registerCleanup(disposeIssueLinkTitleFill)
   bindTerminalPaneStatusLifecycle(runtime, store)
   core.runtime = runtime
-  // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired (N1).
-  setWindowOwnershipReader(runtime.windowOwnership)
+  // Wire the single ownership reader at runtime creation so desktop, serve, and no-profile paths never run unwired.
+  setWindowOwnershipReader(runtime.parts.window.windowOwnership)
   deps.registerCleanup(() => setWindowOwnershipReader(null))
-  providePairedDesktopComputerName(() => runtime.readMachineName())
+  providePairedDesktopComputerName(() => runtime.parts.host.readMachineName())
   installDesktopWorkspaceVmWaker(runtime, () => userDataPath)
   runtime.attachAgentStatusStore(agentHookServer)
   agentHookServer.subscribeEnrichedStatus((enriched) =>
     recordObservedAgentStatusPaneIdentity(observedPaneIdentities, enriched, runtime)
   )
-  bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
-  // Main records pane resume state from accepted status, and owns paired-server upstream layout streams.
-
-  agentHookServer.subscribeEnrichedStatus((enriched) =>
-    runtime.recordHookStatusResume(toAgentStatusIpcPayload(enriched))
+  deps.registerCleanup(
+    bindSharedRuntimeAgentHooks(runtime, agentHookServer, observedPaneIdentities)
   )
-  agentHookServer.subscribePaneStatusClear((clear) => runtime.forgetHookStatusResume(clear))
-  agentHookServer.subscribeStatusDrop((paneKey) => runtime.forgetHookStatusResume({ paneKey }))
-  runtime.remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
+  // Main owns paired-server upstream layout streams.
+  const { remoteServerLayouts } = runtime.parts.layout
+  remoteServerLayouts.partitions.initialize(getProfileUserDataPath(), {
     getLiveWindowKeys: () => fullAppWindows().map((entry) => entry.windowKey),
     readStoredSession: (hostId) => store.getWorkspaceSession(hostId),
+    listSavedSessionHostIds: () => store.getWorkspaceSessionHostIds(),
+    flushStoredSessions: () =>
+      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true }),
     onHandBackToStore: (hostId, session) => {
-      store.handBackDowngradedRuntimeSession(hostId, session)
+      store.parts.sessions.handBackDowngradedRuntimeSession(hostId, session)
     },
+    readMovedDrafts: (id) => {
+      const staying = readStayingHandOver(userDataPath, id)
+      return staying ? staying.release : readKeptWslMoveUnsavedEdits(store, userDataPath, id)
+    },
+    isMoveReloadPending: isWslMoveWindowWriteHeld,
     onFreezeChanged: (environmentId, frozen) => {
       for (const entry of fullAppWindows()) {
         if (!entry.window.isDestroyed() && !entry.window.webContents.isDestroyed()) {
@@ -181,32 +197,35 @@ export function initializeMainProcessRuntime(
       }
     }
   })
+  installOrcadMigrationSettledServerDrafts(remoteServerLayouts.partitions.overlay)
+  deps.registerCleanup(() => installOrcadMigrationSettledServerDrafts(null))
   const detachWindowWatch = onAppWindowsChanged((event) => {
     if (event.type === 'unregistered' && event.entry.trust === 'full') {
-      runtime.remoteServerLayouts.onWindowClosed(event.entry.windowKey)
+      remoteServerLayouts.onWindowClosed(event.entry.windowKey)
     }
   })
-  const detachRemoteLayouts = runtime.remoteServerLayouts.attachTransport(
+  const detachRemoteLayouts = remoteServerLayouts.attachTransport(
     createRemoteServerLayoutTransport(() => userDataPath)
   )
   deps.registerCleanup(() => {
     detachWindowWatch()
     detachRemoteLayouts()
-    runtime.remoteServerLayouts.dispose()
+    remoteServerLayouts.dispose()
   })
 
   attachSharedRuntimeHostPorts(runtime, {
     desktopHost: deps.desktopHost
   })
-  runtime.startupWorkerAuthority.begin()
+  runtime.parts.orchestration.startupWorkerAuthority.begin()
   const pairedServerAskRemoval = () =>
     import('../../runtime/orchestration/federation/paired-server-asks/paired-server-ask-removal')
   // Best effort while the credential still exists: what is owed goes back and the server hears it.
   setBeforeRuntimeEnvironmentRemoval(async (environmentId) =>
     (await pairedServerAskRemoval()).settlePairedServerAsksOnRemoval(runtime, environmentId)
   )
+  setForgetRemovedRuntimeEnvironments((isKept) => forgetServersExcept(remoteServerLayouts, isKept))
   setAfterRuntimeEnvironmentRemoval(async (environmentId) => {
-    runtime.remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
+    remoteServerLayouts.forgetEnvironment(environmentId, { removeLastSeen: true })
     ;(await pairedServerAskRemoval()).settleRemovedPairedServerAsks(runtime, environmentId)
   })
   return runtime
@@ -227,11 +246,14 @@ export function configureRuntimeServices(
   if (!claudeAccounts || !codexAccounts || !rateLimits) {
     throw new Error('Account services must be initialized before runtime wiring')
   }
-  configureDesktopCloudServices(runtime, () => store.getSettings(), userDataPath)
-  configureSharedBotShareClient(runtime, { userDataPath, isPackaged })
-  runtime.setAccountServices({ claudeAccounts, codexAccounts, rateLimits })
+  configureSharedCloudServices(runtime, {
+    userDataPath,
+    isPackaged,
+    getSettings: () => store.getSettings()
+  })
+  runtime.parts.host.accounts.setServices({ claudeAccounts, codexAccounts, rateLimits })
   installWslOrcadAccountShim(store)
-  runtime.setCommitMessageAgentEnvironmentResolvers({
+  runtime.parts.host.accounts.setCommitMessageAgentEnvironment({
     // Resolve every Codex launch through runtime-home, including default-account hooks/auth.
     prepareForCodexLaunch: async (target) => {
       const { prepareCodexRuntimeHomeForLaunch } =

@@ -7,7 +7,7 @@ import {
   isWorkspaceKey,
   parseWorkspaceKey
 } from '../../../shared/workspace/identity/workspace-scope'
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { composeWorktreeId, splitWorktreeId } from '../../../shared/worktree/id'
 import { worktreeRetentionPathComparisonKey } from './worktree-retention-path-comparison'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
@@ -86,6 +86,7 @@ export function pruneLineageForMissingRepoWorktrees(
   const { platform = process.platform, preservedMetadataCandidateIds, scanGeneration } = options
   // Mid-move a scan can miss paths that still exist; lineage waits for the move to settle.
   if (
+    gitWorktrees.some((worktree) => worktree.uncheckedInWslDistro) ||
     isWslMoveRepoBlocked(repo) ||
     (scanGeneration !== undefined &&
       !isLocalWorktreeScanGenerationCurrent(repo.id, scanGeneration)) ||
@@ -107,7 +108,7 @@ export function pruneLineageForMissingRepoWorktrees(
   }
   const liveIds = new Set<string>()
   for (const worktree of gitWorktrees) {
-    liveIds.add(`${repo.id}::${worktree.path}`)
+    liveIds.add(composeWorktreeId(repo.id, worktree.path))
   }
   let livePathKeys: Set<string> | undefined
   const isLive = (worktreeId: string): boolean => {

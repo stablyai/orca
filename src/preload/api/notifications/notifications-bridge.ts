@@ -1,4 +1,5 @@
 import { ipcRenderer } from 'electron'
+import { subscribeToIpc } from '../subscribe-to-ipc'
 import { NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL } from '../../../shared/notifications/notification-channels'
 import type {
   NotificationAttentionAcknowledgement,
@@ -19,6 +20,7 @@ import type { PreloadApi } from '../../api-types'
 // Reuse sound data to avoid reading large files for every notification.
 let cachedNotificationSound: {
   path: string
+  revision?: string
   blobUrl: string
   audio: HTMLAudioElement
 } | null = null
@@ -75,8 +77,7 @@ export const notificationsApi = {
         callback(input.soundId, input.volume)
       }
     }
-    ipcRenderer.on(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
-    return () => ipcRenderer.removeListener(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
+    return subscribeToIpc(NOTIFICATION_PLAY_SOUND_REQUESTED_CHANNEL, listener)
   },
   playSound: async (options?: {
     force?: boolean
@@ -96,17 +97,24 @@ export const notificationsApi = {
       }
 
       let entry = cachedNotificationSound
-      if (!entry || entry.path !== resolved.path) {
+      if (
+        !entry ||
+        entry.path !== resolved.path ||
+        (resolved.revision !== undefined && entry.revision !== resolved.revision)
+      ) {
         const sound = (await ipcRenderer.invoke(
           'notifications:loadSound'
         )) as NotificationSoundDataResult
-        if (!sound.ok) {
-          disposeCachedNotificationSound()
-          return { played: false, reason: sound.reason }
-        }
         // Another playSound may have populated the cache during this load.
         const latestEntry = cachedNotificationSound
-        if (latestEntry?.path === sound.path) {
+        if (!sound.ok) {
+          // An unreadable file keeps playing its cached sound.
+          if (sound.reason !== 'read-failed' || latestEntry?.path !== resolved.path) {
+            disposeCachedNotificationSound()
+            return { played: false, reason: sound.reason }
+          }
+          entry = latestEntry
+        } else if (latestEntry?.path === sound.path && latestEntry.revision === sound.revision) {
           entry = latestEntry
         } else {
           const arrayBuffer = new ArrayBuffer(sound.data.byteLength)
@@ -114,7 +122,12 @@ export const notificationsApi = {
           const blob = new Blob([arrayBuffer], { type: sound.mimeType })
           disposeCachedNotificationSound()
           const blobUrl = URL.createObjectURL(blob)
-          entry = { path: sound.path, blobUrl, audio: new Audio(blobUrl) }
+          entry = {
+            path: sound.path,
+            revision: sound.revision,
+            blobUrl,
+            audio: new Audio(blobUrl)
+          }
           cachedNotificationSound = entry
         }
       }
@@ -128,7 +141,9 @@ export const notificationsApi = {
       try {
         await audio.play()
       } catch {
-        return { played: false, reason: 'playback-failed' }
+        // A newer play that replaced this sound also rejects its pending playback.
+        const reason = cachedNotificationSound === entry ? 'playback-failed' : 'deduped'
+        return { played: false, reason }
       }
       return { played: true }
     } catch {

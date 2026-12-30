@@ -23,13 +23,19 @@ import type { Bot } from '../../../../shared/bot-types'
 import {
   CONNECTOR_OFFER_NAMES,
   type ConnectorOffer
-} from '../../../../shared/bots/bot-connector-offer'
+} from '../../../../shared/bots/connectors/bot-connector-offer'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { OrcaCloudSignInLine } from '../bots/orca-cloud-sign-in'
-import { readOrcaCloudSignedOut, useOrcaCloudNeedsSignIn } from '../bots/orca-cloud-signed-out'
+import { OrcaCloudSignInLine } from '../bots/connectors/orca-cloud-sign-in'
+import {
+  readOrcaCloudSignedOut,
+  useOrcaCloudNeedsSignIn
+} from '../bots/connectors/orca-cloud-signed-out'
 import type { OrcaProfileAuthStatus } from '../../../../shared/orca-profiles/orca-profiles'
-import { BotConnectorsHostNotice, useServerNoticeState } from '../bots/BotConnectorsHostNotice'
-import { useBotHostLabel } from '../bots/use-bot-host-label'
+import {
+  BotConnectorsHostNotice,
+  useServerNoticeState
+} from '../bots/connectors/BotConnectorsHostNotice'
+import { useBotHostLabel } from '../bots/hosts/use-bot-host-label'
 import { useNativeChatOffer } from './NativeChatOfferActions'
 
 type SignInOfferProps = { bot: Bot; offer: ConnectorOffer; messageId: string }

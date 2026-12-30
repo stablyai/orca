@@ -125,12 +125,18 @@ export type GitHubSlice = {
       url?: string | null
       prRepo?: GitHubOwnerRepo | null
     },
-    options?: RepoScopedFetchOptions
+    /** `wakeWslDistro`: a check action, a user act that may start a stopped WSL distro. */
+    options?: RepoScopedFetchOptions & { wakeWslDistro?: boolean }
   ) => Promise<PRCheckRunDetails | null>
   fetchPRComments: (
     repoPath: string,
     prNumber: number,
-    options?: RepoScopedFetchOptions & { prRepo?: GitHubOwnerRepo | null; userRefresh?: boolean }
+    /** `wakeWslDistro`: a user act that may start the repo's stopped WSL distro. */
+    options?: RepoScopedFetchOptions & {
+      prRepo?: GitHubOwnerRepo | null
+      userRefresh?: boolean
+      wakeWslDistro?: boolean
+    }
   ) => Promise<PRComment[]>
   /** Null when the provider is unavailable and there is no cached result. */
   readPRComments: (
@@ -172,7 +178,10 @@ export type GitHubSlice = {
   initGitHubCache: () => Promise<void>
   refreshAllGitHub: () => void
   refreshGitHubForWorktree: (worktreeId: string, executionHostId?: string) => void
-  refreshGitHubForWorktreeIfStale: (worktreeId: string) => void
+  refreshGitHubForWorktreeIfStale: (
+    worktreeId: string,
+    trigger?: 'activation' | 'agent-completion'
+  ) => void
   enqueueGitHubPRRefresh: (
     worktreeId: string,
     reason: GitHubPRRefreshReason,
@@ -242,7 +251,9 @@ export type GitHubSlice = {
     displayLimit: number,
     query: string,
     page: number,
-    options?: Pick<FetchOptions, 'noCache' | 'requireComplete' | 'wakeWslDistro'>
+    options?: Pick<FetchOptions, 'noCache' | 'requireComplete' | 'wakeWslDistro'> & {
+      skipExhausted?: boolean
+    }
   ) => Promise<
     | {
         items: GitHubWorkItem[]

@@ -1,8 +1,7 @@
 // Verify/start in staging, then publish by rename; commit precedes cleanup so later failures cannot undo installation.
 
 import { randomUUID } from 'node:crypto'
-import { existsSync } from 'node:fs'
-import { chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
+import { access, chmod, lstat, mkdir, rename, rm, statfs } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   excerptAgentFailureOutput,
@@ -12,8 +11,8 @@ import {
 import type { ManagedRuntimeOperation } from '../../shared/agent-launch/installation/managed-runtime-install'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import { formatFileSize } from '../../shared/text/format-bytes'
+import { errorMessage } from '../../shared/errors/error-message'
 import {
-  resolveInstalledRuntimeRelease,
   ManagedRuntimeStartError,
   RUNTIME_RELEASE_RECEIPT,
   writeRuntimeReleaseReceipt,
@@ -22,6 +21,7 @@ import {
   type ManagedRuntimePin,
   type ManagedRuntimeStartFailure
 } from './managed-runtime-release'
+import { resolveInstalledRuntimeReleaseAsync } from './managed-runtime-release-async'
 import { verifyFileSha256 } from './pinned-runtime-materializer'
 import { extractPinnedZipMembers } from './pinned-zip-members'
 import { publishRuntimeRelease } from './managed-runtime-release-publication'
@@ -53,14 +53,21 @@ export type RuntimeReleaseInstall = {
   commit: () => void
 }
 
+async function pathExists(path: string): Promise<boolean> {
+  return access(path).then(
+    () => true,
+    () => false
+  )
+}
+
 export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promise<void> {
   const { agent, root, pin, signal, publish } = input
   const { label } = input.runtime
   const folder = join(root, pin.version)
   await mkdir(root, { recursive: true })
-  if (existsSync(folder)) {
-    const receiptCurrent = (): boolean =>
-      resolveInstalledRuntimeRelease(root, pin).release?.current === true
+  if (await pathExists(folder)) {
+    const receiptCurrent = async (): Promise<boolean> =>
+      (await resolveInstalledRuntimeReleaseAsync(root, pin)).release?.current === true
     publish({ phase: 'verifying' })
     // Without member hashes, only a receipt for this exact archive proves a copy whole.
     const whole =
@@ -73,11 +80,11 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
               return false
             }
           )
-        : receiptCurrent()
+        : await receiptCurrent()
     if (whole) {
       await validate(input, folder)
       signal.throwIfAborted()
-      if (!receiptCurrent()) {
+      if (!(await receiptCurrent())) {
         // Complete members without a valid receipt need repair to escape damaged status.
         await rm(join(folder, RUNTIME_RELEASE_RECEIPT), { force: true })
         await writeRuntimeReleaseReceipt(folder, pin)
@@ -158,7 +165,7 @@ export async function installRuntimeRelease(input: RuntimeReleaseInstall): Promi
     input.commit()
   } finally {
     // Preserve the displaced copy if a filesystem failure also prevents restoration.
-    if (published || !existsSync(previous)) {
+    if (published || !(await pathExists(previous))) {
       await rm(staging, { recursive: true, force: true })
     }
   }
@@ -253,7 +260,7 @@ export function isFinalInstallFailure(error: unknown): boolean {
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {
-  const message = error instanceof Error ? error.message : String(error)
+  const message = errorMessage(error)
   if (deadline.aborted) {
     return `Installing ${label} took longer than 45 minutes. Try again.`
   }

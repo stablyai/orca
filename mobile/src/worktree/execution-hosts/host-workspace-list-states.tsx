@@ -4,6 +4,7 @@ import { MobileNoMatchState, MobileStateView } from '../../components/feedback/M
 import { spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
+  isComputerOff,
   isConnectionOutage,
   verdictDisplayLabel
 } from '../../transport/connection/connection-health'
@@ -71,7 +72,11 @@ export function HostWorkspaceListStates(
     return (
       <MobileStateView
         icon={WifiOff}
-        title={verdictDisplayLabel(connectionVerdict, t)}
+        title={
+          isComputerOff(connectionVerdict)
+            ? t('worktree.hostWorkspaceListStates.computerOffline', 'This computer is offline')
+            : verdictDisplayLabel(connectionVerdict, t)
+        }
         message={
           (isConnectionOutage(connectionVerdict) ? connectionVerdict.detail : undefined) ??
           t(

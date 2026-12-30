@@ -95,8 +95,7 @@ export default function CombinedDiffViewer({
   const [viewSeed] = useState(() =>
     readCombinedDiffViewSeed(viewStateKey, file.worktreeId, succession)
   )
-  // Without remembered drafts the seed and the empty pre-build sections list the same rows.
-  const [viewSeedConsumed, setViewSeedConsumed] = useState(viewSeed.unsavedEntries.length === 0)
+  const [viewSeedConsumed, setViewSeedConsumed] = useState(false)
   const markViewSeedConsumed = useCallback(() => setViewSeedConsumed(true), [])
   const entrySet = useCombinedDiffEntrySet({
     file,
@@ -138,7 +137,6 @@ export default function CombinedDiffViewer({
     setSectionHeights,
     setSections
   })
-  useCombinedDiffStaleBaselineRefresh({ sections, registry })
   const { ensureSectionLoaded, requestSectionReload, retrySection } = useCombinedDiffSectionRetry({
     invalidateViewStateCache: restore.invalidateViewStateCache,
     registry,
@@ -148,6 +146,7 @@ export default function CombinedDiffViewer({
 
   // Share one incremental scan across virtualizer keys, restore signals and toolbar collapse state.
   const sectionRowKeys = useCombinedDiffSectionRowKeys({ generation, sections })
+  useCombinedDiffStaleBaselineRefresh({ baselineReloads: sectionRowKeys.baselineReloads, registry })
   const sectionIndexByKey = useCombinedDiffSectionIndexMap({
     entrySignature: entrySet.entrySignature,
     sections
@@ -228,6 +227,7 @@ export default function CombinedDiffViewer({
     requestSectionReload,
     sectionIndexByKeyRef: treeNavigation.sectionIndexByKeyRef,
     sectionEntries: entrySet.entries,
+    setSections,
     shouldAutoReloadFromGitStatus: entrySet.shouldAutoReloadFromGitStatus,
     treeMode: entrySet.treeMode
   })
@@ -248,6 +248,7 @@ export default function CombinedDiffViewer({
     isAllMode: entrySet.isAllMode,
     isBranchMode: entrySet.isBranchMode,
     isCommitMode: entrySet.isCommitMode,
+    isVisible,
     sections,
     sectionsRef: registry.sectionsRef,
     setSections

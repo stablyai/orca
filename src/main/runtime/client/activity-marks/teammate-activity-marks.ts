@@ -1,8 +1,8 @@
 // A workspace teammate's own Activity marks on this host (teammate-rules.ts rule 6): one registry per Orca
 // account over its own slot in the UI state, so their read, clear or unread never moves the owner's marks,
 // and a change to theirs is told to them alone.
-import type { PersistedUIState } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { ACTIVITY_MARK_FIELDS } from '../../../../shared/agent-status/activity-marks/activity-mark-patch'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import { ACTIVITY_MARK_FIELDS } from '#shared/agent-status/activity-marks/activity-mark-patch'
 import {
   ActivityMarkRegistry,
   publishActivityMarkChanges,
@@ -72,7 +72,10 @@ export function teammateActivityMarkRegistry(
  *  (client-events delivers a teammate's notice to them alone). */
 export function publishEveryonesActivityMarkChanges(
   store: Partial<MarkStore> | null | undefined,
-  emit: (event: { type: 'activityMarksChanged'; accountId?: string }) => void
+  emit: (
+    event: { type: 'activityMarksChanged'; accountId?: string },
+    paneKeys?: ReadonlySet<string>
+  ) => void
 ): void {
   publishActivityMarkChanges(store, emit)
   if (store) {

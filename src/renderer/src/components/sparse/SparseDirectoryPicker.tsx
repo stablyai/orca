@@ -11,22 +11,24 @@ import {
 } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { getWorktreeSymlinkPathFilterState } from '@/lib/directory-input/directory-path-suggestion-filter'
-import { joinPath } from '@/lib/path'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getSparseBrowseTrail,
   joinSparseBrowsePath,
-  listBrowsableDirectories
+  readSparseBrowseDirectories
 } from './sparse-directory-browse'
 import { parseSparseDirectoryEntryInput } from './sparse-directory-entry-input'
 
 type SparseDirectoryPickerProps = {
   rootPath: string
+  hostId: ExecutionHostId
   connectionId?: string
   selected: string[]
   disabled: boolean
+  invalid?: boolean
   describedById?: string
   onAdd: (directories: string[]) => void
 }
@@ -38,9 +40,11 @@ type BrowseState =
 
 export function SparseDirectoryPicker({
   rootPath,
+  hostId,
   connectionId,
   selected,
   disabled,
+  invalid,
   describedById,
   onAdd
 }: SparseDirectoryPickerProps): React.JSX.Element {
@@ -56,11 +60,10 @@ export function SparseDirectoryPicker({
     }
     let cancelled = false
     setState({ status: 'loading' })
-    void window.api.fs
-      .readDir({ dirPath: joinPath(rootPath, relativePath), connectionId })
-      .then((entries) => {
+    void readSparseBrowseDirectories(rootPath, relativePath, hostId, connectionId)
+      .then((directories) => {
         if (!cancelled) {
-          setState({ status: 'ready', directories: listBrowsableDirectories(entries) })
+          setState({ status: 'ready', directories })
         }
       })
       .catch(() => {
@@ -71,7 +74,7 @@ export function SparseDirectoryPicker({
     return () => {
       cancelled = true
     }
-  }, [open, rootPath, relativePath, connectionId])
+  }, [open, rootPath, relativePath, hostId, connectionId])
 
   const handleOpenChange = useCallback((nextOpen: boolean): void => {
     setOpen(nextOpen)
@@ -121,6 +124,7 @@ export function SparseDirectoryPicker({
           // Why: combobox takes no name from content, so the visible label is not enough.
           aria-label={t('sparsePreset.addPath', 'Add a folder')}
           aria-expanded={open}
+          aria-invalid={invalid}
           aria-describedby={describedById}
           disabled={disabled || !rootPath}
           className="w-full justify-between"

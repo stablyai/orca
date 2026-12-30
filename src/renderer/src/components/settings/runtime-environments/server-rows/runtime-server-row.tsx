@@ -34,14 +34,17 @@ import {
 import { RuntimeSshAccessControl } from '../ssh-access/RuntimeSshAccessControl'
 import { RuntimeSshAccessDialog } from '../ssh-access/runtime-ssh-access-dialog'
 import {
+  getManagedServerStatusProblem,
   getManagedServerSummary,
   ManagedServerConfirmations,
   ManagedServerDetailLines,
   managedServerHasConfirmation,
   ManagedServerMenuItems,
   managedServerHasPrimaryAction,
+  managedServerHasUpdateAction,
   managedServerForgettable,
-  ManagedServerPrimaryAction
+  ManagedServerPrimaryAction,
+  ManagedServerUpdateAction
 } from '../managed-servers/managed-server-row-content'
 import type { ManagedServerLifecycle } from '../managed-servers/use-managed-server-lifecycle'
 import { openRemoteServerUpdateDialog } from '../updates/RemoteServerUpdateDialog'
@@ -53,6 +56,8 @@ type RuntimeServerRowProps = {
   environment: PublicKnownRuntimeEnvironment
   /** Other saved servers with this one's host key: the same machine paired twice. */
   duplicateOfNames?: readonly string[]
+  /** Another saved SSH-managed entry manages the same server, so Remove can drop this duplicate. */
+  hasManagedSshTwin?: boolean
   details: RuntimeHostDetails | undefined
   isActive: boolean
   remoteUpdate: RemoteServerUpdateEntry | undefined
@@ -87,6 +92,7 @@ type RuntimeServerRowProps = {
 export function RuntimeServerRow({
   environment,
   duplicateOfNames = NO_DUPLICATES,
+  hasManagedSshTwin = false,
   details,
   isActive,
   remoteUpdate,
@@ -125,6 +131,8 @@ export function RuntimeServerRow({
   const canConnect = !(row.accessRevoked && repairable)
   const updateActionable = remoteUpdate?.phase === 'available' || remoteUpdate?.phase === 'failed'
   const deployment = getOrcadSshDeployment(environment)
+  // The backend refuses to remove a solo SSH-managed server; Stop and Forget decommission it.
+  const canRemove = !deployment || hasManagedSshTwin
   const sshAccess = environment.sshAccess
   const pendingSshAccess = environment.pendingSshAccessOperation
 
@@ -132,8 +140,8 @@ export function RuntimeServerRow({
   const needsRecheck =
     row.connectionState === 'runtime-unavailable' ||
     row.connectionState === 'workspace-window-closed'
-  // Updates live in the row menu and the list's Update all, so the row keeps only recovery actions.
-  const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | null =
+  // Recovery wins ahead of Connect/Retry; healthy outdated SSH-managed rows show Update inline.
+  const primary: 'managed' | 'repair' | 'connect' | 'retry' | 'recheck' | 'managed-update' | null =
     managed && managedServerHasPrimaryAction(managed)
       ? 'managed'
       : row.accessRevoked && repairable
@@ -145,7 +153,9 @@ export function RuntimeServerRow({
             : 'connect'
           : needsRecheck && onRecheck
             ? 'recheck'
-            : null
+            : managed && managedServerHasUpdateAction(managed)
+              ? 'managed-update'
+              : null
 
   const status: ServerRowStatus = getRuntimeServerStatusIndicator(
     {
@@ -173,7 +183,7 @@ export function RuntimeServerRow({
       environment,
       row,
       remoteUpdate,
-      managedStatusError: managed?.statusError ?? null,
+      managedStatusError: managed ? getManagedServerStatusProblem(managed) : null,
       managedSummary: managed ? getManagedServerSummary(managed, t) : null,
       managedUpdateAvailable: Boolean(managed?.status?.availableUpdate),
       address,
@@ -225,6 +235,8 @@ export function RuntimeServerRow({
   const primaryAction =
     primary === 'managed' && managed ? (
       <ManagedServerPrimaryAction lifecycle={managed} />
+    ) : primary === 'managed-update' && managed ? (
+      <ManagedServerUpdateAction lifecycle={managed} />
     ) : primary === 'repair' ? (
       <Button
         ref={repairTriggerRef}
@@ -271,14 +283,19 @@ export function RuntimeServerRow({
           />
         ) : null}
         {managed ? (
-          <ManagedServerConfirmations lifecycle={managed} forgettable={managedForgettable} />
+          <ManagedServerConfirmations
+            lifecycle={managed}
+            forgettable={managedForgettable}
+            environmentId={environment.id}
+          />
         ) : null}
         {expanded ? (
           <RuntimeServerRowDetails
             endpoint={endpoint}
             details={row.effectiveDetails}
             remoteUpdate={remoteUpdate}
-            problem={row.problem ?? problemLine?.text ?? null}
+            help={problemLine?.help}
+            problem={row.problem ?? (problemLine?.help ? null : problemLine?.text) ?? null}
             sshRoute={sshRoute}
             unreachable={row.probeFailed}
           >
@@ -320,19 +337,20 @@ export function RuntimeServerRow({
         menuTriggerRef={menuTriggerRef}
         menuItems={
           <RuntimeServerRowMenuItems
-            showUpdate={updateActionable}
+            showUpdate={updateActionable && !managed}
             updateDisabled={
               remoteServerUpdatesRunning || isRemoteServerUpdateInFlight(remoteUpdate)
             }
             showConnect={
               !row.isReachable && canConnect && primary !== 'connect' && primary !== 'retry'
             }
-            showDisconnect={row.isReachable}
+            showDisconnect={row.canDisconnect || connecting}
             showMakeDefault={Boolean(onMakeDefault) && !isActive}
             showMakeLocalDefault={Boolean(onMakeLocalDefault) && isActive}
             sshAccessLinked={showSshAccess ? Boolean(sshAccess) : null}
             detailsExpanded={expanded}
             actionBusy={actionBusy}
+            disconnectDisabled={switching || disconnecting || removing}
             isBusy={isBusy}
             connectDisabled={row.connectionState === 'checking'}
             managedItems={
@@ -355,7 +373,7 @@ export function RuntimeServerRow({
               setSshDialogOpen(true)
             }}
             onToggleDetails={() => setExpanded((v) => !v)}
-            onRemove={() => onRemove(environment)}
+            onRemove={canRemove ? () => onRemove(environment) : undefined}
           />
         }
         footer={footer}

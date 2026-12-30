@@ -5,7 +5,10 @@ import { useAppStore } from '../../../store/index'
 import { useAppStoreEntry } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import type { CodexRestartNotice } from '@/store/terminals/terminal-contracts'
-import { shouldFocusMobileDriverAction } from '../mobile-driver/mobile-driver-overlay-focus'
+import {
+  isInsideHiddenTree,
+  shouldFocusMobileDriverAction
+} from '../mobile-driver/mobile-driver-overlay-focus'
 import {
   codexDestinationAccountKey,
   collectCodexBulkHostAttention,
@@ -20,12 +23,9 @@ import {
   queueValidatedCodexBulkRestarts,
   revalidateFrozenCodexBulkRestart
 } from './codex-bulk-restart-execution'
+import { pickRestartableCodexPanes, restartCodexPanes } from './codex-restart-foreground-check'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
 import { CodexRestartingOverlay, forgetDismissedCodexPane } from './CodexRestartingOverlay'
-
-function isInsideHiddenTree(element: HTMLElement): boolean {
-  return element.closest('[aria-hidden="true"], [hidden], [inert]') !== null
-}
 
 export default function CodexRestartChip({
   isVisible = true,
@@ -52,11 +52,6 @@ export default function CodexRestartChip({
     return null
   }
 
-  const handleRestart = (): void => {
-    useAppStore.getState().queuePaneAccountRestarts([ptyId], 'codex')
-    onReturnFocus()
-  }
-
   const handleDismiss = (): void => {
     useAppStore.getState().dismissCodexRestartNotices([ptyId])
     onReturnFocus()
@@ -70,8 +65,6 @@ export default function CodexRestartChip({
       restartNotice={restartNotice}
       shouldFocus={shouldFocus}
       onDismiss={handleDismiss}
-      onRestart={handleRestart}
-      onReturnFocus={onReturnFocus}
     />
   )
 }
@@ -81,17 +74,13 @@ function LoudRestartOverlay({
   ptyId,
   restartNotice,
   shouldFocus,
-  onDismiss,
-  onRestart,
-  onReturnFocus
+  onDismiss
 }: {
   isVisible: boolean
   ptyId: string
   restartNotice: CodexRestartNotice
   shouldFocus: boolean
   onDismiss: () => void
-  onRestart: () => void
-  onReturnFocus: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const titleId = useId()
@@ -138,6 +127,35 @@ function LoudRestartOverlay({
     shouldFocus
   ])
 
+  // Disabling the pressed button would drop focus, and Escape must keep working.
+  const startForegroundCheck = (): void => {
+    setCheckingBulk(true)
+    rootRef.current?.focus()
+  }
+
+  const handleRestartCurrent = async (): Promise<void> => {
+    bulkCheckGenRef.current += 1
+    startForegroundCheck()
+    await restartCodexPanes([ptyId])
+    setCheckingBulk(false)
+  }
+
+  const queueRestartAll = async (snapshot: FrozenCodexBulkRestartSnapshot): Promise<void> => {
+    startForegroundCheck()
+    const free = new Set(await pickRestartableCodexPanes(snapshot.candidates.map((c) => c.ptyId)))
+    setCheckingBulk(false)
+    const state = useAppStore.getState()
+    const checked = revalidateFrozenCodexBulkRestart(state, {
+      ...snapshot,
+      candidates: snapshot.candidates.filter((c) => free.has(c.ptyId))
+    })
+    if (checked.kind === 'renew-consent') {
+      setConfirmSnapshot(checked.updatedSnapshot)
+    } else if (checked.kind === 'ready') {
+      queueValidatedCodexBulkRestarts(state, { ...snapshot, survivors: checked.survivors })
+    }
+  }
+
   const handleRequestRestartAll = (): void => {
     if (checkingBulk) {
       return
@@ -148,7 +166,7 @@ function LoudRestartOverlay({
       return
     }
     if (group.candidates.length === 1) {
-      onRestart()
+      void handleRestartCurrent()
       return
     }
     const plan = evaluateCodexBulkRestartPlan(state, group)
@@ -179,7 +197,7 @@ function LoudRestartOverlay({
         return
       }
       if (latestGroup.candidates.length === 1) {
-        onRestart()
+        void handleRestartCurrent()
         return
       }
       const verifiedPlan = evaluateCodexBulkRestartPlan(latestState, latestGroup, hostAttention)
@@ -189,13 +207,7 @@ function LoudRestartOverlay({
         rootRef.current?.focus()
         return
       }
-      queueValidatedCodexBulkRestarts(latestState, {
-        originPtyId: ptyId,
-        runtimeLaneKey: verifiedPlan.runtimeLaneKey,
-        destinationAccount: verifiedPlan.destinationAccount,
-        survivors: snapshot.candidates
-      })
-      onReturnFocus()
+      void queueRestartAll(snapshot)
     })
   }
 
@@ -215,25 +227,13 @@ function LoudRestartOverlay({
       return
     }
     setConfirmSnapshot(null)
-    queueValidatedCodexBulkRestarts(state, {
-      originPtyId: ptyId,
-      runtimeLaneKey: activeConfirmSnapshot.runtimeLaneKey,
-      destinationAccount: activeConfirmSnapshot.destinationAccount,
-      survivors: revalidated.survivors
-    })
-    onReturnFocus()
+    void queueRestartAll({ ...activeConfirmSnapshot, candidates: revalidated.survivors })
   }
 
   const handleDismissCurrent = (): void => {
     bulkCheckGenRef.current += 1
     setCheckingBulk(false)
     onDismiss()
-  }
-
-  const handleRestartCurrent = (): void => {
-    bulkCheckGenRef.current += 1
-    setCheckingBulk(false)
-    onRestart()
   }
 
   const handleCancelConfirm = (): void => {
@@ -346,7 +346,7 @@ function LoudRestartOverlay({
                 variant="default"
                 size="sm"
                 disabled={checkingBulk}
-                onClick={handleRestartCurrent}
+                onClick={() => void handleRestartCurrent()}
               >
                 {t('auto.components.CodexRestartChip.c72a5fb234', 'Restart')}
               </Button>

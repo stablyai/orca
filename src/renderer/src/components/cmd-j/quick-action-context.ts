@@ -1,4 +1,5 @@
 import { translate } from '@/i18n/i18n'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { findFirstIndexedWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner-index'
 import { selectWorktreeHostConnectionPhase } from '@/lib/workspace/ownership/worktree-host-connection-phase'
 import { getClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
@@ -42,6 +43,7 @@ export type CmdJQuickActionContext = {
   sshStatus: SshConnectionStatus | null
   runtimeMode: 'local-desktop' | 'paired-web'
   managedBrowserCreationEnabled?: boolean
+  readOnlyWorkspace?: boolean
   activeGroupId: string | null
   openNewBrowserTab: (groupId: string, splitDirection?: TabSplitDirection) => Promise<void>
   openBrowserUrl: (groupId: string, target: string | LocalFileUrl) => Promise<void>
@@ -99,11 +101,14 @@ export function captureCmdJActiveGroupSnapshot(
 export function getWorkspaceScopedActionAvailability(
   ctx: Pick<
     CmdJQuickActionContext,
-    'activeGroupId' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'
+    'activeGroupId' | 'activeWorktreeId' | 'isLoading' | 'readOnlyWorkspace' | 'sshStatus'
   >
 ): CmdJQuickActionAvailability {
   if (!ctx.activeWorktreeId) {
     return { available: false, reason: 'no-active-workspace' }
+  }
+  if (ctx.readOnlyWorkspace) {
+    return { available: false, reason: 'client-action-unsupported' }
   }
   if (ctx.isLoading) {
     return { available: false, reason: 'loading' }
@@ -127,13 +132,20 @@ export function getBrowserWorkspaceActionAvailability(
 }
 
 export function getCurrentWorkspaceActionAvailability(
-  ctx: Pick<CmdJQuickActionContext, 'activeView' | 'activeWorktreeId' | 'isLoading' | 'sshStatus'>
+  ctx: Pick<
+    CmdJQuickActionContext,
+    'activeView' | 'activeWorktreeId' | 'activeWorktree' | 'isLoading' | 'sshStatus'
+  >
 ): CmdJQuickActionAvailability {
   if (ctx.activeView !== 'terminal' || !ctx.activeWorktreeId) {
     return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.isLoading) {
     return { available: false, reason: 'loading' }
+  }
+  // Why: folder workspaces have no Git worktree record, so runWorktreeDelete would silently no-op.
+  if (!ctx.activeWorktree) {
+    return { available: false, reason: 'no-active-workspace' }
   }
   if (ctx.sshStatus != null && ctx.sshStatus !== 'connected') {
     return { available: false, reason: 'ssh-disconnected' }
@@ -186,6 +198,7 @@ export function buildCmdJQuickActionContext(args: {
       .publishedStatus,
     runtimeMode,
     managedBrowserCreationEnabled,
+    readOnlyWorkspace: workspaceMemberReason(args.state, activeWorktreeId) !== null,
     activeGroupId,
     openNewBrowserTab: args.openNewBrowserTab,
     openBrowserUrl: args.openBrowserUrl,

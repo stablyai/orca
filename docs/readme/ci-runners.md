@@ -12,12 +12,17 @@ native `macos-15` (`arm64`) and `macos-15-intel` (`x64`) runners so `afterPack`
 boots each packaged terminal host natively and notarization runs in parallel; an
 `ubuntu-24.04` job merges both slices into `latest-mac.yml`.
 
-Unit tests run as 12 shards on `ubuntu-24.04-arm`; `ORCA_UNIT_FULL_SHARD_COUNT`
-tunes the count. Preflight (lint and typecheck) also runs on hosted ARM: shards,
-packaging and the layout oracle do not wait for it, so its slower runner stays
-off the gate's critical path. The layout oracle and advisory e2e lanes run on
-`ubuntu-24.04`. Git compatibility runs one Git version per hosted job: three
-lanes sharing one 4-vCPU runner pushed real-Git tests past their timeouts.
+PR unit tests run on `ubuntu-24.04-arm`. `ORCA_UNIT_FULL_SHARD_COUNT` sets
+the regular count. For full PR runs that skip both Linux and Windows packaging,
+`ORCA_UNIT_NO_PACKAGE_SHARD_COUNT` takes precedence. Both accept 2 through 40.
+When neither variable is available, full PRs use 40 shards if both package
+checks are skipped and 32 otherwise. All shards in a full matrix read one
+shared transform archive.
+
+Preflight runs lint and typechecking on hosted ARM in parallel with unit
+tests, packaging and the layout oracle. The layout oracle and advisory E2E
+lanes run on `ubuntu-24.04`. Git compatibility runs one Git version per hosted
+job because sharing a 4-vCPU runner caused real-Git tests to time out.
 
 Keep matrix platform keys separate from runner labels: platform keys select
 native slots, architectures, cache identities, and upload conditions.

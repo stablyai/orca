@@ -1,5 +1,5 @@
-import React, { useCallback, useMemo } from 'react'
-import { useAppStore } from '@/store'
+import React, { useCallback } from 'react'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   DropdownMenuCheckboxItem,
@@ -16,23 +16,23 @@ import { getWorkspaceCardPropertiesValue } from '../../../../../../shared/worksp
 import {
   AGENT_ACTIVITY_DISPLAY_OPTIONS,
   CARD_LAYOUT_OPTIONS,
-  PROPERTY_OPTIONS,
-  getWorktreeCardDisplayOptions
+  PROPERTY_OPTIONS
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
-import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
-import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
-import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
+import { optionRowClass, OptionRowValue } from '../../worktree-list/controls/OptionRowValue'
+import {
+  ClosedThreadsProperty,
+  PlainTerminalsProperty
+} from '../../threads/unified/UnifiedSidebarOptionItems'
 
 type CardMenuItemProps = {
+  icon?: React.ReactNode
   preserveWorkspaceBoardOpen: boolean
 }
 
 function boardAttr(preserveWorkspaceBoardOpen: boolean): '' | undefined {
   return preserveWorkspaceBoardOpen ? '' : undefined
 }
-
-const getAppStoreState = (): ReturnType<typeof useAppStore.getState> => useAppStore.getState()
 
 function useToggleCardProperty(): (property: WorktreeCardProperty, checked: boolean) => void {
   const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
@@ -41,13 +41,17 @@ function useToggleCardProperty(): (property: WorktreeCardProperty, checked: bool
       const next = checked
         ? [...worktreeCardProperties, property]
         : worktreeCardProperties.filter((candidate) => candidate !== property)
-      getAppStoreState().setWorktreeCardProperties(next)
+      appStoreActions.setWorktreeCardProperties(next)
     },
     [worktreeCardProperties]
   )
 }
 
-function AgentModelProperty(): React.JSX.Element {
+export function AgentModelProperty({
+  children
+}: {
+  children?: React.ReactNode
+}): React.JSX.Element {
   const t = useTranslate()
   const showAgentModels = useAppStoreKey('showAgentModels', (value) => value === true)
   const persistedUIReady = useAppStoreKey('persistedUIReady')
@@ -55,119 +59,16 @@ function AgentModelProperty(): React.JSX.Element {
     <DropdownMenuCheckboxItem
       checked={showAgentModels}
       disabled={!persistedUIReady}
-      onCheckedChange={(checked) => getAppStoreState().setShowAgentModels(checked === true)}
+      onCheckedChange={(checked) => appStoreActions.setShowAgentModels(checked === true)}
       onSelect={(e) => e.preventDefault()}
     >
-      {t('sidebar.cardProperties.agentModel', 'Agent model')}
+      {children ?? t('sidebar.cardProperties.agentModel', 'Agent model')}
     </DropdownMenuCheckboxItem>
   )
 }
 
-/** "Card display": the experimental card style's property rows. */
-export function WorktreeCardDisplayMenuItem({
-  preserveWorkspaceBoardOpen
-}: CardMenuItemProps): React.JSX.Element {
-  const t = useTranslate()
-  const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
-  const identityScope = useAppStore(selectWorktreeCardIdentityScope)
-  const toggleProperty = useToggleCardProperty()
-  const isV1Card = useAppStore((s) => selectDrawnWorktreeCardStyle(s) === 'v1')
-  // Why: v1 draws the PR in its status lane, so the PR/MR row would toggle nothing visible there.
-  const options = useMemo(
-    () =>
-      getWorktreeCardDisplayOptions(identityScope).filter((opt) => !isV1Card || opt.id !== 'pr'),
-    [identityScope, isV1Card]
-  )
-  const detailsRow = useAppStoreKey(
-    'settings',
-    (settings) => settings?.worktreeCardDetailsRow !== false
-  )
-  const projectBadge = useAppStoreKey(
-    'settings',
-    (settings) => settings?.worktreeCardProjectBadge !== false
-  )
-  const projectName = useAppStoreKey(
-    'settings',
-    (settings) => settings?.worktreeCardProjectName !== false
-  )
-  const notGroupedByProject = useAppStoreKey('groupBy', (groupBy) => groupBy !== 'repo')
-  const multipleProjects = useAppStoreKey('repos', hasMultipleVisibleProjects)
-  return (
-    <DropdownMenuSub>
-      <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between gap-3">
-          {t(
-            'auto.components.sidebar.SidebarWorkspaceOptionsMenu.newCardDisplay.title',
-            'Card display'
-          )}
-        </span>
-      </DropdownMenuSubTrigger>
-      <DropdownMenuSubContent
-        className="w-56"
-        data-workspace-board-preserve-open={boardAttr(preserveWorkspaceBoardOpen)}
-      >
-        {isV1Card ? (
-          <>
-            <DropdownMenuCheckboxItem
-              checked={detailsRow}
-              onCheckedChange={(checked) =>
-                void getAppStoreState().updateSettings({
-                  worktreeCardDetailsRow: checked === true
-                })
-              }
-              onSelect={(e) => e.preventDefault()}
-            >
-              {t('sidebar.cardSlot.detailsRow', 'Details row')}
-            </DropdownMenuCheckboxItem>
-            <DropdownMenuSeparator />
-          </>
-        ) : null}
-        {options.map((opt) => (
-          <React.Fragment key={opt.id}>
-            {opt.id === 'branch' && notGroupedByProject ? (
-              <>
-                <DropdownMenuCheckboxItem
-                  checked={projectBadge}
-                  onCheckedChange={(checked) =>
-                    void getAppStoreState().updateSettings({
-                      worktreeCardProjectBadge: checked === true
-                    })
-                  }
-                  onSelect={(e) => e.preventDefault()}
-                >
-                  {t('sidebar.cardProperties.projectBadge', 'Project badge')}
-                </DropdownMenuCheckboxItem>
-                {multipleProjects ? (
-                  <DropdownMenuCheckboxItem
-                    checked={projectName}
-                    onCheckedChange={(checked) =>
-                      void getAppStoreState().updateSettings({
-                        worktreeCardProjectName: checked === true
-                      })
-                    }
-                    onSelect={(e) => e.preventDefault()}
-                  >
-                    {t('sidebar.cardProperties.projectName', 'Project name')}
-                  </DropdownMenuCheckboxItem>
-                ) : null}
-              </>
-            ) : null}
-            <DropdownMenuCheckboxItem
-              checked={worktreeCardProperties.includes(opt.id)}
-              onCheckedChange={(checked) => toggleProperty(opt.id, checked === true)}
-              onSelect={(e) => e.preventDefault()}
-            >
-              {opt.label}
-            </DropdownMenuCheckboxItem>
-          </React.Fragment>
-        ))}
-        <AgentModelProperty />
-      </DropdownMenuSubContent>
-    </DropdownMenuSub>
-  )
-}
-
 export function WorktreeCardLayoutMenuItem({
+  icon,
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
@@ -178,11 +79,12 @@ export function WorktreeCardLayoutMenuItem({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between">
+        {icon}
+        <span className={optionRowClass(icon)}>
           <span>
             {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.320b675c9a', 'Card layout')}
           </span>
-          <span className="text-[11px] font-medium text-muted-foreground">{cardLayoutLabel}</span>
+          <OptionRowValue>{cardLayoutLabel}</OptionRowValue>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
@@ -193,7 +95,7 @@ export function WorktreeCardLayoutMenuItem({
           value={cardLayout}
           onValueChange={(value) => {
             // Apply layout presets so menu selection stays aligned with card-property defaults.
-            getAppStoreState().setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
+            appStoreActions.setWorktreeCardMode(value === 'compact' ? 'Compact' : 'Default')
           }}
         >
           {CARD_LAYOUT_OPTIONS.map((opt) => (
@@ -209,28 +111,30 @@ export function WorktreeCardLayoutMenuItem({
 
 /** "Show properties", with the agent activity layout below the property rows. */
 export function WorktreeCardPropertiesMenuItem({
+  icon,
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
   const worktreeCardProperties = useAppStoreKey('worktreeCardProperties')
   const compact = useAppStoreKey('settings', (settings) => settings?.compactWorktreeCards === true)
   const agentActivityDisplayMode = useAppStoreKey('agentActivityDisplayMode')
-  const setAgentActivityDisplayMode = getAppStoreState().setAgentActivityDisplayMode
+  const setAgentActivityDisplayMode = appStoreActions.setAgentActivityDisplayMode
   const toggleProperty = useToggleCardProperty()
   const value = getWorkspaceCardPropertiesValue(worktreeCardProperties, compact)
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between">
+        {icon}
+        <span className={optionRowClass(icon)}>
           <span>
             {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.ba87080fb7', 'Show properties')}
           </span>
           {value === null ? null : (
-            <span className="text-[11px] font-medium text-muted-foreground">
+            <OptionRowValue>
               {value === 'hover'
                 ? t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.3d4b9c4997', 'Hover')
                 : value}
-            </span>
+            </OptionRowValue>
           )}
         </span>
       </DropdownMenuSubTrigger>
@@ -249,6 +153,8 @@ export function WorktreeCardPropertiesMenuItem({
           </DropdownMenuCheckboxItem>
         ))}
         <AgentModelProperty />
+        <PlainTerminalsProperty />
+        <ClosedThreadsProperty />
         <DropdownMenuSeparator />
         <DropdownMenuLabel>
           {t(

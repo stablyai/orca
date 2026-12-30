@@ -1,13 +1,21 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import { findKeybindingConflicts, formatKeybindingList } from '../../shared/keybindings/formatting'
+import { writeCanonicalOpenCodePluginAtomically } from '../../shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+import {
+  findKeybindingConflicts,
+  formatKeybindingWriteConflict
+} from '../../shared/keybindings/formatting'
 import { getKeybindingPlatform, isKeybindingActionId } from '../../shared/keybindings/definitions'
 import {
   getKeybindingResetBindings,
-  resolveKeybindingOverrides
+  keybindingConflictBlocksSave,
+  omitRivalKeybindingOverrides,
+  resolveKeybindingOverrides,
+  resolveStoredKeybindingOverrides
 } from '../../shared/keybindings/profile-defaults'
 import { keybindingFileDiagnostic } from '../../shared/keybindings/keybinding-diagnostic-copy'
 import type {
+  KeybindingActionId,
   KeybindingFileDiagnostic,
   KeybindingFileSnapshot,
   KeybindingOverrides
@@ -22,7 +30,7 @@ import {
   parsePlatformOverrides,
   readJsonDocument,
   removeConflictingOverrides,
-  writeJsonDocument,
+  serializeJsonDocument,
   type JsonObject
 } from './keybinding-file-parser'
 
@@ -33,6 +41,17 @@ export function getUserKeybindingsPath(homePath: string): string {
 export type KeybindingReadOptions = {
   /** Absent = inactive: the floating actions stay inert until main says otherwise. */
   floatingWorkspaceShortcutsActive?: boolean
+  /** Actions Settings hides: their stored chords stay in the map but never count as conflicts. */
+  hiddenActionIds?: readonly KeybindingActionId[]
+  /** Switched-off actions: their chords take no key, but only an action already holding such a chord may save it. */
+  unavailableActionIds?: readonly KeybindingActionId[]
+}
+
+function conflictIgnoredActionIds(options: KeybindingReadOptions): readonly KeybindingActionId[] {
+  return [
+    ...inactiveFloatingWorkspaceActionIds(options.floatingWorkspaceShortcutsActive === true),
+    ...(options.hiddenActionIds ?? [])
+  ]
 }
 
 export function readKeybindingFile(
@@ -54,11 +73,12 @@ export function readKeybindingFile(
       exists: readResult.exists,
       defaultOverrides,
       floatingWorkspaceShortcutsActive,
-      overrides: resolveKeybindingOverrides(
+      overrides: resolveStoredKeybindingOverrides(
         platform,
         fallbackOverrides,
         defaultOverrides,
-        ignoredActionIds
+        ignoredActionIds,
+        options.unavailableActionIds
       ),
       commonOverrides: {},
       platformOverrides: {},
@@ -84,11 +104,21 @@ export function readKeybindingFile(
     ...commonOverrides,
     ...platformOverrides[keybindingPlatform]
   }
+  const readIgnoredActionIds = [
+    ...conflictIgnoredActionIds(options),
+    ...(options.unavailableActionIds ?? [])
+  ]
   const overrides = removeConflictingOverrides(
     keybindingPlatform,
-    resolveKeybindingOverrides(platform, mergedOverrides, defaultOverrides, ignoredActionIds),
+    resolveStoredKeybindingOverrides(
+      platform,
+      omitRivalKeybindingOverrides(platform, mergedOverrides, diagnostics, readIgnoredActionIds),
+      defaultOverrides,
+      ignoredActionIds,
+      options.unavailableActionIds
+    ),
     diagnostics,
-    ignoredActionIds
+    readIgnoredActionIds
   )
 
   return {
@@ -108,7 +138,7 @@ export function ensureKeybindingFile(path: string): void {
   if (existsSync(path)) {
     return
   }
-  writeJsonDocument(path, createEmptyDocument())
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(createEmptyDocument()), 1)
 }
 
 export function migrateLegacyKeybindings(
@@ -192,7 +222,7 @@ function writeActivePlatformSection(
     win32: isJsonObject(platforms.win32) ? platforms.win32 : {},
     [keybindingPlatform]: activePlatform
   }
-  writeJsonDocument(path, document)
+  writeCanonicalOpenCodePluginAtomically(path, serializeJsonDocument(document), 1)
   return readKeybindingFile(path, platform, defaultOverrides, fallbackOverrides, options)
 }
 
@@ -209,9 +239,7 @@ export function writeKeybindingOverride(
     throw new Error(`Unknown keybinding action "${actionId}".`)
   }
   const keybindingPlatform = getKeybindingPlatform(platform)
-  const ignoredActionIds = inactiveFloatingWorkspaceActionIds(
-    options.floatingWorkspaceShortcutsActive === true
-  )
+  const ignoredActionIds = conflictIgnoredActionIds(options)
   const currentSnapshot = readKeybindingFile(path, platform, {}, {}, options)
   const normalizedBindings =
     bindings === null
@@ -235,12 +263,18 @@ export function writeKeybindingOverride(
   const blockingConflict = findKeybindingConflicts(
     keybindingPlatform,
     resolveKeybindingOverrides(platform, candidateOverrides, defaultOverrides, ignoredActionIds),
-    { includeMainProcessInterception: true, ignoredActionIds }
-  ).find((conflict) => conflict.actionIds.includes(actionId))
-  if (blockingConflict) {
-    throw new Error(
-      `${formatKeybindingList([blockingConflict.binding], keybindingPlatform)} conflicts with another shortcut.`
+    { includeMainProcessInterception: true, includeWorkspaceCapture: true, ignoredActionIds }
+  ).find((conflict) =>
+    keybindingConflictBlocksSave(
+      conflict,
+      actionId,
+      platform,
+      currentSnapshot.overrides,
+      options.unavailableActionIds
     )
+  )
+  if (blockingConflict) {
+    throw new Error(formatKeybindingWriteConflict(blockingConflict, actionId, keybindingPlatform))
   }
 
   return writeActivePlatformSection(

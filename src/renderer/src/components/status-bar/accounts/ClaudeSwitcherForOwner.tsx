@@ -6,6 +6,7 @@ import type { OwnerUsageRateLimits } from '../usage/use-owner-usage-rate-limits'
 import { useProviderAccountList } from './use-provider-account-list'
 import { providerChatAccountControl } from './ProviderAccountChatButton'
 import React, { useCallback, useState } from 'react'
+import { Collapse } from '@/components/ui/collapse'
 import type { AccountOwner } from '@/runtime/provider-accounts/ownership/wsl-host-account-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { emptyClaudeAccountsState } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -35,7 +36,7 @@ import {
   normalizeClaudeStatusRuntimeTarget,
   resolveClaudeStatusAccountState
 } from './status-bar-claude-accounts'
-import { handleRunningClaudeSessionsAfterSwitch } from '@/lib/provider-accounts/claude-account-switch-sessions'
+import { handleRunningClaudeSessionsAfterSwitchLazily } from '@/lib/provider-accounts/claude-account-switch-prompt'
 import { AccountRuntimeToggle } from '../composition/StatusBarAccountControls'
 import { InlineUsageSignInAction } from '../usage/InlineProviderUsage'
 import { isClaudeAccountNotChecked, renderClaudeRowUsage } from './AccountUsageGauge'
@@ -51,7 +52,6 @@ import {
   useClaudeAccountSignIn,
   useOpenClaudeAccountSettings
 } from './claude-account-card-sign-in'
-import { useClaudeResetSlots } from './claude-reset-slots'
 import { appStoreActions } from '@/store/actions'
 
 const EMPTY_CLAUDE_ACCOUNTS = emptyClaudeAccountsState()
@@ -61,7 +61,6 @@ export function ClaudeSwitcherForOwner({
   iconOnly,
   asSubmenu = false,
   triggerContent,
-  renderTriggerContent,
   chatAction,
   ownerUsage,
   owner
@@ -174,7 +173,7 @@ export function ClaudeSwitcherForOwner({
           }
           const nextActiveAccountId = getClaudeStatusActiveId(next, target)
           if (runningSessions || (!chatAction && previousActiveAccountId !== nextActiveAccountId)) {
-            void handleRunningClaudeSessionsAfterSwitch({
+            handleRunningClaudeSessionsAfterSwitchLazily({
               owner: runtimeTarget,
               target,
               before: { state: accountState, accountId: previousActiveAccountId ?? null },
@@ -237,20 +236,6 @@ export function ClaudeSwitcherForOwner({
     : (switchGroups.find((group) => group.key === selectedRuntimeKey) ?? switchGroups[0])
   const activeTarget = selectedGroup?.targets.find((target) => target.active)
   const panelShowsActiveAccount = !chatAction || !hasActiveRuntimeEnvironment
-  const resetSlots = useClaudeResetSlots({
-    claude,
-    hostEnvironmentId: activeRuntimeEnvironmentId,
-    hostSnapshot: hasActiveRuntimeEnvironment ? ownerUsage.accounts : null,
-    hostLabel: providerAccountHostLabel,
-    menuOpen: open,
-    asSubmenu,
-    disabled: Boolean(chatAction),
-    isWsl: wslHostDistro !== null || selectedGroup?.runtimeTarget.runtime === 'wsl',
-    needsSignIn: Boolean(activeTarget?.needsSignIn),
-    activeAccountLabel: rosterKnown ? activeTarget?.label : undefined,
-    resolveHostAccountLabel: (id) =>
-      selectedGroup?.targets.find((target) => target.id === id)?.label
-  })
 
   const accountControl = providerChatAccountControl(
     'claude',
@@ -294,6 +279,12 @@ export function ClaudeSwitcherForOwner({
       label={target.label}
       detail={target.detail ?? target.hint}
       active={target.active}
+      paused={
+        owner.wslHostDistro === null &&
+        target.runtimeTarget.runtime === 'host' &&
+        target.id !== null &&
+        ownerUsage.pausedAccounts?.claude?.has(target.id)
+      }
       key={`${selectedGroup?.key}:${target.id ?? 'system'}`}
       aria-description={
         !signInId &&
@@ -344,11 +335,7 @@ export function ClaudeSwitcherForOwner({
       provider={claude}
       iconOnly={iconOnly}
       asSubmenu={asSubmenu}
-      triggerContent={
-        renderTriggerContent ? renderTriggerContent(resetSlots.rowAction) : triggerContent
-      }
-      dialog={resetSlots.dialog}
-      panelFooter={resetSlots.panelFooter}
+      triggerContent={triggerContent}
       trigger={accountControl?.button}
       ariaLabel={t(
         'auto.components.status.bar.StatusBar.3dd7ddfae1',
@@ -393,7 +380,7 @@ export function ClaudeSwitcherForOwner({
       onOpenChange={handleOpenChange}
     >
       {/* Why: until the host lists its accounts, the empty roster's only row would claim "System default". */}
-      {rosterKnown ? (
+      <Collapse open={rosterKnown}>
         <AccountSwitchSection
           heading={t('auto.components.status.bar.AccountSwitchList.accounts', 'Accounts')}
           targets={selectedGroup?.targets ?? []}
@@ -401,14 +388,12 @@ export function ClaudeSwitcherForOwner({
           onOpenSettings={openAccountSettings}
         >
           {rows.filter((row) => !signedOutRowSet.has(row)).map(renderRow)}
-          {signedOutRows.length > 0 ? (
-            <>
-              <AccountSwitchSignedOutHeading />
-              {signedOutRows.map(renderRow)}
-            </>
-          ) : null}
+          <Collapse open={signedOutRows.length > 0}>
+            <AccountSwitchSignedOutHeading />
+            {signedOutRows.map(renderRow)}
+          </Collapse>
         </AccountSwitchSection>
-      ) : null}
+      </Collapse>
     </ProviderDetailsMenu>
   )
 }

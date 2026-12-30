@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
-import { getWslHome } from '../../../wsl/discovery/distro-catalog'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import { getWslHomeAsync } from '../../../wsl/discovery/distro-catalog'
+import { parseWslUncPath, toLinuxPath } from '../../../../shared/file-access/wsl-paths'
 import {
   getConnectionExecutionHostId,
   getRepoExecutionHostId,
@@ -94,6 +94,25 @@ export async function resolveSkillProviderRoots(
   return withClaudeSkillProviderRoot(roots, config)
 }
 
+export async function resolveSkillDiscoveryProviderRoots(
+  host: RuntimeSkillCommandHost,
+  target: {
+    kind: 'native-host' | 'wsl'
+    distro?: string
+  }
+) {
+  const roots = await resolveSkillProviderRoots(host, {
+    scope: 'global',
+    homeDirectory: homedir(),
+    ...(target.kind === 'wsl' && target.distro ? { wslDistro: target.distro } : {})
+  })
+  return target.kind === 'wsl'
+    ? Object.fromEntries(
+        Object.entries(roots).map(([provider, root]) => [provider, toLinuxPath(root)])
+      )
+    : roots
+}
+
 export function folderExecutionHostId(folder: {
   connectionId?: string | null
   executionHostId?: ExecutionHostId | null
@@ -156,9 +175,9 @@ export function createSkillInstallAuthority(
       const wsl = parseWslUncPath(workspace.folderPath)
       return { id, path: workspace.folderPath, ...(wsl ? { wslDistro: wsl.distro } : {}) }
     },
-    resolveWsl: async (distro) =>
-      process.platform === 'win32'
-        ? ((homeDirectory) => (homeDirectory ? { homeDirectory } : null))(getWslHome(distro))
-        : null
+    resolveWsl: async (distro) => {
+      const homeDirectory = process.platform === 'win32' ? await getWslHomeAsync(distro) : null
+      return homeDirectory ? { homeDirectory } : null
+    }
   }
 }

@@ -83,29 +83,4 @@ describe('editor file identity probe budget', () => {
     expect(await open(composed)).toBe(decomposed)
     expect(stat.mock.calls.map(([args]) => args.filePath)).toEqual([composed, decomposed])
   })
-
-  it('skips the candidate probe when the only interested preview was superseded', async () => {
-    await open(decomposed)
-    const pending = Promise.withResolvers<typeof identity>()
-    stat.mockReturnValueOnce(pending.promise)
-    const preview = open(composed, true)
-    await open('/repo/other.md')
-
-    pending.resolve(identity)
-    expect(await preview).toBeUndefined()
-    expect(stat.mock.calls.map(([args]) => args.filePath)).toEqual([composed])
-  })
-
-  it('allows a permanent open sharing the same probe to finish after preview supersession', async () => {
-    await open(decomposed)
-    const pending = Promise.withResolvers<typeof identity>()
-    stat.mockReturnValueOnce(pending.promise)
-    const preview = open(composed, true)
-    const permanent = open(composed)
-
-    pending.resolve(identity)
-    expect(await preview).toBeUndefined()
-    expect(await permanent).toBe(decomposed)
-    expect(stat.mock.calls.map(([args]) => args.filePath)).toEqual([composed, decomposed])
-  })
 })

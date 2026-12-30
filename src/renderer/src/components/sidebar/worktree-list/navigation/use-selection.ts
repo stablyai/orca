@@ -1,3 +1,4 @@
+import { useStartPageFocused } from '@/components/sidebar/use-start-page-focused'
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type React from 'react'
 import type { Worktree } from '../../../../../../shared/worktree/types'
@@ -17,8 +18,9 @@ import {
   buildShortcutTargetsFromRenderedRows,
   setVisibleWorktreeShortcutTargets
 } from '../listing/visible-worktrees'
+import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useListMultiSelection } from '@/lib/list-interaction/use-list-multi-selection'
-import { useReusedArrayIdentity } from '../listing/use-reused-array-identity'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { useAppStore } from '@/store'
 import { focusActiveWorkspaceSurfaceFromSidebar } from './focus-workspace-surface'
 import { markSidebarListPointerFocus } from './list-pointer-focus'
@@ -79,7 +81,7 @@ export function useSidebarWorktreeSelection(args: {
     },
     [updateSelection]
   )
-  const updateSelectionForGesture = useCallback(
+  const updateSelectionForGesture = useLatestHandler(
     (event: React.MouseEvent<HTMLElement>, worktree: Worktree): boolean => {
       setFocusedKey(getWorktreeHostIdentity(worktree))
       const selectionOnly = updateSelection(event, worktree)
@@ -101,22 +103,29 @@ export function useSidebarWorktreeSelection(args: {
         }
       }
       return selectionOnly
-    },
-    [repoByWorktree, updateSelection]
+    }
   )
   const { selectedItems, setAllSelected } = selection
+  const startPage = useStartPageFocused()
+  const previousStartPage = useRef(startPage)
   const previousActiveRef = useRef(active)
   // Why: a plain click selects the open card; once a shortcut or palette opens another, drop that selection or the old card keeps its multi-select ring.
   useLayoutEffect(() => {
     const previous = previousActiveRef.current
-    if (previous.worktreeId === activeWorktreeId && previous.hostId === activeHostId) {
+    const openedPage = startPage && !previousStartPage.current
+    previousStartPage.current = startPage
+    if (
+      !openedPage &&
+      previous.worktreeId === activeWorktreeId &&
+      previous.hostId === activeHostId
+    ) {
       return
     }
     previousActiveRef.current = { worktreeId: activeWorktreeId, hostId: activeHostId }
     if (selectedItems.length === 1 && isActiveSidebarWorkspace(selectedItems[0], previous)) {
       setAllSelected(false)
     }
-  }, [activeWorktreeId, activeHostId, selectedItems, setAllSelected])
+  }, [startPage, activeWorktreeId, activeHostId, selectedItems, setAllSelected])
   const { selectForContextMenu: selectItemForContextMenu } = selection
   // Why keep the event arg: kanban and list cards share the onContextMenuSelect prop shape.
   const selectForContextMenu = useCallback(

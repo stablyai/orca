@@ -80,6 +80,13 @@ export function runPageMotion(
   return { animation, stop }
 }
 
+/** A finger takes `node` over: drop any motion on it, and where an earlier one stopped. */
+export function takeOverPageMotion(node: HTMLElement): void {
+  running.get(node)?.cancel()
+  running.delete(node)
+  stoppedAt.delete(node)
+}
+
 function frameOf(state: MotionState, reduceMotion: boolean): PageMotionFrame {
   const frame: PageMotionFrame = { opacity: state.opacity ?? 1 }
   if (!reduceMotion) {
@@ -129,7 +136,12 @@ export function useMotionState(
         : pageMotionTiming(reduceMotion ? { duration: fadeMs, curve: EASE_OUT } : spec),
       // The inline style already holds the end state, so a finished motion lets go of its layer
       // (a transcript can hold hundreds of faded-in images).
-      onSettled: () => motion.stop()
+      onSettled: () => {
+        motion.stop()
+        if (running.current === motion.stop) {
+          running.current = null
+        }
+      }
     })
     running.current = motion.stop
   })

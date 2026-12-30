@@ -16,6 +16,7 @@ import {
 } from '../auth-filesystem-operation'
 import { classifyThrownUsageRequestError } from '../usage-request-failure-kind'
 import { mapKimiUsageResponse } from './kimi-usage-mapping'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
 
 const API_TIMEOUT_MS = 10_000
 const CREDENTIALS_READ_TIMEOUT_MS = 5_000
@@ -57,11 +58,6 @@ function parseCredentials(value: unknown): KimiCredentials | null {
 
 const textReadByPath = new Map<string, SharedAuthFilesystemOperation<TextReadResult>>()
 
-function isMissingPathError(error: unknown): boolean {
-  const code = (error as NodeJS.ErrnoException | null)?.code
-  return code === 'ENOENT' || code === 'ENOTDIR'
-}
-
 function readErrorMessage(err: unknown): string {
   // Timeout rejection may expose message without an Error prototype.
   const message = (err as { message?: unknown } | null)?.message
@@ -78,7 +74,7 @@ function getTextRead(path: string): SharedAuthFilesystemOperation<TextReadResult
     try {
       return { status: 'ok', raw: await readFile(path, 'utf-8') }
     } catch (err) {
-      return isMissingPathError(err)
+      return isDefinitiveAbsence(err)
         ? { status: 'missing' }
         : { status: 'error', error: readErrorMessage(err) }
     }
@@ -173,9 +169,8 @@ export async function fetchKimiRateLimits(options?: {
   }
   const authProvenance = `${home.runtime}:${home.wslDistro ?? ''}`
   if (home.path === null) {
-    return result('error', `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`, {
-      authProvenance
-    })
+    const unavailable = `WSL Kimi home unavailable for ${home.wslDistro ?? 'default distro'}`
+    return result('error', home.stoppedReason ?? unavailable, { authProvenance })
   }
   const readResult = await readCredentials(home.path, signal)
   if (signal?.aborted) {

@@ -4,8 +4,10 @@ import {
   registerManagedServerActions,
   type ManagedServerActions
 } from '../../runtime/hosts/management/managed-server-actions-registry'
+import { registerManagedHostAgentHookStatusReader } from '../../runtime/hosts/management/managed-host-agent-hook-status-registry'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
-import { clearPublishedManagedServer } from '../ssh/ssh-renderer-broadcast'
+import { clearPublishedManagedServer } from '../../ssh/application/ssh-renderer-broadcast'
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 
 export type LazyRuntimeEnvironmentHandlersOptions = {
   store: Store
@@ -20,8 +22,8 @@ function createLazyManagedServerActions(
   const load = (): Promise<ManagedServerActions> => {
     if (!cached) {
       cached = Promise.all([
-        import('./managed-orcad/managed-orcad-actions'),
-        import('./managed-orcad/runtime-environment-managed-tunnel')
+        import('../../runtime/environments/managed-orcad/managed-orcad-actions'),
+        import('../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel')
       ])
         .then(([{ createManagedOrcadActions }, { clearManagedServerNotes }]) =>
           createManagedOrcadActions({
@@ -58,6 +60,23 @@ export function registerLazyRuntimeEnvironmentHandlers(
   options: LazyRuntimeEnvironmentHandlersOptions
 ): void {
   const { store, getUserDataPath, invalidateTransport } = options
+
+  registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
+    const { prepareRuntimeEnvironmentBrowserPlacement, lastKnownServerCanStream } =
+      await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
+    return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
+      selector: environmentId,
+      preference: 'auto',
+      enabled,
+      requireStatus: true
+    }).catch((error) => {
+      if (!enabled && lastKnownServerCanStream(environmentId)) {
+        return { kind: 'server' }
+      }
+      throw error
+    })
+  })
 
   registerLazyIpcHandleGroup(
     [
@@ -141,6 +160,11 @@ export function registerLazyRuntimeEnvironmentHandlers(
 
   // CLI runtime RPC uses managedServer actions even before any desktop maintenance IPC fires.
   registerManagedServerActions(createLazyManagedServerActions(options))
+  registerManagedHostAgentHookStatusReader(async () => {
+    const { readManagedHostAgentHookStatuses } =
+      await import('../../runtime/environments/managed-orcad/managed-host-agent-hook-status')
+    return readManagedHostAgentHookStatuses(getUserDataPath)
+  })
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:updateOrcad',
@@ -156,7 +180,7 @@ export function registerLazyRuntimeEnvironmentHandlers(
       const [{ registerOrcadRuntimeMaintenanceHandlers }, { clearManagedServerNotes }] =
         await Promise.all([
           import('./managed-orcad/orcad-runtime-maintenance-handlers'),
-          import('./managed-orcad/runtime-environment-managed-tunnel')
+          import('../../runtime/environments/managed-orcad/runtime-environment-managed-tunnel')
         ])
       registerOrcadRuntimeMaintenanceHandlers(
         {

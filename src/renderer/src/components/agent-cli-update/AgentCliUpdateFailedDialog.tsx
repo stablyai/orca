@@ -56,7 +56,7 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
               host,
               product,
               installedVersion: update.installedVersion,
-              latestVersion: update.latestVersion
+              latestVersion: failed.latestVersion ?? update.latestVersion
             }}
             components={{ code, strong }}
           />
@@ -74,18 +74,23 @@ function FailedDialog({ request }: { request: AgentCliUpdateFailureRequest }): R
         )
       }
       error={failed?.output || t('agentCliUpdate.noOutput', 'The command printed nothing.')}
+      // A target that gained an explanation since its run shows the current reason, not stale output.
+      reason={update?.message ?? null}
       detailsFinishedAt={failed?.finishedAt ?? null}
       action={
-        <Button
-          type="button"
-          size="sm"
-          onClick={() => {
-            closeModal()
-            void request.tryAgain()
-          }}
-        >
-          {t('agentCliUpdate.tryAgain', 'Try again')}
-        </Button>
+        // An install Orca can only explain has nothing to try again.
+        update?.message ? undefined : (
+          <Button
+            type="button"
+            size="sm"
+            onClick={() => {
+              closeModal()
+              void request.tryAgain()
+            }}
+          >
+            {t('agentCliUpdate.tryAgain', 'Try again')}
+          </Button>
+        )
       }
     />
   )

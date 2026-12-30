@@ -1,8 +1,9 @@
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
+import { MEMBER_OWN } from '../../../callers/rpc-method-callers'
 import {
   PeerMailRelayPayload,
   PeerMailReturnParams
-} from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+} from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import {
   clientEnvironmentParts,
   isClientEnvironment
@@ -18,16 +19,17 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
   access: { kind: 'localOnly', targets: {} },
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: MEMBER_OWN },
   params: PeerMailReturnParams,
   handler: (params, ctx) => {
     const peerFingerprint = requireRuntimePairing(ctx)
     const { runtime } = ctx
-    const db = runtime.getOrchestrationDb()
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const through = new Map<string, number>()
     const gone = new Set<string>()
     let returned = false
     for (const item of params.items) {
-      const conversation = db.getPeerMailConversation(item.conversationId)
+      const conversation = db.peerMail.getPeerMailConversation(item.conversationId)
       // Only this Orca's conversation with that computer, under the pairing it calls with now.
       if (
         conversation?.role !== 'home' ||
@@ -49,7 +51,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
         })
         if (stored) {
           returned = true
-          runtime.notifyMessageArrived(stored.to_handle, stored.type)
+          runtime.parts.mail.notifyMessageArrived(stored.to_handle, stored.type)
         }
       } else {
         console.warn(
@@ -62,7 +64,7 @@ export const ORCHESTRATION_PEER_MAIL_RETURN_METHOD = defineOrchestrationMethod({
       )
     }
     if (returned) {
-      runtime.notifyPeerMailReturned()
+      runtime.parts.mail.notifyPeerMailReturned()
     }
     return {
       acknowledgments: [...through].map(([conversationId, throughSequence]) => ({
