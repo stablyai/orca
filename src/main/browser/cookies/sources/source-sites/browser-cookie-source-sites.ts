@@ -97,7 +97,10 @@ export function countProfilePasswords(directory: string): number | undefined {
       try {
         const row = db
           .prepare(
-            'SELECT count(*) AS total FROM logins WHERE blacklisted_by_user = 0 AND scheme = 0'
+            `SELECT count(*) AS total FROM logins
+             WHERE blacklisted_by_user = 0 AND scheme = 0
+               AND typeof(origin_url) = 'text'
+               AND typeof(password_value) = 'blob' AND length(password_value) > 0`
           )
           .get()
         if (row === undefined) {
