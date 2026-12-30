@@ -11,7 +11,7 @@
       {
         "id": "my-app",
         "name": "My App",
-        "chatApi": "trial-1",
+        "chatApi": "trial-2",
         "fields": [
           { "key": "server", "title": "Server", "description": "For example chat.example.com" },
           { "key": "token", "title": "Bot token", "secret": true }
