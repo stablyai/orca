@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { isCanonicalIpv4Loopback } from '../../network/loopback-address'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export type LoopbackPortForwardDialHost = 'localhost' | '127.0.0.1' | '::1'
+type LoopbackPortForwardDialHost = 'localhost' | '127.0.0.1' | '::1'
 
 const DIAL_HOSTS: ReadonlyMap<string, LoopbackPortForwardDialHost> = new Map([
   ['localhost', 'localhost'],

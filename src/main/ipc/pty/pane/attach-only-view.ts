@@ -1,5 +1,5 @@
 import { SessionNotFoundError } from '../../../daemon/protocol/daemon-errors'
-import { PANE_NOT_LIVE_ERROR } from '../../../../shared/terminal/pty/lifecycle/pane-attach-only-view'
+import { PANE_NOT_LIVE_ERROR } from '#shared/terminal/pty/lifecycle/pane-attach-only-view'
 import {
   consumeHiddenRendererPtyDropMemory,
   hiddenRendererPtyDropEpisode,

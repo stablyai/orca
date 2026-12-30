@@ -27,10 +27,10 @@ import type {
 } from '../host/structured-agent-session-host-types'
 
 export type StructuredAgentSessionDeliveryLoopDeps = {
-  startFlights?: Pick<StructuredAgentSessionStartFlights, 'get' | 'has'>
-  activityChanged?: (sessionId: string) => void
-  onWake?: (sessionId: string) => void
-  onParked?: (sessionId: string) => void
+  startFlights: Pick<StructuredAgentSessionStartFlights, 'get' | 'has'>
+  activityChanged: (sessionId: string) => void
+  onWake: (sessionId: string) => void
+  onParked: (sessionId: string) => void
   deliveryOrder: StructuredAgentSessionDeliveryOrder
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
   adapter: StructuredAgentSessionAdapter
@@ -51,7 +51,7 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   /** Re-check account selection at handover so a switch after prepare moves the send. */
   childOnOtherAccount?: (sessionId: string, next: AgentJournalSubmission) => Promise<boolean>
   /** Switches the chat to a submission's picked agent before handing it over. */
-  switchForSubmission?: (
+  switchForSubmission: (
     sessionId: string,
     submission: AgentJournalSubmission
   ) => Promise<'ready' | 'stop' | 'continue'>
@@ -66,15 +66,15 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
     onlyIf?: () => boolean
   ) => Promise<void>
   /** Versioned wake barrier for continuations waiting on background work before replacement. */
-  permissionReplacementWait?: {
+  permissionReplacementWait: {
     version: (sessionId: string) => number
     wait: (sessionId: string, sinceVersion: number, signal?: AbortSignal) => Promise<void>
   }
-  retainedWork?: (sessionId: string, continuingId: string) => Promise<boolean>
+  retainedWork: (sessionId: string, continuingId: string) => Promise<boolean>
   /** `due`: this chat's tools changed since its child launched and it owes no work (see
    *  `launchToolsRefreshDue`), so the input needs a child that has them; `pending`: it does, but
    *  the kept child's replay isn't durable yet, so the input reaches neither child for now. */
-  launchToolsRefreshDue?: (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>
+  launchToolsRefreshDue: (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>
   readiness: (
     sessionId: string,
     child: StructuredAgentSessionProviderChildIdentity
@@ -88,20 +88,20 @@ export type StructuredAgentSessionDeliveryLoopDeps = {
   currentWork: (sessionId: string) => Promise<StructuredAgentSessionObservedWork | null>
   readWork: (sessionId: string) => JournalWorkReader
   /** Publish row-free changes in current work. */
-  workChanged?: (sessionId: string) => void
-  holdClosedInput?: (
+  workChanged: (sessionId: string) => void
+  holdClosedInput: (
     sessionId: string,
     clientMessageId: string,
     fence: number,
     cause: UnsentSendHold['cause']
   ) => Promise<void>
-  settleLeftovers?: (sessionId: string, owner: () => void) => Promise<void>
+  settleLeftovers: (sessionId: string, owner: () => void) => Promise<void>
   readChildWork: (sessionId: string) => readonly AgentChildWorkView[] | undefined
   childWorkOpen: (sessionId: string) => boolean
   stopping: (sessionId: string) => Promise<boolean>
   now: () => number
   acquireAborts: Pick<StructuredAgentSessionAcquireAborts, 'begin'>
-  recordRanOptions?: StructuredAgentSessionRanRecorder
+  recordRanOptions: StructuredAgentSessionRanRecorder
   turnContext?: StructuredAgentSessionTurnContext | undefined
   /** Snapshots the workspace before a new top-level turn starts so rewind can restore files. */
   captureTurnBaseline?: (
@@ -128,20 +128,17 @@ export function launchToolsRefreshDue(
     | undefined,
   owesWork: (sessionId: string, continuingId: string) => Promise<boolean>,
   /** See `StructuredAgentSessionAdapter.keptLaunchOutgrown`. */
-  keptLaunchOutgrown?: (
+  keptLaunchOutgrown: (
     sessionId: string,
     toolsOutdated: boolean,
     owesWork: () => Promise<boolean>
   ) => boolean | 'pending' | undefined | Promise<boolean | 'pending' | undefined>
-): ((sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh>) | undefined {
-  if (!launchTools && !keptLaunchOutgrown) {
-    return undefined
-  }
+): (sessionId: string, continuingId: string) => Promise<LaunchToolsRefresh> {
   return async (sessionId, continuingId) => {
     let owed: Promise<boolean> | undefined
     const owes = () => (owed ??= owesWork(sessionId, continuingId))
     const outdated = launchTools?.outdated(sessionId) === true
-    const kept = await keptLaunchOutgrown?.(sessionId, outdated, owes)
+    const kept = await keptLaunchOutgrown(sessionId, outdated, owes)
     if (kept === 'pending') {
       return 'pending'
     }
