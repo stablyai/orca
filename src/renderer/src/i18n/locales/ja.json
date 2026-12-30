@@ -22430,6 +22430,19 @@
         "modelNotSelected": "{{agent}} のモデルが選択されていません。モデルの選択と {{agent}} へのサインインを確認してから再送信してください。",
         "pluginInputRequired": "{{agent}} は「{{plugin}}」プラグインがターミナルペインで入力を待っているため停止しました。チャットセッションでプラグインを無効にするか、{{agent}} のターミナルでタスクを実行してください。",
         "claudeBackgroundSessionOwned": "この会話はすでに Claude のバックグラウンドセッションで実行中です。ここで続けるには、`claude agents` でそのセッションを見つけて停止してください。停止すると作業は中断されます。",
+        "startProgramMissing": "このチャットを実行しているコンピュータで、必要なプログラムが見つかりませんでした。",
+        "startProgramMissingStep": "そのコンピュータのターミナルで {{agent}} が起動するか確認してから、メッセージをもう一度送信してください。",
+        "startNotAllowed": "このチャットを実行しているコンピュータで、Orca にプログラムを実行する権限またはフォルダーを使用する権限がありません。",
+        "startNotAllowedStep": "そのコンピュータの権限を確認してから、メッセージをもう一度送信してください。",
+        "startStorageFull": "このチャットを実行しているコンピュータに、Orca が使える空き容量がありません。",
+        "startStorageFullStep": "空き容量を増やしてから、メッセージをもう一度送信してください。",
+        "startFolderNotPrivate": "Orca のデータフォルダーにある {{folder}} フォルダーが非公開になっていません。",
+        "startFolderNotPrivateStep": "Orca を実行しているユーザーだけが所有し、開けるようにしてから、メッセージをもう一度送信してください。",
+        "startNoAnswer": "このチャットを実行しているコンピュータの応答に時間がかかりすぎました。",
+        "startNoAnswerStep": "過負荷になっていないか確認してから、メッセージをもう一度送信してください。",
+        "startNoAnswerHint": "Linux の場合は、ユーザーサービス（systemd）が応答していない可能性があります。",
+        "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
+        "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
         "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
@@ -33867,6 +33880,7 @@
       "kindGithub": "GitHub スレッド",
       "kindAutomation": "オートメーションの実行",
       "kindSide": "サイドチャット",
+      "kindPlugin": "チャットアプリ",
       "waiting": "あなたの操作待ち",
       "closedOn": "{{date}} にクローズ",
       "sayHi": "{{name}} に挨拶する",
@@ -34410,6 +34424,7 @@
       "reachDiscord": "{{name}} として Discord に投稿",
       "reachTelegram": "{{name}} として Telegram に投稿",
       "reachLark": "{{name}} として Feishu / Lark に投稿",
+      "reachChatApp": "このチャットアプリに {{name}} として投稿",
       "reachTeams": "{{name}} として Microsoft Teams に投稿"
     },
     "accessRequest": {
@@ -35944,6 +35959,17 @@
         "notYet": "ユーザーを追加するには Telegram に再接続してください。"
       },
       "setupTitle": "Telegram をセットアップ"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "{{app}} で {{name}} にメッセージを送った人をここに追加できます。"
+      },
+      "removeTitle": "{{app}} を削除しますか？",
+      "removeNote": "ログイン情報が削除され、そこからは誰も {{name}} に依頼できなくなります。プラグインはインストールされたままです。",
+      "removeConfirm": "削除",
+      "removeFailed": "{{app}} を削除できませんでした。",
+      "through": "プラグイン {{plugin}} 経由",
+      "removeAction": "{{app}} を削除…"
     },
     "lark": {
       "setup": {

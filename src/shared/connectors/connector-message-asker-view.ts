@@ -4,7 +4,7 @@ import type { ConnectorMessageAsker, ConnectorNoAccessLine } from '../connector-
 import type { AutomationResultNote } from '../bots/automations/bot-automation-result-note'
 import {
   CONNECTOR_SOURCES,
-  CONNECTOR_SOURCE_NAMES,
+  connectorSourceName,
   type ConnectorSource
 } from './external-conversation-link'
 import { slackMarkupPlainText } from './slack-message-markup'
@@ -47,7 +47,7 @@ export function connectorAskerInitials(name: string): string {
 /** Where it was written, as short as the tag allows: an issue or pull request by its own id; a
  *  Slack conversation by its kind, since Slack sends no channel name. */
 export function connectorAskerPlaceLabel(asker: ConnectorMessageAsker, t: Translate): string {
-  const source = CONNECTOR_SOURCE_NAMES[asker.source]
+  const source = connectorSourceName(asker)
   switch (asker.place.kind) {
     case 'issue':
     case 'pull_request':
@@ -98,7 +98,7 @@ export function connectorAskerTagView(
       ? {
           url: asker.url,
           label: t('components.native-chat.connectorAsker.open', 'Open in {{source}}', {
-            source: CONNECTOR_SOURCE_NAMES[asker.source]
+            source: connectorSourceName(asker)
           })
         }
       : null
@@ -136,7 +136,7 @@ export function connectorNoAccessView(
   if (lines.length === 0) {
     return null
   }
-  const sourceName = CONNECTOR_SOURCE_NAMES[asker.source]
+  const sourceName = connectorSourceName(asker)
   const someone = t('components.native-chat.connectorAsker.someone', 'Someone')
   const noAccessLabel = t('components.native-chat.connectorAsker.noAccess', 'no access')
   const keys = lineKeys(lines)

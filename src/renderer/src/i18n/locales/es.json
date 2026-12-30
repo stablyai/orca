@@ -22663,6 +22663,19 @@
         "modelUnavailableUpdate": "{{agent}} no pudo usar {{detail}}. Actualiza {{agent}} a {{minimumVersion}} o posterior para conservarlo tras un reinicio, o elige otro modelo y vuelve a enviar.",
         "modelNotSelected": "{{agent}} no tiene ningún modelo seleccionado. Comprueba la selección del modelo y el inicio de sesión de {{agent}}, y vuelve a enviar.",
         "claudeBackgroundSessionOwned": "Claude ya está ejecutando esta conversación en una sesión en segundo plano; para continuar aquí, búscala con `claude agents` y detenla, lo que interrumpirá su trabajo.",
+        "startProgramMissing": "No se encontró un programa necesario en el equipo que ejecuta este chat.",
+        "startProgramMissingStep": "Comprueba que {{agent}} se inicia allí en una terminal y vuelve a enviar tu mensaje.",
+        "startNotAllowed": "Orca no tuvo permiso para ejecutar un programa o usar una carpeta en el equipo que ejecuta este chat.",
+        "startNotAllowedStep": "Revisa los permisos allí y vuelve a enviar tu mensaje.",
+        "startStorageFull": "Orca no tiene espacio de almacenamiento en el equipo que ejecuta este chat.",
+        "startStorageFullStep": "Libera espacio y vuelve a enviar tu mensaje.",
+        "startFolderNotPrivate": "La carpeta {{folder}} de la carpeta de datos de Orca no es privada.",
+        "startFolderNotPrivateStep": "Haz que solo el usuario que ejecuta Orca sea su propietario y pueda abrirla, y vuelve a enviar tu mensaje.",
+        "startNoAnswer": "El equipo que ejecuta este chat tardó demasiado.",
+        "startNoAnswerStep": "Comprueba si está sobrecargado y vuelve a enviar tu mensaje.",
+        "startNoAnswerHint": "En Linux, puede que su servicio de usuario (systemd) no responda.",
+        "startServiceRestarted": "El servicio en segundo plano de Orca se reinició mientras se iniciaba este chat.",
+        "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
         "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
@@ -34459,6 +34472,7 @@
       "kindGithub": "Hilo de GitHub",
       "kindAutomation": "Ejecución de automatización",
       "kindSide": "Chat lateral",
+      "kindPlugin": "App de chat",
       "waiting": "Esperándote",
       "closedOn": "cerrado el {{date}}",
       "sayHi": "Saluda a {{name}}",
@@ -35009,6 +35023,7 @@
       "reachDiscord": "Publicar en Discord como {{name}}",
       "reachTelegram": "Publicar en Telegram como {{name}}",
       "reachLark": "Publicar en Feishu / Lark como {{name}}",
+      "reachChatApp": "Publicar en esta app de chat como {{name}}",
       "reachTeams": "Publicar en Microsoft Teams como {{name}}"
     },
     "accessRequest": {
@@ -36548,6 +36563,17 @@
         "notYet": "Vuelve a conectar Telegram para agregar personas."
       },
       "setupTitle": "Configurar Telegram"
+    },
+    "pluginChat": {
+      "whoCanAsk": {
+        "notYet": "Podrás añadir personas aquí cuando hayan escrito a {{name}} en {{app}}."
+      },
+      "removeTitle": "¿Quitar {{app}}?",
+      "removeNote": "Se elimina el inicio de sesión y nadie podrá preguntar allí a {{name}}. El plugin sigue instalado.",
+      "removeConfirm": "Quitar",
+      "removeFailed": "No se pudo quitar {{app}}.",
+      "through": "Mediante el plugin {{plugin}}",
+      "removeAction": "Quitar {{app}}…"
     },
     "lark": {
       "setup": {
