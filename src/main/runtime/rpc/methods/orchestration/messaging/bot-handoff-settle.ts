@@ -133,13 +133,17 @@ function recipientChat(db: OrchestrationDb, toHandle: string): string | null {
   return live?.kind === 'here' ? live.sessionId : null
 }
 
-/** The chat works, waits for its person, or goes on after a restart or its usage limit. */
-async function isHeld(host: StructuredAgentSessionHost, sessionId: string): Promise<boolean> {
+/** The chat works or waits for its person. */
+function isActive(host: StructuredAgentSessionHost, sessionId: string): boolean {
   const status = host.readStatusSummary(sessionId)
   return (
-    status?.status === 'working' ||
-    status?.status === 'attention' ||
-    Boolean(status?.awaitsAnswer) ||
+    status?.status === 'working' || status?.status === 'attention' || Boolean(status?.awaitsAnswer)
+  )
+}
+
+/** The chat goes on by itself after a restart or once its usage limit resets. */
+async function willContinue(host: StructuredAgentSessionHost, sessionId: string): Promise<boolean> {
+  return (
     Boolean(await host.deps.recoveryCapsule?.holds(sessionId)) ||
     (await host.readUsageLimitContinue(sessionId))?.state === 'scheduled'
   )
@@ -175,7 +179,7 @@ export async function settleReadHandoffsFrom(
   for (const [chat, { botId, messageIds }] of chats) {
     try {
       await settleReadHandoffsFrom(runtime, chat, seen)
-      if (await isHeld(host, chat)) {
+      if (await willContinue(host, chat)) {
         continue
       }
       const reads = host.hasSession(chat)
@@ -188,7 +192,7 @@ export async function settleReadHandoffsFrom(
         ownMailIds,
         inheritsRuns: true
       })
-      if (rests && !settling.has(chat)) {
+      if (rests && !settling.has(chat) && !isActive(host, chat)) {
         endHandoffs(db, botId, chat, messageIds)
       }
     } catch (error) {
