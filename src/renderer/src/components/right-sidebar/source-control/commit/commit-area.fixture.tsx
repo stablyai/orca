@@ -118,6 +118,17 @@ export const longFetchError = defineFixture({
   )
 })
 
+export const narrowRebaseError = defineFixture({
+  width: 220,
+  render: () => (
+    <PublishState
+      anotherWorkspace={false}
+      publishing={false}
+      remoteActionError="Rebase failed. git timed out."
+    />
+  )
+})
+
 /** Clicking Create PR on a blocked branch: the notice names the step the primary button offers. */
 function CreatePrBlockedState({ upstreamStatus }: { upstreamStatus: GitUpstreamStatus }) {
   const hostedReviewCreation = {

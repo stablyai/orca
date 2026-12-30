@@ -14,6 +14,7 @@ import {
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import {
   EMBEDDED_NAVIGATION_TIMEOUT_MS,
+  failedLoadBecameDownload,
   isAbortedNavigationError,
   isWaitingForMainFrameResponse,
   isWebContentsLoading,
@@ -109,11 +110,11 @@ export class AgentBrowserNavigationCommands {
             )
           }
           // ERR_ABORTED can also mean the page vetoed unloading.
-          if (
-            !isAbortedNavigationError(error) ||
-            (navigationState.preventUnloadEvent !== null &&
-              !navigationState.preventUnloadEvent.defaultPrevented)
-          ) {
+          const accepted = isAbortedNavigationError(error)
+            ? navigationState.preventUnloadEvent === null ||
+              navigationState.preventUnloadEvent.defaultPrevented
+            : await failedLoadBecameDownload(wc, navigationUrl, error)
+          if (!accepted) {
             const failedUrl = isPlainRecord(error) && typeof error.url === 'string' ? error.url : ''
             const privateFailure = [navigationUrl, failedUrl].some(
               (url) => redactKagiSessionToken(url) !== url
@@ -123,7 +124,7 @@ export class AgentBrowserNavigationCommands {
               `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : errorMessage(error)}`
             )
           }
-          navigationAborted = true
+          navigationAborted = isAbortedNavigationError(error)
         } finally {
           wc.removeListener('will-prevent-unload', onWillPreventUnload)
           if (navigationTimeout) {
@@ -241,6 +242,7 @@ export class AgentBrowserNavigationCommands {
             'Nothing to reload: this page never finished loading. Navigate to its URL instead.'
           )
         }
+        let timedOutBeforeCommit = false
         await new Promise<void>((resolve, reject) => {
           let settled = false
           let mainFrameCommitted = false
@@ -298,7 +300,10 @@ export class AgentBrowserNavigationCommands {
           wc.on('did-fail-load', onFail)
           wc.once('destroyed', finish)
           // Clear this timer on load to release WebContents and listeners promptly.
-          fallbackTimer = setTimeout(finish, 10_000)
+          fallbackTimer = setTimeout(() => {
+            timedOutBeforeCommit = !mainFrameCommitted
+            finish()
+          }, 10_000)
           if (typeof fallbackTimer.unref === 'function') {
             fallbackTimer.unref()
           }
@@ -324,6 +329,9 @@ export class AgentBrowserNavigationCommands {
             'browser_error',
             `Reload failed: ${loadError.description} (${loadError.code})`
           )
+        }
+        if (timedOutBeforeCommit) {
+          throw new BrowserError('browser_error', 'Reload timed out before the page responded')
         }
         return redactBrowserMetadata({ url: wc.getURL(), title: wc.getTitle() })
       }

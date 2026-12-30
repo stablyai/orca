@@ -78,7 +78,7 @@ export function SshTargetServerStatusLine({
         targetLabel={target.label}
         status={state?.managedServer}
       />
-      {onOpenDialog && canRecoverSshHostServer(state?.managedServer) ? (
+      {onOpenDialog && canRecoverSshHostServer(state?.managedServer, state?.remotePlatform) ? (
         <Button type="button" size="xs" variant="outline" onClick={() => onOpenDialog('recover')}>
           {t('auto.components.settings.recoverServer.action', 'Recover server…')}
         </Button>
@@ -101,7 +101,7 @@ export function SshTargetServerMenuItems({
   const hasDetail = Boolean(sshHostServerStatusLine(target, state, t)?.detail)
   const sourceChanged = hasSshHostSourceChanged(target)
   const canRestart = canRestartSshHostServer(status)
-  const canRecover = canRecoverSshHostServer(status)
+  const canRecover = canRecoverSshHostServer(status, state?.remotePlatform)
   const canMoveAnyway = canMoveSshHostAnyway(status)
   if (!hasDetail && !sourceChanged && !canRestart && !canRecover && !canMoveAnyway) {
     return null

@@ -70,6 +70,12 @@ export class BotGroupStore {
     }
   }
 
+  /** Later tells whether any line was stored since, without a read. */
+  watchAppends(): () => boolean {
+    const next = this.nextPost
+    return () => this.nextPost !== next
+  }
+
   reserveReplyOrder(): number {
     return this.captureReply()().reply
   }

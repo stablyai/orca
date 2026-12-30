@@ -51,7 +51,7 @@ export function botAutomationUpdates(
   const target = draft.target ? trimmedBotTarget(draft.target) : null
   return {
     ...(draft.name.trim() !== saved.name.trim() ? { name: draft.name.trim() } : {}),
-    ...(draft.prompt.trim() !== saved.prompt.trim() ? { prompt: draft.prompt.trim() } : {}),
+    ...(draft.prompt !== saved.prompt ? { prompt: draft.prompt } : {}),
     ...(target && !isSameBotTarget(savedBotTarget(saved) ?? undefined, target)
       ? { bot: target }
       : {}),

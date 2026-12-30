@@ -14,6 +14,7 @@ type MockSession = {
       mailRelease?: { turnItemId: string; current: () => boolean }
       readonly releasedMailTurn: string | undefined
       waitingCount: () => number
+      pauses: () => Promise<{ reason: string }[]>
     }
   }
 }
@@ -83,7 +84,8 @@ function createMailHoldSweepHarness(
                 }
                 return this.mailRelease?.turnItemId
               },
-              waitingCount: () => (emptySet.has(id) ? 0 : 1)
+              waitingCount: () => (emptySet.has(id) ? 0 : 1),
+              pauses: async () => []
             }
           }
         }
@@ -103,7 +105,8 @@ function createMailHoldSweepHarness(
                 }
                 return this.mailRelease?.turnItemId
               },
-              waitingCount: () => (emptySet.has(id) ? 0 : 1)
+              waitingCount: () => (emptySet.has(id) ? 0 : 1),
+              pauses: async () => []
             }
           }
         }
@@ -189,7 +192,10 @@ function createMailHoldSweepHarness(
         reobserveTurnEnd: async () => {}
       },
       conversationDelivery: { hasPendingWake: (id: string) => busy.has(id) },
-      runtimeState: { hasDeliveryWork: () => false }
+      runtimeState: {
+        hasDeliveryWork: () => false,
+        hasDirectActivity: (id: string) => busy.has(id)
+      }
     }
   )
 

@@ -126,7 +126,7 @@ function stopNotice(
   if (
     outcome.interrupt === 'accepted' &&
     outcome.pause !== 'unconfirmed' &&
-    outcome.root === 'exited' &&
+    writerStopped &&
     outcome.workload === 'unproven'
   ) {
     return 'workloadUnconfirmed'

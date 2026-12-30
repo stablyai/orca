@@ -3,19 +3,19 @@
  * the move. Rides the host status changes Orca already publishes (no polling, no extra connect),
  * and reads the move journal only when a distro's host turns ready or failed.
  */
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
-import type { WslHostStatus } from '../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { WslHostStatus } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   wslMoveJournalKey,
   type WslMoveCutover
-} from '../../shared/wsl-move/wsl-move-cutover'
+} from '#shared/wsl-move/wsl-move-cutover'
 import { listWslMoveCutoverChain } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
 import {
   getWslHostService,
   onWslHostStatusesChanged
 } from '../wsl/host-lifecycle/wsl-host-service-instance'
-import type { WSL_MOVE_AGE_BUCKETS } from '../../shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
+import type { WSL_MOVE_AGE_BUCKETS } from '#shared/telemetry/schemas/telemetry-wsl-move-event-schemas'
 import { isTelemetryEnabled, track } from './client'
 
 type Props = EventProps<'wsl_move_host_health'>

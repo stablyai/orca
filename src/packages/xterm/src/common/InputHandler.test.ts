@@ -1926,6 +1926,8 @@ describe('InputHandler', () => {
       assert.equal(inputHandler.curAttrData.bg, BgFlags.HAS_EXTENDED);
       const expectedExtended = new ExtendedAttrs();
       expectedExtended.urlId = urlId;
+      // Orca: SGR 0 must also preserve the destination after the marker expires.
+      expectedExtended.urlData = { id: undefined, uri: 'http://example.com' };
       assert.deepEqual(inputHandler.curAttrData.extended, expectedExtended);
     });
   });
@@ -2515,6 +2517,23 @@ describe('InputHandler', () => {
       await inputHandler.parseP('###\x1b[2"q');
       await inputHandler.parseP('\x1bP$q"q\x1b\\');
       assert.deepEqual(sendStack.pop(), '\x1bP1$r0"q\x1b\\');  // reported as DECSCA 0
+    });
+    it('DECRQSS reports the current SGR attributes', async () => {
+      const sendStack: string[] = [];
+      coreService.onData(d => sendStack.push(d));
+      const report = async (sgr: string): Promise<string | undefined> => {
+        await inputHandler.parseP(`\x1b[0m\x1b[${sgr}m\x1bP$qm\x1b\\`);
+        return sendStack.pop();
+      };
+      assert.equal(await report('0'), '\x1bP1$r0m\x1b\\');
+      // Neovim enables truecolor only for this exact reply shape.
+      assert.equal(await report('48;2;1;2;3'), '\x1bP1$r0;48:2::1:2:3m\x1b\\');
+      assert.equal(await report('1;2;3;4;5;7;8;9;53;31;102'), '\x1bP1$r0;1;2;3;4;5;7;8;9;53;31;102m\x1b\\');
+      assert.equal(await report('4:3;38;5;3;58;2;0;0;255'), '\x1bP1$r0;4:3;38:5:3;58:2::0:0:255m\x1b\\');
+      // An open link must not change the reported underline.
+      await inputHandler.parseP('\x1b]8;;https://example.com\x1b\\');
+      assert.equal(await report('4'), '\x1bP1$r0;4m\x1b\\');
+      assert.equal(await report('0'), '\x1bP1$r0m\x1b\\');
     });
   });
   describe('DECRQM', () => {

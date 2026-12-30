@@ -2,9 +2,9 @@
 
 import { logLayoutFrameModelErrors } from './workspace-layout-frame-model-check'
 import { captureShownForOracle, verifyLayoutStreamState } from './partition-reload-oracle'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutRecordsFrame } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutRecordsFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 export type LayoutFrameObservation = {
   frame: WorkspaceLayoutRecordsFrame

@@ -1,12 +1,12 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { lastAntigravityChatRunsInOrcaHome } from '../../antigravity/chat/antigravity-chat-route'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import { parseJsoncObject } from '../../../shared/workspace-setup/setup-script-import-parsers'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { parseJsoncObject } from '#shared/workspace-setup/setup-script-import-parsers'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
 import { readPluginMetadataFile, safePluginLabel } from './plugin-skill-metadata'
-import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
+import { skillSourceLabel } from '#shared/host-copy/host-copy'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 // Manifests are parsed synchronously as their reads land. Every read in flight can land in one

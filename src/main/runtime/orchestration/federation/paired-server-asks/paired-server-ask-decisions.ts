@@ -24,7 +24,11 @@ export type PairedServerDecision = 'allow' | 'not_now' | 'once' | 'always' | 'de
 export type PairedServerRoute = { serverKey: string; environmentId: string }
 
 function writeDecision<T>(runtime: OrcaRuntimeService, fn: () => T): T {
-  return runLifecycleWriteTransaction(runtime.getOrchestrationDb().db, 'paired_server_decision', fn)
+  return runLifecycleWriteTransaction(
+    runtime.parts.orchestration.getOrchestrationDb().db,
+    'paired_server_decision',
+    fn
+  )
 }
 
 /** Writes the switch choice and updates waiting asks in one write; `stillWaiting` refuses it when
@@ -35,7 +39,7 @@ function applyAccess(
   allowed: boolean,
   stillWaiting?: () => boolean
 ): boolean {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const applied = writeDecision(runtime, () => {
     if (stillWaiting && !stillWaiting()) {
       return false
@@ -59,7 +63,7 @@ function applyAccess(
   }
   notifyPairedServerCardsChanged(runtime)
   // The loop runs so the server updates its bot roster, and answers go back when it can.
-  runtime.ensureOrchestrationPeerMailRelay(route.environmentId)
+  runtime.parts.mail.ensureOrchestrationPeerMailRelay(route.environmentId)
   if (allowed) {
     admitPairedServerAsksNow(runtime, route.environmentId)
   }
@@ -74,7 +78,7 @@ export async function setPairedServerAgentAccess(
 ): Promise<boolean> {
   // The last await: the write follows in the same step, and a removal drops the row after deleting
   // the pairing, so a write either lands before that drop or finds the pairing gone.
-  if (!(await runtime.isOrchestrationEnvironmentPaired(route.environmentId))) {
+  if (!(await runtime.parts.orchestration.isOrchestrationEnvironmentPaired(route.environmentId))) {
     return false
   }
   return applyAccess(runtime, route, allowed)
@@ -86,13 +90,13 @@ export async function decidePairedServerAsk(
   messageId: string,
   decision: PairedServerDecision
 ): Promise<boolean> {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const card = getPairedServerAsk(db, messageId)
   if (card?.state !== 'card') {
     return false
   }
   // The last await, as for the switch.
-  if (!(await runtime.isOrchestrationEnvironmentPaired(card.environment_id))) {
+  if (!(await runtime.parts.orchestration.isOrchestrationEnvironmentPaired(card.environment_id))) {
     return false
   }
   if (decision === 'once') {
@@ -109,7 +113,7 @@ export async function decidePairedServerAsk(
     onceApproved.add(messageId)
     // The server's next waiting ask, if any, shows the prompt again.
     notifyPairedServerCardsChanged(runtime)
-    runtime.ensureOrchestrationPeerMailRelay(card.environment_id)
+    runtime.parts.mail.ensureOrchestrationPeerMailRelay(card.environment_id)
     admitPairedServerAsksNow(runtime, card.environment_id)
     return true
   }
@@ -127,7 +131,7 @@ export async function decidePairedServerAsk(
       return false
     }
     notifyPairedServerCardsChanged(runtime)
-    runtime.ensureOrchestrationPeerMailRelay(card.environment_id)
+    runtime.parts.mail.ensureOrchestrationPeerMailRelay(card.environment_id)
     return true
   }
   return applyAccess(

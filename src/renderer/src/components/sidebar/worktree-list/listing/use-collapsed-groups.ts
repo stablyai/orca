@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import type { SidebarOccurrencePlan } from '../../../../../../shared/sidebar-list/hosts/sidebar-row-host'
 import { getWorktreeRevealCollapsedGroupKeys } from '../navigation/worktree-reveal-group-keys'
 import type { AppState } from '@/store/types'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
@@ -56,6 +57,10 @@ export function useEffectiveCollapsedGroups(args: {
     folderWorkspaces,
     defaultHostId
   } = args
+  const unifiedSidebar = useAppStoreKey(
+    'settings',
+    (settings) => settings?.experimentalUnifiedSidebar === true
+  )
   return useMemo(() => {
     if (!agentSendTargetWorktreeId) {
       return collapsedGroups
@@ -67,7 +72,14 @@ export function useEffectiveCollapsedGroups(args: {
         agentSendTargetWorktreeId,
         folderWorkspaces,
         projectGroups,
-        { groupBy, pinnedDisplayPolicy, workspaceStatuses, defaultHostId, hostScopedGroups }
+        {
+          groupBy,
+          pinnedDisplayPolicy,
+          workspaceStatuses,
+          defaultHostId,
+          hostScopedGroups,
+          unifiedSidebar
+        }
       )
       if (folderKeys.length === 0) {
         return collapsedGroups
@@ -118,6 +130,7 @@ export function useEffectiveCollapsedGroups(args: {
     worktreeLineageById,
     worktreeMap,
     folderWorkspaces,
-    defaultHostId
+    defaultHostId,
+    unifiedSidebar
   ])
 }

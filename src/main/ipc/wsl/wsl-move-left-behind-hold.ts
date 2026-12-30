@@ -4,11 +4,15 @@ import {
   type WslMoveLeftReason
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import type { WslMovePreview, WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
+import { wslMovePathConflictsWith } from '#shared/wsl-move/wsl-move-unverifiable-reason'
+import type { WslMoveNewHostRelease } from '../../persistence/moving-wsl-projects/cutover-recovery/wsl-move-new-host-release'
 import type { WslMoveScopeRefusal } from '../../persistence/moving-wsl-projects/manifest-scope/wsl-move-scope'
 import {
   noteWslMoveFinished,
-  noteWslMoveGitReadable,
-  noteWslMoveLeftBehind
+  noteWslMoveGivenBack,
+  noteWslMoveLeftBehind,
+  noteWslMoveOpenWorkGone,
+  noteWslMoveReady
 } from '../../wsl/host-lifecycle/wsl-host-setup-failures'
 
 /** A missing folder loses nothing offline, a Windows drive opens at its own path, and the last isn't here. */
@@ -41,11 +45,27 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     result.outcome === 'moved' ||
     (result.outcome === 'refused' && result.code === 'wsl_move_nothing_new')
   if (left.size > 0) {
-    void noteWslMoveLeftBehind(distro, [...left])
+    void noteWslMoveLeftBehind(distro, [...left], {
+      conflictWith: wslMovePathConflictsWith(refused)
+    })
+    if (result.outcome === 'moved' && whole) {
+      void noteWslMoveOpenWorkGone(distro)
+    }
   } else if (ended) {
     void noteWslMoveFinished(distro, whole)
   } else if (result.outcome === 'ready' && whole) {
-    void noteWslMoveGitReadable(distro)
+    void noteWslMoveReady(distro)
   }
   return result
+}
+
+/** Projects given back for a new host are on the bridge again; the next check or move ends this. */
+export function notingGivenBack(
+  distro: string,
+  release: WslMoveNewHostRelease
+): WslMoveNewHostRelease {
+  if (release.kind === 'released') {
+    void noteWslMoveGivenBack(distro)
+  }
+  return release
 }

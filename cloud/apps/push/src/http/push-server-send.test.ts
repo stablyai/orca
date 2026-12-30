@@ -29,6 +29,7 @@ describe('push gateway send route', () => {
     await send('on-time')
     harness.advanceClock(LATE_CLAIM_MS)
     await harness.server.worker.runDue()
+    expect(harness.fcmRequests[0]?.body).toContain('Waiting on your answer')
     expect(harness.server.observability.consume()).toMatchObject({
       delivery_sent: 1,
       delivery_late: 0

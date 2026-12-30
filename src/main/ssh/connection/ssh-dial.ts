@@ -1,4 +1,4 @@
-import type { SshConnectionStatus, SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshConnectionStatus, SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import {
   explicitSshUsername,
   isOpenSshConfigBackedTarget
@@ -37,6 +37,7 @@ type SshDialHost = {
     | 'cachedPassword'
     | 'cachePassphrase'
     | 'cachePassword'
+    | 'markCachedPasswordRefused'
     | 'isChallengeCancelled'
     | 'requestCredential'
   >
@@ -144,6 +145,7 @@ function credentialFallbackHost(
     cachedPassword: () => signIn.cachedPassword,
     setCachedPassphrase: (value) => signIn.cachePassphrase(value),
     setCachedPassword: (value) => signIn.cachePassword(value),
+    markCachedPasswordRefused: () => signIn.markCachedPasswordRefused(),
     isKeyboardInteractiveCancelled: () => signIn.isChallengeCancelled,
     isCurrentAttempt,
     connect: (config) => ssh2.connect(config, connectGeneration),

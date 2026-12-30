@@ -138,6 +138,42 @@ describe('AgentBrowserBridge', () => {
     ).rejects.toThrow('ERR_CONNECTION_REFUSED (-102) loading https://example.com/')
   })
 
+  it('accepts a failed load only when that load became the download', async () => {
+    const wc = mockWebContents(100, 'https://example.com/builds', 'Builds')
+    webContentsFromIdMock.mockReturnValue(wc)
+    const file = 'https://example.com/app.zip'
+    const gotoWhileDownloading = (
+      url: string | null,
+      contents = wc,
+      state = 'progressing',
+      defaultPrevented = false
+    ) => {
+      wc.loadURL.mockImplementationOnce(async () => {
+        if (url) {
+          const item = { getState: () => state, getURL: () => url, getURLChain: () => [url] }
+          const event = { defaultPrevented }
+          setTimeout(() => wc.session.emit('will-download', event, item, contents), 5)
+        }
+        throw Object.assign(new Error(`ERR_FAILED (-2) loading '${file}'`), { errno: -2 })
+      })
+      return bridge.goto(file, undefined, 'tab-1', { reportEffects: false })
+    }
+    await expect(gotoWhileDownloading(file)).resolves.toEqual({
+      url: 'https://example.com/builds',
+      title: 'Builds'
+    })
+    const otherPage = mockWebContents(200)
+    for (const failed of [
+      gotoWhileDownloading(null),
+      gotoWhileDownloading('https://example.com/other.zip'),
+      gotoWhileDownloading(file, otherPage),
+      gotoWhileDownloading(file, wc, 'cancelled'),
+      gotoWhileDownloading(file, wc, 'progressing', true)
+    ]) {
+      await expect(failed).rejects.toThrow('ERR_FAILED (-2)')
+    }
+  })
+
   it('rejects exec batch refs from another tab before a snapshot', async () => {
     const wc1 = mockWebContents(100, 'https://a.example', 'A')
     const wc2 = mockWebContents(200, 'https://b.example', 'B')
@@ -273,5 +309,30 @@ describe('AgentBrowserBridge', () => {
     emitter.emit('destroyed')
 
     await expect(pending).rejects.toMatchObject({ code: 'browser_no_tab' })
+  })
+
+  it('returns the cookies of the requested URL, not those of the active tab', async () => {
+    const wc = mockWebContents(100, 'https://active.example/app')
+    const cookie = { name: 'session', value: 'tok', domain: 'other.example', path: '/api' }
+    wc.debugger.sendCommand.mockImplementation(async (method: string, params?: unknown) => ({
+      cookies:
+        method === 'Network.getCookies' &&
+        JSON.stringify(params) === '{"urls":["https://other.example/api"]}'
+          ? [cookie]
+          : [{ ...cookie, domain: 'active.example' }]
+    }))
+    webContentsFromIdMock.mockReturnValue(wc)
+    const cookieBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    await expect(
+      cookieBridge.cookieGet('https://other.example/api', undefined, 'tab-1')
+    ).resolves.toEqual({
+      cookies: [{ ...cookie, expires: -1, httpOnly: false, secure: false, sameSite: '' }]
+    })
+    for (const url of ['not-a-url', 'javascript:alert(1)']) {
+      await expect(cookieBridge.cookieGet(url, undefined, 'tab-1')).rejects.toMatchObject({
+        code: 'invalid_argument'
+      })
+    }
   })
 })

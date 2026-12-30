@@ -1,5 +1,6 @@
 import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { repeatsSleptReport } from '#shared/workspace-layout/commands/workspace-layout-process-commands'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { layoutContainsLeafId } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
@@ -8,7 +9,8 @@ import {
 } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
 import type {
   LayoutApplyOutcome,
-  LayoutCommand
+  LayoutCommand,
+  LayoutContext
 } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import type { SessionSnapshotOperations } from '../../loading-store/workspace-sessions/session-snapshot-operations'
@@ -30,7 +32,8 @@ export function tryLiveStatusEdit(
   command: LayoutCommand,
   isClosed: boolean,
   getSession: (hostId: WorkspaceSessionPartitionId) => WorkspaceSessionState,
-  editSession: SessionSnapshotOperations['editSleepingAgentSession']
+  editSession: SessionSnapshotOperations['editSleepingAgentSession'],
+  isBindingLive: LayoutContext['isBindingLive']
 ): BatchableDurableProfileStateMutation<LayoutApplyOutcome> | null {
   if (
     command.type !== 'sleep' ||
@@ -54,14 +57,17 @@ export function tryLiveStatusEdit(
   for (const hostId of hostIds) {
     const session = getSession(hostId)
     const saved = session.sleepingAgentSessionsByPaneKey?.[record.paneKey]
+    const layout = session.terminalLayoutsByTabId?.[parsed.tabId]
     const inLayout =
       session.tabsByWorktree?.[command.workspace]?.some((tab) => tab.id === parsed.tabId) ===
-        true &&
-      layoutContainsLeafId(
-        session.terminalLayoutsByTabId?.[parsed.tabId]?.root ?? null,
-        parsed.leafId
-      )
-    if (!inLayout || saved?.origin !== 'live') {
+        true && layoutContainsLeafId(layout?.root ?? null, parsed.leafId)
+    if (!inLayout) {
+      return null
+    }
+    if (repeatsSleptReport(saved, layout?.ptyIdsByLeafId?.[parsed.leafId], record, isBindingLive)) {
+      continue
+    }
+    if (saved?.origin !== 'live') {
       return null
     }
     if (sameJson(saved, record)) {

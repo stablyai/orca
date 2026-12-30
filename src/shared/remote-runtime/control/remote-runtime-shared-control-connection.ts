@@ -75,7 +75,10 @@ export class RemoteRuntimeSharedControlConnection {
       isOpen: () => this.channel?.state() === 'open',
       resetAttempt: () => this.reconnect.resetAttempt(),
       retire: this.handleSocketClosed,
-      probe: (timeoutMs) => this.request('status.get', { probe: true }, timeoutMs),
+      probe: (timeoutMs) =>
+        this.request('status.get', { probe: true }, timeoutMs, undefined, undefined, {
+          idlePassive: true
+        }),
       onHealthChanged: this.publishDiagnostics
     })
     this.binaryChannels = controlBinaryChannels(this, {
@@ -122,6 +125,7 @@ export class RemoteRuntimeSharedControlConnection {
     this.publishDiagnostics()
   }
   readonly retryNow = (): boolean => this.reconnect.retryNow()
+  readonly probeNow = (): void => this.readiness.probeNow()
   pauseStandingRetry(): void {
     if (this.subscriptions.size === 0) {
       this.retryEpoch += 1

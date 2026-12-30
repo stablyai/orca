@@ -1,7 +1,7 @@
 import type {
   AgentSenderPublication,
   AgentSenderRevision
-} from '../../../../../shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import {
   budgetSenderSnapshots,
   measureJsonWithinByteLimit,

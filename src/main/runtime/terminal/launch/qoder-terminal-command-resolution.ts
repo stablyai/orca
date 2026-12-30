@@ -3,12 +3,12 @@ import { detectAgentCommandsOnHost } from '../../../preflight/agent-command-dete
 import {
   getTuiAgentDetectCommands,
   TUI_AGENT_CONFIG
-} from '../../../../shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   tokenizeStartupCommand,
   type AgentStartupShell
-} from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import { escapeRegex } from '../../../../shared/text/regex-escaping'
+} from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { escapeRegex } from '#shared/text/regex-escaping'
 import type { TerminalCreateOptions } from './terminal-create-options'
 
 export function isQoderLaunchAgent(

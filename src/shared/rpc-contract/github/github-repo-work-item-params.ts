@@ -15,6 +15,7 @@ export const WorkItemsList = lazyZodSchema(() =>
     query: OptionalString,
     page: z.number().int().positive().optional(),
     noCache: z.boolean().optional(),
+    skipExhausted: OptionalBoolean,
     /** A Tasks Refresh, search or single-repo open, which may start a stopped WSL distro; older hosts drop it. */
     wakeWslDistro: OptionalBoolean
   })

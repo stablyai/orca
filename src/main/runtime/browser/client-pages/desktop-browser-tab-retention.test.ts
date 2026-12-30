@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserTabClientHost } from '../../../../shared/browser/client-hosting/browser-tab-client-host'
+import type { BrowserTabClientHost } from '#shared/browser/client-hosting/browser-tab-client-host'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
   closeTrackedTopologyStores,
@@ -72,7 +72,7 @@ describe('desktop-only browser tab retention', () => {
     const restarted = await reopenTopologyStore(store, directory)
     const firstStart = new OrcaRuntimeService(restarted)
     dropUnhostedClientBrowserTabs(firstStart)
-    await firstStart.serveBrowserTabs.closesSettled()
+    await firstStart.parts.browser.serveBrowserTabs.closesSettled()
 
     const reloaded = await reopenTopologyStore(restarted, directory)
     const persisted = savedDesktopTabs(reloaded)
@@ -91,7 +91,7 @@ describe('desktop-only browser tab retention', () => {
     const applySpy = vi.spyOn(reloaded, 'applyLayoutCommand')
     const secondStart = new OrcaRuntimeService(reloaded)
     dropUnhostedClientBrowserTabs(secondStart)
-    await secondStart.serveBrowserTabs.closesSettled()
+    await secondStart.parts.browser.serveBrowserTabs.closesSettled()
     expect(applySpy).not.toHaveBeenCalled()
   })
 })

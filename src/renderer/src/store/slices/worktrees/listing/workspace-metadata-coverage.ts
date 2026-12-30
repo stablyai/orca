@@ -154,12 +154,9 @@ export function workspaceMetadataListingCoverage(
 
 /**
  * A listing that read metadata before a published write must not erase what that write already showed:
- * keep the current rows' issue titles on the same, still-untitled links. Never adds or restores a link.
+ * keep settled names on the same instance and fill titles only on links that still exist.
  */
-function keepPublishedLinkTitles<T extends Worktree>(
-  incoming: T[],
-  current: readonly Worktree[]
-): T[] {
+function keepPublishedTitles<T extends Worktree>(incoming: T[], current: readonly Worktree[]): T[] {
   if (incoming.length === 0 || current.length === 0) {
     return incoming
   }
@@ -170,8 +167,24 @@ function keepPublishedLinkTitles<T extends Worktree>(
   }
   let result: T[] | null = null
   for (let i = 0; i < incoming.length; i += 1) {
-    const row = incoming[i]
+    let row = incoming[i]
     const previous = currentById.get(row.id)
+    if (
+      row.pendingFirstAgentMessageRename &&
+      row.instanceId &&
+      previous?.instanceId === row.instanceId &&
+      previous.pendingFirstAgentMessageRename === false &&
+      previous.displayNameMode === 'fixed'
+    ) {
+      result ??= incoming.slice(0, i)
+      row = {
+        ...row,
+        displayName: previous.displayName,
+        displayNameMode: 'fixed',
+        pendingFirstAgentMessageRename: false,
+        firstAgentMessageRenameError: null
+      }
+    }
     if (!previous || !hasWorkspaceAttachments(previous)) {
       if (result) {
         result.push(row)
@@ -250,7 +263,7 @@ export function listingMetadataCoverage(
           ...refresh,
           result: {
             ...refresh.result,
-            worktrees: keepPublishedLinkTitles(
+            worktrees: keepPublishedTitles(
               refresh.result.worktrees,
               currentRows(state, repoId, hostId)
             )

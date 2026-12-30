@@ -29,6 +29,8 @@ import {
   type BotSettingsHost,
   type BotSettingsPage,
   botSettingsPageTitle,
+  botSettingsKey,
+  registerBotSettingsPanelLeave,
   setBotSettingsPlace,
   useBotSettingsPlace
 } from '@/lib/bots/settings/bot-settings-place'
@@ -160,7 +162,8 @@ export function BotSettingsView({
   onDeleted: () => void
 }): React.JSX.Element {
   useResetOtherBotConnectorPage(bot)
-  const place = useBotSettingsPlace(host, bot.id)
+  const botKey = botSettingsKey(bot)
+  const place = useBotSettingsPlace(host, bot)
   const page = place?.page ?? null
   const home = useBotHome(bot)
   const offline = useBotHostOffline(bot.hostId)
@@ -172,6 +175,10 @@ export function BotSettingsView({
     [bot]
   )
   const guards = useMemo(() => createBotSettingsLeaveGuards(), [])
+  useEffect(
+    () => (host === 'panel' ? registerBotSettingsPanelLeave(guards.ask) : undefined),
+    [guards, host]
+  )
   // The subpage Back left, whose row takes focus on the root, and the root scroll position to restore.
   const cameFrom = useRef<BotSettingsPage | null>(null)
   const screenRef = useRef<HTMLElement | null>(null)
@@ -185,7 +192,7 @@ export function BotSettingsView({
       }
     }
     cameFrom.current = null
-    setBotSettingsPlace(host, { botId: bot.id, page: next })
+    setBotSettingsPlace(host, { botKey, page: next })
   }
   // Resolves false when the open subpage's guard kept the view where it is.
   const go = useCallback(
@@ -198,10 +205,10 @@ export function BotSettingsView({
         return true
       }
       cameFrom.current = page
-      setBotSettingsPlace(host, { botId: bot.id, page: null })
+      setBotSettingsPlace(host, { botKey, page: null })
       return true
     },
-    [bot.id, guards, host, onExit, page]
+    [botKey, guards, host, onExit, page]
   )
   const back = useCallback(() => go(page ? 'root' : 'exit'), [go, page])
 
@@ -265,7 +272,8 @@ export function BotSettingsView({
         // A new screen starts at its top, with focus on it.
         key={page ?? 'root'}
         ref={showScreen}
-        onPaste={onPaste}
+        // Beside the chat, a paste here may be meant for the composer; the open picture picker takes its own.
+        onPaste={host === 'page' ? onPaste : undefined}
         onKeyDown={(event) => {
           // The panel takes Escape only from inside itself; dialogs and menus are portaled outside it.
           if (

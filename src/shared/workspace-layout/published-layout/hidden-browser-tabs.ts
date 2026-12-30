@@ -36,16 +36,21 @@ export function withoutHiddenBrowserTabs(
       tab.kind === 'browser' && hidden.has(tab.entityId) ? [tab.id] : []
     )
   )
-  const { browserTabStates, browserPagesByWorkspace, ...rest } = withoutPublishedTabs(
-    layout,
-    tabIds
+  const hiddenPageIds = new Set(
+    layout.browserTabs.flatMap((tab) =>
+      hidden.has(tab.id) ? (tab.pageIds?.length ? tab.pageIds : [tab.id]) : []
+    )
   )
+  const { browserTabStates, browserPagesByWorkspace, browserAnnotationsByPageId, ...rest } =
+    withoutPublishedTabs(layout, tabIds)
   const keptStates = omitHiddenRecord(browserTabStates, hidden)
   const keptPages = omitHiddenRecord(browserPagesByWorkspace, hidden)
+  const keptAnnotations = omitHiddenRecord(browserAnnotationsByPageId, hiddenPageIds)
   return {
     ...rest,
     browserTabs: layout.browserTabs.filter((tab) => !hidden.has(tab.id)),
     ...(keptStates ? { browserTabStates: keptStates } : {}),
-    ...(keptPages ? { browserPagesByWorkspace: keptPages } : {})
+    ...(keptPages ? { browserPagesByWorkspace: keptPages } : {}),
+    ...(keptAnnotations ? { browserAnnotationsByPageId: keptAnnotations } : {})
   }
 }

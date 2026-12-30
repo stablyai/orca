@@ -16,6 +16,8 @@ export type AgentExitEvidence = {
   process?: AgentProcessIdentity
   /** No user ended the agent (a signal, or a process simply gone), so its saved resume stays. */
   resumeKept?: true
+  /** Proven, not only a command mark standing. Unsaved: it answers for this run's exits. */
+  proven?: true
 }
 
 export type PersistedAgentExitEvidence = {
@@ -26,7 +28,7 @@ export type PersistedAgentExitEvidence = {
   resumeKept?: true
 }
 
-type EndedAgent = { agent?: string; process?: AgentProcessIdentity; resumeKept?: true }
+type EndedAgent = Pick<AgentExitEvidence, 'agent' | 'process' | 'resumeKept' | 'proven'>
 
 /** The row's owner marked ended, keeping whatever process identity hooks proved. */
 export function endedPresenceOf(
@@ -46,7 +48,8 @@ export function recordAgentExit(
     paneKeys: new Set(paneKeys),
     ...(ended?.agent ? { agent: ended.agent } : {}),
     ...(ended?.process ? { process: ended.process } : {}),
-    ...(ended?.resumeKept ? { resumeKept: true as const } : {})
+    ...(ended?.resumeKept ? { resumeKept: true as const } : {}),
+    ...(ended?.proven ? { proven: true as const } : {})
   }
   for (const key of exit.paneKeys) {
     forgetAgentExit(exits, key)

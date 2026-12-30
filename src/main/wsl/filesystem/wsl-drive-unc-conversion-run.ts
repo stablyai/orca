@@ -4,17 +4,17 @@
  * journal the conversion and restart. The next startup rewrites everything before the window
  * opens (wsl-drive-unc-conversion-startup.ts); the woken panes reattach to their renamed sessions.
  */
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import { getRepoMainWorktreeId } from '../../../shared/worktree/id'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getRepoMainWorktreeId } from '#shared/worktree/id'
 import type {
   WslDriveUncConversionBlocker,
   WslDriveUncConversionRequest,
   WslDriveUncConversionResult,
   WslDriveUncWorktreeLink
-} from '../../../shared/wsl-move/wsl-drive-unc-conversion-types'
-import type { WslMoveRefusal } from '../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-drive-unc-conversion-types'
+import type { WslMoveRefusal } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslMoveTerminalScope } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
-import { wslMoveRepoPaths } from '../../../shared/wsl-move/wsl-move-repo-folders'
+import { wslMoveRepoPaths } from '#shared/wsl-move/wsl-move-repo-folders'
 import {
   listWslDriveUncConversionsForProfile,
   writeWslDriveUncConversion
@@ -32,8 +32,8 @@ import {
   withNestedWslDriveUncProjects,
   wslDriveUncRefusedSplitBy
 } from './wsl-drive-unc-project-scope'
-import { wslUncDrivePathToWindows } from '../../../shared/file-access/wsl-paths'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { wslUncDrivePathToWindows } from '#shared/file-access/wsl-paths'
+import { errorMessage } from '#shared/errors/error-message'
 import { rewriteWslDriveUncState, wslDriveUncRewriteRoots } from './wsl-drive-unc-state-rewrite'
 import type { WindowsDriveMount } from './wsl-guest-drive-mountinfo'
 

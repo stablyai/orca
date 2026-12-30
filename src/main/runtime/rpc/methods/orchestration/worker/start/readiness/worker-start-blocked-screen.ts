@@ -1,5 +1,5 @@
-import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
 import type { TerminalInputPart } from '../../../../../../terminal/input/terminal-input-part'
+import type { TerminalOutputPart } from '../../../../../../terminal/output/terminal-output-part'
 
 /** Whether the pane still shows a screen only a person can answer: one tail read, no waiter kept. */
 export async function stillBlocked(
@@ -14,8 +14,11 @@ export async function stillBlocked(
 
 /** Resolves on the pane's next output, its exit or an abort, whichever is first. */
 export function nextOutput(
-  runtime: Pick<OrcaRuntimeService, 'subscribeToTerminalData'> & {
-    parts: { input: Pick<TerminalInputPart, 'waitForTerminal'> }
+  runtime: {
+    parts: {
+      input: Pick<TerminalInputPart, 'waitForTerminal'>
+      output: Pick<TerminalOutputPart, 'subscribeToTerminalData'>
+    }
   },
   handle: string,
   ptyId: string | null,
@@ -27,7 +30,9 @@ export function nextOutput(
       resolve()
       return
     }
-    const unsubscribe = ptyId ? runtime.subscribeToTerminalData(ptyId, () => resolve()) : () => {}
+    const unsubscribe = ptyId
+      ? runtime.parts.output.subscribeToTerminalData(ptyId, () => resolve())
+      : () => {}
     signal.addEventListener('abort', () => resolve(), { once: true, signal: stop.signal })
     runtime.parts.input.waitForTerminal(handle, { condition: 'exit', signal: stop.signal }).then(
       () => resolve(),

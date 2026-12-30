@@ -1,6 +1,6 @@
 // Perf contract for PR #81170: bounds session workflow-outcome sends and keeps unsampled/capped editor reads at zero tab visits.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 
 const SAMPLED = '00a1b2c3-4444-4555-8666-777788889999'
 const UNSAMPLED = 'ff112233-4444-4555-8666-777788889999'

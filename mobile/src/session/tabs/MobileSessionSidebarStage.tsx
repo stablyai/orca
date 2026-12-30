@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react'
+import { useContext, useEffect, useRef, type ReactNode } from 'react'
 import {
   Platform,
   Pressable,
@@ -10,6 +10,7 @@ import {
 import { GestureDetector } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle } from 'react-native-reanimated'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { ScreenCoveredContext } from '../../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import {
   SIDEBAR_DOCKED_WIDTH,
@@ -91,6 +92,7 @@ export function MobileSessionSidebarStage({
   )
 
   const aside = open && !docked
+  const covered = useContext(ScreenCoveredContext)
   const inertRef = useRef<HostInstance>(null)
   useEffect(() => {
     const node: unknown = inertRef.current
@@ -128,7 +130,7 @@ export function MobileSessionSidebarStage({
       >
         {/* Live but out of reach while aside: no focus, no screen reader, no touches. */}
         <View ref={inertRef} style={styles.cardContent} aria-hidden={aside || undefined}>
-          {children}
+          <ScreenCoveredContext value={covered || aside}>{children}</ScreenCoveredContext>
         </View>
         {shown && moves ? (
           <Animated.View pointerEvents="none" style={[styles.veil, veilStyle]} />

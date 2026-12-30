@@ -24,13 +24,44 @@ type TerminalForegroundRecoveryOptions = {
 export function shouldRecoverTerminalOnAppStateChange(
   previousState: string | null | undefined,
   nextState: string,
-  platform: string
+  platform: string,
+  sawBackground = previousState === 'background'
 ): boolean {
   return (
     platform === 'ios' &&
     nextState === 'active' &&
-    (previousState === 'background' || previousState === 'inactive')
+    (previousState === 'background' || sawBackground)
   )
+}
+
+/**
+ * Tracks whether iOS actually entered `background` before returning to `active`.
+ * Transient `active -> inactive -> active` overlays (Control Center, Face ID, sheets) do not blank WKWebView.
+ */
+export function createIosBackgroundResumeTracker(
+  initialState: string | null | undefined,
+  platform: string
+): (nextState: string) => boolean {
+  let previousState = initialState
+  let sawBackground = initialState === 'background'
+  return (nextState: string): boolean => {
+    if (nextState === 'background') {
+      sawBackground = true
+      previousState = nextState
+      return false
+    }
+    const shouldRecover = shouldRecoverTerminalOnAppStateChange(
+      previousState,
+      nextState,
+      platform,
+      sawBackground
+    )
+    if (nextState === 'active') {
+      sawBackground = false
+    }
+    previousState = nextState
+    return shouldRecover
+  }
 }
 
 export function recoverActiveTerminalAfterForeground({

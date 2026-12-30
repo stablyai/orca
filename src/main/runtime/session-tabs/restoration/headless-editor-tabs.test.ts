@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import {
   HEADLESS_EDITOR_UNSAVED_DRAFT_ERROR,
   retireHeadlessEditorTab

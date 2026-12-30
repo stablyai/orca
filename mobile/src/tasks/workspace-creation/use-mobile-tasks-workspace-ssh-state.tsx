@@ -1,5 +1,5 @@
 import { translate } from '../../i18n/mobile-i18n'
-import type { WorkspaceCreationForm } from './use-workspace-creation'
+import type { WorkspaceCreationModel } from './use-workspace-creation'
 import { taskRepoClient } from '../repositories/task-repo-host-routing'
 import { getDefaultSetupDecision } from '../../../../src/shared/workspace-setup/hooks/orca-hook-setup-config'
 import { readRepoHooksSetupCommand } from '../../new-workspace/creation/setup-hook-trust'
@@ -21,19 +21,16 @@ import {
   sshRepoStateRead
 } from '../../new-workspace/creation/mobile-workspace-source-operations'
 
-export function useMobileTasksWorkspaceSshState(model: WorkspaceCreationForm) {
+export function useMobileTasksWorkspaceSshState(model: WorkspaceCreationModel) {
   const {
     client,
+    form,
     runtimeTaskSettings,
-    setWorkspaceAgent,
-    setWorkspaceAgentOverridden,
     setWorkspaceDetectedAgentIds,
     setWorkspaceSshConnecting,
     setWorkspaceSshState,
     tasksSupported,
-    workspaceAgent,
-    workspaceAgentOverridden,
-    workspaceCreateDraft,
+    updateForm,
     workspaceCreateRequiresSshConnection,
     workspaceCreateSshStatus,
     workspaceCreateTargetConnectionId,
@@ -115,7 +112,7 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceCreationForm) {
   )
 
   useEffect(() => {
-    if (!tasksSupported || !workspaceCreateDraft || !client || !workspaceCreateTargetRepo) {
+    if (!tasksSupported || !form.target || !client || !workspaceCreateTargetRepo) {
       setWorkspaceDetectedAgentIds(null)
       return
     }
@@ -156,39 +153,34 @@ export function useMobileTasksWorkspaceSshState(model: WorkspaceCreationForm) {
     return () => {
       stale = true
     }
-  }, [
-    client,
-    tasksSupported,
-    workspaceCreateDraft,
-    workspaceCreateSshStatus,
-    workspaceCreateTargetRepo
-  ])
+  }, [client, tasksSupported, form.target, workspaceCreateSshStatus, workspaceCreateTargetRepo])
 
   const workspaceAgentSelection = resolveWorkspaceAgentSelection({
-    selectionActive: tasksSupported && workspaceCreateDraft !== null,
+    selectionActive: tasksSupported && form.target !== null,
     settings: runtimeTaskSettings,
     detectedAgentIds: workspaceDetectedAgentIds,
-    agent: workspaceAgent,
-    overridden: workspaceAgentOverridden
+    agent: form.agent,
+    overridden: form.agentOverridden
   })
   if (
-    workspaceAgentSelection.agent !== workspaceAgent ||
-    workspaceAgentSelection.overridden !== workspaceAgentOverridden
+    workspaceAgentSelection.agent !== form.agent ||
+    workspaceAgentSelection.overridden !== form.agentOverridden
   ) {
     // Why: the drawer can open before SSH/local detection settles. Resolve the
     // visible agent before commit so users do not see an unavailable override.
     // react-doctor-disable-next-line react-doctor/no-prop-callback-in-render
-    setWorkspaceAgent(workspaceAgentSelection.agent)
-    // react-doctor-disable-next-line react-doctor/no-prop-callback-in-render
-    setWorkspaceAgentOverridden(workspaceAgentSelection.overridden)
+    updateForm({
+      agent: workspaceAgentSelection.agent,
+      agentOverridden: workspaceAgentSelection.overridden
+    })
   }
 
   const resolvedWorkspaceAgent = useMemo(
-    () => workspaceAgent ?? pickWorkspaceAgent(runtimeTaskSettings, workspaceDetectedAgentIds),
-    [runtimeTaskSettings, workspaceAgent, workspaceDetectedAgentIds]
+    () => form.agent ?? pickWorkspaceAgent(runtimeTaskSettings, workspaceDetectedAgentIds),
+    [runtimeTaskSettings, form.agent, workspaceDetectedAgentIds]
   )
   const workspaceAgentDetectionPending =
-    workspaceCreateDraft != null &&
+    form.target != null &&
     workspaceCreateTargetRepo != null &&
     !workspaceCreateRequiresSshConnection &&
     workspaceDetectedAgentIds === null

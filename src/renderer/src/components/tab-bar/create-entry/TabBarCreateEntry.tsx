@@ -307,11 +307,9 @@ function TabBarCreateEntrySession({
     error || switchError || selectionGuidance || (activeOptions.length > 0 && statusOption)
   )
   const hasResultRows = !error && (activeOptions.length > 0 || hasQuery)
-  const hasBodyRows = hasStatusRows || hasResultRows
 
   return (
     <form
-      className={hasBodyRows ? 'pb-1' : undefined}
       onSubmit={(event) => {
         event.preventDefault()
         submitOption()

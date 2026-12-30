@@ -1,29 +1,29 @@
 ---
-title: How to use GLM-5.2 in Orca
-description: Configure Claude Code and other CLI agent harnesses to run GLM-5.2 inside Orca worktrees.
+title: How to use GLM-5.4 in Orca
+description: Configure Claude Code and other CLI agent harnesses to run GLM-5.4 inside Orca worktrees.
 ---
 
 import { Callout } from '@/components/docs/prose'
 
-GLM-5.2 works in Orca through the agent harness you already use. Configure GLM-5.2 in Claude Code, OpenCode, Cline, Kilo Code, Roo Code, Droid, OpenClaw, or another CLI agent, then launch that agent from Orca's picker.
+GLM-5.4 works in Orca through the agent harness you already use. Configure GLM-5.4 in Claude Code, OpenCode, Cline, Kilo Code, Roo Code, Droid, OpenClaw, or another CLI agent, then launch that agent from Orca's picker.
 
 Orca supplies the isolated worktree, terminal panes, browser tab, review flow, and session management. Your [Z.ai CodePlan subscription](https://z.ai/subscribe) and agent config supply the model access.
 
 <Callout title="Prerequisite">
   You need an active [Z.ai CodePlan subscription](https://z.ai/subscribe) with GLM Coding Plan
-  access before configuring GLM-5.2 in an agent harness. OpenAI-compatible harnesses also need a
+  access before configuring GLM-5.4 in an agent harness. OpenAI-compatible harnesses also need a
   Z.ai API key. Orca does not include or resell GLM access.
 </Callout>
 
 <Callout title="Source">
-  This page documents the GLM-5.2 configuration tested with Orca. Z.ai's [model
+  This page documents the GLM-5.4 configuration. Z.ai's [model
   guide](https://docs.z.ai/devpack/latest-model) may list newer models; verify model names, context
   limits, and harness compatibility there before substituting one.
 </Callout>
 
 ## Claude Code
 
-Claude Code reads model overrides from `~/.claude/settings.json`. To use GLM-5.2 in Orca:
+Claude Code reads model overrides from `~/.claude/settings.json`. To use GLM-5.4 in Orca:
 
 1. Open `~/.claude/settings.json`.
 1. Add or update the `env` block below.
@@ -33,17 +33,19 @@ Claude Code reads model overrides from `~/.claude/settings.json`. To use GLM-5.2
 ```json
 {
   "env": {
+    "ANTHROPIC_BASE_URL": "https://api.z.ai/api/anthropic",
+    "ANTHROPIC_AUTH_TOKEN": "your_zai_api_key",
     "CLAUDE_CODE_AUTO_COMPACT_WINDOW": "1000000",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-4.5-air",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.2[1m]",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "glm-5.2[1m]"
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "glm-5.4[1m]",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "glm-5.4[1m]",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "glm-5.4[1m]"
   }
 }
 ```
 
-Use the `[1m]` suffix when you want GLM-5.2's 1M context variant, and keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW` set to `1000000` so Claude Code's compaction window matches that context size. If Claude Code says the `[1m]` model does not exist, update Claude Code and try again.
+Use the `[1m]` suffix when you want GLM-5.4's 1M context variant, and keep `CLAUDE_CODE_AUTO_COMPACT_WINDOW` set to `1000000` so Claude Code's compaction window matches that context size. If Claude Code says the `[1m]` model does not exist, update Claude Code and try again.
 
-For coding tasks, Z.ai recommends setting Claude Code effort to `max` with `/effort`. Claude Code's lower effort settings map to GLM-5.2 high effort, while `xhigh`, `max`, and `ultracode` map to GLM-5.2 max effort.
+For coding tasks, Z.ai recommends setting Claude Code effort to `max` with `/effort`. Claude Code's lower effort settings map to GLM-5.4 low or high effort, while `xhigh`, `max`, and `ultracode` map to GLM-5.4 max effort.
 
 ## OpenCode, Cline, Kilo Code, Roo Code, and Droid
 
@@ -53,7 +55,7 @@ For agent harnesses that expose an OpenAI-compatible provider:
 1. Choose the OpenAI-compatible provider option, or the Z.ai provider option if the harness has one.
 1. Set the base URL to `https://api.z.ai/api/coding/paas/v4`.
 1. Add your Z.ai API key.
-1. Set the custom model name to `glm-5.2`.
+1. Set the custom model name to `glm-5.4`.
 1. Set context window size to `1000000` if the harness exposes that field.
 1. Disable image support unless the harness specifically documents image support for this provider path.
 
@@ -61,14 +63,14 @@ After saving, launch the harness from Orca's agent picker. Orca will run the sam
 
 ## OpenClaw
 
-If OpenClaw cannot select GLM-5.2 directly from its provider model list, add the model manually in `~/.openclaw/openclaw.json`.
+If OpenClaw cannot select GLM-5.4 directly from its provider model list, add the model manually in `~/.openclaw/openclaw.json`.
 
-Add `glm-5.2` to `models.providers.zai.models`:
+Add `glm-5.4` to `models.providers.zai.models`:
 
 ```json
 {
-  "id": "glm-5.2",
-  "name": "GLM-5.2",
+  "id": "glm-5.4",
+  "name": "GLM-5.4",
   "reasoning": true,
   "input": ["text"],
   "cost": {
@@ -87,7 +89,7 @@ Then set the default primary model:
 ```json
 {
   "model": {
-    "primary": "zai/glm-5.2",
+    "primary": "zai/glm-5.4",
     "fallbacks": ["zai/glm-4.7"]
   }
 }
@@ -98,7 +100,7 @@ And add the model under `agents.defaults.models`:
 ```json
 {
   "models": {
-    "zai/glm-5.2": { "alias": "GLM" },
+    "zai/glm-5.4": { "alias": "GLM" },
     "zai/glm-4.7": {}
   }
 }
@@ -110,9 +112,9 @@ Restart the OpenClaw gateway:
 openclaw gateway restart
 ```
 
-Then launch OpenClaw from Orca or run `openclaw tui` in an Orca terminal to confirm GLM-5.2 is active.
+Then launch OpenClaw from Orca or run `openclaw tui` in an Orca terminal to confirm GLM-5.4 is active.
 
-The key rule is simple: configure GLM-5.2 wherever the harness stores provider/model settings, then let Orca launch that harness in the right worktree.
+The key rule is simple: configure GLM-5.4 wherever the harness stores provider/model settings, then let Orca launch that harness in the right worktree.
 
 ## Next steps
 

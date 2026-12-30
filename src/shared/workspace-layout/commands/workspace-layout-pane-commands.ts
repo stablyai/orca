@@ -5,6 +5,7 @@ import {
   equalizeLayout,
   insertLeafBeside,
   layoutContainsLeafId,
+  moveLeafBeside,
   removeLayoutLeaf,
   samePanesIgnoringRatios
 } from '../terminal-topology/terminal-pane-tree'
@@ -27,12 +28,27 @@ import {
 } from '../workspace-layout-model'
 import { retireTerminalPane, withWorkspace } from './workspace-layout-removal'
 import { withPaneSplitRatios } from '../tab-groups/split-ratio-intents'
+import type { TerminalPaneLayoutNode } from '../terminal-tab-types'
 
 type PaneCommand = { workspace: string; tabId: string }
 
 function paneTab(model: WorkspaceLayoutModel, command: PaneCommand): LayoutTerminalTab | null {
   const tab = findTerminal(model.workspaces[command.workspace]!, command.tabId)
   return tab?.panes.root ? tab : null
+}
+
+export function insertPaneSplit(
+  root: TerminalPaneLayoutNode,
+  command: CommandOf<'splitPane'>,
+  newLeafId: string
+): TerminalPaneLayoutNode {
+  return insertLeafBeside(
+    root,
+    command.leafId,
+    newLeafId,
+    command.direction === 'vertical' ? 'right' : 'bottom',
+    command.ratio ?? (command.equalize ? 'equalize' : undefined)
+  )
 }
 
 export function splitPane(
@@ -48,8 +64,7 @@ export function splitPane(
     return refuse('pane_not_found')
   }
   const leafId = command.newLeafId ?? context.mintLeafId()
-  const side = command.direction === 'vertical' ? 'right' : 'bottom'
-  const root = insertLeafBeside(tab.panes.root!, command.leafId, leafId, side, command.ratio)
+  const root = insertPaneSplit(tab.panes.root!, command, leafId)
   const next = updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root } })
   if (!next.ok) {
     return next
@@ -82,7 +97,8 @@ export function closePane(model: WorkspaceLayoutModel, command: CommandOf<'close
   const retired = retireTerminalPane(
     model,
     { workspaceKey: command.workspace, tab },
-    command.leafId
+    command.leafId,
+    command.equalize
   )
   const tabClosed = !retired.workspaces[command.workspace]!.tabs.some(
     (entry) => entry.id === tab.id
@@ -109,8 +125,7 @@ export function movePane(model: WorkspaceLayoutModel, command: CommandOf<'movePa
   ) {
     return refuse('pane_not_found')
   }
-  const without = removeLayoutLeaf(root, command.leafId)!
-  const moved = insertLeafBeside(without, command.targetLeafId, command.leafId, command.side)
+  const moved = moveLeafBeside(root!, command.leafId, command.targetLeafId, command.side)
   return updateTab(model, command.workspace, { ...tab, panes: { ...tab.panes, root: moved } })
 }
 
