@@ -10,6 +10,7 @@ import {
 } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import { getClaudeCliLoginState } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   ClaudeRateLimitAccountsState,
@@ -21,6 +22,7 @@ import {
   createRetryTarget
 } from './accounts-pane-account-actions'
 import { useRequestedRead } from './claude/accounts-pane-claude-section'
+import { claudeAccountNeedsSignIn } from './claude/claude-sign-in-again'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import {
@@ -564,6 +566,38 @@ describe('getClaudeCliLoginState', () => {
     const off = read({ status: 'unavailable', updatedAt: 0 })
     expect(getClaudeCliLoginState({ ...args, hostReading: off })).toBe('present')
   })
+})
+
+// An error from before the sign-in would keep asking for one and leave the account unusable.
+it('believes a new Claude sign-in over an older sign-in error', () => {
+  const signedInAt = 1_700_000_000_000
+  const account = {
+    id: 'a',
+    email: 'sam@example.test',
+    authMethod: 'subscription-oauth' as const,
+    managedAuthRuntime: 'host' as const,
+    createdAt: 1,
+    updatedAt: signedInAt,
+    lastAuthenticatedAt: signedInAt
+  }
+  const slot = { accountId: 'a', runtime: 'host' as const, wslDistro: null }
+  const needsSignIn = (updatedAt: number) =>
+    claudeAccountNeedsSignIn(account, {
+      claudeAccountUsage: indexAccountUsageObservations<ProviderRateLimits>(
+        {
+          provider: 'claude',
+          session: null,
+          weekly: null,
+          updatedAt,
+          error: 'Sign in again to use this account.',
+          status: 'error',
+          usageMetadata: { failureKind: 'missing-credentials', attemptedAccount: slot }
+        },
+        []
+      )
+    })
+  expect(needsSignIn(signedInAt - 1)).toBe(false)
+  expect(needsSignIn(signedInAt + 1)).toBe(true)
 })
 
 describe('cliLoginHint', () => {
