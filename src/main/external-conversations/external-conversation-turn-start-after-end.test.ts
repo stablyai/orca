@@ -362,10 +362,9 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   // its opener was never read, and the next turn ends as itself.
   reported = false
   settled.length = 0
-  const { body } = openerItem('compact-1')
-  const command = {
-    ...openerItem('compact-1'),
-    body: { ...body, command: { name: 'compact' } } as typeof body
+  const command = openerItem('compact-1')
+  if (command.body.kind === 'message') {
+    command.body.command = { name: 'compact' }
   }
   for (const read of [command, null]) {
     opener = null
