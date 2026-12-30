@@ -19,6 +19,8 @@ import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract
 
 // 60 s of periodic saves. Counting them, not the clock, leaves out a computer's sleep.
 const MAX_REFUSED_SAVES = 12
+// 10 minutes: a virus scanner or a backup can hold files that are fine for more than one.
+const MAX_UNREADABLE_SAVES = 120
 
 type HeldHistoryOutputParts = {
   historyManager: HistoryManager | null
@@ -74,9 +76,15 @@ export class DaemonHeldHistoryOutput {
     if (!periodic) {
       return null
     }
-    const saves = (unreadableFiles.get(sessionId) ?? 0) + 1
-    unreadableFiles.set(sessionId, saves)
-    if (saves <= MAX_REFUSED_SAVES) {
+    const { historyReader } = this.parts
+    const isFolderMissing = (await historyReader?.isOnlySessionFolderMissing(sessionId)) === true
+    if (!isFolderMissing && (await historyReader?.isSessionFolderMissing(sessionId))) {
+      return null
+    }
+    const before = unreadableFiles.get(sessionId)
+    const saves = before?.isFolderMissing === isFolderMissing ? before.saves + 1 : 1
+    unreadableFiles.set(sessionId, { isFolderMissing, saves })
+    if (saves <= (isFolderMissing ? MAX_REFUSED_SAVES : MAX_UNREADABLE_SAVES)) {
       return null
     }
     console.warn('[history] saved files stayed unreadable; starting them over:', sessionId)

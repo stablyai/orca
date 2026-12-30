@@ -1,12 +1,15 @@
 import '../../pty-subprocess/testing/mock-descendant-sweep'
+import { promises as fsPromises } from 'node:fs'
 import { mkdir, rename, rm, rmdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { expect, it, vi } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { HistoryReader } from '../../history/restoration/history-reader'
 import { getHistorySessionDirName } from '../../history/storage/history-paths'
 import { registerDaemonPtyAdapterHarness } from '../testing/daemon-pty-adapter-harness.test-fixture'
 
 const harness = registerDaemonPtyAdapterHarness('orca-held-history-')
+
+afterEach(() => vi.restoreAllMocks())
 
 const rowMarks = (tag: string, count: number): string[] =>
   Array.from({ length: count }, (_, row) => `${tag}-${row}-`)
@@ -58,7 +61,7 @@ it('joins the old files again when they return after saves that could neither re
   }
   await session.print('SECOND', 1500)
   await harness.adapter.getBufferSnapshot('held', { scrollbackRows: 5000 })
-  for (let save = 0; save < 30; save += 1) {
+  for (let save = 0; save < 140; save += 1) {
     expect(await session.save()).toBe('deferred')
   }
 
@@ -73,6 +76,24 @@ it('joins the old files again when they return after saves that could neither re
     ...rowMarks('FIRST', 1500),
     ...rowMarks('SECOND', 1500),
     ...rowMarks('THIRD', 1500)
+  ])
+})
+
+it('keeps the readable old rows when a log that refuses output is replaced', async () => {
+  const session = await startSavedSession()
+  vi.spyOn(fsPromises, 'appendFile').mockRejectedValue(
+    Object.assign(new Error('EACCES'), { code: 'EACCES' })
+  )
+  await session.print('SECOND', 1500)
+  let result = await session.save()
+  for (let save = 0; save < 14 && result === 'deferred'; save += 1) {
+    result = await session.save()
+  }
+
+  expect(result).toBe('done')
+  expect(await session.savedRows()).toEqual([
+    ...rowMarks('FIRST', 1500),
+    ...rowMarks('SECOND', 1500)
   ])
 })
 
