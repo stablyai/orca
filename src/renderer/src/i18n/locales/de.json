@@ -2217,8 +2217,8 @@
     "followSymlinkedDirectories": "Symbolischen Verzeichnislinks folgen",
     "followSymlinkedDirectoriesDescription": "Verknüpfte Ordner beim Schnellöffnen einbeziehen und lokale Verknüpfungen im Datei-Explorer aufklappen.",
     "accounts": {
-      "codexRemoveHome": "Orca löscht den Codex-Ordner dieses Kontos auf {{host}}, einschließlich seiner Anmeldung und MCP-Logins. Dies kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet der nächste gestartete Codex die Codex-CLI-Anmeldung.",
-      "claudeRemoveProfile": "Orca löscht den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung auf {{host}}. Deine Claude-CLI-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude die Claude-CLI-Anmeldung.",
+      "codexRemoveHome": "Betroffen ist {{host}}: Orca löscht dort den Codex-Ordner dieses Kontos, einschließlich seiner Anmeldung und MCP-Logins. Dies kann nicht rückgängig gemacht werden. Ist es ausgewählt, verwendet der nächste gestartete Codex die Codex-CLI-Anmeldung.",
+      "claudeRemoveProfile": "Betroffen ist {{host}}: Orca löscht dort den eigenen Claude-Ordner dieses Kontos und die darin gespeicherte Anmeldung. Deine Claude-CLI-Anmeldung und der damit geteilte Chatverlauf bleiben erhalten. Ist es ausgewählt, verwendet der nächste gestartete Claude die Claude-CLI-Anmeldung.",
       "search": {
         "region": "Region",
         "group": "Gruppe"
