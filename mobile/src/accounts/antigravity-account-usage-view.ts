@@ -93,7 +93,7 @@ function cliLoginView(
 
 /** Reconcile saved host Antigravity accounts with live streamed usage and attribution evidence. */
 export function resolveAntigravityAccountView({
-  listedState: listed,
+  listedState,
   snapshot,
   pendingSwitch
 }: {
@@ -101,10 +101,6 @@ export function resolveAntigravityAccountView({
   snapshot: AccountsSnapshot
   pendingSwitch: PendingAntigravityMobileSwitch | null
 }): AntigravityAccountSectionView {
-  // Where the computer's login is a choice of its own, the selection says which one is in use.
-  const listedState = listed?.signedOutAccountIds
-    ? { ...listed, activeAccountId: listed.selectedAccountId }
-    : listed
   // Mobile manages only host Antigravity accounts; never show WSL usage under a host row.
   const isHostTarget = snapshot.rateLimits.antigravityTarget.runtime === 'host'
   const parsedLive = ProviderRateLimitsSchema.safeParse(snapshot.rateLimits['antigravity'])
