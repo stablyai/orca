@@ -1,20 +1,20 @@
-import type { AgentMessageSender } from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { AgentMessageSender } from '#shared/agent-session/journal/agent-session-message-source'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isRuntimeHostContactRevoked,
   lastVerifiedRuntimeStatus,
   type RuntimeEnvironmentStatus
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { normalizeMachineName } from '../../../../../shared/remote-runtime/host-metadata/machine-name'
+} from '#shared/remote-runtime/host-status/runtime-host-status'
+import { normalizeMachineName } from '#shared/remote-runtime/host-metadata/machine-name'
 import {
   buildCrossStoreLineageView,
   OWN_LINEAGE_STORE_KEY
-} from '../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
+} from '#shared/worktree/lineage/cross-store-lineage-resolution'
 import { isRemovedRuntimeEnvironmentId } from '@/store/host-catalog/removed-runtime-host-rows'
 
 const NO_LINEAGE_RECORDS: ReadonlyMap<string, Readonly<Record<string, unknown>>> = new Map()

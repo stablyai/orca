@@ -123,6 +123,7 @@ const recordSchema = lazyZodSchema(() =>
       .union([z.literal(true), z.literal('cut-off')])
       .optional()
       .catch(undefined),
+    lostMove: z.string().optional().catch(undefined),
     failing: z
       .object({
         tries: z.number().int().nonnegative(),

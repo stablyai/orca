@@ -1,11 +1,11 @@
 import { posix } from 'node:path'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { lstat, stat, realpath } from 'node:fs/promises'
 import { readCheckoutMetadata } from '../../filesystem/checkout-marker-file'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { buildWslExecArgs } from '../../../shared/shell/wsl/wsl-login-shell-command'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 import {
   buildWslMarkerLastScript,
   wslCheckoutMetadataRead,
@@ -15,7 +15,7 @@ import {
 import {
   differentCheckoutAtPathError,
   unregisteredFolderRefusal
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { removeHostTree, removeUnregisteredHostCheckout } from '../../filesystem/host-tree-removal'
 import {
   guestUncPath,

@@ -130,6 +130,11 @@ export type WslMoveOrchestratorRecord = {
    * move starts.
    */
   oneMoreTryUsed?: true | 'cut-off'
+  /**
+   * Orca's own move that lost its host after pausing terminals: a failed try once the host says it
+   * committed nothing, whatever states lay between.
+   */
+  lostMove?: string
   /** Failures that paused nothing since the last finished move, whatever states lay between. */
   /** `hostSetup`: every one of them was a host that could not be set up. */
   failing?: { tries: number; since: number; last: number; hostSetup?: true }
@@ -191,12 +196,13 @@ export type WslMoveOrchestratorNotice =
    * It moved the distro's projects. `pending`: it may have reached the host; shown once committed.
    * `skipped`: projects it left on this computer (ids and reasons only, at most
    * WSL_MOVE_NOTICE_SKIPPED_MAX);
-   * `skippedMore` counts any past that.
+   * `skippedMore` counts any past that. `later`: how many the next move takes.
    */
   | {
       kind: 'moved'
       migrationId: string
       pending?: true
+      later?: number
       skipped?: WslMoveNoticeSkipped[]
       skippedMore?: number
     }

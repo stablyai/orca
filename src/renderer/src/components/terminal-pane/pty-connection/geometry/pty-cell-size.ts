@@ -3,7 +3,7 @@ import { onOverrideChange } from '@/lib/pane-manager/terminal-fit/mobile-fit-ove
 import {
   DESKTOP_FIT_RESIZE_SUPPRESSION_MS,
   type PtyCellSize
-} from '../../../../../../shared/terminal/pty/pty-cell-size'
+} from '#shared/terminal/pty/pty-cell-size'
 import { onPaneFitSucceeded } from '@/lib/pane-manager/terminal-fit/pane-fit-webgl-attach-signal'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'

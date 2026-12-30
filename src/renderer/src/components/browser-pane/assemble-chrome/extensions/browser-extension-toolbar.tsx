@@ -16,10 +16,10 @@ import { cn } from '@/lib/class-names'
 import type {
   BrowserExtensionToolbarAction,
   BrowserExtensionToolbarState
-} from '../../../../../../shared/browser/extensions/browser-extension-toolbar-types'
-import { sliceAtGraphemeCodeUnitLimit } from '../../../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/browser/extensions/browser-extension-toolbar-types'
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { trackBrowserExtensionsWebStoreOpened } from '@/diagnostics/telemetry/browser-extensions-telemetry'
-import { CHROME_WEB_STORE_HOME_URL } from '../../../../../../shared/browser/extensions/browser-extension-webstore'
+import { CHROME_WEB_STORE_HOME_URL } from '#shared/browser/extensions/browser-extension-webstore'
 import {
   BrowserExtensionContextEntries,
   BrowserExtensionDropdownEntries,

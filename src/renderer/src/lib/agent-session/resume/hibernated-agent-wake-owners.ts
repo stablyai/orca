@@ -1,8 +1,5 @@
 import type { WakeHibernatedAgentsWorktreeDetail } from '@/constants/terminal'
-import {
-  parseLegacyNumericPaneKey,
-  parsePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parseLegacyNumericPaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 type WakeOwner = {
   worktreeId: string
