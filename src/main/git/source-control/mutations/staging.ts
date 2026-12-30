@@ -33,6 +33,11 @@ import { trackGitOperationWriters } from '../../command-runner/git-writer-lifeti
 
 const STAGE_WRITE = ['add', '--update'] as const
 
+/** With --ignore-errors, Git exits 1 after staging every path it could; a refused batch exits 128. */
+function isPartialStageFailure(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
+}
+
 export async function stageFile(
   worktreePath: string,
   filePath: string,
@@ -164,16 +169,24 @@ export async function bulkStageFiles(
   try {
     let remaining = filePaths
     let behindLinks = new Set<string>()
+    let partialFailure: unknown
     while (remaining.length > 0) {
       try {
-        await gitExecFileAsync(['add', '--pathspec-from-file=-', '--pathspec-file-nul'], {
-          ...gitOptionsForWorktree(worktreePath, options),
-          stdin: encodeGitPathspecs(
-            remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
-          )
-        })
+        await gitExecFileAsync(
+          ['add', '--ignore-errors', '--pathspec-from-file=-', '--pathspec-file-nul'],
+          {
+            ...gitOptionsForWorktree(worktreePath, options),
+            stdin: encodeGitPathspecs(
+              remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+            )
+          }
+        )
         break
       } catch (error) {
+        if (isPartialStageFailure(error)) {
+          partialFailure = error
+          break
+        }
         if (isBeyondSymlinkRefusal(error)) {
           const behind = await pathsBehindLinkedFolders(worktreePath, remaining, error, options)
           behindLinks = behindLinks.union(behind)
@@ -188,6 +201,9 @@ export async function bulkStageFiles(
       await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
     }
     await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
+    if (partialFailure !== undefined) {
+      throw partialFailure
+    }
   } finally {
     invalidateGitReadCaches()
   }

@@ -92,7 +92,7 @@ export function ConversationTab({
   participants: GitHubAssignableUser[]
   projectOrigin: PullRequestPageProjectOrigin | undefined
   onMutated: () => void
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
   onBodyUpdated: (body: string, representation?: GitHubDescriptionSaved) => void
   onCommentAdded: (comment: PRComment) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
@@ -303,6 +303,9 @@ export function ConversationTab({
             onFilterChange={setCommentFilter}
             onToggleReply={(commentId) =>
               setReplyingTo((current) => (current === commentId ? null : commentId))
+            }
+            onCancelReply={(commentId) =>
+              setReplyingTo((current) => (current === commentId ? null : current))
             }
             onSubmitReply={handleReply}
           />
