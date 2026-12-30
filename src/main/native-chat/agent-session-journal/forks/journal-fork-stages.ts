@@ -1,4 +1,10 @@
-import { applyJournalForkStagePage } from './journal-fork-stage-page'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { MovedChatSource } from './chat-move-rows'
+import {
+  forgottenJournalChatKey,
+  markJournalChatForgotten
+} from '../maintenance/journal-forgotten-chats'
+import { stageJournalForkPage } from './journal-fork-stage-page'
 import { registerJournalForkStages, type Stage } from './journal-fork-stage-state'
 import { randomUUID } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
@@ -16,25 +22,30 @@ export type JournalForkStageBegin = {
   fence: number
   operationId: string
   fingerprint: string
-  source: JournalForkSourceProof
+  source: JournalForkSourceProof | MovedChatSource
   historyOrigin?: NativeCopyOrigin
   sourceKeepsSchedules?: true
 }
-export type JournalForkInstall = { token: string; count: number; lastItemId: string | null }
+export type JournalForkInstall = {
+  move?: true
+  token: string
+  count: number
+  lastItemId: string | null
+}
 export type JournalForkStageOperation =
   | { kind: 'fork-stage-begin'; input: JournalForkStageBegin }
   | {
       kind: 'fork-stage-page'
       token: string
       ordinal: number
-      items: readonly JournalReplacementItem[]
+      items: readonly (JournalReplacementItem & { submission?: AgentJournalSubmission })[]
     }
   | { kind: 'fork-abort'; token: string }
   | { kind: 'fork-source-hold'; sessionId: string }
   | { kind: 'fork-source-release'; token: string }
 export type JournalForkStageResult =
   | { token: string }
-  | { accepted: number; auxiliary: boolean }
+  | { accepted: number; auxiliary: boolean; ended?: { lastItemId: string | null } }
   | null
 
 /** Disposable stages stay private; mutable progress is adopted only after the outer COMMIT. */
@@ -99,7 +110,7 @@ export class JournalForkStages {
     if (operation.ordinal !== stage.count || operation.items.length > 64) {
       throw new Error('fork page continuation does not match its owner')
     }
-    const { next, ...result } = applyJournalForkStagePage(
+    const { next, ...result } = stageJournalForkPage(
       this.db,
       this.stateDirectory,
       stage,
@@ -115,6 +126,7 @@ export class JournalForkStages {
     if (
       !stage ||
       stage.auxiliary ||
+      ('movedFrom' in stage.source && !stage.place?.ended) ||
       stage.count !== installation.count ||
       stage.lastItemId !== installation.lastItemId ||
       stage.target.sessionId !== command.target.sessionId ||
@@ -140,19 +152,35 @@ export class JournalForkStages {
       throw new Error('fork child changed before installation')
     }
     assertJournalFence(stage.fence, Number(head.highest_fence))
-    validateJournalForkSource(this.db, stage.source)
-    const forkedFrom = {
-      sessionId: stage.source.sessionId,
-      itemId: stage.source.throughItemId,
-      childBoundary:
-        stage.lastItemId === null
-          ? { kind: 'start' as const }
-          : { kind: 'item' as const, itemId: stage.lastItemId },
-      // New forks keep their source's name; the mark comes from this link, never a suffix.
-      plainName: true as const,
-      ...(stage.source.capability === 'portable' ? { portable: true as const } : {}),
-      ...(stage.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
+    const movedFrom =
+      'movedFrom' in stage.source
+        ? {
+            ...stage.source.movedFrom,
+            through: { epoch: stage.epoch, sequence: stage.count + 1 }
+          }
+        : undefined
+    if ('movedFrom' in stage.source) {
+      this.db
+        .prepare('DELETE FROM agent_session_store_meta WHERE key=?')
+        .run(forgottenJournalChatKey(stage.target.sessionId))
+    } else {
+      validateJournalForkSource(this.db, stage.source)
     }
+    const forkedFrom =
+      'movedFrom' in stage.source
+        ? undefined
+        : {
+            sessionId: stage.source.sessionId,
+            itemId: stage.source.throughItemId,
+            childBoundary:
+              stage.lastItemId === null
+                ? { kind: 'start' as const }
+                : { kind: 'item' as const, itemId: stage.lastItemId },
+            // New forks keep their source's name; the mark comes from this link, never a suffix.
+            plainName: true as const,
+            ...(stage.source.capability === 'portable' ? { portable: true as const } : {}),
+            ...(stage.sourceKeepsSchedules ? { sourceKeepsSchedules: true as const } : {})
+          }
     let receipt = false
     const effects = command.effects?.map((effect) => {
       if (effect.kind !== 'store') {
@@ -175,12 +203,19 @@ export class JournalForkStages {
             ...effect.mutation,
             input: {
               ...mutation,
-              command: { ...mutation.command, request: { ...request, forkedFrom } }
+              command: {
+                ...mutation.command,
+                request: { ...request, ...(movedFrom ? { movedFrom } : { forkedFrom }) }
+              }
             }
           }
         }
       }
-      if (mutation.kind === 'fork-boundary' && mutation.sessionId === stage.target.sessionId) {
+      if (
+        forkedFrom &&
+        mutation.kind === 'fork-boundary' &&
+        mutation.sessionId === stage.target.sessionId
+      ) {
         receipt = true
         return { ...effect, mutation: { ...effect.mutation, input: { ...mutation, forkedFrom } } }
       }
@@ -259,6 +294,10 @@ export class JournalForkStages {
       lastActivity: 0
     }
     this.live.set(stage.token, stage)
+    if ('movedFrom' in stage.source) {
+      // Until the install, a crash leaves this chat to the forgotten chats' cleanup.
+      markJournalChatForgotten(this.db, stage.target.sessionId)
+    }
     return { token: stage.token }
   }
 }
