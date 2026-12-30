@@ -638,3 +638,38 @@ it('ends a sign-in cancelled before the computer had begun it, and opens no page
   expect(ended).toEqual(['late'])
   expect(openUrl).not.toHaveBeenCalled()
 })
+
+it('opens a Slack sign-in held to one person only where its address says so, and ends it by its id', async () => {
+  const ended: unknown[] = []
+  let authorizeUrl = url
+  rpc.mockImplementation(async (_target, method, params) => {
+    if (method === 'bots.connect.cancel') {
+      ended.push(params.tripId)
+    }
+    if (method === 'bots.connect.wait') {
+      return { state: 'done', result: { ok: false, error: 'expired' } }
+    }
+    return method === 'bots.connect.start'
+      ? { ok: true, value: { tripId: 'mine', authorizeUrl } }
+      : {}
+  })
+  const slackLink = { slackPerson: { teamId: 'T1' } }
+  const start = (hostId: 'local' | 'runtime:server') =>
+    startConnectorConnect(hostId, 'slack', { destination: 'regular', slackLink })
+  // An older cloud, or an older Orca on a paired computer, would link whoever signs in.
+  for (const hostId of ['local', bot.hostId] as const) {
+    const { result } = renderHook(() => useConnectorConnect(hostId, 'slack'))
+    await act(() => start(hostId))
+    expect(result.current).toEqual({ status: 'failed', error: 'slack_sign_in_off' })
+  }
+  expect(ended).toEqual(['mine', 'mine'])
+  expect(openUrl).not.toHaveBeenCalled()
+  expect(openHostPage).not.toHaveBeenCalled()
+
+  // The browser doesn't open: only this sign-in ends, not one another window began since.
+  authorizeUrl = `${url}?team=T1`
+  openUrl.mockRejectedValueOnce(new Error('no browser'))
+  await act(() => start('local'))
+  expect(openUrl).toHaveBeenCalledTimes(1)
+  expect(ended).toEqual(['mine', 'mine', 'mine'])
+})

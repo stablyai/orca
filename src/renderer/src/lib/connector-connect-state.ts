@@ -31,7 +31,10 @@ import {
   type PairedConnectorReturn
 } from './connector-return-host'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
-import { BOT_SLACK_DESKTOP_ERRORS } from '../../../shared/connector-bot-slack-contract'
+import {
+  BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_SIGN_IN_OFF
+} from '../../../shared/connector-bot-slack-contract'
 import type { BotSlackResult } from '../../../shared/connector-bot-slack-contract'
 import type {
   ConnectorConnectSource,
@@ -213,6 +216,14 @@ async function startTrip(
     }
     return
   }
+  // A cloud that holds the sign-in to one person names their workspace in Slack's address. An older one, or
+  // an older computer's start, would link whoever signs in: its page is never opened.
+  if (options.slackLink && !URL.parse(started.value.authorizeUrl)?.searchParams.get('team')) {
+    loopback?.cancel()
+    void calls.cancel(started.value.tripId)
+    await settle(hostId, source, request, { ok: false, error: BOT_SLACK_SIGN_IN_OFF })
+    return
+  }
   if (options.slackLink) {
     trip.hostTrip = started.value.tripId
     setConnectorTrip(trip, { status: 'waiting' })
@@ -271,7 +282,7 @@ async function startTrip(
   }
   if (opened === 'unrouted') {
     forgetPairedConnectorReturn(source, pairedReturn)
-    void calls.cancel()
+    void calls.cancel(started.value.tripId)
     // The host's last bot may have gone mid-trip: then no reconnect helps, a bot does.
     const error =
       useChosenBrowser && (destination === 'regular' || destination === 'local')

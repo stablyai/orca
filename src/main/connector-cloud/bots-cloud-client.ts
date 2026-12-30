@@ -236,7 +236,7 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         beforeSend?: ConnectorCallOptions['beforeSend']
       }
     ): Promise<BotSlackResult<ConnectorConnectStart>> => {
-      const started = sourceAnswer(source)(
+      return sourceAnswer(source)(
         await cloud.call(
           `${CONNECTOR_PATHS[source]}/connect`,
           // The contract's own check: a loopback whole or not at all, switchAccount only when set.
@@ -252,13 +252,6 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
           { beforeSend: options.beforeSend }
         )
       )
-      // A cloud that holds the sign-in to one person names their workspace in Slack's address. An older one
-      // took the start for anybody's, whatever an earlier hello said: its page is never opened.
-      return options.slackPerson &&
-        started.ok &&
-        !URL.parse(started.value.authorizeUrl)?.searchParams.get('team')
-        ? { ok: false, error: BOT_SLACK_SIGN_IN_OFF }
-        : started
     },
     /** Spends the trip's one-time result and links its account, in one step. */
     redeemConnect: async (source: ConnectorConnectSource, result: string) =>

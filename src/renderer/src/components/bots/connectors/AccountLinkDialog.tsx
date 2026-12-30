@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button'
 import { Dialog, DialogContent, DialogFooter } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { cancelConnectorConnect, useConnectorConnect } from '@/lib/connector-connect-state'
+import { refreshBotHost } from '@/lib/bot-host-refresh'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
 import { useConnectorSetupOpen } from '@/lib/connector-setup-open'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -28,7 +29,8 @@ import {
 } from './account-link-open'
 import { ConnectWaiting, ConnectorSetupHeader } from './connector-connect-parts'
 import { connectorTripErrorMessage } from './connector-trip-copy'
-import { OrcaCloudSignInGate, orcaCloudSignInReason } from './orca-cloud-sign-in'
+import { OrcaCloudSignInDialogBody, orcaCloudSignInReason } from './orca-cloud-sign-in'
+import { useOrcaCloudNeedsSignIn } from './orca-cloud-signed-out'
 
 type AccountLinkWords = {
   Icon: typeof SlackIcon
@@ -120,6 +122,8 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
   const words = useAccountLinkWords(link, hostAccount?.email)
   const signIn = useConnectorConnect(hostId, source, ACCOUNT_LINK_TRIP)
   useConnectorSetupOpen(source, true)
+  // A sign-in Orca Cloud refuses too, which only signing in again fixes.
+  const needsSignIn = useOrcaCloudNeedsSignIn() && !paired
   const closeButton = (
     <Button variant="ghost" onClick={closeAccountLink}>
       {t('bots.teams.setup.close', 'Close')}
@@ -204,20 +208,24 @@ export function AccountLinkDialog({ link }: { link: AccountLink }): React.JSX.El
         className="sm:max-w-lg"
         onCloseAutoFocus={returnAccountLinkFocus}
       >
-        <OrcaCloudSignInGate
-          hostId={hostId}
-          title={words.title}
-          reason={orcaCloudSignInReason(source)}
-          onCancel={closeAccountLink}
-        >
-          <ConnectorSetupHeader
-            connector={{ id: source, Icon: words.Icon }}
-            title={done ? words.done : words.title}
-            intro={done ? '' : words.why}
-            done={done}
+        {needsSignIn ? (
+          <OrcaCloudSignInDialogBody
+            title={words.title}
+            reason={orcaCloudSignInReason(source)}
+            onCancel={closeAccountLink}
+            onSignedIn={() => refreshBotHost(hostId)}
           />
-          <div className="space-y-4">{body}</div>
-        </OrcaCloudSignInGate>
+        ) : (
+          <>
+            <ConnectorSetupHeader
+              connector={{ id: source, Icon: words.Icon }}
+              title={done ? words.done : words.title}
+              intro={done ? '' : words.why}
+              done={done}
+            />
+            <div className="space-y-4">{body}</div>
+          </>
+        )}
       </DialogContent>
     </Dialog>
   )

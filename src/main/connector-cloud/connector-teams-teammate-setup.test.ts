@@ -185,8 +185,7 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
 
 it('sends a Slack sign-in held to one person only to a cloud that holds it to them', async () => {
   const path = `${CONNECTOR_PATHS.slack}/connect`
-  const held = { ...PAGE, authorizeUrl: `${PAGE.authorizeUrl}?team=T1` }
-  answers[path] = { ok: true, value: held }
+  answers[path] = { ok: true, value: PAGE }
   const start = (slackPerson: object, more: object = {}) =>
     call(
       'bots.connect.start',
@@ -213,15 +212,6 @@ it('sends a Slack sign-in held to one person only to a cloud that holds it to th
   ])
   await call('bots.connect.cancel', { source: 'slack' }, OWNER)
 
-  // Rolled back since that hello: the server that took the start would link whoever signs in.
-  answers[path] = { ok: true, value: PAGE }
-  expect(await start({ pressed: 'sealed' })).toEqual(off)
-  expect(await start({ teamId: 'T1' })).toEqual(off)
-  // The settings' own Link is held to nobody.
-  const free = { source: 'slack', switchAccount: false, returnTo: 'client' }
-  expect(await call('bots.connect.start', free, OWNER)).toMatchObject({ ok: true })
-  await call('bots.connect.cancel', { source: 'slack' }, OWNER)
-
   // The person was shown another account than the computer has by now.
   sent = []
   const slackPerson = { pressed: 'sealed' }
@@ -235,8 +225,7 @@ it('sends a Slack sign-in held to one person only to a cloud that holds it to th
 it('sends a Slack sign-in only as the account it was started for, and says when the cloud can’t be asked', async () => {
   vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')
   const path = `${CONNECTOR_PATHS.slack}/connect`
-  const held = { ...PAGE, authorizeUrl: `${PAGE.authorizeUrl}?team=T1` }
-  answers[path] = { ok: true, value: held }
+  answers[path] = { ok: true, value: PAGE }
   const client = { switchAccount: false, returnTo: 'client' }
   const slack = { source: 'slack', ...client, slackPerson: { pressed: 'sealed' } }
   const start = () => call('bots.connect.start', slack, OWNER)
