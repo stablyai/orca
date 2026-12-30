@@ -17,7 +17,7 @@ const stubRoot = mkdtempSync(path.join(os.tmpdir(), 'orca-question-dictation-e2e
 const stub = installClaudeStubForGolden(stubRoot)
 
 test.use({
-  orcaAppExtraEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` }
+  launchEnv: { PATH: `${stub.binDir}${path.delimiter}${process.env.PATH ?? ''}` }
 })
 
 test.afterAll(() => rmSync(stubRoot, { recursive: true, force: true }))
