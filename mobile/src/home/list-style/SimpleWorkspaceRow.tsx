@@ -205,6 +205,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
     : null
   return (
     <SwipeRowActions
+      inMenu
       enabled={!props.isReadOnly && (swipe !== undefined || deleteAction !== null)}
       // Both on the trailing side: a swipe right from the left edge is the system's Back.
       trailing={
