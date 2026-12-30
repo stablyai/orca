@@ -1,3 +1,4 @@
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { handleStructuredAgentSessionCreateSupport } from './structured-agent-session-create-handler'
 import { isAgentSessionCreateAdmissionRefusal } from '#shared/agent-session/failures/agent-session-definitive-refusal'
 import type { RpcContext } from '../../../core'
@@ -195,6 +196,35 @@ it('adopts the recorded terminal copy without a client hint after the pane and h
     args.worktree = 'id:wt-1'
     args.resumeFrom = { providerSessionId: 'unrelated' }
     expect((await resume()).agentCopy).toBeUndefined()
+  } finally {
+    await closeTestStores()
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
+it('moves saved conversations with the local workspace but not its SSH twin', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'copy-move-'))
+  const dataFile = join(root, 'orca-data.json')
+  try {
+    const store = createSqliteTestStore(Store, { dataFile })
+    const old = hostWorktreeTarget({ id: 'wt-1', hostId: 'local' })
+    const moved = hostWorktreeTarget({ id: 'wt-2', hostId: 'local' })
+    const copies = store.parts.terminalConversationCopies
+    copies.remember(old, 'claude', 'existing', 'claude.source')
+    copies.remember(moved, 'claude', 'another', 'claude.other')
+    await store.flushPendingOrThrowAsync()
+    store.parts.metadata.migrateWorktreeIdentity(
+      hostWorktreeTarget({ id: 'wt-1', hostId: 'ssh:other' }),
+      'wt-remote'
+    )
+    expect(copies.get(old, 'claude', 'existing')).toBe('claude.source')
+    store.parts.metadata.migrateWorktreeIdentity(old, moved.id, true)
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+    const saved = createSqliteTestStore(Store, { dataFile }).parts.terminalConversationCopies
+    expect(saved.get(moved, 'claude', 'existing')).toBe('claude.source')
+    expect(saved.get(moved, 'claude', 'another')).toBe('claude.other')
+    expect(saved.get(old, 'claude', 'existing')).toBeUndefined()
   } finally {
     await closeTestStores()
     rmSync(root, { recursive: true, force: true })
