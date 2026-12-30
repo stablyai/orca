@@ -53,6 +53,7 @@ import {
   findLinkForSession,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
+import { forgetEarlierChat } from './external-conversation-link-writes'
 import { conversationReplyFill } from './external-conversation-reply-fill'
 import { deliverLocalMessage } from './local-connector-admission'
 import * as disconnectReplies from '../local-connectors/disconnect-replies'
@@ -296,6 +297,7 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         },
         receipts: new DeliveryReceipts(() => orchDb),
         replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
+        repliesFilled: onFilled,
         enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
       })
     )
@@ -508,6 +510,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     const credStore = new LarkCredentialStore(join(h.dir, 'lark-apps.enc'))
     const statePath = join(h.dir, 'lark-state.json')
     let stateStore = new LarkStateStore(statePath)
+    vi.spyOn(disconnectReplies, 'localReplyJournal').mockReturnValue(h.replyJournal)
     await credStore.saveApp({
       ...larkApp,
       region: 'lark',
@@ -607,6 +610,17 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     await vi.waitFor(() => expect(countSent('om_grp_root', 'Group worker report done')).toBe(1))
     expect(server.ops.some((op) => op.content?.includes('Private Orca answer'))).toBe(false)
 
+    // `!new` while the chat works is answered at once and leaves no Working card behind.
+    await pushDm('ou_owner_maya', 'oc_dm_maya', 'om_maya_2', 'a long task')
+    await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toHaveLength(1))
+    h.holds.set(ownerSession, 'turn')
+    await pushDm('ou_owner_maya', 'oc_dm_maya', 'om_maya_3', '!new')
+    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Send !new again')).toBe(1))
+    h.holds.clear()
+    h.finishLatestInboundTurn(ownerSession, 'Long task done')
+    await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Long task done')).toBe(1))
+    await vi.waitFor(() => expect(stateStore.listPendingStatusCards(LARK_APP_ID)).toEqual([]))
+
     // 3) Restart between report turn end and delivery: send fails -> stop -> reopen state & journal -> delivers once.
     const sendSpy = vi
       .spyOn(LarkRestClient.prototype, 'sendMessage')
@@ -700,6 +714,9 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(findLinkForSession(h.store, old)?.link.externalId).toBe(DM)
       const owed = await h.replyJournal.readOwed('telegram:77', null, 50)
       expect(owed.some((row) => row.fill?.prose === 'Only for Orca')).toBe(false)
+      const current = linkOf().sessionId
+      forgetEarlierChat(h.store, old)
+      expect(linkOf()).toMatchObject({ sessionId: current, earlierChats: [next] })
     })
 
     it('switches nothing while the chat works or waits for an answer, and says so', async () => {
@@ -712,7 +729,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         ['m3', 'question']
       ] as const) {
         h.holds.set(old, why)
-        expect(await say(id, '!new')).toEqual({ outcome: 'accepted' })
+        expect(await say(id, '!new')).toEqual({ outcome: 'accepted', answered: true })
       }
       // Typed as the answer to that question, it is stored nowhere and the question stays open.
       const asker = {

@@ -249,7 +249,7 @@ export class LarkBridge {
         await refused()
         throw error
       })
-    if (delivery.outcome === 'accepted') {
+    if (delivery.outcome === 'accepted' && !delivery.answered) {
       markAccepted()
       noteLarkRequest(externalId, messageId)
       if (card && !turn) {

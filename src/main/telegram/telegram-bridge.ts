@@ -183,7 +183,7 @@ export class TelegramBridge {
         buildTelegramStartInput(routed, text, images),
         routed.isNewThread
       )
-      if (res.outcome !== 'accepted') {
+      if (res.outcome !== 'accepted' || res.answered) {
         if (slot) {
           await this.turnUi.finishSlot(externalId, slot)
         }

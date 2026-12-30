@@ -112,7 +112,8 @@ export type ConnectorRefusal = (typeof CONNECTOR_REFUSALS)[number]
 
 /** accepted confirms the chat took the message, not that the agent acted on it. */
 export type Delivery =
-  | { outcome: 'accepted'; inTurn?: true; muted?: true }
+  /** `answered`: Orca said its own line to it, so no turn runs for it. */
+  | { outcome: 'accepted'; inTurn?: true; muted?: true; answered?: true }
   | { outcome: 'refused'; reason: ConnectorRefusal; failure?: ConnectorFailure }
   | {
       outcome: 'unknown'

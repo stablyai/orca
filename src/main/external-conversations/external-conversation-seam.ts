@@ -132,7 +132,9 @@ export class ExternalConversationSeam {
       if (directCommandOf(key, words)) {
         const asked = this.linkedChat(key)?.sessionId
         return this.send(host, key, meta.deliveryId, words).then((sent) =>
-          this.linkedChat(key)?.sessionId === asked ? refused('prompt_unsupported') : sent
+          sent.outcome === 'accepted' && this.linkedChat(key)?.sessionId === asked
+            ? refused('prompt_unsupported')
+            : sent
         )
       }
     }
@@ -395,7 +397,7 @@ export class ExternalConversationSeam {
     if (old && (await chatIsHeld(host.chat, old.sessionId, signal))) {
       const said = await sayNotStartedOver(key, old.sessionId, message)
       this.deps.repliesFilled()
-      return said ? { outcome: 'accepted' } : refused('agent_not_reachable')
+      return said ? { outcome: 'accepted', answered: true } : refused('agent_not_reachable')
     }
     const bot = { kind: 'bot' as const, botId }
     const chat = { ...(await host.bots.open(bot, { key, ...message })), bot, account: host.account }

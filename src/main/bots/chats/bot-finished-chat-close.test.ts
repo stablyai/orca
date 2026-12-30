@@ -90,6 +90,7 @@ describe('closeFinishedBotChat', () => {
     const itemWrites = new BotItemWriteRevisions()
     let onItemsRead: (() => void) | undefined
     let linkedSessions = new Set<string>()
+    let earlierChats: string[] | undefined
     const tabPeople = new Map<string, TabPerson[]>()
     let lookSessions = new Set<string>()
     const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
@@ -117,7 +118,8 @@ describe('closeFinishedBotChat', () => {
             })
           },
           getExternalConversationSeam: () => ({
-            linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
+            linkForSession: (id: string) =>
+              linkedSessions.has(id) ? { sessionId: id, earlierChats } : undefined
           }),
           botItems: { itemWrites, existingStore },
           records
@@ -171,8 +173,9 @@ describe('closeFinishedBotChat', () => {
       setOnItemsRead: (fn: (() => void) | undefined) => {
         onItemsRead = fn
       },
-      setLinked: (ids: string[]) => {
+      setLinked: (ids: string[], earlier?: string[]) => {
         linkedSessions = new Set(ids)
+        earlierChats = earlier
       },
       setLook: (ids: string[]) => {
         lookSessions = new Set(ids)
@@ -390,7 +393,15 @@ describe('closeFinishedBotChat', () => {
 
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
     let clock = HOST_TEST_NOW
-    const { rig: r, db: d, store, bot, runtime, tabPeople } = await setup(NO_TASK_CHAT, () => clock)
+    const {
+      rig: r,
+      db: d,
+      store,
+      bot,
+      runtime,
+      tabPeople,
+      setLinked
+    } = await setup(NO_TASK_CHAT, () => clock)
     expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg-quiet')).toMatchObject({ ok: true })
     await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
     expect(await attachChat(r.host, TASK_CHAT, 'thread-open-task')).toMatchObject({ ok: true })
@@ -438,6 +449,11 @@ describe('closeFinishedBotChat', () => {
     expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
     d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
     d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
+
+    // The chat a direct message talks to stays open; one its `!new` replaced closes.
+    setLinked([BG_TASK_CHAT])
+    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
+    setLinked([BG_TASK_CHAT], [BG_TASK_CHAT])
 
     // Host-start pass closes the quiet background chat that owes nothing. Tabbed chats stay open:
     // retiring the tab would drop an unsent phone draft scoped to it.

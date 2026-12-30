@@ -8,12 +8,14 @@ import {
   parseSlackPlace,
   slackPlaceOfConversation
 } from '../../shared/connectors/slack-mirror-state'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatLink, type LinkableChat } from './external-conversation-chat-delivery'
 import {
   allLinks,
+  findEarlierLink,
   findLink,
   findLinkForPane,
   linksOf,
@@ -212,6 +214,16 @@ export function labelLink(
   } catch (error) {
     // Left without one, no cloud hears of it; the other chats go on.
     console.warn("[connectors] could not save a chat's account", error)
+  }
+}
+
+/** A chat `!new` replaced that closed after quiet days, owing nothing, has nothing left to say in the conversation. */
+export function forgetEarlierChat(store: ExternalConversationLinkStore, sessionId: string): void {
+  const { workspace, link } = findEarlierLink(store, chatPaneKey(sessionId)) ?? {}
+  const current = link && findLink(store, link)?.link
+  if (workspace && current) {
+    const earlierChats = current.earlierChats?.filter((id) => id !== link.sessionId)
+    writeLink(store, workspace, { ...current, earlierChats })
   }
 }
 
