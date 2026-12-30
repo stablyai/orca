@@ -5,6 +5,7 @@ import type {
 } from './structured-agent-session-usage-limit-chain'
 import {
   attemptIdentity,
+  matchesUsageLimitReply,
   usageLimitReplyTurns,
   isEligibleSwitchChain,
   switchFreeIdentity,
@@ -169,7 +170,7 @@ export function usageLimitCutDisposition(facts: {
   const { cut, attempt } = facts
   if (
     !cut ||
-    (cut.turnItemId !== facts.turnItemId && cut.replyTurnItemId !== facts.turnItemId) ||
+    !matchesUsageLimitReply(cut, facts.turnItemId) ||
     !facts.continuable ||
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
     cancelsCut(facts.cancel, cut) ||
@@ -252,11 +253,7 @@ export function readUsageLimitCutDispositionForController(
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
-    if (
-      active?.signedOut &&
-      (active.turnItemId === turnItemId || active.signedOut.turnItemId === turnItemId) &&
-      switching(id, active)
-    ) {
+    if (active?.signedOut && matchesUsageLimitReply(active, turnItemId) && switching(id, active)) {
       return { disposition: 'pending', turnItemId: active.turnItemId }
     }
     const cut = active && !active.signedOut ? active : null

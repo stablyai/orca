@@ -101,6 +101,11 @@ export const usageLimitReplyTurns = (
   failedTurnId: cut.replyTurnItemId ? cut.turnItemId : cut.signedOut?.turnItemId
 })
 
+export function matchesUsageLimitReply(cut: HostUsageLimitCut, turnItemId: string) {
+  const { turnId, failedTurnId } = usageLimitReplyTurns(cut)
+  return turnId === turnItemId || failedTurnId === turnItemId
+}
+
 export function hostContinueRejectionCause(
   input: AgentJournalSubmission
 ): HostUsageLimitOnwardCause | undefined {

@@ -8,6 +8,7 @@ import type {
   UsageLimitSweepDeps
 } from './structured-agent-session-host-background'
 import {
+  matchesUsageLimitReply,
   usageLimitContinueIdentity as identity,
   type HostUsageLimitCut
 } from './structured-agent-session-usage-limit-chain'
@@ -321,7 +322,7 @@ export class StructuredAgentSessionUsageLimitContinue {
     if (this.disposed) {
       return 'moved'
     }
-    if (cut && cut.turnItemId !== turnItemId && cut.signedOut?.turnItemId !== turnItemId) {
+    if (cut && !matchesUsageLimitReply(cut, turnItemId)) {
       return 'superseded'
     }
     if (verdict === 'held') {

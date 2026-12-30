@@ -162,7 +162,7 @@ describe('report turn continuation keeps its connector thread link', () => {
           active: () => false,
           holdsEnd: () => 'quiet',
           awaitSwitch: async (_id: string, turn: string) =>
-            (last || !walking) && turn === 'b' ? 'stays' : 'moved'
+            !walking || (last && turn === 'b') ? 'stays' : 'moved'
         }
       } as never
       const limit = new StructuredAgentSessionUsageLimitContinue(deps)
@@ -219,6 +219,10 @@ describe('report turn continuation keeps its connector thread link', () => {
           expect(await limit.noticeAt(SESSION_ID, 'b')).toBe(RESETS_AT + 5000)
           r.simulateRestartAfterCut()
           await r.recover()
+          await new Promise((resolve) => setImmediate(resolve))
+          expect(r.postedThreadReplies().turnEndedEvents).toMatchObject([
+            { resumes: true, failure: { usageLimit: { resetsAt: RESETS_AT + 5000 } } }
+          ])
         }
         let next = await usageLimitContinueMutation({
           sessionId: SESSION_ID,
