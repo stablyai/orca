@@ -39,6 +39,7 @@ export function usageLimitContinueHostCalls(
     send: (params) => host.send(CALLER, params),
     resumeStoppedGoal: (id, continueId, report) =>
       resumeUsageLimitedThreadGoal(host, id, continueId, now(), report).catch((error: unknown) => {
+        report?.(undefined)
         host.deps.logger.warn('resuming the usage-limited goal failed', {
           scope: 'usage-limit-continue',
           sessionId: id,
@@ -55,6 +56,7 @@ function continueTurnRuns(
   sessionId: string,
   continueId: string,
   reads: JournalReads,
+  resume: boolean,
   report?: ContinueStartReport
 ): Promise<boolean> {
   return new Promise((resolve) => {
@@ -62,13 +64,13 @@ function continueTurnRuns(
     let settled = false
     let checking = false
     let recheck = false
-    const finish = (runs?: boolean, started = runs): void => {
+    const finish = (started?: boolean): void => {
       if (!settled) {
         settled = true
         clearTimeout(timer)
         release()
         report?.(started)
-        resolve(runs === true)
+        resolve(false)
       }
     }
     const timer = setTimeout(() => finish(), CONTINUE_TURN_WAIT_MS)
@@ -91,19 +93,24 @@ function continueTurnRuns(
             return finish()
           }
           if (send.dispatchState === 'accepted') {
-            if (!report) {
-              if (await reads.runningTurn({ root: true })) {
-                return finish(true)
-              }
-            } else {
-              const turn = await reads.newestTurn()
+            // A running root resumes the goal even when another message opened it.
+            if (resume && (await reads.runningTurn({ root: true }))) {
+              resume = false
+              resolve(true)
+            }
+            if (report) {
+              const turn = await reads.newestTurn().catch(() => null)
               if (
                 turn?.userItemId &&
                 (turn.userItemId === agentJournalSubmissionKey(continueId) ||
                   turn.userItemId === send.providerItemId)
               ) {
-                return finish(turn.state === 'running', true)
+                report(true)
+                report = undefined
               }
+            }
+            if (!resume && !report) {
+              return finish()
             }
           }
         } while (recheck && !settled)
@@ -146,7 +153,7 @@ async function resumeUsageLimitedThreadGoal(
   if (!resume && !report) {
     return
   }
-  if (!(await continueTurnRuns(host, sessionId, continueId, reads, report)) || !resume) {
+  if (!(await continueTurnRuns(host, sessionId, continueId, reads, resume, report))) {
     return
   }
   // Entropy names the continue, so each accepted continue owns one goal operation.

@@ -292,13 +292,19 @@ export class AutomaticSwitchContinuationTracker {
       return
     }
     this.pending.delete(key)
-    return (started: boolean | undefined) =>
+    let reported = false
+    return (started: boolean | undefined) => {
+      if (reported) {
+        return
+      }
+      reported = true
       this.report(
         meta,
         started ? 'turn_started' : 'failed_other',
         commandsRunning,
         started === undefined
       )
+    }
   }
 
   emit(
