@@ -252,16 +252,14 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     (await import('../window/desktop-integration/system-fonts')).listSystemFontFamilies()
   )
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
-    const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
-      import('../window/visibility/resource-view-admission'),
-      import('../perf-notices/perf-notice-signals')
-    ])
+    const { isResourceWindowVisible } = await import('../window/visibility/resource-view-admission')
     ipc.handle('memory:resourceWindowVisible', (event) =>
       isResourceWindowVisible(BrowserWindow.fromWebContents(event.sender))
     )
-    ipc.handle('memory:countHiddenBrowserPages', (_event, hiddenForMs: unknown) =>
-      countHiddenBrowserPages(typeof hiddenForMs === 'number' ? hiddenForMs : 0)
-    )
+    ipc.handle('memory:countHiddenBrowserPages', async (_event, hiddenForMs: unknown) => {
+      const { countHiddenBrowserPages } = await import('../perf-notices/perf-notice-signals')
+      return countHiddenBrowserPages(typeof hiddenForMs === 'number' ? hiddenForMs : 0)
+    })
   })
   const downloadContext = createDownloadSessionContext()
   registerLazyFilesystemSecondaryHandlers(downloadContext)
