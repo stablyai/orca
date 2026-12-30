@@ -186,6 +186,41 @@ it('answers with no image older than the one it pushed before', async () => {
   expect(events.at(-1)).toEqual([1, 'old new'])
 })
 
+it.each(['before', 'while'])(
+  'sends the image that the viewer asked for after a pause that began %s it was taken',
+  async (moment) => {
+    const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+    state.ackTotalWindowBytes = 8 * 1024 * 1024
+    const stream = await open(1)
+    runtime.parts.ingestion.onPtyData(stream.ptyId, 'old new', NOW)
+    stream.outputBatcher.flush()
+    const image = { data: 'old', cols: 80, rows: 24, seq: 3, source: 'headless' } as const
+    const pause = (paused: boolean): void =>
+      receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused })
+    const serialize = vi
+      .spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer')
+      .mockResolvedValue(image)
+    if (moment === 'before') {
+      pause(true)
+    } else {
+      serialize.mockImplementationOnce(async () => (pause(true), image))
+    }
+    await state.sendRequestedSnapshot(stream, {})
+    events.length = 0
+    serialize.mockResolvedValue({ ...image, data: 'old new', seq: 7 })
+    pause(false)
+    await vi.waitFor(() => expect(events.at(-1)).toEqual([1, 'old new']))
+
+    // Later pauses owe nothing.
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: 7 })
+    await vi.waitFor(() => expect(stream.ackRecoverySnapshotInFlight).toBe(false))
+    const taken = serialize.mock.calls.length
+    pause(true)
+    pause(false)
+    expect(serialize).toHaveBeenCalledTimes(taken)
+  }
+)
+
 const CLIPBOARD = '\x1b]52;c;aGk=\x1b\\'
 
 // The image tells only the ESC, and showing it makes the viewer's terminal forget the start of the sequence.

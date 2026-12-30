@@ -134,6 +134,8 @@ export type TerminalMultiplexStream = {
   openEscape?: string
   /** End of the output that overflow dropped; an image still on its way may not show all of it. */
   droppedThroughSeq: number
+  /** The viewer asked for an image and has got none since; a pause can end the recovery image that was to answer it. */
+  owesImage?: boolean
   /** Recovery images in a row that each lost output behind them. */
   recoveryRepeats: number
   recoveryRepeatTimer?: ReturnType<typeof setTimeout>

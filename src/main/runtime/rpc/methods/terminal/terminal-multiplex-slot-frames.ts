@@ -118,6 +118,10 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         if (discardsQueuedOutput) {
           notePausedOutputDropped(state, stream)
         }
+      } else if (stream.owesImage) {
+        // The viewer waits for the image it asked for, and asks for no other meanwhile.
+        stream.ackPendingOutputOverflowed = true
+        void state.sendAckRecoverySnapshot(stream)
       }
       return
     }
@@ -251,6 +255,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
       }
       if (!isAnswer && isBehindSentOutput(stream, numbering, serialized)) {
         // Output went out during every try. A recovery image holds it back until one is out.
+        stream.owesImage = true
         stream.ackPendingOutputOverflowed = true
         void state.sendAckRecoverySnapshot(stream)
         return
