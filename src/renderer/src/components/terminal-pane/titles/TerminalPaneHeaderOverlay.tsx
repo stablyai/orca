@@ -339,7 +339,6 @@ export default function TerminalPaneHeaderOverlay({
                 {shownButtons.includes('split') ? (
                   <TerminalPaneSplitButton
                     isActivePane={isActivePane}
-                    side={overlayRect.splitSide}
                     onSplit={(direction) => onSplitPane(pane, direction)}
                   />
                 ) : null}
