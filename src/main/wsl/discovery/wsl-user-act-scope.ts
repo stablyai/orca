@@ -1,7 +1,8 @@
 import { signalWslDistroLaunched } from './wsl-distro-launch-signal'
+import { wslDistroSuspectedStopAt } from './wsl-distro-stop-window'
 import { AsyncLocalStorage } from 'node:async_hooks'
 
-type UserActScope = { distros: ReadonlySet<string>; active: boolean }
+type UserActScope = { distros: ReadonlyMap<string, number>; active: boolean }
 
 // The distro a user act may start; reads and Git it triggers (e.g. a roots rebuild) pass for it alone.
 const userActScope = new AsyncLocalStorage<UserActScope>()
@@ -33,8 +34,16 @@ export async function runAsWslUserAct<T>(
   if (distros.length === 0) {
     return act()
   }
-  const scope: UserActScope = { distros: new Set(distros.map(distroKey)), active: true }
   const startedAt = performance.now()
+  const parent = userActScope.getStore()
+  const parentDistros = parent?.active ? parent.distros : undefined
+  const scopeDistros = new Map<string, number>()
+  for (const candidate of distros) {
+    const key = distroKey(candidate)
+    // Preserve outer start so nested acts for the same distro cannot clear a mid-act stop signal.
+    scopeDistros.set(key, parentDistros?.get(key) ?? startedAt)
+  }
+  const scope: UserActScope = { distros: scopeDistros, active: true }
   let succeeded = false
   try {
     return await userActScope.run(scope, async () => {
@@ -46,7 +55,11 @@ export async function runAsWslUserAct<T>(
         // A roots check or a cancelled queue entry does not prove the distro started.
         if (!options.preflight && (succeeded || options.didStart?.() !== false)) {
           for (const settled of distros) {
-            options.onSettled?.(settled, succeeded ? startedAt : undefined)
+            const since = scopeDistros.get(distroKey(settled)) ?? startedAt
+            if (wslDistroSuspectedStopAt(settled) >= since) {
+              continue
+            }
+            options.onSettled?.(settled, succeeded ? since : undefined)
             signalWslDistroLaunched(settled)
           }
         }
@@ -59,7 +72,12 @@ export async function runAsWslUserAct<T>(
 
 export function isWslUserActFor(distro: string): boolean {
   const scope = userActScope.getStore()
-  return scope?.active === true && scope.distros.has(distroKey(distro))
+  if (!scope?.active) {
+    return false
+  }
+  const key = distroKey(distro)
+  const since = scope.distros.get(key)
+  return since !== undefined && wslDistroSuspectedStopAt(key) < since
 }
 
 /** Runs `work` outside any user act, so deferred or listener work never inherits one. */

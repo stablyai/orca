@@ -326,3 +326,75 @@ describe('desktop Store guard when backend owns core', () => {
     }
   })
 })
+
+describe('backend-to-main WSL stop-note forwarding', () => {
+  it('forwards backend stop notes to main without looping and unsubscribes on dispose', async () => {
+    const [{ installBackendWslReask }, { handleDesktopHostAction }, gate, scope, stopWindow] =
+      await Promise.all([
+        import('../../backend/backend-wsl-reask'),
+        import('./backend-desktop-host-actions'),
+        import('../../wsl/discovery/wsl-background-distro-gate'),
+        import('../../wsl/discovery/wsl-user-act-scope'),
+        import('../../wsl/discovery/wsl-distro-stop-window')
+      ])
+    const { BackendRuntimeCoreIpcHostParamsSchema } =
+      await import('#shared/backend/backend-runtime-contract')
+
+    const forwarded: unknown[] = []
+    type Listener = Parameters<Parameters<typeof installBackendWslReask>[0]['registrar']['on']>[1]
+    const listeners = new Map<string, Listener[]>()
+    const registrar: Parameters<typeof installBackendWslReask>[0]['registrar'] = {
+      on: (ch, fn) => {
+        listeners.set(ch, [...(listeners.get(ch) ?? []), fn])
+      },
+      removeListener: (ch, fn) => {
+        listeners.set(
+          ch,
+          (listeners.get(ch) ?? []).filter((candidate) => candidate !== fn)
+        )
+      }
+    }
+    const dispose = installBackendWslReask({
+      registrar,
+      callHost: async () => false,
+      notifyHost: async (params) => {
+        forwarded.push(params)
+      }
+    })
+    try {
+      // Woken notes must not forward back to main (zero feedback loop).
+      gate.noteWslDistroWoken('NoLoopDistro')
+      expect(forwarded).toEqual([])
+
+      gate.noteWslDistroMayHaveStopped('BackendStopDistro')
+      gate.noteWslDistroMayHaveStopped('BackendShellDistro', { shellExit: true })
+      gate.noteWslDistroMayHaveStopped('BackendSeenDistro', { seen: true })
+      expect(forwarded).toEqual([
+        { op: 'wslDistroMayHaveStopped', distro: 'BackendStopDistro' },
+        { op: 'wslDistroMayHaveStopped', distro: 'BackendShellDistro', shellExit: true },
+        { op: 'wslDistroMayHaveStopped', distro: 'BackendSeenDistro', seen: true }
+      ])
+
+      // Main-side desktop host action parses via contract schema and revokes an active user act.
+      const parsed = BackendRuntimeCoreIpcHostParamsSchema.parse({
+        op: 'wslDistroMayHaveStopped',
+        distro: 'MainRevokedByBackend'
+      })
+      expect(parsed.op).toBe('wslDistroMayHaveStopped')
+      if (parsed.op !== 'send') {
+        await scope.runAsWslUserAct('MainRevokedByBackend', async () => {
+          expect(scope.isWslUserActFor('MainRevokedByBackend')).toBe(true)
+          await handleDesktopHostAction(parsed)
+          expect(scope.isWslUserActFor('MainRevokedByBackend')).toBe(false)
+          expect(stopWindow.wslDistroSuspectedStopAt('MainRevokedByBackend')).toBeGreaterThan(0)
+        })
+      }
+    } finally {
+      dispose()
+    }
+    // After dispose, stop notes no longer invoke notifyHost.
+    const countAfterDispose = forwarded.length
+    gate.noteWslDistroMayHaveStopped('AfterDisposeDistro')
+    expect(forwarded).toHaveLength(countAfterDispose)
+  })
+})

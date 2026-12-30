@@ -86,7 +86,7 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendWindowBroadcast(hostSend))
   registerCleanup(installBackendPowerSignals(ipcOptions))
-  registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
   registerBackendCoreIpcHandlers({
     ...ipcOptions,

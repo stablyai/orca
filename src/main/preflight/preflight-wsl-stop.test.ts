@@ -1,14 +1,17 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest'
 import type * as ProcessHost from '@orca/process-host'
 import type * as DistroCatalog from '../wsl/discovery/distro-catalog'
-import { runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
+import { mayStartWslExec, runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
+import { onWslDistroLaunchSignal } from '../wsl/discovery/wsl-distro-launch-signal'
 import { resolveRunningWslDistros } from '../wsl/discovery/wsl-running-distro-cache'
+import { isWslUserActFor } from '../wsl/discovery/wsl-user-act-scope'
+import { runWslProcess } from '../wsl/execution/wsl-runner'
 import type { IpcHandleListener } from '../ipc/lazy-ipc-group'
 import { registerPreflightHandlers } from '../ipc/preflight/preflight'
 import { _resetPreflightCache, runPreflightCheck } from './agent-detection'
 import { detectWslCommandsOnPath } from './preflight-wsl-agent-detection'
 
-type Run = { code: number; stdout: string; stderr: string }
+type Run = { code: number | null; stdout: string; stderr: string }
 const wsl = vi.hoisted(() => {
   const state: {
     listed: string[] | 'fails'
@@ -244,4 +247,64 @@ it('sees a distro started outside Orca when agents are asked for, and starts not
 
   wsl.listed = ['Outside']
   expect(await settle(ask())).toMatchObject({ value: ['claude'] })
+})
+
+it('records stop and skips launch signal on wsl.exe host failure, but not on normal exit 1', async () => {
+  const launched: string[] = []
+  const stopLaunch = onWslDistroLaunchSignal((d) => launched.push(d))
+  try {
+    // Host failure (0xffffffff) during a user act revokes the act and blocks the next step.
+    wsl.listed = ['HostFail']
+    wsl.answer = () => {
+      setTimeout(() => (wsl.listed = []), 1_000)
+      return { code: 0xffffffff, stdout: '', stderr: '' }
+    }
+    const failedAct = runAsWslExecUserAct('HostFail', async () => {
+      await runWslProcess({
+        distro: 'HostFail',
+        loginPath: 'none',
+        script: 'printf ok',
+        canStart: () => mayStartWslExec('HostFail')
+      })
+      expect(isWslUserActFor('HostFail')).toBe(false)
+      await runWslProcess({
+        distro: 'HostFail',
+        loginPath: 'none',
+        script: 'printf second',
+        canStart: () => mayStartWslExec('HostFail')
+      })
+    })
+    expect(await settle(failedAct)).toMatchObject({
+      reason: { code: 'WSL_DISTRO_STOPPED', distro: 'HostFail' }
+    })
+    expect(wsl.started).toHaveLength(1)
+    expect(launched).toEqual([])
+
+    // Normal tool exit 1 with empty output on a running distro must NOT revoke the act or stall.
+    wsl.started = []
+    wsl.listed = ['NormalExit1']
+    wsl.answer = () => ({ code: 1, stdout: '', stderr: '' })
+    const okAct = runAsWslExecUserAct('NormalExit1', async () => {
+      const first = await runWslProcess({
+        distro: 'NormalExit1',
+        loginPath: 'none',
+        script: 'test -f /nope',
+        canStart: () => mayStartWslExec('NormalExit1')
+      })
+      expect(first.code).toBe(1)
+      expect(isWslUserActFor('NormalExit1')).toBe(true)
+      const second = await runWslProcess({
+        distro: 'NormalExit1',
+        loginPath: 'none',
+        script: 'printf still-running',
+        canStart: () => mayStartWslExec('NormalExit1')
+      })
+      return second.code
+    })
+    expect(await settle(okAct)).toMatchObject({ value: 1 })
+    expect(wsl.started).toHaveLength(2)
+    expect(launched).toContain('NormalExit1')
+  } finally {
+    stopLaunch()
+  }
 })

@@ -13,7 +13,12 @@ import {
   type WslGuestEnvironment
 } from './wsl-guest-environment'
 import { resolveWslExecutablePathAsync } from './wsl-executable-path'
+import { isWslHostFailureExitCode } from './wsl-process-failure'
 import { signalWslDistroLaunched } from '../discovery/wsl-distro-launch-signal'
+import {
+  recordWslDistroMayHaveStopped,
+  wslDistroMayHaveStoppedAt
+} from '../discovery/wsl-distro-stop-window'
 
 /** Shared WSL argv/environment/payload rules; argv goes through buildWslExecArgs. */
 
@@ -203,6 +208,27 @@ function notStartedResult(environmentResolved: boolean, timedOut = false): WslRe
   }
 }
 
+function noteWslRunOutcome(
+  distro: string | undefined,
+  result: { code: number | null; timedOut: boolean },
+  aborted: boolean,
+  runStartedAt: number
+): void {
+  const trimmed = distro?.trim()
+  const hostFailure = isWslHostFailureExitCode(result.code)
+  if (trimmed && (hostFailure || (result.code === null && !result.timedOut && !aborted))) {
+    recordWslDistroMayHaveStopped(trimmed)
+  }
+  if (
+    !hostFailure &&
+    result.code !== null &&
+    (!trimmed || wslDistroMayHaveStoppedAt(trimmed) < runStartedAt)
+  ) {
+    // Any run starts its distro; a background gate must stop holding "stopped" for it.
+    signalWslDistroLaunched(distro)
+  }
+}
+
 /** Missing preferred login PATH is nonfatal: use distro defaults and return environmentResolved=false. */
 export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
   if (spec.program !== undefined) {
@@ -275,6 +301,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
 
   // Probe and command share one deadline; never add an independent probe timeout.
   const remainingMs = Math.max(1, deadline - Date.now())
+  const runStartedAt = performance.now()
   const result = await runProcess({
     program,
     args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
@@ -287,8 +314,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     // Root-only kill leaves wsl.exe's Windows-side children (conhost) behind on a wedged distro.
     terminationBarrier: true
   })
-  // Any run starts its distro; a background gate must stop holding "stopped" for it.
-  signalWslDistroLaunched(spec.distro)
+  noteWslRunOutcome(spec.distro, result, spec.signal?.aborted === true, runStartedAt)
 
   return {
     environmentResolved: !wantsEnvironment || environment !== null,

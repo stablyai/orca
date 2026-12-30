@@ -35,7 +35,7 @@ export function recordWslDistroMayHaveStopped(
   const key = wslStopWindowKey(distro)
   const now = performance.now()
   mayHaveStoppedAt.set(key, now)
-  if (!shellExit) {
+  if (!shellExit && !seen) {
     suspectedStopAt.set(key, now)
   }
   if (seen) {
@@ -46,6 +46,11 @@ export function recordWslDistroMayHaveStopped(
 /** When a link into the distro last died (or a read saw it stop); -Infinity if never. */
 export function wslDistroMayHaveStoppedAt(distro: string): number {
   return mayHaveStoppedAt.get(wslStopWindowKey(distro)) ?? -Infinity
+}
+
+/** When the latest unasked possible stop (neither a shell exit nor a seen list omission) was noted; -Infinity if never. */
+export function wslDistroSuspectedStopAt(distro: string): number {
+  return suspectedStopAt.get(wslStopWindowKey(distro)) ?? -Infinity
 }
 
 /** When the last stop a list saw end was noted; -Infinity if none. */

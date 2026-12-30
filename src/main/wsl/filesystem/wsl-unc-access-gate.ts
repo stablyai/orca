@@ -196,7 +196,9 @@ export function noteWslDistroWokenForPath(
 ): void {
   const distros = wslDistrosForPath(path, wslDistro)
   for (const distro of distros) {
-    noteWslDistroWoken(distro, actStartedAt)
+    if (!wasWslDistroMayHaveStoppedSince(distro, actStartedAt)) {
+      noteWslDistroWoken(distro, actStartedAt)
+    }
     releaseWslDistroWorkAfterAct(distro, actStartedAt)
   }
 }
