@@ -71,19 +71,26 @@ export function supersededReplyWarning(
            OR (NOT EXISTS (SELECT 1 FROM bot_requests WHERE message_id = newer.id)
              AND (?5 IS NULL OR newer.created_at < datetime(?5))
              AND (?9 IS NULL OR EXISTS (
-               SELECT 1 FROM run_coordinator_handles binding
-               WHERE binding.run_id = ?9 AND binding.terminal_handle = ?10
+               WITH history AS (
+                 SELECT rowid AS position, terminal_handle, first_bound_at,
+                        ${orcaSessionIdOfAddressSql('terminal_handle')} IS NULL AS terminal
+                 FROM run_coordinator_handles WHERE run_id = ?9
+               ), bindings AS (
+                 -- After the first terminal, a session address can be an alias of an existing binding.
+                 SELECT * FROM history h WHERE terminal OR NOT EXISTS (
+                   SELECT 1 FROM history t WHERE t.terminal AND t.position < h.position
+                 )
+               )
+               SELECT 1 FROM history binding
+               WHERE binding.terminal_handle = ?10
                  AND binding.first_bound_at < original.created_at
+                 -- A returning coordinator leaves no new row. Only order complete histories.
+                 AND (SELECT COUNT(*) FROM bindings) = ?11
                  AND NOT EXISTS (
-                   SELECT 1 FROM run_coordinator_handles successor
-                   WHERE successor.run_id = binding.run_id
-                     AND successor.first_bound_at > binding.first_bound_at
+                   SELECT 1 FROM bindings successor
+                   WHERE (successor.first_bound_at, successor.position) >
+                         (binding.first_bound_at, binding.position)
                      AND successor.first_bound_at <= newer.created_at
-                     -- If terminal handles account for every binding, session addresses are aliases.
-                     AND (${orcaSessionIdOfAddressSql('successor.terminal_handle')} IS NULL OR ?11 <> (
-                       SELECT COUNT(*) FROM run_coordinator_handles
-                       WHERE run_id = ?9 AND ${orcaSessionIdOfAddressSql('terminal_handle')} IS NULL
-                     ))
                  )
              ))
              AND ((?6 IS NOT NULL AND EXISTS (
