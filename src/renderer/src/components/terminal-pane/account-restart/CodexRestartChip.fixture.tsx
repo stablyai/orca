@@ -166,3 +166,37 @@ export const restartingClaimed = defineFixture({
     </PaneStage>
   )
 })
+
+const OLD_HOST_PTY = 'remote:old-host@@term-1'
+
+// A paired host from before terminals could be restarted through its layout.
+const unavailableStore = {
+  tabsByWorktree: {
+    'wt-alpha': [{ id: 'web-terminal-tab-1', worktreeId: 'wt-alpha', title: 'Codex' }]
+  },
+  ptyIdsByTabId: { 'web-terminal-tab-1': [OLD_HOST_PTY] },
+  codexRestartNoticeByPtyId: { [OLD_HOST_PTY]: makeHostNotice() },
+  runtimeStatusByEnvironmentId: new Map([['old-host', { status: { capabilities: [] } }]])
+}
+
+export const restartUnavailable = defineFixture({
+  width: 480,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
+  store: unavailableStore as never,
+  render: () => (
+    <PaneStage>
+      <CodexRestartChip ptyId={OLD_HOST_PTY} onReturnFocus={() => {}} />
+    </PaneStage>
+  )
+})
+
+export const restartUnavailableNarrow = defineFixture({
+  width: 260,
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: fixture seeds only the slice fields CodexRestartChip reads.
+  store: unavailableStore as never,
+  render: () => (
+    <PaneStage>
+      <CodexRestartChip ptyId={OLD_HOST_PTY} onReturnFocus={() => {}} />
+    </PaneStage>
+  )
+})

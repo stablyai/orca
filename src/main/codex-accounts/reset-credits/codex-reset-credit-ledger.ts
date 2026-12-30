@@ -23,7 +23,7 @@ export type CodexResetCreditAttempt = {
 export function resetScopeKey(scope: CodexResetCreditExpectedScope): string {
   return JSON.stringify([
     scope.target.runtime,
-    scope.target.wslDistro,
+    scope.target.wslDistro?.toLowerCase(),
     scope.accountId,
     scope.accountRevision,
     scope.offerRevision
@@ -35,7 +35,7 @@ export function resetAccountScopeKey(
 ): string {
   return JSON.stringify([
     scope.target.runtime,
-    scope.target.wslDistro,
+    scope.target.wslDistro?.toLowerCase(),
     scope.accountId,
     scope.accountRevision
   ])
@@ -131,7 +131,7 @@ export class CodexResetCreditLedger {
       (attempt) =>
         attempt.state === 'providerPending' &&
         attempt.expectedScope.target.runtime === target.runtime &&
-        attempt.expectedScope.target.wslDistro === target.wslDistro
+        attempt.expectedScope.target.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
     )
   }
 

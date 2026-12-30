@@ -92,6 +92,10 @@ export function isAgentSessionProviderHandleField(value: unknown): value is stri
   )
 }
 
+export function isAgentSessionProviderResumeCursor(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0 && value.length <= MAX_RESUME_CURSOR_LENGTH
+}
+
 function isNamespacePart(value: unknown): value is string {
   return typeof value === 'string' && NAMESPACE_PART_PATTERN.test(value)
 }
@@ -138,12 +142,7 @@ export function isAgentSessionProviderHandle(value: unknown): value is AgentSess
   if (isAgentSessionProviderHandleInNamespace(namespace, CLAUDE_STRUCTURED_HANDLE_NAMESPACE)) {
     return resumeCursor === undefined || isAgentSessionProviderHandleField(resumeCursor)
   }
-  return (
-    resumeCursor === undefined ||
-    (typeof resumeCursor === 'string' &&
-      resumeCursor.length > 0 &&
-      resumeCursor.length <= MAX_RESUME_CURSOR_LENGTH)
-  )
+  return resumeCursor === undefined || isAgentSessionProviderResumeCursor(resumeCursor)
 }
 
 /** Bound for a persisted key that names a handle in this namespace (`forkedFromKey`, `supersedesKey`). */

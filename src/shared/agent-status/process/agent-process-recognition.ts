@@ -210,6 +210,16 @@ export function isAgentForegroundProcess(
   )
 }
 
+/** The same for an agent known only by name, which may be a custom CLI. */
+export function isNamedAgentForeground(
+  processName: string | null | undefined,
+  agent: string
+): boolean {
+  return isTuiAgent(agent)
+    ? isAgentForegroundProcess(processName, agent)
+    : recognizeCustomCliAgentProcess(processName)?.agent === agent
+}
+
 export function recognizeAgentProcess(
   processName: string | null | undefined
 ): RecognizedAgentProcess | null {

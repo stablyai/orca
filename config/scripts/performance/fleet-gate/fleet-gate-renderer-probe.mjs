@@ -16,6 +16,19 @@ function installPageCounters() {
     framesOver50: 0,
     frameCount: 0
   }
+  let typingEcho = null
+  const ptyFor = ({ worktreeId, tabId, ptyId }) => {
+    const state = window.__store.getState()
+    const layout = state.terminalLayoutsByTabId?.[tabId]
+    const tab = state.tabsByWorktree?.[worktreeId]?.find((t) => t.id === tabId)
+    return (
+      ptyId ??
+      layout?.ptyIdsByLeafId?.[layout.activeLeafId] ??
+      Object.values(layout?.ptyIdsByLeafId ?? {})[0] ??
+      state.ptyIdsByTabId?.[tabId]?.[0] ??
+      tab?.ptyId
+    )
+  }
   let frameRafId = null
   let trackingFrames = false
   let loafObserver = null
@@ -86,6 +99,62 @@ function installPageCounters() {
       }
       return false
     },
+    ptyFor,
+    startTypingEcho() {
+      typingEcho?.dispose?.()
+      typingEcho = null
+      if (typeof window.api?.pty?.onData !== 'function') {
+        return false
+      }
+      const st = window.__store?.getState?.()
+      const wid = st?.activeWorktreeId
+      const tabs = wid ? (st.tabsByWorktree?.[wid] ?? []) : []
+      const activeId = wid ? (st.activeTabIdByWorktree?.[wid] ?? tabs[0]?.id) : null
+      const tab = tabs.find((entry) => entry.id === activeId) ?? tabs[0]
+      const targetPtyId = ptyFor({ worktreeId: wid, tabId: tab?.id })
+      if (!targetPtyId) {
+        throw new Error('No focused PTY')
+      }
+      let echoed = 0
+      // PTY messages can split an escape anywhere. Retain only the parser state.
+      let state = 'text'
+      const unsubscribe = window.api.pty.onData((payload) => {
+        if ((targetPtyId && payload.id !== targetPtyId) || typeof payload.data !== 'string') {
+          return
+        }
+        for (const ch of payload.data) {
+          if (state === 'osc' || state === 'osc-escape') {
+            if (ch === '\x07' || (state === 'osc-escape' && ch === '\\')) {
+              state = 'text'
+            } else {
+              state = ch === '\x1b' ? 'osc-escape' : 'osc'
+            }
+          } else if (ch === '\x1b') {
+            state = 'escape'
+          } else if (state === 'escape') {
+            state = ch === '[' ? 'csi' : ch === ']' ? 'osc' : 'text'
+          } else if (state === 'csi') {
+            if (ch >= '@' && ch <= '~') {
+              state = 'text'
+            }
+          } else if (ch === (echoed % 20 === 19 ? ' ' : 'a')) {
+            echoed += 1
+          }
+        }
+      })
+      typingEcho = {
+        snapshot: () => ({ echoed }),
+        dispose: () => unsubscribe?.()
+      }
+      return true
+    },
+    snapshotTypingEcho() {
+      return typingEcho?.snapshot() ?? null
+    },
+    stopTypingEcho() {
+      typingEcho?.dispose?.()
+      typingEcho = null
+    },
     reset(options = {}) {
       stopFrames()
       for (const key of Object.keys(state)) {
@@ -97,9 +166,85 @@ function installPageCounters() {
     },
     snapshot() {
       stopFrames()
-      return { ...state, longMs: Math.round(state.longMs), longMax: Math.round(state.longMax) }
+      return { ...state }
     }
   }
+}
+
+function installLoadCounters() {
+  const renderer = globalThis.__fleetGateRenderer
+  if (renderer.watchLoad) {
+    return
+  }
+  let load
+  let stopLoad
+  Object.assign(renderer, {
+    async watchLoad({ terminals, sessionIds }) {
+      const ids = new Set(terminals.map(renderer.ptyFor).filter(Boolean))
+      const chats = new Set(sessionIds)
+      if (ids.size !== terminals.length || chats.size !== sessionIds.length) {
+        throw new Error('Missing stream identities')
+      }
+      const handle = await window.api.runtime.subscribe(
+        { method: 'agentSession.subscribeStatus', params: {} },
+        ({ ok, result }) => {
+          const id = result?.session?.sessionId
+          if (ok && result?.type === 'status' && chats.has(id)) {
+            load?.chats.push([performance.now(), id])
+          }
+        }
+      )
+      const off = window.api.pty.onSideEffect(({ ptyId, replay }) => {
+        if (!replay && ids.has(ptyId)) {
+          load?.terms.push([performance.now(), ptyId])
+        }
+      })
+      stopLoad = () => {
+        off()
+        handle.unsubscribe()
+        load = null
+      }
+    },
+    stopLoad() {
+      stopLoad?.()
+      stopLoad = null
+    },
+    resetLoad() {
+      load = { start: performance.now(), terms: [], chats: [] }
+    },
+    memoryLoad(at) {
+      const center = at - performance.timeOrigin
+      const nearby = (events) => events.filter(([time]) => Math.abs(time - center) <= 500)
+      return {
+        terminals: new Set(nearby(load.terms).map(([, id]) => id)).size,
+        chats: new Set(nearby(load.chats).map(([, id]) => id)).size
+      }
+    },
+    readLoad(parts) {
+      const elapsed = performance.now() - load.start
+      const slices = Array.from({ length: parts }, () => ({ terms: [], chats: [] }))
+      for (const key of ['terms', 'chats']) {
+        for (const [time, id] of load[key]) {
+          const index = Math.min(parts - 1, Math.floor((parts * (time - load.start)) / elapsed))
+          slices[index][key].push(id)
+        }
+      }
+      const counts = ({ terms, chats }, seconds) => ({
+        seconds,
+        terms: terms.length,
+        terminals: new Set(terms).size,
+        updates: chats.length,
+        sessions: new Set(chats).size
+      })
+      return {
+        ...counts(
+          { terms: load.terms.map((e) => e[1]), chats: load.chats.map((e) => e[1]) },
+          elapsed / 1000
+        ),
+        parts: slices.map((slice) => counts(slice, elapsed / 1000 / parts))
+      }
+    }
+  })
 }
 
 function offsetToLocation(source, offset) {
@@ -115,6 +260,7 @@ function offsetToLocation(source, offset) {
 
 export async function installRendererProbe(page) {
   await page.evaluate(installPageCounters)
+  await page.evaluate(installLoadCounters)
   const cdp = await page.context().newCDPSession(page)
   const scripts = []
   const onScriptParsed = (event) => scripts.push(event)

@@ -67,28 +67,31 @@ export function useProjectBoard(
     !activeGitHubProjectViewId &&
     githubProjectIdentityKey(pending.project) !== pending.activeLookupKey
   )
-  const loadActiveGitHubProject = useCallback(() => {
-    if (lookupPaused) {
-      return
-    }
-    if (activeGitHubProject && !activeGitHubProjectViewId) {
-      void selectGitHubProject(activeGitHubProject, 'active')
-    } else {
-      void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch })
-    }
-  }, [
-    activeGitHubProject,
-    activeGitHubProjectViewId,
-    appliedGithubProjectSearch,
-    loadGitHubProjectTable,
-    lookupPaused,
-    selectGitHubProject
-  ])
+  const loadActiveGitHubProject = useCallback(
+    (refresh = false) => {
+      if (lookupPaused) {
+        return
+      }
+      if (activeGitHubProject && !activeGitHubProjectViewId) {
+        void selectGitHubProject(activeGitHubProject, 'active')
+      } else {
+        void loadGitHubProjectTable({ queryOverride: appliedGithubProjectSearch, refresh })
+      }
+    },
+    [
+      activeGitHubProject,
+      activeGitHubProjectViewId,
+      appliedGithubProjectSearch,
+      loadGitHubProjectTable,
+      lookupPaused,
+      selectGitHubProject
+    ]
+  )
 
   const refreshGitHubProject = useCallback(() => {
     setGithubRepoSlugCache(dropFailedGitHubRepoSlugEntries)
     refreshTasks()
-    loadActiveGitHubProject()
+    loadActiveGitHubProject(true)
   }, [loadActiveGitHubProject, refreshTasks])
 
   useEffect(() => {
