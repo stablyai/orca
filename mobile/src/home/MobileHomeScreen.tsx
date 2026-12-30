@@ -368,6 +368,7 @@ export function MobileHomeScreen() {
                 ) : (
                   <MobileHomeAutomationsTab
                     active={id === tab}
+                    screenFocused={focused}
                     hosts={sortedHosts}
                     connectedHosts={data.connectedHosts}
                     hostCatalog={data.hostCatalog}

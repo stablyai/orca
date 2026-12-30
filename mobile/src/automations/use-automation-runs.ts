@@ -1,5 +1,5 @@
 import { translate } from '../i18n/mobile-i18n'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import {
   toAutomationOwnerPrecondition,
@@ -8,6 +8,7 @@ import {
 import { compareAutomationRunsNewestFirst } from '../../../src/shared/automations/history/automation-run-cursor'
 import { automationRunsRead } from './automation-operations'
 import { automationErrorMessage } from './automation-error'
+import { noteReadTap, PollRefusedError, readAfterTap, useReadTap } from './automation-read-tap'
 import type { MobileAutomationRow, MobileAutomationRun } from './automation-reply-schema'
 
 export type AutomationRunScope = {
@@ -40,7 +41,9 @@ export function useAutomationRuns(
   revision: number,
   connected: boolean,
   selected?: MobileAutomationRun,
-  observing = true
+  observing = true,
+  /** Changes when the user opens this list; null when the app opened it by itself. */
+  tap: string | null = ''
 ) {
   const records = useRef(new Map<string, MobileAutomationRun>())
   const histories = useRef(new Map<string, History>())
@@ -51,6 +54,8 @@ export function useAutomationRuns(
   const lock = useRef(false)
   const pending = useRef(false)
   const key = query ? JSON.stringify(query) : GLOBAL_SCOPE
+  const tapKey = useId()
+  useReadTap(tapKey, tap === null && !selected ? null : `${tap}\n${key}\n${selected?.id}`)
   const observation = useRef(observing)
   const scope = useRef(query)
   const selection = useRef(selected)
@@ -100,16 +105,18 @@ export function useAutomationRuns(
           if (!observation.current) {
             return
           }
-          const reply = await automationRunsRead.request(client, {
+          const params = {
             limit: 30,
             preview: true,
             ...requestScope,
             ...(cursor ? { cursor } : {})
-          })
+          }
+          const page = await readAfterTap(client, tapKey, (options) =>
+            automationRunsRead.request(client, params, options).then(automationRunsRead.interpret)
+          )
           if (!current()) {
             return
           }
-          const page = automationRunsRead.interpret(reply)
           unreadable ||= page.unreadableRuns > 0
           for (const run of page.runs) {
             records.current.set(run.id, run)
@@ -145,7 +152,7 @@ export function useAutomationRuns(
         }
         setError(null)
       } catch (failure) {
-        if (current()) {
+        if (current() && !(state.loaded && failure instanceof PollRefusedError)) {
           setError(automationErrorMessage(failure, translate))
         }
       } finally {
@@ -160,7 +167,7 @@ export function useAutomationRuns(
         }
       }
     },
-    [client, key]
+    [client, key, tapKey]
   )
   useEffect(() => {
     epoch.current++
@@ -196,10 +203,14 @@ export function useAutomationRuns(
     error,
     loadMore: () => {
       if (history.cursor) {
+        noteReadTap(tapKey)
         void load(history.cursor)
       }
     },
-    reload: () => void load(),
+    reload: () => {
+      noteReadTap(tapKey)
+      void load()
+    },
     /** The scope these runs were listed under; its owner fences full-row reads. */
     scope: query
   }

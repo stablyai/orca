@@ -47,6 +47,7 @@ export type HomeAutomationTarget = { hostId: string; server?: string }
 
 export function MobileHomeAutomationsTab(props: {
   active?: boolean
+  screenFocused?: boolean
   hosts: readonly HostProfile[]
   connectedHosts: readonly HostProfile[]
   hostCatalog: readonly HostCatalogEntry[]
@@ -72,7 +73,12 @@ export function MobileHomeAutomationsTab(props: {
   const { hostCapabilities } = useHostStatusGates({ hostId, client, connState: state })
   const [selection, setSelection] = useState<HomeAutomationTarget | null>(null)
   const server = selection?.hostId === hostId ? selection?.server : undefined
-  const relay = useAutomationServer({ client, hostCapabilities, authority: server ?? 'paired' })
+  const relay = useAutomationServer({
+    client,
+    hostCapabilities,
+    authority: server ?? 'paired',
+    active: props.active || server !== undefined
+  })
   const unavailable = !!server && !relay.client
   const { onHostChange, onOpenAutomation } = props
   useLayoutEffect(() => {
@@ -140,6 +146,7 @@ export function MobileHomeAutomationsTab(props: {
               client={server ? relay.client : client}
               server={relay.server}
               active={props.active !== false}
+              screenFocused={props.screenFocused !== false}
               host={host}
               state={props.hostStates[host.id]}
               onOpen={openAutomation}
@@ -162,6 +169,7 @@ export function MobileHomeAutomationsTab(props: {
 
 function HostAutomations(props: {
   active: boolean
+  screenFocused: boolean
   host: HostProfile
   client: RpcClient | null
   server?: MobileRelayHost
@@ -172,12 +180,20 @@ function HostAutomations(props: {
   const t = useMobileTranslation()
   const desktop = useHostDisplay(props.host).title
   const { client, server } = props
-  const catalog = useAutomationCatalog(props.host.id, client, server?.hostId)
+  // Only opening the tab counts as a tap; coming back to Home from a page does not.
+  const tap = props.active ? '' : null
+  const catalog = useAutomationCatalog(props.host.id, client, server?.hostId, {
+    reading: props.active && props.screenFocused,
+    tap
+  })
   const history = useAutomationRuns(
     client,
     null,
     catalog.revision,
-    catalog.connected && props.active
+    catalog.connected && props.active,
+    undefined,
+    !server || props.screenFocused,
+    tap
   )
   const enabled = useOptimisticEnabled(catalog)
   const reducedMotion = useReduceMotion()

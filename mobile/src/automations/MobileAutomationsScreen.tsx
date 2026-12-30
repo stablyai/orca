@@ -34,6 +34,7 @@ export function MobileAutomationsScreen() {
     run?: string | string[]
     runs?: string | string[]
     server?: string | string[]
+    reopened?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
   // Spent once the user picks another host, so switching back doesn't reopen the editor.
@@ -47,6 +48,7 @@ export function MobileAutomationsScreen() {
   const host = useHostProfile(hostId)
   const hostTitle = useHostDisplay(host).title
   const [authority, setAuthority] = useState(firstParam(params.server) || 'paired')
+  const [reopened, setReopened] = useState(firstParam(params.reopened) === '1')
   const [pickingHost, setPickingHost] = useState(false)
   const leaveGuard = useRef<AutomationLeaveGuard | null>(null)
   // A discard prompt may follow, so switch once the picker's sheet is gone.
@@ -85,6 +87,7 @@ export function MobileAutomationsScreen() {
           key={`${hostId}:${authority}`}
           hostId={hostId}
           client={selectedClient}
+          reopened={reopened}
           startInEditor={creating}
           startOnAutomation={opening}
           startOnRun={(opening && firstParam(params.run)) || undefined}
@@ -168,6 +171,7 @@ export function MobileAutomationsScreen() {
           if (next !== authority) {
             hostPicker.closeThen(() =>
               leaveThrough(leaveGuard, () => {
+                setReopened(false)
                 setCreating(false)
                 setOpening(undefined)
                 setAuthority(next)

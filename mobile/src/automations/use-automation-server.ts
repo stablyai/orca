@@ -11,13 +11,14 @@ export function useAutomationServer(args: {
   client: RpcClient | null
   hostCapabilities: readonly string[]
   authority: string
+  active?: boolean
 }) {
   const t = useMobileTranslation()
-  const { client, hostCapabilities, authority } = args
-  const { servers, serverClients } = useReachableServerClients(client, hostCapabilities)
+  const { client, hostCapabilities, authority, active = true } = args
+  const { servers, serverClients } = useReachableServerClients(client, hostCapabilities, active)
   const listedServer = servers?.find((server) => server.hostId === authority)
   const all = useRelayHosts(
-    authority !== 'paired' && !listedServer ? client : null,
+    active && authority !== 'paired' && !listedServer ? client : null,
     hostCapabilities,
     'all'
   )
