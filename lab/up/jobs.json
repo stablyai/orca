@@ -1,10 +1,40 @@
 {
-  "note": "arm64 Mac: the rest of the takeover sessions and the comparison, counted",
+  "note": "does more than 2 MiB written while closed cut the history in the older versions too",
   "jobs": [
     {
-      "os": "macos-15",
-      "rounds": "6927 6928",
-      "kinds": "takeover",
+      "os": "ubuntu-24.04",
+      "rounds": "6931",
+      "kinds": "handold-long",
+      "control": ""
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6931",
+      "kinds": "hand327-long",
+      "control": ""
+    },
+    {
+      "os": "ubuntu-24.04",
+      "rounds": "6931",
+      "kinds": "fresh-long",
+      "control": ""
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6932",
+      "kinds": "handold-long",
+      "control": ""
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6932",
+      "kinds": "hand327-long",
+      "control": ""
+    },
+    {
+      "os": "windows-2025",
+      "rounds": "6932",
+      "kinds": "fresh-long",
       "control": ""
     }
   ]

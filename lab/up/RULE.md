@@ -267,3 +267,15 @@ arm64 Mac takeover, extended before any result of 52648242433 was read: 2 hand32
 - History: the kept lines of each terminal are reported. The slow and the steady one must keep every line from the first, and the 300 fixed lines must all be there;
   the fast one at least 4,900. Fewer is BLOCKING as lost contents unless handold loses as much.
 - A session in which this build keeps the old service is counted apart. It is neither a pass nor a failure of the takeover.
+
+Takeover results (52648242433, 52648481679, 52647127471): every session took over, nothing repeated or missing, shells the same. Mac and Linux not blocking. The Mac's failed
+last step is a script fault: login stands between shell and host, and the one process reported is that host by its recorded id; corrected. Fresh and idle passed everywhere.
+Windows: hand327 6919 kept 2,088 lines of the fast terminal, handold 5,037 twice, so it BLOCKS until explained.
+
+Explanation to test, committed before any of its sessions: session-pending-output.ts keeps 2 MiB of a terminal's output while no app takes it and then drops all of it, and the next
+attach has only the live 1,000 rows. The file is the same in 1.4.326, 1.4.327 and this build. The short sessions wrote about 2.2 MB and more, the full ones about 1.9 MB.
+Kinds, rounds 6931 (Linux) and 6932 (Windows), one each: handold-long, hand327-long and fresh-long (no update at all), the app closed at least 75 seconds.
+
+- Confirmed if handold-long and fresh-long keep fewer than 4,900 lines of the fast terminal too: the loss is then "same as today" and doesn't block this build.
+- If handold-long keeps 4,900 or more on Windows, the explanation is wrong and the block stands.
+- Missing or repeated lines within what is kept, shells and leftovers are judged as before.

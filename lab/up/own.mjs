@@ -27,13 +27,16 @@ const OUTPUTS = [
   ['p', 'paced', 'P'],
   ['h', 'heavy', 'H']
 ]
-export async function ownService(round, kind) {
+export async function ownService(round, spec) {
+  // -long: the app stays closed until the fast terminal has surely passed the 2 MiB of output that is kept.
+  const kind = spec.replace('-long', ''),
+    long = kind !== spec
   // handold: the same takeover between two published versions, to compare with.
   const NEW = kind === 'handold' ? PREV : process.env.NEW
-  const id = `${round}-${kind}`,
+  const id = `${round}-${spec}`,
     r = {
       id,
-      kind,
+      kind: spec,
       round: +round,
       os: `${process.platform}-${process.arch}`,
       steps: [],
@@ -180,7 +183,7 @@ export async function ownService(round, kind) {
         if (hand) {
           L.install(NEW)
         }
-        await sleep(3000)
+        await sleep(long ? 75000 : 3000)
         n.atOpen = Object.fromEntries(OUTPUTS.map(([, name]) => [name, count(at(name))]))
         need(
           OUTPUTS.every(([, name]) => n.atOpen[name] > n.atQuit[name]),
@@ -278,7 +281,10 @@ export async function ownService(round, kind) {
       n.services = o.daemons()
       // After a takeover the host that owns the moved shells is still the old service's child, not the new one's.
       const all = L.procs()
-      const host = all.find((p) => p.pid === all.find((q) => q.pid === T.a.pid)?.ppid)
+      let host = all.find((p) => p.pid === all.find((q) => q.pid === T.a.pid)?.ppid)
+      if (/\/login /.test(host?.cmd ?? '')) {
+        host = all.find((p) => p.pid === host.ppid)
+      }
       const moved = new Set(/orca-terminal-host/.test(host?.cmd ?? '') ? [host.pid] : [])
       for (let size = -1; size !== moved.size;) {
         size = moved.size
