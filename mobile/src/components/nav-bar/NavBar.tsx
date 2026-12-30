@@ -14,18 +14,24 @@ import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion
 import { layout, pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { scrollListToTop, type ScrollableList } from '../list/scroll-to-top'
 import { useWorkingSweep } from '../motion/use-working-motion'
 import { MiddleCutFileName } from '../text/MiddleCutFileName'
+import type { ScrollableList } from '../list/list-place'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
 
 export const NAV_BAR_HEIGHT = 52
+/** With a title and a subtitle, which outgrow NAV_BAR_HEIGHT at larger text sizes. */
+export const navBarHeightAt = (textScale: number) =>
+  Math.max(
+    NAV_BAR_HEIGHT,
+    (type.navTitle.lineHeight + type.navSubtitle.lineHeight) * textScale + 2 * spacing.xs
+  )
 const HAIRLINE_FADE_PX = 12
 /** Puts a trailing icon's edge, not its button's, on the page margin. */
 const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 
 export type NavBarScrollProps = {
-  ref: (list: ScrollableList | null) => void
+  ref: (node: ScrollableList | null) => void
   onScroll: ReturnType<typeof Animated.event>
   scrollEventThrottle: number
 }
@@ -50,8 +56,7 @@ export function useNavBarScrollDivider() {
     [scrollY]
   )
   const dividerOpacity = useMemo(() => navBarDividerOpacity(scrollY), [scrollY])
-  const list = useRef<ScrollableList | null>(null)
-  const toTop = useCallback(() => scrollListToTop(list.current), [])
+  const list = useRef<ScrollableList>(null)
   const ref = useCallback(
     (node: ScrollableList | null) => {
       list.current = node
@@ -64,14 +69,14 @@ export function useNavBarScrollDivider() {
   return useMemo(
     () => ({
       dividerOpacity,
-      toTop,
+      list,
       scrollProps: {
         ref,
         onScroll,
         scrollEventThrottle: 16
       } satisfies NavBarScrollProps
     }),
-    [dividerOpacity, onScroll, ref, toTop]
+    [dividerOpacity, onScroll, ref]
   )
 }
 
@@ -284,7 +289,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomColor: colors.borderSubtle
   },
   bar: {
-    height: NAV_BAR_HEIGHT,
+    minHeight: NAV_BAR_HEIGHT,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react'
 import { Animated, StyleSheet, Text, View } from 'react-native'
+import { scrollListToTop } from '../../components/list/scroll-to-top'
 import { NAV_BAR_HEIGHT, useNavBarScrollDivider } from '../../components/nav-bar/NavBar'
 import {
   NAV_BAR_BUTTON_SIZE,
@@ -20,7 +21,7 @@ const TRAILING_EDGE_OFFSET = -(NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
 /** Scroll-only hairline state shared by a Home tab's header and its list, which a second tap on the tab takes to its top. */
 export function useMobileHomeTabTitle() {
   const title = useNavBarScrollDivider()
-  useSecondTabTap(title.toTop)
+  useSecondTabTap(() => scrollListToTop(title.list.current))
   return title
 }
 

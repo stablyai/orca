@@ -55,7 +55,11 @@ export const TerminalWebView = forwardRef<TerminalWebViewHandle, Props>(
       shown: props.shownAtMount ?? true
     }))
 
-    useImperativeHandle(ref, () => handle, [handle])
+    useImperativeHandle(
+      ref,
+      () => ({ ...handle, screenRows: () => documentRef.current?.screenRows() ?? null }),
+      [handle]
+    )
     // Commit the notify sink before mount; discarded renders must not mutate a callback’s live ref.
     useEffect(() => {
       receiveRef.current = receive

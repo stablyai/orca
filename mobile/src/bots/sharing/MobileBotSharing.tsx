@@ -3,7 +3,6 @@
 import { useState, type ReactNode } from 'react'
 import { Link, Link2, RefreshCw, RotateCw, Share2 } from 'lucide-react-native'
 import type { BotOwnedShare } from '../../../../src/shared/bots/sharing/bot-share-status'
-import { LoadingSpinner } from '../../components/feedback/LoadingSpinner'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
 import { ConfirmContent } from '../../components/sheets/ConfirmModal'
@@ -27,6 +26,7 @@ import { MobileBotShareFlow } from './MobileBotShareFlow'
 import { MobileSharedLinks } from './MobileSharedLinks'
 import { usePhoneBotShareLink, type PhoneShareLinkRead } from './use-phone-bot-share-link'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 type SettingsContext = {
   client: RpcClient | null
@@ -293,7 +293,7 @@ function SharingPage(props: {
               key="share"
               leading={
                 read.kind === 'loading' ? (
-                  <LoadingSpinner size={18} color={colors.textMuted} />
+                  <WaitSpinner color={colors.textMuted} />
                 ) : (
                   <Share2 size={18} color={colors.accentBlue} />
                 )

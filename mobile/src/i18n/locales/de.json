@@ -261,7 +261,6 @@
       "invalidPairingCode": "Kein gültiger Kopplungscode – vom Computer kopieren und erneut einfügen",
       "invalidQrCode": "Kein gültiger Orca-QR-Code",
       "openSettings": "Einstellungen öffnen",
-      "pairingFailed": "Kopplung fehlgeschlagen: {{error}}",
       "pasteCodeMessage": "Den Code kopieren, der auf dem Computer unter dem QR-Code angezeigt wird.",
       "pasteCodePlaceholder": "orca://pair?code=... oder den Code einfügen",
       "pasteCodeTitle": "Kopplungscode einfügen",
@@ -330,7 +329,6 @@
       "predictiveEchoStyle": "Stil für vorausgesagten Text"
     },
     "pairing": {
-      "connectTimedOut": "Dein Computer hat innerhalb von {{seconds}} Sekunden nicht geantwortet.",
       "codeExpired": "Dieser Code ist abgelaufen oder wurde bereits verwendet. Auf dem Computer einen neuen Code anzeigen.",
       "noAnswer": "Dein Computer hat nicht geantwortet. Vergewissere dich, dass er nicht im Ruhezustand ist und Orca geöffnet ist, und versuche es erneut.",
       "looking": "Dein Computer wird gesucht…",
@@ -2821,9 +2819,11 @@
       "connectionLog": "Verbindungsprotokoll",
       "pickComputer": "Verbindungsprotokoll für {{name}}, Computer auswählen",
       "more": "Weitere Aktionen",
-      "retrySending": "Erneut senden",
+      "sendFailed": "Bericht konnte nicht gesendet werden",
+      "copied": "Bericht kopiert",
+      "copyFailed": "Bericht konnte nicht kopiert werden",
       "sending": "Wird gesendet…",
-      "sent": "Diagnosedaten gesendet",
+      "sent": "Bericht an Orca gesendet",
       "stateWithAttempt": "{{state}} · Versuch {{attempts}}"
     },
     "mobileWebBundleProbeRow": {
@@ -2860,13 +2860,14 @@
       "openDesktop": "Orca muss auf dem Computer geöffnet sein, um Verbindungen anzunehmen.",
       "pairAfterUpdate": "Nach einem Update ist möglicherweise eine erneute Kopplung per QR-Code nötig.",
       "reconnectWifi": "Die WLAN-Verbindung auf beiden Geräten erneut herstellen.",
+      "getRelay": "Um Relay zu nutzen, auf dem Computer bei Orca anmelden und erneut koppeln.",
       "restartBothApps": "Bei anhaltenden Zeitüberschreitungen beide Apps neu starten.",
       "restartDesktop": "Orca neu starten – der Server für die mobile App startet mit Orca.",
       "restartTailscale": "Unter iOS/Android kann der Tunnel unbemerkt hängen bleiben: Tailscale in der Tailscale-App aus- und wieder einschalten.",
-      "restrictedNetwork": "Firmen- und Schulnetzwerke können P2P blockieren – einen persönlichen Hotspot ausprobieren.",
+      "restrictedNetwork": "Firmen- und Schulnetzwerke können direkte Verbindungen blockieren. Einen persönlichen Hotspot ausprobieren.",
       "retryHost": "Geh zurück zu deinen Computern und tippe einen an, um es erneut zu versuchen.",
-      "sameNetwork": "Beide Geräte müssen sich im selben LAN befinden (außer bei einer Verbindung über Tailscale).",
-      "sameSubnet": "Ethernet und WLAN müssen dasselbe Subnetz nutzen.",
+      "relayAnywhere": "Mit Orca Relay ist kein gemeinsames WLAN nötig. Es verbindet von überall.",
+      "sameNetwork": "Ohne Relay müssen Smartphone und Computer im selben Netzwerk oder beide in Tailscale sein.",
       "updateTailscale": "Die Tailscale-App aktualisieren – neuere Versionen beheben Fehler beim Wiederverbinden.",
       "vpnRouting": "Andere VPNs als Tailscale können lokalen Datenverkehr über einen entfernten Server leiten.",
       "wifiSignal": "Die WLAN-Signalstärke auf dem Smartphone prüfen.",
@@ -2893,7 +2894,6 @@
       "pairedCount": "{{count}} gekoppelt",
       "pairedHosts": "Gekoppelte Computer",
       "platform": "Plattform",
-      "reachable": "Unter {{endpoint}} erreichbar",
       "unexpectedResponse": "Unerwartete Antwort"
     },
     "webShellUpdateFailureCopy": {
@@ -3292,7 +3292,8 @@
     },
     "emptyState": {
       "connectComputer": "Computer verbinden",
-      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte."
+      "openSettingsMobile": "Orca auf dem Computer öffnen, dann Einstellungen → Mobilgeräte.",
+      "getOrca": "Noch kein Orca auf deinem Computer? Hol es dir auf orca.dev"
     },
     "automationsTab": {
       "connectDesktop": "Verbinde dich mit {{desktop}}, um Automatisierungen anzuzeigen und auszuführen.",
@@ -3820,7 +3821,9 @@
       "projectUnavailableOnHost": "Das Projekt dieses Eintrags ist auf diesem Host nicht verfügbar.",
       "searchFailed": "Suche fehlgeschlagen",
       "selectedAgentDisabled": "Der ausgewählte Agent ist deaktiviert. Wähle vor dem Erstellen einen aktivierten Agenten aus.",
-      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein."
+      "jiraLinkFailed": "Dieser Jira-Link konnte nicht geladen werden. Leere das Feld und füge den Link erneut ein.",
+      "noBase": "Der Ausgangsbranch wurde nicht gefunden. Wähle einen anderen und versuche es erneut.",
+      "noGitAccess": "Dein Computer konnte sich nicht beim Git-Server dieses Projekts anmelden."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} Hosts konfiguriert"
@@ -3830,7 +3833,7 @@
       "taskUnconfirmed": "Orca konnte nicht bestätigen, dass die Aufgabe gesendet wurde. Vor dem erneuten Senden den Arbeitsbereich prüfen.",
       "draftSaveFailed": "Änderungen am Entwurf konnten nicht gespeichert werden. Prüfe vor dem erneuten Senden den Arbeitsbereich.",
       "draftKept": "Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
-      "promptNeedsUpdate": "Aktualisiere Orca auf diesem Computer, um beim Start eine Aufgabe zu senden.",
+      "promptNeedsNewerOrca": "Zum Starten mit einer Aufgabe wird eine neuere Version benötigt.",
       "taskNotSent": "Die Aufgabe wurde nicht gesendet. Der Entwurf ist unter „Neuer Arbeitsbereich“ zu finden.",
       "newWorkspace": "Neuer Arbeitsbereich",
       "messageBot": "Nachricht an {{name}}",
@@ -3877,8 +3880,7 @@
       "noProject": "Kein Projekt",
       "noProjectNeedsNewerOrca": "Zum Starten ohne Projekt wird eine neuere Version benötigt.",
       "noProjectNeedsUpdate": "Orca aktualisieren",
-      "startWithoutProject": "Ohne Projekt starten",
-      "updateForNoProject": "Aktualisiere Orca auf diesem Computer, um ohne Projekt zu starten."
+      "startWithoutProject": "Ohne Projekt starten"
     }
   },
   "notifications": {
@@ -6179,6 +6181,12 @@
       "stageSomeFailed": "Einige Dateien konnten nicht vorgemerkt werden.",
       "unstageFailed": "Vormerkung für {{name}} konnte nicht aufgehoben werden.",
       "unstageSomeFailed": "Bei einigen Dateien konnte die Vormerkung nicht aufgehoben werden."
+    },
+    "gitErrors": {
+      "busy": "Git ist auf deinem Computer gerade beschäftigt. Versuche es gleich noch einmal.",
+      "changesInTheWay": "Einige deiner Änderungen sind im Weg. Committe oder verwirf sie zuerst.",
+      "pullFirst": "Das Remote hat neuere Commits. Führe zuerst einen Pull aus.",
+      "remoteUnreachable": "Dein Computer konnte das Git-Remote nicht erreichen. Versuche es noch einmal."
     },
     "fileList": {
       "stageAll": "Alle vormerken",
