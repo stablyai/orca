@@ -2,10 +2,12 @@
 // 1. rpcMissAccountChecks: 0 account checks on unrelated RPC misses at N=100 and N=1,000.
 // 2. listProfileResolutions: 0 profile-index resolutions when enumerating N=100 and N=1,000 offered shares.
 // 3. cleanupIdVisits: <= N entry visits locating foreign connections during leaveOtherAccounts at N=100 and N=1,000.
+// 4. liveSwitchFanout: 0 intermediate publications/refreshes during leaveOtherAccounts across N=100 and N=1,000 live links under 503.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SharedBotHostsState } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
 import { ORCA_CLOUD_TEAM_SHARING_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
 import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
@@ -30,15 +32,22 @@ import {
   sharedHostEndedAnswer
 } from '../bots/shared-with-me/runtime-environment-shared-hosts'
 import * as requestConnections from '../runtime/environments/connections/runtime-environment-request-connections'
+import { publishRuntimeEnvironmentDiagnostics } from '../runtime/environments/status/runtime-environment-diagnostics-broadcast'
 import type { ConnectorCloud } from '../connector-cloud/connector-cloud'
 import { registerSharedBotHostsHandlers } from './shared-bot-hosts'
 
+const mockWindows: {
+  webContents: {
+    isDestroyed: () => boolean
+    send: (channel: string, payload: SharedBotHostsState) => void
+  }
+}[] = []
 vi.mock('electron', () => ({
   ipcMain: {
     handle: () => {},
     removeHandler: () => {}
   },
-  BrowserWindow: { getAllWindows: () => [] }
+  BrowserWindow: { getAllWindows: () => mockWindows }
 }))
 
 const AWAY = { ok: false, status: 503, error: 'unavailable', retryAfterMs: null } as const
@@ -55,6 +64,7 @@ let savedTestSwitch: string | undefined
 beforeEach(() => {
   savedTestSwitch = process.env.ORCA_TEST_TEAM_SHARING
   delete process.env.ORCA_TEST_TEAM_SHARING
+  mockWindows.length = 0
 })
 
 afterEach(() => {
@@ -159,8 +169,15 @@ function seedSharesFile(dir: string, shares: unknown[]): void {
   )
 }
 
-function registerDesktop(dir: string) {
+function registerDesktop(
+  dir: string,
+  options: {
+    isFenced?: () => boolean
+    readShares?: () => Promise<unknown>
+  } = {}
+) {
   let signedInAccountCalls = 0
+  const switchListeners: ((account: string | null) => void)[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: desktop shared hosts only read these ConnectorCloud members.
   const cloud = {
     signedInAccount: () => {
@@ -168,23 +185,30 @@ function registerDesktop(dir: string) {
       return 'account-a'
     },
     isSigningOut: () => false,
-    onAccountSwitched: () => {},
+    onAccountSwitched: (listener: (account: string | null) => void) => {
+      switchListeners.push(listener)
+    },
     origin: () => 'https://cloud.example',
     invites: { up: false, listen: () => () => true, releaseShares: () => {} },
-    readShares: async () => AWAY,
+    readShares: options.readShares ?? (async () => AWAY),
     call: async () => AWAY
   } as unknown as ConnectorCloud
   const hosts = registerSharedBotHostsHandlers({
     userDataPath: dir,
     cloud: () => cloud,
-    isFenced: () => true,
+    isFenced: options.isFenced ?? (() => true),
     homes: { folderWorkspaceIds: () => [], deleteFolderWorkspace: async () => {} },
     phoneSharesChanged: () => {},
     ownAgents: () => ({ bots: [], hostKey: null }),
     onOwnKeyReady: () => {}
   })
   cleanups.push(() => hosts.stop())
-  return { hosts, signedInAccountCalls: () => signedInAccountCalls }
+  return {
+    hosts,
+    signedInAccountCalls: () => signedInAccountCalls,
+    notifyAccountSwitched: (next: string | null) =>
+      switchListeners.forEach((listener) => listener(next))
+  }
 }
 
 describe('desktop shared hosts scale contracts', () => {
@@ -360,6 +384,211 @@ describe('desktop shared hosts scale contracts', () => {
       expect(saved).not.toContain('share-unread-foreign')
       expect(saved).toContain(`share-${foreignCount}`)
       expect(saved).toContain(`share-${foreignCount + 1}`)
+    }
+  )
+
+  it.each([100, 1_000])(
+    'liveSwitchFanout emits 0 intermediate publications and 1 owner update/refresh across %i live links under 503, then recovers cleanly',
+    async (count) => {
+      const dir = tempDir()
+      seedSharesFile(
+        dir,
+        Array.from({ length: count }, (_, i) => makeShareEntry(i, 'account-a'))
+      )
+      const openEnvs = new Set(Array.from({ length: count }, (_, i) => `shared-bot-share-${i}`))
+      vi.spyOn(requestConnections, 'getRemoteRuntimeSharedControlDiagnostics').mockImplementation(
+        (envId) =>
+          openEnvs.has(envId)
+            ? {
+                state: 'ready',
+                pendingRequestCount: 0,
+                subscriptionCount: 0,
+                reconnectAttempt: 0,
+                lastConnectedAt: 1_000,
+                lastClose: null,
+                lastError: null
+              }
+            : null
+      )
+      const closedEnvs: string[] = []
+      vi.spyOn(requestConnections, 'closeRemoteRuntimeRequestConnection').mockImplementation(
+        (envId) => {
+          closedEnvs.push(envId)
+          openEnvs.delete(envId)
+        }
+      )
+
+      const published: SharedBotHostsState[] = []
+      let inTeardown = false
+      let teardownPublications = 0
+      mockWindows.push({
+        webContents: {
+          isDestroyed: () => false,
+          send: (channel, payload) => {
+            if (channel === 'sharedBotHosts:changed') {
+              published.push(payload)
+              if (inTeardown) {
+                teardownPublications += 1
+              }
+            }
+          }
+        }
+      })
+
+      let markInitialReadStarted: () => void = () => {}
+      const initialReadStarted = new Promise<void>((resolve) => {
+        markInitialReadStarted = resolve
+      })
+      let readSharesImpl: () => Promise<unknown> = async () => {
+        markInitialReadStarted()
+        return AWAY
+      }
+
+      openAccount(dir, 'account-a', true)
+      const { hosts, notifyAccountSwitched } = registerDesktop(dir, {
+        isFenced: () => false,
+        readShares: () => readSharesImpl()
+      })
+      await initialReadStarted
+      await hosts.refresh()
+
+      const beforeSwitch = hosts.state()
+      expect(beforeSwitch.hosts).toHaveLength(count)
+      expect(beforeSwitch.hosts.every((host) => host.link === 'live')).toBe(true)
+
+      let teardownAccountChecks = 0
+      for (const entry of hosts.store.list()) {
+        const value = entry.account
+        Object.defineProperty(entry, 'account', {
+          get: () => {
+            if (inTeardown) {
+              teardownAccountChecks += 1
+            }
+            return value
+          },
+          enumerable: true,
+          configurable: true
+        })
+      }
+
+      const origKeptForOthers = hosts.store.keptForOthers.bind(hosts.store)
+      vi.spyOn(hosts.store, 'keptForOthers').mockImplementation((account) => {
+        const result = origKeptForOthers(account)
+        inTeardown = true
+        return result
+      })
+      const origRemove = hosts.store.remove.bind(hosts.store)
+      vi.spyOn(hosts.store, 'remove').mockImplementation((ids) => {
+        inTeardown = false
+        origRemove(ids)
+      })
+      let refreshRequests = 0
+      let teardownRefreshes = 0
+      const origRefresh = hosts.refresh.bind(hosts)
+      vi.spyOn(hosts, 'refresh').mockImplementation(() => {
+        refreshRequests += 1
+        if (inTeardown) {
+          teardownRefreshes += 1
+        }
+        return origRefresh()
+      })
+
+      let markPostSwitchReadStarted: () => void = () => {}
+      const postSwitchReadStarted = new Promise<void>((resolve) => {
+        markPostSwitchReadStarted = resolve
+      })
+      let resolvePostSwitchRead: (value: unknown) => void = () => {}
+      const postSwitchRead = new Promise<unknown>((resolve) => {
+        resolvePostSwitchRead = resolve
+      })
+      readSharesImpl = () => {
+        markPostSwitchReadStarted()
+        return postSwitchRead
+      }
+
+      published.length = 0
+      closedEnvs.length = 0
+
+      // Live A -> B switch while Orca Cloud stays 503.
+      openAccount(dir, 'account-b', true)
+      notifyAccountSwitched('account-b')
+      await postSwitchReadStarted
+
+      expect(teardownPublications).toBe(0)
+      expect(teardownRefreshes).toBe(0)
+      expect(teardownAccountChecks).toBe(0)
+      expect(published).toEqual([{ hosts: [], sharing: true, requests: [] }])
+      expect(refreshRequests).toBe(1)
+      expect(closedEnvs).toHaveLength(count)
+      expect(new Set(closedEnvs).size).toBe(count)
+      expect(hosts.store.list()).toEqual([])
+      expect(listSharedHostEnvironments()).toEqual([])
+      expect(sharedHostKey('shared-bot-share-0')).toBeNull()
+      expect(hosts.phones.phoneShares()).toEqual({ shares: [], requests: [] })
+
+      // Closed links unsubscribed diagnostics: late events for old links must not publish.
+      publishRuntimeEnvironmentDiagnostics({
+        environmentId: 'shared-bot-share-0',
+        transportGeneration: 2,
+        diagnostics: {
+          state: 'ready',
+          pendingRequestCount: 0,
+          subscriptionCount: 0,
+          reconnectAttempt: 0,
+          lastConnectedAt: 2_000,
+          lastClose: null,
+          lastError: null
+        }
+      })
+      expect(published).toHaveLength(1)
+
+      // Post-switch 503 completes; old keys stay removed on disk.
+      resolvePostSwitchRead(AWAY)
+      await hosts.settled()
+      await hosts.flushed()
+      const saved = readFileSync(join(dir, SHARED_BOT_HOSTS_FILENAME), 'utf8')
+      expect(saved).not.toContain('share-0')
+      expect(saved).not.toContain('secretKeyB64')
+      expect(hosts.state()).toEqual({ hosts: [], sharing: true, requests: [] })
+
+      // Clean recovery when Orca Cloud answers for account B, and ordinary link updates still fire.
+      readSharesImpl = async () => ({
+        ok: true,
+        value: {
+          shares: [
+            {
+              shareId: 'share-b1',
+              botId: 'bot-b1',
+              botName: 'Nova',
+              ownerName: 'Bea',
+              hostOnline: false,
+              state: 'ready',
+              held: []
+            }
+          ]
+        }
+      })
+      await hosts.refresh()
+      await hosts.flushed()
+
+      expect(hosts.state().hosts).toMatchObject([{ shareId: 'share-b1', botName: 'Nova' }])
+      expect(hosts.store.list().map((e) => ({ shareId: e.shareId, account: e.account }))).toEqual([
+        { shareId: 'share-b1', account: 'account-b' }
+      ])
+      publishRuntimeEnvironmentDiagnostics({
+        environmentId: 'shared-bot-share-b1',
+        transportGeneration: 1,
+        diagnostics: {
+          state: 'ready',
+          pendingRequestCount: 0,
+          subscriptionCount: 0,
+          reconnectAttempt: 0,
+          lastConnectedAt: 3_000,
+          lastClose: null,
+          lastError: null
+        }
+      })
+      expect(published.at(-1)?.hosts).toMatchObject([{ shareId: 'share-b1', link: 'live' }])
     }
   )
 })

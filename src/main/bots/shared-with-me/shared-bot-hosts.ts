@@ -59,6 +59,7 @@ export class SharedBotHosts {
   private readonly now: () => number
   private loaded: Promise<void> | null = null
   private stopped = false
+  private closingBatch = 0
   private readonly sharing = new CloudSharesSupport(() => this.deps.account())
   /** This computer's phones' keys to the shared agents. */
   readonly phones: SharedBotPhoneGrants
@@ -289,16 +290,22 @@ export class SharedBotHosts {
     await this.ready()
     const others = this.store.keptForOthers(account)
     if (others.size > 0) {
-      for (const entry of this.store.list()) {
-        const { shareId } = entry
-        if (others.has(shareId)) {
-          this.closeEntryLink(shareId, entry.environmentId)
+      this.closingBatch += 1
+      try {
+        for (const entry of this.store.list()) {
+          const { shareId } = entry
+          if (others.has(shareId)) {
+            this.closeEntryLink(shareId, entry.environmentId)
+          }
         }
+      } finally {
+        this.closingBatch -= 1
       }
       this.store.remove(others)
     }
     this.offerWaits.clearBackoff()
     this.shares = null
+    this.sharing.forgetIfSwitched(() => {})
   }
 
   /** Accept: keeps the share and runs its accept and pairing; false when it isn't offered now. */
@@ -392,9 +399,16 @@ export class SharedBotHosts {
       link = sharedBotHostLink({
         environmentId: entry.environmentId,
         hasCredential: () => hasRelayCredential(this.store.get(entry.shareId), this.now()),
-        onHostFullChanged: () => this.publish(),
+        onHostFullChanged: () => {
+          if (this.closingBatch === 0) {
+            this.publish()
+          }
+        },
         // The host refused this device, or dropped it while live (a revoke closes it): the cloud says.
         onLinkChanged: (next, previous) => {
+          if (this.closingBatch > 0) {
+            return
+          }
           this.publish()
           if (next === 'unpaired' || (previous === 'live' && next === 'offline')) {
             void this.refresh()
