@@ -104,7 +104,8 @@ export function claudeManagedSettingsRefuse(error: unknown, option: string): boo
 
 const MAX_REMEMBERED = 32
 
-const CHANGEABLE_VERSION_TTL_MS = 10_000
+// A script or version manager's shim stays the same file when the Claude behind it changes.
+const INSTALLED_VERSION_TTL_MS = 10_000
 const UNREAD_VERSION_RETRY_MS = 10 * 60_000
 
 export type ClaudeCliLaunch = {
@@ -145,12 +146,10 @@ export type ClaudeCliFlagSupport = {
   ) => Promise<ClaudeCliFlagFact>
   /** Warm the version cache without waiting; failures remain retryable. */
   prewarm: (launch: ClaudeCliLaunch) => void
-  /** The version this launch would start, as last read for its file; `changeable` reads it again
-   *  after a moment, for a program whose file stays the same when its version changes. */
-  installed: (
-    launch: ClaudeCliLaunch,
-    changeable: boolean
-  ) => Promise<{ program: string; version: string | null }>
+  /** The version this launch would start, read again after a moment or an update. */
+  installed: (launch: ClaudeCliLaunch) => Promise<{ program: string; version: string | null }>
+  /** An update ended, so `installed` trusts no read that began before now. */
+  noteCliUpdateFinished: () => void
   /** Remember explicit flag rejection for this binary and cwd, and for the account if policy refused it. */
   observeExit: (
     launch: Pick<ClaudeCliLaunch, 'command' | 'prefixArgs' | 'cwd' | 'env'>,
@@ -210,6 +209,7 @@ export function createClaudeCliFlagSupport(
     return key === null ? null : JSON.stringify([key, launch.prefixArgs ?? []])
   }
   const known = new Map<string, BinaryFacts>()
+  let updatedAt = -Infinity
   const probing = new Map<string, { settled: Promise<void>; startedAt: number }>()
   const touch = (key: string): BinaryFacts => {
     const facts = known.get(key) ?? {
@@ -227,9 +227,9 @@ export function createClaudeCliFlagSupport(
     return facts
   }
   // Failed probes stay retryable; cache only versions and explicit flag rejections.
-  const settle = (key: string, version: string | null): void => {
+  const settle = (key: string, version: string | null, readAt: number): void => {
     const facts = touch(key)
-    facts.readAt = deps.now()
+    facts.readAt = readAt
     facts.version = version ?? facts.version
   }
   const versionOf = (key: string): string | undefined =>
@@ -267,6 +267,7 @@ export function createClaudeCliFlagSupport(
     return claudeVersionReaches(facts.version, flag.firstVersion) ? 'supported' : 'unsupported'
   }
   const probe = (key: string, launch: ClaudeCliLaunch) => {
+    const startedAt = deps.now()
     const settled = deps
       .probe(launch.command, {
         cwd: launch.cwd,
@@ -275,11 +276,11 @@ export function createClaudeCliFlagSupport(
         timeoutMs: CLAUDE_CLI_FLAG_PROBE_KILL_AFTER_MS
       })
       .then(
-        (version) => settle(key, version),
-        () => settle(key, null)
+        (version) => settle(key, version, startedAt),
+        () => settle(key, null, startedAt)
       )
       .finally(() => probing.delete(key))
-    const started = { settled, startedAt: deps.now() }
+    const started = { settled, startedAt }
     probing.set(key, started)
     return started
   }
@@ -313,19 +314,21 @@ export function createClaudeCliFlagSupport(
         () => {}
       )
     },
-    installed: async (launch, changeable) => {
+    noteCliUpdateFinished: () => {
+      updatedAt = deps.now()
+    },
+    installed: async (launch) => {
       const key = await keyOf(launch)
       if (key === null) {
         return { program: launch.command, version: null }
       }
-      const facts = known.get(key)
-      const ttl =
-        facts?.version === undefined
-          ? UNREAD_VERSION_RETRY_MS
-          : changeable
-            ? CHANGEABLE_VERSION_TTL_MS
-            : Infinity
-      if (facts?.readAt === undefined || deps.now() - facts.readAt > ttl) {
+      const current = (): boolean => {
+        const { version, readAt = -Infinity } = known.get(key) ?? {}
+        const ttl = version === undefined ? UNREAD_VERSION_RETRY_MS : INSTALLED_VERSION_TTL_MS
+        return readAt >= updatedAt && deps.now() - readAt <= ttl
+      }
+      // A second read replaces one that was already running when an update ended.
+      for (let reads = 0; reads < 2 && !current(); reads += 1) {
         await within((probing.get(key) ?? probe(key, launch)).settled, deps.budgetMs)
       }
       return { program: key, version: versionOf(key) ?? null }
