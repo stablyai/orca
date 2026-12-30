@@ -68,6 +68,7 @@ import { useMobileNativeChatDraftInputs } from '../../session/native-chat/compos
 import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatRidingColumn } from '../../session/native-chat/composer/menus/MobileNativeChatRidingColumn'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
+import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
 
 export function MobileBotItemPage({
   client,
@@ -127,6 +128,8 @@ export function MobileBotItemPage({
   // One item on one host: its view, its pending comments and its asks' held answers.
   const itemKey = botItemAskCardKey(hostKey, bot.id, uid)
   const view = usePhoneBotItemView({ client, itemKey, uid, reads })
+  const closes = useHeldItemCloses(hostKey)
+  const item = useMemo(() => view.item && withHeldClose(view.item, closes), [view.item, closes])
   const now = useNow(60_000)
   const lastEventId = view.events.at(-1)?.id ?? ''
   const takesImages = useRouteCapability(BOTS_ITEM_COMMENT_ATTACHMENTS_RUNTIME_CAPABILITY)
@@ -171,8 +174,11 @@ export function MobileBotItemPage({
     () => (view.item ? botItemOpenAsk(view.item, view.events) : null),
     [view.item, view.events]
   )
-  // A reply already on its way answers its question, before the host's read says so.
-  const replying = pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
+  // A reply already on its way answers its question, and a close held here ends it, before the host's
+  // read says so.
+  const replying =
+    item !== view.item ||
+    pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
@@ -201,7 +207,6 @@ export function MobileBotItemPage({
     onOpenWorker,
     onOpenFile: openLinkFile
   })
-  const item = view.item
   const titleScroll = useBotItemPageTitleScroll(jump)
   const rides = roomBelow !== undefined
   const columnRef = useRef<HostInstance>(null)

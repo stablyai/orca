@@ -8,6 +8,7 @@ import {
   type ViewStyle
 } from 'react-native'
 import { composerInputStylesSheet } from '../components/composer-input/composer-input-styles'
+import { DIM_FADE } from '../components/motion/dim-fade'
 import { TextField } from '../components/composer-input/TextField'
 import { MobileTerminalLiveInputStatus } from '../terminal/session/input-controls/MobileTerminalLiveInputStatus'
 import {
@@ -77,6 +78,7 @@ export function MobileSessionCommandDock({
   onOverlapChange?: (overlap: number) => void
 }) {
   const inputStyles = useThemedStyles(composerInputStylesSheet)
+  const offStyle = [inputStyles.disabled, DIM_FADE]
   const dockStyles = useThemedStyles(terminalDockStylesSheet)
   const rail = useSessionTerminalKeyRail(controller)
   const live = useContext(MobileDictationLiveContext)
@@ -152,7 +154,7 @@ export function MobileSessionCommandDock({
       dictationEnabled={dictationEnabled}
       buttonStyle={buttonStyle}
       dictationCancelRef={dictationCancelRef}
-      disabledButtonStyle={inputStyles.disabled}
+      disabledButtonStyle={offStyle}
       onDictationToggle={handleDictationToggle}
       onDictationPressIn={handleDictationPressIn}
       onDictationPressOut={handleDictationPressOut}
@@ -204,7 +206,7 @@ export function MobileSessionCommandDock({
                         canSend={canSend}
                         keyboardUp={keyboardLift > 0}
                         buttonStyle={inputStyles.ghostButton}
-                        disabledButtonStyle={inputStyles.disabled}
+                        disabledButtonStyle={offStyle}
                         onShowKeyboard={controller.liveInput.focusLiveInput}
                         onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}
                       />
@@ -232,7 +234,7 @@ export function MobileSessionCommandDock({
             keyboardUp={keyboardLift > 0}
             dictating={dictating}
             buttonStyle={inputStyles.controlButton}
-            disabledButtonStyle={inputStyles.disabled}
+            disabledButtonStyle={offStyle}
             onAttachImage={() => void attachImage('library')}
             onAttachFile={() => void attachImage('files')}
             onDismissKeyboard={controller.terminalSend.dismissSoftwareKeyboard}

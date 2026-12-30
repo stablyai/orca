@@ -13,7 +13,7 @@ import { defineHostQuery } from '../../query/host-query'
 import { ReadCrossedReconnectError } from '../../query/host-query-errors'
 import { hostConnectionEpoch } from '../../query/host-status-query'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { acceptedDeletes } from './accepted-deletes'
+import { acceptedRowWrites } from './accepted-row-writes'
 import {
   appendHomeAgentEntries,
   type HomeAgentBot,
@@ -38,7 +38,7 @@ export type HomeWorktreeCounts = {
   totalWorktrees: number
   activeCount: number
   agents: readonly HomeAgentEntry[]
-  deletesSeen?: number
+  writesSeen?: number
   /** Unread rows' ids, for the rows Home draws over a hidden home (a group room). */
   unreadWorktreeIds?: readonly string[]
   /** Bot homes, which Bots lists instead of the workspace list. Never stored. */
@@ -61,7 +61,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
   family: HOME_WORKTREE_COUNTS_FAMILY,
   fetch: async (client, _target, _input, previous, { hostId }) => {
     // Bot homes are listed as bots, not worktrees; a host too old to name them keeps today's count.
-    const deletesSeen = acceptedDeletes()
+    const writesSeen = acceptedRowWrites()
     const epoch = hostConnectionEpoch(client)
     const bots = readHostBots(client, hostBotsKey(hostId))
     const catalog = await readWorktreeCatalogSnapshot(client, previous?.catalog)
@@ -104,7 +104,7 @@ export const homeWorktreeCountsQuery = defineHostQuery<
       totalWorktrees,
       activeCount,
       agents,
-      deletesSeen,
+      writesSeen,
       unreadWorktreeIds,
       botHomeWorktreeIds,
       catalog,

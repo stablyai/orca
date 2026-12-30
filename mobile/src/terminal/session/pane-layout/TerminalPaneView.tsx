@@ -24,6 +24,8 @@ import type {
 import type { RuntimeMobileTerminalTheme } from '../../../../../src/shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
 import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
 import { MobileSplitPaneHeadingContent } from '../../../session/tabs/MobileSplitPaneHeadingContent'
+import type { TerminalResumeState } from '../streaming/terminal-stream-resume'
+import { TerminalFirstOutput } from './TerminalFirstOutput'
 
 const PANE_HEADING_HEIGHT = 44
 
@@ -65,6 +67,9 @@ type TerminalPaneViewProps = {
   onOpenUrl: (handle: string, url: string) => void
   onTextScaleChange: (scale: number) => void
   onCellBoxChange: (handle: string) => void
+  terminalResume: TerminalResumeState
+  connected: boolean
+  onRetry: (handle: string) => void
 }
 
 export function TerminalPaneView({
@@ -99,7 +104,10 @@ export function TerminalPaneView({
   onFileTap,
   onOpenUrl,
   onTextScaleChange,
-  onCellBoxChange
+  onCellBoxChange,
+  terminalResume,
+  connected,
+  onRetry
 }: TerminalPaneViewProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -237,6 +245,12 @@ export function TerminalPaneView({
             />
           </MotionView>
         </View>
+        <TerminalFirstOutput
+          handle={handle}
+          terminalResume={terminalResume}
+          shown={visible && connected}
+          onRetry={onRetry}
+        />
         {/* A split pane already ends above the keyboard; a full pane sits under the lifted dock. */}
         <MotionView
           ref={keepsKeyboard}

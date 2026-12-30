@@ -50,6 +50,7 @@ import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
 import { MobileBotItemsTab } from '../items/MobileBotItemsTab'
 import { MobileBotPanelHeader, type PanelTab } from './MobileBotPanelHeader'
 import { useBotItemMoves } from '../items/use-bot-item-moves'
+import { useNeedsYouAnswersOwner } from '../items/needs-you-held-answers'
 import { usePhoneBotItems } from '../items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from '../items/use-phone-bot-item-walk'
 import { openBotItemWorker } from '../items/bot-item-worker-open'
@@ -115,6 +116,8 @@ export function MobileBotPanel(props: {
   const listShown = props.shown && !direct
   const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
+  // Behind an item opened alone there is no list to own them.
+  useNeedsYouAnswersOwner(props.shown && direct, showToast)
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -199,7 +202,7 @@ export function MobileBotPanel(props: {
     refresh: props.routeBot.refresh,
     online: props.online
   })
-  const moves = useBotItemMoves({ client: props.client, hostName: props.hostName, showToast })
+  const moves = useBotItemMoves({ ...props, showToast })
   // A write the host took ends the selection it came from.
   const clearOnWrite = (ok: boolean): boolean => {
     if (ok) {
@@ -286,6 +289,7 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
+          panelShown={props.shown}
           listVisible={props.shown && pager.page === null}
           showToast={showToast}
         />
