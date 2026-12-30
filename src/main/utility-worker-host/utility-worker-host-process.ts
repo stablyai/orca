@@ -15,6 +15,7 @@ import type { HostedWorker } from './hosted-worker'
 import {
   utilityWorkerHeapTotal,
   type UtilityWorkerHeapReport,
+  type UtilityWorkerSpawn,
   type UtilityWorkerHostRequest
 } from './utility-worker-host-protocol'
 
@@ -24,6 +25,11 @@ export type Host = {
   ready: boolean
   queued: { request: Extract<UtilityWorkerHostRequest, { type: 'spawn' }>; port: MessagePortMain }[]
   workers: Map<number, HostedWorker>
+  remote: Map<
+    number,
+    { id: number; name: UtilityWorkerSpawn['name']; fail: (error: Error) => void }
+  >
+  lostRemote?: { id: number; name: UtilityWorkerSpawn['name'] }[]
   readyTimer: ReturnType<typeof setTimeout>
   idleTimer?: ReturnType<typeof setTimeout>
   pendingAcks: number[]
@@ -37,27 +43,39 @@ export type Host = {
   /** Highest sampled total heap in this host process; triggers faster idle exit after bursts. */
   peakHeapBytes: number
   idleExitShortened: boolean
+  /** Replaced for new work; it stops once its last live worker ends. */
+  detached?: boolean
 }
 
 const HOST_IDLE_EXIT_MS = 30_000
 const HOST_HIGH_MEMORY_IDLE_BYTES = 128 * 2 ** 20
 const HOST_HIGH_MEMORY_IDLE_EXIT_MS = 2_000
+const DETACHED_HOST_EXIT_MS = 2_000
 
 /** Exits bloated idle hosts quickly so burst allocator pages return to the OS. */
 export function scheduleHostIdleExit(host: Host, onIdle: () => void): void {
-  if (host.retired || host.workers.size > 0 || host.idleTimer) {
+  if (host.retired || host.workers.size + host.remote.size > 0 || host.idleTimer) {
     return
   }
   const highMemory = host.peakHeapBytes >= HOST_HIGH_MEMORY_IDLE_BYTES
   host.idleExitShortened = highMemory
   host.idleTimer = setTimeout(
     () => {
-      if (!host.retired && host.workers.size === 0) {
+      if (!host.retired && host.workers.size + host.remote.size === 0) {
         onIdle()
       }
     },
     highMemory ? HOST_HIGH_MEMORY_IDLE_EXIT_MS : HOST_IDLE_EXIT_MS
   )
+  host.idleTimer.unref?.()
+}
+
+/** A detached host may never confirm a terminate, so workers already told to stop don't hold it. */
+export function scheduleDetachedHostExit(host: Host, onExit: () => void): void {
+  if (host.retired || host.idleTimer || ![...host.workers.values()].every((w) => w.terminating)) {
+    return
+  }
+  host.idleTimer = setTimeout(onExit, DETACHED_HOST_EXIT_MS)
   host.idleTimer.unref?.()
 }
 
@@ -75,7 +93,7 @@ export function recordHostHeapSample(
   host.heap = report
   host.peakHeapBytes = Math.max(host.peakHeapBytes, utilityWorkerHeapTotal(report))
   if (
-    host.workers.size === 0 &&
+    host.workers.size + host.remote.size === 0 &&
     host.idleTimer !== undefined &&
     !host.idleExitShortened &&
     host.peakHeapBytes >= HOST_HIGH_MEMORY_IDLE_BYTES

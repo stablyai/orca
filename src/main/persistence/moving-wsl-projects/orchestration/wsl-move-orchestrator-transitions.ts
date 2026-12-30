@@ -218,9 +218,13 @@ function outcomeRecord(
             },
             now,
             // Refused after the move slept the user's terminals: an attempt, counted in total.
-            context.paused && outcome.reason === 'export-incomplete'
+            // Too large is this build's one answer, even when its record is an older build's.
+            context.paused &&
+              (outcome.reason === 'export-incomplete' || outcome.reason === 'manifest-too-large')
               ? { attempts: record.attempts + 1, appVersion }
-              : {}
+              : outcome.reason === 'manifest-too-large'
+                ? { appVersion }
+                : {}
           )
     case 'waiting':
       return withWslMoveOrchestratorState(

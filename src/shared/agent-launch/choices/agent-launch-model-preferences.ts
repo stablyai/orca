@@ -90,7 +90,7 @@ export function checkAgentLaunchModelPreferences(args: {
     const supported = args.listedEfforts
       ? ` Supported efforts: ${args.listedEfforts.join(', ')}.`
       : ''
-    if (args.agent === 'opencode' && args.model.includes('#')) {
+    if ((args.agent === 'opencode' || args.agent === 'opencode2') && args.model.includes('#')) {
       return refuse(
         'invalid_argument',
         'Cannot combine --effort with an OpenCode model that already includes a #variant.'

@@ -51,7 +51,7 @@ export async function readModelMenuCatalog(
             }
           }
           beforeSend()
-          return callStructuredAgentSession<AgentSessionModelCatalogResult>(
+          return callStructuredAgentSession(
             scope.target,
             'agentSession.modelCatalog',
             {

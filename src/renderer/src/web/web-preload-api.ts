@@ -1,5 +1,6 @@
 import type { PreloadApi } from '../../../preload/api-types'
 import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { noopUnsubscribe } from './preload-api/web-storage'
 import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {
   createClaudeAccountsApi,
@@ -71,10 +72,14 @@ export function installWebPreloadApi(): void {
   window.api = withFallback(createWebPreloadApi(), []) as PreloadApi
 }
 
-function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins' | 'speech'> & {
+function createWebPreloadApi(): Omit<
+  Partial<PreloadApi>,
+  'settings' | 'plugins' | 'speech' | 'sparsePresets'
+> & {
   settings: Partial<PreloadApi['settings']>
   plugins: Partial<PreloadApi['plugins']>
   speech: Partial<PreloadApi['speech']>
+  sparsePresets: Partial<PreloadApi['sparsePresets']>
 } {
   return {
     ...createWebAppApi(),
@@ -114,6 +119,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     runtimeEnvironments: createRuntimeEnvironmentsApi(),
     repos: createReposApi(),
     worktrees: createWorktreesApi(),
+    // The paired server owns its presets and sends no event for them.
+    sparsePresets: { onChanged: () => noopUnsubscribe },
     workspaceCleanup: createWorkspaceCleanupApi(),
     workspaceSpace: createWebWorkspaceSpaceApi(),
     fs: createFileApi(),

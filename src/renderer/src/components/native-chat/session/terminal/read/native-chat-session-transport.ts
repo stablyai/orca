@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   NativeChatApi,
   NativeChatAppendedMessages
@@ -32,7 +33,7 @@ export const RUNTIME_NATIVE_CHAT_RECONNECT_MS = 2_000
 
 /** Label only method/version blocks as update requirements; transient failures need generic copy (KTD-4). */
 export function toRuntimeNativeChatErrorMessage(err: unknown): string {
-  if (err instanceof RuntimeRpcCallError && err.code === 'method_not_found') {
+  if (isMethodMissing(err, HOSTS_BEFORE.v1_4_105)) {
     return runtimeTooOldMessage()
   }
   if (isRuntimeCompatBlockError(err)) {

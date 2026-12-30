@@ -49,6 +49,8 @@ export type AgentSessionRewindResult = {
   epoch: string
   sequence?: number
   filesRestored?: boolean
+  /** The restore kept untracked files because it could not tell whether they predate the message. */
+  filesKeptOfUnknownAge?: boolean
   filesRollbackIncomplete?: boolean
   filesPartlyRestored?: AgentSessionRewindPartlyRestored
 }
@@ -63,6 +65,7 @@ export const AgentSessionRewindRecordSchema = lazyZodSchema(() =>
     expectedEpoch: Key,
     restoreFiles: z.boolean().optional(),
     filesRestored: z.boolean().optional(),
+    filesKeptOfUnknownAge: z.boolean().optional(),
     filesRollbackIncomplete: z.boolean().optional(),
     filesPartlyRestored: z.object({ folder: z.string(), backupDir: z.string() }).optional(),
     contextClearOperationId: Key.optional(),
@@ -146,7 +149,9 @@ export function savedRewindKeys(submissions: readonly AgentJournalSubmission[]) 
     hasSubmission: (itemId: string) => providerKeys.has(itemId),
     nativeIdentity: (itemId: string) => {
       const key = parseAgentJournalItemKey(providerKey(itemId))
-      return key?.provider === 'claude' || key?.provider === 'codex' ? key : null
+      return key?.provider === 'claude' || key?.provider === 'codex' || key?.provider === 'zcode'
+        ? key
+        : null
     }
   }
 }

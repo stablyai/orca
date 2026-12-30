@@ -193,7 +193,8 @@ export function withIndependentNativeChatComposerDraft(
   const replaces = kept === '' || isLoneStructuredAgentSessionConversationCommand(kept)
   const text = returned.trim() === '' ? base.text : replaces ? returned : `${kept}\n\n${returned}`
   const document =
-    text === base.text
+    text === base.text ||
+    (!base.document && !contribution.document && !base.skillOrigin && !contribution.skillOrigin)
       ? base.document
       : replaces
         ? (contribution.document ?? promptTextContent(returned))

@@ -1,5 +1,6 @@
 import type { AgentModelCatalogReadParams } from '../../agent-model-catalog/agent-model-catalog-service-contract'
 import type { AgentSessionModelCatalogResult } from '../../../../shared/agent-session/agent-session-wire'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
 import { finishedListingIds } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
@@ -119,6 +120,12 @@ export async function readStructuredAgentSessionOptionsAtRest(
         ? false
         : null
       : decodeStructuredAgentSessionOptionValue('fastMode', saved.fastMode)
+  const ultracode =
+    saved.ultracode === undefined
+      ? rules?.acceptsKey('ultracode')
+        ? saved.effort === ULTRACODE_EFFORT
+        : null
+      : decodeStructuredAgentSessionOptionValue('ultracode', saved.ultracode)
   // An unknown model is one the client already treats as unconfirmed. Only a real listing names the
   // account's default; a built-in list's default is a guess, so with none the client keeps its own.
   const model =
@@ -164,6 +171,7 @@ export async function readStructuredAgentSessionOptionsAtRest(
     current: {
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
+      ...(typeof ultracode === 'boolean' ? { ultracode } : {}),
       ...(typeof fastMode === 'boolean' ? { fastMode } : {}),
       ...(serviceTier ? { serviceTier } : {}),
       defaulted

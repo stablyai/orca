@@ -70,7 +70,7 @@ export function appliedSavedArguments(args: {
     return undefined
   }
   try {
-    const settings = args.runtime.requireStore().getSettings()
+    const settings = args.runtime.parts.host.requireStore().getSettings()
     // What the chat's own launch reads and filters.
     const saved = structuredAgentConfiguredArgs(agent, settings)
     if (args.chat) {
@@ -82,7 +82,7 @@ export function appliedSavedArguments(args: {
       requested: args.requested,
       launchedArgs: terminal?.launchConfig?.agentArgs ?? '',
       launchedOptions: terminal?.ptyId
-        ? args.runtime.terminalRunFacts.readUntypedLaunchSessionOptions(
+        ? args.runtime.parts.records.terminalRunFacts.readUntypedLaunchSessionOptions(
             terminal.ptyId,
             terminal.incarnationId ?? null
           )

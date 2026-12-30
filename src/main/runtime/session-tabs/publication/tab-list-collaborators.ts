@@ -83,6 +83,7 @@ export function createTabListCollaborators(
   const projection = new SessionTabProjection(deps, {
     lists,
     theme,
+    tabs,
     titles: labels.sessionTitles,
     captureMainOwnership: () => tabs.captureMainOwnership()
   })

@@ -263,6 +263,15 @@ export async function runCleanupScenario(args: {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub exposes only cleanup host methods and delegates deletion to real removeWorktree.
   const runtime = {
     parts: {
+      bots: {},
+      host: {
+        readStoreInstallationId: async () => undefined,
+        getLocalProvider: () => ({
+          listProcesses: () => Promise.resolve([]),
+          inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
+        })
+      },
+      orchestration: { getExistingOrchestrationDb: () => db },
       queries: {
         listTerminals: () =>
           Promise.resolve({ terminals, totalCount: terminals.length, truncated: false })
@@ -271,33 +280,34 @@ export async function runCleanupScenario(args: {
         hostPRCache: null,
         listHostPRCacheWorktrees: async () => ({ worktrees: [], repos: [] })
       },
-      events: { notifyWorkspaceCleanupRunFinished: () => {} },
-      overview: { getWorktreePs }
+      events: {
+        clientEvents: { on: () => () => {} },
+        subscriptions: { register: () => {} },
+        notifyWorkspaceCleanupRunFinished: () => {}
+      },
+      overview: { getWorktreePs },
+      workspaces: {
+        workspaceLifecycle: new WorkspaceLifecycleQueue(),
+        removeManagedWorktree: async (
+          _selector: string,
+          options: RemoveManagedWorktreeOptions = {}
+        ) => {
+          capturedOptions = options
+          args.beforeRemove?.({ worktreeId, worktreePath, runtime })
+          await options.beforePtyStop?.()
+          ptysStopped = true
+          return removeWorktree(
+            repo.path,
+            worktreePath,
+            false,
+            options.verifiedMergedBranch
+              ? { verifiedMergedBranch: options.verifiedMergedBranch }
+              : {}
+          )
+        }
+      }
     },
-    getExistingOrchestrationDb: () => db,
-    onClientEvent: () => () => {},
-    listConnectedClientSessions: () => [],
-    registerSubscriptionCleanup: () => {},
-    getLocalProvider: () => ({
-      listProcesses: () => Promise.resolve([]),
-      inspectProcess: async (ptyId: string) => terminalsByPtyId.get(ptyId)?.inspect()
-    }),
-    workspaceLifecycle: new WorkspaceLifecycleQueue(),
-    removeManagedWorktree: async (
-      _selector: string,
-      options: RemoveManagedWorktreeOptions = {}
-    ) => {
-      capturedOptions = options
-      args.beforeRemove?.({ worktreeId, worktreePath, runtime })
-      await options.beforePtyStop?.()
-      ptysStopped = true
-      return removeWorktree(
-        repo.path,
-        worktreePath,
-        false,
-        options.verifiedMergedBranch ? { verifiedMergedBranch: options.verifiedMergedBranch } : {}
-      )
-    }
+    listConnectedClientSessions: () => []
   } as unknown as OrcaRuntimeService
 
   if (args.trigger) {

@@ -21,7 +21,10 @@ import {
   pluginPointsFromManifest,
   pluginTrust
 } from '@/store/plugins/installation/plugin-access-profile'
-import { pluginTrustWarnings } from '@/store/plugins/installation/plugin-consent-copy'
+import {
+  pluginChatAppWarning,
+  pluginTrustWarnings
+} from '@/store/plugins/installation/plugin-consent-copy'
 import { pluginCapabilityDescription } from '../presentation/plugin-capability-presentation'
 import { editorGrowth, type EditorManifest } from './plugin-update-editor-growth'
 
@@ -73,6 +76,9 @@ const contributionGrowthLabel = (point: PluginContributionPoint, t: Translate): 
   }
   if (point === 'mcpServers') {
     return t('auto.components.settings.PluginUpdateAllDialog.newMcpServers', 'MCP servers')
+  }
+  if (point === 'chatApps') {
+    return pluginChatAppWarning(t)
   }
   if (point === 'customEditors') {
     return t(

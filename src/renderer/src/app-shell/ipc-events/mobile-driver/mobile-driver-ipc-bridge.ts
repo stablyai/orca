@@ -73,7 +73,7 @@ export function registerMobileDriverIpcBridge(
   isRuntimeEnvironmentActive: () => boolean
 ): () => void {
   const startedInRemoteRuntime = isRuntimeEnvironmentActive()
-  let mobileStateHydrated = startedInRemoteRuntime
+  let mobileStateHydrated = false
   let floatingBrowserDriversHydrated = !startedInRemoteRuntime
   const pendingMobileStateEvents: PendingMobileStateEvent[] = []
   const pendingFloatingBrowserDriverEvents: {
@@ -104,9 +104,6 @@ export function registerMobileDriverIpcBridge(
 
   unsubs.push(
     window.api.runtime.onTerminalFitOverrideChanged((event) => {
-      if (isRuntimeEnvironmentActive()) {
-        return
-      }
       if (!mobileStateHydrated) {
         enqueue({ kind: 'fit', event })
         return
@@ -116,9 +113,6 @@ export function registerMobileDriverIpcBridge(
   )
   unsubs.push(
     window.api.runtime.onTerminalDriverChanged((event) => {
-      if (isRuntimeEnvironmentActive()) {
-        return
-      }
       if (!mobileStateHydrated) {
         enqueue({ kind: 'driver', event })
         return
@@ -154,7 +148,7 @@ export function registerMobileDriverIpcBridge(
         }
         return
       }
-      if (!mobileStateHydrated) {
+      if (!startedInRemoteRuntime && !mobileStateHydrated) {
         enqueue({ kind: 'browser-driver', event })
         return
       }
@@ -204,7 +198,6 @@ export function registerMobileDriverIpcBridge(
       settleClientHostedRowHydration()
     })
 
-  // Subscribe before snapshots; queued pushes replay in arrival order after all three hydrate.
   if (startedInRemoteRuntime) {
     // Reconcile local floating browser drivers only when floating pages exist (zero IPC on empty floating workspace).
     if (getLocalFloatingBrowserPageIds().size === 0) {
@@ -234,31 +227,34 @@ export function registerMobileDriverIpcBridge(
           pendingFloatingBrowserDriverEvents.length = 0
         })
     }
-  } else {
-    void Promise.all([
-      window.api.runtime.getTerminalFitOverrides(),
-      window.api.runtime.getTerminalDrivers(),
-      window.api.runtime.getBrowserDrivers()
-    ])
-      .then(([overrides, drivers, browserDrivers]) => {
-        if (disposed) {
-          return
-        }
-        hydrateOverrides(overrides)
-        hydrateDrivers(drivers)
-        hydrateBrowserDrivers(browserDrivers)
-        mobileStateHydrated = true
-        applyPendingMobileStateEvents()
-      })
-      .catch((error: unknown) => {
-        if (disposed) {
-          return
-        }
-        console.error('Failed to hydrate mobile terminal state:', error)
-        mobileStateHydrated = true
-        applyPendingMobileStateEvents()
-      })
   }
+
+  // Subscribed above; queued pushes replay after these. Local terminals stay on screen under any default host.
+  void Promise.all([
+    window.api.runtime.getTerminalFitOverrides(),
+    window.api.runtime.getTerminalDrivers(),
+    startedInRemoteRuntime ? null : window.api.runtime.getBrowserDrivers()
+  ])
+    .then(([overrides, drivers, browserDrivers]) => {
+      if (disposed) {
+        return
+      }
+      hydrateOverrides(overrides)
+      hydrateDrivers(drivers)
+      if (browserDrivers) {
+        hydrateBrowserDrivers(browserDrivers)
+      }
+      mobileStateHydrated = true
+      applyPendingMobileStateEvents()
+    })
+    .catch((error: unknown) => {
+      if (disposed) {
+        return
+      }
+      console.error('Failed to hydrate mobile terminal state:', error)
+      mobileStateHydrated = true
+      applyPendingMobileStateEvents()
+    })
 
   return () => {
     disposed = true

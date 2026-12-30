@@ -146,7 +146,10 @@ export function registerOrcaProfileActionHandlers(
 ): void {
   function initializeProfile(id: string): Promise<void> {
     const settings = store.getSettings()
-    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), settings)
+    return initializeNewOrcaProfileState(id, settings.telemetry, getProfileUserDataPath(), {
+      ...settings,
+      groupBy: store.getUI().groupBy
+    })
   }
 
   ipc.handle(

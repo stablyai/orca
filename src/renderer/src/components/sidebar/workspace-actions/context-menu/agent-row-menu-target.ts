@@ -1,4 +1,5 @@
 import { createContext, useContext } from 'react'
+import { captureThreadMenuTarget } from '../../threads/unified/thread-menu-target'
 import type { AppState } from '@/store/types'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { TabReference } from '@/components/tab-bar/pane-actions/tab-reference'
@@ -12,6 +13,7 @@ export type AgentRowMenuTarget = {
   event: Event
   element: HTMLElement
   agent: DashboardAgentRow
+  thread: ReturnType<typeof captureThreadMenuTarget>
   open: () => void
 }
 
@@ -38,7 +40,13 @@ export function useAgentRowMenuTrigger(
       }
     },
     onContextMenu: (event) =>
-      report({ event: event.nativeEvent, element: event.currentTarget, agent, open })
+      report({
+        event: event.nativeEvent,
+        element: event.currentTarget,
+        agent,
+        thread: captureThreadMenuTarget(agent.paneKey),
+        open
+      })
   }
 }
 

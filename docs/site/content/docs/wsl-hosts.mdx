@@ -45,6 +45,8 @@ With WSL hosts turned on, Orca can move a distro's projects automatically too, b
 
 When you add a new folder from a `\\wsl.localhost` path, the **Add a project** dialog offers to run that distro as a host. If the distro is already a host, the dialog offers to add the project on that host instead.
 
+WSL hosts run only in the Orca app. `orca serve` on Windows can't move projects and can't open the ones the app has moved. To reach them from another computer, [use the app as the server](/docs/remote-servers#desktop-app-or-orca-serve).
+
 ## Bots on WSL
 
 A bot made on Windows runs the Windows install of its agent, so a sign-in you made inside WSL doesn't count for it. If your agent is signed in inside a distro, pick that distro's WSL host as the computer when you make the bot.

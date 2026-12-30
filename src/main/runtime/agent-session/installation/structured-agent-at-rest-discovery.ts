@@ -8,6 +8,7 @@ import {
   claudeDiscoveryArgs,
   claudeDiscoveryOptions
 } from '../../../claude/structured/launch/claude-discovery-options'
+import { claudeChildHomePath } from '../../../claude/structured/launch/claude-structured-child-env'
 import { claudeTakesPluginDirs } from '../../../claude/structured/launch/claude-structured-launch-flags'
 import { codexSkillRoots } from '../../../codex/structured/launch/codex-structured-skill-roots'
 import { AcpAtRestCommandCatalog } from '../../../acp/discovery/acp-at-rest-commands'
@@ -50,6 +51,7 @@ export function claudeAtRestDiscovery(deps: AtRestDiscoveryDeps) {
     return claudeDiscoveryArgs(
       claudeDiscoveryOptions({
         configuredArgs,
+        homePath: claudeChildHomePath({ inheritedEnv: launch.env, overlay: undefined }),
         visuals: visuals && { pluginDir: plugins ? visuals.pluginDir : null },
         linkedRoot: linked.root
       })

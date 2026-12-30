@@ -128,6 +128,7 @@ export type CodexJournalTranslator = {
 export type CodexKeptTurnState = {
   id: string
   running: boolean
+  refusedPrompt?: true
   /** A running turn's saved start and opener, so its end keeps the turn's timing and prompt. */
   startedAt?: number
   requestOrigin?: CodexJournalRequestOrigin

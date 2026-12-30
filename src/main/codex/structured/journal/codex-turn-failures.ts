@@ -3,9 +3,12 @@ import {
   agentSessionFailureFact,
   providerDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import { providerDetailLine } from '#shared/agent-session/requests/structured-agent-session-turn-failure'
 import type { AgentSessionAccountKind } from '../../../../shared/agent-session/failures/agent-session-availability'
 import {
+  readCodexErrorAdditionalDetails,
   readCodexErrorInfo,
+  readCodexErrorMessage,
   readCodexTurnId,
   readCodexTurnStatus
 } from '../../app-server/codex-structured-thread-facts'
@@ -27,8 +30,26 @@ import type { CodexFrameRow } from './codex-frame-row-write'
 type ErrorInfo = { error: string; status?: number }
 type TerminalSignature = { code?: string; message?: string; status?: number }
 type FailureEvidence =
-  | { phase: 'retry'; info: ErrorInfo; text: string }
+  | { phase: 'retry'; info: ErrorInfo; text: string; serverDetail?: string }
   | { phase: 'terminal'; signature: TerminalSignature }
+
+const STREAM_CLOSED =
+  'stream disconnected before completion: stream closed before response.completed'
+
+function terminalDetail(
+  text: string | undefined,
+  info: ReturnType<typeof readCodexErrorInfo>,
+  previous: FailureEvidence | undefined
+) {
+  const earlier =
+    text === STREAM_CLOSED &&
+    previous?.phase === 'retry' &&
+    (info?.error === 'other' || info?.error === 'responseStreamDisconnected') &&
+    typeof info.status !== 'number'
+      ? previous.serverDetail
+      : undefined
+  return providerDiagnostic(earlier ? `${text}\n${earlier}` : (text ?? ''), 'log')
+}
 
 function digest(value: string): string {
   return createHash('sha256').update(value).digest('hex')
@@ -55,6 +76,17 @@ function failureText(payload: unknown): string | undefined {
 /** OpenAI's wordings: "The 'gpt-6' model is not supported…", "The model `gpt-6` does not exist…". */
 const REJECTED_MODEL =
   /(['"`])(?<named>[\w.:/-]{1,128})\1 model is not supported\b|\bmodel (['"`])(?<missing>[\w.:/-]{1,128})\3 does not exist\b/i
+
+// Codex can wrap a refusal in a disconnect and send the final frame as "other".
+const WRAPPED_SAFETY_REFUSAL =
+  /^stream disconnected before completion: [\w.:/-]{1,128} refused this request \(safety filter: (?:cyber_policy|bio_policy)(?: \u2014 |\))/
+
+function isWrappedSafetyRefusal(payload: unknown, code?: string): boolean {
+  return (
+    (code === 'other' || code === 'responseStreamDisconnected') &&
+    WRAPPED_SAFETY_REFUSAL.test(readCodexErrorMessage(payload) ?? '')
+  )
+}
 
 function rejectedModel(payload: unknown): string | undefined {
   const message = readRecord(readRecord(payload).error).message
@@ -177,24 +209,47 @@ export class CodexTurnFailures {
     if (!key || !info || info.error === 'other' || text === undefined) {
       return
     }
+    // Transport fallback can replace a service error with a run of statusless disconnects.
+    const status = errorStatus(payload)
+    const previous = this.evidence.get(key)
+    let serverDetail: string | undefined
+    if (info.error === 'responseStreamDisconnected') {
+      const details = readCodexErrorAdditionalDetails(payload)
+      if (status !== undefined && status >= 500 && status < 600 && details) {
+        serverDetail = providerDetailLine(details)
+      } else if (status === undefined && text === STREAM_CLOSED && previous?.phase === 'retry') {
+        serverDetail = previous.serverDetail
+      }
+    }
     this.remember(key, {
       phase: 'retry',
+      serverDetail,
       info: {
         error: info.error.length <= 128 ? info.error : 'other',
-        status: errorStatus(payload)
+        status
       },
       text: digest(text)
     })
   }
 
+  /** The service answered after its error, so a later disconnect is a different failure. */
+  observeOutput(threadId: string, turnId: string | null): void {
+    const key = scopeKey(threadId, turnId)
+    const previous = key ? this.evidence.get(key) : undefined
+    if (previous?.phase === 'retry') {
+      previous.serverDetail = undefined
+    }
+  }
+
   private failure(payload: unknown, threadId: string, failureAt: number | undefined) {
     let info = readCodexErrorInfo(payload)
+    const reportedOther = info?.error === 'other'
     const key = scopeKey(threadId, readCodexTurnId(payload))
     const previous = key ? this.evidence.get(key) : undefined
     const text = failureText(payload)
     if (
       readRecord(payload).willRetry === false &&
-      info?.error === 'other' &&
+      reportedOther &&
       previous?.phase === 'retry' &&
       text !== undefined &&
       previous.text === digest(text)
@@ -214,7 +269,10 @@ export class CodexTurnFailures {
       // Sign-in advice must not quote provider text; the bounded frame retains diagnostics.
       return existing.kind === 'notSignedIn' ? { ...existing, detail: undefined } : existing
     }
-    const detail = providerDiagnostic(text ?? '', 'log')
+    const detail = terminalDetail(text, info, previous)
+    if (reportedOther && isWrappedSafetyRefusal(payload, info?.error)) {
+      return agentSessionFailureFact('providerSafetyStopped', { detail })
+    }
     switch (info?.error ?? 'other') {
       case 'modelNotFound': {
         const model = rejectedModel(payload) ?? this.deps.model?.(threadId) ?? ''

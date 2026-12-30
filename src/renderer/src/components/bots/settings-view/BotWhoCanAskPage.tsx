@@ -4,6 +4,7 @@ import type {
   BotDiscordServer,
   BotLarkApp,
   BotLinear,
+  BotTeamsLink,
   BotTelegramLink
 } from '../../../../../shared/bot-types'
 import type { ConnectorGitHubInstallation } from '../../../../../shared/connector-bot-github-contract'
@@ -18,11 +19,12 @@ import { LarkHearAppsNote } from '../lark/LarkHearAppsNote'
 import { useLarkWhoCanAsk } from '../lark/use-lark-who-can-ask'
 import { useLinearCard } from '../linear/BotLinearCard'
 import { useSlackWhoCanAsk } from '../slack/use-slack-who-can-ask'
+import { useTeamsWhoCanAsk } from '../teams/use-teams-who-can-ask'
 import { useTelegramWhoCanAsk } from '../telegram/use-telegram-who-can-ask'
 
 type PeopleEntry = Extract<
   BotConnectorEntry,
-  { kind: 'slack' | 'linear' | 'discord' | 'telegram' | 'lark' | 'github' }
+  { kind: 'slack' | 'linear' | 'discord' | 'teams' | 'telegram' | 'lark' | 'github' }
 >
 
 function ConnectorPeople({
@@ -79,6 +81,10 @@ function DiscordPeople(p: { bot: Bot; entry: PeopleEntry; server: BotDiscordServ
   )
 }
 
+function TeamsPeople(p: { bot: Bot; entry: PeopleEntry; link: BotTeamsLink }) {
+  return <ConnectorPeople bot={p.bot} entry={p.entry} people={useTeamsWhoCanAsk(p.bot, p.link)} />
+}
+
 function TelegramPeople({
   bot,
   entry,
@@ -130,6 +136,7 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
       entry.kind === 'slack' ||
       entry.kind === 'linear' ||
       entry.kind === 'discord' ||
+      entry.kind === 'teams' ||
       entry.kind === 'telegram' ||
       entry.kind === 'lark' ||
       entry.kind === 'github'
@@ -147,6 +154,8 @@ export function BotWhoCanAskPage({ bot }: { bot: Bot }): React.JSX.Element {
             return <LinearPeople key={entry.key} bot={bot} entry={entry} linear={entry.linear} />
           case 'discord':
             return <DiscordPeople key={entry.key} bot={bot} entry={entry} server={entry.discord} />
+          case 'teams':
+            return <TeamsPeople key={entry.key} bot={bot} entry={entry} link={entry.teams} />
           case 'telegram':
             return <TelegramPeople key={entry.key} bot={bot} entry={entry} link={entry.telegram} />
           case 'lark':

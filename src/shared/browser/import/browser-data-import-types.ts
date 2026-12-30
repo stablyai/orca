@@ -1,4 +1,7 @@
-import type { BrowserCookieImportFailureParams } from '../cookies/browser-cookie-import-failure-copy'
+import type {
+  BrowserCookieImportFailure,
+  BrowserCookieImportFailureParams
+} from '../cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieImportSummary,
   BrowserHistoryEntry
@@ -8,6 +11,79 @@ import type { GoogleCookieClearLocalReceipt } from '../cookies/browser-google-co
 export type BrowserImportCategory = 'passwords' | 'cookies' | 'history' | 'extensions'
 
 export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
+
+export type BrowserImportProfile = {
+  name: string
+  directory: string
+  /** Display-only folder name when directory is an opaque Firefox ID. */
+  directoryLabel?: string
+  account?: string
+  /** Local desktop discovery reports which files are present per profile. */
+  available?: BrowserDataImportSelection
+}
+
+/** The selected path is for display. Only the opaque ID can be used to import. */
+export type BrowserImportFolderProfile = {
+  id: string
+  name: string
+  directoryLabel: string
+  format: 'chromium' | 'firefox' | 'safari'
+}
+
+export type BrowserImportFolderChoice =
+  | {
+      status: 'selected'
+      path: string
+      browserLabel: string
+      profiles: BrowserImportFolderProfile[]
+    }
+  | { status: 'canceled' | 'unrecognized' | 'unreadable' | 'too-many' | 'invalid-path' | 'address' }
+
+export type BrowserImportExtension = { id: string; name: string }
+
+export type BrowserImportPreview = {
+  passwordCount?: number
+  siteCount?: number
+  historyCount?: number
+  extensions?: BrowserImportExtension[]
+}
+
+export type BrowserImportFolderPreview = {
+  historyCount: number
+  extensions: BrowserImportExtension[]
+  issue?:
+    | 'empty'
+    | 'locked'
+    | 'unreadable'
+    | 'expired'
+    | 'extensions-off'
+    | 'too-many-extensions'
+    | 'history-too-large'
+}
+
+export type BrowserImportFileKind = 'passwords' | 'cookies'
+export type BrowserImportFile = {
+  id: string
+  name: string
+  kind: BrowserImportFileKind
+  count: number
+}
+
+export type BrowserImportFileChoice =
+  | { status: 'selected'; file: BrowserImportFile }
+  | { status: 'canceled' | 'invalid' | 'unavailable' | 'too-large' | 'unreadable'; name?: string }
+
+export type BrowserImportSourcesApi = {
+  chooseFolder: (profileId: string, path?: string) => Promise<BrowserImportFolderChoice>
+  previewFolder: (id: string) => Promise<BrowserImportFolderPreview>
+  previewBrowser: (family: string, directory: string) => Promise<BrowserImportPreview>
+  chooseFile: (
+    profileId: string,
+    kinds: BrowserImportFileKind[]
+  ) => Promise<BrowserImportFileChoice>
+  release: (id: string) => Promise<void>
+  stop: (runId: string) => Promise<void>
+}
 
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
 
@@ -71,6 +147,8 @@ export type BrowserDataImportRequest = {
   browserFamily: string
   browserProfile?: string
   categories: BrowserDataImportSelection
+  runId?: string
+  extensionIds?: string[]
   sshTargetId?: string
   /** Registrable domains to import cookies for; omitted imports every site. */
   sites?: string[]
@@ -84,7 +162,4 @@ export type BrowserDataImportResult =
       profileLabel?: string
       categories: BrowserDataImportCategoryResults
     }
-  | {
-      ok: false
-      reason: string
-    }
+  | BrowserCookieImportFailure

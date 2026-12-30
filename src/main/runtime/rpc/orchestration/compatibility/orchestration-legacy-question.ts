@@ -24,7 +24,7 @@ export async function handleLegacyAsk(args: {
   if (!dispatch || dispatch.contract_version !== LEGACY_CONTRACT_VERSION) {
     return undefined
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (!params.resume) {
     if (!params.to) {
       throw new OrchestrationError('invalid_argument', 'Legacy ask requires --to.')
@@ -103,7 +103,7 @@ export async function handleLegacyAsk(args: {
     questionId = committed.question.message_id
     duplicate = committed.duplicate || Boolean(existingQuestionId)
     if (!duplicate) {
-      runtime.notifyMessageArrived(committed.message.to_handle, committed.message.type)
+      runtime.parts.mail.notifyMessageArrived(committed.message.to_handle, committed.message.type)
     }
   }
 

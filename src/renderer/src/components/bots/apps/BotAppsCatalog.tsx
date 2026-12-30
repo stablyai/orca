@@ -121,7 +121,8 @@ export function BotAppsCatalog({
             connector,
             name: connector.label,
             added,
-            ...(startupError ? { startupError } : {})
+            ...(startupError ? { startupError } : {}),
+            ...(connector.id === 'teams' && !state.available(connector) ? { full: true } : {})
           }
         ]
       : []

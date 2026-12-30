@@ -85,6 +85,11 @@ export function teammateMethodClass(methodName: string): TeammateMethodClass {
   return REACH_OF.get(methodName)?.class ?? 'refused'
 }
 
+/** Whether a team Member reaches it; a method that doesn't say so is refused. */
+export function memberMayCall(methodName: string): boolean {
+  return REACH_OF.get(methodName)?.member === true
+}
+
 /** Every agent method a teammate reaches is held to the shared agent: any agent, webhook or chat it
  *  names must be that agent's, and no agent's token is taken. */
 export const TEAMMATE_SHARED_AGENT_ONLY: ReadonlySet<string> = new Set(
@@ -259,16 +264,11 @@ export function selectsInList(
 /** Rule 3: a split focuses its new pane only in the caller's own list; in anyone else's (a teammate's
  *  in a worker workspace or a viewed list) it opens beside, focusing nothing. */
 export function splitFocuses(
-  runtime: {
-    callerTabLists: { terminalHolderOf(handle: string): TeammateTabListKey | undefined }
-  },
+  callerTabLists: { terminalHolderOf(handle: string): TeammateTabListKey | undefined },
   scope: RpcCallerScope | undefined,
   params: { terminal?: string }
 ): boolean {
-  return selectsInList(
-    scope,
-    runtime.callerTabLists.terminalHolderOf(params.terminal ?? '') ?? 'host'
-  )
+  return selectsInList(scope, callerTabLists.terminalHolderOf(params.terminal ?? '') ?? 'host')
 }
 
 export function callerTabPerson(scope: RpcCallerScope | undefined): TabPerson {

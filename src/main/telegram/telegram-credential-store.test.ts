@@ -1,6 +1,14 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { setSecretStore } from '#shared/secure-storage/secret-store'
 import { CredentialDecryptionError } from '../credentials/integration-credential-file'
@@ -201,4 +209,27 @@ describe('TelegramCredentialStore', () => {
       service.stop()
     }
   })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'rejects reads when the credential folder is inaccessible instead of returning empty',
+    async () => {
+      const { store, filePath } = makeStore()
+      await store.saveBot({
+        telegramBotId: '100001001',
+        botToken: FAKE_TOKEN_SCOUT,
+        botUsername: 'scout_a8f29c_bot',
+        botId: 'bot-scout'
+      })
+
+      const storeDir = dirname(filePath)
+      chmodSync(storeDir, 0o000)
+      try {
+        await expect(store.listBots()).rejects.toMatchObject({ code: 'EACCES' })
+      } finally {
+        chmodSync(storeDir, 0o700)
+      }
+
+      expect((await store.listBots()).map((entry) => entry.telegramBotId)).toEqual(['100001001'])
+    }
+  )
 })

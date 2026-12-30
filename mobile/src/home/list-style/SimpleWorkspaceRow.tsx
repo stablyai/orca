@@ -2,7 +2,6 @@ import { ChevronDown, ChevronRight, Eye, EyeOff, Pin, PinOff, Trash2 } from 'luc
 import { memo } from 'react'
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native'
 import type { PRState } from '../../../../src/shared/github/pull-requests/pull-request-types'
-import { folderIdOfSelector } from '../../../../src/shared/workspace/identity/workspace-scope'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
 import { AgentAgedPressable, AgentRelativeTime } from '../../agents/presentation/AgentRelativeTime'
 import { AgentSpinner } from '../../agents/presentation/AgentSpinner'
@@ -10,6 +9,7 @@ import { FailedLabel } from '../../components/feedback/FailedLabel'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
 import { SwipeRowActions, type SwipeRowAction } from '../../components/list/SwipeRowActions'
+import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/workspace-delete-loss'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -20,6 +20,7 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { agentListTitle } from '../../agents/agent-list-row-text'
 import { formatAgentTypeLabel } from '../../../../src/shared/agent-status/presentation/agent-type-label'
+import { emptyChatAgents } from '../../worktree/row-presentation/worktree-host-row-identity'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import { WorktreeUnsavedName } from '../../worktree/row-presentation/WorktreeUnsavedName'
 import { prStateColor } from '../../worktree/row-presentation/WorktreeMetaGlyphs'
@@ -29,7 +30,7 @@ import type {
   Worktree,
   WorktreeRowView
 } from '../../worktree/workspace-list/workspace-list-types'
-import { workspaceActivityAt } from './simple-workspace-fold'
+import { workspaceActivityAt } from '../../worktree/workspace-list/workspace-activity'
 import { LINEAGE_STEP, LineageRail } from './LineageRail'
 
 const MAX_FACES = 3
@@ -52,7 +53,7 @@ function deleteSwipe(
   if (item.isMainWorktree === true) {
     return null
   }
-  const isFolder = folderIdOfSelector(item.worktreeId) !== undefined
+  const isFolder = isFolderWorkspaceRemoval(item)
   return {
     label: isFolder ? t('common.remove', 'Remove') : t('common.delete', 'Delete'),
     accessibilityLabel: isFolder
@@ -123,13 +124,10 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
   // Newest first: the right side shows each kind of agent once, the second line names the latest chat.
   const agents = [...(item.agents ?? [])].sort((a, b) => b.updatedAt - a.updatedAt)
   const agentKinds = [
-    ...new Map(
-      agents.flatMap((agent) =>
-        agent.agentType
-          ? [[agent.agentType, { paneKey: agent.paneKey, agentType: agent.agentType }]]
-          : []
-      )
-    ).values()
+    ...new Set([
+      ...agents.flatMap((agent) => (agent.agentType ? [agent.agentType] : [])),
+      ...(emptyChatAgents(item) ?? [])
+    ])
   ]
   const latest = agents[0]
   const latestTitle = latest ? agentListTitle(latest) : null
@@ -285,9 +283,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   <FailedLabel />
                 ) : agentKinds.length > 0 ? (
                   <View style={styles.faces}>
-                    {agentKinds.slice(0, MAX_FACES).map((agent, index) => (
+                    {agentKinds.slice(0, MAX_FACES).map((agentType, index) => (
                       <View
-                        key={agent.paneKey}
+                        key={agentType}
                         style={[
                           styles.face,
                           props.onBase && styles.cellOnBase,
@@ -296,7 +294,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                         ]}
                       >
                         <View style={styles.toned}>
-                          <MobileAgentIcon agentId={agent.agentType} size={14} />
+                          <MobileAgentIcon agentId={agentType} size={14} />
                         </View>
                       </View>
                     ))}

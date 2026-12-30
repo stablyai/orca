@@ -39,6 +39,8 @@ import type {
   PtyProcessCeilingState
 } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
+/** Keeps the rest of a scope running after the kernel OOM-kills one process; older systemd rejects it. */
+export const OOM_CONTINUE_PROPERTY = 'OOMPolicy=continue'
 const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
@@ -248,7 +250,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
     let probeTimedOut = false
     // Probe properties directly: unsupported scope properties fail the entire terminal launch.
     const base = ['TimeoutStopSec=5s', ...(limit !== null ? [`TasksMax=${limit}`] : [])]
-    const tiers = [['OOMPolicy=continue', ...base], base]
+    const tiers = [[OOM_CONTINUE_PROPERTY, ...base], base]
     // Retry without memory properties so their rejection does not disable terminal isolation.
     const candidates =
       memoryRequest.properties.length > 0

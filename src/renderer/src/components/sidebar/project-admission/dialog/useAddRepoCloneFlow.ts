@@ -5,6 +5,8 @@ import {
   typedPathForHost,
   typedPathForHostOrRefuse
 } from '@/runtime/hosts/wsl/typed-wsl-host-path-refusal'
+import type { CloneTargetArgs } from '#shared/git/clone/clone-target-check'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AddRepoExistingWorkspaceSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import { getCloneDestinationAutoFill } from '../create/clone-defaults'
 import { rememberCloneParentFolder } from '../create/clone-parent-memory'
@@ -62,6 +64,7 @@ export function useAddRepoCloneFlow({
   changeCloneFolderName: (name: string) => void
   setCloneError: Dispatch<SetStateAction<string | null>>
   resetCloneFlow: () => void
+  abortLocalClone: () => void
   handlePickDestination: () => Promise<void>
   handleClone: () => Promise<void>
 } {
@@ -83,6 +86,7 @@ export function useAddRepoCloneFlow({
   hostTokenRef.current = hostToken
   // Reject stale callbacks after a clone flow is reset or superseded.
   const cloneGenRef = useRef(0)
+  const localClonesRunningRef = useRef(0)
   // Allow late settings hydration to fill the default once per clone-step entry.
   const [cloneStepAutoFilled, setCloneStepAutoFilled] = useState(false)
 
@@ -119,6 +123,13 @@ export function useAddRepoCloneFlow({
     resetCloneFolder()
     setCloneProgress(null)
   }, [resetCloneFolder])
+
+  const abortLocalClone = useCallback((): void => {
+    // cloneAbort stops every desktop clone, including those started outside this dialog.
+    if (localClonesRunningRef.current > 0) {
+      void window.api.repos.cloneAbort()
+    }
+  }, [])
 
   // Each edit clears the last clone failure, which no longer describes these inputs.
   const changeCloneUrl = useCallback((url: string): void => {
@@ -157,6 +168,13 @@ export function useAddRepoCloneFlow({
     }
   }, [activeRuntimeEnvironmentId])
 
+  const cloneLocally = useCallback((args: CloneTargetArgs): Promise<Repo> => {
+    localClonesRunningRef.current++
+    return window.api.repos.clone(args).finally(() => {
+      localClonesRunningRef.current--
+    })
+  }, [])
+
   const handleClone = useCallback(async (): Promise<void> => {
     // Why: without a resolved host the clone below would land on this computer.
     if (!cloneArgs.url || !cloneArgs.destination || hostId === null) {
@@ -186,7 +204,7 @@ export function useAddRepoCloneFlow({
                 wake: true
               })
             ).repo
-          : await window.api.repos.clone(cloneArgs)
+          : await cloneLocally(cloneArgs)
       if (!isCurrent()) {
         return
       }
@@ -219,6 +237,7 @@ export function useAddRepoCloneFlow({
     activeRuntimeEnvironmentId,
     checkCloneFolderTaken,
     cloneArgs,
+    cloneLocally,
     fetchWorktrees,
     hostId,
     ownerHostId,
@@ -237,6 +256,7 @@ export function useAddRepoCloneFlow({
     changeCloneFolderName,
     setCloneError,
     resetCloneFlow,
+    abortLocalClone,
     handlePickDestination,
     handleClone
   }

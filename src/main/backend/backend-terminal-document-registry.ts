@@ -1,5 +1,5 @@
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
-import { resolvePtyHolderWindow } from '../ipc/pty/delivery/pty-window-holder-bridge'
+import { resolvePtyHolderWindow } from '../runtime/terminal/pty/pty-window-holder-bridge'
 import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import { EventEmitter } from 'node:events'
 import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
@@ -76,7 +76,7 @@ export class BackendTerminalDocumentRegistry implements WindowOwnershipPtyPort {
       holders.removeSlot(previous.slot)
     }
     if (windowKey !== MAIN_WINDOW_KEY) {
-      this.session.runtime?.windowOwnership.syncWindowPtyHolders(windowKey)
+      this.session.runtime?.parts.window.windowOwnership.syncWindowPtyHolders(windowKey)
     }
     this.adopted?.recordAll()
   }

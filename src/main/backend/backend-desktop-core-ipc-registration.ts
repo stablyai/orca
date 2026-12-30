@@ -4,19 +4,22 @@ import {
   GetSshTargetResultSchema,
   type ApproveUncHostResult,
   type AuthorizeLocalPathResult,
+  type BrowserStartupStateResult,
   type GetSshTargetResult,
+  type ListLocalSshTargetIdsResult,
   type PermitShellNetworkPathsResult,
   type StoreLocalChatAttachmentResult
 } from '#shared/backend/backend-desktop-core-contract'
 import type { IpcHandleRegistrar } from '../ipc/lazy-ipc-handle-group'
 import type { Store } from '../persistence/loading-store/store'
-import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../runtime/session-tabs/chat/structured-chat-host-contract'
+import { collectBackendBrowserStartupState } from './backend-browser-startup'
 import type { BackendExposedCoreServices } from './core-runtime'
 
 export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
-  readonly runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>
+  readonly runtime: ChatHostRuntime
   readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
 }
 
@@ -26,7 +29,9 @@ type BackendDesktopCoreResult =
   | PermitShellNetworkPathsResult
   | GetSshTargetResult
   | ApproveUncHostResult
-  | true
+  | ListLocalSshTargetIdsResult
+  | BrowserStartupStateResult
+  | boolean
 
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
@@ -49,6 +54,12 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         if (Object.keys(req.args.updates).length > 0) {
           store.updateUI(req.args.updates)
         }
+        return true
+      }
+      if (req.call === 'settleCloudSessions') {
+        const { settleCloudSessions } =
+          await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
+        await settleCloudSessions()
         return true
       }
       if (req.call === 'prepareRestart') {
@@ -87,6 +98,18 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
           )
         }
       }
+      if (req.call === 'listLocalSshTargetIds') {
+        return store.getSshTargets().map((target) => target.id)
+      }
+      if (req.call === 'getBrowserStartupState') {
+        return collectBackendBrowserStartupState(store)
+      }
+      if (req.call === 'canStopAllSessions') {
+        return (await import('../ipc/pty/ipc/pty-management')).canStopAllSessions()
+      }
+      if (req.call === 'confirmNoDaemonSessionsRemain') {
+        return (await import('../ipc/pty/ipc/pty-management')).confirmNoDaemonSessionsRemain()
+      }
       const [
         { ensureStructuredAgentSessionHostUnlessRefused },
         { getAgentSessionAttachmentStore }
@@ -97,7 +120,7 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       let attachmentStore = null
       try {
         await ensureStructuredAgentSessionHostUnlessRefused(() =>
-          runtime.ensureStructuredAgentSessionHost()
+          runtime.parts.chatHost.ensureStructuredAgentSessionHost()
         )
         attachmentStore = getAgentSessionAttachmentStore()
       } catch {

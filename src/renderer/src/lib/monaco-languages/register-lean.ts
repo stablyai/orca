@@ -8,6 +8,23 @@ export function registerLeanLanguage(monaco: Pick<typeof Monaco, 'languages'>): 
       extensions: ['.lean'],
       aliases: ['Lean 4', 'Lean', 'lean', 'lean4']
     },
-    pierreLang: 'lean'
+    pierreLang: 'lean',
+    configuration: {
+      comments: { lineComment: '--', blockComment: ['/-', '-/'] },
+      brackets: [
+        ['{', '}'],
+        ['[', ']'],
+        ['(', ')'],
+        ['⟨', '⟩']
+      ],
+      // No ' pair: Lean identifiers use primes (h').
+      autoClosingPairs: [
+        { open: '{', close: '}' },
+        { open: '[', close: ']' },
+        { open: '(', close: ')' },
+        { open: '⟨', close: '⟩' },
+        { open: '"', close: '"', notIn: ['string', 'comment'] }
+      ]
+    }
   })
 }

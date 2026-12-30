@@ -47,7 +47,7 @@ async function sendBrief(
   const feed = (chunk: string): void => {
     runtime.parts.ingestion.onPtyData(PTY, chunk, Date.now())
   }
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (data.includes('\x1b[200~')) {

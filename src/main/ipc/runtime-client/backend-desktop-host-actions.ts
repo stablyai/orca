@@ -1,7 +1,9 @@
-import { app, BrowserWindow, shell, webContents } from 'electron'
+import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
+import { app, BrowserWindow, powerMonitor, shell, webContents } from 'electron'
 import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
+  BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
   BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
   BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
@@ -14,14 +16,21 @@ import {
   type JiraImageGrantSnapshot
 } from '../../../shared/backend/backend-runtime-contract'
 import type { BackendWindowHostAction } from '../../../shared/backend/backend-window-host-contract'
+import {
+  BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS,
+  lookupWindowRelayChannel
+} from '#shared/backend/backend-window-relay-channels'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
+import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
+import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
 import { sendToAllFullWindows, sendToSenderWindow } from '../../window/app-window-routing'
 import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import {
@@ -49,8 +58,31 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
-  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS
+  ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
+  ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
+
+function refusedWindowRelaySend(
+  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
+): string | null {
+  if (parsed.senderId === null) {
+    return lookupWindowRelayChannel(parsed.channel)?.kind === 'new-broadcast'
+      ? sendToAllFullWindows(parsed.channel, ...parsed.args) > 0
+        ? null
+        : 'no-full-window'
+      : 'missing-sender'
+  }
+  const target = webContents.fromId(parsed.senderId)
+  return !target
+    ? 'missing-webcontents'
+    : target.isDestroyed()
+      ? 'destroyed-webcontents'
+      : windowOfSender(target)?.trust !== 'full'
+        ? 'non-full-window'
+        : sendToSenderWindow(target, parsed.channel, ...parsed.args)
+          ? null
+          : 'send-failed'
+}
 
 export function setDesktopWindowHostActionHandler(
   handler: DesktopWindowHostActionHandler | null
@@ -114,6 +146,7 @@ export function forwardSystemPowerSignalsToBackend(
   const notify = (
     channel:
       | typeof BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
+      | typeof BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL
       | typeof BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL
   ): void => {
     if (isQuitting()) {
@@ -137,7 +170,12 @@ export function forwardSystemPowerSignalsToBackend(
     }
   })
   initialized = true
-  return unsubscribe
+  const unlock = () => notify(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL)
+  powerMonitor.on('unlock-screen', unlock)
+  return () => {
+    powerMonitor.off('unlock-screen', unlock)
+    unsubscribe()
+  }
 }
 
 export async function handleDesktopHostAction(
@@ -151,8 +189,30 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
   }
+  if (parsed.op === 'raiseWindow') {
+    const win = appWindowByKey(parsed.windowKey)?.window
+    if (win && !win.isDestroyed()) {
+      focusExistingMainWindow({
+        app,
+        getWindow: () => win,
+        canOpenWindow: () => false,
+        openWindow: () => win
+      })
+    }
+    return null
+  }
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
+  }
+  if (parsed.op === 'clearSshBrowserStorage') {
+    const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
+    await clearTargetBrowserStorage(parsed.targetId)
+    return null
+  }
+  if (parsed.op === 'resetMacFolderAccess') {
+    const { resetAndPromptMacFolderAccess } =
+      await import('../../daemon/permissions/daemon-folder-access-reset')
+    return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
   }
   if (parsed.op === 'trash') {
     try {
@@ -168,6 +228,23 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
+    return null
+  }
+  if (parsed.op === 'desktopAway') {
+    return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
+  }
+  if (parsed.op === 'desktopNotice') {
+    getRuntimeDesktopSurface().showNotification(parsed.notice)
+    return null
+  }
+  if (parsed.op === 'removeNotices') {
+    getRuntimeDesktopSurface().removeNotifications?.(parsed.paneKey, parsed.ids)
+    return null
+  }
+  if (parsed.op === 'notificationEvent') {
+    const { receiveNotificationEvent } =
+      await import('../notifications/backend-notification-bridge')
+    receiveNotificationEvent(parsed.event)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {
@@ -215,7 +292,10 @@ export function routeBackendHostSend(
     }
     return
   }
-  if (parsed.channel === 'settings:file-status-changed') {
+  if (
+    parsed.channel === 'settings:file-status-changed' ||
+    parsed.channel === 'agentHooks:changed'
+  ) {
     options.broadcastToWindows(parsed.channel, parsed.args)
     return
   }
@@ -227,8 +307,19 @@ export function routeBackendHostSend(
     }
     return
   }
-  if (isCatalogBroadcast(parsed.channel)) {
+  if (
+    isCatalogBroadcast(parsed.channel) ||
+    BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
+  ) {
     sendToAllFullWindows(parsed.channel, ...parsed.args)
+    return
+  }
+  const relayKind = lookupWindowRelayChannel(parsed.channel)?.kind
+  if (relayKind === 'new-broadcast' || relayKind === 'window') {
+    const reason = refusedWindowRelaySend(parsed)
+    if (reason) {
+      throw new Error(reason)
+    }
     return
   }
   if (routeAgentStatusHostSend(parsed.channel, parsed.args)) {

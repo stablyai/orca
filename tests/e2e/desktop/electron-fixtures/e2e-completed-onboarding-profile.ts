@@ -4,6 +4,7 @@ import {
 } from '../../../../src/shared/onboarding/onboarding-defaults'
 import { FEATURE_INTERACTION_IDS } from '../../../../src/shared/feature-education/interactions/feature-interaction-catalog'
 import { FEATURE_TIP_IDS } from '../../../../src/shared/feature-education/feature-tips'
+import { agentCliUpdateSettingsForMode } from '../../../../src/shared/updater/agent-cli-update-mode'
 
 const SEEN_FIRST_RUN_CONTEXTUAL_TOUR_IDS = [
   'workspace-board',
@@ -18,6 +19,8 @@ const SEEN_FIRST_RUN_FEATURE_INTERACTION_TIMESTAMP = Date.parse('2026-01-01T00:0
 export function getE2ECompletedOnboardingProfile() {
   return {
     settings: {
+      // Keep update checks from unpacking installed CLIs into each disposable test home.
+      ...agentCliUpdateSettingsForMode('off'),
       telemetry: {
         optedIn: true,
         installId: '00000000-0000-4000-8000-000000000000',

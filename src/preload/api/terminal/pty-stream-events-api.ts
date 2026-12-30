@@ -38,6 +38,8 @@ export type PtyStreamEventsApi = {
       replacedByRestart?: true
       /** Its terminal host went away unexpectedly; keep the pane and cold-restore on reveal. */
       hostLost?: true
+      /** The computer was shutting down: keep the pane and start nothing in it by itself. */
+      hostStopping?: true
     }) => void
   ) => () => void
   onSpawned: (callback: (data: PtySessionLifecycle) => void) => () => void

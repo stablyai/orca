@@ -26,6 +26,7 @@ export async function gitFileProvesOrphanedWorktreeDirectory(args: {
   repoPath: string
   pathOps: PathOps
   access: WorktreeProofAccess
+  requireAdminBacklink?: boolean
 }): Promise<boolean> {
   try {
     const gitEntry = await args.access.statPath(args.gitFilePath)
@@ -39,7 +40,8 @@ export async function gitFileProvesOrphanedWorktreeDirectory(args: {
           args.worktreePath,
           args.repoPath,
           args.pathOps,
-          args.access
+          args.access,
+          args.requireAdminBacklink
         )
       : false
   } catch {
@@ -211,7 +213,8 @@ async function gitFilePointsAtRepoWorktree(
   worktreePath: string,
   repoPath: string,
   pathOps: PathOps,
-  access: WorktreeProofAccess
+  access: WorktreeProofAccess,
+  requireAdminBacklink?: boolean
 ): Promise<boolean> {
   const gitdirPath = parseGitdirPath(contents)
   if (!gitdirPath) {
@@ -229,7 +232,7 @@ async function gitFilePointsAtRepoWorktree(
     resolvedGitdirPath,
     worktreePath,
     pathOps,
-    access.statPath,
+    requireAdminBacklink ? undefined : access.statPath,
     access.readPath
   )
 }
@@ -238,7 +241,7 @@ async function adminGitdirPointsAtCandidate(
   resolvedGitdirPath: string,
   worktreePath: string,
   pathOps: PathOps,
-  statPath: StatPath,
+  statPath: StatPath | undefined,
   readPath: ReadPath
 ): Promise<boolean> {
   const adminGitdirPath = pathOps.join(resolvedGitdirPath, 'gitdir')
@@ -257,7 +260,7 @@ async function adminGitdirPointsAtCandidate(
     // A copied .git file can name another checkout; verify the admin entry's backlink.
     return areResolvedPathsEqual(resolvedCandidateGitPath, resolvedExpectedGitPath, pathOps)
   } catch (error) {
-    if (!isDefinitiveAbsence(error)) {
+    if (!statPath || !isDefinitiveAbsence(error)) {
       return false
     }
     try {

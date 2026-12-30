@@ -33,6 +33,7 @@ out/
 release/
 !config/scripts/release/
 !src/main/runtime/orchestration/terminal-authority/release/
+!src/main/runtime/rpc/methods/orchestration/worker/release/
 native/**/.build/
 native/windows-cli-launcher/target/
 native/windows-agent-hook/target/
@@ -75,6 +76,7 @@ desktop.ini
 /.cache/typecheck/
 /cloud/.cache/typecheck/
 /.cache/fixtures/
+/.cache/e2e-electron/
 /.cache/check-changed.json
 
 *.log

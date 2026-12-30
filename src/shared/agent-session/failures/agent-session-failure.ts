@@ -215,6 +215,8 @@ export type AgentSessionFailureFact = AgentSessionWslOfflineField & {
   agentSwitch?: AgentSessionAgentSwitchFailure
   /** On `providerRejected`: classified before truncation as Google's exact 403 prediction denial. */
   predictionPermissionDenied?: true
+  /** On `providerResponseFailed`: the login works, but its account has no plan the agent may use. */
+  noSubscription?: true
 }
 
 type AgentSessionBackgroundStop = 'task' | 'all'
@@ -269,9 +271,16 @@ export function agentSessionFailureFact<TKind extends AgentSessionFailureKind>(
     ...(extra.agentSwitch ? { agentSwitch: extra.agentSwitch } : {}),
     ...(kind === 'providerRejected' && extra.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
+      : {}),
+    ...(kind === 'providerResponseFailed' && extra.noSubscription === true
+      ? { noSubscription: true as const }
       : {})
   }
 }
+
+/** The account can't run a turn until something changes on it: a sign-in, or its plan. */
+export const failureRefusesLogin = (fact: AgentSessionFailureFact | undefined): boolean =>
+  fact?.kind === 'notSignedIn' || fact?.noSubscription === true
 
 function isProviderDiagnostic(value: unknown): value is ProviderDiagnostic {
   return (
@@ -343,7 +352,8 @@ export function readAgentSessionFailureFact(value: unknown): AgentSessionFailure
     ...(agentSwitch ? { agentSwitch } : {}),
     ...(value.kind === 'providerRejected' && value.predictionPermissionDenied === true
       ? { predictionPermissionDenied: true as const }
-      : {})
+      : {}),
+    ...(value.noSubscription === true ? { noSubscription: true as const } : {})
   })
 }
 

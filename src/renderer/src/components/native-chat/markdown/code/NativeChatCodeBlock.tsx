@@ -74,7 +74,8 @@ export function NativeChatCodeBlock({
       {language ? (
         <div
           className={cn(
-            'flex items-center justify-between gap-2 px-3',
+            // Not the message's words, so a copied or quoted selection leaves them out.
+            'flex select-none items-center justify-between gap-2 px-3',
             htmlDocument ? 'h-8.5' : 'h-7.5'
           )}
         >
@@ -104,6 +105,10 @@ export function NativeChatCodeBlock({
         hidden={sourceHidden}
         className={cn(
           'scrollbar-sleek m-0 max-w-full font-mono text-chat-code leading-[1.625] text-chat-code-foreground',
+          // Long inline code stalls Chromium layout. min-content preserves the padding after wide lines.
+          code.length >= 10_000 &&
+            React.isValidElement(children) &&
+            '[&>code]:block [&>code]:min-w-min',
           wrapped ? 'whitespace-pre-wrap [overflow-wrap:anywhere]' : 'overflow-x-auto',
           // Margin, not padding: overflowing text scrolls under padding, so only a margin keeps it out from under the actions.
           htmlDocument

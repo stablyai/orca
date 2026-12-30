@@ -191,7 +191,7 @@ export function MobileNativeChatNoticeRow({
     case 'auto-review-denied':
     case 'codex-notice':
     case 'settled-permission': {
-      const summary = nativeChatReviewNoticeSummary(look, names.agentName ?? look.agent, t)
+      const summary = nativeChatReviewNoticeSummary(look, look.agent, t)
       return (
         <View style={styles.onTextColumn}>
           <MobileNativeChatNoticeDisclosure

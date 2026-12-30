@@ -7,6 +7,11 @@ import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-add
 import { canonicalOrcaSessionId } from '../../runtime/orchestration/addressing/session-lineage/canonical-orca-session-id'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-recipient'
+import {
+  distinctAskers,
+  type BotRequestAsker,
+  type BotRequestPerson
+} from '#shared/bots/access/bot-acts-for'
 import { turnActsForOwner, type BotActingTurn } from '../access/bot-request-asker'
 
 /** Whether two ids name one agent session, however each is spelled. */
@@ -32,10 +37,56 @@ export async function botTurnFor(
     return 'none'
   }
   try {
-    const turn = known ?? (await readBotTurn(runtime, runtime.getOrchestrationDb(), sessionId)).turn
+    const turn = known ?? (await runningTurnOf(runtime, sessionId))
     return turnActsForOwner(turn) ? 'owner' : 'someone_else'
   } catch (error) {
     console.warn('[bots] could not read whom a turn acts for', error)
     return 'someone_else'
   }
+}
+
+/** The chat's running turn, as every check on whom it acts for reads it. */
+export async function runningTurnOf(
+  runtime: OrcaRuntimeService,
+  sessionId: string
+): Promise<BotActingTurn> {
+  const db = runtime.parts.orchestration.getOrchestrationDb()
+  return (await readBotTurn(runtime, db, sessionId)).turn
+}
+
+/** Everyone a turn is for (`whomPeopleAreFor`), from the chat's record, its opening message, the turn
+ *  it goes on with and the workers whose report woke it. */
+export function peopleTurnIsFor(turn: BotActingTurn): BotRequestAsker[] {
+  const from = turn.goesOn ?? turn
+  if (from.reportFor) {
+    return from.reportFor
+  }
+  const { people, notOwner } = from.isFor ?? { people: turn.askers }
+  return distinctAskers([
+    ...people,
+    // Woken by mail of nobody's worker, it reads back to the newest message, which the mail may have
+    // nothing to do with: everyone it acts for counts.
+    ...(from.readBack ? [...from.askers, ...turn.askers] : []),
+    ...(notOwner ? [{ kind: 'unknown' as const, notOwner }] : [])
+  ])
+}
+
+/** The one a list of people comes to: the owner, a teammate with full access counting as them; the one
+ *  person who may only ask; or someone Orca can't name. */
+export function whomPeopleAreFor(
+  people: readonly BotRequestAsker[],
+  hasFullAccess: (accountId: string) => boolean
+): BotRequestAsker {
+  const [person, another] = people.filter((asker): asker is BotRequestPerson => {
+    if (asker.kind !== 'person' || asker.role === 'owner') {
+      return false
+    }
+    const accountId = asker.source === 'orca' ? asker.userId : asker.viaAccount
+    return !accountId || !hasFullAccess(accountId)
+  })
+  const unnamed = people.filter((asker) => asker.kind === 'unknown')
+  if (another || unnamed.some(({ notOwner }) => notOwner) || (person && unnamed.length > 0)) {
+    return { kind: 'unknown', notOwner: true }
+  }
+  return person ?? { kind: unnamed.length === people.length ? 'unknown' : 'owner' }
 }

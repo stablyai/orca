@@ -13,6 +13,7 @@ import type {
   BrowserHistorySqliteFormat,
   BrowserHistorySqliteReadResult
 } from '../browser-history-result'
+import type { BrowserHistorySource } from '../browser-history-source'
 import {
   createHistorySnapshot,
   isHistoryLockOrBusyError,
@@ -159,6 +160,19 @@ function queryHistoryRows(
     timeout: 250
   })
   try {
+    // A picked folder can contain arbitrary SQLite files. Never run a view as a history table.
+    const tables =
+      format === 'chromium'
+        ? ['urls']
+        : format === 'firefox'
+          ? ['moz_places']
+          : ['history_items', 'history_visits']
+    const table = db.prepare(
+      "SELECT 1 FROM sqlite_schema WHERE name = ? AND type = 'table' AND sql LIKE 'CREATE TABLE %'"
+    )
+    if (!tables.every((name) => table.get(name))) {
+      throw new Error('Unsupported history schema')
+    }
     if (format === 'chromium') {
       return db
         .prepare(
@@ -236,7 +250,8 @@ function queryHistoryRows(
 /** Run only in the foreign SQLite worker: browser History DBs can be tens of megabytes with WALs. */
 export function readBrowserHistorySqlite(
   dbPath: string,
-  format: BrowserHistorySqliteFormat
+  format: BrowserHistorySqliteFormat,
+  fileIdentity?: BrowserHistorySource
 ): BrowserHistorySqliteReadResult {
   try {
     if (!statSync(dbPath).isFile()) {
@@ -255,7 +270,7 @@ export function readBrowserHistorySqlite(
 
   let snapshot: { databasePath: string; cleanup: () => void } | null = null
   try {
-    snapshot = createHistorySnapshot(dbPath)
+    snapshot = createHistorySnapshot(dbPath, fileIdentity)
     const { entries, skippedCount } = normalizeImportedHistoryRows(
       queryHistoryRows(snapshot.databasePath, format)
     )

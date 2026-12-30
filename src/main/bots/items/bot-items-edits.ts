@@ -1,5 +1,5 @@
-// Making an item and changing its fields or status. A status move can carry a comment (Needs you
-// must: it is the question); any other status clears that question. A closed item reopens here.
+// Making an item and changing its fields or status. A Needs you comment is the question.
+// Any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
@@ -33,12 +33,14 @@ const WAIT_WORDS = {
   tooLong: `Keep the wait to one line (up to ${BOT_ITEM_LIMITS.wait} characters); put details in --comment.`
 }
 
+const CORRECTION_LOOKBACK = 20
+
 export class BotItemsEdits {
   constructor(
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'events' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+      'events' | 'eventsBefore' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
     private readonly transactions: Pick<
       BotItemTransactions,
@@ -127,12 +129,11 @@ export class BotItemsEdits {
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
-    // The owner's open question never hides behind a quieter status.
     if (waitNote !== undefined && item.status === 'needs_you') {
-      throw new BotItemError(
-        'invalid_argument',
-        botItemStillAsks(this.tables, item, this.transactions.openQuestions(item))
-      )
+      const open = this.transactions.openQuestions(item)
+      if (open.length > 0 || !this.canCorrectEmptyNeedsYou(item, actor)) {
+        throw new BotItemError('invalid_argument', botItemStillAsks(this.tables, item, open))
+      }
     }
     const baseMail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
@@ -231,6 +232,41 @@ export class BotItemsEdits {
       tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
     }
     return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
+  }
+
+  // A bot can correct its own bare status change. A plain comment can itself ask a question,
+  // and the owner can mark an item Needs you without writing anything.
+  private canCorrectEmptyNeedsYou(item: BotItemRecord, actor: BotItemBotActor): boolean {
+    if (item.questionEvent !== null) {
+      return false
+    }
+    const recent = this.tables
+      .eventsBefore(item.uid, 0, CORRECTION_LOOKBACK)
+      .filter((event) => event.kind !== 'unsnoozed')
+    const latest = recent.findLastIndex(({ kind }) => kind === 'status')
+    const last = recent[latest]
+    const since = recent
+      .slice(0, Math.max(latest, 0))
+      .findLastIndex(({ kind }) => kind === 'status' || kind === 'made')
+    // Anything else the bot wrote since the status before may be the question; too far back to see counts too.
+    const mayAsk =
+      since === -1 ||
+      recent
+        .slice(since + 1)
+        .some(
+          ({ kind, actor: by, data }) =>
+            (kind === 'commented' && by.kind === 'bot') ||
+            (kind === 'edited' && data.note !== undefined)
+        )
+    return (
+      !mayAsk &&
+      last?.kind === 'status' &&
+      last.data.to === 'needs_you' &&
+      last.data.note === undefined &&
+      last.actor.kind === 'bot' &&
+      last.actor.botId === actor.botId &&
+      last.actor.chatId === actor.chatId
+    )
   }
 
   private writeFields(

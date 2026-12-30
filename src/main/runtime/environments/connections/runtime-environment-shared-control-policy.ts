@@ -9,12 +9,20 @@ import { isRuntimeEnvironmentManuallyDisconnected } from '../connectivity/runtim
 import { handleSharedControlRefusal } from '../pairing/runtime-environment-pairing-refusal-registry'
 import { traceSharedControlSocketClose } from '../status/runtime-environment-control-socket-close-trace'
 import { prepareRecipeVmServerSleepCheck } from '../../../ephemeral-vm/recipe-vm-asleep'
-import { isWslOrcadEnvironmentId } from '../../../wsl/orcad/wsl-orcad-environment-id'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 import {
   isWslHostIdleStopped,
   noteWslHostIdleStop
 } from '../../../wsl/host-lifecycle/wsl-host-idle-stop'
 import { createDesktopSharedControlRequestHandler } from '../requests/desktop-staged-reply-policy'
+
+type SshTunnelPreparation = (environmentId: string) => Promise<void>
+let prepareSshTunnel: SshTunnelPreparation = async () => {}
+
+/** Registered by the desktop so control sockets stay independent of SSH tunnel imports. */
+export function setSharedControlSshTunnelPreparation(prepare: SshTunnelPreparation): void {
+  prepareSshTunnel = prepare
+}
 
 /** When a shared control socket may reconnect, who answers a refused token, and where closes go. */
 export function sharedControlEnvironmentPolicy(
@@ -29,6 +37,7 @@ export function sharedControlEnvironmentPolicy(
   | 'isIdleStopped'
   | 'onIdleStop'
   | 'prepareSleepCheck'
+  | 'prepareTransport'
   | 'onAuthenticationRejected'
   | 'onSocketClosed'
 > {
@@ -41,10 +50,11 @@ export function sharedControlEnvironmentPolicy(
     ...(isWslOrcadEnvironmentId(environmentId)
       ? {
           isIdleStopped: () => isWslHostIdleStopped(environmentId),
-          onIdleStop: () => noteWslHostIdleStop(environmentId)
+          onIdleStop: (terminalsGone) => noteWslHostIdleStop(environmentId, terminalsGone)
         }
       : {}),
     prepareSleepCheck: () => prepareRecipeVmServerSleepCheck(environmentId),
+    prepareTransport: () => prepareSshTunnel(environmentId),
     onAuthenticationRejected: () => handleSharedControlRefusal(environmentId, pairingKey),
     onSocketClosed: (record) => traceSharedControlSocketClose(environmentId, record)
   }

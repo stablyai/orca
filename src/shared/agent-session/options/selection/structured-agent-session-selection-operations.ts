@@ -100,17 +100,17 @@ export function createStructuredSessionSelectionController(
         (remembered.get(key) ?? 0) < operation.identity
       ) {
         remembered.set(key, operation.identity)
-        const adopt = adopted <= operation.identity
-        adopted = Math.max(adopted, operation.identity)
+        const adopt = operation.adoptsModel !== false && adopted <= operation.identity
+        if (adopt) {
+          adopted = operation.identity
+        }
         try {
           remember([
             {
               modelId: model,
               optionId: operation.key,
               value,
-              ...(!adopt || operation.adoptsModel === false
-                ? { adoptModelAsLaunchDefault: false }
-                : {})
+              ...(!adopt ? { adoptModelAsLaunchDefault: false } : {})
             }
           ])
         } catch {

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { Bell, BellOff, Folder, SquareArrowOutUpRight } from 'lucide-react'
+import { Bell, BellOff, Check, Folder, SquareArrowOutUpRight } from 'lucide-react'
 import {
   DropdownMenuContent,
   DropdownMenuItem,
@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '@/store/index'
 import { appStoreActions } from '@/store/actions'
+import { useRowArchive } from '@/components/sidebar/threads/unified/use-row-archive'
 import { useTranslate } from '@/i18n/use-translate'
 import { isAgentRowUnvisited } from '@/components/sidebar/workspace-card/activity/worktree-card-agent-ack-inputs'
 import { CopyTabIdMenuItem } from '@/components/tab-bar/pane-actions/CopyTabIdMenuItem'
@@ -102,19 +103,22 @@ function AgentRowMenuItems({
   )
   // Only rows that can show unread emphasis get the toggle; sub-agent and turnless rows never do.
   const markable = isAgentRowUnvisited(agent, 0)
+  const { dismissAs, onArchive } = useRowArchive(agent.paneKey)
+  const running = dismissAs === 'running'
+  const select = (action: () => void) => () => target.thread.run(action)
   return (
     <>
-      <DropdownMenuItem onSelect={() => target.open()}>
+      <DropdownMenuItem onSelect={select(target.open)}>
         <SquareArrowOutUpRight className="size-3.5" />
         {t('components.sidebar.agentRowMenu.open', 'Open')}
       </DropdownMenuItem>
       {markable ? (
         <DropdownMenuItem
-          onSelect={() =>
+          onSelect={select(() =>
             unread
               ? appStoreActions.acknowledgeAgents([agent.paneKey], undefined, 'explicit')
               : appStoreActions.unacknowledgeAgents([agent.paneKey])
-          }
+          )}
         >
           {unread ? <BellOff className="size-3.5" /> : <Bell className="size-3.5" />}
           {unread
@@ -141,6 +145,15 @@ function AgentRowMenuItems({
             }
           }}
         />
+      ) : null}
+      {onArchive ? (
+        <DropdownMenuItem disabled={running} onSelect={select(() => onArchive(agent.paneKey))}>
+          <Check className="size-3.5" />
+          {t('threads.markDone', 'Mark as done')}
+          {running ? (
+            <span className="ml-auto pl-4 text-xs">{t('threads.running', 'Running')}</span>
+          ) : null}
+        </DropdownMenuItem>
       ) : null}
     </>
   )

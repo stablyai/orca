@@ -16,7 +16,8 @@ import {
 } from '#shared/native-chat/input/composer/agent-image-paste'
 import {
   appendToNativeChatComposerDraft,
-  readNativeChatComposerDraft
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import {
   nativeChatDraftScopeTabId,
@@ -160,6 +161,31 @@ export function nativeChatImageRow<T extends { id: string }>(
     }
   }
   return [...images.flatMap((image) => [...(ahead.get(image.id) ?? []), image]), ...waiting]
+}
+
+/** Reorder the visible row, retaining the same neighbours when pending saves finish out of order. */
+export function reorderNativeChatImages(scopeKey: string, order: readonly string[]): void {
+  scopeKey = currentDraftScope(scopeKey)
+  const { images } = readNativeChatComposerDraft(scopeKey)
+  const pending = nativeChatPendingAttachmentSnapshot(scopeKey)
+  const row = nativeChatImageRow<NativeChatComposerImageAttachment>(images, pending)
+  // Undo only reorders surviving images. A later paste keeps its slot.
+  const byId = new Map(row.map((image) => [image.id, image]))
+  const included = new Set(order)
+  const ordered = order.flatMap((id) => byId.get(id) ?? [])
+  if (included.size !== order.length || ordered.length < 2) {
+    return
+  }
+  let next = 0
+  const reordered = row.map((image) => (included.has(image.id) ? ordered[next++] : image))
+  if (pending.length) {
+    writePending(scopeKey, trimSettled(reordered))
+  }
+  updateNativeChatComposerDraft(
+    scopeKey,
+    { images: reordered.filter((image) => !image.pending) },
+    'immediate'
+  )
 }
 
 /** Move outstanding operations with their draft; completion resolves by chip identity after the source closes. */

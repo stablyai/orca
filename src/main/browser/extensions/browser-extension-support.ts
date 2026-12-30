@@ -11,12 +11,14 @@ const RETIRED_PROFILES_FILE = 'retired-profile-storage.json'
 // Why a live flag: the Settings switch turns extensions on and off without a restart, so
 // every entry point asks at call time.
 let supportEnabled = false
+let supportGeneration = 0
 let deferredStartupPending = false
 let deferredStartupPromise: Promise<void> | null = null
 
 export function setBrowserExtensionSupportEnabled(enabled: boolean): void {
   supportEnabled = enabled
   if (!enabled) {
+    supportGeneration += 1
     deferredStartupPending = false
   }
 }
@@ -27,6 +29,10 @@ export function clearBrowserExtensionStartupDeferred(): void {
 
 export function isBrowserExtensionSupportEnabled(): boolean {
   return supportEnabled
+}
+
+export function getBrowserExtensionSupportGeneration(): number | null {
+  return supportEnabled ? supportGeneration : null
 }
 
 // Held here while startup skips loading the extension graph, so a later Settings

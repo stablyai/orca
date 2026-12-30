@@ -10,6 +10,7 @@ import { useCodexTerminalServerIsolationNotice } from '../components/terminal-pa
 import { useClaudeThemeSyncOffer } from '../components/terminal-pane/provider-notices/claude-theme-sync/claude-theme-sync-offer'
 import { usePerfNotices } from '../components/perf-notices/use-perf-notices'
 import { useVisibleHostedReviewRefresh } from '../store/slices/hosted-review/refresh/use-visible-hosted-review-refresh'
+import { useOutdatedServerNotice } from '../runtime/hosts/updates/use-outdated-servers'
 import { useProfileStateSaveDelayNotice } from './storage/use-profile-state-save-delay-notice'
 
 /** Notices and store-reconciling services that tolerate mounting a chunk load after first paint. */
@@ -19,6 +20,7 @@ export default function AppShellDeferredServices(): null {
 
   useLegacyChatRenameMigration()
   useProfileStateSaveDelayNotice()
+  useOutdatedServerNotice()
   useVisibleHostedReviewRefresh({ enabled: workspaceSessionReady })
   useReadOnScreenAttention()
   useOsc52ClipboardDefaultOnNotice(persistedUIReady)

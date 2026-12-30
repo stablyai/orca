@@ -34,6 +34,7 @@ import {
   linearMembersRead,
   slackMembersRead
 } from './bot-connector-people-operations'
+import { teamsConnectors, type TeamsReads } from './who-can-ask-teams'
 import { slackCall } from './bot-slack-operations'
 import { slackErrorMessage } from './mobile-slack-copy'
 import type { PhoneSlackView } from './use-phone-bot-slack'
@@ -70,6 +71,8 @@ export type WhoCanAskConnector = {
   emptyHint?: { title: string; detail: string }
   /** The bot's computer is too old to find people here: no Add, and one line says so. */
   needsUpdate?: true
+  /** Switched off for the account: a pick made before is given up. */
+  off?: true
   /** The owner's own accounts there: found as the owner, never offered. */
   ownerIds: readonly string[]
 }
@@ -85,7 +88,8 @@ export function whoCanAskConnectors({
   slack,
   linear: linearRead,
   github: githubRead,
-  chatApps
+  chatApps,
+  teams
 }: {
   client: RpcClient | null
   bot: PhoneBot
@@ -95,6 +99,7 @@ export function whoCanAskConnectors({
   linear: LinkRead<ConnectorLinearState>
   github: LinkRead<ConnectorGitHubState>
   chatApps: ChatAppReads
+  teams: TeamsReads
 }): WhoCanAskConnector[] {
   const slackApps = botSlackApps(bot)
   const linearLinks = botLinearWorkspaces(bot)
@@ -118,6 +123,7 @@ export function whoCanAskConnectors({
   const lists: Record<BotAccessConnector, WhoCanAskConnector[]> = {
     slack: [],
     linear: [],
+    teams: teamsConnectors({ client, bot, hostName, t, titled, separator, ...teams }),
     ...chatAppConnectors({ client, bot, hostName, t, titled, ...chatApps }),
     github: []
   }

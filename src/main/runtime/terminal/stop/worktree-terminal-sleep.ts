@@ -16,7 +16,7 @@ import {
 import type { WorktreeSleepScope } from './worktree-terminal-sleep-key'
 import type { RuntimeWorktreeTerminalSleepResult } from '#shared/terminal/runtime/runtime-terminal-contracts'
 import { withoutCwdGuesses } from './worktree-pty-collection'
-import { sleptNothing } from './worktree-terminal-sleep-result'
+import { findFailedStop, sleepStopFailure, sleptNothing } from './worktree-terminal-sleep-result'
 import { recordedTerminalSleepHandles } from './worktree-terminal-sleep-events'
 import { teardownRpcDeadline } from '../../workspaces/removal/worktree-teardown-deadline'
 
@@ -204,9 +204,7 @@ export class WorktreeTerminalSleep {
         const result = stopResults[index]
         return result?.status === 'fulfilled' && result.value.stopped
       })
-      const failedStopIndex = stopResults.findIndex((result) =>
-        result.status === 'rejected' ? true : !result.value.stopped
-      )
+      const failedStopIndex = findFailedStop(stopResults)
       const postStopLiveness = await this.inventory.refresh(
         resolvedWorktrees,
         worktree.id,
@@ -225,7 +223,7 @@ export class WorktreeTerminalSleep {
         await this.sleepResumeRecords.persist(listWorkspaceId, resumeCapture, successfulStopPtyIds)
         if (failedStopIndex !== -1) {
           const failedStop = stopResults[failedStopIndex]
-          throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+          throw Object.assign(new Error(sleepStopFailure(failedStop)), {
             ptyId: orderedLivePtyIds[failedStopIndex],
             ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})
           })
@@ -258,7 +256,7 @@ export class WorktreeTerminalSleep {
           ptyId: orderedLivePtyIds[failedStopIndex],
           cause: failedStop.status === 'rejected' ? failedStop.reason : 'stop_not_acknowledged'
         })
-        throw Object.assign(new Error('terminal_worktree_sleep_failed'), {
+        throw Object.assign(new Error(sleepStopFailure(failedStop)), {
           ptyId: orderedLivePtyIds[failedStopIndex],
           remainingLivePtyIds: [...remainingLivePtyIds].sort(),
           ...(failedStop.status === 'rejected' ? { cause: failedStop.reason } : {})

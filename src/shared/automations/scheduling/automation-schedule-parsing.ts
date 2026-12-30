@@ -285,10 +285,11 @@ function parseAutomationRrule(rrule: string): {
   if (rule.freq === 'DAILY') {
     return { preset: 'daily', hour: rule.byHour, minute: rule.byMinute, dayOfWeek: 1 }
   }
-  if (rule.byDay.join(',') === WEEKDAY_CODES.join(',')) {
+  const days = new Set(rule.byDay)
+  if (days.size === WEEKDAY_CODES.length && WEEKDAY_CODES.every((code) => days.has(code))) {
     return { preset: 'weekdays', hour: rule.byHour, minute: rule.byMinute, dayOfWeek: 1 }
   }
-  if (rule.byDay.length !== 1) {
+  if (days.size !== 1) {
     throw new Error('Invalid recurrence day.')
   }
   const dayCode = rule.byDay[0]

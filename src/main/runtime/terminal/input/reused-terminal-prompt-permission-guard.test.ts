@@ -27,7 +27,7 @@ async function createRuntime(deps: ConstructorParameters<typeof OrcaRuntimeServi
   const size = { cols: 120, rows: 40 }
   const runtime = new OrcaRuntimeService(undefined, undefined, deps)
   const writes: string[] = []
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       if (data === '\r') {

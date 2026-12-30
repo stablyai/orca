@@ -3,16 +3,13 @@ import {
   connectorOfferWorkspace,
   OFFER_SOURCES
 } from '../../shared/bots/connectors/bot-connector-offer'
-import {
-  formatBotConnectors,
-  type BotConnectorsView
-} from '../../shared/bots/connectors/bot-connectors-view'
+import { formatBotConnectors } from '../../shared/bots/connectors/bot-connectors-view'
 import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { getOptionalStringFlag } from '../arguments/flags'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
-import { callBots } from './bot'
+import { callBots } from './bot-client'
 
 export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
   'bot connectors': async ({ flags, client, json }) => {
@@ -26,7 +23,7 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
       if (workspace) {
         throw new RuntimeClientError('invalid_argument', '--workspace goes with --offer.')
       }
-      const view = await callBots<BotConnectorsView>(client, 'bots.connectors', {
+      const view = await callBots(client, 'bots.connectors', {
         callerSessionId
       })
       printResult(view, json, formatBotConnectors)
@@ -37,11 +34,11 @@ export const BOT_CONNECTORS_HANDLERS: Record<string, CommandHandler> = {
       throw new RuntimeClientError('invalid_argument', `Offer one of: ${OFFER_SOURCES.join(', ')}`)
     }
     const scopedWorkspace = connectorOfferWorkspace(source, workspace)
-    const result = await callBots<{ offered: boolean; message: string }>(
-      client,
-      'bots.connector.offer',
-      { callerSessionId, source, ...(scopedWorkspace ? { workspace: scopedWorkspace } : {}) }
-    )
+    const result = await callBots(client, 'bots.connector.offer', {
+      callerSessionId,
+      source,
+      ...(scopedWorkspace ? { workspace: scopedWorkspace } : {})
+    })
     printResult(result, json, (value) => value.message)
   }
 }

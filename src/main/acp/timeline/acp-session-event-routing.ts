@@ -1,4 +1,5 @@
 import type { AcpSessionEvent } from '../protocol/acp-session-events'
+import type { StructuredAgentSessionOptionsReportedEvent } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { SessionUpdate } from '../generated/acp-protocol.generated'
 import { absorbsAcpModelCommandOutput } from '../turns/acp-model-command'
 import { noteAcpDeferredPermissionActivity } from '../options/acp-deferred-permission-mode'
@@ -23,10 +24,12 @@ function emitOptionsReported(
     ? session.options.hasSteerCommand
       ? 'inject'
       : 'queue'
-    : undefined
+    : undefined,
+  commandSelection?: StructuredAgentSessionOptionsReportedEvent['commandSelection']
 ): void {
   onEvent?.({
     type: 'options-reported',
+    ...(commandSelection ? { commandSelection } : {}),
     sessionId: session.sessionId,
     fence: session.fence,
     acquisitionGeneration: session.acquisitionGeneration,
@@ -41,15 +44,32 @@ export function reportAcpReadySessionUpdate(
   session: AcpStructuredSession,
   update: SessionUpdate,
   onEvent: AcpStructuredSessionAdapterDeps['onEvent'],
-  steeringChanged = false
+  steeringChanged: boolean,
+  live: boolean
 ): void {
+  const send = live ? session.turns.activePrompt : undefined
   if (update.sessionUpdate === 'usage_update' || reportsAcpOptions(update)) {
     noteAcpDeferredPermissionActivity(session, 'settled')
   } else if (STREAMING_UPDATES.has(update.sessionUpdate)) {
     noteAcpDeferredPermissionActivity(session, 'streaming')
   }
+  // After a command starts generating, a switch may just be a temporary fallback.
+  if (
+    send?.commandSelection &&
+    (STREAMING_UPDATES.has(update.sessionUpdate) ||
+      update.sessionUpdate.startsWith('plan') ||
+      update.sessionUpdate.startsWith('compaction_'))
+  ) {
+    send.commandSelection = undefined
+  }
   if (reportsAcpOptions(update) || steeringChanged) {
-    emitOptionsReported(session, onEvent)
+    const change =
+      send?.commandSelection &&
+      update.sessionUpdate === 'config_option_update' &&
+      session.turns.acceptsRequests
+        ? send.commandSelection(update.configOptions)
+        : undefined
+    emitOptionsReported(session, onEvent, undefined, change)
   }
 }
 

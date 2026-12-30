@@ -10,6 +10,7 @@ import { runtimeChatHost } from '../../../../external-conversations/external-con
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
+import { memberInTurn } from '../bots/access/member-turn'
 import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
@@ -52,22 +53,25 @@ function isSeatBotChat(
   if (caller === seat) {
     return true
   }
-  const bot = isBotGroupMemberSession(caller) ? null : botOfSession(runtime.bots, caller)
+  const bot = isBotGroupMemberSession(caller)
+    ? null
+    : botOfSession(runtime.parts.bots.records, caller)
   return bot?.id === botId && botHomeOfChat(runtime, bot, caller) === 'owner'
 }
 
-/** An automation made from a teammate's chat of its agent is theirs, whatever it runs in: stamped with
- *  their account, so its runs use their Home and act for them. The owner's are left as they are. */
-export function withCallerHome(
+/** An automation made from a teammate's chat of its agent, or in a turn a team Member has a part in, is
+ *  theirs, whatever it runs in: stamped with their account, so its runs use their Home and act for
+ *  them. The owner's are left as they are. */
+export async function withCallerHome(
   runtime: OrcaRuntimeService,
   caller: string | undefined,
   target: AutomationBotTarget
-): AutomationBotTarget {
-  const bot = caller ? botOfSession(runtime.bots, caller) : null
+): Promise<AutomationBotTarget> {
+  const bot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
   if (!caller || bot?.id !== target.botId) {
     return target
   }
-  const home = botHomeOfChat(runtime, bot, caller)
+  const home = (await memberInTurn(runtime, caller, bot.id)) ?? botHomeOfChat(runtime, bot, caller)
   return home === 'owner' ? target : { ...target, home: home.accountId }
 }
 
@@ -95,7 +99,7 @@ export async function targetInCallerChat(
     const room = botGroupRoomChat(runtimeBotGroups(runtime), { id: target.botId }, caller)
     return room ? { ...target, runsIn: 'chat', chat: { sessionId: caller } } : target
   }
-  const bot = botOfSession(runtime.bots, caller)
+  const bot = botOfSession(runtime.parts.bots.records, caller)
   if (bot?.id !== target.botId) {
     return target
   }
@@ -105,7 +109,7 @@ export async function targetInCallerChat(
   }
   const toConversation =
     once &&
-    runtime
+    runtime.parts.bots
       .getExternalConversationSeam()
       ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {

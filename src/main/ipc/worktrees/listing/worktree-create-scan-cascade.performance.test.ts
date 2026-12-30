@@ -298,7 +298,10 @@ it('projects accepted background removal without rescanning Git and holds mid-re
         runWorktreeChangeInvalidators(changedRepoId)
       }
       sendWorktreesChanged()
-    }
+    },
+    workspaceMetadataSet: () => {},
+    workspaceCleanupRunFinished: () => {},
+    codexHistorySizeChanged: () => {}
   })
 
   let acceptanceCheck: Promise<void> | undefined
@@ -312,9 +315,8 @@ it('projects accepted background removal without rescanning Git and holds mid-re
       getProfileStorageDirectory: () => scratchDir
     },
     runtime: {
-      clearOptimisticReconcileToken: () => {},
-      releaseRemovedWorktreeHostSessions: () => {},
       parts: {
+        browser: { releaseRemovedWorktreeHostSessions: () => {} },
         commands: {
           acquireFileWatcherRemoval: async () => ({
             finish: async () => {
@@ -324,7 +326,9 @@ it('projects accepted background removal without rescanning Git and holds mid-re
           }),
           closeFileWatchersForRemoval: async () => {}
         },
+        ptyHost: { getPtyLivenessVerdict: () => null },
         stops: { stopTerminalsForWorktree: async () => ({ stopped: 0 }) },
+        workspaces: { clearOptimisticReconcileToken: () => {} },
         workspaceRemoval: {
           publishWorktreeRemovalChange: (changedRepoId: string) => {
             const scansBeforePublish = worktreeListRuns.count

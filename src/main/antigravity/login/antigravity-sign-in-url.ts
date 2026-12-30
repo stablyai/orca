@@ -3,6 +3,8 @@
 // Google's own link back to agy's callback page is shown or opened, and only one line is ever
 // written back.
 
+import { pastedReturnAddress } from '#shared/pasted-return-address'
+
 const MAX_CHARS = 16_384
 const AGY_LOGIN_REDIRECT = 'https://antigravity.google/oauth-callback'
 const AUTH_PATHS = new Set(['/o/oauth2/auth', '/o/oauth2/v2/auth'])
@@ -30,7 +32,7 @@ export function agyLoginLink(line: string): string | null {
 
 /** What may be written to agy as the one line it reads: a code, or the callback page's address. */
 export function agyLoginAnswer(pasted: string): string | null {
-  const answer = pasted.trim()
+  const answer = pastedReturnAddress(pasted, AGY_LOGIN_REDIRECT)
   // One line only: agy reads up to the first newline.
   if (
     !answer ||

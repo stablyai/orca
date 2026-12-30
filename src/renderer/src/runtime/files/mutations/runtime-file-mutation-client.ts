@@ -9,6 +9,7 @@ import {
   withSshMutationExpectation,
   localAccess
 } from '../runtime-file-routing'
+import { isWslDeleteUnconfirmed } from '#shared/file-access/trash-delete-failure'
 import { callRuntimeFileMutation } from './runtime-file-mutation-rpc'
 import { isRuntimeFileWriteRefusal } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -255,6 +256,22 @@ export async function deleteRuntimePath(
     }),
     15_000
   )
+}
+
+/** For an Undo the user asked for: to the Trash, or for good where WSL has none. */
+export async function discardRuntimePath(
+  context: RuntimeFileOperationArgs,
+  targetPath: string,
+  recursive?: boolean
+): Promise<void> {
+  try {
+    await deleteRuntimePath(context, targetPath, recursive)
+  } catch (error) {
+    if (!isWslDeleteUnconfirmed(error)) {
+      throw error
+    }
+    await deleteRuntimePath(context, targetPath, recursive, { permanent: true })
+  }
 }
 
 export async function deleteRuntimeRelativePath(

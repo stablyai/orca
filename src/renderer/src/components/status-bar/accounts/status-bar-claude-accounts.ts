@@ -3,11 +3,11 @@ import {
   getManagedAccountInlineLabel
 } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { resolveClaudeRuntimeSelection } from '../../../../../shared/claude-runtime-selection'
 import {
-  claudeAccountIdentityKey,
-  claudeAccountDistroKey
-} from '../../../../../shared/claude-account-identity'
+  resolveRuntimeSelection as resolveClaudeRuntimeSelection,
+  accountDistroKey as claudeAccountDistroKey
+} from '#shared/agent-accounts/runtime-selection'
+import { claudeAccountIdentityKey } from '../../../../../shared/claude-account-identity'
 import type { ClaudeRateLimitAccountsState } from '../../../../../shared/agent-accounts/managed-account-types'
 import { translate } from '@/i18n/i18n'
 import {

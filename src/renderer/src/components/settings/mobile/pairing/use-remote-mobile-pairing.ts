@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -18,10 +19,7 @@ import type { MobilePairingConnectionMode } from '../../../../../../shared/remot
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
-  PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
-  type PairedDesktopListMobileResult,
-  type PairedDesktopMobileOfferResult,
-  type PairedDesktopRevokeMobileResult
+  PAIRED_DESKTOP_REVOKE_MOBILE_METHOD
 } from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { MobileRelayMintFailure } from '../../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 
@@ -100,11 +98,9 @@ export function useRemoteMobilePairing(args: {
       return
     }
     try {
-      const result = await callRuntimeRpc<PairedDesktopListMobileResult>(
-        { kind: 'environment', environmentId },
-        PAIRED_DESKTOP_LIST_MOBILE_METHOD,
-        null
-      )
+      const result = await callRuntimeRpc<
+        RpcResultByMethod[typeof PAIRED_DESKTOP_LIST_MOBILE_METHOD]
+      >({ kind: 'environment', environmentId }, PAIRED_DESKTOP_LIST_MOBILE_METHOD, null)
       if (mountedRef.current) {
         setDevices(
           result.devices.map((d) => ({
@@ -143,7 +139,7 @@ export function useRemoteMobilePairing(args: {
         liveRef.current.connected &&
         liveRef.current.capable
       try {
-        const result = await callRuntimeRpc<PairedDesktopMobileOfferResult>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
           { connectionMode: mode, ...(opts.rotate ? { rotate: true } : {}) }
@@ -229,7 +225,7 @@ export function useRemoteMobilePairing(args: {
         return
       }
       try {
-        const res = await callRuntimeRpc<PairedDesktopRevokeMobileResult>(
+        const res = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
           { deviceId }

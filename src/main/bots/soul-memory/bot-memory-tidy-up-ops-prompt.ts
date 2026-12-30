@@ -1,6 +1,7 @@
 // The Tidy-up prompt for a bot on operations: MEMORY.md as numbered lines, and a reply of ops on them
 // instead of the whole file, so a big memory's tidy-up is a short reply.
 import { fenceQuotedText } from '../../../shared/quoted-text-fence'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { memorySnapshotText, type MemorySnapshotLine, TIDY_UP_OPS_MAX_LOSS } from './bot-memory-ops'
 import { ownerTypedSegments } from './bot-memory-ops-pilot'
 import {
@@ -25,7 +26,7 @@ function opsChatsText(chats: readonly TidyUpChat[]): string {
         ? ownerTypedSegments(text).map((segment) => `Owner: ${segment}`)
         : [`You: ${text.replace(/\s+/g, ' ').trim()}`]
     )
-    const text = rows.join('\n').slice(-Math.min(TIDY_UP_CHATS.chars, left))
+    const text = sliceTailAtCodeUnitLimit(rows.join('\n'), Math.min(TIDY_UP_CHATS.chars, left))
     if (text === '') {
       break
     }

@@ -28,7 +28,6 @@ export type TerminalLimitSwitchOutcome =
   | { outcome: 'moved'; continued: boolean }
   | {
       outcome: 'unmoved'
-      reason?: 'foreground_unknown' | 'foreground_other'
       reasonText?: string
       mayContinue?: true
     }

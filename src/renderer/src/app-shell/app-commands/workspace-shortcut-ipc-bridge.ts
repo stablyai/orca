@@ -13,7 +13,15 @@ import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
-import { selectWorktreeCreationSurfaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
+import {
+  requestStartPageProjectShortcut,
+  START_PAGE_PROJECT_DIGITS
+} from '@/lib/workspace/creation/start-page-project-shortcut'
+import {
+  selectGroupIdBehindStartPage,
+  selectPendingCreationShown
+} from '@/lib/workspace/creation/worktree-creation-surface'
+import { selectStartPageShown, shownStartPage } from '@/store/slices/ui/start-page-state'
 import { canNavigateWorktreeHistory } from '@/app-shell/chrome/titlebar-worktree-history-controls'
 import { registerUnmountedWorkspaceCycleShortcutListener } from './unmounted-workspace-cycle-shortcut'
 import { moveActiveTabToNewWindow } from '@/lib/workspace/ownership/move-active-tab-to-new-window'
@@ -59,9 +67,17 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
   if (store.activeView !== 'terminal' || isModalBackdropShown()) {
     return
   }
+  const digit = START_PAGE_PROJECT_DIGITS[index]
+  if (digit && requestStartPageProjectShortcut(shownStartPage(store.startPages), digit)) {
+    return
+  }
   const visibleTargets = getVisibleWorktreeShortcutTargets()
   const target = visibleTargets[index]
   if (target) {
+    if (target.open) {
+      target.open()
+      return
+    }
     if (target.focusWindowKey) {
       void focusWindowByKey(target.focusWindowKey)
       return
@@ -76,8 +92,15 @@ export function jumpToWorktreeIndexFromShortcut(index: number): void {
 }
 
 export function jumpToTabIndexFromShortcut(index: number): void {
+  const store = useAppStore.getState()
   // Why: main already consumed the key, so drop it while Cmd+J or any modal covers the tabs.
-  if (useAppStore.getState().activeModal === 'worktree-palette' || isModalBackdropShown()) {
+  if (store.activeModal === 'worktree-palette' || isModalBackdropShown()) {
+    return
+  }
+  if (selectStartPageShown(store)) {
+    if (selectGroupIdBehindStartPage(store) !== null && activateTabNumberShortcut(index)) {
+      store.leaveStartPage()
+    }
     return
   }
   activateTabNumberShortcut(index)
@@ -86,7 +109,11 @@ export function jumpToTabIndexFromShortcut(index: number): void {
 export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
-  if (selectWorktreeCreationSurfaceShown(store) || !canNavigateWorktreeHistory(store)) {
+  if (
+    selectPendingCreationShown(store) ||
+    !canNavigateWorktreeHistory(store) ||
+    isModalBackdropShown()
+  ) {
     return
   }
   if (direction === 'back') {
@@ -105,8 +132,8 @@ export function registerWorkspaceShortcutIpcBridge(unsubs: (() => void)[]): void
   )
   unsubs.push(window.api.ui.onToggleQuickCommandsMenu(toggleQuickCommandsMenuFromShortcut))
   unsubs.push(
-    window.api.ui.onOpenNewWorkspace(() => {
-      openNewWorkspaceFromShortcut(useAppStore.getState())
+    window.api.ui.onOpenNewWorkspace((startInChat) => {
+      openNewWorkspaceFromShortcut(useAppStore.getState(), startInChat)
     })
   )
   if (window.api.ui.onOpenWorkspaceBoard) {

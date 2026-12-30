@@ -29,6 +29,7 @@ export type BotRowLine =
       kind: 'activity'
       place: BotRowPlace | null
       text: string
+      isMessage?: boolean
       at: number | null
       paneKey?: string
     }
@@ -64,8 +65,9 @@ export type BotRowLineReader<R> = {
   /** Stopped on a question or approval for the owner. */
   needsYou: (row: R) => boolean
   updatedAt: (row: R) => number
-  /** What the agent itself reported, or null when it has said nothing yet. */
+  /** A tool or program status takes precedence over the assistant's Markdown. */
   status: (row: R, now: number) => string | null
+  message: (row: R) => string | null | undefined
   at: (row: R) => number | null
 }
 
@@ -158,9 +160,17 @@ export function selectBotRowLine<R>(
       ({ row }) => read.updatedAt(row)
     )
   const say = (pick: { row: R; place: BotRowPlace | null; paneKey: string }): BotRowLine => {
-    const text = read.status(pick.row, input.now)
+    const status = read.status(pick.row, input.now)
+    const text = status ?? read.message(pick.row)?.trim()
     return text
-      ? { kind: 'activity', place: pick.place, text, at: read.at(pick.row), paneKey: pick.paneKey }
+      ? {
+          kind: 'activity',
+          place: pick.place,
+          text,
+          isMessage: status === null,
+          at: read.at(pick.row),
+          paneKey: pick.paneKey
+        }
       : { kind: 'replying', place: pick.place, paneKey: pick.paneKey }
   }
   const asking = newestOf(read.needsYou)
@@ -189,7 +199,7 @@ export function selectBotRowLine<R>(
   // The Home's own rows are always its conversation's: an adopted continuation may reply before its stamp.
   const said = newestOf(
     (row) =>
-      read.status(row, input.now) !== null &&
+      (read.status(row, input.now) !== null || !!read.message(row)?.trim()) &&
       (read.paneKey(row) === chatKey || (read.at(row) ?? read.updatedAt(row)) > chatStartedAt)
   )
   if (said) {

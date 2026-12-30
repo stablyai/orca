@@ -25,6 +25,11 @@ export const UI_STATE_DISPOSITIONS = {
   gitGraphFiltersByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   showDotfilesByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
   notificationsMutedByWorktree: moveDisposition(38, { rewriteDesktopCopy: true }),
+  threadNotificationSnoozes: notApplicableDisposition(
+    38,
+    'Temporary delivery policy on the originating host.'
+  ),
+  threadRecords: notApplicableDisposition(38, 'Threads belong to the host that ran them.'),
   filterRepoIds: moveDisposition(38),
   agentsFilterRepoIds: moveDisposition(38),
   setupScriptPromptDismissedRepoIds: moveDisposition(38),

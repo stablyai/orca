@@ -77,6 +77,8 @@ export function bindHiddenOutputRestoreDemand(session: HiddenOutputRestoreDemand
     session.hiddenRestore.owe(ptyId)
     if (shouldWritePtyOutputForeground(session.deps.isVisibleRef.current)) {
       session.requestHiddenOutputRestoreIfNeeded()
+    } else {
+      session.hiddenRestore.endLoss()
     }
   }
 
@@ -142,6 +144,7 @@ export function bindHiddenOutputRestoreReset(session: HiddenOutputRestoreResetSe
     session.cancelSnapshotScrollRestore()
     session.hiddenRestoreQueue.clear()
     session.hiddenRestore.reset()
+    session.hiddenRestore.endLoss()
     session.hiddenRestoreBudget.reset()
     session.hiddenStartupRendererQueryPending = ''
     session.hiddenRendererStateDirty = false

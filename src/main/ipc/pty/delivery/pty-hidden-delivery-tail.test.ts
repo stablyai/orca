@@ -56,7 +56,8 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
         output: {
           getPtyOutputSequence: () => seq,
           consumeLastPtyEscapeBoundary: () => undefined
-        }
+        },
+        views: {}
       }
     }),
     getSettings: () =>

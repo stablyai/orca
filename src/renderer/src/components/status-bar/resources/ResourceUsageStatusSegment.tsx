@@ -6,6 +6,7 @@ import { RecoverableRenderErrorBoundary } from '@/components/error-boundaries/Re
 import { useTranslate } from '@/i18n/use-translate'
 import type { ResourcePtyEndAllConfirmation } from './pty/ResourcePtyPanel'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
+import { isUsageOptionsMenuTarget } from '../usage/status-bar-menu-handoff'
 import { useResourceUsageStatusController } from './use-resource-usage-status-controller'
 import { renderResourceUsageStatusTrigger } from './popover/resource-usage-status-trigger'
 
@@ -94,7 +95,7 @@ export const ResourceUsageStatusSegment = React.memo(
           // Why: activating a tab focuses xterm's DOM node; Radix would read that as focus-outside and close. Outside-click and Escape still close.
           onFocusOutside={(event) => event.preventDefault()}
           onInteractOutside={(event) => {
-            if (killConfirm || endAllConfirmation) {
+            if (killConfirm || endAllConfirmation || isUsageOptionsMenuTarget(event.target)) {
               event.preventDefault()
             }
           }}

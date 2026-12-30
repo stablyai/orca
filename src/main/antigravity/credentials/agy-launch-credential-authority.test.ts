@@ -7,6 +7,7 @@ import {
   agyLaunchIsForeign,
   agySharesHostCredentialInputs
 } from './agy-launch-credential-authority'
+import { defaultAgyUnifiedLogin } from './native-credential-slot'
 import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
 import { restoreSelectedAntigravityAccount } from '../accounts/native-account-launch'
 
@@ -217,4 +218,21 @@ it('decides a launch is foreign before anything about saved accounts, even with 
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
+})
+
+it('follows the host login marker without overriding a personal login choice', async () => {
+  const launch = { ...HOST, AGY_UNIFIED_LOGIN: ' ' }
+  defaultAgyUnifiedLogin(launch)
+  expect(launch.AGY_UNIFIED_LOGIN).toBe('1')
+  expect(await agyLaunchIsForeign(launch, linux)).toBe(false)
+
+  const windows = { agy_unified_login: '0' }
+  defaultAgyUnifiedLogin(windows, 'win32')
+  expect(windows).toEqual({ agy_unified_login: '0' })
+})
+
+it('keeps Windows-only login choices out of WSL', () => {
+  const guest = { WSLENV: 'OTHER' }
+  defaultAgyUnifiedLogin(guest, 'win32')
+  expect(guest).toEqual({ AGY_UNIFIED_LOGIN: '1', WSLENV: 'OTHER' })
 })

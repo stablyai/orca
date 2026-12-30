@@ -1,5 +1,5 @@
-import { symlink, mkdir, stat, lstat, unlink, realpath } from 'node:fs/promises'
-import { dirname, resolve } from 'node:path'
+import { symlink, mkdir, stat, lstat, unlink, readlink, realpath } from 'node:fs/promises'
+import { dirname, isAbsolute, resolve } from 'node:path'
 import {
   canCloneWithApfs,
   canCloneWithLinuxReflink,
@@ -15,6 +15,7 @@ import {
   type SkippedWorktreeCopyPath,
   type WorktreeCopyBudget
 } from './worktree-include-copy-budget'
+import { isDescendantOrEqualExact } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { getSafeRelativePath } from '../../git/worktrees/content-paths/worktree-symlink-detection'
 import { copyPath } from '../../../shared/copy-path'
 import { isFileMissing } from '#shared/errors/errno-code'
@@ -63,10 +64,44 @@ async function symlinkWorktreePath(
   }
 }
 
-async function copyWorktreePath(source: string, target: string): Promise<void> {
+/** Copies a relative link as written while it stays inside linkRoot; false leaves it to fs.cp. */
+async function copyContainedRelativeLink(
+  source: string,
+  target: string,
+  linkRoot: string
+): Promise<boolean> {
+  if (!(await lstat(source)).isSymbolicLink()) {
+    return false
+  }
+  const linkText = await readlink(source)
+  if (
+    isAbsolute(linkText) ||
+    !isDescendantOrEqualExact(resolve(dirname(target), linkText), linkRoot)
+  ) {
+    return false
+  }
+  await symlink(linkText, target)
+  return true
+}
+
+async function copyWorktreePath(
+  source: string,
+  target: string,
+  linkRoot: string,
+  platform: NodeJS.Platform
+): Promise<void> {
   await mkdir(dirname(target), { recursive: true })
-  // Preserve targets created by racing processes after preflight.
-  await copyPath(source, target, { recursive: true, force: false, errorOnExist: false })
+  await copyPath(source, target, {
+    recursive: true,
+    // Preserve targets created by racing processes after preflight.
+    force: false,
+    errorOnExist: false,
+    // fs.cp points relative links at the source; Windows needs that to detect the link type.
+    filter:
+      platform === 'win32'
+        ? undefined
+        : async (entry, copy) => !(await copyContainedRelativeLink(entry, copy, linkRoot))
+  })
 }
 
 /** Predicted clone failed and a real-copy fallback would exceed the byte budget. */
@@ -126,7 +161,13 @@ async function createWorktreeLinkedPath(
     }
   }
   if (mode === 'copy') {
-    await copyWorktreePath(copySource, target)
+    await copyWorktreePath(
+      copySource,
+      target,
+      // A dereferenced entry moved, so only links within it still fit.
+      sourceIsSymbolicLink ? target : worktreePath,
+      options.platform ?? process.platform
+    )
     return 'copied'
   }
   await symlinkWorktreePath(source, target, sourceIsDirectory, options.platform ?? process.platform)

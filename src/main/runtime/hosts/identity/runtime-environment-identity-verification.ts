@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   getPreferredPairedRuntimeConnection,
   type KnownRuntimeEnvironment
@@ -32,7 +33,9 @@ export async function verifyRuntimePairingIdentity(
   signal?: AbortSignal
 ) {
   signal?.throwIfAborted()
-  const response = await sendRemoteRuntimeRequestOnSocket<RuntimeStatus>(
+  const response = await sendRemoteRuntimeRequestOnSocket<
+    Extract<RpcResultByMethod['status.get'], RuntimeStatus>
+  >(
     connection,
     'status.get',
     undefined,

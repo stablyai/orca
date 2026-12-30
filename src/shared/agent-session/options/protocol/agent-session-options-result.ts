@@ -12,7 +12,7 @@ import type { AgentSessionCapabilities } from '../../capabilities/agent-session-
 
 export type AgentSessionAcceptedInputSources = Partial<
   Record<
-    'model' | 'effort' | 'fastMode' | 'serviceTier' | 'interactionMode',
+    'model' | 'effort' | 'ultracode' | 'fastMode' | 'serviceTier' | 'interactionMode',
     'saved' | 'seeded' | 'policy'
   >
 >
@@ -58,6 +58,8 @@ export type AgentSessionOptionsResult = {
     /** Accepted input origins; an empty map excludes all display-only observations. */
     acceptedInputSources?: AgentSessionAcceptedInputSources
     model?: string
+    /** Original selector when the saved choice is shown as a model and a separate effort. */
+    savedModelSelector?: string
     /** Legacy hosts may include an answer model; clients ignore it when presenting selection. */
     reportedModel?: string
     /** The current child runs this provider fallback in place of `model`; display only, never sent. */
@@ -65,6 +67,8 @@ export type AgentSessionOptionsResult = {
     effort?: string
     /** Child-scoped actual for display only; effort remains accepted raw input. */
     reportedEffort?: string
+    /** Claude's Ultracode, beside the level; a legacy `ultracode` effort means Extra high with it on. */
+    ultracode?: boolean
     /** Canonical preference for the next turn. Explicit false is meaningful. */
     fastMode?: boolean
     /** Next-turn service tier id where the model lists `serviceTiers`; `default` is standard. */

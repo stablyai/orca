@@ -62,12 +62,12 @@ export function createPtyWriteInput(deps: {
     verify = false
   ): boolean | Promise<boolean> => {
     const { id, data } = args
-    if (runtime && isTerminalInputPaused(runtime, id, 'desktop')) {
+    if (runtime && isTerminalInputPaused(runtime.parts.views, id, 'desktop')) {
       return false
     }
     if (
       args.requireStartupDialog !== undefined &&
-      !runtime?.claimStartupDialogChoice(id, args.requireStartupDialog)
+      !runtime?.parts.agents.claimStartupDialogChoice(id, args.requireStartupDialog)
     ) {
       return false
     }
@@ -211,8 +211,8 @@ export function createPtyWriteInput(deps: {
   const noteRendererPtyInput = (args: PtyWritePayload): void => {
     lastInputAtByPty.set(args.id, performance.now())
     interactiveOutputCharsByPty.set(args.id, 0)
-    runtime?.terminalRunFacts?.recordInput(args.id, args.inputKind, args.data)
-    runtime?.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
+    runtime?.parts.records.terminalRunFacts.recordInput(args.id, args.inputKind, args.data)
+    runtime?.parts.views.noteRemoteDesktopHostInput(args.id, args.inputKind, args.data)
   }
 
   const writeAndObserveInput = (

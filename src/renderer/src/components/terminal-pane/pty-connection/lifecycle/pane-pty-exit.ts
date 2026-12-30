@@ -18,11 +18,13 @@ import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PanePtyExitSession, PanePtyExitStateSession } from './pane-pty-exit-session'
 import {
   isPtyExitHostLost,
+  isPtyExitHostStopping,
   isPtyExitReplacedByRestart
 } from '../../pty-transport/delivery/pty-exit-delivery'
 import { armRestartReplacement } from '../spawn/restart-replacement-on-show'
 import { noteHiddenAgentResumePtyEnded } from '../spawn/hidden-agent-resume-deferral'
 import { expectExitedSolePaneClose, expectExitedSplitPaneClose } from './exited-split-pane-close'
+import { noticeEndedShellUnlessHostStops } from './stopped-host-ended-notice'
 import { handlePaneWslDistroNotFoundExit } from './pane-wsl-distro-not-found'
 
 export type PanePtyExit = {
@@ -179,6 +181,9 @@ export function bindPanePtyExit(session: PanePtyExitSession): void {
       // Record unknown liveness before any close branch can remove the row.
       session.manager.setPaneGpuRendering(session.pane.id, true)
       session.deps.onPtyExitRef.current(ptyId, exitCode)
+      if (isPtyExitHostStopping(ptyId)) {
+        noticeEndedShellUnlessHostStops(session, ptyId)
+      }
       const isWslPane =
         session.projectRuntime?.status === 'resolved' &&
         session.projectRuntime.runtime.kind === 'wsl'

@@ -72,7 +72,7 @@ export function workspaceLayoutFromPublished(published: PublishedWorkspaceLayout
       editorViews[tab.id] = tab.editorView
     }
     for (const pane of tab.terminal?.panes ?? []) {
-      leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'title'])
+      leaves[pane.leafId] = pickStoredFields(pane, ['ptyId', 'movedPtyId', 'title'])
     }
   }
   return {

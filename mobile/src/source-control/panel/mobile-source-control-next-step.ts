@@ -61,6 +61,7 @@ export type BuildMobileNextStepBarArgs = {
   provider?: 'github' | 'gitlab'
   pr: PRInfo | null
   prDetails: GitHubWorkItemDetails | null
+  checks: PRCheckDetail[] | null
   /** No review exists and Create is blocked; say why instead of hiding the bar (e.g. GitLab sign-in). */
   createBlocked: boolean
   /** The agent the AI buttons launch; null names it "AI". */
@@ -150,17 +151,7 @@ export function buildMobileNextStepBar(args: BuildMobileNextStepBarArgs): Mobile
         icon: 'agent',
         disabled: busy.agentLaunch || busy.agentUnavailable,
         loading: busy.agentLaunch,
-        reason: {
-          lead: t('sourceControl.nextStep.cantMergeYet', 'Can’t merge yet:'),
-          text:
-            step.failedChecks === 1
-              ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', {
-                  count: step.failedChecks
-                })
-              : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
-                  count: step.failedChecks
-                })
-        },
+        reason: failingChecksReason(step.failedChecks, args.checks ?? [], t),
         onPress: handlers.fixChecks
       })
     case 'merge_when_ready':
@@ -260,6 +251,29 @@ function mergeButton(args: BuildMobileNextStepBarArgs, ready: boolean): MobileNe
     reason: !ready && merge.hint ? { text: merge.hint } : null,
     onPress: () => args.handlers.merge(method)
   })
+}
+
+// Fix covers cancelled checks too, but they did not fail.
+function failingChecksReason(
+  broken: number,
+  checks: PRCheckDetail[],
+  t: Translate
+): MobileNextStepReason | null {
+  const failing = broken - (summarizeProviderChecks(checks).cancelled ?? 0)
+  if (failing === 0) {
+    return null
+  }
+  return {
+    lead: t('sourceControl.nextStep.cantMergeYet', 'Can’t merge yet:'),
+    text:
+      failing === 1
+        ? t('sourceControl.nextStep.checksFailing_one', '{{count}} check failing', {
+            count: failing
+          })
+        : t('sourceControl.nextStep.checksFailing_other', '{{count}} checks failing', {
+            count: failing
+          })
+  }
 }
 
 function waitingReason(

@@ -10,7 +10,11 @@ import type {
   BotTelegramLink,
   BotWakeConnectionField
 } from '../../../shared/bot-types'
-import { botShareUsable, type BotShare } from '../../../shared/bots/sharing/bot-team-shares'
+import {
+  botShareJoined,
+  botShareUsable,
+  type BotShare
+} from '../../../shared/bots/sharing/bot-team-shares'
 import {
   botAccountDisplayName,
   botHome,
@@ -86,13 +90,14 @@ export function botSharedWithAccount(
 
 /** The bots a teammate's share connection lists: the shared bot alone, with only what its row, avatar
  *  and chats show, their own Home Chat in the Home slot, and its people by display name (else email),
- *  as the Items filter and People tab show them (`shareViewer`); no invites. Its connectors, settings
+ *  as the Items filter and People tab show them (`shareViewer`, with the viewer's role); no invites. Its connectors, settings
  *  and the owner's chats stay on this host; the fields a Bot requires read empty, as for a shared
  *  agent whose host hasn't answered yet. */
 export function botShareListedBots(
   bots: readonly Bot[],
   scope: Pick<BotShareCallerScope, 'botId' | 'accountId' | 'viewsOwnerList'>,
-  ownerName: string | null = null
+  ownerName: string | null = null,
+  viewerRole: Pick<NonNullable<Bot['shareViewer']>, 'role' | 'admins'> = {}
 ): Bot[] {
   // Their own Home; on their view of the owner's workspace, his.
   const viewedHome: BotHomeOf = scope.viewsOwnerList ? 'owner' : { accountId: scope.accountId }
@@ -112,6 +117,8 @@ export function botShareListedBots(
       avatarRevision: bot.avatarRevision,
       avatarRevisionEpoch: bot.avatarRevisionEpoch,
       paused: bot.paused,
+      codeWork: bot.codeWork,
+      questions: bot.questions,
       createdAt: bot.createdAt,
       updatedAt: bot.updatedAt,
       notifications: { needsPermission: false, taskComplete: false, couldNotFinish: false },
@@ -131,6 +138,7 @@ export function botShareListedBots(
       chatStartedAt: botHomeStartedAt(bot, viewedHome),
       shareViewer: {
         accountId: scope.accountId,
+        ...viewerRole,
         ownerName: ownerName?.trim() || null,
         ...(bot.chatSessionId
           ? { ownerHomeSessionId: bot.chatSessionId, ownerHomeStartedAt: bot.chatStartedAt }
@@ -207,7 +215,7 @@ type BotShareViewerTeammate = NonNullable<Bot['shareViewer']>['teammates'][numbe
  *  is set), with their Home once opened. A pending invite never reaches them. */
 function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
   return (bot.shares ?? []).flatMap((share) =>
-    share.kind === 'account' && botShareUsable(share) && share.acceptedAt !== undefined
+    share.kind === 'account' && botShareJoined(share)
       ? [
           {
             accountId: share.accountId,

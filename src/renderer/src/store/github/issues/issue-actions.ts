@@ -6,6 +6,10 @@ import { issueCacheSuffix, sourceScopedRepoCacheKey } from '../cache/cache-ident
 import { isFresh, withBoundedCacheEntry } from '../cache/cache-policy'
 import { inflightIssueRequests } from '../requests/request-coordination'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'
+import { getGitHubRepoLookupIndex } from '../repositories/github-repo-lookup-index'
+import { normalizeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { hostedReviewOwnerIpcArgs } from '../../slices/hosted-review/hosted-review-cache-state'
 import {
   getGitHubRepoSourceSettings,
   getGitHubSourceTarget,
@@ -17,19 +21,31 @@ export const createIssueActions = (
   get: AppStoreGet
 ): Pick<GitHubSlice, 'fetchIssue'> => ({
   fetchIssue: async (repoPath, number, options) => {
-    const repo = findRepoForGitHubOwner(get(), options?.repoId, repoPath)
+    let repo: Repo | undefined
+    if (options?.repoOwnerExecutionHostId) {
+      const hostId = normalizeExecutionHostId(options.repoOwnerExecutionHostId)
+      // An issue depends only on host and repo id, so any of the host's nested SSH twins will do.
+      repo = hostId
+        ? getGitHubRepoLookupIndex(get().repos).findOnHost(hostId, options.repoId, repoPath)
+        : undefined
+      if (!repo || (options.repoId && repo.id !== options.repoId)) {
+        return null
+      }
+    } else {
+      repo = findRepoForGitHubOwner(get(), options?.repoId, repoPath)
+    }
     const repoId = options?.repoId ?? repo?.id
     const requestSettings = getGitHubRepoSourceSettings(get(), repo, options?.sourceContext)
-    const cacheKey = sourceScopedRepoCacheKey(
+    const cacheKey = sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      issueCacheSuffix(number, options?.ownerRepo),
-      requestSettings,
-      repo?.connectionId,
-      repo?.executionHostId,
-      options?.sourceContext,
-      repo !== undefined
-    )
+      suffix: issueCacheSuffix(number, options?.ownerRepo),
+      settings: requestSettings,
+      connectionId: repo?.connectionId,
+      executionHostId: repo?.executionHostId,
+      sourceContext: options?.sourceContext,
+      hasRepoOwner: repo !== undefined
+    })
     const cached = get().issueCache[cacheKey]
     if (isFresh(cached)) {
       return cached.data
@@ -65,6 +81,7 @@ export const createIssueActions = (
                 repoPath,
                 repoId,
                 number,
+                ...hostedReviewOwnerIpcArgs(options),
                 sourceContext: options?.sourceContext,
                 ownerRepo: options?.ownerRepo
               })

@@ -124,8 +124,10 @@ export function MobileBotWhoCanAskPage(props: {
     confirming: boolean
   } | null>(null)
   const connectors = useWhoCanAskConnectors(client, bot, props.routeBot, props.hostName, t)
-  const adding = picking ? connectors.find((entry) => entry.key === picking.key) : undefined
-  // Its list went away (an org or workspace removed meanwhile): nothing is left to add to.
+  const adding = picking
+    ? connectors.find((entry) => entry.key === picking.key && !entry.off)
+    : undefined
+  // Its list went away (an org or workspace removed, or the app switched off meanwhile): nothing is left to add to.
   if (picking && !adding) {
     setPicking(null)
   }

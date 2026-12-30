@@ -31,7 +31,13 @@ export function bindHiddenOutputFloodRepaint(session: HiddenOutputFloodRepaintSe
     session.restoreFlood.repaintOnceQuiet(
       session.pane.terminal,
       () => !session.disposed && session.transport.getPtyId() === ptyId,
-      () => session.markHiddenOutputRestoreNeeded()
+      () => {
+        if (session.hiddenRestore.inFlight !== null) {
+          // The running repaint's screen is older than this loss.
+          session.hiddenRestore.requireFreshSnapshot()
+        }
+        session.markHiddenOutputRestoreNeeded()
+      }
     )
   }
 }

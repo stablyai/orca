@@ -21,7 +21,10 @@ import type { GitHubWorkItem } from '../../../../../shared/github/work-items/wor
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { translate } from '@/i18n/i18n'
-import { codeHostErrorText } from '@/lib/source-control/remote/code-host-error-copy'
+import {
+  codeHostErrorText,
+  isCodeHostUnavailable
+} from '@/lib/source-control/remote/code-host-error-copy'
 
 type RuntimeHost = GitHubRuntimeHost | null
 
@@ -47,7 +50,7 @@ export type ChecksTabActionContext = {
     React.SetStateAction<{ contextOwner: GitHubChecksContextOwner; requestId: number } | null>
   >
   setRerunningOwner: React.Dispatch<React.SetStateAction<GitHubChecksContextOwner | null>>
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
 }
 
 export async function refreshGitHubChecksTab(
@@ -127,7 +130,7 @@ export async function refreshGitHubChecksTab(
         ? updateGitHubChecksTabLocalChecks(resetGitHubChecksTabForSource(current), nextChecks)
         : current
     )
-    ctx.onChecksUpdated(nextChecks)
+    ctx.onChecksUpdated(nextChecks, observation.owner)
     return nextChecks
   } catch (err) {
     if (
@@ -194,6 +197,10 @@ export async function rerunGitHubChecksTab(
     }
     if (!result.ok) {
       toast.error(codeHostErrorText(result))
+      // Other runs may have started; a partial start carries no code.
+      if (!isCodeHostUnavailable(result)) {
+        await refreshGitHubChecksTab(ctx, rerunContextOwner)
+      }
       return
     }
     toast.success(

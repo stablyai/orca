@@ -2,6 +2,10 @@ import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { THREAD_HOME_GROUP_PREFIX } from '#shared/folder-workspaces/thread-home'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { isThreadFolder } from '../../repositories/thread-home'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-paths'
@@ -20,6 +24,29 @@ type OverviewDraft = {
   ptysById: ReturnType<WorkspaceOverviewDeps['records']['ptysVisibleTo']>
 }
 
+/** Every thread without a project has its own folder, so finished ones would bury the real workspaces. */
+function dropClosedThreadFolders(summaries: OverviewDraft['summaries']): void {
+  for (const [key, summary] of summaries) {
+    if (
+      summary.hasHostSidebarActivity ||
+      summary.agents.length ||
+      summary.emptyChatAgentTypes?.length ||
+      summary.isActive ||
+      summary.isPinned ||
+      summary.unread ||
+      summary.unverifiableTerminalCount ||
+      (summary.hostId && summary.hostId !== 'local') ||
+      !projectGroupIdFromRepoId(summary.repoId)?.startsWith(THREAD_HOME_GROUP_PREFIX)
+    ) {
+      continue
+    }
+    const scope = parseWorkspaceKey(summary.worktreeId)
+    if (scope?.type === 'folder' && isThreadFolder(scope.folderWorkspaceId, summary.path)) {
+      summaries.delete(key)
+    }
+  }
+}
+
 export class WorkspaceOverviewPart implements WorkspaceOverview {
   constructor(private readonly deps: WorkspaceOverviewDeps) {}
 
@@ -31,7 +58,8 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     {
       viewer = 'owner',
       agentInventory = false,
-      hostReadMarks = false
+      hostReadMarks = false,
+      includeEmptyChats = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
@@ -39,6 +67,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       agentInventory?: boolean
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
+      includeEmptyChats?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -70,17 +99,25 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     }
     const terminalTitleEvidenceByRow = this.countTerminals(draft, freshPtyLiveness)
     const rowSources = this.collectAgentSources(draft)
+    const orchestration = bots.agentOrchestrationByPaneKey()
     ps.attachRuntimeWorktreeAgentRows({
       summaries,
       terminalTitleEvidenceByRow,
       rowSources,
-      orchestrationByPaneKey: bots.agentOrchestrationByPaneKey(),
+      chatHost: includeEmptyChats && viewer === 'owner' ? getStructuredAgentSessionHost() : null,
+      orchestrationByPaneKey: orchestration,
       getSummary: draft.getSummary,
       conversationName: mail.orchestrationSenderNames.agentRowNamer(),
       agentList: events.agentList.read(),
       agentListFallbacks: events.agentList.readFallbacks(),
-      hostMarks: hostReadMarks ? events.readWindowlessMarks() : null
+      hostMarks: hostReadMarks ? events.readWindowlessMarks() : null,
+      threadOf: hostReadMarks
+        ? this.deps.threads.openStates(rowSources, orchestration, resolvedWorktrees)
+        : null
     })
+    if (!agentInventory && worktreeId === undefined) {
+      dropClosedThreadFolders(summaries)
+    }
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).
     const page = buildWorktreeListingPage(

@@ -47,7 +47,7 @@ export type BotTeamShareList = {
   /** Asks in the app's confirm unless skipped, then removes. */
   onRemove: (person: TeamSharePerson) => void
   removal: TeammateAccessRemoval
-  onResend: (person: Extract<TeamSharePerson, { kind: 'invite' }>) => void
+  onResend: (person: TeamSharePerson) => void
   /** A declined person, asked again under a new share id. */
   onShareAgain: (person: Extract<TeamSharePerson, { kind: 'account' }>) => Promise<boolean>
   /** Someone besides the owner has access or an invite. */
@@ -175,15 +175,15 @@ export function useBotTeamShareList(
     },
     removal,
     onResend: (person) =>
-      void resendBotTeamShare(bot, person.key)
+      void resendBotTeamShare(bot, person.key, true)
         .then(({ emailed }) => {
           if (!emailed) {
-            toast.message(t('bots.teamShare.emailNotSent', 'Email not sent yet'))
+            toast.message(t('bots.teamShare.emailNotSent', 'Email not sent'))
           }
         })
         .catch(failed),
     // A declined person is asked again under a new share id: a new grant once they accept.
     onShareAgain: (person) =>
-      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key))
+      grant([teamSharePersonName(person)], () => resendBotTeamShare(bot, person.key, false))
   }
 }

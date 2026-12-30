@@ -109,7 +109,7 @@ export function publishTaskChange(
   }
 }
 /**
- * Without a tracked owner (no binding, unsupported server), other copies take only a confirmed change;
+ * Without a tracked owner (no current binding), other copies take only a confirmed change;
  * the origin keeps its own optimism and rollback, so a failure has nothing to undo here.
  */
 export function untrackedTaskOperation(

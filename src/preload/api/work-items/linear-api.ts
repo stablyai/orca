@@ -41,12 +41,14 @@ export type LinearApi = {
     query: string
     limit?: number
     workspaceId?: LinearWorkspaceSelection
+    teamIds?: string[]
   }) => Promise<LinearIssue[]>
   listIssues: (args?: {
     filter?: 'assigned' | 'created' | 'all' | 'completed'
     limit?: number
     workspaceId?: LinearWorkspaceSelection
     attributeFilter?: LinearIssueAttributeFilter
+    teamIds?: string[]
   }) => Promise<LinearCollectionResult<LinearIssue>>
   createIssue: (args: {
     teamId: string

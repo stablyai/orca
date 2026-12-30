@@ -88,7 +88,7 @@ it.each(['is closed', 'loses its workspace'])(
     if (event === 'is closed') {
       await runtime.parts.tabClose.closeTerminal(handle)
     } else {
-      runtime.releaseRemovedWorktreeHostSessions(WORKTREE_ID, 'worktree-removal')
+      runtime.parts.browser.releaseRemovedWorktreeHostSessions(WORKTREE_ID, 'worktree-removal')
     }
     expect(await runtime.parts.queries.readTerminal(handle)).toMatchObject({
       status: 'exited',
@@ -107,7 +107,7 @@ it.each(['restartPane', 'terminal.create'])(
     }
     await runtime.parts.launches.splitTerminal(handle, { direction: 'horizontal' })
     await showInWindow(tabId)
-    runtime.noteTerminalSpawnCommit({ id: 'pty-1' })
+    runtime.parts.records.noteTerminalSpawnCommit({ id: 'pty-1' })
     runtime.parts.ingestion.onPtyData('pty-1', 'hello-out\r\n', 1)
     await runtime.parts.exits.onPtyExit('pty-1', 3, undefined, { hostExitConfirmed: true })
     const { terminals: listed } = await runtime.parts.queries.listTerminals(`id:${WORKTREE_ID}`)
@@ -117,7 +117,7 @@ it.each(['restartPane', 'terminal.create'])(
     const registered = Promise.withResolvers<void>()
     const bindPane = committingSpawn(runtime, async () => ({ id: 'pty-next' }))
     const written: string[] = []
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       spawn: async (args) => {
         const result = await bindPane(args)
         bound.resolve()

@@ -8,6 +8,7 @@ import { getAgentCatalog, type AgentCatalogEntry } from '@/lib/agent-catalog/age
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { searchAgentPickerEntries } from '@/lib/agent-catalog/agent-picker-search'
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { NewTabAgentMenuRow } from '../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import {
@@ -105,6 +106,7 @@ export function surfaceRowValue(
 /** A chat row's terminal button runs the agent's CLI, so only a detected CLI gets one. */
 const rowOffersTerminal = (model?: NewTabAgentMenuModel, row?: NewTabAgentMenuRow): boolean =>
   row?.kind === 'chat' &&
+  isTuiAgent(row.agent) &&
   model?.state === 'settled' &&
   model.detection.detectedIds?.includes(row.agent) === true
 
@@ -137,7 +139,7 @@ export function useSurfaceRowArming(
       // Stopped so cmdk does not also select the row and start a chat.
       event.preventDefault()
       // A host that started connecting after the arm leaves the current choice as it was.
-      if (terminalReady) {
+      if (terminalReady && isTuiAgent(row.agent)) {
         pick(row.agent, 'terminal')
       } else {
         setArmed(null)
@@ -202,8 +204,19 @@ export function SurfaceAgentItems({
           itemValue: unavailable ? `unavailable:${row.agent}` : id,
           isChecked: id === pickedValue,
           isDefault: defaultAgent === row.agent,
-          onSelect: () => onPick(row.agent, row.kind === 'chat' ? 'chat' : 'terminal'),
-          onSetDefault: onSetDefault && !unavailable ? () => onSetDefault(row.agent) : undefined,
+          onSelect: () => {
+            if (isTuiAgent(row.agent)) {
+              onPick(row.agent, row.kind === 'chat' ? 'chat' : 'terminal')
+            }
+          },
+          onSetDefault:
+            onSetDefault && !unavailable && isTuiAgent(row.agent)
+              ? () => {
+                  if (isTuiAgent(row.agent)) {
+                    onSetDefault(row.agent)
+                  }
+                }
+              : undefined,
           icon: <AgentIcon agent={row.agent} />,
           label,
           disabled: unavailable,
@@ -231,7 +244,9 @@ export function SurfaceAgentItems({
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={(event) => {
                   event.stopPropagation()
-                  onPick(row.agent, 'terminal')
+                  if (isTuiAgent(row.agent)) {
+                    onPick(row.agent, 'terminal')
+                  }
                 }}
               />
             ) : null

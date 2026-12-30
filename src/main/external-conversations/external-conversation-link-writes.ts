@@ -114,7 +114,7 @@ export function readSlackPlace(
 
 /** Records validated `slackPlace` once on an existing opaque Slack link and notifies listeners. */
 export function noteOpaqueSlackPlace(
-  deps: { store: ExternalConversationLinkStore; onLinked?: () => void },
+  deps: { store: ExternalConversationLinkStore; onLinked: () => void },
   key: ConversationKey,
   place: SlackPlace | null
 ): boolean {
@@ -132,7 +132,7 @@ export function noteOpaqueSlackPlace(
   if (!findLink(deps.store, key)?.link.slackPlace) {
     return false
   }
-  deps.onLinked?.()
+  deps.onLinked()
   return true
 }
 

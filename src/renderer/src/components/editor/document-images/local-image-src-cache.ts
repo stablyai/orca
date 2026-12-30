@@ -30,7 +30,10 @@ import {
   ORCA_WORKTREE_FILE_CHANGE_EVENT,
   type WorktreeFileChangeEventDetail
 } from '@/runtime/files/watching/worktree-file-change-event'
-import { isLocalImageCacheKeyOnChangedHost } from './local-image-src-path'
+import {
+  isLocalImageCacheKeyOnChangedHost,
+  localImageCacheKeyMatchesPath
+} from './local-image-src-path'
 import { filePreviewForPath } from '../../../../../shared/file-preview/file-preview-kind'
 import {
   createNormalizedPathInsideOrEqualMatcher,
@@ -278,7 +281,7 @@ function invalidateLocalImagesAt(
     ].filter(
       (key) =>
         isLocalImageCacheKeyOnChangedHost(key, change) &&
-        matchesPath(normalizeRuntimePathForComparison(localImageCacheKeyPath(key))) &&
+        localImageCacheKeyMatchesPath(key, matchesPath) &&
         !isImmutableLocalImageCacheKey(key)
     )
   )

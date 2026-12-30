@@ -27,7 +27,10 @@ import {
   eventually,
   type RigSendOptions
 } from './structured-agent-session-queued-message-rig-provider.test-fixture'
-import { appendUsageLimitedTurn } from './structured-agent-session-usage-limited-turn.test-fixture'
+import {
+  appendRunningTurn,
+  appendUsageLimitedTurn
+} from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   LIMITED,
   publishedQueue,
@@ -478,6 +481,8 @@ it.each([SESSION, 'bot-group-member-scout'])(
       reset: null,
       read: true
     })
+    // Mail an agent takes mid-answer joins the try; this agent takes it only after the answer.
+    current.adapter.steeringMode = () => 'queue'
     const at = (minutes: number) =>
       pass(minutes * MINUTE, reading(0, NOW + minutes * MINUTE, NOW + 10_080 * MINUTE))
     const first = await queueAgent('first', mailNotice())
@@ -486,6 +491,9 @@ it.each([SESSION, 'bot-group-member-scout'])(
     const passes = async (from: number) => {
       for (const minutes of [0, 5, 9]) {
         expect(await at(from + minutes)).toEqual([])
+        const { queuedMessages, reads } = await journal()
+        const limit = (await reads.usageLimitCut())!.turnItemId
+        expect(queuedMessages.releasedMailTurn).not.toBe(limit)
       }
     }
 
@@ -498,14 +506,16 @@ it.each([SESSION, 'bot-group-member-scout'])(
     expect(await sent(second)).toBe(false)
 
     const id = await current.handoffId(first)
-    await current.settleAccepted(id, 'still-out')
-    await appendUsageLimitedTurn(await journal(), {
+    const stillOut = {
       fence: fence(),
-      resetsAt: null,
       name: 'still-out',
       at: NOW + 11 * MINUTE,
       userItemId: agentJournalSubmissionKey(id)
-    })
+    }
+    // As agents report it: the answer runs before its message is accepted, so the chat is never idle.
+    await appendRunningTurn(await journal(), stillOut)
+    await current.settleAccepted(id, 'still-out')
+    await appendUsageLimitedTurn(await journal(), { ...stillOut, resetsAt: null })
     await passes(11)
     expect(await sent(second)).toBe(false)
     await eventually(async () => {

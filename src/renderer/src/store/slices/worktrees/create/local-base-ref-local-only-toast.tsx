@@ -42,9 +42,6 @@ const pinnedTargets = new Set<string>()
 const undosInFlight = new Set<string>()
 const checksInFlight = new Set<string>()
 
-// Why: sonner's public options omit this, but an in-place variant switch must clear it.
-const CLEAR_INFO_TOAST_FIELDS: Record<string, undefined> = { type: undefined }
-
 /** True while this target's card runs Sync or Undo, or reports a new branch the user has not closed. */
 export function isLocalOnlyCardPinned(target: string): boolean {
   return pinnedTargets.has(target)
@@ -156,8 +153,7 @@ function showPhase(ctx: LocalOnlyToastContext, phase: Phase): ShownPhase {
         closeButton: false,
         dismissible: true,
         onDismiss: onClosed,
-        onAutoClose: onClosed,
-        ...CLEAR_INFO_TOAST_FIELDS
+        onAutoClose: onClosed
       }
     )
   }

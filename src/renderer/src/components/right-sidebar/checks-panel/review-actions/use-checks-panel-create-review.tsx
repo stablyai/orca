@@ -1,4 +1,4 @@
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
@@ -15,6 +15,7 @@ import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
 import { useChecksPanelCreatedReview } from './use-checks-panel-created-review'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -65,6 +66,13 @@ export function useChecksPanelCreateReview(
   } = composer
   const { pushBeforeCreatePullRequest } = branchActions
   const handlePullRequestCreated = useChecksPanelCreatedReview(groups)
+  const visibleTargetIdRef = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    visibleTargetIdRef.current = panel.isPanelVisible ? (activeWorktreeId ?? undefined) : undefined
+    return () => {
+      visibleTargetIdRef.current = undefined
+    }
+  }, [activeWorktreeId, panel.isPanelVisible])
 
   const createPullRequest = useCallback(
     async (stacked = false, generated?: PullRequestGenerationFields): Promise<void> => {
@@ -166,7 +174,21 @@ export function useChecksPanelCreateReview(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
             panelShowsReview
           )
-          if (prCreationDefaults.openAfterCreate && foreground) {
+          if (
+            prCreationDefaults.openAfterCreate &&
+            foreground &&
+            createdReviewIsForeground(
+              activeWorktreeId,
+              panelShowsReview &&
+                visibleTargetIdRef.current === activeWorktreeId &&
+                (hostedReviewCreateProvider !== 'gitlab' ||
+                  matchesCreatedGitLabReview(
+                    panelContextKey,
+                    panelContextKeyRef.current,
+                    result.number
+                  ))
+            )
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           if (activePullRequestGenerationKey) {

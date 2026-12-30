@@ -3,6 +3,7 @@
 
 import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
 import type {
+  TerminalMoveOutcome,
   AutomaticAccountSwitchAttemptProps,
   AutomaticAccountSwitchContinuedReason,
   AutomaticAccountSwitchContinuedResult,
@@ -191,6 +192,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
   result: AutomaticAccountSwitchContinuedResult
   reason?: AutomaticAccountSwitchContinuedReason
   recoverMs?: number
+  commandsRunning?: boolean
 }): void {
   const provider = toAutomaticSwitchTelemetryProvider(args.provider)
   if (!provider) {
@@ -204,6 +206,7 @@ export function trackAutomaticAccountSwitchContinued(args: {
       hop: clampAutomaticSwitchHop(args.hop),
       ...(args.onwardCause && { onward_cause: args.onwardCause }),
       result: args.result,
+      ...(args.commandsRunning !== undefined && { commands_running: args.commandsRunning }),
       ...(args.reason && { reason: args.reason }),
       ...(needsRecover
         ? { recover_ms_bucket: bucketAutomaticSwitchRecoverMs(args.recoverMs ?? 0) }
@@ -218,7 +221,7 @@ export function trackTerminalSwitchContinued(
   provider: string,
   hop: number,
   continued: boolean,
-  reason: 'foreground_unknown' | 'foreground_other' | undefined,
+  reason: TerminalMoveOutcome['reason'],
   recoverMs: number
 ): void {
   trackAutomaticAccountSwitchContinued({
@@ -283,7 +286,11 @@ export class AutomaticSwitchContinuationTracker {
 
   has = (key: string) => this.pending.has(key)
 
-  emit(key: string, result: AutomaticAccountSwitchContinuedResult | 'waiting'): void {
+  emit(
+    key: string,
+    result: AutomaticAccountSwitchContinuedResult | 'waiting',
+    commandsRunning?: boolean
+  ): void {
     if (result === 'waiting') {
       return
     }
@@ -300,6 +307,7 @@ export class AutomaticSwitchContinuationTracker {
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
+      commandsRunning,
       ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),

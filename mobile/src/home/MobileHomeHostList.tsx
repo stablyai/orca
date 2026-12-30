@@ -8,15 +8,26 @@ import { spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { homeListStylesSheet } from './home-list-styles'
+import type { Translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import type { ConnectionState } from '../transport/connection/connection-state'
-import type { HostCatalogEntry } from '../host-catalog/host-profile'
+import { phoneAccount } from '../account/phone-account'
+import { OrcaUnreachableLine, QuietLine, SignedOutLine } from '../account/screens/SignedOutLine'
+import { updateNeededText } from '../account/screens/account-text-styles'
+import {
+  canRemove,
+  isOneHeldBack,
+  needsUpdate,
+  type HomeComputer
+} from '../account/computers/account-computers'
+import { usePhoneComputersState } from '../account/computers/use-account-computers'
 import type { HostWorktreeInfo } from '../worktree/catalog/home-worktree-info'
 import {
   classifyHomeHostConnection,
   type HomeHostConnections
 } from './home-host-connection-projection'
 import { formatTimeAgo } from '../worktree/agent-lineage/agent-row-display'
+import type { ConnectionVerdict } from '../transport/connection/connection-health'
 import { MobileHomeDesktopRow } from './MobileHomeDesktopRow'
 import { MobileHomeSectionHeading } from './MobileHomeSectionHeading'
 
@@ -29,15 +40,15 @@ type MobileHomeHostListProps = {
   hostAttempts: Record<string, number>
   hostLastConnected: Record<string, number | null>
   hostConnections: HomeHostConnections
-  hosts: HostCatalogEntry[]
+  hosts: HomeComputer[]
   hostStates: Record<string, ConnectionState>
   /** Agents waiting on the user, per desktop. */
   needsYouByHost: Readonly<Record<string, number>>
   worktreeInfo: Record<string, HostWorktreeInfo>
-  onOpen: (host: HostCatalogEntry) => void
-  onOpenActions: (host: HostCatalogEntry) => void
+  onOpen: (host: HomeComputer) => void
+  onOpenActions: (host: HomeComputer) => void
   /** Asks first, then forgets the computer. */
-  onRemove: (host: HostCatalogEntry) => void
+  onRemove: (host: HomeComputer) => void
   onPairDesktop: () => void
   now: number
   /** Stands in for the computers' rows until the paired list is read; "Pair a computer" stays real. */
@@ -54,14 +65,19 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   const homeListStyles = useThemedStyles(homeListStylesSheet)
   const styles = useThemedStyles(stylesSheet)
   const [awayOpen, setAwayOpen] = useState(false)
+  const account = usePhoneComputersState()
+  const online = new Set(
+    account.list?.computers.filter((one) => one.online).map((one) => one.publicKey)
+  )
   const droppedAt = useDroppedAt(props.hostStates)
   // The stored times are when a connection began; one that just ended was seen now.
-  const lastSeen = (host: HostCatalogEntry) =>
+  const lastSeen = (host: HomeComputer) =>
     Math.max(host.lastConnected, props.hostLastConnected[host.id] ?? 0, droppedAt[host.id] ?? 0)
-  const active: HostCatalogEntry[] = []
-  const away: HostCatalogEntry[] = []
+  const active: HomeComputer[] = []
+  const away: HomeComputer[] = []
   for (const host of props.hosts) {
-    if (props.now - lastSeen(host) > AWAY_AFTER_MS && props.hostStates[host.id] !== 'connected') {
+    const on = props.hostStates[host.id] === 'connected' || online.has(host.publicKeyB64)
+    if (props.now - lastSeen(host) > AWAY_AFTER_MS && !on) {
       away.push(host)
     } else {
       active.push(host)
@@ -70,7 +86,13 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
   // One row needs no fold, and a list with nothing else would hide every computer.
   const folds = away.length > 1 && active.length > 0
   const shown = folds ? active : props.hosts
-  const row = (host: HostCatalogEntry, folded = false) => (
+  // Orca must confirm a new computer. An opened one takes only a pass that is still good, also from Orca.
+  const waitsForOrca =
+    account.problem === 'unreachable' &&
+    (isOneHeldBack(props.hosts, account) ||
+      (props.hosts.some((host) => host.openedBy && props.hostStates[host.id] !== 'connected') &&
+        (phoneAccount.heldSession()?.phonePass?.expiresAt ?? 0) <= props.now))
+  const row = (host: HomeComputer, folded = false) => (
     <MobileHomeHostRow
       key={host.id}
       item={host}
@@ -84,7 +106,7 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
       seenAgo={folded ? formatTimeAgo(lastSeen(host), props.now, t) : undefined}
       onOpen={props.onOpen}
       onOpenActions={props.onOpenActions}
-      onRemove={props.onRemove}
+      onRemove={canRemove(host, account) ? props.onRemove : undefined}
     />
   )
   return (
@@ -128,6 +150,11 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
         </View>
         <Text style={styles.pairText}>{t('home.computers.pairComputer', 'Pair a computer')}</Text>
       </Pressable>
+      {waitsForOrca ? <OrcaUnreachableLine /> : null}
+      {!waitsForOrca && needsUpdate(props.hosts, account) ? (
+        <QuietLine text={updateNeededText(t)} />
+      ) : null}
+      <SignedOutLine />
     </>
   )
 }
@@ -163,15 +190,22 @@ type MobileHomeHostRowProps = Pick<
   | 'worktreeInfo'
   | 'onOpen'
   | 'onOpenActions'
-  | 'onRemove'
-> & { item: HostCatalogEntry; needsYou: number; seenAgo: string | undefined }
+> & {
+  item: HomeComputer
+  needsYou: number
+  seenAgo: string | undefined
+  /** None for one that is on the account. */
+  onRemove: MobileHomeHostListProps['onRemove'] | undefined
+}
 
 const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostRowProps) {
   const { item, onOpen, onOpenActions, onRemove } = props
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
-  const { state, verdict } = classifyHomeHostConnection(item, props, t)
+  const { state, verdict } = item.unopened
+    ? unopenedConnection(item.unopened.online, t)
+    : classifyHomeHostConnection(item, props, t)
   const connection = props.hostConnections[item.id]
   const open = useCallback(() => onOpen(item), [item, onOpen])
   const openActions = useCallback(() => onOpenActions(item), [item, onOpenActions])
@@ -182,15 +216,15 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
       credentialStatus={item.credentialStatus}
       state={state}
       verdict={verdict}
-      path={connection?.path ?? 'lan'}
+      path={item.unopened ? undefined : (connection?.path ?? 'lan')}
       worktreeInfo={props.worktreeInfo[item.id]}
       needsYou={props.needsYou}
       seenAgo={props.seenAgo}
       onPress={press}
-      onLongPress={openActions}
+      onLongPress={onRemove || item.profile ? openActions : undefined}
     />
   )
-  if (props.seenAgo === undefined) {
+  if (props.seenAgo === undefined || !onRemove) {
     return line(open)
   }
   // Old pairings pile up here, so clearing one out is a swipe.
@@ -211,6 +245,22 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
     </SwipeRowActions>
   )
 })
+
+/** A computer the phone holds no connection to: the service says whether it is on. */
+function unopenedConnection(
+  online: boolean,
+  t: Translate
+): { state: ConnectionState; verdict: ConnectionVerdict } {
+  return online
+    ? {
+        state: 'connected',
+        verdict: { kind: 'normal', label: t('account.computers.online', 'Online') }
+      }
+    : {
+        state: 'disconnected',
+        verdict: { kind: 'normal', label: t('agents.sections.offline', 'Offline') }
+      }
+}
 
 const stylesSheet = themedStyleSheet((colors) => ({
   pair: { alignItems: 'center', minHeight: 46 },

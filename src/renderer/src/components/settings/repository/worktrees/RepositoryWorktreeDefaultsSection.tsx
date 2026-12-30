@@ -67,6 +67,22 @@ export function RepositoryWorktreeDefaultsSection({
     }
     await refreshRepo(repo.id)
   }
+  const saveLocation = async (text: string): Promise<void> => {
+    // Saving makes the host create the folder, so a visit without an edit saves nothing.
+    if (editedLocationRepoRef.current !== repo.id) {
+      return
+    }
+    const typed = typedPathForHostOrRefuse(text.trim(), getRepoExecutionHostId(repo))
+    if (typed === null) {
+      return
+    }
+    const worktreeBasePath = typed || undefined
+    // Skip unchanged paths because main still prepares the root and may touch the filesystem.
+    if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
+      return
+    }
+    await updateRepo(repo.id, { worktreeBasePath })
+  }
   return (
     <>
       <SearchableSetting
@@ -188,25 +204,8 @@ export function RepositoryWorktreeDefaultsSection({
           onTextChange={() => {
             editedLocationRepoRef.current = repo.id
           }}
-          onBlur={(e) => {
-            // Saving makes the host create the folder, so a visit without an edit saves nothing.
-            if (editedLocationRepoRef.current !== repo.id) {
-              return
-            }
-            const typed = typedPathForHostOrRefuse(
-              e.currentTarget.value.trim(),
-              getRepoExecutionHostId(repo)
-            )
-            if (typed === null) {
-              return
-            }
-            const worktreeBasePath = typed || undefined
-            // Skip unchanged paths because main still prepares the root and may touch the filesystem.
-            if (worktreeBasePath === (repo.worktreeBasePath?.trim() || undefined)) {
-              return
-            }
-            updateRepo(repo.id, { worktreeBasePath })
-          }}
+          onBlur={(e) => void saveLocation(e.currentTarget.value)}
+          onWindowClose={saveLocation}
           className="h-9 text-sm"
         />
         <p className="text-xs text-muted-foreground">

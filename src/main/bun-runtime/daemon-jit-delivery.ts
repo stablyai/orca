@@ -24,6 +24,7 @@ import { daemonJitDownloadUrl } from './daemon-jit-download'
 import {
   findReadyDaemonJitRuntime,
   installDaemonJitVersion,
+  prepareDaemonJitFallback,
   removeUnusedDaemonJitRuntimes
 } from './daemon-jit-store'
 
@@ -162,10 +163,24 @@ export function startDaemonJitDelivery(): void {
       () => {}
     )
 
+  const prepareFallback = async (): Promise<void> => {
+    if (!isWanted(current) || !(await findReadyDaemonJitRuntime(userDataPath, current))) {
+      return
+    }
+    await prepareDaemonJitFallback({ userDataPath, appVersion }, stop.signal).catch(
+      (error: unknown) => {
+        if (!stop.signal.aborted) {
+          console.warn('[daemon-jit] No Node copy ready for a fallback', error)
+        }
+      }
+    )
+  }
+
   const reconcile = async (): Promise<void> => {
     await removeUnused()
     if (isWanted(current)) {
       await installOnce(current)
+      await prepareFallback()
     }
     // The switch may have selected this install only after the update began downloading.
     if (nextVersion && isWanted(nextVersion)) {

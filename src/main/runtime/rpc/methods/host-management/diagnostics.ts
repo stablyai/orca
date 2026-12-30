@@ -1,6 +1,7 @@
 import { DiagnosticsMemoryParams } from '../../../../../shared/rpc-contract/host-management/diagnostics-memory-params'
 import { defineMethod } from '../../core'
 import { toPairedMemoryReply } from '../../../../memory/memory-snapshot-paired-reply'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const DIAGNOSTICS_METHODS = [
   defineMethod({
@@ -9,8 +10,11 @@ export const DIAGNOSTICS_METHODS = [
     share: 'not-shared',
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: DiagnosticsMemoryParams,
-    handler: async (params, { runtime, caller }) => {
-      const snapshot = await runtime.getMemorySnapshot()
+    handler: async (
+      params,
+      { runtime, caller }
+    ): Promise<RpcResultByMethod['diagnostics.memory']> => {
+      const snapshot = await runtime.parts.host.getMemorySnapshot()
       if (caller?.kind === 'local-cli' || caller?.kind === 'desktop') {
         return snapshot
       }

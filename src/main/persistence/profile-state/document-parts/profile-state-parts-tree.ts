@@ -136,6 +136,165 @@ function nodeAt(
   return { node, expandedEmpty }
 }
 
+/** Collects a patch's leaf changes for as long as SQLite can apply them without re-scanning all parts. */
+class LeafDeltaTracker {
+  private readonly updated = new Map<string, PartsLeaf>()
+  private readonly appended = new Map<string, PartsLeaf>()
+  private readonly nestedAppends = new Map<string, PartsTreeNestedAppend>()
+  private readonly removed = new Set<string>()
+
+  constructor(private readonly root: PartsNode) {}
+
+  /** Each record method returns false when the change needs a full re-scan. */
+  recordRemoval(path: readonly string[]): boolean {
+    const partKey = JSON.stringify(path)
+    if (this.nestedAppends.has(partKey)) {
+      return false
+    }
+    if (!this.appended.delete(partKey)) {
+      this.updated.delete(partKey)
+      this.removed.add(partKey)
+    }
+    return true
+  }
+
+  recordUpdate(path: readonly string[], leaf: PartsLeaf): boolean {
+    const partKey = JSON.stringify(path)
+    const nestedAppend = this.nestedAppends.get(partKey)
+    if (nestedAppend) {
+      nestedAppend.leaf = leaf
+    } else {
+      const target = this.appended.has(partKey) ? this.appended : this.updated
+      target.set(partKey, leaf)
+    }
+    return true
+  }
+
+  /** Call before the leaf joins `parent`: a nested one is placed after the parent's current last leaf. */
+  recordInsertion(path: readonly string[], leaf: PartsLeaf, parent: PartsNode): boolean {
+    const partKey = JSON.stringify(path)
+    // An index key isn't placed last, and a re-added part's old row still exists.
+    if (isArrayIndexKey(path.at(-1)!) || this.removed.has(partKey)) {
+      return false
+    }
+    if (path.length === 1) {
+      this.appended.set(partKey, leaf)
+      return true
+    }
+    const anchor = resolveNestedAppendAnchor(this.root, parent, path.slice(0, -1))
+    if (!anchor) {
+      return false
+    }
+    this.nestedAppends.set(partKey, { key: partKey, leaf, ...anchor })
+    return true
+  }
+
+  finish(): PartsTreeLeafDelta {
+    const { updated, appended, nestedAppends, removed } = this
+    return { updated, appended, nestedAppends: [...nestedAppends.values()], removed }
+  }
+}
+
+/** `fitsDelta`: the leaf delta can still describe the patch. */
+type OperationEffect = { changed: boolean; fitsDelta: boolean }
+type PatchOperation<Kind> = Extract<
+  PreparedProfileStateDomainPatch['operations'][number],
+  { kind: Kind }
+>
+
+function applyOrder(node: PartsNode, { keys }: PatchOperation<'order'>): OperationEffect {
+  const current = node.children
+  const currentKeys = partsNodeKeys(node)
+  if (currentKeys.length !== keys.length || !keys.every((entry) => Object.hasOwn(current, entry))) {
+    throw new Error('Profile state patch order does not cover its object')
+  }
+  const ordered: Record<string, PartsNode | PartsLeaf> = {}
+  for (const entry of keys) {
+    defineOwn(ordered, entry, current[entry])
+  }
+  if (Object.keys(ordered).some((entry, index) => entry !== keys[index])) {
+    throw new Error('Profile state patch order is not native JSON order')
+  }
+  const changed = currentKeys.some((entry, index) => entry !== keys[index])
+  node.children = ordered
+  node.keys = [...keys]
+  invalidatePartsNodeHashCache(node)
+  return { changed, fitsDelta: !changed }
+}
+
+function applyRemove(
+  parent: PartsNode,
+  { path }: PatchOperation<'remove'>,
+  delta: LeafDeltaTracker | null
+): OperationEffect {
+  const key = path.at(-1)!
+  if (!Object.hasOwn(parent.children, key)) {
+    throw new Error('Profile state patch removal is missing')
+  }
+  const previous = parent.children[key]!
+  delete parent.children[key]
+  if (isPartsNode(previous)) {
+    parent.keys = undefined
+    invalidatePartsNodeHashCache(parent, undefined, undefined, true)
+    return { changed: true, fitsDelta: false }
+  }
+  invalidatePartsNodeOnRemove(parent, key)
+  const fitsDelta = hasAnyOwnKey(parent.children) && (delta?.recordRemoval(path) ?? false)
+  return { changed: true, fitsDelta }
+}
+
+function applySet(
+  parent: PartsNode,
+  { path, value }: PatchOperation<'set'>,
+  depth: number,
+  delta: LeafDeltaTracker | null
+): OperationEffect {
+  const key = path.at(-1)!
+  const next = partsEntryFromValue(value, depth - path.length)
+  const previous = Object.hasOwn(parent.children, key) ? parent.children[key] : undefined
+  if (isPartsNode(next) || (previous && isPartsNode(previous))) {
+    setChild(parent, key, next, previous)
+    return { changed: true, fitsDelta: false }
+  }
+  if (previous?.payload === next.payload) {
+    return { changed: false, fitsDelta: true }
+  }
+  const fitsDelta = previous
+    ? delta?.recordUpdate(path, next)
+    : delta?.recordInsertion(path, next, parent)
+  setChild(parent, key, next, previous)
+  return { changed: true, fitsDelta: fitsDelta ?? false }
+}
+
+/** Stores the child and drops only the cached keys and hashes it makes stale. */
+function setChild(
+  parent: PartsNode,
+  key: string,
+  next: PartsNode | PartsLeaf,
+  previous: PartsNode | PartsLeaf | undefined
+): void {
+  defineOwn(parent.children, key, next)
+  if (previous) {
+    if (isPartsNode(next) || isPartsNode(previous)) {
+      invalidatePartsNodeHashCache(parent, undefined, undefined, true)
+    } else {
+      invalidatePartsNodeHashCache(parent, key)
+    }
+    return
+  }
+  if (isArrayIndexKey(key)) {
+    // JSON puts index keys first, so the key list must be rebuilt.
+    parent.keys = undefined
+  } else {
+    parent.keys?.push(key)
+  }
+  if (parent.keys && !isPartsNode(next)) {
+    invalidatePartsNodeHashCache(parent, key, parent.keys.length - 1)
+  } else {
+    invalidatePartsNodeHashCache(parent, undefined, undefined, isPartsNode(next))
+  }
+}
+
 /**
  * Applies a patch to the tree in place, building only the touched entries; mirrors
  * applyProfileStateDomainPatch on the parsed value. Reports whether any part changed
@@ -148,148 +307,25 @@ export function applyPatchToPartsTree(
 ): PartsTreePatchResult {
   let changed = false
   // An empty root holds a lone '[]' placeholder row that any insertion removes.
-  let simple = hasAnyOwnKey(root.children)
-  const updated = new Map<string, PartsLeaf>()
-  const appended = new Map<string, PartsLeaf>()
-  const nestedAppends: PartsTreeNestedAppend[] = []
-  const nestedAppendByKey = new Map<string, PartsTreeNestedAppend>()
-  const removed = new Set<string>()
+  let delta = hasAnyOwnKey(root.children) ? new LeafDeltaTracker(root) : null
   for (const operation of patch.operations) {
-    if (operation.kind === 'order') {
-      const target = nodeAt(root, operation.path)
-      if (target.expandedEmpty) {
-        simple = false
-      }
-      const { node } = target
-      const current = node.children
-      const currentKeys = partsNodeKeys(node)
-      if (
-        currentKeys.length !== operation.keys.length ||
-        !operation.keys.every((entry) => Object.hasOwn(current, entry))
-      ) {
-        throw new Error('Profile state patch order does not cover its object')
-      }
-      const ordered: Record<string, PartsNode | PartsLeaf> = {}
-      for (const entry of operation.keys) {
-        defineOwn(ordered, entry, current[entry])
-      }
-      if (Object.keys(ordered).some((entry, index) => entry !== operation.keys[index])) {
-        throw new Error('Profile state patch order is not native JSON order')
-      }
-      if (currentKeys.some((entry, index) => entry !== operation.keys[index])) {
-        changed = true
-        simple = false
-      }
-      node.children = ordered
-      node.keys = [...operation.keys]
-      invalidatePartsNodeHashCache(node)
-      continue
+    const containerPath = operation.kind === 'order' ? operation.path : operation.path.slice(0, -1)
+    const { node, expandedEmpty } = nodeAt(root, containerPath)
+    if (expandedEmpty) {
+      delta = null
     }
-    const parentPath = operation.path.slice(0, -1)
-    const parentTarget = nodeAt(root, parentPath)
-    if (parentTarget.expandedEmpty) {
-      simple = false
-    }
-    const parent = parentTarget.node
-    const key = operation.path.at(-1)!
-    if (operation.kind === 'remove') {
-      if (!Object.hasOwn(parent.children, key)) {
-        throw new Error('Profile state patch removal is missing')
-      }
-      const previous = parent.children[key]!
-      delete parent.children[key]
-      if (isPartsNode(previous)) {
-        parent.keys = undefined
-        invalidatePartsNodeHashCache(parent, undefined, undefined, true)
-      } else {
-        invalidatePartsNodeOnRemove(parent, key)
-      }
-      changed = true
-      if (isPartsNode(previous) || !hasAnyOwnKey(parent.children)) {
-        simple = false
-      } else if (simple) {
-        const partKey = JSON.stringify(operation.path)
-        if (nestedAppendByKey.has(partKey)) {
-          simple = false
-        } else if (appended.has(partKey)) {
-          appended.delete(partKey)
-        } else {
-          updated.delete(partKey)
-          removed.add(partKey)
-        }
-      }
-      continue
-    }
-    const next = partsEntryFromValue(operation.value, depth - operation.path.length)
-    const previous = Object.hasOwn(parent.children, key) ? parent.children[key] : undefined
-    if (
-      previous &&
-      !isPartsNode(previous) &&
-      !isPartsNode(next) &&
-      previous.payload === next.payload
-    ) {
-      continue
-    }
-    const partKey = simple ? JSON.stringify(operation.path) : undefined
-    const nestedAnchor =
-      simple &&
-      previous === undefined &&
-      !isPartsNode(next) &&
-      operation.path.length > 1 &&
-      !isArrayIndexKey(key) &&
-      !removed.has(partKey!)
-        ? resolveNestedAppendAnchor(root, parent, parentPath)
-        : undefined
-    defineOwn(parent.children, key, next)
-    changed = true
-    if (previous === undefined) {
-      if (!isArrayIndexKey(key)) {
-        parent.keys?.push(key)
-        if (!isPartsNode(next) && parent.keys) {
-          invalidatePartsNodeHashCache(parent, key, parent.keys.length - 1)
-        } else {
-          invalidatePartsNodeHashCache(parent, undefined, undefined, isPartsNode(next))
-        }
-      } else {
-        parent.keys = undefined
-        invalidatePartsNodeHashCache(parent, undefined, undefined, isPartsNode(next))
-      }
-    } else if (!isPartsNode(next) && !isPartsNode(previous)) {
-      invalidatePartsNodeHashCache(parent, key)
-    } else {
-      invalidatePartsNodeHashCache(parent, undefined, undefined, true)
-    }
-    if (isPartsNode(next) || (previous !== undefined && isPartsNode(previous))) {
-      simple = false
-    } else if (simple) {
-      if (previous !== undefined) {
-        if (appended.has(partKey!)) {
-          appended.set(partKey!, next)
-        } else if (nestedAppendByKey.has(partKey!)) {
-          nestedAppendByKey.get(partKey!)!.leaf = next
-        } else {
-          updated.set(partKey!, next)
-        }
-      } else if (operation.path.length === 1 && !isArrayIndexKey(key) && !removed.has(partKey!)) {
-        appended.set(partKey!, next)
-      } else if (nestedAnchor) {
-        const entry: PartsTreeNestedAppend = {
-          key: partKey!,
-          leaf: next,
-          afterKey: nestedAnchor.afterKey,
-          beforeKey: nestedAnchor.beforeKey
-        }
-        nestedAppends.push(entry)
-        nestedAppendByKey.set(partKey!, entry)
-      } else {
-        simple = false
-      }
+    const effect =
+      operation.kind === 'order'
+        ? applyOrder(node, operation)
+        : operation.kind === 'remove'
+          ? applyRemove(node, operation, delta)
+          : applySet(node, operation, depth, delta)
+    changed ||= effect.changed
+    if (!effect.fitsDelta) {
+      delta = null
     }
   }
-  return {
-    changed,
-    ...(simple ? { leafDelta: { updated, appended, nestedAppends, removed } } : {})
-  }
+  return { changed, ...(delta ? { leafDelta: delta.finish() } : {}) }
 }
 
 /** A stored part with its row key, JSON.stringify(path). */

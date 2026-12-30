@@ -7,6 +7,10 @@ import { AutomationService } from './automation-service'
 import { bot, storeWith } from './automation-launch.test-fixture'
 import type { AutomationCreateInput } from '#shared/automations/automation-definition'
 import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
+import { wslMoveCutoverFixture } from '../persistence/__fixtures__/wsl-mover/wsl-move-cutover-fixture'
+import { seedWslMoveCutover } from '../persistence/__fixtures__/wsl-mover/wsl-move-journal-seeding'
+import { removeUncommittedWslMoveCutover } from '../persistence/moving-wsl-projects/cutover-recovery/wsl-move-cutover-journal'
+import { loadWslMoveFence } from '../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
 
 vi.mock('electron', () => ({
   app: { getPath: () => testState.dir },
@@ -218,5 +222,44 @@ describe('a recurring run whose agent fails to start', () => {
     await runFor(30)
     service.stop()
     expect(launches).toHaveLength(1)
+  })
+
+  it('waits while its project moves to a WSL host, then runs the slot once', async () => {
+    const { store, automation } = await storeWith({ rrule: '*/15 * * * *', timezoneExplicit: true })
+    const slot = automation.nextRunAt
+    const launch = vi.fn(async () => {
+      throw new Error('no terminal in this test')
+    })
+    const service = new AutomationService(store, {
+      terminalLauncher: { available: () => true, launch }
+    })
+    seedWslMoveCutover(
+      testState.dir,
+      wslMoveCutoverFixture('move-1', 'quiesced', {}, { repoIds: ['r1'] })
+    )
+    loadWslMoveFence(testState.dir)
+    // The move compares these with what it exported, and stops when they differ.
+    const exported = () =>
+      JSON.stringify([store.listAutomations(), store.listAutomationRuns(automation.id)])
+    const before = exported()
+
+    service.start()
+    await vi.advanceTimersByTimeAsync(slot + 5 * MINUTE - Date.now())
+    expect(exported()).toBe(before)
+
+    removeUncommittedWslMoveCutover(testState.dir, 'move-1')
+    await vi.advanceTimersByTimeAsync(3 * MINUTE)
+    service.stop()
+    expect(store.listAutomationRuns(automation.id).map((run) => run.scheduledFor)).toEqual([slot])
+  })
+
+  it('keeps the slot that came due while a moved automation was off, when asked to', async () => {
+    const { store, automation } = await storeWith({ rrule: '*/15 * * * *', timezoneExplicit: true })
+    const slot = automation.nextRunAt
+    store.updateAutomation(automation.id, { enabled: false })
+    vi.setSystemTime(slot + 5 * MINUTE)
+    const updated = store.updateAutomation(automation.id, { enabled: true, keepDueRun: true })
+    expect(updated.nextRunAt).toBe(slot)
+    expect(updated).not.toHaveProperty('keepDueRun')
   })
 })

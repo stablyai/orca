@@ -59,6 +59,9 @@ function countKeyFor(input: OpenPerformanceCountInput): OpenPerformanceCountKey 
   if (input.kind === 'chat_failed_recovered') {
     return 'chat_failed_recovered'
   }
+  if (input.kind === 'chat_fill') {
+    return `chat_fill_${input.outcome}`
+  }
   if (input.kind === 'workspace') {
     return `${input.first ? 'workspace_first' : 'workspace_repeat'}_${input.band}`
   }

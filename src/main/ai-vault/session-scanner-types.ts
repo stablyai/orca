@@ -69,6 +69,7 @@ export type AiVaultScanOptions = {
   clineSessionsDir?: string
   kimiSessionsDir?: string
   museSessionsDir?: string
+  museAccountSessionsDirs?: readonly string[]
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
   kiroV3SessionsDir?: string
@@ -129,6 +130,7 @@ export type SessionFileCandidate = {
   agent: AiVaultAgent
   file: FileWithMtime
   codexHome: string | null
+  limitToStatSize?: boolean
   antigravityHistoryPath?: string
   folderWorkspacePathsById?: Readonly<Record<string, string>>
   taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>

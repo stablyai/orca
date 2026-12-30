@@ -154,6 +154,7 @@ export async function openStructuredAgentSessionConversationJournal(
     onRecoveryFailure: ({ step, failure }) => {
       const messages = {
         'pending-unknown': 'marking pending sends unknown on open failed',
+        'dsh-tasks': 'recovering imported DSH task results failed on open',
         'hold-unsent': 'settling sends an earlier process left queued failed on open',
         'withdraw-derived': 'withdrawing replaced restart work failed on open',
         'queue-reopen': 'marking a reopened queue failed'

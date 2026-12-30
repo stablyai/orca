@@ -1,3 +1,4 @@
+import { BackendWindowRestoreSchema } from './backend-window-host-contract'
 import { z } from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 export {
@@ -20,6 +21,7 @@ export {
   type BackendDocumentBinding,
   type BackendDocumentRetirement,
   type BackendDocumentRole,
+  type BackendDocumentWindowKind,
   type BackendPortDelivery,
   type BackendStartupProgressMessage,
   type BackendSupervisorRole,
@@ -29,6 +31,9 @@ export {
 
 /** Main reports the renderer page a port serves; the document never names itself. */
 export const BackendDocumentRoleSchema = lazyZodSchema(() => z.enum(['main', 'space', 'popout']))
+export const BackendDocumentWindowKindSchema = lazyZodSchema(() =>
+  z.enum(['main', 'project', 'bot', 'workspace', 'tab', 'dashboard', 'space'])
+)
 /** Main's private admission of one document port, bound to the backend incarnation it was minted for. */
 export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
   z
@@ -38,7 +43,10 @@ export const BackendDocumentAdmissionSchema = lazyZodSchema(() =>
       document: z
         .object({
           id: z.string().uuid(),
+          documentId: z.string().min(1).max(256).optional(),
           role: BackendDocumentRoleSchema,
+          kind: BackendDocumentWindowKindSchema,
+          windowId: z.number().int().positive(),
           webContentsId: z.number().int().positive(),
           windowKey: z.string().min(1),
           trust: z.enum(['full', 'companion'])
@@ -85,9 +93,13 @@ export const BackendBootstrapSchema = lazyZodSchema(() =>
       }),
       appPath: z.string().min(1),
       isPackaged: z.boolean(),
+      desktopPid: z.number().int().positive().optional(),
       agentHookEndpointNamespace: z.string().min(1).max(256).optional(),
+      orcaRootTrace: z.enum(['absent', 'present', 'unknown']).optional(),
       // Shared by all runtime children of one desktop process.
+      windowRestore: BackendWindowRestoreSchema.optional(),
       desktopLaunchId: z.string().uuid().optional(),
+      backendRestarted: z.boolean().optional(),
       preferredSystemLanguages: z.array(z.string().max(64)).max(32).optional(),
       // Runtime role: main's resolved WSL hosts gate, so the backend core never re-reads the disk.
       wslHostsGate: z

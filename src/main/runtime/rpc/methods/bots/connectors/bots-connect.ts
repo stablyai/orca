@@ -22,6 +22,7 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../co
 import { requireTeamSharing } from '../access/caller-gates'
 import { withHostCloudClient } from './bots-slack'
 import { teamsRedeem } from './bots-teams'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 function assertConnectSourceAllowed(source: ConnectorConnectSource, context: RpcContext): void {
   if (source === 'teams' && context.callerScope?.kind === 'mobile') {
@@ -43,7 +44,10 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectStart,
-    handler: async ({ source, switchAccount, addAccess, returnTo, clientLoopback }, context) => {
+    handler: async (
+      { source, switchAccount, addAccess, returnTo, clientLoopback },
+      context
+    ): Promise<RpcResultByMethod['bots.connect.start']> => {
       assertConnectSourceAllowed(source, context)
       return withHostCloudClient(context, (client) =>
         startConnectorTrip(source, client, {
@@ -62,7 +66,8 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectWait,
-    handler: async ({ tripId }, context) => waitConnectorTrip(tripId, context.signal)
+    handler: async ({ tripId }, context): Promise<RpcResultByMethod['bots.connect.wait']> =>
+      waitConnectorTrip(tripId, context.signal)
   }),
   defineMethod({
     name: 'bots.connect.cancel',
@@ -70,7 +75,7 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectCancel,
-    handler: async ({ source }, context) => {
+    handler: async ({ source }, context): Promise<RpcResultByMethod['bots.connect.cancel']> => {
       assertConnectSourceAllowed(source, context)
       cancelConnectorConnect(source)
       return { cancelled: true }
@@ -82,13 +87,16 @@ export const BOT_CONNECT_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: 'accountWide' },
     params: ConnectorConnectRedeemParams,
-    handler: async ({ source, result }, context) => {
+    handler: async (
+      { source, result },
+      context
+    ): Promise<RpcResultByMethod['bots.connect.redeem']> => {
       assertConnectSourceAllowed(source, context)
       if (!CONNECTOR_CONNECT_CODE_PATTERN.test(result)) {
         throw new InvalidArgumentError('That is not an Orca connect link.')
       }
       if (source === 'teams') {
-        context.runtime.bots.assertEnabled()
+        context.runtime.parts.bots.records.assertEnabled()
         return redeemConnectorFallback(source, teamsRedeem(context), result)
       }
       return withHostCloudClient(context, (client) =>

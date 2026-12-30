@@ -54,6 +54,8 @@ export class FolderWorkspacePersistenceOperations {
   }
 
   createFolderWorkspace(input: {
+    /** Not `id`, so a copied workspace still gets its own. */
+    workspaceId?: string
     projectGroupId: string
     name?: string
     folderPath?: string | null
@@ -88,7 +90,7 @@ export class FolderWorkspacePersistenceOperations {
             linkedTaskSourceContext: sourceContext
           })
     const workspace: FolderWorkspace = {
-      id: randomUUID(),
+      id: input.workspaceId ?? randomUUID(),
       projectGroupId: group.id,
       name: normalizeFolderWorkspaceName(input.name, `${group.name} workspace`),
       folderPath,
@@ -107,7 +109,9 @@ export class FolderWorkspacePersistenceOperations {
       isPinned: false,
       sortOrder: now,
       ...(input.createdWithAgent ? { createdWithAgent: input.createdWithAgent } : {}),
-      ...(input.pendingFirstAgentMessageRename === true && input.createdWithAgent
+      // A host-allocated thread chooses its agent after workspace creation.
+      ...(input.pendingFirstAgentMessageRename === true &&
+      (input.createdWithAgent || input.workspaceId)
         ? { pendingFirstAgentMessageRename: true }
         : {}),
       // Workspace creation establishes its first Recent stamp.

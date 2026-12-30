@@ -16,6 +16,7 @@ import {
 } from '../../shared/agent-session/requests/prompts/agent-session-question-answer'
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
+import { cutPromptText } from './cut-prompt-text'
 import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
@@ -99,19 +100,6 @@ function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   )
 }
 
-function clipPromptText(text: string): string {
-  let result = ''
-  let bytes = 0
-  for (const char of text) {
-    bytes += Buffer.byteLength(char)
-    if (bytes > CONNECTOR_PROMPT_LIMITS.maxTextBytes) {
-      break
-    }
-    result += char
-  }
-  return result
-}
-
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
 const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 
@@ -156,7 +144,7 @@ export function pendingChatPrompt(
   if (body.kind !== 'approval' || !tool) {
     const typed = replyQuestion(item, link) !== null
     const whole = questionText(item, typed)
-    const text = clipPromptText(whole)
+    const text = cutPromptText(whole, CONNECTOR_PROMPT_LIMITS.maxTextBytes)
     // Shown without words or cut off, it can't tell the chat what a message would answer.
     const byReply = typed && (!typesHere(link) || (text.trim() !== '' && text === whole))
     return {

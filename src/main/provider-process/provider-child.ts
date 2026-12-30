@@ -29,8 +29,13 @@ export type ProviderChild = Pick<
     readonly watcherPid?: number
     /** Bounded Linux scope discovery before the supervised owner starts. */
     readonly ownerScopeReady?: Promise<void>
-    waitForClaudeRefresh?: () => Promise<void> | undefined
+    waitForClaudeRefresh?: (
+      interrupt?: () => void,
+      placement?: 'direct' | 'relayed'
+    ) => Promise<void> | undefined
     ready?: Promise<void>
+    /** The systemd scope's launcher ended before the owner reported in, so the CLI never ran. */
+    readonly scopeFailed?: boolean
     /** Group observation is independent of the real leader's outcome. */
     readonly groupVerdict?: DescendantTreeVerdict
     /** The CLI ran, but its real exit code or signal could not be recovered. */

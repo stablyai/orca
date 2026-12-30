@@ -1,3 +1,4 @@
+import type { ThreadState } from '../../threads/thread-wire'
 import type { StructuredAgentSessionBotRequest } from '../../agent-session/requests/structured-agent-session-bot-request'
 import type { DictationTerm } from '../../speech/dictation/dictation-dictionary'
 import type { SmartTier } from '../../sidebar-list/sorting/sort-stamps'
@@ -73,6 +74,8 @@ export type RuntimeWorktreeAgentRow = {
   activity?: AgentListVerdict
   /** A bot chat's newest request from a person or automation; null when only Orca has written to it. Old hosts omit it. */
   botLatestRequest?: StructuredAgentSessionBotRequest | null
+  /** Omitted for workers and bots' chats, and by old hosts. */
+  thread?: ThreadState
 }
 
 export type RuntimeWorktreePsSummary = {
@@ -142,6 +145,7 @@ export type RuntimeWorktreePsSummary = {
   /** The desktop sidebar dot, including failed/interrupted/unconfirmed; older hosts omit it. */
   sidebarStatus?: WorktreeStatus
   agents: RuntimeWorktreeAgentRow[]
+  emptyChatAgentTypes?: AgentType[]
   /** See `Worktree.removing`; sent only to clients that advertise background removal. */
   removing?: true
   /** The owning host committed removal intent before publishing this row. */

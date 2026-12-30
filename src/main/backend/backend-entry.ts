@@ -6,7 +6,10 @@ import {
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams
 } from '../../shared/backend/backend-service-contract'
-import { BACKEND_RUNTIME_RPC_LIMITS } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
+  BACKEND_RUNTIME_RPC_LIMITS
+} from '../../shared/backend/backend-runtime-contract'
 import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
 import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
@@ -31,6 +34,7 @@ import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
 import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
 import { classifyBackendStartupError } from '../bun-runtime/bun-aot-circuit-breaker'
+import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
 
 declare const __ORCA_DESKTOP_AOT_USAGE_ONLY__: boolean | undefined
@@ -51,6 +55,7 @@ if (!parent) {
 const incarnation = randomUUID()
 const lifetime = new BackendServiceLifetime()
 const abort = new AbortController()
+let acceptWorker: ((id: number, port?: BackendNativePort, error?: string) => void) | undefined
 let control: BackendPortRpc | undefined
 let usage: ReturnType<typeof createUsageService> | undefined
 let runtimeHost: DesktopBackendRuntimeHost | undefined
@@ -58,6 +63,9 @@ const documents = new BackendDocumentPeers(
   incarnation,
   async (binding, method, params, signal) => {
     if (runtimeHost) {
+      if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD && process.parentPort) {
+        return runtimeHost.invokeControl(method, params, signal)
+      }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
     await usage!.ready
@@ -82,15 +90,20 @@ const bootstrapDeadline =
     ? setTimeout(() => void stop(), ORCAD_SHUTDOWN_DEADLINE_MS * 2)
     : undefined
 
+const DOCUMENT_STOP_DRAIN_DEADLINE_MS = 1_500
+
 function stop(): Promise<void> {
   stopping ??= (async () => {
     clearTimeout(bootstrapDeadline)
     const deadline = setTimeout(() => process.exit(1), ORCAD_SHUTDOWN_DEADLINE_MS)
-    abort.abort(new Error('Backend is stopping.'))
-    documents.closeAll()
+    markHostShuttingDown()
     try {
+      const draining = runtimeHost
+        ? documents.drainAll(DOCUMENT_STOP_DRAIN_DEADLINE_MS)
+        : documents.closeAll()
+      abort.abort(new Error('Backend is stopping.'))
       await startup?.catch(() => {})
-      await lifetime.stop()
+      await Promise.all([lifetime.stop(), draining])
       parent!.postMessage({ type: 'stopped', incarnation })
       clearTimeout(deadline)
       process.exit(0)
@@ -214,8 +227,12 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
         ) {
           const { startDesktopBackendRuntimeHost } = await import('./backend-runtime-host')
           runtimeHost = await startDesktopBackendRuntimeHost({
+            incarnation,
             config,
             control: control!,
+            registerWorkerReceiver: (receive) => {
+              acceptWorker = receive
+            },
             abortSignal: abort.signal,
             progress,
             registerCleanup,
@@ -268,12 +285,18 @@ parent.on('message', (event) => {
   const message = event.data as {
     type?: unknown
     config?: unknown
+    id?: unknown
+    error?: unknown
     document?: unknown
     reason?: unknown
   }
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
+  }
+  if (message?.type === 'heavy-worker' && typeof message.id === 'number' && acceptWorker) {
+    acceptWorker(message.id, port, typeof message.error === 'string' ? message.error : undefined)
+    return
   }
   if (message?.type === 'stop') {
     port?.close()

@@ -1,5 +1,5 @@
 import type { CodexRemoteRosterAuthority } from '#shared/agent-hook-listener/providers/codex/codex-state'
-import { hasShedSubagentsField } from '#shared/agent-hook-listener/transport/agent-hook-relay'
+import { hasShedSubagentsField } from '#shared/agent-hook-listener/transport/agent-hook-shed-fields'
 import type { ParsedAgentStatusPayload } from '#shared/agent-status/contracts/agent-status-types'
 import { readAgentPaneRootBinding } from '#shared/agent-status/process/agent-process-presence'
 

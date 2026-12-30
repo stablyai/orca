@@ -21,6 +21,7 @@ const channels = {
     'pty:rendererDispatcherReady',
     'pty:setActiveRendererPty',
     'pty:setRendererPtyVisible',
+    'pty:prioritizeRestore',
     'pty:setHiddenRendererPty',
     'pty:setPtyDeliveryInterest',
     'pty:serializeBuffer:response',

@@ -1,13 +1,13 @@
 import { Pin, Users } from 'lucide-react-native'
 import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
-import { markdownPreviewLine } from '../../components/markdown/parsing/markdown-preview-line'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
 import type { HomeBotRow } from './home-bot-rows'
+import { homeBotPreview } from './home-bot-row-views'
 import { MobileHomeBotFace } from './MobileHomeBotFace'
 import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
@@ -51,12 +51,7 @@ function HomeBotListRowComponent(props: {
   const { row, state, ask } = props
   const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
-  const said =
-    ask?.text ??
-    limitText ??
-    markdownPreviewLine(
-      row.kind === 'bot' && row.lineText !== undefined ? row.lineText : row.preview
-    )
+  const said = ask?.text ?? limitText ?? homeBotPreview(row, t)
   // A shared agent runs on its owner's computer, so its line names none.
   const line =
     (props.nameComputer || row.offline) && row.kind !== 'shared'
