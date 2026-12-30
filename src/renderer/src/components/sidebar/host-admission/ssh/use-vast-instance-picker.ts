@@ -5,7 +5,7 @@ import {
   type VastInstanceSummary
 } from '#shared/vast/vast-instance-types'
 import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
-import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
+import { EMPTY_FORM, type EditingTarget } from '@/components/ssh-host-form/ssh-target-draft'
 
 export type VastPickerRow = VastInstanceSummary & { alreadyInOrca: boolean }
 

@@ -1,6 +1,6 @@
 import { Dialog, DialogContent } from '@/components/ui/dialog'
-import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import { EMPTY_FORM } from '../../../ssh-host-form/ssh-target-draft'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import { EMPTY_FORM } from '@/components/ssh-host-form/ssh-target-draft'
 import { AddRemoteHostSshFormPanel } from './AddRemoteHostSshFormPanel'
 import { AddRemoteHostVastPicker } from './AddRemoteHostVastPicker'
 import type { VastPickerState } from './use-vast-instance-picker'
