@@ -3,6 +3,7 @@ import { LINE_HASH_FRAGMENT_SOURCE, parseLineColumn } from '../file-links/file-l
 import {
   getPreparedQuickOpenFiles,
   isQuickOpenQueryTooLarge,
+  lowerQuickOpenText,
   rankQuickOpenFiles
 } from './quick-open-path-search'
 
@@ -39,7 +40,7 @@ export function parseQuickOpenQueryTarget(query: string): QuickOpenQueryTarget {
   return { pathQuery: match[1], line, ...(column === null ? {} : { column }) }
 }
 
-/** A query naming a listed file searches for that file, not a location in a shorter name or a side of a diff. */
+/** A query naming a listed file searches for that file, not a location in a shorter name. */
 export function preferListedQuickOpenTarget(
   query: string,
   parsed: QuickOpenQueryTarget,
@@ -50,23 +51,33 @@ export function preferListedQuickOpenTarget(
   const listedName = [typed, text].find(
     (name) => name !== parsed.pathQuery && namesListedFile(name, files)
   )
-  if (listedName !== undefined) {
-    return { pathQuery: listedName }
-  }
-  // `git diff` names the two sides of `src/cart.ts` `a/src/cart.ts` and `b/src/cart.ts`.
-  // A real folder named `a` or `b`, also a nested one, comes first.
-  const inFolder = `/${parsed.pathQuery}`
-  if (
-    !/^[ab]\//.test(text) ||
-    files.some((file) => file === parsed.pathQuery || file.endsWith(inFolder))
-  ) {
-    return parsed
+  return listedName === undefined ? parsed : { pathQuery: listedName }
+}
+
+/** `git diff` names the two sides of `src/cart.ts` `a/src/cart.ts` and `b/src/cart.ts`. */
+export function findQuickOpenDiffTarget(
+  query: string,
+  typed: QuickOpenQueryTarget,
+  files: readonly string[]
+): QuickOpenQueryTarget | null {
+  const text = quickOpenPathText(query)
+  if (!/^[ab]\//.test(text)) {
+    return null
   }
   const undiffed = text.slice(2)
   const target = files.includes(undiffed)
     ? { pathQuery: undiffed }
     : parseQuickOpenQueryTarget(undiffed)
-  return files.includes(target.pathQuery) ? target : parsed
+  if (!files.includes(target.pathQuery)) {
+    return null
+  }
+  // A real folder named `a` or `b`, also a nested one, comes first.
+  const inFolder = `/${lowerQuickOpenText(typed.pathQuery)}`
+  return getPreparedQuickOpenFiles(files).some(({ lowerPath }) =>
+    `/${lowerPath}`.endsWith(inFolder)
+  )
+    ? null
+    : target
 }
 
 function namesListedFile(name: string, files: readonly string[]): boolean {
