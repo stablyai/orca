@@ -116,7 +116,7 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
       "saveFailed": "Could not save delivery settings. Try again.",
-      "updateDesktopHint": "Pair an updated host to receive notifications on this phone.",
+      "updateDesktopHint": "Pair a computer with the latest Orca to get notifications on this phone.",
       "needsNewerOrca": "Notifications on this phone need a newer version."
     },
     "notificationDisplayTest": {

@@ -5432,7 +5432,7 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",
       "saveFailed": "通知の配信設定を保存できませんでした。再試行してください。",
-      "updateDesktopHint": "このスマートフォンで通知を受け取るには、更新済みのホストとペアリングしてください。",
+      "updateDesktopHint": "このスマートフォンで通知を受け取るには、最新の Orca が入ったコンピュータとペアリングしてください。",
       "needsNewerOrca": "このスマートフォンで通知を受け取るには新しいバージョンが必要です。"
     },
     "notificationDisplayTest": {

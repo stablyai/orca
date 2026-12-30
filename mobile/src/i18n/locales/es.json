@@ -5571,7 +5571,7 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "No se pudo cargar la configuración de entrega. Vuelve a abrir esta pantalla para reintentarlo.",
       "saveFailed": "No se pudo guardar la configuración de entrega. Vuelve a intentarlo.",
-      "updateDesktopHint": "Empareja un host actualizado para recibir notificaciones en este teléfono.",
+      "updateDesktopHint": "Empareja un equipo con la última versión de Orca para recibir notificaciones en este teléfono.",
       "needsNewerOrca": "Las notificaciones en este teléfono requieren una versión más reciente."
     },
     "notificationDisplayTest": {
