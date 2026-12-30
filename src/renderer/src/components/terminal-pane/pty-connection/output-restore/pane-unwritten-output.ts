@@ -43,7 +43,10 @@ export type WaitingOutput = {
   meta?: PtyDataMeta
 }
 
-type DiscardedOutput = { data: string } & Pick<PtyDataMeta, 'seq' | 'rawLength' | 'unstrippedData'>
+type DiscardedOutput = { data: string } & Pick<
+  PtyDataMeta,
+  'seq' | 'rawLength' | 'unstrippedData' | 'heldBefore'
+>
 
 /** The clipboard writes and the like. The pane's observers have seen the rest. */
 function oscSignals(signals: string, hasColors: boolean): string[] {
@@ -168,7 +171,7 @@ export class PaneUnwrittenOutput {
    * includes one that began in the chunk before.
    */
   takeUnanswered(
-    { data, seq, rawLength, unstrippedData = data }: DiscardedOutput,
+    { data, seq, rawLength, unstrippedData = data, heldBefore = '' }: DiscardedOutput,
     joins = false
   ): string {
     if (seq === undefined) {
@@ -177,15 +180,17 @@ export class PaneUnwrittenOutput {
     const startSeq = seq - (rawLength ?? unstrippedData.length)
     let from = Math.max(startSeq, this.reader.settledSeq)
     for (const range of this.answered) {
-      if (range.startSeq <= from) {
-        from = Math.max(from, range.seq)
+      if (range.startSeq <= from && from < range.seq) {
+        from = range.seq
       }
     }
     const before = this.answered.find((range) => joins && range.joins && range.seq === from)
     if (before) {
       before.seq = seq
     } else if (from < seq) {
-      this.answered.push({ startSeq: from, seq, joins })
+      // Whole, it starts with what was kept back of the output before.
+      const heldChars = from === startSeq ? heldBefore.length : 0
+      this.answered.push({ startSeq: from - heldChars, seq, joins })
       this.answered.sort((left, right) => left.startSeq - right.startSeq)
     }
     return from > startSeq ? sliceFromCharacter(unstrippedData, from - startSeq) : data
@@ -235,12 +240,16 @@ export class PaneUnwrittenOutput {
     const scan = this.output.readFor(this.reader)
     let covered = ''
     const settledChars = scan.text.length
-    const answered = this.answered.map((range) => {
-      covered += scan.readTo(Math.min(range.startSeq, endSeq))
-      const from = scan.text.length
-      covered += scan.readTo(Math.min(range.seq, endSeq))
-      return { from, to: scan.text.length }
-    })
+    const charsAt = new Map<number, number>()
+    const borders = this.answered.flatMap(({ startSeq, seq }) => [startSeq, seq])
+    for (const border of borders.sort((left, right) => left - right)) {
+      covered += scan.readTo(Math.min(border, endSeq))
+      charsAt.set(border, scan.text.length)
+    }
+    const answered = this.answered.map((range) => ({
+      from: range.startSeq < this.reader.settledSeq ? 0 : charsAt.get(range.startSeq)!,
+      to: charsAt.get(range.seq)!
+    }))
     covered += scan.readTo(endSeq)
     if (this.isRemote) {
       signals.push(...oscSignals(covered, hasColors))

@@ -135,6 +135,19 @@ describe('snapshot-covered terminal queries', () => {
     expect(queries).toHaveLength(answeredLater)
   })
 
+  it.each([0, 2])(
+    'answers a dropped query once whose first character was held back, from %i',
+    (shown) => {
+      const { session, arrive } = createRestoreSession()
+      arrive('a\x1b', 2)
+      arrive('[cb', 5)
+      session.unwrittenOutput.takeCovered(shown, {})
+      const held = { seq: 5, rawLength: 3, unstrippedData: '[cb', heldBefore: '\x1b' }
+      expect(session.unwrittenOutput.takeUnanswered({ data: '\x1b[cb', ...held })).toBe('\x1b[cb')
+      expect(session.unwrittenOutput.takeCovered(5, {}).queries).toEqual([])
+    }
+  )
+
   it('answers a split DA1 covered by a snapshot without repainting covered text', async () => {
     const { session, queue, replies, writes, settle } = createRestoreSession()
     queue('old display\x1b[', 99)
