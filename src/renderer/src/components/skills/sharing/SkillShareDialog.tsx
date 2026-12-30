@@ -317,7 +317,7 @@ export function SkillShareDialog({
               hasCloudAccount={hasCloudAccount}
               releaseNotes={releaseNotes}
               publishingNewVersion={publishingNewVersion}
-              disabled={publishing}
+              readOnly={publishing}
               onReleaseNotesChange={setReleaseNotes}
               onSubmit={() => void publish()}
             />
