@@ -4,7 +4,7 @@ import {
   type CalendarRule,
   type GoogleRuleSources,
   type GoogleRuleTarget
-} from './google-trigger-match'
+} from '../google-trigger-match'
 
 // Per rule, account, calendar and delay: editing any of them retires the old timer.
 export const timerTarget = (target: GoogleRuleTarget<CalendarRule>): string =>
