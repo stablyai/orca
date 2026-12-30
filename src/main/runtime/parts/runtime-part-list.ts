@@ -143,7 +143,7 @@ export type RuntimeParts = {
   readonly projects: RuntimeProjectsPart
   /** Workspace metadata, sleep, base branches and removal requests. */
   readonly workspaces: RuntimeWorkspacesPart
-  /** Which threads are done or closed. */
+  /** Which threads are done, snoozed or closed. */
   readonly threads: ThreadsPart
   /** The list of every workspace with what runs in it. No other part calls it. */
   readonly overview: WorkspaceOverviewPart

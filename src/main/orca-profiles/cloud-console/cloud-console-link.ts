@@ -101,10 +101,12 @@ async function mintTicket(
   return { url: result?.status === 'ok' ? result.value : null, consoleOrigin, attempted: true }
 }
 
+export type OpenAccountBrowser = (url: string, consoleOrigin?: string) => Promise<void>
+
 export async function openOrcaCloudConsole(
   userDataPath: string,
   section: OrcaCloudConsoleSection,
-  openBrowser: (url: string) => Promise<void>,
+  openBrowser: OpenAccountBrowser,
   fetchImpl: typeof fetch = mainSessionFetch
 ): Promise<OrcaCloudConsoleOpenResult> {
   const configState = getOrcaCloudAuthConfig()
@@ -124,7 +126,8 @@ export async function openOrcaCloudConsole(
   const ticketUrl = acceptedTicketUrl(minted.url, allowed)
   try {
     await openBrowser(
-      ticketUrl ?? new URL('/console', minted.consoleOrigin ?? configured).toString()
+      ticketUrl ?? new URL('/console', minted.consoleOrigin ?? configured).toString(),
+      minted.consoleOrigin ?? undefined
     )
   } catch (error) {
     return { status: 'failed', error: errorMessage(error) }

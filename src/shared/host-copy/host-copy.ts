@@ -1,5 +1,6 @@
 import { ACCOUNT_SIGN_IN_HOST_COPY } from './account-sign-in-host-copy'
 import { ANTIGRAVITY_HOST_COPY } from './antigravity-host-copy'
+import { BRANCH_SWITCH_HOST_COPY } from './branch-switch-host-copy'
 import { GOOGLE_HOST_COPY } from './google-host-copy'
 import { TOOL_INPUT_HOST_COPY } from './tool-input-host-copy'
 
@@ -37,6 +38,7 @@ export const HOST_COPY = {
   claudeLoginMismatch:
     'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
   claudeAccountAlreadyAdded: 'This Claude account is already added.',
+  folderInaccessible: 'Cannot access folder: {{path}}. Check its permissions and try again.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
@@ -53,6 +55,7 @@ export const HOST_COPY = {
   workspacePortNotOnServer: 'This workspace does not run on this server.',
   ...ACCOUNT_SIGN_IN_HOST_COPY,
   ...ANTIGRAVITY_HOST_COPY,
+  ...BRANCH_SWITCH_HOST_COPY,
   ...GOOGLE_HOST_COPY,
   ...TOOL_INPUT_HOST_COPY
 } as const

@@ -34,6 +34,7 @@ export type HostQuery<TInput extends HostQueryParams, TData> = {
   keepCached?: (data: TData, cached: TData | undefined) => TData
   staleTime?: StaleTimeFunction<TData, Error, TData, HostQueryKey>
   gcTime?: number
+  structuralSharing?: false
   // Reads a stale answer on foreground: one with no change signal, or one an event marked while hidden.
   refetchOnWindowFocus?: boolean
   retry?: false | ((failureCount: number, error: unknown) => boolean)
@@ -222,6 +223,7 @@ export function hostObserverOptions<TInput extends HostQueryParams, TData, TSele
       queryFn: skipToken,
       // A family that keeps its answer longer keeps it while no client reads it, too.
       ...(query.gcTime === undefined ? {} : { gcTime: query.gcTime }),
+      ...(query.structuralSharing === false && { structuralSharing: false }),
       meta: { streamBacked: query.streamBacked, signal: query.signal, persist: query.persist }
     }
   }

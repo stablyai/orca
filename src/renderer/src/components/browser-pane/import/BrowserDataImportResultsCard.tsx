@@ -122,8 +122,8 @@ function categoryState(category: BrowserImportCategory, props: ResultProps, t: T
   const running = progress?.active?.[category]
   const failed = !running && Boolean(progress?.errors[category] || result?.status === 'error')
   const error = progress?.errors[category]?.message ?? result?.error
-  const skipped = (progress?.stopped || !progress?.active) && !result && !failed
   const waiting = !result && !failed && !running
+  const skipped = waiting && (!progress?.active || progress.stopped || progress.retrying)
   const detail = categoryDescription(category, t, file, remoteHostLabel, true)
   const warning = result && 'warning' in result ? result.warning : undefined
   const skippedPasswords =

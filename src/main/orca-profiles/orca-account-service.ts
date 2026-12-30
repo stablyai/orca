@@ -27,7 +27,7 @@ import {
   startCurrentOrcaAccountDeletion
 } from './cloud-auth/account-deletion-service'
 import { refreshCurrentOrcaProfileAuth } from './cloud-auth/profile-cloud-capability-refresh'
-import { openOrcaCloudConsole } from './cloud-console/cloud-console-link'
+import { openOrcaCloudConsole, type OpenAccountBrowser } from './cloud-console/cloud-console-link'
 import type {
   OrcaCloudConsoleOpenResult,
   OrcaCloudConsoleSection
@@ -53,7 +53,7 @@ export type OrcaAccountLifecycleHooks = {
 
 export type OrcaAccountServicePorts = {
   /** Hosts without a browser (orcad) never start the loopback flow, so they pass a refusing opener. */
-  openBrowser: (url: string) => Promise<void>
+  openBrowser: OpenAccountBrowser
   userDataPath?: () => string
   hooks?: OrcaAccountLifecycleHooks
   /** Links other features made under an account; while they exist, only that account may be
@@ -73,7 +73,7 @@ export type AccountBoundLinks = {
 
 /** One Orca account per host; Electron-free so desktop and orcad share it. */
 export class OrcaAccountService {
-  private readonly openBrowser: (url: string) => Promise<void>
+  private readonly openBrowser: OpenAccountBrowser
   private readonly userDataPath: () => string
   private readonly hooks: OrcaAccountLifecycleHooks
   private readonly accountBoundLinks: AccountBoundLinks | undefined
