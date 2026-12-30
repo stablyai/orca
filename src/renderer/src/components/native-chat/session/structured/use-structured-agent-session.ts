@@ -1,3 +1,4 @@
+import { useRef } from 'react'
 import { useQueuedMessageEditTransport } from '../../queue/editing/use-queued-message-edit-transport'
 import { useNativeChatViewGuardRef } from '../../pane/ownership/native-chat-view-memory'
 import type { StructuredAgentSessionViewArgs } from './structured-agent-session-view-contract'
@@ -115,6 +116,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
   // Only a capable host may see `delivery`; a card any host publishes shows, with its actions.
   const queueCapability = useStructuredAgentSessionHostQueuesMessagesState(target)
   const queuedMessageIds = useQueuedMessageIds(transportState.queuedMessages)
+  const stopVersion = useRef(0)
   const stopControl = useStructuredAgentSessionStop({
     sessionId,
     target,
@@ -266,6 +268,7 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     journalItems: transcript.transcriptItems,
     /** The live tail's rows, while an older window may show instead. */
     liveJournalItems: transportState.journalItems,
+    liveSubmissions: transportState.submissions,
     /** The host's latest `/clear`, which may sit past the loaded rows. */
     contextFloor,
     /** The options read's word on whether this chat's agent forks; absent until it answers. */
@@ -319,8 +322,15 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
       ...legacyLaunchStop,
       host: stopControl,
       transportState,
-      sends: { sending, stopSends: sends.stopSends }
+      sends: {
+        sending,
+        stopSends: () => {
+          stopVersion.current++
+          sends.stopSends()
+        }
+      }
     }),
+    readStopVersion: () => stopVersion.current,
     stopPressed: stopControl.pressed,
     queuedMessages: queuedController,
     capturePresentation,

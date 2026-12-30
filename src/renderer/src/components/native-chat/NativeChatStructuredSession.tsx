@@ -1,3 +1,4 @@
+import { Autopilot } from './autopilot/Autopilot'
 import { QueuedMessagesBlockedReason } from './queue/NativeChatQueuedMessageRowTools'
 import { useContext } from 'react'
 import { useNativeChatStructuredSessionController } from './use-native-chat-structured-session-controller'
@@ -285,6 +286,20 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                 ownerWorktreeId,
                 surface.appearance.colorScheme,
                 handOff
+              )}
+              {props.target.kind === 'local' && harnessSwitch && !chatBot?.shareViewer && (
+                <Autopilot
+                  key={props.sessionId}
+                  controller={controller}
+                  harness={harnessSwitch}
+                  allowSwitch={chatBot ? Boolean(switchScope) : true}
+                  blocked={[
+                    hostHeld,
+                    install.sendBlockedReason,
+                    submits.queuedMessages.cards.length,
+                    !composerShown
+                  ].some(Boolean)}
+                />
               )}
               <NativeChatWorkerAutoCloseBanner pane={activeProps} />
               <NativeChatDockTranscript>
