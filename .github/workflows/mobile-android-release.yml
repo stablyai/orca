@@ -102,6 +102,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
+      - name: Set up Go for the embedded Tailscale node
+        uses: actions/setup-go@v7
+        with:
+          go-version-file: mobile/modules/orca-tailscale/go/go.mod
+          cache-dependency-path: mobile/modules/orca-tailscale/go/go.sum
+
       - name: Expo prebuild
         run: npx expo prebuild --platform android --no-install
 

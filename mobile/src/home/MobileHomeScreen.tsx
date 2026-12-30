@@ -8,6 +8,7 @@ import { useBackClaim } from '../navigation/use-back-claim'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { startsWithSignIn, usePhoneAccountState } from '../account/phone-account'
 import { AccountStartScreen } from '../account/screens/AccountStartScreen'
+import { TailscaleSetupPrompt } from '../tailscale/TailscaleSetupPrompt'
 import { useOpenMobileAccounts } from '../accounts/use-open-mobile-accounts'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
@@ -286,7 +287,12 @@ export function MobileHomeScreen() {
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   if (atStart) {
-    return <AccountStartScreen />
+    return (
+      <>
+        <AccountStartScreen />
+        {focused ? <TailscaleSetupPrompt /> : null}
+      </>
+    )
   }
 
   return (
@@ -412,6 +418,7 @@ export function MobileHomeScreen() {
           </HomeTabBarUnderKeyboard>
         </View>
         {agentActions.sheet}
+        {focused && data.hostCatalogAuthoritative ? <TailscaleSetupPrompt /> : null}
         <HomeNewBotSheet
           visible={newBotOpen}
           bots={bots}

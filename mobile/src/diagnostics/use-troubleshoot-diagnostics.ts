@@ -159,18 +159,19 @@ export function useTroubleshootDiagnostics() {
         if (!isCurrentRun()) {
           return
         }
-        const reachable = await testHostReachability(host.endpoint)
+        const result = await testHostReachability(host.endpoint, host.publicKeyB64)
         if (!isCurrentRun()) {
           return
         }
         results.push({
           label: host.name,
-          status: reachable ? 'pass' : 'fail',
-          detail: reachable
-            ? t('diagnostics.useTroubleshootDiagnostics.reachable', 'Reachable at {{endpoint}}', {
-                endpoint: formatEndpoint(host.endpoint)
-              })
-            : unreachableHostDetail(host.endpoint)
+          status: result === 'reachable' ? 'pass' : 'fail',
+          detail:
+            result === 'reachable'
+              ? t('diagnostics.useTroubleshootDiagnostics.reachable', 'Reachable at {{endpoint}}', {
+                  endpoint: formatEndpoint(host.endpoint)
+                })
+              : unreachableHostDetail(host.endpoint, result)
         })
         setChecks([...results])
       }

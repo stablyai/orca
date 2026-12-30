@@ -7,6 +7,8 @@ import { SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { appearanceOptions } from './appearance-settings-screen'
 import { useMobileAppearancePreference } from '../theme/mobile-appearance'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { hasTailscale } from '../tailscale/tailscale'
+import { tailscaleLabel, useTailscale } from '../tailscale/use-tailscale'
 
 export default function SettingsMenuScreen({
   push,
@@ -29,8 +31,10 @@ export default function SettingsMenuScreen({
   const t = useMobileTranslation()
   const router = useRouteHandoff()
   const preference = useMobileAppearancePreference()
+  const tailnet = useTailscale()
   const [hosts, looks, surfaces, help] = mobileSettingsMenuGroups({
     push,
+    tailscaleValue: hasTailscale() ? tailscaleLabel(tailnet.state, t) : undefined,
     openExternal: (url) => void openExternal(url),
     appearanceValue: appearanceOptions(t).find((option) => option.value === preference)?.label,
     aboutValue,

@@ -1,0 +1,5 @@
+{
+  "platforms": ["ios", "android"],
+  "ios": { "modules": ["OrcaTailscaleModule"] },
+  "android": { "modules": ["expo.modules.orcatailscale.OrcaTailscaleModule"] }
+}

@@ -1,5 +1,6 @@
 import type { Translate } from '../i18n/mobile-i18n'
 import { endpointPort } from '../transport/hosts/host-endpoint'
+import { hasTailscale } from '../tailscale/tailscale'
 
 export type TroubleshootSection = {
   id: string
@@ -123,17 +124,26 @@ export function troubleshootCommonIssues(
           'diagnostics.troubleshootCommonIssues.keepTailscaleOn',
           'Host addresses like 100.x.x.x or *.ts.net connect through Tailscale — keep it ON.'
         ),
-        t(
-          'diagnostics.troubleshootCommonIssues.restartTailscale',
-          'iOS/Android can silently wedge the tunnel: toggle Tailscale off and back on in the Tailscale app.'
-        ),
+        ...(hasTailscale()
+          ? [
+              t(
+                'tailscale.diagnostics',
+                'For built-in Tailscale, check Settings → Tailscale in Orca. Reconnect there or finish signing in. The Tailscale app is optional.'
+              )
+            ]
+          : [
+              t(
+                'diagnostics.troubleshootCommonIssues.restartTailscale',
+                'iOS/Android can silently wedge the tunnel: toggle Tailscale off and back on in the Tailscale app.'
+              ),
+              t(
+                'diagnostics.troubleshootCommonIssues.updateTailscale',
+                'Update the Tailscale app — recent releases fix reconnect bugs.'
+              )
+            ]),
         t(
           'diagnostics.troubleshootCommonIssues.checkTailnet',
           'Check the desktop is awake and shows as connected in your tailnet.'
-        ),
-        t(
-          'diagnostics.troubleshootCommonIssues.updateTailscale',
-          'Update the Tailscale app — recent releases fix reconnect bugs.'
         )
       ]
     },
