@@ -194,7 +194,7 @@ export function redactKagiSessionToken(rawUrl: string): string {
     const parsed = new URL(normalizeBrowserNavigationUrl(rawUrl) ?? rawUrl)
     const hostname = parsed.hostname.toLowerCase()
     if (
-      parsed.protocol === 'https:' &&
+      (parsed.protocol === 'https:' || parsed.protocol === 'http:') &&
       (hostname === 'kagi.com' || hostname === 'www.kagi.com') &&
       parsed.searchParams.has('token')
     ) {
