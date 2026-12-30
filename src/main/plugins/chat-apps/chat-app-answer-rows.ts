@@ -50,4 +50,6 @@ export type ChatAppSayOptions = {
   /** The chat with the question; the owner hears if it may not have arrived. */
   asksIn?: string
   buttons?: ChatButton[]
+  /** Right before each post goes; false keeps it. */
+  before?: () => Promise<boolean>
 }
