@@ -54,6 +54,7 @@ import {
   withQuestionLink
 } from '../../../rpc/methods/orchestration/worker/start/worker-question-link'
 import { abandonRemoteWorker, stopRemoteWorker } from './remote-owned-stop'
+import { noteForwardedRemoteAskHold } from '../../../rpc/methods/orchestration/messaging/remote-ask-notices'
 
 type Routed = { handled: false } | { handled: true; result: unknown }
 
@@ -133,6 +134,10 @@ export async function routeRemoteOwnedCall(
   }
   const person = request.method === 'orchestration.approvalAnswer' && isPersonCaller(ctx)
   const res = await forwardToLink(runtime, subject, request.method, access, values, forward, person)
+  if (request.method === 'orchestration.send') {
+    // The paired computer took the mail; a coordinator's thread message holds its ask here too.
+    noteForwardedRemoteAskHold(db, values)
+  }
   if (request.method === 'orchestration.reply' && subject.questionId) {
     // The answer never runs this Orca's reply, so its question's ending is recorded here.
     recordRemoteAskAnswered(db, subject.questionId)

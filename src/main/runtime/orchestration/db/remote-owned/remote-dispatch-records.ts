@@ -6,6 +6,7 @@ import {
 } from '../remote-row-column-lists'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
 import type { RemoteRunLinkRow } from './remote-run-links'
+import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
 import { writtenRow } from './written-row'
 import type { RemoteCreatorColumns } from './remote-placement-hold'
 
@@ -317,6 +318,7 @@ export type RemoteOwnedQuestionRow = {
   taken_by: string | null
   awaiting: 1 | null
   ended: 'answered' | 'unanswered' | 'dropped' | null
+  held_by: string | null
 }
 
 /** A question a remote worker asked here, which its server answers. */
@@ -339,4 +341,38 @@ export function recordRemoteAskAnswered(db: OrchestrationDb, messageId: string):
       `UPDATE remote_owned_questions SET ended = 'answered', awaiting = NULL WHERE message_id = ?`
     )
     .run(messageId)
+}
+
+/** Whether `address` is the current coordinator of `runId` (its handle or stamped Orca session). */
+export function isCurrentRunCoordinator(
+  db: OrchestrationDb,
+  runId: string,
+  address: string
+): boolean {
+  return (
+    db.db
+      .prepare(`SELECT 1 FROM runs r WHERE r.id = ? AND ? IN ${currentRunCoordinatorAddressesSql('r')}`)
+      .get(runId, address) !== undefined
+  )
+}
+
+/** The current coordinator's mail to the worker still holds its ask, as it does on this computer. */
+export function remoteAskHeldByCurrentCoordinator(
+  db: OrchestrationDb,
+  question: RemoteOwnedQuestionRow
+): boolean {
+  return (
+    question.held_by !== null && isCurrentRunCoordinator(db, question.run_id, question.held_by)
+  )
+}
+
+/** A hold this Orca forwarded to the worker's computer; later coordinator mail or an answer ends it. */
+export function recordRemoteAskHeld(
+  db: OrchestrationDb,
+  messageId: string,
+  heldBy: string
+): void {
+  db.db
+    .prepare('UPDATE remote_owned_questions SET held_by = ? WHERE message_id = ?')
+    .run(heldBy, messageId)
 }

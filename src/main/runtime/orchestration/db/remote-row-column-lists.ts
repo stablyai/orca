@@ -48,7 +48,8 @@ export const REMOTE_OWNED_QUESTION_COLUMNS = everyColumnOf<RemoteOwnedQuestionRo
   'dispatch_id',
   'taken_by',
   'awaiting',
-  'ended'
+  'ended',
+  'held_by'
 ])
 
 export const REMOTE_RUN_LINK_COLUMNS = everyColumnOf<RemoteRunLinkRow>()([

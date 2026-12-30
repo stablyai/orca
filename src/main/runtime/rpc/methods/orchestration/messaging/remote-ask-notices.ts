@@ -4,7 +4,12 @@
 
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionNoticeWriter } from '../../../../orchestration/mailbox/questions/question-reconcile'
-import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
+import {
+  getRemoteOwnedQuestion,
+  isCurrentRunCoordinator,
+  recordRemoteAskHeld,
+  remoteAskHeldByCurrentCoordinator
+} from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { getOpenRemoteRunLink } from '../../../../orchestration/db/remote-owned/remote-run-links'
 import {
   callRemoteOwnedServer,
@@ -24,6 +29,29 @@ export function questionNoticeRequestId(messageId: string): string {
 const sending = new Set<string>()
 /** Paired computers a notice couldn't reach: their next successful pull sends it again. */
 const unreachable = new Set<string>()
+
+/** A hold sent to the paired computer: remembered here so the coordinator's end does not tell the worker to decide. Only the current coordinator's mail holds, as for a local worker. */
+export function noteForwardedRemoteAskHold(
+  db: OrchestrationDb,
+  values: Record<string, unknown>
+): void {
+  const messageId = typeof values.threadId === 'string' ? values.threadId : undefined
+  const from = typeof values.from === 'string' ? values.from : undefined
+  const to = typeof values.to === 'string' ? values.to : undefined
+  const type = typeof values.type === 'string' ? values.type : 'status'
+  if (!messageId || !from || type === 'question') {
+    return
+  }
+  const question = getRemoteOwnedQuestion(db, messageId)
+  if (
+    !question ||
+    to !== `dispatch:${question.dispatch_id}` ||
+    !isCurrentRunCoordinator(db, question.run_id, from)
+  ) {
+    return
+  }
+  recordRemoteAskHeld(db, messageId, from)
+}
 
 /** A paired computer answered a pull: notices it couldn't take before are decided again. */
 export function retryRemoteAskNotices(environmentId: string): void {
@@ -54,6 +82,9 @@ export function remoteAskNotices(runtime: RemoteOwnedRuntime, taker: string): Qu
       // The computer no longer runs this Run's workers: no notice can reach the worker.
       endRemoteAsk(db, messageId, 'dropped')
       return 'told'
+    }
+    if (remoteAskHeldByCurrentCoordinator(db, question)) {
+      return 'held'
     }
     if (sending.has(messageId)) {
       return 'sending'

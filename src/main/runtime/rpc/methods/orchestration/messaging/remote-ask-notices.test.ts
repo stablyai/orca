@@ -5,7 +5,12 @@ import { openRemoteRunLink } from '../../../../orchestration/db/remote-owned/rem
 import { getRemoteOwnedQuestion } from '../../../../orchestration/db/remote-owned/remote-dispatch-records'
 import { startRestingQuestionReconciler } from '../../../../orchestration/mailbox/questions/question-reconciler.test-fixture'
 import { testOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
-import { remoteAskNotices, retryRemoteAskNotices } from './remote-ask-notices'
+import { formatOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import {
+  noteForwardedRemoteAskHold,
+  remoteAskNotices,
+  retryRemoteAskNotices
+} from './remote-ask-notices'
 
 const call = vi.hoisted(() => ({ send: vi.fn() }))
 vi.mock('../../../../orchestration/federation/remote-owned/remote-owned-calls', () => ({
@@ -80,6 +85,52 @@ describe("a paired worker's question its coordinator here stopped on", () => {
     await decided(reconciler)
 
     expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'dropped', awaiting: null })
+  })
+
+  it('keeps a held ask waiting until the Run changes coordinator', async () => {
+    call.send.mockResolvedValue({})
+    const reconciler = start()
+    const id = askedFromBox()
+    const runId = db.db
+      .prepare('SELECT run_id FROM remote_owned_questions WHERE message_id = ?')
+      .get(id)!.run_id as string
+    const coordinator = formatOrcaSessionAddress(COORDINATOR)
+    // A question or a non-coordinator does not hold this ask.
+    noteForwardedRemoteAskHold(db, {
+      to: 'dispatch:ctx_box',
+      threadId: id,
+      from: 'term_other',
+      type: 'status'
+    })
+    noteForwardedRemoteAskHold(db, {
+      to: 'dispatch:ctx_box',
+      threadId: id,
+      from: coordinator,
+      type: 'question'
+    })
+    expect(getRemoteOwnedQuestion(db, id)?.held_by).toBeNull()
+    noteForwardedRemoteAskHold(db, {
+      to: 'dispatch:ctx_box',
+      threadId: id,
+      from: coordinator,
+      type: 'status',
+      subject: 'Asking the user'
+    })
+    expect(getRemoteOwnedQuestion(db, id)?.held_by).toBe(coordinator)
+    db.inbox.markAsRead([id], { kind: 'session', sessionId: COORDINATOR })
+    await decided(reconciler)
+    expect(call.send).not.toHaveBeenCalled()
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: null, awaiting: 1 })
+
+    db.db
+      .prepare(
+        'UPDATE runs SET coordinator_handle = ?, coordinator_orca_session_id = NULL WHERE id = ?'
+      )
+      .run('term_next', runId)
+    reconciler.decideAll()
+    await decided(reconciler)
+    expect(call.send).toHaveBeenCalledTimes(1)
+    expect(getRemoteOwnedQuestion(db, id)).toMatchObject({ ended: 'unanswered', awaiting: null })
   })
 
   it.each(['remote_runtime_unavailable', 'runtime_idle_stopped'])(
