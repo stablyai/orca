@@ -4,7 +4,10 @@ import {
   readAutomaticSwitchMove,
   type AutomaticSwitchMove
 } from '../../../agent-session/journal/automatic-switch-note'
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import {
+  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_UPDATE_CONTINUATION_NOTE
+} from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
 import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
@@ -125,6 +128,12 @@ export type NativeChatNoticeLook =
 /** An agent's advisor card (OMP): an aside about the work that ends the reply it directly follows. */
 export const NATIVE_CHAT_ADVISOR_PRESENTATION = 'advisor'
 
+/** Orca asked the agent to go on: nothing to do, so no box. */
+export const CONTINUED_NOTES: ReadonlySet<string> = new Set([
+  AGENT_SESSION_RESTART_CONTINUATION_NOTE,
+  AGENT_SESSION_UPDATE_CONTINUATION_NOTE
+])
+
 /** The block a system row draws as its notice. A system row without one, or an advisor card, reads as a faint aside. */
 export function nativeChatNoticeBlock(
   blocks: readonly NativeChatBlock[]
@@ -135,8 +144,7 @@ export function nativeChatNoticeBlock(
       ((block.presentation !== undefined &&
         block.presentation !== NATIVE_CHAT_ADVISOR_PRESENTATION) ||
         block.tone !== undefined ||
-        (block.presentation === undefined &&
-          block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE))
+        (block.presentation === undefined && CONTINUED_NOTES.has(block.text)))
   )
 }
 
@@ -213,7 +221,7 @@ export function nativeChatNoticeLook(
     (presentation === undefined || presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION) &&
     (block.tone === undefined || block.tone === 'notice')
   ) {
-    if (block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
+    if (CONTINUED_NOTES.has(block.text)) {
       return { kind: 'line', tone: 'notice' }
     }
     const modelFallback = readClaudeModelFallbackFrame(block.providerFrame)

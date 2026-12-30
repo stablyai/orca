@@ -31,6 +31,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatTextBlock } from '../../../../../../shared/native-chat/native-chat-types'
 import {
+  CONTINUED_NOTES,
   NATIVE_CHAT_NOTICE_COPY,
   nativeChatNoticeLook,
   type NativeChatNoticeTone
@@ -38,7 +39,7 @@ import {
 import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 import { nativeChatTranscriptUsageLimitTurnItemId } from '../../usage/native-chat-usage-limit-dock-state'
 import { NativeChatInterruptedContinueButton } from '../../usage/NativeChatInterruptedContinue'
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { NativeChatNoticeLine } from './NativeChatNoticeCard'
 import {
   nativeChatOrcaStopWords,
   nativeChatUnnamedServerText
@@ -356,14 +357,8 @@ export function NativeChatNoticeRow({
   const detail = failureDetail?.trim() !== text.trim() ? failureDetail : undefined
   const shownDetail = detail && nativeChatHostDetailText(detail, t)
   const tone = stopWords ? 'notice' : look.kind === 'line' ? look.tone : null
-  if (tone === 'notice' && block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
-    return (
-      // The clear border keeps its icon and words in the boxed notice's columns.
-      <div className="flex items-start gap-2.5 border border-transparent px-3.5 py-1 text-sm text-chat-foreground-faint">
-        <Play aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-        <p className="min-w-0 flex-1 select-text [overflow-wrap:anywhere]">{text}</p>
-      </div>
-    )
+  if (tone === 'notice' && CONTINUED_NOTES.has(block.text)) {
+    return <NativeChatNoticeLine icon={Play}>{text}</NativeChatNoticeLine>
   }
   const details =
     block.providerFrame || detail ? (

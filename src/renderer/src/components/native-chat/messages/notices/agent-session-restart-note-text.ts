@@ -6,7 +6,11 @@ import {
   AGENT_SESSION_RESTART_CONTINUATION_NOTE as CONTINUED,
   AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE as REFUSED,
   AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE as UNCONFIRMED,
-  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE as NOT_CONNECTED
+  AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE as NOT_CONNECTED,
+  AGENT_SESSION_UPDATE_CONTINUATION_NOTE as UPDATE_CONTINUED,
+  AGENT_SESSION_UPDATE_CONTINUATION_REFUSED_NOTE as UPDATE_REFUSED,
+  AGENT_SESSION_UPDATE_CONTINUATION_UNCONFIRMED_NOTE as UPDATE_UNCONFIRMED,
+  AGENT_SESSION_UPDATE_NOT_CONNECTED_NOTE as UPDATE_NOT_CONNECTED
 } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 
 const WORDS = new Map<string, (t: Translate) => string>([
@@ -41,6 +45,19 @@ const WORDS = new Map<string, (t: Translate) => string>([
         'components.native-chat.notices.restartNotConnected',
         "This chat couldn't reconnect after the restart, so the agent wasn't asked to continue."
       )
+  ],
+  [UPDATE_CONTINUED, (t) => t('components.native-chat.notices.updateContinued', UPDATE_CONTINUED)],
+  [
+    UPDATE_REFUSED,
+    (t) => t('components.native-chat.notices.updateContinueRefused', UPDATE_REFUSED)
+  ],
+  [
+    UPDATE_UNCONFIRMED,
+    (t) => t('components.native-chat.notices.updateContinueUnconfirmed', UPDATE_UNCONFIRMED)
+  ],
+  [
+    UPDATE_NOT_CONNECTED,
+    (t) => t('components.native-chat.notices.updateNotConnected', UPDATE_NOT_CONNECTED)
   ]
 ])
 

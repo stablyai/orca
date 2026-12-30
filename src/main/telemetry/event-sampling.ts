@@ -170,7 +170,7 @@ function dailyCountKey(name: EventName, props: Readonly<Record<string, unknown>>
   if (name === 'managed_agent_update') {
     return `${String(props.agent)}:${String(props.trigger)}:${String(props.result)}`
   }
-  return name === 'claude_added_model_refused' ? name : null
+  return name === 'claude_added_model_refused' && !('after_update' in props) ? name : null
 }
 
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */

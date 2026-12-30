@@ -1,3 +1,5 @@
+import { track } from '../../../telemetry/client'
+import { AGENT_SESSION_UPDATE_NOTES } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { restartNoteWriter } from './structured-agent-session-continuation-verdict'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
@@ -16,6 +18,17 @@ import {
 // Idle Stop writes no journal row. Concurrent presses share its cancellation boundary.
 export const claudeUpdatePresses = new WeakMap<AgentSessionJournal, symbol>()
 
+// The refused message last counted, so presses from two devices count once.
+const counted = new WeakMap<AgentSessionJournal, string>()
+
+const count = (after_update: 'went_on' | 'could_not' | 'skipped'): void => {
+  try {
+    track('claude_added_model_refused', { after_update })
+  } catch {
+    // Telemetry never breaks the follow-up.
+  }
+}
+
 export async function continueAfterClaudeUpdate(
   host: StructuredAgentSessionContinuationHost,
   sessionId: string,
@@ -24,9 +37,10 @@ export async function continueAfterClaudeUpdate(
   retry?: string
 ) {
   const journal = host.sessions.get(sessionId)?.journal
-  if (!journal || !available()) {
+  if (!journal) {
     return
   }
+  const openAtPress = available()
   const press = claudeUpdatePresses.get(journal) ?? Symbol()
   claudeUpdatePresses.set(journal, press)
   const target = await journal.reads.claudeUpdate()
@@ -40,6 +54,7 @@ export async function continueAfterClaudeUpdate(
   }
   const admitting = () => {
     if (
+      !openAtPress ||
       claudeUpdatePresses.get(journal) !== press ||
       host.sessions.get(sessionId)?.journal !== journal ||
       !available()
@@ -47,7 +62,7 @@ export async function continueAfterClaudeUpdate(
       throw new RestartContinuationSupersededError()
     }
   }
-  admitting()
+  let asked = false
   const beforeRun = async () => {
     admitting()
     const latest = await journal.reads.claudeUpdate()
@@ -57,6 +72,8 @@ export async function continueAfterClaudeUpdate(
     ) {
       throw new RestartContinuationSupersededError()
     }
+    asked = true
+    counted.set(journal, submission.clientMessageId)
   }
   const clientOperationId = createStructuredAgentSessionOperationId(randomUUID, host.now())
   const send = (body: AgentJournalMessageItem) =>
@@ -75,27 +92,43 @@ export async function continueAfterClaudeUpdate(
       beforeRun,
       ...(turnItemId ? {} : { personsMessage: true as const })
     })
-  if (!turnItemId) {
-    const body = card?.body ?? (await journal.reads.submissionBody(submission.clientMessageId))
-    if (body && !body.from && !body.origin && !body.command) {
+  const goOn = async (): Promise<boolean | null> => {
+    admitting()
+    if (!turnItemId) {
+      const body = card?.body ?? (await journal.reads.submissionBody(submission.clientMessageId))
+      if (!body || body.from || body.origin || body.command) {
+        return null
+      }
       // Admission takes the card in the same write, so a Send pressed on it cannot send it twice.
       const carriedCards = card && [{ messageId: card.messageId, fingerprint: card.fingerprint }]
-      await send({ ...body, carriedCards })
+      return (await send({ ...body, carriedCards })).ok
     }
-    return
+    const note = restartNoteWriter(host, 'claude-update:')
+    const started = await startStructuredAgentSessionContinuation(
+      {
+        ...continuationDeps(host, async () => true),
+        send: ({ body }) => send(body),
+        note: (id, text, ...rest) =>
+          note(id, AGENT_SESSION_UPDATE_NOTES.get(text) ?? text, ...rest),
+        liftRestartHold: async () => {}
+      },
+      sessionId,
+      { claudeUpdate: true },
+      clientOperationId
+    )
+    const outcome = 'verdict' in started ? await started.verdict() : started.done
+    return outcome?.outcome === 'continued'
   }
-  const started = await startStructuredAgentSessionContinuation(
-    {
-      ...continuationDeps(host, async () => true),
-      send: ({ body }) => send(body),
-      note: restartNoteWriter(host, 'claude-update:'),
-      liftRestartHold: async () => {}
-    },
-    sessionId,
-    { claudeUpdate: true },
-    clientOperationId
-  )
-  if ('verdict' in started) {
-    await started.verdict()
+  try {
+    const wentOn = await goOn()
+    count(wentOn === null ? 'skipped' : wentOn ? 'went_on' : 'could_not')
+  } catch (error) {
+    if (!(error instanceof RestartContinuationSupersededError)) {
+      count('could_not')
+    } else if (asked || counted.get(journal) !== submission.clientMessageId) {
+      counted.set(journal, submission.clientMessageId)
+      count('skipped')
+    }
+    throw error
   }
 }

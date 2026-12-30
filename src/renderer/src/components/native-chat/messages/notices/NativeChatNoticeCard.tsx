@@ -115,3 +115,19 @@ export function NativeChatNoticeCard({
     </div>
   )
 }
+
+/** A notice that asks for nothing: no box, its icon and words in the boxed notice's columns. */
+export function NativeChatNoticeLine({
+  icon: Icon,
+  children
+}: {
+  icon: LucideIcon
+  children: React.ReactNode
+}): React.JSX.Element {
+  return (
+    <div className="flex items-start gap-2.5 border border-transparent px-3.5 py-1 text-sm text-chat-foreground-faint">
+      <Icon aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+      <p className="min-w-0 flex-1 select-text [overflow-wrap:anywhere]">{children}</p>
+    </div>
+  )
+}

@@ -44,6 +44,25 @@ export const AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE =
 export const AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE =
   "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message."
 
+/** The same outcomes once a chat goes on after its agent's update: nothing restarted. */
+export const AGENT_SESSION_UPDATE_CONTINUATION_NOTE = 'The agent was asked to continue.'
+export const AGENT_SESSION_UPDATE_CONTINUATION_REFUSED_NOTE =
+  "This chat couldn't continue. Send a message to continue it."
+export const AGENT_SESSION_UPDATE_CONTINUATION_UNCONFIRMED_NOTE =
+  "This agent was asked to continue after the update, but there's no confirmation that it did. Check its latest reply before sending another message."
+export const AGENT_SESSION_UPDATE_NOT_CONNECTED_NOTE =
+  "This chat couldn't reconnect after the update, so the agent wasn't asked to continue."
+
 /** For unreachable chats, the restart list names the repair; advising a send would repeat the refusal. */
 export const AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE =
   "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
+
+export const AGENT_SESSION_UPDATE_NOTES: ReadonlyMap<string, string> = new Map([
+  [AGENT_SESSION_RESTART_CONTINUATION_NOTE, AGENT_SESSION_UPDATE_CONTINUATION_NOTE],
+  [AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE, AGENT_SESSION_UPDATE_CONTINUATION_REFUSED_NOTE],
+  [
+    AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
+    AGENT_SESSION_UPDATE_CONTINUATION_UNCONFIRMED_NOTE
+  ],
+  [AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE, AGENT_SESSION_UPDATE_NOT_CONNECTED_NOTE]
+])
