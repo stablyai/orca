@@ -18,8 +18,8 @@ import {
   type Tab,
   type TabContentType,
   type TabGroup
-} from '../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../shared/agent-session/view/structured-agent-session-tab'
+} from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
 import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'

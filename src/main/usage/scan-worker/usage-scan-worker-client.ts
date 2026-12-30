@@ -18,7 +18,7 @@ import type {
   UsageSourceCacheRef
 } from '../cache/usage-source-cache-file'
 import { createUsageScanWorkerTransport } from './usage-scan-worker-cache-cleanup'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Provider-local ordering shares one worker; LazyWorkerThreadHost owns its lifetime.
 

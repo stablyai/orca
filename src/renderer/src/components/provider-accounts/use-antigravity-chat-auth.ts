@@ -35,7 +35,7 @@ export type AntigravityChatAuth = {
 }
 
 /** Chats on these methods skip agy's Google login; Gemini Enterprise still signs in with it. */
-export const chatsSkipGoogleLogin = (config: AntigravityChatAuthConfig | null): boolean =>
+const chatsSkipGoogleLogin = (config: AntigravityChatAuthConfig | null): boolean =>
   config?.method === 'gemini-api-key' || config?.method === 'agent-platform'
 
 const hostKey = (owner: RuntimeClientTarget): string =>

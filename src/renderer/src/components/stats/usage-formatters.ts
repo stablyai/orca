@@ -62,7 +62,7 @@ export function formatUpdatedAt(
   })
 }
 
-export function formatUnknownLocationLabel(label: string): string {
+function formatUnknownLocationLabel(label: string): string {
   if (label === 'Unknown location') {
     return translate('auto.components.stats.usageFormatters.unknownLocation', 'Unknown location')
   }

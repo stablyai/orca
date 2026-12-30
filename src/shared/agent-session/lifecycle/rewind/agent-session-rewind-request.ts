@@ -26,7 +26,7 @@ export { agentSessionRewindReasonNotice } from './agent-session-rewind-request-t
 export type * from './agent-session-rewind-request-types'
 
 /** How long a confirmed rewind waits for its new conversation before letting go. */
-export const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
+const AGENT_SESSION_REWIND_RESET_TIMEOUT_MS = 120_000
 
 /** What guards, waits and every "does this chat still show" check go by. */
 function conversationOf(input: AgentSessionRewindInput): string {

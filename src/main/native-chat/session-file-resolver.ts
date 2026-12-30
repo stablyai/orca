@@ -5,13 +5,13 @@ import {
 } from './transcript-history/mistral-vibe/vibe-transcript'
 import { findReadableTranscriptCandidate } from './transcript-discovery/readable-transcript-candidate'
 import { join } from 'node:path'
-import type { AgentType } from '../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   resolveNativeChatTranscriptAgent,
   type NativeChatTranscriptAgent
-} from '../../shared/native-chat/native-chat-agent-support'
-import { resolveMuseSessionsDir } from '../../shared/agent-hook-listener/providers/muse/muse-session-log'
-import { isWslUncPath } from '../../shared/file-access/wsl-paths'
+} from '#shared/native-chat/native-chat-agent-support'
+import { resolveMuseSessionsDir } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   claudeProjectsHostDirs,
   codexHomeSessionsDir,

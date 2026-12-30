@@ -34,7 +34,7 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 type Method = AntigravityChatAuthConfig['method']
 /** Gemini Enterprise needs a project and location, which only Settings collects. */
-export type AntigravitySwitchableMethod = Exclude<Method, 'oauth-business'>
+type AntigravitySwitchableMethod = Exclude<Method, 'oauth-business'>
 
 /** An Antigravity chat's host. */
 export type NativeChatAntigravityAuthTarget = {

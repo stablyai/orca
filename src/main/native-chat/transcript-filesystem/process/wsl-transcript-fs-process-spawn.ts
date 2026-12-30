@@ -5,9 +5,9 @@ import { spawnProcess } from '@orca/process-host'
 import {
   desktopAppResourcesPathEnv,
   resolveDesktopBunAotRuntimePath
-} from '../../../../shared/runtime/desktop-bun-aot-runtime'
-import { deleteEnvKeys, nodeModeEnv } from '../../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+} from '#shared/runtime/desktop-bun-aot-runtime'
+import { deleteEnvKeys, nodeModeEnv } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import {
   pickAllowedEnv,
   RUNTIME_ENV_ALLOWLIST

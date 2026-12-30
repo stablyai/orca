@@ -145,19 +145,25 @@ export function resolveCompatiblePermissionMode(
 /** Why a pick can't move this chat: an agent with no approval modes would drop the approvals the
  *  chat asks for. Undefined when it can. */
 export function queuedPickApprovalRefusal(
+  agents: Pick<StructuredAgentRegistry, 'definition'>,
   agent: StructuredAgentId,
   current: { provider: StructuredAgentId; permissionMode?: string }
 ): string | undefined {
   // An unset mode on an agent that asks runs as Ask, so it counts as asking here too.
-  const support = permissions.agentChatPermissionModes(current.provider)
+  const supportFor = (provider: StructuredAgentId) =>
+    permissions.structuredAgentPermissionModes(
+      provider,
+      agents.definition(provider)?.permissionModes
+    )
+  const support = supportFor(current.provider)
   const mode = support
     ? permissions.savedChatPermissionMode(support, current.permissionMode)
     : current.permissionMode
   if (
-    permissions.agentChatPermissionModes(agent) ||
     !mode ||
     mode === 'own' ||
-    mode === 'full-access'
+    mode === 'full-access' ||
+    supportFor(agent)?.modes.includes('ask')
   ) {
     return undefined
   }
@@ -175,9 +181,18 @@ export function queuedPickPermissionMode(
   agent: StructuredAgentId,
   pickedMode: string | undefined,
   current: AgentSessionRecord,
-  configuredMode?: ConfiguredPermissionModeReader
+  deps: {
+    agents: Pick<StructuredAgentRegistry, 'definition'>
+    configuredPermissionMode?: ConfiguredPermissionModeReader
+  }
 ): string | undefined {
-  return switchedChatPermissionMode(agent, pickedMode, current, configuredMode?.(agent, current))
+  return switchedChatPermissionMode(
+    agent,
+    pickedMode,
+    current,
+    deps.configuredPermissionMode?.(agent, current),
+    deps.agents.definition(agent)?.permissionModes
+  )
 }
 
 export async function resolveSwitchModelDisplayLabel(

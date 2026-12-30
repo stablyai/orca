@@ -16,7 +16,7 @@ import {
 import type { BrowserPoint } from './browser-touch-geometry'
 import type { BrowserPageParams } from './use-mobile-browser-request'
 
-export type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
+type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
 
 export async function writeMobileStreamedClipboardText(
   reply: unknown,

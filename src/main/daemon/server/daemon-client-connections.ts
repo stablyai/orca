@@ -5,10 +5,7 @@ import { isDaemonRequestFrame, isHelloFrame } from './daemon-client-frame-guards
 import { canReleaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
-import {
-  createNdjsonParser,
-  encodeNdjson
-} from '../../../shared/json-stream/main-process-ndjson-framer'
+import { createNdjsonParser, encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming

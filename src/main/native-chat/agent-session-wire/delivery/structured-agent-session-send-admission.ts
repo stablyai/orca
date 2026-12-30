@@ -47,6 +47,7 @@ type JournalSendParams = Pick<
   | 'steerWithRunningTurnOptions'
   | 'expectedContinuationLaunch'
   | 'expectedEpoch'
+  | 'queueBehindFailure'
 >
 
 export type StructuredSendAdmissionParams = {
@@ -241,6 +242,7 @@ export async function admitStructuredAgentSessionSend(
         ...(params.steerIntoTurnItemId ? { steerIntoTurnItemId: params.steerIntoTurnItemId } : {}),
         ...(params.steerWithRunningTurnOptions ? { steerWithRunningTurnOptions: true } : {}),
         ...(switchOwesWork ? { owesWork: true as const } : {}),
+        ...(params.queueBehindFailure ? { queueBehindFailure: true } : {}),
         ...(queueOnly ? { queueOnly: true } : {}),
         ...(!fromPerson && !params.options && !params.selection ? { followsChatModel: true } : {}),
         ...(params.usageLimitContinuationOfTurnItemId !== undefined

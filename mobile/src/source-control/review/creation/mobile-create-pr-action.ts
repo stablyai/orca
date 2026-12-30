@@ -25,12 +25,12 @@ export type MobileCreatePrAction = {
   onPress: () => void
 }
 
-export type MobileCreatePrPrepareInputs = Omit<
+type MobileCreatePrPrepareInputs = Omit<
   Parameters<typeof resolveCreateReviewIntentEligibility>[0],
   'hostedReviewCreation'
 >
 
-export type BuildMobileCreatePrActionArgs = {
+type BuildMobileCreatePrActionArgs = {
   branch: string | null | undefined
   eligibilityState: MobileCreatePrEligibilityState
   busyAction: string | null

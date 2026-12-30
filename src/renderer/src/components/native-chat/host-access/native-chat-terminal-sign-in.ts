@@ -19,10 +19,10 @@ import type { NativeChatHostCommandTerminal } from './native-chat-host-command-t
 import type { NativeChatSignIn } from './native-chat-host-setup'
 
 /** A slow host must not hold the press: the sign-in opens with the agent's own env instead. */
-export const NATIVE_CHAT_SIGN_IN_ENV_TIMEOUT_MS = 3_000
+const NATIVE_CHAT_SIGN_IN_ENV_TIMEOUT_MS = 3_000
 
 /** The sign-in terminal's env: the agent's own, plus the account home the chat's launch pins. */
-export async function readNativeChatSignInEnv(
+async function readNativeChatSignInEnv(
   target: RuntimeClientTarget,
   sessionId: string,
   agent: string

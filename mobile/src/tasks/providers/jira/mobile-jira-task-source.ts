@@ -18,7 +18,7 @@ import {
   jiraIssueSearchRead
 } from './mobile-jira-operations'
 
-export const JIRA_TASK_LIMIT = 50
+const JIRA_TASK_LIMIT = 50
 
 const DETAIL_TIMEOUT_MS = 30_000
 

@@ -11,7 +11,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botShareErrorMessage } from './bot-share-copy'
 import { botShareErrorCode, isBotShareSignIn, listPhoneBotShares } from './bot-share-operations'
 
-export type PhoneShareLink = {
+type PhoneShareLink = {
   shareId: string
   url: string
   versionId: string
@@ -27,7 +27,7 @@ export type PhoneShareLinkRead =
   | { kind: 'offline'; error: string | null }
   | { kind: 'signIn' }
 
-export function phoneShareLinkOfShare(share: BotOwnedShare): PhoneShareLink {
+function phoneShareLinkOfShare(share: BotOwnedShare): PhoneShareLink {
   return {
     shareId: share.id,
     url: share.url,

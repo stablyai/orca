@@ -38,7 +38,7 @@ import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-ran
 import { getUsageScanWorktreeFingerprint } from '../worktree-attribution/usage-worktree-refs'
 import { resolveUsageWorktreePaths } from '../worktree-attribution/usage-worktree-resolver'
 import { installWorkerSendLedger } from '../../worker-threads/worker-send-ledger'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-usage-scan')
 

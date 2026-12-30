@@ -18,9 +18,9 @@ import { BotReadMoreFailed } from '../core/bot-read-more-failed'
 /** One `bots.items.owner.list` call with these params (the bot, its chats and `summary` added). */
 export type BotItemsListCall = (params: Record<string, unknown>) => Promise<BotItemsListRead>
 
-export type BotItemsListAsk = { whole: boolean; parts: readonly string[]; more: boolean }
+type BotItemsListAsk = { whole: boolean; parts: readonly string[]; more: boolean }
 
-export type BotItemsListLoadOptions = {
+type BotItemsListLoadOptions = {
   /** A value to show while the read goes on: a whole read's fresh first page, with the rows loaded
    *  before it below that page kept until theirs land (or dropped, if a page below fails). */
   show?: (value: BotItemsListRead) => void

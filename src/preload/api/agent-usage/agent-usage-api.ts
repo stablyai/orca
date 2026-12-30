@@ -35,7 +35,7 @@ import type {
   RuntimeTargetUsageRead
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 
-export type UsageProviderSnapshot = {
+type UsageProviderSnapshot = {
   scanState: unknown
   summary: { scope: string; range: string }
   daily: unknown[]
@@ -43,12 +43,12 @@ export type UsageProviderSnapshot = {
   recentSessions: unknown[]
 }
 
-export type UsageQueryArgs<Snapshot extends UsageProviderSnapshot> = Pick<
+type UsageQueryArgs<Snapshot extends UsageProviderSnapshot> = Pick<
   Snapshot['summary'],
   'scope' | 'range'
 >
 
-export type UsageProviderApi<Snapshot extends UsageProviderSnapshot, BreakdownKind> = {
+type UsageProviderApi<Snapshot extends UsageProviderSnapshot, BreakdownKind> = {
   onConnectionChanged?: (listener: BackendConnectionListener) => () => void
   getScanState: (purpose?: BackendConnectionPurpose) => Promise<Snapshot['scanState']>
   setEnabled: (args: { enabled: boolean }) => Promise<Snapshot['scanState']>

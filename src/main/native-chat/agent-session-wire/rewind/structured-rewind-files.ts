@@ -2,8 +2,8 @@ import { providerRelayRunLiveness } from '../../../provider-relay/app-provider-r
 import type {
   AgentSessionRewindRecord,
   AgentSessionRewindResult
-} from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
-import type { AgentSessionRewindReason } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
+} from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindReason } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-reasons'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import { persistRewindRecord } from './structured-rewind-record'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'

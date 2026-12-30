@@ -3,7 +3,7 @@ import { isReadableAgentSessionStoreRecord } from '../../../runtime/agent-sessio
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { providerTimelineKeyPart } from '../../agent-session-timeline/provider-timeline-identity'
 import {
   acpHistoryHasOutput,
@@ -11,7 +11,7 @@ import {
   type AcpNativeTurn,
   type AcpPromptWords
 } from '../../../acp/history/acp-history-turn-content'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { journalCanonicalItemId, journalVisibleItem } from '../history/journal-sql-item-reads'
 import { ITEMS_BY_KIND_PAGE_JSON_BUDGET } from '../items/journal-items-by-kind-page'
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'

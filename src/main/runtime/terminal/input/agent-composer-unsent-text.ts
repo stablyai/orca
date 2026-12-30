@@ -1,21 +1,21 @@
-import type { TerminalAgent } from '../../../../shared/agent-status/identity/terminal-agent'
-import { antigravityComposerHoldsDraft } from '../../../../shared/terminal/input/antigravity-composer'
-import { readKimiComposerDraft } from '../../../../shared/terminal/input/kimi-composer'
+import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent'
+import { antigravityComposerHoldsDraft } from '#shared/terminal/input/antigravity-composer'
+import { readKimiComposerDraft } from '#shared/terminal/input/kimi-composer'
 import {
   miniMaxCodeProjectedDraftHolds,
   readMiniMaxCodeComposerDraft
-} from '../../../../shared/terminal/input/minimax-code-composer'
-import { readOmpComposerDraft } from '../../../../shared/terminal/input/omp-composer'
-import { openCodeComposerHoldsDraft } from '../../../../shared/terminal/input/opencode-composer'
+} from '#shared/terminal/input/minimax-code-composer'
+import { readOmpComposerDraft } from '#shared/terminal/input/omp-composer'
+import { openCodeComposerHoldsDraft } from '#shared/terminal/input/opencode-composer'
 import {
   isExtensionFramedPiComposerEmptyToCursor,
   piComposerHoldsDraft
-} from '../../../../shared/terminal/input/pi-composer'
+} from '#shared/terminal/input/pi-composer'
 import {
   detectTerminalComposerDraft,
   readTerminalComposerTypedText,
   type TerminalCursorContext
-} from '../../../../shared/terminal/input/terminal-composer-draft'
+} from '#shared/terminal/input/terminal-composer-draft'
 import type { RuntimeVisibleTerminalState } from '../records/runtime-terminal-state-records'
 import { providerVisibleScreenHasComposerDraft } from './agent-composer-draft-reader'
 import { vibeComposerHasDraft } from './vibe-held-paste'

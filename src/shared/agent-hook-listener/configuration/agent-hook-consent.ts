@@ -5,7 +5,7 @@ import {
   type AgentHookTarget
 } from './agent-hook-types'
 
-export const PLUGIN_AGENT_HOOK_TARGETS = [
+const PLUGIN_AGENT_HOOK_TARGETS = [
   'opencode',
   'opencode2',
   'pi',
@@ -27,15 +27,15 @@ const WRITE_TARGETS = new Map<string, AgentHookWriteTarget>(
 export const normalizeAgentHookWriteTarget = (agent: string): AgentHookWriteTarget | null =>
   WRITE_TARGETS.get(agent === 'claude-agent-teams' ? 'claude' : agent) ?? null
 
-export type AgentHookConsentDecision = 'granted' | 'declined'
+type AgentHookConsentDecision = 'granted' | 'declined'
 
 /** Per-agent answer to "Install hooks for <agent>?"; a missing agent has not been asked. */
-export type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentDecision>>
+type AgentHookConsent = Partial<Record<AgentHookTarget, AgentHookConsentDecision>>
 
 // Keep the consent surfaces off until all execution hosts can enforce admission.
-export const AGENT_HOOK_CONSENT_ACTIVE = false
+const AGENT_HOOK_CONSENT_ACTIVE = false
 
-export type AgentHookAdmissionPhase = 'waiting' | 'awaiting_launch' | 'settled'
+type AgentHookAdmissionPhase = 'waiting' | 'awaiting_launch' | 'settled'
 
 export type LocalAgentHookAdmission = {
   version: 3
@@ -110,7 +110,7 @@ export function readAgentHookAdmissionPhase(
 }
 
 /** The whole-computer answer: never ask again, or install for every agent including ones added later. */
-export type AgentHookPrompt = 'never' | 'all'
+type AgentHookPrompt = 'never' | 'all'
 
 export type AgentHookConsentGlobalSettings = {
   agentHookAdmission?: AgentHookAdmission
@@ -122,7 +122,7 @@ export type AgentHookConsentGlobalSettings = {
 type ConsentSettings = AgentHookConsentGlobalSettings | null | undefined
 
 /** Only a profile born on a clean computer under a consent build is asked; every other profile keeps installing by default. */
-export function isAgentHookConsentProfile(
+function isAgentHookConsentProfile(
   settings: ConsentSettings,
   active = AGENT_HOOK_CONSENT_ACTIVE
 ): boolean {
@@ -130,7 +130,7 @@ export function isAgentHookConsentProfile(
   return active && admission?.version === 2 && admission.state === 'new'
 }
 
-export function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt | null {
+function readAgentHookPrompt(settings: ConsentSettings): AgentHookPrompt | null {
   const prompt = settings?.agentHookPrompt
   return prompt === 'never' || prompt === 'all' ? prompt : null
 }
