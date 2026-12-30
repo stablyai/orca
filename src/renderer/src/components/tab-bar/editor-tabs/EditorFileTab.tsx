@@ -290,7 +290,8 @@ export default function EditorFileTab({
               TAB_LABEL_WIDTH_CLASSES,
               isPreviewTab && 'italic',
               // In a crowded strip the file name keeps its room and the "deleted" note gives way.
-              isMissingFileMutation && 'min-w-7 line-through'
+              isMissingFileMutation &&
+                'min-w-[calc-size(max-content,min(size,1.75rem))] line-through'
             )}
             style={tabStatusStyle}
             onDoubleClick={(e) => {
