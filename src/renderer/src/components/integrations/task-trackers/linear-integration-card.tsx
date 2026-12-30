@@ -26,8 +26,8 @@ import {
 import { useIntegrationSubordinateRowClass } from '../presentation/integration-card-presentation'
 import { LinearAgentSkillInstallCta } from '../../skills/setup/linear-agent-skill-install-cta'
 import { RecheckButton } from '../source-control/cli-source-control-integration-cards'
-import { errorMessage } from '../../../../../shared/errors/error-message'
-import type { LinearConnectionStatus } from '../../../../../shared/linear/workspace-types'
+import { errorMessage } from '#shared/errors/error-message'
+import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
 import {
   isSameHost,

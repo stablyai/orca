@@ -1,15 +1,12 @@
 import { toast } from 'sonner'
-import type {
-  ArtifactPublishResult,
-  ArtifactWriteRequest
-} from '../../../../shared/artifacts/artifacts'
+import type { ArtifactPublishResult, ArtifactWriteRequest } from '#shared/artifacts/artifacts'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
   ARTIFACT_RATE_LIMITED_CODE,
   artifactContentByteLength,
   artifactWriteRequestByteLength
-} from '../../../../shared/artifacts/artifacts'
+} from '#shared/artifacts/artifacts'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'

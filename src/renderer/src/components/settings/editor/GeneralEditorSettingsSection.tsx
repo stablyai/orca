@@ -23,7 +23,7 @@ import { DiffDefaultViewSetting } from './DiffDefaultViewSetting'
 import { DiffFileTreeSetting } from './DiffFileTreeSetting'
 import { DiffWordWrapSetting } from './DiffWordWrapSetting'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 type GeneralEditorSettingsSectionProps = {
   settings: GlobalSettings

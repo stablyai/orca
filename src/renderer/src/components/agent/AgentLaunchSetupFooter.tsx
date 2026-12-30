@@ -5,14 +5,14 @@ import { NativeChatSessionOptionRows } from '../native-chat/session/options/cont
 import type {
   SessionOptionDescriptor,
   SessionOptionValue
-} from '../../../../shared/native-chat/input/native-chat-session-options'
-import type { AgentPickerEdit } from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+} from '#shared/native-chat/input/native-chat-session-options'
+import type { AgentPickerEdit } from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import { AgentLaunchSetupPermission } from './AgentLaunchSetupPermission'
 import { AgentLaunchEffortColumn } from './AgentLaunchEffortColumn'
 import type {
   AgentPickerDraft,
   AgentPickerEntry
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 /** The draft edit a session option's new value makes; none for a text action's Arguments. */
 export function optionEdit(
