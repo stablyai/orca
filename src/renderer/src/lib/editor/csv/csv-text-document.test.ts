@@ -156,6 +156,16 @@ describe('CSV text mutations', () => {
       ['Coffee', '2,75']
     ])
   })
+  it('quotes a remaining comma cell after deleting the header so Auto cannot split it', () => {
+    const source = 'Header;Col\nTea, green\n'
+    const path = 'prices.csv'
+    const result = mutateCsvTextDocument(
+      parseCsvTextDocument(source, detectCsvDelimiter(path, source), path),
+      { kind: 'delete-rows', rows: [0] }
+    )
+    expect(result).toBe('"Tea, green"\n')
+    expect(parseCsv(result, detectCsvDelimiter(path, result)).rows).toEqual([['Tea, green']])
+  })
   it('leaves a comma CSV unchanged after deleting an unrelated column', () => {
     const source = 'Item,Price,Qty\nTea,1.50,1\nCoffee,2.75,2\n'
     const path = 'prices.csv'

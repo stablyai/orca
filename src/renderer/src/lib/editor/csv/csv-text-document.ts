@@ -260,5 +260,6 @@ function preserveStructuralAutoDelimiter(
     return headerOnly
   }
   const quoted = rewrite(() => true)
-  return detectCsvDelimiter(document.filePath, quoted) === document.delimiter ? quoted : result
+  // Keep the quoted text even when Auto still cannot recover the original delimiter.
+  return quoted
 }
