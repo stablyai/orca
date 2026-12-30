@@ -4,6 +4,7 @@ import type { Bot } from '#shared/bot-types'
 import { parsePluginConversation } from '#shared/connectors/plugin-chat-accounts'
 import type {
   ChatDone,
+  ChatIncoming,
   ChatMessageAt,
   ChatOutgoing
 } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -42,6 +43,7 @@ import {
   type Row
 } from './chat-app-answer-rows'
 import { halvePost, toPosts } from './chat-app-post-text'
+import { toOpenChats } from './chat-app-open-chats'
 import { sendInChat, type ChatAppOpen, type ChatAppSending } from './chat-app-post-sending'
 import { keep, type ChatAppPlan, type ChatAppStateStore } from './chat-app-state-store'
 import { takeTags } from './chat-app-tags'
@@ -65,8 +67,9 @@ export type ChatAppOutboxDeps = {
   now?: () => number
 }
 
-/** `text`: the last post that was tried; `sentTo`: the thread it went to. */
-type ChatAppSaid = ChatDone & { chat?: string; text?: string; sentTo?: string }
+/** `post`: the text that was tried last; `sentTo`: the thread it went to; `before`: how many posts of
+ *  the same text went out before it. */
+type ChatAppSaid = ChatDone & { chat?: string; post?: string; sentTo?: string; before?: number }
 
 /** `wait`: also what comes after it in the conversation. */
 type Outcome = 'over' | 'wait'
@@ -84,6 +87,8 @@ export class ChatAppOutbox {
   /** So that a reply sent twice brings its files once; forgotten when Orca quits. */
   private readonly fileReplies = new Map<string, Promise<OutboundFileSendResult>>()
   private readonly pauses = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Chats that are closed, and the owner has not heard it yet. */
+  private readonly untold = new Set<string>()
   private journal: DiscardableReplyJournal | null = null
   private readonly bindings = createLocalReplyBinding('plugin', () => () => this.journal)
   private readonly sending: ChatAppSending
@@ -94,13 +99,43 @@ export class ChatAppOutbox {
   }
 
   connected(account: ChatAppInboxAccount, connection: PluginChatConnection): void {
-    this.open.set(account.id, { account, connection })
+    const { state } = this.deps
+    const isClosed = (chat: string) => state.isClosed(account.id, chat)
+    const out = toOpenChats(connection, isClosed, (chat) => this.closes(account.id, chat))
+    this.open.set(account.id, { account, connection: out })
     this.bindings.bind(account.id, account.binding)
     this.drain(account.id)
   }
 
   connectionOf(account: string): PluginChatConnection | undefined {
     return this.open.get(account)?.connection
+  }
+
+  /** True for a chat of two that somebody joined, as the app says now or said before. It is over for
+   *  good and at once; then that is saved, and then the owner hears it, once. */
+  async closes(
+    account: string,
+    { id, kind }: ChatIncoming['chat'],
+    hasGrown = false
+  ): Promise<boolean> {
+    const { state, tellOwner } = this.deps
+    if (!state.isReady) {
+      await state.ready()
+    }
+    const about = `chatClosed:${account}:${id}`
+    const isNew = hasGrown || (kind === 'group' && state.isDirect(account, id))
+    if (isNew && state.closeChat(account, id)) {
+      this.untold.add(about)
+    }
+    if (!state.isClosed(account, id)) {
+      return false
+    }
+    await state.saved()
+    const { botId, appName } = this.open.get(account)?.account ?? {}
+    if (botId && appName && this.untold.delete(about)) {
+      tellOwner({ botId, appName, code: 'chatClosed', about })
+    }
+    return true
   }
 
   disconnected(account: string): void {
@@ -141,8 +176,8 @@ export class ChatAppOutbox {
       const isLast = index === posts.length - 1
       const next = { ...newPost(post), ...(buttons && isLast ? { buttons } : {}) }
       const sent = await sendInChat(this.sending, open!, externalId, next, { ...options, thread })
-      // Null when the connection is over: the rest is still missing.
-      result = sent ? { ...sent, text: post } : { kind: 'later' }
+      // Null when it may not go any more, also as the connection is over: the rest is still missing.
+      result = { ...(sent ? { ...sent, post } : { kind: 'later' as const }), before: index }
       if (result.kind === 'unknown' && asksIn) {
         this.notify(open!, 'answerUnsure', next.id, asksIn, post)
       }
@@ -406,7 +441,9 @@ export class ChatAppOutbox {
       const halves =
         result.kind === 'never' && result.why === 'too-long' ? halvePost(post.text) : null
       if (result.kind === 'never' && !halves) {
-        this.tell(open, row, 'answerRefused', result.text)
+        if (!state.isClosed(open.account.id, parsePluginConversation(externalId).chat)) {
+          this.tell(open, row, 'answerRefused', result.text)
+        }
         keep(this.ends, key, { kind: 'refused', text: result.text }, MOST_REMEMBERED)
         plan.posts = []
       } else {
