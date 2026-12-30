@@ -213,6 +213,7 @@ export function rebindRestartedWorkerTerminal(
   }
 ): boolean {
   let from: string | null
+  let committed = false
   db.db.exec('BEGIN IMMEDIATE')
   try {
     const dispatch = db.dispatches.getDispatchContextById(params.dispatchId)
@@ -222,7 +223,6 @@ export function rebindRestartedWorkerTerminal(
       (dispatch.status !== 'pending' && dispatch.status !== 'dispatched') ||
       worker?.state !== 'ready'
     ) {
-      db.db.exec('COMMIT')
       return false
     }
     from = dispatch.assignee_handle
@@ -269,7 +269,6 @@ export function rebindRestartedWorkerTerminal(
       )
     // A release that began meanwhile owns the terminal: the Dispatch keeps its lost one.
     if (Number(resource.changes) === 0) {
-      db.db.exec('ROLLBACK')
       return false
     }
     // Questions it still holds are decided at the resumed terminal's stops, not the lost one's.
@@ -279,9 +278,11 @@ export function rebindRestartedWorkerTerminal(
     // Mail the lost terminal never acknowledged is delivered again to the resumed one.
     db.mailboxDeliveries.fenceUnacknowledgedMailboxDeliveries(`dispatch:${params.dispatchId}`)
     db.db.exec('COMMIT')
-  } catch (error) {
-    db.db.exec('ROLLBACK')
-    throw error
+    committed = true
+  } finally {
+    if (!committed) {
+      db.db.exec('ROLLBACK')
+    }
   }
   if (from) {
     noteQuestionEdge({ kind: 'rebound', from, to: params.handle })
