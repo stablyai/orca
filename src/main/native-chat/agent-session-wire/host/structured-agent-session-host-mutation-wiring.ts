@@ -218,11 +218,14 @@ export function structuredAgentSessionMutationDelegates(
       sessionId: string,
       reader: StructuredAgentSessionOptionsReader = IN_PROCESS_OPTIONS_READER
     ) => {
+      const contextUsageDelivery = attachContext().subscribers.contextUsage
+      const revisionBeforeRead = contextUsageDelivery.persistedRevision(sessionId)
       const result = await readStructuredAgentSessionOptions(context(), sessionId, reader)
       if (result.contextUsage?.current) {
-        attachContext().subscribers.contextUsage.rememberPersisted(
+        contextUsageDelivery.rememberPersisted(
           sessionId,
-          result.contextUsage.current
+          result.contextUsage.current,
+          revisionBeforeRead
         )
       }
       return result

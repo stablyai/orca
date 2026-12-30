@@ -29,6 +29,8 @@ import {
 import { readJournalSqlRunOnlyChats } from './journal-sql-run-only-chats'
 import { readJournalSqlAsyncQuestionChats } from '../status/journal-sql-async-question-chats'
 import { readJournalSqlBotPeer } from './journal-sql-bot-peer-reads'
+import { readContextUsage } from '../history/journal-sql-item-reads'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 import { readJournalSqlAttachmentClaims } from './journal-sql-attachment-claim-reads'
 import { journalRowSizeExpression } from '../maintenance/journal-domain-import-discard'
 import { JOURNAL_EPOCH_TABLES } from '../maintenance/journal-domain-maintenance'
@@ -235,6 +237,20 @@ function read(
       return { kind: 'run-only-chats', chats: readJournalSqlRunOnlyChats(db, operation.sessionIds) }
     case 'async-question-chats':
       return readJournalSqlAsyncQuestionChats(db, operation.sessionIds)
+    case 'context-usage-chats': {
+      const usages: [string, AgentSessionContextUsage][] = []
+      for (const sessionId of operation.sessionIds) {
+        const epoch = journalChatEpoch(db, sessionId)
+        if (!epoch) {
+          continue
+        }
+        const usage = readContextUsage(db, [sessionId, epoch])
+        if (usage.used || usage.window) {
+          usages.push([sessionId, usage])
+        }
+      }
+      return { kind: 'context-usage-chats', usages }
+    }
     case 'turn-overlaps':
     case 'turns-ran-since':
     case 'bot-memory-sources-batch':

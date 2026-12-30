@@ -31,6 +31,7 @@ import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } fr
 
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
 import { firstStartFellBackToAsk } from '../startup/structured-agent-session-refused-auto-fallback'
+import { createPersistedContextUsageSeeder } from '../observations/structured-agent-session-context-usage-seed'
 
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
@@ -83,6 +84,7 @@ export class StructuredAgentSessionHost {
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
+  private readonly contextUsageSeed: ReturnType<typeof createPersistedContextUsageSeeder>
 
   constructor(readonly deps: HostTypes.StructuredAgentSessionHostDeps) {
     // Collaborators share a logger wrapper that cannot fail the operation it reports.
@@ -154,6 +156,11 @@ export class StructuredAgentSessionHost {
     })
     this.continuationContext = contextReader(deps, this.lifetime.conversation)
     this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
+    this.contextUsageSeed = createPersistedContextUsageSeeder({
+      deps,
+      contextUsage: this.clientDelivery.subscribers.contextUsage
+    })
+    void this.contextUsageSeed.seed()
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
   }
@@ -183,6 +190,7 @@ export class StructuredAgentSessionHost {
     clientDelivery: this.clientDelivery,
     eventRecovery: this.eventRecovery,
     serialize: this.serialize,
+    whenPersistedContextUsageReady: () => this.contextUsageSeed.whenReady(),
     now: () => this.now()
   }))
   readonly reads = createStructuredAgentSessionConversationReads(this.contexts.readsContext)
@@ -205,7 +213,9 @@ export class StructuredAgentSessionHost {
   serializeCreateIntent = this.tasks.serializeCreateIntent.bind(this.tasks)
 
   private recoverStartup = (ids: readonly string[]) => this.startup.recover(ids)
-  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, this.recoverStartup)
+  readonly tabs = createTabs(this, this.sessions, this.clientDelivery, this.recoverStartup, (ids) =>
+    this.contextUsageSeed.seed(ids)
+  )
 
   drainStatusWrites = this.clientDelivery.drainStatusWrites
 

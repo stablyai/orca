@@ -52,10 +52,72 @@ type ReadContext = {
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
+  whenPersistedContextUsageReady?: () => Promise<void>
   runtimeState: Pick<
     StructuredAgentSessionHostRuntimeState,
     'startFlights' | 'currentEventSink' | 'hasDeliveryWork' | 'acquireAborts' | 'hasPendingIngress'
   >
+}
+
+function readSessionInfoSnapshot(
+  ctx: Pick<ReadContext, 'deps' | 'sessions' | 'clientDelivery'>,
+  sessionId: string
+): AgentSessionInfoSummary | null {
+  const record = ctx.deps.store.getConversation(sessionId)
+  const child = ctx.sessions.get(sessionId)?.child
+  const contextFacts = ctx.clientDelivery.subscribers.contextUsage.latestMerged(sessionId)
+  if (!record && !child && !contextFacts) {
+    return null
+  }
+  return readStructuredAgentSessionInfoSummary({ record, child, contextFacts })
+}
+
+async function readAgentConversationPage(
+  ctx: ReadContext,
+  sessionId: string,
+  limit: number
+): Promise<AgentReadJournalPage> {
+  const journal = (await ctx.conversation(sessionId)).journal
+  const { deps, sessions, runtimeState, clientDelivery } = ctx
+  const work = await hostStructuredAgentSessionCurrentWork(
+    { store: deps.store, sessions },
+    sessionId
+  )
+  const actionable = work ? new Set(work.actionablePromptIds()) : null
+  const page = await readAgentJournalPage(
+    journal,
+    { sessionId, limit },
+    (itemId) => actionable?.has(itemId) ?? true,
+    (readers) => runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? []
+  )
+  const contextUsageDelivery = clientDelivery.subscribers.contextUsage
+  const revisionBeforeRead = contextUsageDelivery.persistedRevision(sessionId)
+  const persistedUsage = (await journal.reads.optionsContext(true)).contextUsage ?? null
+  const stored = contextUsageDelivery.rememberPersisted(
+    sessionId,
+    persistedUsage,
+    revisionBeforeRead
+  )
+  const record = deps.store.getRecord(sessionId)
+  const session = sessions.get(sessionId)
+  const sessionInfo = readStructuredAgentSessionInfoSummary({
+    record: record ?? deps.store.getConversation(sessionId),
+    child: session?.child,
+    contextFacts: stored
+      ? contextUsageDelivery.latestMerged(sessionId, persistedUsage)
+      : contextUsageDelivery.latestMerged(sessionId)
+  })
+  // A dead owner cannot be working; a completion the snapshot proved stays proved.
+  if (
+    page.state === 'working' &&
+    record &&
+    (agentSessionLeaseOwnerVerdict(record.lease) === 'exited' ||
+      (!session?.child && session?.lastEndedChild?.rootGone))
+  ) {
+    const { state: _state, ...content } = page
+    return { ...content, session: sessionInfo }
+  }
+  return { ...page, session: sessionInfo }
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
@@ -97,18 +159,10 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     return opened
   }
   const journalOf = async (id: string) => (await context().conversation(id)).journal
-  const sessionInfoSnapshot = (sessionId: string): AgentSessionInfoSummary | null => {
-    const { deps, sessions, clientDelivery } = context()
-    const record = deps.store.getConversation(sessionId)
-    const child = sessions.get(sessionId)?.child
-    const contextFacts = clientDelivery.subscribers.contextUsage.latestMerged(sessionId)
-    if (!record && !child && !contextFacts) {
-      return null
-    }
-    return readStructuredAgentSessionInfoSummary({ record, child, contextFacts })
-  }
   return {
-    sessionInfoSnapshot,
+    sessionInfoSnapshot: (sessionId: string) => readSessionInfoSnapshot(context(), sessionId),
+    whenPersistedContextUsageReady: () =>
+      context().whenPersistedContextUsageReady?.() ?? Promise.resolve(),
     currentWorkAtRest: async (sessionId: string) => {
       await context().conversation(sessionId)
       const { deps, sessions } = context()
@@ -121,44 +175,8 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     automationRun: async (sessionId: string, messageId: string, inputIds: readonly string[]) =>
       (await journalOf(sessionId)).reads.automationRun(messageId, inputIds),
     /** Opened at rest; pending prompts wait only while the conversation can answer them. */
-    agentReadPage: async (sessionId: string, limit: number): Promise<AgentReadJournalPage> => {
-      const journal = await journalOf(sessionId)
-      const { deps, sessions, runtimeState, clientDelivery } = context()
-      const work = await hostStructuredAgentSessionCurrentWork(
-        { store: deps.store, sessions },
-        sessionId
-      )
-      const actionable = work ? new Set(work.actionablePromptIds()) : null
-      const page = await readAgentJournalPage(
-        journal,
-        { sessionId, limit },
-        (itemId) => actionable?.has(itemId) ?? true,
-        (readers) => runtimeState.currentEventSink(sessionId)?.liveText(readers) ?? []
-      )
-      const persistedUsage = (await journal.reads.optionsContext(true)).contextUsage ?? null
-      clientDelivery.subscribers.contextUsage.rememberPersisted(sessionId, persistedUsage)
-      const record = deps.store.getRecord(sessionId)
-      const session = sessions.get(sessionId)
-      const sessionInfo = readStructuredAgentSessionInfoSummary({
-        record: record ?? deps.store.getConversation(sessionId),
-        child: session?.child,
-        contextFacts: clientDelivery.subscribers.contextUsage.latestMerged(
-          sessionId,
-          persistedUsage
-        )
-      })
-      // A dead owner cannot be working; a completion the snapshot proved stays proved.
-      if (
-        page.state === 'working' &&
-        record &&
-        (agentSessionLeaseOwnerVerdict(record.lease) === 'exited' ||
-          (!session?.child && session?.lastEndedChild?.rootGone))
-      ) {
-        const { state: _state, ...content } = page
-        return { ...content, session: sessionInfo }
-      }
-      return { ...page, session: sessionInfo }
-    },
+    agentReadPage: (sessionId: string, limit: number): Promise<AgentReadJournalPage> =>
+      readAgentConversationPage(context(), sessionId, limit),
 
     readModelCatalog,
     attentionReads: {

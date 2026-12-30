@@ -299,6 +299,21 @@ describe('agent.read session info and host.reads.sessionInfoSnapshot', () => {
     await restart()
     expect(current.starts).toHaveBeenCalledTimes(startsBeforeRestart)
 
+    // Wait for async restart seeding only (never calling agentRead first) and verify sessionInfoSnapshot works immediately.
+    await current.host.reads.whenPersistedContextUsageReady()
+    expect(current.host.reads.sessionInfoSnapshot(CHAT)).toEqual({
+      modelId: 'kiro-v3',
+      reasoningEffort: 'medium',
+      contextUsage: {
+        usedTokens: null,
+        capacityTokens: null,
+        percentage: 41,
+        basis: 'percentage-only',
+        capturedAt: 1798598885000
+      }
+    })
+    expect(current.starts).toHaveBeenCalledTimes(startsBeforeRestart)
+
     expect(await agentRead()).toMatchObject({
       session: {
         modelId: 'kiro-v3',
@@ -312,14 +327,53 @@ describe('agent.read session info and host.reads.sessionInfoSnapshot', () => {
         }
       }
     })
-    // Reading after restart warms the in-memory snapshot and never starts a process.
-    expect(current.host.reads.sessionInfoSnapshot(CHAT)?.contextUsage).toEqual({
-      usedTokens: null,
-      capacityTokens: null,
-      percentage: 41,
-      basis: 'percentage-only',
-      capturedAt: 1798598885000
-    })
     expect(current.starts).toHaveBeenCalledTimes(startsBeforeRestart)
+  })
+
+  it('updates live Codex chat model and effort when changed between turns without canSetOptionWhileIdle', async () => {
+    const { rig: current, agentRead } = await setupChat({
+      reportsModel: 'gpt-5-codex',
+      reportsEffort: 'medium'
+    })
+
+    // First turn establishes startup model and effort.
+    const firstSend = await current.workingSend()
+    await current.settleAccepted(firstSend, 'turn-1')
+    await writeTurnWithUsage(current, firstSend, 'turn-1', 'completed')
+    expect(current.host.reads.sessionInfoSnapshot(CHAT)).toMatchObject({
+      modelId: 'gpt-5-codex',
+      reasoningEffort: 'medium'
+    })
+
+    // User switches model and effort on the session record between turns (Codex does not support idle setOption).
+    const record = current.store.getRecord(CHAT)
+    if (!record) {
+      throw new Error('missing session record')
+    }
+    await current.store.replaceSessionOptions({
+      sessionId: CHAT,
+      fence: record.lease.runtimeFence,
+      expectedOptions: record.options,
+      options: { model: 'gpt-5.3-codex', effort: 'high' },
+      now: HOST_TEST_NOW + 20
+    })
+
+    // Next turn runs on the same live child with the updated model and effort.
+    const secondSend = await current.workingSend({
+      carried: { model: 'gpt-5.3-codex', effort: 'high' }
+    })
+    await current.settleAccepted(secondSend, 'turn-2')
+    await writeTurnWithUsage(current, secondSend, 'turn-2', 'running')
+
+    expect(current.host.reads.sessionInfoSnapshot(CHAT)).toMatchObject({
+      modelId: 'gpt-5.3-codex',
+      reasoningEffort: 'high'
+    })
+    expect(await agentRead()).toMatchObject({
+      session: {
+        modelId: 'gpt-5.3-codex',
+        reasoningEffort: 'high'
+      }
+    })
   })
 })

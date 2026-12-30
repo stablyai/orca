@@ -130,7 +130,7 @@ declare module 'orca/host' {
       result: { output: JsonValue }
       surfaces: "panel" | "editor"
     }
-    /** The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session, dispatched task, effective model/effort and context usage. `agent.status.changed` reports each change after. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. Since host API 1.2; `workspaceId` since 1.10. */
+    /** The agents in the focused workspace, or in the one `workspaceId` names (rejected when no workspace has it): their terminal, title, agent kind, status, session, dispatched task, effective model/effort and context usage. `agent.status.changed` reports status changes after; poll `agents.list` for model, reasoning effort and context usage updates. `blocked` and `waiting` both mean the agent needs a person; which one appears depends on the agent. Since host API 1.2; `workspaceId` since 1.10. */
     "agents.list": {
       params: { workspaceId?: string } | undefined
       result: { agents: { terminalId: string | null; title: string | null; agent: string | null; state: "working" | "blocked" | "waiting" | "done"; stateStartedAt: number; sessionId?: string | null; task?: { title: string } | null; modelId?: string | null; reasoningEffort?: string | null; contextUsage?: { usedTokens: number | null; capacityTokens: number | null; percentage: number | null; basis: "reported" | "estimated" | "percentage-only" | "unknown"; capturedAt: number | null } | null }[] }

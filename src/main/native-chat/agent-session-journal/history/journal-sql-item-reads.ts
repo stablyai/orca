@@ -287,7 +287,7 @@ export function newestJournalDomainTurnOrClear(
 }
 
 /** Walks back to the newest clear, stopping early once older rows can no longer change either fact. */
-function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
+export function readContextUsage(db: Database.Database, prefix: Prefix): AgentSessionContextUsage {
   const turns: AgentJournalRenderItem[] = []
   let used: number | null = null
   let usedPercentageOnly = false

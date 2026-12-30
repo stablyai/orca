@@ -23,8 +23,14 @@ type ContextUsageDeliveryPort = {
 export class AgentSessionContextUsageDelivery {
   private readonly bySession = new Map<string, AgentSessionContextUsage>()
   private readonly persistedBySession = new Map<string, AgentSessionContextUsage>()
+  private readonly persistedRevisions = new Map<string, number>()
+  private persistedMutationSeq = 0
 
   constructor(private readonly port: ContextUsageDeliveryPort) {}
+
+  persistedRevision(sessionId: string): number {
+    return this.persistedRevisions.get(sessionId) ?? 0
+  }
 
   publish(sessionId: string, contextUsage: AgentSessionContextUsage | null): void {
     // A clear always goes out: a reader may hold one this map already evicted.
@@ -42,12 +48,20 @@ export class AgentSessionContextUsageDelivery {
     }
   }
 
-  rememberPersisted(sessionId: string, contextUsage: AgentSessionContextUsage | null): void {
+  rememberPersisted(
+    sessionId: string,
+    contextUsage: AgentSessionContextUsage | null,
+    expectedRevision?: number
+  ): boolean {
+    if (expectedRevision !== undefined && this.persistedRevision(sessionId) !== expectedRevision) {
+      return false
+    }
     if (!contextUsage || (!contextUsage.used && !contextUsage.window)) {
       this.persistedBySession.delete(sessionId)
-      return
+      return true
     }
     rememberLatestPerSession(this.persistedBySession, sessionId, contextUsage)
+    return true
   }
 
   observeJournalCommit(
@@ -77,6 +91,7 @@ export class AgentSessionContextUsageDelivery {
       }
     }
     if (changed) {
+      rememberLatestPerSession(this.persistedRevisions, sessionId, ++this.persistedMutationSeq)
       rememberLatestPerSession(this.persistedBySession, sessionId, current ?? null)
     }
   }

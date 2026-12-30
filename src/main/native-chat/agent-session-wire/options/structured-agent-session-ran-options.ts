@@ -15,7 +15,11 @@ import {
   commandInputs,
   suppressRanOptionsAfterLaunchClear
 } from './structured-agent-session-launch-reset'
-import { noteStructuredAgentSessionEffectiveOptions } from './structured-agent-session-effective-options'
+import {
+  effectiveOptionsReportRevision,
+  noteStructuredAgentSessionEffectiveOptions,
+  noteStructuredAgentSessionRanEffectiveOptions
+} from './structured-agent-session-effective-options'
 
 type RanOptionsContext = {
   deps: Pick<StructuredAgentSessionHostDeps, 'store' | 'logger' | 'agents' | 'modelCatalog'>
@@ -154,7 +158,7 @@ export function createStructuredAgentSessionRanRecorder(
 ): ReturnType<StructuredAgentSessionRanRecorder> {
   const bound = currentChild(context, sessionId, fence)
   const previousInput = bound ? childRuns.get(bound)?.workerInput : undefined
-  let checkpoint: { reported?: RanOptions } | undefined
+  let checkpoint: { reported?: RanOptions; reportRevision?: number } | undefined
   return Object.assign(
     (handed: StructuredAgentSessionHandedOptions) => {
       const current = bound && currentChild(context, sessionId, fence) === bound
@@ -194,7 +198,10 @@ export function createStructuredAgentSessionRanRecorder(
       },
       checkpoint: () => {
         const child = currentChild(context, sessionId, fence)
-        checkpoint = { reported: child ? childRuns.get(child)?.reported : undefined }
+        checkpoint = {
+          reported: child ? childRuns.get(child)?.reported : undefined,
+          reportRevision: effectiveOptionsReportRevision(child)
+        }
       },
       instructions: (
         key: string | undefined,
@@ -225,7 +232,7 @@ export async function recordStructuredAgentSessionRanOptions(
   sessionId: string,
   fence: number,
   handed: StructuredAgentSessionHandedOptions,
-  checkpoint?: { reported?: RanOptions }
+  checkpoint?: { reported?: RanOptions; reportRevision?: number }
 ): Promise<void> {
   const child = currentChild(context, sessionId, fence)
   const { store, logger, agents } = context.deps
@@ -274,6 +281,10 @@ export async function recordStructuredAgentSessionRanOptions(
   if (!ran.model) {
     return
   }
+  noteStructuredAgentSessionRanEffectiveOptions(child, ran, {
+    expectedReportRevision: checkpoint?.reportRevision,
+    fromExecution: Boolean(executed?.model)
+  })
   await store
     .updateRecord(sessionId, {
       kind: 'ran-options',

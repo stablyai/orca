@@ -112,7 +112,8 @@ export function createStructuredAgentSessionTabSurface(
     | 'readStatusSummary'
     | 'removeStatus'
   >,
-  recover: (ids: readonly string[]) => Promise<void>
+  recover: (ids: readonly string[]) => Promise<void>,
+  seedContextUsage?: (ids?: readonly string[]) => Promise<void>
 ) {
   const visibilityListeners = new Set<(id: string) => void>()
   function publishVisibility(sessionId: string, visible: boolean, background = false): void {
@@ -197,18 +198,22 @@ export function createStructuredAgentSessionTabSurface(
           : []
       }),
     isSessionTabVisible: (id: string) => host.deps.store.isSessionTabVisible(id),
-    seedSessionTabs: (ids?: readonly string[]): Promise<void> =>
-      seedSavedStructuredSessionTabs(
-        host.deps,
-        ids,
-        (visit) =>
-          delivery.publishSavedStatusGroup((publish) =>
-            visit((record, markerAt) => {
-              publish(record, markerAt)
-            })
-          ),
-        recover
-      ),
+    seedSessionTabs: async (ids?: readonly string[]): Promise<void> => {
+      await Promise.all([
+        seedContextUsage?.(ids),
+        seedSavedStructuredSessionTabs(
+          host.deps,
+          ids,
+          (visit) =>
+            delivery.publishSavedStatusGroup((publish) =>
+              visit((record, markerAt) => {
+                publish(record, markerAt)
+              })
+            ),
+          recover
+        )
+      ])
+    },
     getPersistedVisibleSessionTabIndex: () => host.deps.store.getVisibleSessionTabIndex(),
     getSessionTabId: (sessionId: string): string | null =>
       host.deps.store.getSessionTabId(sessionId),

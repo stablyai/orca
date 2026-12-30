@@ -21,6 +21,7 @@ import type {
   BotMemorySources,
   BotMemoryAfter
 } from '../../../../shared/bots/turns/bot-memory-source'
+import type { AgentSessionContextUsage } from '#shared/agent-session/conversation-context/agent-session-context-usage'
 
 export type JournalSqlStoredRecords = Omit<LoadedAgentSessionStoreState, 'sessionTabs'> & {
   sessionTabs: [tabId: string, sessionId: string][] | null
@@ -74,6 +75,7 @@ export type JournalSqlDatabaseRead =
   | { kind: 'running-root-chats'; sessionIds: readonly string[] }
   | { kind: 'run-only-chats'; sessionIds: readonly string[] }
   | { kind: 'async-question-chats'; sessionIds: readonly string[] }
+  | { kind: 'context-usage-chats'; sessionIds: readonly string[] }
   | {
       kind: 'turns-ran-since'
       sessionIds: readonly string[]
@@ -117,5 +119,6 @@ export type JournalSqlDatabaseReadResult =
   | { kind: 'running-root-chats'; sessionIds: string[] | null }
   | { kind: 'run-only-chats'; chats: [sessionId: string, chat: JournalRunOnlyChat][] }
   | { kind: 'async-question-chats'; sessionIds: string[] | null }
+  | { kind: 'context-usage-chats'; usages: [sessionId: string, usage: AgentSessionContextUsage][] }
   | { kind: 'turns-ran-since'; sessionIds: string[]; unconverted: string[] }
   | { kind: 'bot-memory-sources-batch'; sources: BotMemorySources; unconverted: string[] }
