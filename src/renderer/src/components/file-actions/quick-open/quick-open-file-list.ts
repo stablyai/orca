@@ -18,6 +18,7 @@ import {
   searchRuntimeFilePaths
 } from '@/runtime/files/search/runtime-file-search-client'
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import {
   cappedNameFilter,
@@ -75,6 +76,7 @@ function resolveCappedHostSearch(
 export function useRuntimeFileListForWorktree({
   enabled,
   worktreeId,
+  folderHostId,
   query,
   whenCapped,
   recentPaths,
@@ -85,6 +87,8 @@ export function useRuntimeFileListForWorktree({
 }: {
   enabled: boolean
   worktreeId: string | null
+  /** Names a folder's host when the folder is not the selected workspace. */
+  folderHostId?: ExecutionHostId
   query?: string
   recentPaths?: readonly string[]
   /** When a local listing hits its cap, re-list with `query` applied as the Explorer name filter on the host,
@@ -100,7 +104,7 @@ export function useRuntimeFileListForWorktree({
   reloadWhenStale?: boolean
 }): RuntimeFileListState {
   // Why: folder workspaces live in the known-worktree catalog, not worktreesByRepo.
-  const worktree = useFileListWorktree(worktreeId)
+  const worktree = useFileListWorktree(worktreeId, folderHostId)
   const worktreePath = workspaceFileRoot(worktree)
   const repoWorktrees = useWorktreesForRepo(worktree?.repoId ?? null)
   const [listing, setListing] = useState(NO_LISTING)
@@ -118,7 +122,7 @@ export function useRuntimeFileListForWorktree({
   )
   const excludeRequest = useKeyedExcludeRequest(target.excludeRequest)
 
-  const operationOwner = useFileListOperationOwner(worktreeId)
+  const operationOwner = useFileListOperationOwner(worktreeId, folderHostId)
   const operationOwnerKey = JSON.stringify(operationOwner)
   const operationOwnerRef = useRef(operationOwner)
   operationOwnerRef.current = operationOwner

@@ -45,7 +45,7 @@ export function useNativeChatMentionFiles(args: {
   // The agent reads a picked path from its own folder, so only that same folder's files fit.
   const movedWorktreeId =
     moved && moved.worktreePath === moved.wslMove?.hostRoot ? moved.worktreeId : null
-  const heldElsewhereId = useAppStoreFieldsWhen(
+  const heldElsewhere = useAppStoreFieldsWhen(
     enabled,
     [
       'unifiedTabsByWorktree',
@@ -54,12 +54,12 @@ export function useNativeChatMentionFiles(args: {
     ],
     (state) =>
       chatWorktreeId
-        ? (findNativeChatMovedCheckout(
+        ? findNativeChatMovedCheckout(
             state,
             terminalTabId,
             chatWorktreeId,
             getKnownExecutionHostIdForWorktree(state, chatWorktreeId)
-          )?.id ?? null)
+          )
         : null,
     null
   )
@@ -67,12 +67,14 @@ export function useNativeChatMentionFiles(args: {
     ? enabled
       ? movedWorktreeId
       : null
-    : (heldElsewhereId ?? chatWorktreeId)
-  const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId))
+    : (heldElsewhere?.id ?? chatWorktreeId)
+  const folderHostId = moved ? undefined : heldElsewhere?.hostId
+  const worktreePath = workspaceFileRoot(useFileListWorktree(worktreeId, folderHostId))
   const history = useQuickOpenHistory(worktreeId, worktreePath)
   const list = useRuntimeFileListForWorktree({
     enabled: enabled && hostHold === null,
     worktreeId,
+    folderHostId,
     query: query ?? '',
     recentPaths: history,
     whenCapped: 'search-local-host'
