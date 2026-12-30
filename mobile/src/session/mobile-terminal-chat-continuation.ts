@@ -205,12 +205,8 @@ export async function continueMobileTerminalInChat(
   } catch {
     report(closed ? copy.unconfirmed() : copy.failed(copy.tryAgain(), false))
   } finally {
-    if (closed) {
-      kept?.leave()
-    } else if (closed === null) {
-      kept?.wait()
-    } else if (kept) {
-      kept.stay(shownTerminalLine(await readTerminal(client, source)))
+    if (kept) {
+      await settleHeldWords(kept, closed, client, source)
     }
     scope.selection.pendingSelectionRef.current = withoutUnansweredLaunch(
       scope.selection.pendingSelectionRef.current,
@@ -273,6 +269,21 @@ async function closeSettledTerminal(
     await exited
   }
   return closed
+}
+
+async function settleHeldWords(
+  kept: HeldTerminalWords,
+  closed: boolean | null,
+  client: RpcClient,
+  source: MobileTerminalChatContinuation
+): Promise<void> {
+  if (closed) {
+    kept.leave()
+  } else if (closed === null) {
+    kept.wait()
+  } else {
+    kept.stay(shownTerminalLine(await readTerminal(client, source)))
+  }
 }
 
 /** Whether the host's tabs say the terminal went, after a close whose reply was lost. */
