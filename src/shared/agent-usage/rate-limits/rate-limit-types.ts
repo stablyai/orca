@@ -39,14 +39,15 @@ export type ExtraUsageBalance = CurrencyExtraUsageBalance | CreditExtraUsageBala
 export type PrepaidBalanceEntry = {
   currencyCode: string
   total: number
-  granted: number
-  toppedUp: number
+  granted?: number
+  toppedUp?: number
 }
 
 /** Prepaid monetary account balance returned by pay-as-you-go API providers (e.g. DeepSeek). */
 export type PrepaidAccountBalance = {
   available: boolean
   entries: PrepaidBalanceEntry[]
+  billing?: { currencyCode: string; spent: number; tokens: number } | null
 }
 
 export type RateLimitBucket = RateLimitWindow & {

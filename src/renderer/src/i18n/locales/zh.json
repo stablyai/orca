@@ -7186,6 +7186,8 @@
             "currencyBalance": "余额（{{currency}}）",
             "toppedUp": "充值余额 {{amount}}",
             "granted": "赠金余额 {{amount}}",
+            "billingUnavailable": "暂时无法读取账单用量",
+            "weeklyBilling": "过去 7 天（UTC）· 现金支出 {{spent}} · 计费 Token {{tokens}}",
             "splitShort": "（充值 {{toppedUp}} · 赠金 {{granted}}）",
             "insufficientShort": "余额不足"
           },

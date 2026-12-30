@@ -1,7 +1,7 @@
 import type { PrepaidAccountBalance } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { formatCurrencyAmount } from '../../../../../shared/agent-usage/display/currency-format'
 import { formatPrepaidBalanceEntry } from '../../../../../shared/agent-usage/display/prepaid-balance-format'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 export function PrepaidBalanceDetails({
   balance,
@@ -15,6 +15,7 @@ export function PrepaidBalanceDetails({
   faintClass?: string
 }): React.JSX.Element {
   const t = useTranslate()
+  const locale = useIntlLocale()
 
   if (balance.entries.length === 0) {
     return (
@@ -52,22 +53,43 @@ export function PrepaidBalanceDetails({
               {formatPrepaidBalanceEntry(entry)}
             </span>
           </div>
-          <div
-            className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
-          >
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
-                amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode)
-              })}
-            </span>
-            <span>
-              {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
-                amount: formatCurrencyAmount(entry.granted, entry.currencyCode)
-              })}
-            </span>
-          </div>
+          {entry.toppedUp !== undefined && entry.granted !== undefined ? (
+            <div
+              className={`flex flex-wrap items-center gap-x-3 gap-y-0.5 tabular-nums ${mutedClass}`}
+            >
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.toppedUp', 'Topped up {{amount}}', {
+                  amount: formatCurrencyAmount(entry.toppedUp, entry.currencyCode)
+                })}
+              </span>
+              <span>
+                {t('auto.components.status.bar.prepaidBalance.granted', 'Granted {{amount}}', {
+                  amount: formatCurrencyAmount(entry.granted, entry.currencyCode)
+                })}
+              </span>
+            </div>
+          ) : null}
         </div>
       ))}
+      {balance.billing ? (
+        <div className={mutedClass}>
+          {t(
+            'auto.components.status.bar.prepaidBalance.weeklyBilling',
+            'Last 7 days (UTC) · {{spent}} cash spent · {{tokens}} billed tokens',
+            {
+              spent: formatCurrencyAmount(balance.billing.spent, balance.billing.currencyCode),
+              tokens: new Intl.NumberFormat(locale).format(balance.billing.tokens)
+            }
+          )}
+        </div>
+      ) : balance.billing === null ? (
+        <div className={mutedClass}>
+          {t(
+            'auto.components.status.bar.prepaidBalance.billingUnavailable',
+            'Billing usage unavailable'
+          )}
+        </div>
+      ) : null}
       {!balance.available ? (
         <div className={faintClass}>
           {t(
@@ -103,7 +125,10 @@ export function PrepaidBalanceRosterSummary({
       {balance.entries.map((entry) => (
         <span key={entry.currencyCode} className="inline-flex items-center gap-1.5 text-[11px]">
           <span className="font-medium text-foreground">{formatPrepaidBalanceEntry(entry)}</span>
-          {entry.granted > 0 && entry.toppedUp > 0 ? (
+          {entry.granted !== undefined &&
+          entry.toppedUp !== undefined &&
+          entry.granted > 0 &&
+          entry.toppedUp > 0 ? (
             <span className="text-muted-foreground">
               {t(
                 'auto.components.status.bar.prepaidBalance.splitShort',

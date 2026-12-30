@@ -15,6 +15,7 @@ import {
   redactMiniMaxSecret,
   type MiniMaxFetchResponse
 } from './minimax-request-context'
+import { fetchMiniMaxBalance } from './minimax-balance'
 import { parseMiniMaxUsageResponse } from './minimax-fetcher-parse'
 import {
   makeMiniMaxError,
@@ -116,9 +117,16 @@ export async function fetchMiniMaxRateLimits(
   const rawCookie = options.cookie?.trim() ?? ''
   const rawApiKey = options.apiKey?.trim() ?? ''
   const endpointMode: MiniMaxEndpoint = options.endpointMode ?? 'overseas'
-  const useApiKey = rawApiKey.length > 0
-
-  if (useApiKey) {
+  const adminKey = (
+    endpointMode === 'cn' ? process.env.MINIMAX_CN_ADMIN_API_KEY : process.env.MINIMAX_ADMIN_API_KEY
+  )?.trim()
+  if (adminKey) {
+    return await fetchMiniMaxBalance(adminKey, endpointMode, options.signal, 'admin')
+  }
+  if (rawApiKey.startsWith('sk-api-')) {
+    return await fetchMiniMaxBalance(rawApiKey, endpointMode, options.signal)
+  }
+  if (rawApiKey) {
     return await fetchMiniMaxWithApiKeyFlow({
       apiKey: rawApiKey,
       endpoint: options.endpoint ?? getMiniMaxEndpointUrl(endpointMode),

@@ -8516,6 +8516,8 @@
             "currencyBalance": "Balance ({{currency}})",
             "toppedUp": "Topped up {{amount}}",
             "granted": "Granted {{amount}}",
+            "billingUnavailable": "Billing usage unavailable",
+            "weeklyBilling": "Last 7 days (UTC) · {{spent}} cash spent · {{tokens}} billed tokens",
             "splitShort": "({{toppedUp}} topped up · {{granted}} granted)",
             "insufficientShort": "Insufficient balance"
           },
