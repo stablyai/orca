@@ -134,9 +134,9 @@ export function AutomationListPicker({
           role="combobox"
           aria-expanded={open}
           aria-label={chosen ? `${label}: ${chosen.title}` : label}
-          className="h-9 w-full justify-between font-normal"
+          className="h-9 w-full justify-between"
         >
-          <span className="inline-flex min-w-0 items-center gap-2.5">
+          <span className="inline-flex min-w-0 items-center gap-2.5 font-normal">
             <span className="text-muted-foreground">{chosen?.icon}</span>
             <span className="truncate">{chosen?.title}</span>
           </span>
@@ -153,7 +153,7 @@ export function AutomationListPicker({
         avoidCollisions={false}
         collisionPadding={8}
         tone="menu"
-        className="w-[calc(var(--radix-popover-trigger-width)+4px)] p-0"
+        className="w-[calc(var(--radix-popover-trigger-width)+4px)]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           input.current?.focus()

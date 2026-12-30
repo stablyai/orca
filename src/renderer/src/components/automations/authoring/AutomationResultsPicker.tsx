@@ -1,7 +1,7 @@
 import React from 'react'
 import { CircleOff, CornerDownLeft, MessageCircle, MessageSquare } from 'lucide-react'
 import { CONNECTOR_SOURCE_ICONS } from '@/components/native-chat/NativeChatConnectorAskerTag'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotHostHas } from '@/lib/bot-host-status'
 import { botResultsPlace } from '#shared/automation-bot-target'
 import type { AutomationBotTarget } from '#shared/automations/automation-definition'
@@ -62,6 +62,157 @@ function appsInSeveral(places: readonly BotResultPlace[]): ReadonlySet<string> {
   return several
 }
 
+/** The places that are one row each, whatever chat apps the bot is in. */
+function plainRows({
+  target: { resultsTo },
+  bot,
+  threadReady,
+  linear,
+  pick,
+  askIssue,
+  t
+}: {
+  target: AutomationBotTarget
+  bot: ResultsPickerBot
+  threadReady: boolean
+  linear: Pick<PickerRow, 'icon' | 'detail'>
+  pick: (next: AutomationBotTarget['resultsTo']) => void
+  askIssue: () => void
+  t: Translate
+}): PickerRow[] {
+  const plain: PickerRow[] = [
+    {
+      id: 'chat',
+      icon: <MessageSquare className={ICON} />,
+      title: t('automations.botTarget.chat', "{{name}}'s Chat", { name: bot.name }),
+      onPick: () => pick('chat')
+    }
+  ]
+  if (threadReady || resultsTo === 'thread') {
+    plain.push({
+      id: 'thread',
+      icon: <MessageCircle className={ICON} />,
+      title: t('automations.botTarget.resultsToThread', "The event's thread"),
+      onPick: () => pick('thread')
+    })
+  }
+  // Saved with --results-to owner; offered only once saved.
+  if (resultsTo === 'owner') {
+    plain.push({
+      id: 'owner',
+      icon: <MessageSquare className={ICON} />,
+      title: t('automations.results.ownerDm', 'Your DM'),
+      onPick: () => {}
+    })
+  }
+  if (typeof resultsTo === 'object' && 'linearIssue' in resultsTo) {
+    plain.push({ ...linear, id: 'issue', title: botResultsPlace(resultsTo), onPick: () => {} })
+  }
+  if (bot.linear) {
+    plain.push({
+      id: 'ask-issue',
+      icon: linear.icon,
+      title: t('automations.results.linearIssueAsk', 'Linear issue…'),
+      staysOpen: true,
+      onPick: askIssue
+    })
+  }
+  plain.push({
+    id: 'none',
+    icon: <CircleOff className={ICON} />,
+    title: t('automations.botTarget.resultsToNone', 'Nowhere'),
+    onPick: () => pick('none')
+  })
+  return plain
+}
+
+/** What the list says under its channels: why there are none, or not all. */
+function channelNote({
+  places,
+  typed,
+  name,
+  hasApps,
+  found,
+  t
+}: {
+  places: ReturnType<typeof useBotResultPlaces>
+  typed: string
+  name: string
+  hasApps: boolean
+  /** Something answers what is typed. */
+  found: boolean
+  t: Translate
+}): string | null {
+  if (!hasApps) {
+    return typed
+      ? null
+      : t(
+          'automations.results.connectChatApp',
+          'Connect {{name}} to a chat app to send results to a channel.',
+          { name }
+        )
+  }
+  if (places.loading) {
+    return t('automations.results.loading', 'Loading channels…')
+  }
+  if (places.searching) {
+    return t('automations.results.searching', 'Searching…')
+  }
+  if (places.typedOnly) {
+    return typed ? null : t('automations.results.typeChannel', 'Type a channel, or paste a link.')
+  }
+  if (places.hasMore && !LINK.test(typed)) {
+    return t('automations.results.more', 'Not all channels are shown. Paste a link for the others.')
+  }
+  if (found) {
+    return null
+  }
+  return typed
+    ? t('automations.results.noMatch', 'No channels match your search.')
+    : places.failed || places.failedApps.length > 0
+      ? null
+      : t(
+          'automations.results.noChannels',
+          "{{name}} isn't in a channel or group yet. Add it to one in the chat app, then open this list again.",
+          { name }
+        )
+}
+
+/** Why the saved choice can't work now, or null. */
+function choiceProblem(
+  { resultsTo }: AutomationBotTarget,
+  bot: ResultsPickerBot,
+  {
+    gone,
+    threadReady,
+    threadReplies
+  }: { gone: boolean; threadReady: boolean; threadReplies: boolean },
+  t: Translate
+): string | null {
+  const { name } = bot
+  if (gone) {
+    return t(
+      'automations.results.gone',
+      "{{name}} can't post in this channel any more. Pick another one.",
+      { name }
+    )
+  }
+  if (typeof resultsTo === 'object' && 'linearIssue' in resultsTo && !bot.linear) {
+    return t('automations.results.noLinear', "{{name}} isn't connected to Linear any more.", {
+      name
+    })
+  }
+  if (resultsTo === 'thread' && !threadReady) {
+    return threadReplies
+      ? t(
+          'automations.results.threadNeeds',
+          'This works only when an event starts it, in a new conversation each time.'
+        )
+      : t('automations.results.threadNeedsCloud', "Orca Cloud doesn't support this yet.")
+  }
+  return null
+}
+
 /** Every place a bot automation's results can go, in one list. */
 export function AutomationResultsPicker({
   attempted,
@@ -101,57 +252,22 @@ export function AutomationResultsPicker({
   const pick = (next: AutomationBotTarget['resultsTo']) => onChange({ ...target, resultsTo: next })
 
   const threadReady = threadReplies && hasEventThread && target.runsIn === 'new'
-  const nowhere: PickerRow = {
-    id: 'none',
-    icon: <CircleOff className={ICON} />,
-    title: t('automations.botTarget.resultsToNone', 'Nowhere'),
-    onPick: () => pick('none')
-  }
-  const plain: PickerRow[] = [
-    {
-      id: 'chat',
-      icon: <MessageSquare className={ICON} />,
-      title: t('automations.botTarget.chat', "{{name}}'s Chat", { name }),
-      onPick: () => pick('chat')
-    }
-  ]
-  if (threadReady || resultsTo === 'thread') {
-    plain.push({
-      id: 'thread',
-      icon: <MessageCircle className={ICON} />,
-      title: t('automations.botTarget.resultsToThread', "The event's thread"),
-      onPick: () => pick('thread')
-    })
-  }
-  // Saved with --results-to owner; offered only once saved.
-  if (resultsTo === 'owner') {
-    plain.push({
-      id: 'owner',
-      icon: <MessageSquare className={ICON} />,
-      title: t('automations.results.ownerDm', 'Your DM'),
-      onPick: () => {}
-    })
-  }
   const linear = {
     icon: <AppIcon app="linear" />,
     detail: t('automations.botTarget.linearIssueLabel', 'Linear issue')
   }
-  if (issue) {
-    plain.push({ ...linear, id: 'issue', title: botResultsPlace(issue), onPick: () => {} })
-  }
-  if (bot.linear) {
-    plain.push({
-      id: 'ask-issue',
-      icon: linear.icon,
-      title: t('automations.results.linearIssueAsk', 'Linear issue…'),
-      staysOpen: true,
-      onPick: () => {
-        setQuery('')
-        setAsksIssue(true)
-      }
-    })
-  }
-  plain.push(nowhere)
+  const plain = plainRows({
+    target,
+    bot,
+    threadReady,
+    linear,
+    pick,
+    askIssue: () => {
+      setQuery('')
+      setAsksIssue(true)
+    },
+    t
+  })
   const key = bot.linear ? parseLinearIssueInput(typed)?.identifier : undefined
   // Saved as typed, since a link also says which Linear workspace.
   const typedIssue: PickerRow[] = key
@@ -169,7 +285,9 @@ export function AutomationResultsPicker({
   const inList = new Set(listed.map(({ ref }) => ref))
   const all = [...listed, ...places.found.filter(({ ref }) => !inList.has(ref))]
   const saved = all.find(({ ref }) => ref === savedRef)
-  const gone = channel !== null && (apps.length === 0 || (places.saved && 'gone' in places.saved))
+  const gone =
+    channel !== null &&
+    (apps.length === 0 || (places.saved !== undefined && 'gone' in places.saved))
   const savedRow: PickerRow = {
     id: savedRef,
     icon: <AppIcon app={appOf(savedRef)} />,
@@ -207,44 +325,15 @@ export function AutomationResultsPicker({
     })
   }
   const first = plain.filter(({ title }) => title.toLowerCase().includes(typed.toLowerCase()))
-  const channelNote = (): string | null => {
-    if (apps.length === 0) {
-      return typed
-        ? null
-        : t(
-            'automations.results.connectChatApp',
-            'Connect {{name}} to a chat app to send results to a channel.',
-            { name }
-          )
-    }
-    if (places.loading) {
-      return t('automations.results.loading', 'Loading channels…')
-    }
-    if (places.searching) {
-      return t('automations.results.searching', 'Searching…')
-    }
-    if (places.typedOnly) {
-      return typed ? null : t('automations.results.typeChannel', 'Type a channel, or paste a link.')
-    }
-    if (places.hasMore && !LINK.test(typed)) {
-      return t(
-        'automations.results.more',
-        'Not all channels are shown. Paste a link for the others.'
-      )
-    }
-    if (matches.length + joined.length + (typed ? first.length + typedIssue.length : 0) > 0) {
-      return null
-    }
-    return typed
-      ? t('automations.results.noMatch', 'No channels match your search.')
-      : places.failed || places.failedApps.length > 0
-        ? null
-        : t(
-            'automations.results.noChannels',
-            "{{name}} isn't in a channel or group yet. Add it to one in the chat app, then open this list again.",
-            { name }
-          )
-  }
+  const firstFound = typed ? first.length + typedIssue.length : 0
+  const note = channelNote({
+    places,
+    typed,
+    name,
+    hasApps: apps.length > 0,
+    found: matches.length + joined.length + firstFound > 0,
+    t
+  })
   const sections: PickerSection[] = asksIssue
     ? [
         {
@@ -261,42 +350,19 @@ export function AutomationResultsPicker({
           key: 'joined',
           heading: joined.length > 0 ? t('automations.results.channels', 'Channels') : undefined,
           rows: joined,
-          note: others.length > 0 ? null : channelNote()
+          note: others.length > 0 ? null : note
         },
         {
           key: 'others',
           heading: t('automations.results.joins', '{{name}} joins when it posts', { name }),
           rows: others,
-          note: others.length > 0 ? channelNote() : null
+          note: others.length > 0 ? note : null
         },
         // A channel's name may read as an issue key (#team-15).
         { key: 'issue', rows: matches.length > 0 ? typedIssue : [] }
       ]
   const failedApps = places.failed ? apps : places.failedApps
 
-  const problem = (): string | null => {
-    if (gone) {
-      return t(
-        'automations.results.gone',
-        "{{name}} can't post in this channel any more. Pick another one.",
-        { name }
-      )
-    }
-    if (issue && !bot.linear) {
-      return t('automations.results.noLinear', "{{name}} isn't connected to Linear any more.", {
-        name
-      })
-    }
-    if (resultsTo === 'thread' && !threadReady) {
-      return threadReplies
-        ? t(
-            'automations.results.threadNeeds',
-            'This works only when an event starts it, in a new conversation each time.'
-          )
-        : t('automations.results.threadNeedsCloud', "Orca Cloud doesn't support this yet.")
-    }
-    return attempted ? botTargetError(target) : null
-  }
   const selectedId = channel ? savedRef : issue ? 'issue' : String(resultsTo)
   return (
     <AutomationListPicker
@@ -323,7 +389,10 @@ export function AutomationResultsPicker({
         setAsksIssue(false)
         void places.load()
       }}
-      error={problem()}
+      error={
+        choiceProblem(target, bot, { gone, threadReady, threadReplies }, t) ??
+        (attempted ? botTargetError(target) : null)
+      }
     />
   )
 }
