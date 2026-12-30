@@ -1,35 +1,35 @@
 import { isAgentStatusHooksEnabledForAgent } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import {
-  getManagedAgentHookTarget,
-  isManagedAgentHookTarget
-} from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
+import { isManagedAgentHookTarget } from '../../../shared/agent-hook-listener/configuration/managed-agent-hook-targets'
 import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import { recordManagedHookInstallFailure } from './install-telemetry'
-import { detectLocalManagedAgentCliPresence } from './local-agent-cli-presence'
+import { pendingAgentHookBirthProof } from './agent-hook-birth-proof'
 import type { installManagedAgentHooks } from './managed-agent-hook-controls'
-import { lastHookOutcome } from './managed-agent-hook-status-report'
+import { normalizeAgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import { prepareLocalHookChoice } from './first-cli-launch-hook-notice'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { tokenizeCommandLine } from '#shared/agent-status/process/agent-command-line-entrypoint'
+import {
+  extractAgentLaunchCommand,
+  recognizeAgentLaunchCommand
+} from '#shared/agent-launch/startup/agent-command-line-intent'
 
 type LaunchHookSettings = NonNullable<Parameters<typeof installManagedAgentHooks>[0]>
 
 const pendingByAgent = new Map<AgentHookTarget, Promise<void>>()
 
-async function installIfCliAppeared(
+async function installForLaunch(
   getSettings: () => LaunchHookSettings,
   agent: AgentHookTarget
 ): Promise<void> {
   try {
-    const target = getManagedAgentHookTarget(agent)
-    const shouldHydrateShellPath = hasAppEnvironment() && getAppEnvironment().isPackaged()
-    const presence = await detectLocalManagedAgentCliPresence(
-      target ? [target] : [],
-      getSettings(),
-      { shouldHydrateShellPath }
-    )
-    if (presence[agent]?.state !== 'found') {
-      return
+    if (agent === 'claude') {
+      const { getClaudeProfileRouter } =
+        await import('../../claude-accounts/profiles/routing/claude-profile-installed-router')
+      await getClaudeProfileRouter()?.prepareTerminalHooks()
     }
+    const shouldHydrateShellPath = hasAppEnvironment() && getAppEnvironment().isPackaged()
     const { installManagedAgentHooks } = await import('./managed-agent-hook-controls')
     await installManagedAgentHooks(getSettings(), {
       agents: [agent],
@@ -42,26 +42,58 @@ async function installIfCliAppeared(
   }
 }
 
-/** Only an agent whose last install pass found no CLI does any work here; that pass's outcome is in memory. */
+// Only a terminal planned for this agent can authorize setup. Never infer it from a shell script.
+export function terminalHookAgent(
+  agent: TuiAgent | undefined,
+  command: string | undefined,
+  settings: LaunchHookSettings | undefined
+): TuiAgent | undefined {
+  if (!agent || !command?.trim()) {
+    return
+  }
+  const target = normalizeAgentHookWriteTarget(agent)
+  if (!target) {
+    return
+  }
+  const override = settings?.agentCmdOverrides?.[agent]?.trim()
+  if (override && !/^(?:"[^"]+"|'[^']+'|[^\s;&|]+)$/.test(override)) {
+    return
+  }
+  const args = tokenizeCommandLine(extractAgentLaunchCommand(command)).slice(1)
+  const login = agentSessionSetupFor(target)?.loginCommand.slice(1)
+  if (login?.length && login.every((word, i) => word === args[i])) {
+    return
+  }
+  if (args.some((arg) => ['--version', '-V', '-h', '--help'].includes(arg))) {
+    return
+  }
+  const recognized = recognizeAgentLaunchCommand(command)
+  if (!recognized || normalizeAgentHookWriteTarget(recognized.agent) !== target) {
+    return
+  }
+  return target
+}
+
 export async function reconcileManagedAgentHooksForLaunch(
-  getSettings: () => LaunchHookSettings,
-  agent: TuiAgent,
-  runsInWsl: () => boolean
+  getSettings: () => LaunchHookSettings | undefined,
+  agent: TuiAgent
 ): Promise<void> {
+  await pendingAgentHookBirthProof()
+  await prepareLocalHookChoice(agent)
+  const settings = getSettings()
   if (
-    // Codex installs its hooks in its own launch preparation.
+    !settings ||
     agent === 'codex' ||
     !isManagedAgentHookTarget(agent) ||
-    lastHookOutcome(agent)?.skipReason !== 'cli_not_found' ||
-    !isAgentStatusHooksEnabledForAgent(getSettings(), agent) ||
-    // An agent in WSL reads the distro's hooks, not this home's.
-    runsInWsl()
+    !isAgentStatusHooksEnabledForAgent(settings, agent)
   ) {
     return
   }
   const task =
     pendingByAgent.get(agent) ??
-    installIfCliAppeared(getSettings, agent).finally(() => pendingByAgent.delete(agent))
+    installForLaunch(() => getSettings() ?? settings, agent).finally(() =>
+      pendingByAgent.delete(agent)
+    )
   pendingByAgent.set(agent, task)
   await task
 }

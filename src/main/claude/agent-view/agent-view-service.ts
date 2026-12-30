@@ -72,10 +72,13 @@ export class ClaudeAgentViewService {
     }
   ) {}
 
-  reconcile(settings: NavigationSettings): Promise<void> {
+  reconcile(settings: NavigationSettings, launching = false): Promise<void> {
     const admission = settings.agentHookAdmission
     const navigation = settings.claudeSubagentNavigationEnabled !== false
     const enabled = navigation && isAgentStatusHooksEnabledForAgent(settings, 'claude')
+    if (enabled && !launching && !this.enabled) {
+      return this.tail
+    }
     if (
       pendingAgentHookBirthProof() ||
       (admission?.version === 3 &&

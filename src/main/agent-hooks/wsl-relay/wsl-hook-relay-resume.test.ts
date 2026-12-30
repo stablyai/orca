@@ -14,7 +14,6 @@ type Relays = {
   bundle: (found: boolean) => void
 }
 
-// The Codex home is only in memory: a relay that starts without it never gets its missing hook back.
 it.each<[string, string, (relays: Relays) => Promise<void>]>([
   [
     'a pane reattach that beats the running check',
@@ -52,7 +51,7 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
       await seenRunning()
     }
   ]
-])('after hooks off and on, keeps the Codex home through %s', async (_case, home, act) => {
+])('after hooks off and on, waits for a fresh Codex launch after %s', async (_case, home, act) => {
   vi.useFakeTimers()
   const flush = async (): Promise<void> => {
     await vi.advanceTimersByTimeAsync(10)
@@ -87,7 +86,7 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
       return null
     }
   })
-  await manager.ensureForDistro('Ubuntu', 'saved')
+  await manager.ensureForDistro('Ubuntu', 'saved', 'codex')
   manager.disposeAll({ permanent: false })
   installed.length = 0
   spawnRelay.mockClear()
@@ -95,7 +94,7 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
 
   await act({
     reattach: () => manager.ensureForDistro('Ubuntu'),
-    launch: (newer) => manager.ensureForDistro('Ubuntu', newer),
+    launch: (newer) => manager.ensureForDistro('Ubuntu', newer, 'codex'),
     checkFails: async () => {
       checks.splice(0).forEach((resolve) => resolve(false))
       await flush()
@@ -110,6 +109,8 @@ it.each<[string, string, (relays: Relays) => Promise<void>]>([
   })
   await flush()
 
+  expect(installed).toEqual([])
+  await manager.ensureForDistro('Ubuntu', home, 'codex')
   expect(installed).toEqual([home])
   expect(spawnRelay).toHaveBeenCalledOnce()
   manager.disposeAll()

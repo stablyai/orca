@@ -22,7 +22,6 @@ import { getManagedWslCliDir, getWslCliCommandName } from '../../cli/wsl/wsl-man
 import { stripLegacyTerminalShimEnv } from '../shell-startup/legacy-terminal-shim-dir'
 import { mergePersistedWindowsPath } from '../environment/windows-environment-path'
 import { resolveCodexShellLaunchPreflightCommand } from '../shell-startup/codex-shell-launch-preflight'
-import { scheduleCodexHookReconcile } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { buildLaunchProxyEnv } from '../../../shared/network/network-proxy'
 import { isTuiAgentEnabled } from '../../../shared/agent-launch/catalog/tui-agent-selection'
 import type { PtyHookSelection } from '../../agent-hooks/installation/agent-hook-host-settings'
@@ -162,11 +161,7 @@ export function buildPtyHostEnv(
     if (wslHookRelay) {
       // Windows loopback is outside WSL's NAT namespace; use the guest relay endpoint.
       const distro = opts.wslDistro ?? null
-      const wslLaunchKind =
-        explicitPiAgentKind === 'pi' || explicitPiAgentKind === 'omp'
-          ? explicitPiAgentKind
-          : undefined
-      wslHookRelay.ensureForDistro(distro, opts.selectedCodexHomePath, wslLaunchKind)
+      void wslHookRelay.ensureForDistro(distro)
       const guestEndpoint = wslHookRelay.getGuestEndpointFilePath(distro)
       if (guestEndpoint) {
         baseEnv.ORCA_AGENT_HOOK_ENDPOINT = guestEndpoint
@@ -197,7 +192,12 @@ export function buildPtyHostEnv(
     clearPiAgentShadowEnv(baseEnv, 'omp')
     clearPiAgentShadowEnv(baseEnv, 'prime-agent')
     // Bare shells must not create agent homes; use existing Pi/OMP directories or userData for OMP status (#10196).
-    if (piAgentKind === 'pi' && isTuiAgentEnabled('pi', disabledTuiAgents)) {
+    if (
+      piAgentKind === 'pi' &&
+      !opts.isWsl &&
+      allowLocalHook?.('pi') !== false &&
+      isTuiAgentEnabled('pi', disabledTuiAgents)
+    ) {
       const piEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingPiAgentDir, 'pi', {
         waiting: opts.pendingPlugins || locate('pi'),
         materializeDefaultHome: explicitPiAgentKind === 'pi',
@@ -208,7 +208,12 @@ export function buildPtyHostEnv(
       exposePiManagedExtensionEnv(baseEnv, 'pi', piEnv)
     }
 
-    if (shouldPrepareOmpShadow && isTuiAgentEnabled('omp', disabledTuiAgents)) {
+    if (
+      shouldPrepareOmpShadow &&
+      !opts.isWsl &&
+      allowLocalHook?.('omp') !== false &&
+      isTuiAgentEnabled('omp', disabledTuiAgents)
+    ) {
       const ompEnv = piTitlebarExtensionService.buildPtyEnv(id, preexistingOmpAgentDir, 'omp', {
         waiting: locate('omp'),
         materializeDefaultHome: explicitPiAgentKind === 'omp',
@@ -300,7 +305,7 @@ export function buildPtyHostEnv(
       hooksEnabled:
         opts.agentStatusHooksEnabled &&
         isTuiAgentEnabled('codex', disabledTuiAgents) &&
-        (opts.isWsl || (allowLocalHook?.('codex') ?? true)),
+        (allowLocalHook?.('codex') ?? true),
       isPackaged: opts.isPackaged,
       isWsl: opts.isWsl,
       managedHomePath: opts.selectedCodexHomePath,
@@ -316,11 +321,6 @@ export function buildPtyHostEnv(
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
   } else {
     delete baseEnv.ORCA_CODEX_LAUNCH_PREFLIGHT
-  }
-
-  if (!opts.isWsl && (allowLocalHook?.('codex') ?? true)) {
-    // Native panes may run Codex later by typing it; recheck hooks against any updated Codex install.
-    scheduleCodexHookReconcile()
   }
 
   // An inherited WSL CLI path belongs to another launch.

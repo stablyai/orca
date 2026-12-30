@@ -14957,7 +14957,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agentenstatus-Hooks",
-          "a68a642835": "Anzeigen, wenn Agenten arbeiten, warten oder fertig sind. Deaktivieren entfernt die Orca-Hooks."
+          "a68a642835": "Orca richtet Hooks für jeden Agenten ein, wenn du sein Terminal öffnest. Beim Ausschalten werden die Hooks von Orca entfernt."
         },
         "agent-workspace-trust-copy": {
           "title": "Ordnern für Agenten automatisch vertrauen",
@@ -37582,8 +37582,8 @@
     "failedNotFound": "Orca konnte {{agent}} auf diesem Computer nicht finden.",
     "failedVersion": "Diese {{agent}}-Version unterstützt den Live-Status nicht.",
     "failedSave": "Orca konnte deine Einstellungen nicht speichern.",
-    "noticeTitle": "Live-Agentenstatus ist aktiviert",
-    "noticeBody": "Orca hat CLI-Hooks eingerichtet, damit du siehst, wann Agenten arbeiten, auf deine Eingabe warten oder fertig sind.",
+    "noticeTitle": "Live-Status für {{agent}} ist aktiviert",
+    "noticeBody": "Orca hat CLI-Hooks eingerichtet. So siehst du, wann {{agent}} arbeitet, auf deine Eingabe wartet oder fertig ist.",
     "noticeSettingsLink": "Einstellungen › Agenten",
     "turnOff": "Deaktivieren",
     "gotIt": "Verstanden"

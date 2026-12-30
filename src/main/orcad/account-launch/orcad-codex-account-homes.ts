@@ -10,6 +10,7 @@ import {
   codexAuthIdentityCurrent,
   codexReplayAuthEpochForHome
 } from '../../codex/structured/launch/codex-auth-epoch'
+import { reconcileCodexHooksForLaunch } from '../../codex/hooks/reconciliation/codex-hook-reconcile'
 import { reconcileCodexAccountHomeHook } from '../../codex/hooks/reconciliation/codex-account-home-hook'
 import { stopCodexStateDbBackfillRecoveries } from '../../codex/history/index/codex-state-db-backfill-recovery'
 import { launchAccountFencedError } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
@@ -27,6 +28,9 @@ export function orcadCodexAccountHomes(
     // Wire-supplied CODEX_HOME must be managed; user-owned homes are not ours to edit.
     const home = await resolveGuestCodexAccountHomeAsync(launchEnv?.CODEX_HOME)
     if (!home) {
+      if (context?.launchesCodex && !context.reusePreparedLaunch && !launchEnv?.CODEX_HOME) {
+        await reconcileCodexHooksForLaunch()
+      }
       return null
     }
     if (context?.assertHome) {
@@ -44,13 +48,13 @@ export function orcadCodexAccountHomes(
         throw launchAccountFencedError()
       }
     }
-    if (context?.reusePreparedLaunch) {
+    if (context?.reusePreparedLaunch || !context?.launchesCodex) {
       return home
     }
     const isEnabled = () => isAgentStatusHooksEnabledForAgent(getSettings(), 'codex')
     // COMPAT(wsl-bridge): the bridge's panes share these homes, so off skips until the bridge is removed.
     if (isEnabled() || !isWslHostOrcadProcess()) {
-      await reconcileCodexAccountHomeHook(home, isEnabled, context?.launchesCodex === true)
+      await reconcileCodexAccountHomeHook(home, isEnabled, true)
     }
     return home
   }

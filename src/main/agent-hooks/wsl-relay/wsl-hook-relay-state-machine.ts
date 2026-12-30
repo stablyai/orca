@@ -12,7 +12,6 @@ type RelayFailureState = {
   cooldownUntil: number
   child?: unknown
   mux?: { dispose(): void }
-  reinstallTimer?: ReturnType<typeof setTimeout>
 }
 
 type RelayFailureDeps = {
@@ -34,10 +33,6 @@ export function markWslRelayFailed(
   state.failures++
   state.child = undefined
   state.mux = undefined
-  if (state.reinstallTimer) {
-    clearTimeout(state.reinstallTimer)
-    state.reinstallTimer = undefined
-  }
   state.cooldownUntil =
     Date.now() + Math.min(options.cooldownBaseMs * state.failures, FAILURE_COOLDOWN_MAX_MS)
   deps.warn(`[agent-hooks] WSL hook relay: ${message}`)
@@ -92,11 +87,7 @@ export async function resolveWslDefaultDistro(
   }
 }
 
-type WslRelayEnsure = (
-  distro: string,
-  codexHomePath?: string,
-  launchKind?: 'pi' | 'omp'
-) => Promise<void>
+type WslRelayEnsure = (distro: string) => Promise<void>
 
 export function captureWslRelaySetup(state: WslRelayDistroState): WslRelayRestartSetup {
   return {
@@ -106,8 +97,7 @@ export function captureWslRelaySetup(state: WslRelayDistroState): WslRelayRestar
     opencodeOverlayDir: state.opencodeOverlayDir,
     opencode2OverlayDir: state.opencode2OverlayDir,
     piAgentDir: state.piAgentDir,
-    ompStatusExtension: state.ompStatusExtension,
-    launchKinds: [...state.launchKinds]
+    ompStatusExtension: state.ompStatusExtension
   }
 }
 
@@ -119,7 +109,7 @@ export function seedWslRelayState(
   return {
     distro,
     ...setup,
-    launchKinds: new Set(setup.launchKinds),
+    pendingInstalls: new Map(),
     phase: 'failed',
     failures: 0,
     cooldownUntil: 0
@@ -140,11 +130,7 @@ export async function restartWslRelay(
     states.set(key, seed)
   }
   // No Codex home argument: ensure keeps the seed's, and never overwrites a newer relay's.
-  const ensures = [ensure(distro)]
-  for (const launchKind of setup.launchKinds) {
-    ensures.push(ensure(distro, undefined, launchKind))
-  }
-  await Promise.all(ensures)
+  await ensure(distro)
   // An ensure that bailed (gate closed, no bundle) must not leave the seed behind.
   if (seed && states.get(key) === seed) {
     states.delete(key)
@@ -169,7 +155,7 @@ export function createWslRelayRecoveryForManager(manager: {
     isCurrent: (state) => states.get(wslHookRelayStateKey(state.distro)) === state,
     captureSetup: (state) => {
       const current = states.get(wslHookRelayStateKey(state.distro))
-      return current ? captureWslRelaySetup(current) : { launchKinds: [] }
+      return current ? captureWslRelaySetup(current) : {}
     },
     restart: (distro, setup) => void restartWslRelay(states, manager.ensure, distro, setup),
     dropState: (state) => {

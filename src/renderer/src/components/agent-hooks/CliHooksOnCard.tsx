@@ -1,9 +1,9 @@
+import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { useEffect } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { FeatureEnabledNotice } from '@/components/shared/FeatureEnabledNotice'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { appStoreActions } from '@/store/actions'
-import { normalizeAgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import type { AgentHookNotice } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { EventProps } from '../../../../shared/telemetry/telemetry-event-classification'
 import { getSettingsTitleTargetId } from '../settings/section-layout/settings-target-highlight'
@@ -25,8 +25,7 @@ function trackNotice(
   notice: HooksOnNotice,
   action: EventProps<'agent_hook_notice'>['action']
 ): void {
-  const agent = notice.agent ? normalizeAgentHookWriteTarget(notice.agent) : null
-  track('agent_hook_notice', { action, source: notice.source, ...(agent && { agent }) })
+  track('agent_hook_notice', { action, source: notice.source, agent: notice.agent })
 }
 
 export function CliHooksOnCard({
@@ -41,6 +40,7 @@ export function CliHooksOnCard({
   onDismiss: () => void
 }): React.JSX.Element {
   const t = useTranslate()
+  const vars = { agent: getAgentLabel(notice.agent) }
   useEffect(() => {
     const show = (): void => {
       if (document.visibilityState === 'visible' && claimShown()) {
@@ -63,10 +63,11 @@ export function CliHooksOnCard({
 
   return (
     <FeatureEnabledNotice
-      title={t('agentHooks.noticeTitle', 'Live agent status is on')}
+      title={t('agentHooks.noticeTitle', 'Live status is on for {{agent}}', vars)}
       description={t(
         'agentHooks.noticeBody',
-        'Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.'
+        'Orca set up CLI hooks so you can see when {{agent}} is working, waiting for your input, or done.',
+        vars
       )}
       settings={{
         label: t('agentHooks.noticeSettingsLink', 'Settings › Agents'),

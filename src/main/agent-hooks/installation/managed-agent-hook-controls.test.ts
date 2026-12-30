@@ -326,6 +326,9 @@ describe('managed hook selection', () => {
     writeFileSync(systemHooks, codexStopHook('keep-me'))
     let settings = { ...allSelected, agentStatusHooksEnabled: true }
     await startAccount(runtimeHomePath, () => settings)
+    expect(existsSync(runtimeHooks)).toBe(false)
+    const { codexHookService } = await import('../../codex/hooks/installation/hook-service')
+    await codexHookService.installForLaunchPrep(runtimeHomePath, true, () => true)
     expect(readFileSync(runtimeHooks, 'utf8')).toContain(managedScriptFileName('codex'))
     settings = { ...settings, agentStatusHooksEnabled: false }
     const [status] = await applyAgentStatusHooksEnabled(false, settings, { agents: ['codex'] })

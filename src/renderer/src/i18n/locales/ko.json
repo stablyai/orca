@@ -13595,7 +13595,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "에이전트 상태 훅",
-          "a68a642835": "에이전트의 작업 중, 대기 중, 완료 상태를 표시합니다. 끄면 Orca의 훅이 제거됩니다."
+          "a68a642835": "Orca는 각 에이전트의 터미널을 열 때 훅을 설정합니다. 이 옵션을 끄면 Orca의 훅이 제거됩니다."
         },
         "agent-workspace-trust-copy": {
           "title": "에이전트용 폴더 자동 신뢰",
@@ -37570,8 +37570,8 @@
     "failedNotFound": "Orca가 이 컴퓨터에서 {{agent}}을(를) 찾지 못했습니다.",
     "failedVersion": "이 {{agent}} 버전은 실시간 상태를 지원하지 않습니다.",
     "failedSave": "Orca가 설정을 저장하지 못했습니다.",
-    "noticeTitle": "에이전트 실시간 상태가 켜져 있습니다",
-    "noticeBody": "에이전트가 작업 중인지, 입력을 기다리는지, 완료했는지 볼 수 있도록 Orca가 CLI 훅을 설정했습니다.",
+    "noticeTitle": "{{agent}} 실시간 상태가 켜졌습니다",
+    "noticeBody": "Orca에서 CLI 훅을 설정했습니다. {{agent}}의 작업 중, 입력 대기, 완료 상태를 확인할 수 있습니다.",
     "noticeSettingsLink": "설정 › 에이전트",
     "turnOff": "끄기",
     "gotIt": "확인"

@@ -17,24 +17,14 @@ import {
   needsFullHookReconcile,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
-import {
-  nativeChatPreferenceFor,
-  type NativeChatDefaultSettings
-} from '../../../shared/agent-launch/choices/structured-native-chat-launch-route'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { REGISTERED_STRUCTURED_AGENTS } from '../../agent-launch/agent-launch-support-place'
 import type { Store } from '../../persistence/loading-store/store'
 import { isWslHostOrcadProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
-import { hermesLaunchNeedsPlugin } from '../../hermes/hermes-arguments-profile'
 import {
   applyAgentStatusHooksEnabled,
-  installManagedAgentHooks,
   removeManagedAgentHooks
 } from './managed-agent-hook-controls'
-import { isHookStartupQuitting } from './agent-hook-birth-proof'
 import { errorStatus } from './managed-agent-hook-status-report'
-import { recordManagedHookInstallFailure } from './install-telemetry'
 import { trackAgentHookRowSettingChange } from '../../telemetry/agent-hook-controls-telemetry'
 
 export type AgentHookEditResult = Promise<AgentHookInstallStatus[]>
@@ -69,36 +59,22 @@ export function agentHookTransition(
   const admission = readAgentHookAdmission(before)
   const unchanged = { patch: {}, targets: [] }
   if (!admission) {
-    return unchanged
+    return row?.retry === 'saved' && !row.enabled
+      ? { patch: {}, targets: row.agents, remove: true }
+      : unchanged
   }
-  const { agentHookAdmission, agentStatusHooksEnabled } = before
+  const { agentStatusHooksEnabled } = before
   if (typeof edit.agentStatusHooksEnabled === 'boolean') {
     const patch = agentHookMasterPatch(admission, edit.agentStatusHooksEnabled)
     return { patch, targets: [] }
   }
   const enabled = agentStatusHooksEnabled !== false && admission.phase !== 'waiting'
-  if (
-    !row &&
-    (admission.phase === 'waiting' ||
-      (!enabled && !(agentHookAdmission?.version === 3 && agentHookAdmission.autoOff === true)) ||
-      !('nativeChatProviders' in edit || 'agentDefaultSurface' in edit))
-  ) {
+  if (!row || admission.phase === 'waiting') {
     return unchanged
   }
-
-  // Temporary agent disablement affects installation, not the saved selection.
   const selected = selectedAgentHookTargets(before)
-  const { agentDefaultSurface, nativeChatProviders } = before
-  const after = { agentDefaultSurface, nativeChatProviders, ...edit }
-  const targets = row
-    ? row.agents
-    : AGENT_HOOK_WRITE_TARGETS.filter(
-        (agent) =>
-          REGISTERED_STRUCTURED_AGENTS.includes(agent) &&
-          nativeChatPreferenceFor(before, agent) &&
-          !nativeChatPreferenceFor(after, agent)
-      )
-  const remove = row?.enabled === false
+  const targets = row.agents
+  const remove = !row.enabled
   if (!targets.length) {
     return unchanged
   }
@@ -107,8 +83,7 @@ export function agentHookTransition(
     const patch = enabled || selected.length ? {} : agentHookMasterPatch(admission, false)
     return { patch, targets, remove }
   }
-  // Already selected: nothing to save, but the install still repairs hooks missing on disk.
-  if (!remove && (row || enabled) && targets.every((agent) => selected.includes(agent))) {
+  if (!remove && targets.every((agent) => selected.includes(agent))) {
     return { patch: {}, targets }
   }
   const selectedHookIds = remove
@@ -119,7 +94,7 @@ export function agentHookTransition(
   return {
     patch: {
       agentStatusHooksEnabled: enabled || !remove,
-      agentHookAdmission: { version: 3, phase, selectedHookIds }
+      agentHookAdmission: { ...admission, phase, selectedHookIds }
     },
     targets,
     remove
@@ -142,7 +117,7 @@ function fullHookTargets(settings: GlobalSettings): readonly AgentHookTarget[] {
 }
 
 type HookStore = Partial<Pick<Store, 'updateSettingsAndFlush'>> & {
-  getSettings: () => NonNullable<AgentStatusHooksSettings> & NativeChatDefaultSettings
+  getSettings: () => NonNullable<AgentStatusHooksSettings>
   isWritesFrozen?: () => boolean
 }
 
@@ -151,9 +126,6 @@ export function prepareAgentHookEdit(
   edit: Partial<GlobalSettings>,
   row?: RowCommand
 ) {
-  const explicitEnable = row
-    ? row.enabled && row.origin !== 'surface'
-    : edit.agentStatusHooksEnabled === true
   let before: GlobalSettings | undefined
   let change: HookChange = { patch: {}, targets: [] }
   function deriveUpdates(current: GlobalSettings) {
@@ -171,7 +143,6 @@ export function prepareAgentHookEdit(
     return change.patch
   }
   async function dispatch(
-    previous: GlobalSettings,
     result: GlobalSettings,
     source: 'runtime' | 'desktop',
     agents: AgentHookWriteTarget[],
@@ -186,31 +157,10 @@ export function prepareAgentHookEdit(
           })
         : []
     }
-    const options = {
-      shouldHydrateShellPath: getAppEnvironment().isPackaged(),
-      onInstallError: recordManagedHookInstallFailure,
-      shouldContinue: (agent: AgentHookWriteTarget) =>
-        !isHookStartupQuitting(store) &&
-        isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
-    }
-    if (full) {
-      return applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
-        ...options,
-        ...(source === 'runtime'
-          ? { keepSharedEntries: isWslHostOrcadProcessAsync }
-          : { userInitiated: explicitEnable })
-      })
-    }
-    if (hermesLaunchNeedsPlugin(previous, result) && !agents.includes('hermes')) {
-      agents.push('hermes')
-    }
-    return agents.length
-      ? installManagedAgentHooks(result, {
-          ...options,
-          agents,
-          userInitiated: explicitEnable,
-          // Rows list detected agents, which can live in folders the installer does not search.
-          skipCliCheck: row !== undefined && (row.origin ?? 'row') === 'row'
+    return full
+      ? applyAgentStatusHooksEnabled(result.agentStatusHooksEnabled, result, {
+          ...(source === 'runtime' && { keepSharedEntries: isWslHostOrcadProcessAsync }),
+          shouldContinue: (agent) => isAgentStatusHooksEnabledForAgent(store.getSettings(), agent)
         })
       : []
   }
@@ -233,13 +183,11 @@ export function prepareAgentHookEdit(
       const full =
         !change.remove &&
         (edit.agentStatusHooksEnabled === false || needsFullHookReconcile(previous, result, edit))
-      const hookResult = dispatch(previous, result, source, agents, full).catch(
-        (error: unknown) => {
-          console.warn('[settings] failed to reconcile managed agent hooks:', error)
-          const targets = full ? fullHookTargets(result) : agents
-          return targets.map((agent) => errorStatus(agent, error))
-        }
-      )
+      const hookResult = dispatch(result, source, agents, full).catch((error: unknown) => {
+        console.warn('[settings] failed to reconcile managed agent hooks:', error)
+        const targets = full ? fullHookTargets(result) : agents
+        return targets.map((agent) => errorStatus(agent, error))
+      })
       return { before: previous, result, hookResult }
     }
   }
@@ -257,7 +205,6 @@ export async function saveAgentHookEdit(
   const result = await store.updateSettingsAndFlush(edit, {
     notifyListeners: true,
     deriveUpdates: prepared.deriveUpdates,
-    // An agent switch that changes no saved choice still repairs its hooks, without a write.
     shouldUpdate: (current) => !row || Object.keys(prepared.deriveUpdates(current)).length > 0
   })
   return prepared.finish(result, 'runtime')

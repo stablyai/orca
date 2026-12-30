@@ -14971,7 +14971,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Agent status hooks",
-          "a68a642835": "Show when agents are working, waiting or done. Turning this off removes Orca’s hooks."
+          "a68a642835": "Orca sets up hooks for each agent when you open its terminal. Turning this off removes Orca’s hooks."
         },
         "agent-workspace-trust-copy": {
           "title": "Automatically trust folders for agents",
@@ -37582,8 +37582,8 @@
     "failedNotFound": "Orca couldn’t find {{agent}} on this computer.",
     "failedVersion": "This {{agent}} version doesn’t support live status.",
     "failedSave": "Orca couldn’t save your settings.",
-    "noticeTitle": "Live agent status is on",
-    "noticeBody": "Orca set up CLI hooks so you can see when agents are working, waiting for your input, or done.",
+    "noticeTitle": "Live status is on for {{agent}}",
+    "noticeBody": "Orca set up CLI hooks so you can see when {{agent}} is working, waiting for your input, or done.",
     "noticeSettingsLink": "Settings › Agents",
     "turnOff": "Turn off",
     "gotIt": "Got it"

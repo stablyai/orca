@@ -12,18 +12,18 @@ import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { localAgentInventoryContextKey } from '@/runtime/hosts/preflight/local-preflight-context-key'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { normalizeAgentHookWriteTarget } from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
 import {
-  normalizeAgentHookWriteTarget,
-  readAgentHookAdmission
-} from '../../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { isAgentHookEditWanted } from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+  isAgentHookEditWanted,
+  isAgentStatusHooksEnabledForAgent
+} from '../../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
 import type { AgentHookEdit } from '../../../../shared/agent-hook-listener/configuration/agent-hook-notice'
 import type { AgentHookInstallStatus } from '../../../../shared/agent-hook-listener/configuration/agent-hook-types'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { CliHooksOnCard } from './CliHooksOnCard'
 
-const NOTICE_TOAST_ID = 'agent-hooks-on'
+const noticeId = (agent: TuiAgent) => `agent-hooks-on-${agent}`
 const CARD_TOAST = { duration: Infinity, closeButton: false, unstyled: true } as const
 const CARD_CLASS =
   'ml-auto w-(--width) rounded-lg border border-(--notice-border) bg-(--notice-surface) px-[18px] py-4 text-sm text-popover-foreground shadow-notice'
@@ -40,11 +40,11 @@ type AgentHookFailure = Omit<AgentHookEdit, 'agents'> & { failed: FailedAgentHoo
 const pendingEdits = new Set<Set<TuiAgent>>()
 
 let shownFailure: (AgentHookFailure & { id: string | number }) | null = null
-let activeNoticeClaim: (() => boolean) | null = null
+const activeNotices = new Set<TuiAgent>()
 
-function dismissNotice(): void {
-  activeNoticeClaim?.()
-  toast.dismiss(NOTICE_TOAST_ID)
+function dismissNotice(agent: TuiAgent): void {
+  activeNotices.delete(agent)
+  toast.dismiss(noticeId(agent))
 }
 
 // Updates the toast on screen; a new one gets its own id, since sonner drops an id reshown while it closes.
@@ -133,7 +133,7 @@ export async function editAgentHooks(edit: AgentHookEdit): Promise<void> {
   settleEdit([...pending], { failed, enabled, origin, retry })
 }
 
-/** The main switch: main reports failed installs and removals, so only a failed save is handled here. */
+/** The main switch: main reports failed removals, so only a failed save is handled here. */
 export async function setAllAgentHooks(enabled: boolean): Promise<void> {
   const pending = new Set<TuiAgent>()
   pendingEdits.clear()
@@ -330,10 +330,7 @@ function FailedCard(failure: AgentHookFailure): React.JSX.Element {
   )
 }
 
-// Beside the hook choice itself, these decide whether an agent's hooks are still wanted.
-const ROUTE_KEYS = ['nativeChatProviders', 'agentDefaultSurface', 'disabledTuiAgents'] as const
-
-/** Root-mounted: the notice at the first CLI launch and after a global switch to CLI, and the failures main reports. */
+/** Shows the first live status for each CLI and any failures main reports. */
 export function AgentHookNotices(): null {
   useEffect(() => {
     // The store holds committed settings only, so a rolled-back save changes nothing here.
@@ -343,19 +340,16 @@ export function AgentHookNotices(): null {
       saved = useAppStore.getState().settings
       const off = saved?.agentStatusHooksEnabled === false
       const switched = off !== (was?.agentStatusHooksEnabled === false)
-      // A repeated choice writes an equal record; only the phase moves by itself, at the first CLI hook.
-      const [record, last] = [saved, was].map((settings) => settings?.agentHookAdmission)
-      const [choice, before] = [record, last].map((from) =>
-        JSON.stringify(from, ['selectedHookIds', 'autoOff'])
+      const [choice, before] = [saved, was].map((settings) =>
+        JSON.stringify(settings?.agentHookAdmission, ['selectedHookIds', 'autoOff'])
       )
-      const phaseOnly =
-        choice === before &&
-        readAgentHookAdmission(saved)?.phase !== readAgentHookAdmission(was)?.phase
-      const chosen = switched || (record !== last && !phaseOnly)
+      const chosen = switched || choice !== before
       if (chosen) {
         pendingEdits.clear()
-        if (off) {
-          dismissNotice()
+      }
+      for (const agent of activeNotices) {
+        if (!isAgentStatusHooksEnabledForAgent(saved, agent)) {
+          dismissNotice(agent)
         }
       }
       const [shown, now] = [shownFailure, saved]
@@ -363,7 +357,7 @@ export function AgentHookNotices(): null {
         if (chosen) {
           dismissFailure()
         }
-      } else if (shown && now && (chosen || ROUTE_KEYS.some((key) => now[key] !== was?.[key]))) {
+      } else if (shown && now && (chosen || now.disabledTuiAgents !== was?.disabledTuiAgents)) {
         // Main can report what this change failed to do before the store shows it, so only unwanted agents go.
         const agents = shown.failed.map(({ agent }) => agent)
         retireFailure(agents.filter((agent) => !isAgentHookEditWanted(now, agent, shown)))
@@ -374,29 +368,35 @@ export function AgentHookNotices(): null {
     () =>
       window.api.settings.onAgentHookNotice?.((notice) => {
         if (notice.kind === 'on') {
-          activeNoticeClaim?.()
+          const { agent } = notice
+          activeNotices.add(agent)
           let claimed = false
           const claimShown = (): boolean => {
-            if (claimed) {
+            if (claimed || !activeNotices.has(agent)) {
               return false
             }
             claimed = true
-            if (activeNoticeClaim === claimShown) {
-              activeNoticeClaim = null
-            }
             return true
           }
-          activeNoticeClaim = claimShown
           toast.custom(
             () => (
               <CliHooksOnCard
                 notice={notice}
                 claimShown={claimShown}
-                onTurnOff={() => void setAllAgentHooks(false)}
-                onDismiss={dismissNotice}
+                onTurnOff={() => {
+                  dismissNotice(agent)
+                  void editAgentHooks({ agents: [agent], enabled: false })
+                }}
+                onDismiss={() => dismissNotice(agent)}
               />
             ),
-            { ...CARD_TOAST, id: NOTICE_TOAST_ID, onDismiss: () => void claimShown() }
+            {
+              ...CARD_TOAST,
+              id: noticeId(agent),
+              onDismiss: () => {
+                activeNotices.delete(agent)
+              }
+            }
           )
           return
         }

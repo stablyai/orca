@@ -12473,7 +12473,7 @@
         },
         "agent-status-hooks-copy": {
           "7707c15abb": "Hooks de status do agente",
-          "a68a642835": "Mostre quando os agentes estão trabalhando, aguardando ou concluídos. Desativar remove os hooks do Orca."
+          "a68a642835": "O Orca configura os hooks de cada agente quando você abre o terminal dele. Desativar essa opção remove os hooks do Orca."
         },
         "agent-generated-tab-title-copy": {
           "19ad21615a": "Nomear abas automaticamente",
@@ -38273,8 +38273,8 @@
     "failedNotFound": "O Orca não conseguiu encontrar o {{agent}} neste computador.",
     "failedVersion": "Esta versão do {{agent}} não oferece suporte ao status ao vivo.",
     "failedSave": "O Orca não conseguiu salvar suas configurações.",
-    "noticeTitle": "O status ao vivo dos agentes está ativado",
-    "noticeBody": "O Orca configurou hooks de CLI para que você veja quando os agentes estão trabalhando, aguardando sua resposta ou já terminaram.",
+    "noticeTitle": "Status em tempo real ativado para {{agent}}",
+    "noticeBody": "O Orca configurou hooks da CLI para você ver quando {{agent}} está trabalhando, aguardando sua resposta ou já terminou.",
     "noticeSettingsLink": "Configurações › Agentes",
     "turnOff": "Desativar",
     "gotIt": "Entendi"

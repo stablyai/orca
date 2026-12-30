@@ -196,7 +196,7 @@ describe('Windows hook post program placement', () => {
     }
   }
 
-  const startManagedAccount = (home: string) => {
+  const launchManagedAccount = async (home: string) => {
     const settings = { ...allSelected, agentStatusHooksEnabled: true }
     startDesktopAgentHooks({
       store: {
@@ -211,7 +211,9 @@ describe('Windows hook post program placement', () => {
       resolveCodexAccountHomes: () => [home],
       resolveCodexLaunchHome: () => home
     })
-    return reconciliation.settledForTesting()
+    await reconciliation.settledForTesting()
+    expect(placementRequests).toHaveLength(0)
+    await codexHookService.prepareRuntimeHomeForLaunch(home, undefined, () => true, true)
   }
 
   it('never places the Windows post helper with hooks off, without an agent, or from the refresh pass', async () => {
@@ -525,7 +527,7 @@ describe('Windows hook post program placement', () => {
         hashes.CODEX_ANSWER_AWAITED
       )
       vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
-      await startManagedAccount(runtimeHomePath)
+      await launchManagedAccount(runtimeHomePath)
       await answerChecked.promise
       // Let findCodexAnswer's continuation invoke placeIfFound before draining any placement.
       await Promise.resolve()
@@ -555,7 +557,7 @@ describe('Windows hook post program placement', () => {
         hashes.CODEX_ANSWER_AWAITED
       )
       vi.spyOn(hashes, 'resolveAppCodexPath').mockResolvedValue(join(testHome, 'bin', 'codex'))
-      await startManagedAccount(runtimeHomePath)
+      await launchManagedAccount(runtimeHomePath)
       await probed.promise
       expect(await flushPlacementRequests()).toBe(1)
       expect(probes).toBe(1)
@@ -565,7 +567,7 @@ describe('Windows hook post program placement', () => {
     }
   })
 
-  it('does not wait for a slow Codex answer before returning managed-account repair', async () => {
+  it('does not wait for a slow Codex answer before returning managed-account launch', async () => {
     const candidate = Buffer.from('slow-answer-candidate')
     const { targetPath, restore } = withBundledWindowsPostProgram(candidate)
     const { runtimeHomePath } = codexHomes()
@@ -583,8 +585,8 @@ describe('Windows hook post program placement', () => {
       hashes.CODEX_ANSWER_AWAITED
     )
     try {
-      // Repair settles while both path lookup and Codex answer are still pending.
-      await startManagedAccount(runtimeHomePath)
+      // Launch settles while both path lookup and Codex answer are still pending.
+      await launchManagedAccount(runtimeHomePath)
       expect(placementRequests).toHaveLength(0)
       expect(existsSync(targetPath)).toBe(false)
       pathGate.resolve(join(testHome, 'bin', 'codex'))
