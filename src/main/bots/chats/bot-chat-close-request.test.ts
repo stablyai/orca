@@ -261,10 +261,34 @@ describe('orca bot chats close', () => {
             turnScope: AGENT_JOURNAL_THREAD_SCOPE
           }
         )
+    const goal = (status: 'active' | 'complete') =>
+      r.journal(TASK_CHAT).appendItem(
+        { provider: 'orca', clientMessageId: `goal-${status}` },
+        {
+          kind: 'status',
+          text: status,
+          threadGoal: {
+            state: 'set',
+            goal: {
+              objective: 'Tidy up',
+              status,
+              tokenBudget: null,
+              tokensUsed: 0,
+              timeUsedSeconds: 0,
+              createdAt: 1,
+              updatedAt: 1
+            }
+          }
+        },
+        {
+          fence: r.store.requireWritableRecord(TASK_CHAT).lease.runtimeFence,
+          turnScope: AGENT_JOURNAL_THREAD_SCOPE
+        }
+      )
     const outcomeOf = (id: string) => d.botRequestOutcomes.getBotRequestOutcome(id)
     const mailTo = (id: OrcaSessionId) =>
       d.inbox.getAllMessagesForHandle(formatOrcaSessionAddress(id)).map(({ subject }) => subject)
-    return { ...rigged, handoff, startWorker, turn, outcome: outcomeOf, mailTo }
+    return { ...rigged, handoff, startWorker, turn, goal, outcome: outcomeOf, mailTo }
   }
 
   it('leaves every chat that is still needed open, and says why', async () => {
@@ -314,7 +338,7 @@ describe('orca bot chats close', () => {
   })
 
   it('closes a chat whose handoff was read and never answered, once nobody works on it or waits', async () => {
-    const { r, d, close, handoff, startWorker, turn, outcome, mailTo } = await handingOver()
+    const { r, d, close, handoff, startWorker, turn, goal, outcome, mailTo } = await handingOver()
     const kept = [OWING]
     const asked = handoff('asked', HOME, SENDER)
     const passedOn = handoff('passed-on', SENDER, TASK_CHAT, { answersRequest: asked })
@@ -348,6 +372,10 @@ describe('orca bot chats close', () => {
     subagents.mockImplementation((id) => id === TASK_CHAT)
     expect(await close([SENDER])).toEqual(kept)
     subagents.mockRestore()
+    // Between two turns of a goal.
+    await goal('active')
+    expect(await close([SENDER])).toEqual(kept)
+    await goal('complete')
     expect(outcome(passedOn)).toBeNull()
 
     expect(await close([SENDER])).toEqual(['closed'])

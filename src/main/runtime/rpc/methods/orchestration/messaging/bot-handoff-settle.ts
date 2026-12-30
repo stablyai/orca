@@ -71,7 +71,16 @@ async function restsInJournal(
     return false
   }
   const { readers } = host.deps.journalDatabase
-  const { summary } = await journalSqlReads(readers, sessionId).statusState(record.currentFence)
+  const reads = journalSqlReads(readers, sessionId)
+  const { summary } = await reads.statusState(record.currentFence)
+  // Codex starts the next turn of an active goal itself; a chat that isn't running starts none.
+  if (
+    record.provider === 'codex' &&
+    host.readStatusSummary(sessionId)?.hostExecutionOwned &&
+    (await reads.threadGoalSource()).goal?.status === 'active'
+  ) {
+    return false
+  }
   return (
     summary.status === 'idle' &&
     summary.turnOutcome !== 'failure' &&
