@@ -282,7 +282,7 @@ export async function prepareQueuedSendDispatch(args: {
     const interruptTurnId = await turnToInterrupt(journal, row, picksOtherAgent, work)
     return { kind: 'wait', card, interruptTurnId }
   }
-  const pick = picksApply ? retargeted.targetSelection : undefined
+  const pick = picksApply ? row.targetSelection : undefined
   return { kind: 'send', options, targetSelection, pick, switchesAgent: picksOtherAgent }
 }
 

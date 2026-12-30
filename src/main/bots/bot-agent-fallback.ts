@@ -1,6 +1,6 @@
 // Moves a bot's chat to its next fallback agent when its current one hits a usage limit.
 import type { Bot, BotLastFallback } from '#shared/bot-types'
-import { isBotAgent } from '#shared/bot-types'
+import { isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
 import { remainingBotFallbackEntries } from '#shared/bots/bot-fallback-agents'
 import type { SharedFallbackAgentsSettings } from '#shared/bots/fallback/shared-fallback-agents'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
@@ -41,7 +41,7 @@ export function createBotAgentFallback(deps: BotAgentFallbackDeps) {
     previousProvider?: string
   ): Promise<boolean> => {
     const from = move.from?.agent ?? previousProvider
-    if (from === undefined || !isBotAgent(from) || !isBotAgent(move.to.agent)) {
+    if (from === undefined || !isBuiltInBotAgent(from) || !isBuiltInBotAgent(move.to.agent)) {
       return false
     }
     const lastFallback: BotLastFallback = {
