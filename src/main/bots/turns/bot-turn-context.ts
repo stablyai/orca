@@ -177,49 +177,67 @@ export function createBotTurnContext(
     const rules = carriesBotFirstRunRules(message)
       ? await botTurnFirstRunRules(fs, firstRun, sessionId, entry, files.soul ?? null)
       : null
-    const lists = recent && botTurnListsUpdate(entry.lists, recent, id)
-    const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
-    const keys = mergeBotTurnContextKeys(home.contextKeys, unanswered, listKeys)
-    const isCurrent = () => {
-      const current = given.get(sessionId)
-      return (
-        compactionGeneration(sessionId) === gen &&
-        current?.launchedHomeKeys === stored.launchedHomeKeys &&
-        current.lists === entry.lists
-      )
-    }
-    const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
-    const said = text.filter(Boolean)
-    if (said.length === 0 && !unanswered) {
-      return withOrcaRules(sessionId, entry, held, null, id)
-    }
-    const plan: TurnPlan = {
-      text: said.join('\n\n'),
-      ...(home.note ? { note: home.note } : {}),
-      ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
-      uncertain: () => {
-        if (!lists || !isCurrent()) {
-          return undefined
-        }
-        update(sessionId, { lists: lists.uncertain })
-        return { recentChats: botListKey(lists.uncertain) }
-      },
-      given: withNoteGiven(unanswered, () => {
-        // Even when stale: the receipt is written either way, and must be taken back with the send.
-        carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
-        if (!isCurrent()) {
-          return
-        }
-        update(sessionId, {
-          ...home.given(),
-          ...(rules ? { firstRunRulesGiven: true } : {}),
-          ...(lists ? { lists: lists.next } : {}),
-          ...(skillsNow ? { skills: skillsNow.skills } : {}),
-          ...keys.noteKeys
+    const planWithLists = (lists: ReturnType<typeof botTurnListsUpdate>): TurnPlan | null => {
+      const listKeys = lists ? { recentChats: botListKey(lists.next) } : undefined
+      const keys = mergeBotTurnContextKeys(home.contextKeys, unanswered, listKeys)
+      const isCurrent = () => {
+        const current = given.get(sessionId)
+        return (
+          compactionGeneration(sessionId) === gen &&
+          current?.launchedHomeKeys === stored.launchedHomeKeys &&
+          current.lists === entry.lists
+        )
+      }
+      const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
+      const said = text.filter(Boolean)
+      if (said.length === 0 && !unanswered) {
+        return withOrcaRules(sessionId, entry, held, null, id)
+      }
+      const plan: TurnPlan = {
+        text: said.join('\n\n'),
+        ...(home.note ? { note: home.note } : {}),
+        ...(keys.botContextKeys ? { botContextKeys: keys.botContextKeys } : {}),
+        uncertain: () => {
+          if (!lists || !isCurrent()) {
+            return undefined
+          }
+          update(sessionId, { lists: lists.uncertain })
+          return { recentChats: botListKey(lists.uncertain) }
+        },
+        given: withNoteGiven(unanswered, () => {
+          // Even when stale: the receipt is written either way, and must be taken back with the send.
+          carry(sessionId, id, carriedBotTurn(home, skillsNow, rules, unanswered))
+          if (!isCurrent()) {
+            return
+          }
+          update(sessionId, {
+            ...home.given(),
+            ...(rules ? { firstRunRulesGiven: true } : {}),
+            ...(lists ? { lists: lists.next } : {}),
+            ...(skillsNow ? { skills: skillsNow.skills } : {}),
+            ...keys.noteKeys
+          })
         })
-      })
+      }
+      return withOrcaRules(sessionId, entry, held, plan, id)
     }
-    return withOrcaRules(sessionId, entry, held, plan, id)
+    const lists = recent && botTurnListsUpdate(entry.lists, recent, id)
+    const plan = planWithLists(lists)
+    const includeChats = recent?.includeChats
+    if (!plan || !lists || !recent || !includeChats) {
+      return plan
+    }
+    // Account refresh or history catch-up can delay dispatch. Keep the same work snapshot
+    // when rebuilding the text and receipts after a late opt-out.
+    return {
+      ...plan,
+      atDispatch: () =>
+        includeChats()
+          ? plan
+          : planWithLists(
+              botTurnListsUpdate(entry.lists, { work: recent.work, scope: recent.scope }, id)
+            )
+    }
   }
   const chat: Omit<BotTurnContext, 'workerLaunched'> = {
     launched: (sessionId, botId, folder, files, delivered, orcaRules, resumed, recordedKeys) => {

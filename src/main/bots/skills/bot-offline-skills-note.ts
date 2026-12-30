@@ -69,18 +69,22 @@ export function createOfflineSkillsNotes() {
       if (!note || plan?.note) {
         return plan
       }
-      return {
+      const attach = (
+        current: StructuredAgentSessionTurnContextPlan | null
+      ): StructuredAgentSessionTurnContextPlan => ({
         text: '',
-        ...plan,
+        ...current,
         note: note.body,
         noteId: note.id,
         given: (receipt) => {
-          plan?.given(receipt)
+          current?.given(receipt)
           if (unsaid.get(sessionId) === note) {
             unsaid.delete(sessionId)
           }
         }
-      }
+      })
+      const atDispatch = plan?.atDispatch
+      return atDispatch ? { ...attach(plan), atDispatch: () => attach(atDispatch()) } : attach(plan)
     }
   }
 }

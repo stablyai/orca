@@ -13,6 +13,8 @@ import type { JournalSqlReads } from '../agent-session-journal/journal-sql-reads
 import { readJournalTurnOpenerRows } from '../agent-session-journal/items/journal-turn-opener-rows'
 
 export type StructuredAgentSessionTurnContextPlan = {
+  /** Recheck context as the input goes to the adapter. Record only what this plan sends. */
+  atDispatch?: () => StructuredAgentSessionTurnContextPlan | null
   /** Goes ahead of the person's words, before any automation results. */
   text: string
   /** A row for the turn, if any; written, like `given`, only once the agent took the turn. */
