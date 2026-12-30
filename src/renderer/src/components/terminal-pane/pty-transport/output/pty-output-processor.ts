@@ -71,11 +71,15 @@ export function createPtyOutputProcessor({
   let processAgentStatusChunk = createAgentStatusOscProcessor()
   let scanProgramStatus = createProgramStatusSideEffectScanner()
   let partialEscapeTail = ''
-  /** The last text was an image, or came in place of output that one shows: no output before the next has its escape. */
-  let followsImage = false
-  let imageSeq: number | undefined
-  /** Where an older host's image ends that does not tell its escape; undefined before the first image, which does. */
-  let hiddenEscapeAt: number | null | undefined
+  /** Set by an image, or by text in place of output that one shows, until output with a position comes. */
+  let shownBefore: {
+    /** Where the image ends; undefined behind text in place of output. */
+    imageSeq?: number
+    /** Where an older host's image ends that does not tell its escape. */
+    hiddenEscapeAt?: number
+  } | null = null
+  /** Set by the first image or output: every host tells what an image before that ends in. */
+  let hasStarted = false
   const imageStatusRecord = new ImageStatusRecord()
   let outputSeq: number | undefined
   let ignoresOpenStatusRecord = false
@@ -206,7 +210,7 @@ export function createPtyOutputProcessor({
   }
 
   /** Output that starts at `startSeq` continues either the image or the output before it. */
-  function continueBehindImage(data: string, startSeq: number): void {
+  function continueBehindImage(data: string, startSeq: number, imageSeq?: number): void {
     const before = outputBeforeImage
     outputBeforeImage = null
     const continuesImage = imageSeq === undefined || startSeq === imageSeq
@@ -239,19 +243,18 @@ export function createPtyOutputProcessor({
   ): void {
     const rawLength = meta?.rawLength ?? data.length
     const suppressAttentionEvents = options.suppressAttentionEvents === true
-    const isBehindImage = followsImage
-    if (isBehindImage && meta?.seq !== undefined) {
-      continueBehindImage(data, meta.seq - rawLength)
+    const { snapshotSeq } = options
+    const shown = shownBefore
+    if (shown && meta?.seq !== undefined) {
+      continueBehindImage(data, meta.seq - rawLength, shown.imageSeq)
     }
     const escapeUnknown =
-      typeof hiddenEscapeAt === 'number' &&
+      shown?.hiddenEscapeAt !== undefined &&
       meta?.seq !== undefined &&
-      meta.seq - rawLength >= hiddenEscapeAt
+      meta.seq - rawLength >= shown.hiddenEscapeAt
     const escapeBefore = partialEscapeTail
     const followsOutput = meta?.seq !== undefined && meta.seq - rawLength === outputSeq
-    const continuesEscapeBehindImage = isBehindImage && escapeBefore !== ''
-    followsImage =
-      options.snapshotSeq !== undefined || (meta !== undefined && meta.seq === undefined)
+    const continuesEscapeBehindImage = shown !== null && escapeBefore !== ''
     if (options.snapshotSeq !== undefined && outputSeq !== undefined) {
       outputBeforeImage ??= {
         seq: outputSeq,
@@ -261,19 +264,20 @@ export function createPtyOutputProcessor({
         titleScanTail
       }
     }
-    if (followsImage) {
-      imageSeq = options.snapshotSeq
-    }
-    if (options.snapshotSeq !== undefined) {
-      hiddenEscapeAt =
-        hiddenEscapeAt === undefined ||
+    if (snapshotSeq !== undefined) {
+      const isEscapeTold =
+        !hasStarted ||
         options.pendingEscapeTailAnsi !== undefined ||
-        outputBeforeImage?.seq === options.snapshotSeq
-          ? null
-          : options.snapshotSeq
-    } else if (meta?.seq !== undefined) {
-      hiddenEscapeAt = null
+        outputBeforeImage?.seq === snapshotSeq
+      shownBefore = {
+        imageSeq: snapshotSeq,
+        hiddenEscapeAt: isEscapeTold ? undefined : snapshotSeq
+      }
+    } else {
+      const isStandIn = meta !== undefined && meta.seq === undefined
+      shownBefore = isStandIn ? { hiddenEscapeAt: shown?.hiddenEscapeAt } : null
     }
+    hasStarted ||= snapshotSeq !== undefined || meta?.seq !== undefined
     if (outputBeforeImage && outputBeforeImage.seq === options.snapshotSeq && data) {
       // An older host leaves out the escape that its image ends in, but the output has just shown it.
       const escape = outputBeforeImage.partialEscapeTail
@@ -281,7 +285,7 @@ export function createPtyOutputProcessor({
         options = { ...options, pendingEscapeTailAnsi: options.pendingEscapeTailAnsi ?? escape }
       }
     }
-    outputSeq = meta?.seq ?? (followsImage ? outputSeq : undefined)
+    outputSeq = meta?.seq ?? (shownBefore ? outputSeq : undefined)
     partialEscapeTail = advanceWholeEscapeTail(partialEscapeTail, data)
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
@@ -378,7 +382,8 @@ export function createPtyOutputProcessor({
       titleScanTail = ''
       outputSeq = undefined
       outputBeforeImage = null
-      hiddenEscapeAt = undefined
+      shownBefore = null
+      hasStarted = false
     },
     pausePendingSideEffects: () => {
       sideEffects.pause()
