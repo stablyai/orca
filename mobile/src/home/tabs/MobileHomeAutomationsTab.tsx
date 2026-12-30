@@ -1,7 +1,8 @@
 import { CalendarClock } from 'lucide-react-native'
-import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useRef, useState } from 'react'
 import { Alert, Animated as ScrollAnimated, View } from 'react-native'
 import Animated, { FadeIn } from 'react-native-reanimated'
+import type { MobileRelayHost } from '../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
 import { toAutomationOwnerPrecondition } from '../../../../src/shared/automations/ownership/automation-owner-precondition'
 import {
   automationErrorMessage,
@@ -9,6 +10,10 @@ import {
 } from '../../automations/automation-error'
 import { automationUpdateWrite } from '../../automations/automation-operations'
 import type { MobileAutomationRow } from '../../automations/automation-reply-schema'
+import { useAutomationServer } from '../../automations/use-automation-server'
+import type { AutomationsPageOptions } from '../../automations/use-open-mobile-automations'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { useHostStatusGates } from '../../transport/connection/host-status-gates'
 import { useAutomationCatalog } from '../../automations/use-automation-catalog'
 import { useAutomationRuns } from '../../automations/use-automation-runs'
 import { useAutomationProjectNames } from '../../automations/use-automation-project-names'
@@ -38,7 +43,8 @@ const RECENT_RUN_LIMIT = 5
 const UPDATE_OPTIONS = { failWhenDisconnected: true }
 type AutomationCatalog = ReturnType<typeof useAutomationCatalog>
 
-/** One desktop's automations and recent runs; each opens on its own page. */
+export type HomeAutomationTarget = { hostId: string; server?: string }
+
 export function MobileHomeAutomationsTab(props: {
   active?: boolean
   hosts: readonly HostProfile[]
@@ -48,9 +54,8 @@ export function MobileHomeAutomationsTab(props: {
   hostCatalogAuthoritative: boolean
   hostStates: Record<string, ConnectionState>
   bottomInset: number
-  onOpenAutomation: (hostId: string, automationId: string, runId?: string) => void
-  /** Reports the desktop the tab is showing, so the floating + can create on it. */
-  onHostChange: (hostId: string | null) => void
+  onOpenAutomation: (hostId: string, options: AutomationsPageOptions) => void
+  onHostChange: (target: HomeAutomationTarget | null) => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
@@ -62,27 +67,47 @@ export function MobileHomeAutomationsTab(props: {
     catalogLoaded: props.hostCatalogLoaded,
     catalogAuthoritative: props.hostCatalogAuthoritative
   })
-  const hostId = host?.id ?? null
+  const hostId = host?.id
+  const { client, state } = useHostClient(hostId, { passive: true })
+  const { hostCapabilities } = useHostStatusGates({ hostId, client, connState: state })
+  const [selection, setSelection] = useState<HomeAutomationTarget | null>(null)
+  const server = selection?.hostId === hostId ? selection?.server : undefined
+  const relay = useAutomationServer({ client, hostCapabilities, authority: server ?? 'paired' })
+  const unavailable = !!server && !relay.client
   const { onHostChange, onOpenAutomation } = props
-  useEffect(() => {
-    onHostChange(hostId)
-  }, [hostId, onHostChange])
+  useLayoutEffect(() => {
+    onHostChange(hostId && !unavailable ? { hostId, server } : null)
+  }, [hostId, server, unavailable, onHostChange])
   const openAutomation = useCallback(
-    (automationId: string, runId?: string) =>
-      hostId ? onOpenAutomation(hostId, automationId, runId) : undefined,
-    [hostId, onOpenAutomation]
+    (automation: string, run?: string) =>
+      hostId ? onOpenAutomation(hostId, { automation, run, server }) : undefined,
+    [hostId, server, onOpenAutomation]
   )
   const tabTitle = useMobileHomeTabTitle()
   const title = t('home.tabs.automations', 'Automations')
-  const hostTitle = useHostDisplay(host).title
-  const computerOptions = useMemo(() => hostPickerOptions(t, [...props.hosts]), [props.hosts, t])
+  const desktop = useHostDisplay(host).title
+  const hostTitle = relay.options.find((option) => option.value === server)?.label ?? desktop
+  const desktopState = hostId ? (props.hostStates[hostId] ?? 'disconnected') : null
   const { computer, picker } = useHomeTabComputer({
     label: hostTitle,
-    state: host ? (props.hostStates[host.id] ?? 'disconnected') : null,
+    state: unavailable ? 'disconnected' : desktopState,
     pickerTitle: t('home.automationsTab.showFor', 'Show automations for'),
-    options: computerOptions,
-    selected: hostId ?? '',
-    onPick: pick,
+    options: [
+      ...hostPickerOptions(t, [...props.hosts]).map((option) => ({
+        ...option,
+        value: 'desktop:' + option.value
+      })),
+      ...relay.options
+    ],
+    selected: server ?? 'desktop:' + hostId,
+    onPick: (value) => {
+      if (value.startsWith('desktop:')) {
+        setSelection(null)
+        pick(value.slice('desktop:'.length))
+      } else if (hostId) {
+        setSelection({ hostId, server: value })
+      }
+    },
     chooseLabel: t('home.tabs.chooseComputer', '{{desktop}}, choose another computer', {
       desktop: hostTitle
     })
@@ -104,9 +129,16 @@ export function MobileHomeAutomationsTab(props: {
               loading
               title={t('home.automationsTab.loading', 'Loading automations…')}
             />
+          ) : unavailable ? (
+            <AutomationsEmpty
+              title={hostTitle}
+              message={t('automations.mobile.unavailable', 'Unavailable')}
+            />
           ) : host ? (
             <HostAutomations
-              key={host.id}
+              key={JSON.stringify([host.id, server])}
+              client={server ? relay.client : client}
+              server={relay.server}
               active={props.active !== false}
               host={host}
               state={props.hostStates[host.id]}
@@ -131,14 +163,16 @@ export function MobileHomeAutomationsTab(props: {
 function HostAutomations(props: {
   active: boolean
   host: HostProfile
+  client: RpcClient | null
+  server?: MobileRelayHost
   state: ConnectionState | undefined
   onOpen: (automationId: string, runId?: string) => void
 }) {
   const list = useThemedStyles(homeListStylesSheet)
   const t = useMobileTranslation()
   const desktop = useHostDisplay(props.host).title
-  const { client } = useHostClient(props.host.id, { passive: true })
-  const catalog = useAutomationCatalog(props.host.id, client)
+  const { client, server } = props
+  const catalog = useAutomationCatalog(props.host.id, client, server?.hostId)
   const history = useAutomationRuns(
     client,
     null,
@@ -148,7 +182,7 @@ function HostAutomations(props: {
   const enabled = useOptimisticEnabled(catalog)
   const reducedMotion = useReduceMotion()
   const now = useNow(60_000, props.active)
-  const projectName = useAutomationProjectNames(props.host.id, client, true, props.active)
+  const projectName = useAutomationProjectNames(props.host.id, client, !server, props.active)
   const emptyTitle = t('home.automationsTab.emptyTitle', 'Schedule agent work')
 
   if (!catalog.loaded) {
@@ -159,6 +193,7 @@ function HostAutomations(props: {
         <HostUpdateNotice
           hostId={props.host.id}
           hostName={desktop}
+          serverName={server?.label}
           variant="screen"
           feature={t('home.automationsTab.needsNewerOrca', 'Automations need a newer version.')}
         />

@@ -16,7 +16,6 @@ import { NavBar, NavBarTitleButton } from '../components/nav-bar/NavBar'
 import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { useBottomDrawerFollowUp } from '../components/bottom-drawer/use-bottom-drawer-follow-up'
-import { useReachableServerClients } from '../worktree/execution-hosts/use-reachable-server-clients'
 import { useAutomationServer } from './use-automation-server'
 import { hostStackRouteHref } from '../navigation/host-stack-navigation'
 import { automationsPageRoute } from './use-open-mobile-automations'
@@ -45,7 +44,6 @@ export function MobileAutomationsScreen() {
   const [rooted] = useState(creating || runs || opening !== undefined)
   const { client } = useHostClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
-  const { servers, serverClients } = useReachableServerClients(client, hostCapabilities)
   const host = useHostProfile(hostId)
   const hostTitle = useHostDisplay(host).title
   const [authority, setAuthority] = useState(firstParam(params.server) || 'paired')
@@ -56,9 +54,7 @@ export function MobileAutomationsScreen() {
   const automationServer = useAutomationServer({
     client,
     hostCapabilities,
-    authority,
-    listed: servers,
-    listedClients: serverClients
+    authority
   })
   const selected = automationServer.server
   const selectedClient = authority === 'paired' ? client : automationServer.client
@@ -69,27 +65,7 @@ export function MobileAutomationsScreen() {
       value: 'paired',
       label: (host && hostTitle) || t('automations.mobile.pairedHost', 'Paired host')
     },
-    ...(authority !== 'paired' && !selected
-      ? [
-          {
-            value: authority,
-            label: t(
-              'automations.mobile.selectedServerUnavailable',
-              'Selected server (unavailable)'
-            ),
-            disabled: true
-          }
-        ]
-      : []),
-    ...[...(automationServer.hidden && selected ? [selected] : []), ...(servers ?? [])].map(
-      (server) => ({
-        value: server.hostId,
-        label: server.label,
-        subtitle:
-          server.relay === 'ready' ? undefined : t('automations.mobile.unavailable', 'Unavailable'),
-        disabled: server.relay !== 'ready'
-      })
-    )
+    ...automationServer.options
   ]
   const title = t('automations.mobile.automations', 'Automations')
   // Keep the subtitle line blank, not generic, until the paired host's name loads.
