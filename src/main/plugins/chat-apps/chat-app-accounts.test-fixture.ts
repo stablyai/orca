@@ -1,4 +1,5 @@
-import { cpSync, mkdtempSync, rmSync } from 'node:fs'
+import { cpSync, mkdtempSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, vi } from 'vitest'
@@ -204,7 +205,7 @@ class ChatAppTestWorld {
     vi.useRealTimers()
     vi.unstubAllGlobals()
     for (const folder of [this.folder, ...this.killed.splice(0)]) {
-      rmSync(folder, { recursive: true, force: true, maxRetries: 5 })
+      await rm(folder, { recursive: true, force: true, maxRetries: 5 })
     }
   }
 

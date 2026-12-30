@@ -1,12 +1,19 @@
 // Periodic and refill-triggered refresh for already-acked open Slack question cards.
 import type {
   ConnectorItemAskContent,
-  ConnectorItemAskSyncRequest
+  ConnectorItemAskSyncRequest,
+  ConnectorItemAskTerminalReason
 } from '#shared/connector-item-ask-contract'
-import { sanitizeSlackItemAskPayload } from '../../connector-cloud/connector-slack-text'
+import { formatBotItemNumber } from '#shared/bots/items/bot-items'
+import {
+  sanitizeSlackItemAskPayload,
+  type SlackItemAskSanitizeResult
+} from '../../connector-cloud/connector-slack-text'
 import { botItemLinkMatchesOrigin } from './bot-item-answer-format'
-import type { DrainPassCtx, DrainRuntime } from './bot-item-slack-drain-confirm'
+import { slackQuestionCardsOffered } from './bot-item-question-origin-card'
+import type { DrainPassCtx, DrainRuntime, SlackDrainLiveLink } from './bot-item-slack-drain-confirm'
 import type { BotItemSlackIntentRecord } from './bot-item-slack-origin'
+import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 
 export const SLACK_ITEM_ASK_REFRESH_INTERVAL_MS = 20 * 60_000
@@ -38,13 +45,13 @@ export const openSyncRequest = (
   ...(refresh ? { refresh: true as const } : {})
 })
 
-export const isValidOpenItem = (item: BotItemRecord, i: Intent): boolean =>
+const isValidOpenItem = (item: BotItemRecord, i: Intent): boolean =>
   item.status === 'needs_you' &&
   item.ownerBotId === i.botId &&
   item.chatId === i.rootChatId &&
   item.assigneeKind === null
 
-export const isValidOpenEvent = (
+const isValidOpenEvent = (
   ev: BotItemEventRecord | undefined,
   i: Intent
 ): ev is BotItemEventRecord =>
@@ -58,35 +65,80 @@ export const isValidOpenEvent = (
     ev.data.suppressSlackOriginCard !== true
   )
 
-async function refreshOne(ctx: DrainPassCtx, i: Intent, canContinue: () => boolean): Promise<void> {
-  const { rt, store, epoch, signal } = ctx
-  if (!canContinue()) {
-    return
-  }
+type SlackCard =
+  | {
+      kind: 'card'
+      item: BotItemRecord
+      link: SlackDrainLiveLink
+      title: string
+      content: ConnectorItemAskContent
+    }
+  | { kind: 'none'; reason: ConnectorItemAskTerminalReason }
+  | { kind: 'off'; item: BotItemRecord }
+  | {
+      kind: 'unclear'
+      item: BotItemRecord
+      why: Extract<SlackItemAskSanitizeResult, { ok: false }>['reason']
+    }
+  /** The assistant is paused, or its owner wants none of its questions. */
+  | { kind: 'unwanted' }
+  | { kind: 'unknown' }
+
+/** What Slack gets for an open question. The one check behind telling the assistant whether a card
+ *  comes, posting it and keeping it fresh. */
+export async function slackCardOf(
+  rt: DrainRuntime,
+  store: BotItemsRemote,
+  i: Intent
+): Promise<SlackCard> {
+  // Check synchronous bot authority before paying DB worker RPCs or link lookups.
   const bot = rt.deps.bot(i.botId)
-  if (!bot || bot.paused || bot.notifications?.needsPermission === false) {
-    return
+  if (!bot) {
+    return { kind: 'none', reason: 'canceled' }
   }
-  const [item, link, [ev]] = await Promise.all([
+  if (bot.paused || bot.notifications?.needsPermission === false) {
+    return { kind: 'unwanted' }
+  }
+  const [item, link, [ev], title] = await Promise.all([
     store.get(i.itemUid),
     rt.deps.linkOfChat(i.botId, i.rootChatId),
-    store.events(i.itemUid, i.desiredEvent - 1, 1)
+    store.events(i.itemUid, i.desiredEvent - 1, 1),
+    // As it was asked, so an open card and a closed one keep the same words.
+    store.titleWhen(i.itemUid, i.desiredEvent)
   ])
-  if (!canContinue()) {
-    return
+  if (!item) {
+    return { kind: 'none', reason: 'canceled' }
   }
+  if (link === 'unavailable') {
+    return { kind: 'unknown' }
+  }
+  const badItem = !isValidOpenItem(item, i)
+  if (!link || badItem || !botItemLinkMatchesOrigin(link, i) || !isValidOpenEvent(ev, i)) {
+    const { status } = item
+    const closed = badItem && (status === 'done' || status === 'canceled')
+    return { kind: 'none', reason: closed ? status : 'moved_on' }
+  }
+  const features = rt.deps.cloudFeatures()
+  // Before the first hello a card waits for one; one already in Slack stays.
   if (
-    !item ||
-    !link ||
-    link === 'unavailable' ||
-    !botItemLinkMatchesOrigin(link, i) ||
-    !isValidOpenItem(item, i) ||
-    !isValidOpenEvent(ev, i)
+    i.ackedRevision === 0 &&
+    (rt.cardsRefused || (features && !slackQuestionCardsOffered(features)))
   ) {
-    return
+    return { kind: 'off', item }
   }
-  const clean = sanitizeSlackItemAskPayload({ title: item.title, questionData: ev.data })
-  if (!clean.ok) {
+  const clean = sanitizeSlackItemAskPayload({
+    title: title?.trim() || `Item ${formatBotItemNumber(item.number)}`,
+    questionData: ev.data
+  })
+  return clean.ok
+    ? { kind: 'card', item, link, title: clean.title, content: clean.content }
+    : { kind: 'unclear', item, why: clean.reason }
+}
+
+async function refreshOne(ctx: DrainPassCtx, i: Intent, canContinue: () => boolean): Promise<void> {
+  const { rt, store, epoch, signal } = ctx
+  const card = canContinue() ? await slackCardOf(rt, store, i) : null
+  if (card?.kind !== 'card' || !canContinue()) {
     return
   }
   const intents = await store.slackIntentsForItem(i.itemUid)
@@ -104,7 +156,7 @@ async function refreshOne(ctx: DrainPassCtx, i: Intent, canContinue: () => boole
     return
   }
   const res = await rt.deps.sync(
-    openSyncRequest(i, item.number, clean.title, clean.content, true),
+    openSyncRequest(i, card.item.number, card.title, card.content, true),
     signal
   )
   if (rt.stale(epoch, signal)) {

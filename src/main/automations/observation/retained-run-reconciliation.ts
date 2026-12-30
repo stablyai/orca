@@ -7,14 +7,14 @@ const SURFACE_SETTLE_MS = 2 * 60 * 1000
 export type RetainedRunReconcilerDeps = {
   /** Return false until a watcher can attach. */
   attach: (run: AutomationRun) => boolean
-  stillRetained: (run: AutomationRun) => boolean
+  activeRuns: () => ReadonlyMap<string, AutomationRun>
   strand: (run: AutomationRun) => void
 }
 
 /** Pane lookup failures prove loss only after the surface is ready and its grace expires. */
 export class RetainedRunReconciler {
   private readonly deps: RetainedRunReconcilerDeps
-  private readonly pending = new Map<string, AutomationRun>()
+  private readonly pending = new Set<string>()
   private timer: ReturnType<typeof setInterval> | null = null
   private surfaceReadyAt: number | null = null
   private disposed = false
@@ -29,7 +29,7 @@ export class RetainedRunReconciler {
     }
     for (const run of runs) {
       if (!this.deps.attach(run)) {
-        this.pending.set(run.id, run)
+        this.pending.add(run.id)
       }
     }
     this.sweep()
@@ -50,9 +50,14 @@ export class RetainedRunReconciler {
   }
 
   private sweep(): void {
+    if (!this.pending.size) {
+      return
+    }
+    const active = this.deps.activeRuns()
     const strandAt = this.surfaceReadyAt === null ? null : this.surfaceReadyAt + SURFACE_SETTLE_MS
-    for (const [runId, run] of this.pending) {
-      if (!this.deps.stillRetained(run) || this.deps.attach(run)) {
+    for (const runId of this.pending) {
+      const run = active.get(runId)
+      if (!run || this.deps.attach(run)) {
         this.pending.delete(runId)
         continue
       }
