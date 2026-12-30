@@ -15810,7 +15810,7 @@
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
           "history": "{{value0}} で変更を見る",
-          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が許可を求めます。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -19658,6 +19658,7 @@
           "stagedDiff": "{{name}}（ステージ済みの差分）",
           "branchDiff": "{{name}}（ブランチの差分）",
           "commitDiff": "{{name}}（コミットの差分）",
+          "pullRequestDiff": "{{name}}（PR #{{number}}）",
           "diff": "{{name}}（差分）",
           "preview": "{{name}}（プレビュー）",
           "allChanges": "すべての変更",
@@ -27440,7 +27441,9 @@
         "setAsideContainer": "Orca は {{distro}} を確認できませんでした: Orca がコンテナ内でも実行されています。何も変更されていません。コンテナ内の Orca を閉じてから、もう一度お試しください。",
         "setAsideUnanswered": "Orca は {{distro}} を確認できませんでした: 以前のサーバーから明確な応答がありませんでした。何も変更されていません。{{distro}} に接続している他の Orca をすべて閉じてから、もう一度お試しください。それでも解決しない場合は、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
         "setAsideMoveFailed": "Orca は {{distro}} を確認できませんでした: 古いファイルを移動できませんでした。何も変更されていません。ディスクに空きがあり、読み取り専用でないことを確認してから、もう一度お試しください。",
-        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。"
+        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。",
+        "unrecordedServer": "{{distro}} で別の Orca サーバーが実行中ですが、安全に使用できるかどうかを Orca が確認できません。別の場所から Orca が {{distro}} に接続している場合は、そちらの Orca を閉じてから、もう一度お試しください。それでも解決しない場合は、{{distro}} での作業を保存し、PowerShell で `{{command}}` を実行してから、もう一度お試しください。これにより、{{distro}} で実行中のものはすべて終了します。",
+        "unrecordedServerBusy": "Orca が接続しようとしている間に、{{distro}} の Orca サーバーの状態が変化していました。少し待ってから、もう一度お試しください。"
       },
       "setAside": {
         "button": "古いサーバーファイルを退避…",
@@ -31257,8 +31260,10 @@
       "titleOne": "{{distro}} の 1 件のプロジェクトを Windows から開いています",
       "titleMany": "{{distro}} の {{n}} 件のプロジェクトを Windows から開いています",
       "why": "今後のアップデートで、WSL プロジェクトを Windows から開く方法は使えなくなります。ファイルはそのまま残ります。",
-      "switchOff": "WSL ホストをオンにしてから、{{distro}} ホストに移動してください。",
-      "declined": "Orca で引き続き使うには、{{distro}} ホストに移動してください。",
+      "turnOnThenMoveOne": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "turnOnThenMoveMany": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveOne": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveMany": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
       "copyCommand": "コマンドをコピー",
       "copied": "コマンドをコピーしました",
       "turnOn": "WSL ホストをオンにする",
@@ -37806,5 +37811,12 @@
     "menuItem": "ワークスペースへ移動…",
     "title": "タブをワークスペースへ移動",
     "description": "同じホスト上のワークスペースを選択してください。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChecks": "チェックを読み込み中",
+    "noChecksYet": "チェックはまだありません",
+    "openOnProvider": "{{provider}} で開く"
   }
 }
