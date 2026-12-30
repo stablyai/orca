@@ -10,6 +10,7 @@ import { historyDepthRows, isDeepHistory } from '../../history/restoration/termi
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 
 const MIN_DIFFERENT_ROWS = 3
+const MISSING_OUTPUT_NOTE = '[Orca: some output may be missing here]'
 
 /**
  * The rows of `old` that `live` repeats, as [start, end); null without one clear place for them.
@@ -74,8 +75,8 @@ function indexUniqueRows(rows: readonly string[]): Map<string, number> {
   return indexes
 }
 
-/** Puts live behind the replayed older rows when output in between is missing: both stay complete,
- *  and rows that both hold are kept once where that is certain. `repeatsOldRows` is false when live
+/** Puts live behind the replayed older rows when output in between is missing, with a note between
+ *  them unless they overlap: both stay complete, and rows that both hold are kept once where that is certain. `repeatsOldRows` is false when live
  *  is known to start after the missing output. */
 export async function joinLiveOnReplay(
   emulator: DurableHistoryReplayEmulator,
@@ -100,13 +101,31 @@ export async function joinLiveOnReplay(
   }
   const shownRows = emulator.countShownNormalBufferRows()
   const [start, end] = repeated ?? [shownRows, shownRows]
-  const excess = isDeepHistory(depth) ? shownRows - (end - start) + live.scrollbackLines - depth : 0
+  const noteRows = repeated ? 0 : 1
+  const excess = isDeepHistory(depth)
+    ? shownRows - (end - start) + noteRows + live.scrollbackLines - depth
+    : 0
   const dropped = excess > 0 ? emulator.dropOldestRows(excess) : 0
   const head = emulator.serializeNormalBufferWithout(
     Math.max(0, start - dropped),
     Math.max(0, end - dropped)
   )
-  return { ...rebaseOnOlderRows(live, head), cwd: live.cwd ?? baseCwd ?? null }
+  return {
+    ...rebaseOnOlderRows(live, repeated ? head : withMissingOutputNote(head, live.cols)),
+    cwd: live.cwd ?? baseCwd ?? null
+  }
+}
+
+function withMissingOutputNote(head: NormalBufferHead, cols: number): NormalBufferHead {
+  return head.rowCount === 0
+    ? head
+    : {
+        ...head,
+        rowCount: head.rowCount + 1,
+        continuesWrappedLine: false,
+        // One row at any width.
+        ansi: `${head.ansi}${NORMAL_BUFFER_SEAM}\r\n${MISSING_OUTPUT_NOTE.slice(0, cols)}`
+      }
 }
 
 export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {

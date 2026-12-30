@@ -63,6 +63,11 @@ it('keeps the older rows of a deep terminal when a burst outruns what the termin
   const rows = rowsIn(saved?.snapshotAnsi)
   expect(rows.slice(0, 12_000)).toEqual(upTo(12_000))
   expect(rows.at(-1)).toBe(47_999)
+  // The dropped middle must not look like complete output.
+  const jumps = rows.slice(1).filter((row, i) => row !== rows[i] + 1)
+  expect(jumps).toHaveLength(1)
+  const between = saved?.snapshotAnsi.split(`row ${jumps[0]};`)[0].split('row 11999;')[1]
+  expect(between).toContain('missing here]')
 })
 
 it.each([
