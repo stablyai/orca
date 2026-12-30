@@ -57,10 +57,13 @@ async function isLocalCloneSource(path: string): Promise<boolean> {
   if (await blockedWslDistroForPath(path)) {
     return false
   }
-  return lstat(path).then(
-    () => true,
-    () => false
-  )
+  // Git also finds a bare repository at `<path>.git`.
+  return lstat(path)
+    .catch(() => lstat(`${path}.git`))
+    .then(
+      () => true,
+      () => false
+    )
 }
 
 function cloneUrlFromForgePage(url: string): string {

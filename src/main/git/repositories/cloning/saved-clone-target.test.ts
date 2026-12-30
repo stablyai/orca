@@ -81,12 +81,14 @@ it('reads a pasted clone command and a forge address without https, but never re
   const root = mkdtempSync(join(tmpdir(), 'orca-saved-clone-target-'))
   roots.push(root)
   mkdirSync(join(root, 'github.com/me/local'), { recursive: true })
+  mkdirSync(join(root, 'github.com/me/bare.git'))
   const expected = {
     'git clone https://github.com/stablyai/orca.git': 'https://github.com/stablyai/orca.git',
     'git clone git@github.com:stablyai/orca.git': 'git@github.com:stablyai/orca.git',
     'github.com/stablyai/orca': 'https://github.com/stablyai/orca',
     'gitlab.com/group/sub/cli': 'https://gitlab.com/group/sub/cli',
     'github.com/me/local': 'github.com/me/local',
+    'github.com/me/bare': 'github.com/me/bare',
     'git clone --depth 1 https://github.com/stablyai/orca':
       'git clone --depth 1 https://github.com/stablyai/orca',
     'github.com.example.org/stablyai/orca': 'github.com.example.org/stablyai/orca'
