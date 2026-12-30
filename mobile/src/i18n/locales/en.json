@@ -1134,6 +1134,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
+      "nothingWasWaiting": "As of {{time}}, nothing was waiting",
       "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",

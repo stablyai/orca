@@ -3414,6 +3414,7 @@
     },
     "feed": {
       "nothingNeedsYou": "確認が必要なものはありません",
+      "nothingWasWaiting": "{{time}} 時点で、待っているものはありませんでした",
       "moreInSessions": "スレッドにあと {{count}} 件",
       "ask": {
         "plan": "プランの確認待ち",

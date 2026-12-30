@@ -3506,6 +3506,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nada precisa de você",
+      "nothingWasWaiting": "Última leitura, {{time}}: nada pendente",
       "moreInSessions": "Mais {{count}} em Threads",
       "ask": {
         "plan": "Plano pronto para sua revisão",

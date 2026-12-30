@@ -3345,6 +3345,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前没有需要你处理的事项",
+      "nothingWasWaiting": "截至 {{time}}，没有等待你处理的事项",
       "moreInSessions": "“对话”中还有 {{count}} 个",
       "ask": {
         "plan": "计划等待你审阅",

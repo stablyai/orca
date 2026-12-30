@@ -3345,6 +3345,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前沒有需要你處理的事項",
+      "nothingWasWaiting": "截至 {{time}}，沒有等待你處理的事項",
       "moreInSessions": "「討論串」中還有 {{count}} 個",
       "ask": {
         "plan": "計畫等待你審閱",

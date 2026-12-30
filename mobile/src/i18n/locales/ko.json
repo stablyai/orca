@@ -3414,6 +3414,7 @@
     },
     "feed": {
       "nothingNeedsYou": "확인이 필요한 항목이 없습니다",
+      "nothingWasWaiting": "{{time}} 기준으로 대기 중인 항목이 없었습니다",
       "moreInSessions": "스레드에 {{count}}개 더",
       "ask": {
         "plan": "계획 검토 대기 중",
