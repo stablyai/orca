@@ -258,6 +258,17 @@ export async function handleDesktopHostAction(
     retainBackendSshHolds(parsed.value)
     return null
   }
+  if (parsed.op === 'isOwnAppProcess') {
+    const { isOwnAppProcess } =
+      await import('../../browser/network/tunnels/remote-browser-socks-client-owner')
+    return isOwnAppProcess(parsed.pid)
+  }
+  if (parsed.op === 'clearServerStorage') {
+    const { retireServerStorage } =
+      await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
+    retireServerStorage(parsed.environmentId, Promise.resolve())
+    return null
+  }
   if (parsed.op === 'clearSshBrowserStorage') {
     const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
     await clearTargetBrowserStorage(parsed.targetId)
