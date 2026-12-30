@@ -5,12 +5,15 @@ import type { TerminalModes } from '../../protocol/terminal-modes'
 import type { TerminalOwner } from '../../../../shared/terminal/pty/lifecycle/terminal-owner'
 import type { TerminalCheckpointFile } from '../../protocol/daemon-checkpoint-file'
 import type { TerminalHistoryLogContents } from '../storage/terminal-history-log'
-import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT as DAEMON_RESTORE_SCROLLBACK_ROWS } from '../../../../shared/terminal/replay/terminal-scrollback-policy'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from './cold-restore-replay-writer'
 import type { DurableHistoryReplayEmulator } from './durable-history-replay-emulator'
+import { historyDepthRows } from './terminal-history-depth'
 import { replayIncrementalLogBatches } from './terminal-history-probe'
+
+/** The `pendingOutputSeq` of history whose end is unreadable: no number may prove it complete. */
+export const CUT_LOG_SEQ = -1
 
 export type ColdRestoreInfo = {
   snapshotAnsi: string
@@ -22,6 +25,8 @@ export type ColdRestoreInfo = {
   rows: number
   scrollbackLines?: number
   pendingOutputSeq?: number
+  /** The last take the rows include, also when output after it could not be read. */
+  lastReadSeq?: number
   modes: TerminalModes
   pendingEscapeTailAnsi?: string
   lastTitle?: string
@@ -114,6 +119,11 @@ export function coldRestoreInfoFromSnapshot(
   }
 }
 
+function lastWholeBatchSeq(log: TerminalHistoryLogContents): number | undefined {
+  const last = log.batches.at(-1)?.seq
+  return last !== undefined && last === log.cutBatchSeq ? last - 1 : last
+}
+
 // Replay through the daemon emulator to preserve modes, alternate screens and snapshot normalization.
 export async function coldRestoreInfoFromIncrementalLog(opts: {
   sessionId: string
@@ -131,7 +141,7 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
   const emulator = new emulation.DurableHistoryReplayEmulator({
     cols: checkpoint?.cols ?? meta.cols,
     rows: checkpoint?.rows ?? meta.rows,
-    scrollback: DAEMON_RESTORE_SCROLLBACK_ROWS,
+    scrollback: historyDepthRows(),
     wslDistro,
     windowsPty: historyReplayWindowsPty(meta.resizeModel)
   })
@@ -155,13 +165,13 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     if (!(await replayIncrementalLogBatches(replay, log.batches))) {
       return { restoreInfo: null, readFailed: true }
     }
-    const lastBatch = log.batches.at(-1)!
+    const lastBatchSeq = log.truncatedTail ? CUT_LOG_SEQ : log.batches.at(-1)!.seq
     if (continueLogReplay) {
       continuing = true
       const continued = await continueLogReplay({
         emulator,
         replay,
-        lastBatchSeq: lastBatch.seq,
+        lastBatchSeq,
         cwd: restoredFolder(
           emulator.getCwd() ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? meta.cwd,
           meta
@@ -173,14 +183,14 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
       }
       continuing = false
     }
+    await emulator.limitDeepHistory(replay.replayedBytes)
     const snapshot = emulator.getSnapshot()
     const cwd = snapshot.cwd ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? null
     return {
-      restoreInfo: coldRestoreInfoFromSnapshot(
-        { ...snapshot, pendingOutputSeq: lastBatch.seq },
-        cwd,
-        meta
-      ),
+      restoreInfo: {
+        ...coldRestoreInfoFromSnapshot({ ...snapshot, pendingOutputSeq: lastBatchSeq }, cwd, meta),
+        lastReadSeq: lastWholeBatchSeq(log) ?? checkpoint?.pendingOutputSeq
+      },
       readFailed: log.truncatedTail,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }

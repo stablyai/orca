@@ -195,10 +195,17 @@ export function useHomeWorkspaceSections(args: {
     () => buildSectionRepoMap(projectCatalog.repos, rows, t),
     [projectCatalog.repos, rows, t]
   )
-  const uniqueRepos = useMemo(
-    () => buildFilterRepos([...repoById.values()], rows, t),
-    [repoById, rows, t]
-  )
+  // Every computer calls its own repos local, so same names are told apart one computer at a time.
+  const uniqueRepos = useMemo(() => {
+    const inCatalog = new Set(allRepos.map((repo) => repo.id))
+    const standIns = [...repoById.values()].filter((repo) => !inCatalog.has(repo.id))
+    return [
+      ...Object.entries(catalogs).map(([id, data]) => [
+        ...buildSectionRepoMap(catalogRepos(id, data.catalog), [], t).values()
+      ]),
+      standIns
+    ].flatMap((repos) => buildFilterRepos(repos, [], t))
+  }, [allRepos, catalogs, repoById, t])
   // Rows name their computer once more than one is listed, unless their section already does.
   const nameComputers = shown.length > 1 && !groupByComputer
   const hostContextOf = useMemo<WorktreeHostContextOf>(

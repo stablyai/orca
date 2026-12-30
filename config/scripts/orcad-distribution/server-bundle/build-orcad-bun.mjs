@@ -199,7 +199,7 @@ const baseBunArgs = [
   ...bunExternalModules.flatMap((mod) => ['--external', mod])
 ]
 if (aotOrderConfig.recordOrder) {
-  recordOrcadAotOrderProfile({
+  await recordOrcadAotOrderProfile({
     bunExecutable,
     root: ROOT,
     baseBunArgs,

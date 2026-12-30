@@ -48,6 +48,7 @@ const BOT_ITEMS_READ_OPS = [
 
 const BOT_ITEMS_WRITE_OPS = [
   'ackSlackIntent',
+  'setSlackIntentCard',
   'retireSlackIntents',
   'reconcileSlackIntents',
   'add',

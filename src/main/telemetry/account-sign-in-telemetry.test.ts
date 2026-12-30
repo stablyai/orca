@@ -826,6 +826,7 @@ describe('account_sign_in_result telemetry', () => {
       }
     )
 
+    const agyAdd = { provider: 'antigravity', kind: 'add' }
     expect(signInEvents().map((e) => e.properties)).toEqual([
       expect.objectContaining({
         provider: 'antigravity',
@@ -834,14 +835,9 @@ describe('account_sign_in_result telemetry', () => {
         result: 'ok',
         runtime: 'local'
       }),
-      expect.objectContaining({
-        provider: 'antigravity',
-        kind: 'add',
-        result: 'error',
-        reason: 'unknown'
-      }),
+      expect.objectContaining({ ...agyAdd, result: 'error', reason: 'save_failed' }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'error' }),
-      expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'refused' }),
+      expect.objectContaining({ ...agyAdd, result: 'refused', reason: 'subscription_required' }),
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
     ])
   })

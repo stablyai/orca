@@ -310,14 +310,17 @@ export function notifyLarkDispatchFailed(
 export async function replyLarkNote(
   client: LarkRestClient | null | undefined,
   messageId: string,
-  text: string
+  text: string,
+  /** Lark posts one note per id, however often it is sent. */
+  uuid?: string
 ): Promise<void> {
   await client
     ?.replyMessage({
       messageId,
       msgType: 'interactive',
       content: buildNoteCard(text),
-      replyInThread: false
+      replyInThread: false,
+      uuid
     })
     .catch(() => undefined)
 }

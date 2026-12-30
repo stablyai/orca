@@ -238,7 +238,7 @@ describe.skipIf(process.platform === 'win32')('ProviderRelayHost.spawn in a syst
     const env = { PATH: '/usr/bin:/bin' }
     const spec = { command, args, cwd: dir, env, ownerExecutable, exclusive: true as const }
     const result = await host.spawn(spec, 'chat-a', undefined, 'claude')
-    return { result, ran: () => readFile(ran, 'utf8') }
+    return { result, relay: host, spec, ran: () => readFile(ran, 'utf8') }
   }
 
   it('starts one agent without the scope when the scope ends before the agent', async () => {
@@ -246,6 +246,20 @@ describe.skipIf(process.platform === 'win32')('ProviderRelayHost.spawn in a syst
 
     expect(result).toHaveProperty('relayId')
     await expect.poll(ran).toBe('scope\nowner\nagent\n')
+  })
+
+  it('keeps the late owner gated and tries a scope again for the next agent', async () => {
+    const { result, relay, spec, ran } = await startThrough(
+      'if grep -q retired ran; then exec "$@"; fi; sleep 2; "$@"; echo retired >> ran',
+      '/bin/sh'
+    )
+
+    expect(result).toHaveProperty('relayId')
+    const first = 'scope\nowner\nagent\nowner\nretired\n'
+    await expect.poll(ran, { timeout: 3000 }).toBe(first)
+
+    expect(await relay.spawn(spec, 'chat-b', undefined, 'claude')).toHaveProperty('relayId')
+    await expect.poll(ran).toBe(`${first}scope\nowner\nagent\n`)
   })
 
   it('never tries again once the scope reached the agent', async () => {
