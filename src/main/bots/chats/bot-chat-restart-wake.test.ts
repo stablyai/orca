@@ -38,11 +38,15 @@ function runtimeAfter(
   const redriveRestoredStructuredMail = vi.fn()
   return {
     runtime: {
-      bots: { list: () => [], enabled },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
-      getOrchestrationDb: () => ({}) as never,
-      structuredAgentSessionLaunchContinuation: { continued },
-      redriveRestoredStructuredMail
+      parts: {
+        bots: { records: { list: () => [], enabled } },
+        orchestration: {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: isBotOwnChat is mocked and never reads the database.
+          getOrchestrationDb: () => ({}) as never
+        },
+        chats: { structuredAgentSessionLaunchContinuation: { continued } },
+        mail: { redriveRestoredStructuredMail }
+      }
     },
     redriveRestoredStructuredMail
   }

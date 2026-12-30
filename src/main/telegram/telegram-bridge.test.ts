@@ -2,8 +2,8 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { BotSchema, type Bot } from '#shared/bot-types'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type {
   ConversationEvent,
@@ -314,7 +314,7 @@ describe('TelegramBridge', () => {
       )
     ).toBe(true)
 
-    // A failed callback acknowledgement, then a refused answer: no check mark, prompt still open.
+    // Telegram's own failure loses no tap; a refused answer leaves no check mark, prompt still open.
     const tapAsOwner = async (updateId: number) => {
       const tap = await router.routeUpdate(CRED, {
         update_id: updateId,
@@ -333,11 +333,10 @@ describe('TelegramBridge', () => {
       errorCode: 500,
       description: 'Internal Server Error'
     })
-    await tapAsOwner(902)
-    expect(answerSpy).not.toHaveBeenCalled()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one refused Delivery from the accepted-only spy
     answerSpy.mockResolvedValueOnce({ outcome: 'refused', reason: 'chat_gone' } as never)
     await tapAsOwner(903)
+    expect(answerSpy).toHaveBeenCalledTimes(1)
     expect(fake.recordedCalls.some((c) => c.method === 'editMessageText')).toBe(false)
     await tapAsOwner(904)
     expect(fake.recordedCalls.some((c) => c.method === 'editMessageText')).toBe(true)

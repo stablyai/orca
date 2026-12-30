@@ -1,5 +1,5 @@
-import { indexAccountUsageObservations } from '../../../shared/agent-usage/rate-limits/account-usage-observations'
-import type { ProviderRateLimits } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { indexAccountUsageObservations } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { ActiveReadings } from './active-readings'
 import type { ClaudeUsageAccount } from './claude-usage-account'
 import type { CodexUsageAccount } from './codex-usage-account'

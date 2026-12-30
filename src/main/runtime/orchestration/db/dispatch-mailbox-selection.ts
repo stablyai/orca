@@ -1,4 +1,4 @@
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isEquivalentPaneKey } from './pane-key-match'
 
 /** Open, and not revoked: worker-stop revokes the capability at once, before the stop is proven and

@@ -123,7 +123,7 @@ export function useAgentHistoryHandoff(args: {
           fail(
             t(
               'agentHistory.handoff.noContext',
-              'No session context is available to continue in a new session.'
+              'No thread context is available to continue in a new thread.'
             )
           )
           return
@@ -140,7 +140,7 @@ export function useAgentHistoryHandoff(args: {
         fail(
           error instanceof Error
             ? error.message
-            : t('agentHistory.handoff.launchFailed', 'Could not start a new session.')
+            : t('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
         )
       } finally {
         setBusySessionId(null)

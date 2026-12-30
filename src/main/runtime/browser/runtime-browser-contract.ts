@@ -1,6 +1,7 @@
 import type { AgentBrowserBridge } from '../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../browser/browser-backend'
 import type { BrowserTabLiveRowFields } from '../../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
+import type { BrowserHostLeaseRegistry } from '../browser-host/leases/browser-host-lease-registry'
 import type { WindowRelayLists } from '../client/events/window-relay-guard'
 import type {
   RuntimeEdgeCommandController,
@@ -33,6 +34,8 @@ import type { RuntimeBrowserHostBindings } from './installation/runtime-browser-
 export type RuntimeBrowser = {
   readonly heldPageStarts: HeldPageStarts
   readonly browserHostBindings: RuntimeBrowserHostBindings
+  /** The paired desktops that host pages for this runtime, and the pages placed on them. */
+  readonly hostLeases: BrowserHostLeaseRegistry
   readonly serveBrowserTabs: ServeBrowserTabs
   readonly edgeCommands: RuntimeEdgeCommandController
   readonly clientHostedBrowserRows: ClientHostedBrowserRowPublisher
@@ -97,34 +100,3 @@ export type RuntimeBrowserDeps = {
   >
   workspaceCreation: Late<WorkspaceCreations, 'forgetWorktreeCreate'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const RUNTIME_BROWSER_API = [
-  'browserRpcRouting',
-  'createOwnListBrowserTab',
-  'describeClientHostedBrowserPage',
-  'emulatorPortsWatchedBy',
-  'ensureAgentBrowserBridge',
-  'flushBrowserMetadataChanges',
-  'getAgentBrowserBridge',
-  'getBrowserRemoteViewerPages',
-  'getEmulatorBridge',
-  'getOffscreenBrowserBackend',
-  'listClientHostedBrowserRows',
-  'notifyBrowserPageList',
-  'notifyBrowserProfilesChanged',
-  'rehydrateClientHostedBrowserPages',
-  'releaseRemovedWorktreeHostSessions',
-  'republishClientHostedBrowserRows',
-  'retireRuntimeOwnedBrowserSessionTab',
-  'serveBrowserPageNavigated',
-  'serveBrowserTabs',
-  'setAgentBrowserBridge',
-  'setAgentBrowserBridgeLoader',
-  'setBrowserTabLiveRowReader',
-  'setEmulatorBridge',
-  'setEmulatorBridgeLoader',
-  'setOffscreenBrowserBackend',
-  'showServerPagePopupToClient',
-  'windowBrowserPageChanged'
-] as const

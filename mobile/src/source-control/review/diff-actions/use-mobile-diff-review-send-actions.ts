@@ -240,7 +240,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         () => reviewTerminalListRead.interpret(response),
         translate(
           'session.useDiffReviewSendActions.loadSessionsFailed',
-          'Unable to load agent sessions'
+          'Unable to load agent threads'
         )
       )
       updateSendSheet({ kind: 'ready', terminals })
@@ -252,7 +252,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               ),
         terminals: []
       })
@@ -270,7 +270,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
       () => reviewTerminalListRead.interpret(response),
       translate(
         'session.useDiffReviewSendActions.loadSessionsFailed',
-        'Unable to load agent sessions'
+        'Unable to load agent threads'
       )
     )
   }, [client, connState, worktreeId])
@@ -288,7 +288,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
             ? err.message
             : translate(
                 'session.useDiffReviewSendActions.loadSessionsFailed',
-                'Unable to load agent sessions'
+                'Unable to load agent threads'
               )
         )
         return

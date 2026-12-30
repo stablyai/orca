@@ -2,7 +2,7 @@ import { BrowserWindow, dialog, type WebContents } from 'electron'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { translateMain } from '../../i18n/main-i18n'
-import type { OrcaProfileAppExit } from '../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileAppExit } from '#shared/orca-profiles/orca-profiles'
 
 type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 

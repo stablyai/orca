@@ -4,7 +4,7 @@ import type {
   PanZoomViewport
 } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching-input'
+import { keybindingMatchesInput } from '#shared/keybindings/matching-input'
 import type { NativeChatNoteMark } from './native-chat-media-notes'
 import type { NativeChatNotesEditor } from './use-native-chat-notes-editor'
 
@@ -150,6 +150,10 @@ export function handleNativeChatMediaEscape(
   }
 ): void {
   event.preventDefault()
+  // Holding Escape to dismiss a note or the list must not also close the viewer.
+  if (event.repeat) {
+    return
+  }
   if (editor.status?.kind === 'error' && editor.status.asking) {
     editor.setStatus({ ...editor.status, asking: false })
   } else if (editor.pending || editor.editing) {

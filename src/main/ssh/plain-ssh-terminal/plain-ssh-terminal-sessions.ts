@@ -1,12 +1,12 @@
 /** Offer one ephemeral unmanaged SSH session per blocked-migration host; no workspace persistence, agent/status or connected-host state. End on SSH exit, window close/reload or app quit. */
 import { randomUUID } from 'node:crypto'
 import type * as pty from 'node-pty'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type {
   PlainSshTerminalEvent,
   PlainSshTerminalOpenResult
-} from '../../../shared/terminal/runtime/plain-ssh-terminal'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/terminal/runtime/plain-ssh-terminal'
+import { errorMessage } from '#shared/errors/error-message'
 import { isInheritedVsCodeGitAskpassDead } from '../../pty/shell-startup/vscode-git-askpass-env'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { spawnPtyExecutable } from '../../providers/local-pty/local-pty-executable-spawn'

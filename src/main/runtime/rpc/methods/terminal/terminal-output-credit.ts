@@ -20,7 +20,7 @@ export const TERMINAL_QUERY_REPLAY_MAX_CHARS = 16 * 1024
 // Fixed, in code units: the client counts decoded text. The multiplex's 2 MiB max queued ~2 s on an 8 Mbit/s relay.
 const OUTPUT_CREDIT_WINDOW_UNITS = 512 * 1024
 
-type PendingEscape = { seq: number; data: string }
+type PendingEscape = { seq: number; data: string; tail: string }
 type HeldOutput = TerminalOutputChunk & { replayedQueries?: true }
 
 export type TerminalOutputCredit = {
@@ -38,30 +38,42 @@ export type TerminalOutputCredit = {
 }
 
 // A recovery cut can cross multiple held writes. Require the original bytes at the snapshot sequence.
-function coveredEscapeTail(covered: TerminalOutputChunk[], seq: number, tail?: string): string {
+function coveredEscapeTail(
+  covered: TerminalOutputChunk[],
+  seq: number,
+  snapshotTail: string,
+  pending: string
+): string {
+  // Snapshots normalize C1 openers to ESC pairs, or omit them when they start in ground.
+  const c1 = pending[0] === '\x90' || pending[0] === '\x9b' || pending[0] === '\x9d'
+  const normalized = c1
+    ? `\x1b${String.fromCharCode(pending.charCodeAt(0) - 0x40)}${pending.slice(1)}`
+    : ''
+  const tail = snapshotTail || normalized
   if (
     !tail ||
     tail.length > MAX_PARTIAL_ESCAPE_TAIL_LENGTH ||
     extractPartialEscapeTail(tail) !== tail ||
-    // Embedded controls may have run already, and malformed non-ASCII can return xterm to ground.
-    /[^\x20-\x7e]/.test(tail.slice(1))
+    // oxlint-disable-next-line no-control-regex -- xterm collects BEL as data inside a DCS query.
+    (/[^\x20-\x7e]/.test(tail.slice(1)) && !/^\x1bP[$+]q[\x07\x20-\x7e]*$/.test(tail))
   ) {
     return ''
   }
-  let remaining = tail.length
+  const raw = tail === normalized ? pending : tail
+  let remaining = raw.length
   for (let i = covered.length - 1; i >= 0 && remaining > 0; i--) {
     const { data, meta } = covered[i]!
     if (meta?.seq !== seq || meta.transformed || meta.rawLength !== data.length) {
       return ''
     }
     const offset = Math.max(0, remaining - data.length)
-    if (!data.endsWith(tail.slice(offset, remaining))) {
+    if (!data.endsWith(raw.slice(offset, remaining))) {
       return ''
     }
     remaining = offset
     seq -= data.length
   }
-  return remaining === 0 ? tail : ''
+  return remaining === 0 ? raw : ''
 }
 
 // Keep the prefix and continuation in one span so another snapshot can trim both.
@@ -74,7 +86,7 @@ function restorePendingEscape(chunk: TerminalOutputChunk, pending: PendingEscape
     meta.seq === pending.seq + data.length
   ) {
     chunk.data = pending.data + data
-    chunk.bytes += pending.data.length
+    chunk.bytes += terminalStreamByteLength(pending.data)
     chunk.meta = { ...meta, rawLength: chunk.data.length }
   }
 }
@@ -116,7 +128,8 @@ export function createTerminalOutputCredit(options: {
       const scan = scanTerminalReplyQuerySequences(
         chunk.data,
         seq - chunk.data.length,
-        queryScanState
+        queryScanState,
+        { ascii: chunk.data.length === chunk.bytes }
       )
       queryScanState = scan.state
       for (const query of scan.queries) {
@@ -177,9 +190,14 @@ export function createTerminalOutputCredit(options: {
     collectDroppedQueries(covered)
     held = kept
     // A second image at the same cut may arrive before any more live bytes.
-    if (pendingEscape?.seq !== snapshotSeq || pendingEscape.data !== escapeTail) {
-      const tail = coveredEscapeTail(covered, snapshotSeq, escapeTail)
-      pendingEscape = tail ? { seq: snapshotSeq, data: tail } : undefined
+    if (pendingEscape?.seq !== snapshotSeq || pendingEscape.tail !== escapeTail) {
+      pendingEscape = undefined
+      if (escapeTail !== undefined) {
+        const data = coveredEscapeTail(covered, snapshotSeq, escapeTail, queryScanState.pending)
+        if (data) {
+          pendingEscape = { seq: snapshotSeq, data, tail: escapeTail }
+        }
+      }
     }
     if (pendingEscape && held[0]) {
       restorePendingEscape(held[0], pendingEscape)

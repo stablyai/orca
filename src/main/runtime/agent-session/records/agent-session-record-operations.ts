@@ -2,7 +2,7 @@ import {
   agentSessionOperationKey,
   type AgentSessionOperationDecision,
   type AgentSessionOperationRow
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+} from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import type { JournalOperationReceipt } from '../../../native-chat/agent-session-journal/writing/journal-row-writer'
 import { isAgentSessionClaimKeyVerifiable } from '../ownership/agent-session-claim-key-retention'
 import {

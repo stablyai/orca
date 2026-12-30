@@ -1,11 +1,11 @@
 import type { Agent } from 'node:http'
 import { Agent as HttpsAgent } from 'node:https'
 import type WebSocket from 'ws'
-import { forEachWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { forEachWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import {
   createEnvProxiedWebSocket,
   resolveEnvProxyUrlForWebSocket
-} from '../../../../shared/network/websocket/env-proxy-websocket-agent'
+} from '#shared/network/websocket/env-proxy-websocket-agent'
 import type { RpcTransport } from '../transport'
 import {
   attachRelayDataSocketLifecycle,

@@ -1,6 +1,6 @@
 /** The profile state of worktrees that moved out of a distro to other folders. */
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { MovedFolders } from '../../../shared/wsl-move/moved-folder-path'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { MovedFolders } from '#shared/wsl-move/moved-folder-path'
 import { movedFolderPathMap } from './rekey-path-map'
 import { rekeySavedState, type SavedStateRekey } from './saved-state-rekey'
 

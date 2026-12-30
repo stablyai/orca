@@ -1,5 +1,5 @@
-import { usageResetTimes } from '../../../shared/agent-usage/rate-limits/without-reset-windows'
-import { validResetAt } from '../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { usageResetTimes } from '#shared/agent-usage/rate-limits/without-reset-windows'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   INACTIVE_CODEX_PROBE_STAGGER_MS,
   MIN_REFETCH_MS,

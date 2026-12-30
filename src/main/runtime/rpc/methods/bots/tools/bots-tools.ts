@@ -1,9 +1,9 @@
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { botToolsEpoch, forgetBotToolsEpoch } from '../../../../../bots/tools/bot-tools-revision'
 import { join } from 'node:path'
-import { requireLegacyAgentSessionAccountHome } from '../../../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { BotOwnTool, BotToolServer } from '../../../../../../shared/bot-tools'
-import type { Bot, BotAgent } from '../../../../../../shared/bot-types'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { BotOwnTool, BotToolServer } from '#shared/bot-tools'
+import type { Bot, BotAgent } from '#shared/bot-types'
 import {
   BotToolAdd,
   BotToolUpdate,
@@ -11,7 +11,7 @@ import {
   BotToolTarget,
   BotToolsList,
   BotToolProblems
-} from '../../../../../../shared/rpc-contract/bots-tools-params'
+} from '#shared/rpc-contract/bots-tools-params'
 import { botHomeFolder } from '../../../../../bots/workspaces/bot-home'
 import { resolveBotMcpWorkspaceKey } from '../../../../../bots/workspaces/bot-project-session-context'
 import { forgetBotToolCredentialsAsync } from '../../../../../bots/tools/bot-tool-credentials-async'
@@ -45,7 +45,7 @@ import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck
 } from '../../../../../mcp-servers/mcp-host-list-health-checks'
-import { parseBotToolPaste } from '../../../../../../shared/bot-tool-paste'
+import { parseBotToolPaste } from '#shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../../../bots/tools/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../../../claude/structured/launch/claude-config-dir-pin'
 import { lazyAgentAccountLaunchContext } from '../../../../agent-session/launch/structured-agent-account-launch-env'
@@ -56,13 +56,14 @@ import { appendOrcaChatCard } from '../../../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../../../core'
 import { notifyAfterToolWrite, refuseFromLook, targetBot } from './tools-target'
 import { problemsClient } from '../../problems-client'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 const botToolSignInFolder = (botId: string): string =>
   join(getProfileUserDataPath(), 'bot-tool-sign-in', botId)
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
-  const bots = rt.bots.list()
+  const bots = rt.parts.bots.records.list()
   const current = bots.find((entry) => entry.id === bot.id)
   return toolsHomeFor(rt, agent, {
     botId: bot.id,
@@ -154,7 +155,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.list',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotToolsList,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -171,7 +172,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.problems',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotToolProblems,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -194,7 +195,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.cancelProblems',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotToolsList,
     handler: (params, context) => {
       // Only this caller lets go of the bot's checks; another caller's keeps running.
@@ -247,8 +248,9 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.details',
-    ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotToolTarget,
     handler: async (params, context) =>
       readBotToolDetails(

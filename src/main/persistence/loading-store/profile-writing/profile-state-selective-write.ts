@@ -5,7 +5,7 @@ import type {
   ProfileStatePersistenceAuthority
 } from './profile-state-authority'
 import type { StateSerializationSecretHandlingOperations } from './state-serialization-secret-handling'
-import type { AutomationRun } from '../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { AutomationRunsPatchInput } from '../../profile-state/automation-runs/profile-state-automation-runs-model'
 import type { ProfileStateDomainPatch } from '../../profile-state/documents/profile-state-domain-patches'
 import type { WorkspaceSessionSaveCandidate } from './workspace-session-save-baseline'

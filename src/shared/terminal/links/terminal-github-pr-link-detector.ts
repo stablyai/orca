@@ -130,6 +130,8 @@ function isTerminalUrlTerminator(char: string): boolean {
     char === "'" ||
     char === '<' ||
     char === '>' ||
+    // Why: `|` ends a URL in unspaced shell pipes (`gh pr view --json url -q .url|pbcopy`) and table cells, as in HTTP_URL_EXCLUDED_CHARS.
+    char === '|' ||
     /\s/.test(char) ||
     (char.charCodeAt(0) > 0x7f && isProseUrlTerminator(char))
   )
@@ -145,10 +147,19 @@ function isTerminalOscBoundary(value: string, index: number): boolean {
   return next === '\\' || next === ']'
 }
 
+// Why: a `](` starts a Markdown link target (`[https://a.com/x](https://a.com/y)`), as in terminal-http-url-extraction.
+function isMarkdownLinkTargetStart(value: string, index: number): boolean {
+  return value.charCodeAt(index) === 0x28 && value.charCodeAt(index - 1) === 0x5d
+}
+
 function findTerminalUrlCandidateEnd(value: string, start: number): number {
   const scanEnd = Math.min(value.length, start + MAX_TERMINAL_GITHUB_PR_URL_LENGTH + 1)
   for (let index = start; index < scanEnd; index += 1) {
-    if (isTerminalUrlTerminator(value.charAt(index)) || isTerminalOscBoundary(value, index)) {
+    if (
+      isTerminalUrlTerminator(value.charAt(index)) ||
+      isTerminalOscBoundary(value, index) ||
+      isMarkdownLinkTargetStart(value, index)
+    ) {
       return index
     }
   }

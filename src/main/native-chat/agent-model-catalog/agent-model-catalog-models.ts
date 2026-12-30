@@ -114,7 +114,8 @@ export function mergedAgentModelCatalogModels(
     const {
       efforts: keptEfforts,
       effortsKnown,
-      chatEfforts
+      chatEfforts,
+      ultracodeAtAnyLevel
     } = modelSpecificEfforts
       ? model.effortsKnown === false && olderModel
         ? olderModel
@@ -139,11 +140,16 @@ export function mergedAgentModelCatalogModels(
       declaredDefaultEffort: _declaration,
       effortsKnown: _known,
       chatEfforts: _newerChatEfforts,
+      ultracodeAtAnyLevel: _newerUltracode,
       ...rest
     } = model
     return {
       ...rest,
-      ...(chatEfforts && efforts === keptEfforts ? { chatEfforts } : {}),
+      // A running chat's rows cannot say this; only the listing knows the CLI.
+      ...(listed?.terminalIgnoresEffort ? { terminalIgnoresEffort: true as const } : {}),
+      ...(chatEfforts && efforts === keptEfforts
+        ? { chatEfforts, ...(ultracodeAtAnyLevel ? { ultracodeAtAnyLevel } : {}) }
+        : {}),
       // Efforts stay unknown only when neither listing knows this model's menu.
       ...(effortsKnown === false ? { effortsKnown } : {}),
       // Without discovery/configuration, live flags are the only available default evidence.

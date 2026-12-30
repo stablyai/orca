@@ -34,3 +34,7 @@ function normalizeWslDistro(wslDistro: string | null | undefined): string | null
   const trimmed = wslDistro?.trim()
   return trimmed ? trimmed : null
 }
+
+export function comparableCodexLane(key: string): string {
+  return key.startsWith('wsl:') ? key.toLowerCase() : key
+}

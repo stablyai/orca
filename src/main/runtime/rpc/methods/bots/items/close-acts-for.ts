@@ -1,8 +1,8 @@
 // Whom a bot's closing item was for, kept on the close so the journal says whose work it was.
-import type { BotRequestAsker } from '../../../../../../shared/bots/access/bot-acts-for'
+import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
-import type { RpcContext } from '../../../core'
 import type { BotItemWriter } from './items-caller'
 import { readFirstMessageActsFor } from '../../orchestration/messaging/bot-first-message-acts-for'
 
@@ -11,8 +11,11 @@ import { readFirstMessageActsFor } from '../../orchestration/messaging/bot-first
  *  is already open (never opening one); unknown, never the owner, when none says. */
 export async function closingChatActsFor(
   context: {
-    runtime: Pick<RpcContext['runtime'], 'getOrchestrationDb'> & {
-      botItems: { store: () => Pick<BotItemsRemote, 'madeActsFor'> }
+    runtime: {
+      parts: {
+        orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
+        bots: { botItems: { store: () => Pick<BotItemsRemote, 'madeActsFor'> } }
+      }
     }
   },
   writer: { actor: Pick<BotItemWriter['actor'], 'chatId'> },
@@ -20,14 +23,14 @@ export async function closingChatActsFor(
 ): Promise<BotRequestAsker[]> {
   try {
     // An unreadable item falls back to the chat, as before Orca kept it.
-    const saved = await context.runtime.botItems
+    const saved = await context.runtime.parts.bots.botItems
       .store()
       .madeActsFor(uid)
       .catch(() => null)
     if (saved) {
       return keptAskers(saved)
     }
-    const db = context.runtime.getOrchestrationDb()
+    const db = context.runtime.parts.orchestration.getOrchestrationDb()
     const root = writer.actor.chatId
     const recorded = db.botConversationActsFor.getBotConversationActsFor(root)?.actsFor
     const host = getStructuredAgentSessionHost()

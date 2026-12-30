@@ -8,7 +8,7 @@ import {
   recordForwardStarted
 } from './ssh-port-forward-unrestored'
 import { forwardKey, nextSavedPortForwards, type ForwardMapping } from './saved-port-forward-list'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** Retain inactive saved forwards across edits; dropped excludes the removed/replaced mapping (#32484). */
 export function persistPortForwards(targetId: string, dropped?: ForwardMapping): void {

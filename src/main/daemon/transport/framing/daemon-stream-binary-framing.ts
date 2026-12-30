@@ -79,7 +79,13 @@ export function encodeBinaryStreamDataFrame(
       type: 'event',
       event: 'data',
       sessionId,
-      payload: { ...payload, data }
+      payload: {
+        seq: payload.seq,
+        rawLength: payload.rawLength,
+        sequenceChars: payload.sequenceChars,
+        transformed: payload.transformed,
+        data
+      }
     })
     return FRAME_HEADER_BYTES + Buffer.byteLength(json, 'utf8') <= maxFrameBytes
       ? encodeBinaryStreamJsonFrame(json)

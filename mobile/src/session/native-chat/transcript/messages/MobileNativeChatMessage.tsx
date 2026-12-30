@@ -58,6 +58,7 @@ const ASK_PROMPT_TARGET = { kind: 'ask' } as const
 
 function MobileNativeChatMessageImpl({
   message: rowMessage,
+  groupPostText,
   rowKey,
   runOwner,
   mayStillGrow = false,
@@ -116,6 +117,7 @@ function MobileNativeChatMessageImpl({
   const run = useMemo(() => (workRun ? nativeChatWorkRunEntries(workRun) : null), [workRun])
   const tools = run?.blocks ?? ownTools
   const asides = useMobileNativeChatRunAsides(run, {
+    t,
     fontScale,
     live: activeTurnIsWorking === true,
     openReasoning,
@@ -241,6 +243,7 @@ function MobileNativeChatMessageImpl({
       draws && (
         <View style={styles.row} testID={mobileNativeChatRowId(rowId)}>
           <MobileNativeChatReasoningRow
+            t={t}
             message={message}
             markdown={markdown}
             fontScale={fontScale}
@@ -272,7 +275,7 @@ function MobileNativeChatMessageImpl({
           userMessage
           fontScale={fontScale}
           onLongPress={onLongPress}
-          {...userProseText(message, text)}
+          {...userProseText(message, groupPostText ?? text)}
         />
         <TextAttachmentActions
           text={text}
@@ -288,7 +291,7 @@ function MobileNativeChatMessageImpl({
           fontScale={fontScale}
           onLongPress={onLongPress}
           renderVisual={message.role === 'assistant' ? renderVisual : undefined}
-          text={text}
+          text={groupPostText ?? text}
           growing={block === growingBlock}
           revealing={revealing}
         />

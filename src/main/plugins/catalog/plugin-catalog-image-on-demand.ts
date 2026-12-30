@@ -1,9 +1,9 @@
-import type { PluginMarketplace } from '../../../shared/plugins/catalog/plugin-marketplace'
-import { PLUGIN_IMAGE_MIME } from '../../../shared/plugins/images/plugin-image-format'
+import type { PluginMarketplace } from '#shared/plugins/catalog/plugin-marketplace'
+import { PLUGIN_IMAGE_MIME } from '#shared/plugins/images/plugin-image-format'
 import {
   PLUGIN_IMAGE_RULES,
   type PluginImageKind
-} from '../../../shared/plugins/images/plugin-image-fields'
+} from '#shared/plugins/images/plugin-image-fields'
 import type { PluginImageCache } from '../media/plugin-image-cache'
 import type { CheckedPluginImage } from '../media/plugin-image-read'
 import type {

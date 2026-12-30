@@ -1,16 +1,16 @@
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { WORKTREE_ID_SEPARATOR } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
+} from '#shared/execution-host/execution-host'
+import { WORKTREE_ID_SEPARATOR } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
 import {
   composeWorktreeHostIdentity,
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/worktree/host-qualified-identity'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import { resolveAliasIdentityKey } from './worktree-identity-alias'
 import {
   getIndexedWorktreeIdentityAliases,

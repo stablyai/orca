@@ -67,10 +67,20 @@ export function buildDaemonHandoverContext(
   automaticWork: DaemonAutomaticWorkGuard
 ) {
   return {
-    hostHandover: () => ({
-      ...deps.host.getHandoverAccess(),
-      ledgerDir: deps.launchEndpoint.hostTerminalLedgerDir
-    }),
+    hostHandover: () => {
+      const access = deps.host.getHandoverAccess()
+      return {
+        sessions: access.sessions,
+        pendingCreations: access.pendingCreations,
+        getKilledTombstoneIds: access.getKilledTombstoneIds,
+        addKilledTombstone: access.addKilledTombstone,
+        isAutomaticSession: access.isAutomaticSession,
+        onAdoptedSessionsAdded: access.onAdoptedSessionsAdded,
+        onAdoptedSessionExit: access.onAdoptedSessionExit,
+        reportReadinessEvent: access.reportReadinessEvent,
+        ledgerDir: deps.launchEndpoint.hostTerminalLedgerDir
+      }
+    },
     stopHostTerminals: automaticWork.gate.stopHostTerminals,
     connections: () => deps.connections,
     admission: () => deps.admission,

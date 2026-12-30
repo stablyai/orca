@@ -1,7 +1,7 @@
 import {
   isTestRelayRuntimeDevice,
   runtimeRelayPairingTestSwitchOn
-} from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
+} from '#shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { RelayDeviceBinding } from '../../../mobile-cloud-relay/pairing/relay-revoke-outbox'
 import type { HostPairingIdentity } from './host-pairing-identity'
 import type { RelayPairingLink } from './relay-pairing-link'

@@ -19,11 +19,6 @@ export function clearMobileNativeChatInputStale(terminal: string): void {
   staleInputTerminals.delete(terminal)
 }
 
-/** Test-only: module scope outlives a single test's hooks. */
-export function resetMobileNativeChatStaleInputForTests(): void {
-  staleInputTerminals.clear()
-}
-
 /** Clears a marked terminal's unsubmitted input line before a write that could
  *  submit it, consuming the marker only once the host accepts the clear.
  *

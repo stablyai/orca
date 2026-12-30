@@ -4,9 +4,9 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import type { PRCheckJob } from '../../../../../../shared/github/checks/check-types'
+import type { PRCheckJob } from '#shared/github/checks/check-types'
 import type { CheckDetailsReadingOwner } from '@/components/editor/check-details/reading/check-details-reading-owner'
-import { resolveStepOutcome } from '../../../../../../shared/source-control/checks/pr-check-step-status'
+import { resolveStepOutcome } from '#shared/source-control/checks/pr-check-step-status'
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { useCheckLogReadingPosition } from './use-check-log-reading-position'
 
@@ -138,7 +138,8 @@ export function CheckJobLogTail({
     job.status === 'in_progress' ||
     job.status === 'running' ||
     job.status === 'pending'
-  if (!logTail && !job.logState && !running && resolveStepOutcome(job) !== 'failure') {
+  const failed = resolveStepOutcome(job) === 'failure'
+  if (!logTail && !running && !failed && (!job.logState || job.logState === 'not_requested')) {
     return null
   }
 

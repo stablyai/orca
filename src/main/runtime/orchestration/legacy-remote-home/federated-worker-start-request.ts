@@ -6,6 +6,7 @@ import {
   ORCHESTRATION_FEDERATION_LIFECYCLE_SETTLEMENT_RUNTIME_CAPABILITY
 } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import type { OrchestrationEntryCaller } from '../addressing/orchestration-caller-identity'
+import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type { RpcCallerScope } from '../../rpc/callers/rpc-caller-scope'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
@@ -25,6 +26,10 @@ export type FederatedWorkerStartRequest = {
   callerSession?: OrchestrationEntryCaller
   /** Who the call came from (`startingDispatchCreator`): whose work this worker is. */
   callerScope?: RpcCallerScope
+  /** Whom the turn it was called from is for (`startedWorkIsFor`). */
+  startedFor?: readonly BotRequestAsker[]
+  /** The handoff mail this worker is started for (`handoffOfWorkerStart`). */
+  handoffMessageId?: string
 }
 
 export function workerFederationProtocol(capabilities: RuntimeStatus['capabilities']) {

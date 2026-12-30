@@ -66,6 +66,7 @@ export type MainWindowFocusLifecycle = {
   isFloatingTerminalInputFocused: () => boolean
   isMarkdownEditorFocused: () => boolean
   isRendererProcessGone: () => boolean
+  notifyQuitAborted: () => void
   isShortcutRecorderFocused: () => boolean
   isTerminalInputFocused: () => boolean
   /** Relays powerMonitor 'resume' so a suspend-frozen recovery-reload timer does not fire against an unbudgeted load. */
@@ -132,7 +133,9 @@ export function installMainWindowFocusLifecycle(args: {
     rendererWebContentsId
   })
   let recoveryEpoch = 0
+  let lastLoadedEpoch = 0
   let disposed = false
+  let retryAfterQuitAbort: (() => void) | null = null
   const scheduleRendererRecovery = (details: Electron.RenderProcessGoneDetails): void => {
     if (
       rendererRecoveryTimer ||
@@ -144,6 +147,25 @@ export function installMainWindowFocusLifecycle(args: {
       mainWindow.isDestroyed()
     ) {
       return
+    }
+    if (details.reason === 'launch-failed') {
+      const current = (): boolean => !disposed && rendererProcessGone && lastGoneDetails === details
+      const retry = (): void => {
+        if (current()) {
+          scheduleRendererRecovery(details)
+        }
+      }
+      const resume = (): void => {
+        // Another window can still cancel a Quit chosen in the low-memory dialog.
+        if (opts?.getIsQuitting?.()) {
+          retryAfterQuitAbort = retry
+        } else {
+          retry()
+        }
+      }
+      if (recoveryReloadWatchdog.deferLaunchForLowCommitPrompt({ current, resume })) {
+        return
+      }
     }
     const epoch = ++recoveryEpoch
     // Preload during the recovery delay so the watchdog is ready before the timer fires.
@@ -202,7 +224,24 @@ export function installMainWindowFocusLifecycle(args: {
           if (launchFailed) {
             const subject = { details, recentRecoveryCount: launchFailureBackoff.attempts() }
             if (launchRetryDelayMs === null) {
-              watchdog.escalate(subject, 'launch-failed')
+              watchdog.escalate(
+                {
+                  ...subject,
+                  launchState: () => {
+                    // A workspace selection can reload this same window underneath the dialog.
+                    if (!rendererProcessGone && rendererLiveness.hasLoadedDocument()) {
+                      return 'recovered'
+                    }
+                    // Duplicate launch failures can also arrive after the prompt opens.
+                    return lastLoadedEpoch < epoch &&
+                      lastGoneDetails?.reason === details.reason &&
+                      lastGoneDetails.exitCode === details.exitCode
+                      ? 'exhausted'
+                      : 'superseded'
+                  }
+                },
+                'launch-failed'
+              )
             } else {
               watchdog.issue(details, subject.recentRecoveryCount)
             }
@@ -264,6 +303,7 @@ export function installMainWindowFocusLifecycle(args: {
   rendererWebContents.on('did-finish-load', () => {
     rendererProcessGone = false
     recoveryEpoch += 1
+    lastLoadedEpoch = recoveryEpoch
     clearRendererRecoveryTimer()
     launchFailureBackoff.reset()
     recoveryReloadWatchdog.notifyDocumentLoaded()
@@ -288,6 +328,11 @@ export function installMainWindowFocusLifecycle(args: {
     isRendererProcessGone: () => rendererProcessGone,
     isShortcutRecorderFocused: focusMirror.isShortcutRecorderFocused,
     isTerminalInputFocused: focusMirror.isTerminalInputFocused,
+    notifyQuitAborted: () => {
+      const retry = retryAfterQuitAbort
+      retryAfterQuitAbort = null
+      retry?.()
+    },
     notifySystemResume: recoveryReloadWatchdog.notifySystemResume
   }
 }

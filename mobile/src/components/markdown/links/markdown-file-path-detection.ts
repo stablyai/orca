@@ -2,7 +2,11 @@
 
 import { parseFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
 import type { FileLinkExists } from '../../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
-import { parseNativeChatLineFragment } from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
+import {
+  decodeNativeChatLiteralFileHref,
+  isMarkdownFileLinkPath,
+  parseNativeChatLineFragment
+} from '../../../../../src/shared/native-chat/file-access/native-chat-href-routing'
 import {
   detectTerminalFileUriLinks,
   parseTerminalFileUriDestination
@@ -129,12 +133,21 @@ export function splitFilePathLineSuffix(pathText: string): {
   line: number | null
   column: number | null
 } {
+  const literal = decodeNativeChatLiteralFileHref(pathText)
+  if (literal) {
+    return { path: literal, line: null, column: null }
+  }
   if (/^file:\//i.test(pathText)) {
     const fileUri = parseTerminalFileUriDestination(pathText)
     if (fileUri) {
       const hashIndex = pathText.indexOf('#')
       const fragment =
-        hashIndex === -1 ? null : parseNativeChatLineFragment(pathText.slice(hashIndex + 1))
+        hashIndex === -1
+          ? null
+          : parseNativeChatLineFragment(
+              pathText.slice(hashIndex + 1),
+              isMarkdownFileLinkPath(fileUri.pathText)
+            )
       if (fragment) {
         return { path: fileUri.pathText, line: fragment.line, column: fragment.column }
       }

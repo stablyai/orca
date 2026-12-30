@@ -9,6 +9,7 @@ import type { DiffSection } from '@/components/editor/diff/sections/diff-section
 import { getCombinedDiffBranchEntriesInTreeOrder } from '../../editor/combined-diff/browse-files/combined-diff-file-tree-filter'
 import type { CombinedDiffFileTreeEntry } from '../../editor/combined-diff/resolve-changes/combined-diff-section-identity'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { GitBranchChangeEntry } from '../../../../../shared/git/diff/git-diff-compare-types'
 import { isPRFileViewed } from '@/components/github/pr-file-content-size'
 import {
@@ -35,8 +36,6 @@ import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 type PRFilesCombinedDiffSectionsProps = PRFilesCombinedDiffViewerProps & {
   signature: string
-  sideBySide: boolean
-  setSideBySide: React.Dispatch<React.SetStateAction<boolean>>
   fileTreeCollapsed: boolean
   setFileTreeCollapsed: (next: boolean) => void
 }
@@ -57,8 +56,7 @@ export function PRFilesCombinedDiffViewer(
       }),
     [baseSha, files, headSha, prNumber, prRepo, repoId]
   )
-  // Why: view preferences outlive a diff-set swap, so they live above the keyed subtree.
-  const [sideBySide, setSideBySide] = useState(false)
+  // Why: the file tree choice outlives a diff-set swap, so it lives above the keyed subtree.
   const [fileTreeCollapsed, setFileTreeCollapsed] = useState(false)
   // Remount on signature changes to retire sections, loaded indices and in-flight results together.
   return (
@@ -66,8 +64,6 @@ export function PRFilesCombinedDiffViewer(
       key={signature}
       {...props}
       signature={signature}
-      sideBySide={sideBySide}
-      setSideBySide={setSideBySide}
       fileTreeCollapsed={fileTreeCollapsed}
       setFileTreeCollapsed={setFileTreeCollapsed}
     />
@@ -89,12 +85,11 @@ function PRFilesCombinedDiffSections({
   onCommentAdded,
   onViewedChange,
   signature,
-  sideBySide,
-  setSideBySide,
   fileTreeCollapsed,
   setFileTreeCollapsed
 }: PRFilesCombinedDiffSectionsProps): React.JSX.Element {
   const isDark = useDocumentDarkTheme()
+  const sideBySide = useAppStoreKey('settings', (s) => s?.diffDefaultView === 'side-by-side')
   // The keyed mount fixes this file set; state preserves its identity without a render-time ref cache.
   const [entries] = useState<GitBranchChangeEntry[]>(() =>
     getCombinedDiffBranchEntriesInTreeOrder('commit', files.map(gitHubPRFileToBranchEntry))
@@ -342,7 +337,6 @@ function PRFilesCombinedDiffSections({
       sideBySide={sideBySide}
       setFileTreeCollapsed={setFileTreeCollapsed}
       setAllSectionsCollapsed={setAllSectionsCollapsed}
-      setSideBySide={setSideBySide}
       entries={entries}
       sectionIndexByKey={sectionIndexByKey}
       activeTreeSectionKey={activeTreeSectionKey}

@@ -1,5 +1,5 @@
 // What each device shows of a workspace's tabs, and moving a replaced chat's successor into its place.
-import type { RuntimeMobileSessionTabsResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { StoredClientSessionTabSelection } from './client-session-tab-closed-selection'
 import { topLevelTabId } from './client-session-tab-selection-projection'
 

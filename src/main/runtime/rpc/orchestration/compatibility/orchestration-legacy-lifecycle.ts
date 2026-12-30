@@ -4,6 +4,7 @@ import type { MessageType } from '../../../orchestration/db/orchestration-record
 import { OrchestrationError } from '../../../orchestration/orchestration-error'
 import { refuseReplayOnly } from '../../../orchestration/db/mutation-receipts/replay-only-request'
 import { bindCoordinatorMutationPayload } from '../../../orchestration/workers/reports/dispatch-message-binding'
+import type { OrchestrationSendResult } from '#shared/orchestration/mailbox/orchestration-send-result'
 import type { LegacyCompatibilityAuthority } from './orchestration-legacy-authority'
 import {
   inferLegacyWorkerOutcome,
@@ -19,7 +20,7 @@ export async function handleLegacyLifecycleSend(args: {
   authority: LegacyCompatibilityAuthority
   request: RpcRequest
   params: LegacySendParams
-}): Promise<unknown> {
+}): Promise<OrchestrationSendResult | undefined> {
   const { runtime, authority, request, params } = args
   if (!['heartbeat', 'worker_done', 'escalation'].includes(params.type ?? '')) {
     return undefined
@@ -44,7 +45,7 @@ export async function handleLegacyLifecycleSend(args: {
   if (!params.to) {
     throw new OrchestrationError('invalid_argument', 'Legacy lifecycle mail requires --to.')
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   if (!db.legacyCandidates.isLegacyCoordinatorDeliveryTarget(dispatch.run_id, params.to)) {
     throw new OrchestrationError(
       'request_mismatch',
@@ -112,7 +113,7 @@ export async function handleLegacyLifecycleSend(args: {
           : { kind: 'message_only' }
   })
   if (!committed.duplicate) {
-    runtime.notifyMessageArrived(committed.message.to_handle, committed.message.type)
+    runtime.parts.mail.notifyMessageArrived(committed.message.to_handle, committed.message.type)
   }
   return {
     message: committed.message,

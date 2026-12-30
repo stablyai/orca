@@ -66,16 +66,22 @@ export class DaemonStreamBackpressure {
   private readonly reportLongPause: (details: Record<string, unknown>) => void
   private readonly incarnationOf: (sessionId: string) => string | undefined
 
+  /** Pass appended only when that session alone changed in both queue maps. */
   setQueued(
     clientId: string,
     queuedChars: ReadonlyMap<string, number>,
-    queuedMetadataBytes: ReadonlyMap<string, number> = EMPTY_SESSION_MAP
+    queuedMetadataBytes: ReadonlyMap<string, number> = EMPTY_SESSION_MAP,
+    appended?: string
   ): void {
     const client = this.getOrCreateClient(clientId)
-    copySessionMapInto(client.queuedChars, queuedChars)
-    copySessionMapInto(client.queuedMetadataBytes, queuedMetadataBytes)
+    // A stream replacement can leave a populated batch without a matching snapshot.
+    const changed = client.queuedSource === queuedChars ? appended : undefined
+    const chars = copySessionMapInto(client.queuedChars, queuedChars, changed)
+    const metadata = copySessionMapInto(client.queuedMetadataBytes, queuedMetadataBytes, changed)
+    client.maxEntryBytes = Math.max(client.maxEntryBytes, 2 * chars, metadata)
+    client.queuedSource = queuedChars
     this.pruneClient(clientId, client)
-    this.refresh()
+    this.refreshFor(client)
   }
 
   write(
@@ -91,8 +97,12 @@ export class DaemonStreamBackpressure {
     const bytes =
       (typeof line === 'string' ? Buffer.byteLength(line) : line.length) +
       STREAM_ENTRY_OVERHEAD_BYTES
-    client.pendingWriteBytes.set(sessionId, (client.pendingWriteBytes.get(sessionId) ?? 0) + bytes)
-    this.refresh()
+    // A flush can mutate the queue before reporting its final snapshot.
+    client.queuedSource = undefined
+    const pending = (client.pendingWriteBytes.get(sessionId) ?? 0) + bytes
+    client.pendingWriteBytes.set(sessionId, pending)
+    client.maxEntryBytes = Math.max(client.maxEntryBytes, pending)
+    this.refreshFor(client)
     socket.write(line, (error?: Error | null) => {
       // A disconnected client's callbacks must not debit a replacement connection's writes.
       if (this.clients.get(clientId) === client) {
@@ -111,10 +121,27 @@ export class DaemonStreamBackpressure {
           client.pendingWriteBytes.delete(sessionId)
         }
         this.pruneClient(clientId, client)
-        this.refresh()
+        this.refreshFor(client)
       }
       onComplete?.()
     })
+  }
+
+  private refreshFor(client: ClientBacklog): void {
+    // Each session contributes at most one entry per map. Count even droppable or detached output.
+    const entries =
+      client.queuedChars.size + client.queuedMetadataBytes.size + client.pendingWriteBytes.size
+    if (
+      entries > 0 &&
+      this.clients.size === 1 &&
+      !this.pressured &&
+      this.recordIncarnation.size === 0 &&
+      3 * client.maxEntryBytes < SESSION_HIGH_WATER_BYTES &&
+      entries * client.maxEntryBytes < HIGH_WATER_BYTES
+    ) {
+      return
+    }
+    this.refresh()
   }
 
   refresh(): void {
@@ -313,7 +340,8 @@ export class DaemonStreamBackpressure {
       client = {
         queuedChars: new Map(),
         queuedMetadataBytes: new Map(),
-        pendingWriteBytes: new Map()
+        pendingWriteBytes: new Map(),
+        maxEntryBytes: 0
       }
       this.clients.set(clientId, client)
     }

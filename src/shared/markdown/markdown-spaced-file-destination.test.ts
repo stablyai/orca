@@ -29,6 +29,26 @@ it.each([
   expect(destinations(markdown)).toEqual([url])
 })
 
+it('keeps the line number, title and following text separate on Windows route links', () => {
+  const markdown = String.raw`[page](C:\My Repo\app\(auth)\login\page\).tsx:12 "Login") here`
+  expect(chat.parse(markdown).children).toMatchObject([
+    {
+      children: [
+        { type: 'link', url: String.raw`C:\My Repo\app\(auth)\login\page).tsx:12`, title: 'Login' },
+        { type: 'text', value: ' here' }
+      ]
+    }
+  ])
+})
+
+it('keeps route separators distinct from escaped parentheses in filenames', () => {
+  const raw = String.raw`![a](C:\repo\(auth)/a\(1\).png) [b](C:\\app\\(auth)\\a\).png)`
+  expect(destinations(raw)).toEqual([
+    String.raw`C:\repo\(auth)/a(1).png`,
+    String.raw`C:\app\(auth)\a).png`
+  ])
+})
+
 it.each([
   ['![a](/docs/a(b).png "hello)world")', ['/docs/a(b).png (hello)world)']],
   ['[a](/x/y and [b](/z/w.png))', ['/z/w.png']],
@@ -50,4 +70,25 @@ it('opens a Windows path that markdown-it percent-encoded', () => {
     kind: 'file',
     pathText: 'C:\\Users\\Ann Lee\\shot.png'
   })
+})
+
+it('reads a single unambiguous Codex destination without interpreting path markup', () => {
+  const urls = destinations(
+    [
+      ':codex-file-citation{purpose="output" path="C:\\[Exports]\\Q 1.xlsx"}',
+      ':codex-file-citation{path="/one file.pdf" path="/other.pdf" purpose="output"}',
+      ':codex-file-citation{path="//server/share/file a.pdf" purpose="source"}',
+      ':codex-file-citation{path="https://example.org/report?id=12#page=2" purpose="source"}'
+    ].join('\n')
+  )
+  expect(urls.map(routeNativeChatHref)).toEqual([
+    {
+      kind: 'file',
+      pathText: 'C:\\[Exports]\\Q 1.xlsx',
+      line: null,
+      column: null,
+      pathKind: 'literal'
+    },
+    { kind: 'web', url: 'https://example.org/report?id=12#page=2' }
+  ])
 })

@@ -1,5 +1,5 @@
-import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
-import type { WindowOwnershipReader } from '../../../shared/window-ownership/window-ownership-snapshot-reader'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WindowOwnershipReader } from '#shared/window-ownership/window-ownership-snapshot-reader'
 
 export type { WindowOwnershipReader }
 

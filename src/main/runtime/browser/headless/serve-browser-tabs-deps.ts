@@ -1,8 +1,8 @@
 // What a headless host's saved browser tabs read and write through.
 
 import type { BrowserBackend } from '../../../browser/browser-backend'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { LayoutApply } from './serve-browser-layout-applies'
 
 export type ServeBrowserTabsDeps = {

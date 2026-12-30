@@ -1,5 +1,5 @@
 import { startSpan } from '../../../observability/tracer'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { PtyBindingFastLaneMiss } from './pty-binding-fast-lane'
 import {
   terminalPanePlacementAgreement,
@@ -8,9 +8,9 @@ import {
 import {
   findTerminalBindingConflict,
   type TerminalOwnerConflictReason
-} from '../../../../shared/workspace-layout/terminal-topology/terminal-owner-invariants'
-import type { TerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/terminal-topology/terminal-owner-invariants'
+import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 export type PtyBindingPath = 'durable_match' | 'durability_only' | 'mutation'
 

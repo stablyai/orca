@@ -5,11 +5,8 @@
 import {
   foldWslUncPathCaseInsensitiveParts,
   toWindowsWslUncPath
-} from '../../../../shared/file-access/wsl-paths'
-import {
-  toWslDistroUncPath,
-  type WslMappedDrive
-} from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+} from '#shared/file-access/wsl-paths'
+import { toWslDistroUncPath, type WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 
 /** Null for a path that is not in a WSL distro (a Windows drive path no mapped drive covers). */
 export function comparableWslPath(

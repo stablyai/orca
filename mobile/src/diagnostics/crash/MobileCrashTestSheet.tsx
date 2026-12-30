@@ -1,12 +1,9 @@
 import { useState } from 'react'
-import { OrcaCrashCapture } from '../../../modules/orca-crash-capture/src'
 import { ActionSheetModal } from '../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { crashApp, crashNativeCode, crashTestRun } from './crash-test-parts'
 
 export const CRASH_TEST_TAPS = 7
-
-// A repeat on one build is asked about once, so each test crash is its own.
-const testRun = (): string => Math.random().toString(36).slice(2, 6)
 
 function BrokenScreen({ run }: { run: string }): never {
   throw new Error(`Orca crash test: screen render ${run}`)
@@ -41,15 +38,15 @@ export function MobileCrashTestSheet({
           label: t('crashReport.test.screen', 'Break this screen'),
           destructive: true,
           closeBeforePress: true,
-          onPress: () => setBroken(testRun())
+          onPress: () => setBroken(crashTestRun())
         },
-        ...(OrcaCrashCapture
+        ...(crashNativeCode
           ? [
               {
                 id: 'native',
                 label: t('crashReport.test.native', 'Crash native code'),
                 destructive: true,
-                onPress: () => OrcaCrashCapture?.crashForTest()
+                onPress: crashNativeCode
               }
             ]
           : []),
@@ -57,12 +54,7 @@ export function MobileCrashTestSheet({
           id: 'app',
           label: t('crashReport.test.app', 'Crash the app'),
           destructive: true,
-          onPress: () => {
-            // Outside React, so no boundary catches it and React Native ends the process.
-            setTimeout(() => {
-              throw new Error(`Orca crash test: fatal JS error ${testRun()}`)
-            }, 0)
-          }
+          onPress: crashApp
         }
       ]}
     />

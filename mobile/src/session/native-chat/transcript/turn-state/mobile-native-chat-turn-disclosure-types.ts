@@ -43,4 +43,6 @@ export type MobileNativeChatTurnDisclosureResult = {
   /** The gap above the live line or an unshown ask, under the last drawn row. */
   footerGap: number
   onToggleReasoning: (key: string) => void
+  /** The turn whose record is not loaded, while its loaded rows are folded. */
+  foldedPartialTurnKey: string | undefined
 }

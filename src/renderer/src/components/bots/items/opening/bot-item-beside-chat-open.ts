@@ -1,10 +1,14 @@
 import { useEffect, useLayoutEffect, useRef } from 'react'
+import { isLinkOpenModifier } from '@/lib/links/link-open-request'
 import { botTarget, callBotRpc } from '@/lib/bot-hosts'
 import { flashChatPaneRim } from '@/lib/pane-manager/pane-focus/focused-pane-rim-flash'
 import { structuredAgentSessionOwnerForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { openDesktopStructuredSession } from '@/lib/agent-session/open/activate-ai-vault-structured-session'
 import { sessionOpenDeps } from '@/lib/agent-session/open/session-open-deps'
-import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
+import {
+  botThreadOpenRevision,
+  cancelPendingBotThreadOpen
+} from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { focusOpenSessionInTwinRow } from '@/lib/agent-session/open/twin-row-session-focus'
@@ -27,7 +31,6 @@ import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
-import type { BotItemChatOpenTargetResult } from '../../../../../../shared/rpc-contract/bots-items-params'
 import { openBotChatTab } from '../../chats/bot-session-open'
 
 function shownChatTab(home: string): Tab | null {
@@ -83,6 +86,7 @@ export function beginItemChatFollow(
   if (bot.shareViewer || isSharedBotPlaceholder(bot) || (!activity && !shownChatTab(home))) {
     return undefined
   }
+  const revision = botThreadOpenRevision()
   const controller = new AbortController()
   const { signal } = controller
   let target: string | undefined
@@ -110,6 +114,7 @@ export function beginItemChatFollow(
   }
   function leave(event: Event): void {
     if (
+      !isLinkOpenModifier(event) &&
       event.target instanceof Element &&
       !event.target.closest('[data-right-sidebar-panel-column]')
     ) {
@@ -124,6 +129,9 @@ export function beginItemChatFollow(
     show: () => {
       if (signal.aborted) {
         return
+      }
+      if (revision !== botThreadOpenRevision()) {
+        return cancel()
       }
       window.clearTimeout(expiry)
       if (activity) {
@@ -167,7 +175,7 @@ export function beginItemChatFollow(
       }
     }
     try {
-      const { answerSessionId: session } = await callBotRpc<BotItemChatOpenTargetResult>(
+      const { answerSessionId: session } = await callBotRpc(
         bot,
         'bots.items.chatOpenTarget',
         { item: uid, answerForBot: bot.id },

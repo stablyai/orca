@@ -1,5 +1,5 @@
 import { getGiteaAuthStatus } from '../gitea/client'
-import type { PreflightStatus } from './preflight-status'
+import type { PreflightStatus } from '#shared/rpc-contract/preflight/preflight-rpc-results'
 
 export type LocalPreflightCache = {
   result: PreflightStatus

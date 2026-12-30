@@ -26,11 +26,7 @@ export async function leaveThread({
     throw new RuntimeClientError('invalid_argument', "--leave-thread works only in a bot's chat.")
   }
   const left = await client
-    .call<{ ok: true; already?: true }>(
-      'connector.leaveThread',
-      { sessionId },
-      { timeoutMs: LEAVE_TIMEOUT_MS }
-    )
+    .call('connector.leaveThread', { sessionId }, { timeoutMs: LEAVE_TIMEOUT_MS })
     .catch((error: unknown) => {
       // The host may have left after the wait ran out; its line in the thread says so if it did.
       if (isReplyLost(error)) {

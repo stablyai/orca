@@ -2,7 +2,7 @@ import {
   GitCommitAction,
   GitSequencer,
   GitCreateBranch
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 import { defineGitUserActMethod } from './git-user-act-method'
 
 export const GIT_COMMIT_ACTION_METHODS = [

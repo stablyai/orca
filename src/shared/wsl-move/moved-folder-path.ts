@@ -58,7 +58,16 @@ export function movedFolderUrl(value: string, folders: MovedFolders): string | n
   return `file:///${[target, ...inside].join('/')}${extra}`
 }
 
-/** A Linux path known to be this distro's, such as a terminal's folder. */
+/**
+ * Where a Linux path known to be this distro's went, such as a terminal's folder. As `C:\…`: only for
+ * a drive path does a terminal check that the distro shows the drive there.
+ */
+export function movedDistroFolder(value: string, folders: MovedFolders): string | null {
+  const at = placeIn(folders, folders.distro, value)
+  return at && windowsPath(at.folder.to, at.tail)
+}
+
+/** The same as the distro names it. */
 export function movedFolderInDistro(value: string, folders: MovedFolders): string | null {
   const at = placeIn(folders, folders.distro, value)
   return at && `${at.folder.toInDistro}${at.tail}`

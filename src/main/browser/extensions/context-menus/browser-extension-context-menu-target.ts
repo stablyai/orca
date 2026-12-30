@@ -218,8 +218,9 @@ export function buildContextMenuOnClickData(args: {
     ...(args.mediaType === 'image' || args.mediaType === 'video' || args.mediaType === 'audio'
       ? { mediaType: args.mediaType }
       : {}),
-    ...(target.linkUrl ? { linkUrl: target.linkUrl } : {}),
-    ...(target.srcUrl ? { srcUrl: target.srcUrl } : {}),
+    // Why only here: a click is re-checked against the raw link and media URLs its menu matched.
+    ...(target.linkUrl ? { linkUrl: redactKagiSessionToken(target.linkUrl) } : {}),
+    ...(target.srcUrl ? { srcUrl: redactKagiSessionToken(target.srcUrl) } : {}),
     pageUrl: target.pageUrl,
     ...(target.frameUrl ? { frameUrl: target.frameUrl } : {}),
     frameId: args.frameId,

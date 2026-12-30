@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { acquireWebviewsDragPassthrough } from '@/lib/browser/guest/webview-drag-passthrough'
+import { holdPtyResizesForPanelDrag } from '@/lib/pane-manager/pane-layout/pty-resize-hold-for-drag'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getDraggedSplitRatio,
@@ -210,6 +211,7 @@ export function ResizeHandle({
       handle.setPointerCapture(event.pointerId)
       // Why: a guest page under the first move takes the gesture before capture activates; keep guests click-through.
       const releaseWebviewDragPassthrough = acquireWebviewsDragPassthrough()
+      const releasePtyResizes = holdPtyResizesForPanelDrag()
       const startRect = container.getBoundingClientRect()
       const handleRect = handle.getBoundingClientRect()
       const handleSize = isHorizontal ? handleRect.width : handleRect.height
@@ -269,6 +271,7 @@ export function ResizeHandle({
         }
         cleaned = true
         releaseWebviewDragPassthrough()
+        releasePtyResizes()
         onResizeEnd?.()
         if (draggedRatio !== null) {
           onRatioChange(draggedRatio)

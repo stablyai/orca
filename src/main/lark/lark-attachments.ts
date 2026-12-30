@@ -1,7 +1,7 @@
 // Lark inbound attachment adapter on the shared connector attachment pipeline.
-import type { Bot } from '../../shared/bot-types'
-import { formatConnectorFileLines } from '../../shared/connectors/connector-file-line'
-import { FetchResponseBodyTooLargeError } from '../../shared/network/fetch-response-body'
+import type { Bot } from '#shared/bot-types'
+import { formatConnectorFileLines } from '#shared/connectors/connector-file-line'
+import { FetchResponseBodyTooLargeError } from '#shared/network/fetch-response-body'
 import {
   formatInboundPromptWithAttachments,
   InboundAttachmentError,

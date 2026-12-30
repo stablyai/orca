@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { readGrokAuthSession } from '../../providers/grok/grok-auth'
 import { providerDisabledUsageSnapshot } from '../disabled-usage-snapshot'
 import { fetchGrokUsageWithCredentialWatch } from '../service-grok-usage-fetch'

@@ -30,6 +30,8 @@ type WorkerReportSettlementParams = {
   outcome: WorkerReportOutcome
   result: string
   observation?: WorkerReportObservation
+  /** The worker's own report, after which its unread mail continues it. */
+  continuesWorker?: true
   /** Set when the agent never started: counts toward the breaker, as `failWorkerStart` does. */
   startFailure?: { status: 'failed' | 'circuit_broken'; reason: string }
 }
@@ -269,7 +271,10 @@ export class WorkerReportStore extends OrchestrationStore {
         expectedDispatchStatus,
         params.outcome === 'failed' ? params.result : undefined
       )
-      this.orchestration.questions.closeQuestionsForDispatch(params.dispatchId)
+      this.orchestration.questions.closeQuestionsForDispatch(
+        params.dispatchId,
+        params.continuesWorker === true && reportingWorker !== undefined
+      )
       for (const sibling of siblingDispatchIds) {
         this.orchestration.questions.closeQuestionsForDispatch(sibling)
       }
