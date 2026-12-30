@@ -69,7 +69,7 @@ export async function wslHostAddStoppedUnderRefusal(
   distro: string
 ): Promise<WslHostAddRefusal | null> {
   const commands = sshFailureChain(error).filter(
-    (node) => isSshCommandExitError(node) || isSshExecTimeout(node)
+    (node) => isSshCommandExitError(node) || isSshExecTimeout(node) || isCutOffCommand(node)
   )
   if (commands.length === 0) {
     return null
@@ -89,6 +89,11 @@ export async function wslHostAddStoppedUnderRefusal(
       : new WslDistroUnverifiableConnectError(distro),
     distro
   )
+}
+
+/** The shell it ran in ended under it, as on a terminate: no exit status. */
+function isCutOffCommand(node: object): boolean {
+  return node instanceof Error && 'stdout' in node && 'exitCode' in node && node.exitCode === null
 }
 
 export async function abandonWslHostAdd(connector: AddConnector, distro: string): Promise<void> {
