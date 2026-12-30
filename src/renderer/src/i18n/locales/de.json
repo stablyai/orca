@@ -952,11 +952,8 @@
       "retry": "Erneut versuchen",
       "done": "Fertig",
       "title": "Browserdaten importieren",
-      "subtitle": "Daten für den Import in den integrierten Browser auswählen",
-      "fromLabel": "Quelle",
       "noBrowsers": "Auf diesem Gerät wurden keine unterstützten Browser gefunden.",
       "detectingBrowsers": "Installierte Browser werden gesucht…",
-      "fromFile": "Cookie-Datei…",
       "cancel": "Abbrechen",
       "importing": "Wird importiert…",
       "submit": "Importieren",
@@ -994,8 +991,6 @@
         "writeRejected_other": "{{count}} Cookies konnten nicht in die Sitzung geschrieben werden."
       },
       "actionShort": "Importieren",
-      "completeSubtitle": "Zusammenfassung für {{browser}}",
-      "completeSubtitleGeneric": "Die Importergebnisse stehen unten",
       "status": {
         "success": "Importiert",
         "warning": "Mit Warnungen importiert",
@@ -3154,6 +3149,8 @@
     "automaticUpdates": {
       "title": "Update-Verhalten",
       "description": "Im Hintergrund nach Updates suchen, geeignete Updates automatisch installieren oder Updates deaktivieren.",
+      "serverTitle": "{{host}} automatisch aktualisieren",
+      "serverDescription": "Orca installiert dort neue Versionen und startet nur neu, wenn dort nichts läuft.",
       "saveFailed": "Die Einstellung für automatische Updates konnte nicht gespeichert werden.",
       "modeOff": "Aus",
       "modeNotify": "Prüfen",
@@ -36293,8 +36290,8 @@
       "itsMe": {
         "title": "Verbinde dein Microsoft-Konto",
         "why": "damit deine Bots dich in Teams erkennen",
-        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „It’s me“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
-        "again": "Jedes „It’s me“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
+        "which": "Melde dich mit dem Konto an, das du in Teams bei der Firma nutzt, bei der du auf „Link Orca account“ gedrückt hast. Es wird mit deinem Orca-Konto verknüpft.",
+        "again": "Jede Schaltfläche „Link Orca account“ gilt einmal und zehn Minuten lang. Drücke in Teams noch einmal darauf.",
         "goBack": "Geh zurück zu Teams und frag noch einmal.",
         "done": "Dein Microsoft-Konto ist verbunden"
       },

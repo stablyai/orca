@@ -210,6 +210,16 @@ export async function activateBackendRuntime(
 
   // Install the daemon provider before PTY handlers can route their first call.
   await daemonStartup
+  if (host.elevatedTerminalRestart && getDaemonProvider()) {
+    const { signal, confirm } = host.elevatedTerminalRestart
+    await timed('administrator-terminals', async () => {
+      const { restartLocalTerminalsAfterElevation } =
+        await import('../startup/quit/restart-local-terminals-after-elevation')
+      await restartLocalTerminalsAfterElevation(signal, confirm, () =>
+        host.onProgress?.('administrator-daemon-start')
+      )
+    }).catch((error) => console.warn('[daemon] Elevated terminal restart failed:', error))
+  }
 
   // Runtime constructor callbacks use this index only after it is installed.
   let sessionSearch: { apply(settings: AiVaultSearchSettings): void; dispose(): void } | null = null

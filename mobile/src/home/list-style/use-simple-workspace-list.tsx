@@ -41,6 +41,8 @@ export function useSimpleWorkspaceList(props: {
   searching: boolean
   computerOf: (row: Worktree) => string | undefined
   computerTitle: (row: Worktree) => string | null
+  /** Its computer isn't answering: dimmed, with no state, menu or swipe. */
+  isAway: (row: Worktree) => boolean
   /** Project headings already name each row's project, except a child from another one. */
   groupByRepo: boolean
   onOpen: (row: Worktree, computerId?: string) => void
@@ -116,7 +118,7 @@ export function useSimpleWorkspaceList(props: {
     [renderFooter, sectionPhaseOf, reduced]
   )
 
-  const { computerTitle, onOpen, onOpenMenu, onDelete, renderBotItem, groupByRepo } = props
+  const { computerTitle, isAway, onOpen, onOpenMenu, onDelete, renderBotItem, groupByRepo } = props
   const { toggle: toggleLineage } = lineage
   const rowPhaseOf = useCombinedFoldPhase(lineage.phaseOf, inactive.phaseOf)
   const phaseFor = useCombinedFoldPhase(sectionPhaseOf, rowPhaseOf)
@@ -130,20 +132,21 @@ export function useSimpleWorkspaceList(props: {
           </FoldRow>
         )
       }
+      const away = isAway(row)
       return (
         <FoldRow phase={phaseFor(info.section, info.index)} reduced={reduced}>
           <SimpleWorkspaceRow
             item={row}
-            view={view}
-            status={hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
+            view={away ? { ...view, dimmed: true } : view}
+            status={!away && hasWorktreeAgentState(row) ? getWorktreeDotStatus(row) : null}
             computer={computerTitle(row)}
             hideProject={groupByRepo && !view.showProjectName}
-            childrenNeedingYou={childrenNeedingYou.get(attentionKeyOf(row)) ?? 0}
+            childrenNeedingYou={away ? 0 : (childrenNeedingYou.get(attentionKeyOf(row)) ?? 0)}
             lastChild={isLastLineageChild(info.section.data, info.index)}
             computerId={computerOf(row)}
             onPress={onOpen}
-            onLongPress={onOpenMenu}
-            onDelete={onDelete}
+            onLongPress={away ? undefined : onOpenMenu}
+            onDelete={away ? undefined : onDelete}
             onToggleLineage={searching ? undefined : toggleLineage}
           />
         </FoldRow>
@@ -152,6 +155,7 @@ export function useSimpleWorkspaceList(props: {
     [
       renderBotItem,
       computerTitle,
+      isAway,
       groupByRepo,
       childrenNeedingYou,
       attentionKeyOf,

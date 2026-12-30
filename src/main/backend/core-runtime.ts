@@ -38,6 +38,7 @@ export type BackendCoreHost = {
   desktopProfile?: boolean
   windowRestoresTerminals?: boolean
   onRuntimeRpcStartFailure?(failure: { message: string; code: string | null }): void
+  elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
   relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser
   hasSavedTabWindows?: boolean
