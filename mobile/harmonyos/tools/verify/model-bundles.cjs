@@ -4,7 +4,10 @@ const fs = require('node:fs')
 const os = require('node:os')
 const path = require('node:path')
 const { test } = require('node:test')
+const vm = require('node:vm')
 const { assertHeldUnchanged, replaceTogether } = require('../model-bundles.mjs')
+
+const project = path.join(__dirname, '../..')
 
 function scratch(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'orca-model-bundles-'))
@@ -25,6 +28,19 @@ function lockDirectory(directory) {
   fs.chmodSync(directory, 0o700)
   return false
 }
+
+test('each native model evaluates where only module and exports are defined, as on ArkTS', () => {
+  // ArkTS has no Web TextEncoder or URL. A model may use only what it defines itself, through the runtime
+  // shim, or what the page installs; Node, which has both, would not show a model that reaches for either.
+  const manifest = JSON.parse(fs.readFileSync(path.join(project, 'tools/vendor/manifest.json'), 'utf8'))
+  const bundles = Object.keys(manifest.sha256).filter((file) => file.startsWith('entry/src/main/ets/vendor/'))
+  assert.ok(bundles.length > 0)
+  for (const file of bundles) {
+    const sandbox = { module: { exports: {} } }
+    sandbox.exports = sandbox.module.exports
+    vm.runInNewContext(fs.readFileSync(path.join(project, file), 'utf8'), sandbox)
+  }
+})
 
 test('a bundled input is held by the revision, and the checkout holds the revision of it', (t) => {
   const root = scratch(t)
