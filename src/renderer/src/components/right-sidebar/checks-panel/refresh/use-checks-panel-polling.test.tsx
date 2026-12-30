@@ -220,13 +220,15 @@ it('reads again on return to a visible project while its old poll is pending', a
 })
 
 it('skips entry reads on a fresh GitLab return during cooldown', async ({ onTestFinished }) => {
+  const clock = vi.spyOn(Date, 'now').mockReturnValue(20_000)
+  onTestFinished(() => clock.mockRestore())
   fetchDetails.mockResolvedValueOnce({ item: {}, comments: [] })
   const view = panel(true, true)
   await waitFor(() => expect(view.setChecksLoading).toHaveBeenLastCalledWith(false))
   view.rerender('team/a')
   const { hostedReviewCache } = useAppStore.getState()
   onTestFinished(() => useAppStore.setState({ hostedReviewCache }))
-  useAppStore.setState({ hostedReviewCache: { repo: { data: view.card, fetchedAt: Date.now() } } })
+  useAppStore.setState({ hostedReviewCache: { repo: { data: view.card, fetchedAt: 18_000 } } })
   fetchCard.mockClear()
   fetchDetails.mockClear()
   view.rerender('team/a', true)
