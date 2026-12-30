@@ -56,11 +56,14 @@ const LazyRepoScanUnavailableBadge = lazyWithRetry(
 /** Retain failed-scan rows with a warning and explicit retry instead of waiting for an incidental refresh. */
 export function RepoScanUnavailableIndicator({
   repo,
-  headerHostId
+  headerHostId,
+  wslOnly = false
 }: {
   repo: Repo
   /** The header's host when host sections place it; a same-id twin elsewhere never hides this one. */
   headerHostId?: string
+  /** Leaves out scan failures that have nothing to do with WSL. */
+  wslOnly?: boolean
 }): React.JSX.Element | null {
   const detected = useAppStore((s) => selectDetectedWorktreesByRepo(s)[repo.id])
   const wslHostsTurnedOff = useAppStore((s) => selectRepoOnTurnedOffWslHost(s, repo))
@@ -110,7 +113,7 @@ export function RepoScanUnavailableIndicator({
       </React.Suspense>
     )
   }
-  const failure = resolveRepoScanFailure(repo, detected)
+  const failure = wslOnly ? null : resolveRepoScanFailure(repo, detected)
   // Why: machine-wide failures are explained once by the sidebar banner, not on every repo.
   if (!failure || isLocalToolchainFailure(failure)) {
     return null

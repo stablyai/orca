@@ -32,6 +32,8 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   includeHeld?: boolean
   /** Also hears a prompt left open before a restart, once its agent is back to take the answer. */
   includeReopened?: boolean
+  /** Also hears each prompt raised together with an announced one; everyone else hears only that one. */
+  includeRaisedTogether?: boolean
   /** Set to hear every successful end, also one a newer turn replaced before it was announced. Called
    *  first when a turn ends while a sent message waits: its end follows once that message can no
    *  longer join it, or the chat closes. */

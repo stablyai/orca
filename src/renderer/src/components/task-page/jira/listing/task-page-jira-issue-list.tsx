@@ -28,7 +28,6 @@ type TaskPageJiraIssueListProps = {
   getIssueWorkspaces?: (issue: JiraIssue) => readonly Worktree[]
   onOpenWorkspace?: (workspace: Worktree) => void
   columns: readonly JiraListColumn[]
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
   issues: JiraIssue[]
   onOpenIssue: (issue: JiraIssue) => void
@@ -101,7 +100,6 @@ function JiraIssueRow({
   getIssueWorkspaces,
   onOpenWorkspace,
   columns,
-  formatUpdatedAt,
   getStatusTone,
   issue,
   onOpenIssue,
@@ -110,7 +108,6 @@ function JiraIssueRow({
   showSiteContext,
   hasReachableBot
 }: {
-  formatUpdatedAt: (updatedAt: string) => string
   getStatusTone: (categoryKey: string) => string
   issue: JiraIssue
   onOpenIssue: (issue: JiraIssue) => void
@@ -123,6 +120,8 @@ function JiraIssueRow({
   onOpenWorkspace?: (workspace: Worktree) => void
 }): React.JSX.Element {
   const t = useTranslate()
+  // Shared by both copy menus, so a click beside the popover keeps what was typed.
+  const [otherPrompt, setOtherPrompt] = useState('')
   const workspaces = getIssueWorkspaces?.(issue) ?? []
   const labels = issue.labels.slice(0, 3)
   const contextLabel =
@@ -133,7 +132,11 @@ function JiraIssueRow({
   return (
     // Why: the row contains action buttons, so a native button wrapper would
     // create invalid nested buttons; role + keyboard handling preserves access.
-    <JiraIssueRowCopyMenu issue={issue}>
+    <JiraIssueRowCopyMenu
+      issue={issue}
+      otherPrompt={otherPrompt}
+      onOtherPromptChange={setOtherPrompt}
+    >
       <div
         role="button"
         tabIndex={0}
@@ -208,17 +211,16 @@ function JiraIssueRow({
               key={column.id}
               className={cn('min-w-0 @max-3xl:!hidden', jiraListColumnVisibility(column.id))}
             >
-              <JiraIssueCell
-                column={column.id}
-                issue={issue}
-                formatUpdatedAt={formatUpdatedAt}
-                getStatusTone={getStatusTone}
-              />
+              <JiraIssueCell column={column.id} issue={issue} getStatusTone={getStatusTone} />
             </div>
           ))}
 
         <div className="flex shrink-0 items-center justify-end gap-1">
-          <JiraIssueRowCopyMenu issue={issue} />
+          <JiraIssueRowCopyMenu
+            issue={issue}
+            otherPrompt={otherPrompt}
+            onOtherPromptChange={setOtherPrompt}
+          />
           {onOpenWorkspace && workspaces.length > 0 ? (
             <JiraLinkedWorkspaceAction
               issue={issue}
@@ -289,7 +291,6 @@ export function TaskPageJiraIssueList({
   getIssueWorkspaces,
   onOpenWorkspace,
   columns,
-  formatUpdatedAt,
   getStatusTone,
   issues,
   onOpenIssue,
@@ -350,7 +351,6 @@ export function TaskPageJiraIssueList({
                   onOpenWorkspace={onOpenWorkspace}
                   columns={columns}
                   key={`${issue.siteId ?? 'site'}:${issue.id || issue.key}`}
-                  formatUpdatedAt={formatUpdatedAt}
                   getStatusTone={getStatusTone}
                   issue={issue}
                   onOpenIssue={onOpenIssue}

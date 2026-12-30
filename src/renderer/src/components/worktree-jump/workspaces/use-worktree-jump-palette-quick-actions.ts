@@ -119,7 +119,10 @@ export function useWorktreeJumpPaletteQuickActions({
   const openCreateWorkspaceAction = useCallback(() => {
     prefetchCreateWorkspaceBaseForComposer()
     queueMicrotask(() =>
-      openModal('new-workspace-composer', { telemetrySource: 'command_palette' })
+      openModal('new-workspace-composer', {
+        startsWorkspace: true,
+        telemetrySource: 'command_palette'
+      })
     )
   }, [openModal, prefetchCreateWorkspaceBaseForComposer])
   const deleteActiveWorkspaceAction = useCallback(() => {
@@ -175,7 +178,9 @@ export function useWorktreeJumpPaletteQuickActions({
         activeGroupSnapshot: activeGroupSnapshotRef.current,
         openNewBrowserTab: openNewBrowserTabInActiveWorkspace,
         openBrowserUrl: openBrowserUrlAction,
-        openNewMarkdownFile: openNewMarkdownInActiveWorkspace,
+        openNewMarkdownFile: async (groupId) => {
+          await openNewMarkdownInActiveWorkspace(groupId)
+        },
         openNewTerminalTab: openNewTerminalTabInActiveWorkspace,
         openCreateWorkspace: openCreateWorkspaceAction,
         deleteActiveWorkspace: deleteActiveWorkspaceAction,

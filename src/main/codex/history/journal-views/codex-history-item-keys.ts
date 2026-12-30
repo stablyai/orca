@@ -6,6 +6,7 @@ import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/age
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { continuedOutsideRecordId } from '../../../native-chat/agent-session-wire/acquisition/structured-agent-session-history-catch-up'
+import { codexRefusedPromptIdentity } from '../../structured/journal/codex-frame-row-write'
 import { codexTurnLifecycleIdentity } from '../../structured/journal/codex-structured-journal-translation-turns'
 import { codexCompactionKey } from '../../structured/journal/codex-structured-journal-compactions'
 import {
@@ -133,6 +134,9 @@ export async function readCodexHistoryItems(
         keys.delete(key(index))
       }
     }
+  }
+  if (!input.helper && ordinal === 0) {
+    keys.add(agentJournalItemKey(codexRefusedPromptIdentity(input.threadId, turnId)))
   }
   journal.adopt(await input.reads.historyItems([...keys], { signal: input.signal }))
   input.check()

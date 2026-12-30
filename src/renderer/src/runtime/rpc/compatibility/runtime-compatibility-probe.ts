@@ -2,6 +2,7 @@ import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rp
 import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import { assertRuntimeStatusCompatible } from './runtime-protocol-compat'
 import { callRuntimeEnvironmentWithRevision } from '../calls/runtime-rpc-environment-call'
+import { isRelayedHostCatchUpRead } from '../calls/runtime-rpc-background-read'
 import { unwrapRuntimeRpcResult } from '../calls/runtime-rpc-result'
 import {
   canJoinCompatibilityCheck,
@@ -12,6 +13,7 @@ import {
   runtimeCompatibilityChecks
 } from './runtime-compatibility-cache'
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '../../../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
+import { isWslOrcadEnvironmentId } from '#shared/remote-runtime/wsl-hosts/wsl-host-environment-id'
 import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
 
 export function isIdleStopRefusal(error: unknown): boolean {
@@ -53,7 +55,12 @@ export async function ensureRuntimeEnvironmentCompatible(
     } catch (error) {
       // A probe that met the idle stop proves nothing about compatibility; a wake probes afresh.
       // So does an automatic probe's refusal for a person's call: it was never allowed to wake.
-      if (!(options.wake && isIdleStopRefusal(error)) && !(cached.background && !background)) {
+      // And a failed wake's error is its own caller's: a joiner asks whether the host is still idle.
+      if (
+        !(options.wake && isIdleStopRefusal(error)) &&
+        !(cached.background && !background) &&
+        !(cached.wslWake && !options.wake)
+      ) {
         throw error
       }
     }
@@ -62,6 +69,9 @@ export async function ensureRuntimeEnvironmentCompatible(
   entry.directSendQueuedAt = queuedAt
   if (background) {
     entry.background = true
+  }
+  if (options.wake && isWslOrcadEnvironmentId(environmentId)) {
+    entry.wslWake = true
   }
   const check = (async () => {
     const response = await callRuntimeEnvironmentWithRevision({
@@ -78,7 +88,7 @@ export async function ensureRuntimeEnvironmentCompatible(
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
     )
-    assertRuntimeStatusCompatible(status)
+    assertRuntimeStatusCompatible(status, environmentId)
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt
@@ -111,14 +121,16 @@ export async function ensureRuntimeEnvironmentCompatible(
 export async function getRuntimeEnvironmentStatus(
   environmentId: string,
   timeoutMs?: number,
-  options?: boolean | { wake?: boolean; background?: boolean }
+  wake?: boolean,
+  background?: boolean
 ): Promise<RuntimeStatus> {
-  const wake = typeof options === 'boolean' ? options : options?.wake
-  const background = typeof options === 'object' && options?.background === true
   const trimmed = environmentId.trim()
   const entry = compatibilityEntry()
-  if (background) {
+  if (!wake && (background || isRelayedHostCatchUpRead(trimmed, 'status.get'))) {
     entry.background = true
+  }
+  if (wake && isWslOrcadEnvironmentId(trimmed)) {
+    entry.wslWake = true
   }
   // Publish before awaiting so concurrent cold capability reads share this status probe.
   const check = (async () => {
@@ -126,14 +138,14 @@ export async function getRuntimeEnvironmentStatus(
       selector: trimmed,
       method: 'status.get',
       timeoutMs,
-      ...(background ? { background: true, wake: false } : {}),
+      ...(entry.background ? { background: true, wake: false } : {}),
       // Only an explicit act passes `wake` here.
-      ...(!background && wake ? { wake, personAsked: true } : {})
+      ...(wake ? { wake, personAsked: true } : {})
     })
     const status = unwrapRuntimeRpcResult<RuntimeStatus>(
       response as RuntimeRpcResponse<RuntimeStatus>
     )
-    assertRuntimeStatusCompatible(status)
+    assertRuntimeStatusCompatible(status, trimmed)
     entry.status = status
     entry.statusCheckedAt = Date.now()
     entry.statusObservedAt = entry.statusCheckedAt

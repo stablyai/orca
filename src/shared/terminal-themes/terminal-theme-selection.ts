@@ -126,6 +126,23 @@ export type TerminalPaletteSettings = TerminalThemeSelectionSettings &
   TerminalThemeLookupSettings &
   TerminalColorOverrideSettings
 
+const TERMINAL_PALETTE_SETTING_KEYS: readonly (keyof TerminalPaletteSettings)[] = [
+  'theme',
+  'terminalThemeDark',
+  'terminalThemeLight',
+  'terminalUseSeparateLightTheme',
+  'terminalCustomThemes',
+  'terminalPluginPalettes',
+  'terminalColorOverrides',
+  'terminalColorOverridesLight',
+  'pluginSystemEnabled',
+  'disabledPlugins'
+]
+
+export function touchesTerminalPalette(updates: Partial<TerminalPaletteSettings>): boolean {
+  return TERMINAL_PALETTE_SETTING_KEYS.some((key) => key in updates)
+}
+
 export type TerminalPalette = TerminalThemeSelection & { theme: ITheme | null }
 
 /** The one place a mode's terminal palette is composed: its slot's theme (or that slot's default) plus the slot's overrides. */

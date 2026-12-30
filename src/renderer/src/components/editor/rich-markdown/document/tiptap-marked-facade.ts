@@ -61,6 +61,9 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
 const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
 
+// Tiptap forgets whether a blank line followed a task's first line, so RichMarkdownTaskItem reads the key added here.
+const WRAPPED_TASK_LINE = /^[^\S\n]*[-+*][^\S\n]+\[[ xX]\][^\S\n]+\S.*(?=\n.*\S)/
+
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
 
@@ -85,7 +88,7 @@ class RichMarkdownTokenizer extends Tokenizer {
   private readonly targetEnvelope: RegExp
   private readonly urlBeforeEnvelope: RegExp
 
-  constructor(transportKey: string) {
+  constructor(private readonly transportKey: string) {
     super()
     this.envelopePrefix = `[[ORCA_RICH_MD:${transportKey}:`
     this.targetEnvelope = new RegExp(
@@ -128,7 +131,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
     for (const item of token?.items ?? []) {
-      item.raw = item.raw.replace(BARE_CHECKBOX_BULLET, '')
+      item.raw = item.raw
+        .replace(BARE_CHECKBOX_BULLET, '')
+        .replace(WRAPPED_TASK_LINE, `$&${this.transportKey}`)
     }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token
@@ -229,6 +234,23 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
+    inlineTokens(source: string, tokens?: Token[]): Token[] {
+      const previous = this.options.extensions
+      // Nested links and marks parse a new string, even when the parent has active cursors.
+      const starts = this.registeredExtensions?.startInline
+      const startInline =
+        source.length > 4096 ? starts?.map(createMarkdownTokenizerStartCursor) : starts
+      if (!previous || !startInline || startInline === previous.startInline) {
+        return super.inlineTokens(source, tokens)
+      }
+      this.options.extensions = { ...previous, startInline }
+      try {
+        return super.inlineTokens(source, tokens)
+      } finally {
+        this.options.extensions = previous
+      }
+    }
+
     blockTokens(source: string, tokens?: TokensList, lastParagraphClipped?: boolean): TokensList
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[]
     blockTokens(source: string, tokens?: Token[], lastParagraphClipped?: boolean): Token[] {

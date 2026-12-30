@@ -18,7 +18,7 @@ export const ORCHESTRATION_MUTATION_REQUEST_METHODS = [
       params,
       { runtime, authenticatedCallerFingerprint }
     ): OrchestrationMutationRequestShowResult => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       // Receipt caller keys come from the paired fingerprint or the local mutation identity.
       const callerFingerprint =
         authenticatedCallerFingerprint ??

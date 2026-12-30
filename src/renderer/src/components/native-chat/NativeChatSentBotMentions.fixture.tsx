@@ -20,7 +20,7 @@ const MENTION_NAMES = [
   'Eng - Review Desk',
   'UX Designer for Onboarding & Settings Flows'
 ] as const
-const SLACK_PEOPLE = new Map([['U1', 'Alex']])
+const SLACK_PEOPLE = { slack: new Map([['U1', 'Alex']]), teams: null }
 const CHAT_TITLE = () => 'Release notes'
 
 const sentPrompt: NativeChatMessage = {

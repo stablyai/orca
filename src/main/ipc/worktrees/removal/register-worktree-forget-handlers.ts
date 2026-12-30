@@ -1,8 +1,8 @@
 import type { IpcHandleRegistrar } from '../../lazy-ipc-handle-group'
 import type {
   RemoveWorktreeResult,
-  ForceDeleteWorktreeBranchResult
-} from '../../../../shared/worktree/create-types'
+  ForceDeleteWorktreeBranchReply
+} from '#shared/worktree/create-types'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
 import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
@@ -20,14 +20,19 @@ import { clearProviderPtyState } from '../../pty/provider/state-cleanup'
 import { killAllProcessesForWorktree } from '../../../runtime/workspaces/removal/lazy-worktree-teardown'
 import { invalidateAuthorizedRootsCache } from '../../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { preservedBranchCleanupScopeKey } from '../../../../shared/git/branches/preserved-branch-cleanup'
-import { FOLDER_WORKSPACE_MESSAGE } from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
+import {
+  FOLDER_WORKSPACE_MESSAGE,
+  notPendingMessage
+} from '../../../../shared/git/branches/preserved-branch-force-delete-refusal'
 import { cleanupUnusedWorktreePushTargetRemote } from '../../../git/remotes/worktree-push-target-reconciliation'
 import { notifyWorktreesChanged } from '../../../workspaces/catalog/worktree-change-notifications'
-import { notifyReposChanged } from '../../repos/repos-changed-notification'
+import { notifyReposChanged } from '../../../runtime/events/repos-changed-notification'
 import { SshHostNotServedError } from '../../../providers/ssh-host-not-served-error'
 import { getLocalProjectWorktreeGitOptions } from '../../../workspaces/execution-host/project-runtime-git-options'
-import { forceDeleteLocalBranch } from '../../../git/worktrees/removal/worktree-branch-removal'
-import { gitExecFileAsync } from '../../../git/command-runner/git-exec-file'
+import {
+  BranchRecoveryError,
+  forceDeletePendingBranch
+} from '../../../git/worktrees/removal/worktree-branch-removal'
 import type { RemoveWorktreeArgs } from '../../../workspaces/removal/execution/worktree-removal-request'
 import { getWorktreeRemovalInFlightKey } from '../../../workspaces/removal/execution/worktree-removal-coordinator'
 import { getFolderWorkspaceRootId } from '../../../workspaces/catalog/folder-workspace-model'
@@ -38,7 +43,8 @@ import {
 import { resolveRepoForExecutionHost } from '../../../workspaces/removal/repo-host-ownership'
 import {
   getPreservedBranchCleanupTarget,
-  preservedBranchCleanupByScope
+  preservedBranchCleanupByScope,
+  type PreservedBranchCleanupTarget
 } from '../../../workspaces/removal/execution/preserved-branch-cleanup'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
 import {
@@ -53,6 +59,7 @@ export function registerWorktreeForgetHandlers(
   ipc: IpcHandleRegistrar
 ): void {
   const { mainWindow, store, runtime, worktreeRemovalsInFlight } = context
+  const deleting = new WeakSet<PreservedBranchCleanupTarget>()
 
   ipc.handle(
     'worktrees:forgetLocal',
@@ -186,9 +193,10 @@ export function registerWorktreeForgetHandlers(
         worktreeId: string
         branchName: string
         expectedHead: string
+        supportsBranchRecovery?: true
         hostId?: ExecutionHostId
       }
-    ): Promise<ForceDeleteWorktreeBranchResult> => {
+    ): Promise<ForceDeleteWorktreeBranchReply> => {
       const { repoId } = parseWorktreeId(args.worktreeId)
       const cleanupTarget = getPreservedBranchCleanupTarget(
         args.worktreeId,
@@ -209,16 +217,32 @@ export function registerWorktreeForgetHandlers(
         throw new SshHostNotServedError(repo.connectionId)
       }
       const localWorktreeGitOptions = getLocalProjectWorktreeGitOptions(store, repo)
-      const hasLocalWorktreeGitOptions = Object.keys(localWorktreeGitOptions).length > 0
-      await (hasLocalWorktreeGitOptions
-        ? forceDeleteLocalBranch(
-            repo.path,
-            cleanupTarget.branchName,
-            cleanupTarget.head,
-            (argv, cwd) => gitExecFileAsync(argv, { cwd, ...localWorktreeGitOptions }),
-            localWorktreeGitOptions
-          )
-        : forceDeleteLocalBranch(repo.path, cleanupTarget.branchName, cleanupTarget.head))
+      const key = preservedBranchCleanupScopeKey(cleanupTarget)
+      const isPending = () => preservedBranchCleanupByScope.get(key) === cleanupTarget
+      if (deleting.has(cleanupTarget)) {
+        throw new Error(notPendingMessage(args.branchName))
+      }
+      deleting.add(cleanupTarget)
+      try {
+        await forceDeletePendingBranch(repo.path, cleanupTarget, localWorktreeGitOptions, isPending)
+      } catch (error) {
+        if (error instanceof BranchRecoveryError) {
+          if (isPending()) {
+            preservedBranchCleanupByScope.delete(key)
+          }
+          if (args.supportsBranchRecovery === true) {
+            return { branchRecovery: error.result.branchRecovery.status, message: error.message }
+          }
+        } else if (!isPending()) {
+          throw new Error(notPendingMessage(args.branchName), { cause: error })
+        }
+        throw error
+      } finally {
+        deleting.delete(cleanupTarget)
+      }
+      if (isPending()) {
+        preservedBranchCleanupByScope.delete(key)
+      }
       await cleanupUnusedWorktreePushTargetRemote(
         repo.path,
         args.worktreeId,
@@ -226,13 +250,6 @@ export function registerWorktreeForgetHandlers(
         store,
         localWorktreeGitOptions,
         cleanupTarget.hostId
-      )
-
-      preservedBranchCleanupByScope.delete(
-        preservedBranchCleanupScopeKey({
-          worktreeId: args.worktreeId,
-          hostId: cleanupTarget.hostId
-        })
       )
       return { deleted: true }
     }

@@ -1,3 +1,4 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, createStore, testState } from '../persistence/persistence-test-harness'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -141,7 +142,12 @@ async function botAutomationService(
     couldNotStart: vi.fn()
   }
   const service = new AutomationService(store, {
-    botDispatcher: createBotAutomationDispatcher(sessions, results),
+    botDispatcher: createBotAutomationDispatcher(
+      sessions,
+      results,
+      undefined,
+      () => BOT_WORK_CHOICE_DEFAULTS
+    ),
     ...(opts.onRunNotLaunched ? { onRunNotLaunched: opts.onRunNotLaunched } : {})
   })
   return { store, automation, service, opens, sent, withdrawn, results, release }

@@ -56,7 +56,7 @@ export function useAddAccount(
       addition.target.environmentId === accountOwner.environmentId
     : addition?.target.kind === 'local' &&
       addition.runtime.runtime === target.runtime &&
-      addition.runtime.wslDistro === target.wslDistro
+      addition.runtime.wslDistro?.toLowerCase() === target.wslDistro?.toLowerCase()
   const linkSupported =
     provider === 'claude'
       ? canOfferClaudeSignInLink(target.runtime)

@@ -1,16 +1,22 @@
 import { isPrintModeHeadlessOneShotCommand, optionName } from './print-mode-headless-command'
 
+// Why: `--` ends option parsing and `--prompt-interactive` carries flattened prompt text in ps, so later flags are prompt text.
+function isPromptBoundary(token: string): boolean {
+  return token === '--' || optionName(token) === '--prompt-interactive'
+}
+
 export function isQoderHeadlessCommand(tokens: readonly string[]): boolean {
-  if (isPrintModeHeadlessOneShotCommand(tokens)) {
+  const boundary = tokens.findIndex((token, index) => index > 0 && isPromptBoundary(token))
+  const optionTokens = boundary === -1 ? tokens : tokens.slice(0, boundary)
+  if (isPrintModeHeadlessOneShotCommand(optionTokens)) {
     return true
   }
-  for (let index = 1; index < tokens.length; index += 1) {
-    const token = tokens[index]
-    if (token === '--') {
-      return false
-    }
+  for (let index = 1; index < optionTokens.length; index += 1) {
+    const token = optionTokens[index]
     const name = optionName(token)
-    const value = token.includes('=') ? token.slice(token.indexOf('=') + 1) : tokens[index + 1]
+    const value = token.includes('=')
+      ? token.slice(token.indexOf('=') + 1)
+      : optionTokens[index + 1]
     if (name === '-o' && (value === 'json' || value === 'stream-json')) {
       return true
     }

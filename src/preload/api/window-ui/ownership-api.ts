@@ -5,6 +5,7 @@ import type {
 } from '../../../shared/window-ownership/window-claims'
 import type { PreloadWindowKind } from '../../../shared/window-ownership/window-identity-arguments'
 import type {
+  CrossWindowNotesSendTarget,
   OtherWindowTabOverview,
   OwnershipAgentLaunchAck,
   OwnershipAgentLaunchRequest,
@@ -13,8 +14,18 @@ import type {
   OwnershipHeldInputSettledNotice,
   OwnershipMoveFailedNotice,
   OwnershipMovedNotice,
+  OwnershipNotesSendTargetsQuery,
+  OwnershipNotesSendTargetsReply,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse,
+  OwnershipSendNotesSettledNotice,
+  OwnershipSendNotesToAgentInput,
+  OwnershipSendNotesToAgentReply,
+  OwnershipSendNotesToAgentRequest,
+  OwnershipSendNotesToAgentResult,
+  TabSpotQuestion,
+  TabWorkspaceSpot,
+  WindowDropTab,
   WindowDropHighlightRequest,
   WindowDropHighlight
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -29,6 +40,14 @@ export type WindowOwnershipApi = {
   readonly windowKind: PreloadWindowKind
   get: () => Promise<WindowOwnershipSnapshot>
   dropTarget?: (screenX: number, screenY: number) => Promise<string | null>
+  /** Where the window under this point would put the tab in one of its workspaces. */
+  tabSpot?: (
+    screenX: number,
+    screenY: number,
+    tab: WindowDropTab
+  ) => Promise<TabWorkspaceSpot | null>
+  onTabSpotAsked?: (callback: (question: TabSpotQuestion | null) => void) => () => void
+  answerTabSpot?: (seq: number, spot: TabWorkspaceSpot | null) => void
   updateDropHighlight?: (request: WindowDropHighlightRequest | null) => void
   /** Present only where a floating dragged row is supported. */
   floatingRow?: {
@@ -43,7 +62,13 @@ export type WindowOwnershipApi = {
   onCreatedElsewhere: (callback: (notice: OwnershipCreatedElsewhereNotice) => void) => () => void
   select: (
     workspace: WindowWorkspaceRef,
-    options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+    options?: {
+      focus?: boolean
+      tabId?: string
+      portUrl?: string
+      revealFolderPath?: string
+      providesInitialSurface?: boolean
+    }
   ) => Promise<{ ok: boolean }>
   openBot?: (request: BotOpenRequest) => Promise<{ ok: boolean }>
   onBotOpen?: (callback: (request: BotOpenRequest) => void) => () => void
@@ -52,6 +77,21 @@ export type WindowOwnershipApi = {
   launchAgent: (request: OwnershipAgentLaunchRequest) => Promise<OwnershipAgentLaunchResult>
   onLaunchAgent: (callback: (request: OwnershipAgentLaunchRequest) => void) => () => void
   replyLaunchAgentResult: (ack: OwnershipAgentLaunchAck) => void
+  listNotesSendTargets?: (
+    workspace: WindowWorkspaceRef
+  ) => Promise<readonly CrossWindowNotesSendTarget[]>
+  onNotesSendTargetsRequest?: (
+    callback: (query: OwnershipNotesSendTargetsQuery) => void
+  ) => () => void
+  replyNotesSendTargets?: (reply: OwnershipNotesSendTargetsReply) => void
+  sendNotesToAgent?: (
+    request: OwnershipSendNotesToAgentInput
+  ) => Promise<OwnershipSendNotesToAgentResult>
+  onSendNotesToAgentRequest?: (
+    callback: (request: OwnershipSendNotesToAgentRequest) => void
+  ) => () => void
+  replySendNotesToAgent?: (reply: OwnershipSendNotesToAgentReply) => void
+  onSendNotesSettled?: (callback: (notice: OwnershipSendNotesSettledNotice) => void) => () => void
   onRelease: (callback: (request: OwnershipReleaseRequest) => void) => () => void
   onReleaseAborted: (callback: (payload: { transferId: string }) => void) => () => void
   onHeldInputSettled?: (callback: (notice: OwnershipHeldInputSettledNotice) => void) => () => void

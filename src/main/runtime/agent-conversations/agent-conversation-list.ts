@@ -13,6 +13,7 @@ import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import type { ResolvedAgentConversation } from './agent-conversation-address'
 import { connectionEvidenceHostId } from '../workspaces/process-listing/runtime-worktree-summary-paths'
 import { runtimeWorktreeAgentRowNames } from '../workspaces/process-listing/runtime-worktree-agent-rows'
+import type { TerminalRecordsPart } from '../terminal/records/terminal-records-part'
 import type { PaneAgentsPart } from '../agent-session/status/pane-agents-part'
 import type { RuntimeOrchestrationSenderNames } from '../orchestration/mailbox/senders/runtime-orchestration-sender-names'
 import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
@@ -78,18 +79,21 @@ function agentConversationTitle(
  *  of every workspace. A closed chat or a terminal agent with no live or sleeping pane has none. */
 export async function agentConversationPlaces(
   runtime: {
-    orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'>
-    getTerminalHandleForPaneKey(paneKey: string): string | null
-    getTerminalPtyIdForHandle(handle: string): string | null
-    hasLiveTerminalForPaneKey(paneKey: string): boolean
-    parts: { agents: Pick<PaneAgentsPart, 'getAgentStatusOrchestrationContextForPaneKey'> }
+    parts: {
+      records: Pick<
+        TerminalRecordsPart,
+        'getTerminalHandleForPaneKey' | 'getTerminalPtyIdForHandle' | 'hasLiveTerminalForPaneKey'
+      >
+      agents: Pick<PaneAgentsPart, 'getAgentStatusOrchestrationContextForPaneKey'>
+      mail: { orchestrationSenderNames: Pick<RuntimeOrchestrationSenderNames, 'agentRowNamer'> }
+    }
   },
   sessions: Pick<SavedSessionsPart, 'getWorkspaceLabel'>,
   resolved: ResolvedAgentConversation
 ): Promise<AgentConversationRow[]> {
   const { orcaSessionId } = resolved
   // One namer per show, as one `worktree.ps` pass names its rows.
-  const name = runtime.orchestrationSenderNames.agentRowNamer()
+  const name = runtime.parts.mail.orchestrationSenderNames.agentRowNamer()
   const tabOf = (status: { paneKey: string; tabId?: string }) =>
     status.tabId ?? parsePaneKey(status.paneKey)?.tabId
   return (await agentConversationStatuses(resolved)).map(({ worktreeId, ...status }) => {
@@ -103,8 +107,9 @@ export async function agentConversationPlaces(
       ? agentHookServer.getPublicStatusSnapshotForPane(orchestration.parentPaneKey)[0]
       : undefined
     const terminalHandle =
-      resolved.kind === 'terminal' && runtime.hasLiveTerminalForPaneKey(status.paneKey)
-        ? runtime.getTerminalHandleForPaneKey(status.paneKey)
+      resolved.kind === 'terminal' &&
+      runtime.parts.records.hasLiveTerminalForPaneKey(status.paneKey)
+        ? runtime.parts.records.getTerminalHandleForPaneKey(status.paneKey)
         : null
     const title = agentConversationTitle(
       runtimeWorktreeAgentRowNames(
@@ -113,7 +118,7 @@ export async function agentConversationPlaces(
           tabId: tabOf(status),
           worktreeId,
           ptyId: status.terminalHandle
-            ? (runtime.getTerminalPtyIdForHandle(status.terminalHandle) ?? undefined)
+            ? (runtime.parts.records.getTerminalPtyIdForHandle(status.terminalHandle) ?? undefined)
             : undefined,
           agentType: status.agentType ?? null,
           providerSessionId: status.providerSession?.id

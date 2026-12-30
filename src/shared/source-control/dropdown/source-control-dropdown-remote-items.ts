@@ -108,7 +108,8 @@ function buildPublishItem(ctx: DropdownActionContext, copy: RemoteDropdownCopy):
       ctx.publishBlockedByPRLoading ||
       ctx.publishBlockedByMergedPR ||
       ctx.publishBlockedByOpenHostedReview ||
-      ctx.publishBlockedByDetachedHead
+      ctx.publishBlockedByDetachedHead ||
+      ctx.publishBlockedByNoCommits
   }
 }
 
