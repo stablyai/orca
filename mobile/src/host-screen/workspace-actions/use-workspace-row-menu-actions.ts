@@ -26,6 +26,7 @@ import { getWorkspaceStatus } from '../../../../src/shared/workspace/status/work
 import { translateWorkspaceStatusLabel } from '../../worktree/workspace-list/workspace-status-label'
 import type { HostScreenController } from '../use-host-screen-controller'
 import { useWorkspaceNotificationMutes } from './use-workspace-notification-mutes'
+import { isFolderWorkspaceRemoval } from './workspace-delete-loss'
 
 // worktree.set resolves git worktrees only, so these refuse a folder workspace's id.
 const GIT_WORKTREE_ONLY_ACTIONS = new Set(['rename', 'toggleRead', 'togglePin', 'moveToStatus'])
@@ -221,7 +222,7 @@ export function useWorkspaceRowMenuActions(args: {
             id: 'delete',
             group: 'end',
             // Desktop's folder rows say Remove workspace: the folder stays on disk.
-            label: isFolder
+            label: isFolderWorkspaceRemoval(row)
               ? t('hostScreen.deleteConfirm.removeTitle', 'Remove workspace')
               : t('common.delete', 'Delete'),
             destructive: true,

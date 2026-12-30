@@ -53,6 +53,12 @@ export class StaleCaptureIndexError extends Error {
   }
 }
 
+/** Stands in for HEAD's tree in a repository without commits; Git knows it without storing it. */
+const emptyTreeOid = (tree: string): string =>
+  tree.length === 64
+    ? '6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321'
+    : '4b825dc642cb6eb9a060e54bf8d69288fbee4904'
+
 const shortHash = (value: string): string =>
   createHash('sha256').update(value).digest('hex').slice(0, 12)
 
@@ -121,7 +127,8 @@ export async function claimCaptureIndex(input: {
   fingerprint: string
   topLevel: string
   prefix: string
-  head: string
+  /** Absent in a repository without commits. */
+  head: string | undefined
   indexFile: string
   env: NodeJS.ProcessEnv
 }): Promise<string | undefined> {
@@ -143,9 +150,10 @@ export async function claimCaptureIndex(input: {
     ) {
       return undefined
     }
+    const head = input.head ?? emptyTreeOid(meta.tree)
     const diff = await runCheckpointGit(
       { ...input.target, cwd: input.topLevel },
-      ['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', meta.tree, input.head],
+      ['diff-tree', '-r', '-z', '--raw', '--no-abbrev', '--no-renames', meta.tree, head],
       { maxBuffer: LIST_MAX_BUFFER }
     )
     const fields = diff.stdout.split('\0')
