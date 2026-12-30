@@ -200,7 +200,10 @@ export function normalizeClaudeEvent(
   if (
     eventAgentId === undefined &&
     isLeadAwaitingQuestionAnswer(state, paneKey, previousLead) &&
-    (isParallelClaudePollStart(eventName, eventToolName, previousLead.waitingToolUseId) ||
+    // A question left open by an earlier turn or by a subagent is not one this Poll waits for.
+    ((!opensTurn &&
+      previousLead.waitingAgentId === undefined &&
+      isParallelClaudePollStart(eventName, eventToolName, previousLead.waitingToolUseId)) ||
       isParallelClaudeToolCompletion(eventName, eventToolUseId, previousLead.waitingToolUseId))
   ) {
     return buildClaudeCachedLeadStatusPayload(state, eventName, paneKey, hookPayload)
