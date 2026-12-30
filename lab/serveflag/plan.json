@@ -1,6 +1,9 @@
 {
-  "arms": "off,same",
-  "note": "Windows starts again, now started again after the server was killed",
-  "rows": [{ "name": "starts-win", "os": "windows-2025", "kind": "starts", "n": 1 }],
+  "arms": "off,same,on",
+  "note": "diagnosis of the failed job linux 4, nothing counts",
+  "rows": [
+    { "name": "diag", "os": "ubuntu-24.04", "kind": "diag", "n": 1, "rounds": 25 },
+    { "name": "diag", "os": "ubuntu-24.04", "kind": "diag", "n": 2, "rounds": 25 }
+  ],
   "bun": false
 }

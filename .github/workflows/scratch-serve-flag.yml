@@ -95,6 +95,8 @@ jobs:
               gh release download "$TAG" -R "$GITHUB_REPOSITORY" -p orca-linux.AppImage -D ~/rel; chmod +x ~/rel/orca-linux.AppImage; export ORCA_APPIMAGE=$HOME/rel/orca-linux.AppImage
             fi
             node starts.mjs node "bench-$JOB_N.jsonl"
+          elif [ "$(get .kind)" = diag ]; then
+            node diag.mjs "$(get .rounds)" "bench-$JOB_N.jsonl"
           else
             node bench.mjs "$(get .kind)" "$(jq -r .arms <<<"$PLAN")" "$(get .rounds)" "bench-$JOB_N.jsonl"
           fi
