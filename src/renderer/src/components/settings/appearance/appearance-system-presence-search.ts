@@ -67,3 +67,25 @@ export function getMenuBarIconEntries(
     options.showMenuBarIcon ?? (getRendererAppPlatform() === 'darwin' && !isWebClientLocation())
   return show ? getMenuBarIconEntryCatalog() : []
 }
+
+const getNotchAgentStatusEntryCatalog = createLocalizedCatalog((): SettingsSearchEntry[] => [
+  {
+    title: translate('settings.appearance.notch.title', 'Show agent status at the notch'),
+    description: translate(
+      'settings.appearance.notch.description',
+      'See running agents and sessions that need attention without opening Orca.'
+    ),
+    keywords: searchKeywords([
+      ['settings.appearance.notch.keyword.notch', 'notch', { englishOnly: true }],
+      ['settings.appearance.notch.keyword.agents', 'agents'],
+      ['settings.appearance.notch.keyword.status', 'status'],
+      ['settings.appearance.notch.keyword.island', 'dynamic island', { englishOnly: true }]
+    ])
+  }
+])
+
+export function getNotchAgentStatusEntries(): SettingsSearchEntry[] {
+  return getRendererAppPlatform() === 'darwin' && !isWebClientLocation()
+    ? getNotchAgentStatusEntryCatalog()
+    : []
+}

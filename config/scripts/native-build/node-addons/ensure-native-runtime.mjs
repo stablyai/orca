@@ -70,6 +70,7 @@ if (runtime === 'node') {
   if (process.platform === 'darwin' && process.env.ORCA_REUSE_PREPARED_NATIVE_RUNTIME !== '1') {
     ensureMacNativeAddon('macos-menu-dead-key', 'menu-dead-key.m', 'orca_menu_dead_key.node')
     ensureMacNativeAddon('macos-history-swipe', 'history-swipe-lift.m', 'orca_history_swipe.node')
+    ensureMacNativeAddon('macos-notch-window', 'notch-window.m', 'orca_notch_window.node')
   }
 } else {
   console.error(

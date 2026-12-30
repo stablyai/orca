@@ -1,5 +1,8 @@
 import type { StoredAgentAttentionUnread } from '@/attention/agent-attention-contract'
-import { emitAgentSubjectReads } from '@/attention/agent-subject-read-actions'
+import {
+  captureAgentSubjectReads,
+  emitAgentSubjectReads
+} from '@/attention/agent-subject-read-actions'
 import { readManualUnreadProtectionTurn } from '@/attention/agent-attention-acknowledgement'
 import { recordDraft } from '@/store/record-transitions/keyed-record-transitions'
 import {
@@ -34,7 +37,11 @@ export function createUiActivityActions(set: AppStoreSet, get: AppStoreGet): Act
   return {
     acknowledgedAgentsByPaneKey: {},
     acknowledgeAgents: (paneKeys, reads, intent) => {
-      emitAgentSubjectReads(paneKeys, reads, intent)
+      emitAgentSubjectReads(
+        paneKeys,
+        reads ?? captureAgentSubjectReads(paneKeys, intent, _get().agentStatusByPaneKey),
+        intent
+      )
       const notificationIdsToDismiss = new Set<string>()
       const readPanes = (s: AppState): Partial<AppState> => {
         if (paneKeys.length === 0) {

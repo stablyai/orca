@@ -8,7 +8,11 @@ import { SettingsGroupDisclosure } from '../section-layout/SettingsGroupDisclosu
 import { ReduceVisualEffectsSetting } from './ReduceVisualEffectsSetting'
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getTitlebarEntries } from './appearance-search'
-import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system-presence-search'
+import {
+  getMenuBarIconEntries,
+  getNotchAgentStatusEntries,
+  getSystemTrayEntries
+} from './appearance-system-presence-search'
 
 export function AppearanceInterfaceAdvancedSettings({
   settings,
@@ -31,7 +35,8 @@ export function AppearanceInterfaceAdvancedSettings({
     ...getTitlebarEntries(),
     ...getReduceVisualEffectsEntries(),
     ...getSystemTrayEntries({ showSystemTray: supportsSystemTray }),
-    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac })
+    ...getMenuBarIconEntries({ showMenuBarIcon: isDesktopMac }),
+    ...getNotchAgentStatusEntries()
   ]
   const isSearching = normalizeSettingsSearchQuery(searchQuery).length > 0
   if (isSearching && !matchesSettingsSearch(searchQuery, advancedEntries)) {
@@ -84,6 +89,19 @@ export function AppearanceInterfaceAdvancedSettings({
           />
         </SearchableSetting>
       ) : null}
+
+      {getNotchAgentStatusEntries().map((entry) => (
+        <SearchableSetting key={entry.title} {...entry}>
+          <SettingsSwitchRow
+            label={entry.title}
+            description={entry.description}
+            checked={settings.showNotchAgentStatus !== false}
+            onChange={() =>
+              updateSettings({ showNotchAgentStatus: settings.showNotchAgentStatus === false })
+            }
+          />
+        </SearchableSetting>
+      ))}
 
       {isDesktopMac ? (
         <SearchableSetting

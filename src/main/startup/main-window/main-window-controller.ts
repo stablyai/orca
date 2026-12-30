@@ -1,3 +1,4 @@
+import { trackNotchMainWindow } from './notch-desktop-lifecycle'
 import { app, type BrowserWindow } from 'electron'
 import { createMainWindow, loadMainWindow } from '../../window/createMainWindow'
 import {
@@ -31,7 +32,7 @@ import {
   isFullTrustWindowSender,
   mainWindow
 } from '../../window/app-window-registry'
-import { abortMainProcessQuit } from '../quit/main-process-quit'
+import { abortMainWindowQuit } from './main-window-quit-abort'
 import { freezeWindowOwnershipForQuit } from '../../window/ownership/window-ownership-quit'
 import {
   clearExpectedRendererReload,
@@ -123,7 +124,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   }
   const window = createMainWindow(state.nativeSettings, {
     getIsQuitting: () => state.isQuitting,
-    onQuitAborted: abortMainProcessQuit,
+    onQuitAborted: abortMainWindowQuit,
     onSessionEnd: () => {
       freezeWindowOwnershipForQuit()
     },
@@ -211,6 +212,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
       recordDurableCrashBreadcrumb(`renderer_recovery_reload_${status}`, outcome)
     }
   })
+  trackNotchMainWindow(window)
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
   if (!state.hasOpenedMainWindow && !state.isServeMode && !isWindowlessLaunch()) {
@@ -221,9 +223,7 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     logStartupMilestone('ready-to-show')
     setImmediate(createTray)
   })
-  window.once('show', () => {
-    logStartupMilestone('window-shown')
-  })
+  window.once('show', () => logStartupMilestone('window-shown'))
   // Must precede listeners that read isWindowShownAndVisible synchronously during 'show', before any await.
   trackMainWindowShown(window)
   watchGpuFallbackRecoveredLaunchPrompt(window, () => {

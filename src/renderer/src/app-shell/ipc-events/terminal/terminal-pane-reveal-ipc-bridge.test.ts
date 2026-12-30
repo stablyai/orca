@@ -22,6 +22,11 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealWorkspace: () => ({ primaryTabId: null })
 }))
 
+// The owner round trip would outlive the stubbed window.
+vi.mock('@/lib/workspace/tabs/terminal-tab-owner-activation', () => ({
+  activateTerminalTabOnOwner: () => {}
+}))
+
 vi.mock('@/lib/pane-manager/pane-focus/focused-pane-rim-flash', () => ({
   flashChatPaneRim: () => {},
   flashFocusedPaneRim: () => {}

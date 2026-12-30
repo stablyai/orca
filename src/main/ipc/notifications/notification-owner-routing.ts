@@ -1,4 +1,5 @@
-import { BrowserWindow, type WebContents } from 'electron'
+import type { BrowserWindow, WebContents } from 'electron'
+import { findAppWindow } from '../../window/app-window-lookup'
 import type { NotificationDispatchRequest } from '../../../shared/notifications/notification-settings-types'
 import {
   appWindowByKey,
@@ -24,15 +25,9 @@ export function findNotificationTargetWindow(
     if (owner) {
       return owner.window
     }
-    return hasFullTrustWindow()
-      ? null
-      : (BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ?? null)
+    return hasFullTrustWindow() ? null : findAppWindow()
   }
-  return (
-    focusedFullWindow()?.window ??
-    BrowserWindow.getAllWindows().find((window) => !window.isDestroyed()) ??
-    null
-  )
+  return focusedFullWindow()?.window ?? findAppWindow()
 }
 
 /** Honour `isActiveWorktree` only when the sender window actually owns that workspace. */
