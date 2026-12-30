@@ -1,5 +1,5 @@
 {
-  "note": "smoke test on Linux of the marks of a reopening, before the trial with a second main; not counted, not judged",
+  "note": "trial, not counted: main, a second main and the fix as rotating triples, and where the time of a reopening goes",
   "run": "trial",
   "packages": "52666882720",
   "main": "c5c172e05bcd970c56dd5c9294e4990e1112a4b5",
@@ -7,9 +7,29 @@
   "os": ["ubuntu-24.04", "windows-2025", "macos-15"],
   "trial": [
     {
+      "os": "macos-15",
+      "sessions": "7011 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7012 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7013 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
+      "expect": 20
+    },
+    {
+      "os": "macos-15",
+      "sessions": "7021 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7022 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7023 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
+      "expect": 20
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "7031 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7032 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7033 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
+      "expect": 20
+    },
+    {
+      "os": "windows-2025",
+      "sessions": "7041 fix:1:nolook copy:1:nolook main:1:nolook fix:20:nolook copy:20:nolook main:20:nolook; 7042 main:20:nolook fix:20:nolook copy:20:nolook main:1:nolook fix:1:nolook copy:1:nolook same:1:nolook same:20:nolook; 7043 copy:1:nolook main:1:nolook fix:1:nolook copy:20:nolook main:20:nolook fix:20:nolook",
+      "expect": 20
+    },
+    {
       "os": "ubuntu-24.04",
-      "sessions": "7010 main:1:nolook fix:1:nolook main:20:nolook fix:20:nolook same:20:nolook",
-      "expect": 5
+      "sessions": "7051 main:1:nolook copy:1:nolook fix:1:nolook main:20:nolook copy:20:nolook fix:20:nolook; 7052 copy:20:nolook fix:20:nolook main:20:nolook copy:1:nolook fix:1:nolook main:1:nolook same:1:nolook same:20:nolook; 7053 fix:1:nolook main:1:nolook copy:1:nolook fix:20:nolook main:20:nolook copy:20:nolook",
+      "expect": 20
     }
   ],
   "counted": [

@@ -379,3 +379,7 @@ reaching the window, and the first drawing. "same" shows what the same lines cos
 Two more moments are recorded for information: "right", when the visible screen is unbroken and at most a second behind what was written, and "typed", when a key pressed
 after the first drawing reaches the program. The judged value stays the first drawing. The marks run in main and fix alike but are not in the earlier trials, so their times
 aren't compared with those. A smoke test on Linux comes first, so that a fault of the marks costs no Mac.
+
+Smoke test 52676750147 (Linux, five sessions): all marks were recorded, nothing judged. The trial itself: 2 Macs and 2 Windows machines, and one Linux machine beside them; on each three
+triples with 1 and with 20 terminals, all without the look, and one "same" of each size. Over two machines main comes before the fix three times and after it three times.
+Not counted: it can't pass or fail the PR, whatever the judge prints for it.

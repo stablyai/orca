@@ -27,7 +27,36 @@ export const interval = (a) => {
   }
   return k ? [s[k - 1], s[n - k]] : null
 }
-const LIMIT = { 1: 300, 20: 1000 }
+const LIMIT = {
+  drawnMs: { 1: 300, 20: 1000 },
+  closedBefore: { 1: 10, 20: 40 },
+  closedAfter: { 1: 10, 20: 40 }
+}
+/** The parts of a reopening in ms; those that end at a mark are counted from the start of the app. */
+const split = (r) => {
+  const one = (k) => r.calls.find((c) => c.kind === k),
+    took = (c) => (c?.answered ? c.answered - c.asked : null)
+  const first = r.pane.find((p) => p.reply && p.at <= r.drawnMs + 50),
+    full = r.calls.filter((c) => c.full && c.answered && c.asked < r.drawnMs)
+  return {
+    'service asked at': r.startup.find((s) => s[0] === 'daemon-init-start')?.[1],
+    'write file': took(one('exportHandoverState')),
+    'read file and rebuild': took(one('importHandoverState')),
+    'file MiB': Math.round(((one('importHandoverState')?.file ?? 0) / 1048576) * 10) / 10,
+    'service ready at': r.startup.find((s) => s[0] === 'daemon-init-done')?.[1],
+    'page loaded at': r.startup.find((s) => s[0] === 'did-finish-load')?.[1],
+    'first terminal asked at': r.calls.find((c) => c.kind === 'createOrAttach')?.asked,
+    'full reads before drawing': full.length,
+    'visible data asked at': first?.asked,
+    'visible data took': first ? first.at - first.asked : null,
+    'drawing after it': first ? r.drawnMs - first.at : null,
+    drawn: r.drawnMs,
+    'screen right at': r.marks.right,
+    'typing at': r.marks.typed,
+    'lines in that data': first?.lines,
+    'all terminals fed at': r.pane.findLast((p) => p.reply && p.at < 30000)?.at
+  }
+}
 const flagged = (r) => (r.held ?? []).filter((h) => h.overflowed === true).length
 const bad = (r) =>
   r.lines.filter(
@@ -81,29 +110,52 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         }
       }
     }
-    for (const side of ['main', 'fix']) {
-      for (const r of of(side).filter((x) => x.marks)) {
-        const { app, window, service, moved } = r.marks
+    for (const side of ['same', 'main', 'copy', 'fix']) {
+      const parts = of(side)
+        .filter((x) => x.marks?.right !== undefined)
+        .map((r) => {
+          const p = split(r)
+          console.log(
+            `${r.id}: ${Object.entries(p)
+              .map(([k, v]) => `${k} ${v ?? '-'}`)
+              .join(', ')}`
+          )
+          return p
+        })
+      if (parts.length > 1) {
         console.log(
-          `${r.id}: app ${app}, window ${window}, new service ${service}, takeover done ${moved} (took ${moved - service}), drawn ${r.drawnMs} (${r.drawnMs - moved} later)`
+          `MEDIAN ${side}: ${Object.keys(parts[0])
+            .map((k) => `${k} ${Math.round(med(parts.map((p) => p[k] ?? Number.NaN)))}`)
+            .join(', ')}`
         )
       }
     }
+    // Counted times come from sessions without the look where there are any.
+    const plain = whole('fix', false).length === 0
     for (const k of ['drawnMs', 'closedBefore', 'closedAfter']) {
-      const d = whole('fix')
-        .map((x) => [x[k], whole('main').find((y) => y.round === x.round)?.[k]])
-        .filter((x) => x[0] && x[1])
-      const base = whole('main')
+      const pairs = (side) =>
+        whole(side, plain)
+          .map((x) => [x[k], whole('main', plain).find((y) => y.round === x.round)?.[k]])
+          .filter((x) => x[0] && x[1])
+      const d = pairs('fix'),
+        again = pairs('copy').map((x) => x[0] - x[1])
+      if (again.length) {
+        console.log(
+          `${k}: a second main - main per round ${again.map((x) => x.toFixed(0)).join(' ')}`
+        )
+      }
+      const base = whole('main', plain)
         .map((r) => r[k])
         .filter(Boolean)
       if (d.length) {
         console.log(
           `${k}: median of fix - main per round ${med(d.map((x) => x[0] - x[1])).toFixed(1)} (${d.map((x) => (x[0] - x[1]).toFixed(0)).join(' ')}); main itself ${Math.min(...base)} to ${Math.max(...base)}`
         )
-        if (k === 'drawnMs') {
-          const i = interval(d.map((x) => x[0] - x[1]))
+        {
+          const i = interval(d.map((x) => x[0] - x[1])),
+            limit = LIMIT[k][size]
           console.log(
-            `reopening, limit ${LIMIT[size]} ms: ${i ? `95% interval ${i[0]} to ${i[1]}: ${i[1] <= LIMIT[size] ? 'PASS' : i[0] > LIMIT[size] ? 'FAIL' : 'UNDECIDED'}` : 'UNDECIDED, fewer than 6 pairs'}`
+            `${k}, limit ${limit}: ${i ? `95% interval ${i[0]} to ${i[1]}: ${i[1] <= limit ? 'PASS' : i[0] > limit ? 'FAIL' : 'UNDECIDED'}` : 'UNDECIDED, fewer than 6 pairs'}`
           )
         }
       }
