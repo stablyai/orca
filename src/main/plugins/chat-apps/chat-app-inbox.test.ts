@@ -595,8 +595,9 @@ async function answerIn(place: string, prompt: object, message: Partial<ChatInco
     saved: async () => undefined,
     wasQuestion: (_account: string, _chat: string, post: string) => post === 'post-1'
   }
+  const outbox = { say, connectionOf: () => undefined }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a question uses only these members.
-  const deps = { seam: () => seam, host: () => ({}), outbox: { say }, state, working } as never
+  const deps = { seam: () => seam, host: () => ({}), outbox, state, working } as never
   const questions = new ChatAppQuestions(deps)
   questions.watch()
   await vi.waitFor(() => expect(say).toHaveBeenCalledTimes(1))
@@ -865,7 +866,7 @@ it('takes nothing in, sends nothing and writes nothing while the switch is off',
   await world.quitOrca()
   const before = readFileSync(state, 'utf8')
   vi.resetModules()
-  vi.stubEnv('ORCA_CHAT_APP_PLUGINS', '')
+  vi.stubGlobal('ORCA_CHAT_APP_PLUGINS', 'off')
   await expect(startOrca()).rejects.toThrow('off')
   const { localReplyAccount } = await import('../../external-conversations/local-connector-replies')
   expect(localReplyAccount({ source: 'plugin', externalId: `${ACCOUNT}:dm:direct` })).toBeNull()
