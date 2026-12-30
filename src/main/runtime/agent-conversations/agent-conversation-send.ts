@@ -26,7 +26,7 @@ import { resolveLineageRunningSession } from '../orchestration/addressing/sessio
 import { mintAgentSessionOperationId } from '../orchestration/mailbox/structured-pointer/structured-pointer-operation-id'
 import { sendAgentTurn } from '../orchestration/turn-delivery/send-agent-turn'
 import { OrchestrationError } from '../orchestration/orchestration-error'
-import { resolveAgentConversation } from './agent-conversation-address'
+import { resolveAgentConversation, terminalAgentSendRefusal } from './agent-conversation-address'
 import { AgentConversationRefusal } from './agent-conversation-refusal'
 
 type SendRequest = { id: string; text: string; now?: boolean }
@@ -77,7 +77,7 @@ export async function sendToAgentConversation(
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
-      ...(request.now ? { steerWithRunningTurnOptions: true } : {}),
+      ...(request.now ? { steerWithRunningTurnOptions: true } : { queueBehindFailure: true }),
       personsMessage: true
     }
   })
@@ -153,10 +153,7 @@ async function admitTarget(
 ): Promise<{ target: AgentSendCheckpoint; body: AgentJournalMessageItem }> {
   const resolved = await resolveAgentConversation(ctx.runtime.parts.host, request.id)
   if (resolved.kind === 'terminal') {
-    throw new AgentConversationRefusal(
-      CODES.terminalUnsupported,
-      `Agent ${resolved.orcaSessionId} is a terminal agent. This Orca host can't send to terminal agents by ID yet; message it with \`orca orchestration send\` to its terminal handle, which \`orca agent show\` lists. Nothing was sent.`
-    )
+    throw terminalAgentSendRefusal(resolved.orcaSessionId)
   }
   const { record, store, orcaSessionId } = resolved
   requireStructuredAgentAudience(ctx, record.provider)

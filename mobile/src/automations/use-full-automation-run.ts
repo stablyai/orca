@@ -5,7 +5,7 @@ import { dropReadTap, readAfterTap, useReadTap } from './automation-read-tap'
 import type { MobileAutomationRun } from './automation-reply-schema'
 import type { AutomationRunScope } from './use-automation-runs'
 
-export type FullAutomationRun = {
+type FullAutomationRun = {
   run: MobileAutomationRun
   /** The full read failed; `run` is still the preview. */
   failed: boolean

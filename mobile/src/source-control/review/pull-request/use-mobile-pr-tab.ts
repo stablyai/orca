@@ -70,7 +70,7 @@ type Input = {
 
 export type MobilePrCreateSettled = { created: MobilePrCreated | null; committed: boolean }
 
-export type MobilePrCreated = {
+type MobilePrCreated = {
   url: string
   warning: string | null
   provider: string

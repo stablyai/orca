@@ -1,12 +1,12 @@
-import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { retireWorkspaceActivityStamps } from '../slices/worktrees/session/workspace-activity-stamps'
 import { continueFolderLaunchDrafts } from '@/store/native-chat/drafts/native-chat-launch-draft-continuity'
 import type { AppStoreGet, AppStoreSet } from '../types'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   getRuntimeTargetHostId,
   runtimeTargetForOwnerEnvironment

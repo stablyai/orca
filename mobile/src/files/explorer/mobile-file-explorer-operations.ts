@@ -39,7 +39,7 @@ const symlinkStatSchema = z.looseObject({
   isDirectory: z.boolean()
 })
 
-export const fileSymlinkStatRead = bindDeferredRpcOperation(
+const fileSymlinkStatRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'files.explorer-symlink-stat',
     method: 'files.stat',
@@ -49,7 +49,7 @@ export const fileSymlinkStatRead = bindDeferredRpcOperation(
   })
 )
 
-export type SymlinkTargetKind = 'directory' | 'other' | 'transport-error'
+type SymlinkTargetKind = 'directory' | 'other' | 'transport-error'
 
 export async function resolveSymlinkTargetKind(
   client: RpcClient,

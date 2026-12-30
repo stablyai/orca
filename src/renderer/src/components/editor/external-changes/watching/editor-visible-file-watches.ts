@@ -1,13 +1,10 @@
 import type {
   FileChangedPayload,
   FileWatchSnapshot as Snapshot
-} from '../../../../../../shared/file-watch/file-watch-types'
-import type {
-  FsChangedPayload,
-  FsChangeEvent
-} from '../../../../../../shared/file-watch/filesystem-change-event'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+} from '#shared/file-watch/file-watch-types'
+import type { FsChangedPayload, FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { useAppStore } from '@/store'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
