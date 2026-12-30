@@ -24,7 +24,6 @@
       "antigravitySwitched": "Hesap değiştirildi: {{account}}. Yeni sohbetler artık bu hesabı kullanıyor. Devam eden bir tur varsa sohbet bir sonraki mesajda bu hesaba geçer.",
       "antigravitySwitchFailed": "Antigravity hesabı güncellenemedi.",
       "weeklyWindow": "7g",
-      "pairingInvalidMessage": "Bilgisayardaki hesapları görmek için bu telefonu bilgisayarla yeniden eşleştirin.",
       "signedOut": "Oturum kapalı",
       "addAccount": "Hesap ekle",
       "signIn": "Oturum aç"
@@ -1901,8 +1900,7 @@
     },
     "offline": {
       "waitingFor": "{{host}} bekleniyor",
-      "waiting": "Cihaz bekleniyor",
-      "message": "Cihazın uyanık ve Orca’nın çalışıyor olduğunu kontrol edin.",
+      "waiting": "Bilgisayarınız bekleniyor",
       "reconnect": "Yeniden bağlan"
     },
     "noMatch": {
@@ -4549,7 +4547,6 @@
     "header": {
       "backToChat": "Sohbete dön",
       "moreActions": "Diğer oturum işlemleri",
-      "reconnectToDesktop": "Masaüstüne yeniden bağlan",
       "showSidebar": "Kenar çubuğunu göster",
       "terminalTitle": "Terminal",
       "terminalLayout": "Terminal düzeni",

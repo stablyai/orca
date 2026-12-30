@@ -23,7 +23,6 @@
       "antigravityChanged": "本机账户已更改，在启动 agy 之前再次选择已保存的账户",
       "antigravitySwitched": "已切换到 {{account}}。新聊天现在就会使用它，正在执行本轮的聊天会在下一条消息时切换",
       "antigravitySwitchFailed": "Antigravity 账户更新失败",
-      "pairingInvalidMessage": "请将此手机与桌面重新配对，以查看其账户",
       "weeklyWindow": "7天",
       "signedOut": "已退出登录",
       "addAccount": "添加账户",
@@ -1876,8 +1875,7 @@
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
-      "waiting": "正在等待主机",
-      "message": "请确认主机处于唤醒状态，且 Orca 正在运行",
+      "waiting": "正在等待你的电脑",
       "reconnect": "重新连接"
     },
     "noMatch": {
@@ -4551,7 +4549,6 @@
     "header": {
       "backToChat": "返回对话",
       "moreActions": "更多会话操作",
-      "reconnectToDesktop": "重新连接到桌面",
       "showSidebar": "显示侧边栏",
       "terminalTitle": "终端",
       "terminalLayout": "终端布局",
