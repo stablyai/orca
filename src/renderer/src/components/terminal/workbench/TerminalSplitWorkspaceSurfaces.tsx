@@ -40,80 +40,78 @@ export function TerminalSplitWorkspaceSurfaces({
   const activeChatWorktreeId =
     activeView === 'terminal' && Boolean(effectiveActiveLayout) ? renderedActiveWorktreeId : null
   return (
-    <>
-      <div
-        className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
-          effectiveActiveLayout
-            ? ''
-            : retainBrowserGuestPaint
-              ? ' opacity-0 pointer-events-none'
-              : ' hidden'
-        }`}
-      >
-        {workspaceSurfaces
-          .filter(
-            (workspace) =>
-              mountedWorktreeIdsRef.current.has(workspace.id) ||
-              frames.some((f) => f.id === workspace.id)
+    <div
+      className={`relative flex flex-1 min-w-0 min-h-0 overflow-hidden${
+        effectiveActiveLayout
+          ? ''
+          : retainBrowserGuestPaint
+            ? ' opacity-0 pointer-events-none'
+            : ' hidden'
+      }`}
+    >
+      {workspaceSurfaces
+        .filter(
+          (workspace) =>
+            mountedWorktreeIdsRef.current.has(workspace.id) ||
+            frames.some((f) => f.id === workspace.id)
+        )
+        .map((workspace) => {
+          const layout = getEffectiveLayoutForWorktree(workspace.id)
+          if (!layout) {
+            return null
+          }
+          const frame = frames.find((f) => f.id === workspace.id)
+          const isVisible =
+            Boolean(frame) ||
+            (activeView === 'terminal' && workspace.id === renderedActiveWorktreeId)
+          const shouldMeasureHiddenWorktree =
+            !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
+          const shouldColdParkTerminalPanes =
+            !isVisible &&
+            !shouldMeasureHiddenWorktree &&
+            effectiveParkedTerminalWorktreeIds.has(workspace.id)
+          return (
+            <WorktreeSplitSurface
+              key={`tab-groups-${workspace.id}`}
+              worktreeId={workspace.id}
+              worktreePath={workspace.path}
+              frame={toolbar ? frame?.body : undefined}
+              focused={workspace.id === renderedActiveWorktreeId}
+              layout={layout}
+              focusedGroupId={activeGroupIdByWorktree[workspace.id]}
+              isVisible={isVisible}
+              shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
+              prewarmStage={
+                shouldMeasureHiddenWorktree
+                  ? (prewarmLeasesRef.current.get(workspace.id) ?? null)
+                  : null
+              }
+              shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
+              isForceParked={forceParkedTerminalWorktreeIds.has(workspace.id)}
+              activityTerminalPortals={activityTerminalPortals}
+              backgroundMountTabIds={terminalViewMountTabIds(
+                probeHoldsByWorktreeRef.current,
+                backgroundMountTabIdsByWorktreeRef.current,
+                workspace.id
+              )}
+              hasPendingBackgroundMounts={hasPendingBackgroundMounts(
+                backgroundMountTabIdsByWorktreeRef.current.get(workspace.id) ?? null
+              )}
+              activationDeferredMountTabIds={selectParkedEquivalentMountTabIds(
+                activationDeferredMountTabIdsByWorktreeRef.current.get(workspace.id),
+                startupTerminalTabHold,
+                workspace.id
+              )}
+            />
           )
-          .map((workspace) => {
-            const layout = getEffectiveLayoutForWorktree(workspace.id)
-            if (!layout) {
-              return null
-            }
-            const frame = frames.find((f) => f.id === workspace.id)
-            const isVisible =
-              Boolean(frame) ||
-              (activeView === 'terminal' && workspace.id === renderedActiveWorktreeId)
-            const shouldMeasureHiddenWorktree =
-              !isVisible && measurableBackgroundWorktreeIdsRef.current.has(workspace.id)
-            const shouldColdParkTerminalPanes =
-              !isVisible &&
-              !shouldMeasureHiddenWorktree &&
-              effectiveParkedTerminalWorktreeIds.has(workspace.id)
-            return (
-              <WorktreeSplitSurface
-                key={`tab-groups-${workspace.id}`}
-                worktreeId={workspace.id}
-                worktreePath={workspace.path}
-                frame={toolbar ? frame?.body : undefined}
-                focused={workspace.id === renderedActiveWorktreeId}
-                layout={layout}
-                focusedGroupId={activeGroupIdByWorktree[workspace.id]}
-                isVisible={isVisible}
-                shouldMeasureHiddenWorktree={shouldMeasureHiddenWorktree}
-                prewarmStage={
-                  shouldMeasureHiddenWorktree
-                    ? (prewarmLeasesRef.current.get(workspace.id) ?? null)
-                    : null
-                }
-                shouldColdParkTerminalPanes={shouldColdParkTerminalPanes}
-                isForceParked={forceParkedTerminalWorktreeIds.has(workspace.id)}
-                activityTerminalPortals={activityTerminalPortals}
-                backgroundMountTabIds={terminalViewMountTabIds(
-                  probeHoldsByWorktreeRef.current,
-                  backgroundMountTabIdsByWorktreeRef.current,
-                  workspace.id
-                )}
-                hasPendingBackgroundMounts={hasPendingBackgroundMounts(
-                  backgroundMountTabIdsByWorktreeRef.current.get(workspace.id) ?? null
-                )}
-                activationDeferredMountTabIds={selectParkedEquivalentMountTabIds(
-                  activationDeferredMountTabIdsByWorktreeRef.current.get(workspace.id),
-                  startupTerminalTabHold,
-                  workspace.id
-                )}
-              />
-            )
-          })}
-        {toolbar}
-        {controls}
-        <NativeChatSurfaceHost
-          visibleIds={frames.map((f) => f.id)}
-          activeWorktreeId={activeChatWorktreeId}
-          isTerminalViewActive={activeView === 'terminal'}
-        />
-      </div>
-    </>
+        })}
+      {toolbar}
+      {controls}
+      <NativeChatSurfaceHost
+        visibleIds={frames.map((f) => f.id)}
+        activeWorktreeId={activeChatWorktreeId}
+        isTerminalViewActive={activeView === 'terminal'}
+      />
+    </div>
   )
 }

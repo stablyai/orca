@@ -36,11 +36,14 @@ function WorkspaceDivider({
         e.currentTarget.setPointerCapture(e.pointerId)
       }}
       onPointerMove={(e) => {
-        if (!e.currentTarget.hasPointerCapture(e.pointerId)) return
+        if (!e.currentTarget.hasPointerCapture(e.pointerId)) {
+          return
+        }
         const rect = e.currentTarget.offsetParent!.getBoundingClientRect()
         const length = horizontal ? rect.height : rect.width
-        if (length)
+        if (length) {
           move((100 * (horizontal ? e.clientY - rect.top : e.clientX - rect.left)) / length)
+        }
       }}
       onKeyDown={(e) => {
         const [back, forward] = horizontal ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight']
@@ -92,10 +95,8 @@ export function useWorkspaceColumns(controller: TerminalController) {
       void activateWorktreeFromSidebar(id)
     }
   }
-  function close(id: string) {
-    const remaining = columns.filter((c) => c.id !== id).map((c) => c.id)
-    const next = current === id ? remaining[0]! : current!
-    if (current === next && controller.activeTabType === 'terminal' && controller.activeTabId) {
+  function restoreTerminalFocus() {
+    if (controller.activeTabType === 'terminal' && controller.activeTabId) {
       const tabId = controller.activeTabId
       focusTerminalTabSurface(tabId, null, {
         onlyIfFocusUnclaimed: true,
@@ -103,12 +104,19 @@ export function useWorkspaceColumns(controller: TerminalController) {
           const state = useAppStore.getState()
           return (
             state.activeView === 'terminal' &&
-            state.activeWorktreeId === next &&
+            state.activeWorktreeId === current &&
             state.activeTabId === tabId &&
             state.activeTabType === 'terminal'
           )
         }
       })
+    }
+  }
+  function close(id: string) {
+    const remaining = columns.filter((c) => c.id !== id).map((c) => c.id)
+    const next = current === id ? remaining[0]! : current!
+    if (current === next) {
+      restoreTerminalFocus()
     }
     select(next)
     setLayout({ columns: equal(remaining), selected: next })
@@ -176,7 +184,10 @@ export function useWorkspaceColumns(controller: TerminalController) {
                   title={grid ? 'Arrange in a single row' : 'Arrange in a 2×2 grid'}
                   aria-label={grid ? 'Arrange in a single row' : 'Arrange in a 2×2 grid'}
                   onMouseDown={(e) => e.preventDefault()}
-                  onClick={() => setPreferGrid(!grid)}
+                  onClick={() => {
+                    setPreferGrid(!grid)
+                    restoreTerminalFocus()
+                  }}
                 >
                   {grid ? <Columns2 size={14} /> : <Grid2X2 size={14} />}
                 </button>
