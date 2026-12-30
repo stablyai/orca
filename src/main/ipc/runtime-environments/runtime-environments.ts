@@ -14,6 +14,7 @@ import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-hand
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import {
   closePendingSubscriptions,
+  invalidateRuntimeEnvironmentTransport,
   pendingSubscriptions,
   remoteRuntimeSubscriptions,
   savedRuntimeEnvironmentsStarted,
@@ -82,6 +83,7 @@ function registerDesktopServerCalls(store: Store): void {
     })
   })
 
+  const invalidateTransport = invalidateRuntimeEnvironmentTransport
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:prepareBrowserClientHostPlacement',
@@ -105,5 +107,11 @@ function registerDesktopServerCalls(store: Store): void {
     const { registerRuntimeEnvironmentRecoveryHandler } =
       await import('./connectivity/runtime-environment-recovery-handler')
     registerRuntimeEnvironmentRecoveryHandler(ipc)
+  })
+
+  registerLazyIpcHandleGroup(['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
+    const { registerRuntimeEnvironmentRepairHandler } =
+      await import('./pairing/runtime-environment-repair-handler')
+    registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
   })
 }
