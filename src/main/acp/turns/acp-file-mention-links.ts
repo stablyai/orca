@@ -67,10 +67,11 @@ export async function acpFileMentionLinks(
   const links = new Map<string, ContentBlock>()
   const checked = new Map<string, string | null | undefined>()
   const link = async (path: string, bare: boolean, minLength = 0): Promise<number> => {
-    // Punctuation after a mention belongs to the sentence unless the name itself exists.
-    const trimmed = path.replace(TRAILING_PUNCTUATION, '')
-    const candidates = new Set([path, trimmed])
+    const candidates = new Set([path])
     if (bare) {
+      // Punctuation after a mention belongs to the sentence unless the name itself exists.
+      const trimmed = path.replace(TRAILING_PUNCTUATION, '')
+      candidates.add(trimmed)
       // Each mark is its own piece: a name may end inside a run, as in `報告（草稿）。`.
       const scanned = trimmed.slice(0, MAX_PROSE_SCAN_CHARS)
       const pieces = splitAtProseUrlTerminators(scanned).flatMap((piece, index) =>

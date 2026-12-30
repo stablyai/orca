@@ -86,6 +86,16 @@ it('links adjacent file mentions in order and keeps a real comma-delimited name 
   ])
 })
 
+it('matches punctuation inside quoted file mentions literally', async () => {
+  const { dir } = await files()
+  const inside = user('@"own.txt!"')
+  const outside = user('@"own.txt"!')
+  expect(await linkedFiles(inside, inside, dir)).toEqual([])
+  expect(await linkedFiles(outside, outside, dir)).toEqual(['own.txt'])
+  await writeFile(join(dir, 'own.txt!'), 'punctuated')
+  expect(await linkedFiles(inside, inside, dir)).toEqual(['own.txt!'])
+})
+
 it.each([
   ['請比較 @recap.txt 和 @own.txt。', ['recap.txt', 'own.txt']],
   ['看 @recap.txt，和 @own.txt！', ['recap.txt', 'own.txt']],
