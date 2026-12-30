@@ -152,7 +152,7 @@ export function SshForwardedPortRow({
                 <ExternalLink size={13} />
               </Button>
             </TooltipTrigger>
-            <TooltipContent side="top" sideOffset={4}>
+            <TooltipContent side="top" sideOffset={4} className="max-w-80 wrap-anywhere">
               {openBrowserTitle}
             </TooltipContent>
           </Tooltip>
