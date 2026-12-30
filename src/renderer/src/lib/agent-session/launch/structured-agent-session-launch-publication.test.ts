@@ -96,7 +96,6 @@ it.each([10, 100])(
     markStructuredAgentSessionLaunchesPublished('local', published)
 
     await vi.waitFor(() => expect(host.histories).toBeGreaterThanOrEqual(count))
-    await new Promise((resolve) => setTimeout(resolve, 20))
     expect({ inventories: host.inventories, histories: host.histories }).toEqual({
       inventories: 0,
       histories: count
