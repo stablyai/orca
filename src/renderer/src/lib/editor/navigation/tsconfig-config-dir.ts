@@ -34,7 +34,8 @@ export function expandTsconfigRuleTarget(
   capture?: string
 ): string | null {
   // Functional replacer prevents `$&` / `$$` expansion in Remix/SvelteKit `$id` routes.
-  const fill = (path: string): string => (capture ? path.replace('*', () => capture) : path)
+  const fill = (path: string): string =>
+    capture === undefined ? path : path.replace('*', () => capture)
   const expanded = expandConfigDirPrefix(target, ruleConfigDir)
   if (expanded === null) {
     return joinBaseAndTarget(ruleBase, fill(target))
