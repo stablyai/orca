@@ -425,6 +425,36 @@ privateTest('shares model and trusted folders in the first terminal after Add', 
   expect(await readFile(join(app(a), 'settings.json'), 'utf8')).toBe(settings)
 })
 
+privateTest(
+  'skips a changed folder owner both when choosing a backup and when committing it',
+  async () => {
+    const { a, b, h, file, reopen } = await privateAccounts()
+    const { readAgySwitchBackups } = await import('./agy-quota-group')
+    const { parseAntigravityNativeCredential } =
+      await import('../credentials/native-credential-codec')
+    const { AntigravitySelectionSuperseded } =
+      await import('../credentials/native-account-selection-commit')
+    const service = reopen()
+    await service.selectAccount(a)
+    const backups = () =>
+      readAgySwitchBackups(
+        h.getVault(),
+        parseAntigravityNativeCredential,
+        new Set(),
+        0
+      )?.backups.map(({ account }) => account.id)
+    expect(backups()).toEqual([b])
+    await service.prepareProfile(b)
+    await writeFile(file(b), credential('other'))
+    await expect(service.prepareProfile(b)).rejects.toThrow(/sign in/i)
+    expect.soft(backups()).toEqual([])
+    await expect(
+      service.selectAccount(b, undefined, { source: a, prepare: async () => () => {} })
+    ).rejects.toBeInstanceOf(AntigravitySelectionSuperseded)
+    expect(h.getVault().selectedAccountId).toBe(a)
+  }
+)
+
 privateTest('finishes an automatic switch when a read queues during preparation', async () => {
   const { a, b, reopen } = await privateAccounts()
   const service = reopen()

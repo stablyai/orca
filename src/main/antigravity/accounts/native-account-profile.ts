@@ -46,6 +46,7 @@ export async function selectPrivateAccount(
       previous === guard.source &&
       id !== previous &&
       selected &&
+      !selected.profileOwnerMismatch &&
       selected.updatedAt > (selected.signedOutAt ?? -1) &&
       eligible?.() &&
       (await guard.prepare())
