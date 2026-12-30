@@ -90,21 +90,29 @@ export async function resumeAutomationMove(
     return edit
   }
   if (attempt.draftAtOpen !== edit.draftAtOpen) {
-    const { confirmed } = attempt
+    const { confirmed, creationKey } = attempt
+    const automations = await listAutomationsForTarget(
+      getAutomationAuthorityTarget(target.authority)
+    )
+    // A copy whose create reply was lost is known only by its key.
+    const latest = automations.find((entry) =>
+      confirmed ? entry.id === confirmed.copy.id : entry.creationKey === creationKey
+    )
     if (confirmed) {
-      const automations = await listAutomationsForTarget(
-        getAutomationAuthorityTarget(target.authority)
-      )
-      // The replayed create restores a copy that is gone, so it needs the last one seen.
-      const latest = automations.find((entry) => entry.id === confirmed.copy.id) ?? confirmed.copy
       const unconfirmed = new Set<string>(attempt.unconfirmed)
       // Later tries compare with the copy this form saw, so reading a value never counts as writing it.
       attempt.confirmed = attempt.resumedFrom = {
         source: confirmed.source,
-        copy: withFieldsFrom(latest, confirmed.copy, (group) =>
+        // The replayed create restores a copy that is gone, so it needs the last one seen.
+        copy: withFieldsFrom(latest ?? confirmed.copy, confirmed.copy, (group) =>
           group.some((key) => unconfirmed.has(key))
         )
       }
+    } else if (latest) {
+      attempt.confirmed = attempt.resumedFrom = { source: attempt.source, copy: latest }
+    } else {
+      // No earlier create landed, so a copy can only come from what this form saves.
+      attempt.source = edit.automation
     }
     attempt.draftAtOpen = edit.draftAtOpen
   }

@@ -115,7 +115,12 @@ function moveHarness() {
     moveAttemptsRef: { current: new Map() },
     invalidateWrittenHost: () => {}
   }
-  const faults = { rejectDelete: true, loseCreateReply: false, loseUpdateReply: false }
+  const faults = {
+    rejectCreate: false,
+    rejectDelete: true,
+    loseCreateReply: false,
+    loseUpdateReply: false
+  }
   type Request =
     | [
         RuntimeClientTarget,
@@ -142,6 +147,9 @@ function moveHarness() {
         ? sourceStore
         : destinationStore
     if (method === 'automation.create') {
+      if (faults.rejectCreate) {
+        throw new Error('Destination unreachable')
+      }
       const { destination: landing, repo, workspace, ...fields } = request
       const input = { ...fields, projectId: repo.slice(3), workspaceId: workspace?.slice(3) }
       const automation = createAutomation(host, input, { destination: landing })
@@ -551,4 +559,48 @@ it('keeps the first try’s workspace when a later form only fills in its hidden
   expect(harness.destinationRows()).toMatchObject([
     { workspaceMode: 'existing', workspaceId, reuseSession: true }
   ])
+})
+
+it.each([
+  ['nothing', {}, 'Summarize merged pull requests.'],
+  ['the prompt', { prompt: 'EDITED ON COPY' }, 'EDITED ON COPY']
+])(
+  'keeps the copy a lost create reply left when a later form edits nothing and the copy changed %s',
+  async (_changed, onCopy, prompt) => {
+    const harness = moveHarness()
+    harness.updateSource(fullAccess)
+    harness.faults.loseCreateReply = true
+    await harness.saveSession(editPromptAndPermissions)
+    expect(harness.sourceRows()).toHaveLength(1)
+    harness.updateCopy(onCopy)
+    harness.updateSource({ enabled: false, name: 'Weekly report' })
+    harness.faults.loseCreateReply = false
+    harness.faults.rejectDelete = false
+    await harness.saveSession(unedited)
+    expect(harness.sourceRows()).toEqual([])
+    expect(harness.destinationRows()).toMatchObject([
+      {
+        prompt,
+        name: 'Weekly report',
+        enabled: true,
+        launchSetup: { launchPreferences: { permissionMode: 'ask' } }
+      }
+    ])
+  }
+)
+
+it('keeps a later form’s narrower permissions when the first create never landed', async () => {
+  const harness = moveHarness()
+  harness.faults.rejectCreate = true
+  await harness.saveSession(unedited)
+  expect(harness.destinationRows()).toEqual([])
+  harness.updateSource({ ...fullAccess, prompt: 'Changed on the source.' })
+  harness.faults.rejectCreate = false
+  harness.faults.loseCreateReply = true
+  await harness.saveSession(editPromptAndPermissions)
+  expect(harness.sourceRows()).toHaveLength(1)
+  harness.faults.loseCreateReply = false
+  harness.faults.rejectDelete = false
+  await harness.saveSession(unedited)
+  expectMovedWithEdits(harness)
 })

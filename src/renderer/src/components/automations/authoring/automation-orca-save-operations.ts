@@ -201,6 +201,7 @@ export async function moveAutomationToDestination(
   const attempts = context.moveAttemptsRef.current
   const attempt: AutomationMoveAttempt = attempts.get(operationKey) ?? {
     creationKey: createBrowserUuid(),
+    source,
     input: definition,
     unconfirmed: new Set(),
     confirmed: null,

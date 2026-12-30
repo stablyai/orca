@@ -19,6 +19,8 @@ export type AutomationMoveSnapshot = { source: Automation; copy: Automation }
 
 export type AutomationMoveAttempt = {
   creationKey: string
+  /** The source that a copy whose create reply was lost came from. */
+  source: Automation
   /** The first try's definition, compared against until a copy is confirmed. */
   input: AutomationMoveInput
   /** Fields that may differ there, including writes whose reply was lost. */
@@ -89,7 +91,9 @@ export function trackAutomationMoveRevision(
 ): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the two definitions.
   const keys = Object.keys({ ...input, ...definition }) as (keyof AutomationMoveInput)[]
-  for (const group of fieldGroups(keys)) {
+  // Pausing the original to stop double runs must not pause the copy.
+  const revisable = keys.filter((key) => key !== 'enabled')
+  for (const group of fieldGroups(revisable)) {
     const held = confirmed
       ? copyHolds(confirmed.copy, definition, group)
       : group.every((key) => structuralValuesEqualIgnoringUndefined(input[key], definition[key]))
