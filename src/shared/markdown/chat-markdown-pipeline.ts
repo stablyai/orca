@@ -15,6 +15,7 @@ import { remarkLiteralPathUnderscores } from './remark-literal-path-underscores'
 import { remarkSpacedFileDestinations } from './remark-spaced-file-destinations'
 import { remarkCodexFileCitations } from './remark-codex-file-citations'
 import { remarkWindowsPaths } from './remark-windows-paths'
+import { rehypeChatEmojiShortcodes } from './rehype-chat-emoji-shortcodes'
 
 // The one plugin list chat prose renders through, so Find on the host matches what the transcript draws.
 
@@ -43,4 +44,10 @@ export const chatMarkdownRemarkPlugins = [
 export const commentMarkdownRehypePlugins: PluggableList = [
   rehypeRaw,
   [rehypeSanitize, commentMarkdownSanitizeSchema]
+]
+
+/** Agent chat prose rehype pipeline, including `:shortcode:` emoji expansion outside code. */
+export const chatMarkdownRehypePlugins: PluggableList = [
+  ...commentMarkdownRehypePlugins,
+  rehypeChatEmojiShortcodes
 ]
