@@ -10,6 +10,10 @@ import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-
 import { editedFor, withWhomItIsFor } from '../../automations/runs-in-caller-chat'
 import { sendBotItemMail } from '../../bots/items/items-mail'
 import { BOT_ITEMS_WRITE_METHODS } from '../../bots/items/write-methods'
+import type { MessageRow } from '../../../../orchestration/db/orchestration-records'
+import type { BotRequestOutcome } from '../../../../orchestration/db/bot-requests/bot-request-outcomes'
+import { workerMailIsFor } from './bot-request-record'
+import { tellSender, tellSenderHeld, tellSenderNotStarted } from './bot-request-sender-notice'
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import {
   askedBy,
@@ -524,6 +528,99 @@ describe('whose work a turn is', () => {
   ])('stays of whoever asked, whatever carries it: %s', async (_who, opens, chat, now, before) => {
     expect(await carriers(opens, chat)).toEqual(now)
     expect(await carriers(opens, chat, true)).toEqual(before)
+  })
+
+  // Mail for a chat that coordinates a Run goes to that Run, not to the chat's own address.
+  it.each(
+    [RANGER_THREAD, DOCS_CHAT].flatMap((first) => [
+      { who: 'the owner, in Dana’s chat', opens: atComputer, chat: DANA, of: OWNERS, first },
+      { who: 'Dana, in the owner’s chat', opens: dana, chat: OWNER, of: PASSED_ON, first },
+      { who: 'a teammate', opens: teammate, chat: OWNER, of: 'Sol* -- nobody', first }
+    ])
+  )('keeps an answer and Orca’s own word of a request with $who', async (row) => {
+    const { opens, chat, of, first } = row
+    chatIs(chat)
+    const back = async (sends: (request: MessageRow) => unknown): Promise<string> => {
+      turns([opens])
+      const { message: sentMail } = await mail.sent(RANGER_THREAD, {
+        to: 'bot:Docs',
+        type: 'question',
+        subject: `Ask ${rows().length}`
+      })
+      const before = new Set(rows().map(({ id }) => id))
+      await sends(mail.db.inbox.getMessageById(sentMail.id)!)
+      const came = rows().filter(({ id }) => !before.has(id))
+      expect(came).toHaveLength(1)
+      turns([opens], [dana], [mailOf([{ messageId: came[0]!.id }])])
+      return `${came[0]!.to_handle.split(':')[0]}: ${await cell()}`
+    }
+    const rows = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these two columns are text.
+      mail.db.db.prepare('SELECT id, to_handle FROM messages').all() as {
+        id: string
+        to_handle: string
+      }[]
+    const answered = (request: MessageRow) =>
+      mail.reply(DOCS_CHAT, { id: request.id, body: 'Done' })
+    const told =
+      (outcome: BotRequestOutcome, why: Parameters<typeof tellSender>[4]) =>
+      (request: MessageRow) =>
+        tellSender(mail.runtime, mail.db, request, outcome, why)
+    const coordinates = (chatId: string) =>
+      mail.db.runs.createRun({
+        objective: 'A run',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: caller(chatId).orcaSessionId
+      })
+    const direct = await back(answered)
+    coordinates(first)
+    const one = await back(answered)
+    coordinates(first === DOCS_CHAT ? RANGER_THREAD : DOCS_CHAT)
+    const both = await back(answered)
+    const chatsOwn = `orca_session_id: ${of}`
+    expect([direct, one, both]).toEqual([
+      chatsOwn,
+      first === DOCS_CHAT ? chatsOwn : `run: ${of}`,
+      `run: ${of}`
+    ])
+
+    for (const notice of [
+      told('unanswered', 'ended'),
+      told('dropped', 'deleted'),
+      told('unanswered', 'failed'),
+      (request: MessageRow) => tellSenderHeld(mail.runtime, mail.db, request),
+      (request: MessageRow) => {
+        const attempt = { sessionId: DOCS_CHAT, operationId: 'o1' }
+        mail.db.db
+          .prepare('INSERT INTO structured_mail_sends VALUES (?, ?, ?, ?, 1)')
+          .run(request.to_handle, request.id, attempt.sessionId, attempt.operationId)
+        tellSenderNotStarted(mail.runtime, mail.db, request, attempt, { card: false })
+      }
+    ]) {
+      expect(await back(notice)).toBe(`run: ${of}`)
+    }
+  })
+
+  it('takes no sender’s word for which request a mail is about', async () => {
+    chatIs(OWNER)
+    turns([atComputer])
+    const { message: request } = await mail.sent(RANGER_THREAD, {
+      to: 'bot:Docs',
+      type: 'question'
+    })
+    const payload = JSON.stringify({
+      aboutRequest: request.id,
+      requestId: request.id,
+      botAnswer: {}
+    })
+    const posed = mail.db.messages.insertMessage({
+      from: `orca_session_id:${DOCS_CHAT}`,
+      to: `orca_session_id:${RANGER_THREAD}`,
+      subject: 'Re',
+      payload
+    })
+    expect(workerMailIsFor(mail.db, posed.id)).toBeNull()
   })
 
   it('marks Dana’s own once others had a part in a change of it, until Dana alone words it anew', async () => {

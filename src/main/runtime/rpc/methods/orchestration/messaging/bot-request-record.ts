@@ -59,8 +59,8 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
 }
 
 /** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
- *  else, of a worker on another computer, or of one whose stamp names nobody. An answer is for whom this
- *  chat's request was. Orca's own mail of an item says itself whom it is for, or adds nobody
+ *  else, of a worker on another computer, or of one whose stamp names nobody. An answer to
+ *  a request, or Orca's word of one, is for whom the request was. Orca's own mail of an item says itself whom it is for, or adds nobody
  *  (items-mail.ts): no caller can send as its sender. */
 export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
   const mail = db.inbox.getMessageById(messageId)
@@ -71,11 +71,9 @@ export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequ
     const isFor = parsePayload(mail.payload)?.isFor
     return Array.isArray(isFor) ? isFor : []
   }
-  const { botAnswer, requestId } = parsePayload(mail.payload) ?? {}
-  if (botAnswer && typeof requestId === 'string') {
-    const request = db.inbox.getMessageById(requestId)
-    const theirs = request?.to_handle === mail.from_handle && request.from_handle === mail.to_handle
-    const isFor = theirs && botRequestActsFor(db, requestId)?.isFor
+  const about = parsePayload(mail.payload)?.aboutRequest
+  if (typeof about === 'string') {
+    const isFor = botRequestActsFor(db, about)?.isFor
     return isFor ? passedOn(isFor) : null
   }
   const sender = resolveOrchestrationParty(mail.from_handle, db)
