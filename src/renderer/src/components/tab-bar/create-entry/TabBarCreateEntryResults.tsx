@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useLayoutEffect, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { agentResultSetupOption } from './tab-agent-launch-options'
 import { getActiveOptionId, type ActiveOption } from './tab-create-entry-active-option'
@@ -47,6 +47,30 @@ export function TabBarCreateEntryResults({
   onSubmitOption: (option: ActiveOption) => void
 }): React.JSX.Element {
   const statusLoading = fileListLoading || statusOption?.id === 'domain-loading'
+  const listboxRef = useRef<HTMLDivElement>(null)
+  const selectedOption =
+    activeSelectedIndex === null ? undefined : activeOptions[activeSelectedIndex]
+  const selectedId = selectedOption ? getActiveOptionId(selectedOption) : null
+  const selectionKey = activeSelectedIndex === null ? null : `${activeSelectedIndex}:${selectedId}`
+  const scrolledSelectionKeyRef = useRef(selectionKey)
+  // Why: the search box keeps focus, so arrow keys never scroll the menu to the Enter target. Opening the menu is not a selection change, so it does not scroll.
+  useLayoutEffect(() => {
+    if (scrolledSelectionKeyRef.current === selectionKey) {
+      return
+    }
+    scrolledSelectionKeyRef.current = selectionKey
+    const listbox = listboxRef.current
+    if (!listbox || activeSelectedIndex === null) {
+      return
+    }
+    // Why: the omnibox scrolls with the rows; wrapping to row 0 must bring it back so typing is not blind.
+    if (activeSelectedIndex === 0) {
+      listbox.closest('form')?.querySelector('input')?.scrollIntoView({ block: 'nearest' })
+    }
+    listbox.querySelector('[role="option"][aria-selected="true"]')?.scrollIntoView({
+      block: 'nearest'
+    })
+  }, [activeSelectedIndex, selectionKey])
   return (
     <>
       {/* Keep a mounted live region above usable rows so stale-target failures announce without removing other choices. */}
@@ -66,6 +90,7 @@ export function TabBarCreateEntryResults({
         <div
           className={cn(hasStatusRows && 'mt-1')}
           id={RESULT_LISTBOX_ID}
+          ref={listboxRef}
           role={activeOptions.length > 0 ? 'listbox' : undefined}
         >
           {activeOptions.length > 0 ? (
