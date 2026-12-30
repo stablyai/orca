@@ -4,7 +4,9 @@ import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as SystemCliInstallDirs from './system-cli-install-dirs'
 import {
+  firstCodexAppFallback,
   peekCachedCodexAppBinDirectory,
+  readCodexAppBinDirectoriesSync,
   resetCodexAppDiscoveryCachesForTests
 } from './codex-app-launcher'
 import {
@@ -47,6 +49,19 @@ afterEach(() => {
 })
 
 describe('desktop-app Codex discovery', () => {
+  it('discovers the nested macOS app CLI', () => {
+    const home = '/test-home'
+    const binary = `${home}/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex`
+    const lookup = firstCodexAppFallback('codex', 'darwin', home, ['codex'])
+    let step = lookup.next()
+    expect(step.value).toEqual({ kind: 'codex-app-dirs', platform: 'darwin', homePath: home })
+    step = lookup.next(readCodexAppBinDirectoriesSync('darwin', home))
+    while (!step.done) {
+      step = lookup.next(step.value.kind === 'runnable' && step.value.path === binary)
+    }
+    expect(step.value).toBe(binary)
+  })
+
   it('parses Windows MSIX subkeys and PackageRootFolder, pinning publisher and rejecting UNC/traversal', () => {
     const base = `HKEY_CURRENT_USER\\...\\Families\\${FAMILY}`
     const parsed = parseWindowsAppModelFamilySubkeys(
