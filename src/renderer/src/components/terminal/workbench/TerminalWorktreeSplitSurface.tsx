@@ -22,6 +22,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreePath,
   layout,
   focusedGroupId,
+  frame,
+  focused,
   isVisible,
   shouldMeasureHiddenWorktree,
   prewarmStage,
@@ -35,6 +37,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
   worktreeId: string
   worktreePath: string
   layout: TabGroupLayoutNode
+  frame?: { left: string; width: string; top: string; height: string }
+  focused: boolean
   focusedGroupId?: string
   isVisible: boolean
   shouldMeasureHiddenWorktree: boolean
@@ -78,7 +82,18 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
             ? 'absolute inset-0 flex opacity-0 pointer-events-none'
             : 'absolute inset-0 hidden'
       }
-      inert={!isVisible}
+      style={
+        frame
+          ? {
+              ...frame,
+              bottom: 'auto',
+              right: 'auto',
+              overflow: 'hidden',
+              isolation: 'isolate'
+            }
+          : undefined
+      }
+      inert={!isVisible || !focused}
       aria-hidden={!isVisible}
       data-workspace-surface-id={worktreeId}
     >
@@ -86,7 +101,7 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
         <TabGroupSplitLayout
           layout={layout}
           worktreeId={worktreeId}
-          focusedGroupId={focusedGroupId}
+          focusedGroupId={focused ? focusedGroupId : undefined}
           isWorktreeActive={isVisible}
         />
       )}
@@ -108,6 +123,8 @@ export const WorktreeSplitSurface = React.memo(function WorktreeSplitSurface({
           needsBrowserGuestPaint
         })}
         mountEmulatorOverlay={isVisible || !hasPendingBackgroundMounts}
+        inputEnabled={focused}
+        ownsNativeChatToggleShortcut={focused}
         useWindowChatSurface
       />
     </div>
