@@ -1,6 +1,6 @@
 import { app } from 'electron'
 import { performance } from 'node:perf_hooks'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   ensureActiveOrcaProfile,
   type ActiveOrcaProfileState
