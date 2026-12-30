@@ -4,6 +4,7 @@ import type { ProcessResult, ProcessSpec } from '@orca/process-host/process-spec
 import { windowsPowerShellPath } from '@orca/process-host/windows-system-binary'
 
 export const METERED_NETWORK_PROBE_TIMEOUT_MS = 2_500
+export const METERED_RECHECK_COOLDOWN_MS = 15 * 60 * 1000
 const MAX_PROBE_OUTPUT_BYTES = 4_096
 
 // WinRT types load only in Windows PowerShell 5.1, not pwsh.
@@ -109,16 +110,42 @@ export type MeteredDownloadCallbacks = {
   proceed: () => void
 }
 
-/** Bounds metered probes to one per deferred release and fences stale probe completions. */
+type MeteredDeferral = {
+  version: string
+  deferredAt: number | null
+  reported: boolean
+}
+
+/** Bounds metered probes per deferral cooldown and fences stale probe completions. */
 export class MeteredDownloadGate {
   private probeId = 0
   private probe: { id: number; version: string } | null = null
-  private deferredVersion: string | null = null
+  private deferred: MeteredDeferral | null = null
 
-  constructor(private readonly probeNetwork: () => Promise<boolean> = isMeteredNetwork) {}
+  constructor(
+    private readonly probeNetwork: () => Promise<boolean> = isMeteredNetwork,
+    private readonly now: () => number = Date.now,
+    private readonly recheckCooldownMs: number = METERED_RECHECK_COOLDOWN_MS
+  ) {}
+
+  private isCooldownActive(deferredAt: number | null): boolean {
+    if (deferredAt === null) {
+      return false
+    }
+    const elapsed = this.now() - deferredAt
+    return elapsed >= 0 && elapsed < this.recheckCooldownMs
+  }
 
   isDeferred(version: string): boolean {
-    return this.deferredVersion === version
+    return (
+      this.deferred !== null &&
+      this.deferred.version === version &&
+      this.isCooldownActive(this.deferred.deferredAt)
+    )
+  }
+
+  wasDeferred(version: string): boolean {
+    return this.deferred?.version === version
   }
 
   hasPendingProbe(): boolean {
@@ -126,8 +153,14 @@ export class MeteredDownloadGate {
   }
 
   syncOffer(version: string): void {
-    if (this.deferredVersion !== version) {
-      this.deferredVersion = null
+    if (this.deferred?.version !== version) {
+      this.deferred = null
+    }
+  }
+
+  allowRecheck(): void {
+    if (this.deferred) {
+      this.deferred = { ...this.deferred, deferredAt: null }
     }
   }
 
@@ -138,16 +171,19 @@ export class MeteredDownloadGate {
 
   clear(): void {
     this.cancelProbe()
-    this.deferredVersion = null
+    this.deferred = null
   }
 
   gateAutomaticDownload(version: string, callbacks: MeteredDownloadCallbacks): void {
-    if (this.deferredVersion === version) {
+    if (this.isDeferred(version)) {
       callbacks.revealOffer()
       return
     }
     if (this.probe?.version === version) {
       return
+    }
+    if (this.deferred?.version === version) {
+      this.deferred = { ...this.deferred, deferredAt: null }
     }
     const id = (this.probeId += 1)
     this.probe = { id, version }
@@ -164,10 +200,14 @@ export class MeteredDownloadGate {
         if (!callbacks.canDownloadAutomatically()) {
           callbacks.revealOffer()
         } else if (metered && !callbacks.isRequired()) {
-          this.deferredVersion = version
-          callbacks.onDeferred()
+          const alreadyReported = this.deferred?.version === version && this.deferred.reported
+          this.deferred = { version, deferredAt: this.now(), reported: true }
+          if (!alreadyReported) {
+            callbacks.onDeferred()
+          }
           callbacks.revealOffer()
         } else {
+          this.deferred = null
           callbacks.proceed()
         }
       })

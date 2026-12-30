@@ -117,7 +117,7 @@ export class UpdateDownloads {
     status.send(
       required
         ? { ...offer, ...teamRules.requiredStatusFields() }
-        : autoDownload
+        : autoDownload && !this.metered.wasDeferred(offer.version)
           ? { ...offer, automaticDownload: true }
           : offer
     )
@@ -215,13 +215,13 @@ export class UpdateDownloads {
     this.offeredChangelog = null
   }
 
-  downloadOfferAutomatically(): void {
+  downloadOfferAutomatically(options?: { recheckMetered?: boolean }): void {
     const { check, status } = this.updater
-    if (
-      !check.launchPending &&
-      status.current.state === 'available' &&
-      this.canDownloadAutomatically(status.current.version)
-    ) {
+    if (options?.recheckMetered) {
+      this.metered.allowRecheck()
+    }
+    const version = status.current.state === 'available' ? status.current.version : null
+    if (!check.launchPending && version && this.canDownloadAutomatically(version)) {
       this.download(true)
     }
   }
@@ -399,12 +399,9 @@ export class UpdateDownloads {
     }
     // Retain the available version after errors so Retry Download still works.
     const cur = status.current
+    const retryableError = cur.state === 'error' && available.isInstallable()
     const version =
-      cur.state === 'available'
-        ? cur.version
-        : cur.state === 'error' && available.isInstallable()
-          ? available.version
-          : null
+      cur.state === 'available' ? cur.version : retryableError ? available.version : null
     const exhausted = automatic && Boolean(version && this.hasExhaustedAutomaticDownloads(version))
     if (!version || teamRules.hold(version) || exhausted) {
       return

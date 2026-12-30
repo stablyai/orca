@@ -37,6 +37,7 @@ vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => bu
 import { createUpdaterCollaborators } from '../updater-collaborators'
 import { registerAutoUpdaterHandlers } from '../updater-events'
 import { createUpdaterHandlerContext } from '../updater-handler-context'
+import { METERED_RECHECK_COOLDOWN_MS } from './metered-network'
 import { AUTO_DOWNLOAD_STALL_TIMEOUT_MS as STALL, setUpdaterOutcomeSink } from './updater-state'
 type Token = { cancelled?: boolean } | undefined
 type Impl = (t?: Token) => Promise<string[]>
@@ -239,6 +240,56 @@ it('probes metered networks at most once per release without burning retries, wh
   u!.teamRules.pinApprovedFeed('https://example.test/v1.6.0', reqPolicy, ['v1.6.0'])
   offer()
   eq([n(metered), n(dl), st().state], [0, 1, 'downloading'])
+})
+it('recovers automatic downloads for the same version after cooldown or Notify to Auto without spamming telemetry', async () => {
+  make(never)
+  metered.mockResolvedValue(true)
+  await step('1.6.0')
+  eq(
+    [n(metered), n(dl), st(), outcomes],
+    [1, 0, avail('1.6.0'), [bgOut('deferred', 'metered_network')]]
+  )
+  // Duplicate offers before cooldown elapses stay coalesced.
+  adv(METERED_RECHECK_COOLDOWN_MS - 1)
+  await step('1.6.0')
+  eq([n(metered), n(dl), outcomes.length], [1, 0, 1])
+  // After cooldown while still metered: probes once without flickering or duplicating telemetry, then coalesces again.
+  let resolveProbe!: (v: boolean) => void
+  metered.mockImplementationOnce(() => new Promise<boolean>((r) => (resolveProbe = r)))
+  adv(1)
+  offer('1.6.0')
+  eq(st(), avail('1.6.0'))
+  resolveProbe(true)
+  await flush()
+  eq([n(metered), n(dl), st(), outcomes.length], [2, 0, avail('1.6.0'), 1])
+  await step('1.6.0')
+  eq([n(metered), n(dl), outcomes.length], [2, 0, 1])
+  // After cooldown once unmetered: automatically downloads the same deferred version.
+  metered.mockResolvedValue(false)
+  adv(METERED_RECHECK_COOLDOWN_MS)
+  await step('1.6.0')
+  eq([n(metered), n(dl), outcomes.length], [3, 1, 1])
+  match(st(), { state: 'downloading', version: '1.6.0', automaticDownload: true })
+  // Notify -> Auto rechecks within cooldown: still metered stays deferred without duplicate telemetry; unmetered downloads.
+  let mode: 'auto' | 'notify' = 'auto'
+  make(never, { getAutomaticUpdateMode: () => mode })
+  metered.mockResolvedValue(true)
+  await step('1.6.0')
+  eq([n(metered), n(dl), outcomes.length], [1, 0, 1])
+  mode = 'notify'
+  rev()
+  mode = 'auto'
+  u!.downloads.downloadOfferAutomatically({ recheckMetered: true })
+  await flush()
+  eq([n(metered), n(dl), st(), outcomes.length], [2, 0, avail('1.6.0'), 1])
+  mode = 'notify'
+  rev()
+  metered.mockResolvedValue(false)
+  mode = 'auto'
+  u!.downloads.downloadOfferAutomatically({ recheckMetered: true })
+  await flush()
+  eq([n(metered), n(dl), outcomes.length], [3, 1, 1])
+  match(st(), { state: 'downloading', version: '1.6.0', automaticDownload: true })
 })
 it('restores visible offer on auto-to-notify mid-probe and ignores stale or withdrawn probes', async () => {
   let resolveProbe!: (v: boolean) => void
