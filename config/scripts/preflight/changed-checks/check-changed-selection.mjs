@@ -148,6 +148,7 @@ export const VERIFY_CHECKS = [
       'config/scripts/plugin-authoring/rpc-catalog/generate-rpc-params-catalog.mjs',
       '--check'
     ],
+    productOnly: true,
     inputs: ['src/main/runtime/rpc/', 'src/shared/']
   },
   {

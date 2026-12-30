@@ -20229,10 +20229,6 @@
             "3ccd29d771": "已切换到 {{value0}} 配置文件",
             "569bce8eb1": "创建",
             "bf648471c5": "创建中…",
-            "c5f0e4d3b2a1_one": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
-            "c5f0e4d3b2a1_other": "已从 {{value1}} ({{value2}}) 导入 {{value0}} 个 Cookie",
-            "d6a1f5e4c3b2_one": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
-            "d6a1f5e4c3b2_other": "已从 {{value1}} 导入 {{value0}} 个 Cookie",
             "zoom": "缩放",
             "zoomOut": "缩小",
             "zoomIn": "放大",
@@ -27079,6 +27075,9 @@
       "passwordsUnsupportedBrowser": "无法直接从 {{browser}} 导入密码。",
       "folder": {
         "expired": "请重新选择配置文件夹以继续。"
+      },
+      "files": {
+        "expired": "请重新选择导出的文件以继续。"
       }
     },
     "passkey": {
