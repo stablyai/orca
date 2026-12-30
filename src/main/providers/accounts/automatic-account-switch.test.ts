@@ -1,13 +1,9 @@
 import { createClaudeAutomaticTerminalAdapter } from '../../runtime/session-lifecycle/projection/automatic-terminal-adapters'
-import {
-  recordFreshLaunch,
-  recordReattachedLaunch
-} from '../../runtime/terminal/launch/launch-evidence'
 import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { makeMoverTestDouble } from '../../runtime/terminal/recovery/terminal-usage-limit-gate.test-fixture'
 import {
   makeMockRuntime,
-  makePty,
+  makeClaudePty,
   makeRow,
   movedToDone,
   PANE_KEY
@@ -182,7 +178,6 @@ it.each(
         .settings()
         .claudeManagedAccounts.map((a) => (a.id === 'a' ? { ...a, managedAuthPath: home } : a))
     })
-    const pty = makePty()
     const envs: Record<string, Record<string, string>> = {
       token: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' },
       gateway: { ANTHROPIC_BASE_URL: 'https://gateway.example' }
@@ -192,16 +187,7 @@ it.each(
       agentArgs: '',
       agentEnv: envs[kind] ?? {}
     }
-    if (launch === 'reattached') {
-      // Hydration replays the limit before the foreground check settles.
-      pty.incarnationId = 'surviving-process'
-      recordReattachedLaunch(pty, pty.incarnationId, {
-        launchToken: 'launch',
-        launchConfig: config
-      })
-    } else {
-      recordFreshLaunch(pty, { agent: 'claude', token: 'launch', config })
-    }
+    const pty = makeClaudePty(config, launch === 'reattached')
     const dir = kind === 'token' ? '/homes/default/.claude' : home
     const session = {
       key: 'session_id' as const,
