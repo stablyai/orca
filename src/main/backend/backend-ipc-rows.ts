@@ -27,6 +27,7 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
 import { installBackendPowerSignals } from './backend-power-signals'
+import { registerBackendStarNag } from './backend-star-nag-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
 import type { BackendTelemetryHost } from './backend-telemetry-host'
@@ -152,6 +153,7 @@ export async function registerBackendIpcRows(
   })
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
+  relays.afterFirstWindow(registerBackendStarNag(options, relays.starNagWindows))
   registerCleanup(
     registerBackendWindowGraphIpcHandlers({
       ...ipcOptions,

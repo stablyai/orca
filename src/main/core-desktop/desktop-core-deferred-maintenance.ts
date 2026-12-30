@@ -1,3 +1,4 @@
+import { STAR_NAG_IPC_CHANNELS } from '#shared/feature-education/star-nag/star-nag-channels'
 import type { DesktopCore } from './desktop-core'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { Store } from '../persistence/loading-store/store'
@@ -9,19 +10,6 @@ import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-
 import { wslHostsServing } from '../wsl/host-lifecycle/wsl-host-gate'
 import { hasWslMoveJournalFiles } from '../startup/wsl-move-startup-probe'
 import { afterAgentHookDecision } from '../agent-hooks/installation/agent-hook-host-settings'
-
-const STAR_NAG_IPC_CHANNELS = [
-  'star-nag:dismiss',
-  'star-nag:later',
-  'star-nag:complete',
-  'star-nag:disable',
-  'star-nag:openWeb',
-  'star-nag:starOrca',
-  'star-nag:forceShow',
-  'star-nag:watchRecorder',
-  'star-nag:agentValueMoment',
-  'star-nag:showAgentValueMoment'
-] as const
 
 // Headless serve has no first window; timer fallback must still sweep trash.
 export const WORKTREE_TRASH_SWEEP_FALLBACK_MS = 15_000
@@ -46,12 +34,14 @@ export function registerDeferredDesktopCoreServices(
   registerWorkspaceCleanupRunnerLoader(runtime, cleanupRunner.ensure)
 
   const ensureStarNag = memoizeSuccessfulLoad(() =>
-    import('../star-nag/service').then(({ StarNagService }) => {
-      const starNag = new StarNagService(store, core.stats!)
-      core.starNag = starNag
-      starNag.start()
-      return starNag
-    })
+    Promise.all([import('../star-nag/service'), import('../star-nag/secondary-run-recorder')]).then(
+      ([{ StarNagService }, { desktopStarNagWindows }]) => {
+        const starNag = new StarNagService(store, core.stats!, desktopStarNagWindows)
+        core.starNag = starNag
+        starNag.start()
+        return starNag
+      }
+    )
   )
   registerLazyIpcHandleGroup(STAR_NAG_IPC_CHANNELS, async (ipc) => {
     const starNag = await ensureStarNag()
