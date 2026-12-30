@@ -228,6 +228,12 @@ export class AcpTurnMessages {
     return `reply-boundary:${JSON.stringify(carried ? [turn, ordinal, carried] : [turn, ordinal])}`
   }
 
+  /** Deterministic replay-safe key for a turn's nth row of pictures. */
+  pictureKey(turn: string, row: number): string {
+    const carried = this.carried.get(turn)
+    return `message-pictures:${JSON.stringify(carried ? [turn, row, carried] : [turn, row])}`
+  }
+
   /** Deterministic replay-safe key per structured ACP plan snapshot so later updates bypass settled-tool guards. */
   planSnapshotKey(turn: string | undefined, running?: string): string {
     const scope = turn ?? (running !== undefined && running === this.prompt ? running : 'thread')

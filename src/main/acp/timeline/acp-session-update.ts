@@ -109,6 +109,10 @@ export function translatePreparedAcpSessionUpdate(
     return []
   }
   const running = context.running()
+  const images = context.ownership.images.events(turn, update, running, join)
+  if (images) {
+    return images
+  }
   const { numbersMessages } = context
   const prepared = context.ownership.prepareUpdate({ turn, update, running, join, numbersMessages })
   const emitted = acpSessionUpdate(standard, turn, at, {

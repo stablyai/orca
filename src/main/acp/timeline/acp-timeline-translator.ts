@@ -1,6 +1,10 @@
 import { BoundedMap } from '../../../shared/collections/bounded-map'
 import type { ProviderTimelineEvent } from '../../native-chat/agent-session-timeline/provider-timeline-event'
 import { acpNotificationEnvelopeSchema, type AcpSessionEvent } from '../protocol/acp-session-events'
+import {
+  AGENT_NOTICE_FRAME_KIND,
+  readAgentNotice
+} from '#shared/native-chat/transcript/notices/agent-notice'
 import { AcpContextTimeline } from './acp-context-usage'
 import { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import { AcpBackgroundTaskTimeline, type AcpLocalPidProbe } from './acp-background-task-timeline'
@@ -217,7 +221,9 @@ export class AcpTimelineTranslator {
     }
     const envelope = acpNotificationEnvelopeSchema.safeParse(params)
     const reported =
-      method === 'session/update' ? acpRowNotification(params, this.dialect) : undefined
+      method === 'session/update'
+        ? this.ownership.images.afterPicture(acpRowNotification(params, this.dialect))
+        : undefined
     const markedReplay =
       (envelope.success && envelope.data._meta?.isReplay === true) || extension?.replay === true
     if (markedReplay || (extension?.replay === undefined && loading)) {
@@ -276,7 +282,15 @@ export class AcpTimelineTranslator {
       return [...events, ...this.emitStandardUpdate({ standard, turn, at, join })]
     }
     if (method === 'session/update') {
-      events.push({ type: 'provider.frame', frameKind: method, payload: params, join })
+      const reply = envelope.success ? envelope.data.update : null
+      const notice =
+        reply?.sessionUpdate === AGENT_NOTICE_FRAME_KIND && readAgentNotice(reply) ? reply : null
+      events.push({
+        type: 'provider.frame',
+        frameKind: notice ? AGENT_NOTICE_FRAME_KIND : method,
+        payload: notice ?? params,
+        join
+      })
     }
     return events
   }

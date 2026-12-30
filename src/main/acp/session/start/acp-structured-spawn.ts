@@ -132,7 +132,11 @@ export async function spawnAcpStructuredConnection(input: {
           ...(relayed ? { relayed } : {}),
           ...acpConnectionProtocolOptions(spec),
           // Only a chat can show a URL request's card, so other connections never advertise it.
-          clientCapabilities: withAcpUrlElicitation(spec.dialect.clientCapabilities),
+          clientCapabilities: {
+            ...withAcpUrlElicitation(spec.dialect.clientCapabilities),
+            // Agents send notices only to a client that says it shows them.
+            session: { notices: {} }
+          },
           steerMethod: spec.dialect.steerMethod,
           promptBusy: spec.dialect.promptBusy,
           concurrentPrompts: spec.dialect.promptSteers === true,

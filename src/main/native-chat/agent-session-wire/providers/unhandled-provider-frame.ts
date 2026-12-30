@@ -18,6 +18,11 @@ import {
   codexThreadGoalState
 } from '../../../codex/structured/journal/codex-goal-journal-rows'
 import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requests/approvals/codex-auto-review-denial'
+import {
+  AGENT_NOTICE_FRAME_KIND,
+  AGENT_NOTICE_PRESENTATION,
+  readAgentNotice
+} from '#shared/native-chat/transcript/notices/agent-notice'
 import { classifyProviderFrame } from './provider-frame-disposition'
 import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
@@ -124,6 +129,22 @@ export function unhandledProviderFrameJournalItem(
       classification: 'error-surface',
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE
+    }
+  }
+  const agentNotice = kind === AGENT_NOTICE_FRAME_KIND ? readAgentNotice(payload) : null
+  if (agentNotice) {
+    return {
+      body: {
+        kind: 'status',
+        text: agentNotice.title,
+        presentation: AGENT_NOTICE_PRESENTATION,
+        providerFrame: {
+          provider,
+          kind,
+          payload: boundPayload(serializeProviderPayload(payload), limits)
+        }
+      },
+      classification: 'timeline-substantive'
     }
   }
   const classification =
