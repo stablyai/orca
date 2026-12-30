@@ -7203,7 +7203,7 @@
             "reconnect_attempt": "Intento {{value0}}",
             "access_revoked": "Acceso revocado",
             "access_revoked_summary": "Este servidor revocó el acceso a este equipo",
-            "access_revoked_explanation": "Vuelve a emparejar con un nuevo enlace de emparejamiento del servidor para volver a conectarse.",
+            "access_revoked_explanation": "Vuelve a emparejar con un nuevo enlace de emparejamiento del servidor para volver a conectarte.",
             "managed_access_revoked_explanation": "Orca no pudo volver a emparejarse con él por SSH. Conéctate para intentarlo de nuevo.",
             "connect_access_revoked_explanation": "Conéctate para intentarlo de nuevo.",
             "update_required": "Actualización requerida",
