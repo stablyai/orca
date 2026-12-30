@@ -19,6 +19,12 @@ import { MiddleCutFileName } from '../text/MiddleCutFileName'
 import { NAV_BAR_BUTTON_SIZE, NAV_BAR_ICON_SIZE, NavBarButtonOnSheetContext } from './NavBarButton'
 
 export const NAV_BAR_HEIGHT = 52
+/** With a title and a subtitle, which outgrow NAV_BAR_HEIGHT at larger text sizes. */
+export const navBarHeightAt = (textScale: number) =>
+  Math.max(
+    NAV_BAR_HEIGHT,
+    (type.navTitle.lineHeight + type.navSubtitle.lineHeight) * textScale + 2 * spacing.xs
+  )
 const HAIRLINE_FADE_PX = 12
 /** Puts a trailing icon's edge, not its button's, on the page margin. */
 const BAR_INSET = layout.screenInset - (NAV_BAR_BUTTON_SIZE - NAV_BAR_ICON_SIZE) / 2
@@ -279,7 +285,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
     borderBottomColor: colors.borderSubtle
   },
   bar: {
-    height: NAV_BAR_HEIGHT,
+    minHeight: NAV_BAR_HEIGHT,
+    paddingVertical: spacing.xs,
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm,

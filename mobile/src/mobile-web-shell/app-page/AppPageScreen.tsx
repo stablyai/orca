@@ -18,6 +18,7 @@ import { pageFaultLine } from '../diagnostics/shell-lifecycle-log'
 import { createBridgeHost } from '../host-bridge/bridge-host'
 import { playPageHaptic } from '../native-capabilities/page-haptics'
 import { usePageFoldDivision } from '../page-geometry/page-fold-division'
+import { usePageFontScale } from '../page-geometry/page-font-scale'
 import { cancelledShellNavigationTarget } from '../routing/cancelled-navigation-target'
 import { useShellPageBack } from '../routing/use-shell-page-back'
 import type { AppPageGeneration } from './app-page-generation'
@@ -92,6 +93,7 @@ export function AppPageScreen({
   const navigation = useNavigation()
   const connections = useRpcClientContext()
   const colorScheme = useMobileColorScheme()
+  const fontScale = usePageFontScale()
   const uiLocale = useMobileUiLocale()
   const keyboardInset = Math.max(0, useKeyboardOcclusion())
   const fold = usePageFoldDivision(generation.routeGrants)
@@ -118,6 +120,7 @@ export function AppPageScreen({
     keyboardInset,
     fold,
     colorScheme,
+    fontScale,
     uiLocale,
     serveNativeVerb,
     waiting,
@@ -175,6 +178,7 @@ export function AppPageScreen({
       pageGeometry: now.fold.geometry,
       foldDivision: now.fold.division,
       colorScheme: now.colorScheme,
+      fontScale: now.fontScale,
       uiLocale: now.uiLocale,
       readAppFacts: () => latestRef.current.facts,
       readClientIdentity: () => null,
@@ -236,6 +240,7 @@ export function AppPageScreen({
     facts,
     refreshStorage: storage.refresh,
     colorScheme,
+    fontScale,
     uiLocale,
     keyboardInset,
     fold,
