@@ -53,7 +53,9 @@ function terminalScope(
   }
   const tabs: { current: unknown[] } = { current: [tab] }
   const toasts: string[] = []
-  const closeSessionTab = vi.fn(async () => close(tabs))
+  const closeSessionTab = vi.fn<(...args: unknown[]) => Promise<boolean | null>>(async () =>
+    close(tabs)
+  )
   const client = {
     sendRequest: async (method: string) => ({
       id: 'rpc',
@@ -87,11 +89,16 @@ function terminalScope(
 }
 
 it('still opens the chat, with the unsent words, when only the reply to the close was lost', async () => {
-  const { scope, source, toasts } = terminalScope('lost', (tabs) => {
+  const { scope, source, toasts, closeSessionTab } = terminalScope('lost', (tabs) => {
     tabs.current = []
     return null
   })
   await continueMobileTerminalInChat(scope, source)
+  // The host refuses the close once anyone typed more than was saved.
+  expect(closeSessionTab).toHaveBeenCalledWith(source.tab, ['terminal-tab'], {
+    expectedTerminal: 'term',
+    expectedTyped: 1
+  })
   expect(create).toHaveBeenCalledTimes(1)
   expect(toasts).toEqual([])
   await deliverTerminalWords('host', 'lost', [

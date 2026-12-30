@@ -199,7 +199,7 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
   async function handleCloseSessionTab(
     tab: MobileSessionTab,
     closingTogether: readonly string[] = [tab.id],
-    options: { expectedTerminal?: string; ignoreMissing?: boolean } = {}
+    options: { expectedTerminal?: string; expectedTyped?: number; ignoreMissing?: boolean } = {}
   ): Promise<boolean | null> {
     // An orphaned markdown draft tab no longer exists on the host; confirm discard instead of a doomed close RPC.
     if (tab.type === 'markdown' && orphanedMarkdownTabIdsRef?.current.has(tab.id)) {
@@ -239,7 +239,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         // Why: a tapped tab close is explicit user intent; older hosts strip
         // the unknown field and keep their legacy behavior.
         reason: 'user',
-        ...(options.expectedTerminal ? { terminal: options.expectedTerminal } : {})
+        ...(options.expectedTerminal
+          ? { terminal: options.expectedTerminal, typed: options.expectedTyped }
+          : {})
       })
       if (options.ignoreMissing && !reply.ok && reply.error.message === 'tab_not_found') {
         await fetchSessionTabs()

@@ -133,7 +133,7 @@ export async function continueMobileTerminalInChat(
         report(copy.terminalChanged())
         return
       }
-      closed = await closeSettledTerminal(client, scope, source)
+      closed = await closeSettledTerminal(client, scope, source, ready.typed)
       if (!closed) {
         if (closed === null) {
           report(copy.unconfirmed())
@@ -252,7 +252,9 @@ async function probeTerminalClose(client: RpcClient, source: MobileTerminalChatC
 async function closeSettledTerminal(
   client: RpcClient,
   scope: MobileTerminalChatContinuationScope,
-  source: MobileTerminalChatContinuation
+  source: MobileTerminalChatContinuation,
+  /** The host refuses the close once anyone typed more than this. */
+  expectedTyped: number
 ): Promise<boolean | null> {
   // Asked before the close so the host is already watching when the pane goes.
   const exited = terminalExitWait
@@ -263,7 +265,8 @@ async function closeSettledTerminal(
     )
     .catch(() => undefined)
   const reply = await scope.closeActions.handleCloseSessionTab(source.tab, [source.tab.id], {
-    expectedTerminal: source.terminal
+    expectedTerminal: source.terminal,
+    expectedTyped
   })
   const closed = reply ?? ((await isTabGone(scope, source)) || null)
   if (closed) {

@@ -55,13 +55,13 @@ export async function pasteMobileNativeChatImagePaths({
   if (inputClear === null) {
     return false
   }
-  for (const text of [
+  for (const write of [
     inputClear,
     ...agentImagePasteWrites(
       agent,
       imagePaths.map((path) => buildNativeChatImagePasteBytes(agentImagePastePath(agent, path))),
       followedByText
-    )
+    ).map((text) => ({ text }))
   ]) {
     const remainingMs = deadline - Date.now()
     // Do not start a write the remaining sequence budget cannot fund.
@@ -73,7 +73,7 @@ export async function pasteMobileNativeChatImagePaths({
       client,
       {
         terminal,
-        text,
+        ...write,
         enter: false,
         ...clientField
       },

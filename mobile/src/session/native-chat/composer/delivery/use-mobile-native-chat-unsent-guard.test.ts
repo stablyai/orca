@@ -31,7 +31,10 @@ beforeEach(() => {
   ask.mockReset().mockResolvedValue(true)
 })
 
-async function sendOver(terminal: string): Promise<{ sent: boolean; errors: string[] }> {
+async function sendOver(
+  terminal: string,
+  write: () => Promise<boolean> = async () => true
+): Promise<{ sent: boolean; errors: string[] }> {
   const errors: string[] = []
   let send!: (text: string) => Promise<boolean>
   function Probe() {
@@ -43,7 +46,7 @@ async function sendOver(terminal: string): Promise<{ sent: boolean; errors: stri
       readSeededLaunchDraft: () => null,
       readAgentStatus: undefined,
       onSendError: (message) => errors.push(message),
-      send: async () => true
+      send: write
     })
     return null
   }
@@ -76,6 +79,17 @@ it('sends nothing over a line the host could not read, even after its own unfini
   // A command asks nothing, so it leaves a person's words alone.
   line = { line: 'report', typed: 1 }
   expect(await readMobileNativeChatInputClear({ ...args, keepsLine: true })).toBeNull()
+})
+
+it('clears nothing typed after the line was agreed to go', async () => {
+  line = { line: 'report', typed: 1 }
+  const clears = async (): Promise<boolean> => {
+    line = { line: 'late pier', typed: 2 }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the read only sends requests.
+    const args = { client: client as unknown as RpcClient, terminal: 'late', deadline: Infinity }
+    return (await readMobileNativeChatInputClear(args)) !== null
+  }
+  expect((await sendOver('late', clears)).sent).toBe(false)
 })
 
 it('saves words typed after its own unfinished send', async () => {

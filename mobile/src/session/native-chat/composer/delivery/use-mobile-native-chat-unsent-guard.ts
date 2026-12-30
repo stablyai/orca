@@ -3,19 +3,16 @@ import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
 import { agreeToClearTerminalLine } from '../../../../../../src/shared/agent-session/view/agree-to-clear-terminal-line'
-import {
-  isSameTerminalText,
-  type UnsentTerminalInput
-} from '../../../../../../src/shared/agent-session/view/unsent-terminal-input'
+import { isSameTerminalText } from '../../../../../../src/shared/agent-session/view/unsent-terminal-input'
 import { askMobileTerminalDiscard } from '../../history/MobileTerminalLossConfirm'
 import { holdTerminalWords } from '../drafts/mobile-unsent-terminal-words'
 import {
+  agreeMobileInputClear,
   readMobileTerminalDraft,
   shownTerminalLine,
   unsentMobileTerminalInput,
   type MobileNativeChatSendIntent
 } from './mobile-native-chat-send'
-import { isMobileNativeChatInputStale } from './mobile-native-chat-stale-input'
 
 /** A send empties the agent's input line first, so what a person left there is asked about, or
  *  saved before anything is written. Null keeps the terminal as it is; otherwise the result is told
@@ -34,13 +31,7 @@ async function admitMobileNativeChatUnsent(args: {
   const settled = await agreeToClearTerminalLine(
     read,
     askMobileTerminalDiscard,
-    (seen): UnsentTerminalInput | null => {
-      const input = unsentMobileTerminalInput(seen)
-      // A lone picture left by this phone's own unfinished send, which the composer still has.
-      return input?.loss === 'picture' && !input.words && isMobileNativeChatInputStale(terminal)
-        ? { ...input, loss: null }
-        : input
-    }
+    unsentMobileTerminalInput
   )
   if (settled === 'unreadable') {
     args.refuse()
@@ -48,7 +39,8 @@ async function admitMobileNativeChatUnsent(args: {
   if (!settled || settled === 'unreadable') {
     return null
   }
-  const { words } = settled
+  const { words, typed } = settled
+  agreeMobileInputClear(terminal, typed)
   const isKept =
     (heldText !== null && isSameTerminalText(words, heldText)) ||
     // An agent puts a message it was stopped on back on its line.
@@ -60,6 +52,7 @@ async function admitMobileNativeChatUnsent(args: {
   const kept = holdTerminalWords(hostId, worktreeId, tabId)
   if (!(await kept.keep(words))) {
     kept.stay(words)
+    agreeMobileInputClear(terminal, undefined)
     args.refuse()
     return null
   }
@@ -105,6 +98,7 @@ export function useMobileNativeChatUnsentGuard(args: {
       try {
         accepted = activeHandleRef.current === terminal && (await send(text, intent))
       } finally {
+        agreeMobileInputClear(terminal, undefined)
         await settle(accepted)
       }
       return accepted
