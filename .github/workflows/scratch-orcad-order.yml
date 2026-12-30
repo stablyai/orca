@@ -5,30 +5,16 @@ on:
 permissions:
   contents: read
 jobs:
-  plan:
-    runs-on: ubuntu-24.04
-    outputs:
-      plan: ${{ steps.p.outputs.plan }}
-    steps:
-      - uses: actions/checkout@v6
-        with: { persist-credentials: false, sparse-checkout: scratch-bench }
-      - id: p
-        run: echo "plan=$(jq -c . scratch-bench/plan.json)" >> "$GITHUB_OUTPUT"
-  measure:
-    needs: plan
+  calibrate:
     strategy:
       fail-fast: false
-      max-parallel: 8
       matrix:
-        os: ${{ fromJSON(needs.plan.outputs.plan).os }}
-        machine: ${{ fromJSON(needs.plan.outputs.plan).machine }}
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        machine: [1, 2]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 170
     env:
       ORCA_BACKGROUND_LAUNCH: '1'
-      WARM: ${{ fromJSON(needs.plan.outputs.plan).warm }}
-      COLD: ${{ fromJSON(needs.plan.outputs.plan).cold }}
-      WORK: ${{ fromJSON(needs.plan.outputs.plan).work }}
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false }
@@ -40,66 +26,89 @@ jobs:
         run: |
           set -euo pipefail
           key="$(node -p 'process.platform+"-"+process.arch')"
-          if [ "$RUNNER_OS" = Linux ]; then
-            (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
-            floor=--glibc-floor=server; target="$key-glibc"; extra=--host-compiler
-          else
-            command -v cargo >/dev/null || { rustup toolchain install stable --profile minimal; rustup default stable; }
-            floor=; target="$key"; extra=
-            mkdir -p "out/orcad-rust-bins/$key"
-            node --input-type=module -e "import { buildSqliteMacos } from './config/scripts/native-build/macos/build-sqlite-macos.mjs'; await buildSqliteMacos({ arch: process.arch, output: process.argv[1] })" "out/orcad-rust-bins/$key/orcad.libsqlite3.dylib"
-          fi
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          floor=--glibc-floor=server; target="$key-glibc"; extra=--host-compiler
           node config/scripts/native-build/build-orca-terminal-host.mjs $floor
           node config/scripts/native-build/build-orca-sidecar.mjs $floor
           node config/scripts/native-build/build-journal-file-lock.mjs
           node config/scripts/native-build/posix/build-provider-exec.mjs --target "$target" $extra
-      - name: Build the four servers
-        run: |
-          set -euo pipefail
-          pnpm run build:packages
-          list=config/scripts/orcad-distribution/server-bundle/orcad-aot.order
-          cp "$list" "$RUNNER_TEMP/fresh.order"
-          for arm in main fresh old; do
-            if [ "$arm" = fresh ]; then cp "$RUNNER_TEMP/fresh.order" "$list"; else cp "scratch-bench/$arm.order" "$list"; fi
-            node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/server-bundle/build-orcad-bun.mjs --aot --out-dir "out/orcad-$arm" > "$RUNNER_TEMP/build-$arm.log" 2>&1 || { tail -40 "$RUNNER_TEMP/build-$arm.log"; exit 1; }
-            tail -1 "$RUNNER_TEMP/build-$arm.log" | tee "$RUNNER_TEMP/last"
-            grep -q 'aot=on, aotOrder=on' "$RUNNER_TEMP/last"
-          done
-          cp -R out/orcad-main out/orcad-main2
-          [ "$(cat out/orcad-*/.build-hash | sort -u | wc -l)" -eq 3 ]
-      - name: Measure
-        run: |
-          set -euo pipefail
-          mkdir -p "$HOME/orcad-bench"
-          for m in "ready $WARM" "cold $COLD" "work $WORK"; do
-            env -i PATH=/usr/bin:/bin:/usr/sbin:/sbin HOME="$HOME" "$(command -v python3)" scratch-bench/bench.py --work "$HOME/orcad-bench" --out samples.jsonl --mode ${m% *} --rounds ${m#* } \
-              main=out/orcad-main main2=out/orcad-main2 fresh=out/orcad-fresh old=out/orcad-old
-            date
-          done
-          grep -c '"ok": true' samples.jsonl; grep '"ok": false' samples.jsonl | head -3 || true
+      - name: Build and measure
+        run: bash scratch-bench/run-plan.sh calibrate
       - uses: actions/upload-artifact@v7
         if: always()
         with:
           {
-            name: 'samples-${{ matrix.os }}-${{ matrix.machine }}',
+            name: 'calibrate-${{ matrix.os }}-${{ matrix.machine }}',
             path: samples.jsonl,
             if-no-files-found: error
           }
-  judge:
-    needs: [plan, measure]
-    if: always()
+  calibrated:
+    needs: calibrate
+    if: always() && needs.calibrate.result != 'skipped'
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v6
         with: { persist-credentials: false, sparse-checkout: scratch-bench }
       - uses: actions/download-artifact@v8
-        with: { path: samples }
-      - env:
-          PLAN: ${{ needs.plan.outputs.plan }}
-        run: |
+        with: { path: samples, pattern: 'calibrate-*' }
+      - run: |
           rc=0
-          for os in $(jq -r '.os[]' <<<"$PLAN"); do
-            python3 scratch-bench/judge.py "$os" $(jq -r '[(.machine|length),.warm,.cold,.work]|@tsv' <<<"$PLAN") samples/samples-"$os"-[0-9]*/samples.jsonl > "$os.md" || rc=1
+          for os in ubuntu-24.04 ubuntu-24.04-arm; do
+            python3 scratch-bench/judge2.py "$os" "$(jq '.calibrate.machines|length' scratch-bench/plan.json)" "$(jq -c .calibrate.parts scratch-bench/plan.json)" samples/calibrate-"$os"-[0-9]*/samples.jsonl > "$os.md" || rc=1
+            cat "$os.md" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+          exit $rc
+  count:
+    needs: calibrated
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-24.04-arm]
+        machine: [1, 2, 3, 4]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 170
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+      - uses: ./.github/actions/build-mobile-web-bundle
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with: { bun-version-file: config/.bun-version, no-cache: true }
+      - name: Build the native helpers
+        run: |
+          set -euo pipefail
+          key="$(node -p 'process.platform+"-"+process.arch')"
+          (cd native && rustup toolchain install && rustup target add "$(uname -m)-unknown-linux-musl")
+          floor=--glibc-floor=server; target="$key-glibc"; extra=--host-compiler
+          node config/scripts/native-build/build-orca-terminal-host.mjs $floor
+          node config/scripts/native-build/build-orca-sidecar.mjs $floor
+          node config/scripts/native-build/build-journal-file-lock.mjs
+          node config/scripts/native-build/posix/build-provider-exec.mjs --target "$target" $extra
+      - name: Build and measure
+        run: bash scratch-bench/run-plan.sh count
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          {
+            name: 'count-${{ matrix.os }}-${{ matrix.machine }}',
+            path: samples.jsonl,
+            if-no-files-found: error
+          }
+  judge:
+    needs: count
+    if: always() && needs.count.result != 'skipped'
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false, sparse-checkout: scratch-bench }
+      - uses: actions/download-artifact@v8
+        with: { path: samples, pattern: 'count-*' }
+      - run: |
+          rc=0
+          for os in ubuntu-24.04 ubuntu-24.04-arm; do
+            python3 scratch-bench/judge2.py "$os" "$(jq '.count.machines|length' scratch-bench/plan.json)" "$(jq -c .count.parts scratch-bench/plan.json)" samples/count-"$os"-[0-9]*/samples.jsonl > "$os.md" || rc=1
             cat "$os.md" | tee -a "$GITHUB_STEP_SUMMARY"
           done
           exit $rc
