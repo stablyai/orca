@@ -1,6 +1,6 @@
 const SVG_NS = 'http://www.w3.org/2000/svg'
 
-// Static shapes, paint servers and clipping only; anything else is removed with its subtree.
+// Static shapes, text, paint servers and clipping only; anything else is removed with its subtree.
 const ALLOWED_ELEMENTS = new Set([
   'svg',
   'g',
@@ -11,6 +11,8 @@ const ALLOWED_ELEMENTS = new Set([
   'line',
   'polyline',
   'polygon',
+  'text',
+  'tspan',
   'title',
   'desc',
   'defs',
@@ -31,6 +33,11 @@ const ALLOWED_ATTRIBUTES = new Set([
   'd',
   'x',
   'y',
+  'dx',
+  'dy',
+  'rotate',
+  'textLength',
+  'lengthAdjust',
   'x1',
   'y1',
   'x2',
@@ -70,6 +77,23 @@ const ALLOWED_ATTRIBUTES = new Set([
   'clipPathUnits',
   'maskUnits',
   'maskContentUnits',
+  'font-family',
+  'font-size',
+  'font-style',
+  'font-variant',
+  'font-weight',
+  'font-stretch',
+  'letter-spacing',
+  'word-spacing',
+  'text-anchor',
+  'dominant-baseline',
+  'alignment-baseline',
+  'baseline-shift',
+  'text-decoration',
+  'text-rendering',
+  'writing-mode',
+  'direction',
+  'unicode-bidi',
   'vector-effect',
   'shape-rendering',
   'style'
@@ -86,7 +110,40 @@ function isSafeAttributeValue(value: string): boolean {
   )
 }
 
-const SHAPES = new Set(['path', 'rect', 'circle', 'ellipse', 'polygon', 'polyline', 'text', 'use'])
+const SHAPES = new Set([
+  'path',
+  'rect',
+  'circle',
+  'ellipse',
+  'polygon',
+  'polyline',
+  'text',
+  'tspan',
+  'use'
+])
+
+const DRAWABLE_ELEMENTS = new Set([
+  'path',
+  'rect',
+  'circle',
+  'ellipse',
+  'line',
+  'polyline',
+  'polygon',
+  'text',
+  'tspan'
+])
+
+const TEXT_NODE = 3
+const CDATA_SECTION_NODE = 4
+
+function hasDirectText(element: Element): boolean {
+  return Array.from(element.childNodes).some(
+    (node) =>
+      (node.nodeType === TEXT_NODE || node.nodeType === CDATA_SECTION_NODE) &&
+      (node.nodeValue ?? '').trim().length > 0
+  )
+}
 
 function declaredFill(element: Element): string | null {
   const style = element.getAttribute('style')?.match(/(?:^|;)\s*fill\s*:\s*([^;]+)/i)?.[1]
@@ -99,10 +156,29 @@ function hasDefaultFill(root: Element): boolean {
     if (!SHAPES.has(element.localName) || element.closest('defs, clipPath, mask, symbol')) {
       return false
     }
+    if (
+      (element.localName === 'text' || element.localName === 'tspan') &&
+      !hasDirectText(element)
+    ) {
+      return false
+    }
     for (let node: Element | null = element; node; node = node.parentElement) {
       if (declaredFill(node) !== null) {
         return false
       }
+    }
+    return true
+  })
+}
+
+/** Whether the sanitized SVG still contains any element that paints outside definitions. */
+function hasDrawableContent(root: Element): boolean {
+  return Array.from(root.getElementsByTagName('*')).some((element) => {
+    if (!DRAWABLE_ELEMENTS.has(element.localName) || element.closest('defs, clipPath, mask')) {
+      return false
+    }
+    if (element.localName === 'text' || element.localName === 'tspan') {
+      return hasDirectText(element)
     }
     return true
   })
@@ -115,7 +191,7 @@ export type SanitizedPluginIcon = {
 }
 
 /** Parses an SVG with the browser's XML parser and keeps only allowlisted elements and
- *  un-namespaced attributes; returns null when the document is not a single SVG. */
+ *  un-namespaced attributes; returns null when the document is not a single drawable SVG. */
 export function sanitizePluginIconSvg(source: string): SanitizedPluginIcon | null {
   let document = new DOMParser().parseFromString(source, 'image/svg+xml')
   // Why: inline-style SVGs often omit xmlns, which HTML tolerates but the XML parser does not.
@@ -162,6 +238,9 @@ export function sanitizePluginIconSvg(source: string): SanitizedPluginIcon | nul
     }
   }
   visit(root)
+  if (!hasDrawableContent(root)) {
+    return null
+  }
   paints.delete('none')
   return {
     svg: new XMLSerializer().serializeToString(root),
