@@ -17,13 +17,15 @@ function ImageDiffPane({
   content,
   filePath,
   mimeType,
-  layout
+  layout,
+  allowOuterScroll
 }: {
   label: string
   content: string
   filePath: string
   mimeType?: string
   layout: 'fill' | 'intrinsic'
+  allowOuterScroll: boolean
 }): JSX.Element {
   const t = useTranslate()
   const isIntrinsicLayout = layout === 'intrinsic'
@@ -58,7 +60,13 @@ function ImageDiffPane({
     >
       <div className="px-3 py-2 text-xs font-medium text-muted-foreground">{label}</div>
       <div className={cn('min-h-0', isIntrinsicLayout ? 'flex-none' : 'flex-1')}>
-        <ImageViewer content={content} filePath={filePath} mimeType={mimeType} layout={layout} />
+        <ImageViewer
+          content={content}
+          filePath={filePath}
+          mimeType={mimeType}
+          layout={layout}
+          allowOuterScroll={allowOuterScroll}
+        />
       </div>
     </div>
   )
@@ -74,13 +82,13 @@ export default function ImageDiffViewer({
 }: ImageDiffViewerProps): JSX.Element {
   const t = useTranslate()
   const isIntrinsicLayout = layout === 'intrinsic'
+  const allowOuterScroll = !sideBySide && layout === 'fill'
   // Equal inline grid rows squash previews; give content a scrollable page-sized minimum while empty panes collapse.
-  const gridRowStyle =
-    !sideBySide && !isIntrinsicLayout
-      ? {
-          gridTemplateRows: `${originalContent ? 'minmax(32rem, 1fr)' : 'auto'} ${modifiedContent ? 'minmax(32rem, 1fr)' : 'auto'}`
-        }
-      : undefined
+  const gridRowStyle = allowOuterScroll
+    ? {
+        gridTemplateRows: `${originalContent ? 'minmax(32rem, 1fr)' : 'auto'} ${modifiedContent ? 'minmax(32rem, 1fr)' : 'auto'}`
+      }
+    : undefined
 
   return (
     <div
@@ -88,7 +96,7 @@ export default function ImageDiffViewer({
         'grid min-h-0 gap-3 p-3',
         isIntrinsicLayout ? 'h-auto' : 'h-full',
         sideBySide ? 'grid-cols-2' : 'grid-cols-1',
-        !sideBySide && !isIntrinsicLayout && 'overflow-y-auto scrollbar-editor'
+        allowOuterScroll && 'overflow-y-auto scrollbar-editor'
       )}
       style={gridRowStyle}
     >
@@ -98,6 +106,7 @@ export default function ImageDiffViewer({
         filePath={filePath}
         mimeType={mimeType}
         layout={layout}
+        allowOuterScroll={allowOuterScroll}
       />
       <ImageDiffPane
         label={t('auto.components.editor.ImageDiffViewer.a651be62b0', 'Modified')}
@@ -105,6 +114,7 @@ export default function ImageDiffViewer({
         filePath={filePath}
         mimeType={mimeType}
         layout={layout}
+        allowOuterScroll={allowOuterScroll}
       />
     </div>
   )

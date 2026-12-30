@@ -116,3 +116,23 @@ export function readModuleExportFacts(file, text) {
   }
   return { exports, uses, stars, comments: comments.map(({ start, end }) => ({ start, end })) }
 }
+
+// Workers and the clone cache share this format. Most files export every name as written.
+export function packedModuleExportFacts(file, text) {
+  const { exports, uses, stars, comments } = readModuleExportFacts(file, text)
+  const names = new Map()
+  for (const [specifier, name] of uses) {
+    names.set(specifier, (names.get(specifier) ?? new Set()).add(name))
+  }
+  const offsets = []
+  for (const { start, end } of comments) {
+    offsets.push(start, end)
+  }
+  return [
+    exports.map(({ name }) => name),
+    exports.some(({ name, local }) => name !== local) ? exports.map(({ local }) => local) : null,
+    [...names].map(([specifier, used]) => [specifier, ...used]),
+    stars,
+    offsets
+  ]
+}

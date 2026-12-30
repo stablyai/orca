@@ -41,7 +41,7 @@ export function UnifiedThreadMenu({
   snooze?: 'snoozed' | 'available' | 'unavailable'
   onOpenChange?: (open: boolean) => void
   /** Items for a thread that is open in a tab; passed in to keep them out of the cards' startup code. */
-  openThreadItems?: (close: () => void) => ReactNode
+  openThreadItems?: ReactNode
   children: ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -170,7 +170,7 @@ export function UnifiedThreadMenu({
             </ContextMenuSubContent>
           </ContextMenuSub>
         ) : null}
-        {openThreadItems?.(() => changeOpen(false))}
+        {openThreadItems}
         {!thread.plainTerminal ? (
           <>
             <ContextMenuSeparator />
