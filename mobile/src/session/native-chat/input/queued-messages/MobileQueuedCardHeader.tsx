@@ -61,13 +61,13 @@ export function MobileQueuedCardHeader({
     <>
       <MobilePendingButton
         {...shownSendAll}
-        // Paused actions have no side padding, so this keeps Send all and Resume apart.
-        style={[shownSendAll.style, paused && !ownLine && { marginRight: spacing.sm }]}
         label={t('chat.queuedMessages.sendAll', 'Send all')}
         icon={paused && <Send size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
         labelStyle={[styles.actionLabel, type]}
         spinnerColor={colors.textPrimary}
       />
+      {/* Paused actions have no side padding. This gap shrinks on a full row, so the chevron stays inside. */}
+      {paused && !ownLine ? <View style={{ flexBasis: spacing.sm, flexShrink: 1 }} /> : null}
       {actions}
     </>
   ) : (
