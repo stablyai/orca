@@ -17,10 +17,7 @@ import {
   pluginMarketplaceSchema,
   type PluginMarketplaceEntry
 } from '#shared/plugins/catalog/plugin-marketplace'
-import {
-  formatPluginSchemaIssues,
-  PLUGIN_SCHEMA_ISSUE_LIMIT
-} from '#shared/plugins/manifest/plugin-schema-issues'
+import { formatPluginSchemaIssues } from '#shared/plugins/manifest/plugin-schema-issues'
 import { parsePluginGitSingleRefCommit } from '../installation/plugin-git-ref-resolution'
 import { createCatalogBufferMemo } from './plugin-catalog-image-extraction'
 import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
@@ -29,6 +26,8 @@ import {
   parsePluginMarketplaceIndexAsync
 } from './plugin-marketplace-fetch'
 import { PluginMarketplaceStore } from './plugin-marketplace-store'
+
+const PLUGIN_SCHEMA_ISSUE_LIMIT = 8
 
 const roots: string[] = []
 afterEach(async () => {
