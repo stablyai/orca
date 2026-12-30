@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { BotSchema, type Bot } from '#shared/bot-types'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { FakeTelegramServer } from './__tests__/fake-telegram-server'
-import { TelegramClaimCodes, TELEGRAM_CLAIM_CODE_TTL_MS } from './telegram-claim-codes'
+import { ClaimCodes, CLAIM_CODE_TTL_MS } from '../local-connectors/claim-codes'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { connectTelegramWithToken, telegramClaimState } from './telegram-token-connect'
@@ -254,7 +254,7 @@ describe('Telegram pair codes', () => {
   it('keeps one code per bot and stops reading guesses after five wrong ones in an hour', () => {
     let now = NOW_MS
     let n = 100_000
-    const codes = new TelegramClaimCodes(
+    const codes = new ClaimCodes(
       () => now,
       () => String(n++)
     )
@@ -272,7 +272,7 @@ describe('Telegram pair codes', () => {
     expect(codes.check('1', 'pair 100000')).toBe('locked')
     expect(codes.check('2', 'pair 999999')).toBe('wrong')
 
-    now += TELEGRAM_CLAIM_CODE_TTL_MS
+    now += CLAIM_CODE_TTL_MS
     expect(codes.current('1')).toBe('pair 100001')
     expect(codes.check('1', 'Pair  100001')).toBe('match')
     expect(codes.check('1', 'pair 100001')).toBe('wrong')

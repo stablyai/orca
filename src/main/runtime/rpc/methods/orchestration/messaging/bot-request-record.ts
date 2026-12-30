@@ -5,6 +5,12 @@ import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-
 import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
+import { passedOn, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
+import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
+import { sendsAsDispatchWorker } from '../../../../orchestration/mailbox/senders/agent-message-relation'
+import { parsePayload } from '../../../../orchestration/workers/turn-stops/chat-worker-usage-limit-stall-report'
 import type { ActingSender } from './bot-recipient'
 import type { SendBotRequestArgs } from './bot-request-send-args'
 import { selfNamedSenderName } from '../../../../../../shared/orchestration/mailbox/sender-address-name'
@@ -52,6 +58,41 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
     .flatMap(({ id }) => (typeof id === 'string' ? [id] : []))
 }
 
+/** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
+ *  else, of a worker on another computer, or of one whose stamp names nobody. An answer to
+ *  a request, or Orca's word of one, is for whom the request was. Orca's own mail of an item says itself whom it is for, or adds nobody
+ *  (items-mail.ts): no caller can send as its sender. */
+export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
+  const mail = db.inbox.getMessageById(messageId)
+  if (!mail) {
+    return null
+  }
+  if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
+    const isFor = parsePayload(mail.payload)?.isFor
+    return Array.isArray(isFor) ? isFor : []
+  }
+  const about = parsePayload(mail.payload)?.aboutRequest
+  if (typeof about === 'string') {
+    const isFor = botRequestActsFor(db, about)?.isFor
+    return isFor ? passedOn(isFor) : null
+  }
+  const sender = resolveOrchestrationParty(mail.from_handle, db)
+  const named =
+    /^dispatch:(.+)$/.exec(sender.address)?.[1] ??
+    parsePayload(mail.payload)?.dispatchId ??
+    db.dispatchBriefs.dispatchThatMailed(messageId)
+  const dispatch =
+    typeof named === 'string'
+      ? db.dispatches.getDispatchContextById(named)
+      : db.dispatchLookup.getLatestDispatchForTerminal(
+          mail.from_handle,
+          sender.paneKey ?? undefined
+        )
+  return dispatch?.acts_for && sendsAsDispatchWorker(db, dispatch, sender, mail.type)
+    ? stampedActsFor(dispatch.acts_for)
+    : null
+}
+
 /** Whom a request acts for, and the event that started its chain, as this host recorded it; null
  *  when there is no readable record. Only a handoff passes on its place: a question's answer and
  *  status mail go back by mail, so no work they start owes that place a result. */
@@ -66,6 +107,7 @@ export function botRequestActsFor(
   return {
     askers: record.askers,
     ...(Array.isArray(record.askedBy) ? { askedBy: record.askedBy } : {}),
+    ...(Array.isArray(record.isFor) ? { isFor: record.isFor } : {}),
     ...(record.purpose === 'status' ? { wantsNothing: true as const } : {}),
     ...(record.origin ? { origin: record.origin } : {}),
     ...(record.originPlace && record.purpose === 'handoff'
@@ -84,7 +126,9 @@ export function askedInConversation(
   const asked =
     !acting.worker &&
     sessionId &&
-    runtime.getExternalConversationSeam()?.conversationTurn(runtimeChatHost(runtime), sessionId)
+    runtime.parts.bots
+      .getExternalConversationSeam()
+      ?.conversationTurn(runtimeChatHost(runtime), sessionId)
   return asked ? { askedInConversation: sessionId } : {}
 }
 

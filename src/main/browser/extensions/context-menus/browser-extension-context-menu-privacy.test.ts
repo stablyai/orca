@@ -193,3 +193,33 @@ it('suppresses page context menus and strips file:// metadata even without docum
     editable: false
   })
 })
+
+it('runs a click on a token-only Kagi link without publishing the token', () => {
+  const { frame, guest } = page('https://example.com/')
+  state.items = createContextMenuItem([], {
+    id: 'inspect',
+    title: 'Inspect',
+    contexts: ['link'],
+    targetUrlPatterns: ['https://kagi.com/search?*']
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: native context-menu event adapter supplies the fields this page menu consumes.
+  const params = {
+    frame,
+    frameURL: 'https://example.com/',
+    linkURL: 'https://kagi.com/search?token=link-secret',
+    srcURL: 'https://kagi.com/img?token=src-secret&id=1',
+    isEditable: false
+  } as Electron.ContextMenuParams
+  const menu = buildBrowserExtensionPageContextMenu(guest, params)
+  expect(
+    runBrowserExtensionContextMenuClick({
+      token: menu?.token ?? '',
+      extensionId: 'extension',
+      key: '"inspect"'
+    })
+  ).toBe(true)
+  expect(state.emit.mock.calls[0]?.[3]?.[0]).toMatchObject({
+    linkUrl: 'https://kagi.com/search',
+    srcUrl: 'https://kagi.com/img?id=1'
+  })
+})

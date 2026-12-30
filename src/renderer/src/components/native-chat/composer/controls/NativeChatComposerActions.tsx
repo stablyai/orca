@@ -1,7 +1,8 @@
+import type { NativeChatLaunchToolbar } from '../native-chat-composer-types'
 import { NativeChatComposerDraftNotSavedIcon } from '../../drafts/NativeChatComposerDraftNotSavedIcon'
 import { NativeChatRoomContext } from '../../native-chat-room-context'
 import { memo, useContext } from 'react'
-import { ArrowUp, CircleStop, CornerDownRight, ListEnd, Loader2, Save, Square } from 'lucide-react'
+import { CircleStop, CornerDownRight, ListEnd, Save } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
@@ -19,11 +20,15 @@ import {
   NativeChatComposerToolbar,
   type NativeChatComposerControl
 } from './NativeChatComposerToolbar'
-import { NativeChatSessionOptionPickers } from '../../session/options/controls/NativeChatSessionOptionPickers'
+import {
+  NativeChatSessionOptionPickers,
+  type NativeChatSessionOptionPickersProps
+} from '@/components/native-chat/session/options/controls/NativeChatSessionOptionPickers'
 import type { NativeChatHarnessSwitchControl } from '../../session/options/structured/use-native-chat-harness-switch'
 import { NativeChatComposerPermissionPicker } from '../../session/options/controls/NativeChatPermissionModePicker'
 import { NativeChatComposerGoalChip } from './NativeChatComposerGoalChip'
 import { NativeChatComposerPrimaryButton } from './NativeChatComposerPrimaryButton'
+import { NativeChatComposerSendStopButton } from './NativeChatComposerSendStopButton'
 import { NativeChatAttachButton } from './NativeChatAttachButton'
 import { NativeChatDictationButton } from './NativeChatDictationButton'
 import { NativeChatContextUsageRing } from '../../usage/NativeChatContextUsageRing'
@@ -54,6 +59,8 @@ export type NativeChatComposerActionsProps = {
   alternateSend?: NativeChatFollowUpBehavior
   /** This client's Stop request is in flight: the Stop control is disabled and says so. */
   isStopping?: boolean
+  /** Escape was pressed once: Stop shows its key, over a typed draft's Send too. */
+  escapeStopArmed?: boolean
   isDictating: boolean
   isDictationHoldMode: boolean
   onAttach: () => void
@@ -67,6 +74,7 @@ export type NativeChatComposerActionsProps = {
   steerInterrupts?: boolean
   onSteerPreview?: () => void
   onStop?: () => void
+  stepEffortRef?: NativeChatSessionOptionPickersProps['stepEffortRef']
   sessionOptionsSurface: SessionOptionsSurface | null
   sessionOptionsSnapshot: SessionOptionDescriptor[]
   sessionOptionsPickerRequest?: NativeChatOptionPickerRequest | null
@@ -78,8 +86,8 @@ export type NativeChatComposerActionsProps = {
   contextUsage?: NativeChatContextUsageSummary | null
   /** The chat's agent, whose permission modes the picker describes. */
   agent?: string
-  /** A launch prompt: dictation is its only control; launching is the panel's. */
-  launchPrompt?: boolean
+  /** A launch prompt: dictation is its only control, or the page's own row; launching is the panel's. */
+  launchPrompt?: boolean | NativeChatLaunchToolbar
 }
 
 // Memoized: typing re-renders the composer per keystroke, and these controls rarely change with it.
@@ -96,6 +104,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   hasDraft = false,
   alternateSend,
   isStopping = false,
+  escapeStopArmed = false,
   isDictating,
   isDictationHoldMode,
   onAttach,
@@ -107,6 +116,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
   steerInterrupts = false,
   onSteerPreview,
   onStop,
+  stepEffortRef,
   sessionOptionsSurface,
   sessionOptionsSnapshot,
   sessionOptionsPickerRequest,
@@ -130,8 +140,8 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
     snapshot: sessionOptionsSnapshot,
     focusComposer
   })
-  // Like Enter, a typed draft sends while the agent works; Esc still stops.
-  const stops = isWorking && !hasDraft
+  // Like Enter, a typed draft sends while the agent works; Esc twice still stops.
+  const stops = isWorking && (!hasDraft || escapeStopArmed)
   const handleCriticalAction = (event: React.MouseEvent<HTMLButtonElement>): void => {
     // Ignore a double-click’s second press after Send becomes Stop so it cannot cancel the newly started turn.
     if (event.detail > 1) {
@@ -199,28 +209,11 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       </span>
     </Button>
   ) : (
-    <NativeChatComposerPrimaryButton
-      data-native-chat-critical-action={stops ? 'stop' : undefined}
+    <NativeChatComposerSendStopButton
+      {...{ stops, isStopping, escapeStopArmed, sendPending, sendDisabled, sendReason }}
       focusComposer={focusComposer}
-      aria-label={
-        stops
-          ? isStopping
-            ? t('components.native-chat.status.stopping', 'Stopping…')
-            : t('components.native-chat.stop', 'Stop the agent')
-          : (sendReason ?? t('components.native-chat.composer.send', 'Send'))
-      }
-      disabled={sendDisabled || (stops && isStopping)}
       onClick={handleCriticalAction}
-      variant={stops ? 'composer-secondary' : 'composer-primary'}
-    >
-      {stops ? (
-        <Square className="size-3.5 fill-current" />
-      ) : sendPending ? (
-        <Loader2 className="size-4 animate-spin" />
-      ) : (
-        <ArrowUp className="size-4" />
-      )}
-    </NativeChatComposerPrimaryButton>
+    />
   )
 
   const attach = <NativeChatAttachButton disabled={attachDisabled} onAttach={onAttach} />
@@ -234,24 +227,55 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       onHoldEnd={onDictationHoldEnd}
     />
   )
+  if (typeof launchPrompt === 'object') {
+    return (
+      <NativeChatComposerToolbar
+        left={[
+          {
+            id: 'attach',
+            content: launchPrompt.attach?.({ disabled: attachDisabled, onAttach }) ?? attach
+          }
+        ]}
+        focusComposer={focusComposer}
+        right={[
+          { id: 'agent', content: launchPrompt.agent },
+          { id: 'dictation', priority: 2, content: dictation }
+        ]}
+        primary={launchPrompt.primary}
+      />
+    )
+  }
   if (launchPrompt) {
     return <div className="flex items-center text-muted-foreground">{dictation}</div>
   }
 
+  // A pick puts the caret back in the box, so Enter sends instead of opening the list again.
+  const permissions = (afterPick?: () => void) => (
+    <NativeChatComposerPermissionPicker
+      surface={sessionOptionsSurface}
+      snapshot={sessionOptionsSnapshot}
+      {...(agent ? { agent } : {})}
+      switchAgent={harnessSwitch?.pendingSwitch?.agent}
+      focusComposer={afterPick}
+    />
+  )
   const left: NativeChatComposerControl[] = [
     { id: 'attach', priority: 6, content: attach },
-    ...(roomReplies ? [{ id: 'room-replies', priority: 6, content: roomReplies }] : []),
+    ...(roomReplies
+      ? [
+          {
+            id: 'room-replies',
+            priority: 6,
+            content: roomReplies(focusComposer),
+            overflow: roomReplies
+          }
+        ]
+      : []),
     {
       id: 'permissions',
       priority: 5,
-      content: (
-        <NativeChatComposerPermissionPicker
-          surface={sessionOptionsSurface}
-          snapshot={sessionOptionsSnapshot}
-          {...(agent ? { agent } : {})}
-          switchAgent={harnessSwitch?.pendingSwitch?.agent}
-        />
-      )
+      content: permissions(focusComposer),
+      overflow: permissions
     },
     ...(mode
       ? [
@@ -297,6 +321,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
       id: 'model',
       content: (
         <NativeChatSessionOptionPickers
+          stepEffortRef={stepEffortRef}
           surface={sessionOptionsSurface}
           snapshot={sessionOptionsSnapshot}
           isWorking={isWorking}
@@ -341,7 +366,7 @@ export const NativeChatComposerActions = memo(function NativeChatComposerActions
             id: 'cancel',
             priority: 3,
             content: (
-              <Button type="button" variant="ghost" size="sm" onClick={editSession.cancel}>
+              <Button type="button" variant="chat-ghost" size="sm" onClick={editSession.cancel}>
                 {t('common.cancel', 'Cancel')}
               </Button>
             )

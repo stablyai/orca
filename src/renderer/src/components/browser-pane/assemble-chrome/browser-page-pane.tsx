@@ -6,7 +6,7 @@ import { createPortal } from 'react-dom'
 import { cn } from '@/lib/class-names'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import { normalizeExternalBrowserUrl } from '../../../../../shared/browser/navigation/browser-url'
-import { getLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
+import { useLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import { getBrowserViewportPreset } from '../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
 import {
   ensureBrowserPageViewport,
@@ -284,7 +284,7 @@ export function BrowserPagePane({
   })
 
   // Why: synchronous webview URL access blocks render; navigation handlers update this cache before their store writes can re-render the pane.
-  const liveBrowserUrl = getLiveBrowserUrl(browserTab.id) ?? browserTab.url
+  const liveBrowserUrl = useLiveBrowserUrl(browserTab.id) ?? browserTab.url
   // An SSH-routed page's localhost is the SSH host's; the system browser reaches it only through a forward.
   const sshRouted = Boolean(sessionPartition?.startsWith('persist:orca-browser-v1-'))
   const sshPortForwards = useSshRoutedPagePortForwards(worktreeId, sshRouted)
