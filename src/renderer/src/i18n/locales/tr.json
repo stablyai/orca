@@ -29840,7 +29840,6 @@
       "serveUpdateIncomplete": "Sunucu güncellemesi tamamlanmadı: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} indiriliyor…",
       "installing": "Orca {{version}} kuruluyor…",
       "restarting": "Orca otomatik olarak yeniden başlayacak."
     },

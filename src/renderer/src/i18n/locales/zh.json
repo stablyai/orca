@@ -29942,7 +29942,6 @@
       "serveUpdateIncomplete": "服务器更新未完成：{{reason}}"
     },
     "automatic": {
-      "downloading": "正在下载 Orca {{version}}…",
       "installing": "正在安装 Orca {{version}}…",
       "restarting": "Orca 将自动重启"
     },
