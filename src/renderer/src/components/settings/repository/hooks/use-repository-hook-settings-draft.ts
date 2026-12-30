@@ -32,6 +32,17 @@ function withoutSaved({ setup, archive }: ScriptSaveStatuses): ScriptSaveStatuse
   }
 }
 
+/** A script stored since the failed save left is newer than the failed text. */
+function withoutReplaced(
+  { setup, archive }: FailedScripts,
+  stored: RepoHookSettings['scripts']
+): FailedScripts {
+  return {
+    ...(setup?.over === stored.setup && { setup }),
+    ...(archive?.over === stored.archive && { archive })
+  }
+}
+
 /** Keeps an edit made while the save was on its way. */
 function forgetSaved(unsaved: HookSettingsChange, saved: HookSettingsChange): void {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a copy of the unsaved change, which only typed fields are written to.
@@ -97,6 +108,7 @@ export function useRepositoryHookSettingsDraft({
 
   const reportSave = useCallback((saving: void | Promise<unknown>, change: HookSettingsChange) => {
     const unsaved = unsavedChangeRef.current
+    const over = storedScriptsRef.current
     lastPersistRef.current = saving
     void Promise.resolve(saving)
       .catch(() => false)
@@ -114,12 +126,20 @@ export function useRepositoryHookSettingsDraft({
         if (saved === false) {
           setScriptSaveStatus({})
           const { setupScript, archiveScript } = change
-          const { setup, archive } = storedScriptsRef.current
-          setFailedScripts((shown) => ({
-            ...shown,
-            ...(setupScript !== undefined && { setup: { text: setupScript, over: setup } }),
-            ...(archiveScript !== undefined && { archive: { text: archiveScript, over: archive } })
-          }))
+          setFailedScripts((shown) =>
+            withoutReplaced(
+              {
+                ...shown,
+                ...(setupScript !== undefined && {
+                  setup: { text: setupScript, over: over.setup }
+                }),
+                ...(archiveScript !== undefined && {
+                  archive: { text: archiveScript, over: over.archive }
+                })
+              },
+              storedScriptsRef.current
+            )
+          )
           onSaveFailedRef.current?.()
           return
         }
@@ -206,13 +226,8 @@ export function useRepositoryHookSettingsDraft({
     },
     [flushScriptDraft]
   )
-  // A script stored since the failure is newer than the failed text.
-  const failedText = (hookName: LocalHookName): string | undefined => {
-    const failed = failedScripts[hookName]
-    return failed && failed.over === storedScripts[hookName] ? failed.text : undefined
-  }
-  const failedSetup = failedText('setup')
-  const failedArchive = failedText('archive')
+  const failedSetup = failedScripts.setup?.text
+  const failedArchive = failedScripts.archive?.text
   const updateHookSettingsPolicyDraft = useCallback(
     (updates: HookSettingsPolicyDraft) => {
       // Otherwise the policy could switch on the stored script while the field shows another.
@@ -235,6 +250,7 @@ export function useRepositoryHookSettingsDraft({
     const next = getHookSettingsDraft(repo.hookSettings)
     if (localCommandsRepoIdentityRef.current === repoHostIdentity) {
       localCommandsPersistForRepoRef.current = onUpdateHookSettings
+      setFailedScripts((shown) => withoutReplaced(shown, next.scripts))
       if (!localCommandsDraftDirtyRef.current) {
         syncHookSettingsDraft(next)
       }
