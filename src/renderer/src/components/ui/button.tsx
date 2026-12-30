@@ -41,6 +41,9 @@ const buttonVariants = cva(
         warning:
           'bg-status-warning text-black hover:bg-status-warning/90 focus-visible:border-status-warning focus-visible:ring-status-warning/40',
         outline: outlineButtonClasses,
+        // A quiet outlined action on an empty surface (e.g. page starter templates): muted until hovered.
+        'outline-muted':
+          'border border-border bg-background text-muted-foreground shadow-xs hover:border-muted-foreground/35 hover:bg-accent hover:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50',
         'orchestration-tab': `${outlineButtonClasses} border-(--crew-border) bg-(--crew-surface) text-card-foreground shadow-floating dark:border-(--crew-border) dark:bg-(--crew-surface) dark:hover:bg-accent dark:hover:text-accent-foreground`,
         // An outline that must read as a control on a card: its border reaches 3:1 in both themes.
         'outline-strong': `${outlineButtonClasses} border-muted-foreground/75 hover:border-muted-foreground dark:border-muted-foreground/60 dark:hover:border-muted-foreground`,

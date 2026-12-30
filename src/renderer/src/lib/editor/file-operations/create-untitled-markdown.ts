@@ -211,6 +211,13 @@ export async function createUntitledMarkdownFileWithTemplateSelection(
   })
 }
 
+const GENERATED_UNTITLED_MARKDOWN_NAME = /^untitled(?:-\d+)?\.md$/i
+
+/** Whether `filePath` has a generated `untitled.md` / `untitled-N.md` basename (excluding recovered or named files). */
+export function isGeneratedUntitledMarkdownPath(filePath: string): boolean {
+  return GENERATED_UNTITLED_MARKDOWN_NAME.test(basename(filePath))
+}
+
 function untitledFileNameWith(extension: string): (attempt: number) => string {
   return (attempt) => (attempt === 1 ? `untitled${extension}` : `untitled-${attempt}${extension}`)
 }

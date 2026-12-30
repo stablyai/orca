@@ -72,6 +72,7 @@ const RichMarkdownCode = Code.extend({
 export function createRichMarkdownExtensions({
   codec,
   includePlaceholder = false,
+  pageTitleMode = false,
   allowBase64Images = true,
   imageErrorLink = false,
   hidesIndentation = false,
@@ -81,6 +82,7 @@ export function createRichMarkdownExtensions({
 }: {
   codec: RichMarkdownEditorCodec
   includePlaceholder?: boolean
+  pageTitleMode?: boolean
   allowBase64Images?: boolean
   imageErrorLink?: boolean
   hidesIndentation?: boolean
@@ -324,7 +326,9 @@ export function createRichMarkdownExtensions({
   ]
 
   if (includePlaceholder) {
-    extensions.push(RichMarkdownPlaceholder.configure({ placeholder: getRichMarkdownPlaceholder }))
+    extensions.push(
+      RichMarkdownPlaceholder.configure({ placeholder: getRichMarkdownPlaceholder, pageTitleMode })
+    )
   }
 
   return extensions
