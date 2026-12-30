@@ -6450,7 +6450,7 @@
             "1611a1324b": "Cerrar",
             "5d6e89891f": "Duplicar",
             "911542656f": "Fijar",
-            "c5aaee8c39": "Desfijar"
+            "c5aaee8c39": "Desanclar"
           },
           "EditorFileTab": {
             "3da7445c84": "Cambiar el nombre del archivo {{value0}}"
@@ -26048,7 +26048,7 @@
           "keptWithFolder": "Se conserva con la carpeta",
           "pinned": "Fijado",
           "short": "Fijar y conservar",
-          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
+          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desancles.",
           "named": "Fijar y conservar {{name}}"
         },
         "chatHistory": {
@@ -29174,7 +29174,7 @@
     "cancel": "Cancelar",
     "unassigned": "Sin asignar",
     "copy": "Copiar",
-    "delete": "Borrar",
+    "delete": "Eliminar",
     "close": "Cerrar",
     "save": "Guardar",
     "undo": "Deshacer",
