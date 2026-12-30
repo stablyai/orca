@@ -1,5 +1,5 @@
 // NUL cannot occur in paths; use setAttribute/dataset only, because HTML parsing replaces it with U+FFFD.
-export const WORKSPACE_LANE_FULL_IDS_DELIMITER = '\0'
+const WORKSPACE_LANE_FULL_IDS_DELIMITER = '\0'
 
 /** NUL in an ID is invalid; returning null would lose hidden lane members under search and must stay unreachable. */
 export function serializeWorkspaceLaneFullIds(worktreeIds: readonly string[]): string | null {

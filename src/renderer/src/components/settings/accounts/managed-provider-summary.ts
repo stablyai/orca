@@ -1,11 +1,11 @@
 import type { Translate } from '@/i18n/use-translate'
-import { getManagedAccountPrimaryLabel } from '../../../../../shared/agent-accounts/managed-account-display-names'
-import { getObservedAccountUsage } from '../../../../../shared/agent-usage/rate-limits/account-usage-observations'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import {
   getProviderAccountRuntime,
   providerAccountIsActiveInView
 } from '../../provider-accounts/provider-account-visibility'
-import { systemDefaultLabel } from './system-default-label'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function managedProviderSummary(
@@ -47,7 +47,7 @@ export function managedProviderSummary(
         : current
           ? getManagedAccountPrimaryLabel(current)
           : systemActive
-            ? systemDefaultLabel(t)
+            ? cliLoginLabel(provider, t)
             : undefined,
     limits:
       selected.length > 1 || warning

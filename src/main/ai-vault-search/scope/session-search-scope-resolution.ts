@@ -1,17 +1,17 @@
-import { toAiVaultProjectKey } from '../../../shared/ai-vault/scanning/ai-vault-project-key'
-import { aiVaultWorkspaceScopeRoot } from '../../../shared/ai-vault/scanning/ai-vault-workspace-scope-root'
-import type { AiVaultSearchScopeIdentity } from '../../../shared/ai-vault/search/ai-vault-search-scope'
-import { buildFolderHostGroupIndex } from '../../../shared/folder-workspaces/folder-host-group-index'
-import { resolveQualifiedFolderWorkspaceResult } from '../../../shared/folder-workspaces/folder-workspace-execution-host'
-import { projectGroupIdFromRepoId } from '../../../shared/folder-workspaces/folder-workspace-worktree'
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { toAiVaultProjectKey } from '#shared/ai-vault/scanning/ai-vault-project-key'
+import { aiVaultWorkspaceScopeRoot } from '#shared/ai-vault/scanning/ai-vault-workspace-scope-root'
+import type { AiVaultSearchScopeIdentity } from '#shared/ai-vault/search/ai-vault-search-scope'
+import { buildFolderHostGroupIndex } from '#shared/folder-workspaces/folder-host-group-index'
+import { resolveQualifiedFolderWorkspaceResult } from '#shared/folder-workspaces/folder-workspace-execution-host'
+import { projectGroupIdFromRepoId } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   getRepoIdFromWorktreeId,
   getRepoMainWorktreeId,
   splitWorktreeIdForFilesystem,
   worktreeIdsEqual
-} from '../../../shared/worktree/id'
-import { areRuntimePathsEqual } from '../../../shared/worktree/visibility/ownership'
+} from '#shared/worktree/id'
+import { areRuntimePathsEqual } from '#shared/worktree/visibility/ownership'
 import type { SessionSearchScopeCatalog } from './session-search-scope-catalog'
 import type { SessionSearchHostScope } from '../session-search-service'
 import { managedWorktreeDirectories, ScopePathSet } from './session-search-scope-paths'

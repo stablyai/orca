@@ -4,15 +4,15 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '../../shared/google/google-client-config'
+import { GOOGLE_CLIENT_FILE_MAX_BYTES } from '#shared/google/google-client-config'
 import {
   googleSetupAwaitsKey,
   googleSetupRunActive,
   isGoogleClientsPage,
   type GoogleSetupRun
-} from '../../shared/google/google-setup-run'
-import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/google/google-setup-run'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { errorMessage } from '#shared/errors/error-message'
 import type { PageTextWithheldTarget } from '../browser/agent-browser/agent-browser-withheld-page-text'
 import type { StandingDownloadClaimResolver } from '../browser/guest-lifecycle/manager/downloads/browser-download-claims'
 import type {

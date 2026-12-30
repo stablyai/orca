@@ -10,7 +10,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { useAppStoreKey, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import { agentCliUpdateBusy } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import { agentCliUpdateBusy } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import * as model from './sidebar-update-pill-model'
 
 const isLocalAgentCliBusy = (agentCliUpdates: AppState['agentCliUpdates']): boolean => {

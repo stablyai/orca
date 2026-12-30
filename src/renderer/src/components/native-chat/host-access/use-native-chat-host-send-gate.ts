@@ -1,7 +1,7 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   useNativeChatHostPermissionGate,
   type NativeChatHostPermissionGate
@@ -10,7 +10,7 @@ import { useNativeChatHostOutage, type NativeChatHostOutage } from './use-native
 import { useNativeChatHostOutageNotice } from './use-native-chat-host-outage-notice'
 
 /** Why Send waits on the chat's host: a stopped WSL distro only Start may boot, or a host that is reconnecting or offline. */
-export function nativeChatHostOutageSendBlockedReason(
+function nativeChatHostOutageSendBlockedReason(
   outage: NativeChatHostOutage | null,
   t: Translate
 ): string | null {

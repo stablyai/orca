@@ -33,6 +33,9 @@ import {
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
 import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { isOwnLine, type BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
 import { BotGroupQuotedQuestion } from './BotGroupQuotedQuestion'
 import type { BotGroupSession } from './BotGroupSessionReader'
@@ -176,9 +179,13 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
   )
   const finished = botGroupTurnHasSavedEnd(turn)
   const working = !finished && !turn.revoked && lifecycle?.state === 'running'
+  const rejected = submission?.dispatchState === 'rejected' && !sendsAgain ? submission : null
   const rejection =
     (turn.error === undefined ? null : botCodedText(turn.error, turn.failure, t)) ??
-    (submission?.dispatchState === 'rejected' && !sendsAgain ? submission.reason : null)
+    (rejected?.reason &&
+    readWholeAgentSessionFailureFact(rejected.rejection)?.kind === 'commandUnavailable'
+      ? commandUnavailableText(rejected.reason, sayAgentSessionFailureTranslated)
+      : rejected?.reason)
   const savedStatus = !settledLifecycle && !rejection ? botGroupSavedTurnStatus(turn) : null
   const savedEnded = savedStatus !== null && 'ended' in savedStatus
   const status = useMemo<NativeChatTurnStatus>(

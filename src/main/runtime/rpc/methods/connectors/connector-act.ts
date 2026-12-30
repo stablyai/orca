@@ -1,6 +1,6 @@
-import { slackPlaceOfConversation } from '../../../../../shared/connectors/slack-place'
-import { cloudConversation } from '../../../../../shared/connectors/connector-cloud-contract'
-import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '../../../../../shared/connector-cloud-features'
+import { slackPlaceOfConversation } from '#shared/connectors/slack-place'
+import { cloudConversation } from '#shared/connectors/connector-cloud-contract'
+import { CONNECTOR_CLOUD_SCOPED_ACTIONS_FEATURE } from '#shared/connector-cloud-features'
 import {
   dispatchLocalConnectorAction,
   enforceScopedSource,
@@ -8,7 +8,7 @@ import {
   scopeCloudResponse,
   withWhyNotAsThem
 } from './connector-act-scope'
-import { ConnectorAct } from '../../../../../shared/rpc-contract/connectors/connector-params'
+import { ConnectorAct } from '#shared/rpc-contract/connectors/connector-params'
 import {
   noteSentFiles,
   stageSentFile,
@@ -46,7 +46,7 @@ import {
   localConnectorTextOnly,
   signedOutError
 } from './connector-act-error'
-import { orcaCloudNeedsSignIn } from '../../../../../shared/bots/hosts/host-orca-sign-in'
+import { orcaCloudNeedsSignIn } from '#shared/bots/hosts/host-orca-sign-in'
 import {
   requireCloudCapabilities,
   requireStillPostable,

@@ -70,7 +70,7 @@ import {
 
 export function ErrorBoundary(props: ErrorBoundaryProps) {
   useEffect(() => {
-    if (Platform.OS === 'android' && Number(Platform.Version) >= 37) {
+    if (Platform.OS === 'android' && Number(Platform.Version) >= 35) {
       void liftLaunchCover().catch(() => {})
     }
   }, [])

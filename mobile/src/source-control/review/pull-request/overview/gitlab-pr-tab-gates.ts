@@ -15,7 +15,7 @@ const GITLAB_CLEAN_CONFLICT_STATUSES = new Set([
   'need_rebase'
 ])
 
-export function isGitLabConflictsConfirmedClean(pr: PRInfo): boolean {
+function isGitLabConflictsConfirmedClean(pr: PRInfo): boolean {
   return (
     pr.mergeable === 'MERGEABLE' ||
     GITLAB_CLEAN_CONFLICT_STATUSES.has((pr.mergeStateStatus ?? '').toLowerCase())

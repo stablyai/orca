@@ -2,6 +2,7 @@ import path from 'node:path'
 
 // Copy both surfaces render; each resolves it in its own catalog through an injected translator.
 const USAGE_STATUS_COPY_ROOT = path.join('src', 'shared', 'agent-usage', 'status-copy')
+const CLI_LOGIN_LABEL = path.join('src', 'shared', 'agent-accounts', 'cli-login-label.ts')
 const QUEUE_BATCH_COPY = path.join(
   'src',
   'shared',
@@ -103,6 +104,7 @@ export const LOCALIZATION_SURFACES = {
         'native-chat-bot-update-line.ts'
       ),
       USAGE_STATUS_COPY_ROOT,
+      CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
@@ -186,6 +188,7 @@ export const LOCALIZATION_SURFACES = {
         'native-chat-bot-update-line.ts'
       ),
       USAGE_STATUS_COPY_ROOT,
+      CLI_LOGIN_LABEL,
       QUEUE_BATCH_COPY,
       GOOGLE_HOST_COPY,
       TOOL_INPUT_HOST_COPY,
