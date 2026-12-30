@@ -149,7 +149,7 @@ export function registerNestedRepoImportHandler(
             })
             continue
           }
-          const existing =
+          const findExisting = (): Repo | undefined =>
             store.getRepos().find(
               (repo) =>
                 (repo.connectionId ?? null) === (args.connectionId ?? null) &&
@@ -159,6 +159,15 @@ export function registerNestedRepoImportHandler(
                     getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID &&
                     normalizeRuntimePathForComparison(repo.path) === resolvedImportRepoPath))
             ) ?? admitted.savedThroughWsl(importRepoPath)
+          const detected = findExisting()
+            ? null
+            : await detectRepoLocalMetadata({
+                repoPath: importRepoPath,
+                kind: 'git',
+                executionHostId: LOCAL_EXECUTION_HOST_ID
+              })
+          // Another add of the same folder can finish during detection.
+          const existing = findExisting()
           const group = groupResolver.getGroupForRepo(repoPath)
           if (existing) {
             // A rescan can reuse the group, so keep its members' order and append the rest.
@@ -169,11 +178,6 @@ export function registerNestedRepoImportHandler(
             results.push({ path: repoPath, projectId: existing.id, status: 'already-known' })
             continue
           }
-          const detected = await detectRepoLocalMetadata({
-            repoPath: importRepoPath,
-            kind: 'git',
-            executionHostId: LOCAL_EXECUTION_HOST_ID
-          })
           const repo: Repo = {
             id: randomUUID(),
             path: importRepoPath,

@@ -151,7 +151,7 @@ export async function importNestedAsMultiRepoProject(args: {
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(parentPath)
-  const existingAnchor =
+  const findAnchor = (): Repo | undefined =>
     store
       .getRepos()
       .find(
@@ -159,14 +159,18 @@ export async function importNestedAsMultiRepoProject(args: {
           getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
           normalizeRuntimePathForComparison(candidate.path) === normalizedParent
       ) ?? args.savedThroughWsl?.(parentPath)
+  const detected = findAnchor()
+    ? null
+    : await detectRepoLocalMetadata({
+        repoPath: parentPath,
+        kind: 'folder',
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+  // Another add of the same folder can finish during detection.
+  const existingAnchor = findAnchor()
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
-    const detected = await detectRepoLocalMetadata({
-      repoPath: parentPath,
-      kind: 'folder',
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
     anchorRepo = {
       id: randomUUID(),
       path: parentPath,
