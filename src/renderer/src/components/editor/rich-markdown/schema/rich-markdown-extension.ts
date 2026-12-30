@@ -29,10 +29,7 @@ export function createRichMarkdownExtension(
   return RichMarkdownExtension.configure().extend({
     onBeforeCreate(event) {
       this.parent?.(event)
-      if (keepsTypedMath) {
-        keepTypedMathLiteral(this.editor)
-      }
-      preserveLiteralProseEntities(this.editor)
+      preserveLiteralProseEntities(this.editor, keepsTypedMath ? keepTypedMathLiteral : undefined)
       separateLinkedImages(this.editor)
       keepInlineHtmlInsideLinks(this.editor, codec.transport.key)
       const serialize = preserveLiteralMarkdownSource(this.editor, codec, htmlSuperscriptLinks)

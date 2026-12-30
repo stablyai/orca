@@ -62,10 +62,10 @@ it('saves a formula typed into a note as typed, and escapes only the text around
     content: '',
     contentType: 'markdown'
   })
-  const typed = String.raw`*Given* $x_1$, $\frac{a^*}{b}$ and $c<d$, it costs $5_a, not $6_b.`
+  const typed = String.raw`*Given* $x_1$, $\frac{a^*}{b}$ and $a<b + c$ or $d>e$, it costs $5_a, not $6_b.`
   editor.view.dispatch(editor.state.tr.insertText(typed))
   expect(editor.getMarkdown()).toBe(
-    String.raw`\*Given\* $x_1$, $\frac{a^*}{b}$ and $c<d$, it costs $5\_a, not $6\_b.`
+    String.raw`\*Given\* $x_1$, $\frac{a^*}{b}$ and $a&lt;b + c$ or $d>e$, it costs $5\_a, not $6\_b.`
   )
   editor.destroy()
 })

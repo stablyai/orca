@@ -1,5 +1,5 @@
 import { createMarkdownTokenizerStart } from '../../markdown/source-scanning/markdown-tokenizer-start'
-import type { Editor, JSONContent, MarkdownToken, NodeViewRenderer } from '@tiptap/core'
+import type { MarkdownToken, NodeViewRenderer } from '@tiptap/core'
 import { InlineMath } from '@tiptap/extension-mathematics'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import {
@@ -9,6 +9,7 @@ import {
   rejectsSingleDollarClose,
   rejectsSingleDollarOpen
 } from '../../../../../../shared/markdown/markdown-math-rules'
+import type { EncodeText } from './rich-markdown-prose-entities'
 
 /** Chat's single-dollar rule for Marked, so prices and shell variables stay text. */
 export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly MarkdownToken[]) {
@@ -43,36 +44,50 @@ export function tokenizeRichMarkdownInlineMath(src: string, tokens: readonly Mar
 
 // These could end the bold, italic, strike or link around the formula.
 const MARK_DELIMITER = /[*~[\]]/
-// A tag is taken out of the text before formulas are read.
-const HTML_TAG = /<[a-z/!?][^<]*>/i
+// Read before formulas: HTML from a `<` on, a `[[link]]`, and a list or heading on a new line.
+const READ_BEFORE_MATH = /<[a-z/!?]|\[\[|\n/i
 
 /** Saves a typed `$x_1$` as typed, since it reopens as LaTeX, where an escape counts. */
-export function keepTypedMathLiteral(editor: Editor): void {
-  const manager = editor.markdown!
-  // Depends on @tiptap/markdown's private text encoder; recheck on upgrade.
-  const encode: (text: string, node: JSONContent, parentNode?: JSONContent) => string =
-    manager['encodeTextForMarkdown'].bind(manager)
-  manager['encodeTextForMarkdown'] = (
-    text: string,
-    node: JSONContent,
-    parentNode?: JSONContent
-  ): string => {
+export function keepTypedMathLiteral(encode: EncodeText): EncodeText {
+  return (text, node, parentNode) => {
+    const encoded = encode(text, node, parentNode)
+    let dollar = encoded === text ? -1 : text.indexOf('$')
     let result = ''
-    let textStart = 0
-    let dollar = text.indexOf('$')
+    let proseStart = 0
+    let stop = 0
     while (dollar !== -1) {
-      const before = { type: 'text', raw: text.slice(0, dollar) }
-      const formula = tokenizeRichMarkdownInlineMath(text.slice(dollar), [before])?.raw
-      const staysWhole =
-        formula && !HTML_TAG.test(formula) && (!node.marks?.length || !MARK_DELIMITER.test(formula))
-      if (staysWhole) {
-        result += encode(text.slice(textStart, dollar), node, parentNode) + formula
-        textStart = dollar + formula.length
+      if (dollar >= stop) {
+        stop = findMathStop(text, dollar + 1)
       }
-      dollar = text.indexOf('$', dollar + (formula?.length ?? 1))
+      // No `$` before an unusable stop can open a formula, so none of them scans the text again.
+      if (text[stop] !== '$' || rejectsSingleDollarClose(text[stop - 1], text[stop + 1])) {
+        dollar = text.indexOf('$', stop)
+        continue
+      }
+      const before = { type: 'text', raw: text.slice(0, dollar) }
+      const latex = tokenizeRichMarkdownInlineMath(text.slice(dollar), [before])?.latex
+      if (
+        latex &&
+        !READ_BEFORE_MATH.test(latex) &&
+        !(node.marks?.length && MARK_DELIMITER.test(latex))
+      ) {
+        // Each `$` stays with the prose, whose encoding depends on its neighbors.
+        result += encode(text.slice(proseStart, dollar + 1), node, parentNode) + latex
+        proseStart = stop
+      }
+      dollar = text.indexOf('$', latex ? stop + 1 : dollar + 1)
     }
-    return result + encode(text.slice(textStart), node, parentNode)
+    return proseStart === 0 ? encoded : result + encode(text.slice(proseStart), node, parentNode)
   }
+}
+
+/** The first `$` or backtick that ends a formula; an escaped `$` does not. */
+function findMathStop(text: string, from: number): number {
+  let index = from
+  while (index < text.length && text[index] !== '$' && text[index] !== '`') {
+    index += text[index] === '\\' && text[index + 1] !== '`' ? 2 : 1
+  }
+  return index
 }
 
 let mathFontsRequested = false
