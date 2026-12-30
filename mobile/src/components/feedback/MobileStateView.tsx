@@ -15,16 +15,20 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { describeLoadError } from './load-error-description'
 import { useMotionState } from '../motion/page-motion'
-import { MotionView } from '../motion/css-transition'
-import { Presence } from '../motion/AutoHeight'
+import { CONTENT_RESIZE_MS, SHEET_CURVE } from '../motion/content-resize-motion'
+import { cssTransition, MotionView } from '../motion/css-transition'
 import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
+import { useFadePresence } from '../motion/use-fade-presence'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useSlowWait } from './use-slow-wait'
 
 const { contentSwap } = MOTION_ROLES
 // (44 - 32) / 2: the button's real touch target reaches 44 pt.
 const ACTION_TARGET_PADDING = 6
 const STATE_GAP = 6
+// Plain CSS on the page: Presence would load Reanimated on every page that can wait.
+const slowWaitGrows = cssTransition(['height'], CONTENT_RESIZE_MS, SHEET_CURVE)
 
 export type MobileStateAction = { label: string; onPress: () => void; disabled?: boolean }
 
@@ -114,21 +118,26 @@ function SlowWait({ onRetry }: { onRetry?: () => void }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { slow, retry } = useSlowWait(onRetry)
+  const note = useFadePresence(slow)
+  const reduceMotion = useReduceMotion()
+  const [height, setHeight] = useState(0)
   return (
-    <View style={styles.slowWait}>
-      <Presence>
-        {slow ? (
-          <View style={styles.slowWaitContent}>
-            <Text style={styles.message} accessibilityLiveRegion="polite">
-              {t('common.slowWait', 'Taking longer than usual')}
-            </Text>
-            {retry ? (
-              <MobileStateButton label={t('common.retry', 'Retry')} onPress={retry} />
-            ) : null}
-          </View>
-        ) : null}
-      </Presence>
-    </View>
+    <MotionView
+      style={[styles.slowWait, reduceMotion ? null : slowWaitGrows, { height: slow ? height : 0 }]}
+    >
+      {note.mounted ? (
+        <MotionView
+          ref={note.motion.ref}
+          style={[styles.slowWaitContent, note.motion.style]}
+          onLayout={(event) => setHeight(event.nativeEvent.layout.height)}
+        >
+          <Text style={styles.message} accessibilityLiveRegion="polite">
+            {t('common.slowWait', 'Taking longer than usual')}
+          </Text>
+          {retry ? <MobileStateButton label={t('common.retry', 'Retry')} onPress={retry} /> : null}
+        </MotionView>
+      ) : null}
+    </MotionView>
   )
 }
 
@@ -320,7 +329,16 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Empty until it is needed, so it takes back the gap its place would add.
   slowWait: { alignSelf: 'stretch', marginTop: -STATE_GAP },
-  slowWaitContent: { alignItems: 'center', paddingTop: STATE_GAP, gap: STATE_GAP },
+  // Out of flow, so it keeps its own height while the box grows to it.
+  slowWaitContent: {
+    position: 'absolute',
+    top: 0,
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    paddingTop: STATE_GAP,
+    gap: STATE_GAP
+  },
   title: {
     ...type.emptyTitle,
     marginTop: spacing.xs,
