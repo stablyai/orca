@@ -254,6 +254,8 @@ export type PtyTransport = {
     inputKind: TerminalInputKind,
     options?: AcceptedInputOptions
   ) => Promise<boolean>
+  /** Drop held keys while the pane continues waiting for its connection. */
+  discardPreconnectInput?: () => void
   /** Settles retained pre-connect input when a deferred spawn is abandoned before connect. */
   abandonPreconnectInput?: () => void
   claimViewport?: (cols: number, rows: number) => boolean
