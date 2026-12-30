@@ -34,6 +34,7 @@ export type PrepareCodexResumeHomeArgs = {
   providerSession?: AgentProviderSessionMetadata
   target: CodexAccountSelectionTarget
   launchEnv?: NodeJS.ProcessEnv
+  savedCodexAccountId?: string
   useSelectedAccount?: boolean
   accountRestart?: Parameters<PrepareCodexSessionResume>[0]['accountRestart']
 }
@@ -103,6 +104,7 @@ export function prepareCodexResumeHome(
       target: args.target,
       launchEnv: args.launchEnv,
       accountRestart: args.accountRestart,
+      savedCodexAccountId: args.savedCodexAccountId,
       ...(args.useSelectedAccount !== undefined
         ? { useSelectedAccount: args.useSelectedAccount }
         : {})
@@ -133,7 +135,10 @@ export function resolveCodexResumeLaunch(
         command,
         notifyResumeUnavailable: false,
         droppedResumeArgv: false,
-        providerSession
+        providerSession:
+          providerSession.transcriptPath && prepared?.transcriptPath
+            ? { ...providerSession, transcriptPath: prepared.transcriptPath }
+            : providerSession
       }
     }
     const dropped = dropUnverifiedCodexResumeArgv({

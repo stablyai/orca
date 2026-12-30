@@ -116,17 +116,52 @@ async function waitForText(page, text, timeoutMs = 30_000) {
   return false
 }
 
+async function installDesktop(ctx, buildTemplate) {
+  const install = () => {
+    const installed = silentInstall(argValue('--installer'))
+    ctx.installDir = path.dirname(installed.exePath)
+    return installed
+  }
+  if (!buildTemplate) {
+    return install()
+  }
+
+  const { runProcess } = await import('@orca/process-host')
+  const build = runProcess({
+    program: process.execPath,
+    args: [
+      'config/scripts/orcad-distribution/template/build-orcad-template.mjs',
+      '--targets',
+      'win32-x64'
+    ],
+    env: { ...process.env, ORCA_REUSE_PREPARED_WINDOWS_SECURITY: 'true' },
+    stdio: 'inherit',
+    timeoutMs: null
+  })
+  // Both must settle before copying the template or tearing down the installation.
+  const [built, installed] = await Promise.allSettled([build, Promise.resolve().then(install)])
+  if (installed.status === 'rejected') {
+    throw installed.reason
+  }
+  if (built.status === 'rejected') {
+    throw built.reason
+  }
+  if (built.value.code !== 0) {
+    throw new Error(`orcad template build failed: ${built.value.signal ?? built.value.code}`)
+  }
+  return installed.value
+}
+
 async function run(ctx) {
-  const installer = argValue('--installer')
-  const template = argValue('--template')
+  const buildTemplate = process.argv.includes('--build-template')
+  const template = buildTemplate ? 'out/orcad-template' : argValue('--template')
   const runDir = mkdtempSync(path.join(tmpdir(), 'orca-serve-switch-'))
   const userDataDir = path.join(runDir, 'userData')
   const heartbeatFile = path.join(runDir, 'heartbeat.txt')
   const canary = `ORCA-SERVE-SWITCH-${Date.now()}`
   ctx.userDataDir = userDataDir
 
-  const installed = silentInstall(installer)
-  ctx.installDir = path.dirname(installed.exePath)
+  const installed = await installDesktop(ctx, buildTemplate)
   // The per-target template packaging would verify in full; this leg needs only win32-x64.
   cpSync(template, path.join(ctx.installDir, 'resources', 'orcad-template'), { recursive: true })
   log('install', `${installed.exePath} (${installed.version})`)

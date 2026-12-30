@@ -7,6 +7,7 @@ import { CrewActivityPart } from '../orchestration/crew/crew-activity-part'
 import { WorkspaceRemovalPart } from '../workspaces/removal/workspace-removal-part'
 import { RuntimeProjectsPart } from '../repositories/runtime-projects-part'
 import { RuntimeWorkspacesPart } from '../workspaces/runtime-workspaces-part'
+import { ThreadsPart } from '../threads/threads-part'
 import { WorkspaceOverviewPart } from '../workspaces/process-listing/workspace-overview-part'
 import { HostMovesPart } from '../hosts/host-moves-part'
 import { SidebarInputsPart } from '../sidebar-inputs/sidebar-inputs-part'
@@ -128,6 +129,7 @@ export function createWorkParts(
   })
   const usageLimits = new AgentUsageLimitsPart({
     window,
+    events,
     host,
     orchestration,
     records,
@@ -205,6 +207,15 @@ export function createWorkParts(
     workspaceRemoval,
     projects
   })
+  const threads = new ThreadsPart({
+    host,
+    records,
+    catalog,
+    events,
+    agents,
+    bots,
+    mail
+  })
   const overview = new WorkspaceOverviewPart({
     input,
     window,
@@ -216,10 +227,12 @@ export function createWorkParts(
     agents,
     bots,
     mail,
+    threads,
     registry: later.registry
   })
   const hostMoves = new HostMovesPart({
     host,
+    mainSurfaces,
     records,
     catalog,
     events,
@@ -265,6 +278,7 @@ export function createWorkParts(
     workspaceRemoval,
     projects,
     workspaces,
+    threads,
     overview,
     hostMoves,
     sidebar,
