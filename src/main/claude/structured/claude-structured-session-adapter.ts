@@ -224,7 +224,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     return (
       !session ||
       !this.deps.newerCli ||
-      this.deps.newerCli({
+      this.deps.newerCli.check({
         sessionId,
         generation: session.acquisitionGeneration,
         version: session.translator?.cliVersion ?? null,
@@ -317,6 +317,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
     })
 
   closeAll = (): Promise<void> => {
+    this.deps.newerCli?.dispose()
     this.endings.clear()
     this.childWork.closeAll()
     this.atRestHistory.clear()
