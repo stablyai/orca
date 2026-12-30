@@ -134,19 +134,26 @@ export function MobileBotItemActivity({
   const shownEntries = earlierFolded ? recent : visibleEntries
   const root = useRef<HostInstance>(null)
   // The first comment shown when the reader asked for earlier activity, and its place in the Activity.
-  const kept = useRef<{ id: string; top: number } | null>(null)
+  const kept = useRef<{ id: string; top: number; from: string } | null>(null)
+  const shownFrom = `${earlierFolded}:${events[0]?.id}`
   const keepPlace = () => {
     const id = shownEntries.find((entry) => cards.current.has(entry.key))?.key
     const top = id === undefined ? null : topWithin(root.current, cards.current.get(id))
-    kept.current = id === undefined || top === null ? null : { id, top }
+    kept.current = id === undefined || top === null ? null : { id, top, from: shownFrom }
   }
   useLayoutEffect(() => {
     const place = kept.current
     const top = place && topWithin(root.current, cards.current.get(place.id))
-    if (place && top !== null && top !== place.top) {
-      kept.current = null
-      onEarlierShown?.(top - place.top)
+    if (!place || top === null) {
+      return
     }
+    // Until the earlier entries are drawn, anything else that moves the comment only changes its place.
+    if (place.from === shownFrom) {
+      place.top = top
+      return
+    }
+    kept.current = null
+    onEarlierShown?.(top - place.top)
   })
   const comments = new Set(
     visibleEntries.flatMap((entry) => (entry.kind === 'comment' ? [entry.key] : []))
