@@ -6,7 +6,7 @@ import type {
 } from '../../../agent-session/agent-session-wire'
 import type { StructuredAgentHostClock } from '../../../agent-session/view/live-read/structured-agent-session-reducer'
 import { formatNativeChatRetryLabel } from './native-chat-retry-status'
-import { isUrlApprovalSubject } from '../../../agent-session/requests/prompts/agent-session-approval-subject'
+import { urlApprovalProgress } from '../../../agent-session/requests/prompts/agent-session-approval-subject'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { normalizePromptField } from '../../../agent-status/contracts/agent-status-field-normalization'
 import {
@@ -127,9 +127,7 @@ function turnRunsOrWaits(items: readonly AgentJournalRenderItem[], turnId: strin
       inTurn &&
       (body.kind === 'tool-call'
         ? body.state === 'running'
-        : body.kind === 'approval' &&
-          isUrlApprovalSubject(body.subject) &&
-          body.subject.completedAt === undefined)
+        : body.kind === 'approval' && urlApprovalProgress(body)?.finished === false)
     )
   })
 }

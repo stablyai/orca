@@ -57,9 +57,12 @@ function runningTurn() {
   return current
 }
 
-const answer = (state: AgentJournalResolution['state']): AgentJournalResolution => ({
+const answer = (
+  state: AgentJournalResolution['state'],
+  selectedOptionId: string | null = null
+): AgentJournalResolution => ({
   state,
-  selectedOptionId: null,
+  selectedOptionId,
   resolvedBy: null,
   resolvedAt: null
 })
@@ -176,13 +179,13 @@ it('keeps to an announced retry, but not into the next turn', () => {
 it('says nothing while the person is still on the page a question opened', () => {
   const { items, silent } = runningTurn()
   const turnItemId = items.find(({ body }) => body.kind === 'turn')!.itemId
-  const page = (completedAt?: number): AgentJournalApprovalItem => ({
+  const page = (option: string, completedAt?: number): AgentJournalApprovalItem => ({
     kind: 'approval',
     title: 'Sign in',
     detail: null,
     options: [],
     subject: { kind: 'url', url: 'https://example.com/sign-in', completedAt },
-    resolution: answer('resolved')
+    resolution: answer('resolved', option)
   })
   const row: AgentJournalRenderItem = {
     itemId: 'page',
@@ -190,12 +193,14 @@ it('says nothing while the person is still on the page a question opened', () =>
     revision: 1,
     observedAt: 0,
     turnScope: { kind: 'turn', turnItemId },
-    body: page()
+    body: page('open')
   }
   items.push(row)
   vi.advanceTimersByTime(30 * MINUTE)
   expect(silent()).toBe(false)
-  row.body = page(1)
+  row.body = page('open', 1)
+  expect(silent()).toBe(true)
+  row.body = page('decline')
   expect(silent()).toBe(true)
 })
 
