@@ -51,7 +51,7 @@ export type BotRequestRecord = BotRequestCommandOrigin & {
   askers: BotRequestAsker[]
   /** Who asked the sending turn, for its labels and answer route; absent on records before it. */
   askedBy?: BotRequestAsker[]
-  /** Whom the sending turn is for (`peopleTurnIsFor`), as its reads say; absent on records before it. */
+  /** Whom the sending turn's work is for (`turnsWorkIsFor`); absent on records before it. */
   isFor?: BotRequestAsker[]
   /** The original message's text, when a person's. */
   request: string | null
