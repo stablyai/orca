@@ -61,7 +61,7 @@ export const ORCHESTRATION_CHECK_METHODS = [
         recordMutationReceipt
       }
     ) => {
-      const db = runtime.getOrchestrationDb()
+      const db = runtime.parts.orchestration.getOrchestrationDb()
       const handle = params.terminal ?? 'unknown'
       const typeFilter = parseMessageTypes(params.types)
 
@@ -118,13 +118,13 @@ export const ORCHESTRATION_CHECK_METHODS = [
               processIncarnation: reporter.processIncarnation()
             })
         : undefined
-      const livePane = runtime.getTerminalPaneKey(handle)
-      const process = runtime.getTerminalProcessIncarnation(handle)
+      const livePane = runtime.parts.records.getTerminalPaneKey(handle)
+      const process = runtime.parts.records.getTerminalProcessIncarnation(handle)
       // A recovered caller's stale handle names no terminal, so its recovered process is re-proved instead.
       const revalidateCaller = () => {
         if (
-          runtime.getTerminalPaneKey(handle) !== livePane ||
-          runtime.getTerminalProcessIncarnation(handle) !== process ||
+          runtime.parts.records.getTerminalPaneKey(handle) !== livePane ||
+          runtime.parts.records.getTerminalProcessIncarnation(handle) !== process ||
           (recovered && reporter.processIncarnation() === null)
         ) {
           throw new OrchestrationError(

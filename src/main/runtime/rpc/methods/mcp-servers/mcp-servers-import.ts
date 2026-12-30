@@ -60,7 +60,7 @@ export function agentMcpImportHost(runtime: OrcaRuntimeService): AgentMcpImportH
   return localAgentMcpImportHost(
     getAppEnvironment().getPath('userData'),
     async () => {
-      const store = runtime.requireStore()
+      const store = runtime.parts.host.requireStore()
       const repos = store.getRepos().filter(isRepoOnCatalogHost)
       const local = new Set(repos.map((repo) => repo.id))
       const { worktrees } = await runtime.parts.catalog.listManagedWorktrees(

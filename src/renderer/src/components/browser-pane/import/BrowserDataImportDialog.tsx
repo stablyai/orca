@@ -15,6 +15,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-cookie-import-error-copy'
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStore } from '@/store/index'
+import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
@@ -57,7 +58,6 @@ export type BrowserDataImportDialogProps = {
   readPageSite?: () => string | null
   destinationRoute?: BrowserImportDestinationRoute
   initialCategories?: Partial<BrowserDataImportSelection>
-  onImportCookieFile?: () => Promise<void> | void
   onCompleted?: (results: BrowserDataImportCategoryResults) => void
   /** Explicit connected element to focus when the dialog closes (for menu-item openers that unmount). */
   returnFocusRef?: React.RefObject<HTMLElement | null>
@@ -82,7 +82,6 @@ function BrowserDataImportDialogOpen({
   readPageSite,
   destinationRoute,
   initialCategories,
-  onImportCookieFile,
   onCompleted,
   returnFocusRef
 }: BrowserDataImportDialogProps): React.JSX.Element {
@@ -99,6 +98,9 @@ function BrowserDataImportDialogOpen({
   const storeLoaded = useAppStoreKey('detectedBrowsersLoaded', (detectedBrowsersLoaded) =>
     propBrowsers ? true : detectedBrowsersLoaded
   )
+  const sourceMachine = useAppStoreKey('detectedBrowsersHost', (host) =>
+    propBrowsers ? undefined : host?.machine
+  )
   const activeProfileAccount = useAppStore(resolveActiveOrcaProfileAccountEmail)
   const detectedBrowsers = propBrowsers ?? storeBrowsers ?? EMPTY_BROWSERS
   const detectedBrowsersLoaded = propLoaded ?? storeLoaded
@@ -109,8 +111,8 @@ function BrowserDataImportDialogOpen({
   const remoteHostLabel = route && route.kind !== 'local' ? route.hostLabel : null
 
   const options = useMemo(
-    () => buildBrowserImportSourceOptions(detectedBrowsers),
-    [detectedBrowsers]
+    () => buildBrowserImportSourceOptions(detectedBrowsers, sourceMachine),
+    [detectedBrowsers, sourceMachine]
   )
 
   const [selectedKey, setSelectedKey] = useState<string>('')
@@ -216,18 +218,17 @@ function BrowserDataImportDialogOpen({
         return
       }
       setTopError(error instanceof Error && error.message ? error.message : String(error))
-      setPhase(results ? 'complete' : 'configure')
+      // Only a source whose computer is no longer the target throws here, so choose again from a new list.
+      setPhase(results && !source.machine ? 'complete' : 'configure')
+      if (source.machine) {
+        void searchForBrowsers()
+      }
     }
   }
 
   const handleImportFile = async (): Promise<void> => {
-    if (onImportCookieFile) {
-      closeIfIdle(false)
-      await onImportCookieFile()
-      return
-    }
     closeIfIdle(false)
-    const fileResult = await useAppStore.getState().importCookiesToProfile(profileId, pageRoute)
+    const fileResult = await appStoreActions.importCookiesToProfile(profileId, pageRoute)
     if (fileResult.ok) {
       emitBrowserCookieImportToast(
         fileResult.summary,

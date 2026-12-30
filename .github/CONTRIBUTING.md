@@ -19,7 +19,23 @@ pnpm dev
 
 `pnpm dev` in a linked Git worktree uses its own profile and ports, so instances in different worktrees run side by side.
 
+For repeated background launches in a checkout where you own `out/`, set `ORCA_BACKGROUND_LAUNCH=1` and `ORCA_DEV_BUNDLE_REUSE=1` for `pnpm dev`. An unchanged CLI, main process and preload can skip compilation after verification. The renderer still supports hot reload. A first launch does extra verification work. Leave reuse off when another build may write to the same checkout during the session.
+
 See [`docs/development.md`](https://github.com/stablyai/orca/blob/main/docs/development.md) for per-OS packages, Corepack and Windows notes, dev profiles and seeding, cross-architecture and Linux (Docker) builds, and troubleshooting.
+
+## Your First Change
+
+Follow these steps, and open a guide when a step names it. Where two guides disagree, [`AGENTS.md`](https://github.com/stablyai/orca/blob/main/AGENTS.md) wins.
+
+1. **Pick something small.** Outside contributors need an issue; some are labeled [good first issue](https://github.com/stablyai/orca/issues?q=is%3Aissue+is%3Aopen+label%3A%22good+first+issue%22). Make a branch for it.
+2. **Find the place.** [Where does X go?](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md#where-does-x-go) lists common changes. There are guides for [a setting](https://github.com/stablyai/orca/blob/main/src/shared/settings/README.md) and for [an RPC method](https://github.com/stablyai/orca/blob/main/docs/ARCHITECTURE.md#adding-an-rpc-method).
+3. **Change the code.** Text in the app window and on the phone is written as `t('some.key', 'English text')`. If you change a text, change it in `en.json` too: [desktop](https://github.com/stablyai/orca/blob/main/src/renderer/src/i18n/locales/en.json), [phone](https://github.com/stablyai/orca/blob/main/mobile/src/i18n/locales/en.json). Then, for new and changed text, run `pnpm sync:localization-catalog` for the desktop, `pnpm sync:mobile-localization` for the phone. Run `pnpm sync:localization-runtime-catalog` only when a check asks for it or the app still shows your old text, because it can also change entries that are not yours. New text in `src/shared/` needs its file listed in [`localization-surfaces.mjs`](https://github.com/stablyai/orca/blob/main/config/scripts/localization/catalog-validation/localization-surfaces.mjs) first.
+4. **Look at it.** `pnpm dev` runs the app. Some components have a fixture, which gives you a picture without the app: `pnpm fixtures:shot --list` names them, and `pnpm fixtures:shot --once <id>` prints where it saved the picture. To try one function that does not need Electron, import it in a small script in the repository root, such as `try-it.ts`, and run `pnpm exec bun try-it.ts`. Delete the script before you commit.
+5. **Check the types.** Run `pnpm tc`, and for a phone change `pnpm -C mobile typecheck`.
+6. **Leave tests out** unless your change needs one; [most do not](#checks-before-opening-a-pr).
+7. **Commit, then run `pnpm check:changed` once.** Push, and open a pull request with [every section of the template](#pull-requests) filled in.
+
+To practice steps 3 to 5, change the description text in [`AppearanceStatusBarSetting.tsx`](https://github.com/stablyai/orca/blob/main/src/renderer/src/components/settings/appearance/AppearanceStatusBarSetting.tsx). Then run `pnpm fixtures:shot --once settings/appearance/AppearanceStatusBarSetting:narrow` and find your text in the picture.
 
 ## Branch Naming
 
@@ -35,6 +51,7 @@ New to the code? Start with [`docs/ARCHITECTURE.md`](https://github.com/stablyai
 - Keep generic behavior provider-neutral across CLI agents, integrations, and git providers; guard integration-specific logic behind explicit checks.
 - Follow existing architecture, avoid unnecessary work in hot paths, clean up owned resources, and use concrete module names.
 - Import `src/shared/` as `#shared/…` (for example `#shared/bot-types`) from `src/main`, `src/preload`, `src/renderer`, `src/cli` and `src/wsl-guest`, and renderer files as `@/…`, instead of long `../../..` paths. A check fails when a change adds relative ones; it prints the command that rewrites them. `#shared/` finds only `.ts` files, so JSON and images stay relative. `src/shared` itself, `src/packages`, `mobile` and `cloud` cannot use these.
+- Give each new translated text a key that says what it is for, like `settings.browser.clearCookiesConfirm`, never a hash; a check fails otherwise. See the [message ID policy](https://github.com/stablyai/orca/blob/main/config/i18n-translation-source.md#message-id-and-placeholder-policy).
 - For UI work, follow [`docs/STYLEGUIDE.md`](https://github.com/stablyai/orca/blob/main/docs/STYLEGUIDE.md) and verify behavior across platforms, light/dark mode, and SSH latency.
 
 ### Type Declarations: Prefer `.ts` Over `.d.ts`
