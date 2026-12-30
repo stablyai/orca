@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { formatAutomationSchedule } from './automation-schedules'
+import {
+  describeAutomationSchedule,
+  formatAutomationSchedule,
+  getAutomationScheduleMinuteInterval
+} from './automation-schedules'
 import {
   latestAutomationOccurrenceAtOrBefore,
   nextAutomationOccurrenceAfter
@@ -62,6 +66,22 @@ describe('automation schedules', () => {
       vi.useRealTimers()
       vi.unstubAllEnvs()
     }
+  })
+
+  // Desktop and mobile read the label and descriptor, so naming the interval must not change either (#86974).
+  it.each([
+    ['*/5 * * * *', 5, '*/5 * * * *', 'custom'],
+    ['*/10 * * * *', 10, '*/10 * * * *', 'custom'],
+    ['*/1 * * * *', 1, '*/1 * * * *', 'custom'],
+    ['5,15,25,35,45,55 * * * *', 10, '5,15,25,35,45,55 * * * *', 'custom'],
+    ['5/10 * * * *', 10, '5/10 * * * *', 'custom'],
+    ['*/7 * * * *', null, '*/7 * * * *', 'custom'],
+    ['*/5 9 * * *', null, '*/5 9 * * *', 'custom'],
+    ['5 * * * *', null, 'Hourly at :05', 'hourly']
+  ])('reads the minute interval of %s', (schedule, minutes, label, kind) => {
+    expect(getAutomationScheduleMinuteInterval(schedule)).toBe(minutes)
+    expect(formatAutomationSchedule(schedule)).toBe(label)
+    expect(describeAutomationSchedule(schedule).kind).toBe(kind)
   })
 
   it('computes custom cron schedules', () => {
