@@ -72,6 +72,8 @@ export function setBackendMainWindowLoadedListener(listener: (() => void) | null
   backendMainWindowLoadedListener = listener
 }
 
+export class MainWindowSetupQuitError extends Error {}
+
 export async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   logStartupMilestone('open-main-window-start')
   // The launch's first window honours the background request `orca open` put on its argv.
@@ -278,6 +280,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         recordRendererReload: (ignoreCache) =>
           recordCrashBreadcrumb('renderer_reload_requested', { ignoreCache })
       })
+    }
+    if (backendOwned && state.isQuitting) {
+      throw new MainWindowSetupQuitError('Quit during main window setup')
     }
     if (window.isDestroyed() || mainWindow() !== window || state.isQuitting) {
       throw new Error('Main window closed while preparing services')

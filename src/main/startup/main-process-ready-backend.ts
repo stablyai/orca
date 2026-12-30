@@ -84,7 +84,10 @@ import { updateGpuAccelerationAboutPanel } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
 import { abortMainProcessQuit } from './quit/main-process-quit'
 import { clearClosedMainEffectDelegateState } from './main-window/closed-main-effect-delegate'
-import { setBackendMainWindowLoadedListener } from './main-window/main-window-controller'
+import {
+  MainWindowSetupQuitError,
+  setBackendMainWindowLoadedListener
+} from './main-window/main-window-controller'
 import { initializeMainProcessI18nAndMenu } from './main-window/main-process-i18n-menu'
 import { installPreviewProtocolHandlers } from './preview-protocol-handlers'
 import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
@@ -445,15 +448,21 @@ export async function initializeBackendOwnedMainProcessReady(
     Promise.all([
       backendBrowser.ensureLocalHubStartedBeforeWindow(),
       nativeUiWrites.seedMainWindowPlace(windowListReady)
-    ]).then(() => options.openMainWindow())
+    ]).then(() => (quitTeardownStartGate.hasStarted() ? null : options.openMainWindow()))
   ])
   if (i18nResult.status === 'rejected') {
     throw i18nResult.reason
   }
-  visibility.refresh()
   if (mainWinResult.status === 'rejected') {
+    if (mainWinResult.reason instanceof MainWindowSetupQuitError) {
+      return
+    }
     throw mainWinResult.reason
   }
+  if (!mainWinResult.value || quitTeardownStartGate.hasStarted()) {
+    return
+  }
+  visibility.refresh()
   notifications.windowReady(mainWinResult.value)
   void windowHostBridge.restoreStartupWindows(mainWinResult.value, windowListReady)
 }
