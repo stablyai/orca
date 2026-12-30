@@ -6,10 +6,14 @@ import {
   clearMigrationUnsupportedPtysForPaneKey
 } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import { isValidAgentStatusDropTabId } from '../../agent-hooks/observations/agent-status-ipc-boundary'
+import type { IpcMainEvent } from 'electron'
 import type { AgentStatusNotifyRegistrar } from './agent-pane-authority-ipc'
 
 /** Dismissal preserves live pane caches; confirmed exits must clear latches that could revive a stale working row. */
-export function registerAgentStatusRowTeardownIpcHandlers(ipc: AgentStatusNotifyRegistrar): void {
+export function registerAgentStatusRowTeardownIpcHandlers(
+  ipc: AgentStatusNotifyRegistrar,
+  ignoresTabRetirement?: (event: IpcMainEvent) => boolean
+): void {
   ipc.removeAllListeners?.('agentStatus:drop')
   ipc.removeAllListeners?.('agentStatus:reconcileEndedProcess')
   ipc.removeAllListeners?.('agentStatus:dropByTabPrefix')
@@ -63,8 +67,8 @@ export function registerAgentStatusRowTeardownIpcHandlers(ipc: AgentStatusNotify
     }
   })
 
-  ipc.on('agentStatus:dropByTabPrefix', (_event, tabId: unknown) => {
-    if (!isValidAgentStatusDropTabId(tabId)) {
+  ipc.on('agentStatus:dropByTabPrefix', (event, tabId: unknown) => {
+    if (ignoresTabRetirement?.(event) || !isValidAgentStatusDropTabId(tabId)) {
       return
     }
     try {
