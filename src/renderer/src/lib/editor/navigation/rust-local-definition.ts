@@ -202,7 +202,7 @@ function isOperand(token: Node | null): boolean {
 
 /** A `fn`, `const` or `use` inside a block hides the variables around that block; a type or macro does not. */
 function declaresItem(block: Node, name: string): boolean {
-  const importedName = new RegExp(`\\b${name}\\s*[,;}]`)
+  const importedName = new RegExp(`(?:^|[^\\p{L}\\p{N}_])${name}\\s*[,;}]`, 'u')
   return block.namedChildren.some(
     (child) =>
       (child && isValueItem(child) && isNamed(child.childForFieldName('name'), name)) ||
