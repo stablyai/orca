@@ -952,14 +952,26 @@
       "importing": "正在匯入…",
       "submit": "匯入",
       "result": {
-        "passwordsCount_one": "已新增 {{count}} 組密碼",
-        "passwordsCount_other": "已新增 {{count}} 組密碼",
         "cookiesCount_one": "已匯入 {{count}} 個 Cookie",
         "cookiesCount_other": "已匯入 {{count}} 個 Cookie",
         "historyCount_one": "已匯入 {{count}} 個頁面",
         "historyCount_other": "已匯入 {{count}} 個頁面",
         "extensionsCount": "已安裝 {{count}} 個",
-        "extensionsAlready": "先前已安裝 {{count}} 個"
+        "extensionsAlready": "先前已安裝 {{count}} 個",
+        "sitesAdded_one": "已新增 {{count, number}} 個網站",
+        "sitesAdded_other": "已新增 {{count, number}} 個網站",
+        "pagesAdded_one": "已新增 {{count, number}} 個網頁",
+        "pagesAdded_other": "已新增 {{count, number}} 個網頁",
+        "cookiesFailed": "無法匯入 Cookie",
+        "passwordsFailed": "無法匯入密碼",
+        "historyFailed": "無法匯入瀏覽記錄",
+        "extensionsFailed": "無法安裝擴充功能",
+        "partial": "部分項目未匯入",
+        "notImported": "未匯入",
+        "retryLabel": "重試 · {{category}}",
+        "again": "重試",
+        "added_other": "已新增 {{count, number}} 個",
+        "added_one": "已新增 {{count, number}} 個"
       },
       "cookieWarning": {
         "undecryptable": "無法解密 {{count}} 個 Cookie。請試著關閉瀏覽器或匯入 Cookie 檔案。",
@@ -1095,6 +1107,8 @@
       "historyShared": "由所有 Orca 瀏覽器設定檔共用",
       "cookieDescription": "網站登入資訊與偏好設定",
       "another": "其他瀏覽器",
+      "running": "正在從 {{browser}} 匯入",
+      "stopped": "已停止匯入",
       "kinds": {
         "passwords": "密碼",
         "cookies": "Cookie",
@@ -29839,7 +29853,6 @@
       "serveUpdateIncomplete": "伺服器更新未完成：{{reason}}"
     },
     "automatic": {
-      "downloading": "正在下載 Orca {{version}}…",
       "installing": "正在安裝 Orca {{version}}…",
       "restarting": "Orca 將自動重新啟動。"
     },
