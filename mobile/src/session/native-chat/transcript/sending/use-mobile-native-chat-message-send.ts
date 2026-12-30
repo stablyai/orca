@@ -148,6 +148,7 @@ export function useMobileNativeChatMessageSend(args: {
           client,
           terminal: handle,
           deadline,
+          keepsLoss: !syncComposer,
           ...(seededLaunchDraft ? { seededText: seededLaunchDraft.text } : {})
         })
         const cleared = await clearMobileNativeChatInput({

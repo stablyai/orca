@@ -5,6 +5,7 @@ import type {
   MobileNativeChatSendOutcome
 } from '../../session/native-chat/composer/delivery/mobile-native-chat-send'
 import type { StructuredMobileSendAttachment } from '../../session/native-chat/composer/delivery/use-mobile-structured-send-with-outcome'
+import type { AgentStatusEntry } from '../../../../src/shared/agent-status/contracts/agent-status-types'
 import { useMobileImageAttachment } from './use-mobile-image-attachment'
 import {
   useMobileNativeChatImageAttachments,
@@ -47,6 +48,8 @@ type Args = {
   readonly nativeChatSessionId: string | null
   // Size the leading clear from parked launch context so earlier multiline draft text cannot join images.
   readonly readSeededLaunchDraft: () => string | null
+  /** The shown terminal agent's status. */
+  readonly readAgentStatus?: () => AgentStatusEntry | null | undefined
   readonly showToast: (message: string, durationMs?: number) => void
   readonly onNativeChatSendError: (message: string) => void
   readonly onUploadStart: () => void
@@ -74,6 +77,7 @@ export function useMobileSessionImageAttachments({
   phoneAttachments,
   nativeChatSessionId,
   readSeededLaunchDraft,
+  readAgentStatus,
   showToast,
   onNativeChatSendError,
   onUploadStart,
@@ -123,6 +127,7 @@ export function useMobileSessionImageAttachments({
     onSendError: onNativeChatSendError,
     baseSend: nativeChatBaseSend,
     readSeededLaunchDraft,
+    readAgentStatus,
     onUploadStart,
     onError
   })

@@ -4,6 +4,7 @@ import { expect, it, vi } from 'vitest'
 import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
+  pruneMobileNativeChatTabDrafts,
   readMobileNativeChatDraftEditGeneration,
   readMobileNativeChatDraftText,
   returnMobileNativeChatInFlightSend,
@@ -29,6 +30,11 @@ import { useMobileStructuredNativeChatSendBridge } from '../delivery/use-mobile-
 import { seedLauncherChatDraft } from '../../../../new-workspace/creation/seed-launcher-chat-draft'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import { seedMobileCreatedChatDraft } from './mobile-created-chat-draft'
+import {
+  deliverTerminalWords,
+  holdTerminalWords,
+  keepClosedTerminalDrafts
+} from './mobile-unsent-terminal-words'
 import { readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
 import { useMobileNativeChatDrafts } from './use-mobile-native-chat-drafts'
 
@@ -219,4 +225,28 @@ it('returns the photos and files of a rejected send once each, after ones attach
   expect(files).toEqual([file])
   expect(readMobileNativeChatDraftText(scope)).toBe('compare [Image #3]')
   act(() => renderer.unmount())
+})
+
+it("keeps a moved terminal's unsent words until its chat is listed", async () => {
+  const at = (tabId: string) => readMobileNativeChatDraftText(`host\0moved\0${tabId}`)
+  const terminal = {
+    type: 'terminal' as const,
+    id: 'terminal-tab',
+    title: 'Claude',
+    nativeChatIdentity: { agent: 'claude' as const, sessionId: 'conversation' }
+  }
+  const words = holdTerminalWords('host', 'moved', 'conversation')
+  expect(await words.keep('typed in the terminal')).toBe(true)
+  setMobileNativeChatDraftText('host\0moved\0terminal-tab', 'typed on the phone')
+  await words.settle(() => false)
+
+  // The terminal closed and its chat is not there yet: a list without either prunes tab drafts.
+  keepClosedTerminalDrafts('host', 'moved', [terminal], [])
+  pruneMobileNativeChatTabDrafts('host', 'moved', [], [])
+  await deliverTerminalWords('host', 'moved', [])
+  await deliverTerminalWords('host', 'moved', [
+    { type: 'agent-session', id: 'chat-tab', sessionId: 'chat', conversationId: 'conversation' }
+  ])
+  expect(at('chat-tab')).toContain('typed in the terminal')
+  expect(at('chat-tab')).toContain('typed on the phone')
 })

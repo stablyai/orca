@@ -13,6 +13,7 @@ import { sessionTerminalClose } from '../../terminal/session/mobile-session-term
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
+import { keepClosedTerminalDrafts } from '../native-chat/composer/drafts/mobile-unsent-terminal-words'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
@@ -215,8 +216,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
       closingTerminalTabsRef.current.add(closingTerminal)
     }
     // Why: closing the open tab lands on its neighbour before the round trip, never on an empty pane.
+    // A terminal moving to a chat lands on that chat instead; a neighbour would drop its pending open.
     const landing =
-      activeSessionTabIdRef.current === tab.id
+      activeSessionTabIdRef.current === tab.id && !options.expectedTerminal
         ? mobileSessionCloseLanding(sessionTabsRef.current, tab.id, closingTogether)
         : undefined
     if (landing) {
@@ -250,7 +252,10 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         keepTab(reply.ok ? undefined : reply.error)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
-        if (chatScope && response.value.retirementConfirmed) {
+        if (options.expectedTerminal) {
+          // Its chat takes what was unsent here.
+          keepClosedTerminalDrafts(hostId, worktreeId, [tab], [])
+        } else if (chatScope && response.value.retirementConfirmed) {
           closeMobileNativeChatTabDraft(chatScope)
         }
         if (tab.type === 'markdown') {

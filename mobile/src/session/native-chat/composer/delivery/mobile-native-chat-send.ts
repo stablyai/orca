@@ -15,6 +15,10 @@ import {
   buildAgentTuiClearInputForText
 } from '../../../../../../src/shared/agent-launch/startup/agent-tui-input-clear'
 
+import {
+  parseUnsentTerminalInput,
+  type readUnsentTerminalInput
+} from '../../../../../../src/shared/agent-session/view/unsent-terminal-input'
 import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
 
@@ -91,30 +95,44 @@ export function openMobileNativeChatSendBudget(): number {
   return Date.now() + MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS
 }
 
+type TerminalDraftRead = Parameters<typeof readUnsentTerminalInput>[0]
+
+/** The agent's input line as its host reads it; undefined when the host can't say. */
+export async function readMobileTerminalDraft(
+  client: MobileNativeChatRpcSender,
+  terminal: string,
+  timeoutMs = MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS,
+  rows = 1
+): Promise<TerminalDraftRead> {
+  try {
+    const response = await nativeChatTerminalDraftRead.request(
+      client,
+      { terminal, screen: true, limit: rows },
+      { timeoutMs, budgetSpansConnect: true }
+    )
+    const result = nativeChatTerminalDraftRead.interpret(response)
+    return result.accepted ? result.value.terminal : undefined
+  } catch {
+    return undefined
+  }
+}
+
 export async function readMobileNativeChatInputClear(args: {
   client: MobileNativeChatRpcSender
   terminal: string
   deadline: number
   seededText?: string
+  /** For a write that asks nothing: null rather than a clear that deletes a picture or paste. */
+  keepsLoss?: boolean
 }): Promise<string | null> {
   let draft: string | undefined
   const timeoutMs = Math.min(MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS, args.deadline - Date.now())
   if (timeoutMs > 0) {
-    try {
-      const response = await nativeChatTerminalDraftRead.request(
-        args.client,
-        { terminal: args.terminal, screen: true, limit: 1 },
-        { timeoutMs, budgetSpansConnect: true }
-      )
-      const result = nativeChatTerminalDraftRead.interpret(response)
-      if (result.accepted) {
-        draft = result.value.terminal?.draft
-      }
-    } catch {
-      // Older or unreadable hosts still send using the bounded maximum clear.
-    }
+    // Older or unreadable hosts still send using the bounded maximum clear.
+    draft = (await readMobileTerminalDraft(args.client, args.terminal, timeoutMs))?.draft
   }
   if (
+    (args.keepsLoss && parseUnsentTerminalInput(draft ?? '').loss) ||
     [draft, args.seededText].some(
       (text) => text !== undefined && countAgentTuiInputLines(text) > AGENT_TUI_CLEAR_MAX_LINES
     )

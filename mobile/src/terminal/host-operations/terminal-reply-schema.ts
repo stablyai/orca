@@ -4,7 +4,12 @@ import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
 export const terminalComposerDraftSchema = z.looseObject({
   terminal: salvagedOptional(
     'terminal',
-    z.looseObject({ draft: salvagedOptional('draft', z.string()) })
+    z.looseObject({
+      draft: salvagedOptional('draft', z.string()),
+      tail: salvagedOptional('tail', z.array(z.string())),
+      draftIncomplete: salvagedOptional('draftIncomplete', z.literal(true)),
+      source: salvagedOptional('source', z.enum(['stream', 'screen', 'screen-unavailable']))
+    })
   )
 })
 
