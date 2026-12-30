@@ -11,7 +11,11 @@ import { isWslHostsSettingOn } from '../../../../shared/remote-runtime/wsl-hosts
 import { useWslHostsAcceptNewWork } from '../../runtime/hosts/wsl/use-wsl-hosts-enabled'
 import { useWslBridgeCardHostSetup } from './wsl-bridge-host-setup'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
-import { wslBridgeRemovalMoveStep, wslBridgeRemovalWhy } from './wsl-bridge-removal-copy'
+import {
+  wslBridgeRemovalMoveStep,
+  wslBridgeRemovalTurnOnStep,
+  wslBridgeRemovalWhy
+} from './wsl-bridge-removal-copy'
 import { refreshWslBridgeDistroRegistry } from './wsl-bridge-distro-registry'
 import {
   withWslBridgeRemovalDismissal,
@@ -52,12 +56,8 @@ export function WslBridgeRemovalNoticeCard({
           { distro, command: wslSetVersion2Command(distro) }
         )
       : cohort === 'switch-off'
-        ? t(
-            'wslMove.removalNotice.switchOff',
-            'Turn on WSL hosts, then move them to the {{distro}} host.',
-            { distro }
-          )
-        : wslBridgeRemovalMoveStep(distro, t)
+        ? wslBridgeRemovalTurnOnStep(notice, t)
+        : wslBridgeRemovalMoveStep(notice, t)
   const act = (): void => {
     if (cohort === 'switch-off') {
       void useAppStore.getState().updateSettings({ experimentalWslHosts: true })

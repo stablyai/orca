@@ -13,10 +13,36 @@ export function wslBridgeRemovalWhy(bridgeOffline: boolean, t: Translate): strin
       )
 }
 
-export function wslBridgeRemovalMoveStep(distro: string, t: Translate): string {
-  return t(
-    'wslMove.removalNotice.declined',
-    'Move them to the {{distro}} host to keep using them in Orca.',
-    { distro }
-  )
+export function wslBridgeRemovalMoveStep(
+  { distro, projects }: { distro: string; projects: number },
+  t: Translate
+): string {
+  return projects === 1
+    ? t(
+        'wslMove.removalNotice.moveOne',
+        'Move the project to the {{distro}} host to keep using it in Orca.',
+        { distro }
+      )
+    : t(
+        'wslMove.removalNotice.moveMany',
+        'Move the projects to the {{distro}} host to keep using them in Orca.',
+        { distro }
+      )
+}
+
+export function wslBridgeRemovalTurnOnStep(
+  { distro, projects }: { distro: string; projects: number },
+  t: Translate
+): string {
+  return projects === 1
+    ? t(
+        'wslMove.removalNotice.turnOnThenMoveOne',
+        'Turn on WSL hosts, then move the project to the {{distro}} host.',
+        { distro }
+      )
+    : t(
+        'wslMove.removalNotice.turnOnThenMoveMany',
+        'Turn on WSL hosts, then move the projects to the {{distro}} host.',
+        { distro }
+      )
 }
