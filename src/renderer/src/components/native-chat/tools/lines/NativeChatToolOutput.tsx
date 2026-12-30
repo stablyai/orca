@@ -7,18 +7,15 @@ import { readStructuredAgentSessionItem } from '@/runtime/native-chat/journal/st
 import { supportsStructuredAgentSessionItemDetail } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import type { AgentJournalBoundedPayload } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { NativeChatToolResultBlock } from '../../../../../../shared/native-chat/native-chat-types'
-import {
-  MAX_TOOL_DETAIL_LENGTH,
-  truncateToolDetail
-} from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
+import { truncateToolDetail } from '../../../../../../shared/native-chat/tools/native-chat-tool-summary'
 import {
   isNativeChatToolOutputClipped,
+  nativeChatCommandOutputPreview,
   NATIVE_CHAT_TOOL_OUTPUT_COPY,
   nativeChatToolFullPayload,
   nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
 } from '../../../../../../shared/native-chat/tools/native-chat-tool-output'
-import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 
 /** Read full output from its owning host on request; keep expansion state independent of live revisions. */
@@ -27,7 +24,7 @@ export function NativeChatToolOutput({
   command
 }: {
   body: NativeChatToolResultBlock
-  /** A command's output shows its end, and follows it while the reader stays there. */
+  /** A command's output shows its end where that is here, and follows it while the reader stays there. */
   command?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -57,18 +54,16 @@ export function NativeChatToolOutput({
     { expanded, fullLoaded: Boolean(full) }
   )
   const whole = Boolean(full) || expanded
-  const shown = whole
-    ? output
-    : command && output.length > MAX_TOOL_DETAIL_LENGTH
-      ? `…${sliceTailAtCodeUnitLimit(output, MAX_TOOL_DETAIL_LENGTH)}`
-      : truncateToolDetail(output)
+  const preview = command && !whole ? nativeChatCommandOutputPreview(output) : null
+  const shown = whole ? output : (preview?.text ?? truncateToolDetail(output))
+  const showsEnd = preview?.atEnd
   const box = useRef<HTMLPreElement>(null)
   const atEnd = useRef(true)
   useLayoutEffect(() => {
-    if (command && !whole && atEnd.current && box.current) {
-      box.current.scrollTop = box.current.scrollHeight
+    if (showsEnd !== undefined && atEnd.current && box.current) {
+      box.current.scrollTop = showsEnd ? box.current.scrollHeight : 0
     }
-  }, [command, whole, shown])
+  }, [showsEnd, shown])
   const partial = useMemo(() => (full ? nativeChatToolOutputPartialSizes(full) : null), [full])
 
   const showFull = async (): Promise<void> => {
