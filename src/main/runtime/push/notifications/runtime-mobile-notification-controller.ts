@@ -13,6 +13,7 @@ import {
 } from '#shared/notifications/notification-burst-cooldown'
 import {
   structuredPromptNoLongerPending,
+  structuredPromptWasSettled,
   type StructuredAttentionState
 } from '../../../../shared/agent-session/view/agent-session-attention'
 import type {
@@ -236,16 +237,20 @@ export class RuntimeMobileNotificationController {
     }
   }
 
-  reconcileStructuredPromptAttention(state: StructuredAttentionState): void {
+  reconcileStructuredPromptAttention(
+    state: StructuredAttentionState,
+    source?: 'desktop-queue'
+  ): void {
+    // A desktop answer can wait across reconnect while the same chat raises another prompt.
+    const settled =
+      source === 'desktop-queue' ? structuredPromptWasSettled : structuredPromptNoLongerPending
     const workspaceId = unscopeSharedFolderWorkspaceKey(state.scope.workspaceId)
     const next =
       workspaceId === state.scope.workspaceId
         ? state
         : { ...state, scope: { ...state.scope, workspaceId } }
     for (const delivery of this.liveDeliveries()) {
-      if (
-        structuredPromptNoLongerPending(delivery.structuredOrigin, delivery.executionHost, next)
-      ) {
+      if (settled(delivery.structuredOrigin, delivery.executionHost, next)) {
         this.retireDelivery(delivery)
       }
     }
