@@ -1,19 +1,16 @@
 import { getIntlLocale, translate } from '@/i18n/i18n'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   automationUnheardSources,
   cloudEventRules,
   type BotConnectors
-} from '../../../../../shared/bot-event-sources'
-import { CONNECTOR_SOURCE_NAMES } from '../../../../../shared/connectors/external-conversation-link'
-import {
-  hasAutomationSchedule,
-  isConnectorSource
-} from '../../../../../shared/automation-event-triggers'
+} from '#shared/bot-event-sources'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { hasAutomationSchedule, isConnectorSource } from '#shared/automation-event-triggers'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 type ListedBot = BotConnectors & Pick<Bot, 'id'> & { hostId?: ExecutionHostId }
 

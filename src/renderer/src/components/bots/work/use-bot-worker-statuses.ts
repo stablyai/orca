@@ -14,7 +14,7 @@ import { useShallow } from '@/store/shallow'
 import { useAppStoreFields, useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import type { RuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   selectFolderWorkspaces,
   selectWorktreesByRepo
@@ -29,18 +29,18 @@ import {
   getBotWorkerWorktrees,
   type BotOwnerMatchTarget,
   type BotWorkerStampedInput
-} from '../../../../../shared/bots/workspaces/bot-homes'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { botWorkerWorkspaceStatus } from '../../../../../shared/bots/sidebar/bot-sidebar-workspaces'
+} from '#shared/bots/workspaces/bot-homes'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { botWorkerWorkspaceStatus } from '#shared/bots/sidebar/bot-sidebar-workspaces'
 import {
   botLineLive,
   EMPTY_LINE_LIVE,
   type BotLineLive
-} from '../../../../../shared/bots/sidebar/bot-sidebar-chat-groups'
-import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
-import { lineageStoreKeyOfRow } from '../../../../../shared/worktree/lineage/cross-store-lineage-resolution'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/bots/sidebar/bot-sidebar-chat-groups'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import { lineageStoreKeyOfRow } from '#shared/worktree/lineage/cross-store-lineage-resolution'
+import type { Worktree } from '#shared/worktree/types'
 import { useBotStatusWorkers } from '@/lib/bot-own-work'
 import type { BotRef } from '@/lib/bot-hosts'
 

@@ -1,13 +1,13 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isTerminalLeafId } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
-import type { TerminalPaneRevealRequest } from '../../../../../shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
+import type { TerminalPaneRevealRequest } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import { handleFocusTerminalPaneDetail } from '@/components/terminal-pane/input/focus/focus-terminal-pane-event'
 import type { FocusTerminalPaneDetail } from '@/constants/terminal'
 import { beginWebRuntimeSplitFocusRequest } from '@/runtime/hosted-terminals/actions/web-runtime-split-focus'

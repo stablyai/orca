@@ -1,6 +1,6 @@
 import React from 'react'
 import { CircleAlert } from 'lucide-react'
-import { isIntegrationCredentialDecryptionError } from '../../../../../shared/secure-storage/integration-credential-errors'
+import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'

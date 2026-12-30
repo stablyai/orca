@@ -2,19 +2,19 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { useAppStore } from '../../../../../store/index'
 import { sendRuntimePtyInput } from '@/runtime/hosted-terminals/input/runtime-terminal-input-send'
 import { sendRuntimePtyInputVerified } from '@/runtime/hosted-terminals/input/runtime-terminal-verified-input'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import {
   nativeChatAskRequiresTerminal,
   nativeChatStopSendsSecondEscape,
   shouldStepNativeChatAskAnswer
-} from '../../../../../../../shared/native-chat/native-chat-agent-support'
-import { buildAskAnswerKeysForAgent } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
+} from '#shared/native-chat/native-chat-agent-support'
+import { buildAskAnswerKeysForAgent } from '#shared/native-chat/input/questions/native-chat-ask-answer-keys-for-agent'
 import {
   formatAskAnswer,
   hasAskAnswer,
   type AskAnswerSelection
-} from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AskPrompt } from '../../../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import {
   sendNativeChatAskAnswer,
   sendNativeChatMessage,

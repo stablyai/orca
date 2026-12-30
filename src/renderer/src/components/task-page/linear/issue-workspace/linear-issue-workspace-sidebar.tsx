@@ -8,8 +8,8 @@ import { buildLinearIssueContextSnapshot } from '@/lib/work-items/linear/linear-
 import { buildContainedLinkedContextBlock } from '@/lib/work-items/linked-work-item-context'
 import { useTranslate } from '@/i18n/use-translate'
 import { buildLinearIssueBranchName } from '@/components/task-page/linear/issue-workspace/linear-issue-workspace-text'
-import type { LinearComment, LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearComment, LinearIssue } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { copyLinearIssueText } from './linear-issue-clipboard'
 import { LinearIssueProjectSelector } from './linear-issue-project-selector'
 
