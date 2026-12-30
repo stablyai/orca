@@ -61,6 +61,8 @@ export type NativeChatGlobalSettings = {
   nativeChatComposerDetails?: boolean
   /** The chat header's Open a copy in terminal button; off for new profiles, on for older ones. */
   nativeChatContinueInTerminalButton?: boolean
+  /** Show Hand Off to Agent in eligible chat headers. */
+  nativeChatHandOffButton?: boolean
 }
 
 /** Not written into default settings, so flipping this reaches everyone who never chose. */

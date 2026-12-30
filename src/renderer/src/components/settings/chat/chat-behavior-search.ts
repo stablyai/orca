@@ -207,6 +207,17 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ['components.settings.nativeChat.continueInTerminalButtonSearchCli', 'CLI']
     ])
   },
+  handOffButton: {
+    targetSectionId: 'chat-hand-off-button',
+    title: translate(
+      'components.settings.nativeChat.handOffButtonTitle',
+      'Show "Hand Off to Agent" button'
+    ),
+    keywords: searchKeywords([
+      ['components.settings.nativeChat.handOffButtonSearchHandoff', 'handoff'],
+      ['components.settings.nativeChat.handOffButtonSearchHeader', 'chat header']
+    ])
+  },
   promptSuggestions: {
     targetSectionId: 'chat-prompt-suggestions',
     title: translate('components.settings.nativeChat.promptSuggestionsTitle', 'Suggested prompts'),

@@ -26503,7 +26503,10 @@
         "bareGitHubReferencesCopy": "Open the project's issues and pull requests. owner/repo#123 and full URLs always stay linked.",
         "bareGitHubReferencesSearchNumber": "issue number",
         "bareGitHubReferencesSearchAutolink": "autolink",
-        "bareGitHubReferencesSearchPreview": "preview"
+        "bareGitHubReferencesSearchPreview": "preview",
+        "handOffButtonTitle": "Show \"Hand Off to Agent\" button",
+        "handOffButtonSearchHandoff": "handoff",
+        "handOffButtonSearchHeader": "chat header"
       },
       "voice": {
         "setupFailed": "Could not set up dictation.",

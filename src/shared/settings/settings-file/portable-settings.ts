@@ -237,6 +237,7 @@ const PORTABLE_SETTINGS = {
   nativeChatAutoName: setting('chat.autoName', bool),
   nativeChatScrollToLatestOnSend: setting('chat.scrollToLatestOnSend', bool),
   nativeChatTurnDiffSummary: setting('chat.showChangedFiles', bool),
+  nativeChatHandOffButton: setting('chat.showHandOffButton', bool),
   nativeChatCiResultLines: setting('chat.showCiResults', bool),
   nativeChatMcpApps: setting('chat.showToolApps', bool),
   nativeChatInlineVisuals: setting('chat.inlineVisuals', bool),

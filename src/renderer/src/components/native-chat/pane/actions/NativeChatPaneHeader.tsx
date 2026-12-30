@@ -1,3 +1,4 @@
+import { AgentSessionHandOffButton } from '@/components/agent-session-continuation/AgentSessionHandOffButton'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -21,6 +22,7 @@ import { hostlessChatsAreLocal } from '@/lib/workspace/ownership/recorded-worksp
 import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
+import type { NativeChatHandOff } from './use-native-chat-hand-off'
 
 const HEADER_STYLE: React.CSSProperties & Record<'--orca-pane-title-bg', string> = {
   '--orca-pane-title-bg': 'var(--chat-canvas)'
@@ -32,7 +34,9 @@ export function NativeChatPaneHeader({
   groupId,
   nativeChat,
   focused,
-  colorScheme
+  colorScheme,
+  onHandOff,
+  handOffDisabled
 }: {
   tabId: string
   worktreeId: string
@@ -40,6 +44,8 @@ export function NativeChatPaneHeader({
   nativeChat: NativeChatTabSession
   focused: boolean
   colorScheme: React.CSSProperties['colorScheme']
+  onHandOff?: () => void
+  handOffDisabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const actions = useStructuredChatPaneActions(tabId, worktreeId, groupId)
@@ -103,6 +109,9 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <div className="pane-title-actions ml-auto flex shrink-0 items-center gap-0">
+        {focused && onHandOff ? (
+          <AgentSessionHandOffButton inChat disabled={handOffDisabled} onHandOff={onHandOff} />
+        ) : null}
         {continueInTerminalShown &&
         !onBotPage &&
         nativeChat.agent &&
@@ -136,7 +145,8 @@ export function nativeChatPaneHeader(
     | 'contextMenuActions'
   >,
   worktreeId: string | null,
-  colorScheme: React.CSSProperties['colorScheme']
+  colorScheme: React.CSSProperties['colorScheme'],
+  handOff: NativeChatHandOff
 ): React.JSX.Element | null {
   return view.isVisible && worktreeId && view.groupId && !view.contextMenuActions ? (
     <NativeChatPaneHeader
@@ -146,6 +156,8 @@ export function nativeChatPaneHeader(
       nativeChat={{ sessionId: view.sessionId, agent: view.agent }}
       focused={view.isFocusedGroup}
       colorScheme={colorScheme}
+      onHandOff={handOff.available ? handOff.open : undefined}
+      handOffDisabled={handOff.preparing || handOff.dialog !== null}
     />
   ) : null
 }

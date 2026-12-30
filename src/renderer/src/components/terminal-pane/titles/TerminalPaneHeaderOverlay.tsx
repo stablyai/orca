@@ -3,7 +3,8 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { MessageSquarePlus, SquareTerminal, X } from 'lucide-react'
+import { SquareTerminal, X } from 'lucide-react'
+import { AgentSessionHandOffButton } from '@/components/agent-session-continuation/AgentSessionHandOffButton'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -256,32 +257,11 @@ export default function TerminalPaneHeaderOverlay({
             {/* Actions belong to the active tab; visible inactive groups show titles only. */}
             {showAlwaysOnHeaders ? (
               <div className="pane-title-actions flex shrink-0 items-center">
-                {canContinueAgentSessionInNewSession && !canShowTerminal && isActivePane ? (
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Button
-                        type="button"
-                        variant="pane-title"
-                        size="icon-xs"
-                        aria-label={t(
-                          'components.agentSessionContinuation.handOffToAnotherAgent',
-                          'Hand Off to Agent'
-                        )}
-                        onClick={(event) => {
-                          event.stopPropagation()
-                          onContinueAgentSessionInNewSession?.(pane)
-                        }}
-                      >
-                        <MessageSquarePlus className="size-3" />
-                      </Button>
-                    </TooltipTrigger>
-                    <TooltipContent side="bottom" sideOffset={4}>
-                      {t(
-                        'components.agentSessionContinuation.handOffToAnotherAgent',
-                        'Hand Off to Agent'
-                      )}
-                    </TooltipContent>
-                  </Tooltip>
+                {canContinueAgentSessionInNewSession && isActivePane ? (
+                  <AgentSessionHandOffButton
+                    inChat={canShowTerminal === true}
+                    onHandOff={() => onContinueAgentSessionInNewSession?.(pane)}
+                  />
                 ) : null}
                 {canShowTerminal && isActivePane ? (
                   <Tooltip>

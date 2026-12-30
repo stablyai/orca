@@ -80,6 +80,7 @@ export function ChatBehaviorSetting({
     entries.composerMarkdown,
     entries.composerDetails,
     entries.continueInTerminalButton,
+    entries.handOffButton,
     entries.promptSuggestions,
     entries.shellEnvironment
   ]
@@ -96,6 +97,7 @@ export function ChatBehaviorSetting({
   const composerMarkdownEnabled = settings.nativeChatComposerMarkdown !== false
   const composerDetailsShown = settings.nativeChatComposerDetails === true
   const continueInTerminalButtonShown = settings.nativeChatContinueInTerminalButton !== false
+  const handOffButtonShown = settings.nativeChatHandOffButton === true
   return (
     <SettingsGroup id="chat-behavior" title={getChatBehaviorTitle(t)}>
       <ChatPermissionSetting
@@ -372,6 +374,18 @@ export function ChatBehaviorSetting({
           onChange={() =>
             updateSettings({ nativeChatContinueInTerminalButton: !continueInTerminalButtonShown })
           }
+        />
+      </SearchableSetting>
+      <SearchableSetting
+        {...entries.handOffButton}
+        id={entries.handOffButton.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <SettingsSwitchRow
+          label={entries.handOffButton.title}
+          checked={handOffButtonShown}
+          onChange={() => updateSettings({ nativeChatHandOffButton: !handOffButtonShown })}
         />
       </SearchableSetting>
       <SearchableSetting
