@@ -60,11 +60,7 @@ export function takeClaudeTerminalOnward(
   if (!pending.accepted || pending.superseded || !pending.opening) {
     return null
   }
-  const failure =
-    row.mainAgent?.outcome !== 'failure'
-      ? undefined
-      : (row.mainAgent.failure ??
-        (row.claudeUntypedHold ? { error: CLAUDE_ACCOUNT_ON_HOLD_ERROR } : undefined))
+  const failure = row.mainAgent?.outcome === 'failure' ? row.mainAgent.failure : undefined
   const auth = classifyClaudeTerminalAuthFailure(failure)
   if (auth === 'signedOut' || auth === 'noSubscription') {
     const signedOutAt = row.mainAgent?.stateStartedAt ?? row.stateStartedAt

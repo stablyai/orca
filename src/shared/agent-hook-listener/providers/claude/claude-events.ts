@@ -42,7 +42,6 @@ import {
   isParallelClaudePollStart,
   isParallelClaudeToolCompletion,
   readClaudeTurnVerdict,
-  readClaudeUntypedHold,
   recordClaudeLeadBackgroundWork
 } from './lifecycle/claude-turn-boundary'
 import {
@@ -325,10 +324,6 @@ export function normalizeClaudeEvent(
     opensTurn,
     // Compact is a session boundary, never work eligible for completion notifications/automation.
     sessionBoundary: isManualCompactCompletion ? true : undefined,
-    hasEarlierTurns: isManualCompactCompletion,
-    claudeUntypedHold:
-      outcome === 'failure'
-        ? readClaudeUntypedHold(eventName, hookPayload, eventAgentId === undefined)
-        : undefined
+    hasEarlierTurns: isManualCompactCompletion
   })
 }

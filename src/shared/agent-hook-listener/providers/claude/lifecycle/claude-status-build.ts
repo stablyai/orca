@@ -26,7 +26,6 @@ export function buildClaudeStatusPayload(
     sessionBoundary?: boolean
     hasEarlierTurns?: boolean
     claudeTaskWakeupPending?: ParsedAgentStatusPayload['claudeTaskWakeupPending']
-    claudeUntypedHold?: string
   }
 ): ParsedAgentStatusPayload | null {
   const newTurn = options.opensTurn === true || isNewTurnEvent('claude', eventName)
@@ -70,7 +69,6 @@ export function buildClaudeStatusPayload(
             .get(paneKey)
             ?.flatMap(({ command }) => command ?? [])
         : undefined,
-    mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined,
-    ...(options.claudeUntypedHold ? { claudeUntypedHold: options.claudeUntypedHold } : {})
+    mainAgent: mainAgentRecord ? claudeMainAgentStatusForPayload(mainAgentRecord) : undefined
   })
 }

@@ -2,7 +2,6 @@ import { readAgentSessionUsageLimit } from '../../agent-session/failures/agent-s
 // Normalize explicit hook/OSC status; a guarded interrupt fallback supplies done when the cancellation hook is missing.
 
 import type { ProgramStatusFacet } from '../../program-status/facet'
-import { isClaudeAccountOnHoldText } from '../../program-status/claude-refused-report'
 import type { AgentProviderSessionMetadata } from '../../agent-session/lifecycle/agent-session-resume'
 import type { AgentMainAgentStatus, AgentTurnFailure } from '../lifecycle/main-agent-status'
 import { MAX_PROVIDER_DIAGNOSTIC_CHARS } from '../../agent-session/failures/agent-session-failure'
@@ -237,8 +236,6 @@ export type AgentStatusPayload = {
   mainAgent?: AgentMainAgentStatus
   /** The execution host awaits a launched Claude task’s wake-up or its finishing turn. */
   claudeTaskWakeupPending?: 'notification' | 'finishing-turn'
-  /** Untyped Claude StopFailure hold text, host-local for terminal recovery only. */
-  claudeUntypedHold?: string
   /** Whether the agent's input box holds unsent text, as the agent itself reports it (Pi); absent when
    *  unreported. Host-local: mail delivery reads it; it is not published to paired clients. */
   composerDraft?: boolean
@@ -434,11 +431,6 @@ function normalizeAgentStatusObject(parsed: unknown): ParsedAgentStatusPayload |
       ? { claudeTaskWakeupPending: obj.claudeTaskWakeupPending }
       : {}),
     ...(typeof obj.composerDraft === 'boolean' ? { composerDraft: obj.composerDraft } : {}),
-    ...(obj.agentType === 'claude' &&
-    state === 'done' &&
-    isClaudeAccountOnHoldText(obj.claudeUntypedHold)
-      ? { claudeUntypedHold: obj.claudeUntypedHold.trim() }
-      : {}),
     ...(obj.permissionSettled === true && state === 'working'
       ? { permissionSettled: true as const }
       : {})

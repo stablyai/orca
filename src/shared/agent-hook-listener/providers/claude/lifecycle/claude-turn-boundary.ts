@@ -1,4 +1,3 @@
-import { isClaudeAccountOnHoldText } from '#shared/program-status/claude-refused-report'
 import type { readClaudeBackgroundAgentTasks } from '../background-tasks/claude-background-task-inventory'
 import { isAskUserQuestionTool } from '../../../../agent-status/lifecycle/agent-question-answered-intent'
 import type { HookListenerState } from '../../../listener-state'
@@ -37,19 +36,6 @@ export function readClaudeTurnVerdict(
     ...(error ? { failure: { error, ...(message ? { message } : {}) } } : {})
   }
 }
-
-/** Untyped lead StopFailure hold text, private to terminal recovery so public failures stay unchanged. */
-export const readClaudeUntypedHold = (
-  eventName: unknown,
-  hookPayload: Record<string, unknown>,
-  isLeadEvent: boolean
-): string | undefined =>
-  eventName === 'StopFailure' && isLeadEvent && !readString(hookPayload, 'error')
-    ? [
-        readString(hookPayload, 'error_details'),
-        readString(hookPayload, 'last_assistant_message')
-      ].find(isClaudeAccountOnHoldText)
-    : undefined
 
 /** A tool that ended beside the one a prompt waits on; it must not dismiss that prompt. */
 export function isParallelClaudeToolCompletion(

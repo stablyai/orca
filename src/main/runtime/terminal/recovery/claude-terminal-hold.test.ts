@@ -6,8 +6,6 @@ import { PANE } from '../../../agent-hooks/server/testing/server.test-fixtures'
 import type { Store } from '../../../persistence/loading-store/store'
 import { initTelemetry, shutdownTelemetry } from '../../../telemetry/client'
 import { validate } from '../../../telemetry/validator'
-import { runAgentTurn } from '../../../automations/observation/automation-run-agent-evidence'
-import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { createClaudeHookGate } from './terminal-usage-limit-gate.test-fixture'
 
 type CapturedTelemetry = { event: string; properties: Record<string, unknown> }
@@ -77,49 +75,43 @@ const HOLD_SENTENCE =
   "Your account is on hold and can't use Claude Code. View details or appeal: https://claude.ai/restricted"
 const HOLD_WITH_REF = `${HOLD_SENTENCE} (Reference: TS-12345678-1234-4123-8123-123456789abc)`
 
-it('continues on C when B is on hold (typed or untyped StopFailure) and ignores non-hold stops', async () => {
-  for (const payload of [
-    {
-      hook_event_name: 'StopFailure',
-      error: 'account_on_hold',
-      last_assistant_message: HOLD_WITH_REF
-    },
-    { hook_event_name: 'StopFailure', error_details: HOLD_SENTENCE }
-  ]) {
-    await withTelemetry(async () => {
-      const g = await createClaudeHookGate()
-      try {
-        await g.triggerQuotaOnA(PANE)
-        await g.followupAndAccept(PANE, 0)
-        await g.post(PANE, payload)
-        expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
-        expect(
-          captured.filter(
-            (e) =>
-              e.event === 'automatic_account_switch_continued' &&
-              e.properties.result === 'failed_other'
-          )
-        ).toHaveLength(0)
-        const attempts = captured.filter(
-          (e) => e.event === 'automatic_account_switch_attempt' && e.properties.onward === true
+it('continues on C when B is on hold (account_on_hold StopFailure) and ignores non-hold stops', async () => {
+  await withTelemetry(async () => {
+    const g = await createClaudeHookGate()
+    try {
+      await g.triggerQuotaOnA(PANE)
+      await g.followupAndAccept(PANE, 0)
+      await g.post(PANE, {
+        hook_event_name: 'StopFailure',
+        error: 'account_on_hold',
+        last_assistant_message: HOLD_WITH_REF
+      })
+      expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
+      expect(
+        captured.filter(
+          (e) =>
+            e.event === 'automatic_account_switch_continued' &&
+            e.properties.result === 'failed_other'
         )
-        expect(attempts).toHaveLength(1)
-        const { provider, surface, outcome, onward, refusal, hop, runtime } =
-          attempts[0]!.properties
-        const attemptProps = { provider, surface, outcome, onward, refusal, hop, runtime }
-        expect(attemptProps).toMatchObject({
-          provider: 'claude',
-          surface: 'terminal',
-          outcome: 'moved',
-          onward: true,
-          refusal: 'hold'
-        })
-        expect(validate('automatic_account_switch_attempt', attemptProps).ok).toBe(true)
-      } finally {
-        g.cleanup()
-      }
-    })
-  }
+      ).toHaveLength(0)
+      const attempts = captured.filter(
+        (e) => e.event === 'automatic_account_switch_attempt' && e.properties.onward === true
+      )
+      expect(attempts).toHaveLength(1)
+      const { provider, surface, outcome, onward, refusal, hop, runtime } = attempts[0]!.properties
+      const attemptProps = { provider, surface, outcome, onward, refusal, hop, runtime }
+      expect(attemptProps).toMatchObject({
+        provider: 'claude',
+        surface: 'terminal',
+        outcome: 'moved',
+        onward: true,
+        refusal: 'hold'
+      })
+      expect(validate('automatic_account_switch_attempt', attemptProps).ok).toBe(true)
+    } finally {
+      g.cleanup()
+    }
+  })
   for (const payload of [
     { hook_event_name: 'StopFailure', error_details: `Quoted: ${HOLD_SENTENCE}` },
     {
@@ -137,39 +129,5 @@ it('continues on C when B is on hold (typed or untyped StopFailure) and ignores 
     } finally {
       g.cleanup()
     }
-  }
-})
-
-it('finding 3: keeps untyped StopFailure hold private to terminal recovery without leaking unrelated prose to automations', async () => {
-  const g = await createClaudeHookGate()
-  try {
-    await g.triggerQuotaOnA(PANE)
-    await g.followupAndAccept(PANE, 0)
-    await g.post(PANE, {
-      hook_event_name: 'StopFailure',
-      error_details: HOLD_SENTENCE,
-      last_assistant_message: 'I finished the first step'
-    })
-    expect(g.moves).toEqual(['1:acc-b', '1:acc-c'])
-    const row = g.detector.latestRow(PANE)!
-    expect(row.mainAgent?.outcome).toBe('failure')
-    expect(row.mainAgent?.failure).toBeUndefined()
-    expect(row.claudeUntypedHold).toBe(HOLD_SENTENCE)
-    // Automation evidence sees the same failure shape as main (no unrelated prose or details disclosure).
-    const turn = runAgentTurn(
-      {
-        getAgentStatusRowsForPane: () => [row],
-        getAcceptedReply: () => undefined,
-        subscribeStatusChanges: () => () => {},
-        agentCommandsForRun: () => []
-      },
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runAgentTurn only reads terminalPaneKey and dispatchedAt
-      { terminalPaneKey: PANE, dispatchedAt: 0 } as unknown as AutomationRun,
-      0
-    )
-    expect(turn?.failure?.providerDetail).toBeUndefined()
-    expect(turn?.reply).toBeNull()
-  } finally {
-    g.cleanup()
   }
 })

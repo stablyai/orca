@@ -105,11 +105,8 @@ export class LastStatusDocument {
         ...persistedPayload
       } = enrichedPayload
       const launchTokenHash = this.parts.authority.tokenHashes.get(paneKey)
-      const {
-        claudeTaskWakeupPending: _pendingWakeup,
-        claudeUntypedHold: _untypedHold,
-        ...persistedStatus
-      } = persistedPayload.payload
+      const { claudeTaskWakeupPending: _pendingWakeup, ...persistedStatus } =
+        persistedPayload.payload
       const turnBootId = enrichedPayload.restoredUnconfirmed
         ? this.parts.turnBootOf(enrichedPayload)
         : enrichedPayload.payload.state !== 'done' &&
