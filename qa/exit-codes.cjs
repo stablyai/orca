@@ -4,7 +4,7 @@ const cp = require('node:child_process'), fs = require('node:fs'), file = proces
 const note = (o) => { try { append(file, JSON.stringify(o) + '\n') } catch {} }
 cp.ChildProcess.prototype.spawn = function (o) {
   // the shell in the distro stops itself after it took the lock and before it answers
-  const cut = (x) => { if (!process.env.QA_CUT || !/if mkdir '?[^ ]*\.store-lock/.test(x) || !x.includes('.holder') || !fs.existsSync(file + '.arm')) return null; const y = x.replace(/echo OK;/, 'kill -STOP $$; echo OK;'); if (y === x) return null; try { fs.unlinkSync(file + '.arm') } catch {} note({ t: Date.now(), pid: 0, cut: x.slice(0, 900) }); return y }
+  const cut = (x) => { if (!process.env.QA_CUT || !/if mkdir '?[^ ]*\.store-lock/.test(x) || !x.includes('.holder') || !fs.existsSync(file + '.arm')) return null; const y = x.replace(/echo OK;/, () => 'kill -STOP $$; echo OK;'); if (y === x) return null; try { fs.unlinkSync(file + '.arm') } catch {} note({ t: Date.now(), pid: 0, cut: x.slice(0, 900) }); return y }
   if (file && process.env.QA_CUT && /wsl(\.exe)?$/i.test(String(o?.file))) { const i = (o.args ?? []).findIndex((x) => /\.store-lock/.test(x)), y = i > 0 ? cut(o.args[i]) : null; if (y) o.args[i] = y }
   const r = real.apply(this, arguments), a = [o?.file, ...(o?.args ?? []).slice(1)].join(' ')
   if (file && /wsl(\.exe)?$/i.test(String(o?.file)) && !/--list|--status|--version/.test(a)) {
