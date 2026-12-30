@@ -6,18 +6,25 @@ import {
 import type { BackendSupervisor } from '../../backend-desktop/backend-supervisor'
 
 export function forwardBackendAppearance(backend: Pick<BackendSupervisor, 'callRuntimeControl'>) {
+  let lastDark: boolean | undefined
   const publish = (): void => {
+    const dark = nativeTheme.shouldUseDarkColors
+    if (dark === lastDark) {
+      return
+    }
+    lastDark = dark
     void backend
       .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
         channel: BACKEND_SYSTEM_APPEARANCE_NOTIFY_CHANNEL,
         senderId: 0,
-        args: [nativeTheme.shouldUseDarkColors]
+        args: [dark]
       })
       .catch(() => {})
   }
   return (connected: boolean): void => {
     nativeTheme.off('updated', publish)
     if (connected) {
+      lastDark = undefined
       nativeTheme.on('updated', publish)
       publish()
     }
