@@ -9,6 +9,8 @@ import { errorMessage } from '#shared/errors/error-message'
 import type {
   ChatIncoming,
   ChatLogin,
+  ChatPress,
+  ChatPressed,
   ChatRefusal,
   ChatSeen
 } from '#shared/plugins/workers/plugin-chat-protocol'
@@ -66,6 +68,7 @@ export type ChatAppLineDeps = {
   plugin: (pluginKey: string, app: string) => RunningChatApp | null
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
+  pressed: (record: ChatAppAccount, press: ChatPress) => Promise<ChatPressed>
   /** What Orca has of the account from before. */
   seen: (record: ChatAppAccount) => Promise<ChatSeen | undefined>
   /** Everything kept for the account, except its login. */
@@ -228,6 +231,7 @@ export class ChatAppLine {
           signal,
           listener: {
             received: (message) => this.deps.received(this.record ?? record, message),
+            pressed: (press) => this.deps.pressed(this.record ?? record, press),
             refused: (refusal) => {
               const count = (this.shown.refused?.count ?? 0) + 1
               this.show({ ...this.shown, refused: { ...refusal, count } })
