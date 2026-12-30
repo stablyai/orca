@@ -5,6 +5,8 @@ import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { isContainerRuntime } from '#shared/container-host/container-host-types'
+import { listEphemeralVmRuntimesAsync } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
 import { parseOrcadReadinessOutput } from '../managed-server/install/orcad-remote-launch'
 import type { ServeReadiness } from '../server/serve-readiness'
 import {
@@ -54,18 +56,19 @@ export async function ensureContainerHostRunning(environmentId: string): Promise
   if (!containerName) {
     return false
   }
-  return once(starting, containerName, () =>
-    runKeyedSerializedOperation(lifecycle, containerName, async () => {
+  return once(starting, containerName, async () => {
+    const started = await runKeyedSerializedOperation(lifecycle, containerName, async () => {
       // Read again: a removal can finish while this start waits.
       const record = await findRecord(environmentId)
-      if (!record || phase === 'quitting') {
-        return false
-      }
-      const started = await ensureRunning(record)
-      await passGithubSignIn(containerName)
-      return started
+      return record && phase !== 'quitting' ? ensureRunning(record) : null
     })
-  )
+    if (started === null) {
+      return false
+    }
+    // Not in the operation above: a slow sign-in must not delay the stop at quit.
+    await passGithubSignIn(containerName)
+    return started
+  })
 }
 
 async function findRecord(environmentId: string): Promise<ContainerHostRecord | undefined> {
@@ -155,8 +158,12 @@ export async function stopContainerHosts(): Promise<void> {
     return
   }
   const hosts = await readContainerHosts(userData()).catch(() => [])
-  // The map also has the containers in creation, which have no record yet.
-  const names = new Set([...hosts.map((host) => host.containerName), ...lifecycle.keys()])
+  // A new container has a runtime record from the beginning, but a host record only after the pairing.
+  const runtimes = await listEphemeralVmRuntimesAsync(userData()).catch(() => [])
+  const names = new Set([
+    ...hosts.map((host) => host.containerName),
+    ...runtimes.filter(isContainerRuntime).map((runtime) => runtime.id)
+  ])
   await Promise.all(
     [...names].map((name) =>
       runKeyedSerializedOperation(lifecycle, name, async () => {
