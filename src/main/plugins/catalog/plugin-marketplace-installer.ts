@@ -12,7 +12,10 @@ import type {
 import { isSamePluginSource } from '#shared/plugins/catalog/plugin-marketplace'
 import { installedCatalogSource } from '#shared/plugins/catalog/plugin-installed-catalog'
 import { releaseAuthorRepository } from '#shared/plugins/catalog/plugin-repository-link'
-import { latestChatAppApprovalNotice } from '../chat-apps/chat-app-approval'
+import {
+  latestChatAppApprovalNotice,
+  refreshApprovedChatApps
+} from '../chat-apps/chat-app-approval'
 import { installedCatalogMissingError } from '../installation/plugin-catalog-install-guard'
 import {
   marketplaceInstallMoved,
@@ -67,7 +70,12 @@ export class PluginMarketplaceInstaller {
     marketplaceSourceId: string,
     pluginKey: string
   ): Promise<PluginMarketplaceInstallPreview> {
-    const listing = await this.requireListing(marketplaceSourceId, pluginKey)
+    let listing = await this.requireListing(marketplaceSourceId, pluginKey)
+    if (listing.uncheckedVersion) {
+      // It may have been checked since Orca last loaded the list.
+      await refreshApprovedChatApps()
+      listing = await this.requireListing(marketplaceSourceId, pluginKey)
+    }
     const incompatible = this.releaseCompatibilityError(listing)
     if (incompatible) {
       throw new Error(incompatible)

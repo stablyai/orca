@@ -156,7 +156,7 @@ export class PluginPublishedList<List extends PublishedList> {
 
   private async performRefresh(): Promise<List> {
     await this.initialize()
-    const { label, fileName, merge } = this.kind
+    const { label, fileName, merge, schema } = this.kind
     const fetched = await this.fetchList()
     if (Date.parse(fetched.generatedAt) > Date.now() + FUTURE_SKEW_MS) {
       // It would permanently suppress every later list.
@@ -167,9 +167,14 @@ export class PluginPublishedList<List extends PublishedList> {
       throw new Error(`refusing to replace the ${label} with an older snapshot`)
     }
     const next = current && merge ? merge(current, fetched) : fetched
+    const text = `${JSON.stringify(next, null, 2)}\n`
+    if (Buffer.byteLength(text) > DOWNLOAD_LIMIT || !schema.safeParse(next).success) {
+      // Put together it can outgrow what the next start reads back.
+      throw new Error(`refusing a ${label} that Orca could not load again`)
+    }
     const filePath = join(this.pluginsDataDir, fileName)
     await mkdir(dirname(filePath), { recursive: true })
-    await writePluginFileAtomically(filePath, `${JSON.stringify(next, null, 2)}\n`)
+    await writePluginFileAtomically(filePath, text)
     this.currentList = next
     for (const listener of this.listeners) {
       listener()

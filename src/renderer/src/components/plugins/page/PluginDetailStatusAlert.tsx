@@ -20,6 +20,11 @@ export function PluginDetailStatusAlert({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const { entry, plugin, listing, stale } = model
+  const showNewer = (
+    <Button variant="outline" size="xs" disabled={model.rereading} onClick={model.showNewer}>
+      {t('auto.components.settings.PluginDetailPage.showNewer', 'Show newer')}
+    </Button>
+  )
   const block = plugin ? plugin.blockedByKillList : listing?.blockedByKillList
   if (block?.unchecked) {
     return (
@@ -27,6 +32,7 @@ export function PluginDetailStatusAlert({
         tone="info"
         title={t('plugins.notCheckedYet', 'Not checked yet')}
         body={pluginBlockCopy(block, t)}
+        action={stale ? showNewer : undefined}
       />
     )
   }
@@ -99,11 +105,7 @@ export function PluginDetailStatusAlert({
                 'The catalog changed while you were here.'
               )
         }
-        action={
-          <Button variant="outline" size="xs" disabled={model.rereading} onClick={model.showNewer}>
-            {t('auto.components.settings.PluginDetailPage.showNewer', 'Show newer')}
-          </Button>
-        }
+        action={showNewer}
       />
     )
   }

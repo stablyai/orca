@@ -20,8 +20,13 @@ type PluginStatusFields = Pick<
   'status' | 'needsReconsent' | 'blockedByKillList'
 >
 
-export function pluginNeedsReview(plugin: Pick<PluginHostListEntry, 'status' | 'needsReconsent'>) {
-  return plugin.needsReconsent || plugin.status === 'pending'
+export function pluginNeedsReview(
+  plugin: Pick<PluginHostListEntry, 'status' | 'needsReconsent' | 'blockedByKillList'>
+) {
+  // Approving a version that Orca has not checked would not start it.
+  return (
+    !plugin.blockedByKillList?.unchecked && (plugin.needsReconsent || plugin.status === 'pending')
+  )
 }
 
 /** The user has it switched on; a crashed plugin still counts, so the switch can turn it off. */
