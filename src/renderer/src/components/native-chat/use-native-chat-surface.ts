@@ -33,7 +33,7 @@ import type { NativeChatFileLinkContext } from './links/actions/native-chat-file
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { useNativeChatModPanes } from './mod-panes/use-native-chat-mod-panes'
 
-export type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
+type NativeChatSurfaceTranscript = Pick<NativeChatMessageListHandle, 'revealFindMatch'> &
   Partial<
     Pick<NativeChatMessageListHandle, 'messageCopyText' | 'messageReplyBot' | 'revealFindRow'>
   >

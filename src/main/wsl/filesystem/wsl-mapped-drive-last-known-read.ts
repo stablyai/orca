@@ -2,7 +2,7 @@
  * The read side of each drive letter's last settled answer, kept apart so the access gate (loaded by
  * worker threads) carries no lookup or persistence code. Writers live in wsl-mapped-drive-last-known.
  */
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { recheckWslMappedDriveLetterFromGate } from './wsl-mapped-drive-gate-checks'
 
 /**

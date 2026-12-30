@@ -1,8 +1,8 @@
 // The official ACP Registry: which agents publish builds, and where each host's build lives.
 
 import { z } from 'zod'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   BUILT_IN_ACP_REGISTRY_AGENTS,
   type AcpRegistryCatalogEntry,

@@ -9,11 +9,11 @@ import {
   wslDriveRuntimeAskProjects,
   wslDriveRuntimeAsksGlobalDefault,
   type WslDriveRuntimeAskProject
-} from '../../../../shared/wsl-move/wsl-drive-runtime-ask'
+} from '#shared/wsl-move/wsl-drive-runtime-ask'
 import {
   planGlobalSwitchAfterAsks,
   type GlobalSwitchPlan
-} from '../../../../shared/wsl-move/wsl-drive-runtime-global-switch'
+} from '#shared/wsl-move/wsl-drive-runtime-global-switch'
 import {
   useDriveShares,
   useFocusClock,

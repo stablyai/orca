@@ -6,7 +6,7 @@ import { BoundedMap } from '#shared/collections/bounded-map'
 import { boundedStoredJson, boundedStoredJsonSql } from '../output/journal-stored-json-bounds'
 import type Database from '../../../sqlite/sync-database'
 import type { SqliteRow } from '../../../sqlite/sqlite-statement'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   boundedFrameItem,
   compactRecoveredDshPlan

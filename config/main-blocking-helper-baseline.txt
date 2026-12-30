@@ -69,6 +69,7 @@
 1 src/main/avatar-generation/avatar-generation-ipc.ts # per Generate click: the agent env prep commit-message generation shares; its sync read is a shell rc lookup for GROK_HOME only when it is unset
 1 src/main/backend-desktop/backend-bootstrap.ts # one-shot pre-Store startup resolution of desktop-core-owner.json
 1 src/main/backend-desktop/backend-supervisor.ts # re-exports one-shot startup captureBackendBootstrap
+1 src/main/backend/backend-accounts-ipc-registration.ts # one-shot lazy registration of registerCodexAccountHandlers in the backend utility process
 5 src/main/backend/backend-catalog-ipc-registration.ts # five lazy handlers from ipc/repos.ts plus Git router and Windows shell PATH setup at backend utility startup
 5 src/main/backend/backend-entry.ts
 1 src/main/backend/backend-ipc-rows.ts # one-shot catalog Git router registration moved from backend-runtime-host.ts (3 -> 2)
@@ -567,7 +568,7 @@
 1 src/main/ipc/linear/register-handlers.ts
 1 src/main/ipc/notebook-ipc-registration.ts # one-shot lazy notebook IPC registration moved from lazy-rare-ipc-handlers.ts (2 -> 1)
 3 src/main/ipc/notebook.ts
-1 src/main/ipc/orca-uninstall.ts
+1 src/main/ipc/orca-uninstall-desktop.ts # Linux package lookup moved from orca-uninstall.ts, only on preview
 1 src/main/ipc/plugins/plugin-management-ipc.ts # moved from plugins.ts for lazy IPC loading
 10 src/main/ipc/profiles/orca-profile-action-handlers.ts # action charges moved from orca-profiles.ts; the module imports on first invoke, so the sync fs helpers never run at boot
 2 src/main/ipc/profiles/orca-profiles.ts # eager list handler reads the profile index once; the action-handler name is only the lazy loader binding
@@ -582,7 +583,6 @@
 2 src/main/ipc/pty/spawn/spawn-host-env.ts
 1 src/main/ipc/pty/spawn/spawn-options-assembly.ts
 1 src/main/ipc/register-core-handlers/lazy-account-and-diagnostic-ipc-handlers.ts # diagnostics charge moved from direct registration; the module imports on first invoke, so mkdirSync never runs at boot
-1 src/main/ipc/register-core-handlers/lazy-rare-ipc-handlers.ts # charges moved from register-core-handlers; handlers import on first invoke, so the blocking helpers never run at boot
 1 src/main/ipc/register-core-handlers/lazy-setup-ipc-handlers.ts # cli and shell handler charges moved from register-core-handlers; modules import on first invoke, never at boot
 4 src/main/ipc/register-core-handlers/register-core-handlers.ts # clipboard path authorization moved here from window/clipboard/clipboard-ipc-handlers.ts
 1 src/main/ipc/repos/local-repo-registration.ts
@@ -782,7 +782,7 @@
 4 src/main/orcad/host-lifecycle/orcad-lifecycle.ts
 3 src/main/orcad/host-runtime/orcad-entry.ts
 5 src/main/orcad/host-runtime/orcad-host-adapters.ts
-2 src/main/orcad/host-runtime/orcad-runtime-rpc.ts
+3 src/main/orcad/host-runtime/orcad-runtime-rpc.ts # desktop backend checks the bundled web client once at startup instead of the server lookup
 2 src/main/orcad/host-runtime/orcad-session-scanner-idle.ts
 1 src/main/orcad/host-runtime/orcad-speech-services.ts
 2 src/main/orcad/host-runtime/orcad-wsl-host-login-environment.ts
@@ -1308,7 +1308,7 @@
 2 src/main/runtime/rpc/methods/accounts/accounts.ts
 3 src/main/runtime/rpc/methods/accounts/usage-credentials.ts
 2 src/main/runtime/rpc/methods/bots-update.ts
-3 src/main/runtime/rpc/methods/bots.ts
+2 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
 2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
 1 src/main/runtime/rpc/methods/bots/items/items-add.ts
@@ -1425,6 +1425,7 @@
 1 src/main/runtime/rpc/methods/structured-sessions/conversation/structured-agent-session-delete-method.ts
 1 src/main/runtime/rpc/methods/terminal/session-terminal-scrollback.ts
 3 src/main/runtime/rpc/methods/terminal/terminal-lifecycle-methods.ts
+1 src/main/runtime/rpc/server/desktop-runtime-rpc-options.ts # existing one-time bundled web client lookup moved from main-process-runtime-launch.ts
 5 src/main/runtime/rpc/server/network-source-policy-store.ts
 3 src/main/runtime/rpc/server/pairing/bot-share-device-store.ts # startup load hardens and sets aside a corrupt file once; per share change writeSecureFileAsync keeps only its renameSync
 12 src/main/runtime/rpc/server/pairing/device-registry-disk-merge.ts # writeAsync calls writeSecureFileAsync (sync guarded renameSync only; staging/fsync moved off-thread)

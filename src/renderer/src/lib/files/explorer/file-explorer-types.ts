@@ -1,7 +1,7 @@
 import type { Dispatch, SetStateAction } from 'react'
 import type { UserOpenedPathStat } from '@/lib/files/access/user-opened-local-path'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { DirEntryCursor } from '../../../../../shared/file-listing/file-dir-page'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { DirEntryCursor } from '#shared/file-listing/file-dir-page'
 import type { FileExplorerTreeOwner } from './file-explorer-worktree-snapshots'
 
 export type FileExplorerOperationOwner =

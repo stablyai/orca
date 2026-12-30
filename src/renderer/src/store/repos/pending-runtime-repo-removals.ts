@@ -1,22 +1,22 @@
 import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   normalizePendingRuntimeRepoRemovals,
   type PendingRuntimeRepoRemoval
-} from '../../../../shared/remote-runtime/host-catalog/pending-runtime-repo-removal'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
+} from '#shared/remote-runtime/host-catalog/pending-runtime-repo-removal'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   isRecoverableRemoteRuntimeConnectionError,
   toRemoteRuntimeClientErrorLike,
   type RemoteRuntimeClientErrorLike
-} from '../../../../shared/remote-runtime/remote-runtime-client-error-classification'
+} from '#shared/remote-runtime/remote-runtime-client-error-classification'
 import {
   SSH2_STARTUP_TIMEOUT_MESSAGE,
   SSH_NETWORK_LIKE_FAILURE_FRAGMENTS,
   SSH_TRANSIENT_ERRNO_CODES
-} from '../../../../shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
+} from '#shared/remote-runtime/ssh/ssh-network-failure-vocabulary'
 import { isIpcInvokeRejection } from '../../runtime/errors/ipc-error'
 
 let pending: readonly PendingRuntimeRepoRemoval[] = []

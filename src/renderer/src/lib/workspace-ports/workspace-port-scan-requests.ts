@@ -1,11 +1,11 @@
-import { isProjectsHiddenHost } from '../../../../shared/project/catalog/hidden-projects'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isProjectsHiddenHost } from '#shared/project/catalog/hidden-projects'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   isFollowableRelayedWslHost,
   relayedWslHostsSnapshot,
   relayedWslMachineContactEpoch
-} from '../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import type { WorkspacePortScanResult } from '../../../../shared/workspace/ports/workspace-ports'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import type { WorkspacePortScanResult } from '#shared/workspace/ports/workspace-ports'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import {
   runWorkspacePortScanForTarget,

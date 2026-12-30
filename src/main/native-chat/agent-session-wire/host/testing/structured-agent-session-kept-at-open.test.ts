@@ -2,7 +2,7 @@ import { once } from 'node:events'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
-import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
 import { turnVerdictFromDeathEvidence } from '../../termination/structured-agent-session-stale-turn-verdict'
 import {
@@ -120,7 +120,7 @@ it('owner release keeps the run placement; only the next run replaces it', async
   const { commitAgentSessionProcessIdentity, releaseUnprovenAgentSessionOwner } =
     await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
   const { agentSessionRunPlacement } =
-    await import('../../../../../shared/agent-session/lifecycle/agent-session-run-placement')
+    await import('#shared/agent-session/lifecycle/agent-session-run-placement')
   const reserved = {
     sessionId: SESSION,
     lease: {
@@ -217,7 +217,7 @@ it.skipIf(process.platform === 'win32')(
     const { applyAgentSessionRecordCommand } =
       await import('../../../../runtime/agent-session/records/agent-session-record-command')
     const { agentSessionConversationView } =
-      await import('../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view')
+      await import('#shared/agent-session/lifecycle/leases/agent-session-conversation-view')
 
     const relays = await fresh([daemon('daemon-start-b', () => [])])
     const ownership = await import('../../../../provider-relay/provider-relay-ownership')

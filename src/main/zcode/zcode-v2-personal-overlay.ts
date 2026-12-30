@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 // Preserve raw own keys: Zod records erase __proto__ before emptiness checks.
 const rawConfigSchema = lazyZodSchema(() =>

@@ -117,7 +117,7 @@ const GLYPH_WIDTHS_EM: Record<string, number> = {
 const DIGIT_WIDTH_EM = 0.62
 const OTHER_WIDTH_EM = 1
 
-export function monogramWidthEm(text: string): number {
+function monogramWidthEm(text: string): number {
   return segmentMonogramGraphemes(text.toUpperCase()).reduce(
     (total, grapheme) =>
       total +

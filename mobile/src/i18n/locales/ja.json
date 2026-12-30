@@ -140,6 +140,9 @@
       "enterCodeStep": "このコードを入力",
       "waitingForPage": "ページでの操作が終わるのを待っています",
       "signedInAs": "{{email}} としてサインインしました"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI ログイン"
     }
   },
   "agentHistory": {
@@ -316,17 +319,17 @@
       "doneReordering": "並べ替えを完了",
       "title": "ターミナル",
       "predictiveEchoOff": "オフ",
-      "predictiveEchoOffDetail": "すべてのキー入力でホストからのエコーバックを待ちます。",
+      "predictiveEchoOffDetail": "コンピュータが応答してから文字を表示します。",
       "predictiveEchoAuto": "自動",
-      "predictiveEchoAutoDetail": "高レイテンシの接続で入力を自動で予測表示します。",
+      "predictiveEchoAutoDetail": "接続が遅いときだけ。",
       "predictiveEchoAlways": "常時",
-      "predictiveEchoAlwaysDetail": "プロンプトでエコーが確認できたら入力を予測表示します。",
+      "predictiveEchoAlwaysDetail": "すべての接続で、プロンプトに入力が表示されるようになってから。",
       "predictiveEchoStyleUnderline": "下線",
       "predictiveEchoStyleDim": "薄く表示",
       "predictiveEchoStyleNone": "なし",
       "typingHeading": "入力",
-      "predictiveEchoFooter": "ホストの応答前に入力内容を表示します。",
-      "predictiveEcho": "予測ローカルエコー",
+      "predictiveEchoFooter": "コンピュータの応答を待たずに文字を表示します。",
+      "predictiveEcho": "入力をすぐに表示",
       "predictiveEchoStyle": "予測テキストのスタイル"
     },
     "pairing": {
@@ -367,9 +370,6 @@
       "openOn": "別のコンピュータで表示中",
       "offlineNamed": "{{device}} はオフラインです",
       "offline": "このページを表示しているコンピュータはオフラインです"
-    },
-    "addressField": {
-      "urlPlaceholder": "URL"
     },
     "bottomBar": {
       "typeOnPage": "ページに入力",
@@ -2865,7 +2865,7 @@
       "connected": "接続済み",
       "hostDataFailed": "ホストデータを読み取れませんでした。",
       "hostTestFailed": "テストできませんでした。",
-      "hosts": "ホスト",
+      "hosts": "コンピュータ",
       "internet": "インターネット",
       "noConnection": "接続なし",
       "noPairedHosts": "なし（QR をスキャンしてペアリング）",
@@ -2978,7 +2978,7 @@
       "openAiCompatibleLabel": "OpenAI 互換",
       "inUseNeedsUpdate": "別のデバイスで、すでに音声入力を使用中です。両方のデバイスで音声入力するには、{{update}}。",
       "deleteFailed": "モデルの削除に失敗しました。",
-      "desktopUpdateRequired": "モバイルの音声設定を使用するには、ペアリング済みのデスクトップの Orca アプリを更新してください。",
+      "desktopUpdateRequired": "このスマートフォンから音声設定を変更するには、コンピュータの Orca を更新してください。",
       "downloadFailed": "ダウンロードの開始に失敗しました。",
       "loadFailed": "音声モデルの読み込みに失敗しました。",
       "modelBusy": "別のデバイスが異なる音声モデルで音声入力中です。終わってから、もう一度お試しください。",
@@ -3520,6 +3520,10 @@
       "chat": "チャット",
       "terminals_other": "{{count}} 件のターミナル",
       "upToDate": "最新",
+      "automatic": "自動的に更新",
+      "automaticOnNote": "何も実行されていないときだけ再起動します。",
+      "automaticOffNote": "新しいバージョンはここに表示され、手動でインストールできます。",
+      "automaticNotSaved": "設定を保存できませんでした",
       "alreadyCurrent": "Orca は最新バージョンです",
       "olderThanClient": "このアプリより古い",
       "olderThanHost": "{{host}} より古い",
@@ -3543,7 +3547,9 @@
         "runningInstancesCheckFailed": "他の実行中の Orca インスタンスを確認できませんでした。Orca は開いたままです。もう一度お試しください。確認が引き続き失敗する場合は、他の Orca インスタンスとバックグラウンドの orca serve サーバーを閉じてから Orca を終了し、終了時にアップデートをインストールさせてください。その後、Orca を再度開いてください。",
         "serveRestartPrepareFailed": "スーパーバイザー管理下のサーバーの再起動を準備できませんでした。Orca は引き続き実行中です。",
         "serveNotSupervised": "この orca serve プロセスはアップデート対応のスーパーバイザーによって起動されていません。このまま実行を続け、サービスマネージャーから Orca を更新してください。",
-        "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}"
+        "serveUpdateIncomplete": "サーバーのアップデートが完了しませんでした: {{reason}}",
+        "updateServerUnreachable": "更新サーバーに接続できませんでした。数分後にもう一度お試しください。",
+        "releaseNotReady": "このデバイス向けの新しいリリースはまだ利用できません。後でもう一度確認してください。"
       }
     },
     "updateNotice": {
@@ -4583,7 +4589,7 @@
       "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
       "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
       "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
@@ -5096,6 +5102,7 @@
       "waitForWorkerTask": "そのタスクが終わってからもう一度お試しください。"
     },
     "workerAutoClose": {
+      "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
       "badge": "ワーカー",
       "badgeTooltip": "オーケストレーションワーカー",
       "keepOpen": "閉じない",
@@ -5375,7 +5382,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "毎回確認する",
-      "desktopBrowser": "デスクトップの Orca ブラウザ",
+      "desktopBrowser": "コンピュータの Orca ブラウザ",
       "loadFailed": "ブラウザ設定を読み込めませんでした。再試行してください。",
       "openLinks": "リンクを開く",
       "askHint": "ブラウザを選択するか、リンクをコピー",
@@ -5398,8 +5405,8 @@
     },
     "defaultAgentView": {
       "title": "Agent の既定の表示",
-      "chat": "チャット UI",
-      "tui": "TUI",
+      "chat": "チャット",
+      "tui": "ターミナル",
       "chatDescription": "整形されたメッセージやコードを読む。",
       "tuiDescription": "ターミナルで Agent を操作する。"
     },
@@ -5429,16 +5436,16 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "通知の配信設定を読み込めませんでした。再試行するには、この画面を開き直してください。",
       "saveFailed": "通知の配信設定を保存できませんでした。再試行してください。",
-      "updateDesktopHint": "このスマートフォンで通知を受け取るには、更新済みのホストとペアリングしてください。",
+      "updateDesktopHint": "このスマートフォンで通知を受け取るには、最新の Orca が入ったコンピュータとペアリングしてください。",
       "needsNewerOrca": "このスマートフォンで通知を受け取るには新しいバージョンが必要です。"
     },
     "notificationDisplayTest": {
       "accepted": "Orca のプッシュサービスが通知を受け付けました。通知が届いているか確認してください。",
-      "connectDesktop": "デスクトップに接続してから再試行してください。",
+      "connectDesktop": "コンピュータに接続してから再試行してください。",
       "description": "プッシュ通知の配信をテストします。プッシュを利用できない場合はローカル通知をテストします。",
-      "desktopUnreachable": "デスクトップに接続できませんでした。再試行してください。",
-      "loadFailed": "ペアリング済みのデスクトップ一覧を読み込めませんでした。",
-      "pairDesktop": "デスクトップとペアリングしてから再試行してください。",
+      "desktopUnreachable": "コンピュータに接続できませんでした。再試行してください。",
+      "loadFailed": "コンピュータを読み込めませんでした。",
+      "pairDesktop": "コンピュータをペアリングしてから再試行してください。",
       "pushServiceFailed": "Orca のプッシュサービス経由で送信できませんでした。再試行してください。",
       "hostClockSkew": "{{host}} の時計が {{seconds}} 秒ずれているため、Orca のプッシュサービスに拒否されました。時計を正しい時刻に合わせてから、もう一度お試しください。",
       "hostClockSkewDuration": "{{host}} の時計が {{duration}} ずれているため、Orca のプッシュサービスに拒否されました。時計を正しい時刻に合わせてから、もう一度お試しください。",
@@ -5454,7 +5461,7 @@
       "disabled": "Orca の通知がオフになっています。通知を有効にして、もう一度お試しください。",
       "osDisabled": "システム設定で通知がオフになっています。通知を許可して、もう一度お試しください。",
       "noToken": "この端末ではプッシュトークンを利用できません。",
-      "registrationPending": "このデスクトップではプッシュ登録がまだ完了していません。しばらくしてからもう一度お試しください。",
+      "registrationPending": "このコンピュータのプッシュ通知はまだ準備できていません。少し待ってから再試行してください。",
       "liveFallbackScheduled": "{{reason}} ローカルテストを予約しました。通知を確認してください。Orca が実行中で接続されている間は、リアルタイムの通知を受信できます。",
       "needsNewerOrca": "プッシュ通知には新しいバージョンが必要です。"
     },
@@ -5474,7 +5481,7 @@
       "retryCleanup": "ペアリング認証情報の削除を再試行",
       "retryFailed": "削除の完了をまだ確認できません。しばらくしてから再試行してください。",
       "statusCheckFailed": "このデバイスでの認証情報の削除状況を確認できませんでした。念のため再試行してください。",
-      "title": "ペアリング認証情報の削除"
+      "title": "古いペアリングキーがこのスマートフォンに残っている可能性があります"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "疑似言語 (en-XA)"
@@ -6247,8 +6254,6 @@
       "copyLinkFailed": "リンクのコピーに失敗しました",
       "copyTextFailed": "テキストのコピーに失敗しました",
       "githubMergeConflicts": "GitHub でマージ競合が報告されています。続行するには GitHub で開いてください。",
-      "linearSubIssueNotFound": "サブ Issue が見つかりません",
-      "loadLinearSubIssueFailed": "Linear サブ Issue の読み込みに失敗しました",
       "mergeFailed": "マージに失敗しました",
       "updateGitLabItemFailed": "GitLab 項目の更新に失敗しました",
       "updateLinearIssueFailed": "Linear Issue の更新に失敗しました",
@@ -7539,7 +7544,9 @@
       "workspace": "ワークスペース",
       "project": "プロジェクト",
       "agent": "Agent",
-      "computer": "コンピュータ"
+      "computer": "コンピュータ",
+      "none": "なし",
+      "pullRequest": "PR"
     },
     "options": {
       "groupBy": "グループ化",
@@ -7563,7 +7570,13 @@
       "idle": "アイドル",
       "results": "検索結果",
       "needYouCount_one": "{{count}} 件が確認待ち",
-      "needYouCount_other": "{{count}} 件が確認待ち"
+      "needYouCount_other": "{{count}} 件が確認待ち",
+      "recent": "最近",
+      "noPullRequest": "PR なし",
+      "limited": "制限中",
+      "stopped": "停止",
+      "finished": "終了",
+      "snoozed": "スヌーズ中"
     },
     "swipe": {
       "read": "既読",
@@ -7582,7 +7595,48 @@
       "computer": "コンピュータ",
       "allComputers": "すべてのコンピュータ",
       "show": "表示",
-      "workers": "ワーカー"
+      "workers": "ワーカー",
+      "projects": "プロジェクト",
+      "all": "すべて",
+      "backToFilter": "フィルターに戻る"
+    },
+    "threads": {
+      "woke": "再開",
+      "wokeFrom": "スヌーズから再開",
+      "snoozedUntil": "{{when}} までスヌーズ",
+      "caughtUpBody": "スヌーズしたスレッドは自動でここに戻ります。",
+      "done": "完了",
+      "sessionMissing": "この会話は Agent 履歴に残っていません。",
+      "reopenFailed": "スレッドを再度開けませんでした。",
+      "reopening": "再度開いています…",
+      "snoozeQuarterHour": "15 分",
+      "snoozeTomorrow": "明日",
+      "snoozeNextWeek": "来週",
+      "snooze": "スヌーズ",
+      "markNotDone": "未完了にする",
+      "markDone": "完了にする",
+      "changed": "スレッドが変更されました。もう一度お試しください。",
+      "deleteTitle": "スレッド「{{title}}」を削除しますか？",
+      "delete": "スレッドを削除",
+      "markedDone": "完了にしました",
+      "snoozeHour": "1 時間",
+      "snoozeThreeHours": "3 時間",
+      "snoozeEarly": "確認が必要なときや失敗したときは早めに戻ります。",
+      "notDone": "未完了",
+      "wake": "解除",
+      "wakeNow": "今すぐ解除",
+      "running": "実行中",
+      "stillRunning": "まだ実行中です。停止してからもう一度お試しください。",
+      "closeFailed": "スレッドのタブを閉じられませんでした。",
+      "failed": "スレッドを更新できませんでした。",
+      "undo": "元に戻す",
+      "back": "リストに戻しました",
+      "deleteClosed": "リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "deleteOpen": "タブを閉じ、実行中の Agent を停止し、リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "pickTime": "時刻を選択",
+      "snoozeTime": "時刻",
+      "pickLater": "現在より後の時刻を選択",
+      "snoozeUntil": "{{when}} までスヌーズ"
     }
   },
   "bots": {
@@ -10600,7 +10654,7 @@
     "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
     "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
     "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
     "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",
@@ -10728,7 +10782,8 @@
     "emptyBody": "Agent を開始すると、そのスレッドがここに表示されます。",
     "segments": {
       "workspaces": "ワークスペース"
-    }
+    },
+    "filteredTitle": "このフィルターに一致するスレッドはありません"
   },
   "homeWorkspaces": {
     "groupByComputer": "コンピュータ",
@@ -10793,5 +10848,9 @@
       "update": "更新が必要",
       "waking": "復帰中"
     }
+  },
+  "whatsNew": {
+    "title": "新機能",
+    "page": "{{count}} ページ中 {{number}} ページ目"
   }
 }

@@ -7,8 +7,8 @@ import type {
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-session/failures/agent-session-failure'
+import { errorMessage } from '#shared/errors/error-message'
 import * as appControls from './claude-agent-sdk-mcp-app-controls'
 import { claudeUiRequest, type ClaudeUiControls } from './claude-ui-control-request'
 
