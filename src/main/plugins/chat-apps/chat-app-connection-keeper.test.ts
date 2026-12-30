@@ -2,7 +2,15 @@ import { existsSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { delayUnlessAborted } from '#shared/concurrency/abort-aware-delay'
-import { APP, chatAppTestWorld, FakePlugin, SCOUT } from './chat-app-accounts.test-fixture'
+import {
+  APP,
+  chatAppTestWorld,
+  emptyInbox,
+  emptyOutbox,
+  FakePlugin,
+  noConversations,
+  SCOUT
+} from './chat-app-accounts.test-fixture'
 
 describe('ChatAppConnectionKeeper', () => {
   const world = chatAppTestWorld()
@@ -100,6 +108,11 @@ describe('ChatAppConnectionKeeper', () => {
     wakeUp()
     await world.passed(3 * 60 * 60_000)
     expect(minutes).toEqual([0, 1, 6, 21, 81, 141])
+    // An update may have repaired it.
+    world.plugin.update()
+    await world.passed(0)
+    expect(minutes).toEqual([0, 1, 6, 21, 81, 141, 180])
+    await world.passed(1_000)
     world.plugin.onConnect = () => undefined
     await keeper.retry(account)
     await world.passed(0)
@@ -297,8 +310,10 @@ describe('ChatAppConnectionKeeper', () => {
       store: new ChatAppAccountStore(join(world.folder, 'accounts.enc')),
       botExists: () => true,
       botBeingDeleted: () => false,
+      bot: () => undefined,
       listAccounts: async () => undefined,
-      received: async () => undefined,
+      inbox: emptyInbox,
+      outbox: emptyOutbox,
       clearPluginData: () => undefined
     })
     const started = keeper.start()
@@ -473,7 +488,7 @@ describe('ChatAppConnectionKeeper', () => {
         botExists: () => true,
         botBeingDeleted: () => false,
         listAccounts: async () => undefined,
-        received: async () => undefined
+        ...noConversations
       }
     })
     expect(await host.ensureStarted()).toEqual({ status: 'off' })

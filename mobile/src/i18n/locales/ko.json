@@ -4224,7 +4224,10 @@
       "noConflicts": "충돌 없음"
     },
     "checkStatus": {
-      "cancelled": "취소됨"
+      "cancelled": "취소됨",
+      "actionRequired": "조치 필요",
+      "checksNeedAction_one": "체크 {{count}}개 조치 필요",
+      "checksNeedAction_other": "체크 {{count}}개에 조치 필요"
     },
     "gitlabMergeState": {
       "mergedHint": "이 MR은 이미 병합되었습니다",
@@ -6915,6 +6918,7 @@
       "agent": "에이전트",
       "project": "프로젝트",
       "unavailable": "사용할 수 없음",
+      "updateNeeded": "업데이트 필요",
       "workspace": "워크스페이스",
       "edit": "편집",
       "deleteAutomation": "자동화 삭제",
@@ -7783,7 +7787,6 @@
         "updatePermissions": "Slack 권한 업데이트…"
       },
       "mentionLinePlain": "채널이나 DM에서 @{{name}}을(를) 멘션하세요.",
-      "replies": "답글",
       "postAs": {
         "title": "게시 이름",
         "changeOn": "{{host}}에서 변경하세요",
@@ -7793,7 +7796,8 @@
         "linePlain": "Orca에서 Slack 스레드에 답글을 달면 {{name}}(으)로 게시됩니다.",
         "approve": "Slack에서 승인",
         "waitingOn": "{{name}}(으)로 바꾸려면 {{installer}}이(가) Slack에서 승인해야 합니다.",
-        "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다."
+        "waiting": "{{name}}(으)로 바꾸려면 Slack에서 승인해야 합니다.",
+        "replyAs": "내 답글 게시자"
       },
       "token": {
         "open": "구성 토큰 받기",
@@ -7838,6 +7842,9 @@
         "check": "다시 확인",
         "denied": "Slack에서 허용하지 않았습니다. Slack 관리자만 변경할 수 있습니다.",
         "noAnswer": "Slack 관리자가 아직 답변하지 않았습니다."
+      },
+      "owner": {
+        "yours": "내 Slack 계정이 연결되지 않았습니다. 컴퓨터에서 연결하세요."
       }
     },
     "connectors": {
@@ -9180,9 +9187,6 @@
       "reachGoogleUnknown": "로그인할 때 허용한 범위 안에서 내 Google 계정 사용",
       "trust": "내 컴퓨터를 맡겨도 될 만큼 신뢰하는 사람만 추가하세요.",
       "adviceHeading": "공유하기 전에",
-      "fixOnlyMe": "{{name}}을(를) 나만 사용하기",
-      "fixOnlyMeDetail": "여기에 추가한 사람들을 제거합니다.",
-      "fixOnlyMeAction": "나만 남기기",
       "fixGoogle": "{{name}}의 Google 끄기",
       "fixGoogleDetail": "다음 Google 요청부터 나를 포함한 모든 사람에게 적용됩니다.",
       "fixGoogleAction": "끄기",
@@ -9191,10 +9195,7 @@
       "fixAskDetail": "{{name}}이(가) 더 많은 작업에서 먼저 확인을 구합니다. 봇에게 요청한 사람은 계속 승인할 수 있습니다. 이미 열린 대화는 기존 권한을 유지합니다.",
       "fixAskDetailCodex": "이후 Codex는 요청이 승인될 때까지 읽기 전용으로 작업합니다. 봇에게 요청한 사람은 계속 승인할 수 있습니다. 이미 열린 대화는 기존 권한을 유지합니다.",
       "fixAskAction": "전환",
-      "fixOnlyMeConfirm": "{{name}}을(를) 나만 사용할까요?",
-      "fixOnlyMeConfirmDetail": "{{people}}은(는) 더 이상 {{name}}에게 요청할 수 없습니다. 다시 접근 권한을 주려면 먼저 내 확인을 거쳐야 합니다.",
       "fixAskConfirm": "새 대화를 승인 요청 모드로 시작할까요?",
-      "fixOnlyMeFailed": "{{names}}을(를) 제거하지 못했습니다. 다시 시도하세요.",
       "fixAskDone": "이제 새 대화는 승인 요청 모드로 시작합니다.",
       "undo": "실행 취소",
       "separateBot": "팀용 봇을 따로 만들면 권한, Google 사용 여부, 도구를 별도로 가집니다. 그래도 {{computer}}에서 나를 대신해 실행됩니다.",
@@ -10222,14 +10223,12 @@
       "retry": "다시 시도",
       "searching": "검색 중…",
       "cancel": "취소",
-      "selectedHeading": "선택됨",
       "incomplete": "일부 사람만 표시됩니다. 이름으로 검색해 찾으세요.",
       "searchIn": "{{workspace}}에서 사람 검색",
       "peopleIn": "{{workspace}}의 사람",
       "noOneNamed": "{{workspace}}에 “{{query}}”(이)라는 사람이 없습니다",
       "needsSlack": "워크스페이스에서 사람을 선택하려면 먼저 {{name}}을(를) Slack에 추가하세요.",
       "noMatchDetail": "{{workspace}} Slack의 멤버, 게스트, 다른 조직의 사람을 추가할 수 있습니다. 그 밖의 사람에게는 나에게 요청하라는 비공개 안내가 표시됩니다.",
-      "add": "추가",
       "allAdded": "이미 모두 요청할 수 있습니다",
       "noneYet": "아직 추가할 사람이 없습니다",
       "needsUpdate": "{{services}} 사용자를 추가하려면 필요합니다"
@@ -10763,6 +10762,19 @@
       "resolved": "{{author}}의 댓글이 해결됨으로 표시됨",
       "spam": "{{author}}의 댓글이 스팸으로 표시됨",
       "hidden": "{{author}}의 숨겨진 댓글"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "연결 중",
+      "disconnected": "연결 끊김",
+      "error": "확인 필요",
+      "provisioning": "프로비저닝 중",
+      "resumeFailed": "재개 실패",
+      "setupFailed": "설정 실패",
+      "suspended": "일시 중지됨",
+      "update": "업데이트 필요",
+      "waking": "깨우는 중"
     }
   }
 }
