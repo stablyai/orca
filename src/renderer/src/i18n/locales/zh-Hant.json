@@ -4850,15 +4850,15 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密。你可以使用「Cookie 檔案…」從檔案匯入 Cookie。",
-              "undecryptableAppBoundMixed": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密；另有 {{value1}} 個 Cookie 因其他原因無法解密。你可以使用「Cookie 檔案…」從檔案匯入 Cookie。",
+              "undecryptableAppBound": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密。你可以使用「匯出的檔案」從檔案匯入 Cookie。",
+              "undecryptableAppBoundMixed": "Orca 無法解密此瀏覽器的 {{value0}} 個 Cookie，因為它們使用應用程式繫結加密；另有 {{value1}} 個 Cookie 因其他原因無法解密。你可以使用「匯出的檔案」從檔案匯入 Cookie。",
               "undecryptableKeyring_one": "由於系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "undecryptableKeyring_other": "由於系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "undecryptableKeyringMixed_one": "因系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密；另外 {{value1}} 個 Cookie 因其他原因無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "undecryptableKeyringMixed_other": "因系統鑰匙圈無法使用，有 {{value0}} 個 Cookie 無法解密；另外 {{value1}} 個 Cookie 因其他原因無法解密。請解鎖登入鑰匙圈（或安裝 gnome-keyring 等 Secret Service 供應者），再重新匯入。",
               "secretToolMissing": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為尚未安裝 secret-tool。請安裝 libsecret-tools（或所用發行版的對應套件），然後重新匯入。",
               "cookieKeyLocked": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為系統鑰匙圈已鎖定或存取遭拒。請解鎖登入鑰匙圈，若出現提示則允許存取，再重新匯入。",
-              "cookieKeyUnavailable": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為無法讀取 Cookie 加密金鑰。請重試匯入、使用「Cookie 檔案…」匯入 Cookie，或直接在 Orca 中登入。",
+              "cookieKeyUnavailable": "Orca 無法讀取 {{browser}} 的 {{count}} 個加密 Cookie，因為無法讀取 Cookie 加密金鑰。請重試匯入、使用「匯出的檔案」匯入 Cookie，或直接在 Orca 中登入。",
               "otherUndecryptableCookies_one": "另有 {{count}} 個 Cookie 因其他原因無法解密。",
               "otherUndecryptableCookies_other": "另有 {{count}} 個 Cookie 因其他原因無法解密。",
               "undecryptableUnknown_one": "有 {{value0}} 個 Cookie 無法解密，已略過。請完全關閉來源瀏覽器，再嘗試匯入。",

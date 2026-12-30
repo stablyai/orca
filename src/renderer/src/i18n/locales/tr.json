@@ -4851,15 +4851,15 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor. “Çerez dosyası…” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
-              "undecryptableAppBoundMixed": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor; {{value1}} çerez daha başka bir nedenle çözülemedi. “Çerez dosyası…” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
+              "undecryptableAppBound": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor. “Dışa aktarılan dosya” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
+              "undecryptableAppBoundMixed": "Orca, bu tarayıcının {{value0}} çerezini uygulamaya bağlı şifreleme kullandıkları için çözemiyor; {{value1}} çerez daha başka bir nedenle çözülemedi. “Dışa aktarılan dosya” seçeneğini kullanarak çerezleri bir dosyadan içe aktarabilirsiniz.",
               "undecryptableKeyring_one": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyring_other": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyringMixed_one": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi; {{value1}} çerez daha başka bir nedenle çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "undecryptableKeyringMixed_other": "Sistem anahtarlığı kullanılamadığı için {{value0}} çerez çözülemedi; {{value1}} çerez daha başka bir nedenle çözülemedi. Oturum açma anahtarlığınızın kilidini açın (veya gnome-keyring gibi bir Secret Service sağlayıcısı yükleyin) ve tekrar içe aktarın.",
               "secretToolMissing": "secret-tool yüklü olmadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. libsecret-tools paketini (veya dağıtımınızdaki eşdeğerini) yükleyip tekrar içe aktarın.",
               "cookieKeyLocked": "Sistem anahtarlığına erişim kilitli olduğu veya reddedildiği için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Oturum açma anahtarlığınızın kilidini açın, istenirse erişime izin verin ve tekrar içe aktarın.",
-              "cookieKeyUnavailable": "Çerez şifreleme anahtarı okunamadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Tekrar içe aktarmayı deneyin, “Çerez dosyası…” seçeneğiyle çerezleri içe aktarın veya doğrudan Orca'da oturum açın.",
+              "cookieKeyUnavailable": "Çerez şifreleme anahtarı okunamadığı için {{browser}} tarayıcısındaki {{count}} şifreli çerez Orca tarafından okunamadı. Tekrar içe aktarmayı deneyin, “Dışa aktarılan dosya” seçeneğiyle çerezleri içe aktarın veya doğrudan Orca'da oturum açın.",
               "otherUndecryptableCookies_one": "{{count}} çerez daha başka bir nedenle çözülemedi.",
               "otherUndecryptableCookies_other": "{{count}} çerez daha başka bir nedenle çözülemedi.",
               "undecryptableUnknown_one": "{{value0}} çerez çözülemedi ve atlandı. Kaynak tarayıcıyı tamamen kapatıp içe aktarmayı tekrar deneyin.",
