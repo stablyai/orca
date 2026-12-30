@@ -62,7 +62,7 @@ export function MentionTextarea({
   const insertMention = useCallback(
     (option: MentionOption): void => {
       const textarea = textareaRef.current
-      // The box turns CRLF into LF, and its caret counts that text.
+      // The box writes every line break as \n, while a text from GitHub can hold \r\n.
       const text = textarea?.value ?? value
       const caret = textarea?.selectionStart ?? text.length
       const query = textarea ? findMentionQuery(text, caret) : mentionQuery
