@@ -3652,6 +3652,8 @@
       "modelNotSelected": "{{agent}} has no model selected. Check your model selection and {{agent}} sign-in, then send again.",
       "providerUnavailable": "{{agent}} couldn't respond because the service is busy. Pick another model, or wait a little and send again.",
       "providerSafetyStopped": "{{agent}} stopped this response after a safety check. Review your request and send again.",
+      "providerSafetyStoppedInChat": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, send /clear to start fresh.",
+      "providerSafetyStoppedInGroup": "{{agent}} stopped this response after a safety check. Rephrase your message. If it keeps happening, start a new thread.",
       "providerResponseFailed": "{{agent}} couldn't finish this response. Open Details for more information.",
       "providerResponseFailedQuoted": "{{agent}} couldn't finish this response: {{detail}}.",
       "selectedModel": "the selected model",
@@ -3676,7 +3678,7 @@
       "writeFailed": "Orca couldn't hand this message to the agent, so it was not sent.",
       "cancelled": "This message was withdrawn before the agent started it.",
       "chatClosed": "The chat closed before this message was sent.",
-      "hostRestarted": "Orca restarted before this message was sent.",
+      "hostRestarted": "The app restarted before this message was sent.",
       "notDelivered": "This message was not delivered.",
       "notDeliveredSendAgain": "This message was not delivered. Send it again to continue.",
       "commandRefused": "This command didn't run.",
@@ -4469,16 +4471,16 @@
       "continuedOutsideRewound": "Continued outside this chat. Earlier replies above are no longer in this conversation's history.",
       "continuedInNewHome": "Continued in a new Home Chat.",
       "antigravityOutdated": "Your Antigravity CLI is older than 1.5.15. A background subagent can be stopped when this chat goes idle, and a finished background command may not show until your next message. Run \"agy update\", then start a new chat.",
-      "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.",
+      "dshSandboxKept": "This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.",
       "antigravityUpdated": "Antigravity CLI updated. Start a new chat to use the new version."
     },
     "orcaStop": {
-      "update": "Orca on {{machine}} restarted for an update while this response was in progress.",
-      "quit": "Orca on {{machine}} was closed while this response was in progress.",
-      "crash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
+      "update": "The app on {{machine}} restarted for an update while this response was in progress.",
+      "quit": "The app on {{machine}} was closed while this response was in progress.",
+      "crash": "The app on {{machine}} restarted while this response was in progress.",
       "reboot": "{{machine}} restarted while this response was in progress.",
       "rebootUnnamed": "The remote server restarted while this response was in progress.",
-      "remote": "Orca on {{machine}} stopped while this response was in progress.",
+      "remote": "The app on {{machine}} stopped while this response was in progress.",
       "canContinue": "You can continue in this conversation.",
       "unnamedServer": "the remote server"
     },
@@ -4487,10 +4489,10 @@
       "explanation": "Continue, and the agent first checks whether its last step finished."
     },
     "restartNote": {
-      "continued": "Orca asked the agent to continue after the restart.",
-      "refused": "Orca couldn't continue this chat after the restart. Send a message to continue it.",
-      "unconfirmed": "Orca asked this agent to continue after the restart but couldn't confirm it did. Check its latest reply before sending another message.",
-      "notConnected": "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
+      "continued": "The agent was asked to continue after the restart.",
+      "refused": "This chat couldn't continue after the restart. Send a message to continue it.",
+      "unconfirmed": "This agent was asked to continue after the restart, but there's no confirmation that it did. Check its latest reply before sending another message.",
+      "notConnected": "This chat couldn't reconnect after the restart, so the agent wasn't asked to continue."
     },
     "sendError": {
       "dismiss": "Dismiss",
