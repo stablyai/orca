@@ -216,7 +216,8 @@ export function createWorkParts(
     bots,
     mail,
     queries,
-    tabClose
+    tabClose,
+    ptyHost
   })
   const overview = new WorkspaceOverviewPart({
     input,

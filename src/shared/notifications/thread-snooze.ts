@@ -26,6 +26,8 @@ export type ThreadNotificationSnooze = {
   revision: number
   /** When this host took the choice. Its age orders choices of computers whose clocks disagree. */
   setAt?: number
+  /** The host's own names for what waited when it took the snooze. Alerts go by `requests` alone. */
+  standing?: readonly string[]
   /** When it brought the thread back, once it has ended. */
   returnedAt?: number
   /** The person has seen the thread since, or brought it back themselves. */

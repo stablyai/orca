@@ -37,6 +37,7 @@ type SavedState = {
 
 type Change = {
   thread: ThreadIdentity
+  madeAt: number
   /** What stood before, as far as it still held. */
   before: SavedState
   after: SavedState
@@ -82,8 +83,17 @@ export class ThreadChanges {
     return queued
   }
 
-  /** A Done that a new turn ended stays ended: a later status may no longer say when that turn began. */
+  /** Undo ends with a new turn, and a Done that it ended stays ended: a later status may no longer say when that turn began. */
   noteTurn(thread: ThreadIdentity, turn: number | undefined): void {
+    if (turn === undefined) {
+      return
+    }
+    const key = this.changes.size > 0 ? threadKey(thread) : ''
+    for (const [token, change] of this.changes) {
+      if (turn > change.madeAt && threadKey(change.thread) === key) {
+        this.changes.delete(token)
+      }
+    }
     const choice = findThreadRecord(this.deps.store.records(), thread)?.choice
     if (choice && choice.state !== 'open' && !choiceHolds(choice, turn)) {
       this.choose(thread, { state: 'open', turn })
@@ -154,7 +164,7 @@ export class ThreadChanges {
   /** The tab goes only when nothing is lost with it; otherwise the thread stays open, marked done. */
   private async closeDone(
     id: string,
-    change: Change,
+    change: Omit<Change, 'madeAt'>,
     row: ThreadRow | undefined
   ): Promise<boolean> {
     const { thread } = change
@@ -236,13 +246,13 @@ export class ThreadChanges {
   }
 
   /** Nothing was chosen since, and no new turn began. */
-  private isLatest({ thread, after }: Change): boolean {
+  private isLatest({ thread, after }: Pick<Change, 'thread' | 'after'>): boolean {
     const row = this.deps.locate(threadKey(thread))?.row
     const now = this.saved(thread, row)
     return now.choice?.at === after.choice?.at && now.snooze?.revision === after.snooze?.revision
   }
 
-  private restore({ thread, before, after }: Change): void {
+  private restore({ thread, before, after }: Omit<Change, 'madeAt'>): void {
     const { store, locate } = this.deps
     const { choice, snooze } = before
     if (choice?.at !== after.choice?.at) {
@@ -306,9 +316,9 @@ export class ThreadChanges {
     })
   }
 
-  private remember(change: Change): string {
+  private remember(change: Omit<Change, 'madeAt'>): string {
     const token = randomUUID()
-    this.changes.set(token, change)
+    this.changes.set(token, { ...change, madeAt: Date.now() })
     if (this.changes.size > MAX_CHANGES) {
       this.changes.delete([...this.changes.keys()][0] ?? '')
     }

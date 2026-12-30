@@ -97,11 +97,9 @@ export class ThreadRecordStore {
     if (snooze === undefined) {
       return
     }
+    // Left behind, it would outlive the end of the one that moved.
+    delete rows[from]
     rows[to] = snooze
-    if (from === threadKey(thread)) {
-      // Left behind, it would outlive the end of the one that moved.
-      delete rows[from]
-    }
     store.updateUI?.({ threadNotificationSnoozes: rows })
   }
 
