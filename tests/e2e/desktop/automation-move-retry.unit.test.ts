@@ -8,6 +8,7 @@ import type {
   AutomationUpdatePreconditions
 } from '#shared/automations/ownership/automation-owner-precondition'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import { RUNTIME_CAPABILITIES } from '#shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   createAutomation,
@@ -25,6 +26,9 @@ import {
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }))
 vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
+vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
+  getRuntimeEnvironmentStatus: async () => ({ capabilities: RUNTIME_CAPABILITIES })
+}))
 
 function store(
   storageAuthority: AutomationDefinitionOperations['storageAuthority']
@@ -110,7 +114,10 @@ function moveHarness() {
     | [RuntimeClientTarget, 'automation.delete', { id: string }]
     | [RuntimeClientTarget, 'automation.list']
   rpc.mockImplementation(async (...[target, method, request]: Request) => {
-    const host = target.kind === 'local' ? destinationStore : sourceStore
+    const host =
+      target.kind === 'environment' && target.environmentId === 'source'
+        ? sourceStore
+        : destinationStore
     if (method === 'automation.create') {
       const { destination: landing, repo, ...fields } = request
       const input = { ...fields, projectId: repo.slice(3) }
@@ -140,6 +147,8 @@ function moveHarness() {
   return {
     faults,
     source,
+    context,
+    destination,
     move: (input: AutomationCreateInput) =>
       moveAutomationToDestination(context, source, destination, input),
     sourceRows: () => listAutomations(sourceStore.state),
@@ -227,4 +236,44 @@ it('replaces a revision whose create reply was lost when the edit is undone', as
   faults.rejectDelete = false
   expect(await move(firstInput)).toMatchObject({ saved: { ok: true }, originalRemoved: true })
   expect(destinationRows()).toMatchObject([{ prompt: 'Summarize open issues.' }])
+})
+
+it('finds the first copy again after both hosts change their pairing revision', async () => {
+  const { faults, source, context, destination, sourceRows, destinationRows } = moveHarness()
+  const moveAtRevision = (pairingRevision: number, input: AutomationCreateInput) => {
+    const authority = { kind: 'runtime', environmentId: 'source', pairingRevision } as const
+    const selector = { kind: 'self' } as const
+    return moveAutomationToDestination(
+      {
+        ...context,
+        editingRowKey: 'row',
+        automationDispatchContext: {
+          authority,
+          capturedOwners: new Map([
+            ['row', { owner: { authority, selector }, authority, selector }]
+          ])
+        }
+      },
+      source,
+      {
+        ...destination,
+        authority: { kind: 'runtime', environmentId: 'destination', pairingRevision }
+      },
+      input
+    )
+  }
+  expect(await moveAtRevision(1, firstInput)).toMatchObject({
+    saved: { ok: true },
+    originalRemoved: false
+  })
+  const copyId = destinationRows()[0]?.id
+  faults.rejectDelete = false
+  expect(
+    await moveAtRevision(2, { ...firstInput, prompt: 'Summarize merged pull requests.' })
+  ).toMatchObject({ saved: { ok: true }, originalRemoved: true })
+  expect(sourceRows()).toEqual([])
+  expect(destinationRows()).toHaveLength(1)
+  expect(destinationRows()).toMatchObject([
+    { id: copyId, prompt: 'Summarize merged pull requests.' }
+  ])
 })

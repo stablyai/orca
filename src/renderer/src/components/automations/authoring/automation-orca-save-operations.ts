@@ -8,7 +8,6 @@ import type {
   AutomationAuthorityRef,
   StableAutomationCatalogRef
 } from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { ownerKey } from '#shared/automations/ownership/automation-owner-key'
 import type { AutomationDestination } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
@@ -183,14 +182,11 @@ export async function moveAutomationToDestination(
   }
 
   const owner = { authority: target.authority, selector: target.destination.selector }
-  const sourceOwner = context.automationDispatchContext.capturedOwners.get(
-    context.editingRowKey ?? ''
-  )?.owner
+  // No pairing revision or row key: either can change between tries and would lose the attempt.
   const operationKey = JSON.stringify([
-    sourceOwner ? ownerKey(sourceOwner) : context.automationDialogTarget,
-    context.editingRowKey,
+    context.automationDialogTarget,
     source.id,
-    ownerKey(owner)
+    target.entry.stableKey
   ])
   const definition = {
     ...input,
