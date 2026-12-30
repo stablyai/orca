@@ -217,7 +217,28 @@ Use only one host mode at a time. If the Orca desktop app is already sharing tha
 
 ### Install only the server on Linux
 
-Each release also publishes the server alone for Linux x64 and arm64: orcad, the runtime it needs, and the `orca-ide` CLI. It needs no desktop packages (GTK, X11, Xvfb), so it suits your own headless Linux servers, VMs and containers. For a fresh install, download it in an empty working directory and unpack it without `sudo` into a new, persistent directory outside the Orca profile (default `~/.config/orca`, honoring `XDG_CONFIG_HOME` or `ORCA_USER_DATA_PATH`) where you can write and run files. The example stops if the destination already exists. Replace `100.64.1.20` with your server’s Tailscale IP or hostname.
+Each release also publishes the server alone for Linux x64 and arm64: orcad, the runtime it needs, and the `orca-ide` CLI. It needs no desktop packages (GTK, X11, Xvfb), so it suits your own headless Linux servers, VMs and containers. The server needs glibc 2.28 or newer (Ubuntu 20.04, Debian 10, RHEL 8 and later) and runs without `sudo`.
+
+Install the latest release into `~/.local/share/orca-server` with a managed `~/.local/bin/orca-ide` launcher:
+
+```bash
+curl -fsSL https://github.com/stablyai/orca/releases/latest/download/install-orca-server.sh | sh
+```
+
+To pin a release, pass `--version`:
+
+```bash
+curl -fsSL https://github.com/stablyai/orca/releases/latest/download/install-orca-server.sh | sh -s -- --version v1.4.327
+```
+
+The installer installs the `orca-ide` CLI and server runtime only; it verifies `orca-server-sha256sums.txt` before unpacking, leaves shell startup files untouched, prints a `PATH` hint if `~/.local/bin` is not already on `PATH`, and does not start a background service. Once installed, start it as a user service (or directly with `orca-ide serve --supervise`) and pair your client — on Linux `x64`, running supervised lets paired clients update the server, while `arm64` and unsupervised servers update manually:
+
+```bash
+orca-ide serve service install
+orca-ide pair --address <server-tailscale-ip-or-lan-address>
+```
+
+For manual or offline installation, download the archive in an empty working directory and unpack it without `sudo` into a new, persistent directory outside the Orca profile (default `~/.config/orca`, honoring `XDG_CONFIG_HOME` or `ORCA_USER_DATA_PATH`) where you can write and run files. The example stops if the destination already exists. Replace `100.64.1.20` with your server’s Tailscale IP or hostname.
 
 ```bash
 arch=$(uname -m | sed 's/x86_64/x64/; s/aarch64/arm64/')
