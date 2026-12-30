@@ -259,7 +259,9 @@ export async function hasProviderHandoffBeenConsumed(
 export async function buildStructuredAgentSessionProviderHandoffText(
   journal: Pick<AgentSessionJournal, 'reads'>,
   currentClientMessageId: string,
-  currentFence: number
+  currentFence: number,
+  /** Stopped messages this send carries itself. */
+  carriedMessageIds: readonly string[] = []
 ): Promise<string | null> {
   const context = await journal.reads.continuationContext({
     beforeFence: currentFence + 1,
@@ -272,7 +274,9 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   if (context.items.length === 0) {
     return null
   }
-  const currentItemId = agentJournalSubmissionKey(currentClientMessageId)
+  const sentWithThis = new Set(
+    [currentClientMessageId, ...carriedMessageIds].map(agentJournalSubmissionKey)
+  )
   const items = [...context.items]
   for (const [partIndex, excerpt] of await readMissingContinuedExcerpts(context, journal.reads)) {
     const { index } = context.continued[partIndex]
@@ -280,7 +284,7 @@ export async function buildStructuredAgentSessionProviderHandoffText(
   }
   const priorItems = items.filter(
     (item) =>
-      item.itemId !== currentItemId &&
+      !sentWithThis.has(item.itemId) &&
       !(
         item.body.kind === 'status' &&
         (item.body.presentation === AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION ||

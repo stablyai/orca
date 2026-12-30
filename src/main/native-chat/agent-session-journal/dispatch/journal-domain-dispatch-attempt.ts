@@ -72,18 +72,19 @@ export function latestJournalDomainFamilyAttempt(
 
 export function journalDomainDispatchInput(
   operation: JournalDomainDispatchOperation,
-  submission: AgentJournalSubmission | undefined
+  attempt: JournalDomainSubmissionAttempt | null | undefined
 ): ResolveDispatchInput {
   if (operation.kind !== 'late-dispatch' || operation.input.state !== 'rejected') {
     return operation.input
   }
   const { input } = operation
+  // A message Claude drops from a running turn may already be in that turn.
+  const unread =
+    attempt?.submission.queuedMessageId !== undefined || attempt?.handover?.scope?.kind === 'thread'
   return {
     ...input,
     rejection:
-      input.unrun && submission?.queuedMessageId !== undefined
-        ? { ...input.rejection, neverReachedAgent: true }
-        : input.rejection
+      input.unrun && unread ? { ...input.rejection, neverReachedAgent: true } : input.rejection
   }
 }
 
