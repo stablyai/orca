@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Compare native and Vite path round trips and reverse Linux run order
+run-name: Compare Vitest cache hits in both orders on independent Windows runners
 on:
   workflow_dispatch:
 
@@ -18,12 +18,8 @@ jobs:
         include:
           - os: windows-2022
             order: head
-          - os: ubuntu-24.04-arm
+          - os: windows-2022
             order: parent
-          - os: ubuntu-24.04
-            order: head
-          - os: macos-15
-            order: head
     timeout-minutes: 29
     env:
       PAIR: ${{ matrix.order }}
@@ -216,7 +212,7 @@ jobs:
           order=['parent','head'] if os.getenv('PAIR')!='head'else['head','parent']
           seen={};rows={};bypass=[]
           try:
-           for i in range(3):
+           for i in range(6):
             for kind in order:
              target.write_bytes(scripts[kind])
              p=sp.run([runtime,d/'fp.mjs','all'if i==0 else 'one'],capture_output=True,text=True,encoding='utf8',timeout=45)
@@ -306,18 +302,18 @@ jobs:
            try:
             shutil.copytree(d/'fixture/modules',mc/'modules')
             shutil.copyfile(d/'fixture/resolution.test.ts',testfile)
-            for s in ['cold','warm0','warm1','warm2','shadow','restore']:
+            for s in ['cold',*[f'warm{i}'for i in range(6)],'shadow','restore']:
              if s=='shadow':shadow.write_text("export const value = 'file'\n")
              if s=='restore':shadow.unlink()
              for k in order:measure(k,s)
              order.reverse()
             assert len(initial['parent'])==len(initial['head'])
-            print('PASS fresh and three warm runs, sibling takes precedence, index restored. Initial keys per version',len(initial['parent']),flush=True)
+            print('PASS fresh and six warm runs, sibling takes precedence, index restored. Initial keys per version',len(initial['parent']),flush=True)
            finally:
             target.write_bytes(scripts['head'])
             testfile.unlink(missing_ok=True)
             if (mc/'modules').is_dir():shutil.rmtree(mc/'modules')
-          report=['### Shared Vitest cache','','Same 720 imports. Each version primes its own directory before three alternating repeats. A file then shadows a directory and is removed again. Linux CPU and peak include all children.','','| Stage | Version | Wall s | CPU s | Peak MiB | Writes MiB |','|---|---|---:|---:|---:|---:|']
+          report=['### Shared Vitest cache','','Same 720 imports. Each version primes its own directory before six alternating repeats. A file then shadows a directory and is removed again. Linux CPU and peak include all children.','','| Stage | Version | Wall s | CPU s | Peak MiB | Writes MiB |','|---|---|---:|---:|---:|---:|']
           for mode in ('cold','warm','shadow','restore'):
            for kind in ('parent','head'):
             items=[r for r in rows if r['label'].startswith(mode)and r['kind']==kind]
