@@ -8,9 +8,9 @@ import { botWantsNoCards } from './bot-item-slack-drain-confirm'
 const runtimeLocalItemCards = (runtime: OrcaRuntimeService): LocalItemCards =>
   new LocalItemCards({
     queue: (local) => runtimeBotItemSlackDrain(runtime, local),
-    existingStore: () => runtime.botItems.existingStore(false),
+    existingStore: () => runtime.parts.bots.botItems.existingStore(false),
     put: async ({ source, externalId }, card, ref) => {
-      const host = source === 'lark' ? runtime.larkHost : runtime.telegramHost
+      const host = source === 'lark' ? runtime.parts.bots.larkHost : runtime.parts.bots.telegramHost
       return (await host?.bridge.putItemCard(externalId, card, ref)) ?? null
     },
     answerDeps: () => runtimeBotItemAnswerDeps(runtime),
@@ -27,11 +27,11 @@ export function installRuntimeLocalItemCards(runtime: OrcaRuntimeService): () =>
       .flatMap((bot) => (botWantsNoCards(bot) ? [bot.id] : []))
       .join()
   let last = silenced()
-  const unwatch = runtime.onBotsWritten(() => {
+  const unwatch = runtime.parts.bots.onBotsWritten(() => {
     const now = silenced()
     if (now !== last) {
       last = now
-      runtime.botItems.eachCardDrain((drain) => void drain.startRecovery())
+      runtime.parts.bots.botItems.eachCardDrain((drain) => void drain.startRecovery())
     }
   })
   return () => {

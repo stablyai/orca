@@ -312,7 +312,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   private eligible = (id: string, cut: HostUsageLimitCut): cut is send.UsageLimitContinueSendCut =>
     this.continuable(id, cut) &&
-    !waitingForManualContinue(this.deps, this.holds, id, cut) &&
+    (!waitingForManualContinue(this.deps, this.holds, id, cut) ||
+      this.selected.followsPick(id, cut)) &&
     this.holds.schedulable(id, cut, this.deps.now())
 
   private continuable = (id: string, cut: HostUsageLimitCut): boolean =>

@@ -1,3 +1,4 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { BrowserError } from '../../../browser/browser-error'
 import { prepareSidecarAgentCookieApproval } from './electron-sidecar-cookie-approval'
 import type { RuntimeBrowserCommandHost } from '../../../runtime/browser/commands/browser-command-contracts'
@@ -47,8 +48,14 @@ import {
   rewriteSidecarExpectUrlError
 } from './electron-sidecar-method-routing'
 import { ElectronSidecarDefaultProfileCache } from './electron-sidecar-default-profile'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
-type SidecarRequest = (method: string, params: unknown) => Promise<unknown>
+type SidecarRequest = <Method extends TypedReplyMethod>(
+  method: Method,
+  params: RpcSendParams<Method>
+) => Promise<RpcResultByMethod[Method]>
 const EMPTY_SIDECAR_SESSION_TABS: readonly RuntimeMobileSessionBrowserTab[] = Object.freeze([])
 
 export class ElectronServeBrowserProcess {
@@ -114,7 +121,9 @@ export class ElectronServeBrowserProcess {
     const kept = !persistent || this.sidecarProfile?.persistent === true
     const { metadata } = this
     return metadata && kept && this.isAvailable() && this.sidecarCapabilities.includes(capability)
-      ? (method, params) => this.request(metadata, method, params)
+      ? <Method extends TypedReplyMethod>(method: Method, params: RpcSendParams<Method>) =>
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a sidecar that advertises the capability answers with that method's own reply.
+          this.request(metadata, method, params) as Promise<RpcResultByMethod[Method]>
       : null
   }
 
@@ -288,8 +297,17 @@ export class ElectronServeBrowserProcess {
     }
     const result = await send()
     // The sidecar's session registry notifies its own process, not desktops paired with orcad.
-    if (method === 'browserProfileSetDefault' && this.metadata === metadata) {
-      host.notifyBrowserDefaultProfileSet?.()
+    if (this.metadata === metadata) {
+      if (method === 'browserProfileSetDefault') {
+        host.notifyBrowserProfilesChanged?.({ defaultProfileSet: true })
+      } else if (
+        method === 'browserProfileDelete' &&
+        isPlainRecord(result) &&
+        result.deleted === true &&
+        typeof original.profileId === 'string'
+      ) {
+        host.notifyBrowserProfilesChanged?.({ deletedProfileId: original.profileId })
+      }
     }
     if (method === 'browserTabList') {
       return reconcileSidecarTabList(host, this.tabs, result, worktreeId, this.canStream(), (p) =>

@@ -14,6 +14,7 @@ import { localReplyAccount } from '../../external-conversations/local-connector-
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { writeStructuredAgentSessionOrcaNote } from '../../native-chat/agent-session-wire/structured-agent-session-orca-note'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
 import {
   botChatMailReach,
   botChatTakingMail
@@ -54,10 +55,10 @@ export function runtimeBotItemQuestionOrigin(
       return live ? (findLinkForSession(store, live.sessionId)?.link ?? null) : null
     },
     runningTurn: (thread) =>
-      runtime.getExternalConversationSeam()?.replyTarget(thread.paneKey)?.turnId ?? null,
-    cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
+      runtime.parts.bots.getExternalConversationSeam()?.replyTarget(thread.paneKey)?.turnId ?? null,
+    cloudFeatures: () => runtime.parts.bots.getConnectorCloud()?.cloudFeatures() ?? null,
     act: (request, proceed) => {
-      const cloud = runtime.getConnectorCloud()
+      const cloud = runtime.parts.bots.getConnectorCloud()
       return cloud
         ? postConnectorAction(
             cloud,
@@ -68,8 +69,8 @@ export function runtimeBotItemQuestionOrigin(
           )
         : null
     },
-    reply: (body, proceed) => runtime.getConnectorCloud()?.reply(body, proceed) ?? null,
-    signedOut: () => orcaCloudNeedsSignIn(runtime.getConnectorCloud()?.status()),
+    reply: (body, proceed) => runtime.parts.bots.getConnectorCloud()?.reply(body, proceed) ?? null,
+    signedOut: () => orcaCloudNeedsSignIn(runtime.parts.bots.getConnectorCloud()?.status()),
     note: async (botId, chatId, noteId, text) => {
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
       if (bot) {
@@ -85,9 +86,9 @@ export function runtimeBotItemQuestionOrigin(
 }
 
 /** Host-side pending-reply gate for `BotItemSlackDrain`: live work, settling turns, outbox, and journal. */
-export function runtimeSlackDrainReplyPending(
-  runtime: Pick<OrcaRuntimeService, 'getExternalConversationSeam' | 'getConnectorCloud'>
-): (
+export function runtimeSlackDrainReplyPending(runtime: {
+  parts: { bots: Pick<RuntimeBotsPart, 'getExternalConversationSeam' | 'getConnectorCloud'> }
+}): (
   link: Pick<OriginThread, 'source' | 'externalId'> & { sessionId?: string; paneKey?: string }
 ) => Promise<boolean> {
   return async (link) => {
@@ -96,10 +97,10 @@ export function runtimeSlackDrainReplyPending(
     if (work?.working || work?.activeTurn != null) {
       return true
     }
-    if (link.paneKey && runtime.getExternalConversationSeam()?.turnBusy(link.paneKey)) {
+    if (link.paneKey && runtime.parts.bots.getExternalConversationSeam()?.turnBusy(link.paneKey)) {
       return true
     }
-    const cloud = runtime.getConnectorCloud()
+    const cloud = runtime.parts.bots.getConnectorCloud()
     if (cloud?.replyOrTurnEndPending(link)) {
       return true
     }
@@ -127,13 +128,13 @@ export function runtimeBotItemSlackDrain(
 ): BotItemSlackDrain {
   const origin = runtimeBotItemQuestionOrigin(runtime)
   return new BotItemSlackDrain({
-    existingStore: () => runtime.botItems.existingStore(false),
-    accountId: () => runtime.getConnectorCloud()?.signedInAccount() ?? null,
-    knownAccountId: () => runtime.getConnectorCloud()?.knownAccount() ?? null,
+    existingStore: () => runtime.parts.bots.botItems.existingStore(false),
+    accountId: () => runtime.parts.bots.getConnectorCloud()?.signedInAccount() ?? null,
+    knownAccountId: () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null,
     hostId: resolveBotItemRuntimeHostId,
-    cloudFeatures: () => runtime.getConnectorCloud()?.cloudFeatures() ?? null,
-    refreshCloudFeatures: () => runtime.getConnectorCloud()?.refreshCloudFeatures(),
-    hasActiveHello: () => runtime.getConnectorCloud()?.hasActiveHello() === true,
+    cloudFeatures: () => runtime.parts.bots.getConnectorCloud()?.cloudFeatures() ?? null,
+    refreshCloudFeatures: () => runtime.parts.bots.getConnectorCloud()?.refreshCloudFeatures(),
+    hasActiveHello: () => runtime.parts.bots.getConnectorCloud()?.hasActiveHello() === true,
     bot: (botId) => runtime.parts.bots.records.list().find((entry) => entry.id === botId),
     linkOfChat: async (botId, chatId) => {
       const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
@@ -150,7 +151,7 @@ export function runtimeBotItemSlackDrain(
     },
     replyPending: runtimeSlackDrainReplyPending(runtime),
     sync: async (request, signal) =>
-      (await runtime
+      (await runtime.parts.bots
         .getConnectorCloud()
         ?.call(CONNECTOR_PATHS.itemAsks, request, ConnectorItemAskSyncResponse, {
           signal,
@@ -164,8 +165,8 @@ export function runtimeBotItemSlackDrain(
 /** Installs the durable Slack item-ask drain on `runtime` and starts recovery. */
 export function installRuntimeBotItemSlackDrain(runtime: OrcaRuntimeService): BotItemSlackDrain {
   const slackDrain = runtimeBotItemSlackDrain(runtime)
-  runtime.botItems.slackDrain?.dispose()
-  runtime.botItems.slackDrain = slackDrain
+  runtime.parts.bots.botItems.slackDrain?.dispose()
+  runtime.parts.bots.botItems.slackDrain = slackDrain
   void slackDrain.startRecovery()
   return slackDrain
 }

@@ -45,7 +45,7 @@ afterEach(async () => {
   }
 })
 
-async function createHarness() {
+async function createHarness(cred = CRED) {
   const fake = new FakeTelegramServer()
   const baseUrl = await fake.start()
   cleanups.push(() => fake.close())
@@ -175,7 +175,7 @@ async function createHarness() {
       opts?.data ??
       /"callback_data":"([^"]+)"/.exec(JSON.stringify(sentCall!.body.reply_markup))![1]
     const messageId = opts?.messageId ?? (sentCall ? 100 : 200)
-    const routed = await router.routeUpdate(CRED, {
+    const routed = await router.routeUpdate(cred, {
       update_id: updateId++,
       callback_query: {
         id: `cb-${updateId}`,
@@ -200,7 +200,7 @@ async function createHarness() {
     messageId: number,
     more?: Partial<TelegramMessage>
   ) => {
-    const routed = await router.routeUpdate(CRED, {
+    const routed = await router.routeUpdate(cred, {
       update_id: updateId++,
       message: {
         message_id: messageId,
@@ -590,6 +590,34 @@ it('keeps a group reply with the question it is about, and a bare mention out of
   await say('2', 5_003, card)
   expect(h.answer).not.toHaveBeenCalled()
   expect(h.delivered.at(-1)).toBe('2')
+})
+
+it('keeps the bot username in typed code but leaves a bare mention out of the answer', async () => {
+  const h = await createHarness({ ...CRED, botUsername: 'scout_bot' })
+  const dm = {
+    chat: { id: 500001, type: 'private' as const },
+    message_thread_id: undefined,
+    is_topic_message: undefined
+  }
+  h.ask(DM, 'Which snippet?')
+  await vi.waitFor(() => expect(h.sent('Which snippet?')).toHaveLength(1))
+
+  await h.type(500001, 'Maya', '@scout_bot', 5_000, {
+    ...dm,
+    entities: [{ type: 'mention', offset: 0, length: 10 }]
+  })
+  await h.type(500001, 'Maya', 'print("@scout_bot")', 5_001, {
+    ...dm,
+    entities: [{ type: 'code', offset: 0, length: 19 }]
+  })
+  expect(h.answer).toHaveBeenCalledExactlyOnceWith(
+    expect.anything(),
+    { source: 'telegram', externalId: DM },
+    'Which snippet?',
+    { text: 'print("@scout_bot")' },
+    expect.anything()
+  )
+  expect(h.delivered).toEqual(['@scout_bot'])
 })
 
 it("gives the assistant a forwarded text as somebody else's words, and never as an answer", async () => {

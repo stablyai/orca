@@ -318,7 +318,7 @@ export function VoiceMicrophoneSetting({
       <VoiceMicrophoneTestPanel
         phase={test.phase}
         heard={test.heard}
-        level={test.meter.rawLevel}
+        level={test.meter.level}
         modelLabel={readyModel ? speechModelLabel(readyModel, t) : undefined}
         microphoneError={microphoneAccessErrorMessage}
         onStop={test.stopRecording}

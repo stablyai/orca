@@ -36,6 +36,8 @@ import { beginLarkRegistration } from '../../lark/lark-register-client'
 import { LarkApiError } from '../../lark/lark-http-transport'
 import { startTelegramPairing } from '../../telegram/telegram-setup-service'
 import { DECLARED_RPC_CALLERS } from '../../runtime/rpc/callers/declared-rpc-callers.generated'
+import { runBotsDbWorkerInProcess } from '../work/bot-work-worker.test-fixture'
+import { closeBotsDbStores } from '../db-worker/bots-db-worker-entry'
 import { withInMemorySessions } from '../../runtime/construction/test-context/in-memory-session-store-fixture'
 
 const ALL_RPC_METHODS = await loadAllRpcMethods()
@@ -76,7 +78,8 @@ vi.mock('../../lark/lark-register-client', async (importOriginal) => ({
     verificationUriComplete: 'https://accounts.example/qr',
     intervalSec: 5,
     expiresAt: 4_000_000_000_000,
-    region: 'lark'
+    region: 'lark',
+    pollRegion: 'feishu'
   }))
 }))
 vi.mock('../tools/bot-tools-host', async (importOriginal) => ({
@@ -126,7 +129,7 @@ const device: BotShareDevice = {
   botId: AGENT.id,
   accountId: 'acct-mate'
 }
-const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+const TEAMMATE = botShareCallerScopeOf(device, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
 
 let runtime: OrcaRuntimeService
 let dispatcher: RpcDispatcher
@@ -139,6 +142,7 @@ function fake<T>(value: unknown): T {
 
 const hasBots = (...bots: Bot[]) => vi.mocked(runtime.parts.bots.records.list).mockReturnValue(bots)
 beforeEach(() => {
+  runBotsDbWorkerInProcess()
   runtime = new OrcaRuntimeService(
     fake(withInMemorySessions({ getBots: () => [AGENT], getSettings: () => ({}) }))
   )
@@ -154,6 +158,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.useRealTimers()
+  closeBotsDbStores()
   vi.restoreAllMocks()
 })
 
@@ -212,7 +217,7 @@ it('sends a teammate only the GitHub login each org’s row names, and nothing w
     installations: [org('7'), org('9')],
     defaultBotId: 'owners-other-agent'
   }
-  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(
     fake({ call: async () => ({ ok: true, value }), signedInAccount: () => 'owner' })
   )
   const shown = { userId: '102', login: 'mara-lin' }
@@ -286,7 +291,7 @@ it('sends a teammate only the Linear workspaces and Discord servers the agent is
       guild(otherGuild, 'mara-private-server', [shownId])
     ]
   }
-  vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(
+  vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(
     fake({
       call: async (path: string) => ({
         ok: true,
@@ -410,10 +415,9 @@ it('holds a teammate’s Slack member lookup to the shared agent’s own Slack w
   }
 })
 
-it('refuses a teammate’s Teams setup on the agent’s own computer, and shows them the company by its name', async () => {
-  const handled = vi.spyOn(runtime, 'getConnectorCloud').mockReturnValue(null)
+it('refuses a teammate “It’s me” in Teams, which links the owner’s account, and shows them the company by its name', async () => {
+  const handled = vi.spyOn(runtime.parts.bots, 'getConnectorCloud').mockReturnValue(null)
   // Called straight, whatever a screen hides.
-  expect(await refusalOf('bots.teams.setUp', { botId: AGENT.id })).toBe('refused')
   expect(await refusalOf('bots.teams.linkMe', { pressed: 'sealed' })).toBe('refused')
   expect(handled).not.toHaveBeenCalled()
   const company = {
@@ -588,7 +592,7 @@ function twoLinkedAgents(): void {
       { at: 1, path: '/im/v1/messages?token=SECRET', httpStatus: 400, code: 1, message: 'SECRET' }
     ]
   })
-  Reflect.set(runtime, 'telegramHost', {
+  Reflect.set(runtime.parts.bots, 'telegramHost', {
     listBotStatuses: () => [telegram('7001', LINKED.id), telegram('7002', OTHER.id)],
     getCredential: () => ({ botToken: '7001:SECRET', ownerUserId: '9', canJoinGroups: true }),
     getPollerDiagnostics: () => ({
@@ -598,7 +602,7 @@ function twoLinkedAgents(): void {
       apiErrors: [{ at: 1, method: 'getMe', httpStatus: 401, kind: 'unauthorized', url: 'SECRET' }]
     })
   })
-  Reflect.set(runtime, 'larkHost', {
+  Reflect.set(runtime.parts.bots, 'larkHost', {
     listAppStates: async () => [lark('cli_shared', LINKED.id), lark('cli_other', OTHER.id)],
     credentialStore: { getApp: async () => ({ botId: LINKED.id, ownerOpenId: 'ou_1' }) },
     router: { clearPairingCode: () => {} }
@@ -658,7 +662,7 @@ it('answers a teammate’s Check again without Lark’s own words when Lark fail
   twoLinkedAgents()
   const refused = { httpStatus: 500, code: 1, apiMessage: 'SECRET words', path: '/bot/v3/info' }
   const probeAccess = vi.fn().mockRejectedValue(new LarkApiError(refused))
-  Reflect.set(runtime.larkHost!, 'getRestClient', () => ({ probeAccess }))
+  Reflect.set(runtime.parts.bots.larkHost!, 'getRestClient', () => ({ probeAccess }))
   const answer = { ok: false, error: 'connect_failed' }
   expect(await call(TEAMMATE, 'bots.lark.checkApproval', { appId: 'cli_shared' })).toEqual(answer)
   // Orca's own code stays: the setup window stops asking on it.
@@ -724,6 +728,11 @@ it('holds every connector call a teammate may make to the shared agent', async (
     ],
     'bots.lark.exportDiagnostics': [(of) => of.lark],
     'bots.teams.state': [(of) => of.agent],
+    'bots.teams.offered': [],
+    'bots.teams.setUp': [(of) => of.agent],
+    'bots.teams.redeem': [(of) => ({ ...of.agent, result: 'r'.repeat(43) })],
+    'bots.teams.cancel': [(of) => of.agent],
+    'bots.teams.wait': [(of) => ({ ...of.agent, tripId: crypto.randomUUID() })],
     'bots.teams.disconnect': [
       (of) => ({ ...of.agent, ...of.teams }),
       (of) => ({ ...own, ...of.teams })
@@ -775,7 +784,7 @@ async function savedAfter(...changes: Record<string, unknown>[]): Promise<Bot> {
   const firstAnswer = async () => {
     installed = ['7', '8', '9', '10']
   }
-  runtime.connectorGitHubInstallations = fake({ ids: () => installed, firstAnswer })
+  runtime.parts.bots.connectorGitHubInstallations = fake({ ids: () => installed, firstAnswer })
   vi.spyOn(runtime.parts.bots.records, 'update').mockImplementation(async (_id, edit) => {
     const change = typeof edit === 'function' ? edit(saved) : edit
     saved = change ? applyBotUpdates(saved, change) : saved
@@ -819,7 +828,7 @@ it('takes GitHub off the agent with its last org, as for the owner, and only the
 
 it('never answers a GitHub change as saved while the host has no list of orgs', async () => {
   const update = vi.spyOn(runtime.parts.bots.records, 'update')
-  runtime.connectorGitHubInstallations = fake({ ids: () => [], firstAnswer: async () => {} })
+  runtime.parts.bots.connectorGitHubInstallations = fake({ ids: () => [], firstAnswer: vi.fn() })
   await expect(
     call(TEAMMATE, 'bots.connection.set', { botId: AGENT.id, ...off('github', '7') })
   ).rejects.toThrow('Something went wrong. Try again.')
@@ -830,8 +839,8 @@ it('never lets a teammate overwrite unreadable credentials, which every agent sh
   const recoverWith = vi.fn()
   const failed = { status: 'failed', reason: 'credentials_unreadable' }
   const lifecycle = { ensureStarted: async () => failed, recoverWith, credentialFilePath: () => '' }
-  Reflect.set(runtime, 'telegramHostLifecycle', lifecycle)
-  Reflect.set(runtime, 'larkHostLifecycle', lifecycle)
+  Reflect.set(runtime.parts.bots, 'telegramHostLifecycle', lifecycle)
+  Reflect.set(runtime.parts.bots, 'larkHostLifecycle', lifecycle)
   hasBots(LINKED)
   const refused = { ok: false, error: 'credentials_unreadable' }
   expect(await call(TEAMMATE, 'bots.telegram.startPairing', { botId: LINKED.id })).toEqual(refused)

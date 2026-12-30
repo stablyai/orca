@@ -132,7 +132,9 @@ async function finishedBotChatsByLastUse(
     chatsByBot.set(bot, chats)
   }
   const itemsStore =
-    chatsByBot.size > 0 ? await runtime.botItems?.existingStore?.().catch(() => null) : null
+    chatsByBot.size > 0
+      ? await runtime.parts.bots.botItems?.existingStore?.().catch(() => null)
+      : null
   for (const [bot, chats] of chatsByBot) {
     const held = itemsStore
       ? await itemsStore

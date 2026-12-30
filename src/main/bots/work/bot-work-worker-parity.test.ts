@@ -92,12 +92,16 @@ describe('the work record through the bots DB worker', () => {
         { sessionId, workspaceId: BOT_HOME }
       )({ taskId: `task-${dispatchId}`, dispatchId })
     const callForget = (callerSessionId: string, pairedDeviceId?: string) => {
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.work.forget reads only pairedDeviceId, runtime.bots.{assertEnabled,list}, and runtime.botWork.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: bots.work.forget reads only pairedDeviceId, runtime.parts.bots.records.{assertEnabled,list}, and runtime.parts.bots.botWork.
       const context = {
         pairedDeviceId,
         runtime: {
-          parts: { bots: { records: { assertEnabled: () => {}, list: () => [BOT] } } },
-          botWork: record
+          parts: {
+            bots: {
+              botWork: record,
+              records: { assertEnabled: () => {}, list: () => [BOT] }
+            }
+          }
         }
       } as unknown as RpcContext
       return forgetMethod.handler({ callerSessionId }, context)
