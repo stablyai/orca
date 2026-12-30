@@ -786,7 +786,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'files.readChunk': CALLERS_23,
   'files.readDir': CALLERS_23,
   'files.readDocPreview': CALLERS_22,
-  'files.readDocPreviewChunk': CALLERS_10,
+  'files.readDocPreviewChunk': CALLERS_22,
   'files.readPreview': CALLERS_23,
   'files.readTerminalArtifact': CALLERS_8,
   'files.readTerminalArtifactChunk': CALLERS_8,
