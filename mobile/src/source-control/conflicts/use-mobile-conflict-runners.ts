@@ -8,11 +8,10 @@ import {
   mobileConflictNeedsNewerHostMessage
 } from './mobile-source-control-conflict-actions'
 import type { MobileGitStatusEntryView } from '../changes/mobile-source-control-screen-state'
-
-type SendGitRequest = (method: string, params?: Record<string, unknown>) => Promise<unknown>
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
 
 type Params = {
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendMobileGitRequest
   runGitAction: (actionId: string, method: string, p: Record<string, unknown>) => Promise<boolean>
   runGitWorkflow: (actionId: string, runner: () => Promise<void>) => Promise<boolean>
 }

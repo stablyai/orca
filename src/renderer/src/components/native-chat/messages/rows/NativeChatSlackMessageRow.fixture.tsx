@@ -92,7 +92,7 @@ function AgentReply(): React.JSX.Element {
     }
   })
   return (
-    <NativeChatSlackPeopleContext value={new Map([['U0SAM', 'Sam Lee']])}>
+    <NativeChatSlackPeopleContext value={{ slack: new Map([['U0SAM', 'Sam Lee']]), teams: null }}>
       <div className="native-chat-appearance p-4">
         {message ? (
           <MessageRow message={message} expandSignal={false} onScrollMessageToTop={() => {}} />

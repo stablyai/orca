@@ -121,7 +121,8 @@ async function purgeWslMovedRows({
     })
   } finally {
     // The rows left memory either way; derived projects and every window's catalog re-read.
-    const { notifyReposChanged } = await import('../../../ipc/repos/repos-changed-notification')
+    const { notifyReposChanged } =
+      await import('../../../runtime/events/repos-changed-notification')
     notifyReposChanged(null)
   }
   noteWslMovedRowPurgeOutcome('purged')

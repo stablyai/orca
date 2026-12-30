@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
+import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
 import { useMobileNativeChatSendWithPin } from './use-mobile-native-chat-send-with-pin'
@@ -52,7 +53,7 @@ export type MobileNativeChatListHandle = {
   /** That send failed, so no row is coming. */
   forgetSentRow?: () => void
   /** The pinned send was answered: its row may leave the chat, as when it goes to the queue. */
-  sentRowAnswered?: () => void
+  sentRowAnswered?: (messageId?: string) => void
 }
 
 export type MobileNativeChatTailFollow = {
@@ -65,6 +66,8 @@ export type MobileNativeChatTailFollow = {
     pinnedTurn: () => boolean
     onSendPinned: () => void
     onSentRowGone: (fromEnd: number) => void
+    onLeaveTail: () => void
+    onReturnToTail: () => void
   }
   showJumpToTail: boolean
   pinToTail: (event?: LayoutChangeEvent) => void
@@ -72,6 +75,7 @@ export type MobileNativeChatTailFollow = {
   jumpToTail: () => void
   /** Runs a send; once it lands, follows the tail unless the list pinned the sent row. */
   sendWithPin: (send: () => Promise<boolean>) => Promise<boolean>
+  onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
   beginUserScroll: () => void
   endUserDrag: (event: MobileScrollTailEvent) => void
@@ -219,6 +223,11 @@ export function useMobileNativeChatTailFollow(args: {
     jumpToTail
   })
 
+  // The receipt belongs to the actual send, which may have waited offline.
+  const onStructuredSendSettled = useCallback((clientMessageId: string) => {
+    listRef.current?.sentRowAnswered?.(agentJournalSubmissionKey(clientMessageId))
+  }, [])
+
   const onSendPinned = useCallback(() => {
     forgetMobileNativeChatPlace(scopeKeyRef.current)
     clearUserScrollSettle()
@@ -338,13 +347,16 @@ export function useMobileNativeChatTailFollow(args: {
       onPlaceRestored,
       pinnedTurn: pinned.active,
       onSendPinned,
-      onSentRowGone
+      onSentRowGone,
+      onLeaveTail: releaseFollow,
+      onReturnToTail: jumpToTail
     },
     showJumpToTail,
     pinToTail,
     pinToTailAfterContentResize,
     jumpToTail,
     sendWithPin,
+    onStructuredSendSettled,
     releaseFollow,
     beginUserScroll,
     endUserDrag,

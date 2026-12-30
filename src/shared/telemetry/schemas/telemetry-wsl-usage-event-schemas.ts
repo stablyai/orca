@@ -4,6 +4,10 @@ import {
   WSL_BRIDGE_STAYS_ON_REASON_VALUES
 } from '#shared/remote-runtime/wsl-hosts/wsl-bridge-hold-reason'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  wslMovePathConflictWithSchema,
+  wslMoveUnverifiableReasonsSchema
+} from './telemetry-wsl-move-event-schemas'
 
 // Counts only ever leave as these buckets, so a payload can't single out an install by an exact tally.
 export const WSL_USAGE_COUNT_BUCKETS = ['0', '1', '2-5', '6-20', '21+'] as const
@@ -82,6 +86,9 @@ export const wslUsageSnapshotSchema = lazyZodSchema(() =>
         .min(1)
         .max(WSL_BRIDGE_HOLD_REASON_VALUES.length)
         .optional(),
+      /** The same two as in `wsl_move`, for `blocked_unverifiable` and `left_host_path_conflict`. */
+      wsl_bridge_hold_unverifiable_reasons: wslMoveUnverifiableReasonsSchema.optional(),
+      wsl_bridge_hold_path_conflict_with: wslMovePathConflictWithSchema.optional(),
       /**
        * Whether `orca serve` ever ran on this profile, from builds that mark it. That server hosts no
        * WSL distro and sends no event, so one whose app is never opened is missing here.

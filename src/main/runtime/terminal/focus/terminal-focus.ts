@@ -66,7 +66,7 @@ export class TerminalFocus {
       if (!pty.pty.connected) {
         throw new Error('terminal_exited')
       }
-      if (!navigateHost || !this.host.getNotifier()?.revealTerminalSession) {
+      if (!navigateHost || !this.host.getNotifier()) {
         return {
           handle,
           tabId: this.host.paneOfPty(pty.pty).tabId ?? pty.record.tabId,
@@ -93,7 +93,7 @@ export class TerminalFocus {
             }
           }
           const notifier = this.host.getNotifier()
-          if (!notifier?.revealTerminalSession) {
+          if (!notifier) {
             return {
               handle,
               tabId: this.host.paneOfPty(live.pty).tabId ?? live.record.tabId,
@@ -145,7 +145,7 @@ export class TerminalFocus {
         navigated: false
       }
     }
-    if (!this.host.getNotifier()?.focusTerminal) {
+    if (!this.host.getNotifier()) {
       return {
         handle,
         tabId: leaf.tabId,
@@ -169,7 +169,7 @@ export class TerminalFocus {
           }
         }
         const notifier = this.host.getNotifier()
-        if (!notifier?.focusTerminal) {
+        if (!notifier) {
           return {
             handle,
             tabId: liveLeaf.tabId,
@@ -200,7 +200,7 @@ export class TerminalFocus {
 
   async revealPane(target: TerminalPaneRevealTarget): Promise<RuntimeTerminalReveal> {
     const notifier = this.host.getNotifier()
-    if (!notifier?.revealTerminalPane) {
+    if (!notifier) {
       throw new Error('renderer_unavailable')
     }
     return { ...target, navigated: await notifier.revealTerminalPane(target) }

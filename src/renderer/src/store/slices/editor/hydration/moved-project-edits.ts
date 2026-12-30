@@ -38,6 +38,25 @@ export function textOfClosedTab(
   return editorDrafts ? unsavedTextOfTab({ editorDrafts }, file) || undefined : undefined
 }
 
+/** Texts whose tab another client closed, and which no other window showed. */
+const onlyInThisWindow = new WeakSet<object>()
+
+export function isOnlyInThisWindow(draft: object): boolean {
+  return onlyInThisWindow.has(draft)
+}
+
+export function draftToRecover(
+  file: OpenFile,
+  content: string,
+  isOnlyCopy: boolean
+): PersistedOpenFile {
+  const draft = movedDraft(file, content)
+  if (isOnlyCopy) {
+    onlyInThisWindow.add(draft)
+  }
+  return draft
+}
+
 export function movedDraft(file: OpenFile, content: string): PersistedOpenFile {
   return {
     filePath: file.filePath,

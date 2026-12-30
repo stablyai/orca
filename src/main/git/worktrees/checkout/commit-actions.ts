@@ -253,7 +253,7 @@ export async function applyCommit(
         stderr
       )
         ? 'Commit or stash your changes, then try again.'
-        : NO_COMMIT_CREATED
+        : (gitFailureLine(stderr) ?? NO_COMMIT_CREATED)
     }
   })
 }

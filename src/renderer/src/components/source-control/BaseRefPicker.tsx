@@ -55,7 +55,11 @@ export function BaseRefPicker({
   const [baseRefQuery, setBaseRefQuery] = useState('')
   const [baseRefResults, setBaseRefResults] = useState<string[]>([])
   const [isSearchingBaseRefs, setIsSearchingBaseRefs] = useState(false)
+  const [failedSearchKey, setFailedSearchKey] = useState<string | null>(null)
   const baseRefResultsListRef = useRef<HTMLDivElement>(null)
+  const trimmedQuery = baseRefQuery.trim()
+  const currentSearchKey = ownerHostId ? `${ownerHostId}\0${repoId}\0${trimmedQuery}` : null
+  const baseRefSearchFailed = currentSearchKey !== null && failedSearchKey === currentSearchKey
 
   // Radix scroll-lock cancels list wheel events; scroll manually as CommandList does.
   useEffect(() => {
@@ -105,30 +109,34 @@ export function BaseRefPicker({
     }
     if (!isRuntimeRepoRefSearchQueryWithinLimit(baseRefQuery)) {
       setBaseRefResults([])
+      setFailedSearchKey(null)
       setIsSearchingBaseRefs(false)
       return
     }
-    const trimmedQuery = baseRefQuery.trim()
-    if (trimmedQuery.length < 2 || !ownerHostId) {
+    if (trimmedQuery.length < 2 || !ownerHostId || !currentSearchKey) {
       setBaseRefResults([])
+      setFailedSearchKey(null)
       setIsSearchingBaseRefs(false)
       return
     }
 
     let stale = false
     setIsSearchingBaseRefs(true)
+    setFailedSearchKey(null)
 
     const timer = window.setTimeout(() => {
       void searchRuntimeRepoBaseRefs(ownerHostId, repoId, trimmedQuery, 20)
         .then((results) => {
           if (!stale) {
             setBaseRefResults(results)
+            setFailedSearchKey(null)
           }
         })
         .catch((err) => {
-          console.error('[BaseRefPicker] searchBaseRefs failed', err)
           if (!stale) {
+            console.error('[BaseRefPicker] searchBaseRefs failed', err)
             setBaseRefResults([])
+            setFailedSearchKey(currentSearchKey)
           }
         })
         .finally(() => {
@@ -142,7 +150,7 @@ export function BaseRefPicker({
       stale = true
       window.clearTimeout(timer)
     }
-  }, [baseRefQuery, ownerHostId, repoId, viewActive])
+  }, [baseRefQuery, currentSearchKey, ownerHostId, repoId, trimmedQuery, viewActive])
 
   const effectiveBaseRef = currentBaseRef ?? probedDefaultBranchRef(defaultBaseRef, baseRefResults)
   const labels = branchRefLabels(baseRefResults)
@@ -216,8 +224,15 @@ export function BaseRefPicker({
         </p>
       ) : null}
 
-      {!isSearchingBaseRefs && baseRefQuery.trim().length >= 2 ? (
-        baseRefResults.length > 0 ? (
+      {!isSearchingBaseRefs && trimmedQuery.length >= 2 ? (
+        baseRefSearchFailed ? (
+          <p role="alert" className="text-xs text-destructive">
+            {t(
+              'auto.components.right.sidebar.CreatePullRequest.branchDiscoveryFailed',
+              'Branch discovery failed.'
+            )}
+          </p>
+        ) : baseRefResults.length > 0 ? (
           <div
             ref={baseRefResultsListRef}
             className="max-h-[min(12rem,40vh)] overflow-y-auto overflow-x-hidden rounded-md border border-border/50 scrollbar-sleek"
@@ -231,6 +246,7 @@ export function BaseRefPicker({
                     // Return to rest after selection so search results cannot imply the new pin is still pending.
                     setBaseRefQuery('')
                     setBaseRefResults([])
+                    setFailedSearchKey(null)
                     onSelect(ref)
                   }}
                   className={`flex w-full items-center justify-between rounded-sm px-3 py-2 text-left text-sm transition-colors hover:bg-muted/60 ${
@@ -239,7 +255,9 @@ export function BaseRefPicker({
                       : 'text-foreground'
                   }`}
                 >
-                  <span className="truncate">{labels.get(ref)}</span>
+                  <span className="truncate" title={labels.get(ref)}>
+                    {labels.get(ref)}
+                  </span>
                   {effectiveBaseRef === ref ? (
                     <span className="text-[10px] uppercase tracking-[0.18em]">
                       {t('auto.components.settings.BaseRefPicker.d166ff883d', 'Current')}

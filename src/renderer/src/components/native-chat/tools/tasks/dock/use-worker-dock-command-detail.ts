@@ -14,11 +14,12 @@ export function useWorkerDockCommandDetail(
   held: WorkerDockRowView,
   sessionId: string,
   target: RuntimeClientTarget
-): { exact: string | null; copy: () => Promise<boolean> } {
+): { exact: string | null; loading: boolean; copy: () => Promise<boolean> } {
   const holder = useRef<Holder | null>(null)
   const [exact, setExact] = useState<string | null>(null)
   // The held row, session and target as this instance opened; they never retarget while it is up.
   const [opened] = useState(() => ({ tuple: held.commandDetail, sessionId, target }))
+  const [loading, setLoading] = useState(() => Boolean(opened.tuple))
   useEffect(() => {
     if (holder.current === null) {
       holder.current = {
@@ -36,16 +37,23 @@ export function useWorkerDockCommandDetail(
     const current = holder.current
     current.mounted += 1
     const live = () => current.mounted > 0
+    if (!current.detail) {
+      setLoading(false)
+    }
     const stopLost = current.detail?.opening.onLost(() => {
       if (live()) {
         setExact(null)
+        setLoading(false)
       }
     })
     if (current.detail && !current.read) {
       current.read = true
       void current.detail.read().then((text) => {
-        if (live() && text !== null && current.detail?.opening.valid()) {
-          setExact(text)
+        if (live()) {
+          if (text !== null && current.detail?.opening.valid()) {
+            setExact(text)
+          }
+          setLoading(false)
         }
       })
     }
@@ -71,5 +79,5 @@ export function useWorkerDockCommandDetail(
     }
     return wrote
   }, [])
-  return { exact, copy }
+  return { exact, loading, copy }
 }

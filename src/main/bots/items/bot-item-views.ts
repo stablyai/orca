@@ -4,9 +4,9 @@ import { botItemDescriptionSnippet } from '../../../shared/bots/items/bot-item-d
 import {
   botItemEventId,
   type BotItem,
+  type BotItemCommentMail,
   type BotItemEvent
 } from '../../../shared/bots/items/bot-items'
-import type { BotItemCommentMail } from '#shared/bots/items/bot-item-comment-wait'
 import { botItemQuestionView } from '../../../shared/bots/items/bot-item-question-view'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import type { OrchestrationReaderClient } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
@@ -49,7 +49,7 @@ export async function botItemViewsFromRows(
     names.has(id)
       ? (names.get(id) ?? null)
       : (names.set(id, bots.find((b) => b.id === id)?.name ?? null).get(id) ?? null)
-  return items.map((given): BotItem => {
+  return items.map((given): BotItem & Required<Pick<BotItem, 'wait'>> => {
     const item = byUid.get(given.uid) ?? given
     const question = rows.questions[item.uid]
     const wait = rows.waits[item.uid]

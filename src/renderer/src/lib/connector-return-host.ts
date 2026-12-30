@@ -1,5 +1,6 @@
 import { CONNECT_UPDATE_HOST } from '@/lib/host-copy/bot-host-copy'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
+import { sharedBotHostsAnswered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { refreshRuntimeEnvironmentCatalogWithResult } from '@/runtime/rpc/environment-revisions/runtime-environment-pairing-refresh'
 import { CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
@@ -234,6 +235,9 @@ export async function isCurrentPairedConnectorReturn(
   if (host?.kind !== 'runtime' || record.expiresAt <= Date.now()) {
     forgetPairedConnectorReturn(source, record)
     return false
+  }
+  if (getRuntimeEnvironmentRevision(host.environmentId) === undefined) {
+    await sharedBotHostsAnswered()
   }
   const revision = getRuntimeEnvironmentRevision(host.environmentId)
   // A cold renderer may not have loaded the catalog yet. Distinguish that from removal.

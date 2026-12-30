@@ -1,3 +1,7 @@
+import {
+  ORCAD_RECLAIM_STALE_LOCK_FLAG,
+  ORCAD_STALE_LOCK_DATA_ROOT_FLAG
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import type { RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 
 /**
@@ -47,4 +51,21 @@ export function posixEndedPidNamespaceShellFunction(host: RemoteHostPlatform): s
       'orcad_owner_ns_ended() { [ -n "$orcad_pns" ] && [ -n "$orcad_lboot" ] && [ -n "$orcad_lmid" ] && [ "$3" = "$orcad_lmid" ] && [ "${2%:*}" = "${orcad_lboot%:*}" ] || return 1; ' +
       'case "$2" in */?*) ;; *) return 1 ;; esac; [ "${2##*/}" != "$orcad_pns" ] && orcad_path_is_local "$1" && orcad_pns_ended "${2##*/}" "$1"; };'
   ]
+}
+
+/**
+ * `orcad_lk_reclaimed`: the slot's own server proved that a same-boot lock's holder in another PID
+ * namespace (a killed container) is dead, and cleared exactly the lock it checked. The guard asks it
+ * instead of judging, so both agree, and no launch marker changes before that answer. Only a REFUSED
+ * socket is worth asking about, and a Node slot without the command would start serving.
+ */
+export function posixReclaimEndedHolderShellFunction(host: RemoteHostPlatform): string[] {
+  const reclaim = `${ORCAD_RECLAIM_STALE_LOCK_FLAG} ${ORCAD_STALE_LOCK_DATA_ROOT_FLAG} "$orcad_ud" --yes`
+  return host.os === 'darwin'
+    ? []
+    : [
+        'orcad_lk_reclaimed() { [ "${orcad_leg_probe:-$orcad_ns_probe}" = REFUSED ] || return 1; ' +
+          `( unset BUN_BE_BUN BUN_OPTIONS; if [ -x "$orcad_standalone" ]; then "$orcad_standalone" ${reclaim}; ` +
+          `else grep -qF -- ${ORCAD_RECLAIM_STALE_LOCK_FLAG} "$orcad_server" && orcad_pick_rt && "$orcad_runtime" "$orcad_launcher" ${reclaim}; fi ) >/dev/null 2>&1 </dev/null; };`
+      ]
 }

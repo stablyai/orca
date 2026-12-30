@@ -112,7 +112,15 @@ export type BrowserContextMenuRequestedEvent = BrowserContextMenuTarget & {
   extensionMenu?: BrowserExtensionContextMenuPayload
 }
 
+export type BrowserFrameSpellingSelection = {
+  browserPageId: string
+  menuId: number
+  word: string
+}
+
 export type ContextMenuSpelling = {
+  /** Only a local suggestion from a nested frame needs its original target restored. */
+  frameMenuId?: number
   suggestions: string[]
   /** Empty when the word under the cursor is spelled correctly. */
   misspelledWord: string
@@ -135,6 +143,8 @@ export type BrowserTargetUrlChangedEvent = {
 
 export type BrowserOpenLinkInOrcaTabEvent = {
   browserPageId: string
+  /** Id for the new tab's page, which main ties to its opener. */
+  openedPageId: string
   url: string
   activate?: boolean
   referrerToken?: string

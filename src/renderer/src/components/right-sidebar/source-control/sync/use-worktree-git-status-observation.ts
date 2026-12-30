@@ -328,6 +328,7 @@ export function useWorktreeGitStatusObservation(
   })
 
   useGitStatusPushSignalRefresh({
+    activeExecutionHostId,
     activeRepoId,
     activeWorktreeId,
     activeWorktreePath: worktreePath,
