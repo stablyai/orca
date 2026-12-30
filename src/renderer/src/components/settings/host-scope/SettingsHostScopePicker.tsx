@@ -51,12 +51,12 @@ export function SettingsHostScopePicker({
   const selectedEnvironmentAvailable = environments.some(
     (environment) => environment.id === scopeEnvironmentId
   )
+  const localLabel = translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
   const options: SettingsSearchableSelectOption[] = [
     {
       value: LOCAL_VALUE,
-      label:
-        renames.get(LOCAL_EXECUTION_HOST_ID) ??
-        translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
+      label: renames.get(LOCAL_EXECUTION_HOST_ID) ?? localLabel,
+      keywords: [localLabel]
     },
     ...environments
       .filter((environment) => scope.available || environment.id !== scopeEnvironmentId)
