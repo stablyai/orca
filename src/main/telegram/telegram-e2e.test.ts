@@ -448,7 +448,7 @@ describe('Telegram connector offline E2E', () => {
     say(12, created)
     say(11, { text: '!stop' })
     say(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
-    say(12, { text: '🎉' })
+    say(12, { text: '🎉 1️⃣' })
     say(12, { text: `Book ${'a table '.repeat(12)}` })
     say(11, { text: 'and the cake' })
     // The person's own names: from the start, before any words, and waiting behind the first words.
