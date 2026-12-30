@@ -582,14 +582,20 @@ it('moves the whole visible history without losing failed sends or publishing a 
   const target = await install('chat-move-target')
   const saved = store.getRecord('chat-move-target')
   expect(saved?.movedFrom).toMatchObject(movedFrom)
-  expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 1)
+  expect(saved?.movedFrom?.through?.sequence).toBe(visible.length + 2)
   expect(owedHistoryCatchUp(saved)?.linkId).toBe('rewind-move-chat-move-target')
   expect((await target.reads.submission('failed'))?.dispatchState).toBe('rejected')
   expect((await target.reads.submission('uncertain'))?.dispatchState).toBe('unknown')
   goal.status = 'paused'
   stopped.userItemId = 'orca:asked'
   const history = await target.reads.continuationContext()
-  expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual(visible)
+  expect(history.items.map(({ itemId, body }) => [itemId, body])).toEqual([
+    ...visible,
+    [
+      'orca:moved-from',
+      { kind: 'status', presentation: 'moved-from', text: `Moved from ${movedFrom.label}` }
+    ]
+  ])
   const again = await packChat(database, 'chat-move-target', 'machine')
   expect(again.file.byteLength).toBeGreaterThan(3500000)
   const path = join(dest, 'chat-moves', `in-${file.id}`)
@@ -747,7 +753,7 @@ it('recovers lost move answers, including when the destination moved on and was 
   expect(await middle.moveChat({ action: 'cancel', identity })).toBe('arrived')
   expect((await store(a)).getRecord(sessionId)).toBeNull()
   const through = middle.requireWritableRecord(targetSessionId).movedFrom?.through
-  expect(through?.sequence).toBe(2)
+  expect(through?.sequence).toBe(3)
   const next = await packChat(await database(b), targetSessionId, targetInstallationId)
   expect(await middle.moveChat({ ...lock, identity: onward, label: 'C', proof: next.proof })).toBe(
     'locked'

@@ -22987,7 +22987,13 @@
         "permissionNextMessage": "{{mode}}은(는) 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "permissionOwnNextMessage": "{{agent}} 설정은 다음 메시지부터 적용됩니다. 지금 적용하려면 이 응답을 중지하세요.",
         "codexModelRerouted": "Codex가 모델을 전환했습니다: {{from}} → {{to}}.",
-        "dshSandboxKept": "이 채팅은 DeepSeek Harness 샌드박스가 켜진 상태로 저장되었으므로 명령과 파일 변경이 샌드박스에서 시작됩니다. 전체 액세스 모드에서는 Orca가 샌드박스 밖에서 실행하는 요청을 자동으로 승인합니다. 샌드박스 없이 작업하려면 새 채팅을 시작하세요."
+        "dshSandboxKept": "이 채팅은 DeepSeek Harness 샌드박스가 켜진 상태로 저장되었으므로 명령과 파일 변경이 샌드박스에서 시작됩니다. 전체 액세스 모드에서는 Orca가 샌드박스 밖에서 실행하는 요청을 자동으로 승인합니다. 샌드박스 없이 작업하려면 새 채팅을 시작하세요.",
+        "moveContinued": "Orca가 에이전트에게 계속하도록 요청했습니다.",
+        "moveContinueRefused": "이동 후 Orca가 이 채팅을 계속할 수 없습니다. 메시지를 보내 계속하세요.",
+        "moveContinueUnconfirmed": "이동 후 Orca가 이 에이전트에게 계속하도록 요청했지만 실제로 계속했는지 확인할 수 없습니다. 다른 메시지를 보내기 전에 최신 응답을 확인하세요.",
+        "moveNotConnected": "이동 후 Orca가 이 채팅에 다시 연결할 수 없어 에이전트에게 계속하도록 요청하지 않았습니다.",
+        "orcaStopMove": "채팅을 옮길 때 이 응답이 진행 중이었습니다.",
+        "movedFrom": "이동 전 위치"
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",
@@ -24619,7 +24625,8 @@
         "keepHere": "여기에 유지",
         "notThere": "채팅이 {{computer}}에 없습니다.",
         "cannotReach": "{{computer}}에 연결할 수 없습니다. 채팅이 이미 그곳에 있을 수 있습니다.",
-        "movingTo": "{{computer}}(으)로 이동하는 중…"
+        "movingTo": "{{computer}}(으)로 이동하는 중…",
+        "pictureElsewhere": "사진이 {{computer}}에 있습니다"
       }
     },
     "tab": {

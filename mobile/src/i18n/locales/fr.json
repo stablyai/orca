@@ -743,7 +743,8 @@
       "changedInChat": "Modifié dans ce chat · {{when}}",
       "changedAt": "Modifié · {{when}}",
       "botOfflineSkillsInWsl": "Skills non chargées depuis des projets WSL hors ligne : {{projects}}. Pour les utiliser, copiez leurs dossiers de skills dans les skills propres à {{bot}} dans ses paramètres sur l’ordinateur.",
-      "botOfflineSkillsOnDrive": "Skills non chargées depuis des projets hors ligne sur un lecteur Windows : {{projects}}. Consultez chaque projet dans la barre latérale sur l’ordinateur pour savoir comment l’ouvrir, puis démarrez un nouveau chat."
+      "botOfflineSkillsOnDrive": "Skills non chargées depuis des projets hors ligne sur un lecteur Windows : {{projects}}. Consultez chaque projet dans la barre latérale sur l’ordinateur pour savoir comment l’ouvrir, puis démarrez un nouveau chat.",
+      "movedFrom": "Déplacé depuis"
     },
     "ciResultLine": {
       "failingLead": "CI en échec sur",
@@ -758,7 +759,8 @@
       "rebootUnnamed": "Le serveur distant a redémarré pendant cette réponse.",
       "remote": "Orca sur {{machine}} s'est arrêté pendant que cette réponse était en cours.",
       "unnamedServer": "le serveur distant",
-      "update": "Orca sur {{machine}} a redémarré pour une mise à jour pendant que cette réponse était en cours."
+      "update": "Orca sur {{machine}} a redémarré pour une mise à jour pendant que cette réponse était en cours.",
+      "move": "Cette réponse était en cours lorsque le chat a été déplacé."
     },
     "interruptedContinue": {
       "failed": "Impossible de poursuivre cette conversation. Réessayez ou envoyez un message.",
@@ -1992,6 +1994,12 @@
       "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
       "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat.",
       "openInItems": "Ouvrir dans Éléments"
+    },
+    "moveNote": {
+      "continued": "Orca a demandé à l’agent de poursuivre.",
+      "refused": "Orca n’a pas pu poursuivre ce chat après le déplacement. Envoyez un message pour le poursuivre.",
+      "unconfirmed": "Orca a demandé à cet agent de poursuivre après le déplacement, mais n’a pas pu confirmer qu’il l’a fait. Vérifiez sa dernière réponse avant d’envoyer un autre message.",
+      "notConnected": "Orca n’a pas pu reconnecter ce chat après le déplacement et n’a donc pas demandé à l’agent de poursuivre."
     }
   },
   "common": {

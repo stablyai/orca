@@ -1,5 +1,6 @@
 // Continue interrupted work only after opt-in; verify prior actions and attribute the instruction to Orca.
 
+import { moveContinuationNote } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionRefusalReference,
@@ -207,7 +208,7 @@ type PendingStructuredAgentSessionContinuation =
 
 /** Return at handover/start failure, or optional acceptance; await provider verdict separately from batch slots. */
 export async function startStructuredAgentSessionContinuation(
-  deps: StructuredAgentSessionContinuationDeps,
+  host: StructuredAgentSessionContinuationDeps,
   sessionId: string,
   marker: Pick<AgentSessionResumeMarker, 'activity'> & {
     accountMove?: true
@@ -215,6 +216,9 @@ export async function startStructuredAgentSessionContinuation(
   },
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {
+  const deps: typeof host = marker.chatMove
+    ? { ...host, note: (id, text, tone) => host.note(id, moveContinuationNote(text), tone) }
+    : host
   let started: PendingStructuredAgentSessionContinuation
   try {
     started = await sendContinuation(deps, sessionId, marker, continuationId)

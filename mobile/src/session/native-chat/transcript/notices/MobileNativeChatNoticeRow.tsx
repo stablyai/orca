@@ -1,3 +1,4 @@
+import { isMoveCatchUpRow } from '../../../../../../src/shared/agent-session/lifecycle/agent-session-moved-to'
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -136,6 +137,9 @@ export function MobileNativeChatNoticeRow({
   if (mobileNativeChatIsBotNotice(notice)) {
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
+  if (isMoveCatchUpRow(cardId)) {
+    return null
+  }
   const look = nativeChatNoticeLook(notice, cardId)
   const lineText = noticeLineText(notice, names, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
@@ -213,6 +217,13 @@ export function MobileNativeChatNoticeRow({
       return <MobileNativeChatHarnessSwitchedDivider look={look} fontScale={fontScale} />
     case 'automatic-switch':
       return <MobileNativeChatAutomaticSwitchDivider look={look} fontScale={fontScale} />
+    case 'moved-from':
+      return (
+        <MobileNativeChatDivider
+          label={`${copy.movedFrom} ${look.computer}`}
+          fontScale={fontScale}
+        />
+      )
     case 'forked-from': {
       const { sourceName, sourceSessionId } = look
       const divider = (

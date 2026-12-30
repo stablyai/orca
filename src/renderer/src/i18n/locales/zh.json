@@ -22884,7 +22884,13 @@
         "harnessSwitched": "已从 {{from}} 切换到 {{to}}",
         "changedFromCli": "已从命令行更改 · {{when}}",
         "changedInChat": "已在此聊天中更改 · {{when}}",
-        "changedAt": "已更改 · {{when}}"
+        "changedAt": "已更改 · {{when}}",
+        "moveContinued": "Orca 已让智能体继续",
+        "moveContinueRefused": "移动后 Orca 无法继续此聊天，请发送一条消息来继续",
+        "moveContinueUnconfirmed": "移动后 Orca 已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
+        "moveNotConnected": "移动后 Orca 无法重新连接此聊天，因此没有让智能体继续",
+        "orcaStopMove": "聊天移动时，此回复仍在进行",
+        "movedFrom": "移自"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} 字节",
@@ -24502,7 +24508,8 @@
         "keepHere": "留在这里",
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "无法连接到 {{computer}}。聊天可能已经在那里。",
-        "movingTo": "正在移动到 {{computer}}…"
+        "movingTo": "正在移动到 {{computer}}…",
+        "pictureElsewhere": "图片在 {{computer}} 上"
       }
     },
     "tab": {

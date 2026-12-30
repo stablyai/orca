@@ -733,7 +733,8 @@
       "changedInChat": "このチャットで変更 · {{when}}",
       "changedAt": "変更 · {{when}}",
       "botOfflineSkillsInWsl": "オフラインの WSL プロジェクトからスキルを読み込みませんでした：{{projects}}。使用するには、コンピュータでスキルのフォルダーを {{bot}} の設定内の自身のスキルにコピーしてください。",
-      "botOfflineSkillsOnDrive": "Windows ドライブ上のオフラインのプロジェクトからスキルを読み込みませんでした：{{projects}}。各プロジェクトの開き方はコンピュータのサイドバーで確認し、新しいチャットを開始してください。"
+      "botOfflineSkillsOnDrive": "Windows ドライブ上のオフラインのプロジェクトからスキルを読み込みませんでした：{{projects}}。各プロジェクトの開き方はコンピュータのサイドバーで確認し、新しいチャットを開始してください。",
+      "movedFrom": "移動元"
     },
     "ciResultLine": {
       "failingLead": "CI 失敗:",
@@ -748,7 +749,8 @@
       "rebootUnnamed": "この応答の処理中にリモートサーバーが再起動しました。",
       "remote": "この応答の途中で、{{machine}} の Orca が停止しました。",
       "unnamedServer": "リモートサーバー",
-      "update": "この応答の途中で、{{machine}} の Orca がアップデートのため再起動しました。"
+      "update": "この応答の途中で、{{machine}} の Orca がアップデートのため再起動しました。",
+      "move": "チャットの移動時、この応答は進行中でした。"
     },
     "interruptedContinue": {
       "failed": "このチャットを続行できませんでした。もう一度試すか、メッセージを送信してください。",
@@ -1930,6 +1932,12 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "moveNote": {
+      "continued": "Orca は Agent に続行を依頼しました。",
+      "refused": "移動後、Orca はこのチャットを続行できませんでした。続けるにはメッセージを送信してください。",
+      "unconfirmed": "移動後、Orca はこの Agent に続行を依頼しましたが、実行されたかどうか確認できませんでした。別のメッセージを送信する前に、最新の返信を確認してください。",
+      "notConnected": "移動後、Orca はこのチャットに再接続できなかったため、Agent に続行を依頼していません。"
     }
   },
   "common": {

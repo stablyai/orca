@@ -2882,8 +2882,14 @@
         "historyRepaired": "Part of this chat's history couldn't be loaded.",
         "idleCompaction": "Context compacted while idle",
         "modelFallback": "Claude switched models: {{from}} → {{to}}.",
+        "moveContinueRefused": "Orca couldn't continue this chat after the move. Send a message to continue it.",
+        "moveContinueUnconfirmed": "Orca asked this agent to continue after the move but couldn't confirm it did. Check its latest reply before sending another message.",
+        "moveContinued": "Orca asked the agent to continue.",
+        "moveNotConnected": "Orca couldn't reconnect this chat after the move, so it didn't ask the agent to continue.",
+        "movedFrom": "Moved from",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopCrash": "Orca on {{machine}} stopped unexpectedly while this response was in progress.",
+        "orcaStopMove": "This response was in progress when the chat moved.",
         "orcaStopQuit": "Orca on {{machine}} was closed while this response was in progress.",
         "orcaStopReboot": "{{machine}} restarted while this response was in progress.",
         "orcaStopRebootUnnamed": "The remote server restarted while this response was in progress.",
@@ -4557,9 +4563,7 @@
       "openTerminals_other": "{{count}} open terminals in this project will be closed."
     },
     "offline": {
-      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.",
-      "driveRefusal": "Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.",
-      "refusal": "Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}"
+      "driveProjectRefusal": "This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal."
     },
     "orchestrator": {
       "autoMovedNoticeBlockedNamed_one": "{{count}} project stayed on this computer because Orca can’t move some of its saved data yet: {{names}}. Move projects on the {{distro}} host in Settings says why.",

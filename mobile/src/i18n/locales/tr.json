@@ -688,7 +688,8 @@
       "changedInChat": "Bu sohbette değiştirildi · {{when}}",
       "changedAt": "Değiştirildi · {{when}}",
       "botOfflineSkillsInWsl": "Çevrimdışı WSL projelerinden beceriler yüklenmedi: {{projects}}. Bunları kullanmak için beceri klasörlerini bilgisayarda {{bot}} botunun ayarlarındaki kendi becerilerine kopyalayın.",
-      "botOfflineSkillsOnDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını bilgisayardaki kenar çubuğunda görün, ardından yeni bir sohbet başlatın."
+      "botOfflineSkillsOnDrive": "Windows sürücüsündeki çevrimdışı projelerden beceriler yüklenmedi: {{projects}}. Her projenin nasıl açılacağını bilgisayardaki kenar çubuğunda görün, ardından yeni bir sohbet başlatın.",
+      "movedFrom": "Taşındığı yer"
     },
     "ciResultLine": {
       "failingLead": "CI başarısız:",
@@ -703,7 +704,8 @@
       "rebootUnnamed": "Bu yanıt sürerken uzak sunucu yeniden başlatıldı.",
       "remote": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca durdu.",
       "unnamedServer": "uzak sunucu",
-      "update": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca bir güncelleme için yeniden başlatıldı."
+      "update": "Bu yanıt hazırlanırken {{machine}} üzerindeki Orca bir güncelleme için yeniden başlatıldı.",
+      "move": "Sohbet taşındığında bu yanıt hazırlanıyordu."
     },
     "interruptedContinue": {
       "failed": "Bu sohbete devam edilemedi. Yeniden deneyin veya bir mesaj gönderin.",
@@ -1865,6 +1867,12 @@
       "wordsOnly": "Yalnızca metin yazılabilir. Sohbete dosya göndermek için bu çubuğu kapatın.",
       "noLongerOpen": "Artık yanıt gerekmiyor. Sohbete dönmek için bu çubuğu kapatın.",
       "openInItems": "Öğeler bölümünde aç"
+    },
+    "moveNote": {
+      "continued": "Orca, ajandan devam etmesini istedi.",
+      "refused": "Orca taşımanın ardından bu sohbeti sürdüremedi. Devam etmek için bir mesaj gönderin.",
+      "unconfirmed": "Orca taşımanın ardından ajandan devam etmesini istedi ancak devam ettiğini doğrulayamadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
+      "notConnected": "Orca taşımanın ardından bu sohbete yeniden bağlanamadığı için ajandan devam etmesini istemedi."
     }
   },
   "common": {

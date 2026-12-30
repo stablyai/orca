@@ -734,7 +734,8 @@
       "changedInChat": "In diesem Chat geändert · {{when}}",
       "changedAt": "Geändert · {{when}}",
       "botOfflineSkillsInWsl": "Skills wurden nicht aus Offline-WSL-Projekten geladen: {{projects}}. Kopiere zum Verwenden ihre Skill-Ordner auf dem Computer in die eigenen Skills von {{bot}} in dessen Einstellungen.",
-      "botOfflineSkillsOnDrive": "Skills wurden nicht aus Offline-Projekten auf einem Windows-Laufwerk geladen: {{projects}}. Sieh dir jedes Projekt in der Seitenleiste auf dem Computer an, um zu erfahren, wie du es öffnest, und starte dann einen neuen Chat."
+      "botOfflineSkillsOnDrive": "Skills wurden nicht aus Offline-Projekten auf einem Windows-Laufwerk geladen: {{projects}}. Sieh dir jedes Projekt in der Seitenleiste auf dem Computer an, um zu erfahren, wie du es öffnest, und starte dann einen neuen Chat.",
+      "movedFrom": "Verschoben von"
     },
     "ciResultLine": {
       "failingLead": "CI fehlgeschlagen bei",
@@ -749,7 +750,8 @@
       "rebootUnnamed": "Der entfernte Server wurde während dieser Antwort neu gestartet.",
       "remote": "Orca auf {{machine}} wurde während dieser Antwort gestoppt.",
       "unnamedServer": "dem entfernten Server",
-      "update": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet."
+      "update": "Orca auf {{machine}} wurde während dieser Antwort für ein Update neu gestartet.",
+      "move": "Diese Antwort lief noch, als der Chat verschoben wurde."
     },
     "interruptedContinue": {
       "failed": "Dieser Chat konnte nicht fortgesetzt werden. Erneut versuchen oder eine Nachricht senden.",
@@ -1936,6 +1938,12 @@
       "wordsOnly": "Nur Text möglich. Zum Senden von Dateien im Chat diese Leiste schließen.",
       "noLongerOpen": "Keine Antwort mehr nötig. Leiste schließen, um zum Chat zurückzukehren.",
       "openInItems": "Unter „Einträge“ öffnen"
+    },
+    "moveNote": {
+      "continued": "Orca hat den Agenten gebeten fortzufahren.",
+      "refused": "Orca konnte diesen Chat nach dem Verschieben nicht fortsetzen. Eine Nachricht senden, um ihn fortzusetzen.",
+      "unconfirmed": "Orca hat diesen Agenten nach dem Verschieben zum Fortfahren aufgefordert, konnte aber nicht bestätigen, dass er es getan hat. Vor einer weiteren Nachricht seine letzte Antwort prüfen.",
+      "notConnected": "Orca konnte diesen Chat nach dem Verschieben nicht wiederverbinden und hat den Agenten daher nicht zum Fortfahren aufgefordert."
     }
   },
   "common": {

@@ -23848,7 +23848,13 @@
         "changedAt": "Changed · {{when}}",
         "compactionTokens": "{{before}} → {{after}} tokens",
         "compactionTokensBefore": "from {{before}} tokens",
-        "compactionTokensAfter": "now {{after}} tokens"
+        "compactionTokensAfter": "now {{after}} tokens",
+        "moveContinued": "Orca asked the agent to continue.",
+        "moveContinueRefused": "Orca couldn't continue this chat after the move. Send a message to continue it.",
+        "moveContinueUnconfirmed": "Orca asked this agent to continue after the move but couldn't confirm it did. Check its latest reply before sending another message.",
+        "moveNotConnected": "Orca couldn't reconnect this chat after the move, so it didn't ask the agent to continue.",
+        "orcaStopMove": "This response was in progress when the chat moved.",
+        "movedFrom": "Moved from"
       },
       "composer": {
         "send": "Send",
@@ -26002,7 +26008,8 @@
         "keepHere": "Keep it here",
         "notThere": "The chat isn’t on {{computer}}.",
         "cannotReach": "Can’t reach {{computer}}. The chat may already be there.",
-        "movingTo": "Moving to {{computer}}…"
+        "movingTo": "Moving to {{computer}}…",
+        "pictureElsewhere": "Picture is on {{computer}}"
       }
     },
     "tab": {

@@ -33,6 +33,7 @@ import {
   latestUnresolvedNativeChatUsageLimitCut,
   NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE
 } from '../../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import { AGENT_SESSION_MOVED_FROM_PRESENTATION } from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import { AGENT_SESSION_CONTINUE_INTERRUPTED_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-continue-interrupted-capability'
 import {
   failNativeChatInterruptedContinue,
@@ -52,6 +53,16 @@ export type NativeChatInterruptedContinuation = {
   view: NativeChatOrcaStopView
   /** Show a failed Continue until retry, dismissal or continuation from any client. */
   continueError: (NativeChatComposerNoticeContent & { onDismiss: () => void }) | null
+}
+
+/** Whether "Moved from" follows this turn, so the reply was cut on the other computer. */
+function cutCameAlong(items: readonly AgentJournalRenderItem[], turnItemId: string): boolean {
+  const last = items.findLast(
+    ({ itemId, body }) =>
+      itemId === turnItemId ||
+      (body.kind === 'status' && body.presentation === AGENT_SESSION_MOVED_FROM_PRESENTATION)
+  )
+  return last !== undefined && last.itemId !== turnItemId
 }
 
 /** Offer continuation on the latest uncontinued stop cut; older hosts without this operation use ordinary sends. */
@@ -99,6 +110,10 @@ export function useNativeChatInterruptedContinuation(input: {
   const cut = useMemo(
     () => latestNativeChatOrcaStopCut(structureRows, submissions, undefined, latestTurn),
     [structureRows, submissions, latestTurn]
+  )
+  const cutBeforeMove = useMemo(
+    () => cut?.cause === 'move' && cutCameAlong(structureRows, cut.turnItemId),
+    [cut, structureRows]
   )
   // Any host: Continue past a usage limit is the person's own message, which every host takes.
   const usageLimitCut = useMemo(
@@ -233,6 +248,7 @@ export function useNativeChatInterruptedContinuation(input: {
       wslDistro,
       continueAvailable,
       offeredTurnItemId: offered,
+      offeredAfterMove: cutBeforeMove,
       continueNow,
       // While another account may take the turn over, the turn line says so in place of the limit.
       usageLimitCut: input.isWorking || switchHold ? null : unresolvedUsageLimitCut,
@@ -253,6 +269,7 @@ export function useNativeChatInterruptedContinuation(input: {
       wslDistro,
       continueAvailable,
       offered,
+      cutBeforeMove,
       continueNow,
       input.isWorking,
       unresolvedUsageLimitCut,

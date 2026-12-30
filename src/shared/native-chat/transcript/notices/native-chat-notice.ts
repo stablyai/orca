@@ -4,7 +4,11 @@ import {
   readAutomaticSwitchMove,
   type AutomaticSwitchMove
 } from '../../../agent-session/journal/automatic-switch-note'
-import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import {
+  AGENT_SESSION_MOVED_FROM_LEAD,
+  AGENT_SESSION_MOVED_FROM_PRESENTATION
+} from '../../../agent-session/lifecycle/agent-session-moved-to'
+import { isContinuationAskedNote } from '../../../agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { readClaudeModelFallbackFrame } from './claude-model-fallback'
 import { readCodexModelRerouteFrame } from './codex-model-reroute'
 import {
@@ -51,6 +55,7 @@ export const NATIVE_CHAT_NOTICE_COPY = {
   idleCompaction: 'Context compacted while idle',
   contextCleared: 'Context cleared',
   forkedFrom: 'Forked from',
+  movedFrom: AGENT_SESSION_MOVED_FROM_LEAD,
   forkedFromUnknown: 'Forked from another chat',
   forkedFromSchedules: 'Scheduled tasks stayed with the original chat.',
   plan: 'Plan'
@@ -75,6 +80,8 @@ export type NativeChatNoticeLook =
       /** The source's scheduled tasks were left out of this copy. */
       sourceKeepsSchedules: boolean
     }
+  /** The rule after the history a chat brought from another computer. */
+  | { kind: 'moved-from'; computer: string }
   /** The quiet rule marking an in-chat switch of agent, or of model on the same agent. */
   | ({
       kind: 'harness-switched'
@@ -129,8 +136,7 @@ export function nativeChatNoticeBlock(
       ((block.presentation !== undefined &&
         block.presentation !== NATIVE_CHAT_ADVISOR_PRESENTATION) ||
         block.tone !== undefined ||
-        (block.presentation === undefined &&
-          block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE))
+        (block.presentation === undefined && isContinuationAskedNote(block.text)))
   )
 }
 
@@ -150,11 +156,17 @@ export function nativeChatNoticeLook(
   if (presentation === 'context-cleared') {
     return { kind: 'divider', label: 'contextCleared' }
   }
+  if (presentation === AGENT_SESSION_MOVED_FROM_PRESENTATION) {
+    return {
+      kind: 'moved-from',
+      computer: afterLead(block.text, NATIVE_CHAT_NOTICE_COPY.movedFrom)
+    }
+  }
   if (presentation === AGENT_SESSION_FORKED_FROM_PRESENTATION && block.forkedFrom) {
     return {
       kind: 'forked-from',
       sourceSessionId: block.forkedFrom.sessionId,
-      sourceName: forkedFromSourceName(block.text),
+      sourceName: afterLead(block.text, NATIVE_CHAT_NOTICE_COPY.forkedFrom),
       sourceForked: block.forkedFrom.sourceForked === true,
       sourceMissing: block.forkedFrom.sourceMissing === true,
       sourceKeepsSchedules: block.forkedFrom.sourceKeepsSchedules === true
@@ -200,7 +212,7 @@ export function nativeChatNoticeLook(
     (presentation === undefined || presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION) &&
     (block.tone === undefined || block.tone === 'notice')
   ) {
-    if (block.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE) {
+    if (isContinuationAskedNote(block.text)) {
       return { kind: 'line', tone: 'notice' }
     }
     const modelFallback = readClaudeModelFallbackFrame(block.providerFrame)
@@ -278,8 +290,8 @@ function isCodexIgnoredHookOptionWarning(text: string): boolean {
   )
 }
 
-/** The host writes "Forked from <name>"; the name is what links to the source. */
-function forkedFromSourceName(text: string): string {
-  const lead = `${NATIVE_CHAT_NOTICE_COPY.forkedFrom} `
+/** The host writes "Forked from <name>" or "Moved from <name>"; the name is shown on its own. */
+function afterLead(text: string, words: string): string {
+  const lead = `${words} `
   return text.startsWith(lead) ? text.slice(lead.length) : text
 }

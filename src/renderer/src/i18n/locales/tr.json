@@ -23665,7 +23665,13 @@
         "automaticSwitchOnwardMoved": "{{from}} oturumu kapalı. {{to}} hesabına geçildi",
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
-        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
+        "moveContinued": "Orca, ajandan devam etmesini istedi.",
+        "moveContinueRefused": "Orca taşımanın ardından bu sohbeti sürdüremedi. Devam etmek için bir mesaj gönderin.",
+        "moveContinueUnconfirmed": "Orca taşımanın ardından ajandan devam etmesini istedi ancak devam ettiğini doğrulayamadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",
+        "moveNotConnected": "Orca taşımanın ardından bu sohbete yeniden bağlanamadığı için ajandan devam etmesini istemedi.",
+        "orcaStopMove": "Sohbet taşındığında bu yanıt hazırlanıyordu.",
+        "movedFrom": "Taşındığı yer"
       },
       "composer": {
         "planMode": "Planla",
@@ -25819,7 +25825,8 @@
         "keepHere": "Burada tut",
         "notThere": "Sohbet {{computer}} üzerinde değil.",
         "cannotReach": "{{computer}} bilgisayarına ulaşılamıyor. Sohbet zaten orada olabilir.",
-        "movingTo": "{{computer}} bilgisayarına taşınıyor…"
+        "movingTo": "{{computer}} bilgisayarına taşınıyor…",
+        "pictureElsewhere": "Resim {{computer}} üzerinde"
       }
     },
     "tab": {

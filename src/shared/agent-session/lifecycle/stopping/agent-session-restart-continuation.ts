@@ -50,3 +50,29 @@ export const AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE =
 /** For unreachable chats, the restart list names the repair; advising a send would repeat the refusal. */
 export const AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE =
   "Orca couldn't reconnect this chat after the restart, so it didn't ask the agent to continue."
+
+/** The same four after a move to another computer, on either side of it. */
+export const AGENT_SESSION_MOVE_CONTINUATION_NOTE =
+  'Orca asked this agent to continue after a move. Your own prompt was not re-sent.'
+export const AGENT_SESSION_MOVE_CONTINUATION_ASKED_NOTE = 'Orca asked the agent to continue.'
+export const AGENT_SESSION_MOVE_CONTINUATION_REFUSED_NOTE =
+  "Orca couldn't continue this chat after the move. Send a message to continue it."
+export const AGENT_SESSION_MOVE_CONTINUATION_UNCONFIRMED_NOTE =
+  "Orca asked this agent to continue after the move but couldn't confirm it did. Check its latest reply before sending another message."
+export const AGENT_SESSION_MOVE_NOT_CONNECTED_NOTE =
+  "Orca couldn't reconnect this chat after the move, so it didn't ask the agent to continue."
+
+const MOVE_NOTES = new Map([
+  [AGENT_SESSION_RESTART_CONTINUATION_NOTE, AGENT_SESSION_MOVE_CONTINUATION_NOTE],
+  [AGENT_SESSION_RESTART_CONTINUATION_REFUSED_NOTE, AGENT_SESSION_MOVE_CONTINUATION_REFUSED_NOTE],
+  [
+    AGENT_SESSION_RESTART_CONTINUATION_UNCONFIRMED_NOTE,
+    AGENT_SESSION_MOVE_CONTINUATION_UNCONFIRMED_NOTE
+  ],
+  [AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE, AGENT_SESSION_MOVE_NOT_CONNECTED_NOTE]
+])
+export const moveContinuationNote = (note: string): string => MOVE_NOTES.get(note) ?? note
+
+/** The host's word that it asked the agent to go on, which carries no tone. */
+export const isContinuationAskedNote = (text: string): boolean =>
+  text === AGENT_SESSION_RESTART_CONTINUATION_NOTE || text === AGENT_SESSION_MOVE_CONTINUATION_NOTE

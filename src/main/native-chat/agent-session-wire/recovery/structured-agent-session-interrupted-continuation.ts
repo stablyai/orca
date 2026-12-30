@@ -11,6 +11,13 @@ import {
   type StructuredAgentSessionContinuationOutcome
 } from './structured-agent-session-restart-continuation'
 
+type InterruptedContinuationHost = Omit<
+  StructuredAgentSessionContinuationHost,
+  'stillResumable'
+> & {
+  cameFromElsewhere: (sessionId: string) => boolean
+}
+
 export type StructuredAgentSessionInterruptedContinuationOutcome = {
   sessionId: string
   /** Nothing sent: another message or Continue superseded this cut. */
@@ -33,7 +40,7 @@ function interruptedContinuationId(
 
 /** Recheck the cut under serialization; prior acceptance makes concurrent/lost-reply retries no-ops. */
 export async function continueInterruptedStructuredAgentSessionTurn(
-  host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>,
+  host: InterruptedContinuationHost,
   input: {
     sessionId: string
     turnItemId: string
@@ -43,17 +50,20 @@ export async function continueInterruptedStructuredAgentSessionTurn(
   }
 ): Promise<StructuredAgentSessionInterruptedContinuationOutcome> {
   const { sessionId, turnItemId } = input
-  const stillCut = async (): Promise<boolean> => {
-    const journal = host.sessions.get(sessionId)?.journal
-    return journal !== undefined && (await journal.reads.orcaStopCut())?.turnItemId === turnItemId
+  const readCut = async () => {
+    const cut = await host.sessions.get(sessionId)?.journal.reads.orcaStopCut()
+    return cut?.turnItemId === turnItemId ? cut : undefined
   }
+  const stillCut = async (): Promise<boolean> => (await readCut()) !== undefined
   const continuationId = interruptedContinuationId(sessionId, turnItemId, host.now(), input.nonce)
   try {
+    const cutByMove = (await readCut())?.cause === 'move'
+    const chatMove = host.cameFromElsewhere(sessionId) ? 'there' : 'here'
     const started = await startStructuredAgentSessionContinuation(
       // A paired client may time out before provider startup completes.
       { ...continuationDeps(host, stillCut), answerAtAcceptance: true },
       sessionId,
-      input.offer ?? {},
+      cutByMove ? { chatMove } : (input.offer ?? {}),
       continuationId
     )
     if ('verdict' in started) {
@@ -83,7 +93,7 @@ export async function continueInterruptedStructuredAgentSessionTurn(
 const OFFER_READ_TIMEOUT_MS = 2_000
 
 export function createInterruptedContinuation(
-  host: Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>,
+  host: InterruptedContinuationHost,
   readOffers: () => Promise<readonly AgentSessionResumeMarker[]>
 ): (
   sessionId: string,

@@ -9,6 +9,7 @@ import {
   AttachmentButton,
   NativeChatTextAttachments
 } from '../../media/text/NativeChatTextAttachments'
+import { PictureElsewhere } from '../../move/moved-chat-pictures'
 import { NativeChatUserMessageFold } from './NativeChatUserMessageFold'
 import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
 import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
@@ -25,6 +26,7 @@ export function NativeChatUserMessageBody({
   structuredAttachments = false,
   runtimeContext,
   stagedScope,
+  picturesOn,
   onRefolded
 }: {
   messageId: string
@@ -36,6 +38,8 @@ export function NativeChatUserMessageBody({
   structuredAttachments?: boolean
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
+  /** The computer that still has this message's pictures, when they can't be read here. */
+  picturesOn?: string
   onRefolded?: () => void
 }): React.JSX.Element {
   const content = drawnMarkdown ?? markdown
@@ -72,7 +76,9 @@ export function NativeChatUserMessageBody({
           runtimeContext={runtimeContext}
           stagedScope={stagedScope}
           renderUnavailable={(path) =>
-            path && imagePaths?.has(path) ? (
+            picturesOn ? (
+              <PictureElsewhere computer={picturesOn} />
+            ) : path && imagePaths?.has(path) ? (
               <AttachmentButton
                 path={path}
                 runtimeContext={runtimeContext}

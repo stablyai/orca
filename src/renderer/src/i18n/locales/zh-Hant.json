@@ -23833,7 +23833,13 @@
         "automaticSwitchOnwardMoved": "{{from}} 已登出。已切換至 {{to}}",
         "permissionNextMessage": "{{mode}} 將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
         "permissionOwnNextMessage": "{{agent}} 設定將從你的下一則訊息開始套用。停止目前回覆即可立即套用。",
-        "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。"
+        "codexModelRerouted": "Codex 已切換模型：{{from}} → {{to}}。",
+        "moveContinued": "Orca 已請代理程式繼續。",
+        "moveContinueRefused": "Orca 在移動後無法繼續此聊天。請傳送訊息以繼續。",
+        "moveContinueUnconfirmed": "Orca 在移動後已請此代理程式繼續，但無法確認它是否照做。傳送其他訊息前，請先查看它的最新回覆。",
+        "moveNotConnected": "Orca 在移動後無法重新連線到此聊天，因此未請代理程式繼續。",
+        "orcaStopMove": "聊天移動時，此回覆仍在進行。",
+        "movedFrom": "移自"
       },
       "composer": {
         "planMode": "計畫",
@@ -25987,7 +25993,8 @@
         "keepHere": "留在這裡",
         "notThere": "聊天不在 {{computer}} 上。",
         "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
-        "movingTo": "正在移動到 {{computer}}…"
+        "movingTo": "正在移動到 {{computer}}…",
+        "pictureElsewhere": "圖片在 {{computer}} 上"
       }
     },
     "tab": {

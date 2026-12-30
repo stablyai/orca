@@ -735,7 +735,8 @@
       "changedInChat": "Alterado neste chat · {{when}}",
       "changedAt": "Alterado · {{when}}",
       "botOfflineSkillsInWsl": "Skills não carregadas de projetos WSL offline: {{projects}}. Para usá-las, copie as pastas de skills para as skills próprias de {{bot}} nas configurações dele no computador.",
-      "botOfflineSkillsOnDrive": "Skills não carregadas de projetos offline em uma unidade do Windows: {{projects}}. Veja cada projeto na barra lateral do computador para saber como abri-lo e depois inicie um novo chat."
+      "botOfflineSkillsOnDrive": "Skills não carregadas de projetos offline em uma unidade do Windows: {{projects}}. Veja cada projeto na barra lateral do computador para saber como abri-lo e depois inicie um novo chat.",
+      "movedFrom": "Movido de"
     },
     "ciResultLine": {
       "failingLead": "CI falhando em",
@@ -750,7 +751,8 @@
       "rebootUnnamed": "O servidor remoto reiniciou enquanto esta resposta estava em andamento.",
       "remote": "O Orca ({{machine}}) parou enquanto esta resposta estava em andamento.",
       "unnamedServer": "o servidor remoto",
-      "update": "O Orca ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento."
+      "update": "O Orca ({{machine}}) reiniciou para uma atualização enquanto esta resposta estava em andamento.",
+      "move": "Esta resposta estava em andamento quando o chat foi movido."
     },
     "interruptedContinue": {
       "failed": "Não foi possível continuar este chat. Tente novamente ou envie uma mensagem.",
@@ -1992,6 +1994,12 @@
       "earlierMessages": "Mensagens anteriores",
       "notCarriedOver": "Não transferidas",
       "carriedOver": "Transferidas"
+    },
+    "moveNote": {
+      "continued": "O Orca pediu ao agente que continuasse.",
+      "refused": "O Orca não conseguiu continuar este chat após a movimentação. Envie uma mensagem para continuar.",
+      "unconfirmed": "O Orca pediu a este agente que continuasse após a movimentação, mas não conseguiu confirmar que ele continuou. Confira a última resposta dele antes de enviar outra mensagem.",
+      "notConnected": "O Orca não conseguiu reconectar este chat após a movimentação, por isso não pediu ao agente que continuasse."
     }
   },
   "common": {

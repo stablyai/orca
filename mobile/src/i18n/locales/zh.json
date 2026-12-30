@@ -663,7 +663,8 @@
       "changedInChat": "已在此聊天中更改 · {{when}}",
       "changedAt": "已更改 · {{when}}",
       "botOfflineSkillsInWsl": "未从离线 WSL 项目加载技能：{{projects}}。要使用这些技能，请在电脑上将其技能文件夹复制到 {{bot}} 设置中它自己的技能。",
-      "botOfflineSkillsOnDrive": "未从 Windows 驱动器上的离线项目加载技能：{{projects}}。请在电脑的侧边栏中查看每个项目的打开方式，然后开始新聊天。"
+      "botOfflineSkillsOnDrive": "未从 Windows 驱动器上的离线项目加载技能：{{projects}}。请在电脑的侧边栏中查看每个项目的打开方式，然后开始新聊天。",
+      "movedFrom": "移自"
     },
     "ciResultLine": {
       "failingLead": "CI 失败:",
@@ -678,7 +679,8 @@
       "rebootUnnamed": "远程服务器在此回复进行期间重新启动了。",
       "remote": "此回复进行期间，{{machine}} 上的 Orca 已停止",
       "unnamedServer": "远程服务器",
-      "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动"
+      "update": "此回复进行期间，{{machine}} 上的 Orca 为更新而重新启动",
+      "move": "聊天移动时，此回复仍在进行"
     },
     "interruptedContinue": {
       "failed": "无法继续此聊天。请重试，或发送一条消息",
@@ -1861,6 +1863,12 @@
       "wordsOnly": "这里只能用文字回答。关闭此栏后即可向聊天发送文件",
       "noLongerOpen": "此问题已无需回答。关闭此栏即可返回聊天",
       "openInItems": "在“事项”中打开"
+    },
+    "moveNote": {
+      "continued": "Orca 已让智能体继续",
+      "refused": "移动后 Orca 无法继续此聊天，请发送一条消息来继续",
+      "unconfirmed": "移动后 Orca 已让此智能体继续，但无法确认它是否已继续，请先查看它的最新回复，再发送下一条消息",
+      "notConnected": "移动后 Orca 无法重新连接此聊天，因此没有让智能体继续"
     }
   },
   "common": {

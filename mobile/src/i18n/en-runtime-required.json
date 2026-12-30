@@ -758,6 +758,12 @@
         "needsAuth_other": "{{count}} need sign-in"
       }
     },
+    "moveNote": {
+      "continued": "Orca asked the agent to continue.",
+      "notConnected": "Orca couldn't reconnect this chat after the move, so it didn't ask the agent to continue.",
+      "refused": "Orca couldn't continue this chat after the move. Send a message to continue it.",
+      "unconfirmed": "Orca asked this agent to continue after the move but couldn't confirm it did. Check its latest reply before sending another message."
+    },
     "notice": {
       "accountNotMoved": "Couldn't move this chat to {{to}}: {{reason}}",
       "accountNotMovedToUnknown": "Couldn't move this chat to the selected account: {{reason}}",

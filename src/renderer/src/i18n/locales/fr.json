@@ -23913,7 +23913,13 @@
         "automaticSwitchOnwardMoved": "{{from}} est déconnecté. Basculé sur {{to}}",
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
-        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}."
+        "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
+        "moveContinued": "Orca a demandé à l’agent de poursuivre.",
+        "moveContinueRefused": "Orca n’a pas pu poursuivre ce chat après le déplacement. Envoyez un message pour le poursuivre.",
+        "moveContinueUnconfirmed": "Orca a demandé à cet agent de poursuivre après le déplacement, mais n’a pas pu confirmer qu’il l’a fait. Vérifiez sa dernière réponse avant d’envoyer un autre message.",
+        "moveNotConnected": "Orca n’a pas pu reconnecter ce chat après le déplacement et n’a donc pas demandé à l’agent de poursuivre.",
+        "orcaStopMove": "Cette réponse était en cours lorsque le chat a été déplacé.",
+        "movedFrom": "Déplacé depuis"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
@@ -25571,7 +25577,8 @@
         "keepHere": "Garder ici",
         "notThere": "Le chat n’est pas sur {{computer}}.",
         "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
-        "movingTo": "Déplacement vers {{computer}}…"
+        "movingTo": "Déplacement vers {{computer}}…",
+        "pictureElsewhere": "L’image est sur {{computer}}"
       }
     },
     "tab": {

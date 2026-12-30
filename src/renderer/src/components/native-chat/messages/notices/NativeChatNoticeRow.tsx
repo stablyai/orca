@@ -1,3 +1,4 @@
+import { isMoveCatchUpRow } from '#shared/agent-session/lifecycle/agent-session-moved-to'
 import { useChatMemberReason } from '@/lib/bots/use-bot-member-limit'
 import { useContext } from 'react'
 import { hostCopyStatusRowText } from '@/lib/host-copy/host-copy-text'
@@ -11,6 +12,7 @@ import { nativeChatSwitchNoticeText } from './native-chat-switch-notice-text'
 import { NativeChatPermissionNextMessageRow } from './NativeChatPermissionNextMessageRow'
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { AlertCircle, AlertTriangle, Globe, Info, Notebook } from 'lucide-react'
+import { NativeChatMovedFromRow } from './NativeChatMovedFromRow'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
@@ -128,9 +130,15 @@ export function NativeChatNoticeRow({
       <NativeChatPullRequestEventLine block={block} messageId={messageId} timestamp={timestamp} />
     )
   }
+  if (isMoveCatchUpRow(messageId)) {
+    return null
+  }
   const look = nativeChatNoticeLook(block, messageId)
   if (look.kind === 'forked-from') {
     return <NativeChatForkedFromRow look={look} />
+  }
+  if (look.kind === 'moved-from') {
+    return <NativeChatMovedFromRow computer={look.computer} />
   }
   if (look.kind === 'harness-switched') {
     return <NativeChatHarnessSwitchedRow look={look} />
@@ -302,7 +310,7 @@ export function NativeChatNoticeRow({
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
   // A move says elsewhere why the reply stopped; only its Continue needs the row.
-  if (orcaStop?.cause === 'move' && !continueOffered) {
+  if (orcaStop?.cause === 'move' && (!continueOffered || orcaStopView.offeredAfterMove)) {
     return null
   }
   const failure = readWholeAgentSessionFailureFact(block.failure)

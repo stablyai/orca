@@ -1,3 +1,4 @@
+import { MovedChatPicturesContext, PictureElsewhere } from '../../move/moved-chat-pictures'
 import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
@@ -155,6 +156,11 @@ export function NativeChatUserMessageRow({
   const typist = useOtherPersonTypist(message.typist)
   // A bot request's answer shows on its card, not as a mailbox pointer.
   const folded = useFoldedIntoBotRequest(from)
+  const movedPictures = useContext(MovedChatPicturesContext)
+  const picturesOn =
+    movedPictures && message.timestamp !== null && message.timestamp < movedPictures.arrivedAt
+      ? movedPictures.computer
+      : undefined
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
@@ -236,6 +242,7 @@ export function NativeChatUserMessageRow({
               drawnMarkdown={drawn}
               structuredAttachments={structuredAttachments}
               runtimeContext={runtimeContext}
+              picturesOn={picturesOn}
               onRefolded={onRefolded}
               prose={prose}
               replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
@@ -245,6 +252,9 @@ export function NativeChatUserMessageRow({
               blocks={prose}
               runtimeContext={runtimeContext}
               enablePreview={runtimeContext !== undefined}
+              renderUnavailable={
+                picturesOn ? () => <PictureElsewhere computer={picturesOn} /> : undefined
+              }
             />
           )}
         </NativeChatUserBubble>

@@ -37,6 +37,7 @@ export function nativeChatOrcaStopSay(t: Translate): NativeChatOrcaStopSay {
           'Orca on {{machine}} stopped while this response was in progress.',
           { machine }
         ),
+      move: () => t('chat.orcaStop.move', 'This response was in progress when the chat moved.'),
       canContinue: () => t('chat.orcaStop.canContinue', 'You can continue in this conversation.'),
       unnamedServer: () => t('chat.orcaStop.unnamedServer', 'the remote server')
     }

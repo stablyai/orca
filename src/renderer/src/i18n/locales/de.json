@@ -23659,7 +23659,13 @@
         "automaticSwitchOnwardMoved": "{{from}} ist abgemeldet. Gewechselt zu {{to}}",
         "permissionNextMessage": "{{mode}} gilt ab deiner nächsten Nachricht. Stoppe diese Antwort, um den Modus sofort anzuwenden.",
         "permissionOwnNextMessage": "Die Einstellungen von {{agent}} gelten ab deiner nächsten Nachricht. Stoppe diese Antwort, um sie sofort anzuwenden.",
-        "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex hat das Modell gewechselt: {{from}} → {{to}}.",
+        "moveContinued": "Orca hat den Agenten gebeten fortzufahren.",
+        "moveContinueRefused": "Orca konnte diesen Chat nach dem Verschieben nicht fortsetzen. Eine Nachricht senden, um ihn fortzusetzen.",
+        "moveContinueUnconfirmed": "Orca hat diesen Agenten nach dem Verschieben zum Fortfahren aufgefordert, konnte aber nicht bestätigen, dass er es getan hat. Vor einer weiteren Nachricht seine letzte Antwort prüfen.",
+        "moveNotConnected": "Orca konnte diesen Chat nach dem Verschieben nicht wiederverbinden und hat den Agenten daher nicht zum Fortfahren aufgefordert.",
+        "orcaStopMove": "Diese Antwort lief noch, als der Chat verschoben wurde.",
+        "movedFrom": "Verschoben von"
       },
       "composer": {
         "send": "Senden",
@@ -25808,7 +25814,8 @@
         "keepHere": "Hier behalten",
         "notThere": "Der Chat ist nicht auf {{computer}}.",
         "cannotReach": "{{computer}} ist nicht erreichbar. Der Chat ist möglicherweise schon dort.",
-        "movingTo": "Wird nach {{computer}} verschoben…"
+        "movingTo": "Wird nach {{computer}} verschoben…",
+        "pictureElsewhere": "Bild ist auf {{computer}}"
       }
     },
     "tab": {

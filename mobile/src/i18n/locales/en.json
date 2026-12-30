@@ -4385,7 +4385,8 @@
       "changedInChat": "Changed in this chat · {{when}}",
       "changedAt": "Changed · {{when}}",
       "botOfflineSkillsInWsl": "Skills not loaded from offline WSL projects: {{projects}}. To use them, copy their skill folders into {{bot}}’s own skills in its settings on the computer.",
-      "botOfflineSkillsOnDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar on the computer for how to open it, then start a new chat."
+      "botOfflineSkillsOnDrive": "Skills not loaded from offline projects on a Windows drive: {{projects}}. See each project in the sidebar on the computer for how to open it, then start a new chat.",
+      "movedFrom": "Moved from"
     },
     "lookAroundOff": {
       "turnedOff_one": "Look around turned off: the last {{count}} look failed. Turn it back on in Settings.",
@@ -4480,7 +4481,8 @@
       "rebootUnnamed": "The remote server restarted while this response was in progress.",
       "remote": "Orca on {{machine}} stopped while this response was in progress.",
       "canContinue": "You can continue in this conversation.",
-      "unnamedServer": "the remote server"
+      "unnamedServer": "the remote server",
+      "move": "This response was in progress when the chat moved."
     },
     "interruptedContinue": {
       "failed": "Couldn't continue this chat. Try again, or send a message.",
@@ -5513,6 +5515,12 @@
       "remembered_one": "{{count}} thing remembered",
       "remembered_other": "{{count}} things remembered",
       "title": "What changed"
+    },
+    "moveNote": {
+      "continued": "Orca asked the agent to continue.",
+      "refused": "Orca couldn't continue this chat after the move. Send a message to continue it.",
+      "unconfirmed": "Orca asked this agent to continue after the move but couldn't confirm it did. Check its latest reply before sending another message.",
+      "notConnected": "Orca couldn't reconnect this chat after the move, so it didn't ask the agent to continue."
     }
   },
   "sourceControl": {

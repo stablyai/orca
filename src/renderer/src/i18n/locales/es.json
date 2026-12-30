@@ -23440,7 +23440,13 @@
         "automaticSwitchOnwardMoved": "{{from}} tiene la sesión cerrada. Se cambió a {{to}}",
         "permissionNextMessage": "{{mode}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarlo ahora.",
         "permissionOwnNextMessage": "La configuración de {{agent}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarla ahora.",
-        "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}."
+        "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",
+        "moveContinued": "Orca pidió al agente que continuara.",
+        "moveContinueRefused": "Orca no pudo continuar este chat después del traslado. Envía un mensaje para continuarlo.",
+        "moveContinueUnconfirmed": "Orca pidió a este agente que continuara tras el traslado, pero no pudo confirmar que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje.",
+        "moveNotConnected": "Orca no pudo volver a conectar este chat tras el traslado, así que no pidió al agente que continuara.",
+        "orcaStopMove": "Esta respuesta estaba en curso cuando se movió el chat.",
+        "movedFrom": "Movido desde"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",
@@ -24907,7 +24913,8 @@
         "keepHere": "Mantener aquí",
         "notThere": "El chat no está en {{computer}}.",
         "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
-        "movingTo": "Moviendo a {{computer}}…"
+        "movingTo": "Moviendo a {{computer}}…",
+        "pictureElsewhere": "La imagen está en {{computer}}"
       }
     },
     "tab": {
