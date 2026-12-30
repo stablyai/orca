@@ -154,7 +154,7 @@ export function AutomationRunDetailsPage({
   }
 
   return (
-    <AutomationsPageFrame nav={nav}>
+    <AutomationsPageFrame nav={nav} scrollTopKey={listedRun.id}>
       <div className="flex flex-col gap-4 pt-5">
         <header className="@container/run-header min-w-0">
           <div className="flex min-w-0 items-center gap-2.5">
