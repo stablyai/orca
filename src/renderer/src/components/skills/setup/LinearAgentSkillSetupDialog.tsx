@@ -111,6 +111,7 @@ export function LinearAgentSkillSetupDialog({
             </div>
             <AgentSkillSetupPanel
               className="min-h-0 flex-1 overflow-y-auto scrollbar-sleek px-6 pt-4 pb-6"
+              actionRowClassName="sticky top-0 z-10 bg-dialog-surface"
               variant="inline"
               hideHeader
               title={t(

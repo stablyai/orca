@@ -22,6 +22,7 @@ export type WslAgentSkillSetupPanelProps = {
   icon?: ReactNode
   variant?: AgentSkillSetupPanelVariant
   className?: string
+  actionRowClassName?: string
   hideHeader?: boolean
   onBeforeOpenTerminal?: () => void | Promise<void>
   showInstallWhenInstalled?: boolean

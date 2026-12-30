@@ -23,6 +23,7 @@ export type AgentSkillSetupPanelProps = {
   icon?: ReactNode
   variant?: AgentSkillSetupPanelVariant
   className?: string
+  actionRowClassName?: string
   // Enclosing modals can own the title and status.
   hideHeader?: boolean
   onBeforeInstall?: () => void | Promise<void>
