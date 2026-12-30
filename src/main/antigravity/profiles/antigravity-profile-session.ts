@@ -1,3 +1,6 @@
+import { homedir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { processEnvWithoutAgentSession } from '#shared/agent-launch/startup/parent-agent-session-env'
 import type { AcpPreparedAccount } from '../../acp/launch/acp-launch-contract'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import {
@@ -48,3 +51,53 @@ export async function prepareChatProfile(
 }
 
 export const profileSessionEnv = { AGY_CLI_FORCE_FILE_TOKEN_STORAGE: '1' }
+
+export function captureAgyTaskSelection(agent: string) {
+  if (agent !== 'antigravity' || !privateAntigravityAccountsEnabled()) {
+    return undefined
+  }
+  const revision = AGY_HOST_SELECTION.selectionRevision()
+  return { revision, stale: () => revision !== AGY_HOST_SELECTION.selectionRevision() }
+}
+
+export function privateTaskEnv(home: string) {
+  return { ...profileSessionEnv, HOME: home, USERPROFILE: home, AGY_UNIFIED_LOGIN: '1' }
+}
+
+export async function privateHeadlessTask(
+  program: string,
+  prefix: string[],
+  args: string[],
+  cwd: string,
+  environment?: NodeJS.ProcessEnv
+) {
+  if (!privateAntigravityAccountsEnabled()) {
+    return
+  }
+  const env = environment ?? processEnvWithoutAgentSession()
+  if (
+    envSelectsAgyAdcAuth(env) ||
+    (env.HOME && env.HOME !== homedir()) ||
+    env.ANTIGRAVITY_APP_DATA_DIR ||
+    env.ANTIGRAVITY_GEMINI_DIR ||
+    env.ANTIGRAVITY_CONFIG_REL_DIR ||
+    env.JETSKI_APP_DATA_DIR ||
+    env.JETSKI_OAUTH_TOKEN
+  ) {
+    return
+  }
+  const { terminalProfile } = await import('./agy-terminal-profile')
+  const profile = await terminalProfile(env)
+  if (!profile) {
+    return
+  }
+  const { checkAgyTerminalVersion } = await import('../antigravity-cli-version')
+  await checkAgyTerminalVersion(program, prefix, args, env, cwd)
+  const gemini = join(homedir(), '.gemini')
+  const home = dirname(join(gemini, profile.appData))
+  return {
+    env: { ...env, ...privateTaskEnv(home) },
+    args: ['--gemini_dir', gemini, '--app_data_dir', profile.appData],
+    stale: () => profile.revision !== AGY_HOST_SELECTION.selectionRevision()
+  }
+}

@@ -18,6 +18,7 @@ import {
   ANTIGRAVITY_PROBE_ENV,
   ANTIGRAVITY_USAGE_TIMEOUT_MS,
   antigravityUsageArgsForVersion,
+  MAC_PRIVATE_USAGE_MINIMUM,
   supportsInactiveAntigravityUsageOnPlatform
 } from './antigravity-usage-command'
 import { stderrShowsInteractiveSignIn } from './antigravity-usage-error'
@@ -33,7 +34,8 @@ import {
 } from './antigravity-usage-response'
 
 // AGY_CLI_FORCE_FILE_TOKEN_STORAGE is honored by agy starting in 1.5.16.
-export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION = '1.5.16'
+export const ANTIGRAVITY_MIN_INACTIVE_USAGE_VERSION =
+  process.platform === 'darwin' ? MAC_PRIVATE_USAGE_MINIMUM : '1.5.16'
 const ANTIGRAVITY_INACTIVE_USAGE_DIR = 'antigravity-usage'
 const ANTIGRAVITY_CLI_DATA_SUBPATH = ['.gemini', 'antigravity-cli'] as const
 const ANTIGRAVITY_INSTALLATION_ID_FILE = 'installation_id'
@@ -160,7 +162,11 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
 }
 
 export async function fetchInactiveAntigravityAccountUsage(
-  account: { id: string; credentials: string },
+  account: {
+    id: string
+    credentials: string
+    profile?: InactiveAntigravityUsageRecordInput['profile']
+  },
   runner: HostAntigravityRunner & { verifiedVersion: string },
   options: {
     signal?: AbortSignal
@@ -175,6 +181,17 @@ export async function fetchInactiveAntigravityAccountUsage(
   const runtimeKey = localAccountRuntimeTargetKey({ runtime: 'host', wslDistro: null })
   if (isAntigravityUsageRuntimeUnsupported(runtimeKey)) {
     return { kind: 'unsupported-runtime' }
+  }
+  if (
+    runner.platform === 'darwin' &&
+    (!account.profile || !hasReachedAppVersion(runner.verifiedVersion, MAC_PRIVATE_USAGE_MINIMUM))
+  ) {
+    return { kind: 'skipped' }
+  }
+  if (account.profile) {
+    const { prepareProfileUsage } =
+      await import('../../../antigravity/accounts/native-account-profile')
+    account.credentials = (await prepareProfileUsage(account.profile)).credentials
   }
   if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
     return { kind: 'skipped' }
@@ -212,13 +229,44 @@ export async function fetchInactiveAntigravityAccountUsage(
         })
       )
     }
-    const hasInstallationId = await copyInstallationId(runner.homePath, cliDir)
+    let hasInstallationId = await copyInstallationId(runner.homePath, cliDir)
+    if (!hasInstallationId && account.profile?.appData) {
+      const { shareAntigravityInstallationId } =
+        await import('../../../antigravity/orca-home/antigravity-installation-id')
+      await shareAntigravityInstallationId(
+        account.profile.appData,
+        cliDir,
+        async (source, target) => {
+          const bytes = await readBoundedFile(source, MAX_INSTALLATION_ID_BYTES)
+          if (bytes) {
+            await writeFile(target, bytes, { mode: 0o600 })
+            hasInstallationId = true
+          }
+        }
+      )
+    }
 
     if (!hasInstallationId || options.signal?.aborted) {
       return { kind: 'skipped' }
     }
 
-    const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
+    const base =
+      runner.platform === 'darwin'
+        ? Object.fromEntries(
+            Object.entries(runner.env).filter(([key]) =>
+              /^(PATH|HTTPS?_PROXY|NO_PROXY|SSL_CERT_FILE|ORCA_BACKGROUND_LAUNCH)$/i.test(key)
+            )
+          )
+        : runner.env
+    const privateEnv = buildInactiveAntigravityProbeEnv(base, privateHome)
+    if (runner.platform === 'darwin') {
+      Object.assign(privateEnv, {
+        TMPDIR: privateHome,
+        TMP: privateHome,
+        TEMP: privateHome,
+        BROWSER: 'false'
+      })
+    }
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
     const startedAt = now()
     let limits: ProviderRateLimits | undefined
@@ -260,6 +308,7 @@ export async function fetchInactiveAntigravityAccountUsage(
         await options.saveRenewal?.({
           accountId: account.id,
           originalCredentials: account.credentials,
+          ...(account.profile && { profile: account.profile }),
           refreshedCredentials,
           limits
         })

@@ -10,6 +10,7 @@ import {
 } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveAntigravityChatAuthConfig } from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
+import { privateChatAccount } from '../profiles/antigravity-profile-session'
 import { agyCredentialPresence } from '../login/agy-credential-presence'
 import { antigravityKeyringFallbackMarker } from '../credentials/native-credential-backend'
 import {
@@ -87,6 +88,17 @@ export async function admitsAntigravityNaming(
   ) {
     return false
   }
+  const google = method === 'oauth-personal' || method === 'oauth-business'
+  if (google) {
+    const account = await privateChatAccount(
+      launch.env,
+      launch.envToDelete,
+      method === 'oauth-business'
+    )
+    if (account && 'key' in account && account.key) {
+      return true
+    }
+  }
   // After a keyring timeout agy may read either store, and a naming home lacks the note saying so.
   if (await exists(antigravityKeyringFallbackMarker(user))) {
     return false
@@ -94,6 +106,5 @@ export async function admitsAntigravityNaming(
   const presence = await agyCredentialPresence(user, {
     env: resolveProviderChildEnv(launch, process.env)
   })
-  const google = method === 'oauth-personal' || method === 'oauth-business'
   return presence === 'present' || (presence === 'absent' && !google)
 }

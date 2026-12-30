@@ -1,5 +1,9 @@
 // Whether agy is signed in, for a picture. It may start keychain helpers, so only an open picker or a
 // generation loads and runs it.
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../antigravity/accounts/agy-account-selection'
 import { ANTIGRAVITY_SIGN_IN_LIMIT_MS } from '../../shared/avatar-generation/avatar-generation-contract'
 import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
 import { agyCredentialPresence } from '../antigravity/login/agy-credential-presence'
@@ -32,6 +36,9 @@ async function agySignedOut(env: NodeJS.ProcessEnv): Promise<boolean> {
     agyHomeMayUseFileGateway(home, env)
   ])
   if (!google || otherAuth || gateway) {
+    return false
+  }
+  if (privateAntigravityAccountsEnabled() && (await AGY_HOST_SELECTION.atLaunch())) {
     return false
   }
   const signal = AbortSignal.timeout(ANTIGRAVITY_SIGN_IN_LIMIT_MS)

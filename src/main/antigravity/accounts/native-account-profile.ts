@@ -1,9 +1,27 @@
 import type {
-  AntigravityAccountSwitchedCallback,
-  AntigravityCredentialBackend as NativeBackend
+  ProviderRateLimits,
+  RateLimitRuntimeTarget
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import { AGY_HOST_SELECTION } from './agy-account-selection'
+import type { AntigravityUsageReadDeps } from './native-account-usage-reading'
+import {
+  buildAntigravityAccountUsageList,
+  storedAntigravityReading,
+  withStoredAntigravityReading
+} from './native-account-usage-schema'
+import {
+  AntigravitySelectionSuperseded,
+  type AntigravitySelectionGuard,
+  type AntigravityAccountSwitchedCallback,
+  type AntigravityCredentialBackend as NativeBackend
 } from '../credentials/native-account-selection-commit'
-import type { AntigravityAccountStore, AntigravityAccountVault } from './native-account-store'
-import { resolveAntigravityLogin } from './native-account-match'
+import type {
+  AntigravityAccountStore,
+  AntigravityAccountVault,
+  StoredAntigravityAccount
+} from './native-account-store'
+import { resolveAntigravityLogin, antigravityEmailLoginMatches } from './native-account-match'
 import { removeAntigravityVaultAccount } from './native-account-state'
 
 export type ProfileBackend = NativeBackend & { readForImport?: NativeBackend['read'] }
@@ -20,13 +38,29 @@ export function privateAccountLogin(vault: AntigravityAccountVault) {
 export async function selectPrivateAccount(
   store: AntigravityAccountStore,
   id: string | null,
-  switched?: AntigravityAccountSwitchedCallback
+  switched?: AntigravityAccountSwitchedCallback,
+  guard?: AntigravitySelectionGuard,
+  eligible?: () => boolean
 ) {
   const vault = await store.read()
-  if (id !== null && !vault.accounts.some((account) => account.id === id)) {
+  const selected = vault.accounts.find((account) => account.id === id)
+  if (id !== null && !selected) {
     throw new Error('Antigravity account was not found.')
   }
   const previous = vault.selectedAccountId
+  if (guard) {
+    const commit =
+      previous === guard.source &&
+      id !== previous &&
+      selected &&
+      selected.updatedAt > (selected.signedOutAt ?? -1) &&
+      eligible?.() &&
+      (await guard.prepare())
+    if (!commit || !eligible?.()) {
+      throw new AntigravitySelectionSuperseded()
+    }
+    commit()
+  }
   if (previous !== id || vault.pendingAutomaticSelection || vault.pendingManualSelection) {
     vault.selectedAccountId = id
     delete vault.pendingAutomaticSelection
@@ -99,4 +133,108 @@ export async function removePrivateAccount(
       removeProfileCredentials(userData, id)
     )
   )
+}
+
+export type ProfileUsageRead = {
+  id: string
+  revision: number
+  prepare: (id: string) => Promise<string>
+  credentials: string
+  assertCurrent?: () => Promise<void>
+  appData?: string
+  refreshed?: string | null
+}
+
+export async function prepareProfileUsage(read: ProfileUsageRead) {
+  const { profileCredential } = await import('../profiles/antigravity-profile-credential')
+  const source = await profileCredential(await read.prepare(read.id))
+  const { antigravityProfileAppDataDir } = await import('../profiles/antigravity-profile-paths')
+  read.appData = antigravityProfileAppDataDir(source.dir)
+  read.credentials = source.login.contents
+  read.assertCurrent = source.assertCurrent
+  if (!(await profileUsageCurrent(read))) {
+    throw new Error('Antigravity selection changed.')
+  }
+  return read
+}
+
+export async function profileUsageCurrent(read: ProfileUsageRead) {
+  try {
+    await read.assertCurrent?.()
+    return read.revision === AGY_HOST_SELECTION.selectionRevision()
+  } catch {
+    return false
+  }
+}
+
+export function saveProfileRenewal(
+  deps: AntigravityUsageReadDeps,
+  row: StoredAntigravityAccount,
+  contents: string
+) {
+  const fresh = deps.parseCredential(contents)
+  if (
+    fresh.refreshToken &&
+    fresh.authMethod === row.authMethod &&
+    (fresh.identity && row.subject
+      ? fresh.identity.subject === row.subject
+      : antigravityEmailLoginMatches(row, fresh) || (!fresh.identity && !fresh.credentialEmail))
+  ) {
+    row.credentials = contents
+    return true
+  }
+  return false
+}
+
+export async function recordProfileReading(
+  deps: AntigravityUsageReadDeps,
+  target: RateLimitRuntimeTarget,
+  read: ProfileUsageRead,
+  limits: ProviderRateLimits,
+  signal?: AbortSignal
+) {
+  return deps.withVaultWrite!(async () => {
+    const latest = await deps.store.read()
+    const row = latest.accounts.find((a) => a.id === read.id)
+    const accounts = () =>
+      buildAntigravityAccountUsageList(latest, target, latest.selectedAccountId)
+    if (
+      !row ||
+      latest.selectedAccountId !== read.id ||
+      row.credentials !== read.credentials ||
+      (limits.status === 'ok' && !read.assertCurrent) ||
+      !(await profileUsageCurrent(read))
+    ) {
+      return { switched: true, unconfirmed: true, account: null, accounts: accounts() }
+    }
+    signal?.throwIfAborted()
+    const account = { id: row.id, email: row.email }
+    if (read.refreshed && !saveProfileRenewal(deps, row, read.refreshed)) {
+      return { switched: true, unconfirmed: true, account: null, accounts: accounts() }
+    }
+    let changed = Boolean(read.refreshed)
+    if (
+      limits.status === 'ok' &&
+      (storedAntigravityReading(row, target)?.updatedAt ?? -1) < limits.updatedAt
+    ) {
+      delete row.signedOutAt
+      row.usage = withStoredAntigravityReading(
+        row,
+        target,
+        {
+          ...limits,
+          usageMetadata: { ...limits.usageMetadata, account }
+        },
+        'profile'
+      )
+      changed = true
+    } else if (readingNeedsSignIn(limits)) {
+      row.signedOutAt = limits.updatedAt
+      changed = true
+    }
+    if (changed) {
+      await deps.store.write(latest)
+    }
+    return { switched: false, account, accounts: accounts() }
+  })
 }

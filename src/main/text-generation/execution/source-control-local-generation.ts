@@ -1,4 +1,7 @@
-import type { GenerationArgument } from '../../../shared/source-control/ai/generation/generation-argument'
+import {
+  generationOptionTokens,
+  type GenerationArgument
+} from '../../../shared/source-control/ai/generation/generation-argument'
 import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
 import { mergeCommandEnvironment } from '../../../shared/shell/launch/command-environment'
 import type { CommitMessagePlan } from '../../../shared/source-control/ai/generation/commit-message-plan'
@@ -92,16 +95,41 @@ export function runLocalPlanForAgent(input: {
         }
         signal.throwIfAborted()
         preparation = prepareSourceControlReadOnlyPlan({ ...input, target, signal })
-        const plan = await preparation.result
+        let plan = await preparation.result
         await preparation.processClosed
         signal.throwIfAborted()
-        if (input.shouldExecute?.() === false) {
+        let stale: (() => boolean) | undefined
+        if (input.agentId === 'antigravity' && !wslDistro) {
+          const { privateHeadlessTask } =
+            await import('../../antigravity/profiles/antigravity-profile-session')
+          const prefix = plan.policyProbeArgs ?? []
+          const task = await privateHeadlessTask(
+            plan.binary,
+            prefix,
+            generationOptionTokens(plan.args).slice(prefix.length),
+            target.cwd,
+            target.env
+          )
+          if (task) {
+            const args = [...plan.args]
+            args.splice(prefix.length, 0, ...task.args)
+            plan = { ...plan, args }
+            target.env = task.env
+            stale = task.stale
+          }
+        }
+        signal.throwIfAborted()
+        if (stale?.() || input.shouldExecute?.() === false) {
           canceled.abort()
           signal.throwIfAborted()
         }
         signal.removeEventListener('abort', abort)
         execution = launch(plan, Math.max(1, deadlineAt - Date.now()))
-        result.resolve(await execution.result)
+        const answer = await execution.result
+        if (stale?.()) {
+          canceled.abort()
+        }
+        result.resolve(canceled.signal.aborted ? failure() : answer)
       } catch {
         result.resolve(failure())
       } finally {

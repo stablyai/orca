@@ -1,3 +1,4 @@
+import { privateAntigravityAccountsEnabled } from '../../../antigravity/accounts/agy-account-selection'
 import { TUI_AGENT_CONFIG } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { hasReachedAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import { parseAntigravityCliVersion } from '../../../antigravity/antigravity-cli-version'
@@ -71,11 +72,13 @@ export function antigravityCommandName(): string {
   return TUI_AGENT_CONFIG.antigravity.detectCmd
 }
 
-// Windows uses Credential Manager; macOS agy can still read Keychain with no account identity in usage output (#68348).
+// Earlier macOS versions could still read the active Keychain login in a private home (#68348).
+export const MAC_PRIVATE_USAGE_MINIMUM = '1.6.5'
+
 export function supportsInactiveAntigravityUsageOnPlatform(
   platform: NodeJS.Platform = process.platform
 ): boolean {
-  return platform !== 'win32' && platform !== 'darwin'
+  return platform !== 'win32' && (platform !== 'darwin' || privateAntigravityAccountsEnabled())
 }
 
 export function parseAntigravityVersionOutput(run: {

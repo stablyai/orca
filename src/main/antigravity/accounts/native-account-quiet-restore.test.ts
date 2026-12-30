@@ -204,3 +204,46 @@ privateTest(
     expect(await readFile(join(b, 'conversations', 'first.db'), 'utf8')).toBe('turn')
   }
 )
+
+privateTest(
+  'drops a quota answer after an automatic move away and back without touching the system login',
+  async () => {
+    const { a, b, h, reopen, row } = await privateAccounts()
+    const service = reopen()
+    const { AGY_HOST_SELECTION } = await import('./agy-account-selection')
+    onTestFinished(() => AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] }))
+    const write = h.store.write
+    h.store.write = async (vault) => {
+      await write(vault)
+      AGY_HOST_SELECTION.note(vault)
+    }
+    await service.selectAccount(a)
+    const { createAntigravityAccountUsageRecorderForService } =
+      await import('../../rate-limits/providers/antigravity/antigravity-account-usage')
+    const recorder = createAntigravityAccountUsageRecorderForService(service)
+    const target = { runtime: 'host' as const, wslDistro: null }
+    const before = await recorder.readSnapshot(target)
+    expect(before.login?.accountId).toBe(a)
+    const { prepareProfileUsage } = await import('./native-account-profile')
+    await prepareProfileUsage(before.login!.profile!)
+    const move = (source: string, to: string) =>
+      service.selectAccount(to, undefined, { source, prepare: async () => () => {} })
+    expect((await move(a, b)).activeAccountId).toBe(b)
+    expect((await move(b, a)).activeAccountId).toBe(a)
+    const limits = {
+      provider: 'antigravity' as const,
+      session: null,
+      weekly: null,
+      status: 'ok' as const,
+      error: null,
+      updatedAt: 123
+    }
+    expect((await recorder.finish(target, before.login!, limits))?.switched).toBe(true)
+    expect(row().usage).toBeUndefined()
+    const current = await recorder.readSnapshot(target)
+    await prepareProfileUsage(current.login!.profile!)
+    expect((await recorder.finish(target, current.login!, limits))?.account?.id).toBe(a)
+    expect(row().usage?.[0].rateLimits.updatedAt).toBe(123)
+    expect(h.getNative()).toBe(credential('b', 2))
+  }
+)

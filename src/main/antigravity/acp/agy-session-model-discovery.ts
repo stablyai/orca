@@ -1,3 +1,9 @@
+import {
+  privateChatAccount,
+  prepareChatProfile,
+  privateTaskEnv
+} from '../profiles/antigravity-profile-session'
+import { savedChatAuthUsesAgyLogin } from '../chat/antigravity-chat-auth-method'
 import { join } from 'node:path'
 import type { AcpSessionModelDiscovery } from '../../acp/discovery/acp-model-discovery-policy'
 import {
@@ -40,10 +46,22 @@ export function agySessionModelDiscovery(pinnedHome?: string): AcpSessionModelDi
             ? savedChatAuthIsPersonal(options.antigravityChatAuth)
             : !savedChatAuthOverridesAgyHost(options.antigravityChatAuth)
       const userHome = antigravityUserHome(env)
+      const auth = options?.antigravityChatAuth
+      const account = savedChatAuthUsesAgyLogin(auth)
+        ? await privateChatAccount(env, options?.envToDelete, auth?.method === 'oauth-business')
+        : undefined
+      const profileDir = await prepareChatProfile(account, options?.version ?? undefined)
+      if (profileDir) {
+        if (!options?.sessionEnv) {
+          throw new Error('Private Antigravity listing environment unavailable.')
+        }
+        Object.assign(options.sessionEnv, privateTaskEnv(folder))
+      }
       const homeArgs = await agyDiscoveryHomeArgs(folder, pinnedHome ?? join(userHome, '.gemini'), {
         ...(includeUserGatewayConfig === undefined ? {} : { includeUserGatewayConfig }),
         env: resolveProviderChildEnv({ env }, process.env),
-        userHome
+        userHome,
+        profileDir
       })
       kept.splice(agentArgTerminatorIndex('antigravity', kept), 0, ...homeArgs)
       return kept

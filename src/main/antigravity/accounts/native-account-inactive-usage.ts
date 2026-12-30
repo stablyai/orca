@@ -1,3 +1,9 @@
+import { AGY_HOST_SELECTION } from './agy-account-selection'
+import {
+  profileUsageCurrent,
+  saveProfileRenewal,
+  type ProfileUsageRead
+} from './native-account-profile'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
@@ -23,6 +29,7 @@ export type InactiveAntigravityCandidatesSnapshot = {
   accounts: {
     id: string
     email: string | null
+    profile?: ProfileUsageRead
     credentials: string
     storedReadingUpdatedAt: number | null
     storedReading?: ProviderRateLimits | null
@@ -32,6 +39,7 @@ export type InactiveAntigravityCandidatesSnapshot = {
 export type InactiveAntigravityUsageRecordInput = {
   accountId: string
   originalCredentials: string
+  profile?: ProfileUsageRead
   refreshedCredentials?: string | null
   limits?: ProviderRateLimits | null
   selectedAtRead?: boolean
@@ -61,6 +69,14 @@ export async function readInactiveAntigravityAccounts(
       return {
         id: a.id,
         email: a.email,
+        ...(deps.prepareUsageProfile && {
+          profile: {
+            id: a.id,
+            credentials: a.credentials,
+            prepare: deps.prepareUsageProfile,
+            revision: AGY_HOST_SELECTION.selectionRevision()
+          }
+        }),
         credentials: a.credentials,
         storedReadingUpdatedAt: storedReading?.updatedAt ?? null,
         storedReading
@@ -93,6 +109,17 @@ export async function recordInactiveAntigravityUsageReadings(
       if (!saved || saved.credentials !== input.originalCredentials) {
         continue
       }
+      if (input.profile) {
+        if (saved.id !== input.profile.id || !(await profileUsageCurrent(input.profile))) {
+          continue
+        }
+        if (input.refreshedCredentials) {
+          if (!saveProfileRenewal(deps, saved, input.refreshedCredentials)) {
+            continue
+          }
+          mutated = true
+        }
+      }
       if (input.limits?.status === 'ok') {
         const existing = storedAntigravityReading(saved, target)
         if (!existing || existing.updatedAt < input.limits.updatedAt) {
@@ -107,12 +134,13 @@ export async function recordInactiveAntigravityUsageReadings(
                 account: { id: saved.id, email: saved.email }
               }
             },
-            'inactive'
+            input.profile ? 'profile' : 'inactive'
           )
           mutated = true
         }
       }
       if (
+        !input.profile &&
         input.refreshedCredentials &&
         input.refreshedCredentials !== input.originalCredentials &&
         effectiveActiveId !== input.accountId &&

@@ -1,3 +1,4 @@
+import type { ProfileUsageRead } from '../../antigravity/accounts/native-account-profile'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
@@ -93,6 +94,9 @@ export type AntigravityAccountRead = {
 export function beforeUsage(
   read: Pick<AntigravityAccountRead, 'readDirect' | 'isStillValid' | 'login' | 'recorder'> | null
 ) {
+  if (read?.login?.profile) {
+    return read.login.profile
+  }
   if (!read?.readDirect) {
     return undefined
   }
@@ -107,7 +111,7 @@ export function beforeUsage(
     } catch {
       return isStillValid()
     }
-    if (!isStillValid() || !direct) {
+    if (!isStillValid() || !direct || direct.login?.profile) {
       return false
     }
     read.login = direct.login
@@ -292,7 +296,7 @@ export function stampAttributedAntigravityReading(
 }
 
 export function fetchAntigravityReadingForTarget(options: {
-  beforeUsage?: (target: LocalAccountRuntimeTarget) => Promise<BeforeAntigravityUsageResult>
+  beforeUsage?: ReturnType<typeof beforeUsage>
   signal: AbortSignal
   target: LocalAccountRuntimeTarget
   targetKey: string
@@ -305,12 +309,18 @@ export function fetchAntigravityReadingForTarget(options: {
     options.origin === 'usage-menu' &&
     options.target.runtime === 'host' &&
     process.platform === 'darwin'
+  const preparation = options.beforeUsage
+  if (typeof preparation === 'object') {
+    return fetchProfileUsage(options, preparation).catch(() =>
+      antigravityAccountUnconfirmedUsage(options.targetKey)
+    )
+  }
   return import('../providers/antigravity/antigravity-usage-fetcher')
     .then(({ fetchAntigravityRateLimits }) =>
       options.isStillValid()
         ? fetchAntigravityRateLimits({
             signal: options.signal,
-            beforeUsage: options.beforeUsage,
+            beforeUsage: preparation,
             target: options.target,
             networkProxySettings: options.networkProxySettings,
             refreshProxy: options.refreshProxy,
@@ -342,4 +352,52 @@ export function withSwitchProvenance(
   return previous?.usageMetadata?.failureKind === 'missing-credentials'
     ? { ...pending, usageMetadata: { failureKind: 'missing-credentials' } }
     : pending
+}
+
+async function fetchProfileUsage(
+  options: Parameters<typeof fetchAntigravityReadingForTarget>[0],
+  profile: ProfileUsageRead
+) {
+  const { prepareInactiveRunner } = await import('./service-inactive-antigravity-runner')
+  const { fetchInactiveAntigravityAccountUsage } =
+    await import('../providers/antigravity/antigravity-inactive-account-usage')
+  let oldMac = false
+  const runner = await prepareInactiveRunner(
+    { networkProxySettings: () => options.networkProxySettings },
+    options.signal,
+    () => !options.isStillValid(),
+    (status) => {
+      oldMac = process.platform === 'darwin' && status === 'old-agy'
+    }
+  )
+  if (oldMac) {
+    const { antigravityUsageUnavailable } =
+      await import('../providers/antigravity/antigravity-usage-credential-gate')
+    return antigravityUsageUnavailable(
+      'Updates when this account is active',
+      'cli-unavailable',
+      Date.now()
+    )
+  }
+  if (runner) {
+    const result = await fetchInactiveAntigravityAccountUsage(
+      { id: profile.id, credentials: profile.credentials, profile },
+      runner,
+      {
+        signal: options.signal,
+        saveRenewal: async (input) => {
+          profile.refreshed = input.refreshedCredentials
+        }
+      }
+    )
+    if (result.kind === 'ok') {
+      return result.limits
+    }
+    if (result.kind === 'sign-in-hold') {
+      const { antigravityUsageSignInHold } =
+        await import('../providers/antigravity/antigravity-usage-credential-gate')
+      return antigravityUsageSignInHold(Number.MAX_SAFE_INTEGER, Date.now())
+    }
+  }
+  return antigravityAccountUnconfirmedUsage(options.targetKey)
 }

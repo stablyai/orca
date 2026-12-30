@@ -14,7 +14,7 @@ import {
 } from '../credentials/native-credential-codec'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
-export type StoredAntigravityUsageSource = 'active' | 'inactive'
+export type StoredAntigravityUsageSource = 'active' | 'inactive' | 'profile'
 
 export type StoredAntigravityUsage = {
   target: RateLimitRuntimeTarget
@@ -119,7 +119,9 @@ export function sanitizeStoredAntigravityUsage(
     }
     const rateLimits = sanitizeStoredRateLimits(entry.rateLimits)
     const source =
-      entry.source === 'active' || entry.source === 'inactive' ? entry.source : undefined
+      entry.source === 'active' || entry.source === 'inactive' || entry.source === 'profile'
+        ? entry.source
+        : undefined
     if (rateLimits) {
       valid.push({
         target: {
@@ -197,7 +199,12 @@ function isTrustedStoredAntigravityUsage(
   target: RateLimitRuntimeTarget,
   platform: NodeJS.Platform
 ): boolean {
-  return !(platform === 'darwin' && target.runtime === 'host' && entry.source !== 'active')
+  return !(
+    platform === 'darwin' &&
+    target.runtime === 'host' &&
+    entry.source !== 'active' &&
+    entry.source !== 'profile'
+  )
 }
 
 export function storedAntigravityReading(

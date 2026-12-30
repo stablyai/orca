@@ -1,3 +1,5 @@
+import { AGY_HOST_SELECTION } from './agy-account-selection'
+import { recordProfileReading, type ProfileUsageRead } from './native-account-profile'
 import { errorMessage } from '#shared/errors/error-message'
 import type {
   AntigravityAccountUsage,
@@ -45,7 +47,7 @@ export type AntigravityUsageLoginToken = (
       accountId: string | null
       email: string | null
     }
-) & { oauthGrant?: string }
+) & { oauthGrant?: string; profile?: ProfileUsageRead }
 
 export type AntigravityUsageSnapshot = {
   accounts: AntigravityAccountUsage[]
@@ -60,6 +62,7 @@ export type AntigravityUsageRecordResult = {
 }
 
 export type AntigravityUsageReadDeps = {
+  prepareUsageProfile?: (id: string) => Promise<string>
   savedAccounts: { loaded: boolean }
   store: AntigravityAccountStore
   withVaultWrite?: <T>(operation: () => Promise<T>) => Promise<T>
@@ -90,6 +93,29 @@ export async function resolvePromptFreeLogin(
 ): Promise<PromptFreeLoginResult> {
   if (signal?.aborted) {
     return { login: null, activeAccountId: null }
+  }
+  if (deps.prepareUsageProfile && vault.selectedAccountId) {
+    const row = vault.accounts.find((a) => a.id === vault.selectedAccountId)
+    if (!row) {
+      throw new Error('Antigravity account was not found.')
+    }
+    return {
+      activeAccountId: row.id,
+      verified: true,
+      login: {
+        kind: 'credential',
+        key: row.id,
+        accountId: row.id,
+        email: row.email,
+        credential: deps.parseCredential(row.credentials),
+        profile: {
+          id: row.id,
+          credentials: row.credentials,
+          prepare: deps.prepareUsageProfile,
+          revision: AGY_HOST_SELECTION.selectionRevision()
+        }
+      }
+    }
   }
   const credentialLogin = (
     credential: AntigravityNativeCredential | null
@@ -221,6 +247,9 @@ export async function recordAntigravityUsageReading(
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
   }
+  if (before.profile) {
+    return recordProfileReading(deps, target, before.profile, limits, signal)
+  }
   const vault = await deps.store.read()
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
@@ -229,7 +258,11 @@ export async function recordAntigravityUsageReading(
   if (signal?.aborted) {
     throw signal.reason ?? new Error('Aborted')
   }
-  if (!after.login || (vault.accounts.length > 0 && !after.verified && limits.status === 'ok')) {
+  if (
+    !after.login ||
+    after.login.profile ||
+    (vault.accounts.length > 0 && !after.verified && limits.status === 'ok')
+  ) {
     return {
       switched: true,
       ...(vault.accounts.length > 0 ? { unconfirmed: true } : {}),

@@ -45,7 +45,10 @@ import { deliverAntigravityInstructions } from '../../acp/launch/acp-instruction
 import { antigravityOrcaHostSessionMeta } from './antigravity-orca-host-prompt'
 import { scrubAgyOrcaHomeEnvironment } from '../orca-home/antigravity-agy-orca-home-environment'
 import { ANTIGRAVITY_LAUNCH_GATE } from '../chat/antigravity-chat-account'
-import { AGY_HOST_SELECTION } from '../accounts/agy-account-selection'
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../accounts/agy-account-selection'
 import {
   agyDirectSharedServerRevision,
   onAgySharedServersRetire
@@ -176,6 +179,9 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     prepare: async (env, config, _assertCurrent, purpose, envToDelete, invocation) => {
       if (savedChatAuthOverridesAgyHost(config)) {
         return prepareAntigravityOverrideAuth(env, config, purpose)
+      }
+      if (purpose === 'listing' && privateAntigravityAccountsEnabled()) {
+        return
       }
       if (purpose !== 'listing') {
         const account = await privateChatAccount(env, envToDelete)
