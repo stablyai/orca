@@ -56,7 +56,7 @@ function ResetTime({
 
 const AccountDisplay = createContext<UsagePercentageDisplay>('used')
 
-/** Keeps the account in use in view while readings above it arrive, until the person scrolls. */
+/** Keeps the account in use in view while readings above it arrive, until the person scrolls or uses a key. */
 function followCurrentAccount(list: HTMLDivElement | null): (() => void) | undefined {
   const rows = list?.firstElementChild
   if (!list || !rows) {
@@ -71,18 +71,23 @@ function followCurrentAccount(list: HTMLDivElement | null): (() => void) | undef
     }
     placedAt = list.scrollTop
   })
+  const stop = (): void => resized.disconnect()
   // A scroll that ends anywhere else came from the person.
   const onScroll = (): void => {
     if (Math.abs(list.scrollTop - placedAt) > 1) {
-      resized.disconnect()
+      stop()
     }
   }
+  // The first arrow key after a mouse opening goes to the menu, not to a row.
+  const menu = list.closest('[role=menu]')
   resized.observe(list)
   resized.observe(rows)
   list.addEventListener('scroll', onScroll, { passive: true })
+  menu?.addEventListener('keydown', stop)
   return () => {
-    resized.disconnect()
+    stop()
     list.removeEventListener('scroll', onScroll)
+    menu?.removeEventListener('keydown', stop)
   }
 }
 
