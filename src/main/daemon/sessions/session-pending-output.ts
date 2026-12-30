@@ -72,7 +72,9 @@ export class SessionPendingOutputBuffer {
   }): void {
     this.clear()
     this.newest.records = state.pendingOutputRecords.slice()
-    if (switchesScreen(this.newest.records)) {
+    // An older daemon's clear may have run before a switch that an earlier take cut in two.
+    const isLegacySender = state.pendingOutputClearSeq === undefined
+    if (switchesScreen(this.newest.records) || (isLegacySender && this.newest.records.length > 0)) {
       this.newest.startsInAlternate = undefined
     }
     if (!this.newest.records.some(({ kind }) => kind === 'output')) {

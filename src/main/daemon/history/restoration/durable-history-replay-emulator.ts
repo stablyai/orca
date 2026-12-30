@@ -18,6 +18,15 @@ export type NormalBufferHead = {
   oscLinks: TerminalOscLinkRange[]
 }
 
+function readNormalScrollRegion(terminal: object): { top: number; bottom: number } {
+  const { rows, _core: core } = terminal as {
+    rows: number
+    _core?: { buffers?: { normal?: { scrollTop?: number; scrollBottom?: number } } }
+  }
+  const { scrollTop: top = 0, scrollBottom: bottom = rows - 1 } = core?.buffers?.normal ?? {}
+  return { top, bottom }
+}
+
 export class DurableHistoryReplayEmulator extends HeadlessEmulator {
   /** Drops the oldest rows beyond the default depth when dense colors would make their text too big. */
   async limitDeepHistory(replayedBytes: number): Promise<void> {
@@ -42,11 +51,23 @@ export class DurableHistoryReplayEmulator extends HeadlessEmulator {
     }
   }
 
-  /** Moves the cursor to a new row below everything shown, wherever it was. */
-  belowShownNormalBufferRows(): string {
-    const shownOnScreen = this.countShownNormalBufferRows() - this.terminal.buffer.normal.baseY
-    const wholeScreen = '\x1b[?6l\x1b[r'
-    return shownOnScreen > 0 ? `${wholeScreen}\x1b[${shownOnScreen};1H\r\n` : `${wholeScreen}\x1b[H`
+  /** Puts `note` below everything shown. A program's scroll region stays set, with the cursor where it
+   *  was; the rows then leave the screen first, because its redraws would overwrite them. */
+  noteBelowShownRows(note: string): string {
+    const { rows, cols, modes } = this.terminal
+    const { baseY, cursorX, cursorY } = this.terminal.buffer.normal
+    const shownOnScreen = this.countShownNormalBufferRows() - baseY
+    const start = shownOnScreen > 0 ? `\x1b[${shownOnScreen};1H\r\n` : '\x1b[H'
+    const { top, bottom } = readNormalScrollRegion(this.terminal)
+    if (!modes.originMode && top === 0 && bottom === rows - 1) {
+      return `${start}${note}\r\n`
+    }
+    const noteRow = Math.min(Math.max(0, shownOnScreen), rows - 1)
+    const offScreen = `\x1b[${rows};1H${'\n'.repeat(noteRow + 1)}`
+    const region = `\x1b[${top + 1};${bottom + 1}r${modes.originMode ? '\x1b[?6h' : ''}`
+    const cursorRow = cursorY + 1 - (modes.originMode ? top : 0)
+    const cursor = `\x1b[${cursorRow};${Math.min(cursorX + 1, cols)}H`
+    return `\x1b[?6l\x1b[r${start}${note}${offScreen}${region}${cursor}`
   }
 
   /** Rows on screen stay; returns how many went. */

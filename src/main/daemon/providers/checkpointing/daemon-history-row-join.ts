@@ -141,7 +141,7 @@ export async function writeMissingOutputNote(
   if (!(await replay.write(`${inAlternate ? '\x1b[?1049l' : ''}${NORMAL_BUFFER_SEAM}`))) {
     return false
   }
-  const note = `${emulator.belowShownNormalBufferRows()}${MISSING_OUTPUT_NOTE.slice(0, cols)}\r\n`
+  const note = emulator.noteBelowShownRows(MISSING_OUTPUT_NOTE.slice(0, cols))
   return await replay.write(`${note}${inAlternate ? '\x1b[?1049h' : ''}`)
 }
 
