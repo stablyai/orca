@@ -593,7 +593,8 @@
         "installCanceled": "L'installation a été annulée",
         "manifestV2Unsupported": "Les extensions Manifest V2 ne sont plus prises en charge",
         "onlyChromeWebStore": "Seules les extensions du Chrome Web Store peuvent être importées",
-        "turnedOff": "Les extensions de navigateur sont désactivées dans les Paramètres."
+        "turnedOff": "Les extensions de navigateur sont désactivées dans les Paramètres.",
+        "alreadyDisabled": "Déjà installée. Activez-la dans Extensions."
       },
       "historyNotFound": "Aucun historique de navigation trouvé dans {{browser}}.",
       "historyPermissionDenied": "macOS a refusé l'accès à l'historique de {{browser}}. Accordez l'accès complet au disque à Orca dans les Réglages Système.",
@@ -3290,17 +3291,6 @@
           "memory": "mémoire",
           "performance": "performance",
           "startup": "démarrage"
-        }
-      },
-      "slackQuestionCards": {
-        "title": "Cartes de questions Slack pour Bots",
-        "description": "Lorsqu’un élément nécessite une réponse de votre part, les bots vous posent la question dans une carte Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "question",
-          "cards": "cartes",
-          "bots": "bots",
-          "items": "éléments"
         }
       },
       "shallowCloneRepack": {
@@ -9876,6 +9866,9 @@
               "8bc3fc0671": "Échec de mise en veille de l'espace de travail",
               "legacy": {
                 "unverified": "L'ancien runtime d'hôte n'a pas pu confirmer l'arrêt des terminaux. L'espace de travail est resté ouvert ; mettez à jour l'hôte et réessayez."
+              },
+              "output": {
+                "unsaved": "Une partie de la sortie des terminaux n'a pas pu être enregistrée sur le disque. L'espace de travail est donc resté ouvert. Vérifiez l'espace disque disponible et réessayez."
               },
               "twin": {
                 "unattributed": "Orca n'a pas pu déterminer quel hôte exécute les terminaux de cet espace de travail. L'espace de travail est donc resté ouvert. Reconnectez ses hôtes et réessayez."

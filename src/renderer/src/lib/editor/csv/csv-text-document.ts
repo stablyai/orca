@@ -119,6 +119,8 @@ export function mutateCsvTextDocument(
       const column = columns.splice(mutation.from, 1)[0]!
       columns.splice(mutation.to, 0, column)
     }
+    // Column edits pad every row. Even empty cells need a separator between consecutive fields or records.
+    assertCsvTableEditBytes(Math.max(0, rows.length * columns.length - 1))
     for (let index = 0; index < rows.length; index += 1) {
       const original = rows[index]!
       rows[index] = columns.map((column) =>
