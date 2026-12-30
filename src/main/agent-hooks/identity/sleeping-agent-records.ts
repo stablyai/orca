@@ -1,5 +1,5 @@
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
-import type { SleepingAgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-resume'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { sameProviderKey, type AgentProviderKey } from './agent-provider-key'
 import { agentProviderKeyOf } from './pane-agent-identities'
 

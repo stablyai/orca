@@ -12,13 +12,14 @@ export type HardWrappedPathFragmentRow = {
 
 const HARD_WRAPPED_PATH_CHAR_SOURCE = String.raw`[\p{L}\p{N}\p{M}._~@%+=:,/\\()-]`
 // Why: `#` stays in `C#` folders like `LOCAL_PATH_FOLDER_MARK`, while anchors (`on.tsx#anchor`) still end a wrapped path.
-const HARD_WRAPPED_FOLDER_HASH_SOURCE = String.raw`(?<=[\\/][CFJQ])#(?=[\\/]|$)`
+const HARD_WRAPPED_FOLDER_HASH_SOURCE = String.raw`(?<=(?:^|[^\p{L}\p{N}\p{M}._-])[CFJQ])#(?=[\\/]|$)`
+const HARD_WRAPPED_FOLDER_HASH_STICKY = new RegExp(HARD_WRAPPED_FOLDER_HASH_SOURCE, 'uy')
 const HARD_WRAPPED_PATH_FRAGMENT_PATTERN = new RegExp(
   `^(?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})+$`,
   'u'
 )
 const HARD_WRAPPED_PATH_START_PATTERN = new RegExp(
-  String.raw`(?:^|[\s•*>(-])(?:~|[A-Za-z]:|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
+  String.raw`(?:^|[\s•*>(-])(?:~|[A-Za-z]:|(?<![\p{L}\p{N}\p{M}._-])[CFJQ]#|[\p{L}\p{N}\p{M}._-]+)?[\\/](?:${HARD_WRAPPED_PATH_CHAR_SOURCE}|${HARD_WRAPPED_FOLDER_HASH_SOURCE})*$`,
   'u'
 )
 const HARD_WRAPPED_PATH_CHAR_PATTERN = new RegExp(`^${HARD_WRAPPED_PATH_CHAR_SOURCE}$`, 'u')
@@ -28,13 +29,21 @@ export function isHardWrappedPathFragment(text: string): boolean {
   return HARD_WRAPPED_PATH_FRAGMENT_PATTERN.test(text) && /[\p{L}\p{N}]/u.test(text)
 }
 
+function isFolderHashAt(text: string, index: number): boolean {
+  HARD_WRAPPED_FOLDER_HASH_STICKY.lastIndex = index
+  return HARD_WRAPPED_FOLDER_HASH_STICKY.test(text)
+}
+
+// Give the folder hash lookbehind its missing characters without changing buffer columns.
+export function hardWrappedFragmentText(previous: string, text: string): string {
+  return /^[CFJQ]?#(?:[\\/]|$)/.test(text) ? previous.slice(text[0] === '#' ? -2 : -1) + text : text
+}
+
 function isHardWrappedPathCharAt(text: string, start: number, end: number): boolean {
   if (text.slice(start, end) !== '#') {
     return HARD_WRAPPED_PATH_CHAR_PATTERN.test(text.slice(start, end))
   }
-  return (
-    /[\\/][CFJQ]$/.test(text.slice(0, start)) && (end === text.length || /[\\/]/.test(text[end]))
-  )
+  return isFolderHashAt(text, start)
 }
 
 export function isIncompleteHardWrappedPathStart(text: string): boolean {
@@ -120,21 +129,27 @@ export function getHardWrappedPathSuffix(
     startIndex = previous
   }
   const suffix = sliceHardWrappedPathFragmentRow(row, startIndex, row.text.length)
-  return isHardWrappedPathContinuation(suffix.text) ? suffix : null
+  return isIncompleteHardWrappedPathStart(suffix.text) ||
+    (hasPathSeparator(suffix.text) && isHardWrappedPathFragment(suffix.text))
+    ? suffix
+    : null
 }
 
 export function getHardWrappedPathPrefix(
-  row: HardWrappedPathFragmentRow
+  row: HardWrappedPathFragmentRow,
+  fragmentText: string
 ): HardWrappedPathFragmentRow | null {
-  let endIndex = 0
+  const offset = fragmentText.length - row.text.length
+  let endIndex = offset
   for (const character of row.text) {
-    if (!isHardWrappedPathCharAt(row.text, endIndex, endIndex + character.length)) {
+    if (!isHardWrappedPathCharAt(fragmentText, endIndex, endIndex + character.length)) {
       break
     }
     endIndex += character.length
   }
-  const prefix = sliceHardWrappedPathFragmentRow(row, 0, endIndex)
-  return isHardWrappedPathContinuation(prefix.text) ? prefix : null
+  return endIndex > offset && isHardWrappedPathContinuation(fragmentText.slice(0, endIndex))
+    ? sliceHardWrappedPathFragmentRow(row, 0, endIndex - offset)
+    : null
 }
 
 /** Extends a closing row's path prefix over a whole `#L10` fragment that directly follows it. */

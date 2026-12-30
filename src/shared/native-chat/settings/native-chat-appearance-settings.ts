@@ -41,6 +41,10 @@ export type NativeChatGlobalSettings = {
   nativeChatTurnDiffSummary?: boolean
   /** Lines saying how CI went on a pull request the chat opened or pushed to. Absent means on. */
   nativeChatCiResultLines?: boolean
+  /** MCP Apps open under the tool calls that return them; off leaves each a press away. Absent means on. */
+  nativeChatMcpApps?: boolean
+  /** MCP servers whose apps the person hid: their calls start without the app. */
+  nativeChatHiddenMcpAppServers?: string[]
   /** Bare `#123` in chat text links to the project's GitHub repo. Absent means on. */
   nativeChatLinkBareGitHubReferences?: boolean
   /** A "New" line above what arrived while the reader was away. Absent follows the default below. */
@@ -227,13 +231,6 @@ export function resetNativeChatAppearanceSettings(
     )
   )
 }
-
-export type NativeChatPromptSuggestionSettingsSlice = Pick<
-  NativeChatGlobalSettings,
-  | 'nativeChatPromptSuggestions'
-  | 'nativeChatPromptSuggestionsFallback'
-  | 'nativeChatPromptSuggestionPredictor'
->
 
 /** Only explicit OFF stops this client asking for, and showing, suggested next prompts. */
 export function nativeChatShowsPromptSuggestions(

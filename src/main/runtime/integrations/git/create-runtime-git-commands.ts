@@ -10,7 +10,7 @@ import {
 
 type GitCommandDeps = Pick<
   RuntimeCommandsDeps,
-  'host' | 'catalog' | 'records' | 'events' | 'chatHost'
+  'host' | 'catalog' | 'records' | 'events' | 'chatHost' | 'workspaces'
 >
 type GitHost = ConstructorParameters<typeof RuntimeGitCommands>[0]
 
@@ -22,6 +22,7 @@ export function createRuntimeGitCommands(
   return new RuntimeGitCommands({
     resolveRuntimeGitTarget: (selector) => targets.resolveGitTarget(selector),
     getFolderDiffCatalog: () => host.requireStore(),
+    getRemoteFetches: () => deps.workspaces().remoteFetches,
     getRuntimeSettings: () => host.requireStore().getSettings(),
     getCommitMessageAgentEnvironment: () => host.accounts.getCommitMessageAgentEnvironment(),
     getStructuredAgentModelCatalog: () => chatHost.structuredAgentModelCatalog(),
@@ -87,10 +88,15 @@ function branchSwitchHost({
     getStore: () => host.store,
     readAgentRows: () => host.inputs.getAgentStatusSnapshot?.() ?? [],
     readAgentPaneRows: (paneKey) => host.inputs.getAgentStatusSnapshotForPane?.(paneKey) ?? [],
+    currentAgent: (paneKey) => {
+      const agent = host.inputs.getPaneAgentIdentity?.(paneKey)
+      return agent && !agent.ended ? agent.status : undefined
+    },
+    observedPane: host.inputs.readObservedAgentStatusPaneIdentity,
     ptys: () => records.ptysById.values(),
     paneOf: (pty) => records.paneOfPty(pty),
     terminalHandlesOf: (ptyId) => records.getExistingTerminalHandlesForPtyId(ptyId),
-    hasSyncedTab: (tabId) => records.tabs.has(tabId),
+    hasSyncedTab: (tabId) => records.windowTabs.has(tabId),
     ...storeBackedBranchSwitchSources(() => host.store),
     probeProcess: (paneKey) =>
       host.inputs.checkHookAgentPresence?.(paneKey) ?? Promise.resolve(null),

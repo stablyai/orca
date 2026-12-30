@@ -1,4 +1,5 @@
 import { readableWslDistroHoldText } from '../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
+import { wslBridgeOfflineSentence } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import { parseWslUncPath } from '../../shared/file-access/wsl-paths'
 
 const FOLDER_UNAVAILABLE_PREFIX = 'folder_workspace_path_unavailable:'
@@ -11,6 +12,10 @@ export function readableWslDistroCliRefusal(message: string): string {
   const held = readableWslDistroHoldText(message)
   if (held !== message) {
     return held
+  }
+  const offline = wslBridgeOfflineSentence(message)
+  if (offline !== message) {
+    return offline
   }
   const start = message.indexOf(FOLDER_UNAVAILABLE_PREFIX)
   const rest = start === -1 ? '' : message.slice(start + FOLDER_UNAVAILABLE_PREFIX.length)

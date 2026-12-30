@@ -1,25 +1,28 @@
 // A tab for one of a bot's chats in its home, shown without taking focus.
-import type { Bot } from '../../../shared/bot-types'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { Bot } from '#shared/bot-types'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
+import type { ChatTabPlacement } from '../../runtime/session-tabs/chat/agent-session-tab-layout'
+import type { ChatTabPublishing } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
+import type { ChatTabsPart } from '../../runtime/session-tabs/chat/chat-tabs-part'
+import type { SessionTabClosingPart } from '../../runtime/session-lifecycle/close/session-tab-closing-part'
 import { botSessionAgent } from '../turns/bot-preamble'
 
 /** Publishes `sessionId`'s tab in the bot's home, without focus unless `activate`; publishing records it
  *  visible, so it lists under the bot and comes back after a restart. A chat that is no one's tab (a
  *  removed teammate's) is not shown. */
 export async function showBotSessionTab(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
+  chats: ChatTabPublishing,
   bot: Pick<Bot, 'folderWorkspaceId' | 'agent'>,
   sessionId: string,
-  { activate = false }: { activate?: boolean } = {}
+  { activate = false, placement }: { activate?: boolean; placement?: ChatTabPlacement } = {}
 ): Promise<void> {
   // The agent shows its own chat: the tab is for whom the chat was created.
-  const chatPerson = runtime.chatTabPersonOf(sessionId)
+  const chatPerson = chats.chatTabPersonOf(sessionId)
   if (chatPerson === 'no-one') {
     return
   }
-  return runtime.publishStructuredAgentSessionTab({
+  return chats.publishStructuredAgentSessionTab({
     person: chatPerson,
     workspaceId: folderWorkspaceKey(bot.folderWorkspaceId),
     sessionId,
@@ -27,7 +30,8 @@ export async function showBotSessionTab(
       bot.agent,
       readAgentSessionRecordStore()?.getRecord(sessionId)?.provider
     ),
-    activate
+    activate,
+    ...(placement ? { placement } : {})
   })
 }
 
@@ -38,37 +42,35 @@ export type BotSessionTabHost = {
       isSessionTabVisible?: (sessionId: string) => boolean
     }
   }
-  getSessionTabId?: (sessionId: string) => string | null
+  tabs?: { getSessionTabId: (sessionId: string) => string | null }
 }
 
 /** Keeps a persisted-visible bot tab in this host's live snapshot without reloading durable visibility. */
 export function syncBotSessionTabSnapshot(
-  runtime: Partial<
-    Pick<
-      OrcaRuntimeService,
-      | 'canSaveMainLayout'
-      | 'hasPublishedStructuredAgentSessionTab'
-      | 'projectStructuredAgentSessionTab'
+  {
+    chats,
+    tabClose
+  }: {
+    chats: Pick<
+      ChatTabsPart,
+      'hasPublishedStructuredAgentSessionTab' | 'projectStructuredAgentSessionTab'
     >
-  >,
+    tabClose: Pick<SessionTabClosingPart, 'canSaveMainLayout'>
+  },
   host: BotSessionTabHost,
   bot: Pick<Bot, 'folderWorkspaceId' | 'agent'>,
   sessionId: string
 ): boolean {
-  if (typeof runtime.hasPublishedStructuredAgentSessionTab !== 'function') {
-    return true
-  }
   const workspaceId = folderWorkspaceKey(bot.folderWorkspaceId)
-  const tabId = host.getSessionTabId?.(sessionId) ?? undefined
-  if (runtime.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId, tabId)) {
+  const tabId = host.tabs?.getSessionTabId(sessionId) ?? undefined
+  if (chats.hasPublishedStructuredAgentSessionTab(workspaceId, sessionId, tabId)) {
     return true
   }
   // Main-owned layouts rebuild from persisted layout rows when backed by a layout store.
-  const savesMainLayout = runtime.canSaveMainLayout?.() === true
-  if (savesMainLayout || typeof runtime.projectStructuredAgentSessionTab !== 'function') {
+  if (tabClose.canSaveMainLayout()) {
     return false
   }
-  runtime.projectStructuredAgentSessionTab({
+  chats.projectStructuredAgentSessionTab({
     workspaceId,
     sessionId,
     agent: botSessionAgent(bot.agent, host.deps.store.getConversation(sessionId)?.provider),
@@ -78,7 +80,7 @@ export function syncBotSessionTabSnapshot(
     ...(tabId ? { tabId } : {}),
     eligible: () =>
       host.deps.store.isSessionTabVisible?.(sessionId) === true &&
-      (!tabId || host.getSessionTabId?.(sessionId) === tabId)
+      (!tabId || host.tabs?.getSessionTabId(sessionId) === tabId)
   })
   return true
 }

@@ -1,10 +1,10 @@
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import {
   ORCA_ORCHESTRATION_WAIT_COMMAND,
   ORCA_ORCHESTRATION_WORKER_START_COMMAND,
   runsOrcaOrchestrationWait,
   runsOrcaOrchestrationWorkerStart
-} from '../../../shared/cli/orca-cli-invocations'
+} from '#shared/cli/orca-cli-invocations'
 import {
   claudeRecord,
   claudeToolUses,

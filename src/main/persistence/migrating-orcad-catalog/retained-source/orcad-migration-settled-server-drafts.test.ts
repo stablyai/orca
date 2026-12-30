@@ -3,19 +3,22 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, posix } from 'node:path'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { OrcadMigrationSourceCutover } from '../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import { admitSshConnectionState } from '../../../../shared/remote-runtime/ssh/ssh-retained-payload-admission'
-import { getDefaultWorkspaceSession } from '../../../../shared/orca-profiles/constants'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { pureClientDraftTabKey } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
-import type { PersistedOpenFile } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import { admitSshConnectionState } from '#shared/remote-runtime/ssh/ssh-retained-payload-admission'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { pureClientDraftTabKey } from '#shared/workspace-session/pure-client-desktop-overlay'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { REMOTE_SERVER_DESKTOP_OVERLAY_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-desktop-overlay-store'
 import { REMOTE_SERVER_LAST_SEEN_FILE_NAME } from '../../../runtime/workspace-layout/remote-server-last-seen-store'
 import { RemoteServerPureClientPartitions } from '../../../runtime/workspace-layout/remote-server-pure-client-partitions'
 import { registerSessionReadAndFlushHandlers } from '../../../ipc/session-write-trace'
-import { setConnectionManager, setCurrentRuntime } from '../../../ipc/ssh/ssh-ipc-context'
-import { getPublicSshState } from '../../../ipc/ssh/ssh-renderer-broadcast'
+import {
+  setConnectionManager,
+  setCurrentRuntime
+} from '../../../ssh/application/ssh-application-context'
+import { getPublicSshState } from '../../../ssh/application/ssh-renderer-broadcast'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { SshConnectionManager } from '../../../ssh/connection/ssh-connection-manager'
 import { Store } from '../../loading-store/store'
@@ -95,12 +98,16 @@ function saysEditsShowAfterRestart(): boolean {
 const windowRuntime = (): OrcaRuntimeService =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: one window, which owns everything it reads.
   ({
-    remoteServerLayouts: { partitions },
-    windowOwnership: {
-      ownerOf: () => 'main',
-      hasSecondaryClaims: () => false,
-      getWindowView: () => null,
-      shareOf: () => null
+    parts: {
+      layout: { remoteServerLayouts: { partitions } },
+      window: {
+        windowOwnership: {
+          ownerOf: () => 'main',
+          hasSecondaryClaims: () => false,
+          getWindowView: () => null,
+          shareOf: () => null
+        }
+      }
     }
   }) as unknown as OrcaRuntimeService
 
@@ -334,7 +341,7 @@ function saveInWindow(rows: PersistedOpenFile[]): void {
     },
     HOST
   )
-  partitions.overlay.noteSavedSession(ENV, 'main')
+  partitions.overlay.noteSavedSession(ENV, 'main', true)
 }
 
 const { dirtyDraftContent: _text, ...cleanRow } = file('')
@@ -363,7 +370,7 @@ it.each([
       await readInWindow(options)
     }
     // A save that leaves the file's row as the move wrote it goes first.
-    partitions.overlay.noteSavedSession(ENV, 'main')
+    partitions.overlay.noteSavedSession(ENV, 'main', true)
     saveInWindow(rows)
     partitions.setHandoverSettled(
       ENV,
@@ -390,4 +397,49 @@ it('keeps an unread edit over Disconnect until the window read it and then disca
   saveInWindow([file('typed over SSH')])
   saveInWindow([cleanRow])
   expect(await savedTexts()).toEqual([])
+})
+
+it('ends a later move’s edit the window discards in its first save after showing it', async () => {
+  await launchUnsettled()
+  await retainOrcadMigrationSource(
+    directory,
+    commitMove({ supersedesMigrationId: 'first-move' }),
+    store
+  )
+  await readInWindow()
+  saveInWindow([cleanRow])
+  partitions.setHandoverSettled(
+    ENV,
+    true,
+    { [WORKTREE]: movedWorkspace },
+    store.getWorkspaceSession(HOST),
+    'main'
+  )
+  expect(readTexts().filter((text) => text !== undefined)).toEqual([])
+})
+
+it('keeps two texts of a closed window apart that the main window discarded its own text over', async () => {
+  const setApartAfterReconnect = (text: string): void => {
+    partitions.applyDesktopOverlayPatch(ENV, 'win-2', { draftsSet: { [TAB_KEY]: file(text) } })
+    partitions.onConnectionRetired(ENV)
+    partitions.onPureClientActivated(ENV)
+    partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+    partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsSet: { [TAB_KEY]: file('own') } })
+    partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  }
+  await retainOrcadMigrationSource(directory, commitMove(), store)
+  setApartAfterReconnect('first')
+  setApartAfterReconnect('second')
+  expect(readTexts()).toEqual(['first', 'second'])
+})
+
+it('forgets a kept text of a closed window that a window read after Disconnect and then discarded', async () => {
+  partitions.applyDesktopOverlayPatch(ENV, 'win-2', { draftsSet: { [TAB_KEY]: file('first') } })
+  partitions.onConnectionRetired(ENV)
+  partitions.onPureClientActivated(ENV)
+  partitions.setHandoverSettled(ENV, true, { [WORKTREE]: movedWorkspace }, null, 'main')
+  await readInWindow()
+  expect(readTexts()).toEqual(['first'])
+  partitions.applyDesktopOverlayPatch(ENV, 'main', { draftsRemove: [TAB_KEY] })
+  expect(readTexts()).toEqual([])
 })

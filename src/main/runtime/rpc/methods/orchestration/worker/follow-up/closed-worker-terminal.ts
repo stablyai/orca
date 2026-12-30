@@ -27,7 +27,7 @@ export async function openClosedWorkerTerminal(
     !isResumableTuiAgent(session.agent) ||
     (resource.ownership_state !== 'released' && resource.release_state !== 'released') ||
     // An issued handle outlives its pane; only a connected PTY means the terminal is still there.
-    runtime.getLiveTerminalPaneKey(handle) !== null
+    runtime.parts.records.getLiveTerminalPaneKey(handle) !== null
   ) {
     return null
   }
@@ -39,7 +39,12 @@ export async function openClosedWorkerTerminal(
     uncertain.delete(resource.id)
     return { kind: 'terminal', handle: held }
   }
-  const reopened = await reopenWorkerTerminal(runtime, resource.worktree_id, session, mutationId)
+  const reopened = await reopenWorkerTerminal(
+    runtime.parts.mobileTerminals,
+    resource.worktree_id,
+    session,
+    mutationId
+  )
   uncertain.delete(resource.id)
   return reopened ? { kind: 'terminal', handle: reopened.handle } : null
 }

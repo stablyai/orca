@@ -1,9 +1,9 @@
-import { sharedPromiseSettlementWaiters } from '../../shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   normalizeProxyUrl,
   SYSTEM_PROXY_LOOPBACK_BYPASS,
   type NetworkProxySettings
-} from '../../shared/network/network-proxy'
+} from '#shared/network/network-proxy'
 import { readNetworkProxySettings } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import {
   applyProxyEnvToChild,

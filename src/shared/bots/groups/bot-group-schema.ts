@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { BOT_AGENTS } from '../../bot-types'
+import { BotAgentSchema } from '../../bot-types'
 import { AGENT_TURN_OUTCOMES } from '../../agent-status/lifecycle/agent-turn-outcome'
 import { BotAvatarColorSchema } from '../avatars/bot-avatar-color'
 import { BotStoredOutfitSchema } from '../avatars/bot-avatar-outfit'
@@ -39,9 +39,11 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     avatar: z.string().nullable(),
     avatarColor: BotAvatarColorSchema.nullable().optional().catch(undefined),
     avatarOutfit: BotStoredOutfitSchema.nullable().optional().catch(undefined),
-    agent: z.enum(BOT_AGENTS),
+    agent: BotAgentSchema,
     sessionId: z.string(),
     mailbox: z.literal(true).optional(),
+    /** Its end is saved where the room then stands; absent on turns older builds started. */
+    placed: z.literal(true).optional().catch(undefined),
     /** Read from the worker relation, never stored on the message. */
     workerDispatchIds: z.array(z.string()).optional(),
     error: z.string().optional(),
@@ -55,6 +57,8 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     outcome: z.enum(AGENT_TURN_OUTCOMES).optional().catch(undefined),
     /** How long the turn worked, in milliseconds, saved beside `reply`. */
     durationMs: z.number().finite().nonnegative().optional().catch(undefined),
+    /** When the turn ended, on the clock `order.reply` uses, saved beside `reply`. */
+    endedAt: z.number().finite().optional().catch(undefined),
     /** The later person post that joined this turn and took its reply from there on. */
     continuedBy: z.string().optional().catch(undefined),
     /** Steered into a turn an earlier post opened and keeps: that post holds the reply, so this
@@ -66,6 +70,9 @@ export const BotGroupTurnSchema = lazyZodSchema(() =>
     handedOff: z.array(z.string()).optional(),
     /** The members it sent peer requests to: its @mentions of them wake no second turn. */
     mailed: z.array(z.string()).optional(),
+    /** The same for each turn the member opened on its own after this one, by its operation: such a
+     *  turn has no line to keep it on until its reply is posted. */
+    wokenMailed: z.record(z.string(), z.array(z.string())).optional().catch(undefined),
     frozenItems: z
       .array(z.custom<AgentJournalRenderItem>(isAdmissibleAgentJournalRenderItem))
       .optional()
@@ -139,6 +146,21 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     rootRequestId: z.string().optional(),
     rootSequence: z.number().optional(),
+    /** On a line that stands where it was posted: the request it continues, and the words it answers
+     *  when the room shows them: that post's, or `from`'s answer. A room page carries this in place of
+     *  the two root fields, which older lines are grouped by. */
+    serves: z
+      .object({
+        id: z.string(),
+        text: z.string().optional(),
+        from: z.object({ id: z.string(), name: z.string(), operationId: z.string() }).optional()
+      })
+      .optional()
+      .catch(undefined),
+    /** A person's post was answered here, below newer lines; its turn still takes over as theirs. */
+    answersPerson: z.literal(true).optional().catch(undefined),
+    /** The turns that asked for, handed off or started what this line reads: it follows their replies. */
+    parentOperationIds: z.array(z.string()).optional().catch(undefined),
     /** The member whose explicit peer request this mail turn answers; `told` when it was only status. */
     requester: z
       .object({ id: z.string(), name: z.string(), told: z.literal(true).optional() })
@@ -185,7 +207,6 @@ export const BotGroupMessageSchema = lazyZodSchema(() =>
 
 export type BotGroupRemoteAsk = z.infer<typeof BotGroupRemoteAskSchema>
 export type BotGroupTurn = z.infer<typeof BotGroupTurnSchema>
-export type BotGroupReplyOrder = BotGroupPostedReply['order']
 export type BotGroupPostedReply = z.infer<typeof BotGroupPostedReplySchema>
 export type BotGroupMessageImage = z.infer<typeof BotGroupMessageImageSchema>
 export type BotGroupMessage = z.infer<typeof BotGroupMessageSchema>

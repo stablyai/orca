@@ -1,3 +1,4 @@
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 import { useMemo, useState } from 'react'
 import { BotFolderMembers } from './BotFolderMembers'
@@ -124,7 +125,23 @@ export function BotFolderDialog({
         }
       }}
     >
-      <DialogContent size="confirm" scrollable busy={saving}>
+      <DialogContent
+        size="confirm"
+        scrollable
+        busy={saving}
+        onInteractOutside={preventOutsideDismissWhenDirty(() => adding && chosen.length > 0)}
+        onOpenAutoFocus={(event) => {
+          // The closing menu takes the name's autofocus back; the first control here is the icon button.
+          const nameField =
+            creating && event.target instanceof HTMLElement
+              ? event.target.querySelector('input')
+              : null
+          if (nameField) {
+            event.preventDefault()
+            nameField.focus()
+          }
+        }}
+      >
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           <BotFolderDialogDescription kind={action.kind} name={name} moving={chosen.length} />

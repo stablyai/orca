@@ -17,6 +17,10 @@ import { useTranslate } from '@/i18n/use-translate'
 import { selectDrawnWorktreeCardStyle } from '@/store/appearance/worktree-card-style'
 import { hasMultipleVisibleProjects } from '../../../../../../shared/project/catalog/hidden-projects'
 import { selectWorktreeCardIdentityScope } from '../template/worktree-card-identity-scope'
+import {
+  ClosedThreadsProperty,
+  PlainTerminalsProperty
+} from '../../threads/unified/UnifiedSidebarOptionItems'
 import { AgentModelProperty } from './worktree-card-option-items'
 
 const TRACKERS = ['issue', 'linear-issue', 'jira-issue'] as const satisfies CardDisplayChoiceId[]
@@ -111,8 +115,10 @@ function Section({
 
 /** "Card display": the experimental card style's rows in Workspace, Links and Agents, rare ones under More. */
 export function WorktreeCardDisplayMenuItem({
+  icon,
   preserveWorkspaceBoardOpen
 }: {
+  icon?: React.ReactNode
   preserveWorkspaceBoardOpen: boolean
 }): React.JSX.Element {
   const t = useTranslate()
@@ -132,6 +138,7 @@ export function WorktreeCardDisplayMenuItem({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
+        {icon}
         <span className="flex flex-1 items-center justify-between gap-3">
           {t(
             'auto.components.sidebar.SidebarWorkspaceOptionsMenu.newCardDisplay.title',
@@ -166,6 +173,8 @@ export function WorktreeCardDisplayMenuItem({
         <Section label={t('sidebar.cardDisplay.agents', 'Agents')}>
           <PropertyRow id="inline-agents" label={label} />
           <AgentModelProperty>{t('sidebar.cardDisplay.model', 'Model')}</AgentModelProperty>
+          <PlainTerminalsProperty />
+          <ClosedThreadsProperty />
         </Section>
         <DropdownMenuSub>
           <DropdownMenuSubTrigger inset className="mt-2">
