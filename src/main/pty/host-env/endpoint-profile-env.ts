@@ -36,7 +36,12 @@ export async function applyEndpointProfileEnvironment(
   }
   const keyed = Object.keys(profileEnv).length > 0
   if (options.ptyId) {
-    await recordEndpointProfileTerminalLaunch(options.ptyId, keyed ? (profile?.id ?? null) : null)
+    try {
+      await recordEndpointProfileTerminalLaunch(options.ptyId, keyed ? (profile?.id ?? null) : null)
+    } catch (error) {
+      console.warn('[endpoint-profiles] the terminal launches without its profile key', error)
+      return
+    }
   }
   if (!keyed) {
     return

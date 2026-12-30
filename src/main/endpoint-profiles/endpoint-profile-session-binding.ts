@@ -111,11 +111,24 @@ export async function recordEndpointProfileTerminalLaunch(
   }
   if (profileId === null) {
     delete bindings[key]
-  } else {
-    bindings[key] = { profileId, unattended: false, keyed: true }
+    writes = writes.then(() => persist(bindings)).catch(() => undefined)
+    await writes
+    return
   }
-  writes = writes.then(() => persist(bindings)).catch(() => undefined)
-  await writes
+  const binding = { profileId, unattended: false, keyed: true }
+  bindings[key] = binding
+  // Thrown to the launch, which then withholds the key: a daemon terminal outlives a restart, and
+  // only its saved binding then says it holds the key.
+  const write = writes.then(() => persist(bindings))
+  writes = write.catch(() => undefined)
+  try {
+    await write
+  } catch (error) {
+    if (bindings[key] === binding) {
+      delete bindings[key]
+    }
+    throw error
+  }
 }
 
 /** Test seam: forget the loaded bindings so the next call reads the file again. */
