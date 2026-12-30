@@ -20,6 +20,7 @@ import {
 import { parseGitLabIssueOrMRLink } from '../../../../../shared/new-workspace/gitlab-links'
 import { parseLinearIssueInput } from '../../../../../shared/linear/links'
 import { parseJiraIssueUrl } from '../../../../../shared/jira/jira-issue-url'
+import { soleLinkField } from '#shared/text/link-in-text'
 import { isWorkItemLinkQueryTooLarge } from '../../../../../shared/new-workspace/work-item-link-query-bounds'
 
 export const ATTACHMENT_INPUT_KINDS = [
@@ -84,15 +85,17 @@ export function parseWorkspaceAttachmentInput(
 ): WorkspaceAttachment | null {
   const trimmed = input.trim()
   // Saved attachment URLs need a scheme.
-  const value = isSchemelessGitHubUrl(trimmed) ? `https://${trimmed}` : trimmed
-  if (!value || isWorkItemLinkQueryTooLarge(value)) {
+  const text = isSchemelessGitHubUrl(trimmed) ? `https://${trimmed}` : trimmed
+  if (!text || isWorkItemLinkQueryTooLarge(text)) {
     return null
   }
+  const isLink = /^https?:\/\//i.test(text)
+  const value = isLink ? soleLinkField(text) : text
   const github = parseSavedGitHubItemLink(value)
   const gitlab = parseGitLabIssueOrMRLink(value)
   const jira = parseJiraIssueUrl(value)
   const linear = parseLinearIssueInput(value)
-  if (/^https?:\/\//i.test(value)) {
+  if (isLink) {
     if (github) {
       return { provider: 'github', type: github.type, number: github.number, url: value }
     }

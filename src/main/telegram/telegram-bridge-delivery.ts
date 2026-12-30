@@ -251,6 +251,12 @@ export async function deliverTelegramAnswer(p: {
       return await post(chatId, undefined)
     }
   }
+  // The new chat numbers its messages itself: such a number in the old conversation names another one.
+  const noteInThread = async ({ message_id: id }: TelegramMessage): Promise<void> => {
+    if (chatId === p.target.chatId) {
+      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, id)
+    }
+  }
   if ((p.fromChunk ?? 0) === 0 && shouldAttachReplyDocument(p.markdown, chunks)) {
     let docMsg: TelegramMessage | null = null
     try {
@@ -264,7 +270,7 @@ export async function deliverTelegramAnswer(p: {
       console.warn('[telegram-bridge] reply.md refused; falling back to text:', error.description)
     }
     if (docMsg) {
-      await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, docMsg.message_id)
+      await noteInThread(docMsg)
       return [docMsg]
     }
   }
@@ -283,7 +289,7 @@ export async function deliverTelegramAnswer(p: {
     )
     await p.onChunkSent?.()
     sent.push(msg)
-    await p.stateStore.addMessageToThread(p.target.telegramBotId, p.externalId, msg.message_id)
+    await noteInThread(msg)
   }
   return sent
 }
