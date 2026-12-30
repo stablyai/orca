@@ -28,6 +28,7 @@ import {
 } from '../../worktree/visibility/visibility-sources'
 import { normalizeRepoBadgeColor } from '../../repository/appearance/repo-badge-color'
 import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
+import { sanitizeRepoUpstream } from '../../repository/repo-row-normalization'
 
 type RepoUpdateField = keyof z.infer<typeof RepoUpdateParams>['updates']
 
@@ -82,24 +83,6 @@ const finiteNumber: FieldCheck = (value) => (Number.isFinite(value) ? value : un
 
 const stringList: FieldCheck = (value) =>
   Array.isArray(value) && value.every((entry) => typeof entry === 'string') ? value : undefined
-
-export function sanitizeRepoUpstream(value: unknown): Repo['upstream'] | undefined {
-  if (value === null) {
-    return null
-  }
-  if (!value || typeof value !== 'object') {
-    return undefined
-  }
-  const candidate = value as { owner?: unknown; repo?: unknown; host?: unknown }
-  const owner = typeof candidate.owner === 'string' ? candidate.owner.trim() : ''
-  const repo = typeof candidate.repo === 'string' ? candidate.repo.trim() : ''
-  if (!owner || !repo) {
-    return undefined
-  }
-  // Preserve upstream host identity to distinguish GHES forks from same-named github.com repos.
-  const host = typeof candidate.host === 'string' ? candidate.host.trim() : ''
-  return host ? { owner, repo, host } : { owner, repo }
-}
 
 /** `null`: not checked here, because the store resolves it against the saved row or takes it as is. */
 export const REPO_UPDATE_CHECKS = {

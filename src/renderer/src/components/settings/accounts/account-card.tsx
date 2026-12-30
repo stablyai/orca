@@ -35,6 +35,17 @@ export function AccountCardPlaceholder({ children }: { children: ReactNode }): R
   )
 }
 
+function accountActionClasses(offer: ReactNode, action: ReactNode, shortAction: boolean): string {
+  return cn(
+    'flex shrink-0 items-center gap-2 empty:hidden @max-[580px]:row-start-1',
+    offer ? '@max-[580px]:col-start-3 @max-[580px]:justify-self-end' : '@max-[580px]:col-start-2',
+    // In the narrowest rows the button goes under the name, in view, before the name is cut away.
+    action && !shortAction
+      ? '@max-[400px]:col-span-full @max-[400px]:flex-wrap @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
+      : '@max-[320px]:col-span-full @max-[320px]:col-start-1 @max-[320px]:row-start-auto'
+  )
+}
+
 export function AccountCard({
   accountId,
   title,
@@ -55,6 +66,7 @@ export function AccountCard({
   usage,
   offer,
   action,
+  shortAction = false,
   menu,
   onSelect,
   selecting = false,
@@ -82,10 +94,12 @@ export function AccountCard({
   notes?: readonly (string | null | undefined)[]
   info?: ReactNode
   usage?: ReactNode
-  /** Something this account can also do, always in view beside its usage. */
+  /** Something this account can also do, always in view right after its name, whose email is cut first. */
   offer?: ReactNode
   /** The one thing to do about this row, always in view; it stands where usage would. */
   action?: ReactNode
+  /** The action is short enough to stay beside the name in narrow rows. */
+  shortAction?: boolean
   menu?: ReactNode
   onSelect?: () => void
   selecting?: boolean
@@ -109,10 +123,15 @@ export function AccountCard({
         nameCut ? plainTitle : null,
         ...(notes ?? []),
         pausedInUse,
-        factsCut ? allFacts : null
+        factsCut && allFacts !== notes?.[0] ? allFacts : null
       ])
   const name = (
-    <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5">
+    <span
+      className={cn(
+        'flex min-w-0 max-w-full items-center gap-x-1.5 gap-y-0.5',
+        !offer && 'flex-wrap'
+      )}
+    >
       <span
         ref={editing ? undefined : measureName}
         className={cn(
@@ -133,6 +152,8 @@ export function AccountCard({
       {tags}
     </span>
   )
+  // Under 580px a row turns narrow: at least eight letters of its email stay beside its buttons in every
+  // language. Closed providers turn at 670px of the list, which is the same point.
   const showSwitch = !active && onSelect
   return (
     <div
@@ -150,12 +171,24 @@ export function AccountCard({
       </span>
       <div
         className={cn(
-          'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto] @max-[460px]:gap-y-1',
-          // The offer takes its own line before the name has to give way to it.
-          offer && '@min-[460px]:@max-[640px]:flex-wrap @min-[460px]:@max-[640px]:gap-y-1'
+          'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[580px]:grid @max-[580px]:gap-y-1',
+          offer
+            ? cn(
+                '@max-[580px]:gap-x-2',
+                // Only Switch may take room from the email; without it that column would hold some for nothing.
+                showSwitch
+                  ? '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(max-content,1fr)_auto]'
+                  : '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(0,1fr)_auto]'
+              )
+            : '@max-[580px]:grid-cols-[minmax(0,1fr)_auto_auto]'
         )}
       >
-        <div className="flex min-w-0 flex-1 flex-col items-start @max-[460px]:contents">
+        <div
+          className={cn(
+            'flex min-w-0 flex-col items-start @max-[580px]:contents',
+            !offer && 'flex-1'
+          )}
+        >
           {(info || problem) && !editing ? (
             <Popover>
               <AccountTextTooltip text={hover}>
@@ -222,20 +255,17 @@ export function AccountCard({
             />
           ) : null}
           {detail ? (
-            <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere] @max-[460px]:col-span-full">
+            <div className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere] @max-[580px]:col-span-full">
               {detail}
             </div>
           ) : null}
         </div>
-        <div
-          className={cn(
-            'flex shrink-0 items-center gap-2 empty:hidden @max-[460px]:col-start-2 @max-[460px]:row-start-1',
-            // In the narrowest rows the button goes under the name, in view, before the name is cut away.
-            action
-              ? '@max-[400px]:col-span-full @max-[400px]:flex-wrap @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
-              : '@max-[320px]:col-span-full @max-[320px]:col-start-1 @max-[320px]:row-start-auto'
-          )}
-        >
+        {offer && (
+          <div className="mr-auto flex shrink-0 @max-[580px]:col-start-2 @max-[580px]:row-start-1 @max-[580px]:-my-1">
+            {offer}
+          </div>
+        )}
+        <div className={accountActionClasses(offer, action, shortAction)}>
           {showSwitch ? (
             <span
               className={cn(
@@ -275,19 +305,15 @@ export function AccountCard({
           ) : null}
           {action}
         </div>
-        {offer && !action ? (
-          <div className="flex shrink-0 items-center @max-[460px]:col-span-full @max-[460px]:mb-1 @min-[460px]:@max-[640px]:order-last @min-[460px]:@max-[640px]:basis-full">
-            {offer}
-          </div>
-        ) : null}
         {usage && !action ? (
-          <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-full @max-[460px]:justify-start">
+          <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 empty:hidden @max-[580px]:col-span-full @max-[580px]:justify-start">
             {usage}
           </div>
         ) : null}
         <div
           className={cn(
-            'flex w-7 shrink-0 justify-end @max-[460px]:col-start-3 @max-[460px]:row-start-1',
+            'flex w-7 shrink-0 justify-end @max-[580px]:row-start-1',
+            offer ? '@max-[580px]:col-start-4' : '@max-[580px]:col-start-3',
             ACCOUNT_ROW_REVEAL_CLASS
           )}
         >
