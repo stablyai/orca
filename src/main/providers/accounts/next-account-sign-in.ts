@@ -3,7 +3,7 @@ import { join } from 'node:path'
 import type {
   ClaudeManagedAccount,
   CodexManagedAccount
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import type { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { claudeLaunchDestinationHome } from '../../claude/structured/launch/claude-launch-destination-home'
 import {

@@ -28773,6 +28773,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Não foi possível alterar o fechamento automático. Tente novamente.",
         "badgeTooltip": "Worker de orquestração",
         "keepOpen": "Manter aberto",
         "badge": "Worker",

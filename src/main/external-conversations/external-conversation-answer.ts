@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto'
-import type { ConnectorAnswer } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorAnswer } from '#shared/connectors/connector-cloud-contract'
 import { currentChat } from './external-conversation-chat'
 import { answerChatPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvents } from './external-conversation-events'
