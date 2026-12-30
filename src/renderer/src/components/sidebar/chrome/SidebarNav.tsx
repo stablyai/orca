@@ -161,7 +161,7 @@ const SidebarNav = React.memo(function SidebarNav({
           onPointerEnter={WorktreeJumpPalette.preload}
           onFocus={WorktreeJumpPalette.preload}
           aria-label={searchLabel}
-          className="group relative flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
+          className="group flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
         >
           <Search
             className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
@@ -174,15 +174,16 @@ const SidebarNav = React.memo(function SidebarNav({
                 })
               : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
           </span>
-          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-sm bg-worktree-sidebar/90 pl-1 opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100">
+          <span className="hidden shrink-0 items-center gap-1 group-hover:flex group-focus-visible:flex">
             {worktreePaletteShortcutCombos.map((combo) => (
               <ShortcutKeyCombo
                 key={combo.keys.join('-')}
                 keys={combo.keys}
                 doubleTap={combo.doubleTap}
-                className="inline-flex gap-0.5"
-                keyCapClassName="min-w-4 border-worktree-sidebar-border/80 bg-worktree-sidebar-foreground/8 px-1 py-px text-[9px] text-worktree-sidebar-foreground/55 shadow-none"
-                separatorClassName="text-[9px] text-worktree-sidebar-foreground/45"
+                size="chip"
+                className="bg-worktree-sidebar-foreground/8 text-worktree-sidebar-foreground/60"
+                keyCapClassName="text-current"
+                separatorClassName="text-2xs text-current"
               />
             ))}
           </span>
