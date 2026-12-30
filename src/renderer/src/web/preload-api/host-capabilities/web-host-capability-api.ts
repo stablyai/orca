@@ -1,13 +1,14 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RefreshAgentsResult } from '../../../../../preload/api/preflight/preflight-api'
 import type { PreloadApi } from '../../../../../preload/api-types'
-import type { SkillDiscoveryResult } from '../../../../../shared/skills/discovery/skills'
+import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import { SKILL_DELETE_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import { requireActiveEnvironmentOrNull } from '../../runtime/client/web-runtime-session'
 import { getBrowserPlatform } from '../web-storage'
 
 export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight']> {
+  // Only for an unpaired browser: a failed call rejects, so the store keeps the last list and can retry.
   const fallbackRefreshAgents: RefreshAgentsResult = {
     agents: [],
     addedPathSegments: [],
@@ -25,17 +26,15 @@ export function createPreflightApi(): NonNullable<Partial<PreloadApi>['preflight
       }
       return callRuntimeResult<
         Extract<RpcResultByMethod['preflight.detectAgents'], readonly unknown[]>
-      >('preflight.detectAgents').catch(() => [])
+      >('preflight.detectAgents')
     },
     refreshAgents: (args) =>
       requireActiveEnvironmentOrNull()
         ? callRuntimeResult('preflight.refreshAgents', args)
-            .then((result) => result)
-            .catch(() => fallbackRefreshAgents)
         : Promise.resolve(fallbackRefreshAgents),
     detectRemoteAgents: async (args) =>
       requireActiveEnvironmentOrNull()
-        ? callRuntimeResult('preflight.detectRemoteAgents', args).catch(() => [])
+        ? callRuntimeResult('preflight.detectRemoteAgents', args)
         : []
   }
 }
@@ -78,8 +77,12 @@ export function createComputerUsePermissionsApi(): NonNullable<
 
 export function createSkillsApi(): NonNullable<Partial<PreloadApi>['skills']> {
   return {
-    discover: (target) =>
-      callRuntimeResult<SkillDiscoveryResult>('skills.discover', target, 15_000),
+    discover: async (target) =>
+      withSkillSourceOwners(
+        await callRuntimeResult<
+          Extract<RpcResultByMethod['skills.discover'], { sources: unknown }>
+        >('skills.discover', target, 15_000)
+      ),
     // Why: browser clients have no local skill homes; remote hosts plan their own (not here).
     bundledPlan: () => Promise.reject(new Error('Updating Orca skills requires the desktop app.')),
     bundledExecute: () =>

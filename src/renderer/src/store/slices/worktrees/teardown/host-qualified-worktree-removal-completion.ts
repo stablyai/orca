@@ -24,7 +24,7 @@ import {
   cleanupEphemeralVmRuntimesForDeleted,
   type PairedWorkspaceVmCleanup
 } from '@/runtime/ephemeral-vm/ephemeral-vm-runtime-cleanup'
-import { purgeOrphanedRuntimeSshProjects } from './orphaned-runtime-ssh-project-purge'
+import { purgeOrphanedRuntimeSshProjects } from './purge/orphaned-runtime-ssh-project-purge'
 import { completePreservedBranchCleanup } from './complete-preserved-branch-cleanup'
 import {
   forgetPreservedBranchCleanup,
@@ -251,7 +251,7 @@ export async function completeRemovalBranch(args: {
     runtimeEnvironmentId: cleanup.runtimeEnvironmentId,
     confirmation: cleanup
   }
-  const autoDeletedBranch = await completePreservedBranchCleanup({
+  const cleanupSettled = await completePreservedBranchCleanup({
     get,
     worktreeId,
     removalResult: { ...args.removalResult, preservedBranch },
@@ -260,7 +260,7 @@ export async function completeRemovalBranch(args: {
     suppressToast: args.suppressPreservedBranchToast,
     canDelete: args.canDelete
   })
-  if (autoDeletedBranch) {
+  if (cleanupSettled) {
     return undefined
   }
   if (!preservedBranch.head || !args.canDelete()) {
