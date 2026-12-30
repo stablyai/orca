@@ -126,6 +126,7 @@ type LookedBot = ListedBotRef & Pick<Bot, 'name' | 'avatar' | 'avatarColor' | 'a
 // An unrelated room or bot update must not redraw every row of a renamed bot.
 const drawnRows = new WeakMap<BotGroupRoomRow, BotGroupRoomRow>()
 const drawnTurns = new WeakMap<BotGroupTurn, BotGroupTurn>()
+const drawnLists = new WeakMap<readonly BotGroupRoomRow[], BotGroupRoomRow[]>()
 
 function reuseDrawn<T extends object>(drawn: WeakMap<T, T>, saved: T, next: T): T {
   const last = drawn.get(saved)
@@ -137,9 +138,9 @@ function reuseDrawn<T extends object>(drawn: WeakMap<T, T>, saved: T, next: T): 
 }
 
 /** A room's rows under each bot's current name and picture. A bot its host no longer lists keeps the
- *  ones saved with the row, and a row with nothing to change stays the same object. */
+ *  ones saved with the row, and a row with nothing to change stays the same object, as does the list. */
 export function withCurrentBotGroupLooks(
-  rows: readonly BotGroupRoomRow[],
+  rows: BotGroupRoomRow[],
   hostId: string | undefined,
   bots: readonly LookedBot[]
 ): BotGroupRoomRow[] {
@@ -148,13 +149,13 @@ export function withCurrentBotGroupLooks(
     const name = listed(who.id)?.name ?? who.name
     return name === who.name ? who : { ...who, name }
   }
-  return rows.map((row) => {
+  const next = rows.map((row) => {
     let changed = false
     const kept = <T>(before: T, after: T): T => {
       changed ||= before !== after
       return after
     }
-    const next: BotGroupRoomRow = {
+    const current: BotGroupRoomRow = {
       ...row,
       author: row.author.kind === 'bot' ? kept(row.author, named(row.author)) : row.author,
       ...(row.requester ? { requester: kept(row.requester, named(row.requester)) } : {}),
@@ -164,8 +165,14 @@ export function withCurrentBotGroupLooks(
         : {}),
       turns: row.turns.map((turn) => kept(turn, withCurrentLook(turn, listed(turn.botId))))
     }
-    return changed ? reuseDrawn(drawnRows, row, next) : row
+    return changed ? reuseDrawn(drawnRows, row, current) : row
   })
+  const last = drawnLists.get(rows) ?? rows
+  if (next.every((row, index) => row === last[index])) {
+    return last
+  }
+  drawnLists.set(rows, next)
+  return next
 }
 
 function withCurrentLook(turn: BotGroupTurn, bot: LookedBot | undefined): BotGroupTurn {
