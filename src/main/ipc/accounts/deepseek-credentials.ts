@@ -1,4 +1,5 @@
-import type { IpcHandleRegistrar } from '../lazy-ipc-group'
+import { ipcMain } from 'electron'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clearDeepSeekApiKeyCredential,
   getDeepSeekCredentialsStatus,
@@ -8,7 +9,7 @@ import type { RateLimitService } from '../../rate-limits/service/rate-limit-serv
 
 export function registerDeepSeekCredentialsHandlers(
   rateLimits: RateLimitService | null,
-  ipc: IpcHandleRegistrar
+  ipc: IpcHandleRegistrar = ipcMain
 ): void {
   ipc.handle('deepseekCredentials:getStatus', () => getDeepSeekCredentialsStatus())
   ipc.handle('deepseekCredentials:saveApiKey', (_event, key: unknown) =>

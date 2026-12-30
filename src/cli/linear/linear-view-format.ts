@@ -11,7 +11,7 @@ import type { LinearWorkspaceError } from '#shared/linear/workspace-types'
 import { padEndToTerminalWidth } from '#shared/terminal/display-width/terminal-display-width'
 import { terminalSafeLine as safe } from '#shared/terminal/output/terminal-safe-text'
 
-export type LinearViewIssueItem = LinearIssue & {
+type LinearViewIssueItem = LinearIssue & {
   priorityLabel: string
 }
 
@@ -29,7 +29,7 @@ export type LinearViewListResult = {
   }
 }
 
-export type LinearViewShowResult = {
+type LinearViewShowResult = {
   view: LinearCustomViewSummary
 }
 

@@ -3,7 +3,8 @@ import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,
-  isBunVirtualPath
+  isBunVirtualPath,
+  readBunMain
 } from '../../shared/runtime/bun-compiled-executable'
 
 declare const __ORCA_BUNDLED_AOT_WORKERS__: boolean | undefined
@@ -28,14 +29,6 @@ export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = 
   ...(typeof __ORCA_DESKTOP_AOT_CORE_WORKERS__ === 'object'
     ? __ORCA_DESKTOP_AOT_CORE_WORKERS__
     : {})
-}
-
-function readBunMain(): string | undefined {
-  const bun: unknown = Object.getOwnPropertyDescriptor(globalThis, 'Bun')?.value
-  if (typeof bun === 'object' && bun !== null && 'main' in bun && typeof bun.main === 'string') {
-    return bun.main
-  }
-  return undefined
 }
 
 const BUN_VIRTUAL_ROOT_RE =

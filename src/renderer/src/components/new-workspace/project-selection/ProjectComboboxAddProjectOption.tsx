@@ -33,8 +33,6 @@ export function ProjectComboboxAddProjectOption({
   cascadeOpen,
   cascadeAutoFocus,
   addProjectMenu,
-  onAddProject,
-  onManageProjects,
   onArm,
   onArmManage,
   onCommitPlain,
@@ -51,8 +49,6 @@ export function ProjectComboboxAddProjectOption({
   cascadeOpen: boolean
   cascadeAutoFocus: boolean
   addProjectMenu?: ProjectComboboxAddProjectMenu
-  onAddProject?: () => void
-  onManageProjects?: () => void
   onArm: () => void
   onArmManage?: () => void
   onCommitPlain: () => void
@@ -61,7 +57,7 @@ export function ProjectComboboxAddProjectOption({
   onCascadeAutoFocusChange: (autoFocus: boolean) => void
   onCloseCombobox: () => void
   onFocusSearchInput: () => void
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
   const addRowRef = useRef<HTMLDivElement>(null)
   const [cascadeSide, setCascadeSide] = useState<'right' | 'bottom'>('right')
@@ -88,10 +84,6 @@ export function ProjectComboboxAddProjectOption({
       syncCascadeSide()
     }
   }, [cascadeOpen])
-
-  if (!addProjectMenu && !onAddProject && !onManageProjects) {
-    return null
-  }
 
   return (
     <div className="shrink-0 border-t border-border p-1.5">
@@ -160,7 +152,7 @@ export function ProjectComboboxAddProjectOption({
             <ChevronRight className="ml-auto size-3.5 shrink-0 text-muted-foreground" />
           </div>
         </AddProjectMenu>
-      ) : onAddProject ? (
+      ) : (
         <div
           role="option"
           id={optionId}
@@ -180,28 +172,26 @@ export function ProjectComboboxAddProjectOption({
           </span>
           <span className="truncate">{label}</span>
         </div>
-      ) : null}
-      {onManageProjects ? (
-        <div
-          role="option"
-          id={manageOptionId}
-          aria-selected={manageArmed}
-          data-armed={manageArmed || undefined}
-          onMouseDown={(event) => event.preventDefault()}
-          onMouseMove={onArmManage}
-          onClick={onCommitManage}
-          className={cn(
-            COMBOBOX_MENU_ROW,
-            'min-h-8 py-2',
-            manageArmed && 'bg-accent text-accent-foreground'
-          )}
-        >
-          <span className="flex h-4 w-4 shrink-0 items-center justify-center">
-            <Settings className="size-3.5 text-muted-foreground" />
-          </span>
-          <span className="truncate">{manageLabel}</span>
-        </div>
-      ) : null}
+      )}
+      <div
+        role="option"
+        id={manageOptionId}
+        aria-selected={manageArmed}
+        data-armed={manageArmed || undefined}
+        onMouseDown={(event) => event.preventDefault()}
+        onMouseMove={onArmManage}
+        onClick={onCommitManage}
+        className={cn(
+          COMBOBOX_MENU_ROW,
+          'min-h-8 py-2',
+          manageArmed && 'bg-accent text-accent-foreground'
+        )}
+      >
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center">
+          <Settings className="size-3.5 text-muted-foreground" />
+        </span>
+        <span className="truncate">{manageLabel}</span>
+      </div>
     </div>
   )
 }

@@ -1,3 +1,4 @@
+import type { PaneLinkTooltip } from './terminal-links/pane-link-tooltip'
 import type { IDisposable, Terminal, ITerminalOptions } from '@xterm/xterm'
 import type { FitAddon } from '@xterm/addon-fit'
 import type { ImageAddon } from '@xterm/addon-image'
@@ -47,12 +48,17 @@ export type ClosedPaneInfo = {
 export type PaneExternalDropTarget = {
   id: string
   rect: DOMRect
-  overlayKind?: 'area' | 'insertion'
+  /** 'elsewhere' is outlined by whoever resolved it. */
+  overlayKind?: 'area' | 'insertion' | 'elsewhere'
   drop: () => void
 }
 
 export type PaneExternalDrag = {
   resolve: (clientX: number, clientY: number) => PaneExternalDropTarget | null
+  /** Every move, so another window can outline where the pane would land. */
+  followOutside?: (event: PointerEvent) => void
+  /** True when the release belonged to another window or the desktop. */
+  dropOutside?: (event: PointerEvent) => boolean
   end: () => void
 }
 
@@ -98,16 +104,8 @@ export type PaneManagerOptions = {
   terminalInlineImagesEnabled?: () => boolean
   terminalTuiScrollSensitivity?: () => number | undefined
   onLinkClick?: (paneId: number, event: MouseEvent | undefined, url: string) => void
-  // Resolve hints per hover so settings stay current; require wiring at compile time, scoped to the hovered pane’s host routes.
-  // Why: required so dropping the wiring is a compile error — an optional hint with a
-  // default would silently serve stale copy that no test can distinguish.
-  // Why: paneId-scoped because the hovered pane's host decides where its links can go.
-  linkOpenHint: (paneId: number) => string
-  formatLinkTooltip?: (
-    paneId: number,
-    url: string,
-    openLinkHint: string
-  ) => string | null | undefined | Promise<string | null | undefined>
+  /** A clearer name for the hovered URL, such as a labeled localhost address. */
+  formatLinkTooltip?: (paneId: number, url: string) => Promise<string | null>
   initialRenderingSuspended?: boolean
   retainHiddenWebgl?: boolean
   terminalGpuAcceleration?: GlobalSettings['terminalGpuAcceleration']
@@ -136,8 +134,11 @@ export type ManagedPane = {
   stablePaneId: TerminalLeafId
   terminal: Terminal
   container: HTMLElement
-  linkTooltip: HTMLElement
-  fitAddon: FitAddon
+  linkTooltip: PaneLinkTooltip
+  fitAddon: FitAddon & {
+    recordFit?: (source?: 'geometry-report') => void
+    adoptPrewarmGrid?: (pane: ManagedPane, cols: number, rows: number) => void
+  }
   searchAddon: SearchAddon
   getLoadedSearchAddon?: () => SearchAddon | null
   serializeAddon: SerializeAddon
@@ -158,7 +159,7 @@ export type PaneRenderingDiagnostics = {
 
 export type ManagedPaneInternal = {
   xtermContainer: HTMLElement
-  linkTooltip: HTMLElement
+  linkTooltip: PaneLinkTooltip
   terminalTuiScrollSensitivity?: () => number | undefined
   terminalGpuAcceleration: GlobalSettings['terminalGpuAcceleration']
   gpuRenderingEnabled: boolean
@@ -186,6 +187,8 @@ export type ManagedPaneInternal = {
   fitResizeObserver: ResizeObserver | null
   // Last successful fit’s host pixels distinguish real hidden-time resizes from cell-metric wobble.
   lastFitClientSize?: { width: number; height: number }
+  // A hidden pane predicts its renderer only until the first measurable fit.
+  lastFitUsedWebgl?: boolean
   // Stored so disposePane() can cancel the first post-open fit if a pane closes before paint.
   pendingInitialFitRafId?: number | null
   pendingWebglRefreshRafId?: number | null

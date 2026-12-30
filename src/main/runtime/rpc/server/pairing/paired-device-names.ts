@@ -1,6 +1,6 @@
 import { botShareGivenName } from '#shared/bots/chats/bot-home-of'
 import { viewerDeviceOfView } from '../../../../bots/team-share/teammate-view-caller'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { BotController } from '../../../../bots/core/bot-controller'
 import type { DeclaredDesktopClients } from './declared-desktop-clients'
 import type { DeviceOrcaAccount, PairedDeviceTypist } from './device-entry'
 import type { HostPairingIdentity } from './host-pairing-identity'
@@ -11,7 +11,7 @@ export class PairedDeviceNames {
   constructor(
     private readonly host: {
       identity: Pick<HostPairingIdentity, 'deviceRegistry' | 'botShareDevices'>
-      listBots: OrcaRuntimeService['bots']['list']
+      listBots: BotController['list']
       desktopClients: Pick<DeclaredDesktopClients, 'accountOfInstance'>
     }
   ) {}

@@ -9,6 +9,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import { Button } from '@/components/ui/button'
 import { Label } from '@/components/ui/label'
 import { translateLocalExecutionHostLabel } from '@/runtime/hosts/display/execution-host-label'
@@ -80,14 +81,17 @@ export function SessionHistorySettingsPane({
   }, [])
 
   const servers = isWebClient ? [] : [...environments, ...wslHosts]
+  const renames = getHostDisplayLabelOverrides(settings)
   const localEntry: SessionSearchComputerEntry = {
     id: LOCAL_EXECUTION_HOST_ID,
-    name: translateLocalExecutionHostLabel(getLocalExecutionHostLabel()),
+    name:
+      renames.get(LOCAL_EXECUTION_HOST_ID) ??
+      translateLocalExecutionHostLabel(getLocalExecutionHostLabel()),
     state: policy.enabled ? 'on' : 'off'
   }
   const serverEntries = servers.map((environment) => ({
     id: environment.id,
-    name: environment.name,
+    name: renames.get(toRuntimeExecutionHostId(environment.id)) ?? environment.name,
     state: serverStates[environment.id] ?? 'checking',
     environment
   }))
@@ -236,6 +240,7 @@ export function SessionHistorySettingsPane({
           node: (
             <SessionHistoryServerRow
               environment={entry.environment}
+              name={entry.name}
               details={detailsByEnvironmentId[entry.id]}
               {...(isWslHostRuntimeEnvironment(entry.environment)
                 ? { connection: wslHostSessionSearchConnection(wslHostStatuses[entry.id], t) }

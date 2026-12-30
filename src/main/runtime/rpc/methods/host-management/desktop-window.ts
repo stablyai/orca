@@ -7,6 +7,7 @@ import {
   requestBackgroundWindowOpen,
   requestMobilePairingUiOpen
 } from '../../../../window/activation/background-window-open'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const DESKTOP_WINDOW_METHODS = [
   // `orca open` asks the running app instead of relaunching it, which would hand it the foreground.
@@ -16,7 +17,9 @@ export const DESKTOP_WINDOW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async () => ({ requested: await requestBackgroundWindowOpen() })
+    handler: async (): Promise<RpcResultByMethod['desktop.openWindowInBackground']> => ({
+      requested: requestBackgroundWindowOpen()
+    })
   }),
   // Opens Settings > Mobile on screen; owner desktop only, never mints or returns credentials.
   defineMethod({
@@ -25,12 +28,12 @@ export const DESKTOP_WINDOW_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: 'refused' },
     params: DesktopOpenMobilePairingParamsSchema,
-    handler: async ({ environmentId }, ctx) => {
+    handler: ({ environmentId }, ctx) => {
       if (ctx.callerScope && ctx.callerScope.kind !== 'owner') {
         throw new Error('desktop_owner_required')
       }
       return {
-        opened: await requestMobilePairingUiOpen(environmentId),
+        opened: requestMobilePairingUiOpen(environmentId),
         host: environmentId ?? 'local'
       }
     }

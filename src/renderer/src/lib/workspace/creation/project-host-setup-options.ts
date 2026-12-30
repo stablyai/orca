@@ -4,23 +4,23 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
+} from '#shared/execution-host/execution-host'
+import type { ExecutionHostRegistryEntry } from '#shared/execution-host/execution-host-registry-entry'
 import {
   getHostHealthUnavailableDetail,
   getHostSetupUnavailableDetail
 } from './project-host-health-detail'
 import { getNeedsSetupDetail } from './project-host-needs-setup-detail'
-import { isRepoKeyedProjectId } from '../../../../../shared/project/host-setup/project-host-setup-projection'
-import { isEphemeralVmRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isMergedAwayExecutionHost } from '../../../../../shared/execution-host/managed-orcad-execution-host'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo, RepoKind } from '../../../../../shared/repository/repo-types'
+import { isRepoKeyedProjectId } from '#shared/project/host-setup/project-host-setup-projection'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isMergedAwayExecutionHost } from '#shared/execution-host/managed-orcad-execution-host'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo, RepoKind } from '#shared/repository/repo-types'
 import {
   getRepoHostIdentity,
   getRepoHostIdentityForParts
-} from '../../../../../shared/repository/repo-host-identity'
-import { getRepoKind } from '../../../../../shared/repository/repo-kind'
+} from '#shared/repository/repo-host-identity'
+import { getRepoKind } from '#shared/repository/repo-kind'
 import { translateHostDisplayLabel } from '@/runtime/hosts/display/execution-host-label'
 import {
   dedupeReadySetupRows,
@@ -29,7 +29,7 @@ import {
 import {
   resolveProjectGroupingMode,
   type ProjectGroupingSettings
-} from '../../../../../shared/project/grouping/project-grouping-settings'
+} from '#shared/project/grouping/project-grouping-settings'
 
 export type ProjectHostSetupSelection = { id: string; hostId: ExecutionHostId }
 
@@ -273,7 +273,7 @@ function canSetProjectLocation(
   return pendingSetup.setupState === 'not-set-up' || pendingSetup.setupState === 'error'
 }
 
-function getHostConnectAction(
+export function getHostConnectAction(
   host: ExecutionHostRegistryEntry
 ): NeedsSetupProjectHostOption['connectAction'] | undefined {
   if (host.health !== 'disconnected' && host.health !== 'error') {
@@ -289,7 +289,7 @@ function getHostConnectAction(
   return undefined
 }
 
-function compareProjectHostSetupOptions(
+export function compareProjectHostSetupOptions(
   a: ProjectHostSetupOption,
   b: ProjectHostSetupOption
 ): number {

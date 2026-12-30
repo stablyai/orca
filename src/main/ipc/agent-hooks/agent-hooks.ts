@@ -51,7 +51,7 @@ function statusRowsForPanes(paneKeys: readonly unknown[]): AgentStatusIpcPayload
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
   ipc: AgentHookIpcRegistrar,
-  runtime?: AgentStatusIpcRuntime & Partial<OwnerWindowAgentStatusRuntime>,
+  runtime?: AgentStatusIpcRuntime & OwnerWindowAgentStatusRuntime,
   dependencies: AgentHookHandlerDependencies = {}
 ): void {
   // Allow safe re-registration independently of the outer module guard.

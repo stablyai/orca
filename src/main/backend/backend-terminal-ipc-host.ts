@@ -103,8 +103,8 @@ export function createBackendTerminalIpcHost(
       documents?.resolveFullTrustWindowOfSender(sender) ?? null
   })
   setRuntimeDesktopSurface({
-    ...notices,
     sendToRenderers: broadcastToAllWindows,
+    ...notices,
     hasWindow: (id) => windowSurface?.hasWindow?.(id) ?? false,
     hasLiveRenderer: (id) => windowSurface?.hasLiveRenderer?.(id) ?? false,
     sendToWindow: (id, ch, payload) => windowSurface?.sendToWindow?.(id, ch, payload) ?? false,

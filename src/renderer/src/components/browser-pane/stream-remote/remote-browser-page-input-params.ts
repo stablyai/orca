@@ -1,11 +1,11 @@
 import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
 import type { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
 import type {
   RemoteBrowserOperationToken,
   RemoteBrowserViewportSize
-} from './remote-browser-stream-tokens'
+} from './stream/remote-browser-stream-tokens'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget

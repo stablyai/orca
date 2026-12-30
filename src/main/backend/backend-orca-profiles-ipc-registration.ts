@@ -31,7 +31,7 @@ export function registerBackendOrcaProfilesIpcHandlers(
             codexRuntimeHome: options.services.codexRuntimeHome,
             store: options.store
           }),
-          options.runtime.bots.slackIcons.shownRecords.finalSave()
+          options.runtime.parts.bots.records.slackIcons.shownRecords.finalSave()
         ])
       },
       scheduleProfileRelaunch: async (reason, sender, notice) => {

@@ -4,13 +4,10 @@ import { isAbsolute } from 'node:path'
 import {
   capturePathExistence,
   type PathExistenceResult
-} from '../../../shared/file-access/path-existence-batch'
-import {
-  isRuntimePathAbsolute,
-  resolveRuntimePath
-} from '../../../shared/file-access/cross-platform-path'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/file-access/path-existence-batch'
+import { isRuntimePathAbsolute, resolveRuntimePath } from '#shared/file-access/cross-platform-path'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
+import { errorMessage } from '#shared/errors/error-message'
 import { isPathAbsentError } from '../../filesystem/local-file-io/filesystem-path-containment'
 import { canonicalPathForArtifactComparison } from '../terminal/artifacts/artifact-integrity'
 import { normalizeLeadingSlashDrivePath } from '../terminal/terminal-file-path'

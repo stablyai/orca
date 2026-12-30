@@ -1,4 +1,5 @@
 // This host's link to the Orca Cloud connector, as whichever Orca account it is signed in to.
+import { listsTeams } from '#shared/connector-cloud-features'
 import { connectorOutboundBody } from './connector-item-links'
 import { previewTriggerOmissions } from './connector-trigger-preview'
 import { connectorAccountName } from './connector-token-mint'
@@ -9,7 +10,7 @@ import {
   SIGNED_OUT,
   type ConnectorResult
 } from './connector-cloud-request'
-import { ConnectorPollClient } from './connector-poll-client'
+import { ConnectorPollClient } from './polling/connector-poll-client'
 import { ConnectorAccountTransport, type ConnectorCallOptions } from './connector-transport'
 import { ConnectorTurnEvents } from './connector-turn-events'
 import { ConnectorReach } from './connector-reach'
@@ -60,8 +61,18 @@ export class ConnectorCloud {
     })
   }
 
+  private readonly accountListeners = new Set<(account: string | null) => void>()
+
+  /** Hears each sign-out as it starts (null) and each account signed in after another, at once. */
+  onAccountSwitched(listener: (account: string | null) => void): void {
+    this.accountListeners.add(listener)
+  }
+
   /** The signed-in Orca account the connector acts as, or null. */
   readonly signedInAccount = (): string | null => this.activeAccount()
+
+  /** Whether a sign-out runs: its account is left already, though the profile names it to the end. */
+  readonly isSigningOut = (): boolean => this.signingOut
 
   // The account the last sign-in hook saw (null signing out or fenced for quit), from memory: no profile read.
   readonly knownAccount = (): string | null => (this.options.isFenced() ? null : this.lastAccount)
@@ -75,6 +86,7 @@ export class ConnectorCloud {
       if (account) {
         this.reach.accountSwitched()
       }
+      this.accountListeners.forEach((listener) => listener(account))
     }
   }
 
@@ -115,6 +127,12 @@ export class ConnectorCloud {
       this.holds[hold]--
       this.reconcile()
     }
+  }
+
+  /** Which of these shares the cloud holds, waiting a short time for it to take them; signed out, none. */
+  async sharesHeld(shareIds: readonly string[]): Promise<string[]> {
+    this.reconcile()
+    return (await this.client?.sharesHeld(shareIds)) ?? []
   }
 
   /** The desktop signed in, switched accounts or refreshed its sign-in. */
@@ -332,6 +350,9 @@ export class ConnectorCloud {
   /** What the cloud's last hello answer listed; null until one arrives or while no client runs. */
   readonly cloudFeatures = (): ReadonlySet<string> | null => this.client?.cloudFeatures ?? null
 
+  /** Asks the cloud now what it offers, rather than at the next hello. */
+  readonly refreshCloudFeatures = (): void => this.client?.sayAgain()
+
   /** Whether this host currently holds an active connector hello. */
   readonly hasActiveHello = (): boolean => this.client?.hasActiveHello() === true
 
@@ -350,7 +371,8 @@ export class ConnectorCloud {
       ? connectorRefResolver(
           this,
           new AbortController().signal,
-          features.has('places' satisfies ConnectorCloudFeature)
+          features.has('places' satisfies ConnectorCloudFeature),
+          () => listsTeams(this.cloudFeatures())
         )
       : null
   }

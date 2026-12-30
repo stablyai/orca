@@ -96,14 +96,6 @@ export const SLACK_HAND_OFF_IPC_CHANNELS = ['slackHandOff:redeem'] as const
 
 export { AVATAR_GENERATION_IPC_CHANNELS }
 
-export function registerLazyServerDownloadCopyHandlers(): void {
-  registerLazyIpcHandleGroup(BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS, async (ipc) => {
-    const { registerBrowserServerDownloadCopyHandlers } =
-      await import('../browser/browser-server-download-copy-ipc')
-    registerBrowserServerDownloadCopyHandlers(ipc)
-  })
-}
-
 export function registerLazySecondaryIpcHandlers(
   store: Store,
   stats: StatsCollector,
@@ -156,7 +148,11 @@ export function registerLazySecondaryIpcHandlers(
       await import('../terminal-views/terminal-render-desync-evidence')
     registerTerminalRenderDesyncEvidenceHandler(ipc)
   })
-  registerLazyServerDownloadCopyHandlers()
+  registerLazyIpcHandleGroup(BROWSER_SERVER_DOWNLOAD_COPY_IPC_CHANNELS, async (ipc) => {
+    const { registerBrowserServerDownloadCopyHandlers } =
+      await import('../browser/browser-server-download-copy-ipc')
+    registerBrowserServerDownloadCopyHandlers(ipc)
+  })
   registerLazyIpcHandleGroup(MEMORY_IPC_CHANNELS, async (ipc) => {
     const { registerMemoryHandlers } = await import('../memory')
     registerMemoryHandlers(store, ipc)
@@ -167,11 +163,14 @@ export function registerLazySecondaryIpcHandlers(
   })
   registerLazyIpcHandleGroup(SLACK_HAND_OFF_IPC_CHANNELS, async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../slack-hand-off')
-    registerSlackHandOffHandlers(() => runtime.getConnectorCloud(), ipc)
+    registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
   })
   registerLazyIpcHandleGroup(AVATAR_GENERATION_IPC_CHANNELS, async (ipc) => {
     const { registerAvatarGenerationHandlers } =
       await import('../../avatar-generation/avatar-generation-ipc')
-    registerAvatarGenerationHandlers(() => runtime.getCommitMessageAgentEnvironmentResolvers(), ipc)
+    registerAvatarGenerationHandlers(
+      () => runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+      ipc
+    )
   })
 }

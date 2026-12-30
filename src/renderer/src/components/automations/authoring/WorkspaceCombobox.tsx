@@ -45,17 +45,19 @@ function WorkspaceName({
   )
 }
 
-function WorkspaceComboboxList({
+export function WorkspaceComboboxList({
   worktrees,
   sharedNames,
   value,
   setInputNode,
   onSelect
 }: {
-  worktrees: Worktree[]
+  /** `project` shows at the end of its row. */
+  worktrees: (Worktree & { project?: string })[]
   sharedNames: ReadonlySet<string>
-  value: string
-  setInputNode: (node: HTMLInputElement | null) => void
+  /** Absent when picking runs an action rather than setting a field. */
+  value?: string
+  setInputNode?: (node: HTMLInputElement | null) => void
   onSelect: (workspaceId: string) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -88,7 +90,7 @@ function WorkspaceComboboxList({
   const setInputRef = React.useCallback(
     (node: HTMLInputElement | null) => {
       inputRef.current = node
-      setInputNode(node)
+      setInputNode?.(node)
     },
     [setInputNode]
   )
@@ -159,12 +161,19 @@ function WorkspaceComboboxList({
                     transform: `translateY(${virtualRow.start}px)`
                   }}
                 >
-                  <Check
-                    className={cn('size-4', value === worktree.id ? 'opacity-100' : 'opacity-0')}
-                  />
+                  {value !== undefined ? (
+                    <Check
+                      className={cn('size-4', value === worktree.id ? 'opacity-100' : 'opacity-0')}
+                    />
+                  ) : null}
                   <span className="truncate">
                     <WorkspaceName worktree={worktree} sharedNames={sharedNames} />
                   </span>
+                  {worktree.project ? (
+                    <span className="ml-auto max-w-[45%] shrink-0 truncate pl-3 text-xs text-muted-foreground">
+                      {worktree.project}
+                    </span>
+                  ) : null}
                 </CommandOption>
               )
             })}

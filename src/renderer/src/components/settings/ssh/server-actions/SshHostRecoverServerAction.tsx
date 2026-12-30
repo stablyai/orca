@@ -1,13 +1,17 @@
 import { Loader2 } from 'lucide-react'
 import { useEffect, useState } from 'react'
-import type { OrcadManagedStaleLockReclaimResult } from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { OrcadManagedStaleLockReclaimResult } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
+  hasOrcadStaleLockLaunchCheck,
   ORCAD_RECLAIM_STALE_LOCK_FLAG,
   type OrcadStaleLockEvidence
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
-import type { SshManagedServerStatus } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+import type {
+  SshManagedServerStatus,
+  SshRemotePlatform
+} from '#shared/remote-runtime/ssh/ssh-types'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
-import { quotePosixShellUnlessPlain } from '../../../../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
@@ -31,13 +35,18 @@ import {
 import { Label } from '../../../ui/label'
 import { getManagedOrcadApi } from '../../../../runtime/hosts/installation/managed-orcad-api-availability'
 
-/** Offered only when the slot's own refusal named the command, so that build supports it. */
-export function canRecoverSshHostServer(status: SshManagedServerStatus | undefined): boolean {
+/** Only offers the dialog; the host's own check decides whether the lock may be cleared. */
+export function canRecoverSshHostServer(
+  status: SshManagedServerStatus | undefined,
+  remotePlatform?: SshRemotePlatform
+): boolean {
   return Boolean(
     getManagedOrcadApi() &&
+    (remotePlatform === undefined || remotePlatform === 'linux') &&
     status?.kind === 'managed' &&
     status.serving?.state === 'unverifiable' &&
-    status.serving.detail.includes(ORCAD_RECLAIM_STALE_LOCK_FLAG)
+    (status.serving.detail.includes(ORCAD_RECLAIM_STALE_LOCK_FLAG) ||
+      hasOrcadStaleLockLaunchCheck(status.serving.detail))
   )
 }
 
@@ -152,6 +161,7 @@ function OpenRecoverServerDialog({
   // Pin confirmation to the evidence nonce the user reviewed.
   const approvedNonce = eligible ? check.evidence?.nonce : undefined
   const host = eligible ? check.evidence?.host : undefined
+  const command = staleLockReclaimCommandFrom(detail)
   return (
     <Dialog open onOpenChange={(next) => !next && onOpenChange(false)}>
       <DialogContent size="confirm" surface="security" busy={busy} initialFocus="cancel" scrollable>
@@ -198,17 +208,19 @@ function OpenRecoverServerDialog({
           </div>
         ) : null}
         {eligible && check.evidence && !error ? <EligibleLock evidence={check.evidence} /> : null}
-        {check && !eligible ? <CheckOutcome check={check} detail={detail} /> : null}
+        {check && !eligible ? <CheckOutcome check={check} command={command} /> : null}
         {error ? (
           <>
             <DialogError onRetry={eligible ? undefined : checkAgain}>{error}</DialogError>
             {/* Why one disclosure: the lock evidence and the manual fallback read as one set of details. */}
-            <DialogDisclosure label={t('components.settings.recoverServer.details', 'Details')}>
-              <div className="space-y-2">
-                {eligible && check.evidence ? <LockEvidence evidence={check.evidence} /> : null}
-                <ManualReclaim detail={detail} />
-              </div>
-            </DialogDisclosure>
+            {(eligible && check.evidence) || command ? (
+              <DialogDisclosure label={t('components.settings.recoverServer.details', 'Details')}>
+                <div className="space-y-2">
+                  {eligible && check.evidence ? <LockEvidence evidence={check.evidence} /> : null}
+                  {command ? <ManualReclaim command={command} /> : null}
+                </div>
+              </DialogDisclosure>
+            ) : null}
           </>
         ) : null}
         <DialogFooter>
@@ -264,10 +276,10 @@ function LockEvidence({ evidence }: { evidence: OrcadStaleLockEvidence }): React
 
 function CheckOutcome({
   check,
-  detail
+  command
 }: {
   check: OrcadManagedStaleLockReclaimResult
-  detail: string
+  command: string | null
 }): React.JSX.Element {
   const t = useTranslate()
   if (check.status === 'reclaimed') {
@@ -293,12 +305,16 @@ function CheckOutcome({
       </p>
     )
   }
+  // Without a command only the launch check refused, so the lock may be live: offer no manual way.
+  if (command === null) {
+    return <DialogError>{check.message}</DialogError>
+  }
   // Prefer the host’s own reclaim command; offer rm only when unsupported.
   const manual =
     check.status === 'refused' ||
     check.status === 'no-answer' ||
     (check.status === 'unsupported' && check.reclaimWithoutPin) ? (
-      <ManualReclaim detail={detail} />
+      <ManualReclaim command={command} />
     ) : check.status === 'unsupported' ? (
       <ManualLockDelete lockPath={check.lockPath} />
     ) : null
@@ -314,12 +330,8 @@ function CheckOutcome({
   )
 }
 
-function ManualReclaim({ detail }: { detail: string }): React.JSX.Element {
+function ManualReclaim({ command }: { command: string }): React.JSX.Element {
   const t = useTranslate()
-  const command = staleLockReclaimCommandFrom(detail)
-  if (!command) {
-    return <ManualLockDelete lockPath={undefined} />
-  }
   return (
     <div className="space-y-1.5">
       <p>

@@ -1,3 +1,4 @@
+import { registerPairedRuntimeBrowserNextTabPlacement } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import {
   openServerSubscription,
   serverSubscriptionDependencies
@@ -19,6 +20,7 @@ import { RUNTIME_ENVIRONMENT_HANDLER_CHANNELS } from './runtime-environment-hand
 import { publishRuntimeEnvironmentCatalogChanged } from './catalog/runtime-environment-catalog-broadcast'
 import {
   closePendingSubscriptions,
+  invalidateRuntimeEnvironmentTransport,
   savedRuntimeEnvironmentsStarted,
   startSavedRuntimeEnvironments
 } from '../../runtime/environments/saved-runtime-environments'
@@ -57,6 +59,24 @@ export async function registerRuntimeEnvironmentHandlers(
 }
 
 function registerDesktopServerCalls(store: Store): void {
+  registerPairedRuntimeBrowserNextTabPlacement(async (environmentId) => {
+    const { prepareRuntimeEnvironmentBrowserPlacement, lastKnownServerCanStream } =
+      await import('../../runtime/environments/browser-hosting/runtime-environment-browser-placement')
+    const enabled = store.getSettings().browserClientHostedRemoteEnabled !== false
+    return prepareRuntimeEnvironmentBrowserPlacement(getUserDataPath(), {
+      selector: environmentId,
+      preference: 'auto',
+      enabled,
+      requireStatus: true
+    }).catch((error) => {
+      if (!enabled && lastKnownServerCanStream(environmentId)) {
+        return { kind: 'server' }
+      }
+      throw error
+    })
+  })
+
+  const invalidateTransport = invalidateRuntimeEnvironmentTransport
   registerLazyIpcHandleGroup(
     [
       'runtimeEnvironments:prepareBrowserClientHostPlacement',
@@ -80,6 +100,12 @@ function registerDesktopServerCalls(store: Store): void {
     const { registerRuntimeEnvironmentRecoveryHandler } =
       await import('./connectivity/runtime-environment-recovery-handler')
     registerRuntimeEnvironmentRecoveryHandler(ipc)
+  })
+
+  registerLazyIpcHandleGroup(['runtimeEnvironments:repairFromPairingCode'], async (ipc) => {
+    const { registerRuntimeEnvironmentRepairHandler } =
+      await import('./pairing/runtime-environment-repair-handler')
+    registerRuntimeEnvironmentRepairHandler({ getUserDataPath, invalidateTransport }, ipc)
   })
 }
 

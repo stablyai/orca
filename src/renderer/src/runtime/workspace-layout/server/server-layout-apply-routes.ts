@@ -16,6 +16,7 @@ export type ServerLayoutApplyRoute = {
   guardsAutomaticRestores?: boolean
   guardsDrawnGroupRatios?: boolean
   movesPanesToTabs?: boolean
+  movesTabsToWorkspaces?: boolean
   /** Latest server-native published layout for this workspace (used for server entityId lookup). */
   serverLayout?: () => PublishedWorkspaceLayout | undefined
 }

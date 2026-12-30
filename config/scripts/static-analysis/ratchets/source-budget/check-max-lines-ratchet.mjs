@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { pathToFileURL } from 'node:url'
-import { readTrackedSources, runEntryRatchet } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { runEntryRatchet, trackedSourceEntries } from '../../ratchet-baseline/ratchet-baseline.mjs'
 
 // Ratchet gate for the oxlint `max-lines` rule.
 //
@@ -68,14 +68,18 @@ export function collectMobileBumps(configText) {
 }
 
 export function collectCurrentSuppressions(root = process.cwd()) {
-  const sources = readTrackedSources(
+  const sources = trackedSourceEntries(
     root,
     ['*.ts', '*.tsx', '*.mts', '*.cts', '*.mjs'],
-    (rel) => !SELF_FILES.has(rel)
+    (rel) => !SELF_FILES.has(rel),
+    ['max-lines']
   )
-  const entries = [...sources]
-    .filter(([, src]) => hasMaxLinesDisable(src))
-    .map(([rel]) => `inline ${rel}`)
+  const entries = []
+  for (const [rel, src] of sources) {
+    if (hasMaxLinesDisable(src)) {
+      entries.push(`inline ${rel}`)
+    }
+  }
 
   const mobileCfgPath = path.join(root, MOBILE_CONFIG_PATH)
   if (fs.existsSync(mobileCfgPath)) {

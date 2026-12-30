@@ -56,6 +56,7 @@ import {
   listProcessesFromRuntimeController,
   listProcessesWithHostScopeFromRuntimeController
 } from './inventory-operations'
+import { rendererSerializerReadiness } from '../pane/serializer-state'
 import { observeInProcessWorkerExits } from './in-process-exit-observer'
 import {
   getConnectionExecutionHostId,
@@ -96,7 +97,13 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
               prepared: prepared.prepared
             })
           : () => {}
-      return { release, ...(keptOldAccount ? { keptOldAccount: true } : {}) }
+      const transcriptPath =
+        !keptOldAccount || prepared?.keptOldAccount ? prepared?.transcriptPath : undefined
+      return {
+        release,
+        ...(transcriptPath ? { transcriptPath } : {}),
+        ...(keptOldAccount ? { keptOldAccount: true } : {})
+      }
     },
     adoptStablePane: async (args) => {
       if (args.signal?.aborted) {
@@ -138,11 +145,8 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       return resumeLocalAutomaticWork(getLocalPtyProvider(), preview)
     },
     write: (ptyId, data, inputKind) => writePtyFromRuntimeController(deps, ptyId, data, inputKind),
-    writeWithSettlement: (ptyId, data, inputKind, policy) =>
-      writePtyFromRuntimeController(deps, ptyId, data, inputKind, {
-        waitForSettlement: true,
-        policy
-      }),
+    writeWithSettlement: (ptyId, data, inputKind) =>
+      writePtyFromRuntimeController(deps, ptyId, data, inputKind, { waitForSettlement: true }),
     probePtyLiveness: (ptyId) => probePtyLivenessFromRuntimeController(deps, ptyId),
     // Attach-only ingestion serves unmounted daemon sessions without creating/resizing; SSH uses leases and local PTYs already stream.
     attach: (ptyId) => attachPtyFromRuntimeController(deps, ptyId),
@@ -198,6 +202,7 @@ export function installPtyRuntimeController(deps: PtyRuntimeControllerDeps): voi
       getRendererSerializerGenerationFromRuntimeController(ptyId),
     waitForRendererSerializer: (ptyId, afterGeneration, timeoutMs, signal) =>
       waitForRendererSerializerFromRuntimeController(ptyId, afterGeneration, timeoutMs, signal),
+    forgetRendererSerializer: (ptyId) => rendererSerializerReadiness.clear(ptyId),
     getSize: (ptyId) => getSizeFromRuntimeController(ptyId),
     resize: (ptyId, cols, rows) => resizePtyFromRuntimeController(deps, ptyId, cols, rows),
     requestRepaint: (ptyId) => requestRepaintFromRuntimeController(deps, ptyId)
