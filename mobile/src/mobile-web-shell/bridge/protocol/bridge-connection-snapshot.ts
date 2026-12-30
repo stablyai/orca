@@ -42,7 +42,8 @@ export const BridgeConnectionSnapshotSchema = z.object({
   relayHostReachability: salvagedOptional(
     'relayHostReachability',
     z.enum(BRIDGE_RELAY_HOST_REACHABILITIES)
-  )
+  ),
+  pairingRejected: salvagedOptional('pairingRejected', z.boolean())
 })
 
 export type BridgeConnectionSnapshot = z.infer<typeof BridgeConnectionSnapshotSchema>
@@ -60,7 +61,8 @@ export function readBridgeConnectionSnapshot(
     generation: client.getGeneration?.() ?? null,
     activePath: client.getActivePath?.(),
     pendingPath: client.getPendingPath?.(),
-    relayHostReachability: client.getRelayHostReachability?.()
+    relayHostReachability: client.getRelayHostReachability?.(),
+    pairingRejected: client.isPairingRejected?.()
   }
 }
 
@@ -68,5 +70,6 @@ export type BridgeConnectionPathSource = {
   getActivePath: () => MobileConnectionPath
   getPendingPath: () => MobileConnectionPath | null
   getRelayHostReachability: () => RelayHostReachability
+  isPairingRejected: () => boolean
   onConnectionPathChange: (listener: () => void) => () => void
 }

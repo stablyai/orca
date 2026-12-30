@@ -30,6 +30,7 @@ export type RpcClient = UnvalidatedRpcRequestPort & {
   getActivePath?: () => MobileConnectionPath
   getPendingPath?: () => MobileConnectionPath | null
   getRelayHostReachability?: () => RelayHostReachability
+  isPairingRejected?: () => boolean
   onConnectionPathChange?: (listener: () => void) => () => void
   // A page's client: the status its shell's gate already proved, so the page need not ask again.
   getShellHostStatus?: () => unknown
