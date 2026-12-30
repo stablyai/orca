@@ -6,7 +6,8 @@ import { ShareCardFooter } from './ShareCardFooter'
 import type { ClaudeShareData, CodexShareData } from './share-card-data'
 import { getDailySegments, getLegendItems } from './share-card-daily-segments'
 import { formatDateRange, RANGE_LABELS } from './share-card-date-range'
-import { formatCost, formatTokens } from './usage-formatters'
+import { appendPartialCostIndicator, formatCost, formatTokens } from './usage-formatters'
+import type { CostSummary } from './unpriced-cost-label'
 import { getTotalTokens } from './usage-token-total'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
@@ -132,7 +133,7 @@ function CardHeader(props: { providerLabel: string; range: string }): React.JSX.
 }
 
 function StatsGrid(props: {
-  summary: { estimatedCostUsd: number | null }
+  summary: CostSummary
   totalTokens: number
   topModel: string
 }): React.JSX.Element {
@@ -140,7 +141,10 @@ function StatsGrid(props: {
   const intlLocale = useIntlLocale()
   const cards = [
     {
-      value: formatCost(props.summary.estimatedCostUsd ?? null, intlLocale),
+      value: appendPartialCostIndicator(
+        props.summary,
+        formatCost(props.summary.estimatedCostUsd ?? null, intlLocale)
+      ),
       label: t('auto.components.stats.ShareUsageCard.beb6f24f37', 'Est. cost'),
       bg: 'rgba(20, 71, 230, 0.1)',
       border: '1px solid rgba(20, 71, 230, 0.2)',

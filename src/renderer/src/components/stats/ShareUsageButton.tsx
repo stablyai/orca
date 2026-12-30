@@ -6,7 +6,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from 
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip'
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
 import { getTotalTokens } from './usage-token-total'
-import { formatTokens } from './usage-formatters'
+import { appendPartialCostIndicator, formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
 
 type ShareUsageButtonProps = ShareUsageCardProps
@@ -107,8 +107,10 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     const totalTokens = getTotalTokens(summary)
 
     const cost = summary.estimatedCostUsd
-    const costStr =
+    const costStr = appendPartialCostIndicator(
+      summary,
       cost === null ? 'n/a' : cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`
+    )
 
     const lines = [
       `My ${rangeLabel} ${providerName} usage via @orca_build`,
