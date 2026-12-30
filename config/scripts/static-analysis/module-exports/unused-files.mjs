@@ -19,6 +19,9 @@ const TEST_ONLY = [
   /\.d\.[cm]?ts$|[.-](?:parity|compile-fence|module-types)(?=[.-][\w.-]*$)/
 ]
 
+// Narrower than TEST_ONLY: the app runs files such as droid-acp-launch-spec.ts.
+const TEST_MODULE = /^tests\/|\.(?:test|spec)\.[cm]?[jt]sx?$/
+
 const matches = (patterns, file) => patterns.some((pattern) => pattern.test(file))
 
 /** Files in src/ and mobile/ that no entry reaches, with the files (tests too) that import each. */
@@ -26,7 +29,7 @@ export function findUnusedFiles({ modules, variants }) {
   const reached = new Set()
   const pending = []
   const reach = (file) => {
-    if (modules.has(file) && !reached.has(file)) {
+    if (modules.has(file) && !reached.has(file) && !TEST_MODULE.test(file)) {
       reached.add(file)
       pending.push(file)
     }
