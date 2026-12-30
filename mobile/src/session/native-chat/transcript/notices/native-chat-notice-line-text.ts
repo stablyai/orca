@@ -112,8 +112,11 @@ export function noticeLineText(
         'sessionRestoredWithHistory',
         'sessionReplacedForMcpServers'
       ].includes(failure.kind))
-      ? (['row', 'rejection'] as const).find(
-          (candidate) => notice.text === agentSessionFailureSentence(failure, candidate, context)
+      ? (['row', 'rejection'] as const).find((candidate) =>
+          // Some hosts record these words without the agent's name.
+          [context, {}].some(
+            (named) => notice.text === agentSessionFailureSentence(failure, candidate, named)
+          )
         )
       : undefined
   return failure && surface
