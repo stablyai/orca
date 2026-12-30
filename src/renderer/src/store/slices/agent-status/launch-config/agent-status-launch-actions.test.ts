@@ -78,44 +78,47 @@ it('a launch reaches the saved row when its session reports, and outlives sleep 
   expect(savedRow()?.launchConfig).toEqual(resumed)
 })
 
-it('keeps only the conversation account when the desktop sleeps a phone resume before its first turn', () => {
-  const providerSession = { key: 'session_id' as const, id: 'ses_12345678901234567890123456' }
-  const agentType = 'opencode'
-  const store = useAppStore.getState()
-  const launchConfig = {
-    agentCommand: 'custom',
-    agentArgs: '--model x',
-    agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a', OTHER: 'drop' }
+it.each(['opencode', 'opencode2', 'devin', 'muse'] as const)(
+  'keeps the sleeping %s recipe but only carries its account into an unattested resume',
+  (agentType) => {
+    const providerSession = { key: 'session_id' as const, id: 'ses_12345678901234567890123456' }
+    const store = useAppStore.getState()
+    const launchConfig = {
+      agentCommand: 'custom',
+      agentArgs: '--model x',
+      agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a', OTHER: 'drop' }
+    }
+    store.setAgentStatus(
+      paneKey,
+      { state: 'done', prompt: '', agentType },
+      undefined,
+      { updatedAt: 1000 },
+      routing,
+      { providerSession, launchConfig }
+    )
+    store.captureSleepingAgentSessionsByWorktree('wt-a', [paneKey])
+    expect(savedRow()?.launchConfig).toEqual(launchConfig)
+    store.setAgentStatus(
+      paneKey,
+      { state: 'done', prompt: '', agentType },
+      undefined,
+      { updatedAt: 2000 },
+      routing,
+      { providerSession, launchConfig: null }
+    )
+    expect(savedRow()?.launchConfig).toEqual(launchConfig)
+    const state = useAppStore.getState()
+    expect(state.agentStatusByPaneKey.get(paneKey)?.launchAttested).toBe(false)
+    const records = collectSleepingAgentSessionRecordsForWorktree(state, 'wt-a', {
+      captureMode: 'completed-agent-hibernation'
+    })
+    const account = {
+      agentArgs: '',
+      agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a' }
+    }
+    expect(records[paneKey]?.launchConfig).toEqual(account)
+    expect(
+      retirePaneLaunchNote(state, paneKey).sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig
+    ).toEqual(account)
   }
-  store.setAgentStatus(
-    paneKey,
-    { state: 'done', prompt: '', agentType },
-    undefined,
-    { updatedAt: 1000 },
-    routing,
-    { providerSession, launchConfig }
-  )
-  store.captureSleepingAgentSessionsByWorktree('wt-a', [paneKey])
-  expect(savedRow()?.launchConfig).toEqual(launchConfig)
-  store.setAgentStatus(
-    paneKey,
-    { state: 'done', prompt: '', agentType },
-    undefined,
-    { updatedAt: 2000 },
-    routing,
-    { providerSession, launchConfig: null }
-  )
-  const state = useAppStore.getState()
-  expect(state.agentStatusByPaneKey.get(paneKey)?.launchAttested).toBe(false)
-  const records = collectSleepingAgentSessionRecordsForWorktree(state, 'wt-a', {
-    captureMode: 'completed-agent-hibernation'
-  })
-  const account = {
-    agentArgs: '',
-    agentEnv: { ORCA_DATA_ACCOUNT_ID: 'account-a' }
-  }
-  expect(records[paneKey]?.launchConfig).toEqual(account)
-  expect(
-    retirePaneLaunchNote(state, paneKey).sleepingAgentSessionsByPaneKey?.[paneKey]?.launchConfig
-  ).toEqual(account)
-})
+)
