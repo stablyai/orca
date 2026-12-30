@@ -105,6 +105,51 @@ describe('buildCustomCliStartupPlan', () => {
     expect(flagPlan.pasteDraftAfterLaunch).toBeNull()
   })
 
+  it('quotes command heads with shell-special characters, leading dashes, or backslashes on posix', () => {
+    expect(
+      buildCustomCliStartupPlan(
+        { ...base, command: '@agent', args: [] },
+        { platform: 'win32', shell: 'powershell' }
+      ).launchCommand
+    ).toBe("& '@agent'")
+    expect(
+      buildCustomCliStartupPlan(
+        { ...base, command: 'C:\\tools\\a,b\\agent.exe', args: [] },
+        { platform: 'win32', shell: 'powershell' }
+      ).launchCommand
+    ).toBe("& 'C:\\tools\\a,b\\agent.exe'")
+    expect(
+      buildCustomCliStartupPlan(
+        { ...base, command: 'a%PATH%b', args: [] },
+        { platform: 'win32', shell: 'cmd' }
+      ).launchCommand
+    ).toBe('"a"^%"PATH"^%"b"')
+    expect(
+      buildCustomCliStartupPlan(
+        { ...base, command: 'a=b', args: [] },
+        { platform: 'linux', shell: 'posix' }
+      ).launchCommand
+    ).toBe("'a=b'")
+    expect(
+      buildCustomCliStartupPlan(
+        { ...base, command: 'C:\\dir\\agent.exe', args: [] },
+        { platform: 'linux', shell: 'posix' }
+      ).launchCommand
+    ).toBe(`'C:'"\\\\"'dir'"\\\\"'agent.exe'`)
+    expect(
+      buildCustomCliStartupPlan(
+        { ...base, command: '-agent', args: [] },
+        { platform: 'linux', shell: 'posix' }
+      ).launchCommand
+    ).toBe("'-agent'")
+    expect(
+      buildCustomCliStartupPlan(
+        { ...base, command: 'C:\\dir\\agent.exe', args: [] },
+        { platform: 'win32', shell: 'powershell' }
+      ).launchCommand
+    ).toBe('C:\\dir\\agent.exe')
+  })
+
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {
     expect(customCliExpectedProcess({ ...base, command: '/usr/local/bin/CodePuppy.exe' })).toBe(
       'codepuppy'

@@ -89,7 +89,8 @@ export type CustomCliAgentsSettings = {
 const CUSTOM_CLI_ENV_KEY_RE = /^[A-Za-z_][A-Za-z0-9_]*$/
 const FORBIDDEN_CLI_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 const PROCESS_EXT_RE = /\.(?:exe|cmd|bat|ps1)$/i
-const SAFE_UNQUOTED_CMD_RE = /^[A-Za-z0-9_@%+=:,./\\-]+$/
+const SAFE_UNQUOTED_POSIX_CMD_RE = /^[A-Za-z0-9_./][A-Za-z0-9_./-]*$/
+const SAFE_UNQUOTED_WINDOWS_CMD_RE = /^(?:[A-Za-z]:[\\/])?[A-Za-z0-9_./\\][A-Za-z0-9_./\\-]*$/
 
 export const customCliAgentConfigSchema = lazyZodSchema(() =>
   z.object({
@@ -240,7 +241,11 @@ export function buildCustomCliStartupPlan(
   }
 
   const rawCommand = argvTokens[0] ?? ''
-  const commandHead = SAFE_UNQUOTED_CMD_RE.test(rawCommand)
+  const safeUnquoted =
+    shell === 'posix'
+      ? SAFE_UNQUOTED_POSIX_CMD_RE.test(rawCommand)
+      : SAFE_UNQUOTED_WINDOWS_CMD_RE.test(rawCommand)
+  const commandHead = safeUnquoted
     ? rawCommand
     : shell === 'powershell'
       ? `& ${quoteStartupArg(rawCommand, shell)}`
