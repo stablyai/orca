@@ -4,7 +4,7 @@ import {
   TasksGitHubUpdateNotice
 } from './item-detail/tasks-github-update-notice'
 import { TaskItemFailures } from './item-detail/mobile-tasks-item-failures'
-import { describeLoadError } from '../components/feedback/load-error-description'
+import { TaskErrorBanner } from './screen/task-error-banner'
 import {
   MobileTasksOfflineBanner,
   mobileTasksListShowsError
@@ -105,21 +105,22 @@ export function MobileTasksLegacySurface({
   const { githubProjectTable } = projectBoard
   const { mergeProjectGitHubPullRequest, mutateProjectRowIssueOrPr, setProjectRowItem } = projectRow
   return (
-    <SafeAreaView style={styles.container} edges={['top']}>
+    <View style={styles.container}>
       <MobileTasksItemDetailPush
         model={screen}
         workspaceCreation={workspaceCreation}
         sendToBot={sendToBot}
       >
-        <View style={styles.container}>
+        <SafeAreaView style={styles.container} edges={['top']}>
           {renderMobileTasksChrome(boardScreen)}
 
           {error && !mobileTasksListShowsError(screen) && isTasksGitHubUpdateRefusal(error) ? (
             <TasksGitHubUpdateNotice message={error} model={screen} />
           ) : error && !mobileTasksListShowsError(screen) ? (
-            <View style={styles.errorBanner}>
-              <Text style={styles.errorText}>{describeLoadError(error, t).message}</Text>
-            </View>
+            <TaskErrorBanner
+              error={error}
+              onRetry={taskUiReady ? () => void screen.refreshTasks() : undefined}
+            />
           ) : null}
 
           <TaskItemFailures model={screen} />
@@ -213,7 +214,7 @@ export function MobileTasksLegacySurface({
           )}
 
           {renderMobileTasksSearchControl(boardScreen, setBottomBarHeight)}
-        </View>
+        </SafeAreaView>
       </MobileTasksItemDetailPush>
 
       {/* iOS refuses stacked sibling native modals; layer Tasks sheets in one Modal by zIndex. */}
@@ -395,6 +396,6 @@ export function MobileTasksLegacySurface({
           onCancel={() => setPendingHostedStateChange(null)}
         />
       </BottomDrawerModalHost>
-    </SafeAreaView>
+    </View>
   )
 }

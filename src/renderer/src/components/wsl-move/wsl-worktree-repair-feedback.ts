@@ -160,7 +160,7 @@ function notRepairedMessage(
  * Why Repair touched nothing, naming each record. The way out is removing that one worktree with
  * the Git that made it, never a blanket prune, which drops live worktrees' records too.
  */
-export function wslWorktreeRepairBlockedMessage(
+function wslWorktreeRepairBlockedMessage(
   result: Extract<WslWorktreeRepairResult, { outcome: 'blocked' }>,
   t: Translate = translate
 ): string {

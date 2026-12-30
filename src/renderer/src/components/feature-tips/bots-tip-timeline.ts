@@ -41,7 +41,7 @@ export const SLACK_PAGE = {
 } as const
 
 /** The monkey's paws tap as each Slack message lands. */
-export const MASCOT_PAW_TAPS = [0.4, 2.4, 7.6, 9.2, 10.3] as const
+const MASCOT_PAW_TAPS = [0.4, 2.4, 7.6, 9.2, 10.3] as const
 const PAW_TAP_SECONDS = 0.22
 
 export function mascotPawTapping(t: number): boolean {
@@ -50,9 +50,9 @@ export function mascotPawTapping(t: number): boolean {
 
 // ----- Page 2: asked for three things, the bot tracks each as an item and asks on one. -----
 
-export type ItemsCamera = 'full' | 'view'
-export type ItemsWorkerBadge = 'run' | 'done'
-export type ItemsSubtitle = 'idle' | 'one' | 'two' | 'three' | 'needs'
+type ItemsCamera = 'full' | 'view'
+type ItemsWorkerBadge = 'run' | 'done'
+type ItemsSubtitle = 'idle' | 'one' | 'two' | 'three' | 'needs'
 
 export const ITEMS_PAGE = {
   ask: 0.6,

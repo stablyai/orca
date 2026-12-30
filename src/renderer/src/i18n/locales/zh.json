@@ -36335,8 +36335,8 @@
       "itsMe": {
         "title": "连接你的 Microsoft 账户",
         "why": "让你的 bot 在 Teams 中认出你",
-        "which": "请使用你在按下“It’s me”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
-        "again": "每个“It’s me”只能用一次，十分钟内有效。请在 Teams 中再按一次。",
+        "which": "请使用你在按下“Link Orca account”的那家公司的 Teams 中所用的账户登录。它会关联到你的 Orca 账户。",
+        "again": "每个“Link Orca account”按钮只能用一次，十分钟内有效。请在 Teams 中再按一次。",
         "goBack": "回到 Teams，再问一次。",
         "done": "你的 Microsoft 账户已连接"
       },

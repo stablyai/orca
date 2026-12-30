@@ -40,13 +40,13 @@ type ActivityTabInputs = Pick<
   'tabsByWorktree' | 'unifiedTabsByWorktree' | 'chatNames'
 >
 
-export type ActivityTabIndexes = ActivityTabInputs & {
+type ActivityTabIndexes = ActivityTabInputs & {
   context: Map<string, ActivityTabContext>
   hosts: ActivityTabHostIndex
   hostsVersion: number
 }
 
-export type ResolvedActivityTabIndexes = {
+type ResolvedActivityTabIndexes = {
   indexes: ActivityTabIndexes
   /** Tabs whose `context` entry changed since the prior cached build; null means any tab may have changed. */
   changedTabIds: ReadonlySet<string> | null
@@ -217,7 +217,7 @@ export function resolveActivityTabIndexes(
   return { indexes, changedTabIds: null }
 }
 
-export type PaneBuildRequest = {
+type PaneBuildRequest = {
   cacheKey: string
   source: unknown
   entry: AgentStatusEntry

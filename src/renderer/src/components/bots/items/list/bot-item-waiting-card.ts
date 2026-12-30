@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import type { AutomationLabelTrigger } from '#shared/automations/automation-wait-label'
 import type { BotItem, BotItemLinkView } from '#shared/bots/items/bot-items'
 
-export type BotItemAutomationLink = Extract<BotItemLinkView, { kind: 'automation' }>
+type BotItemAutomationLink = Extract<BotItemLinkView, { kind: 'automation' }>
 
 export type BotItemWaitingCard = {
   heading: string
@@ -72,7 +72,7 @@ function githubTriggerSubject(event: string, t: Translate): string {
   }
 }
 
-export function waitingTriggerSubject(trigger: AutomationLabelTrigger, t: Translate): string {
+function waitingTriggerSubject(trigger: AutomationLabelTrigger, t: Translate): string {
   switch (trigger.source) {
     case 'github':
       return githubTriggerSubject(trigger.event, t)
