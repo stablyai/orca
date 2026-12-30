@@ -6,7 +6,6 @@ import { endInterruptedMessage } from '@/lib/text-input/focus/native-chat-prompt
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NativeChatQuestionText } from './NativeChatQuestionText'
-import { splitNativeChatQuestionLead } from './native-chat-question-lead'
 import { focusPromptCard } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { AgentJournalFreeTextInput } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
@@ -14,7 +13,7 @@ import type { NativeChatQuestionAnswerDraftKey } from './native-chat-question-an
 import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
 import type { NativeChatQuestionAttachments } from './use-native-chat-question-attachments'
 
-/** Past this an unsplit question is a paragraph, too heavy to set in semibold. */
+/** Past this a question is a paragraph, too heavy to set in semibold. */
 const SHORT_QUESTION_CHARS = 120
 
 /** Another surface's own look for the question card. */
@@ -158,27 +157,16 @@ export function renderNativeChatQuestion(
   content: string,
   renderQuestion?: (content: string) => React.ReactNode
 ): React.ReactNode {
-  if (renderQuestion) {
-    return renderQuestion(content)
-  }
-  const { lead, detail } = splitNativeChatQuestionLead(content)
-  const textClassName = 'break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2'
-  return (
-    <>
-      <NativeChatQuestionText
-        content={lead}
-        className={cn(
-          textClassName,
-          detail || content.length <= SHORT_QUESTION_CHARS ? 'font-semibold' : 'font-medium'
-        )}
-      />
-      {detail ? (
-        <NativeChatQuestionText
-          content={detail}
-          className={cn(textClassName, 'mt-2 text-muted-foreground [&_li+li]:mt-1.5')}
-        />
-      ) : null}
-    </>
+  return renderQuestion ? (
+    renderQuestion(content)
+  ) : (
+    <NativeChatQuestionText
+      content={content}
+      className={cn(
+        'break-words [overflow-wrap:anywhere] [&_p]:my-0 [&_.native-chat-p+p]:mt-2',
+        content.length <= SHORT_QUESTION_CHARS ? 'font-semibold' : 'font-medium'
+      )}
+    />
   )
 }
 
