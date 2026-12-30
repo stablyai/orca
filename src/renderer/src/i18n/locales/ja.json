@@ -13410,7 +13410,6 @@
             "0acdc17891": "新規ペインとライブアップデート用のデフォルトのターミナルフォントファミリー。",
             "33031c1465": "文字サイズ",
             "0fe0073f0c": "新規ペインとライブアップデートのデフォルトのターミナルフォントサイズ。",
-            "ask_before_closing_running_terminals_description": "コマンドや Agent が動作中のターミナルを閉じる前に確認します。",
             "scrollSpeed": {
               "description": "通常、高速、全画面のターミナルスクロールを調整します。",
               "dd481aaad2": "スクロール速度"
@@ -13427,11 +13426,6 @@
             "wheel": "ホイール",
             "trackpad": "トラックパッド",
             "tui": "TUI",
-            "a0c44061ee": "確認",
-            "close_terminal": "閉じる",
-            "running": "実行中",
-            "command": "コマンド",
-            "agent": "Agent",
             "process": "プロセス",
             "prompt": "プロンプト",
             "stop": "停止",
@@ -23159,7 +23153,11 @@
         "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
-        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。"
+        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。",
+        "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
+        "modelRequiresNewerCli": "{{model}} には新しい {{cli}} が必要です。",
+        "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
+        "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使うには新規チャットを開始してください。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト",
@@ -29060,6 +29058,9 @@
     },
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
+    },
+    "usage": {
+      "otherAccount": "別のアカウント"
     }
   },
   "osDocumentOpen": {
