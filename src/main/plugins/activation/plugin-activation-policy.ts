@@ -50,7 +50,14 @@ function installedPluginActivationState(
   plugin: ValidDiscoveredPlugin,
   lists: PluginConsentLists
 ): PluginActivationState {
-  if (installedPluginReleasePolicyError(plugin) || chatAppApprovalNotice(plugin)) {
+  return chatAppApprovalNotice(plugin) ? 'disabled' : consentedActivationState(plugin, lists)
+}
+
+function consentedActivationState(
+  plugin: ValidDiscoveredPlugin,
+  lists: PluginConsentLists
+): PluginActivationState {
+  if (installedPluginReleasePolicyError(plugin)) {
     return 'disabled'
   }
   return getPluginActivationState(
@@ -81,6 +88,19 @@ export function livePluginActivationState(
     return 'disabled'
   }
   return installedPluginActivationState(plugin, snapshotPluginConsentLists(source))
+}
+
+/** Whether the person has this plugin on, also while Orca holds back its version: a checked one that
+ *  replaces it goes on where it stopped. */
+export function isPluginApprovedByUser(
+  source: PluginPolicySource,
+  plugin: ValidDiscoveredPlugin
+): boolean {
+  return (
+    source.isPluginSystemEnabled() &&
+    !source.getPluginKillListEntry?.(plugin.pluginKey) &&
+    consentedActivationState(plugin, snapshotPluginConsentLists(source)) === 'approved'
+  )
 }
 
 /** Why the plugin may not run despite consent: Orca's safety list. Full access needs only consent. */
