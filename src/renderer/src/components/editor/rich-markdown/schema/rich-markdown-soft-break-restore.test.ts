@@ -80,8 +80,11 @@ describe('findRewrittenSoftBreaks', () => {
   it('writes a plain space beside inline code, bold text and links', () => {
     const beforeCode = { left: '', right: 'n' }
     expect(restored('Run ', at(3), 'Runs\u00a0', at(4), beforeCode)).toBe('Runs ')
+    expect(restored('Run ', at(2), 'Ruxn\u00a0', at(3), beforeCode)).toBe('Ruxn ')
     expect(restored('the', at(3), 'the\u00a0', at(4), beforeCode)).toBe('the ')
     expect(restored('\u00a0', at(1), '\u00a0n', at(2), { left: 'd', right: '' })).toBe(' n')
+    expect(restored('\u00a0 b', at(1), '\u00a0n b', at(2), { left: 'd', right: '' })).toBe(' n b')
+    expect(restored('the \u00a0', at(5), 'the\u00a0', at(4), beforeCode)).toBe('the ')
     // At the end of the paragraph a plain space would not show, and the next key would drop it.
     expect(restored('the', at(3), 'the\u00a0', at(4))).toBe('the\u00a0')
   })
@@ -95,6 +98,10 @@ describe('findRewrittenSoftBreaks', () => {
   it('keeps a no-break space of the file', () => {
     expect(restored('mot\u00a0!', at(3), 'mots !', at(4))).toBe('mots\u00a0!')
     expect(restored('mot\u00a0!', at(4), 'mot\u00a0 !', at(5))).toBe('mot\u00a0 !')
+    // The plain space beside it is deleted, from either side.
+    expect(restored('mot\u00a0 !', at(5), 'mot\u00a0!', at(4))).toBe('mot\u00a0!')
+    expect(restored('mot\u00a0 !', at(4), 'mot\u00a0!', at(4))).toBe('mot\u00a0!')
+    expect(restored('mot \u00a0!', at(4), 'mot\u00a0!', at(3))).toBe('mot\u00a0!')
   })
 
   it('finds nothing when the browser left the breaks alone', () => {

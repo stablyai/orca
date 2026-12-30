@@ -60,7 +60,9 @@ export function findRewrittenSoftBreaks(
     const original = before.slice(beforeFrom, beforeTo)
     const isKept =
       original.includes('\n') ||
-      (afterTo - afterFrom === 1 && isLoneNoBreakSpace(before, beforeFrom, neighbors))
+      (afterTo - afterFrom === 1 &&
+        (isLoneNoBreakSpace(before, beforeFrom, neighbors) ||
+          (original === ' ' && isLoneNoBreakSpace(after, afterFrom, neighbors))))
     if (isKept && original !== after.slice(afterFrom, afterTo)) {
       restores.push({ from: afterFrom, to: afterTo, text: original })
     }
@@ -70,6 +72,8 @@ export function findRewrittenSoftBreaks(
   // the side it was typed on.
   let beforeHead = 0
   let afterHead = 0
+  // Where the space at each edge of the edit was in `before`: a deletion takes the characters nearest to the caret.
+  let headSource = -1
   while (beforeHead < selection.from && afterHead < caret.from) {
     if (isCollapsibleSpace(before, beforeHead) && isCollapsibleSpace(after, afterHead)) {
       let beforeEnd = beforeHead + 1
@@ -81,6 +85,7 @@ export function findRewrittenSoftBreaks(
         afterEnd += 1
       }
       keep(beforeHead, beforeEnd, afterHead, afterEnd)
+      headSource = beforeHead
       beforeHead = beforeEnd
       afterHead = afterEnd
     } else if (before[beforeHead] === after[afterHead]) {
@@ -95,6 +100,7 @@ export function findRewrittenSoftBreaks(
   const afterStop = Math.max(caret.to, afterHead)
   let beforeTail = before.length
   let afterTail = after.length
+  let tailSource = -1
   while (beforeTail > beforeStop && afterTail > afterStop) {
     if (isCollapsibleSpace(before, beforeTail - 1) && isCollapsibleSpace(after, afterTail - 1)) {
       let beforeStart = beforeTail - 1
@@ -106,6 +112,7 @@ export function findRewrittenSoftBreaks(
         afterStart -= 1
       }
       keep(beforeStart, beforeTail, afterStart, afterTail)
+      tailSource = beforeTail - 1
       beforeTail = beforeStart
       afterTail = afterStart
     } else if (before[beforeTail - 1] === after[afterTail - 1]) {
@@ -118,11 +125,15 @@ export function findRewrittenSoftBreaks(
   if (caret.from === caret.to) {
     keepCaretSpaceVisible(after, caret.from, restores, neighbors)
   }
+  // Why: only text typed at the caret turns the no-break space Chromium put there into a needless one.
+  const typedAtCaret = selection.from === selection.to && afterHead < afterStop
+  const isKeptNoBreakSpace = (source: number): boolean =>
+    before[source] === NBSP && (!typedAtCaret || isLoneNoBreakSpace(before, source, neighbors))
   for (let index = Math.max(0, afterHead - 1); index <= afterTail; index += 1) {
-    const source = index < afterHead ? beforeHead - 1 : index < afterTail ? -1 : beforeTail
+    const source = index < afterHead ? headSource : index < afterTail ? -1 : tailSource
     if (
       isLoneNoBreakSpace(after, index, neighbors) &&
-      !isLoneNoBreakSpace(before, source, neighbors) &&
+      !isKeptNoBreakSpace(source) &&
       !restores.some(({ from, to }) => from <= index && index < to)
     ) {
       restores.push({ from: index, to: index + 1, text: ' ' })
