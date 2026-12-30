@@ -18,7 +18,8 @@ import {
 import type {
   AgentModelCatalogLookup,
   AgentModelCatalogProbe,
-  AgentModelCatalogProgress
+  AgentModelCatalogProgress,
+  CatalogEnvironmentStatus
 } from '../../native-chat/agent-model-catalog/agent-model-catalog-discovery'
 import type { AgentModelCatalogSuccess } from '../../native-chat/agent-model-catalog/agent-model-catalog-entry'
 import { agentModelCatalogInputStamp } from '../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
@@ -96,8 +97,7 @@ export function mapMuseSkillsToCommands(raw: unknown): AgentSessionSlashCommand[
 }
 
 export type MuseMspCatalogProbeDeps = {
-  resolveEnvironment: () => Promise<NodeJS.ProcessEnv>
-  resolveSavedEnvironment?: () => Promise<NodeJS.ProcessEnv>
+  resolveEnvironment: (status?: CatalogEnvironmentStatus) => Promise<NodeJS.ProcessEnv>
   refreshEnvironmentAfterMiss?: (askedAt: number) => Promise<void>
   resolveCommandSettings?: () => StructuredAgentCommandSettings
   openConnection?: (launch: ProviderProcessLaunch) => MspConnection
@@ -150,12 +150,10 @@ export function createMuseMspModelCatalogProbe(
     assertStructuredAgentResolutionCurrent(operation)
     const cwd = deps.homePath ?? homedir()
     const accountDir = requireLegacyAgentSessionAccountHome(accountHome).path
+    const status = { cachedOnly: lookup !== 'recover', stampPrefix: '' }
     const { env, command, prefixArgs } = await resolveMuseMspInvocation({
       accountDir,
-      resolveEnvironment:
-        lookup === 'recover'
-          ? deps.resolveEnvironment
-          : (deps.resolveSavedEnvironment ?? deps.resolveEnvironment),
+      resolveEnvironment: () => deps.resolveEnvironment(status),
       commandSettings: deps.resolveCommandSettings?.(),
       refreshEnvironmentAfterMiss:
         lookup === 'recover' ? deps.refreshEnvironmentAfterMiss : undefined,
@@ -167,7 +165,7 @@ export function createMuseMspModelCatalogProbe(
       : join(cwd, '.config', 'muse')
     return {
       identity: { command, prefixArgs, cwd },
-      inputStamp: JSON.stringify(
+      inputStamp: `${status.stampPrefix}${JSON.stringify(
         await agentModelCatalogInputStamp({
           command,
           prefixArgs,
@@ -175,7 +173,7 @@ export function createMuseMspModelCatalogProbe(
           env,
           configFiles: [join(configDir, 'settings.json')]
         })
-      ),
+      )}`,
       run: async (
         signal?: AbortSignal,
         runOperation = operation,

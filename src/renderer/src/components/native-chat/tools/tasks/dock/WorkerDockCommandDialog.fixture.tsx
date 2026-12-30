@@ -70,6 +70,7 @@ function tasks(scene: Scene): StructuredSessionBackgroundTasksView {
   return {
     show: true,
     isMonitoring: true,
+    holdsWork: true,
     tasks: [],
     settledTasks: [],
     children: [view(scene)],

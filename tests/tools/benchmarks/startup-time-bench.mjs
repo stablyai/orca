@@ -33,6 +33,7 @@ import { createRequire } from 'node:module'
 import os from 'node:os'
 import { delimiter, join, resolve } from 'node:path'
 import { writePersistedStateFixture } from './startup-bench-state-fixture.mjs'
+import { detachedDesktopSession } from '../../../config/scripts/test-runtime/environment/detached-desktop-session.mjs'
 
 const scriptDir = import.meta.dirname
 const repoRoot = resolve(scriptDir, '..', '..', '..')
@@ -198,6 +199,7 @@ function buildLaunchEnvironment({ fixtureDir, githubRepos, ghShimDir }) {
   mkdirSync(isolatedHome, { recursive: true })
   const env = {
     ...process.env,
+    ...detachedDesktopSession(process.env),
     ORCA_STARTUP_DIAGNOSTICS: '1',
     ORCA_E2E_USER_DATA_DIR: fixtureDir,
     HOME: isolatedHome,

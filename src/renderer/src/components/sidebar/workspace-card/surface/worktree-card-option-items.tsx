@@ -19,8 +19,14 @@ import {
   PROPERTY_OPTIONS
 } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { useTranslate } from '@/i18n/use-translate'
+import { optionRowClass, OptionRowValue } from '../../worktree-list/controls/OptionRowValue'
+import {
+  ClosedThreadsProperty,
+  PlainTerminalsProperty
+} from '../../threads/unified/UnifiedSidebarOptionItems'
 
 type CardMenuItemProps = {
+  icon?: React.ReactNode
   preserveWorkspaceBoardOpen: boolean
 }
 
@@ -62,6 +68,7 @@ export function AgentModelProperty({
 }
 
 export function WorktreeCardLayoutMenuItem({
+  icon,
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
@@ -72,11 +79,12 @@ export function WorktreeCardLayoutMenuItem({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between">
+        {icon}
+        <span className={optionRowClass(icon)}>
           <span>
             {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.320b675c9a', 'Card layout')}
           </span>
-          <span className="text-[11px] font-medium text-muted-foreground">{cardLayoutLabel}</span>
+          <OptionRowValue>{cardLayoutLabel}</OptionRowValue>
         </span>
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent
@@ -103,6 +111,7 @@ export function WorktreeCardLayoutMenuItem({
 
 /** "Show properties", with the agent activity layout below the property rows. */
 export function WorktreeCardPropertiesMenuItem({
+  icon,
   preserveWorkspaceBoardOpen
 }: CardMenuItemProps): React.JSX.Element {
   const t = useTranslate()
@@ -115,16 +124,17 @@ export function WorktreeCardPropertiesMenuItem({
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>
-        <span className="flex flex-1 items-center justify-between">
+        {icon}
+        <span className={optionRowClass(icon)}>
           <span>
             {t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.ba87080fb7', 'Show properties')}
           </span>
           {value === null ? null : (
-            <span className="text-[11px] font-medium text-muted-foreground">
+            <OptionRowValue>
               {value === 'hover'
                 ? t('auto.components.sidebar.SidebarWorkspaceOptionsMenu.3d4b9c4997', 'Hover')
                 : value}
-            </span>
+            </OptionRowValue>
           )}
         </span>
       </DropdownMenuSubTrigger>
@@ -143,6 +153,8 @@ export function WorktreeCardPropertiesMenuItem({
           </DropdownMenuCheckboxItem>
         ))}
         <AgentModelProperty />
+        <PlainTerminalsProperty />
+        <ClosedThreadsProperty />
         <DropdownMenuSeparator />
         <DropdownMenuLabel>
           {t(

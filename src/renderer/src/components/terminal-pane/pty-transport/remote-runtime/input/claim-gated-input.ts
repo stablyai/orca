@@ -1,10 +1,7 @@
 import type { RemoteRuntimeMultiplexedTerminal } from '@/runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
-import type { BoundTerminal } from '../attachment/bound-terminal'
 import type { StreamLink } from '../attachment/stream-link'
-import type {
-  RemoteRuntimeInputJournal,
-  RemoteRuntimeInputSegment
-} from './remote-runtime-input-journal'
+import type { RemoteRuntimeInputSegment } from './remote-runtime-input-journal'
+import type { SequencedInput } from './sequenced-input'
 
 const MAX_WAITING_QUERY_REPLIES = 64
 
@@ -16,9 +13,8 @@ export class ClaimGatedInput {
   private readonly settledWaiters = new Set<(claimed: boolean) => void>()
 
   constructor(
-    private readonly bound: Pick<BoundTerminal, 'endpoint'>,
     private readonly streamLink: Pick<StreamLink, 'handle'>,
-    private readonly inputJournal: Pick<RemoteRuntimeInputJournal, 'send'>
+    private readonly sequencedInput: Pick<SequencedInput, 'send'>
   ) {}
 
   /** A claim has no stream yet, so input must queue behind it. */
@@ -56,7 +52,7 @@ export class ClaimGatedInput {
     this.empty()
     const streamHandle = this.streamLink.handle
     if (stream.acknowledgesInput() && streamHandle) {
-      this.inputJournal.send(stream, this.bound.endpoint(streamHandle), queued)
+      this.sequencedInput.send(stream, streamHandle, queued)
     } else {
       for (const segment of queued) {
         stream.sendInput(segment.text, undefined, segment.flagQueryReply ?? segment.queryReply)

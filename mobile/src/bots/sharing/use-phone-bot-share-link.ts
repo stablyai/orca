@@ -6,6 +6,7 @@ import {
   type BotOwnedShare
 } from '../../../../src/shared/bots/sharing/bot-share-status'
 import { translate } from '../../i18n/mobile-i18n'
+import { readAcrossReconnect } from '../../transport/rpc/read-across-reconnect'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botShareErrorMessage } from './bot-share-copy'
 import { botShareErrorCode, isBotShareSignIn, listPhoneBotShares } from './bot-share-operations'
@@ -67,10 +68,11 @@ export function usePhoneBotShareLink(
     if (!client) {
       return
     }
-    let live = true
-    listPhoneBotShares(client, botId).then(
+    const reading = new AbortController()
+    const { signal } = reading
+    readAcrossReconnect(client, () => listPhoneBotShares(client, botId), signal).then(
       (shares) => {
-        if (!live) {
+        if (signal.aborted) {
           return
         }
         if (!shareId) {
@@ -91,7 +93,7 @@ export function usePhoneBotShareLink(
         )
       },
       (cause: unknown) => {
-        if (!live) {
+        if (signal.aborted) {
           return
         }
         setRead(
@@ -104,9 +106,7 @@ export function usePhoneBotShareLink(
         )
       }
     )
-    return () => {
-      live = false
-    }
+    return () => reading.abort()
   }, [client, botId, shareId, version])
   return {
     read,

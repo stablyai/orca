@@ -150,16 +150,18 @@ export function placeNativeChatLeavingLines(
   }
 }
 
-/** The rows the transcript draws from: item notes folded (only asks stay; comments and status moves
- *  live in the item's Activity), generated images answered, then back-to-back status rows about one
- *  thing merged past what quiet turns hide. */
+/** Fold item notes, answer generated images, then merge consecutive status rows past quiet turns. */
 export function nativeChatShownRows(
   input: NativeChatTranscriptSlotsInput,
   settledTurnKeys: ReadonlySet<string>,
   imageSources: NativeChatMarkdownImageSources
 ): { quiet: QuietTurns; leaving: LeavingTurns; messages: readonly NativeChatMessage[] } {
   const { turnKeys, turnDiffs, openedPullRequests, workers = [] } = input
-  const notes = foldBotItemNotes(input.messages, turnKeys)
+  const notes = foldBotItemNotes(
+    input.messages,
+    turnKeys,
+    input.isWorking || input.lifecycleWorking ? input.liveTurnKey : undefined
+  )
   const rows = nativeChatGeneratedImageAnswers(notes, turnKeys, settledTurnKeys, imageSources)
   const { quiet, leaving } = nativeChatQuietTurns(input, rows)
   const timedAnchors = input.botChat ? nativeChatBotTimedAnchors(rows, input.timedRows) : undefined

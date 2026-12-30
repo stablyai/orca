@@ -95,6 +95,11 @@ export class SharedControlReadinessTimer {
     this.heartbeat?.noteAnswer()
   }
 
+  /** Immediately check app-level liveness after wake/resume using the configured heartbeat timeout. */
+  probeNow(): void {
+    this.heartbeat?.probeNow()
+  }
+
   armReadyDeadline(generation: number): void {
     this.clear()
     const timer = setTimeout(() => {

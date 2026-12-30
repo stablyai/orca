@@ -35,7 +35,7 @@ export function MobileHomeUsageMeter(props: {
       : withTiming(shown ?? 0, { duration: 450, easing: HOME_EASE_OUT })
   }, [props.reducedMotion, shown, width])
 
-  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }))
+  const fillStyle = useAnimatedStyle(() => ({ width: `${width.value}%` }), [width])
   const value = formatUsageBarValue(bar.unavailable ? null : shown, display, t)
 
   return (

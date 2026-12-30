@@ -7,12 +7,18 @@ export function wslMovePauseFailedMessage(
   {
     detail,
     pauseReason,
+    missingWorkspaceReason,
     terminalNames,
     windowTitle,
     otherDaemon
   }: Pick<
     WslMoveRefusal,
-    'detail' | 'pauseReason' | 'terminalNames' | 'windowTitle' | 'otherDaemon'
+    | 'detail'
+    | 'pauseReason'
+    | 'missingWorkspaceReason'
+    | 'terminalNames'
+    | 'windowTitle'
+    | 'otherDaemon'
   >,
   t: Translate = translate
 ): string {
@@ -30,7 +36,10 @@ export function wslMovePauseFailedMessage(
     )
   }
   const names = terminalNames?.join(', ')
-  if (pauseReason === 'terminals_live' && names) {
+  if (
+    (pauseReason === 'terminals_live' || missingWorkspaceReason === 'terminal_running') &&
+    names
+  ) {
     return t(
       'wslMove.refusal.terminalsStillOpen',
       'Nothing was moved, because these terminals are still open in the projects’ folders: {{names}}. Close them, then try again.',
@@ -61,7 +70,7 @@ export function wslMovePauseFailedMessage(
           'Nothing was moved, because Orca can’t tell which folder some open terminals are in. Restart Orca to close them, then try again.'
         )
   }
-  if (pauseReason === 'exit_daemon_silent') {
+  if (pauseReason === 'exit_daemon_silent' || missingWorkspaceReason === 'terminals_unlisted') {
     return t(
       'wslMove.refusal.terminalServiceSilent',
       'Nothing was moved, because Orca’s terminal service did not answer. Try again in a minute. If this keeps happening, restart Orca.'

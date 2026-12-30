@@ -1,17 +1,20 @@
 import {
   isSshReconnectOwnedTerminalError,
   shouldOfferDaemonRestart,
+  isUnansweringDaemonError,
   isExplainedTerminalError,
   isRemoteTerminalClosedError,
   isPaneOwnerRecoveryError,
   isPaneOwnerUnaskedDaemonError,
   isFolderWorkspacePathOnlyError,
+  isHostIdleStoppedText,
   humanizeTerminalError
 } from './terminal-error-display'
 import { useEffect, useState } from 'react'
 import { AlertTriangle, X } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { CopyTextButton } from '@/components/clipboard/CopyTextButton'
 import { isAgentLaunchOnlyError } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
 import { hasClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
@@ -54,7 +57,7 @@ export function TerminalErrorToast({
   onOpenNewTerminal?: () => void
   /** Dismissing only hides the toast; the dead pane needs a way out from where the user is looking (#21342). */
   onClosePane?: () => void
-  /** The pane's WSL host waits on the user's Connect (WSL hosts off): an expected state, not a bug. */
+  /** The pane's WSL host waits on the user's Connect (WSL hosts off) or Start (stopped idle): an expected state, not a bug. */
   onConnectHost?: () => Promise<boolean>
   /** The distro whose `\\wsl.localhost` share holds this pane's workspace, if any. */
   wslBridgeDistro?: string | null
@@ -66,11 +69,15 @@ export function TerminalErrorToast({
     isSshSignInRequiredTerminalError(error) ||
     isSshReconnectOwnedTerminalError(error)
   // A host waiting on the user's Connect is a host state too: no issue link, and Connect fixes it.
-  const hostState = sshState || onConnectHost !== undefined
+  const hostStoppedIdle = isHostIdleStoppedText(error)
+  const hostState = sshState || onConnectHost !== undefined || hostStoppedIdle
   // Why: the client's OS and shell describe neither the host nor its shell, and the renderer knows neither.
   const showClientEnvironment = paneOnClient && !hostState
   const paneOwnerUnverified = isPaneOwnerRecoveryError(error)
-  const showDaemonRestart = !hostState && onRestartDaemon && shouldOfferDaemonRestart(error)
+  const showDaemonRestart =
+    !hostState &&
+    onRestartDaemon &&
+    (shouldOfferDaemonRestart(error) || (paneOnClient && isUnansweringDaemonError(error)))
   // Restart cannot recover a session after its owning daemon exits.
   const showIssueLink =
     !hostState &&
@@ -262,7 +269,10 @@ export function TerminalErrorToast({
                   void onConnectHost().finally(() => setConnecting(false))
                 }}
               >
-                {t('auto.components.terminal.pane.TerminalErrorToast.connectHost', 'Connect')}
+                {connecting && hostStoppedIdle ? <LoadingSpinner /> : null}
+                {hostStoppedIdle
+                  ? t('components.native-chat.hostOutage.start', 'Start')
+                  : t('auto.components.terminal.pane.TerminalErrorToast.connectHost', 'Connect')}
               </Button>
             ) : null}
             {showDaemonRestart ? (

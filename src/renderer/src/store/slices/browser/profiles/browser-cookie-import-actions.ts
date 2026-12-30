@@ -1,6 +1,6 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { RpcResultByMethod } from '../../../../../../shared/rpc-contract/rpc-result-by-method'
 import { translate } from '@/i18n/i18n'
-import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
@@ -42,7 +42,7 @@ async function importOnServer(
       { timeoutMs: 30_000, expectedEnvironmentPairingRevision: pairingRevision }
     )
   } catch (error) {
-    if (sites && hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+    if (sites && isMethodMissing(error, HOSTS_BEFORE.v1_4_307)) {
       return {
         ok: false,
         reason: translate(
@@ -65,7 +65,8 @@ export function createBrowserCookieImportActions(
       browserFamily,
       browserProfile?,
       pageRoute?,
-      sites?
+      sites?,
+      sourceMachine?
     ) => {
       const siteScope = sites ? { sites: [...sites] } : {}
       if (pageRoute?.kind === 'ssh') {
@@ -112,6 +113,7 @@ export function createBrowserCookieImportActions(
             ),
             browserFamily,
             browserProfile,
+            sourceMachine,
             ...siteScope
           })
           ranOnClient = clientHostResult != null
