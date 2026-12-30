@@ -7,9 +7,12 @@ export function useMobileNativeChatReplyScroll(dictatingHere: boolean) {
   const scrollRef = useRef<ScrollViewInstance>(null)
   const inputRef = useRef<MobileTextInputHandle>(null)
   const viewportHeight = useRef(0)
+  const replyTop = useRef(0)
   const revealReply = (): void => {
-    if (dictatingHere || inputRef.current?.isFocused()) {
+    if (dictatingHere) {
       scrollRef.current?.scrollToEnd({ animated: false })
+    } else if (inputRef.current?.isFocused()) {
+      scrollRef.current?.scrollTo({ y: replyTop.current, animated: false })
     }
   }
   // Only shrinking can hide the reply; a step change that grows the card keeps its reset to the question.
@@ -21,10 +24,15 @@ export function useMobileNativeChatReplyScroll(dictatingHere: boolean) {
       revealReply()
     }
   }
+  const onReplyLayout = (event: LayoutChangeEvent): void => {
+    replyTop.current = event.nativeEvent.layout.y
+    revealReply()
+  }
   return {
     scrollRef,
     inputRef,
     revealReply,
+    onReplyLayout,
     scrollProps: {
       ref: scrollRef,
       onLayout: onViewportLayout,

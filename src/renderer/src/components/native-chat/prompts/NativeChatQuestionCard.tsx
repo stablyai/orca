@@ -359,7 +359,7 @@ export function NativeChatQuestionCard({
         }
       }}
     >
-      <div className={cn(column, 'flex min-h-0 flex-col')}>
+      <div className={cn(column, 'native-chat-question-card-column flex min-h-0 flex-col')}>
         <div
           className={cn(
             'flex min-h-0 flex-col',
@@ -376,7 +376,7 @@ export function NativeChatQuestionCard({
               ref={scrollRef}
               data-native-chat-dock-clip
               data-native-chat-typed-only={typedOnly || undefined}
-              className="native-chat-question-card-scroll scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+              className="native-chat-question-card-scroll scrollbar-sleek scrollbar-sleek-lg scrollbar-sleek-persistent flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
             >
               <NativeChatQuestionCardHeader
                 headerRef={headerRef}

@@ -387,6 +387,10 @@
   timeline-scope: --native-chat-question-scroll;
 }
 
+[data-native-chat-dock-fit~='transcript'] .native-chat-question-card-column {
+  padding-block: var(--spacing);
+}
+
 [data-native-chat-dock-fit~='dock'] [data-native-chat-dock] {
   mask-image: linear-gradient(
     to bottom,
