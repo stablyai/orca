@@ -177,53 +177,67 @@ it('cancels through usageLimitContinue.cancel with reset 0 before the reset time
   expect(await continuations()).toEqual([])
 })
 
-it.each(['refused', 'limited'])(
-  'reopens a reset once and preserves the chain when the retry is %s',
-  async (retry) => {
-    const { journal, cut, fence } = await dueChat()
-    for (const kind of ['hostRestarted', 'startFailed'] as const) {
-      const { envelope, body } = await usageLimitContinueMutation({
-        sessionId: SESSION,
-        cut,
-        at: RESET,
-        expectedRuntimeFence: fence
-      })
-      const clientMessageId = envelope.clientOperationId
-      await journal.write({
-        kind: 'submission',
-        input: {
-          clientMessageId,
-          body,
-          fence,
-          origin: 'host',
-          handoverRecorded: true,
-          payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
-        }
-      })
-      expect(await journal.reads.usageLimitSweepCut()).toBeNull()
-      if (kind === 'startFailed' && retry === 'limited') {
-        await rig!.settleAccepted(clientMessageId, 'retry')
-        await appendUsageLimitedTurn(journal, {
-          fence,
-          name: 'retry',
-          resetsAt: RESET + 60000,
-          userItemId: agentJournalSubmissionKey(clientMessageId)
-        })
-        expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ chain: 1 })
-        return
+it.each([
+  ['hostRestarted', 'refused'],
+  ['hostRestarted', 'limited'],
+  ['providerStartFailed', 'refused'],
+  ['providerStartFailed', 'replacement exit']
+] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
+  const { journal, cut, fence } = await dueChat()
+  const replaced = scenario === 'replacement exit'
+  for (const retry of [false, true]) {
+    const kind = retry && first === 'hostRestarted' ? 'startFailed' : first
+    const { envelope, body } = await usageLimitContinueMutation({
+      sessionId: SESSION,
+      cut,
+      at: RESET,
+      expectedRuntimeFence: fence
+    })
+    const clientMessageId = envelope.clientOperationId
+    await journal.write({
+      kind: 'submission',
+      input: {
+        clientMessageId,
+        body,
+        fence,
+        origin: 'host',
+        handoverRecorded: true,
+        payloadFingerprint: agentSessionSendBodyFingerprint(SESSION, body)
       }
+    })
+    expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+    if (replaced) {
       await journal.write({
-        kind: 'dispatch',
-        input: {
-          clientMessageId,
-          fence,
-          state: 'rejected',
-          ...agentSessionFailureWords(agentSessionFailureFact(kind), { surface: 'rejection' })
-        }
+        kind: 'handover',
+        input: { clientMessageId, body, fence, turnScope: { kind: 'thread' } }
       })
-      expect(await journal.reads.usageLimitSweepCut()).toEqual(
-        kind === 'hostRestarted' ? cut : null
-      )
+    }
+    if (retry && scenario === 'limited') {
+      await rig!.settleAccepted(clientMessageId, 'retry')
+      await appendUsageLimitedTurn(journal, {
+        fence,
+        name: 'retry',
+        resetsAt: RESET + 60000,
+        userItemId: agentJournalSubmissionKey(clientMessageId)
+      })
+      expect(await journal.reads.usageLimitSweepCut()).toMatchObject({ chain: 1 })
+      return
+    }
+    await journal.write({
+      kind: 'dispatch',
+      input: {
+        clientMessageId,
+        fence,
+        state: 'rejected',
+        ...agentSessionFailureWords(
+          agentSessionFailureFact(kind, replaced ? { neverReachedAgent: true } : {}),
+          { surface: 'rejection' }
+        )
+      }
+    })
+    expect(await journal.reads.usageLimitSweepCut()).toEqual(retry || replaced ? null : cut)
+    if (replaced) {
+      return
     }
   }
-)
+})

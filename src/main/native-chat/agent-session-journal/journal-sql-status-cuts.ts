@@ -15,10 +15,7 @@ import { journalDomainSendingInputs } from './input-order/journal-domain-input-p
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './status/journal-status-items'
-import {
-  agentJournalSubmissionProvenUnwritten,
-  isQueuedAgentJournalSubmission
-} from '#shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostUsageLimitContinueTag,
@@ -43,7 +40,8 @@ function unsentContinueTag(send: AgentJournalSubmission) {
     send.origin !== 'host' ||
     send.dispatchState !== 'rejected' ||
     send.answeredInTurn ||
-    !agentJournalSubmissionProvenUnwritten(send)
+    send.handoverRecorded !== true ||
+    send.handedOverAt !== undefined
   ) {
     return undefined
   }
@@ -64,6 +62,7 @@ function unsentContinueTag(send: AgentJournalSubmission) {
   if (
     failure.kind === 'hostRestarted' ||
     failure.kind === 'startFailed' ||
+    failure.kind === 'providerStartFailed' ||
     (failure.kind === 'notDelivered' && (refusal || failure.neverReachedAgent))
   ) {
     return hostUsageLimitContinueTag(send)
