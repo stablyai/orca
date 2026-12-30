@@ -8986,7 +8986,7 @@
                 "unverified": "古いホストランタイムでは、ターミナルの終了を確認できませんでした。ワークスペースは開いたままです。ホストを更新してから、もう一度お試しください。"
               },
               "output": {
-                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクの空き容量を確認してから、もう一度お試しください。"
+                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクに空き容量があること、Orca がデータフォルダーにアクセスできることを確認してから、もう一度お試しください。"
               },
               "twin": {
                 "unattributed": "Orca は、どのホストがこのワークスペースのターミナルを実行しているかを認識できなかったため、ワークスペースは開いたままになりました。ホストを再接続して、再試行してください。"
@@ -22541,6 +22541,7 @@
         "send": "送信",
         "sendShortcutHint": "{{shortcut}} で送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
+        "escapeAgainToStop": "もう一度 Esc を押すと停止します",
         "alternateInterruptHint": "{{shortcut}} で中断して送信",
         "previewQueue": "キューに入れる",
         "previewSteer": "今すぐ送信",
@@ -25190,6 +25191,15 @@
         "sendShortcutCopy": "{{shortcut}} か {{shiftShortcut}} を選ぶと、Enter で改行できます。",
         "sendShortcutSearchNewLine": "改行",
         "sendShortcutSearchShortcut": "キーボードショートカット",
+        "escapeToStopTitle": "Esc で停止",
+        "escapeToStopCopy": "メッセージ欄で Esc を何回押すと Agent を停止するかを選びます。停止ボタンは常に 1 回のクリックで停止します。",
+        "escapeToStopOptionStop": "1 回押す",
+        "escapeToStopOptionConfirm": "2 回押す",
+        "escapeToStopOptionIgnore": "何もしない",
+        "escapeToStopSearchEscape": "エスケープ",
+        "escapeToStopSearchStop": "停止",
+        "escapeToStopSearchTwice": "2 回押す",
+        "escapeToStopSearchNothing": "何もしない",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "inlineVisualsTitle": "インライン表示",
         "inlineVisualsCopy": "新規チャットで、Agent がグラフ、図、モックアップを含められるようにします。",
