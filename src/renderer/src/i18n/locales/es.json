@@ -2628,17 +2628,6 @@
           "startup": "inicio"
         }
       },
-      "slackQuestionCards": {
-        "title": "Tarjetas de preguntas de Slack para Bots",
-        "description": "Cuando un elemento requiere tu respuesta, los bots te envían una pregunta en una tarjeta de Slack.",
-        "kw": {
-          "slack": "slack",
-          "question": "pregunta",
-          "cards": "tarjetas",
-          "bots": "bots",
-          "items": "elementos"
-        }
-      },
       "shallowCloneRepack": {
         "title": "Ordenar el almacenamiento de Git en clones superficiales",
         "description": "Combina los archivos pack de Git cuando un clon con historial parcial acumula demasiados, para que Git siga siendo rápido. Orca ya lo hace con los clones completos. Requiere Git 2.56 o posterior.",
@@ -24469,6 +24458,10 @@
           },
           "telegram": {
             "message": "Mensaje"
+          },
+          "teams": {
+            "mentioned": "Mención",
+            "message": "Mensaje"
           }
         },
         "afterThirtyDays": "Tras 30 días",
@@ -24493,7 +24486,8 @@
         "waiting": "En espera",
         "waitsFor": "Espera",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "También se publica en tu DM con {{bot}}",
@@ -27518,7 +27512,8 @@
         "installCanceled": "Se canceló la instalación",
         "manifestV2Unsupported": "Las extensiones Manifest V2 ya no son compatibles",
         "onlyChromeWebStore": "Solo se pueden importar extensiones de Chrome Web Store",
-        "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes."
+        "turnedOff": "Las extensiones del navegador están desactivadas en Ajustes.",
+        "alreadyDisabled": "Ya está instalada. Actívala en Extensiones."
       },
       "historyNotFound": "No se encontró historial de navegación en {{browser}}.",
       "historyPermissionDenied": "macOS denegó el acceso al historial de {{browser}}. Concede Acceso total al disco a Orca en Ajustes del Sistema.",
@@ -32049,7 +32044,11 @@
         "telegramGroup_other": "{{count}} grupos de Telegram",
         "telegramBot_other": "{{count}} bots de Telegram",
         "telegramGroup_many": "{{count}} grupos de Telegram",
-        "telegramBot_many": "{{count}} bots de Telegram"
+        "telegramBot_many": "{{count}} bots de Telegram",
+        "teamsChannel_one": "un canal de Microsoft Teams",
+        "teamsChannel_other": "{{count}} canales de Microsoft Teams",
+        "teamsChannel_many": "{{count}} canales de Microsoft Teams",
+        "teamsChannel": "{{count}} canales de Microsoft Teams"
       },
       "newDraft": "Configura una automatización que se ejecute cuando ",
       "addDraft": "Cambia la automatización «{{name}}» para que también se ejecute cuando ",
@@ -34737,7 +34736,9 @@
         "gmailNewEmail": "Al llegar un correo nuevo",
         "calendarStartingSoon": "Antes de que empiece una reunión",
         "larkMessage": "Al recibir un mensaje de Feishu / Lark",
-        "telegramMessage": "Al recibir un mensaje de Telegram"
+        "telegramMessage": "Al recibir un mensaje de Telegram",
+        "teamsMentioned": "Cuando te mencionan en Microsoft Teams",
+        "teamsMessage": "Al recibir un mensaje de Microsoft Teams"
       },
       "google": {
         "minutesBefore": "{{count}} min antes",

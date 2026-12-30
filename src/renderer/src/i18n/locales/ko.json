@@ -2553,17 +2553,6 @@
         "disabledAfterFailure": "도우미 시작에 실패하여 이 버전에서는 자동으로 일시 중지되었습니다. 다시 시도하려면 켜세요.",
         "stayOnStandard": "표준 런타임 계속 사용"
       },
-      "slackQuestionCards": {
-        "title": "Bots용 Slack 질문 카드",
-        "description": "항목에 답변이 필요하면 Bots가 Slack에서 카드로 질문합니다.",
-        "kw": {
-          "slack": "슬랙",
-          "question": "질문",
-          "cards": "카드",
-          "bots": "봇",
-          "items": "항목"
-        }
-      },
       "shallowCloneRepack": {
         "title": "얕은 클론에서 Git 스토리지 정리",
         "description": "부분 기록이 있는 클론에 Git 팩 파일이 너무 많이 쌓이면 이를 합쳐 Git이 빠르게 유지되도록 합니다. Orca는 전체 클론에서 이미 이 작업을 수행합니다. Git 2.56 이상이 필요합니다.",
@@ -24186,6 +24175,10 @@
           },
           "telegram": {
             "message": "메시지"
+          },
+          "teams": {
+            "mentioned": "멘션",
+            "message": "메시지"
           }
         },
         "afterThirtyDays": "30일 후",
@@ -24210,7 +24203,8 @@
         "waiting": "대기 중",
         "waitsFor": "대기 대상",
         "lark": "Feishu / Lark",
-        "telegram": "Telegram"
+        "telegram": "Telegram",
+        "teams": "Microsoft Teams"
       },
       "slackMirror": {
         "ownDm": "{{bot}}과(와)의 내 DM에도 게시",
@@ -27043,7 +27037,8 @@
         "installCanceled": "설치가 취소되었습니다",
         "manifestV2Unsupported": "Manifest V2 확장 프로그램은 더 이상 지원되지 않습니다",
         "onlyChromeWebStore": "Chrome Web Store 확장 프로그램만 가져올 수 있습니다",
-        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다."
+        "turnedOff": "설정에서 브라우저 확장 프로그램이 꺼져 있습니다.",
+        "alreadyDisabled": "이미 설치되었습니다. 확장 프로그램에서 켜세요."
       },
       "historyNotFound": "{{browser}}에서 방문 기록을 찾을 수 없습니다.",
       "historyPermissionDenied": "macOS가 {{browser}} 방문 기록 접근을 거부했습니다. 시스템 설정에서 Orca에 전체 디스크 접근 권한을 부여하세요.",
@@ -31442,7 +31437,10 @@
         "telegramGroup_other": "Telegram 그룹 {{count}}개",
         "telegramBot_other": "Telegram 봇 {{count}}개",
         "telegramGroup_one": "Telegram 그룹",
-        "telegramBot_one": "Telegram 봇"
+        "telegramBot_one": "Telegram 봇",
+        "teamsChannel_other": "Microsoft Teams 채널 {{count}}개",
+        "teamsChannel": "Microsoft Teams 채널 {{count}}개",
+        "teamsChannel_one": "Microsoft Teams 채널"
       },
       "newDraft": "다음 경우에 실행되는 자동화를 설정해 주세요: ",
       "addDraft": "“{{name}}” 자동화가 다음 경우에도 실행되도록 바꿔 주세요: ",
@@ -34103,7 +34101,9 @@
         "gmailNewEmail": "새 메일이 올 때",
         "calendarStartingSoon": "회의가 시작되기 전",
         "larkMessage": "Feishu / Lark 메시지가 올 때",
-        "telegramMessage": "Telegram 메시지가 올 때"
+        "telegramMessage": "Telegram 메시지가 올 때",
+        "teamsMentioned": "Microsoft Teams에서 나를 멘션할 때",
+        "teamsMessage": "Microsoft Teams 메시지가 올 때"
       },
       "google": {
         "minutesBefore": "{{count}}분 전",
