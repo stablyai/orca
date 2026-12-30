@@ -17,6 +17,11 @@ export const pluginNotRunning = (plugin: string, t: Translate): string =>
 export const pluginSays = (app: string, text: string, t: Translate): string =>
   t('bots.pluginChat.says', '{{app}} says: {{text}}', { app, text })
 
+export const pluginUnreachable = (app: string, t: Translate): string =>
+  t('bots.pluginChat.unreachable', 'Can’t connect to {{app}} right now. Orca keeps trying.', {
+    app
+  })
+
 /** Setting it up again costs every saved login, so this stands before each way to do it. */
 export const pluginLoginsUnreadable = (bot: Bot, host: string, t: Translate): string =>
   bot.shareViewer
@@ -35,6 +40,7 @@ export type PluginCardFace = {
   kind:
     | 'connected'
     | 'reconnecting'
+    | 'waiting'
     | 'unclaimed'
     | 'lost'
     | 'credentials-unreadable'
@@ -69,9 +75,10 @@ export function pluginCardFace(
   }
   switch (live.state) {
     case 'connecting':
-    case 'waiting':
     case 'removing':
       return { kind: 'reconnecting', status: connectorReconnectingStatus(), live }
+    case 'waiting':
+      return { kind: 'waiting', status: connectorReconnectingStatus(), live }
     case 'connected':
       return live.owner
         ? { kind: 'connected', status: null, live }

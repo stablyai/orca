@@ -10321,7 +10321,7 @@
                 "unverified": "舊版主機執行環境無法確認終端機已關閉。工作區已保持開啟；請更新主機後重試。"
               },
               "output": {
-                "unsaved": "部分終端機輸出無法儲存到磁碟，因此工作區仍保持開啟。請檢查可用磁碟空間後再試一次。"
+                "unsaved": "部分終端機輸出無法儲存到磁碟，因此工作區仍保持開啟。請確認磁碟有可用空間，且 Orca 能存取其存放資料的資料夾，然後再試一次。"
               },
               "twin": {
                 "unattributed": "Orca 無法判斷此工作區的終端機在哪個主機上執行，因此工作區仍保持開啟。請重新連線至相關主機後再試一次。"
@@ -23961,6 +23961,7 @@
         "send": "傳送",
         "sendShortcutHint": "{{shortcut}} 傳送",
         "alternateSteerHint": "{{shortcut}} 引導",
+        "escapeAgainToStop": "再按一次 Esc 即可停止",
         "alternateInterruptHint": "{{shortcut}} 中斷並傳送",
         "previewQueue": "加入佇列",
         "previewSteer": "引導",
@@ -26506,6 +26507,15 @@
         "sendShortcutCopy": "選擇 {{shortcut}} 或 {{shiftShortcut}} 後，按 Enter 換行。",
         "sendShortcutSearchNewLine": "換行",
         "sendShortcutSearchShortcut": "鍵盤快速鍵",
+        "escapeToStopTitle": "用 Esc 停止",
+        "escapeToStopCopy": "在訊息方塊中按幾次 Esc 才會停止代理程式。停止按鈕一律只需按一下。",
+        "escapeToStopOptionStop": "按一次",
+        "escapeToStopOptionConfirm": "按兩次",
+        "escapeToStopOptionIgnore": "不執行任何動作",
+        "escapeToStopSearchEscape": "退出鍵",
+        "escapeToStopSearchStop": "停止",
+        "escapeToStopSearchTwice": "按兩次",
+        "escapeToStopSearchNothing": "不執行任何動作",
         "followUpBehaviorCopy": "將訊息與圖片保留至回合結束。Cmd/Ctrl+Enter 可反轉單則訊息的行為。輸入框為空時，會立即傳送第一則佇列中的訊息。",
         "behaviorTitle": "行為",
         "resumeSearchUpdate": "更新",
@@ -27716,6 +27726,10 @@
         "close": "關閉",
         "closeAgent": "關閉 Agent"
       }
+    },
+    "paneHeader": {
+      "split": "分割窗格",
+      "buttons": "窗格標題列按鈕"
     }
   },
   "dashboardPopout": {
@@ -30698,7 +30712,8 @@
     "compat": {
       "clientTooOld": "此 Orca 用戶端版本過舊，無法與所選伺服器搭配使用。請更新此電腦上的 Orca。用戶端通訊協定版本為 {{clientProtocol}}，伺服器要求的用戶端通訊協定版本為 {{requiredProtocol}}。",
       "compatible": "執行環境用戶端與伺服器相容。",
-      "serverTooOld": "此應用程式需要 {{host}} 上有更新版的 Orca。請在該電腦上開啟 orca.dev/download，直接安裝 Orca 覆蓋舊版本。在此之前，該電腦上正在執行的項目會繼續執行。"
+      "serverTooOld": "此應用程式需要 {{host}} 上有 Orca {{version}} 或更新版本。請在該電腦上開啟 orca.dev/download，直接安裝 Orca 覆蓋舊版本，然後重新啟動 Orca。在此之前，該電腦上正在執行的項目會繼續執行。",
+      "serverTooOldOpenUpdates": "此應用程式需要 {{host}} 上有 Orca {{version}} 或更新版本。開啟狀態列的「更新」即可更新或查看更新方法。在此之前，該電腦上正在執行的項目會繼續執行。"
     },
     "health": {
       "available": "已連線",
@@ -35796,6 +35811,7 @@
       "removeNote": "其登入資訊將會刪除，之後任何人都無法在那裡向 {{name}} 提問。外掛程式仍會保持安裝。",
       "removeConfirm": "移除",
       "removeFailed": "無法移除 {{app}}。",
+      "unreachable": "目前無法連線到 {{app}}。Orca 會繼續嘗試。",
       "through": "透過外掛程式 {{plugin}}",
       "removeAction": "移除 {{app}}…",
       "notRunning": "外掛 {{plugin}} 未在執行。",
@@ -37121,6 +37137,8 @@
     "usage": {
       "blockedUntilReset": "已封鎖，{{window}} 限額將在 {{duration}} 後重設",
       "blockedUntilResetUnknown": "已封鎖，直到 {{window}} 限額重設",
+      "limitReached": "{{limit}}：已達上限 · {{usage}}",
+      "modelWeekly": "{{model}} 每週",
       "cursorModelsPool": "Cursor 模型"
     }
   },

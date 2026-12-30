@@ -7,11 +7,12 @@ import {
   FRAMES,
   STILL
 } from '../../../../src/shared/agent-status/presentation/agent-working-braille'
-import { useWorkingBraille, useWorkingPulse } from '../../components/motion/use-working-motion'
+import { useWorkingBraille } from '../../components/motion/use-working-motion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
-import { radii } from '../../theme/mobile-theme'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useAgentRowVisible, useAgentSpinnerActive } from './agent-spinner-visibility'
+
+export const WORKING_BADGE_SIZE = 8
 
 export function AgentWorkingSpinner({
   size,
@@ -29,73 +30,25 @@ export function AgentWorkingSpinner({
   const visible = useAgentRowVisible(visibilityKey)
   const reduced = useReduceMotion()
   const animate = active && visible && !paused && !reduced
+  const motion = useWorkingBraille(animate, size)
+  const columns = reduced ? 1 : GRID_COLUMNS
+  const rows = reduced ? 1 : GRID_ROWS
+  const width = size * columns
+  const height = size * rows
   return (
     <View
       aria-hidden
-      style={[
-        style,
-        {
-          width: size,
-          height: size,
-          overflow: 'hidden',
-          direction: 'ltr',
-          alignItems: 'center',
-          justifyContent: 'center'
-        }
-      ]}
+      style={[style, { width: size, height: size, overflow: 'hidden', direction: 'ltr' }]}
     >
-      {size < 8 ? (
-        <PulseDot active={animate} color={colors.agentWorking} />
-      ) : (
-        <Braille size={size} color={colors.agentWorking} active={animate} reduced={reduced} />
-      )}
-    </View>
-  )
-}
-
-function PulseDot({ active, color }: { active: boolean; color: string }) {
-  const pulse = useWorkingPulse(active)
-  return (
-    <Animated.View
-      ref={pulse.ref}
-      style={[
-        { width: 5, height: 5, borderRadius: radii.pill, backgroundColor: color },
-        pulse.style
-      ]}
-    />
-  )
-}
-
-function Braille({
-  size,
-  color,
-  active,
-  reduced
-}: {
-  size: number
-  color: string
-  active: boolean
-  reduced: boolean
-}) {
-  const motion = useWorkingBraille(active, size)
-  const columns = reduced ? 1 : GRID_COLUMNS
-  const rows = reduced ? 1 : GRID_ROWS
-  return (
-    <Animated.View
-      ref={motion.ref}
-      style={[
-        { position: 'absolute', start: 0, top: 0, width: size * columns, height: size * rows },
-        motion.style
-      ]}
-    >
-      <Svg
-        width={size * columns}
-        height={size * rows}
-        viewBox={`0 0 ${BOX * columns} ${BOX * rows}`}
+      <Animated.View
+        ref={motion.ref}
+        style={[{ position: 'absolute', start: 0, top: 0, width, height }, motion.style]}
       >
-        <Path d={reduced ? STILL : FRAMES.lit} fill={color} />
-        {!reduced && <Path d={FRAMES.half} fill={color} opacity={0.5} />}
-      </Svg>
-    </Animated.View>
+        <Svg width={width} height={height} viewBox={`0 0 ${BOX * columns} ${BOX * rows}`}>
+          <Path d={reduced ? STILL : FRAMES.lit} fill={colors.agentWorking} />
+          {!reduced && <Path d={FRAMES.half} fill={colors.agentWorking} opacity={0.5} />}
+        </Svg>
+      </Animated.View>
+    </View>
   )
 }
