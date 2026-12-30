@@ -12,14 +12,3 @@ export function portForwardRemoteHost(host: string | undefined): string {
 export function portForwardKey(host: string | undefined, port: number): string {
   return `${portForwardRemoteHost(host)}:${port}`
 }
-
-/** Where a forward ends, naming the host only when it isn't the server itself. */
-export function portForwardDestination(remoteHost: string, remotePort: number): string {
-  const host = portForwardRemoteHost(remoteHost)
-  if (host === 'localhost') {
-    return `:${remotePort}`
-  }
-  return host.includes(':') && !host.startsWith('[')
-    ? `[${host}]:${remotePort}`
-    : `${host}:${remotePort}`
-}

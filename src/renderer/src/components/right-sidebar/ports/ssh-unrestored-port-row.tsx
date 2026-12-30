@@ -7,7 +7,6 @@ import { cn } from '@/lib/class-names'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import type { UnrestoredPortForward } from '../../../../../shared/remote-runtime/ssh/ssh-types'
 import { useTranslate } from '@/i18n/use-translate'
-import { portForwardDestination } from '@/lib/workspace-ports/port-forward-remote-host'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 /** A saved forward that isn't open, e.g. its local port is taken; removable so it stops retrying. */
@@ -59,7 +58,7 @@ export function SshUnrestoredPortRow({
             </span>
           )}
           <span className="text-xs text-muted-foreground truncate">
-            :{forward.localPort} → {portForwardDestination(forward.remoteHost, forward.remotePort)}
+            :{forward.localPort} → :{forward.remotePort}
           </span>
         </div>
         <div
