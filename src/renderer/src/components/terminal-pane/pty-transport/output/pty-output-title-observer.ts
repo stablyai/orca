@@ -2,14 +2,14 @@ import {
   type AgentStatus,
   isCursorNativeAgentTitle,
   shouldSuppressCursorNativeTitle
-} from '../../../../../../shared/agent-status/title/agent-title-core'
+} from '#shared/agent-status/title/agent-title-core'
 import {
   createAgentStatusTracker,
   detectAgentStatusFromTitle,
   normalizeTerminalTitle
-} from '../../../../../../shared/agent-status/title/agent-title-status'
-import { clearWorkingIndicators } from '../../../../../../shared/agent-status/title/agent-title-working-indicators'
-import { STALE_WORKING_TITLE_TIMEOUT_MS } from '../../../../../../shared/terminal/output/terminal-output-side-effects'
+} from '#shared/agent-status/title/agent-title-status'
+import { clearWorkingIndicators } from '#shared/agent-status/title/agent-title-working-indicators'
+import { STALE_WORKING_TITLE_TIMEOUT_MS } from '#shared/terminal/output/terminal-output-side-effects'
 import type { IpcPtyTransportOptions } from '../pty-transport-types'
 import type { PendingPtySideEffect } from './pty-output-side-effect-queue'
 

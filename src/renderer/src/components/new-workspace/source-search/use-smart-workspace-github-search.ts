@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
-import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
+import { normalizeGitHubLinkQuery } from '#shared/new-workspace/github-links'
 import {
   findGitHubIssueOrPRLinkInText,
   parseGitHubIssueOrPRLink
-} from '../../../../../shared/github/repositories/links'
+} from '#shared/github/repositories/links'
 import {
   lookupGitHubWorkItemByOwnerRepoForSource,
   lookupGitHubWorkItemForSource

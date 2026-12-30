@@ -6,7 +6,7 @@ export function encodeNativeChatTranscriptIdentity(parts: readonly (string | nul
   return JSON.stringify(parts)
 }
 
-export type NativeChatTranscriptRetention = {
+type NativeChatTranscriptRetention = {
   capture: (identity: string, messages: NativeChatMessage[]) => void
   visible: (args: {
     identity: string
