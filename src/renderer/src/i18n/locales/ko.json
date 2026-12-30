@@ -27401,6 +27401,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}}은(는) 이미 호스트입니다.",
         "distroStopped": "목록을 읽은 후 {{distro}}이(가) 중지되었습니다. 시작하려면 “시작 및 추가”를 선택하세요.",
+        "setUpCommandFailed": "Orca가 {{distro}} 설정을 완료하지 못했습니다. 다시 시도하세요.",
+        "setUpCommandUnanswered": "Orca가 설정하는 동안 {{distro}}이(가) 제시간에 응답하지 않았습니다. 다시 시도하세요.",
         "distroStoppedInSetUp": "Orca가 설정하는 동안 {{distro}}이(가) 중지되었습니다. 다시 추가하면 시작됩니다.",
         "distroUnverifiable": "WSL이 {{distro}} 실행 여부에 응답하지 않았습니다. 목록을 새로고침하거나 대화 상자에서 추가하세요. 필요하면 시작합니다.",
         "distroListUnavailable": "Windows에서 설치된 WSL 배포판 목록을 가져오지 못했습니다. 잠시 후 다시 시도하세요.",
@@ -27418,6 +27420,7 @@
         "orcadUnanswered": "배포판 내 Orca 서버가 응답하지 않았습니다.",
         "restartGaveUp_one": "{{distro}}의 Orca 서버를 {{count}}회 시도했지만 다시 시작할 수 없습니다",
         "restartGaveUp_other": "{{count}}회 시도 후에도 {{distro}}의 Orca 서버를 다시 시작하지 못했습니다",
+        "distroStoppedMeanwhile": "Orca가 작업을 마치기 전에 {{distro}}이(가) 중지되었습니다. Orca는 사용자가 요청할 때만 다시 시작합니다.",
         "serviceUnconfirmed": "WSL 서비스가 배포판의 실행 여부를 확인해 주지 않았습니다.",
         "peerCheckFailed": "Orca가 WSL 호스트에 이 컴퓨터의 다른 Orca가 아직 사용 중인지 확인을 요청하지 못했습니다: {{detail}}",
         "removalUnrecorded": "Orca가 이번 제거 후에도 계속 실행 중인 항목을 기록하지 못했습니다: {{detail}}",

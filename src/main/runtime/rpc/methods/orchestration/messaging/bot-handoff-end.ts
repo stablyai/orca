@@ -1,7 +1,7 @@
-/** When an answered handoff's work ended, so the sender's dock stops counting the bot's later,
- *  unrelated workers for it. */
+/** When the work on a bot handoff ends. */
 
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
+import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
 import type { AgentSessionJournalReads } from '../../../../../native-chat/agent-session-journal/journal-reads'
 import { hasPendingFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
@@ -30,15 +30,42 @@ export function botChatWorking(
   ).some((sql) => db.db.prepare(sql).get(sessionId, root) !== undefined)
 }
 
-/** An answered handoff's work ended: a successful turn on it is still the chat's newest, nothing the
- *  chat started runs, and no mail is on its way to wake it on the handoff again. The first end stands. */
-export async function closeEndedHandoffs(
+/** Between turns, and this turn is still the newest. */
+export async function atLatestTurnEnd(
+  reads: Pick<AgentSessionJournalReads, 'input'>,
+  turnId: string,
+  purpose: 'close' | 'recover'
+): Promise<boolean> {
+  const { results } = await reads.input({
+    kind: 'batch',
+    reads: [
+      { kind: 'newest-turn' },
+      { kind: 'pending-submissions' },
+      ...(purpose === 'recover' ? [{ kind: 'waiting-person' } as const] : [])
+    ]
+  })
+  const [newest, pending, waiting] = results
+  return (
+    newest?.kind === 'newest-turn' &&
+    pending?.kind === 'pending-submissions' &&
+    newest.turn?.turnId === turnId &&
+    newest.turn.state !== 'running' &&
+    pending.submissions.length === 0 &&
+    (purpose === 'close' || (waiting?.kind === 'waiting-person' && !waiting.answer))
+  )
+}
+
+export type WorkerRecovery = { otherReports: string[]; current: () => boolean }
+
+/** End answered handoffs, settle the turn's own requests, then check workers displaced by a later turn. */
+export async function finishBotHandoffs(
   db: OrchestrationDb,
   botId: string,
   {
     sessionId,
     turnId,
     reads,
+    workerReports,
     requestIds,
     turnMailIds,
     inheritsRuns
@@ -46,11 +73,13 @@ export async function closeEndedHandoffs(
     sessionId: string
     turnId: string
     reads: Pick<AgentSessionJournalReads, 'input'>
+    workerReports: string[]
     requestIds: readonly string[]
     /** Mail the ended turn itself took: its send rows may not be retired yet. */
     turnMailIds: ReadonlySet<string>
     inheritsRuns: boolean
-  }
+  },
+  settle: (ids: readonly string[], recovery?: WorkerRecovery) => Promise<'stale' | void>
 ): Promise<void> {
   // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
   const closing = requestIds.filter((id) => {
@@ -60,48 +89,79 @@ export async function closeEndedHandoffs(
     const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
     return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
   })
-  if (closing.length === 0) {
+  if (closing.length === 0 && workerReports.length === 0) {
+    await settle(requestIds)
     return
   }
-  // Between turns, and this turn is still the newest. The last await: nothing interleaves below.
-  const { results } = await reads.input({
-    kind: 'batch',
-    reads: [{ kind: 'newest-turn' }, { kind: 'pending-submissions' }]
-  })
-  const [newest, pending] = results
-  if (
-    newest?.kind !== 'newest-turn' ||
-    pending?.kind !== 'pending-submissions' ||
-    newest.turn?.turnId !== turnId ||
-    newest.turn.state === 'running' ||
-    pending.submissions.length > 0
-  ) {
-    return
-  }
-  if (botChatWorking(db, sessionId, inheritsRuns)) {
-    return
-  }
-  const own = new Set([...turnMailIds, ...requestIds])
-  // A card reserved for this chat that this turn didn't take opens a later turn on the handoff.
-  const held = db.db
-    .prepare('SELECT message_id FROM structured_mail_sends WHERE session_id = ?')
-    .all(sessionId)
-  if (held.some(({ message_id }) => typeof message_id === 'string' && !own.has(message_id))) {
-    return
-  }
+  const own = [...turnMailIds, ...requestIds]
+  const ignore = JSON.stringify(own)
   const handles = chatHandles(sessionId)
-  if (hasPendingFollowUpMail(db, sessionMailboxes(db, handles), [...own])) {
+  // A reserved card may wake this chat again. Reject a worker snapshot across local or external writes.
+  const version = (exclude: string | null = ignore) =>
+    db.db
+      .prepare(
+        `SELECT total_changes() || ':' || data_version AS stamp FROM pragma_data_version
+         WHERE ?2 IS NULL OR NOT EXISTS (SELECT 1 FROM structured_mail_sends WHERE session_id = ?1
+           AND message_id NOT IN (SELECT value FROM json_each(?2)))`
+      )
+      .get(sessionId, exclude)?.stamp
+  if (
+    closing.length > 0 &&
+    (await atLatestTurnEnd(reads, turnId, 'close')) &&
+    !botChatWorking(db, sessionId, inheritsRuns) &&
+    version() !== undefined &&
+    !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
+  ) {
+    for (const id of closing) {
+      if (
+        !db.botRequestOutcomes.hasOpenChildBotRequest({
+          fromBotId: botId,
+          fromHandles: handles,
+          parentId: id
+        })
+      ) {
+        db.botRequestOutcomes.recordBotHandoffEnded(id)
+      }
+    }
+  }
+  // Never delay this turn's own requests on the reader or on a second journal read.
+  await settle(requestIds)
+  if (workerReports.length === 0) {
     return
   }
-  for (const id of closing) {
-    if (
-      !db.botRequestOutcomes.hasOpenChildBotRequest({
-        fromBotId: botId,
-        fromHandles: handles,
-        parentId: id
+  try {
+    // A cold reader often spans unrelated writes. Allow up to three quick rechecks on the warm thread.
+    for (let attempt = 0; attempt < 4; attempt++) {
+      // Only the reader knows which reserved messages belong to unrelated work.
+      const before = version(null)
+      const result = await orchestrationReader().read(db, 'workerHandoffs', {
+        botId,
+        handles,
+        reports: workerReports
       })
-    ) {
-      db.botRequestOutcomes.recordBotHandoffEnded(id)
+      if (!result) {
+        return
+      }
+      const ids = result.ids.filter((id) => !requestIds.includes(id))
+      if (ids.length === 0) {
+        return
+      }
+      const exclude = JSON.stringify([...own, ...result.otherReports])
+      const after = version(exclude)
+      // A reservation landing during the read may itself be unrelated mail.
+      if (after === undefined && version(null) === before) {
+        return
+      }
+      const current = () => version(exclude) === before
+      if (
+        after === before &&
+        (await settle(ids, { otherReports: result.otherReports, current })) !== 'stale'
+      ) {
+        return
+      }
     }
+    console.warn('[bots] handoff changed while checking worker reports', turnId)
+  } catch (error) {
+    console.warn('[bots] could not check reported handoffs', turnId, error)
   }
 }
