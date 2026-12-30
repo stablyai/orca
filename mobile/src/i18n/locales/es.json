@@ -254,7 +254,6 @@
       "missingCode": "Falta el código de emparejamiento"
     },
     "pairConfirm": {
-      "backToHome": "Volver al inicio",
       "pairThisComputer": "¿Emparejar con este equipo?",
       "onlyYourOwn": "Empareja solo con equipos de confianza.",
       "pairNamedServer": "¿Emparejar con {{server}}?",
@@ -4728,7 +4727,6 @@
       "requestFailed": "La solicitud falló: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Volver a los worktrees",
       "backToChat": "Volver al chat",
       "moreActions": "Más acciones de la sesión",
       "reconnectToDesktop": "Volver a conectar con el escritorio",

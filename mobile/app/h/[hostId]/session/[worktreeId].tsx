@@ -48,7 +48,6 @@ function MobileSessionScreen() {
     botItem?: string | string[]
     openIntent?: string | string[]
     paneIntent?: string | string[]
-    standalone?: string | string[]
     itemOnly?: string | string[]
   }>()
   const hostId = firstParam(params.hostId)
@@ -113,20 +112,21 @@ function MobileSessionScreen() {
           CREATED_SETUP_UPDATE_PARAM,
           CREATED_HOST_WARNING_PARAM,
           ...SESSION_REQUEST_PARAMS,
-          STANDALONE_SESSION_PARAM,
           ITEM_ONLY_PARAM
         ] as const
       )
         .map((key) => [key, firstParam(params[key])] as const)
         .filter(([, value]) => value !== '')
     ),
-    ...workspaceRouteParams(executionHost)
+    ...workspaceRouteParams(executionHost),
+    // This entry's page starts on the session, so its Back must pop this entry, not open the host list.
+    [STANDALONE_SESSION_PARAM]: '1'
   }
   const route =
     hostId && worktreeId
       ? shellScreenRoute({
           pathname: mobileSessionPathname(hostId, worktreeId),
-          ...(Object.keys(routeParams).length === 0 ? {} : { params: routeParams })
+          params: routeParams
         })
       : null
 

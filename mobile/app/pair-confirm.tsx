@@ -20,6 +20,7 @@ import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { useMobileTranslation } from '../src/i18n/use-mobile-translation'
 import { formatConnectionLogHistory } from '../src/diagnostics/connection-diagnostics-report'
 import { MobileStateView } from '../src/components/feedback/MobileStateView'
+import { backOrHome } from '../src/host-route-exit'
 import { NavBar } from '../src/components/nav-bar/NavBar'
 import { NavBarButton } from '../src/components/nav-bar/NavBarButton'
 import { SheetPrimaryButton } from '../src/components/sheets/SheetPrimaryButton'
@@ -89,7 +90,7 @@ function PairConfirmContent({
     mountedRef.current = false
     activePairingAttemptRef.current?.dispose()
     activePairingAttemptRef.current = null
-    router.replace('/')
+    backOrHome(router)
   }, [router])
 
   useFocusEffect(
@@ -248,7 +249,7 @@ function PairConfirmContent({
       </View>
     )
   } else {
-    // Scrolls so an opened log never pushes Back to home off screen.
+    // Scrolls so an opened log never pushes Back off screen.
     body = (
       <ScrollView contentContainerStyle={styles.scrollFill}>
         <MobileStateView
@@ -256,7 +257,7 @@ function PairConfirmContent({
           title={t('app.pairScan.couldNotPair', 'Couldn’t pair')}
           message={resolvedErrorMessage}
           details={logs.length > 0 ? formatConnectionLogHistory(logs) : null}
-          action={{ label: t('app.pairConfirm.backToHome', 'Back to home'), onPress: cancel }}
+          action={{ label: t('common.back', 'Back'), onPress: cancel }}
           bottomInset={insets.bottom}
         />
       </ScrollView>

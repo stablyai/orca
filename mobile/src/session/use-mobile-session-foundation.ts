@@ -87,7 +87,7 @@ export function useMobileSessionFoundation() {
     hostId,
     worktreeId,
     resolution: worktreeResolution,
-    bounce: (id) => router.replace(hostRouteWithNotice(id, 'worktree-missing'))
+    bounce: (id) => router.dismissTo(hostRouteWithNotice(id, 'worktree-missing'))
   })
   const { isWideLayout } = useResponsiveLayout()
   const [activePanel, setActivePanel] = useState<ActivePanel>(null)

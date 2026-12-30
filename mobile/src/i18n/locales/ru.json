@@ -186,7 +186,6 @@
       "missingCode": "Отсутствует код сопряжения"
     },
     "pairConfirm": {
-      "backToHome": "На главный экран",
       "pairThisComputer": "Выполнить сопряжение с этим компьютером?",
       "onlyYourOwn": "Выполняйте сопряжение только с компьютером, которому доверяете.",
       "pairNamedServer": "Выполнить сопряжение ({{server}})?",
@@ -4777,7 +4776,6 @@
       "requestFailed": "Ошибка запроса: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Вернуться к рабочим деревьям",
       "backToChat": "Вернуться в чат",
       "moreActions": "Другие действия с сессией",
       "reconnectToDesktop": "Переподключиться к компьютеру",

@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useRouter } from 'expo-router'
+import { useNavigationContainerRef, useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { parseConnectorLinkUrl } from '../../../src/shared/connectors/connector-return-link-url'
 import { phoneAccount } from '../account/phone-account'
@@ -12,6 +12,7 @@ import { forwardConnectorReturnToShell } from '../mobile-web-shell/session/shell
 
 export function usePairingLinks(): void {
   const router = useRouter()
+  const container = useNavigationContainerRef()
   useEffect(() => {
     let disposed = false
     function takeSignInReturn(url: string) {
@@ -25,10 +26,14 @@ export function usePairingLinks(): void {
       if (disposed) {
         return
       }
+      const currentRoute = (): { name: string } | undefined => container.getCurrentRoute()
+      const over = container.isReady() ? currentRoute()?.name : undefined
       const code = extractPairingCodeFromUrl(url)
       if (code) {
-        // Replace the camera's unmatched pair route so Back cannot reveal the router error.
-        router.replace({ pathname: '/pair-confirm', params: { code } })
+        // Back returns to the screen the link opened over; a link's own /pair, an earlier confirm or the launcher is not one.
+        const open =
+          over && !/^(pair(-confirm)?|new-workspace)$/.test(over) ? router.push : router.replace
+        open({ pathname: '/pair-confirm', params: { code } })
         return
       }
       takeSignInReturn(url)
@@ -41,8 +46,10 @@ export function usePairingLinks(): void {
       }
       const botLink = parseBotLinkTarget(url)
       if (botLink) {
-        // Return to Home; the bot opens from there once a host claims it.
-        router.dismissTo('/')
+        // The launcher's sheet is a native modal, which would cover the bot.
+        if (over === 'new-workspace') {
+          router.back()
+        }
         publishBotLink(botLink)
       }
     }
@@ -67,5 +74,5 @@ export function usePairingLinks(): void {
       disposed = true
       sub.remove()
     }
-  }, [router])
+  }, [container, router])
 }

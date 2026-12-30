@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useLocalSearchParams, usePathname } from 'expo-router'
-import { useRouteHandoff } from '../navigation/route-handoff'
+import { useLeaveHostList, useRouteHandoff } from '../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { visibleHostRouteNotice } from '../host-route-notice'
@@ -179,6 +179,7 @@ export function useHostScreenController({
     forgetHostClient,
     hostCapabilities,
     hostId,
+    leaveHostList: useLeaveHostList(embedded),
     onRowTaken,
     pathname,
     router,
