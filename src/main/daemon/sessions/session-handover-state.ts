@@ -31,6 +31,7 @@ export type OutputPlaneHandoverState = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -55,6 +56,7 @@ export type HandoverSessionRecord = {
   sessionId: string
   incarnationId: string
   terminalHandle?: string
+  openCodeProfileId?: string
   launchAgent?: TuiAgent
   /** Null for none or an unproven one; older daemons omit it. */
   launchNote?: DaemonLaunchNote | null
@@ -73,6 +75,7 @@ export type OutputPlaneHandoverHydration = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -121,6 +124,7 @@ export function hydrateOutputPlaneHandoverState(
     pendingOutputRecords: serialized.pendingOutputRecords,
     pendingOutputSeq: serialized.pendingOutputSeq,
     pendingOutputOverflowed: serialized.pendingOutputOverflowed,
+    pendingOutputClearSeq: serialized.pendingOutputClearSeq,
     historySeeded: serialized.historySeeded,
     historySeedShellPosition: serialized.historySeedShellPosition
   }
@@ -175,6 +179,7 @@ export function buildOutputPlaneHandoverState(params: {
   pendingOutputRecords: readonly PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }): OutputPlaneHandoverState | null {
@@ -188,6 +193,7 @@ export function buildOutputPlaneHandoverState(params: {
     pendingOutputRecords: params.pendingOutputRecords.slice(),
     pendingOutputSeq: params.pendingOutputSeq,
     pendingOutputOverflowed: params.pendingOutputOverflowed,
+    pendingOutputClearSeq: params.pendingOutputClearSeq,
     ...(params.historySeeded !== undefined ? { historySeeded: params.historySeeded } : {}),
     ...(params.historySeedShellPosition !== undefined
       ? { historySeedShellPosition: params.historySeedShellPosition }
@@ -199,6 +205,7 @@ export function buildHandoverSessionRecord(params: {
   sessionId: string
   incarnationId: string
   terminalHandle: string | null
+  openCodeProfileId?: string
   launchAgent: TuiAgent | null
   launchNote: DaemonLaunchNote | null
   wslDistro: string | null
@@ -215,6 +222,7 @@ export function buildHandoverSessionRecord(params: {
     sessionId: params.sessionId,
     incarnationId: params.incarnationId,
     ...(params.terminalHandle ? { terminalHandle: params.terminalHandle } : {}),
+    ...(params.openCodeProfileId ? { openCodeProfileId: params.openCodeProfileId } : {}),
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
     launchNote: params.launchNote,
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),

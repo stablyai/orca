@@ -144,6 +144,14 @@ export function ActivityThreadHoverCardSummary({
     </div>
   )
 
+  const statusMark = facts ? (
+    facts.statusMark
+  ) : status === 'done' ? (
+    <StatusIndicator status="done" showTooltip={false} />
+  ) : status === 'working' ? null : (
+    <AgentStateDot state={status} size="md" title={null} />
+  )
+
   return (
     <div className={facts ? 'space-y-3' : 'space-y-2'}>
       <div className={facts ? 'space-y-1' : 'space-y-0.5'}>
@@ -172,15 +180,14 @@ export function ActivityThreadHoverCardSummary({
             facts ? 'gap-2' : 'gap-1'
           )}
         >
-          <span className={cn('inline-flex shrink-0', facts && 'w-3.5 justify-center')} aria-hidden>
-            {facts ? (
-              facts.statusMark
-            ) : status === 'done' ? (
-              <StatusIndicator status="done" showTooltip={false} />
-            ) : (
-              <AgentStateDot state={status} size="md" title={null} />
-            )}
-          </span>
+          {facts || statusMark ? (
+            <span
+              className={cn('inline-flex shrink-0', facts && 'w-3.5 justify-center')}
+              aria-hidden
+            >
+              {statusMark}
+            </span>
+          ) : null}
           <span className="flex items-center gap-1">
             <span
               className={cn(

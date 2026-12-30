@@ -3,7 +3,7 @@ import { executionHostIdForStructuredTarget } from '@/runtime/native-chat/sessio
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { sayNativeChatOrcaStopTranslated } from '@/components/native-chat/messages/notices/native-chat-orca-stop-words-text'
+import { nativeChatUnnamedServerText } from '@/components/native-chat/messages/notices/native-chat-orca-stop-words-text'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { useAppStore } from '../../../../store/index'
 import type { AppState } from '../../../../store/types'
@@ -72,7 +72,7 @@ export function structuredAgentSessionHostPlace(
   t: Translate
 ): string {
   return remoteHost
-    ? (hostLabel ?? sayNativeChatOrcaStopTranslated('unnamedServer'))
+    ? (hostLabel ?? nativeChatUnnamedServerText())
     : t('components.native-chat.receipt.thisComputer', 'this computer')
 }
 

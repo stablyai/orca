@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
 import { automationActionAvailability } from '../hosts/automation-captured-owner'
 import { readFullAutomationRun } from '../hosts/automation-scoped-list-client'
@@ -10,6 +10,14 @@ export type FullAutomationRun = {
   /** The full read failed; `run` is still the preview. */
   failed: boolean
   retry: () => void
+}
+
+// The full read only restores output; later row updates (usage, error) still come from history.
+function withFullOutput(run: AutomationRun, full: AutomationRun | null): AutomationRun {
+  if (!full) {
+    return run
+  }
+  return { ...run, outputSnapshot: full.outputSnapshot, usage: run.usage ?? full.usage }
 }
 
 /** Fenced history lists previews, so Details reads the full row through the same owner; legacy rows were never cut. */
@@ -49,6 +57,8 @@ export function useFullAutomationRun(
   const [failedKey, setFailedKey] = useState<string | null>(null)
   const [attempt, setAttempt] = useState(0)
   const loaded = full?.key === key
+  const fullRun = loaded ? full.run : null
+  const shown = useMemo(() => withFullOutput(run, fullRun), [run, fullRun])
   // A failed read keeps the preview, marked truncated; Retry or the next history read of the row retries.
   useEffect(() => {
     const { authority, expectedOwner } = latest.current
@@ -73,7 +83,7 @@ export function useFullAutomationRun(
     }
   }, [key, loaded, run, attempt])
   return {
-    run: loaded ? full.run : run,
+    run: shown,
     failed: !loaded && key !== null && failedKey === key,
     retry: () => {
       setFailedKey(null)
