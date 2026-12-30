@@ -24,7 +24,7 @@ import {
   writeSystemdUnitSafely
 } from '../runtime/serve/supervision/serve-systemd-unit-file'
 import { resolveSystemdServeUnitDirectory } from '../../shared/remote-runtime/serve-supervisor/systemd-serve-unit-directory'
-import { resolveServiceCommand, resolveServicePath } from '../runtime/app-launch/serve-app-launcher'
+import { resolveServiceLaunch, resolveServicePath } from '../runtime/app-launch/serve-app-launcher'
 import {
   removeServeServiceUnit,
   runServeServiceManager,
@@ -71,6 +71,8 @@ async function serviceSpec(
   deps: ServeServiceDeps,
   options: {
     command: string
+    commandArgs?: readonly string[]
+    extraEnv?: Readonly<Record<string, string>>
     port?: string | null
     bind?: string | null
     pairingAddress?: string | null
@@ -87,6 +89,8 @@ async function serviceSpec(
     homeDir: deps.homeDir,
     systemdUnitDir,
     command: options.command,
+    commandArgs: options.commandArgs,
+    extraEnv: options.extraEnv,
     userDataPath: resolveLaunchUserDataPath(deps.env),
     defaultUserDataPath: getPlatformUserDataPath(deps.platform, deps.homeDir),
     path: resolveServicePath(deps.env),
@@ -138,7 +142,7 @@ export async function installServeService(
   const servicePath = resolveServicePath(deps.env)
   const spec = await serviceSpec(deps, {
     ...options,
-    command: resolveServiceCommand(options.command, deps)
+    ...resolveServiceLaunch(options.command, deps)
   })
   if (options.dryRun) {
     return { installed: false, dryRun: true, ...spec }
