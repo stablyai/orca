@@ -23,7 +23,7 @@ import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
-  return typeof entry.stageActionId === 'string'
+  return typeof entry.discardActionId === 'string'
 }
 
 type FileSection = {

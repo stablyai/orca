@@ -99,7 +99,8 @@ export function MobileSourceControlContent({
     unstageAll,
     openDiffForFile,
     resolveConflict,
-    runGitAction,
+    moveFiles,
+    stagingFailure,
     setDiscardTarget,
     loadStatus
   } = state
@@ -137,7 +138,8 @@ export function MobileSourceControlContent({
           busyAction,
           openDiffForFile,
           resolveConflict,
-          runGitAction,
+          moveFiles,
+          stagingFailure,
           setDiscardTarget
         }}
         header={header}
@@ -157,7 +159,8 @@ export function MobileSourceControlContent({
       openDiffForFile,
       stageAllInBar,
       resolveConflict,
-      runGitAction,
+      moveFiles,
+      stagingFailure,
       sections,
       setDiscardTarget,
       shouldShowBranchCompareSection,

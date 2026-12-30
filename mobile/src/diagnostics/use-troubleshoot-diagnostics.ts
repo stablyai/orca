@@ -76,7 +76,7 @@ export function useTroubleshootDiagnostics() {
         status: 'warn',
         detail: t(
           'diagnostics.useTroubleshootDiagnostics.hostDataFailed',
-          'Could not read host data'
+          'Could not read your computers’ data'
         )
       })
     }
@@ -126,7 +126,10 @@ function pendingChecks(
     }
   }
   return [
-    pending(PAIRED_CHECK, t('diagnostics.useTroubleshootDiagnostics.pairedHosts', 'Paired hosts')),
+    pending(
+      PAIRED_CHECK,
+      t('diagnostics.useTroubleshootDiagnostics.pairedHosts', 'Paired computers')
+    ),
     pending(INTERNET_CHECK, t('diagnostics.useTroubleshootDiagnostics.internet', 'Internet')),
     {
       id: 'platform',
