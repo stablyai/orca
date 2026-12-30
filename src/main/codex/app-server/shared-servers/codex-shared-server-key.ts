@@ -153,13 +153,19 @@ async function launchGeneration(
   return codexVersion === null ? [randomUUID()] : [codexVersion, ...mtimes]
 }
 
-/** Codex keeps its login in memory, so a home signed in to another account needs a new server.
- *  Only ids that survive a token refresh or plan change; no readable login adds nothing. */
-async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
+/** File keys are cached even on older servers. Only split subscription logins when the
+ *  server can release the previous writer immediately. Token refreshes keep the same ids. */
+async function launchLogin(
+  launch: CodexAppServerLaunch,
+  unloadsAtOnce: boolean
+): Promise<unknown[]> {
   const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
   try {
     const contents = await readCodexHomeFile(home || getSystemCodexHomePath(), 'auth.json')
     const key = codexApiKeyDigest(contents)
+    if (!unloadsAtOnce) {
+      return key ? [key] : []
+    }
     const login = readCodexAuthIdentity(contents)
     return [
       login?.providerAccountId,
@@ -173,8 +179,7 @@ async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
   }
 }
 
-/** Chats share a server only when the binary, flags, account home, base env and skill roots match,
- *  plus the login if Codex unloads a released thread at once: else the old server keeps its lock. */
+/** Chats share a server only when binary, flags, account home, credentials, base env and skill roots match. */
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
@@ -190,7 +195,7 @@ export async function codexSharedServerSpec(
     !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
   const [generation, login] = await Promise.all([
     launchGeneration(launch, codexVersion),
-    unloadsAtOnce ? launchLogin(launch) : undefined
+    launchLogin(launch, unloadsAtOnce)
   ])
   // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
   const args = unloadsAtOnce

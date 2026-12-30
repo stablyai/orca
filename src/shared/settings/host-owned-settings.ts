@@ -253,6 +253,8 @@ export const PAIRED_DESKTOP_ONLY_HOST_SETTING_KEYS: readonly HostOwnedSettingKey
   // Sharing shell history can expose commands from other workspaces.
   'terminalScopeHistoryByWorktree',
   'codexTerminalServerIsolation',
+  // Following a new endpoint may send it an existing conversation.
+  'nativeChatFollowCodexProvider',
   'artifactSharingEnabled',
   'agentSkillSharingEnabled',
   'nestedWorkerMaxDepth',

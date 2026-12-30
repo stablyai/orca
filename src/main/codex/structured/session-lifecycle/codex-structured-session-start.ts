@@ -1,7 +1,7 @@
 import type { initializeNamedCodexLaunch } from '../acquisition/codex-structured-connection-opener'
 import { extractCodexDatedPlainRolloutSuffix } from '../threads/codex-gone-run-rollout'
 import { DEFAULT_CODEX_REQUEST_TIMEOUT_MS } from '../../app-server/codex-app-server-connection'
-import { readCodexProviderSnapshot } from '../launch/codex-provider-refresh'
+import { trackCodexProvider, type CodexProviderSnapshot } from '../launch/codex-provider-refresh'
 import { restateKeptCodexBackgroundWork } from '../threads/codex-kept-turn-ordinals'
 import { settleCodexUnprovenCommands } from '../background-work/codex-background-terminals'
 import type { KeptCodexSnapshot } from '../threads/codex-kept-snapshot'
@@ -48,6 +48,7 @@ import * as sessionState from './codex-structured-session-state'
 import type { CodexStructuredSessionTeardown } from './codex-structured-session-teardown'
 
 type CodexOpenContext = {
+  providerAtLaunch: CodexProviderSnapshot | undefined
   named?: Awaited<ReturnType<typeof initializeNamedCodexLaunch>>
   mcpApps: boolean
   input: StructuredAgentSessionAcquireInput
@@ -121,9 +122,8 @@ export async function openCodexStructuredSession(
   attempt.window.appliedSettings.observe(opened)
   const providerSnapshot =
     deps.followProviderChanges && !launch.readOnly && !opened.ephemeral
-      ? await wait(readCodexProviderSnapshot(launch.codexHome, opened.thread?.modelProvider))
+      ? trackCodexProvider(opened.thread?.modelProvider, start.providerAtLaunch)
       : undefined
-  current()
   const returnedTurns = Array.isArray(opened.thread?.turns) ? opened.thread.turns : []
   const keptRunning = connection.relay?.reattached === true
   const rebuilt = connection.relay?.rebuilt === true

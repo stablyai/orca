@@ -22,6 +22,7 @@ import { codexAcquisitionNotificationHandler } from './codex-structured-acquisit
 import * as startupOutcome from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 import * as authRetirement from '../launch/codex-auth-retirement'
+import { readCodexProviderSnapshot } from '../launch/codex-provider-refresh'
 
 export async function acquireCodexStructuredSession(input: {
   input: Adapter.StructuredAgentSessionAcquireInput
@@ -121,6 +122,12 @@ export async function acquireCodexStructuredSession(input: {
     launchHome = await accounts.codexAcquireReplayAccount(launch, acquireInput)
     acquisitions.assertCurrent(sessionId, attempt)
     authRetirement.recordCodexAttemptAuthLaunch(attempt, launch.codexHome)
+    // Capture before spawn, even while disabled so a later opt-in can update open chats.
+    const providerAtLaunch =
+      deps.followProviderChanges && !launch.readOnly && !launch.ephemeral
+        ? await readCodexProviderSnapshot(launch.codexHome)
+        : undefined
+    acquisitions.assertCurrent(sessionId, attempt)
     const startup = { attempt, signal: acquireInput.signal, start }
     const open = connOpener.codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
@@ -266,6 +273,8 @@ export async function acquireCodexStructuredSession(input: {
           input: acquireInput,
           deps,
           launch: { ...launch, codexHome },
+          // A daemon's kept process predates this acquisition. Its original files are unknown.
+          providerAtLaunch: launchAccount.kind === 'kept' ? undefined : providerAtLaunch,
           account,
           sessions,
           acquisitions,

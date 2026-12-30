@@ -16,15 +16,17 @@ const launch = (cwd: string, args: string[]) => ({
 describe('shared Codex server key', () => {
   it('keeps cached API credentials out of new chats after a key rotation', async () => {
     const home = await mkdtemp(join(tmpdir(), 'codex-shared-api-key-'))
-    const spec = () =>
-      codexSharedServerSpec({ ...launch('/repo', []), env: { CODEX_HOME: home } }, [], VERSION)
+    const spec = (version = VERSION) =>
+      codexSharedServerSpec({ ...launch('/repo', []), env: { CODEX_HOME: home } }, [], version)
     try {
       await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-first' }))
       const first = await spec()
+      const legacy = await spec('0.153.0')
       await writeFile(join(home, 'config.toml'), '[projects.example]\ntrust_level = "trusted"')
       expect((await spec()).key).toBe(first.key)
       await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-other' }))
       expect((await spec()).key).not.toBe(first.key)
+      expect((await spec('0.153.0')).key).not.toBe(legacy.key)
     } finally {
       await rm(home, { recursive: true, force: true })
     }
