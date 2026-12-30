@@ -5,6 +5,7 @@ import { localAccountRuntimeTargetKey } from '../../../../shared/agent-accounts/
 import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
 import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { InactiveAntigravityUsageRecordInput } from '../../../antigravity/accounts/native-account-inactive-usage'
 import { parseAntigravityNativeCredential } from '../../../antigravity/credentials/native-credential-codec'
 import {
   antigravityCredentialSlotOf,
@@ -63,28 +64,11 @@ const SCRUBBED_ENV_KEYS = new Set(
 )
 
 export type InactiveAntigravityReadResult =
-  | { kind: 'ok'; limits: ProviderRateLimits; refreshedCredentials: string | null }
-  | { kind: 'sign-in-hold'; refreshedCredentials: string | null }
+  | { kind: 'ok'; limits: ProviderRateLimits }
+  | { kind: 'sign-in-hold' }
   | { kind: 'unsupported-runtime' }
   | { kind: 'skipped'; probed?: true }
-  | { kind: 'error'; refreshedCredentials: string | null }
-
-export const toInactiveAntigravityRecordInput = (
-  account: { id: string; credentials: string },
-  outcome: InactiveAntigravityReadResult | null
-) =>
-  outcome &&
-  outcome.kind !== 'skipped' &&
-  outcome.kind !== 'unsupported-runtime' &&
-  outcome.kind !== 'sign-in-hold' &&
-  (outcome.kind === 'ok' || outcome.refreshedCredentials)
-    ? {
-        accountId: account.id,
-        originalCredentials: account.credentials,
-        refreshedCredentials: outcome.refreshedCredentials,
-        limits: outcome.kind === 'ok' ? outcome.limits : null
-      }
-    : null
+  | { kind: 'error' }
 
 const activeInactiveAntigravityHomeNames = new Set<string>()
 
@@ -182,6 +166,7 @@ export async function fetchInactiveAntigravityAccountUsage(
     signal?: AbortSignal
     usageRootDir?: string
     now?: () => number
+    saveRenewal?: (input: InactiveAntigravityUsageRecordInput) => Promise<void>
   } = {}
 ): Promise<InactiveAntigravityReadResult> {
   if (!supportsInactiveAntigravityUsageOnPlatform(runner.platform) || options.signal?.aborted) {
@@ -236,40 +221,49 @@ export async function fetchInactiveAntigravityAccountUsage(
     const privateEnv = buildInactiveAntigravityProbeEnv(runner.env, privateHome)
     const usageArgs = antigravityUsageArgsForVersion(runner.verifiedVersion)
     const startedAt = now()
-    const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
-      env: privateEnv,
-      cwd: privateHome
-    })
-    const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
+    let limits: ProviderRateLimits | undefined
+    try {
+      const result = await runner.run(usageArgs, ANTIGRAVITY_USAGE_TIMEOUT_MS, {
+        env: privateEnv,
+        cwd: privateHome
+      })
 
-    const reading = parseAntigravityUsageStdout(result.stdout)
-    // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
-    if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
-      markAntigravityUsageRuntimeUnsupported(runtimeKey)
-      return { kind: 'unsupported-runtime' }
-    }
-    if (options.signal?.aborted) {
-      return { kind: 'skipped', probed: true }
-    }
-    if (
-      !reading &&
-      (result.timedOut || result.code !== 0) &&
-      stderrShowsInteractiveSignIn(result.stderr)
-    ) {
-      return { kind: 'sign-in-hold', refreshedCredentials }
-    }
-    if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
-      return { kind: 'error', refreshedCredentials }
-    }
+      const reading = parseAntigravityUsageStdout(result.stdout)
+      // Check valid reading before model-turn evidence so a billed turn latches unsupported immediately.
+      if (!reading && (result.sawModelTurn || stdoutShowsModelTurn(result.stdout))) {
+        markAntigravityUsageRuntimeUnsupported(runtimeKey)
+        return { kind: 'unsupported-runtime' }
+      }
+      if (options.signal?.aborted) {
+        return { kind: 'skipped', probed: true }
+      }
+      if (
+        !reading &&
+        (result.timedOut || result.code !== 0) &&
+        stderrShowsInteractiveSignIn(result.stderr)
+      ) {
+        return { kind: 'sign-in-hold' }
+      }
+      if (result.proxyError || result.timedOut || !reading || reading.buckets.length === 0) {
+        return { kind: 'error' }
+      }
 
-    const projected = projectAntigravityUsageLimits(reading, startedAt)
-    return {
-      kind: 'ok',
-      limits: {
+      const projected = projectAntigravityUsageLimits(reading, startedAt)
+      limits = {
         ...projected,
         usageMetadata: { ...projected.usageMetadata, authProvenance: runtimeKey }
-      },
-      refreshedCredentials
+      }
+      return { kind: 'ok', limits }
+    } finally {
+      const refreshedCredentials = await readRefreshedTokenFile(tokenPath, account.credentials)
+      if (refreshedCredentials) {
+        await options.saveRenewal?.({
+          accountId: account.id,
+          originalCredentials: account.credentials,
+          refreshedCredentials,
+          limits
+        })
+      }
     }
   } finally {
     await rm(privateHome, { recursive: true, force: true }).catch(() => {})

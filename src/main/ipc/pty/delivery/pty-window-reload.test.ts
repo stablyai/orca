@@ -6,7 +6,7 @@ import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provide
 import {
   clearPtyState,
   getLoadGeneration,
-  ptyCleanupCallbacks,
+  ensurePtyEnding,
   ptyLoadGeneration,
   ptyProcesses,
   resetLoadGeneration
@@ -36,7 +36,7 @@ it('sweeps only fallback terminals the reloading window did not reattach after r
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: cleanup retires the stub before any OS signal.
       ptyProcesses.set(id, { pid: 487, resize: () => {} } as unknown as IPty)
       ptyLoadGeneration.set(id, getLoadGeneration())
-      ptyCleanupCallbacks.set(id, () => clearPtyState(id))
+      ensurePtyEnding(id).cleanup = () => clearPtyState(id)
     }
     expect(session.movePtyToWindow('other', other.asDelivery())).toBe(true)
     expect(provider.hasPty('restored')).toBe(true)

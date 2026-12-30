@@ -42,7 +42,7 @@ async function liveChildSpent(
     fence: child.fence,
     launchFence: agentSessionRunLaunchFence(context.deps.store.getRecord(sessionId), child.fence)
   })
-  return session.child === child && !child.close && (facts.usageLimited || facts.signedOut)
+  return session.child === child && !child.close && (!!facts.limitedTurn || facts.signedOut)
 }
 
 export async function childWorkOpenForProviderSwitch(

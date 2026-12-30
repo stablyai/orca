@@ -5,6 +5,7 @@ import {
   type WebContents,
   type WebFrameMain
 } from 'electron'
+import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import { pathToFileURL } from 'node:url'
 import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { claudeProfileTranscriptDirs } from '../claude-usage/transcript-file-discovery'
@@ -22,6 +23,9 @@ import {
   DESKTOP_SECRETS_UNSEAL_METHOD
 } from '../../shared/backend/desktop-secrets-contract'
 import {
+  BACKEND_BROWSER_COMMAND,
+  BACKEND_BROWSER_ANSWER,
+  BACKEND_HEAVY_WORKER_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD
 } from '../../shared/backend/backend-runtime-contract'
@@ -80,18 +84,41 @@ export function listBackendWindows(trustedOnly: boolean): WebContents[] {
 export function createBackendDesktopCapabilities(
   store: UsageWorktreeSource | null,
   secretsHost: DesktopSecretsHost = createDesktopSecretsHost(),
-  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>
-): (method: string, params: unknown, signal: AbortSignal) => Promise<unknown> {
+  onRuntimeControl?: (method: string, params: unknown, signal: AbortSignal) => Promise<unknown>,
+  heavyWorkers?: { handle(params: unknown): string | null },
+  browserControl?: () => BackendPortRpc
+): (
+  method: string,
+  params: unknown,
+  signal: AbortSignal,
+  connection: AbortSignal
+) => Promise<unknown> {
   if (onRuntimeControl) {
     beginSavedProxyWaitForBackendRun()
   }
-  return async (method, params, signal) => {
+  return async (method, params, signal, connection) => {
+    if (method === BACKEND_HEAVY_WORKER_METHOD && heavyWorkers) {
+      return heavyWorkers.handle(params)
+    }
     if (
       (method === BACKEND_RUNTIME_STREAM_EVENT_METHOD ||
         method === BACKEND_RUNTIME_CORE_IPC_HOST_METHOD) &&
       onRuntimeControl
     ) {
       return onRuntimeControl(method, params, signal)
+    }
+    if (
+      onRuntimeControl &&
+      (method === BACKEND_BROWSER_COMMAND || method === BACKEND_BROWSER_ANSWER)
+    ) {
+      const { handleBrowserCommand } = await import('./backend-browser-command-handler')
+      return handleBrowserCommand(
+        params,
+        signal,
+        connection,
+        async () => (await import('./backend-browser-command-host')).loadDesktopBrowserCommands(),
+        browserControl?.()
+      )
     }
     if (method === 'usage.catalog') {
       if (!store) {

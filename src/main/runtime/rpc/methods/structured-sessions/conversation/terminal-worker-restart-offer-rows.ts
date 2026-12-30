@@ -24,7 +24,8 @@ function partition(
     return { chats: undefined, workers: shown }
   }
   const owned = workerOffers.owned(ids)
-  const hidden = new Set(offered.map((row) => row.sessionId).filter((id) => !shown.includes(id)))
+  const visible = new Set(shown)
+  const hidden = new Set(offered.map((row) => row.sessionId).filter((id) => !visible.has(id)))
   // A worker id whose offer ended since it was shown is refused, never read as a chat; one this
   // client is not shown is left alone.
   return {

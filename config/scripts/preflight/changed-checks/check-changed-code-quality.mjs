@@ -18,6 +18,7 @@ import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
 import { typeAwareScanGroups } from '../../static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanClassChainGrowth } from './class-chain-growth.mjs'
+import { isCodeQualityInput, LINTABLE, MODEL_LIST } from './code-quality-inputs.mjs'
 import { scanFunctionGrowth } from './function-growth.mjs'
 import { ENFORCED_FROM, isGrowthEnforced } from './growth-rule-scope.mjs'
 import { scanUpwardImportGrowth } from './upward-import-growth.mjs'
@@ -27,8 +28,6 @@ import {
   SECONDARY_SCAN_DISABLE_PATTERN
 } from './secondary-scan-directive-pattern.mjs'
 
-const MODEL_LIST = 'src/main/agent-cli-update/agent-cli-model-requirements.json'
-const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 // Windows caps a command line near 32K characters.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
 // oxlint-disable-next-line no-control-regex -- matches the names Git writes in quotes
@@ -78,8 +77,9 @@ export const OXLINT_SCANS = [
     ]
   },
   {
-    // Gate added lines against existing renderer design debt (~4.7k findings).
+    // The design-system config enables rules only in TSX overrides.
     label: 'design system',
+    matches: (files) => files.some((file) => file.endsWith('.tsx')),
     args: ['--config', 'config/oxlint-design-system.json']
   }
 ]
@@ -167,7 +167,7 @@ export function isRootCodeQualityPath(file) {
 export function collectAddedLineRanges(
   root,
   requestedBase,
-  { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
+  { includePath = (file) => isRootCodeQualityPath(file) && LINTABLE.test(file) } = {}
 ) {
   const comparisonBase = resolveComparisonBase(root, requestedBase)
   const changedFiles = listChangedFiles(root, comparisonBase)
@@ -488,13 +488,16 @@ export function runAstGrepScan(root, files) {
 }
 
 /** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
+export function isModelListDate(text) {
+  const time = Date.parse(text)
+  return time <= Date.now() + 3_600_000 && new Date(time).toISOString() === text
+}
+
 function modelListDateFailures(change) {
   const [now, before] = [change?.source, change?.baseSource].map(
     (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
   )
-  const time = Date.parse(now)
-  const fits = time <= Date.now() + 3_600_000 && new Date(time).toISOString() === now
-  if (!change?.source || (fits && now > before)) {
+  if (!change?.source || (isModelListDate(now) && now > before)) {
     return 0
   }
   console.error(
@@ -503,25 +506,50 @@ function modelListDateFailures(change) {
   return 1
 }
 
+/** Prints growth findings and returns how many fail the run. */
+function reportGrowth(root, comparisonBase, growth, fileCount) {
+  const enforced = isGrowthEnforced()
+  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
+  const notInForce = new Set()
+  let failures = 0
+  for (const finding of grown) {
+    const inForce = isGrowthEnforced(finding.enforcedFrom)
+    const fails = inForce && finding.isRevert === false
+    if (!inForce) {
+      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
+    }
+    failures += Number(fails)
+    const message =
+      inForce && !fails
+        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
+        : finding.message
+    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
+  }
+  console.log(`growth: ${grown.length} new finding(s) across ${fileCount} changed file(s).`)
+  if (notInForce.size > 0) {
+    console.error(
+      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
+    )
+  }
+  return failures
+}
+
 export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
   const { comparisonBase, rangesByFile, changedFiles } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
-  const listOrSource = readChangedSources(
-    root,
-    comparisonBase,
-    (file) => file === MODEL_LIST || SOURCE_FILE_PATTERN.test(file),
-    changedFiles
-  )
+  const listOrSource = readChangedSources(root, comparisonBase, isCodeQualityInput, changedFiles)
   const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
   let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
   if (files.length === 0) {
+    // A pure move adds no line, yet it can put an unchanged import on the wrong side of a layer.
+    failures += reportGrowth(root, comparisonBase, scanUpwardImportGrowth(changes), changes.length)
     console.log(
-      `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
+      `Changed-code quality gate: no added JavaScript or TypeScript lines since ${comparisonBase.slice(0, 12)}.`
     )
-    return failures
+    return failures > 0 ? 1 : 0
   }
 
   // Includes deletions and rename sources; split code may no longer exist under current paths.
@@ -535,6 +563,9 @@ export function main(
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
   for (const scan of OXLINT_SCANS) {
+    if (scan.matches && !scan.matches(files)) {
+      continue
+    }
     const groups = scan.args.includes('--type-aware')
       ? typeAwareScanGroups(root, files)
       : [{ files, env: process.env }]
@@ -581,7 +612,6 @@ export function main(
     )
   }
 
-  const enforced = isGrowthEnforced()
   const growth = [
     ...scanFunctionGrowth({
       root,
@@ -593,27 +623,7 @@ export function main(
     ...scanUpwardImportGrowth(changes),
     ...scanClassChainGrowth(root, changes)
   ]
-  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
-  const notInForce = new Set()
-  for (const finding of grown) {
-    const inForce = isGrowthEnforced(finding.enforcedFrom)
-    const fails = inForce && finding.isRevert === false
-    if (!inForce) {
-      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
-    }
-    failures += Number(fails)
-    const message =
-      inForce && !fails
-        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
-        : finding.message
-    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
-  }
-  console.log(`growth: ${grown.length} new finding(s) across ${files.length} changed file(s).`)
-  if (notInForce.size > 0) {
-    console.error(
-      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
-    )
-  }
+  failures += reportGrowth(root, comparisonBase, growth, files.length)
 
   if (failures > 0) {
     console.error(
