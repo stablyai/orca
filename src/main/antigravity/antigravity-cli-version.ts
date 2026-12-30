@@ -65,8 +65,10 @@ export async function checkAgyTerminalVersion(
     maxOutputBytes: 4096
   }).catch(() => null)
   const version =
-    result?.code === 0 ? parseAntigravityCliVersion(result.stdout, result.stderr) : null
-  if (!version && prefix.length) {
+    result?.code === 0 && !result.timedOut
+      ? parseAntigravityCliVersion(result.stdout, result.stderr)
+      : null
+  if (!version && prefix.length && !result?.timedOut) {
     return false
   }
   requireSavedAgyVersion(version)

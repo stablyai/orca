@@ -1,4 +1,7 @@
-import { privateAntigravityAccountsEnabled } from '../../../antigravity/accounts/agy-account-selection'
+import {
+  AGY_HOST_SELECTION,
+  privateAntigravityAccountsEnabled
+} from '../../../antigravity/accounts/agy-account-selection'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getBundledLauncherPath } from '../../../cli/packaged-assets/bundled-cli-launcher-path'
 import { DEV_COMMAND_NAME } from '../../../cli/installation/cli-install-constants'
@@ -38,7 +41,7 @@ import { withClaudeOwnFolderResume } from './claude-own-folder-resume'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../shared/workspace/identity/floating-workspace-id'
 import type { PtySpawnIpcArgs } from './spawn-types'
 
-function setAgyShellLauncher(env: Record<string, string>) {
+function setAgyShellLauncher(env: Record<string, string>, plainShell: boolean) {
   if (!privateAntigravityAccountsEnabled()) {
     return
   }
@@ -50,6 +53,7 @@ function setAgyShellLauncher(env: Record<string, string>) {
       : join(app.getPath('userData'), 'cli', 'bin', DEV_COMMAND_NAME))
   if (launcher) {
     env.ORCA_AGY_LAUNCHER = launcher
+    env.ORCA_AGY_SELECTED = plainShell && AGY_HOST_SELECTION.current() ? '1' : ''
   }
 }
 
@@ -154,7 +158,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
   if (isLocalHostShell) {
-    setAgyShellLauncher(env)
+    setAgyShellLauncher(env, !openCodeLaunch.command && !launchAgent)
   }
   if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
     suppressDeniedDaemonExtensions(env, input.envToDelete, settings)

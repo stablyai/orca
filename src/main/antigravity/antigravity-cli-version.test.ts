@@ -1,5 +1,6 @@
 import { expect, it, onTestFinished, vi } from 'vitest'
-import { runProcess } from '@orca/process-host'
+import * as processes from '@orca/process-host'
+import { selectShellStartupFeatures } from '../pty/shell-startup/shell-startup-features'
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
@@ -16,9 +17,6 @@ const posix = it.skipIf(process.platform === 'win32')
 vi.mock('./profiles/agy-terminal-profile', () => ({
   terminalProfile: async () => ({ key: 'a', revision: 1, appData: 'private' })
 }))
-vi.mock('./accounts/agy-account-selection', () => ({
-  AGY_HOST_SELECTION: { atLaunch: async () => 'a' }
-}))
 
 async function fixture() {
   const home = await mkdtemp(join(tmpdir(), 'agy-version-'))
@@ -27,9 +25,9 @@ async function fixture() {
   await mkdir(bin, { recursive: true })
   const put = (name: string, body: string) =>
     writeFile(join(bin, name), `#!/bin/sh\n${body}\n`, { mode: 0o700 })
-  const route = async (command: string) => {
+  const route = async (command: string, agent?: string) => {
     const options = { command }
-    await routeTerminalAgy(options, { PATH: bin }, 'antigravity')
+    await routeTerminalAgy(options, { PATH: bin }, agent)
     return options.command
   }
   vi.stubEnv('HOME', home)
@@ -39,41 +37,97 @@ async function fixture() {
   return { bin, put, route }
 }
 
-posix('an alias adding flags still asks Orca for the selected account', async () => {
-  const { bin, put } = await fixture()
-  await put('agy', 'exit 1')
-  const result = await runProcess({
-    program: '/bin/bash',
-    args: [
-      '--noprofile',
-      '--norc',
-      '-O',
-      'expand_aliases',
-      '-c',
-      `
-    alias agy='agy --extra'
-    ORCA_AGY_LAUNCHER=launch
-    launch() { echo "$@" >&2; return 19; }
-    ${POSIX_AGY_FUNCTION}
-    agy --resume abc
-  `
-    ],
-    env: { PATH: bin }
-  })
-  expect(result.stderr.trim()).toBe('__agy-profile --extra --resume abc')
-  expect(result.code).toBe(19)
+posix(
+  'warns once for a bypassing alias with a saved account and stays quiet on default',
+  async () => {
+    const { bin, put } = await fixture()
+    await put('agy', 'exit 1')
+    const shell = async (alias: string, selected: boolean) =>
+      processes.runProcess({
+        program: '/bin/bash',
+        args: [
+          '--noprofile',
+          '--norc',
+          '-O',
+          'expand_aliases',
+          '-c',
+          `
+      alias agy='${alias}'
+      launch() { echo "$@" >&2; return 19; }
+      ${POSIX_AGY_FUNCTION}
+      ${POSIX_AGY_FUNCTION}
+      agy --resume abc
+    `
+        ],
+        env: { PATH: bin, ORCA_AGY_LAUNCHER: 'launch', ORCA_AGY_SELECTED: selected ? '1' : '' }
+      })
+    expect((await shell(`${bin}/agy`, false)).stderr).toBe('')
+    expect((await shell(`${bin}/agy`, true)).stderr.trim().split('\n')).toEqual([
+      expect.stringContaining('computer’s own login')
+    ])
+    for (const alias of ['agy', 'agy --extra', 'FOO=1 agy']) {
+      const result = await shell(alias, true)
+      expect(result.stderr.trim()).toBe(
+        `__agy-profile ${alias === 'agy --extra' ? '--extra ' : ''}--resume abc`
+      )
+      expect(result.code).toBe(19)
+    }
+  }
+)
+
+posix('leaves arguments mentioning agy unassigned and unchanged', async () => {
+  for (const command of [
+    'git commit -m "fix agy login"',
+    'rg agy src',
+    'ls ~/projects/agy',
+    'echo -- agy',
+    'true && agy',
+    'time agy'
+  ]) {
+    const options = { command }
+    expect(await routeTerminalAgy(options, { PATH: '' })).toBeUndefined()
+    expect(options.command).toBe(command)
+  }
 })
 
-posix('routes user paths and a forwarding wrapper and warns on an opaque command', async () => {
+posix('stops a saved launch when its wrapper version check times out', async () => {
+  const { route } = await fixture()
+  const probe = vi.spyOn(processes, 'runProcess').mockResolvedValueOnce({
+    code: null,
+    signal: 'SIGTERM',
+    timedOut: true,
+    stdout: '',
+    stderr: ''
+  })
+  onTestFinished(() => {
+    probe.mockRestore()
+  })
+  await expect(route('mywrap agy -p work', 'antigravity')).rejects.toThrow(
+    'could not check the agy version'
+  )
+})
+
+it('keeps a plain shell free of command markers with the agy launcher installed', () => {
+  expect(
+    selectShellStartupFeatures({
+      shellPath: '/bin/bash',
+      env: { ORCA_AGY_LAUNCHER: 'launch', ORCA_CODEX_ISOLATE: '0' },
+      hasStartupCommand: false,
+      waitsForShellReady: false,
+      emitsStartupIdentity: false
+    })
+  ).toEqual([])
+})
+
+posix('routes user paths and a configured forwarding wrapper', async () => {
   const { put, route } = await fixture()
   await put('agy', 'test "$1" = --version && echo "agy 1.6.5"')
   await put('mywrap', 'exec "$@"')
   for (const command of ['~/.local/bin/agy', '$HOME/.local/bin/agy', 'mywrap agy', 'cd sub; agy']) {
-    expect(await route(`${command} --resume abc`)).toMatch(
+    expect(await route(`${command} --resume abc`, 'antigravity')).toMatch(
       /--app_data_dir .*private.* --resume abc$/
     )
   }
-  expect(await route("bash -lc 'agy --continue'")).toContain('computer’s own login')
 })
 
 posix('an old agy can update and show its version and help without a saved login', async () => {
