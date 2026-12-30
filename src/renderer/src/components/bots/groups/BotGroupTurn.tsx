@@ -32,6 +32,8 @@ import {
   type BotGroupTurn as Turn,
   withBotGroupTurnAnswer
 } from '../../../../../shared/bots/groups/bot-group'
+import { isQuietBotResult } from '#shared/bot-quiet-result'
+import { nativeChatTurnDiffs } from '#shared/native-chat/tools/native-chat-turn-diffs'
 import { queuedMessageCardNeedsAttention } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
@@ -260,12 +262,31 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [expanded, turn.operationId]
   )
   const showsMcpApp = useNativeChatMcpAppShown()
+  // A turn that changed files, its subagents' included, did not have "nothing to report".
+  const quietAfterChanges = useMemo(() => {
+    // Diffing long edits is slow, so only a turn with a quiet result pays for it.
+    if (
+      working ||
+      subagentOpen ||
+      !messages.some(({ blocks }) =>
+        blocks.some((block) => block.type === 'text' && isQuietBotResult(block.text))
+      )
+    ) {
+      return false
+    }
+    const rows = [
+      ...messages,
+      ...[...projected.subagentRows.values()].flat().map((row) => row.message)
+    ]
+    const turnKeys = rows.map(() => turn.operationId)
+    return nativeChatTurnDiffs(rows, turnKeys).has(turn.operationId)
+  }, [working, subagentOpen, messages, projected.subagentRows, turn.operationId])
   const slots = useMemo(
     () =>
       buildNativeChatTranscriptSlots({
         messages: scopeMessages,
         // The person's message was taken out above, so the room's rows cannot prove this turn quiet.
-        partialTurnKey: subagentOpen ? undefined : turn.operationId,
+        partialTurnKey: subagentOpen || quietAfterChanges ? undefined : turn.operationId,
         // A subagent's own rows sit in no turn of the room's.
         turnKeys: scopeMessages.map(() => (subagentOpen ? undefined : turn.operationId)),
         liveTurnKey: working && !subagentOpen ? turn.operationId : undefined,
@@ -285,6 +306,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
     [
       scopeMessages,
       subagentOpen,
+      quietAfterChanges,
       turn.operationId,
       working,
       projection.receipts,
