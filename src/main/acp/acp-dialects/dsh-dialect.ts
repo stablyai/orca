@@ -124,7 +124,8 @@ function dshErrorDetail(error: AcpAgentError): string {
 }
 
 const DSH_COMMAND_TOOLS: ReadonlySet<string> = new Set(['bash', 'pwsh'])
-const DSH_EXIT_LINE = /(?:^|\n)\[exit code: (\d{1,10})\]\s*$/
+// DSH ends the output right here; a command that prints such a line itself ends it with a newline.
+const DSH_EXIT_LINE = /(?:^|\n)\[exit code: (\d{1,10})\]$/
 
 /** DSH reports a failed command as completed; the last line of its output has the exit code. */
 function failedCommand(
