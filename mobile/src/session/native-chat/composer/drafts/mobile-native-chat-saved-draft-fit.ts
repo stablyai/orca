@@ -501,8 +501,15 @@ export function fitSavedDrafts<Encoded>(
   for (const [tabId, draft] of closed) {
     const saved = persisted?.get(tabId)
     const before = saved && fallbackSavedDraft(saved, draft, clearedText?.has(tabId) ?? false)
-    if (!tryKeep(tabId, draft) && before) {
-      tryKeep(tabId, { ...before, closedAt: draft.closedAt })
+    const { closedAt, inFlight, queued } = draft
+    // Its text gives way first, and what was to be sent last.
+    const fallbacks = [
+      before && { ...before, inFlight, queued },
+      deliveryOnlyFallback(draft),
+      before
+    ]
+    if (!tryKeep(tabId, draft)) {
+      fallbacks.some((fallback) => fallback && tryKeep(tabId, { ...fallback, closedAt }))
     }
   }
   for (const [tabId, draft] of drafts) {
