@@ -15,14 +15,10 @@ export type UpdateHookSettings = (change: HookSettingsChange) => Promise<boolean
 export type ScriptSaveStatus = 'saving' | 'saved'
 
 type Field = 'setupScript' | 'archiveScript' | keyof HookSettingsPolicyDraft
-/** One field's edit, held until the save that carried it is confirmed. */
-type FieldEdit = {
-  value: string
-  /** Tells a text typed again from the same text in an older save. */
-  revision: number
-  state: 'typed' | 'saving' | 'failed'
-}
+/** One field's edit, held until the save that carried it is confirmed. Typing the same text again is a new edit. */
+type FieldEdit = { value: string; state: 'typed' | 'saving' | 'failed' }
 type FieldEdits = Partial<Record<Field, FieldEdit>>
+type FieldValues = Partial<Record<Field, string>>
 
 const SCRIPT_FIELDS = { setup: 'setupScript', archive: 'archiveScript' } as const
 const AUTOSAVE_DELAY_MS = 700
@@ -60,8 +56,8 @@ export function useRepositoryHookSettingsDraft({
   const [edits, setEdits] = useState<FieldEdits>({})
   // A blur can save what the same event typed, before a render.
   const latest = useRef(edits)
-  const revisions = useRef(0)
   const lastSave = useRef<Promise<boolean> | null>(null)
+  const unreportedFailure = useRef(false)
   const autosave = useRef<number | undefined>(undefined)
   const [justSaved, setJustSaved] = useState<readonly Field[]>([])
   useEffect(() => {
@@ -77,17 +73,13 @@ export function useRepositoryHookSettingsDraft({
     setEdits(next)
   }
   const edit = (field: Field, value: string): void => {
-    revisions.current += 1
-    setLatest({
-      ...latest.current,
-      [field]: { value, revision: revisions.current, state: 'typed' }
-    })
+    setLatest({ ...latest.current, [field]: { value, state: 'typed' } })
   }
 
-  const settle = (sent: [Field, FieldEdit][], saved: boolean): void => {
+  const settle = (sent: [Field, FieldEdit][], saved: boolean, isLast: boolean): void => {
     const next = { ...latest.current }
     // An edit made since then has its own save.
-    const current = sent.filter(([field, { revision }]) => next[field]?.revision === revision)
+    const current = sent.filter(([field, held]) => next[field] === held)
     for (const [field, held] of current) {
       // A failed choice goes back to what is stored; only typed text is worth keeping.
       if (saved || !isScript(field)) {
@@ -98,8 +90,14 @@ export function useRepositoryHookSettingsDraft({
     }
     setLatest(next)
     if (saved) {
-      setJustSaved(current.map(([field]) => field))
+      const scripts = current.map(([field]) => field).filter(isScript)
+      setJustSaved((shown) => (scripts.length > 0 ? [...shown, ...scripts] : shown))
     } else if (current.length > 0) {
+      unreportedFailure.current = true
+    }
+    // A blur and the click that caused it are two saves, but one failure to the owner.
+    if (isLast && unreportedFailure.current) {
+      unreportedFailure.current = false
       onSaveFailed?.()
     }
   }
@@ -107,19 +105,36 @@ export function useRepositoryHookSettingsDraft({
   /** Each save carries only what no running save does, so what one confirms no other can undo. */
   const save = (): void => {
     window.clearTimeout(autosave.current)
-    const sent = entriesOf(latest.current).filter(([, { state }]) => state !== 'saving')
+    const sent = entriesOf(latest.current)
+      .filter(([, { state }]) => state !== 'saving')
+      .map(([field, { value }]): [Field, FieldEdit] => [field, { value, state: 'saving' }])
     if (sent.length === 0) {
       return
     }
-    const next = { ...latest.current }
-    for (const [field, held] of sent) {
-      next[field] = { ...held, state: 'saving' }
-    }
-    setLatest(next)
+    setLatest({ ...latest.current, ...Object.fromEntries(sent) })
     const saving = onUpdateHookSettings(changeOf(sent)).catch(() => false)
     lastSave.current = saving
-    void saving.then((saved) => settle(sent, saved))
+    void saving.then((saved) => settle(sent, saved, lastSave.current === saving))
   }
+
+  // A failed save can still have reached the host; its script must not go over a newer one later.
+  const { setup, archive } = repo.hookSettings?.scripts ?? {}
+  useEffect(() => {
+    const stored: FieldValues = { setupScript: setup, archiveScript: archive }
+    const landed = entriesOf(edits).filter(
+      ([field, { value, state }]) => state === 'failed' && stored[field] === value
+    )
+    if (landed.length > 0) {
+      const next = { ...latest.current }
+      for (const [field, held] of landed) {
+        if (next[field] === held) {
+          delete next[field]
+        }
+      }
+      latest.current = next
+      setEdits(next)
+    }
+  }, [edits, setup, archive])
 
   const latestSave = useRef(save)
   useEffect(() => {

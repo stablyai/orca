@@ -119,3 +119,25 @@ it('keeps a script confirmed when a later save of a policy fails', async () => {
   unmount()
   expect(sent).toEqual([{ setupScript: 'mine' }, { setupRunPolicy: 'ask' }])
 })
+
+it('does not send a script again that was stored although its save failed', async () => {
+  const storing = (setup: string): { hookSettings: RepoHookSettings } => ({
+    hookSettings: { mode: 'auto', scripts: { setup, archive: '' } }
+  })
+  const sent: HookSettingsChange[] = []
+  const onUpdateHookSettings = async (change: HookSettingsChange): Promise<boolean> => {
+    sent.push(change)
+    return false
+  }
+  const { result, rerender, unmount } = renderHook(
+    ({ repo }) => useRepositoryHookSettingsDraft({ repo, onUpdateHookSettings }),
+    { initialProps: { repo: storing('') } }
+  )
+  act(() => result.current.updateScriptDraft('setup', 'mine'))
+  await act(async () => result.current.commitScriptDraft())
+  rerender({ repo: storing('mine') })
+  rerender({ repo: storing('from elsewhere') })
+  expect(result.current.hookSettingsDraft.scripts.setup).toBe('from elsewhere')
+  unmount()
+  expect(sent).toEqual([{ setupScript: 'mine' }])
+})
