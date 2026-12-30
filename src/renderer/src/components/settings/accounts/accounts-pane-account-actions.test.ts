@@ -24,6 +24,7 @@ import {
 import { useRequestedRead } from './claude/accounts-pane-claude-section'
 import { claudeAccountNeedsSignIn } from './claude/ClaudeSignInAgain'
 import { cliLoginHint } from './cli-login-hint'
+import { useAccountsPaneCodexStatus } from './use-accounts-pane-codex-status'
 import { readingShowsLogin } from './account-provider'
 import {
   buildCodexStatusSwitchGroups,
@@ -598,6 +599,41 @@ it('believes a new Claude sign-in over an older sign-in error', () => {
     })
   expect(needsSignIn(signedInAt - 1)).toBe(false)
   expect(needsSignIn(signedInAt + 1)).toBe(true)
+})
+
+// Taking an unreadable login for none hides the way back to it and offers a second sign-in.
+it.each([
+  ['cannot read, as older hosts report it', true, undefined, false],
+  ['does not have', false, 'none', true]
+])('Codex login the host %s', async (_name, hasAuth, authKind, missing) => {
+  let status: ReturnType<typeof useAccountsPaneCodexStatus> | undefined
+  const args: Parameters<typeof useAccountsPaneCodexStatus>[0] = {
+    codexAccounts: {
+      accounts: [],
+      activeAccountId: null,
+      systemDefault: {
+        hasAuth,
+        authKind: 'none',
+        email: null,
+        providerAccountId: null,
+        workspaceLabel: null
+      }
+    },
+    accountRuntime: { runtime: 'host', label: 'build-server' },
+    isRemoteAccountScope: true,
+    codexRateLimits: null,
+    codexRateLimitTarget: { runtime: 'host', wslDistro: null },
+    codexAccountsLoaded: true
+  }
+  const Probe = () => {
+    status = useAccountsPaneCodexStatus(args)
+    return null
+  }
+  const root = createRoot(document.createElement('div'))
+  await act(async () => root.render(createElement(Probe)))
+  expect(status?.systemCodexIdentity?.authKind).toBe(authKind)
+  expect(status?.systemCodexMissingSignIn).toBe(missing)
+  await act(async () => root.unmount())
 })
 
 describe('cliLoginHint', () => {
