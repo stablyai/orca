@@ -47,6 +47,7 @@ function store(
           id: 'reporting',
           path: '/home/demo/reporting',
           displayName: 'Reporting',
+          upstream: { owner: 'demo', repo: 'reporting' },
           badgeColor: '#888888',
           addedAt: 1
         }
@@ -258,29 +259,25 @@ function moveHarness() {
 }
 
 it('keeps revised edits when a cross-host move is retried after a failed deletion', async () => {
-  const { faults, source, move, sourceRows, destinationRows } = moveHarness()
-  const first = await move(firstInput)
-  expect(first).toMatchObject({ saved: { ok: true }, originalRemoved: false })
+  const harness = moveHarness()
+  const { faults, source, move, sourceRows, destinationRows } = harness
+  expect(await move(firstInput)).toMatchObject({ saved: { ok: true }, originalRemoved: false })
   const copyId = destinationRows()[0]?.id
   faults.rejectDelete = false
   faults.loseUpdateReply = true
   const revised = { ...firstInput, prompt: 'Summarize open issues and pull requests.' }
-  const unconfirmed = await move(revised)
-  expect(unconfirmed).toMatchObject({ saved: { ok: false }, originalRemoved: false })
+  expect(await move(revised)).toMatchObject({ saved: { ok: false }, originalRemoved: false })
   expect(sourceRows()).toMatchObject([{ id: source.id }])
   expect(destinationRows()).toMatchObject([{ id: copyId, prompt: revised.prompt }])
 
   faults.loseUpdateReply = false
-  const completed = await move(revised)
-  expect(completed).toMatchObject({ saved: { ok: true }, originalRemoved: true })
-  expect(sourceRows()).toEqual([])
-  expect(destinationRows()).toMatchObject([
-    { id: copyId, prompt: 'Summarize open issues and pull requests.' }
-  ])
+  expect(await move(revised)).toMatchObject({ saved: { ok: true }, originalRemoved: true })
+  expectMoved(harness, { id: copyId, prompt: 'Summarize open issues and pull requests.' })
 })
 
 it('restores the branch and setup choice the first copy dropped for an existing workspace', async () => {
-  const { faults, move, sourceRows, destinationRows } = moveHarness()
+  const harness = moveHarness()
+  const { faults, move, destinationRows } = harness
   const input: AutomationCreateInput = {
     ...firstInput,
     baseBranch: 'main',
@@ -291,16 +288,13 @@ it('restores the branch and setup choice the first copy dropped for an existing 
   expect(destinationRows()).toMatchObject([{ workspaceMode: 'existing', baseBranch: null }])
   faults.rejectDelete = false
   expect(await move(input)).toMatchObject({ saved: { ok: true }, originalRemoved: true })
-  expect(sourceRows()).toEqual([])
-  expect(destinationRows()).toMatchObject([
-    {
-      workspaceMode: 'new_per_run',
-      workspaceId: null,
-      baseBranch: 'main',
-      setupDecision: 'run',
-      setupTrustHash: 'approved'
-    }
-  ])
+  expectMoved(harness, {
+    workspaceMode: 'new_per_run',
+    workspaceId: null,
+    baseBranch: 'main',
+    setupDecision: 'run',
+    setupTrustHash: 'approved'
+  })
 })
 
 it('never leaves the destination on wider permissions than the retry chose', async () => {
@@ -338,7 +332,8 @@ it('replaces a revision whose create reply was lost when the edit is undone', as
 })
 
 it('finds the first copy again after both hosts change their pairing revision', async () => {
-  const { faults, source, context, destination, sourceRows, destinationRows } = moveHarness()
+  const harness = moveHarness()
+  const { faults, source, context, destination, destinationRows } = harness
   const moveAtRevision = (pairingRevision: number, input: AutomationCreateInput) => {
     const authority = { kind: 'runtime', environmentId: 'source', pairingRevision } as const
     const selector = { kind: 'self' } as const
@@ -370,10 +365,7 @@ it('finds the first copy again after both hosts change their pairing revision', 
   expect(
     await moveAtRevision(2, { ...firstInput, prompt: 'Summarize merged pull requests.' })
   ).toMatchObject({ saved: { ok: true }, originalRemoved: true })
-  expect(sourceRows()).toEqual([])
-  expect(destinationRows()).toMatchObject([
-    { id: copyId, prompt: 'Summarize merged pull requests.' }
-  ])
+  expectMoved(harness, { id: copyId, prompt: 'Summarize merged pull requests.' })
 })
 
 const unedited = (draft: AutomationDraft) => draft
@@ -849,4 +841,13 @@ it('keeps permissions put back on the copy after a failed try', async () => {
     }
   )
   expectMoved(harness, askOnly)
+})
+
+it('keeps the source context the destination set when a retry follows a refused create', async () => {
+  const harness = moveHarness()
+  harness.updateSource({ sourceContext: null })
+  endFaults(harness)
+  rejectNextCreate()
+  await harness.saveSession(unedited, unedited)
+  expectMoved(harness, { sourceContext: { provider: 'github' } })
 })

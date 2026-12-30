@@ -113,6 +113,8 @@ export function revisedAutomationMoveFields(
     (group) =>
       // Pausing the original to stop double runs must not pause the copy.
       !group.includes('enabled') &&
+      // The destination sets this for its own project; a null from here would erase it.
+      !group.includes('sourceContext') &&
       !copyHolds(copy, definition, group) &&
       !(seen && copyHolds(seen, definition, group))
   )
