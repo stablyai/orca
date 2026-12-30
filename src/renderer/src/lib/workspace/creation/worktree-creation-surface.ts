@@ -34,7 +34,7 @@ export function isInstantFolderWorktreeCreation(
   )
 }
 
-export type WorktreeCreationSurfaceInput = {
+type WorktreeCreationSurfaceInput = {
   activeView: UISlice['activeView']
   activePendingCreationId: string | null
   hasActivePendingCreation: boolean

@@ -39,6 +39,7 @@ import {
 } from './MobileSessionRowCustomKeys'
 import { useKeyboardButtonPresses } from './use-keyboard-button-presses'
 import { useKeyboardHoldRelease } from './use-keyboard-hold-release'
+import { PhoneDockPanelSlide } from './PhoneDockPanelSlide'
 import {
   MobileTerminalPhoneDockKeys,
   type MobileTerminalPhoneDockKeysController
@@ -218,20 +219,22 @@ export function MobileSessionAccessoryKeys({
     const expanded = dockHeight !== null
     return (
       <>
-        {/* Mounted only while open, above the toolbar, so assistive tech reads it before the pill. */}
-        {expanded ? (
-          <MobileTerminalPhoneDockKeys
-            controller={controller}
-            height={dockHeight}
-            smartKeys={latestSmartKeys}
-            preparePress={prepareBuiltInPress}
-            keyboardPresses={keyboardPresses}
-            keyboardHold={keyboardHold}
-            sendSmartKey={sendSmartKey}
-            moreRef={moreRef}
-            onCollapse={onCollapseDock ?? (() => {})}
-          />
-        ) : null}
+        {/* Before the toolbar, so assistive tech reads the open keys before the pill. */}
+        <PhoneDockPanelSlide height={dockHeight} insets={controller.screenLayout.insets}>
+          {(height) => (
+            <MobileTerminalPhoneDockKeys
+              controller={controller}
+              height={height}
+              smartKeys={latestSmartKeys}
+              preparePress={prepareBuiltInPress}
+              keyboardPresses={keyboardPresses}
+              keyboardHold={keyboardHold}
+              sendSmartKey={sendSmartKey}
+              moreRef={moreRef}
+              onCollapse={onCollapseDock ?? (() => {})}
+            />
+          )}
+        </PhoneDockPanelSlide>
         <MobileTerminalToolbar
           controller={controller}
           touch={touch}

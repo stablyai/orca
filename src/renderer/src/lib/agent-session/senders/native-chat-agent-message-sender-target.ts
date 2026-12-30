@@ -21,7 +21,7 @@ import { locateLegacyAgentMessageSender } from './native-chat-agent-message-send
 /** Product switch: a terminal sender whose terminal exited or was respawned. 'host-lookup' keeps
  *  the host's own lookup on click, which may open the shell restored in its old pane; 'plain'
  *  shows the name without a link. */
-export const GONE_TERMINAL_SENDER_CLICK: 'host-lookup' | 'plain' = 'host-lookup'
+const GONE_TERMINAL_SENDER_CLICK: 'host-lookup' | 'plain' = 'host-lookup'
 
 /** The one answer a card's avatar, link and click read, on every host. */
 export type AgentMessageSenderTarget =

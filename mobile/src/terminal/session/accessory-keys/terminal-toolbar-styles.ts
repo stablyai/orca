@@ -219,11 +219,11 @@ export const terminalToolbarStylesSheet = themedStyleSheet((colors) => ({
     alignSelf: 'flex-start'
   },
   // The floating pad.
+  padLayer: { zIndex: 30 },
   pad: {
     position: 'absolute',
     width: DIRECTION_PAD_WIDTH,
-    alignItems: 'center',
-    zIndex: 30
+    alignItems: 'center'
   },
   padHandleRow: {
     height: DIRECTION_PAD_HANDLE_HEIGHT,
