@@ -1,4 +1,5 @@
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
+import { isTwinWorkspace } from '@/lib/workspace/ownership/resolve-owner'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { useAppStore } from '@/store'
 import type { AgentSessionContinuationRequest } from '#shared/agent-session/conversation-context/agent-session-continuation'
@@ -18,7 +19,8 @@ export function nativeChatHandOffWorkspace(
   const state = useAppStore.getState()
   const hostId = getKnownExecutionHostIdForWorktree(state, worktreeId)
   const moved = findNativeChatMovedCheckout(state, tabId, worktreeId, hostId)
-  return moved
+  // The launch gets no host, so it could not tell which of two hosts' workspaces is meant.
+  return moved && !isTwinWorkspace(state, moved.id)
     ? { worktreeId: moved.id, workspacePath: moved.path, initialCwd: moved.path }
     : { worktreeId, workspacePath: worktreePath, initialCwd: worktreePath, groupId }
 }
