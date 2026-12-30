@@ -115,7 +115,8 @@ export function matchesActivityInboxSearch(entry: ActivityInboxEntry, rawQuery: 
           bot?.name,
           thread?.paneTitle,
           thread?.repo?.displayName,
-          thread?.worktree.displayName
+          thread?.worktree.displayName,
+          thread?.worktree.branch
         ])
       )
     }
