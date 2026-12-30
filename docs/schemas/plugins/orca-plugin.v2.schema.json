@@ -1712,7 +1712,12 @@
             "workspace:create",
             "automation:read",
             "automation:write",
-            "history:read"
+            "history:read",
+            "google:accounts",
+            "google:gmail:read",
+            "google:gmail:draft",
+            "google:calendar:read",
+            "google:calendar:write"
           ],
           "description": "Capability granted on user consent.",
           "x-orca-since": "1.4.160",
@@ -1731,8 +1736,52 @@
             "workspace:create": "1.4.259",
             "automation:read": "1.4.259",
             "automation:write": "1.4.259",
-            "history:read": "1.4.259"
+            "history:read": "1.4.259",
+            "google:accounts": "1.4.329",
+            "google:gmail:read": "1.4.329",
+            "google:gmail:draft": "1.4.329",
+            "google:calendar:read": "1.4.329",
+            "google:calendar:write": "1.4.329"
           }
+        },
+        "scope": {
+          "type": "object",
+          "properties": {
+            "accounts": {
+              "maxItems": 50,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "description": "Only these connected Google account references or addresses.",
+              "x-orca-since": "1.4.329"
+            },
+            "mail": {
+              "type": "string",
+              "enum": [
+                "all",
+                "inbox"
+              ],
+              "description": "Restrict Gmail reads to the inbox or allow the whole mailbox.",
+              "x-orca-since": "1.4.329"
+            },
+            "calendarIds": {
+              "maxItems": 100,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1024
+              },
+              "description": "Only these Google calendar ids.",
+              "x-orca-since": "1.4.329"
+            }
+          },
+          "additionalProperties": false,
+          "description": "Optional limits on what this Google grant may reach.",
+          "x-orca-since": "1.4.329"
         }
       },
       "required": [

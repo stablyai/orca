@@ -95,7 +95,16 @@ export type PluginHostListEntry = {
   devChangeCount?: number
   official: boolean
   bundled: boolean
-  capabilities: { kind: string; description: string }[]
+  capabilities: {
+    kind: string
+    description: string
+    /** Present on hosts that send scoped grants. */
+    scope?: {
+      accounts?: string[]
+      mail?: 'all' | 'inbox'
+      calendarIds?: string[]
+    }
+  }[]
   panels: PluginHostPanel[]
   /** Absent on hosts that predate custom editors. */
   customEditors?: PluginHostCustomEditor[]

@@ -67,6 +67,45 @@ const changes: [string, (api: GoogleApi) => Promise<unknown>][] = [
   ['deleting', (api) => deleteCalendarEvent(api, { ref: 'meeting', notify: false, now: NOW })]
 ]
 
+it('refuses to write a different event version than the person confirmed', async () => {
+  let writes = 0
+  const api: GoogleApi = {
+    email: EMAIL,
+    get: async (_service, _url, read) => {
+      const value = read(event())
+      if (value === null) {
+        throw new Error('unreadable fake response')
+      }
+      return value
+    },
+    find: async (_service, _url, read) => {
+      const value = read({ id: EMAIL, timeZone: 'UTC' })
+      if (value === null) {
+        throw new Error('unreadable fake response')
+      }
+      return value
+    },
+    send: async () => {
+      writes += 1
+      throw new Error('unexpected write')
+    },
+    bytes: async () => new Uint8Array()
+  }
+
+  await expect(
+    updateCalendarEvent(api, {
+      ref: 'meeting',
+      title: 'Changed',
+      with: [],
+      without: [],
+      notify: false,
+      condition: { etag: '"stale-version"' },
+      now: NOW
+    })
+  ).rejects.toMatchObject({ status: 412 })
+  expect(writes).toBe(0)
+})
+
 it.each(changes)('preserves a concurrent event change when %s', async (_name, change) => {
   let saved: ReturnType<typeof event> | null = event()
   const api = await googleApi(EMAIL, {

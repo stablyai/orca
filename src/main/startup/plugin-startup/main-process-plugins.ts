@@ -162,6 +162,13 @@ export async function initializeMainProcessPlugins(
       statusBar: new PluginStatusBarState(),
       appearance,
       editorTypography: createPluginEditorTypographySource(store),
+      google: async () => {
+        const { createPluginGoogleHostService } =
+          await import('../../plugins/workers/host-api/plugin-host-google-service')
+        return createPluginGoogleHostService({
+          accountRefKeyPath: join(pluginsDataDir, 'google-account-ref.key')
+        })
+      },
       bundledPluginRoot
     })
     const pluginService = core.pluginService

@@ -16,6 +16,7 @@ import {
   type ValidDiscoveredPlugin
 } from './discovery/plugin-discovery'
 import { PluginAuditLog, type PluginAuditEntry } from './logging/plugin-audit-log'
+import type { PluginGoogleHostService } from './workers/host-api/plugin-host-google-binding'
 import { PluginContentVerifier } from './artifacts/plugin-content-integrity'
 import type { PluginRuntimeDelegate } from './workers/host-api/plugin-host-service-bindings'
 import {
@@ -58,6 +59,8 @@ import { PluginInstallationState } from './installation/plugin-installation-stat
 export class PluginService {
   readonly options: PluginServiceOptions
   private readonly audit: PluginAuditLog
+  private googleHost: PluginGoogleHostService | null = null
+  private googleHostPromise: Promise<PluginGoogleHostService | null> | null = null
   private readonly workerController: LazyPluginWorkerController
   private readonly contentVerifier = new PluginContentVerifier()
   readonly contentPacks: ReturnType<typeof createPluginContentPacks>
@@ -94,7 +97,7 @@ export class PluginService {
       log: (pluginKey) => this.installed.captureLog(pluginKey, 'warn'),
       runtimeDelegate: () => this.runtimeDelegate
     })
-    this.hostCall = createPluginServiceHostCall((pluginKey, caller) =>
+    this.hostCall = createPluginServiceHostCall(async (pluginKey, caller) =>
       resolvePluginServiceHostCallPolicy({
         pluginKey,
         caller,
@@ -105,6 +108,7 @@ export class PluginService {
         panels: pluginPanelBridgeServices(this.panelBridge),
         sinks: this.options,
         audit: this.audit,
+        google: await this.resolveGoogleHost(),
         log: (pluginKey) => this.installed.captureLog(pluginKey, 'info')
       })
     )
@@ -131,6 +135,23 @@ export class PluginService {
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
       onStateChanged: () => this.notifyChanged(false)
     })
+  }
+
+  /** The Google host bridge is lazy so the plugin bootstrap does not put it in the static main graph. */
+  private async resolveGoogleHost(): Promise<PluginGoogleHostService | null> {
+    const configured = this.options.google
+    if (this.googleHost || !configured) {
+      return this.googleHost
+    }
+    this.googleHostPromise ??= Promise.resolve(
+      typeof configured === 'function' ? configured() : configured
+    )
+      .then((service) => {
+        this.googleHost = service
+        return service
+      })
+      .catch(() => null)
+    return this.googleHostPromise
   }
 
   setRuntimeDelegate(delegate: PluginRuntimeDelegate | null): void {

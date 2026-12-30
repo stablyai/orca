@@ -24,7 +24,13 @@ export type PluginHostMethodSpec<
    *  count it. Promotion deletes the flag and sets `since`. */
   proposed?: true
   /** Machine-readable resource boundary enforced by the host binding. */
-  scope: 'active-workspace' | 'any-workspace' | 'explicit-terminal' | 'plugin-private' | 'desktop'
+  scope:
+    | 'active-workspace'
+    | 'any-workspace'
+    | 'explicit-terminal'
+    | 'plugin-private'
+    | 'desktop'
+    | 'google-account'
   /** Null: no capability; consent and the surface still gate the call. */
   capability: PluginCapabilityKind | null
   /** A second capability a call needs when it passes the named param. */

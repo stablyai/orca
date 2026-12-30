@@ -26,6 +26,7 @@ import type {
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
 import { getPluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
 import type { PluginServiceOptions } from '../plugin-service-options'
+import type { PluginGoogleHostService } from '../workers/host-api/plugin-host-google-binding'
 
 type PluginHostCallRuntime = {
   executePluginHostCallRequest: typeof executePluginHostCallRequest
@@ -119,10 +120,12 @@ export function resolvePluginServiceHostCallPolicy(input: {
   sinks: Pick<PluginServiceOptions, 'statusBar' | 'appearance' | 'editorTypography'>
   audit: PluginAuditLog
   log?: (pluginKey: string) => (line: string) => void
+  google?: PluginGoogleHostService | null
 }): PluginHostCallPolicy {
   const plugin = input.findApprovedPlugin(input.pluginKey)
   return {
     grantedCapabilities: plugin ? capabilityKinds(plugin.manifest.capabilities) : null,
+    grants: plugin?.manifest.capabilities ?? null,
     allowProposed: plugin?.isDev === true,
     services:
       input.runtimeDelegate && hostCallRuntime
@@ -137,6 +140,7 @@ export function resolvePluginServiceHostCallPolicy(input: {
             statusBar: input.sinks.statusBar,
             appearance: input.sinks.appearance,
             editorTypography: input.sinks.editorTypography,
+            google: input.google ?? null,
             declaredStatusBarItemIds: plugin?.manifest.contributes.statusBarItems.map(
               (item) => item.id
             ),
@@ -180,7 +184,10 @@ export type PluginServiceHostCall = (
 
 /** PluginService's one host-call entry: authenticate the request, then bind policy per call. */
 export function createPluginServiceHostCall(
-  policy: (pluginKey: string, caller: PluginHostCaller | undefined) => PluginHostCallPolicy
+  policy: (
+    pluginKey: string,
+    caller: PluginHostCaller | undefined
+  ) => PluginHostCallPolicy | Promise<PluginHostCallPolicy>
 ): PluginServiceHostCall {
   return async (pluginKey, method, params, surface, caller) => {
     const runtime = await loadPluginHostCallRuntime()

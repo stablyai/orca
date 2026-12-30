@@ -179,7 +179,8 @@ export function usePluginPageModel({
     : (listing?.release?.capabilities?.map((kind) => ({ kind, description: kind })) ??
       shownPreview?.manifest.capabilities.map((capability) => ({
         kind: capability.kind,
-        description: capability.kind
+        description: capability.kind,
+        ...(capability.scope ? { scope: capability.scope } : {})
       })) ??
       null)
 

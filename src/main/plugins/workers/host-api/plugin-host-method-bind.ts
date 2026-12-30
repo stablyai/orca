@@ -3,9 +3,12 @@ import type { PluginHostMethodSpec } from '../../../../shared/plugins/workers/pl
 import type { PluginHostCallScope } from './plugin-host-call-scope'
 import type { PluginSurface } from '../../../../shared/plugins/frames/plugin-protocol'
 import type { PluginHostServices } from './plugin-host-method-bindings'
+import type { PluginCapability } from '#shared/plugins/capabilities/plugin-capabilities'
 
 export type PluginHostMethodContext = {
   pluginId: string
+  /** Full consented grants for this call, preserving scoped fields. */
+  grantedCapabilities?: readonly PluginCapability[] | null
   /** Who called: frames (panel, editor) see less than a full-access worker. */
   surface: PluginSurface
   services: PluginHostServices

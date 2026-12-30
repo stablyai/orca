@@ -5,7 +5,10 @@ import {
   gatePluginHostCall as decidePluginHostCall,
   missingPluginParamCapability
 } from '../../../../shared/plugins/capabilities/plugin-capability-gate'
-import type { PluginCapabilityKind } from '../../../../shared/plugins/capabilities/plugin-capabilities'
+import type {
+  PluginCapability,
+  PluginCapabilityKind
+} from '#shared/plugins/capabilities/plugin-capabilities'
 import { isPluginJsonObject } from '../../../../shared/plugins/manifest/plugin-json-object'
 import type {
   PluginHostCallOutcome,
@@ -37,6 +40,8 @@ export type ExecutePluginHostCallInput = {
   surface: PluginSurface
   /** Consented capability kinds; null = unknown/disabled/consent-stale. */
   grantedCapabilities: readonly PluginCapabilityKind[] | null
+  /** Full consented grants, including scopes; older callers may omit. */
+  grants?: readonly PluginCapability[] | null
   /** A development plugin, which may call proposed methods. */
   allowProposed?: boolean
   services: PluginHostServices | null
@@ -54,6 +59,7 @@ export async function executePluginHostCall(
   const gate = decidePluginHostCall(
     {
       grantedCapabilities: input.grantedCapabilities,
+      grants: input.grants,
       surface: input.surface,
       allowProposed: input.allowProposed
     },
@@ -122,8 +128,13 @@ export async function executePluginHostCall(
     scope.assertActive()
     const validated = await prepared.execute({
       pluginId: input.pluginId,
+      grantedCapabilities: input.grants ?? null,
       surface: input.surface,
-      services,
+      services: {
+        ...services,
+        audit: input.audit,
+        ...(input.grants ? { grantedCapabilities: input.grants } : {})
+      },
       scope
     })
     if (!validated) {

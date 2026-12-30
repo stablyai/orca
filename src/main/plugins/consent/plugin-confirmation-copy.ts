@@ -69,6 +69,81 @@ export function pluginConfirmationCopy(
   pluginName: string,
   subject: PluginConfirmationSubject
 ): PluginActionConfirmationRequest {
+  if (subject.kind === 'google.calendar') {
+    const action = translateMain(
+      `plugins.actionConfirmation.googleCalendar.${subject.action}`,
+      subject.action === 'create'
+        ? 'create'
+        : subject.action === 'update'
+          ? 'update'
+          : subject.action === 'delete'
+            ? 'delete'
+            : 'answer'
+    )
+    const lines = [
+      translateMain('plugins.actionConfirmation.googleCalendar.account', 'Account: {{account}}', {
+        account: excerpt(subject.accountEmail, NAME_MAX)
+      }),
+      translateMain(
+        'plugins.actionConfirmation.googleCalendar.calendar',
+        'Calendar: {{calendar}}',
+        {
+          calendar: excerpt(subject.calendarName || subject.calendarId, NAME_MAX)
+        }
+      ),
+      ...(subject.eventSummary
+        ? [
+            translateMain('plugins.actionConfirmation.googleCalendar.event', 'Event: {{event}}', {
+              event: excerpt(subject.eventSummary, NAME_MAX)
+            })
+          ]
+        : []),
+      ...(subject.start || subject.end
+        ? [
+            translateMain(
+              'plugins.actionConfirmation.googleCalendar.when',
+              'Time: {{start}} – {{end}}',
+              {
+                start: excerpt(subject.start ?? '', NAME_MAX),
+                end: excerpt(subject.end ?? '', NAME_MAX)
+              }
+            )
+          ]
+        : []),
+      ...(subject.response
+        ? [
+            translateMain(
+              'plugins.actionConfirmation.googleCalendar.response',
+              'Response: {{response}}',
+              {
+                response: subject.response
+              }
+            )
+          ]
+        : []),
+      ...(subject.change
+        ? [
+            translateMain(
+              'plugins.actionConfirmation.googleCalendar.change',
+              'Change: {{change}}',
+              { change: excerpt(subject.change, NAME_MAX) }
+            )
+          ]
+        : [])
+    ]
+    return {
+      message: translateMain(
+        'plugins.actionConfirmation.googleCalendar.message',
+        '{{plugin}} wants to {{action}} a Google Calendar event',
+        { plugin: pluginName, action }
+      ),
+      detail: lines.join('\n'),
+      confirmLabel: translateMain(
+        'plugins.actionConfirmation.googleCalendar.confirm',
+        subject.action === 'delete' ? 'Delete' : subject.action === 'update' ? 'Change' : 'Confirm'
+      )
+    }
+  }
   const values = { plugin: pluginName, automation: excerpt(subject.automation.name, NAME_MAX) }
   const identity = automationIdentity(subject.automation)
   if (subject.kind === 'automation.delete') {

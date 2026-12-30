@@ -11,6 +11,8 @@ import {
   GitBranch,
   GitBranchPlus,
   History,
+  CalendarDays,
+  Mail,
   KeyRound,
   Palette,
   ScrollText,
@@ -38,7 +40,12 @@ const CAPABILITY_ICONS: Record<string, LucideIcon> = {
   'appearance:write': Palette,
   'automation:read': Workflow,
   'automation:write': Workflow,
-  'history:read': History
+  'history:read': History,
+  'google:accounts': KeyRound,
+  'google:gmail:read': Mail,
+  'google:gmail:draft': Mail,
+  'google:calendar:read': CalendarDays,
+  'google:calendar:write': CalendarDays
 }
 
 export const PLUGIN_EDITOR_ICON = FilePen
@@ -47,7 +54,7 @@ export function pluginCapabilityIcon(kind: string): LucideIcon {
   return CAPABILITY_ICONS[kind] ?? ShieldCheck
 }
 
-type PluginAccessArea = 'workspaces' | 'agents' | 'terminals' | 'automations' | 'history'
+type PluginAccessArea = 'workspaces' | 'agents' | 'terminals' | 'automations' | 'history' | 'google'
 type PluginAccessAreaTag = { key: string; icon: LucideIcon; label: string }
 
 const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' | 'data'> = {
@@ -61,6 +68,11 @@ const AREA_OF: Record<string, PluginAccessArea | 'appearance' | 'notifications' 
   'automation:read': 'automations',
   'automation:write': 'automations',
   'history:read': 'history',
+  'google:accounts': 'google',
+  'google:gmail:read': 'google',
+  'google:gmail:draft': 'google',
+  'google:calendar:read': 'google',
+  'google:calendar:write': 'google',
   'appearance:write': 'appearance',
   'notifications:show': 'notifications',
   'storage:own': 'data',
@@ -94,6 +106,11 @@ function areaTag(area: (typeof AREA_OF)[string], t: Translate): Omit<PluginAcces
       return {
         icon: History,
         label: t('auto.components.settings.PluginInstallConsent.area.history', 'History')
+      }
+    case 'google':
+      return {
+        icon: ShieldCheck,
+        label: t('auto.components.settings.PluginInstallConsent.area.google', 'Google')
       }
     case 'appearance':
       return {
@@ -129,6 +146,7 @@ export function pluginAccessAreaTags(
     'terminals',
     'automations',
     'history',
+    'google',
     'appearance',
     'notifications',
     'data'

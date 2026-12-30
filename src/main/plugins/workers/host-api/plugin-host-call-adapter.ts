@@ -15,7 +15,7 @@ const pluginHostCallRequestSchema = lazyZodSchema(() =>
 
 export type PluginHostCallPolicy = Pick<
   ExecutePluginHostCallInput,
-  'grantedCapabilities' | 'allowProposed' | 'services' | 'audit' | 'scope'
+  'grantedCapabilities' | 'grants' | 'allowProposed' | 'services' | 'audit' | 'scope'
 >
 
 export type ResolvePluginHostCallPolicy = (

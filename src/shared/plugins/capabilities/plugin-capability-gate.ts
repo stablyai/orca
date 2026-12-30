@@ -3,7 +3,7 @@ import {
   pluginHostMethodOffered,
   type PluginHostMethodSpec
 } from '../workers/plugin-host-method-spec'
-import type { PluginCapabilityKind } from './plugin-capabilities'
+import type { PluginCapability, PluginCapabilityKind } from './plugin-capabilities'
 import type { PluginSurface } from '../frames/plugin-protocol'
 
 /**
@@ -30,6 +30,8 @@ export type PluginGateDecision =
 export type PluginGateSubject = {
   /** Null for unknown/invalid/disabled plugins or missing/stale consent. */
   grantedCapabilities: readonly PluginCapabilityKind[] | null
+  /** Full grants, including optional scope; absent keeps the kind-only gate for older callers. */
+  grants?: readonly PluginCapability[] | null
   /** Frames (panels, editors) have fewer callable methods than workers. */
   surface: PluginSurface
   /** Development plugins may call proposed (not yet frozen) methods. */
@@ -63,7 +65,18 @@ export function gatePluginHostCall(subject: PluginGateSubject, method: string): 
       error: 'plugin is not enabled with current consent'
     }
   }
-  if (spec.capability !== null && !subject.grantedCapabilities.includes(spec.capability)) {
+  if (
+    spec.capability !== null &&
+    !subject.grantedCapabilities.includes(spec.capability) &&
+    !(subject.grants ?? []).some((grant) => grant.kind === spec.capability)
+  ) {
+    if (spec.capability.startsWith('google:')) {
+      return {
+        granted: false,
+        code: 'not_permitted',
+        error: `plugin does not have the "${spec.capability}" capability`
+      }
+    }
     return {
       granted: false,
       code: 'capability_denied',

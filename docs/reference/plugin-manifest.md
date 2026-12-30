@@ -251,7 +251,11 @@ A host API the plugin may call once the user consents.
 
 | Field | Type | Required | Since | Description |
 | --- | --- | --- | --- | --- |
-| `kind` | `"workspace:read"` \| `"workspace:write"` \| `"agent:read"` \| `"agent:launch"` \| `"terminal:send"` \| `"terminal:read"` \| `"notifications:show"` \| `"storage:own"` \| `"secrets:own"` \| `"settings:own"` \| `"appearance:write"` \| `"workspace:create"` \| `"automation:read"` \| `"automation:write"` \| `"history:read"` | yes | 1.4.160 | Capability granted on user consent. |
+| `kind` | `"workspace:read"` \| `"workspace:write"` \| `"agent:read"` \| `"agent:launch"` \| `"terminal:send"` \| `"terminal:read"` \| `"notifications:show"` \| `"storage:own"` \| `"secrets:own"` \| `"settings:own"` \| `"appearance:write"` \| `"workspace:create"` \| `"automation:read"` \| `"automation:write"` \| `"history:read"` \| `"google:accounts"` \| `"google:gmail:read"` \| `"google:gmail:draft"` \| `"google:calendar:read"` \| `"google:calendar:write"` | yes | 1.4.160 | Capability granted on user consent. |
+| `scope` | object | no | 1.4.329 | Optional limits on what this Google grant may reach. |
+| `scope.accounts` | string[] | no | 1.4.329 | Only these connected Google account references or addresses. |
+| `scope.mail` | `"all"` \| `"inbox"` | no | 1.4.329 | Restrict Gmail reads to the inbox or allow the whole mailbox. |
+| `scope.calendarIds` | string[] | no | 1.4.329 | Only these Google calendar ids. |
 
 ## Screenshot
 
