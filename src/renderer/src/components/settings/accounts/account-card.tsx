@@ -6,6 +6,7 @@ import { Badge } from '../../ui/badge'
 import { Button } from '../../ui/button'
 import { LoadingSpinner } from '../../ui/LoadingSpinner'
 import { Popover, PopoverContent, PopoverTrigger } from '../../ui/popover'
+import { useTrackAccountAction } from './account-action-telemetry'
 import { returnFocusToCard } from './account-card-focus'
 import { AccountTextTooltip } from './account-cut-text'
 import { AccountFactsLine, useCutLine } from './account-facts-line'
@@ -23,11 +24,6 @@ export function AccountCardTag({ children }: { children: ReactNode }): React.JSX
       <span className="truncate">{children}</span>
     </Badge>
   )
-}
-
-/** What kind of account a name is, small and quiet beside it. */
-export function AccountNameNote({ children }: { children: ReactNode }): React.JSX.Element {
-  return <span className="shrink-0 text-xs font-normal text-muted-foreground">{children}</span>
 }
 
 /** Stands in for account cards while there are none to show, such as no saved accounts yet. */
@@ -57,6 +53,7 @@ export function AccountCard({
   notes,
   info,
   usage,
+  offer,
   action,
   menu,
   onSelect,
@@ -85,6 +82,8 @@ export function AccountCard({
   notes?: readonly (string | null | undefined)[]
   info?: ReactNode
   usage?: ReactNode
+  /** Something this account can also do, always in view beside its usage. */
+  offer?: ReactNode
   /** The one thing to do about this row, always in view; it stands where usage would. */
   action?: ReactNode
   menu?: ReactNode
@@ -93,6 +92,7 @@ export function AccountCard({
   selectDisabled?: boolean
 }): React.JSX.Element {
   const t = useTranslate()
+  const trackAction = useTrackAccountAction()
   const [nameCut, measureName] = useNativeChatClippedLine(false)
   const [factsCut, measureFacts] = useCutLine()
   const plainTitle = typeof title === 'string' ? title : null
@@ -148,7 +148,13 @@ export function AccountCard({
       <span role="status" className="sr-only">
         {active ? `${currentText} · ${identity}` : null}
       </span>
-      <div className="flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto] @max-[460px]:gap-y-1">
+      <div
+        className={cn(
+          'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[460px]:grid @max-[460px]:grid-cols-[minmax(0,1fr)_auto_auto] @max-[460px]:gap-y-1',
+          // The offer takes its own line before the name has to give way to it.
+          offer && '@min-[460px]:@max-[640px]:flex-wrap @min-[460px]:@max-[640px]:gap-y-1'
+        )}
+      >
         <div className="flex min-w-0 flex-1 flex-col items-start @max-[460px]:contents">
           {(info || problem) && !editing ? (
             <Popover>
@@ -249,6 +255,7 @@ export function AccountCard({
                   if (event.currentTarget === document.activeElement) {
                     returnFocusToCard(event.currentTarget)
                   }
+                  trackAction('switch')
                   onSelect()
                 }}
                 className="relative min-w-16"
@@ -268,6 +275,11 @@ export function AccountCard({
           ) : null}
           {action}
         </div>
+        {offer && !action ? (
+          <div className="flex shrink-0 items-center @max-[460px]:col-span-full @max-[460px]:mb-1 @min-[460px]:@max-[640px]:order-last @min-[460px]:@max-[640px]:basis-full">
+            {offer}
+          </div>
+        ) : null}
         {usage && !action ? (
           <div className="flex min-w-0 shrink-0 items-center justify-end gap-1.5 empty:hidden @max-[460px]:col-span-full @max-[460px]:justify-start">
             {usage}

@@ -104,14 +104,17 @@ it('asks after a conflict between WSL distro spellings ends, and claims no accou
   expect(useAppStore.getState().codexRestartNoticeByPtyId).toMatchObject({
     recorded: {
       previousAccountLabel: 'same@example.test (Team a)',
-      nextAccountLabel: 'System default'
+      nextAccountLabel: 'Codex CLI login'
     },
-    late: { previousAccountLabel: 'same@example.test (Team c)', nextAccountLabel: 'System default' }
+    late: {
+      previousAccountLabel: 'same@example.test (Team c)',
+      nextAccountLabel: 'Codex CLI login'
+    }
   })
 
   await act(() => result.current.handleSelectAccount('b', target))
   const unrecorded = useAppStore.getState().codexRestartNoticeByPtyId[onWslHost]
   expect(unrecorded).toMatchObject({ nextAccountId: 'b' })
-  // Not null: that would claim the terminal runs on System default.
+  // Not null: that would claim the terminal runs on the Codex CLI login.
   expect(unrecorded).not.toHaveProperty('previousAccountId')
 })
