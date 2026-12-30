@@ -43,6 +43,15 @@ export function replaceAgentSessionRecordOptions(
     return {
       ...rest,
       options: { ...replacement.options },
+      ...(replacement.pendingModelChange
+        ? {
+            lastModelPick: {
+              fromModel: replacement.pendingModelChange.fromModel,
+              toModel: replacement.pendingModelChange.toModel,
+              changedBy: { at: replacement.pendingModelChange.changedBy.at }
+            }
+          }
+        : {}),
       ...(nextPending ? { pendingModelChange: nextPending } : {}),
       updatedAt: replacement.now
     }
@@ -105,11 +114,18 @@ export function pickAgentSessionOption(
   const { ultracode, ...options } = record.options ?? {}
   // An older client turns Ultracode on by picking it as the level, over whatever was set before.
   const replaced = ultracode === undefined || (key === 'effort' && value === ULTRACODE_EFFORT)
-  return replaceAgentSessionRecordOptions(record, {
+  const next = replaceAgentSessionRecordOptions(record, {
     ...at,
     options: { ...options, ...(replaced ? {} : { ultracode }), [key]: value },
     ...(key === 'model' ? { pendingModelChange: null } : {})
   })
+  if (key !== 'model' || options.model === value) {
+    return next
+  }
+  return {
+    ...next,
+    lastModelPick: { fromModel: options.model, toModel: value, changedBy: { at: at.now } }
+  }
 }
 
 /** Fill only missing options for the still-current model; explicit picks always win. */

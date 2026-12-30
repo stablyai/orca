@@ -173,8 +173,10 @@ export function start(
         const live = attempts.get(id)
         const attempt = live?.identity === key ? live : undefined
         // An unconfirmed final send may already have started the continuation.
+        if (attempt?.unconfirmed) {
+          return false
+        }
         const sessionClear = () =>
-          !attempt?.unconfirmed &&
           record !== null &&
           record.location.executionHostId === store.hostId &&
           isUsageLimitChatOpen(store, id) &&

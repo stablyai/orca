@@ -17,13 +17,9 @@ import { usageLimitRefusal } from '../../delivery/structured-agent-session-queue
 import {
   HOST_TEST_NOW as NOW,
   HOST_TEST_SESSION as SESSION,
-  HOST_TEST_THREAD as THREAD,
   hostTestMessage
 } from './structured-agent-session-host-test-data.test-fixture'
-import {
-  createQueuedMessageTestRig,
-  type QueuedMessageTestRig
-} from './structured-agent-session-queued-message-rig.test-fixture'
+import { createQueuedMessageTestRig } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
   eventually,
   type RigSendOptions
@@ -34,6 +30,8 @@ import {
 } from './structured-agent-session-usage-limited-turn.test-fixture'
 import {
   LIMITED,
+  completeTurn,
+  pickComposerModel,
   seedUsageLimitedChat,
   switchUsageLimitedChatModel,
   publishedQueue,
@@ -63,30 +61,6 @@ function taskBrief(dispatchId = 'dispatch'): RigSendOptions {
   }
 }
 
-async function completeTurn(
-  current: QueuedMessageTestRig,
-  journal: Awaited<ReturnType<QueuedMessageTestRig['host']['conversation']>>['journal'],
-  fence: () => number,
-  id: string,
-  at: number,
-  turnId: string
-) {
-  await current.settleAccepted(id, turnId)
-  await journal.appendItem(
-    { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 },
-    {
-      kind: 'turn',
-      turnId,
-      userItemId: agentJournalSubmissionKey(id),
-      state: 'completed',
-      outcome: 'success',
-      startedAt: at,
-      completedAt: at
-    },
-    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
-  )
-}
-
 async function manualPickChat({
   sessionId = SESSION,
   reset = NOW + 3_600_000,
@@ -105,7 +79,7 @@ async function manualPickChat({
   sessionId?: string
   reset?: number | null
   switchingOn?: boolean
-  model?: string
+  model?: string | null
 } = {}) {
   let clock = NOW
   let selected = 'a'
@@ -220,9 +194,10 @@ async function manualPickChat({
       await current.host.usageLimitContinue.tick()
       return hostContinues()
     },
-    switchModel: async (nextModel: string, offset: number) => {
+    switchModel: async (nextModel: string, offset: number, composer = false) => {
       clock = NOW + offset
-      await switchUsageLimitedChatModel(current, sessionId, nextModel, clock)
+      const pick = composer ? pickComposerModel : switchUsageLimitedChatModel
+      await pick(current, sessionId, nextModel, clock)
     }
   }
 }
@@ -483,25 +458,35 @@ it('still releases group mail after the group wait on a resetless limit with swi
   expect((await publishedQueue(host, sessionId)).messages).toEqual([])
 })
 
-it.each([SESSION, 'bot-group-member-model-switch'])(
+it.each([
+  [SESSION, 'old-model', undefined, false],
+  ['bot-group-member-model-switch', 'old-model', undefined, false],
+  ['bot-group-member-reported', null, 'reported', false],
+  ['bot-group-member-unknown', null, undefined, false],
+  ['bot-group-member-composer-reported', null, 'reported', true],
+  ['bot-group-member-composer-unknown', null, undefined, true]
+] as const)(
   'releases the limit hold and its mail once the chat switches models (%s)',
-  async (sessionId) => {
-    const chat = await manualPickChat({
-      sessionId,
-      reset: NOW + 3_600_000,
-      read: true,
-      model: 'old-model'
-    })
+  async (sessionId, model, reported, composer) => {
+    const chat = await manualPickChat({ sessionId, read: true, model })
+    if (reported) {
+      await chat.current.store.replaceSessionOptions({
+        sessionId,
+        fence: chat.fence(),
+        options: { model: reported },
+        now: NOW + 1000
+      })
+    }
     expect(await chat.current.host.readUsageLimitContinue(sessionId)).toMatchObject({
       state: 'scheduled'
     })
     const mail = await chat.queueAgent('run on the new model', mailNotice())
 
-    await chat.switchModel('new-model', 20_000)
-    expect(chat.current.store.getRecord(sessionId)?.pendingModelChange).toMatchObject({
-      fromModel: 'old-model',
-      toModel: 'new-model'
-    })
+    await chat.switchModel('new-model', 20_000, composer)
+    const record = chat.current.store.getRecord(sessionId)
+    const change = composer ? record?.lastModelPick : record?.pendingModelChange
+    expect(change?.fromModel).toBe(reported ?? model ?? undefined)
+    expect(change?.toModel).toBe('new-model')
     expect(await chat.current.host.readUsageLimitContinue(sessionId)).toBeUndefined()
     expect(await chat.pass(30_000, null)).toEqual([])
     await eventually(async () => {
@@ -527,6 +512,9 @@ it('keeps group mail queued across a model switch until an unconfirmed continue 
     await chat.pass(100_000, reading(0, NOW + 100_000))
     expect(send).toHaveBeenCalledTimes(1)
   })
+  await chat.pass(102_000, reading(0, NOW + 102_000))
+  expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeUndefined()
+  expect(await chat.current.handoff(mail)).toBeUndefined()
   await chat.switchModel('new-model', 105_000)
   await chat.pass(130_000, null)
   expect((await chat.journal()).queuedMessages.releasedMailTurn).toBeUndefined()

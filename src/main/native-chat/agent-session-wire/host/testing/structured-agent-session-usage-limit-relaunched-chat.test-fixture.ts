@@ -49,6 +49,30 @@ export function reading(
   }
 }
 
+export async function completeTurn(
+  current: QueuedMessageTestRig,
+  journal: Awaited<ReturnType<QueuedMessageTestRig['host']['conversation']>>['journal'],
+  fence: () => number,
+  id: string,
+  at: number,
+  turnId: string
+) {
+  await current.settleAccepted(id, turnId)
+  await journal.appendItem(
+    { provider: 'codex', threadId: THREAD, turnId, ordinal: 0 },
+    {
+      kind: 'turn',
+      turnId,
+      userItemId: agentJournalSubmissionKey(id),
+      state: 'completed',
+      outcome: 'success',
+      startedAt: at,
+      completedAt: at
+    },
+    { fence: fence(), turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+}
+
 export async function seedUsageLimitedChat(
   current: QueuedMessageTestRig,
   sessionId: string,
@@ -58,7 +82,8 @@ export async function seedUsageLimitedChat(
     endUnknown,
     window
   }: {
-    model?: string
+    /** null starts a real first turn before a model is saved. */
+    model?: string | null
     reset: number | null
     endUnknown: boolean
     window?: AgentSessionUsageLimitWindow
@@ -68,13 +93,19 @@ export async function seedUsageLimitedChat(
   const cutFence = current.store.getRecord(sessionId)!.lease.runtimeFence
   let limitedUserItemId: string | undefined
   if (model !== undefined) {
-    await current.store.replaceSessionOptions({
-      sessionId,
-      fence: cutFence,
-      options: { ...current.store.getRecord(sessionId)!.options, model },
-      now: NOW
-    })
-    const initial = current.send('first request', undefined, { carried: { model } })
+    if (model !== null) {
+      await current.store.replaceSessionOptions({
+        sessionId,
+        fence: cutFence,
+        options: { ...current.store.getRecord(sessionId)!.options, model },
+        now: NOW
+      })
+    }
+    const initial = current.send(
+      'first request',
+      undefined,
+      model === null ? {} : { carried: { model } }
+    )
     expect(await initial.result).toMatchObject({ ok: true })
     await current.settleAccepted(initial.id, 'first-request')
     limitedUserItemId = agentJournalSubmissionKey(initial.id)
@@ -91,6 +122,26 @@ export async function seedUsageLimitedChat(
     window,
     ...(limitedUserItemId ? { userItemId: limitedUserItemId } : {})
   })
+}
+
+export async function pickComposerModel(
+  current: QueuedMessageTestRig,
+  sessionId: string,
+  model: string,
+  now: number
+): Promise<void> {
+  await current.store.updateRecord(sessionId, {
+    kind: 'pick-option',
+    args: {
+      sessionId,
+      fence: current.store.getRecord(sessionId)!.lease.runtimeFence,
+      key: 'model',
+      value: model,
+      models: undefined,
+      now
+    }
+  })
+  await current.host.usageLimitContinue.tick()
 }
 
 export async function switchUsageLimitedChatModel(

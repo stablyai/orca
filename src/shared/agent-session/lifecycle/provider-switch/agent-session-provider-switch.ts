@@ -88,6 +88,8 @@ export type AgentSessionProviderSwitchFields = {
   /** The confirmed Home agent and the saved bot setup it can override. */
   confirmedHomeKey?: string
   defaultSwitchDismissedAt?: number
+  /** A first turn can lack a saved model. Its later explicit pick must outlive the divider. */
+  lastModelPick?: AgentSessionPendingModelChange
   pendingModelChange?: AgentSessionPendingModelChange
 }
 
@@ -309,6 +311,7 @@ export function hasValidOptionalProviderSwitchFields(record: {
   stagedTargetSelection?: unknown
   confirmedHomeKey?: unknown
   defaultSwitchDismissedAt?: unknown
+  lastModelPick?: unknown
   pendingModelChange?: unknown
 }): boolean {
   return (
@@ -325,6 +328,8 @@ export function hasValidOptionalProviderSwitchFields(record: {
     (record.confirmedHomeKey === undefined || typeof record.confirmedHomeKey === 'string') &&
     (record.defaultSwitchDismissedAt === undefined ||
       isNonNegativeSafeInteger(record.defaultSwitchDismissedAt)) &&
+    (record.lastModelPick === undefined ||
+      isAgentSessionPendingModelChange(record.lastModelPick)) &&
     (record.pendingModelChange === undefined ||
       isAgentSessionPendingModelChange(record.pendingModelChange))
   )

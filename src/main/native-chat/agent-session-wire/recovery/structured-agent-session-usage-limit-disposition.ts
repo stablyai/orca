@@ -1,3 +1,4 @@
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   HostUsageLimitCut,
   MigratedUsageLimitCutRead,
@@ -45,21 +46,34 @@ export function cutPredatesProviderSwitch(
   )
 }
 
+type ModelState = Pick<AgentSessionRecord, 'options' | 'pendingModelChange' | 'lastModelPick'>
+
 /** True when a cut came from a model the chat has since switched away from. */
 export function cutPredatesModelSwitch(
-  record: { options?: { model?: string } } | null | undefined,
-  cut: Pick<HostUsageLimitCut, 'model'> | null | undefined
+  record: ModelState | null | undefined,
+  cut: Pick<HostUsageLimitCut, 'model' | 'turnEndedAt'> | null | undefined
 ): boolean {
+  const model = record?.options?.model
+  if (!cut || model === undefined) {
+    return false
+  }
+  if (cut.model !== undefined) {
+    return model !== cut.model
+  }
+  // A first run can report its default after admission. Only a later explicit change
+  // away from that default (or an unknown model) supersedes a model-less cut.
+  const change = record?.pendingModelChange ?? record?.lastModelPick
   return (
-    cut?.model !== undefined &&
-    record?.options?.model !== undefined &&
-    record.options.model !== cut.model
+    change?.toModel === model &&
+    change.fromModel !== model &&
+    cut.turnEndedAt !== undefined &&
+    change.changedBy.at > cut.turnEndedAt
   )
 }
 
 /** Filters out cuts superseded by an in-chat harness or model switch. */
 export function activeUsageLimitCut(
-  record: { providerSwitchedAtFence?: number; options?: { model?: string } } | null | undefined,
+  record: (ModelState & { providerSwitchedAtFence?: number }) | null | undefined,
   read: HostUsageLimitCut | null
 ): HostUsageLimitCut | null {
   return read && !cutPredatesProviderSwitch(record, read) && !cutPredatesModelSwitch(record, read)
