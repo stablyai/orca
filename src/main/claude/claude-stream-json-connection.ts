@@ -32,11 +32,22 @@ import { isRecord } from '#shared/validation/record'
 /** Bound output draining after proven exit so inherited pipes cannot hold close open. */
 export const CLAUDE_READER_DRAIN_AFTER_EXIT_MS = 2_000
 
-// Start the deadline at exit and share it with close, even when close has to retry.
-function createReaderDrain(readerDone: Promise<void>): () => Promise<void | false> {
+// Exit and close share one bounded drain, even when close has to retry.
+function createReaderDrain(
+  readerDone: Promise<void>,
+  currentPause: () => Promise<void> | undefined
+): () => Promise<void | false> {
   let drain: Promise<void | false> | undefined
-  return () =>
-    (drain ??= withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false))
+  const wait = (): Promise<void | false> =>
+    withTimeout<void | false>(readerDone, CLAUDE_READER_DRAIN_AFTER_EXIT_MS, false)
+  const finish = async (): Promise<void | false> => {
+    const initial = currentPause()
+    const result = await wait()
+    const pause = currentPause()
+    // Only a new journal pause can extend the wait, and only once.
+    return result === false && pause && pause !== initial ? wait() : result
+  }
+  return () => (drain ??= finish())
 }
 
 export type ClaudeStreamJsonLaunch = {
@@ -269,7 +280,7 @@ export async function openClaudeStreamJsonConnection(
     }
   })()
 
-  const drainReader = createReaderDrain(readerDone)
+  const drainReader = createReaderDrain(readerDone, () => readingBarrier?.promise)
 
   managed.onExit(() => handleUnexpectedEnd())
   child.on('error', (error) => {
