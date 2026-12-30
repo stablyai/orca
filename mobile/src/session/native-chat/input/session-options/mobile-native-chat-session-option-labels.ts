@@ -32,6 +32,27 @@ export function mobileModelPillName(
     : label
 }
 
+function withPermissionOriginLabel(
+  descriptor: SessionOptionDescriptor,
+  base: string,
+  t: Translate
+): string {
+  if (descriptor.kind.type !== 'select') {
+    return base
+  }
+  if (descriptor.kind.permissionOrigin === 'project') {
+    return t('components.native-chat.composer.permissionFromProject', '{{mode}} (from project)', {
+      mode: base
+    })
+  }
+  if (descriptor.kind.permissionOrigin === 'folder') {
+    return t('components.native-chat.composer.permissionFromFolder', '{{mode}} (from folder)', {
+      mode: base
+    })
+  }
+  return base
+}
+
 /** The value a drill-in row shows beside its label; desktop lists the choices in place instead. */
 export function mobileSessionOptionSummaryValue(
   descriptor: SessionOptionDescriptor,
@@ -57,10 +78,11 @@ export function mobileSessionOptionSummaryValue(
     }
     if (descriptor.kind.currentValue === 'own') {
       // Name the mode the agent reports running in; until it reports one, name the agent's settings.
-      return reportedPermissionLabel(descriptor, t) ?? agentSettingsLabel(descriptor, t)
+      const base = reportedPermissionLabel(descriptor, t) ?? agentSettingsLabel(descriptor, t)
+      return withPermissionOriginLabel(descriptor, base, t)
     }
     if (isAgentChatPermissionMode(choice.value)) {
-      return mobilePermissionModeLabel(choice.value, t)
+      return withPermissionOriginLabel(descriptor, mobilePermissionModeLabel(choice.value, t), t)
     }
   }
   if (!choice) {
@@ -200,16 +222,25 @@ export function mobileReportedPermissionAccessibleValue(
   t: Translate
 ): string | undefined {
   const mode = descriptor ? reportedPermissionLabel(descriptor, t) : null
-  return mode && descriptor
-    ? t(
-        'components.native-chat.composer.permissionFromAgentSettings',
-        '{{mode}}, from {{agent}} settings',
-        {
-          mode,
-          agent: settingsSourceName(descriptor)
-        }
-      )
-    : undefined
+  if (mode && descriptor) {
+    const reported = t(
+      'components.native-chat.composer.permissionFromAgentSettings',
+      '{{mode}}, from {{agent}} settings',
+      {
+        mode,
+        agent: settingsSourceName(descriptor)
+      }
+    )
+    return withPermissionOriginLabel(descriptor, reported, t)
+  }
+  if (
+    descriptor?.id === 'permissionMode' &&
+    descriptor.kind.type === 'select' &&
+    descriptor.kind.permissionOrigin
+  ) {
+    return mobileSessionOptionSummaryValue(descriptor, t)
+  }
+  return undefined
 }
 
 /** The mode a chat runs in: Own follows what still runs until the next message, then what the agent reports;

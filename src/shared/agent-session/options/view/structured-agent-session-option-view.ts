@@ -64,14 +64,18 @@ export function structuredAgentSessionOptionView(
           { ...modelView, record: cloneStructuredAgentSessionOptionRecord(modelView.record) },
           { interactionMode: requestedMode }
         )
+  const explicitPermission = heldPermission ?? explicit?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID]
   const permissionMode =
     heldPermission ??
     state.permissionMode ??
     requested?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
     seed?.[AGENT_CHAT_PERMISSION_MODE_OPTION_ID] ??
     null
+  const permissionModeOrigin = explicitPermission ? undefined : view.permissionModeOrigin
   return withCarriedEffort(
-    view.permissionMode === permissionMode ? view : { ...view, permissionMode }
+    view.permissionMode === permissionMode && view.permissionModeOrigin === permissionModeOrigin
+      ? view
+      : { ...view, permissionMode, permissionModeOrigin }
   )
 }
 

@@ -906,7 +906,21 @@
       },
       "runtimeWhere": "选择 Orca 在哪里查找并启动智能体",
       "readyCount": "已就绪",
-      "otherBuiltInClis": "未检测到的其他内置 CLI"
+      "otherBuiltInClis": "未检测到的其他内置 CLI",
+      "folderPermissions": {
+        "title": "文件夹覆盖规则",
+        "inheritGlobal": "继承全局设置",
+        "invalidPath": "请输入此主机上的绝对文件夹路径，且不能包含 .. 路径段。",
+        "description": "为此主机上的绝对文件夹路径及其子文件夹覆盖智能体权限。匹配路径越具体，优先级越高。",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "绝对文件夹路径",
+        "newFolderPermission": "新文件夹规则的权限",
+        "addButton": "添加文件夹",
+        "addAgentOverride": "为 {{path}} 添加智能体覆盖",
+        "agentButton": "智能体",
+        "removeFolder": "移除 {{path}} 的文件夹覆盖",
+        "removeAgentOverride": "移除 {{path}} 中 {{agent}} 的覆盖"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -1070,7 +1084,22 @@
         "notPng": "仓库图标必须是 PNG 文件",
         "tooLarge": "仓库图标图片不得超过 256 KB"
       },
-      "projectRuntimeWhere": "选择此项目的终端和智能体在哪里运行"
+      "projectRuntimeWhere": "选择此项目的终端和智能体在哪里运行",
+      "agentPermissions": {
+        "title": "智能体权限",
+        "description": "为此项目及其工作树中的聊天和终端覆盖智能体权限。仅保存在主机设置中，绝不写入仓库。",
+        "keywordProject": "项目权限",
+        "inheritGlobal": "继承全局设置",
+        "resetAll": "重置为全局",
+        "loading": "正在加载主机权限…",
+        "updateHost": "请更新此主机上的 Orca 以配置按项目的智能体权限。",
+        "readFailed": "无法从此主机读取权限。",
+        "projectDefault": "项目默认权限",
+        "agentOverrides": "按智能体覆盖",
+        "addAgent": "添加智能体覆盖",
+        "noAgentOverrides": "此项目没有按智能体覆盖的规则。",
+        "removeAgentOverride": "移除 {{agent}} 覆盖"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "下载 JSON Schema",
@@ -22597,7 +22626,9 @@
         "uploadNotSent": "未发送：无法连接到 {{host}}。",
         "uploadHostUnreachable": "无法连接到 {{host}}。",
         "uploadIncomplete": "{{name}} 未完成上传。{{reason}}",
-        "searchBotChats": "搜索聊天"
+        "searchBotChats": "搜索聊天",
+        "permissionFromProject": "{{mode}}（来自项目）",
+        "permissionFromFolder": "{{mode}}（来自文件夹）"
       },
       "tool": {
         "result": "结果",

@@ -1,6 +1,7 @@
 // Saved choices describe requested policy; runtime observations never replace that intent.
 import { allowedAgentPermission } from '../../../agent-launch/permissions/agent-full-access-policy'
 import type { AgentChatPermissionMode } from '../../../agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPermissionScopeOrigin } from '../../../agent-launch/permissions/agent-permission-scopes'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import { structuredAgentPermissionModes } from '../../../agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../agent-launch/permissions/agent-permission-settings-source'
@@ -65,6 +66,7 @@ export function agentChatPermissionModeCopy(
 export function structuredAgentSessionPermissionDescriptor(state: {
   record: StructuredAgentSessionOptionRecord
   permissionMode: string | null
+  permissionModeOrigin?: AgentPermissionScopeOrigin
   permissionModes?: readonly AgentChatPermissionMode[] | null
   permissionOwnSupported?: boolean | null
   launchPermissionMode?: string
@@ -111,6 +113,7 @@ export function structuredAgentSessionPermissionDescriptor(state: {
       currentValue: current,
       ...(reportedValue !== undefined ? { reportedValue } : {}),
       settingsAgent: state.record.agent,
+      ...(state.permissionModeOrigin ? { permissionOrigin: state.permissionModeOrigin } : {}),
       choices: support.modes.map((value) => ({
         value,
         ...agentChatPermissionModeCopy(state.record.agent, value)

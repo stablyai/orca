@@ -914,7 +914,21 @@
       },
       "runtimeWhere": "Elige dónde busca Orca a los agentes y dónde los inicia.",
       "readyCount": "listos",
-      "otherBuiltInClis": "Otras CLI integradas no detectadas"
+      "otherBuiltInClis": "Otras CLI integradas no detectadas",
+      "folderPermissions": {
+        "title": "Anulaciones por carpeta",
+        "inheritGlobal": "Heredar global",
+        "invalidPath": "Introduce una ruta de carpeta absoluta en este host sin segmentos ..",
+        "description": "Anula los permisos del agente para una ruta de carpeta absoluta y sus subcarpetas en este host. Prevalece la ruta coincidente más específica.",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "Ruta de carpeta absoluta",
+        "newFolderPermission": "Permiso para nueva regla de carpeta",
+        "addButton": "Añadir carpeta",
+        "addAgentOverride": "Añadir anulación de agente para {{path}}",
+        "agentButton": "Agente",
+        "removeFolder": "Eliminar anulación de carpeta para {{path}}",
+        "removeAgentOverride": "Eliminar anulación de {{agent}} para {{path}}"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "enlace simbólico",
@@ -1079,7 +1093,22 @@
         "notPng": "Los iconos del repositorio deben ser archivos PNG.",
         "tooLarge": "La imagen del icono del repositorio debe tener un tamaño máximo de 256 KB."
       },
-      "projectRuntimeWhere": "Elige dónde se ejecutan los terminales y los agentes de este proyecto."
+      "projectRuntimeWhere": "Elige dónde se ejecutan los terminales y los agentes de este proyecto.",
+      "agentPermissions": {
+        "title": "Permisos de agentes",
+        "description": "Anula los permisos de agentes para chats y terminales en este proyecto y sus worktrees. Se guarda en el host, nunca en el repositorio.",
+        "keywordProject": "permisos de proyecto",
+        "inheritGlobal": "Heredar global",
+        "resetAll": "Restablecer a global",
+        "loading": "Cargando permisos del host…",
+        "updateHost": "Actualiza Orca en este host para configurar permisos de agentes por proyecto.",
+        "readFailed": "No se pudieron leer los permisos de este host.",
+        "projectDefault": "Valor predeterminado del proyecto",
+        "agentOverrides": "Anulaciones por agente",
+        "addAgent": "Añadir anulación de agente",
+        "noAgentOverrides": "No hay anulaciones por agente para este proyecto.",
+        "removeAgentOverride": "Eliminar anulación de {{agent}}"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "Descargar esquemas JSON",
@@ -22949,7 +22978,9 @@
         "searchBotChats": "Buscar chats",
         "preparingDrop": "Preparando los archivos soltados…",
         "imageReorderHint": "Arrastra para reordenar o pulsa Shift con la flecha izquierda o derecha.",
-        "imageMoved": "Imagen movida a la posición {{position}} de {{total}}."
+        "imageMoved": "Imagen movida a la posición {{position}} de {{total}}.",
+        "permissionFromProject": "{{mode}} (del proyecto)",
+        "permissionFromFolder": "{{mode}} (de la carpeta)"
       },
       "tool": {
         "result": "Resultado",

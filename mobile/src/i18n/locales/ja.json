@@ -2561,7 +2561,9 @@
         "agents": "Agent",
         "recent": "最近",
         "bots": "ボット",
-        "files": "ファイル"
+        "files": "ファイル",
+        "permissionFromProject": "{{mode}}（プロジェクト設定）",
+        "permissionFromFolder": "{{mode}}（フォルダー設定）"
       },
       "goal": {
         "sentAsGoal": "目標として送信"

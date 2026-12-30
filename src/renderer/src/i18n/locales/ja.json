@@ -906,7 +906,21 @@
       },
       "runtimeWhere": "Orca が Agent を探して起動する場所を選択します。",
       "otherBuiltInClis": "検出されなかったその他の組み込み CLI",
-      "readyCount": "準備完了"
+      "readyCount": "準備完了",
+      "folderPermissions": {
+        "title": "フォルダー別の上書き",
+        "inheritGlobal": "グローバル設定を継承",
+        "invalidPath": ".. を含まないこのホスト上の絶対フォルダーパスを入力してください。",
+        "description": "このホスト上の絶対フォルダーパスとそのサブフォルダーに対する Agent 権限を上書きします。最も具体的な一致パスが優先されます。",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "絶対フォルダーパス",
+        "newFolderPermission": "新しいフォルダールールの権限",
+        "addButton": "フォルダーを追加",
+        "addAgentOverride": "{{path}} に Agent 別の上書きを追加",
+        "agentButton": "Agent",
+        "removeFolder": "{{path}} のフォルダー上書きを削除",
+        "removeAgentOverride": "{{path}} の {{agent}} 上書きを削除"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "シンボリックリンク",
@@ -1249,7 +1263,22 @@
         "notPng": "リポジトリアイコンには PNG ファイルを使用してください。",
         "tooLarge": "リポジトリアイコンの画像は 256 KB 以下にしてください。"
       },
-      "projectRuntimeWhere": "このプロジェクトのターミナルと Agent を実行する場所を選択します。"
+      "projectRuntimeWhere": "このプロジェクトのターミナルと Agent を実行する場所を選択します。",
+      "agentPermissions": {
+        "title": "Agent 権限",
+        "description": "このプロジェクトとワークツリー内のチャット・ターミナルの Agent 権限を上書きします。リポジトリではなくホストに保存されます。",
+        "keywordProject": "プロジェクト権限",
+        "inheritGlobal": "グローバル設定を継承",
+        "resetAll": "グローバルに戻す",
+        "loading": "ホストの権限を読み込み中…",
+        "updateHost": "プロジェクト別の Agent 権限を設定するには、このホストの Orca を更新してください。",
+        "readFailed": "このホストから権限を読み込めませんでした。",
+        "projectDefault": "プロジェクトのデフォルト",
+        "agentOverrides": "Agent 別の上書き",
+        "addAgent": "Agent 上書きを追加",
+        "noAgentOverrides": "このプロジェクトには Agent 別の上書きがありません。",
+        "removeAgentOverride": "{{agent}} の上書きを削除"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "JSON スキーマをダウンロード",
@@ -22714,7 +22743,9 @@
         "uploadNotSent": "送信されませんでした: {{host}} に接続できません。",
         "uploadHostUnreachable": "{{host}} に接続できません。",
         "uploadIncomplete": "{{name}} のアップロードが完了しませんでした。{{reason}}",
-        "searchBotChats": "チャットを検索"
+        "searchBotChats": "チャットを検索",
+        "permissionFromProject": "{{mode}}（プロジェクト設定）",
+        "permissionFromFolder": "{{mode}}（フォルダー設定）"
       },
       "tool": {
         "result": "結果",

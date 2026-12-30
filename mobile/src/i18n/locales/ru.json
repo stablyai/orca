@@ -2596,7 +2596,9 @@
         "agents": "Агенты",
         "recent": "Недавние",
         "bots": "Боты",
-        "files": "Файлы"
+        "files": "Файлы",
+        "permissionFromProject": "{{mode}} (из проекта)",
+        "permissionFromFolder": "{{mode}} (из папки)"
       },
       "goal": {
         "sentAsGoal": "Отправлено как цель"

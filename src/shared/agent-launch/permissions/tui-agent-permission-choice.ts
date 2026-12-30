@@ -7,6 +7,11 @@ import {
   YOLO_TUI_AGENT_ENV
 } from './tui-agent-permissions'
 import type { TuiAgent } from '../catalog/tui-agent'
+import {
+  normalizeAgentPermissionFolders,
+  normalizeAgentPermissionProjects,
+  type AgentPermissionScopeOverride
+} from './agent-permission-scopes'
 
 /** Persisted values must remain stable; own adds no permission flag and uses the agent’s config, while other choices share chat modes. */
 export type AgentPermissionChoice = 'own' | AgentChatPermissionMode
@@ -25,6 +30,10 @@ export type AgentPermissionGlobalSettings = {
   agentPermissionDefault?: AgentPermissionChoice
   /** Agents given their own permission instead of the all-agents one. */
   agentPermissionOverrides?: Partial<Record<TuiAgent, AgentPermissionChoice>>
+  /** Per-project (keyed by project/repo ID) permission overrides stored on this host. */
+  agentPermissionProjects?: Record<string, AgentPermissionScopeOverride>
+  /** Per-folder (keyed by normalized absolute host path) permission overrides stored on this host. */
+  agentPermissionFolders?: Record<string, AgentPermissionScopeOverride>
 }
 
 export function isAgentPermissionChoice(value: unknown): value is AgentPermissionChoice {
@@ -142,7 +151,7 @@ export function normalizeAgentPermissionOverrides(
 export function applyAllAgentsPermission(
   settings: AgentPermissionSettings,
   choice: AgentPermissionChoice
-): Required<AgentPermissionSettings> {
+): Required<Pick<AgentPermissionSettings, 'agentPermissionDefault' | 'agentPermissionOverrides'>> {
   const overrides = { ...settings.agentPermissionOverrides }
   if (choice === 'auto') {
     for (const agent of PERMISSION_CHOICE_AGENTS) {
@@ -187,5 +196,13 @@ export function sanitizeAgentPermissionUpdates(
     target.agentPermissionOverrides = normalizeAgentPermissionOverrides(
       updates.agentPermissionOverrides
     )
+  }
+  if ('agentPermissionProjects' in updates) {
+    target.agentPermissionProjects = normalizeAgentPermissionProjects(
+      updates.agentPermissionProjects
+    )
+  }
+  if ('agentPermissionFolders' in updates) {
+    target.agentPermissionFolders = normalizeAgentPermissionFolders(updates.agentPermissionFolders)
   }
 }

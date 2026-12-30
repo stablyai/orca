@@ -67,6 +67,8 @@ export type AgentSessionAttachParams = {
     conversationName?: string
   }
   options?: Readonly<Record<string, string>>
+  /** Set when the seeded permission mode came from a host project or folder override. */
+  permissionModeOrigin?: AgentSessionRecord['permissionModeOrigin']
   /** Exclude tab placement from conversation identity/fingerprints. */
   surfaceTabId?: string
   /** False: the new chat's tab is a teammate's own, so it founds no host tab row. */
@@ -243,6 +245,7 @@ export function reserveRequestFor(input: {
     provider: params.provider,
     accountHome: params.accountHome,
     ...(params.options ? { options: params.options, models: input.models } : {}),
+    ...(params.permissionModeOrigin ? { permissionModeOrigin: params.permissionModeOrigin } : {}),
     ...(params.envelope.expectedRuntimeFence === null && params.surfaceTabId
       ? { surfaceTabId: params.surfaceTabId }
       : {}),

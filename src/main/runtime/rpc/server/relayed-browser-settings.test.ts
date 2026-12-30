@@ -64,7 +64,9 @@ const written = {
       command: 'my-cli',
       args: []
     }
-  ]
+  ],
+  agentPermissionProjects: { 'proj-1': { default: 'full-access' } },
+  agentPermissionFolders: { '/srv/guarded': { overrides: { claude: 'full-access' } } }
 }
 
 /** The Windows desktop's sync list for one laptop, seen from a browser tab and from its app. */

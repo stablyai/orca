@@ -5,6 +5,12 @@ import {
   agentLaunchPermissionSettings,
   resolveTuiAgentLaunchEnv
 } from '../choices/tui-agent-launch-defaults'
+import { hasTypedAgentPermission } from '../permissions/tui-agent-permission-choice'
+import {
+  resolveScopedAgentPermission,
+  settingsWithResolvedScopedPermission,
+  type AgentPermissionScopeTarget
+} from '../permissions/agent-permission-scopes'
 import { resolveStartupShell, type AgentStartupShell } from './tui-agent-startup-shell'
 import { terminalSessionOptionInputs } from './tui-agent-launch-command'
 import { resolveLocalWindowsAgentStartupShell } from '../../shell/launch/windows-terminal-shell'
@@ -19,6 +25,8 @@ export type AgentStartupSettings = Partial<
     | 'agentDefaultEnv'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
+    | 'agentPermissionProjects'
+    | 'agentPermissionFolders'
     | 'terminalWindowsShell'
   >
 >
@@ -58,9 +66,19 @@ export function resolveAgentStartupPlanInputs(args: {
   sessionOptionsYieldToAgentArgs?: boolean
   /** Orca types into this launch after start (worker, automation, handoff), not a user. */
   suppressStartupUpdatePrompt?: boolean
+  /** Optional workspace scope for per-project / per-folder permission resolution (when no explicit permissionMode was chosen). */
+  permissionScope?: AgentPermissionScopeTarget | null
 }): AgentStartupPlanInputs {
-  const { agent, platform, isRemote, sessionOptions } = args
-  const settings = agentLaunchPermissionSettings(agent, args.settings, sessionOptions)
+  const { agent, platform, isRemote, sessionOptions, permissionScope } = args
+  const scopedSettings =
+    permissionScope && hasTypedAgentPermission(args.settings)
+      ? settingsWithResolvedScopedPermission(
+          agent,
+          args.settings,
+          resolveScopedAgentPermission(agent, args.settings, permissionScope)
+        )
+      : args.settings
+  const settings = agentLaunchPermissionSettings(agent, scopedSettings, sessionOptions)
   const shell =
     args.shell ??
     resolveLocalWindowsAgentStartupShell({

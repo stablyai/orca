@@ -2568,7 +2568,9 @@
         "agents": "Agenten",
         "recent": "Zuletzt verwendet",
         "bots": "Bots",
-        "files": "Dateien"
+        "files": "Dateien",
+        "permissionFromProject": "{{mode}} (vom Projekt)",
+        "permissionFromFolder": "{{mode}} (vom Ordner)"
       },
       "goal": {
         "sentAsGoal": "Als Ziel gesendet"

@@ -1703,7 +1703,21 @@
       },
       "runtimeWhere": "Choisissez où Orca recherche et démarre les agents.",
       "readyCount": "prêts",
-      "otherBuiltInClis": "Autres CLI intégrés non détectés"
+      "otherBuiltInClis": "Autres CLI intégrés non détectés",
+      "folderPermissions": {
+        "title": "Exceptions par dossier",
+        "inheritGlobal": "Hériter du réglage global",
+        "invalidPath": "Saisissez un chemin de dossier absolu sur cet hôte sans segments ..",
+        "description": "Remplace les autorisations des agents pour un chemin de dossier absolu et ses sous-dossiers sur cet hôte. Le chemin le plus spécifique l’emporte.",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "Chemin de dossier absolu",
+        "newFolderPermission": "Autorisation pour la nouvelle règle de dossier",
+        "addButton": "Ajouter un dossier",
+        "addAgentOverride": "Ajouter une exception d’agent pour {{path}}",
+        "agentButton": "Agent",
+        "removeFolder": "Supprimer l’exception de dossier pour {{path}}",
+        "removeAgentOverride": "Supprimer l’exception de {{agent}} pour {{path}}"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "lien symbolique",
@@ -1868,7 +1882,22 @@
         "notPng": "Les icônes de dépôt doivent être des fichiers PNG.",
         "tooLarge": "L’image de l’icône du dépôt doit faire 256 Ko maximum."
       },
-      "projectRuntimeWhere": "Choisissez où s’exécutent les terminaux et les agents de ce projet."
+      "projectRuntimeWhere": "Choisissez où s’exécutent les terminaux et les agents de ce projet.",
+      "agentPermissions": {
+        "title": "Autorisations des agents",
+        "description": "Remplace les autorisations des agents pour les chats et terminaux de ce projet et ses worktrees. Stocké sur l’hôte, jamais dans le dépôt.",
+        "keywordProject": "autorisations du projet",
+        "inheritGlobal": "Hériter du réglage global",
+        "resetAll": "Réinitialiser au réglage global",
+        "loading": "Chargement des autorisations de l’hôte…",
+        "updateHost": "Mettez à jour Orca sur cet hôte pour configurer les autorisations par projet.",
+        "readFailed": "Impossible de lire les autorisations depuis cet hôte.",
+        "projectDefault": "Par défaut pour le projet",
+        "agentOverrides": "Exceptions par agent",
+        "addAgent": "Ajouter une exception d’agent",
+        "noAgentOverrides": "Aucune exception par agent pour ce projet.",
+        "removeAgentOverride": "Supprimer l’exception pour {{agent}}"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "Télécharger les schémas JSON",
@@ -23738,7 +23767,9 @@
         "searchBotChats": "Rechercher un chat",
         "preparingDrop": "Préparation des fichiers déposés…",
         "imageReorderHint": "Faites glisser pour réorganiser, ou appuyez sur Maj avec la flèche gauche ou droite.",
-        "imageMoved": "Image déplacée à la position {{position}} sur {{total}}."
+        "imageMoved": "Image déplacée à la position {{position}} sur {{total}}.",
+        "permissionFromProject": "{{mode}} (du projet)",
+        "permissionFromFolder": "{{mode}} (du dossier)"
       },
       "tool": {
         "result": "Résultat",

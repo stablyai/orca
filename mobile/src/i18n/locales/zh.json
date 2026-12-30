@@ -2492,7 +2492,9 @@
         "agents": "智能体",
         "recent": "最近",
         "bots": "Bots",
-        "files": "文件"
+        "files": "文件",
+        "permissionFromProject": "{{mode}}（来自项目）",
+        "permissionFromFolder": "{{mode}}（来自文件夹）"
       },
       "goal": {
         "sentAsGoal": "作为目标发送"

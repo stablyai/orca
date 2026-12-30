@@ -295,11 +295,24 @@ export async function handleStructuredAgentSessionCreateSupport(
   if (support.supported && params.resumeFrom && !isHostShuttingDown()) {
     void ctx.runtime.parts.host.openAgentSessionRecordStore().catch(() => {})
   }
-  const seedOptions = support.supported
-    ? ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(
-        params.agent,
-        params.resumeFrom ? 'configured' : 'chat'
-      )
+  const resolvedSeed = support.supported
+    ? typeof ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedForWorkspace === 'function'
+      ? await ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedForWorkspace(
+          params.worktree,
+          params.agent,
+          params.resumeFrom ? 'configured' : 'chat',
+          { resumeFrom: params.resumeFrom !== undefined }
+        )
+      : {
+          seedOptions: ctx.runtime.parts.chatHost.structuredAgentSessionLaunchSeedOptions(
+            params.agent,
+            params.resumeFrom ? 'configured' : 'chat'
+          )
+        }
     : undefined
-  return seedOptions ? { ...support, seedOptions } : support
+  return {
+    ...support,
+    ...(resolvedSeed?.seedOptions ? { seedOptions: resolvedSeed.seedOptions } : {}),
+    ...(resolvedSeed?.permissionOrigin ? { permissionOrigin: resolvedSeed.permissionOrigin } : {})
+  }
 }

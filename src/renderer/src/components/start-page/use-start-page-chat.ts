@@ -18,6 +18,7 @@ import type { StartPageComposerProps } from '@/lib/workspace/creation/start-page
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { structuredAgentAcceptsImages } from '#shared/agent-session/options/structured-agent-image-support'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { AgentPermissionScopeOrigin } from '#shared/agent-launch/permissions/agent-permission-scopes'
 import { parseStructuredLaunchSeedOptions } from '#shared/native-chat/input/session-options/structured-launch-seed-options'
 import { startPageModelPill, unlistedModelName } from './start-page-model-pill'
 import type { StartPagePlacementArgs } from './use-start-page-placement'
@@ -32,14 +33,18 @@ function useHostLaunchSeed(
   target: RuntimeClientTarget | null,
   selector: string | undefined,
   agent: TuiAgent | null
-): { seed: LaunchSeed; unknown: boolean } {
+): { seed: LaunchSeed; permissionOrigin?: AgentPermissionScopeOrigin; unknown: boolean } {
   const shown = useAppStateViewActive()
-  // The answer is the server's for every place on it, so another place does not clear it.
+  // Scoped permissions can differ per project or folder on the same host, so key by selector too.
   const key =
     target?.kind === 'environment' && selector && agent
-      ? JSON.stringify([target.environmentId, agent])
+      ? JSON.stringify([target.environmentId, selector, agent])
       : null
-  const [answer, setAnswer] = useState<{ key: string; seed: LaunchSeed } | null>(null)
+  const [answer, setAnswer] = useState<{
+    key: string
+    seed: LaunchSeed
+    permissionOrigin?: AgentPermissionScopeOrigin
+  } | null>(null)
   useEffect(() => {
     if (!shown || !key || !target) {
       return
@@ -54,10 +59,14 @@ function useHostLaunchSeed(
         agent
       } satisfies RpcSendParamsExcept<'agentSession.createSupport', 'worktree' | 'agent'>
     ).then(
-      ({ supported, seedOptions }) => {
+      ({ supported, seedOptions, permissionOrigin }) => {
         if (current) {
           const seed = supported ? parseStructuredLaunchSeedOptions(seedOptions) : undefined
-          setAnswer({ key, seed })
+          setAnswer({
+            key,
+            seed,
+            ...(supported && permissionOrigin ? { permissionOrigin } : {})
+          })
         }
       },
       () => {}
@@ -67,7 +76,11 @@ function useHostLaunchSeed(
     }
   }, [agent, key, selector, shown, target])
   const known = answer !== null && answer.key === key
-  return { seed: known ? answer.seed : undefined, unknown: key !== null && !known }
+  return {
+    seed: known ? answer.seed : undefined,
+    permissionOrigin: known ? answer.permissionOrigin : undefined,
+    unknown: key !== null && !known
+  }
 }
 
 /** What the chat this page would open starts with; nothing for a terminal. */
@@ -113,7 +126,9 @@ export function useStartPageChat({
       picks,
       executionHostId,
       worktreeId,
-      hostSeed: host.seed
+      cwd: repoPath,
+      hostSeed: host.seed,
+      hostPermissionOrigin: host.permissionOrigin
     })
   const pickedModel = usePickedAgentModel(chatAgent ?? undefined, executionHostId, chosenModel)
   const hostAgent = useHostStructuredAgent(target ?? LOCAL, chatAgent ?? '')

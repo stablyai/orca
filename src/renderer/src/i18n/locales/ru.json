@@ -2335,7 +2335,21 @@
       },
       "runtimeWhere": "Выберите, где Orca ищет и запускает агентов.",
       "readyCount": "готово",
-      "otherBuiltInClis": "Другие встроенные CLI, которые не обнаружены"
+      "otherBuiltInClis": "Другие встроенные CLI, которые не обнаружены",
+      "folderPermissions": {
+        "title": "Переопределения для папок",
+        "inheritGlobal": "Наследовать глобальные",
+        "invalidPath": "Введите абсолютный путь к папке на этом хосте без сегментов ..",
+        "description": "Переопределяет права агентов для абсолютного пути к папке и её подпапок на этом хосте. Побеждает наиболее конкретный совпадающий путь.",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "Абсолютный путь к папке",
+        "newFolderPermission": "Права для нового правила папки",
+        "addButton": "Добавить папку",
+        "addAgentOverride": "Добавить переопределение агента для {{path}}",
+        "agentButton": "Агент",
+        "removeFolder": "Удалить переопределение папки для {{path}}",
+        "removeAgentOverride": "Удалить переопределение {{agent}} для {{path}}"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "символическая ссылка",
@@ -2501,7 +2515,22 @@
         "notPng": "Значки репозитория должны быть файлами PNG.",
         "tooLarge": "Размер изображения значка репозитория не должен превышать 256 КБ."
       },
-      "projectRuntimeWhere": "Выберите, где запускаются терминалы и агенты этого проекта."
+      "projectRuntimeWhere": "Выберите, где запускаются терминалы и агенты этого проекта.",
+      "agentPermissions": {
+        "title": "Права агентов",
+        "description": "Переопределяет права агентов для чатов и терминалов в этом проекте и его рабочих деревьях. Хранится на хосте, а не в репозитории.",
+        "keywordProject": "права проекта",
+        "inheritGlobal": "Наследовать глобальные",
+        "resetAll": "Сбросить к глобальным",
+        "loading": "Загрузка прав хоста…",
+        "updateHost": "Обновите Orca на этом хосте, чтобы настроить права агентов для проекта.",
+        "readFailed": "Не удалось прочитать права с этого хоста.",
+        "projectDefault": "По умолчанию для проекта",
+        "agentOverrides": "Переопределения по агентам",
+        "addAgent": "Добавить переопределение агента",
+        "noAgentOverrides": "Для этого проекта нет переопределений по агентам.",
+        "removeAgentOverride": "Удалить переопределение для {{agent}}"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "Загружать JSON-схемы",
@@ -24949,7 +24978,9 @@
         "uploadNotSent": "Не отправлено: нет связи с {{host}}.",
         "uploadHostUnreachable": "Нет связи с {{host}}.",
         "uploadIncomplete": "Файл {{name}} не загрузился до конца. {{reason}}",
-        "searchBotChats": "Поиск по чатам"
+        "searchBotChats": "Поиск по чатам",
+        "permissionFromProject": "{{mode}} (из проекта)",
+        "permissionFromFolder": "{{mode}} (из папки)"
       },
       "tool": {
         "exitCode": "код {{value0}}",

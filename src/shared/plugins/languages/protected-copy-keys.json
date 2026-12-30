@@ -2057,6 +2057,8 @@
     "components.native-chat.composer.permissionAuto",
     "components.native-chat.composer.permissionAutoDescription",
     "components.native-chat.composer.permissionFromAgentSettings",
+    "components.native-chat.composer.permissionFromFolder",
+    "components.native-chat.composer.permissionFromProject",
     "components.native-chat.composer.permissionFullAccess",
     "components.native-chat.composer.permissionFullAccessCodexDescription",
     "components.native-chat.composer.permissionFullAccessDescription",

@@ -15,6 +15,7 @@ import {
   pickTuiAgent
 } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { applyScopedAgentPermissionSettingsOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import {
@@ -43,7 +44,10 @@ type AttributedWorktreeStartupLaunch = WorktreeStartupLaunch & {
 }
 
 type StartupEnvironment = {
-  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'>
+  repo: Pick<Repo, 'path' | 'connectionId' | 'executionHostId'> &
+    Partial<Pick<Repo, 'id' | 'displayName'>>
+  /** Created worktree path when known (for per-folder rules matching the worktree path). */
+  worktreePath?: string
   settings: ReturnType<RuntimeStore['getSettings']>
   /** Resolve the execution host's quoting/spawn fact, or the repair error that refuses startup. */
   getLaunchRuntime: (agent: TuiAgent) => ReturnType<typeof resolveStartupAgentLaunchRuntime>
@@ -114,12 +118,25 @@ export async function buildWorktreeStartupForDraft(
   }
 
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
-  const resolvedInputs = resolveAgentStartupPlanInputs({
+  const isRemote = repoIsRemote(repo)
+  const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
     agent,
     settings,
+    {
+      projectId: repo.id,
+      projectRootPath: repo.path,
+      projectName: repo.displayName,
+      cwd: environment.worktreePath ?? repo.path,
+      platform
+    },
+    { isRemoteFs: isRemote }
+  )
+  const resolvedInputs = resolveAgentStartupPlanInputs({
+    agent,
+    settings: scopedSettings,
     platform,
     shell,
-    isRemote: repoIsRemote(repo),
+    isRemote,
     ...(agent === (environment.originalAgent ?? environment.requestedAgent)
       ? {
           ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
@@ -203,12 +220,25 @@ export async function buildWorktreeStartupForAgent(
     throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
-  const resolvedInputs = resolveAgentStartupPlanInputs({
+  const isRemote = repoIsRemote(repo)
+  const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
     agent,
     settings,
+    {
+      projectId: repo.id,
+      projectRootPath: repo.path,
+      projectName: repo.displayName,
+      cwd: environment.worktreePath ?? repo.path,
+      platform
+    },
+    { isRemoteFs: isRemote }
+  )
+  const resolvedInputs = resolveAgentStartupPlanInputs({
+    agent,
+    settings: scopedSettings,
     platform,
     shell,
-    isRemote: repoIsRemote(repo),
+    isRemote,
     ...(environment.agentArgs !== undefined ? { agentArgs: environment.agentArgs } : {}),
     ...(environment.extraAgentArgs ? { extraAgentArgs: environment.extraAgentArgs } : {}),
     ...(environment.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {}),

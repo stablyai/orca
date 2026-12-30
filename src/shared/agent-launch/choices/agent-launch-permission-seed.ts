@@ -1,4 +1,5 @@
 import { isTuiAgent } from '../catalog/tui-agent-config'
+import { hasScopedAgentPermissionOverrides } from '../permissions/agent-permission-scopes'
 import {
   agentPermissionChoices,
   applyAllAgentsPermission,
@@ -18,7 +19,8 @@ export function isUntouchedAgentPermission(settings: AgentPermissionGlobalSettin
   return (
     hasTypedAgentPermission(settings) &&
     settings.agentPermissionDefault === 'full-access' &&
-    Object.keys(settings.agentPermissionOverrides ?? {}).length === 0
+    Object.keys(settings.agentPermissionOverrides ?? {}).length === 0 &&
+    !hasScopedAgentPermissionOverrides(settings)
   )
 }
 

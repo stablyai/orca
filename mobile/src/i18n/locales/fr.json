@@ -2636,7 +2636,9 @@
         "agents": "Agents",
         "recent": "Récents",
         "bots": "Bots",
-        "files": "Fichiers"
+        "files": "Fichiers",
+        "permissionFromProject": "{{mode}} (du projet)",
+        "permissionFromFolder": "{{mode}} (du dossier)"
       },
       "goal": {
         "sentAsGoal": "Envoyé comme objectif"

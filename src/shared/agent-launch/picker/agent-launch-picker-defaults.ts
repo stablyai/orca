@@ -1,4 +1,12 @@
-import { isAgentPermissionChoice } from '../permissions/tui-agent-permission-choice'
+import {
+  hasTypedAgentPermission,
+  isAgentPermissionChoice
+} from '../permissions/tui-agent-permission-choice'
+import {
+  resolveScopedAgentPermission,
+  settingsWithResolvedScopedPermission,
+  type AgentPermissionScopeTarget
+} from '../permissions/agent-permission-scopes'
 import { projectAgentLaunchProfile } from '../choices/agent-launch-profile'
 import { structuredLaunchSeedOptions } from '../../native-chat/input/session-options/native-chat-session-option-defaults'
 import { isAgentChatPermissionChoice } from '../permissions/agent-chat-permission-mode'
@@ -14,6 +22,8 @@ export type AgentPickerDefaultSettings = Partial<
     | 'agentDefaultArgs'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
+    | 'agentPermissionProjects'
+    | 'agentPermissionFolders'
     | 'activeClaudeManagedAccountId'
     | 'activeClaudeManagedAccountIdsByRuntime'
     | 'nativeChatSessionOptions'
@@ -24,11 +34,20 @@ export type AgentPickerDefaultSettings = Partial<
 export function agentPickerChoiceSeeds(
   agent: TuiAgent,
   settings: AgentPickerDefaultSettings | null | undefined,
-  source: 'configured' | 'chat' = 'configured'
+  source: 'configured' | 'chat' = 'configured',
+  permissionScope?: AgentPermissionScopeTarget | null
 ): Pick<AgentPickerEntry, 'terminal' | 'structured' | 'arguments'> {
-  const profile = projectAgentLaunchProfile(agent, settings, { target: 'structured' })
+  const effectiveSettings =
+    settings && permissionScope && hasTypedAgentPermission(settings)
+      ? settingsWithResolvedScopedPermission(
+          agent,
+          settings,
+          resolveScopedAgentPermission(agent, settings, permissionScope)
+        )
+      : settings
+  const profile = projectAgentLaunchProfile(agent, effectiveSettings, { target: 'structured' })
   const { model, permissionMode, ...options } =
-    structuredLaunchSeedOptions(settings, agent, source) ?? {}
+    structuredLaunchSeedOptions(settings, agent, source, permissionScope) ?? {}
   return {
     terminal: profile.choices,
     structured: {

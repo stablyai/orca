@@ -141,6 +141,12 @@ export class StructuredChatHostPart implements StructuredChatHost {
     return this.structuredSessionCreates.launchSeedOptions(...args)
   }
 
+  structuredAgentSessionLaunchSeedForWorkspace(
+    ...args: Parameters<StructuredSessionCreates['launchSeedForWorkspace']>
+  ): ReturnType<StructuredSessionCreates['launchSeedForWorkspace']> {
+    return this.structuredSessionCreates.launchSeedForWorkspace(...args)
+  }
+
   resolveStructuredAgentSessionCreateIntent(
     ...args: Parameters<StructuredSessionCreates['resolveIntent']>
   ): ReturnType<StructuredSessionCreates['resolveIntent']> {

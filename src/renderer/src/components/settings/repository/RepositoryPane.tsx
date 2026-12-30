@@ -31,6 +31,7 @@ import { ProjectSettingsSubpageView } from './project/ProjectSettingsSubpageView
 import { RepositoryIdentitySearchRows } from './RepositoryIdentitySearchRows'
 import { useCopiedOrcaYamlTemplate } from './use-copied-orca-yaml-template'
 import { RepositoryWorkspaceCleanupSection } from './workspace-cleanup/RepositoryWorkspaceCleanupSection'
+import { RepositoryAgentPermissionsSection } from './RepositoryAgentPermissionsSection'
 import { getProjectRuntimeSessionSummary } from './runtime/repository-runtime-session-summary'
 import { getRepoOwnerWorktreeVisibilityDefaults } from '../../../store/slices/worktrees/listing/worktree-visibility-defaults-by-host'
 import {
@@ -232,6 +233,7 @@ export function RepositoryPane({
           updateProject={updateProject}
           refreshRepoWorktrees={refreshRepoWorktrees}
         />
+        <RepositoryAgentPermissionsSection repo={repo} forceVisible={forceFullPaneForRepoMatch} />
       </SettingsGroup>
     ) : null,
     <ProjectConfigurationSections

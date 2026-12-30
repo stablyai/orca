@@ -16,6 +16,8 @@ const launchSettings = new Set([
   'agentDefaultEnv',
   'agentPermissionDefault',
   'agentPermissionOverrides',
+  'agentPermissionProjects',
+  'agentPermissionFolders',
   'nativeChatInheritShellEnvironment',
   'nativeChatInlineVisuals',
   'nativeChatShellEnvironmentVariables',

@@ -17,6 +17,7 @@ import type { WorktreeCreationRequest } from '@/lib/workspace/creation/pending-w
 import type { AgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
 
 import { resolveAgentStartupPlanInputs } from '#shared/agent-launch/startup/agent-startup-plan-inputs'
+import type { AgentPermissionScopeTarget } from '#shared/agent-launch/permissions/agent-permission-scopes'
 import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
 import { translate } from '@/i18n/i18n'
@@ -39,6 +40,7 @@ export type QuickComposerStartupInput = {
   telemetrySource: WorktreeCreationRequest['telemetrySource']
   launchInputs?: WorktreeCreationRequest['launchInputs']
   route?: WorktreeCreationRequest['agentLaunchRoute']
+  permissionScope?: AgentPermissionScopeTarget | null
 }
 
 /** Read when the command is built, not at render: Git Bash may have been found since. */
@@ -68,7 +70,8 @@ export function buildQuickComposerStartup(input: QuickComposerStartupInput): Qui
           sessionOptions: input.launchInputs?.sessionOptions,
           platform: requireExecutionHostPlatform(input.launchHost),
           shell: quickStartupShell(input),
-          isRemote: input.isRemote
+          isRemote: input.isRemote,
+          permissionScope: input.permissionScope
         })
   const promptPlan = inputs
     ? planLaunchAgentStartupPrompt({
@@ -151,6 +154,13 @@ export async function prepareQuickComposerStartup(
         agentLaunchChoices: preferences?.agentLaunchChoices ?? input.settings.agentLaunchChoices
       }
     : input.settings
+  const repo = useAppStore.getState().repos.find((entry) => entry.id === input.repoId)
+  const permissionScope: AgentPermissionScopeTarget = {
+    projectId: input.repoId,
+    projectRootPath: repo?.path,
+    projectName: repo?.displayName,
+    cwd: repo?.path
+  }
   const legacy = (
     text?: string,
     delivery?: 'draft' | 'auto-submit',
@@ -161,6 +171,7 @@ export async function prepareQuickComposerStartup(
   ) =>
     buildQuickComposerStartup({
       ...input,
+      permissionScope: input.permissionScope ?? permissionScope,
       agent: overrides?.agent !== undefined ? overrides.agent : input.agent,
       prompt: text ?? prompt,
       draftPrompt: text !== undefined ? (delivery === 'draft' ? text : null) : draftPrompt,

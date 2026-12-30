@@ -3283,7 +3283,21 @@
       },
       "runtimeWhere": "Escolha onde o Orca procura agentes e os inicia.",
       "readyCount": "pronto(s)",
-      "otherBuiltInClis": "Outras CLIs integradas não detectadas"
+      "otherBuiltInClis": "Outras CLIs integradas não detectadas",
+      "folderPermissions": {
+        "title": "Substituições por pasta",
+        "inheritGlobal": "Herdar global",
+        "invalidPath": "Digite um caminho absoluto de pasta neste host sem segmentos ..",
+        "description": "Substitui as permissões do agente para um caminho absoluto de pasta e suas subpastas neste host. O caminho correspondente mais específico prevalece.",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "Caminho absoluto da pasta",
+        "newFolderPermission": "Permissão para nova regra de pasta",
+        "addButton": "Adicionar pasta",
+        "addAgentOverride": "Adicionar substituição de agente para {{path}}",
+        "agentButton": "Agente",
+        "removeFolder": "Remover substituição de pasta para {{path}}",
+        "removeAgentOverride": "Remover substituição de {{agent}} para {{path}}"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "link simbólico",
@@ -3448,7 +3462,22 @@
         "notPng": "Os ícones do repositório devem ser arquivos PNG.",
         "tooLarge": "A imagem do ícone do repositório deve ter no máximo 256 KB."
       },
-      "projectRuntimeWhere": "Escolha onde os terminais e agentes deste projeto são executados."
+      "projectRuntimeWhere": "Escolha onde os terminais e agentes deste projeto são executados.",
+      "agentPermissions": {
+        "title": "Permissões do agente",
+        "description": "Substitui as permissões do agente para chats e terminais neste projeto e em seus worktrees. Armazenado no host, nunca no repositório.",
+        "keywordProject": "permissões do projeto",
+        "inheritGlobal": "Herdar global",
+        "resetAll": "Redefinir para global",
+        "loading": "Carregando permissões do host…",
+        "updateHost": "Atualize o Orca neste host para configurar permissões de agente por projeto.",
+        "readFailed": "Não foi possível ler as permissões deste host.",
+        "projectDefault": "Padrão do projeto",
+        "agentOverrides": "Substituições por agente",
+        "addAgent": "Adicionar substituição de agente",
+        "noAgentOverrides": "Nenhuma substituição por agente para este projeto.",
+        "removeAgentOverride": "Remover substituição de {{agent}}"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "Baixar esquemas JSON",
@@ -25142,7 +25171,9 @@
         "searchBotChats": "Buscar chats",
         "preparingDrop": "Preparando os arquivos soltos…",
         "imageReorderHint": "Arraste para reordenar ou pressione Shift com a seta para a esquerda ou para a direita.",
-        "imageMoved": "Imagem movida para a posição {{position}} de {{total}}."
+        "imageMoved": "Imagem movida para a posição {{position}} de {{total}}.",
+        "permissionFromProject": "{{mode}} (do projeto)",
+        "permissionFromFolder": "{{mode}} (da pasta)"
       },
       "tool": {
         "exitCode": "saída {{value0}}",

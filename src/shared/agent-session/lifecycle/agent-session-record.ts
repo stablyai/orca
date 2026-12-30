@@ -19,6 +19,7 @@ import {
 } from './leases/agent-session-legacy-handoff-lease'
 /** Identity pins location, provider and account home independently of terminal tabs; the lease separately grants one process writer authority. */
 
+import type { AgentPermissionScopeOrigin } from '../../agent-launch/permissions/agent-permission-scopes'
 import type { AgentSessionLastTurn } from './records/agent-session-last-turn'
 import type { AgentSessionForkedFrom } from './records/agent-session-forked-from'
 import type { ExecutionHostId } from '../../execution-host/execution-host'
@@ -146,6 +147,8 @@ export type AgentSessionRecord = AgentSessionProviderSwitchFields & {
   options?: Record<string, string>
   /** The permission mode the user chose; Orca's, so a provider's options answer never replaces it. */
   permissionMode?: string
+  /** Set when `permissionMode` was seeded from a host project or folder override; cleared on explicit pick. */
+  permissionModeOrigin?: AgentPermissionScopeOrigin
   usageLimitContinueCancel?: { turnItemId: string; resetsAt: number }
   /** The newest async question row the person skipped; it and every earlier question stop
    *  waiting on them, on every device. A malformed one is dropped on read. */
@@ -320,34 +323,39 @@ export function isPersistedAgentSessionObservationRecord(
     return false
   }
   const record = value
-  if (!(
-    record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
-    isAgentSessionId(record.sessionId) &&
-    isAgentSessionExecutionLocation(record.location) &&
-    isStructuredAgentId(record.provider) &&
-    isAgentSessionAccountHome(record.accountHome) &&
-    isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
-    (record.launchDirectory === undefined ||
-      isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
-    (record.options === undefined || isAgentSessionOptions(record.options)) &&
-    (record.permissionMode === undefined ||
-      isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
-    isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
-    (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
-    (record.providerContextBoundary === undefined ||
-      isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
-    (record.conversationCommand === undefined ||
-      isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
-    (record.movedFrom === undefined || isMovedFrom(record.movedFrom)) &&
-    hasValidOptionalConversationNamingFields(record) &&
-    (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
-    hasValidOptionalProviderSwitchFields(record) &&
-    !Object.hasOwn(record, 'launchEnv') &&
-    isPersistedAgentSessionObservationLease(record.lease) &&
-    record.lease.sessionId === record.sessionId &&
-    Number.isSafeInteger(record.createdAt) &&
-    Number.isSafeInteger(record.updatedAt)
-  )) {
+  if (
+    !(
+      record.schemaVersion === AGENT_SESSION_RECORD_SCHEMA_VERSION &&
+      isAgentSessionId(record.sessionId) &&
+      isAgentSessionExecutionLocation(record.location) &&
+      isStructuredAgentId(record.provider) &&
+      isAgentSessionAccountHome(record.accountHome) &&
+      isOptionalAgentSessionLaunchedAccount(record.launchedAccount) &&
+      (record.launchDirectory === undefined ||
+        isBoundedString(record.launchDirectory, MAX_PATH_LENGTH)) &&
+      (record.options === undefined || isAgentSessionOptions(record.options)) &&
+      (record.permissionMode === undefined ||
+        isBoundedString(record.permissionMode, MAX_ID_LENGTH)) &&
+      (record.permissionModeOrigin === undefined ||
+        record.permissionModeOrigin === 'project' ||
+        record.permissionModeOrigin === 'folder') &&
+      isOptionalUsageLimitContinueCancel(record.usageLimitContinueCancel) &&
+      (record.rewind === undefined || isAgentSessionRewindRecord(record.rewind)) &&
+      (record.providerContextBoundary === undefined ||
+        isAgentSessionProviderContextBoundary(record.providerContextBoundary)) &&
+      (record.conversationCommand === undefined ||
+        isAgentSessionConversationCommandRecord(record.conversationCommand)) &&
+      (record.movedFrom === undefined || isMovedFrom(record.movedFrom)) &&
+      hasValidOptionalConversationNamingFields(record) &&
+      (record.launchArgs === undefined || isAgentSessionLaunchArgs(record.launchArgs)) &&
+      hasValidOptionalProviderSwitchFields(record) &&
+      !Object.hasOwn(record, 'launchEnv') &&
+      isPersistedAgentSessionObservationLease(record.lease) &&
+      record.lease.sessionId === record.sessionId &&
+      Number.isSafeInteger(record.createdAt) &&
+      Number.isSafeInteger(record.updatedAt)
+    )
+  ) {
     return false
   }
   // The row holds stored handles; validate the chain they decode to.

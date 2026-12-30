@@ -2473,7 +2473,9 @@
         "agents": "代理程式",
         "recent": "最近",
         "bots": "Bots",
-        "files": "檔案"
+        "files": "檔案",
+        "permissionFromProject": "{{mode}}（來自專案）",
+        "permissionFromFolder": "{{mode}}（來自資料夾）"
       },
       "goal": {
         "sentAsGoal": "作為目標傳送"

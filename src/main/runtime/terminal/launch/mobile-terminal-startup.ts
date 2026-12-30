@@ -17,6 +17,7 @@ import { nameLocalTypedLineShell } from './agent-launch-typed-line-shell'
 import { buildAgentStartupPlan } from '../../../../shared/agent-launch/startup/tui-agent-startup'
 import { resolveResumeLaunchRecipe } from '../../../../shared/agent-launch/choices/resume-launch-recipe'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import { applyScopedAgentPermissionSettingsOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
 import {
   resolveWslHostAgentLaunchInputs,
   resolveWslHostAgentResumeInputs
@@ -176,16 +177,29 @@ export class RuntimeMobileTerminalCommands {
       throw new Error('Selected agent is disabled. Choose an enabled agent before creating.')
     }
     const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, opts.agent)
+    const isRemote = Boolean(workspace.connectionId)
+    const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
+      opts.agent,
+      settings,
+      {
+        projectId: workspace.repo?.id,
+        projectRootPath: workspace.repo?.path,
+        projectName: workspace.repo?.displayName,
+        cwd: workspace.path,
+        platform: launchRuntime.platform
+      },
+      { isRemoteFs: isRemote }
+    )
     const startupPlan = buildAgentStartupPlan({
       ...resolveWslHostAgentLaunchInputs(
         resolveAgentStartupPlanInputs({
           agent: opts.agent,
-          settings,
+          settings: scopedSettings,
           // Quote for the execution host, even when the mobile client runs another OS.
           platform: launchRuntime.platform,
           shell: agentLaunchQuotingShell(launchRuntime),
           // SSH uses relay-shim orca, never the local Linux orca-ide rename.
-          isRemote: Boolean(workspace.connectionId)
+          isRemote
         })
       ),
       prompt: opts.agentPrompt ?? '',

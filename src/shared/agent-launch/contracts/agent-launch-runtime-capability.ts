@@ -59,6 +59,10 @@ export const AGENT_LAUNCH_PERMISSION_CHOICE_CAPABILITY = 'settings.agent-permiss
 // Host accepts `seed-permission`, applied only while the host is still at the product default.
 export const AGENT_LAUNCH_PERMISSION_SEED_CAPABILITY = 'settings.agent-permission.seed.v1' as const
 
+// Host stores per-project and per-folder agent permission overrides on the host itself.
+export const AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY =
+  'settings.agent-permission.scoped.v1' as const
+
 // Host-advertised: reads `surface`, the user's chat or terminal pick for one launch, and refuses an
 // explicit chat it cannot open before creating anything. Older hosts strip the field.
 export const AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY = 'agent.launch.surface.v1' as const
@@ -100,6 +104,7 @@ export const AGENT_LAUNCH_RUNTIME_CAPABILITIES = [
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_PERMISSION_CHOICE_CAPABILITY,
   AGENT_LAUNCH_PERMISSION_SEED_CAPABILITY,
+  AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,

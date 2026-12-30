@@ -2603,7 +2603,9 @@
         "agents": "Agentes",
         "recent": "Recentes",
         "bots": "Bots",
-        "files": "Arquivos"
+        "files": "Arquivos",
+        "permissionFromProject": "{{mode}} (do projeto)",
+        "permissionFromFolder": "{{mode}} (da pasta)"
       },
       "turnDiff": {
         "partial": "Diff parcial",

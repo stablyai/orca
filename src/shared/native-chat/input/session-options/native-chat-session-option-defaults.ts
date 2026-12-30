@@ -5,6 +5,7 @@ import {
   newChatPermissionModeForSettings,
   type NewChatPermissionSettings
 } from '../../../agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPermissionScopeTarget } from '../../../agent-launch/permissions/agent-permission-scopes'
 import { AGENT_CHAT_PERMISSION_MODE_OPTION_ID } from '../../../agent-launch/permissions/agent-chat-permission-mode-option-id'
 import type { GlobalSettings } from '../../../settings/global-settings-types'
 import {
@@ -108,7 +109,8 @@ export function structuredLaunchSeedOptions(
     | null
     | undefined,
   agent: AgentType,
-  source: 'chat' | 'configured' = 'configured'
+  source: 'chat' | 'configured' = 'configured',
+  permissionScope?: AgentPermissionScopeTarget | null
 ): Record<string, string> | undefined {
   const remembered =
     source === 'chat' &&
@@ -135,7 +137,7 @@ export function structuredLaunchSeedOptions(
   const selection = choices
     ? parseStructuredLaunchSeedOptions({ ...choices.options, model: choices.model })
     : undefined
-  const permissionMode = newChatPermissionModeForSettings(agent, settings)
+  const permissionMode = newChatPermissionModeForSettings(agent, settings, null, permissionScope)
   return permissionMode
     ? { ...selection, [AGENT_CHAT_PERMISSION_MODE_OPTION_ID]: permissionMode }
     : selection

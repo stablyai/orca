@@ -2217,7 +2217,21 @@
       },
       "runtimeWhere": "Orca'nın ajanları nerede arayıp başlatacağını seçin.",
       "readyCount": "hazır",
-      "otherBuiltInClis": "Algılanmayan diğer yerleşik CLI'lar"
+      "otherBuiltInClis": "Algılanmayan diğer yerleşik CLI'lar",
+      "folderPermissions": {
+        "title": "Klasör geçersiz kılmaları",
+        "inheritGlobal": "Genel ayarı devral",
+        "invalidPath": "Bu ana bilgisayarda .. bölümleri içermeyen mutlak bir klasör yolu girin.",
+        "description": "Bu ana bilgisayardaki mutlak bir klasör yolu ve alt klasörleri için ajan izinlerini geçersiz kılar. En spesifik eşleşen yol geçerli olur.",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "Mutlak klasör yolu",
+        "newFolderPermission": "Yeni klasör kuralı için izin",
+        "addButton": "Klasör ekle",
+        "addAgentOverride": "{{path}} için ajan geçersiz kılması ekle",
+        "agentButton": "Ajan",
+        "removeFolder": "{{path}} için klasör geçersiz kılmasını kaldır",
+        "removeAgentOverride": "{{path}} için {{agent}} geçersiz kılmasını kaldır"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "sembolik bağlantı",
@@ -2373,7 +2387,22 @@
         "notPng": "Repo simgeleri PNG dosyaları olmalıdır.",
         "tooLarge": "Repo simgesi görseli 256 KB veya daha küçük olmalıdır."
       },
-      "projectRuntimeWhere": "Bu projenin terminallerinin ve ajanlarının nerede çalışacağını seçin."
+      "projectRuntimeWhere": "Bu projenin terminallerinin ve ajanlarının nerede çalışacağını seçin.",
+      "agentPermissions": {
+        "title": "Ajan izinleri",
+        "description": "Bu projedeki ve çalışma ağaçlarındaki sohbetler ve terminaller için ajan izinlerini geçersiz kılar. Depoda değil, ana bilgisayarda saklanır.",
+        "keywordProject": "proje izinleri",
+        "inheritGlobal": "Genel ayarı devral",
+        "resetAll": "Genel ayara sıfırla",
+        "loading": "Ana bilgisayar izinleri yükleniyor…",
+        "updateHost": "Proje bazlı ajan izinlerini yapılandırmak için bu ana bilgisayarda Orca uygulamasını güncelleyin.",
+        "readFailed": "Bu ana bilgisayardan izinler okunamadı.",
+        "projectDefault": "Proje varsayılanı",
+        "agentOverrides": "Ajan bazlı geçersiz kılmalar",
+        "addAgent": "Ajan geçersiz kılması ekle",
+        "noAgentOverrides": "Bu proje için ajan bazlı geçersiz kılma yok.",
+        "removeAgentOverride": "{{agent}} geçersiz kılmasını kaldır"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "JSON şemalarını indir",
@@ -24149,7 +24178,9 @@
         "uploadWslOffline": "{{name}} eklenemiyor: Orca artık {{distro}} içindeki projesini Windows'tan açmıyor. Önce dosyayı bir Windows klasörüne kopyalayın.",
         "uploadOldHost": "{{host}} dosya alamıyor. O ana bilgisayardaki Orca'yı güncelleyin.",
         "uploadMoreNotAttached": "{{count}} dosya daha eklenemedi",
-        "searchBotChats": "Sohbetlerde ara"
+        "searchBotChats": "Sohbetlerde ara",
+        "permissionFromProject": "{{mode}} (projeden)",
+        "permissionFromFolder": "{{mode}} (klasörden)"
       },
       "tool": {
         "exitCode": "çıkış {{value0}}",

@@ -15,6 +15,7 @@ import {
   AGENT_LAUNCH_AUTO_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_NATIVE_CHAT_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_PERMISSION_CHOICE_CAPABILITY,
+  AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY,
   AGENT_LAUNCH_SETTINGS_CAPABILITY,
   AGENT_LAUNCH_CHOICES_CAPABILITY
 } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
@@ -184,7 +185,9 @@ export function hostAgentLaunchSettingsSource(
         ...(permission
           ? {
               agentPermissionDefault: permission.default,
-              agentPermissionOverrides: permission.overrides
+              agentPermissionOverrides: permission.overrides,
+              ...(permission.projects ? { agentPermissionProjects: permission.projects } : {}),
+              ...(permission.folders ? { agentPermissionFolders: permission.folders } : {})
             }
           : {})
       },
@@ -283,6 +286,18 @@ export async function mutateHostAgentLaunchSettings(
     throw new Error('agent_launch_permission_choice_unsupported')
   }
   if (
+    (mutation.type === 'project-permission' ||
+      mutation.type === 'project-permission-remove' ||
+      mutation.type === 'folder-permission' ||
+      mutation.type === 'folder-permission-remove') &&
+    !(await runtimeEnvironmentSupportsCapability(
+      owner.environmentId,
+      AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY
+    ))
+  ) {
+    throw new Error('agent_launch_scoped_permissions_unsupported')
+  }
+  if (
     mutation.type === 'launch-choices' &&
     !(await runtimeEnvironmentSupportsCapability(
       owner.environmentId,
@@ -329,4 +344,11 @@ export function hostSupportsOwnChatPermissions(owner: AgentLaunchSettingsOwner):
 
 export function hostSupportsLaunchChoices(owner: AgentLaunchSettingsOwner): Promise<boolean> {
   return runtimeEnvironmentSupportsCapability(owner.environmentId, AGENT_LAUNCH_CHOICES_CAPABILITY)
+}
+
+export function hostSupportsScopedPermissions(owner: AgentLaunchSettingsOwner): Promise<boolean> {
+  return runtimeEnvironmentSupportsCapability(
+    owner.environmentId,
+    AGENT_LAUNCH_SCOPED_PERMISSIONS_CAPABILITY
+  )
 }

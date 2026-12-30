@@ -2217,7 +2217,21 @@
       },
       "runtimeWhere": "Wähle, wo Orca nach Agenten sucht und sie startet.",
       "readyCount": "bereit",
-      "otherBuiltInClis": "Weitere integrierte CLIs nicht erkannt"
+      "otherBuiltInClis": "Weitere integrierte CLIs nicht erkannt",
+      "folderPermissions": {
+        "title": "Ordner-Überschreibungen",
+        "inheritGlobal": "Global übernehmen",
+        "invalidPath": "Geben Sie einen absoluten Ordnerpfad auf diesem Host ohne ..-Segmente ein.",
+        "description": "Überschreibt Agentenberechtigungen für einen absoluten Ordnerpfad und seine Unterordner auf diesem Host. Der spezifischste passende Pfad gewinnt.",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "Absoluter Ordnerpfad",
+        "newFolderPermission": "Berechtigung für neue Ordnerregel",
+        "addButton": "Ordner hinzufügen",
+        "addAgentOverride": "Agenten-Überschreibung für {{path}} hinzufügen",
+        "agentButton": "Agent",
+        "removeFolder": "Ordner-Überschreibung für {{path}} entfernen",
+        "removeAgentOverride": "Überschreibung für {{agent}} in {{path}} entfernen"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "Symbolischer Link",
@@ -2560,7 +2574,22 @@
         "notPng": "Repository-Symbole müssen PNG-Dateien sein.",
         "tooLarge": "Das Bild für das Repository-Symbol darf höchstens 256 KB groß sein."
       },
-      "projectRuntimeWhere": "Wähle, wo die Terminals und Agenten dieses Projekts laufen."
+      "projectRuntimeWhere": "Wähle, wo die Terminals und Agenten dieses Projekts laufen.",
+      "agentPermissions": {
+        "title": "Agentenberechtigungen",
+        "description": "Überschreibt Agentenberechtigungen für Chats und Terminals in diesem Projekt und seinen Worktrees. Wird auf dem Host gespeichert, niemals im Repository.",
+        "keywordProject": "Projektberechtigungen",
+        "inheritGlobal": "Global übernehmen",
+        "resetAll": "Auf global zurücksetzen",
+        "loading": "Host-Berechtigungen werden geladen…",
+        "updateHost": "Aktualisieren Sie Orca auf diesem Host, um projektbezogene Agentenberechtigungen zu konfigurieren.",
+        "readFailed": "Berechtigungen konnten von diesem Host nicht gelesen werden.",
+        "projectDefault": "Projektstandard",
+        "agentOverrides": "Agentenspezifische Überschreibungen",
+        "addAgent": "Agenten-Überschreibung hinzufügen",
+        "noAgentOverrides": "Keine agentenspezifischen Überschreibungen für dieses Projekt.",
+        "removeAgentOverride": "Überschreibung für {{agent}} entfernen"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "JSON-Schemas herunterladen",
@@ -24149,7 +24178,9 @@
         "uploadNotSent": "Nicht gesendet: {{host}} ist nicht erreichbar.",
         "uploadHostUnreachable": "{{host}} ist nicht erreichbar.",
         "uploadIncomplete": "{{name}} wurde nicht vollständig hochgeladen. {{reason}}",
-        "searchBotChats": "Chats durchsuchen"
+        "searchBotChats": "Chats durchsuchen",
+        "permissionFromProject": "{{mode}} (vom Projekt)",
+        "permissionFromFolder": "{{mode}} (vom Ordner)"
       },
       "tool": {
         "exitCode": "Rückgabecode {{value0}}",

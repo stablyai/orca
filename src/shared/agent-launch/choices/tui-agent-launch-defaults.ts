@@ -38,6 +38,8 @@ export type AgentLaunchProfileSettings = Partial<
     | 'agentLaunchChoices'
     | 'agentPermissionDefault'
     | 'agentPermissionOverrides'
+    | 'agentPermissionProjects'
+    | 'agentPermissionFolders'
     | 'terminalWindowsShell'
   >
 >

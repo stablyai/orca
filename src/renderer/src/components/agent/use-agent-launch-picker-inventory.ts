@@ -129,17 +129,32 @@ export function useAgentLaunchPickerInventorySource(
   const hostId = parseExecutionHostId(executionHostId)?.id
   const worktrees = selectWorktreesByRepo(state)
   const folders = selectFolderWorkspaces(state)
-  const concreteWorkspace = useMemo(
+  const matchedWorkspace = useMemo(
     () =>
-      Boolean(
-        workspaceId &&
-        hostId &&
-        selectWorkspaceByHostTarget(
-          { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
-          hostWorktreeTarget({ id: workspaceId, hostId })
-        )
-      ),
+      workspaceId && hostId
+        ? selectWorkspaceByHostTarget(
+            { worktreesByRepo: worktrees ?? {}, folderWorkspaces: folders ?? [] },
+            hostWorktreeTarget({ id: workspaceId, hostId })
+          )
+        : undefined,
     [workspaceId, hostId, worktrees, folders]
+  )
+  const concreteWorkspace = Boolean(matchedWorkspace)
+  const permissionScope = useMemo(
+    () => ({
+      projectId: (repo?.id ?? matchedWorkspace?.repoId) || undefined,
+      projectRootPath: repo?.path,
+      projectName: repo?.displayName,
+      cwd: matchedWorkspace?.path ?? context?.launchCwd ?? repo?.path
+    }),
+    [
+      repo?.id,
+      repo?.path,
+      repo?.displayName,
+      matchedWorkspace?.repoId,
+      matchedWorkspace?.path,
+      context?.launchCwd
+    ]
   )
   const hostCapabilities =
     target?.kind === 'local'
@@ -210,6 +225,9 @@ export function useAgentLaunchPickerInventorySource(
             agentLaunchChoices: settings.agentLaunchChoices,
             agentPermissionDefault: settings.agentPermissionDefault,
             agentPermissionOverrides: settings.agentPermissionOverrides,
+            agentPermissionProjects: settings.agentPermissionProjects,
+            agentPermissionFolders: settings.agentPermissionFolders,
+            permissionScope,
             claudeAccount: selectedClaudeAccount(settings),
             chat:
               seedSource === 'chat' &&
@@ -229,7 +247,8 @@ export function useAgentLaunchPickerInventorySource(
       registeredAgents,
       coherentCatalog,
       canDiscoverEfforts,
-      observesHostCatalog
+      observesHostCatalog,
+      permissionScope
     ]
   )
   useLayoutEffect(() => {
@@ -243,7 +262,7 @@ export function useAgentLaunchPickerInventorySource(
       ? agentPickerEntriesFromRows(
           model.rows,
           model.detection.detectedIds ?? [],
-          (agent) => agentPickerChoiceSeeds(agent, defaults, seedSource),
+          (agent) => agentPickerChoiceSeeds(agent, defaults, seedSource, permissionScope),
           getAgentLabel,
           model.defaultTuiAgent
         ).map((entry) => ({

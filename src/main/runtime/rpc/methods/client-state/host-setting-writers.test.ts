@@ -47,7 +47,9 @@ const before = {
   orchestrationWorkerAutoReleaseEnabled: true,
   orchestrationCoordinatorApprovalsEnabled: false,
   customAcpAgents: undefined,
-  customCliAgents: undefined
+  customCliAgents: undefined,
+  agentPermissionProjects: {},
+  agentPermissionFolders: {}
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -74,7 +76,9 @@ const after = {
       args: [],
       env: { CLI_TOKEN: 'secret-cli' }
     }
-  ]
+  ],
+  agentPermissionProjects: { 'proj-1': { default: 'full-access' } },
+  agentPermissionFolders: { '/srv/guarded': { overrides: { claude: 'full-access' } } }
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]

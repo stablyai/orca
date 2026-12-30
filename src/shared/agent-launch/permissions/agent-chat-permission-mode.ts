@@ -1,10 +1,13 @@
 import type { GlobalSettings } from '../../settings/global-settings-types'
 import {
   hasTypedAgentPermission,
-  resolveAgentPermission,
   type AgentPermissionSettings
 } from './tui-agent-permission-choice'
-import { isTuiAgent } from '../catalog/tui-agent-config'
+import {
+  resolveScopedAgentPermission,
+  type AgentPermissionScopeOrigin,
+  type AgentPermissionScopeTarget
+} from './agent-permission-scopes'
 
 import {
   AGENT_CHAT_PERMISSION_MODES,
@@ -78,49 +81,60 @@ export type ResolvedNewChatPermission = {
   choice: AgentChatPermissionChoice
   /** The configured mode when this agent doesn't offer it and falls back to `ask`. */
   fellBackFrom: AgentChatPermissionMode | null
+  /** Present when the effective permission came from a host project or folder override. */
+  scopeOrigin?: AgentPermissionScopeOrigin
+  /** Human-readable project name or matched folder path when `scopeOrigin` is set. */
+  scopeLabel?: string
 }
 
 /** Resolves the agent's new-chat permission from host settings, keeping any mode it fell back from. */
 export function resolveNewChatPermissionForSettings(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined,
-  declaredModes?: readonly AgentChatPermissionMode[] | null
+  declaredModes?: readonly AgentChatPermissionMode[] | null,
+  scope?: AgentPermissionScopeTarget | null
 ): ResolvedNewChatPermission | null {
   const custom = settings?.customAcpAgents?.find((entry) => entry.id === agent)
   const effectiveModes = declaredModes ?? (custom ? configuredCustomAcpModes(custom) : null)
   return resolveConfiguredPermission(
     agent,
     settings,
-    structuredAgentPermissionModes(agent, effectiveModes)
+    structuredAgentPermissionModes(agent, effectiveModes),
+    scope
   )
 }
 
 function resolveConfiguredPermission(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined,
-  support: AgentChatPermissionModeSupport | null
+  support: AgentChatPermissionModeSupport | null,
+  scope?: AgentPermissionScopeTarget | null
 ): ResolvedNewChatPermission | null {
   if (!support) {
     return null
   }
-  const configured = hasTypedAgentPermission(settings)
-    ? isTuiAgent(agent)
-      ? resolveAgentPermission(agent, settings).choice
-      : settings?.agentPermissionDefault
-    : settings?.nativeChatPermissionMode
+  const typed = hasTypedAgentPermission(settings)
+  const scoped = typed ? resolveScopedAgentPermission(agent, settings, scope) : null
+  const configured = scoped ? scoped.choice : settings?.nativeChatPermissionMode
   const choice = savedChatPermissionMode(support, configured)
   const fellBackFrom =
     isAgentChatPermissionMode(configured) && choice !== configured ? configured : null
-  return { choice, fellBackFrom }
+  return {
+    choice,
+    fellBackFrom,
+    ...(scoped?.scopeOrigin ? { scopeOrigin: scoped.scopeOrigin } : {}),
+    ...(scoped?.scopeLabel ? { scopeLabel: scoped.scopeLabel } : {})
+  }
 }
 
 /** New chats use the same permission as the agent's terminals. */
 export function newChatPermissionModeForSettings(
   agent: string,
   settings: NewChatPermissionSettings | null | undefined,
-  declaredModes?: readonly AgentChatPermissionMode[] | null
+  declaredModes?: readonly AgentChatPermissionMode[] | null,
+  scope?: AgentPermissionScopeTarget | null
 ): AgentChatPermissionChoice | null {
-  return resolveNewChatPermissionForSettings(agent, settings, declaredModes)?.choice ?? null
+  return resolveNewChatPermissionForSettings(agent, settings, declaredModes, scope)?.choice ?? null
 }
 
 /** The mode to record for a chat: `picked`, else the Settings default. It keeps a Full access that a
@@ -129,7 +143,8 @@ export function configuredChatPermissionMode(
   agent: string,
   picked: unknown,
   settings: NewChatPermissionSettings | null | undefined,
-  declaredModes?: readonly AgentChatPermissionMode[] | null
+  declaredModes?: readonly AgentChatPermissionMode[] | null,
+  scope?: AgentPermissionScopeTarget | null
 ): AgentChatPermissionChoice | null {
   const custom = settings?.customAcpAgents?.find((entry) => entry.id === agent)
   const effectiveModes = declaredModes ?? (custom ? configuredCustomAcpModes(custom) : null)
@@ -139,5 +154,5 @@ export function configuredChatPermissionMode(
   if (picked) {
     return support ? savedChatPermissionMode(support, picked) : null
   }
-  return resolveConfiguredPermission(agent, settings, support)?.choice ?? null
+  return resolveConfiguredPermission(agent, settings, support, scope)?.choice ?? null
 }

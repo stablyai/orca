@@ -18,6 +18,7 @@ import {
   isAgentChatPermissionMode,
   type AgentChatPermissionMode
 } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentPermissionScopeOrigin } from '#shared/agent-launch/permissions/agent-permission-scopes'
 import { agentChatPermissionModes } from '../../../../../../../shared/agent-launch/permissions/agent-chat-permission-support'
 import { agentPermissionSettingsSourceName } from '../../../../../../../shared/agent-launch/permissions/agent-permission-settings-source'
 import { nativeChatPermissionSettingsHint } from './native-chat-permission-settings-hint'
@@ -103,6 +104,8 @@ export type NativeChatPermissionModePickerProps = {
   activeValue?: string
   /** Keeps the menu shut and says why in the tooltip. */
   blockedReason?: string
+  /** Set when the effective permission came from a host project or folder override. */
+  permissionOrigin?: AgentPermissionScopeOrigin
   onSelect: (mode: AgentChatPermissionMode) => void
   /** A first choice that sets no mode; shown as current while `current` is absent. */
   inherit?: { label: string; description: string; onSelect: () => void }
@@ -119,6 +122,7 @@ function NativeChatPermissionModePickerInner({
   agent,
   disabled = false,
   blockedReason,
+  permissionOrigin,
   onSelect,
   currentLabel,
   appearance = 'compact',
@@ -164,7 +168,7 @@ function NativeChatPermissionModePickerInner({
       )
     : selectedLabel
   // A reported mode is not an explicit pick, so its tooltip and name say where it comes from.
-  const described =
+  const baseDescribed =
     own && !activeLabel && (shown !== current || ownPlan)
       ? t(
           'components.native-chat.composer.permissionFromAgentSettings',
@@ -172,6 +176,19 @@ function NativeChatPermissionModePickerInner({
           { mode: label, agent: settingsAgent }
         )
       : label
+  const described =
+    !activeLabel && permissionOrigin === 'project'
+      ? t('components.native-chat.composer.permissionFromProject', '{{mode}} (from project)', {
+          mode: baseDescribed
+        })
+      : !activeLabel && permissionOrigin === 'folder'
+        ? t('components.native-chat.composer.permissionFromFolder', '{{mode}} (from folder)', {
+            mode: baseDescribed
+          })
+        : baseDescribed
+  // The icon-only pill shows no name, so its tooltip always names the mode before any hint.
+  const iconOnly = appearance === 'icon'
+  const displayLabel = !iconOnly && !activeLabel && permissionOrigin ? described : label
   const hint = nativeChatPermissionSettingsHint({
     current,
     reported,
@@ -192,8 +209,6 @@ function NativeChatPermissionModePickerInner({
             { agent: settingsAgent }
           )
         : null)
-  // The icon-only pill shows no name, so its tooltip always names the mode before any hint.
-  const iconOnly = appearance === 'icon'
   const TriggerIcon = isAgentChatPermissionMode(shown)
     ? NATIVE_CHAT_PERMISSION_MODE_ICONS[shown]
     : Icon
@@ -232,11 +247,11 @@ function NativeChatPermissionModePickerInner({
               {iconOnly ? (
                 <TriggerIcon className="size-3.5 shrink-0" aria-hidden />
               ) : isAgentChatPermissionMode(shown) ? (
-                <NativeChatPermissionModeName mode={shown} label={label} truncate />
+                <NativeChatPermissionModeName mode={shown} label={displayLabel} truncate />
               ) : (
                 <>
                   <Icon className="size-3.5 shrink-0" aria-hidden />
-                  <span className="truncate">{label}</span>
+                  <span className="truncate">{displayLabel}</span>
                 </>
               )}
               {iconOnly ? null : <ChevronDown className="size-3" />}
@@ -344,6 +359,7 @@ export function NativeChatComposerPermissionPicker({
         !switchAgent && descriptor.valueSource === 'dispatched' ? descriptor.activeValue : undefined
       }
       agent={switchSupport ? switchAgent : (agent ?? descriptor.kind.settingsAgent ?? null)}
+      permissionOrigin={switchAgent ? undefined : descriptor.kind.permissionOrigin}
       disabled={!descriptor.settable && !blockedReason}
       blockedReason={blockedReason}
       focusComposer={focusComposer}

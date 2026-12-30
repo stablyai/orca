@@ -23,6 +23,8 @@ import { snapshotAgentTabLaunchArgs } from '@/lib/agent-session/launch/new-tab/l
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
 import { launchAgentInWebHostTab } from '@/lib/agent-session/launch/new-tab/launch-agent-web-host-tab'
 import { resolveAgentStartupPlanInputs } from '../../../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
+import type { AgentPermissionScopeTarget } from '#shared/agent-launch/permissions/agent-permission-scopes'
+import { folderIdOfSelector } from '#shared/workspace/identity/workspace-scope'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 import {
   isTuiAgent,
@@ -191,6 +193,7 @@ function openAgentInNewTab(
   if (argsProblem) {
     return refuseAgentTabLaunch(args, argsProblem, () => toast.error(argsProblem), notifyFailure)
   }
+  const permissionScope = resolveTabPermissionScope(store, worktreeId, initialCwd)
   const buildStartup = (
     agentLaunchChoices = readAgentLaunchPreferencesForWorktree(store, worktreeId).agentLaunchChoices
   ) =>
@@ -203,7 +206,8 @@ function openAgentInNewTab(
         sessionOptionsYieldToAgentArgs: args.sessionOptionsYieldToAgentArgs,
         platform: resolvedLaunchPlatform,
         shell: queuedShell,
-        isRemote
+        isRemote,
+        permissionScope
       }),
       prompt: trimmedPrompt,
       promptDelivery,
@@ -346,4 +350,31 @@ function openAgentInNewTab(
     pasteDraftAfterLaunch: pasteDraftAfterLaunch !== null,
     ...(promptDeliveryResult ? { promptDeliveryResult } : {})
   }
+}
+
+function resolveTabPermissionScope(
+  store: ReturnType<typeof agentTabLaunchStore>,
+  worktreeId: string,
+  initialCwd?: string | null
+): AgentPermissionScopeTarget | null {
+  const folderId = folderIdOfSelector(worktreeId)
+  if (folderId) {
+    const folder = store.folderWorkspaces.find((entry) => entry.id === folderId)
+    const cwd = initialCwd?.trim() || folder?.folderPath
+    return cwd ? { cwd } : null
+  }
+  for (const [repoId, worktrees] of Object.entries(store.worktreesByRepo)) {
+    const worktree = worktrees.find((entry) => entry.id === worktreeId)
+    if (worktree) {
+      const repo = store.repos.find((entry) => entry.id === (worktree.repoId || repoId))
+      return {
+        projectId: repo?.id ?? repoId,
+        projectRootPath: repo?.path,
+        projectName: repo?.displayName,
+        cwd: initialCwd?.trim() || worktree.path
+      }
+    }
+  }
+  const cwd = initialCwd?.trim()
+  return cwd ? { cwd } : null
 }

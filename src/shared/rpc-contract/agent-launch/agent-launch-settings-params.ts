@@ -2,6 +2,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { isTuiAgent } from '../../agent-launch/catalog/tui-agent-config'
 import { AGENT_PERMISSION_CHOICES } from '../../agent-launch/permissions/tui-agent-permission-choice'
+import { AgentPermissionFolderPathSchema } from '../../agent-launch/permissions/agent-permission-scope-schemas'
 import type { TuiAgent } from '../../agent-launch/catalog/tui-agent'
 
 const Agent = lazyZodSchema(() =>
@@ -46,6 +47,21 @@ const Name = lazyZodSchema(() =>
     .regex(/^[A-Za-z_][A-Za-z0-9_]*$/, 'Invalid variable name')
 )
 
+const ProjectId = lazyZodSchema(() =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .max(512)
+    .refine(
+      (value) =>
+        !value.includes('\0') && !['__proto__', 'constructor', 'prototype'].includes(value),
+      'Invalid project ID'
+    )
+)
+
+const ScopedPermissionChoice = lazyZodSchema(() => z.enum([...AGENT_PERMISSION_CHOICES, 'inherit']))
+
 export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
   z.discriminatedUnion('type', [
     z
@@ -82,6 +98,29 @@ export const AgentLaunchSettingsMutation = lazyZodSchema(() =>
         overrides: z
           .record(z.string().max(64), z.enum(AGENT_PERMISSION_CHOICES))
           .refine((value) => Object.keys(value).length <= 128)
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal('project-permission'),
+        projectId: ProjectId,
+        choice: ScopedPermissionChoice,
+        agent: Agent.optional()
+      })
+      .strict(),
+    z.object({ type: z.literal('project-permission-remove'), projectId: ProjectId }).strict(),
+    z
+      .object({
+        type: z.literal('folder-permission'),
+        folderPath: AgentPermissionFolderPathSchema,
+        choice: ScopedPermissionChoice,
+        agent: Agent.optional()
+      })
+      .strict(),
+    z
+      .object({
+        type: z.literal('folder-permission-remove'),
+        folderPath: AgentPermissionFolderPathSchema
       })
       .strict(),
     z

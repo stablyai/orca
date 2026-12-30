@@ -2216,7 +2216,21 @@
       },
       "runtimeWhere": "選擇 Orca 要在哪裡尋找並啟動代理程式。",
       "readyCount": "個已就緒",
-      "otherBuiltInClis": "其他未偵測到的內建 CLI"
+      "otherBuiltInClis": "其他未偵測到的內建 CLI",
+      "folderPermissions": {
+        "title": "資料夾覆寫規則",
+        "inheritGlobal": "繼承全域設定",
+        "invalidPath": "請輸入此主機上的絕對資料夾路徑，且不能包含 .. 路徑段。",
+        "description": "為此主機上的絕對資料夾路徑及其子資料夾覆寫代理權限。比對路徑越具體，優先權越高。",
+        "placeholder": "/home/user/project-a",
+        "pathInputLabel": "絕對資料夾路徑",
+        "newFolderPermission": "新資料夾規則的權限",
+        "addButton": "新增資料夾",
+        "addAgentOverride": "為 {{path}} 新增代理覆寫",
+        "agentButton": "代理",
+        "removeFolder": "移除 {{path}} 的資料夾覆寫",
+        "removeAgentOverride": "移除 {{path}} 中 {{agent}} 的覆寫"
+      }
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符號連結",
@@ -2380,7 +2394,22 @@
         "notPng": "存放庫圖示必須是 PNG 檔案。",
         "tooLarge": "存放庫圖示圖片不得超過 256 KB。"
       },
-      "projectRuntimeWhere": "選擇此專案的終端機和代理程式要在哪裡執行。"
+      "projectRuntimeWhere": "選擇此專案的終端機和代理程式要在哪裡執行。",
+      "agentPermissions": {
+        "title": "代理權限",
+        "description": "為此專案及其工作樹中的聊天與終端覆寫代理權限。僅儲存在主機設定中，絕不寫入儲存庫。",
+        "keywordProject": "專案權限",
+        "inheritGlobal": "繼承全域設定",
+        "resetAll": "重設為全域",
+        "loading": "正在載入主機權限…",
+        "updateHost": "請更新此主機上的 Orca 以設定各專案的代理權限。",
+        "readFailed": "無法從此主機讀取權限。",
+        "projectDefault": "專案預設權限",
+        "agentOverrides": "依代理覆寫",
+        "addAgent": "新增代理覆寫",
+        "noAgentOverrides": "此專案沒有依代理覆寫的規則。",
+        "removeAgentOverride": "移除 {{agent}} 覆寫"
+      }
     },
     "editor": {
       "remoteJsonSchemas": "下載 JSON Schema",
@@ -24148,7 +24177,9 @@
         "searchBotChats": "搜尋聊天",
         "preparingDrop": "正在準備拖放的檔案…",
         "imageReorderHint": "拖曳以重新排序，或按住 Shift 再按向左或向右方向鍵。",
-        "imageMoved": "圖片已移至第 {{position}} 個位置，共 {{total}} 個。"
+        "imageMoved": "圖片已移至第 {{position}} 個位置，共 {{total}} 個。",
+        "permissionFromProject": "{{mode}}（來自專案）",
+        "permissionFromFolder": "{{mode}}（來自資料夾）"
       },
       "tool": {
         "exitCode": "結束碼 {{value0}}",

@@ -33,6 +33,14 @@ export function agentLaunchSettingsRollbackUpdates(
     Object.is(current.agentPermissionDefault, applied.agentPermissionDefault)
       ? { agentPermissionDefault: before.agentPermissionDefault }
       : {}),
+    ...(Object.hasOwn(updates, 'agentPermissionProjects') &&
+    isDeepStrictEqual(current.agentPermissionProjects, applied.agentPermissionProjects)
+      ? { agentPermissionProjects: before.agentPermissionProjects ?? {} }
+      : {}),
+    ...(Object.hasOwn(updates, 'agentPermissionFolders') &&
+    isDeepStrictEqual(current.agentPermissionFolders, applied.agentPermissionFolders)
+      ? { agentPermissionFolders: before.agentPermissionFolders ?? {} }
+      : {}),
     ...(Object.hasOwn(updates, 'nativeChatPermissionMode') &&
     Object.is(current.nativeChatPermissionMode, applied.nativeChatPermissionMode)
       ? { nativeChatPermissionMode: before.nativeChatPermissionMode ?? 'ask' }

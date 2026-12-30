@@ -40,7 +40,9 @@ function read(key: string, owner: AgentLaunchSettingsOwner, host: HostPermission
         permission
           ? {
               agentPermissionDefault: permission.default,
-              agentPermissionOverrides: permission.overrides
+              agentPermissionOverrides: permission.overrides,
+              ...(permission.projects ? { agentPermissionProjects: permission.projects } : {}),
+              ...(permission.folders ? { agentPermissionFolders: permission.folders } : {})
             }
           : null
       )

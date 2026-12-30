@@ -39,6 +39,7 @@ import {
 } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
+import { applyScopedAgentPermissionSettingsOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 
 /** No launch command could be built for a requested `startupAgent`. */
@@ -178,18 +179,32 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
+  const resolvedCwd = resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path
+  const resolvedSessionOptions = sessionOptions ?? host.toSessionOptions(opts.launchPreferences)
+  const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
+    agent,
+    settings,
+    {
+      projectId: workspace.repo?.id,
+      projectRootPath: workspace.repo?.path,
+      projectName: workspace.repo?.displayName,
+      cwd: resolvedCwd,
+      platform: runtime.platform
+    },
+    { isRemoteFs: isRemote }
+  )
   const scope = {
     inputs: resolveWslHostAgentLaunchInputs(
       await withAntigravityAgentViewOnStart(
         resolveAgentStartupPlanInputs({
           agent,
-          settings,
+          settings: scopedSettings,
           platform: runtime.platform,
           isRemote,
           ...(opts.agentArgs !== undefined ? { agentArgs: opts.agentArgs } : {}),
           ...(opts.extraAgentArgs !== undefined ? { extraAgentArgs: opts.extraAgentArgs } : {}),
           shell: agentLaunchQuotingShell(runtime),
-          sessionOptions: sessionOptions ?? host.toSessionOptions(opts.launchPreferences),
+          sessionOptions: resolvedSessionOptions,
           listedEfforts: opts.launchPreferences?.listedEfforts,
           ...(opts.suppressStartupUpdatePrompt ? { suppressStartupUpdatePrompt: true } : {})
         })
@@ -197,7 +212,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
       opts.env?.PATH
     ),
     prompt: opts.startupPrompt ?? '',
-    cwd: resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path,
+    cwd: resolvedCwd,
     hostIdentity: host.hostIdentity,
     signal: opts.signal
   }

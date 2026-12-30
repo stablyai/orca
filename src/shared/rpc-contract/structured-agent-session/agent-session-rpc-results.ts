@@ -1,3 +1,4 @@
+import type { AgentPermissionScopeOrigin } from '../../agent-launch/permissions/agent-permission-scopes'
 import type { ChatMoveAnswer, ChatMoveIdentity } from '../chat-move/chat-move-params'
 import type {
   AgentSessionAttachResult,
@@ -110,6 +111,8 @@ export type AgentSessionRpcResults = {
     /** `hostUnsupported`: the agent's terminal transcript cannot move into a chat there. */
     reason?: StructuredAgentCreateSupportReason | 'hostUnsupported'
     seedOptions?: Record<string, string>
+    /** Present when the seeded permission mode comes from a host project or folder rule. */
+    permissionOrigin?: AgentPermissionScopeOrigin
   }
   'agentSession.currentRequests': AgentSessionCurrentRequestsPiece
   'agentSession.delete': OrcaChatDeleteResult

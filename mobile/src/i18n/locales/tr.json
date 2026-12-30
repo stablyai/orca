@@ -2466,7 +2466,9 @@
         "agents": "Ajanlar",
         "recent": "Son kullanılanlar",
         "bots": "Botlar",
-        "files": "Dosyalar"
+        "files": "Dosyalar",
+        "permissionFromProject": "{{mode}} (projeden)",
+        "permissionFromFolder": "{{mode}} (klasörden)"
       },
       "goal": {
         "sentAsGoal": "Hedef olarak gönderildi"
