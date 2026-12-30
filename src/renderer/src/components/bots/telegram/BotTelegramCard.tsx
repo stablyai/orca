@@ -12,7 +12,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/ex
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BOT_CONNECTOR_NOTE } from '../access/BotWhoCanAskInsetList'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED, mentionLine } from '../connectors/BotHowToAsk'
 import { connectorDiagnosticsAction, runCardAction } from '../connectors/connector-card-actions'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { telegramCardFace } from './bot-telegram-card-face'
@@ -116,12 +116,6 @@ export function BotTelegramCard({
     })
   }
 
-  const howToAsk = t(
-    'bots.telegram.card.howToAsk',
-    'Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.',
-    { handle: face.handle, ...HOW_TO_ASK_ESCAPED }
-  )
-
   // Setting up again replaces every agent's saved credentials, so only the owner may.
   const unreadable = face.kind === 'credentials-unreadable'
   const lead =
@@ -209,7 +203,7 @@ export function BotTelegramCard({
       status={face.status}
       checking={view.status === 'loading'}
       bot={bot}
-      howToAsk={howToAsk}
+      howToAsk={mentionLine(link.botUsername.replace(/^@+/, ''), 'group')}
       people={people}
       defaultOpen={defaultOpen}
       lead={lead}

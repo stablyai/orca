@@ -34076,14 +34076,14 @@
       }
     },
     "connector": {
-      "howToAsk": "如何提問",
       "titleSeparator": " · ",
       "removeFrom": "從 {{place}} 移除…",
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新連線…",
       "credentialsUnreadable": "無法讀取憑證",
       "credentialsUnreadableOwner": "無法讀取 {{host}} 上已儲存的憑證。擁有者必須在該電腦上重新設定。",
-      "failedToStart": "啟動失敗"
+      "failedToStart": "啟動失敗",
+      "mentionInGroup": "在群組或私訊中提及 <code>@{{name}}</code>"
     },
     "webhooks": {
       "hookCount": "{{count}} 個 Hook",
@@ -35521,7 +35521,6 @@
         "linked": "已連結 Discord。",
         "waiting": "請在瀏覽器中完成 Discord 連結…"
       },
-      "howToAsk": "在頻道中提及 <code>@Orca</code> 即可開啟討論串，也可以提及 <code>@Orca {{handle}}</code> 直接選取這一個。在同一討論串中回覆即可繼續對話。",
       "connection": {
         "installedBy": "由 {{name}} 安裝",
         "yourDefaultHere": "你在此伺服器的預設對象：{{name}}",
@@ -35681,7 +35680,6 @@
         "removeNote": "移除會停止接收來自 Telegram 的新工作，並從 {{host}} 清除其權杖。這不會在 Telegram 中刪除 {{handle}}。",
         "removeConfirm": "移除",
         "removeFailed": "無法移除 Telegram 機器人。",
-        "howToAsk": "私訊 <code>{{handle}}</code>，或在群組或論壇主題中提及它。回覆它的訊息即可繼續對話。",
         "check": "檢查",
         "privacyStrip": "群組隱私模式已開啟。若要在群組中使用，請在 <code>@BotFather</code> 中將其關閉（<code>/setprivacy</code>），或將 {{name}} 設為群組管理員。",
         "retry": "重試",
@@ -35842,7 +35840,6 @@
         "removeTitle": "要從 {{place}} 移除 {{name}} 嗎？",
         "removeNote": "移除會停止接收來自 {{service}} 的新工作，並從 {{host}} 清除其憑證。這不會在 {{service}} 中刪除應用程式。",
         "removeConfirm": "移除",
-        "howToAsk": "私訊 <code>{{name}}</code>，或在群組中提及 <code>@{{name}}</code> 以開啟討論串。在討論串中回覆即可繼續對話。",
         "appSettings": "{{service}} 應用程式設定",
         "exportDiagnostics": "匯出診斷資訊",
         "listensLocal": "在 {{host}} 處於喚醒狀態時監聽。",
@@ -36156,7 +36153,6 @@
         "outsidersUnnamed": "你公司中的其他人會收到一則私人訊息，提示他們來找你。",
         "notYet": "請先完成設定，再選擇誰可以在 Teams 中向 {{name}} 提問。"
       },
-      "howToAsk": "在它所在的頻道中提及 <code>@{{name}}</code>，或傳送私人訊息給它。",
       "disconnect": {
         "title": "要中斷 {{name}} 與 {{company}} 的連線嗎？",
         "unfinished": "這會結束 {{name}} 在 Teams 中的設定。",

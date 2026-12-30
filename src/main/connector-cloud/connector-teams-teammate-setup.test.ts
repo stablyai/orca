@@ -198,6 +198,7 @@ it('sends a Slack sign-in held to one person only to a cloud that holds it to th
 it('asks for the owner’s Slack sign-in only where this computer would take it', async () => {
   const slack = { state: 'installed', teamId: 'T1', appId: 'A1', botUserId: 'UB', needsOwner: true }
   answers[`${CONNECTOR_PATHS.bots}/scout/slack`] = { ok: true, value: { ...slack, teams: [slack] } }
+  answers[CONNECTOR_PATHS.links] = { ok: false, error: 'links_off' }
   const read = async () => JSON.stringify(await call('bots.slack.state', { botId: 'scout' }, OWNER))
   expect(await read()).not.toContain('needsOwner')
   vi.stubEnv('ORCA_TEST_TEAM_SHARING', '1')

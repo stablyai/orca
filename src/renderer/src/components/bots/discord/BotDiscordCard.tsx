@@ -22,12 +22,13 @@ import {
   discordGuildDefaultBot
 } from '../../../../../shared/connector-bot-discord-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
+import { mentionLine } from '../connectors/BotHowToAsk'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
-import { botDiscordErrorMessage, discordHowToAsk } from './bot-discord-copy'
+import { botDiscordErrorMessage } from './bot-discord-copy'
 import { DISCORD } from './BotDiscordSetupFlow'
 import { useOwnedDiscordSetup } from './DiscordSetupMount'
 import { discordCardFace, useDiscordWhoCanAsk } from './use-discord-who-can-ask'
@@ -189,7 +190,7 @@ export function BotDiscordCard(p: {
           : null
       }
       bot={bot}
-      howToAsk={discordHowToAsk(bot)}
+      howToAsk={mentionLine(`Orca ${bot.folder}`)}
       people={people}
       defaultOpen={defaultOpen}
       add={

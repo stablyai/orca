@@ -34301,14 +34301,14 @@
       }
     },
     "connector": {
-      "howToAsk": "요청 방법",
       "titleSeparator": " · ",
       "removeFrom": "{{place}}에서 제거…",
       "actions": "{{name}} 작업",
       "reconnecting": "다시 연결 중…",
       "credentialsUnreadable": "자격 증명을 읽을 수 없음",
       "credentialsUnreadableOwner": "{{host}}에 저장된 자격 증명을 읽을 수 없습니다. 소유자가 해당 컴퓨터에서 다시 설정해야 합니다.",
-      "failedToStart": "시작하지 못함"
+      "failedToStart": "시작하지 못함",
+      "mentionInGroup": "그룹이나 DM에서 <code>@{{name}}</code>을(를) 멘션하세요"
     },
     "webhooks": {
       "hookCount": "웹훅 {{count}}개",
@@ -35642,7 +35642,6 @@
         "linked": "Discord가 연결되었습니다.",
         "waiting": "브라우저에서 Discord 연결을 완료하세요…"
       },
-      "howToAsk": "채널에서 <code>@Orca</code>를 멘션하여 스레드를 시작하거나 <code>@Orca {{handle}}</code>로 이 봇을 직접 선택하세요. 계속하려면 스레드 안에서 이어서 질문하세요.",
       "connection": {
         "installedBy": "설치한 사람: {{name}}",
         "yourDefaultHere": "여기서 내 기본값: {{name}}",
@@ -35772,7 +35771,6 @@
         "removeNote": "제거하면 Telegram의 새 작업이 중지되고 {{host}}에서 토큰이 삭제됩니다. Telegram에서 {{handle}} 자체가 삭제되지는 않습니다.",
         "removeConfirm": "제거",
         "removeFailed": "Telegram 봇을 제거하지 못했습니다.",
-        "howToAsk": "<code>{{handle}}</code>에 다이렉트 메시지를 보내거나 그룹 또는 포럼 토픽에서 멘션하세요. 계속하려면 메시지에 답장하세요.",
         "check": "확인",
         "privacyStrip": "그룹 개인정보 보호가 켜져 있습니다. 그룹에서는 <code>@BotFather</code>에서 끄거나(<code>/setprivacy</code>) {{name}}을(를) 그룹 관리자로 지정하세요.",
         "retry": "다시 시도",
@@ -35933,7 +35931,6 @@
         "removeTitle": "{{place}}에서 {{name}}을(를) 제거할까요?",
         "removeNote": "제거하면 {{service}}의 새 작업이 중지되고 {{host}}에서 자격 증명이 삭제됩니다. {{service}}에서 앱 자체가 삭제되지는 않습니다.",
         "removeConfirm": "제거",
-        "howToAsk": "<code>{{name}}</code>에 다이렉트 메시지를 보내거나 그룹에서 <code>@{{name}}</code>을(를) 멘션하여 스레드를 시작하세요. 계속하려면 스레드 안에 답장하세요.",
         "appSettings": "{{service}} 앱 설정",
         "exportDiagnostics": "진단 내보내기",
         "listensLocal": "{{host}}이(가) 깨어 있는 동안 수신 대기합니다.",
@@ -36286,7 +36283,6 @@
         "outsidersUnnamed": "회사의 다른 모든 사람은 나에게 문의하라는 비공개 메시지를 받습니다.",
         "notYet": "Teams에서 {{name}}에게 요청할 수 있는 사람을 고르려면 먼저 설정을 완료하세요."
       },
-      "howToAsk": "참여 중인 채널에서 <code>@{{name}}</code>을(를) 멘션하거나 다이렉트 메시지를 보내세요.",
       "disconnect": {
         "title": "{{company}}에서 {{name}} 연결을 해제할까요?",
         "unfinished": "Teams에서 {{name}} 설정을 끝냅니다.",

@@ -34356,14 +34356,14 @@
       }
     },
     "connector": {
-      "howToAsk": "依頼方法",
       "titleSeparator": " · ",
       "removeFrom": "{{place}} との連携を解除…",
       "actions": "{{name}} の操作",
       "reconnecting": "再接続中…",
       "credentialsUnreadable": "認証情報を読み取れませんでした",
       "credentialsUnreadableOwner": "{{host}} に保存された認証情報を読み取れませんでした。オーナーがそのコンピュータで再設定する必要があります。",
-      "failedToStart": "起動に失敗しました"
+      "failedToStart": "起動に失敗しました",
+      "mentionInGroup": "グループまたは DM で <code>@{{name}}</code> にメンションしてください"
     },
     "webhooks": {
       "hookCount": "フック {{count}} 件",
@@ -35697,7 +35697,6 @@
         "linked": "Discord を連携しました。",
         "waiting": "ブラウザーで Discord の連携を完了してください…"
       },
-      "howToAsk": "チャンネルで <code>@Orca</code> とメンションするとスレッドが始まります。直接選ぶには <code>@Orca {{handle}}</code> とメンションしてください。やり取りは同じスレッドで続けられます。",
       "connection": {
         "installedBy": "{{name}} がインストール",
         "yourDefaultHere": "このサーバーでのデフォルトの応答先：{{name}}",
@@ -35827,7 +35826,6 @@
         "removeNote": "削除すると Telegram からの新規処理が停止し、{{host}} からトークンが消去されます。Telegram 上の {{handle}} 自体は削除されません。",
         "removeConfirm": "削除",
         "removeFailed": "Telegram ボットを削除できませんでした。",
-        "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループやフォーラムトピックでメンションしてください。メッセージに返信して続けられます。",
         "check": "確認",
         "privacyStrip": "グループプライバシーがオンです。グループで使用するには、<code>@BotFather</code> でオフにする（<code>/setprivacy</code>）か、{{name}} をグループ管理者にしてください。",
         "retry": "再試行",
@@ -35988,7 +35986,6 @@
         "removeTitle": "{{place}} から {{name}} を削除しますか？",
         "removeNote": "削除すると {{service}} からの新規処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
         "removeConfirm": "削除",
-        "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてスレッドを開始してください。スレッド内で返信して続けられます。",
         "appSettings": "{{service}} アプリ設定",
         "exportDiagnostics": "診断情報をエクスポート",
         "listensLocal": "{{host}} がスリープしていない間、待機します。",
@@ -36340,7 +36337,6 @@
         "outsidersUnnamed": "会社のそれ以外の人には、あなたに問い合わせるよう案内する非公開メッセージが届きます。",
         "notYet": "Teams で {{name}} に依頼できる人を選ぶには、先にセットアップを完了してください。"
       },
-      "howToAsk": "参加しているチャネルで <code>@{{name}}</code> をメンションするか、ダイレクトメッセージを送ってください。",
       "disconnect": {
         "title": "{{name}} を {{company}} から切断しますか？",
         "unfinished": "Teams での {{name}} のセットアップを終了します。",

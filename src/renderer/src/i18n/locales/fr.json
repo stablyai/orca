@@ -34454,14 +34454,14 @@
       }
     },
     "connector": {
-      "howToAsk": "Comment demander",
       "titleSeparator": " · ",
       "removeFrom": "Retirer de {{place}}…",
       "actions": "Actions pour {{name}}",
       "reconnecting": "Reconnexion…",
       "credentialsUnreadable": "Impossible de lire les identifiants",
       "credentialsUnreadableOwner": "Impossible de lire les identifiants enregistrés sur {{host}}. Le propriétaire doit refaire la configuration sur cet ordinateur.",
-      "failedToStart": "Échec du démarrage"
+      "failedToStart": "Échec du démarrage",
+      "mentionInGroup": "Mentionnez <code>@{{name}}</code> dans un groupe ou un message privé"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -36294,7 +36294,6 @@
         "linked": "Discord associé.",
         "waiting": "Terminez l’association de Discord dans votre navigateur…"
       },
-      "howToAsk": "Mentionnez <code>@Orca</code> dans un salon pour démarrer un fil, ou utilisez <code>@Orca {{handle}}</code> pour choisir ce bot directement. Répondez dans le fil pour continuer.",
       "connection": {
         "installedBy": "installé par {{name}}",
         "yourDefaultHere": "Votre choix par défaut ici : {{name}}",
@@ -36424,7 +36423,6 @@
         "removeNote": "Le retrait arrête les nouvelles tâches depuis Telegram et efface son jeton de {{host}}. Cela ne supprime pas {{handle}} dans Telegram.",
         "removeConfirm": "Retirer",
         "removeFailed": "Impossible de retirer le bot Telegram.",
-        "howToAsk": "Envoyez un message privé à <code>{{handle}}</code> ou mentionnez-le dans un groupe ou un sujet de forum. Répondez à ses messages pour continuer.",
         "check": "Vérifier",
         "privacyStrip": "La confidentialité de groupe est activée. Pour les groupes, désactivez-la dans <code>@BotFather</code> (<code>/setprivacy</code>) ou nommez {{name}} administrateur du groupe.",
         "retry": "Réessayer",
@@ -36585,7 +36583,6 @@
         "removeTitle": "Retirer {{name}} de {{place}} ?",
         "removeNote": "Le retrait arrête les nouvelles tâches depuis {{service}} et efface ses identifiants de {{host}}. Cela ne supprime pas l’application dans {{service}}.",
         "removeConfirm": "Retirer",
-        "howToAsk": "Envoyez un message privé à <code>{{name}}</code> ou mentionnez <code>@{{name}}</code> dans un groupe pour démarrer un fil. Répondez dans le fil pour continuer.",
         "appSettings": "Paramètres de l’application {{service}}",
         "exportDiagnostics": "Exporter les diagnostics",
         "listensLocal": "Écoute tant que {{host}} est éveillé.",
@@ -36946,7 +36943,6 @@
         "outsidersUnnamed": "Toutes les autres personnes de votre entreprise reçoivent un message privé les invitant à s’adresser à vous.",
         "notYet": "Terminez d’abord la configuration pour choisir qui peut solliciter {{name}} dans Teams."
       },
-      "howToAsk": "Mentionnez <code>@{{name}}</code> dans un canal où il se trouve, ou envoyez-lui un message privé.",
       "disconnect": {
         "title": "Déconnecter {{name}} de {{company}} ?",
         "unfinished": "Cela met fin à la configuration de {{name}} dans Teams.",

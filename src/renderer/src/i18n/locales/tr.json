@@ -34922,14 +34922,14 @@
       }
     },
     "connector": {
-      "howToAsk": "Nasıl istekte bulunulur?",
       "titleSeparator": " · ",
       "removeFrom": "{{place}} konumundan kaldır…",
       "actions": "{{name}} işlemleri",
       "reconnecting": "Yeniden bağlanılıyor…",
       "credentialsUnreadable": "Kimlik bilgileri okunamadı",
       "credentialsUnreadableOwner": "{{host}} üzerindeki kayıtlı kimlik bilgileri okunamadı. Sahibinin o bilgisayarda yeniden kurması gerekiyor.",
-      "failedToStart": "Başlatılamadı"
+      "failedToStart": "Başlatılamadı",
+      "mentionInGroup": "Bir grupta veya doğrudan mesajda <code>@{{name}}</code> yazarak bottan bahsedin"
     },
     "firstScreen": {
       "namesMore": "{{names}} ve {{count}} tane daha",
@@ -35403,7 +35403,6 @@
         "linked": "Discord bağlandı.",
         "waiting": "Discord hesabını bağlama işlemini tarayıcınızda tamamlayın…"
       },
-      "howToAsk": "Bir ileti dizisi başlatmak için kanalda <code>@Orca</code> etiketini kullanın veya doğrudan bu botu seçmek için <code>@Orca {{handle}}</code> yazın. Devam etmek için ileti dizisinde yanıt verin.",
       "connection": {
         "installedBy": "yükleyen: {{name}}",
         "yourDefaultHere": "Buradaki varsayılanınız: {{name}}",
@@ -35533,7 +35532,6 @@
         "removeNote": "Kaldırmak Telegram'dan gelen yeni işleri durdurur ve belirtecini {{host}} üzerinden temizler. Telegram'daki {{handle}} botunu silmez.",
         "removeConfirm": "Kaldır",
         "removeFailed": "Telegram botu kaldırılamadı.",
-        "howToAsk": "<code>{{handle}}</code> botuna doğrudan mesaj gönderin veya bir grupta ya da forum konusunda etiketleyin. Devam etmek için mesajlarını yanıtlayın.",
         "check": "Kontrol et",
         "privacyStrip": "Grup gizliliği açık. Gruplar için <code>@BotFather</code> içinde kapatın (<code>/setprivacy</code>) veya {{name}} adlı botu grup yöneticisi yapın.",
         "retry": "Yeniden dene",
@@ -35694,7 +35692,6 @@
         "removeTitle": "{{name}}, {{place}} üzerinden kaldırılsın mı?",
         "removeNote": "Kaldırmak {{service}} üzerinden gelen yeni işleri durdurur ve kimlik bilgilerini {{host}} üzerinden temizler. {{service}} içindeki uygulamayı silmez.",
         "removeConfirm": "Kaldır",
-        "howToAsk": "<code>{{name}}</code> adlı bota doğrudan mesaj gönderin veya bir ileti dizisi başlatmak için bir grupta <code>@{{name}}</code> etiketini kullanın. Devam etmek için ileti dizisinde yanıt verin.",
         "appSettings": "{{service}} uygulama ayarları",
         "exportDiagnostics": "Tanılama verilerini dışa aktar",
         "listensLocal": "{{host}} uyanıkken dinler.",
@@ -36047,7 +36044,6 @@
         "outsidersUnnamed": "Şirketinizdeki diğer herkes size sormasını söyleyen özel bir not alır.",
         "notYet": "Teams’te {{name}} asistanına kimlerin soru sorabileceğini seçmek için önce kurulumu tamamlayın."
       },
-      "howToAsk": "Bulunduğu bir kanalda <code>@{{name}}</code> etiketleyin veya ona doğrudan mesaj gönderin.",
       "disconnect": {
         "title": "{{name}} ile {{company}} bağlantısı kesilsin mi?",
         "unfinished": "Bu, {{name}} asistanının Teams kurulumunu sonlandırır.",

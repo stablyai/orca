@@ -19,7 +19,7 @@ import { copyConnectorDiagnostics } from '../connectors/bot-connector-diagnostic
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
 import { BOT_CONNECTOR_NOTE } from '../access/BotWhoCanAskInsetList'
-import { BotHowToAsk, HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { BotHowToAsk, HOW_TO_ASK_ESCAPED, mentionLine } from '../connectors/BotHowToAsk'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotComputerLabel } from '../hosts/use-bot-host-label'
 import { CopyFieldRow } from './BotLarkSetupSteps'
@@ -176,11 +176,7 @@ export function BotLarkCard(p: {
         'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).',
         { name: appName, ...HOW_TO_ASK_ESCAPED }
       )
-    : t(
-        'bots.lark.connection.howToAsk',
-        'Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.',
-        { name: appName, ...HOW_TO_ASK_ESCAPED }
-      )
+    : mentionLine(appName, 'group')
 
   const adminCopyLabel = t('bots.lark.setup.copyAdminLink', 'Copy admin approval link')
   const checkAgainLabel = t('bots.lark.setup.checkAgain', 'Check again')

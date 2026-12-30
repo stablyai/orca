@@ -11,7 +11,7 @@ import type { Bot, BotTeamsLink } from '#shared/bot-types'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
-import { HOW_TO_ASK_ESCAPED } from '../connectors/BotHowToAsk'
+import { mentionLine } from '../connectors/BotHowToAsk'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { teamsCardFace } from './bot-teams-card-face'
 import { botTeamsErrorMessage, TEAMS_URL } from './bot-teams-copy'
@@ -96,11 +96,6 @@ export function BotTeamsCard({
   // Without its owner's sign-in it answers nobody, so nothing says how to ask it.
   const answers = face.reachable && !face.ownerNote
   const openSetup = (): void => void openTeamsSetup(bot, link.companyId)
-  const howToAsk = t(
-    'bots.teams.howToAsk',
-    'Mention <code>@{{name}}</code> in a channel it is in, or send it a direct message.',
-    { name, ...HOW_TO_ASK_ESCAPED }
-  )
   const finish = {
     label: t('bots.slack.connection.finish', 'Finish setup'),
     onClick: openSetup,
@@ -177,7 +172,7 @@ export function BotTeamsCard({
           unreadableTeams={face.company.unreadableTeams}
         />
       }
-      howToAsk={answers ? howToAsk : null}
+      howToAsk={answers ? mentionLine(name) : null}
       people={people}
       add={
         maySetUp && state === 'installed' && hasTeamsRoom(bot)

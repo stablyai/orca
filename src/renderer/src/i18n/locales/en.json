@@ -32975,14 +32975,14 @@
       }
     },
     "connector": {
-      "howToAsk": "How to ask",
       "titleSeparator": " · ",
       "removeFrom": "Remove from {{place}}…",
       "actions": "{{name}} actions",
       "reconnecting": "Reconnecting…",
       "credentialsUnreadable": "Couldn’t read credentials",
       "credentialsUnreadableOwner": "Couldn’t read the saved credentials on {{host}}. The owner has to set it up again on that computer.",
-      "failedToStart": "Failed to start"
+      "failedToStart": "Failed to start",
+      "mentionInGroup": "Mention <code>@{{name}}</code> in a group or DM"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -35646,7 +35646,6 @@
         "signedOut": "Sign in to Orca Cloud to connect Discord.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again."
       },
-      "howToAsk": "Mention <code>@Orca</code> in a channel to start a thread, or <code>@Orca {{handle}}</code> to pick this one directly. Follow up inside the thread to continue.",
       "setup": {
         "title": "Add {{name}} to Discord",
         "workspaceCap": "{{name}} is using {{used}} of {{limit}} connector workspace slots across Linear, GitHub, and Discord (Discord also uses 1 slot for direct messages). Remove a workspace before adding another server.",
@@ -35784,7 +35783,6 @@
         "removeNote": "Removing stops new work from Telegram and clears its token from {{host}}. It does not delete {{handle}} in Telegram.",
         "removeConfirm": "Remove",
         "removeFailed": "Could not remove Telegram bot.",
-        "howToAsk": "Direct message <code>{{handle}}</code>, or mention it in a group or forum topic. Reply to its messages to continue.",
         "check": "Check",
         "privacyStrip": "Group privacy is on. For groups, turn it off in <code>@BotFather</code> (<code>/setprivacy</code>) or make {{name}} a group admin.",
         "retry": "Retry",
@@ -35945,7 +35943,6 @@
         "removeTitle": "Remove {{name}} from {{place}}?",
         "removeNote": "Removing stops new work from {{service}} and clears its credentials from {{host}}. It does not delete the app in {{service}}.",
         "removeConfirm": "Remove",
-        "howToAsk": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group to start a thread. Reply inside the thread to continue.",
         "howToAskMentionOnly": "Send a direct message to <code>{{name}}</code>, or mention <code>@{{name}}</code> in a group (mention again for each follow-up).",
         "adminLinkCopied": "Admin approval link copied to clipboard",
         "adminLinkCopyFailed": "Could not copy admin approval link",
@@ -36255,7 +36252,6 @@
         "from": "Disconnect from {{company}}…",
         "menu": "Disconnect…"
       },
-      "howToAsk": "Mention <code>@{{name}}</code> in a channel it is in, or send it a direct message.",
       "left": {
         "title": "{{name}} is disconnected",
         "from": "from {{company}}",

@@ -34948,14 +34948,14 @@
       }
     },
     "connector": {
-      "howToAsk": "Cómo preguntar",
       "titleSeparator": " · ",
       "removeFrom": "Quitar de {{place}}…",
       "actions": "Acciones de {{name}}",
       "reconnecting": "Reconectando…",
       "credentialsUnreadable": "No se pudieron leer las credenciales",
       "credentialsUnreadableOwner": "No se pudieron leer las credenciales guardadas en {{host}}. El propietario tiene que configurarlo de nuevo en ese equipo.",
-      "failedToStart": "Error al iniciar"
+      "failedToStart": "Error al iniciar",
+      "mentionInGroup": "Menciona a <code>@{{name}}</code> en un grupo o mensaje directo"
     },
     "webhooks": {
       "hookCount": "{{count}} hooks",
@@ -36294,7 +36294,6 @@
         "linked": "Discord vinculado.",
         "waiting": "Termina de vincular Discord en tu navegador…"
       },
-      "howToAsk": "Menciona a <code>@Orca</code> en un canal para iniciar un hilo, o usa <code>@Orca {{handle}}</code> para elegir este directamente. Responde dentro del hilo para continuar.",
       "connection": {
         "installedBy": "instalado por {{name}}",
         "yourDefaultHere": "Tu opción predeterminada aquí: {{name}}",
@@ -36424,7 +36423,6 @@
         "removeNote": "Al quitarlo se detiene el trabajo nuevo desde Telegram y se borra su token de {{host}}. No elimina a {{handle}} en Telegram.",
         "removeConfirm": "Quitar",
         "removeFailed": "No se pudo quitar el bot de Telegram.",
-        "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo o tema de foro. Responde a sus mensajes para continuar.",
         "check": "Comprobar",
         "privacyStrip": "La privacidad de grupos está activada. Para grupos, desactívala en <code>@BotFather</code> (<code>/setprivacy</code>) o haz a {{name}} administrador del grupo.",
         "retry": "Reintentar",
@@ -36585,7 +36583,6 @@
         "removeTitle": "¿Quitar {{name}} de {{place}}?",
         "removeNote": "Al quitarlo se detiene el trabajo nuevo desde {{service}} y se borran sus credenciales de {{host}}. No elimina la aplicación en {{service}}.",
         "removeConfirm": "Quitar",
-        "howToAsk": "Envía un mensaje directo a <code>{{name}}</code> o menciona a <code>@{{name}}</code> en un grupo para iniciar un hilo. Responde dentro del hilo para continuar.",
         "appSettings": "Configuración de la app de {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escucha mientras {{host}} está despierto.",
@@ -36946,7 +36943,6 @@
         "outsidersUnnamed": "Los demás en tu empresa reciben una nota privada para que te pregunten.",
         "notYet": "Termina primero la configuración para elegir quién puede preguntar a {{name}} en Teams."
       },
-      "howToAsk": "Menciona a <code>@{{name}}</code> en un canal en el que esté o envíale un mensaje directo.",
       "disconnect": {
         "title": "¿Desconectar {{name}} de {{company}}?",
         "unfinished": "Esto termina la configuración de {{name}} en Teams.",

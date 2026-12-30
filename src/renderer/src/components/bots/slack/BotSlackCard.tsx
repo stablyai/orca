@@ -12,9 +12,10 @@ import { BOTS_SLACK_SCOPED_REMOVE_RUNTIME_CAPABILITY } from '../../../../../shar
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { BotConnectorSection } from '../connectors/bot-connector-people'
+import { mentionLine } from '../connectors/BotHowToAsk'
 import { BotConnectorRow, type BotConnectorFix } from '../connectors/BotConnectorRow'
 import type { BotConnectorTitle } from '../connectors/bot-connector-titles'
-import { botSlackErrorMessage, slackHowToAsk } from './bot-slack-copy'
+import { botSlackErrorMessage } from './bot-slack-copy'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useOwnedSlackSetup } from './slack-setup-request'
 import { BotSlackPostAs } from './BotSlackPostAs'
@@ -116,7 +117,7 @@ export function BotSlackCard({
       checking={view.status === 'loading'}
       fix={face.next ? fixes[face.next] : null}
       bot={bot}
-      howToAsk={slackHowToAsk(bot)}
+      howToAsk={mentionLine(bot.name)}
       people={people}
       ownerRow={
         installed?.needsOwner

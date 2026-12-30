@@ -35067,14 +35067,14 @@
       "heading": "工作区 · {{total}}"
     },
     "connector": {
-      "howToAsk": "提问方式",
       "titleSeparator": " · ",
       "removeFrom": "从 {{place}} 移除…",
       "actions": "{{name}} 操作",
       "reconnecting": "正在重新连接…",
       "credentialsUnreadable": "无法读取凭据",
       "credentialsUnreadableOwner": "无法读取 {{host}} 上已保存的凭据。所有者需要在该电脑上重新设置。",
-      "failedToStart": "启动失败"
+      "failedToStart": "启动失败",
+      "mentionInGroup": "在群组或私信中提及 <code>@{{name}}</code>"
     },
     "errors": {
       "nameTaken": "已有其他 bot 使用此名称",
@@ -35571,7 +35571,6 @@
         "linked": "已关联 Discord。",
         "waiting": "请在浏览器中完成 Discord 关联…"
       },
-      "howToAsk": "在频道中提及 <code>@Orca</code> 即可开启讨论串，也可以提及 <code>@Orca {{handle}}</code> 直接选中当前这个。在同一讨论串中回复即可继续对话。",
       "connection": {
         "installedBy": "由 {{name}} 安装",
         "yourDefaultHere": "你在此服务器的默认对象：{{name}}",
@@ -35690,7 +35689,6 @@
         "removeNote": "移除后会停止来自 Telegram 的新任务，并清除 {{host}} 上的令牌。这不会在 Telegram 中删除 {{handle}}。",
         "removeConfirm": "移除",
         "removeFailed": "无法移除 Telegram 机器人。",
-        "howToAsk": "直接私信 <code>{{handle}}</code>，或在群组、论坛话题中提及它。回复其消息即可继续对话。",
         "check": "检查",
         "privacyStrip": "群组隐私模式已开启。如需在群组中使用，请在 <code>@BotFather</code> 中关闭（<code>/setprivacy</code>），或将 {{name}} 设为群组管理员。",
         "retry": "重试",
@@ -35851,7 +35849,6 @@
         "removeTitle": "要从 {{place}} 移除 {{name}} 吗？",
         "removeNote": "移除后会停止来自 {{service}} 的新任务，并清除 {{host}} 上的凭据。这不会删除 {{service}} 中的应用。",
         "removeConfirm": "移除",
-        "howToAsk": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code> 以开启讨论串。在同一讨论串中回复即可继续对话。",
         "howToAskMentionOnly": "私信 <code>{{name}}</code>，或在群组中提及 <code>@{{name}}</code>（每次跟进需再次 @ 提及）。",
         "adminLinkCopied": "管理员审批链接已复制到剪贴板",
         "adminLinkCopyFailed": "无法复制管理员审批链接",
@@ -36198,7 +36195,6 @@
         "outsidersUnnamed": "你公司中的其他人会收到一条私密消息，提示他们来找你。",
         "notYet": "请先完成设置，再选择谁可以在 Teams 中向 {{name}} 提问。"
       },
-      "howToAsk": "在它所在的频道中提及 <code>@{{name}}</code>，或给它发送私信。",
       "disconnect": {
         "title": "断开 {{name}} 与 {{company}} 的连接？",
         "unfinished": "这会结束 {{name}} 在 Teams 中的设置。",
