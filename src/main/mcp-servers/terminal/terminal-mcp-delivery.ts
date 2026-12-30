@@ -153,7 +153,7 @@ export async function launchFilePath(
 
 /** `launchFilePath` for a file of any kind (a Pi extension's source). */
 export async function launchTextFilePath(
-  launch: Pick<TerminalMcpLaunch, 'wsl'>,
+  launch: TerminalMcpLaunch,
   agent: string,
   extension: string,
   contents: string
