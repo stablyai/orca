@@ -62,7 +62,8 @@ function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
   if (!list || !rows) {
     return undefined
   }
-  const resized = new ResizeObserver(() => {
+  let placedAt = list.scrollTop
+  const keep = (): void => {
     const row =
       list.querySelector<HTMLElement>('[role=menuitem]:focus-visible') ??
       list.querySelector<HTMLElement>('[data-current=true]')
@@ -70,25 +71,27 @@ function keepRowInView(list: HTMLDivElement | null): (() => void) | undefined {
       const below = row.offsetTop + row.offsetHeight - list.clientHeight
       list.scrollTop = Math.min(row.offsetTop, Math.max(list.scrollTop, below))
     }
-  })
-  // A press on a row picks it; only one on the list itself, its scrollbar, scrolls.
-  const onUserScroll = (event: Event): void => {
-    if (event.type !== 'pointerdown' || event.target === list) {
-      resized.disconnect()
+    placedAt = list.scrollTop
+  }
+  const resized = new ResizeObserver(keep)
+  // A key scrolls to the row it focuses, but only after this event.
+  const onFocus = (): void => queueMicrotask(keep)
+  const stop = (): void => {
+    resized.disconnect()
+    list.removeEventListener('focusin', onFocus)
+    list.removeEventListener('scroll', onScroll)
+  }
+  // Any other scroll came from the person.
+  const onScroll = (): void => {
+    if (Math.abs(list.scrollTop - placedAt) > 1) {
+      stop()
     }
   }
-  const userScrolls = ['wheel', 'touchmove', 'pointerdown'] as const
   resized.observe(list)
   resized.observe(rows)
-  for (const type of userScrolls) {
-    list.addEventListener(type, onUserScroll, { passive: true })
-  }
-  return () => {
-    resized.disconnect()
-    for (const type of userScrolls) {
-      list.removeEventListener(type, onUserScroll)
-    }
-  }
+  list.addEventListener('focusin', onFocus)
+  list.addEventListener('scroll', onScroll, { passive: true })
+  return stop
 }
 
 export function AccountUsageList({
