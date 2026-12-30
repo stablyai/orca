@@ -212,12 +212,10 @@ export function useNativeChatPendingDelivery(args: {
     [save]
   )
   const holdUnanswered = useCallback(
-    (id: string) =>
+    (id: string, since: number) =>
       save((entries) =>
         entries.some((entry) => entry.id === id)
-          ? entries.map((entry) =>
-              entry.id === id ? { ...entry, unanswered: { since: Date.now() } } : entry
-            )
+          ? entries.map((entry) => (entry.id === id ? { ...entry, unanswered: { since } } : entry))
           : entries
       ),
     [save]

@@ -65,19 +65,14 @@ function reportUnansweredSend(
   handle: NativeChatSendHandle,
   allAccepted: () => Promise<boolean>,
   pendingId: string | undefined,
-  isRetry: boolean,
   report: NativeChatOptimisticSendOutcome | undefined
 ): void {
   // The whole message has left by then, so its recovery actions cannot race it.
   void handle.outcome?.then(async (outcome) => {
     const accepted = await allAccepted()
-    if (!pendingId) {
-      return
-    }
-    if (isRetry && outcome === 'not-submitted') {
-      report?.reject(pendingId)
-    } else if (outcome !== 'submitted' || !accepted) {
-      report?.holdUnanswered(pendingId)
+    if (pendingId && (outcome !== 'submitted' || !accepted)) {
+      // A message that never left has no transcript row to wait for.
+      report?.holdUnanswered(pendingId, outcome === 'not-submitted' ? 0 : Date.now())
     }
   })
 }
@@ -214,13 +209,7 @@ export function useNativeChatPtyComposerSend(args: {
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
           if (allAccepted) {
-            reportUnansweredSend(
-              pendingHandle,
-              allAccepted,
-              pendingId,
-              retry !== undefined,
-              args.optimisticSendOutcome
-            )
+            reportUnansweredSend(pendingHandle, allAccepted, pendingId, args.optimisticSendOutcome)
           } else if (retry && pendingId) {
             const id = pendingId
             void pendingHandle.outcome?.then((outcome) => {

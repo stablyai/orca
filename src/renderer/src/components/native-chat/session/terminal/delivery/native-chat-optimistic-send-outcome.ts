@@ -4,7 +4,7 @@ export type NativeChatOptimisticSendOutcome = {
   /** The write acknowledgment was lost: hold the echo, then flag it unconfirmed. */
   holdUnconfirmed: (pendingId: string) => void
   /** A server never confirmed the whole message: wait for its row, then say so. */
-  holdUnanswered: (pendingId: string) => void
+  holdUnanswered: (pendingId: string, since: number) => void
   /** The send was cut short before Enter: move its text and images back to the message box. */
   returnToComposer: (pendingId: string) => void
 }
