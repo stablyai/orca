@@ -152,8 +152,8 @@ export class RuntimeProjectHostSetupController {
     if (sshTargetId) {
       throw sshTargetNotServedError(sshTargetId)
     }
-    const { repo, created: repoWasCreated } = await this.deps.addRepo(args, kind)
-    holdProjectRow(store, repo, repoWasCreated, setup)
+    const { repo: added, created: repoWasCreated } = await this.deps.addRepo(args, kind)
+    const repo = holdProjectRow(store, added, repoWasCreated, setup)
     // Stored remotes may predate user-added ones; probe current Git state.
     const folderRemote =
       repoWasCreated && repo.gitRemoteIdentity !== undefined
@@ -197,10 +197,8 @@ export class RuntimeProjectHostSetupController {
     assertCloneHostIsSupported(args.hostId)
     const knownRepoIds = new Set(this.deps.listRepos().map((repo) => repo.id))
     const store = this.deps.getStore()
-    const repo = await this.deps.cloneRepo(args)
-    if (store) {
-      holdProjectRow(store, repo, !knownRepoIds.has(repo.id), setup)
-    }
+    const cloned = await this.deps.cloneRepo(args)
+    const repo = store ? holdProjectRow(store, cloned, !knownRepoIds.has(cloned.id), setup) : cloned
     return this.completeSetup(
       { ...args, path: repo.path, kind: 'git', setupMethod: 'cloned' },
       repo,

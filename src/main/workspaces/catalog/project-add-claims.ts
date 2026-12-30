@@ -1,4 +1,5 @@
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
 
 /** One add, clone, import or setup in progress. */
@@ -23,6 +24,12 @@ type RowClaims = {
 const running = new Set<ProjectAdd>()
 const claimsByRow = new Map<string, RowClaims>()
 const removedRows = new Set<string>()
+
+function isSameFolder(left: Repo, right: Repo): boolean {
+  return (
+    normalizeRuntimePathForComparison(left.path) === normalizeRuntimePathForComparison(right.path)
+  )
+}
 
 function rowKey(repo: Repo): string {
   return `${getRepoExecutionHostId(repo)}\0${repo.id}`
@@ -50,32 +57,50 @@ export async function runProjectAdd<T>(run: (add: ProjectAdd) => Promise<T>): Pr
   }
 }
 
-/** Another setup may have failed, and removed the row, after this add found it. */
-function restoreRemovedRow(store: RowStore, repo: Repo): boolean {
-  const removed = removedRows.delete(rowKey(repo))
-  if (removed) {
-    store.addRepo(repo)
+/**
+ * Another setup may have failed, and removed the row, after this add found it. Saves the row again,
+ * or finds the one that a later add saved for the same folder.
+ */
+function restoreRemovedRow(
+  store: Pick<RowStore, 'getRepos' | 'addRepo'>,
+  repo: Repo
+): { row: Repo; restored: boolean } {
+  if (!removedRows.has(rowKey(repo))) {
+    return { row: repo, restored: false }
   }
-  return removed
+  const later = store
+    .getRepos()
+    .find(
+      (entry) =>
+        getRepoExecutionHostId(entry) === getRepoExecutionHostId(repo) && isSameFolder(entry, repo)
+    )
+  if (later) {
+    return { row: later, restored: false }
+  }
+  removedRows.delete(rowKey(repo))
+  store.addRepo(repo)
+  return { row: repo, restored: true }
 }
 
-/** Call before answering "here is your project": no failing setup removes the row afterwards. */
-export function keepProjectRow(store: RowStore, repo: Repo): void {
-  restoreRemovedRow(store, repo)
-  claimsOf(repo).kept = true
+/** Answer "here is your project" with the returned row: no failing setup removes it afterwards. */
+export function keepProjectRow(store: Pick<RowStore, 'getRepos' | 'addRepo'>, repo: Repo): Repo {
+  const { row } = restoreRemovedRow(store, repo)
+  claimsOf(row).kept = true
+  return row
 }
 
-/** A setup uses the row it saved or found until it keeps or releases it. */
+/** A setup uses the returned row, which it saved or found, until it keeps or releases it. */
 export function holdProjectRow(
   store: RowStore,
   repo: Repo,
   saved: boolean,
   setup: ProjectAdd
-): void {
-  const restored = restoreRemovedRow(store, repo)
-  const claims = claimsOf(repo)
-  claims.provisional ||= saved || restored
+): Repo {
+  const { row, restored } = restoreRemovedRow(store, repo)
+  const claims = claimsOf(row)
+  claims.provisional ||= (saved && row === repo) || restored
   claims.setups.add(setup)
+  return row
 }
 
 export function noteProjectRowLinked(repo: Repo): void {
@@ -112,9 +137,15 @@ export function keepAddedProject<T extends Repo | { repo: Repo } | { error: stri
   return runProjectAdd(async () => {
     const result = await runAdd()
     const outcome: Repo | { repo: Repo } | { error: string } = result
-    if (store && !('error' in outcome)) {
-      keepProjectRow(store, 'repo' in outcome ? outcome.repo : outcome)
+    if (!store || 'error' in outcome) {
+      return result
     }
-    return result
+    const answered = 'repo' in outcome ? outcome.repo : outcome
+    const kept = keepProjectRow(store, answered)
+    if (kept === answered) {
+      return result
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: same shape as the result, with another project row in it.
+    return ('repo' in outcome ? { ...outcome, repo: kept } : kept) as T
   })
 }
