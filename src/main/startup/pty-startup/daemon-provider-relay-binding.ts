@@ -6,6 +6,7 @@ import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
 import {
   canProbeProviderRuntimeDir,
+  getCachedAppProviderOwnerScope,
   prepareAppProviderOwnerScope,
   resolveStandaloneAppProviderOwnerScope
 } from '../../daemon/process-scopes/app-provider-owner-scope'
@@ -129,11 +130,18 @@ export function installDesktopDaemonProviderRoutes(): void {
   if (process.platform === 'linux') {
     if (state.isServeMode) {
       // Only direct runs need this probe. Relayed chats already use the daemon's scope.
-      let ready: Promise<boolean> | undefined
+      let preparing: Promise<boolean> | undefined
       installProviderOwnerScope(null, async (env) => {
-        ready ??= prepareServeProviderScopes()
-        if (!(await ready)) {
-          return undefined
+        if (!getCachedAppProviderOwnerScope()) {
+          // Share one check between concurrent launches, but never keep a failed one.
+          preparing ??= prepareServeProviderScopes()
+            .catch(() => false)
+            .finally(() => {
+              preparing = undefined
+            })
+          if (!(await preparing)) {
+            return undefined
+          }
         }
         return (await prepareDesktopOwnerScope(env)) ?? wrapProviderOwnerInTerminalScope
       })
