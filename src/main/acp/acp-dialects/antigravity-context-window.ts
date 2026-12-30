@@ -3,22 +3,32 @@ import { parseAntigravityLevelModelId } from '#shared/agent-session/options/cata
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import type { AcpDialect } from './acp-dialect'
 
-const NEON_MODEL_WINDOW = 1_048_576
-// agy sends Neon's model window but compacts within this budget (agy 1.5.29).
-const NEON_DEFAULT_BUDGET = 512_000
+const MODEL_WINDOW_1M = 1_048_576
+// agy sends the 1M model window over ACP but compacts these Gemini families within 512K by default.
+const DEFAULT_WORKING_BUDGET = 512_000
+
+const BUDGET_512K_FAMILIES = new Set([
+  'gemini-4-neon',
+  'gemini-4-carbon',
+  'gemini-helium',
+  'gemini-4-helium',
+  'gemini-4-hydrogen',
+  'gemini-4-hydrogen-tiered'
+])
 
 export const antigravityContextWindow: NonNullable<AcpDialect['workingContextWindow']> = (
   launch,
   currentModel
 ) => {
   const env = resolveProviderChildEnv(launch, process.env)
-  const overridden = Boolean(readEnvironmentVariable(env, 'AGY_CLI_AUTO_COMPACT_OVERRIDE'))
+  const overridden = Boolean(readEnvironmentVariable(env, 'AGY_CLI_AUTO_COMPACT_OVERRIDE')?.trim())
   return (reported) => {
-    if (overridden || reported !== NEON_MODEL_WINDOW) {
+    if (overridden || reported !== MODEL_WINDOW_1M) {
       return reported
     }
     const model = currentModel() ?? ''
-    const family = parseAntigravityLevelModelId(model)?.family ?? model
-    return family === 'gemini-4-neon' ? NEON_DEFAULT_BUDGET : reported
+    const parsed = parseAntigravityLevelModelId(model)
+    const family = parsed?.separator === '-' ? parsed.family : model
+    return BUDGET_512K_FAMILIES.has(family) ? DEFAULT_WORKING_BUDGET : reported
   }
 }
