@@ -1,7 +1,7 @@
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   isAutomaticDeselection,
   subscribeWorktreeDeselectionIntent,
@@ -18,16 +18,16 @@ import { getDeleteStateForWorktreeHost } from '@/store/slices/worktrees/teardown
 import { createWorkspaceAsleepCheck } from '@/lib/workspace/sidebar-visibility/sleeping-sweep-visibility'
 import { getSidebarSleepingSweepRetainedIds } from '@/lib/workspace/sidebar-visibility/use-sleeping-sweep-retention'
 import { hasWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
-import { isSleepingSweepExempt } from '../../../../../shared/workspace-view/workspace-row-filters'
+import { isSleepingSweepExempt } from '#shared/workspace-view/workspace-row-filters'
 import {
   isRuntimeOwnedSshTargetId,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/removal/removal-visibility'
-import { getWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
 type RemovedActiveRow = {

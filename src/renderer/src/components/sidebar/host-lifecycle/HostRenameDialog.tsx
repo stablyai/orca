@@ -13,7 +13,7 @@ import { Label } from '@/components/ui/label'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { applyHostRename, getHostDisplayLabelOverride } from './host-rename-remove'
 import { appStoreActions } from '@/store/actions'
 

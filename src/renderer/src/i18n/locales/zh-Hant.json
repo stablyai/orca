@@ -483,6 +483,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送達。請再試一次，或取消後重新開始。"
+    },
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "無法用於所選主機上的此設定檔。",
