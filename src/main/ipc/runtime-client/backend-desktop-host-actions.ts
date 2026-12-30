@@ -1,3 +1,4 @@
+import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
@@ -234,6 +235,13 @@ export async function handleDesktopHostAction(
   if (signal?.aborted) {
     return null
   }
+  if (parsed.op === 'runtimeRpcStartFailure') {
+    const { reportBackendRuntimeRpcStartFailure } =
+      await import('../../host/backend-runtime-rpc-startup-failure')
+    signal?.throwIfAborted()
+    reportBackendRuntimeRpcStartFailure(parsed)
+    return null
+  }
   if (parsed.op === 'uninstall') {
     const { uninstallDesktop } = await import('../orca-uninstall-desktop')
     signal?.throwIfAborted()
@@ -288,6 +296,10 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'sshHolds') {
     retainBackendSshHolds(parsed.value)
     return null
+  }
+  if (parsed.op === 'dashboardPreview') {
+    const { hasDashboardPreview } = await import('../dashboard/dashboard-popout')
+    return hasDashboardPreview(parsed.ptyId)
   }
   if (parsed.op === 'isOwnAppProcess') {
     const { isOwnAppProcess } =
@@ -364,6 +376,9 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
     return null
+  }
+  if (parsed.op === 'appMetrics') {
+    return readDesktopMetrics()
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null

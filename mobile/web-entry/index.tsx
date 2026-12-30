@@ -82,6 +82,7 @@ import { hostOs } from '../src/platform/host-os.web'
 import { startBlurringOnKeyboardClose } from '../src/platform/keyboard/keyboard-close-blur.web'
 import { publishShellKeyboardSource } from '../src/platform/keyboard/keyboard-occlusion.web'
 import { startKeepingArrowKeysInTextFields } from '../src/platform/keyboard/text-field-arrow-keys.web'
+import { startOpeningWhatWasPressed } from '../src/platform/pressed-target.web'
 import { applyPageTextScale } from '../src/platform/web-document/page-text-scale'
 import { startAnsweringStatusBarTaps } from '../src/platform/status-bar/status-bar-tap.web'
 // Select the page-client provider explicitly; the builder aliases extensionless screen imports to this same web module.
@@ -315,6 +316,7 @@ bootstrapShellPage({
     startBlurringOnKeyboardClose()
     startKeepingArrowKeysInTextFields()
     startAnsweringStatusBarTaps()
+    startOpeningWhatWasPressed()
     // Without a host in init, leave every storage key unwritable for older shells.
     publishPageStorage(
       session.storage,
