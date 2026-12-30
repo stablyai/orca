@@ -25,6 +25,7 @@ import { stopPhoneBotShare } from './bot-share-operations'
 import { MobileBotShareFlow } from './MobileBotShareFlow'
 import { MobileSharedLinks } from './MobileSharedLinks'
 import { usePhoneBotShareLink, type PhoneShareLinkRead } from './use-phone-bot-share-link'
+import { failToast } from '../../components/feedback/fail-toast'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
@@ -387,7 +388,7 @@ function StopConfirm(props: {
           },
           (cause: unknown) => {
             setStopping(false)
-            props.showToast(botShareErrorMessage(cause), 2400)
+            failToast(props.showToast, botShareErrorMessage(cause), 2400)
           }
         )
       }}
