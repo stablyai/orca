@@ -32,6 +32,8 @@ import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { SheetPrimaryButton } from '../../components/sheets/SheetPrimaryButton'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { MobileErrorLine } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
+import { useRefreshHint } from '../../query/refresh-hint'
 import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion'
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
@@ -112,9 +114,14 @@ export function MobileTasksItemDetailPage({
     }
     return true
   })
+  // The list's own line is under this page.
+  const offlineLine = (
+    <RouteOfflineBanner hasData={model.shownDetail !== null} asOf={model.shownDetail?.readAt} />
+  )
   const main = (
     <View style={styles.fill}>
       <DetailNavBar model={model} item={item} copyKey={copyKey} onBack={onBack} />
+      {offlineLine}
       <PageError model={model} item={item} />
       <ScrollView
         ref={scroll}
@@ -164,6 +171,7 @@ export function MobileTasksItemDetailPage({
           }
           subtitle={navTitle(item)}
         />
+        {offlineLine}
         <PageError model={model} item={item} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
           {pager.page === 'checks' ? (
@@ -200,6 +208,7 @@ function DetailNavBar({
   const anchor = useRef(null)
   const [open, setOpen] = useState(false)
   const stateActions = mobileTasksItemMenuActions(model)
+  const refreshing = useRefreshHint(model.shownDetail !== null && model.detailLoading)
   return (
     <>
       <NavBar
@@ -212,6 +221,7 @@ function DetailNavBar({
         }
         title={navTitle(item)}
         subtitle={navSubtitle(item)}
+        refreshing={refreshing}
         trailing={
           <NavBarButton
             ref={anchor}
@@ -243,7 +253,7 @@ function DetailNavBar({
             {
               label: t('common.refresh', 'Refresh'),
               icon: RefreshCw,
-              disabled: model.detailLoading,
+              disabled: model.detailLoading || !model.taskUiReady,
               onPress: model.requestDetailRefresh
             }
           ],
@@ -324,7 +334,7 @@ function StartWorkspaceBar({
         }
         icon={GitBranch}
         busy={creatingKey === item.key}
-        disabled={!workspace && !model.workspacesRead}
+        disabled={!workspace && !(model.workspacesRead && model.taskUiReady)}
         testID="mobile-tasks-start-workspace"
         attachedEnd={sendToBot.offered}
         onPress={() => (workspace ? model.openTaskWorkspace(workspace) : startWorkspaceFor(item))}
@@ -376,7 +386,7 @@ function ChecksList({ model }: { model: ConnectionPresentationModel }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const payload = model.detailPayload
+  const payload = model.shownDetail?.payload
   if (payload?.provider !== 'github') {
     return null
   }
@@ -407,7 +417,7 @@ function SubIssueList({
   item: ActionableTaskItem
 }) {
   const styles = useThemedStyles(stylesSheet)
-  const payload = model.detailPayload
+  const payload = model.shownDetail?.payload
   if (payload?.provider !== 'linear' || item.provider !== 'linear') {
     return null
   }
@@ -419,7 +429,7 @@ function SubIssueList({
           titlePrefix={child.identifier}
           title={child.title}
           navigates
-          disabled={model.mutatingStatus}
+          disabled={model.mutatingStatus || !model.taskUiReady}
           onPress={() => void model.openLinearSubIssue(child, item)}
         />
       ))}

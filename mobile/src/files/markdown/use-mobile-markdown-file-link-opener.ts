@@ -97,7 +97,9 @@ export function useMobileMarkdownFileLinkOpener({
       return
     }
     if (!capturedClient) {
-      current.onOpenFailed(translate('common.waitingForHost', 'Waiting for host…'))
+      current.onOpenFailed(
+        translate('common.loadError.unreachable', "Couldn't reach your computer. Try again.")
+      )
       return
     }
     const seq = ++requestSeqRef.current

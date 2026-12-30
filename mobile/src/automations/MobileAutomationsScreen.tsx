@@ -86,6 +86,7 @@ export function MobileAutomationsScreen() {
           key={`${hostId}:${authority}`}
           hostId={hostId}
           client={selectedClient}
+          hostName={hostLabel ?? ''}
           reopened={reopened}
           startInEditor={creating}
           startOnAutomation={opening}

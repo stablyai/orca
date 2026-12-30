@@ -9,6 +9,7 @@ import {
   resolveMobileAgentLaunchAvailability,
   type MobileAgentLaunchAvailability
 } from '../../../session/agent-launch/mobile-agent-launch-availability'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 export type PrAiTriageKey = 'fix-checks' | 'resolve-conflicts' | 'resolve-comments'
 
@@ -141,7 +142,7 @@ export function useMobilePrAiTriage(input: Input) {
         ...NO_LAUNCH_NOTICE,
         error:
           notice.kind === 'waitingForDesktop'
-            ? t('common.waitingForHost', 'Waiting for host…')
+            ? offlineRefusal()
             : t('session.usePrAiTriage.launchFailed', 'Failed to launch agent')
       }
     },

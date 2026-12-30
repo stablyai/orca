@@ -20,6 +20,8 @@ import {
   SectionHeader
 } from '../../components/list/ListGroup'
 import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { useCalmConnectionState } from '../../transport/connection/calm-connection-state'
 import {
   detailPayloadBody,
   type DetailPayload,
@@ -170,18 +172,27 @@ export function MobileTasksItemDetailContent({
     detailCommentGroups,
     detailError,
     detailLoading,
-    detailPayload,
+    detailPayload: currentDetail,
     itemCommentDraft,
     mutatingStatus,
     renderCommentComposer,
     renderDetailCommentGroup,
     requestDetailRefresh,
-    setItemCommentDraft
+    setItemCommentDraft,
+    shownDetail,
+    taskUiReady
   } = model
+  const detailPayload = shownDetail?.payload
+  // A short drop shows as loading, as everywhere.
+  const linkState = useCalmConnectionState(model.connState, model.lastConnectedAt)
   if (!actionItem) {
     return null
   }
-  if (detailLoading) {
+  // The row's own facts stay above; the rest is on the computer.
+  if (!detailPayload && !taskUiReady && linkState !== 'connected') {
+    return <MobileOfflineState />
+  }
+  if (!detailPayload && (detailLoading || !taskUiReady)) {
     return (
       <MobileStateView loading title={t('tasks.itemDetailContent.loading', 'Loading details…')} />
     )
@@ -270,6 +281,7 @@ export function MobileTasksItemDetailContent({
               value: itemCommentDraft,
               onChangeText: setItemCommentDraft,
               disabled: mutatingStatus,
+              sendDisabled: !currentDetail,
               onSubmit: () => void addHostedItemComment(actionItem)
             })
           : null}
@@ -278,6 +290,7 @@ export function MobileTasksItemDetailContent({
               value: itemCommentDraft,
               onChangeText: setItemCommentDraft,
               disabled: mutatingStatus,
+              sendDisabled: !currentDetail,
               onSubmit: () => void addLinearComment(actionItem)
             })
           : null}

@@ -36,6 +36,7 @@ import {
   formatBranchLabel,
   type MobileBranchEntryView
 } from './changes/mobile-source-control-screen-state'
+import { useActionError } from '../query/offline-refusal'
 
 type MobileSourceControlStateParams = {
   hostId: string
@@ -66,7 +67,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
   const [createdPrWarning, setCreatedPrWarning] = useState<string | null>(null)
   const [discardTarget, setDiscardTarget] = useState<MobileGitStatusEntry | null>(null)
   const [showActionSheet, setShowActionSheet] = useState(false)
-  const [actionError, setActionError] = useState<string | null>(null)
+  const [actionError, setActionError] = useActionError(connState === 'connected')
   const keyboardLift = useMobileSourceControlKeyboardLift()
   const busyActionRef = useRef<string | null>(null)
   const worktreeLabel = getWorktreeLabel(name, worktreeId, t)
@@ -241,6 +242,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     worktreeLabel:
       status && !(status.readError && !status.branch && !status.head) ? branchLabel : worktreeLabel,
     screenState,
+    statusReadAt: loaders.statusReadAt,
     branchCompareState,
     busyAction,
     commitMessage,

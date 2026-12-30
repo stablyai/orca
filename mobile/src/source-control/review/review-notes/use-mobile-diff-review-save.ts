@@ -17,6 +17,7 @@ import {
   reviewDescriptorFromItem,
   type ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 type ReviewSaveInput = {
   client: RpcClient | null
@@ -57,7 +58,7 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
       try {
         const base = previous.kind === 'ready' ? previous.comments : comments
         if (client?.getState() !== 'connected') {
-          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+          throw new Error(offlineRefusal())
         }
         const saved = await persistMobileDiffReview(client, worktreeId, comments, base, viewed)
         if (saved === undefined) {

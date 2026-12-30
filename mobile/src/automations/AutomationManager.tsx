@@ -25,8 +25,16 @@ import {
   AutomationRecentRuns,
   AutomationRunsBar,
   AutomationRunsView,
+  unreadRunsLine,
   useAutomationRunFilters
 } from './AutomationRunList'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
+import {
+  useHostConnectionInputs,
+  useHostScreenConnection
+} from '../transport/connection/client-context-connection-metrics'
+import { useClientState } from '../query/host-mutation'
 import { useTransientToast } from '../components/feedback/TransientToast'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { AutomationRunDetails, automationRunBar } from './AutomationRunDetails'
@@ -53,6 +61,7 @@ const ACTION_OPTIONS = { failWhenDisconnected: true }
 export function AutomationManager(props: {
   client: RpcClient | null
   hostId: string
+  hostName: string
   executionHost?: ExecutionHostId
   /** Reopened by a launch on the server it was left on, so its first read is not the user's. */
   reopened?: boolean
@@ -135,6 +144,13 @@ export function AutomationManager(props: {
     props.client,
     props.executionHost === undefined
   )
+  const { waiting } = useHostScreenConnection(
+    useClientState(props.client),
+    useHostConnectionInputs(props.hostId),
+    t,
+    catalog.loaded ? undefined : props.hostId
+  )
+  const away = props.client !== null && !catalog.connected && !waiting
   const disabled = !catalog.connected || catalog.busy
   const row = opened
     ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
@@ -286,16 +302,26 @@ export function AutomationManager(props: {
     createAttempt.reset()
     openEditor({})
   }
-  const header = (bar: AutomationHeaderBar) =>
-    props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs
+  const header = (bar: AutomationHeaderBar) => (
+    <>
+      {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
+      <RouteOfflineBanner
+        host={{ name: props.hostName, client: props.client, online: catalog.connected }}
+        hasData={catalog.loaded}
+        asOf={catalog.revision}
+        // Change notices keep the paired computer's list current; a server's is polled.
+        live={props.executionHost === undefined}
+      />
+    </>
+  )
   const runsTab = tab === 'runs'
   // A target a cached list didn't have yet stays unresolved while reads fail, so it offers Retry too.
   const pending = !!onLeave && !!props.startOnAutomation && !missing && !opened && !openedRun
   const loadFailed = catalog.error !== null && (!catalog.loaded || (pending && !runsTab))
+  const listed = catalog.loaded && (missing || !startRun.reading)
   const barHeight = runsTab ? runFilters.barHeight : listSearch.barHeight
   const notes = (failedLoad: boolean, error = catalog.error) => (
     <AutomationCatalogNotes
-      connected={catalog.connected}
       error={error}
       hostOutdated={catalog.hostOutdated}
       failedLoad={failedLoad}
@@ -320,21 +346,27 @@ export function AutomationManager(props: {
         keyboardDismissMode="on-drag"
       >
         {notes(loadFailed)}
-        {loadFailed ? null : runsTab ? (
+        {loadFailed ? null : away && !(runsTab ? catalog.loaded : listed) ? (
+          <MobileOfflineState
+            hostName={props.hostName}
+            message={runsTab && props.hostName ? unreadRunsLine(props.hostName, t) : undefined}
+          />
+        ) : runsTab ? (
           <AutomationRunsView
             query={runFilters.query}
             outcome={runFilters.outcome}
             history={history}
+            hostName={props.hostName}
             connected={catalog.connected}
             live={!stack.listCovered}
             onSelect={selectRun}
           />
         ) : (
           <AutomationList
-            focused={onLeave ? { missing, offline: !catalog.connected } : undefined}
+            focused={onLeave ? { missing } : undefined}
             // A page opened on a target lists nothing, so there is nothing to index for search.
             rows={onLeave ? [] : catalog.rows}
-            loaded={catalog.loaded && (missing || !startRun.reading)}
+            loaded={listed}
             search={listSearch}
             disabled={disabled}
             projectName={projectName}
@@ -399,6 +431,7 @@ export function AutomationManager(props: {
         />
         <AutomationRecentRuns
           history={history}
+          hostName={props.hostName}
           connected={catalog.connected}
           live={!stack.detailCovered}
           onSelect={selectRecentRun}

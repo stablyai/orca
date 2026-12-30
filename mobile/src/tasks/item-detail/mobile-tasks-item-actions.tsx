@@ -16,9 +16,11 @@ export function mobileTasksItemMenuActions(
     setLinearStatusPickerItem,
     setMergeMethodTaskItem,
     setPendingHostedStateChange,
-    t
+    t,
+    taskUiReady
   } = model
-  if (!actionItem) {
+  // Their sheets need Tasks ready, so an item kept on screen offline offers none.
+  if (!actionItem || !taskUiReady) {
     return []
   }
   const actions: ActionSheetAction[] = []

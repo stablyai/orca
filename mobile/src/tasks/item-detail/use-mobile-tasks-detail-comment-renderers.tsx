@@ -35,6 +35,8 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
     onChangeText: (next: string) => void
     onSubmit: () => void
     disabled?: boolean
+    /** Typing goes on, as during an outage. */
+    sendDisabled?: boolean
   }): ReactNode => (
     <MessageBox
       style={styles.stackedInput}
@@ -43,7 +45,7 @@ export function useMobileTasksDetailCommentRenderers(model: TaskCreateActionsMod
       placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
       editable={!args.disabled}
       onSend={args.onSubmit}
-      canSend={!args.disabled && args.value.trim().length > 0}
+      canSend={!args.disabled && !args.sendDisabled && args.value.trim().length > 0}
       sendAccessibilityLabel={t('tasks.detailCommentRenderers.sendComment', 'Send comment')}
     />
   )

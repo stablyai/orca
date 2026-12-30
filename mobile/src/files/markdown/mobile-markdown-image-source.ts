@@ -51,7 +51,7 @@ export async function loadMarkdownPreviewImage(
 ): Promise<string> {
   if (/^https?:\/\//i.test(href)) {
     if (!client) {
-      throw new Error('Waiting for host…')
+      throw new Error(translate('common.waitingForHost', 'Waiting for your computer…'))
     }
     const result = remoteImageRead.interpret(await remoteImageRead.request(client, { url: href }))
     if (result.accepted && result.value.dataUri) {
@@ -90,7 +90,7 @@ export async function loadMarkdownPreviewImage(
     throw new Error('Unsupported image location')
   }
   if (!client) {
-    throw new Error('Waiting for host…')
+    throw new Error(translate('common.waitingForHost', 'Waiting for your computer…'))
   }
   const result = await loadMobileFilePreview(client, worktreeId, relativePath)
   if (result.status === 'ready' && result.kind === 'image') {

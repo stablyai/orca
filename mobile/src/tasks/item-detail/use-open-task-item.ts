@@ -3,12 +3,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
-import {
-  githubTaskKey,
-  sameGitHubTask,
-  taskItemIdentity,
-  taskItemResultKey
-} from './github-task-identity'
+import { sameGitHubTask, taskItemIdentity, taskItemResultKey } from './github-task-identity'
 import { groupDetailComments } from './mobile-tasks-item-comments'
 import { withHostedItemState, type HostedItemState } from './mobile-tasks-item-mapping'
 import { useTaskCommentDraft } from './task-draft-rows'
@@ -20,9 +15,17 @@ type ShownItem = {
   detailRequestItem: ActionableTaskItem | null
 }
 
+type LoadedDetail = {
+  item: string
+  payload: DetailPayload
+  readAt: number
+  /** False once a drop or a newer read retired it: still shown, but nothing acts on it. */
+  current: boolean
+}
+
 /** The one task open on the page: which item, its details and its comment draft. */
 export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | null) {
-  const [loadedDetail, setDetailPayload] = useState<DetailPayload | null>(null)
+  const [loadedDetail, setLoadedDetail] = useState<LoadedDetail | null>(null)
   const [detailLoading, setDetailLoading] = useState(false)
   const [detailError, setDetailError] = useState('')
   const [detailRefreshSeq, setDetailRefreshSeq] = useState(0)
@@ -32,9 +35,10 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     detailRefreshRequested.current = true
     setDetailRefreshSeq((current) => current + 1)
   }, [])
+  const loadedComments = loadedDetail?.payload.comments
   const detailCommentGroups = useMemo(
-    () => groupDetailComments(loadedDetail?.comments ?? []),
-    [loadedDetail?.comments]
+    () => groupDetailComments(loadedComments ?? []),
+    [loadedComments]
   )
   const [{ actionItem, detailRequestItem }, setShown] = useState<ShownItem>({
     actionItem: null,
@@ -77,6 +81,19 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
       owner.current.revision += 1
     }
   }, [client])
+  const setDetailPayload = useCallback((update: SetStateAction<DetailPayload | null>) => {
+    const open = owner.current.item
+    const item = open && taskItemResultKey(open)
+    const readAt = Date.now()
+    setLoadedDetail((last) => {
+      const payload =
+        typeof update === 'function' ? update(last?.current ? last.payload : null) : update
+      if (item && payload) {
+        return { item, payload, readAt, current: true }
+      }
+      return last && last.item === item ? { ...last, current: false } : null
+    })
+  }, [])
   const publish = useCallback((update: ItemUpdate, kind: 'open' | 'hydrate') => {
     const current = owner.current
     const next = typeof update === 'function' ? update(current.item) : update
@@ -140,10 +157,8 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     }
   }, [])
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(actionItem)
-  const isOtherItemsDetail =
-    loadedDetail?.provider === 'github' &&
-    (actionItem?.provider !== 'github' ||
-      loadedDetail.targetKey !== githubTaskKey(actionItem.source))
+  const shownDetail =
+    actionItem && loadedDetail?.item === taskItemResultKey(actionItem) ? loadedDetail : null
   return {
     actionItem,
     detailRequestItem,
@@ -151,7 +166,8 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     hydrateActionItem,
     claimPublication,
     claimItemResult,
-    detailPayload: isOtherItemsDetail ? null : loadedDetail,
+    detailPayload: shownDetail?.current ? shownDetail.payload : null,
+    shownDetail,
     setDetailPayload,
     detailLoading,
     setDetailLoading,

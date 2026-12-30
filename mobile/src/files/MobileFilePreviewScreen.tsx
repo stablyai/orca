@@ -13,6 +13,7 @@ import { useMobileFilePreviewRetry } from './preview/use-mobile-file-preview-ret
 import { loadMobileFilePreview } from './preview/mobile-file-preview-request'
 import { MobileFilePreviewDiscardModal } from './preview/MobileFilePreviewDiscardModal'
 import { TransientToast, useTransientToast } from '../components/feedback/TransientToast'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { MobileFilePreviewBody } from './preview/MobileFilePreviewBody'
 import { usePreviewSourceMode } from './preview/documents/MobilePreviewSourceTabs'
 import { MobileFilePreviewHeader } from './preview/MobileFilePreviewHeader'
@@ -84,6 +85,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       ? { status: 'loading', message: t('files.filePreviewScreen.loading', 'Loading preview...') }
       : previewError(route.message)
   )
+  const [readAt, setReadAt] = useState<number | null>(null)
   const draftSourceKeyRef = useRef<string | null>(null)
   const routePreviewSource = useMemo(
     () => (previewParams ? previewSourceFromRoute(previewParams) : null),
@@ -182,12 +184,12 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
       draftContentRef.current !== savedContentRef.current
     if (!client || connState !== 'connected') {
       if (preserveDirtyDraft) {
-        setSaveError(translate('common.waitingForHost', 'Waiting for host…'))
+        setSaveError(translate('common.waitingForHost', 'Waiting for your computer…'))
         return
       }
       setPreview({
         status: 'waiting',
-        message: translate('common.waitingForHost', 'Waiting for host…'),
+        message: translate('common.waitingForHost', 'Waiting for your computer…'),
         reconnect: true
       })
       return
@@ -233,6 +235,7 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         acceptLoaded(loadedContent)
         draftSourceKeyRef.current = previewSourceKey
       }
+      setReadAt(Date.now())
       setPreview(result)
     } catch (err) {
       if (!isCurrent()) {
@@ -326,6 +329,11 @@ function MobileFilePreviewDocument({ route, routeKey }: Props & { routeKey: stri
         onEdit={() => setEditRequested(true)}
         onSave={() => void save('save')}
         showToast={showToast}
+      />
+      <RouteOfflineBanner
+        hasData={preview.status === 'ready' || preview.status === 'empty'}
+        asOf={readAt}
+        resizesOnce
       />
       <MobileFilePreviewBody
         preview={preview}

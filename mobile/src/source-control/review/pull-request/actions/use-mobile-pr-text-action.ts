@@ -265,7 +265,9 @@ export function useMobilePrTextAction(input: PrTextActionInput) {
       typeof error === 'string' || error === null
         ? error
         : error.kind === 'disconnected'
-          ? t('session.usePrTitleAction.disconnected', 'Not connected to desktop.')
+          ? ready
+            ? null
+            : t('common.offline.nothingChanged', 'Can’t reach your computer. Nothing was changed.')
           : t('session.usePrTextAction.updateFailed', 'Failed to update pull request.'),
     // Opening or cancelling an editor starts a new edit, so an older Save cannot close it.
     clearError: useCallback(() => {

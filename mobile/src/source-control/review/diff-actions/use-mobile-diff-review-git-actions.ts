@@ -16,6 +16,7 @@ import {
 } from '../../../platform/haptics/haptics'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { GitMutationMethod } from '../diff-state/mobile-diff-review-screen-model'
+import { offlineRefusal } from '../../../query/offline-refusal'
 
 type GitActionsInput = {
   client: RpcClient | null
@@ -34,7 +35,7 @@ export function useMobileDiffReviewGitActions(input: GitActionsInput) {
     async (method: GitMutationMethod, item: MobileDiffReviewQueueItem): Promise<boolean> => {
       if (!client || connState !== 'connected') {
         triggerError()
-        setActionError(translate('common.waitingForHost', 'Waiting for host…'))
+        setActionError(offlineRefusal())
         return false
       }
       setBusyAction(`${method}:${item.filePath}`)

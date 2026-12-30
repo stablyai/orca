@@ -56,6 +56,7 @@ import {
   MobileNoMatchState,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
 import { BottomSearchBar } from '../../components/nav-bar/BottomSearchBar'
 import { NavBar, type NavBarScrollProps } from '../../components/nav-bar/NavBar'
@@ -402,6 +403,7 @@ export function MobileFileExplorerPanel(props: {
           {headerBar}
         </SafeAreaView>
       )}
+      <RouteOfflineBanner hasData={rootListed} asOf={rootQuery.dataUpdatedAt} />
       {body}
       {treeReady ? (
         <BottomSearchBar

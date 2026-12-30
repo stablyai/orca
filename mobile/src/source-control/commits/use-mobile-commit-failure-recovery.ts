@@ -16,6 +16,7 @@ import {
   summarizeCommitFailure
 } from '../../../../src/shared/source-control/recovery/source-control-commit-failure'
 import type { MobileCommitFailureRecovery } from './mobile-commit-failure-recovery'
+import { offlineRefusal } from '../../query/offline-refusal'
 
 type Params = {
   client: RpcClient | null
@@ -94,7 +95,7 @@ export function useMobileCommitFailureRecovery({
       return false
     }
     if (!client || connState !== 'connected') {
-      setLaunchError(translate('common.waitingForHost', 'Waiting for host…'))
+      setLaunchError(offlineRefusal())
       setHostUpdate(false)
       triggerError()
       return false

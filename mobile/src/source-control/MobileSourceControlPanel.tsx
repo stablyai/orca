@@ -5,6 +5,7 @@ import { useHostConnectionInputs } from '../transport/connection/client-context-
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { RouteOfflineBanner } from '../components/host-connection/RouteOfflineBanner'
 import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
@@ -330,6 +331,7 @@ export function MobileSourceControlPanel({
           {header}
         </SafeAreaView>
       )}
+      <RouteOfflineBanner hasData={ready} asOf={state.statusReadAt} />
 
       {showChanges ? (
         <View style={activeTab === 'changes' ? hubStyles.tabBody : hubStyles.tabBodyHidden}>

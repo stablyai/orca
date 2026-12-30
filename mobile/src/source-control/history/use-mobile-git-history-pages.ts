@@ -18,6 +18,7 @@ type Loaded = {
   pages: MobileGitHistoryPages
   baseRef: string | null
   review: SourceControlReviewBase | null
+  readAt: number
 }
 
 /** Reads the branch's commits page by page; reloads keep the shown pages until fresh ones land. */
@@ -103,7 +104,8 @@ export function useMobileGitHistoryPages({
           setLoaded({
             pages: appendMobileGitHistoryPage(null, history.result),
             baseRef: history.baseRef,
-            review
+            review,
+            readAt: Date.now()
           })
         }
       } catch (err) {

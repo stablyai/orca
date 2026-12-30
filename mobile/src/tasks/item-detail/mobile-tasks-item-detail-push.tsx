@@ -20,7 +20,7 @@ export function MobileTasksItemDetailPush({
 }) {
   const pager = useOptionPager<'item'>()
   const { open, close, closeThen, page } = pager
-  const { actionItem, setActionItem, taskUiReady } = model
+  const { actionItem, setActionItem } = model
   // The page keeps drawing its item while it slides away after Back cleared the selection.
   const [shown, setShown] = useState<ActionableTaskItem | null>(null)
   // Items a sub-issue was opened from, so Back returns to the parent before the list.
@@ -39,7 +39,7 @@ export function MobileTasksItemDetailPush({
   if (!actionItem && trail.length > 0) {
     setTrail([])
   }
-  const opened = taskUiReady && actionItem !== null && !leaving
+  const opened = actionItem !== null && !leaving
   useEffect(() => {
     if (leaving) {
       return
