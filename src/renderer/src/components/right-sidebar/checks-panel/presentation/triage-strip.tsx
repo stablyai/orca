@@ -152,6 +152,7 @@ export function PRTriageStrip({
                   fixChecksDisabled ||
                   (brokenCheckCount === 0 && !pipelineFailed)
                 }
+                aria-description={fixChecksDisabled ? fixChecksDisabledReason : undefined}
                 onClick={onFixChecksWithAI}
               >
                 {isFixingChecksWithAI ? (
@@ -293,6 +294,7 @@ export function ConflictTriageStrip({
             variant="default"
             size="xs"
             disabled={isResolvingConflictsWithAI || resolveConflictsDisabled}
+            aria-description={resolveConflictsDisabled ? resolveConflictsDisabledReason : undefined}
             onClick={onResolveConflictsWithAI}
           >
             {isResolvingConflictsWithAI ? (
@@ -308,7 +310,7 @@ export function ConflictTriageStrip({
   )
 }
 
-/** A disabled button gets no pointer events, so the span carries the tooltip. */
+/** A disabled button gets no pointer events or focus, so the span carries the tooltip. */
 function DisabledReason({
   reason,
   children
@@ -322,7 +324,9 @@ function DisabledReason({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex shrink-0 cursor-not-allowed">{children}</span>
+        <span className="inline-flex shrink-0 cursor-not-allowed" tabIndex={0}>
+          {children}
+        </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {reason}
