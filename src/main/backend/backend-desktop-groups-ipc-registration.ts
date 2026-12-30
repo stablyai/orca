@@ -28,6 +28,14 @@ export function registerBackendDesktopGroups({
   runtime: OrcaRuntimeService
 }): () => void {
   registerFloatingWorkspaceReads(store, registrar)
+  registerLazyIpcGroup(registrar, ['memory:getSnapshot'], async (ipc) => {
+    const { collectMemorySnapshot } = await import('../memory/collector')
+    ipc.handle('memory:getSnapshot', () => collectMemorySnapshot(store))
+  })
+  registerLazyIpcGroup(registrar, ['memory:readPerfNoticeSignals'], async (ipc) => {
+    const { readPerfNoticeSignals } = await import('../perf-notices/perf-notice-signals')
+    ipc.handle('memory:readPerfNoticeSignals', () => readPerfNoticeSignals(store))
+  })
   registerLazyIpcGroup(registrar, ['slackHandOff:redeem'], async (ipc) => {
     const { registerSlackHandOffHandlers } = await import('../ipc/slack-hand-off')
     registerSlackHandOffHandlers(() => runtime.parts.bots.getConnectorCloud(), ipc)
@@ -38,6 +46,8 @@ export function registerBackendDesktopGroups({
     registerLocalhostWorktreeLabelHandlers(store, ipc)
   })
   return () => {
+    registrar.removeHandler?.('memory:getSnapshot')
+    registrar.removeHandler?.('memory:readPerfNoticeSignals')
     registrar.removeHandler?.('app:getFloatingTerminalCwd')
     registrar.removeHandler?.('app:getFloatingMarkdownDirectory')
     registrar.removeHandler?.('slackHandOff:redeem')
