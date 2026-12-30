@@ -38,15 +38,7 @@ export const LAZY_BROWSER_RPC_METHOD_GROUPS = [
       ]
     },
     {
-      exactNames: ['network.browserTunnel'],
-      streamingNames: [
-        'browser.screencast',
-        'browser.downloadCopyStream',
-        'browser.grab.watch',
-        'browser.clientHost.attach',
-        'desktopBrowserBridge.attach',
-        'network.browserTunnel'
-      ]
+      exactNames: ['network.browserTunnel']
     }
   )
 ] as const satisfies readonly LazyRpcMethodGroup[]

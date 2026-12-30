@@ -1,4 +1,4 @@
-import { useInfiniteQuery, useQueryClient } from '@tanstack/react-query'
+import { useInfiniteQuery, useQueryClient, type InfiniteData } from '@tanstack/react-query'
 import { useHostClient } from '../transport/connection/host-client-hooks'
 import { runRpcOperation } from '../transport/rpc/rpc-operation'
 import { artifactList } from './artifact-list'
@@ -61,10 +61,13 @@ export function useArtifactLibrary(
     }
     // Refresh starts a new cursor chain instead of replaying every previously loaded page.
     if (pages && pages.length > 1) {
-      void queryClient.resetQueries({ queryKey, exact: true })
-    } else {
-      void refetch({ cancelRefetch: false })
+      queryClient.setQueryData<InfiniteData<unknown>>(queryKey, (data) =>
+        data
+          ? { pages: data.pages.slice(0, 1), pageParams: data.pageParams.slice(0, 1) }
+          : undefined
+      )
     }
+    void refetch({ cancelRefetch: false })
   }
   return { query, pages, refresh }
 }

@@ -8,6 +8,8 @@ export type AutomationListFocusRecoveryInput = {
   nextRowKeys: readonly string[]
   /** The row that had focus; null when focus was elsewhere. */
   focusedRowKey: string | null
+  /** The focused node was unmounted while focused, e.g. its row moved to another group. */
+  focusedElementRemoved?: boolean
 }
 
 /** Null means focus is fine where it is and must not be moved. */
@@ -20,7 +22,7 @@ export function resolveAutomationListFocusRecovery(
   }
   const surviving = new Set(input.nextRowKeys)
   if (surviving.has(focusedRowKey)) {
-    return null
+    return input.focusedElementRemoved ? { kind: 'row', rowKey: focusedRowKey } : null
   }
   const lostIndex = input.previousRowKeys.indexOf(focusedRowKey)
   if (lostIndex === -1) {

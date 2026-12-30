@@ -2,6 +2,7 @@ import { needsVisibleRunTargetHost } from '@/lib/workspace/creation/run-target-h
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useComposerProjectHostSetupOptions } from './use-composer-project-options'
 import { useMemo } from 'react'
+import { currentTarget, openedTarget, useRestoredTarget } from './use-is-restored-target'
 import { getFolderSourceRepos } from '../../../../../shared/folder-workspaces/folder-workspace-source-repos'
 // oxfmt-ignore
 import { parseExecutionHostId, getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
@@ -155,6 +156,12 @@ export function useComposerRuntimeTargetSelection(
       ? selectedWorkspaceTarget.target.repo
       : undefined
 
+  const { isRestoredTarget, isRestoredStartPoint, moveStartPoint } = useRestoredTarget(
+    openedTarget(groups),
+    currentTarget(selectedProjectGroup, resolvedRepoId, selectedRepo, selectedWorkspaceTarget),
+    groups.composerTargetStore.initialChoices === undefined
+  )
+
   const selectedRepoIsGit = selectedRepo ? isGitRepoKind(selectedRepo) : false
 
   const selectedRepoExecutionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
@@ -261,7 +268,10 @@ export function useComposerRuntimeTargetSelection(
     repoExecutionHostId: selectedRepo ? getRepoExecutionHostId(selectedRepo) : null,
     projectGroupTarget: isProjectGroupTarget,
     initialRecipeId: initialEphemeralVmRecipeId,
-    restoresInitialRecipeOnce: groups.composerTargetStore.keepsSetupChoice
+    isRestoredTarget,
+    restoresInitialRecipeOnce:
+      groups.composerTargetStore.keepsSetupChoice ||
+      groups.composerTargetStore.initialChoices !== undefined
   })
 
   // Why the shared gate: a paired server's own SSH target is read from that server (#25887).
@@ -287,6 +297,11 @@ export function useComposerRuntimeTargetSelection(
 
   return {
     isProjectGroupTarget,
+    /** A repo is picked, but its project or host is missing right now. */
+    isTargetMissing: !isProjectGroupTarget && resolvedRepoId !== '' && !selectedRepo,
+    isRestoredTarget,
+    isRestoredStartPoint,
+    moveStartPoint,
     folderSourceRepos,
     folderTargetRuntimeEnvironmentId,
     folderTargetConnectionId,

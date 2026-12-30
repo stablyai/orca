@@ -1,5 +1,4 @@
 import { gitLabApiFor } from '@/runtime/repository-gitlab/gitlab-owner-api'
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { useCallback } from 'react'
 import { toast } from 'sonner'
 import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
@@ -15,6 +14,7 @@ import {
   setGitHubHostedReviewAutoMerge,
   updateGitHubHostedReviewState
 } from './hosted-review-github-actions'
+import { getGitLabHostedReviewRepoSelector } from './hosted-review-gitlab-actions'
 import { translate } from '@/i18n/i18n'
 import { getHostedReviewStateChangeCopy } from './hosted-review-state-change-copy'
 import { buildGitHubPRStackMergeConfirmation } from './github-pr-stack-confirmation'
@@ -104,13 +104,10 @@ export function useHostedReviewActions({
       setMerging(true)
       setActionError(null)
       try {
-        const result = isGitLab
-          ? await gitLabApiFor({
-              repoPath: repo.path,
-              repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
-            }).mergeMR({
-              repoPath: repo.path,
-              repoId: repo.id,
+        const selector = isGitLab ? getGitLabHostedReviewRepoSelector(repo) : null
+        const result = selector
+          ? await gitLabApiFor(selector).mergeMR({
+              ...selector,
               iid: review.number,
               projectRef: review.gitlabProject,
               method,
@@ -208,23 +205,16 @@ export function useHostedReviewActions({
       setStateUpdating(nextState)
       setActionError(null)
       try {
-        const result = isGitLab
+        const selector = isGitLab ? getGitLabHostedReviewRepoSelector(repo) : null
+        const result = selector
           ? isClosing
-            ? await gitLabApiFor({
-                repoPath: repo.path,
-                repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
-              }).closeMR({
-                repoPath: repo.path,
-                repoId: repo.id,
+            ? await gitLabApiFor(selector).closeMR({
+                ...selector,
                 iid: review.number,
                 projectRef: review.gitlabProject
               })
-            : await gitLabApiFor({
-                repoPath: repo.path,
-                repoOwnerExecutionHostId: getRepoExecutionHostId(repo)
-              }).reopenMR({
-                repoPath: repo.path,
-                repoId: repo.id,
+            : await gitLabApiFor(selector).reopenMR({
+                ...selector,
                 iid: review.number,
                 projectRef: review.gitlabProject
               })
