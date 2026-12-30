@@ -37309,7 +37309,7 @@
     "codexAppServerTimedOut": "codex app-server oturumu {{limit}} sınırını aştı",
     "codexNoSignInLink": "Codex bir oturum açma bağlantısı döndürmedi.",
     "codexLoginWithoutEmail": "Codex oturum açma işlemi tamamlandı, ancak Orca hesabın e-posta adresini çözümleyemedi.",
-    "codexCustomProviderPinned": "Orca, ~/.codex/config.toml özel sağlayıcı {{provider}} değerini sabitlediği sürece bir Codex OAuth hesabı ekleyemez. Bu sağlayıcı için sistem varsayılan hesabını kullanmaya devam edin veya OAuth hesabı eklemeden önce model_provider değerini kaldırın (ya da \"openai\" olarak ayarlayın). Orca yapılandırmanızı değiştirmedi.",
+    "codexCustomProviderPinned": "Orca, ~/.codex/config.toml özel sağlayıcı {{provider}} değerini sabitlediği sürece bir Codex OAuth hesabı ekleyemez. Bu sağlayıcı için Codex CLI oturumunu kullanmaya devam edin veya OAuth hesabı eklemeden önce model_provider değerini kaldırın (ya da \"openai\" olarak ayarlayın). Orca yapılandırmanızı değiştirmedi.",
     "claudeCommandExited": "Claude komutu {{code}} koduyla çıktı.",
     "claudeCommandExitedWithoutCode": "Claude komutu bilinmeyen bir kodla çıktı.",
     "claudeSignInDenied": "Claude oturum açma reddedildi. Lütfen tekrar deneyin.",

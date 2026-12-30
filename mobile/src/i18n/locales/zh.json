@@ -10520,7 +10520,7 @@
     "codexLoginExited": "Codex 登录已退出，退出代码为 {{code}}。",
     "codexLoginExitedWithoutCode": "Codex 登录已退出，退出代码未知。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用系统默认账户，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "codexSignInTimedOut": "Codex 登录等待超时，请重试",
     "codexSignInClosedEarly": "Codex 登录未完成",
     "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `claude` 位于 PATH 中（如果刚刚安装，请重启 Orca），然后重试。",

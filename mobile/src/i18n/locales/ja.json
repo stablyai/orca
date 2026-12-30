@@ -10586,7 +10586,7 @@
     "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
     "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
     "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
     "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",

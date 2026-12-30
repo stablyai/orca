@@ -37981,7 +37981,7 @@
     "codexAppServerTimedOut": "La sesión de codex app-server superó {{limit}}.",
     "codexNoSignInLink": "Codex no devolvió un enlace de inicio de sesión.",
     "codexLoginWithoutEmail": "El inicio de sesión de Codex se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
-    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando la cuenta predeterminada del sistema para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
+    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando el inicio de sesión de la CLI de Codex para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
     "claudeCommandExited": "El comando de Claude salió con el código {{code}}.",
     "claudeCommandExitedWithoutCode": "El comando de Claude salió con un código desconocido.",
     "claudeSignInDenied": "Se denegó el inicio de sesión de Claude. Inténtalo de nuevo.",

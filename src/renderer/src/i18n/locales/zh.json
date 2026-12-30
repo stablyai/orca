@@ -37306,7 +37306,7 @@
     "codexAppServerTimedOut": "codex app-server 会话已超过 {{limit}}",
     "codexNoSignInLink": "Codex 未返回登录链接。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用系统默认账户，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "claudeCommandExited": "Claude 命令已退出，退出代码为 {{code}}。",
     "claudeCommandExitedWithoutCode": "Claude 命令已退出，退出代码未知。",
     "claudeSignInDenied": "Claude 登录被拒绝。请重试。",

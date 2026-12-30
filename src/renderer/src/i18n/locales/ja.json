@@ -37279,7 +37279,7 @@
     "codexAppServerTimedOut": "codex app-server セッションが {{limit}} を超えました",
     "codexNoSignInLink": "Codex はログインリンクを返しませんでした。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "claudeCommandExited": "Claude コマンドはコード {{code}} で終了しました。",
     "claudeCommandExitedWithoutCode": "Claude コマンドは不明なコードで終了しました。",
     "claudeSignInDenied": "Claude のログインが拒否されました。もう一度お試しください。",

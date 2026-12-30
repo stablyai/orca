@@ -1049,7 +1049,7 @@
     "claudeUnrenderableContent": "Claude sent content Orca cannot display yet",
     "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
     "codexCliNotFound": "Codex CLI not found.",
-    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the Codex CLI login for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
     "codexLoginExited": "Codex login exited with code {{code}}.",
     "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
     "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",

@@ -38653,7 +38653,7 @@
     "codexAppServerTimedOut": "Сеанс codex app-server превысил ограничение {{limit}}.",
     "codexNoSignInLink": "Codex не вернул ссылку для входа.",
     "codexLoginWithoutEmail": "Вход в Codex выполнен, но Orca не удалось определить адрес электронной почты учётной записи.",
-    "codexCustomProviderPinned": "Orca не может добавить учётную запись Codex OAuth, пока ~/.codex/config.toml закрепляет пользовательского поставщика {{provider}}. Продолжайте использовать учётную запись системы по умолчанию для этого поставщика или удалите model_provider (либо задайте для него значение «openai») перед добавлением учётной записи OAuth. Orca не изменила вашу конфигурацию.",
+    "codexCustomProviderPinned": "Orca не может добавить учётную запись Codex OAuth, пока ~/.codex/config.toml закрепляет пользовательского поставщика {{provider}}. Продолжайте использовать вход через Codex CLI для этого поставщика или удалите model_provider (либо задайте для него значение «openai») перед добавлением учётной записи OAuth. Orca не изменила вашу конфигурацию.",
     "claudeCommandExited": "Команда Claude завершилась с кодом {{code}}.",
     "claudeCommandExitedWithoutCode": "Команда Claude завершилась с неизвестным кодом.",
     "claudeSignInDenied": "Во входе в Claude отказано. Повторите попытку.",

@@ -10808,7 +10808,7 @@
     "codexLoginExited": "El inicio de sesión de Codex salió con el código {{code}}.",
     "codexLoginExitedWithoutCode": "El inicio de sesión de Codex salió con un código desconocido.",
     "codexLoginWithoutEmail": "El inicio de sesión de Codex se completó, pero Orca no pudo resolver el correo electrónico de la cuenta.",
-    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando la cuenta predeterminada del sistema para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
+    "codexCustomProviderPinned": "Orca no puede añadir una cuenta de Codex OAuth mientras ~/.codex/config.toml fije el proveedor personalizado {{provider}}. Sigue usando el inicio de sesión de la CLI de Codex para este proveedor, o elimina model_provider (o establécela en \"openai\") antes de añadir una cuenta OAuth. Orca dejó tu configuración sin cambios.",
     "codexSignInTimedOut": "El inicio de sesión de Codex tardó demasiado en terminar. Vuelve a intentarlo.",
     "codexSignInClosedEarly": "No se completó el inicio de sesión de Codex",
     "claudeCliNotFound": "No se encontró Claude Code CLI. Instala Claude Code y asegúrate de que `claude` esté en tu PATH (reinicia Orca si acabas de instalarlo) y vuelve a intentarlo.",

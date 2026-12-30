@@ -37306,7 +37306,7 @@
     "codexAppServerTimedOut": "Codex app-server 工作階段超過時限：{{limit}}",
     "codexNoSignInLink": "Codex 未傳回登入連結。",
     "codexLoginWithoutEmail": "Codex 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以系統預設帳戶使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自訂供應商 {{provider}}，因此 Orca 無法新增 Codex OAuth 帳戶。請繼續以Codex CLI 登入使用此供應商；若要新增 OAuth 帳戶，請先移除 model_provider（或將其設為 \"openai\"）。Orca 未變更你的設定檔。",
     "claudeCommandExited": "Claude 命令已結束，結束代碼為 {{code}}。",
     "claudeCommandExitedWithoutCode": "Claude 命令已結束，結束代碼未知。",
     "claudeSignInDenied": "Claude 登入遭到拒絕。請再試一次。",
