@@ -59,9 +59,11 @@ type RepositoryPaneProps = {
     options?: { hostId?: ExecutionHostId }
   ) => void | Promise<boolean>
   removeProject: () => void
+  removeCheckout?: (setup: ProjectHostSetup) => void
   project?: Project | null
   /** Every checkout the remove action takes out of Orca. */
   removalSetups?: readonly ProjectHostSetup[]
+  activeCheckout?: ProjectHostSetup | null
   isLocalWindowsProject?: boolean
   wslAvailable?: boolean
   wslDistros?: string[]
@@ -85,8 +87,10 @@ export function RepositoryPane({
   mayNeedUpdate,
   updateRepo,
   removeProject,
+  removeCheckout,
   project = null,
   removalSetups = EMPTY_REMOVAL_SETUPS,
+  activeCheckout = null,
   isLocalWindowsProject = false,
   wslAvailable = false,
   wslDistros = EMPTY_WSL_DISTROS,
@@ -301,9 +305,11 @@ export function RepositoryPane({
         repo={repo}
         setups={removalSetups}
         removalScope="project"
+        activeCheckout={activeCheckout}
         searchEntry={removeProjectEntry}
         forceVisible={forceFullPaneForRepoMatch}
         removeProject={removeProject}
+        removeCheckout={removeCheckout}
       />
     ) : null
   ].filter(Boolean)
@@ -314,9 +320,11 @@ export function RepositoryPane({
       repo={repo}
       setups={removalSetups}
       removalScope="project"
+      activeCheckout={activeCheckout}
       searchEntry={removeProjectEntry}
       forceVisible={forceFullPaneForRepoMatch || searchQuery.trim().length === 0}
       removeProject={removeProject}
+      removeCheckout={removeCheckout}
     />
   )
 

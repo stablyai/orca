@@ -104,8 +104,8 @@ export function useSettingsStoreModel() {
     () => buildRepoIdToHostSelection(settingsProjectList),
     [settingsProjectList]
   )
-  // Remove the entry’s setups on every host; split clones own separate entries.
-  const removeProjectAllHosts = useCallback(
+  // Remove one checkout or every setup for a project entry, checking unsaved edits first.
+  const removeProjectSetups = useCallback(
     async (setups: readonly ProjectHostSetup[]): Promise<void> => {
       // Block dirty removals because this confirmation cannot list files and leaves folders on disk.
       const targets = projectRemovalTargets(
@@ -258,7 +258,7 @@ export function useSettingsStoreModel() {
     settingsProjectList,
     repoIdToRepresentative,
     repoIdToHostSelection,
-    removeProjectAllHosts,
+    removeProjectSetups,
     repoHooksMap,
     setRepoHooksMap,
     systemPrefersDark,

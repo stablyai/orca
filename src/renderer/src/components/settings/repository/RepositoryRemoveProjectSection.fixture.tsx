@@ -43,9 +43,27 @@ export const collapsed = defineFixture({
       repo={repo}
       setups={setups}
       removalScope="project"
+      activeCheckout={setups[0]}
       searchEntry={entry}
       forceVisible
       removeProject={() => {}}
+      removeCheckout={() => {}}
+    />
+  )
+})
+
+export const singleHost = defineFixture({
+  width: 720,
+  render: () => (
+    <RepositoryRemoveProjectSection
+      repo={repo}
+      setups={[setups[0]]}
+      removalScope="project"
+      activeCheckout={setups[0]}
+      searchEntry={entry}
+      forceVisible
+      removeProject={() => {}}
+      removeCheckout={() => {}}
     />
   )
 })
@@ -58,6 +76,15 @@ export const expanded = defineFixture({
 })
 
 export const confirmDialog = defineFixture({
+  ...collapsed,
+  interact: (frame) => {
+    ;[...frame.querySelectorAll<HTMLButtonElement>('button')]
+      .findLast((button) => button.textContent?.includes('Remove…'))
+      ?.click()
+  }
+})
+
+export const confirmCheckoutDialog = defineFixture({
   ...collapsed,
   interact: (frame) => {
     ;[...frame.querySelectorAll<HTMLButtonElement>('button')]

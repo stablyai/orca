@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useShallow } from '@/store/shallow'
 import {
@@ -7,7 +7,10 @@ import {
 } from '../../../../../shared/execution-host/execution-host'
 import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SettingsProjectRemovalScope } from '../navigation/settings-project-list'
+import {
+  getSettingsSetupCheckoutKey,
+  type SettingsProjectRemovalScope
+} from '../navigation/settings-project-list'
 import { getSettingsCheckoutFolderName } from '../navigation/settings-checkout-list'
 import { Button } from '../../ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '../../ui/collapsible'
@@ -92,19 +95,65 @@ function groupSetupsByHost(
   return [...groups.values()]
 }
 
-function RemovedCheckoutList({ groups }: { groups: RemovedHostGroup[] }): React.JSX.Element {
+function RemovedCheckoutList({
+  groups,
+  onRemoveCheckout
+}: {
+  groups: RemovedHostGroup[]
+  onRemoveCheckout?: (setup: ProjectHostSetup) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const listId = useId()
+  const removeLabel = t(
+    'auto.components.settings.RepositoryRemoveProjectSection.removeButton',
+    'Remove…'
+  )
   return (
     <ul className="space-y-2">
-      {groups.map((group) => (
-        <li key={group.hostId} className="space-y-0.5">
-          <div className="text-xs font-medium break-words text-foreground">{group.label}</div>
-          {group.setups.map((setup) => (
-            <div key={setup.id} className="break-all font-mono text-xs text-muted-foreground">
-              {setup.path}
+      {groups.map((group, groupIndex) => {
+        const hostLabelId = `${listId}-host-${groupIndex}`
+        return (
+          <li key={group.hostId} className="space-y-0.5">
+            <div id={hostLabelId} className="text-xs font-medium break-words text-foreground">
+              {group.label}
             </div>
-          ))}
-        </li>
-      ))}
+            {group.setups.map((setup, setupIndex) => {
+              const checkoutKey = getSettingsSetupCheckoutKey(setup)
+              if (!onRemoveCheckout || setup.repoId.trim().length === 0) {
+                return (
+                  <div
+                    key={checkoutKey}
+                    className="break-all font-mono text-xs text-muted-foreground"
+                  >
+                    {setup.path}
+                  </div>
+                )
+              }
+              const pathId = `${listId}-path-${groupIndex}-${setupIndex}`
+              return (
+                <div key={checkoutKey} className="flex items-center justify-between gap-3 py-0.5">
+                  <span
+                    id={pathId}
+                    className="min-w-0 break-all font-mono text-xs text-muted-foreground"
+                  >
+                    {setup.path}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost-muted-destructive"
+                    size="xs"
+                    className="-mr-2 shrink-0"
+                    aria-describedby={`${hostLabelId} ${pathId}`}
+                    onClick={() => onRemoveCheckout(setup)}
+                  >
+                    {removeLabel}
+                  </Button>
+                </div>
+              )
+            })}
+          </li>
+        )
+      })}
     </ul>
   )
 }
@@ -118,25 +167,128 @@ function countSetupTerminalTabs(state: AppState, setups: readonly ProjectHostSet
   )
 }
 
+function RemoveProjectDangerZoneCard({
+  searchEntry,
+  forceVisible,
+  description,
+  filesNote,
+  summary,
+  groups,
+  selectedCheckout,
+  selectedCheckoutHostLabel,
+  onRequestRemoveProject,
+  onRequestRemoveCheckout
+}: {
+  searchEntry: SettingsSearchEntry
+  forceVisible: boolean
+  description: string
+  filesNote: string
+  summary: string
+  groups: RemovedHostGroup[]
+  selectedCheckout: ProjectHostSetup | null
+  selectedCheckoutHostLabel: string
+  onRequestRemoveProject: () => void
+  onRequestRemoveCheckout?: (setup: ProjectHostSetup) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const selectedCheckoutDescriptionId = useId()
+  const removeLabel = t(
+    'auto.components.settings.RepositoryRemoveProjectSection.removeButton',
+    'Remove…'
+  )
+  return (
+    <SettingsGroup title={t('settings.project.dangerZone', 'Danger Zone')}>
+      <SearchableSetting
+        title={searchEntry.title}
+        description={searchEntry.description}
+        keywords={searchEntry.keywords}
+        className="divide-y divide-border"
+        forceVisible={forceVisible}
+      >
+        {selectedCheckout && onRequestRemoveCheckout ? (
+          <div className="flex items-start justify-between gap-4 py-3">
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm">{getRemoveProjectDescription('checkout', t)}</p>
+              <p id={selectedCheckoutDescriptionId} className="text-xs text-muted-foreground">
+                {selectedCheckoutHostLabel ? `${selectedCheckoutHostLabel} · ` : null}
+                <span className="break-all font-mono">{selectedCheckout.path}</span>
+              </p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              aria-describedby={selectedCheckoutDescriptionId}
+              onClick={() => onRequestRemoveCheckout(selectedCheckout)}
+            >
+              {removeLabel}
+            </Button>
+          </div>
+        ) : null}
+        <div className="space-y-2 py-3">
+          <div className="flex items-start justify-between gap-4">
+            <div className="min-w-0 space-y-1">
+              <p className="text-sm">{description}</p>
+              <p className="text-xs text-muted-foreground">{filesNote}</p>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="shrink-0"
+              onClick={onRequestRemoveProject}
+            >
+              {removeLabel}
+            </Button>
+          </div>
+          {groups.length > 0 ? (
+            <Collapsible>
+              <CollapsibleTrigger asChild>
+                <Button type="button" variant="ghost" size="xs" className="-ml-2">
+                  {summary}
+                  <ChevronRight className="transition-transform in-data-[state=open]:rotate-90" />
+                </Button>
+              </CollapsibleTrigger>
+              <CollapsibleContent>
+                <div className="pt-2 pl-4">
+                  <RemovedCheckoutList groups={groups} onRemoveCheckout={onRequestRemoveCheckout} />
+                </div>
+              </CollapsibleContent>
+            </Collapsible>
+          ) : null}
+        </div>
+      </SearchableSetting>
+    </SettingsGroup>
+  )
+}
+
 export function RepositoryRemoveProjectSection({
   repo,
   setups,
   removalScope,
+  activeCheckout,
   searchEntry,
   forceVisible,
   removeProject,
+  removeCheckout,
   onClose
 }: {
   repo: Repo
   setups: readonly ProjectHostSetup[]
   removalScope: SettingsProjectRemovalScope
+  activeCheckout?: ProjectHostSetup | null
   searchEntry?: SettingsSearchEntry
   forceVisible: boolean
   removeProject: () => void
+  removeCheckout?: (setup: ProjectHostSetup) => void
   onClose?: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const [dialogOpen, setDialogOpen] = useState(!searchEntry)
+  const [pendingCheckoutRemoval, setPendingCheckoutRemoval] = useState<
+    readonly [ProjectHostSetup] | null
+  >(null)
   const closeDialog = () => {
     setDialogOpen(false)
     onClose?.()
@@ -172,6 +324,19 @@ export function RepositoryRemoveProjectSection({
   const groups = useMemo(() => groupSetupsByHost(setups, hostLabels), [setups, hostLabels])
   const hostCount = new Set(setups.map((setup) => setup.hostId)).size
   const description = getRemoveProjectDescription(removalScope, t)
+  const canRemoveSingleCheckout =
+    removalScope === 'project' && setups.length > 1 && Boolean(removeCheckout)
+  const activeCheckoutKey = activeCheckout ? getSettingsSetupCheckoutKey(activeCheckout) : null
+  const activeCheckoutIndex =
+    canRemoveSingleCheckout && activeCheckoutKey
+      ? setups.findIndex((setup) => getSettingsSetupCheckoutKey(setup) === activeCheckoutKey)
+      : -1
+  const selectedCheckout =
+    activeCheckoutIndex >= 0 && setups[activeCheckoutIndex].repoId.trim().length > 0
+      ? setups[activeCheckoutIndex]
+      : null
+  const selectedCheckoutHostLabel =
+    activeCheckoutIndex >= 0 ? (hostLabels[activeCheckoutIndex] ?? '') : ''
 
   const filesNote = removesRecipeVm
     ? t(
@@ -205,54 +370,27 @@ export function RepositoryRemoveProjectSection({
     removeProject()
   }
 
-  const card = searchEntry ? (
-    <SettingsGroup title={t('settings.project.dangerZone', 'Danger Zone')}>
-      <SearchableSetting
-        title={searchEntry.title}
-        description={searchEntry.description}
-        keywords={searchEntry.keywords}
-        className="space-y-2 py-3"
-        forceVisible={forceVisible}
-      >
-        <div className="flex items-start justify-between gap-4">
-          <div className="min-w-0 space-y-1">
-            <p className="text-sm">{description}</p>
-            <p className="text-xs text-muted-foreground">{filesNote}</p>
-          </div>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              setOpenTerminalCount(countSetupTerminalTabs(useAppStore.getState(), setups))
-              setDialogOpen(true)
-            }}
-          >
-            {t('auto.components.settings.RepositoryRemoveProjectSection.removeButton', 'Remove…')}
-          </Button>
-        </div>
-        {groups.length > 0 ? (
-          <Collapsible>
-            <CollapsibleTrigger asChild>
-              <Button type="button" variant="ghost" size="xs" className="-ml-2">
-                {summary}
-                <ChevronRight className="transition-transform in-data-[state=open]:rotate-90" />
-              </Button>
-            </CollapsibleTrigger>
-            <CollapsibleContent>
-              <div className="pt-2 pl-4">
-                <RemovedCheckoutList groups={groups} />
-              </div>
-            </CollapsibleContent>
-          </Collapsible>
-        ) : null}
-      </SearchableSetting>
-    </SettingsGroup>
-  ) : null
-
   return (
     <>
-      {card}
+      {searchEntry ? (
+        <RemoveProjectDangerZoneCard
+          searchEntry={searchEntry}
+          forceVisible={forceVisible}
+          description={description}
+          filesNote={filesNote}
+          summary={summary}
+          groups={groups}
+          selectedCheckout={selectedCheckout}
+          selectedCheckoutHostLabel={selectedCheckoutHostLabel}
+          onRequestRemoveProject={() => {
+            setOpenTerminalCount(countSetupTerminalTabs(useAppStore.getState(), setups))
+            setDialogOpen(true)
+          }}
+          onRequestRemoveCheckout={
+            canRemoveSingleCheckout ? (setup) => setPendingCheckoutRemoval([setup]) : undefined
+          }
+        />
+      ) : null}
       <Dialog
         open={dialogOpen}
         onOpenChange={(open) => (open ? setDialogOpen(true) : closeDialog())}
@@ -306,6 +444,17 @@ export function RepositoryRemoveProjectSection({
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {pendingCheckoutRemoval && removeCheckout ? (
+        <RepositoryRemoveProjectSection
+          key={getSettingsSetupCheckoutKey(pendingCheckoutRemoval[0])}
+          repo={repo}
+          setups={pendingCheckoutRemoval}
+          removalScope="checkout"
+          forceVisible
+          removeProject={() => removeCheckout(pendingCheckoutRemoval[0])}
+          onClose={() => setPendingCheckoutRemoval(null)}
+        />
+      ) : null}
     </>
   )
 }

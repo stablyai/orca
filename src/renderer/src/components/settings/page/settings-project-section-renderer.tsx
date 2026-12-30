@@ -17,7 +17,8 @@ import { SettingsSection } from '../section-layout/SettingsSection'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import {
   getSettingsEntryHostSelection,
-  getSettingsProjectHostRepo
+  getSettingsProjectHostRepo,
+  getSettingsProjectSelectedSetup
 } from '../navigation/settings-project-list'
 import { getSettingsGroupSectionId } from '../navigation/settings-project-tree'
 import { translate } from '@/i18n/i18n'
@@ -95,6 +96,12 @@ export function renderProjectSettingsSections(
           model.settingsProjectHostSelection,
           model.settingsProjectSetupSelection
         )
+        const activeCheckout = getSettingsProjectSelectedSetup(
+          settingsProject.setups,
+          hostSelection.hostId,
+          hostSelection.setupId,
+          fallbackHostId
+        )
         const repo = getSettingsProjectHostRepo(
           settingsProject,
           model.repos,
@@ -154,9 +161,11 @@ export function renderProjectSettingsSections(
                 hooksInspectionError={Boolean(repoHooksState?.inspectionError)}
                 mayNeedUpdate={repoHooksState?.mayNeedUpdate ?? false}
                 updateRepo={model.updateRepo}
-                removeProject={() => void model.removeProjectAllHosts(settingsProject.setups)}
+                removeProject={() => void model.removeProjectSetups(settingsProject.setups)}
+                removeCheckout={(setup) => void model.removeProjectSetups([setup])}
                 project={project}
                 removalSetups={settingsProject.setups}
+                activeCheckout={activeCheckout}
                 // Local projects live on this desktop, whichever host the Settings scope shows.
                 isLocalWindowsProject={showsProjectRuntimeSetting(
                   repo,
