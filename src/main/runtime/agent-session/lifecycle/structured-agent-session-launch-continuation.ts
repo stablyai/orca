@@ -2,7 +2,10 @@
 // a paired server each act under their own setting and no window has to be open for it.
 
 import type { StructuredAgentSessionRestartResume } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
-import type { StructuredAgentSessionResumeCandidate } from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
+import type {
+  StructuredAgentSessionResumeCandidate,
+  StructuredAgentSessionResumeFailure
+} from '../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-set'
 import { previousAgentSessionRuntimeStartedAt } from '../records/agent-session-runtime-end-record'
 import { agentSessionRuntimeIncarnation } from '../records/agent-session-runtime-attribution'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'
@@ -29,8 +32,8 @@ export type StructuredAgentSessionLaunchContinuation = {
   /** The automatic action's answer, as `restartContinue` gives a client; absent when none ran. */
   answer?: RestartContinuationAnswer
   /** Chats the run that just ended may have cut and this start did not continue: the chats it held,
-   *  which covers a cut that left no offer, and chats with an offer it recorded (a quit releases its
-   *  chats first). Whatever the setting, as the restart offer shows them. */
+   *  which covers a cut that left no offer, and chats with an offer it recorded or failed (a quit
+   *  releases its chats first). Whatever the setting, as the restart offer shows them. */
   cutByLastRun: ReadonlySet<string>
   /** Whether this start continued on its own. Off, every cut waits for the person, and only a
    *  dismissal tells a coordinator. */
@@ -136,10 +139,9 @@ async function continueColdChats(
         !isExplicitlyClosedSession(deps.store, sessionId) &&
         deps.store.replacedRuntime(sessionId)?.runtime !== undefined
     )
-  const offers = async () => [
-    ...(await deps.restartResume.list()),
-    ...(await deps.restartResume.listFailures())
-  ]
+  const offers = async (): Promise<
+    (StructuredAgentSessionResumeCandidate | StructuredAgentSessionResumeFailure)[]
+  > => [...(await deps.restartResume.list()), ...(await deps.restartResume.listFailures())]
   const offered = new Set((await offers()).map((offer) => offer.sessionId))
   // Each chat's own owner says how its run ended: a crash, or a quit killed before it recorded its
   // offers (the chat is still held and has none). Recorded whatever the setting: with it off, the
@@ -162,16 +164,25 @@ async function continueColdChats(
   const cutByLastRun = async (continued: ReadonlySet<string> = new Set()) => {
     const recorded = await offers()
       .then((rows) =>
-        rows.flatMap((offer) =>
-          since === undefined || since === null || offer.recordedAt < since ? [] : [offer.sessionId]
-        )
+        rows.flatMap((offer) => {
+          // A continuation that failed in the previous run keeps the earlier cut's recordedAt.
+          const observedAt =
+            'failedAt' in offer ? Math.max(offer.recordedAt, offer.failedAt) : offer.recordedAt
+          return since === undefined || since === null || observedAt < since
+            ? []
+            : [offer.sessionId]
+        })
       )
       .catch((error: unknown) => {
         console.warn('[agent-session] reading restart offers after continuing failed', error)
         cutUnknown = true
         return []
       })
-    return new Set([...heldByLastRun, ...recorded].filter((sessionId) => !continued.has(sessionId)))
+    return new Set(
+      [...heldByLastRun, ...recorded].filter(
+        (sessionId) => !continued.has(sessionId) && !kept.has(sessionId) && !finished.has(sessionId)
+      )
+    )
   }
   const unknownCut = () => (cutUnknown ? { cutUnknown: true as const } : {})
   try {
