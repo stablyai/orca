@@ -36,6 +36,10 @@ const { registry, runReg } = vi.hoisted(() => {
   return { registry, runReg }
 })
 
+const launch = vi.hoisted(() => ({ gpuFallbackActiveThisLaunch: false }))
+
+vi.mock('electron', () => ({ app: { isPackaged: true } }))
+vi.mock('../main-process-state', () => ({ mainProcessState: launch }))
 vi.mock('@orca/process-host', () => ({ runProcess: runReg }))
 // Another program's malformed value makes the addon refuse the whole shared key.
 vi.mock('../../windows/windows-native-registry', () => ({
@@ -48,7 +52,10 @@ vi.mock('../../windows/windows-native-registry', () => ({
   })
 }))
 
+import { writeGpuPreferenceMarker } from './gpu-preference-marker'
+import { queueDestinationProfileGpuPreference } from './profile-gpu-preference-sync'
 import { syncWindowsGpuPreferenceRegistry } from './windows-gpu-preference-registry'
+import { drainGpuPreferenceRegistrySync } from './windows-gpu-preference-sync-queue'
 
 const EXE = 'C:\\Apps\\Orca.exe'
 const OTHER_EXE = 'C:\\Apps\\Other.exe'
@@ -68,6 +75,7 @@ describe('syncWindowsGpuPreferenceRegistry when the shared key cannot be read wh
     userDataPath = await mkdtemp(join(tmpdir(), 'orca-gpu-registry-'))
     registry.values = new Map([[OTHER_EXE, 'GpuPreference=1;']])
     registry.readable = true
+    launch.gpuFallbackActiveThisLaunch = false
   })
 
   afterEach(async () => {
@@ -104,6 +112,23 @@ describe('syncWindowsGpuPreferenceRegistry when the shared key cannot be read wh
 
     await sync('high-performance')
     expect(registry.values.get(EXE)).toBe('GpuPreference=2;')
+  })
+
+  it("has the opened profile's choice in place before a profile switch relaunches", async () => {
+    writeGpuPreferenceMarker(userDataPath, 'low-power', 'source')
+    writeGpuPreferenceMarker(userDataPath, 'high-performance', 'destination')
+    registry.values.set(process.execPath, 'AutoHDREnable=2097;')
+    const switchTo = async (profileId: string): Promise<string | undefined> => {
+      queueDestinationProfileGpuPreference(profileId, userDataPath)
+      await drainGpuPreferenceRegistrySync()
+      return registry.values.get(process.execPath)
+    }
+
+    expect(await switchTo('never-started')).toBe('AutoHDREnable=2097;')
+    launch.gpuFallbackActiveThisLaunch = true
+    expect(await switchTo('destination')).toBe('AutoHDREnable=2097;')
+    launch.gpuFallbackActiveThisLaunch = false
+    expect(await switchTo('destination')).toBe('AutoHDREnable=2097;GpuPreference=2;')
   })
 
   it('leaves the entry alone when reg.exe cannot read the key either', async () => {
