@@ -70,6 +70,8 @@ export function renderWorktreeSectionHeaderRow(
     windowsAcceptDrops: Boolean(window.api?.ownership?.dropTarget)
   })
   // Why: rename/delete must route to the host that owns this row, not to whichever host has focus.
+  const projectGroupIcon =
+    row.projectGroup && 'icon' in row.projectGroup ? row.projectGroup.icon : undefined
   const projectGroupHostId =
     row.projectGroup && 'createdFrom' in row.projectGroup
       ? getRepoExecutionHostId(row.projectGroup)
@@ -238,6 +240,7 @@ export function renderWorktreeSectionHeaderRow(
               {isPinnedHeader ? null : (
                 <SectionHeaderIcon
                   repo={iconRepo}
+                  groupIcon={projectGroupIcon}
                   showsRepoColor={Boolean(repoHeaderColor)}
                   visual={headerVisual}
                 />

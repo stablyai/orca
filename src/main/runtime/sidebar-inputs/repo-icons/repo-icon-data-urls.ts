@@ -1,8 +1,10 @@
 import { createHash } from 'node:crypto'
 import type { RepoIcon } from '../../../../shared/repository/appearance/repo-icon'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import {
   MAX_REPO_ICON_DATA_URL_BYTES,
+  projectGroupIconFeedKey,
   repoIconFeedKey,
   type RepoIconDataUrlsReply
 } from '../../../../shared/sidebar-list/catalog/repo-icon-data-urls-contract'
@@ -41,7 +43,7 @@ function decodeDataUrl(src: string): FetchedRepoIcon | null {
 }
 
 /**
- * The workspace icons the window shows (each repo's `repoIcon`), as small data URLs a phone can
+ * The workspace icons the window shows (each repo's and project group's), as small data URLs a phone can
  * draw even where its shell admits no https images. Without an encoder (orcad) small images pass
  * through unchanged and larger ones fall back.
  */
@@ -56,6 +58,7 @@ export class RepoIconDataUrls {
   constructor(
     private readonly options: {
       repos: () => readonly Repo[]
+      projectGroups: () => readonly ProjectGroup[]
       fetch: RepoIconFetch
       encoder: () => IconPngEncoder | undefined
       now?: () => number
@@ -69,32 +72,38 @@ export class RepoIconDataUrls {
     return { icons: ids.map((id, index) => ({ id, dataUrl: dataUrls[index] })) }
   }
 
-  /** Each repo's icon id by `hostId|repoId`, which the feed publishes; repos without an image are absent. */
+  /** Each repo's and project group's icon id by feed key, which the feed publishes; those without an image are absent. */
   idsByRepo(): Record<string, string> {
-    return Object.fromEntries(
-      this.identifiedIcons().map(({ repo, id }) => [repoIconFeedKey(repo), id])
-    )
+    return Object.fromEntries(this.identifiedIcons().map(({ key, id }) => [key, id]))
   }
 
   private currentIcons(): Map<string, ImageRepoIcon> {
     return new Map(this.identifiedIcons().map(({ icon, id }) => [id, icon]))
   }
 
-  private identifiedIcons(): { repo: Repo; icon: ImageRepoIcon; id: string }[] {
-    const identified: { repo: Repo; icon: ImageRepoIcon; id: string }[] = []
+  private ownedIcons(): { key: string; icon: RepoIcon | null | undefined }[] {
+    return [
+      ...this.options.repos().map((repo) => ({ key: repoIconFeedKey(repo), icon: repo.repoIcon })),
+      ...this.options
+        .projectGroups()
+        .map((group) => ({ key: projectGroupIconFeedKey(group), icon: group.icon }))
+    ]
+  }
+
+  private identifiedIcons(): { key: string; icon: ImageRepoIcon; id: string }[] {
+    const identified: { key: string; icon: ImageRepoIcon; id: string }[] = []
     const idsBySrc = new Map<string, { source: string; id: string }>()
-    for (const repo of this.options.repos()) {
-      const { repoIcon } = repo
-      if (repoIcon?.type !== 'image') {
+    for (const { key, icon } of this.ownedIcons()) {
+      if (icon?.type !== 'image') {
         continue
       }
       // Why keyed by the src itself: an upload's src is up to 400 KB, and hydration keeps handing
       // back the same string, so its hash is cached on it instead of re-hashing every read.
-      const known = this.idsBySrc.get(repoIcon.src)
-      const id = known?.source === repoIcon.source ? known.id : repoIconId(repoIcon)
+      const known = this.idsBySrc.get(icon.src)
+      const id = known?.source === icon.source ? known.id : repoIconId(icon)
       if (id) {
-        idsBySrc.set(repoIcon.src, { source: repoIcon.source, id })
-        identified.push({ repo, icon: repoIcon, id })
+        idsBySrc.set(icon.src, { source: icon.source, id })
+        identified.push({ key, icon, id })
       }
     }
     this.idsBySrc = idsBySrc

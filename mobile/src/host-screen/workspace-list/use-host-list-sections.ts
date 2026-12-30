@@ -25,6 +25,7 @@ import {
   buildPreFeedSections
 } from '../sidebar-feed/host-sidebar-feed-sections'
 import { useHostRepoIconDataUrls } from '../catalog/use-host-repo-icon-data-urls'
+import { withProjectGroupImages } from '../../worktree/project-sections/project-group-icons'
 import type { HostSidebarFeed } from '../sidebar-feed/use-host-sidebar-feed'
 import type { HostScreenState } from '../use-host-screen-state'
 import { isProjectListRow, type HostBotListing } from '../../bots/host-bot-sections'
@@ -175,6 +176,15 @@ function useFeedHostListSections({
     () => buildSidebarFeedCatalog(served, state.desktopRepos, state.hostProjectGroups),
     [served, state.desktopRepos, state.hostProjectGroups]
   )
+  const iconIds = useMemo(() => [...new Set(domains?.repoIcons.values() ?? [])], [domains])
+  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, !hidden)
+  const projectGroups = useMemo(
+    () =>
+      withProjectGroupImages(catalog.projectGroups, (key) =>
+        iconDataUrls.get(domains?.repoIcons.get(key) ?? '')
+      ),
+    [catalog.projectGroups, domains, iconDataUrls]
+  )
   const isSearching = state.search.trim().length > 0
   const view = useMemo(
     () =>
@@ -212,7 +222,7 @@ function useFeedHostListSections({
             hostContextOf,
             repoHostIdByRepoId: state.repoHostIdByRepoId,
             search: state.search,
-            projectGroups: catalog.projectGroups,
+            projectGroups,
             repos: catalog.repos
           })
         : preFeed
@@ -229,7 +239,7 @@ function useFeedHostListSections({
     [
       built,
       preFeed,
-      catalog.projectGroups,
+      projectGroups,
       catalog.repos,
       hiddenProjects,
       displayWorktrees,
@@ -241,8 +251,6 @@ function useFeedHostListSections({
     ]
   )
 
-  const iconIds = useMemo(() => [...new Set(domains?.repoIcons.values() ?? [])], [domains])
-  const iconDataUrls = useHostRepoIconDataUrls(client, iconIds, refreshGeneration, !hidden)
   const repoById = useHostFeedRepoMap(
     served?.repos ?? state.desktopRepos,
     state.desktopRepos,

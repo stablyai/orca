@@ -8,6 +8,7 @@ import type {
 import type { RepoKind } from '../../repository/repo-types'
 import type { ProjectOrderBy } from '../../ui-chrome/ui-chrome-types'
 import { hostUnionArms, salvagedOptional, salvagingArray } from '../../validation/zod-salvage'
+import { sanitizeRepoIcon } from '../../repository/appearance/repo-icon'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 // Read sidebar-feed/mobileRelay.projectSections catalogs; MobileProjectSectionCatalog is the sender shape.
@@ -77,6 +78,11 @@ export const ProjectGroupSchema = z.object({
   rootProjectOrder: salvagedOptional('rootProjectOrder', z.number().finite()),
   isCollapsed: z.boolean(),
   color: z.string().nullable(),
+  // An icon this build cannot draw falls back to the default glyph and keeps the group.
+  icon: z
+    .unknown()
+    .transform((value) => sanitizeRepoIcon(value) ?? undefined)
+    .optional(),
   createdAt: z.number(),
   updatedAt: z.number()
 }) satisfies z.ZodType<ProjectGroup, unknown>

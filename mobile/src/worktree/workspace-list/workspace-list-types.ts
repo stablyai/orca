@@ -1,6 +1,7 @@
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { RuntimeWorktreePsSummary } from '../../../../src/shared/worktree/catalog/runtime-worktree-contracts'
 import type { ProjectSectionRepo } from '../../../../src/shared/sidebar-list/sections/project-section-grouping'
+import type { RepoIcon } from '../../../../src/shared/repository/appearance/repo-icon'
 import type { RepoKind } from '../../../../src/shared/repository/repo-types'
 import type { WorkspaceRowFilters } from '../../../../src/shared/workspace-view/workspace-row-filters'
 import type { WorktreeStatus } from '../../../../src/shared/worktree/row-display/worktree-status-rollup'
@@ -119,6 +120,8 @@ export type Section = {
   icon?: 'pin'
   repo?: SectionRepo
   isProjectGroup?: boolean
+  /** The group's chosen icon; a group without one draws the default glyph. */
+  projectGroupIcon?: RepoIcon
   projectGroupDepth?: number
   /** The header's own count from a feed-built list, which a collapsed section still shows. */
   count?: number

@@ -32,6 +32,7 @@ export function useHostScreenIdentity(args: {
     setServedProjectSections,
     setDesktopRepos,
     setHostProjectGroups,
+    setProjectGroupImages,
     setHostHealthById,
     setHostName,
     setHostPlatform,
@@ -83,6 +84,7 @@ export function useHostScreenIdentity(args: {
     setServedProjectSections(null)
     setDesktopRepos([])
     setHostProjectGroups([])
+    setProjectGroupImages(new Map())
     setHostHealthById(new Map())
     setHostPlatform(null)
     setShowPinnedInGroups(false)

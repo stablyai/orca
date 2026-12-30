@@ -104,6 +104,7 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       toggleAllProjects: props.onToggleAllProjects,
       projectActions: args.projectActions,
       onRenameProjectGroup: props.handleRenameProjectGroup,
+      onChangeProjectGroupIcon: props.handleChangeProjectGroupIcon,
       onDeleteProjectGroup: props.handleDeleteProjectGroup,
       onRefreshProjectGroup: props.handleRefreshProjectGroup,
       onCreateFolderWorkspace: props.handleCreateFolderWorkspace,

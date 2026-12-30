@@ -183,6 +183,11 @@ export class ProjectGroupPersistenceOperations {
     if (updates.color !== undefined) {
       group.color = typeof updates.color === 'string' ? updates.color : null
     }
+    if (updates.icon === null) {
+      delete group.icon
+    } else if (updates.icon !== undefined) {
+      group.icon = updates.icon
+    }
     if (updates.hookSettings !== undefined) {
       group.hookSettings = updates.hookSettings
     }

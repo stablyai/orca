@@ -14,6 +14,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { useProjectGroupIconDialog } from './use-project-group-icon-dialog'
 import { failProjectGroupCreate } from './project-group-create-failure'
 import { refreshFolderProjectGroup } from './project-group-folder-refresh'
 import {
@@ -97,6 +98,8 @@ export function useProjectGroupDialogs(args: {
   const refreshingGroupIds = useRef(new Set<string>())
   const [nameDialog, setNameDialog] = useState<ProjectGroupNameDialogState | null>(null)
   const [deleteDialog, setDeleteDialog] = useState<ProjectGroupDeleteDialogState | null>(null)
+
+  const iconDialog = useProjectGroupIconDialog(projectGroups)
 
   const handleCreateGroupFromRepo = useCallback((repo: Repo) => {
     setNameDialog({ type: 'create-from-repo', repo })
@@ -292,6 +295,7 @@ export function useProjectGroupDialogs(args: {
   ])
 
   return {
+    iconDialog,
     nameDialog,
     setNameDialog,
     deleteDialog,

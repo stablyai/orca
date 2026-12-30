@@ -18,7 +18,7 @@ import {
   OptionalString,
   requiredString
 } from '../rpc-param-primitives'
-import { createRepoUpdateSchema } from './repo-update-params'
+import { createRepoUpdateSchema, RepoIconUpdate } from './repo-update-params'
 import { RepoSelector, RepoWithHost } from '../github/github-repo-target-params'
 
 export const RepoPath = lazyZodSchema(() =>
@@ -153,7 +153,8 @@ export const ProjectGroupUpdate = lazyZodSchema(() =>
       isCollapsed: z.boolean().optional(),
       tabOrder: OptionalFiniteNumber,
       rootProjectOrder: z.number().finite().nullable().optional(),
-      color: OptionalString.nullable().optional()
+      color: OptionalString.nullable().optional(),
+      icon: RepoIconUpdate
     })
   })
 )

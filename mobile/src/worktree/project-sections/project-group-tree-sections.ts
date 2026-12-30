@@ -18,7 +18,10 @@ import type {
 
 type ProjectEntry = [string, ProjectSectionEntry<Worktree, SectionRepo>]
 
-type TreeSection = Pick<Section, 'isProjectGroup' | 'projectGroupDepth' | 'count'>
+type TreeSection = Pick<
+  Section,
+  'isProjectGroup' | 'projectGroupIcon' | 'projectGroupDepth' | 'count'
+>
 
 // Where a section sits in the tree: the groups that hide it and its rows' indent.
 export type GroupTreePlacement = {
@@ -165,6 +168,7 @@ export function planProjectGroupTree<S extends object>(args: {
         sections.push({
           ...args.groupSection(key, group.name, rows),
           isProjectGroup: true,
+          ...(group.icon ? { projectGroupIcon: group.icon } : {}),
           count,
           ...atDepth(depth)
         })

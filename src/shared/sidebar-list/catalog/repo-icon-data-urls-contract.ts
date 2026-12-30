@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { getRepoExecutionHostId } from '../../execution-host/execution-host'
+import { folderWorkspaceRepoId } from '../../folder-workspaces/folder-workspace-worktree'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
 /** Longest data URL one icon may reply with. */
@@ -18,9 +19,16 @@ export type RepoIconDataUrlsReply = {
   icons: { id: string; dataUrl: string | null }[]
 }
 
-/** A repo's key in repo.list's `repoIconIds` and the feed's `repoIcons` domain: one repo id can be registered on two hosts. */
+/** A repo's (or, by projectGroupIconFeedKey, a project group's) key in repo.list's `repoIconIds` and the feed's `repoIcons` domain: one repo id can be registered on two hosts. */
 export function repoIconFeedKey(
   repo: { id: string } & Parameters<typeof getRepoExecutionHostId>[0]
 ): string {
   return `${getRepoExecutionHostId(repo)}|${repo.id}`
+}
+
+/** A project group's key beside the repos', spelled as its folder workspaces' repo id so the two never meet. */
+export function projectGroupIconFeedKey(
+  group: { id: string } & Parameters<typeof getRepoExecutionHostId>[0]
+): string {
+  return repoIconFeedKey({ ...group, id: folderWorkspaceRepoId(group.id) })
 }

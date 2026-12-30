@@ -39,7 +39,23 @@ export type MobileProjectSectionCatalog = {
 /** Null until a desktop window has published its sidebar catalog. */
 export type MobileProjectSectionsResult = { catalog: MobileProjectSectionCatalog | null }
 
+// Exclude uploaded data URLs: each icon can add hundreds of KB to every read.
+function catalogIcon(icon: RepoIcon | null | undefined): RepoIcon | undefined {
+  return icon && !(icon.type === 'image' && icon.src.startsWith('data:')) ? icon : undefined
+}
+
+export function withoutInlineIcon({ icon, ...group }: ProjectGroup): ProjectGroup {
+  const servedIcon = catalogIcon(icon)
+  return { ...group, ...(servedIcon ? { icon: servedIcon } : {}) }
+}
+
+// Why: like repos, groups reach phones without their hook commands.
+function sectionGroup({ hookSettings: _hooks, ...group }: ProjectGroup): ProjectGroup {
+  return withoutInlineIcon(group)
+}
+
 function sectionRepo(repo: Repo): MobileProjectSectionRepo {
+  const repoIcon = catalogIcon(repo.repoIcon)
   return {
     id: repo.id,
     displayName: repo.displayName,
@@ -57,10 +73,7 @@ function sectionRepo(repo: Repo): MobileProjectSectionRepo {
     ...(typeof repo.hiddenAt === 'number' ? { hiddenAt: repo.hiddenAt } : {}),
     // Why: a shown folder project's row lists a hidden project's rows below it, as the sidebar does.
     ...(repo.kind ? { kind: repo.kind } : {}),
-    // Exclude uploaded data URLs: each repo icon can add hundreds of KB to every read.
-    ...(repo.repoIcon && !(repo.repoIcon.type === 'image' && repo.repoIcon.src.startsWith('data:'))
-      ? { repoIcon: repo.repoIcon }
-      : {})
+    ...(repoIcon ? { repoIcon } : {})
   }
 }
 
@@ -87,9 +100,6 @@ export function buildMobileProjectSectionCatalog(
       ...(setup.executionHostId ? { executionHostId: setup.executionHostId } : {})
     })),
     projectOrderBy,
-    // Why: like repos, groups reach phones without their hook commands.
-    ...(projectGroups
-      ? { projectGroups: projectGroups.map(({ hookSettings: _hooks, ...group }) => group) }
-      : {})
+    ...(projectGroups ? { projectGroups: projectGroups.map(sectionGroup) } : {})
   }
 }

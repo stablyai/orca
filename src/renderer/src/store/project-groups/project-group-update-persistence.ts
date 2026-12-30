@@ -1,4 +1,5 @@
 import type { RpcResultByMethod } from '../../../../shared/rpc-contract/rpc-result-by-method'
+import { sanitizeRepoIcon } from '#shared/repository/appearance/repo-icon'
 import { getNextRootProjectOrder } from '../../../../shared/sidebar-list/sections/root-project-order'
 import type {
   ProjectGroup,
@@ -18,6 +19,7 @@ import {
 import { runtimeEnvironmentSupportsCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 
+// Older hosts drop fields they do not know yet still answer with the group.
 function groupMatchesUpdate(
   group: ProjectGroup,
   updates: ProjectGroupMutation['updates']
@@ -26,7 +28,10 @@ function groupMatchesUpdate(
     (updates.rootProjectOrder === undefined ||
       (group.rootProjectOrder ?? null) === updates.rootProjectOrder) &&
     (updates.tabOrder === undefined || group.tabOrder === updates.tabOrder) &&
-    hasHookSettingsChange(group.hookSettings, updates)
+    hasHookSettingsChange(group.hookSettings, updates) &&
+    (updates.icon === undefined ||
+      JSON.stringify(sanitizeRepoIcon(group.icon ?? null)) ===
+        JSON.stringify(sanitizeRepoIcon(updates.icon)))
   )
 }
 

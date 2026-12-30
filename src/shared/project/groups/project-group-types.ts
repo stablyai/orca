@@ -1,3 +1,4 @@
+import type { RepoIcon } from '../../repository/appearance/repo-icon'
 import type {
   HookSettingsChange,
   RepoHookSettings
@@ -19,6 +20,8 @@ export type ProjectGroup = {
   rootProjectOrder?: number
   isCollapsed: boolean
   color: string | null
+  /** Absent draws the default group glyph. */
+  icon?: RepoIcon
   createdAt: number
   updatedAt: number
 }
@@ -26,7 +29,7 @@ export type ProjectGroup = {
 export type ProjectGroupUpdate = Partial<
   Pick<ProjectGroup, 'name' | 'isCollapsed' | 'tabOrder' | 'color' | 'hookSettings'>
 > &
-  HookSettingsChange & { rootProjectOrder?: number | null }
+  HookSettingsChange & { rootProjectOrder?: number | null; icon?: RepoIcon | null }
 
 export type ProjectGroupMutation = { groupId: string; updates: ProjectGroupUpdate }
 

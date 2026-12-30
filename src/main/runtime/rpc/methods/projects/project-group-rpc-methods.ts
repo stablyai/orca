@@ -1,4 +1,5 @@
 import { defineMethod } from '../../core'
+import { withoutInlineIcon } from '#shared/sidebar-list/catalog/mobile-project-sections-contract'
 import { projectRepoVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
 import {
   ProjectGroupHooksCheck,
@@ -28,7 +29,11 @@ export const PROJECT_GROUP_METHODS = [
     share: 'not-shared',
     callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
-    handler: (_params, { runtime }) => ({ groups: runtime.listVisibleProjectGroups() })
+    handler: (_params, { runtime, clientKind }) => {
+      const groups = runtime.listVisibleProjectGroups()
+      // A phone reads uploads through sidebarInputs.repoIcons; inline they add hundreds of KB.
+      return { groups: clientKind === 'mobile' ? groups.map(withoutInlineIcon) : groups }
+    }
   }),
   defineMethod({
     name: 'projectGroup.create',

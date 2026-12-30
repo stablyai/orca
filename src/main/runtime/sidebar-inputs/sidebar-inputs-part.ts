@@ -30,6 +30,7 @@ export class SidebarInputsPart implements SidebarInputs {
   // The phone's page shell loads no https image, so it draws repo icons from these.
   readonly repoIconDataUrls = new RepoIconDataUrls({
     repos: () => this.deps.host.store?.getRepos() ?? [],
+    projectGroups: () => this.deps.host.store?.getProjectGroups?.() ?? [],
     fetch: (url, init) => getMainHttpClient().fetch(url, init),
     encoder: () => getRuntimeDesktopSurface().encodeRepoIconPng
   })

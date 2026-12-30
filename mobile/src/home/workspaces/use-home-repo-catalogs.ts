@@ -8,11 +8,18 @@ import {
   hostRepoCatalogQuery,
   type HostRepoCatalog
 } from '../../host-screen/catalog/host-list-queries'
+import { projectGroupIdFromRepoId } from '../../../../src/shared/folder-workspaces/folder-workspace-worktree'
 import { getRepoExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { SectionRepo } from '../../worktree/workspace-list/workspace-list-types'
 
 export function homeRepoKey(computer: string, repoId: string): string {
   return JSON.stringify([computer, repoId])
+}
+
+/** The project group whose folder workspaces list under this repo key, or null for a real project. */
+export function homeProjectGroupId(repoKey: string): string | null {
+  const [, repoId]: unknown[] = JSON.parse(repoKey)
+  return typeof repoId === 'string' ? projectGroupIdFromRepoId(repoId) : null
 }
 
 // Image icons need the host's data URLs, which only its own list fetches; the rest draw as is.
@@ -57,6 +64,7 @@ export function useHomeRepoCatalogs(
           hostId,
           {
             catalog: results[i]?.data?.catalog ?? null,
+            repoIconIds: results[i]?.data?.repoIconIds ?? {},
             pending: results[i]?.isPending === true
           }
         ])
