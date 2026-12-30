@@ -71,6 +71,7 @@ function openHeld(workspace: WindowWorkspaceRef, onOpen?: () => void): void {
   if (showWorkspace(workspace.workspaceKey, workspace.hostId)) {
     opened =
       workspace.workspaceKey === origin.workspaceKey &&
+      workspace.hostId === origin.hostId &&
       origin.view === 'terminal' &&
       !origin.startPageId
         ? null
