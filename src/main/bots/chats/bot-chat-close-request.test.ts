@@ -344,6 +344,10 @@ describe('orca bot chats close', () => {
     holds.mockImplementation(async (id) => id === TASK_CHAT)
     expect(await close([SENDER])).toEqual(kept)
     holds.mockRestore()
+    const subagents = vi.spyOn(r.host, 'hasChildWorkOpen')
+    subagents.mockImplementation((id) => id === TASK_CHAT)
+    expect(await close([SENDER])).toEqual(kept)
+    subagents.mockRestore()
     expect(outcome(passedOn)).toBeNull()
 
     expect(await close([SENDER])).toEqual(['closed'])
