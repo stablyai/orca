@@ -1,4 +1,4 @@
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import SidebarNav from './SidebarNav'
 
 export const searchShortcut = defineFixture({
