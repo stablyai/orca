@@ -165,6 +165,13 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     try {
       await pass()
       expect(records.get('home')?.permissionMode).toBe('ask')
+      settings.agentCopies = []
+      await pass(true)
+      expect(records.get('home')?.permissionMode).toBe('ask')
+      settings.agentCopies = [{ ...copy, id: 'claude.renamed' }]
+      await pass()
+      expect(records.get('home')?.permissionMode).toBe('ask')
+      settings.agentCopies = [copy]
       copy.permission = 'own'
       await pass(true)
       expect(records.get('home')?.permissionMode).toBe('own')
@@ -234,6 +241,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
 
   it("moves a Default bot's recorded group seats with the default and the owner's pick, never widening an unrecorded one", async () => {
     const follow = 'bot-group-member-follow'
+    const missingCopy = 'bot-group-member-deleted-copy'
     const unseenTight = 'bot-group-member-unseen-tight'
     const unseenDefault = 'bot-group-member-unseen-default'
     const seat = (permissionMode: string) => ({
@@ -243,6 +251,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     })
     const records = new Map([
       [follow, seat('ask')],
+      [missingCopy, { ...seat('ask'), agentCopy: 'claude.gone' }],
       [unseenTight, seat('ask')],
       [unseenDefault, seat('auto')]
     ])
@@ -270,7 +279,10 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       agent: 'claude',
       chatSessionId: null
     })
-    let saved: Bot = { ...baseBot, homePermissionFollowed: { [follow]: 'ask' } }
+    let saved: Bot = {
+      ...baseBot,
+      homePermissionFollowed: { [follow]: 'ask', [missingCopy]: 'ask' }
+    }
     const member = (sessionId: string) => ({ botId: saved.id, sessionId })
     const db = new OrchestrationDb(':memory:')
     db.botGroups.ensureBotGroupTables()
@@ -283,7 +295,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       revision: 1,
       createdAt: 1,
       replyMode: { kind: 'bot', botId: saved.id },
-      members: [member(follow), member(unseenTight)],
+      members: [member(follow), member(unseenTight), member(missingCopy)],
       threads: [{ id: 'thread', createdAt: 1, members: [member(unseenDefault)] }]
     })
     const runtime = {
@@ -325,10 +337,12 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
     try {
       await sync()
       expect(records.get(follow)?.permissionMode).toBe('auto')
+      expect(records.get(missingCopy)?.permissionMode).toBe('ask')
       // A seat from before seats were followed may hold an unrecorded pick: it is kept, never widened.
       expect(records.get(unseenTight)?.permissionMode).toBe('ask')
       expect(saved.homePermissionFollowed).toEqual({
         [follow]: 'auto',
+        [missingCopy]: 'ask',
         [unseenTight]: 'picked',
         [unseenDefault]: 'auto'
       })
@@ -339,6 +353,7 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       const owner = { runtime } as unknown as RpcContext
       await updateBot({ botId: saved.id, updates: { permissionMode: 'full-access' } }, owner)
       expect([...records.values()].map((record) => record.permissionMode)).toEqual([
+        'full-access',
         'full-access',
         'full-access',
         'full-access'

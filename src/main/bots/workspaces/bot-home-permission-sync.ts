@@ -1,5 +1,5 @@
 // Carry a bot's Permissions choice into its existing Home chats and group seats, through the composer pill's own path.
-import { applyAgentCopyById } from '#shared/agent-launch/catalog/agent-copies'
+import { applyAgentCopyById, findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { agentCopyForAgent } from '#shared/agent-launch/catalog/agent-copy-id'
 import { isAgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-values'
 import type { Bot } from '#shared/bot-types'
@@ -111,7 +111,8 @@ async function applyBotPermission(
         continue
       }
       const copy = agentCopyForAgent(record.agentCopy, record.provider)
-      if (copiesOnly && !copy) {
+      // A deleted or renamed copy has no default to follow. Keep the chat on its current mode.
+      if ((copiesOnly && !copy) || (settings && copy && !findAgentCopy(settings, copy))) {
         continue
       }
       const mode = configuredChatPermissionMode(
