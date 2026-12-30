@@ -1,4 +1,5 @@
 import { ORCHESTRATION_REPLY_METHOD } from './reply-method'
+import { worktreeIdsEqual } from '#shared/worktree/id'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { resolveWorktreeHostRouting } from '../../../../workspaces/catalog/worktree-launch-host-repo'
 import { defineOrchestrationMethod } from '../access/orchestration-method-access'
@@ -42,7 +43,8 @@ async function resolveInboxWorktree(runtime: OrcaRuntimeService, selector: strin
     terminalHandles: terminals
       .filter(
         (terminal) =>
-          terminal.worktreeId === workspace.id && terminal.executionHostId === route.hostId
+          terminal.executionHostId === route.hostId &&
+          worktreeIdsEqual(terminal.worktreeId, workspace.id)
       )
       .map((terminal) => terminal.handle)
   }

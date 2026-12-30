@@ -36,6 +36,7 @@ export function inboxWorktreeHandles(
 ): string[] {
   const handles = new Set(terminalHandles)
   const workers = readWorkerWorktreeUseRows(db, [worktreeId])
+  const startedHere = new Set(workers.map((worker) => worker.dispatch_id))
   const terminals = readWorkerTerminalRows(db, [worktreeId], workers)
   const recorded = new Set<string>()
   for (const terminal of terminals) {
@@ -44,16 +45,16 @@ export function inboxWorktreeHandles(
       terminal.owner_dispatch_id,
       ...(parseWorkerTerminalPriorOwnerIds(terminal.prior_owner_dispatch_ids) ?? [])
     ]
-    // A resource can name the SSH host even when the dispatch has no scope.
+    const onHost = matchesHost(terminal.host_scope, hostId)
+    const filedHere = terminal.worktree_id === worktreeId || terminal.worktree_id === null
+    if (onHost && filedHere) {
+      handles.add(terminal.terminal_handle)
+    }
+    // Moving the pane changes the resource's workspace. Earlier owners keep their original
+    // dispatch history, but the resource still establishes the host for scope-less dispatches.
     for (const id of owners) {
       recorded.add(id)
-    }
-    if (
-      (terminal.worktree_id === worktreeId || terminal.worktree_id === null) &&
-      matchesHost(terminal.host_scope, hostId)
-    ) {
-      handles.add(terminal.terminal_handle)
-      for (const id of owners) {
+      if (onHost && (filedHere || startedHere.has(id))) {
         handles.add(`dispatch:${id}`)
       }
     }
@@ -86,7 +87,8 @@ export function inboxWorktreeHandles(
       host_scope: string | null
     }>
     for (const row of assigned) {
-      if (matchesHost(row.host_scope, hostId)) {
+      // Direct dispatches may lack a scope. Their live assignee already matched the host.
+      if (!row.host_scope || matchesHost(row.host_scope, hostId)) {
         handles.add(`dispatch:${row.id}`)
       }
     }
