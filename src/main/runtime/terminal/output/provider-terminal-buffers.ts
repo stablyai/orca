@@ -56,6 +56,7 @@ export class ProviderTerminalBuffers {
   ): Promise<ProviderTerminalBufferWait> {
     const askedAt = performance.now()
     const alreadyOutput = this.host.getOutputSequence(ptyId)
+    const generation = this.host.getLifecycleGeneration(ptyId)
     const { joined, ...read } = await this.readShared(ptyId, opts, wait)
     if (!joined || opts.visibleProjection || !read.snapshot || read.snapshot.seq >= alreadyOutput) {
       return read
@@ -63,10 +64,11 @@ export class ProviderTerminalBuffers {
     // The joined capture began before output this reader may already show; the next one has it.
     const timeoutMs = wait.timeoutMs ?? AUTHORITATIVE_TERMINAL_SNAPSHOT_TIMEOUT_MS
     const { snapshot, late } = await this.readShared(ptyId, opts, {
-      ...wait,
+      // Its wait is shorter than a full one, so running out does not make the capture hopeless for others.
       timeoutMs: Math.max(0, timeoutMs - (performance.now() - askedAt))
     })
-    return { snapshot, late }
+    // The older picture has the history, which the host's own copy lacks.
+    return snapshot || !this.host.isCurrentGeneration(ptyId, generation) ? { snapshot, late } : read
   }
 
   private async readShared(

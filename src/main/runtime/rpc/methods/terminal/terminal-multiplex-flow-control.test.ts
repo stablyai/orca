@@ -424,20 +424,30 @@ it('does not answer an undelivered query on a new PTY reusing the ID after exit'
   expect(replies).toEqual([])
 })
 
-it('repaints with rows printed after the capture another reader is still waiting for', async () => {
+it.each([
+  [
+    'with rows printed after the capture another reader waits for',
+    true,
+    'history\r\nold row\r\nnew row\r\n'
+  ],
+  ['with the history if the newer capture fails', false, 'history\r\nold row\r\n']
+])('repaints %s', async (_name, secondCaptureWorks, expected) => {
   let printed = ''
   const firstCapture = Promise.withResolvers<void>()
-  const captures = [firstCapture.promise]
+  let captures = 0
   const { state, runtime, events, stream } = await openDaemonStream(async () => {
     const image = {
-      data: printed,
+      data: `history\r\n${printed}`,
       cols: 100,
       rows: 24,
       seq: printed.length,
       source: 'headless' as const
     }
-    await captures.shift()
-    return image
+    if (++captures === 1) {
+      await firstCapture.promise
+      return image
+    }
+    return secondCaptureWorks ? image : null
   })
   const print = (text: string) => {
     printed += text
@@ -452,7 +462,7 @@ it('repaints with rows printed after the capture another reader is still waiting
   firstCapture.resolve()
   await Promise.all([otherReader, repaint])
 
-  expect(events).toContainEqual([1, 'old row\r\nnew row\r\n'])
+  expect(events).toContainEqual([1, expected])
 })
 
 async function floodDuringSnapshotRequest({
