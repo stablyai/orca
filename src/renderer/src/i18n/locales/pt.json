@@ -38544,5 +38544,12 @@
     "menuItem": "Mover para Espaço de Trabalho…",
     "title": "Mover Aba para Espaço de Trabalho",
     "description": "Escolha um espaço de trabalho do mesmo host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "Aprovadas: {{count}}",
+    "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "loadingChecks": "Carregando verificações",
+    "noChecksYet": "Nenhuma verificação ainda",
+    "openOnProvider": "Abrir no {{provider}}"
   }
 }

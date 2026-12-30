@@ -37836,5 +37836,12 @@
     "menuItem": "移至工作區…",
     "title": "將分頁移至工作區",
     "description": "選擇同一主機上的工作區。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 項通過",
+    "couldNotLoadChecks": "無法載入檢查",
+    "loadingChecks": "正在載入檢查",
+    "noChecksYet": "尚無檢查",
+    "openOnProvider": "在 {{provider}} 上開啟"
   }
 }
