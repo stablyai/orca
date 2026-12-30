@@ -258,8 +258,8 @@ async function runStep(
   }
 }
 
-type Packed = Extract<ChatMoveTransferReply, { proof: string }>
-type Arrival = Extract<ChatMoveTransferReply, { workspaceId: string }>
+export type Packed = Extract<ChatMoveTransferReply, { proof: string }>
+export type Arrival = Extract<ChatMoveTransferReply, { workspaceId: string }>
 type Failure = Extract<ChatMoveTransferReply, { reason: string }>
 
 /** The lock, create and finish run inside commit, while both hosts still have their files and holds. */

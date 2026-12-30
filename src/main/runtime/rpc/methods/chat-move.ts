@@ -1,6 +1,6 @@
 import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import { isDeepStrictEqual } from 'node:util'
-import { stopSource, stopped, type Held } from './chat-move-stop'
+import { goOn, stopSource, stopped, type Held } from './chat-move-stop'
 import {
   ChatMoveStartParams,
   ChatMoveStep,
@@ -266,9 +266,8 @@ async function runStep(
       return { identity, answer }
     }
     await pointOldCopies(ctx, host, identity)
-    // The chat is saved here, so the move is over; its agent may take minutes to start.
-    void host.continueAfterMove(identity.targetSessionId, moved.cut ?? null, 'there')
-    return { identity, answer, outcome: moved.cut ? 'pending' : 'released' }
+    const outcome = goOn(host, identity.targetSessionId, 'there', moved.cut)
+    return { identity, answer, outcome }
   }
   const host = await moveHost(ctx, identity, 'source')
   if (step.action === 'finish') {
@@ -278,9 +277,8 @@ async function runStep(
       return { state }
     }
     const { cut } = saved
-    const goOn = async () => (await host.continueAfterMove(sessionId, cut ?? null, 'here')).outcome
     if (!step.retry) {
-      return { state, outcome: await goOn() }
+      return { state, outcome: goOn(host, sessionId, 'here', cut) }
     }
     const stop = { ...identity, targetSessionId: step.retry, confirm: false }
     const { signal } = new AbortController()
@@ -290,7 +288,8 @@ async function runStep(
     }
     const { reason } = next
     const waits = stopped.has(sessionId) || reason === 'agent' || reason === 'commands'
-    return { state, retryFailure: reason, outcome: waits ? undefined : await goOn() }
+    const outcome = waits ? undefined : goOn(host, sessionId, 'here', cut)
+    return { state, retryFailure: reason, outcome }
   }
   if (step.action === 'stop') {
     return stopSource(ctx, host, step, signal)
