@@ -63,7 +63,13 @@ export async function readStructuredAgentSessionOptions(
     ))
   let options: Omit<AgentSessionOptionsResult, 'rewind'>
   if (live) {
-    const { catalogListing, effortFixed: _fixed, projectCurrent: _project, ...answer } = live
+    const {
+      answeringFor: _answeringFor,
+      catalogListing,
+      effortFixed: _fixed,
+      projectCurrent: _project,
+      ...answer
+    } = live
     options = answer
     // Fill missing live listings from saved catalog state; absent records keep the child’s answer.
     if (!catalogListing && !answer.listedModelIds && store.getConversation(sessionId)) {
@@ -121,6 +127,13 @@ export async function readStructuredAgentSessionOptions(
       displayDefault,
       projectCurrent: live?.projectCurrent
     })
+  if (
+    live?.answeringFor &&
+    saved.model === live.answeringFor &&
+    current.model !== live.current.model
+  ) {
+    current.answeringModel = live.current.model
+  }
   if (independent) {
     const { inventory, fallback, listedModelIds } = restingOptions
     if (saved.model === undefined && current.model && inventory.origin !== 'unknown') {

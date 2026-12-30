@@ -23648,6 +23648,7 @@
         "noEffortLevels": "Aucun niveau d’effort disponible",
         "notSet": "Non défini",
         "toggleOption": "Basculer {{value0}}",
+        "answeringModel": "Modèle qui répond : {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Envoyé à l'agent — non confirmé",
         "setWhenSessionStarts": "Défini au démarrage de la session.",
@@ -34500,9 +34501,6 @@
       "reachGitHub": "Commenter, soumettre des revues et pousser du code sur GitHub en votre nom",
       "trust": "N’ajoutez que des personnes à qui vous confieriez votre clavier.",
       "adviceHeading": "Avant de partager",
-      "fixOnlyMe": "Garder {{name}} pour vous",
-      "fixOnlyMeDetail": "Retire les personnes que vous avez ajoutées ici.",
-      "fixOnlyMeAction": "Ne garder que moi",
       "fixGoogle": "Désactiver Google pour {{name}}",
       "fixGoogleDetail": "Pour tout le monde, vous compris, dès sa prochaine requête Google.",
       "fixGoogleAction": "Désactiver",
@@ -34512,16 +34510,12 @@
       "fixAskDetailCodex": "Codex travaille alors en lecture seule jusqu’à l’approbation d’une demande. La personne à l’origine de la requête peut toujours approuver. Les conversations déjà ouvertes gardent leur autorisation.",
       "fixAskAction": "Changer",
       "fixAskDone": "Les nouvelles conversations démarrent en mode Demander l’approbation.",
-      "undo": "Annuler",
       "separateBot": "Un bot distinct pour l’équipe dispose de sa propre autorisation, de son propre interrupteur Google et de ses propres outils. Il s’exécute toujours sur {{computer}} en votre nom.",
       "newBot": "Nouveau bot…",
       "reachGoogleEmail": "Lire et envoyer vos e-mails",
       "reachGoogleCalendar": "Utiliser votre agenda",
       "reachGoogleUnknown": "Votre compte Google, dans la limite de ce que vous avez autorisé à la connexion",
-      "fixOnlyMeConfirm": "Garder {{name}} pour vous ?",
-      "fixOnlyMeConfirmDetail": "{{name}} n’acceptera plus les demandes de {{people}}. Redonner l’accès demandera d’abord votre confirmation.",
       "fixAskConfirm": "Démarrer les nouvelles conversations en mode Demander l’approbation ?",
-      "fixOnlyMeFailed": "Impossible de retirer {{names}}. Réessayez.",
       "reachGoogleDrive": "Utiliser vos fichiers Drive",
       "reachGoogleDocs": "Lire et modifier vos Docs",
       "reachGoogleSheets": "Lire et modifier vos Sheets",
@@ -35695,7 +35689,6 @@
         "actsAsYou": "Orca agit en votre nom dans Linear depuis cet ordinateur."
       },
       "whoCanAsk": {
-        "outsiders": "Toute autre personne de {{workspace}} reçoit une réponse publique l’invitant à s’adresser à vous.",
         "needsSetup": "Terminez la configuration pour associer votre compte Linear dans {{workspace}}, puis choisissez des personnes ici.",
         "noMatchDetail": "Les membres et les invités de l’espace de travail Linear {{workspace}} peuvent être ajoutés. Toute autre personne reçoit une réponse publique l’invitant à s’adresser à vous."
       },
@@ -35745,7 +35738,6 @@
     "github": {
       "whoCanAsk": {
         "search": "Rechercher par nom d’utilisateur GitHub",
-        "outsiders": "Toute autre personne sur GitHub reçoit une réponse publique l’invitant à s’adresser à vous.",
         "needsSetup": "Terminez la configuration pour associer votre compte GitHub, puis choisissez des personnes ici.",
         "found": "Personnes sur GitHub",
         "noUser": "Aucun utilisateur GitHub nommé « {{query}} »",
@@ -35995,9 +35987,9 @@
         "viaOrca": "{{name}} (via Orca)",
         "app": "APP",
         "sample": "On le livre après ça",
-        "line": "Quand vous répondez à un fil Slack depuis Orca, le message est publié en tant que <picker>{{name}}</picker>",
         "waitingOn": "Passer à {{name}} nécessite l’approbation de {{installer}} dans Slack.",
-        "waiting": "Passer à {{name}} nécessite une approbation dans Slack."
+        "waiting": "Passer à {{name}} nécessite une approbation dans Slack.",
+        "replyAs": "Vos réponses au nom de"
       },
       "mentionLine": "Mentionnez <code>@{{name}}</code> dans un canal ou un message privé.",
       "reconnect": {
@@ -36064,6 +36056,24 @@
         "check": "Revérifier",
         "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
         "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
+      },
+      "link": {
+        "title": "Associez votre compte Slack",
+        "why": "pour que vos bots vous reconnaissent dans Slack",
+        "which": "Connectez-vous avec le compte que vous utilisez dans l’espace de travail où vous avez appuyé sur « Link Orca account ».",
+        "whichIn": "Connectez-vous avec le compte que vous utilisez dans {{place}}.",
+        "to": "Il sera associé à votre compte Orca.",
+        "toNamed": "Il sera associé à votre compte Orca {{email}}.",
+        "continue": "Continuer avec Slack",
+        "waiting": "Terminez la connexion à Slack dans votre navigateur…",
+        "stopped": "Ce lien n’est plus valide.",
+        "again": "Chaque bouton « Link Orca account » ne sert qu’une fois. Posez de nouveau votre question à votre bot dans Slack pour en recevoir un autre.",
+        "goBack": "Retournez dans Slack et posez de nouveau votre question.",
+        "done": "Votre compte Slack est associé",
+        "toHost": "Il sera associé à {{email}}, le compte Orca auquel {{host}} est connecté."
+      },
+      "owner": {
+        "onComputer": "Associez Slack sur votre ordinateur"
       }
     },
     "whoCanAsk": {
@@ -36074,13 +36084,9 @@
       "owner": "Propriétaire",
       "needsSlack": "Ajoutez d’abord {{name}} à Slack pour choisir des personnes de votre espace de travail.",
       "outsiders": "Les autres personnes de {{workspace}} reçoivent un message privé les invitant à vous demander l’accès.",
+      "outsidersPublic": "Toute autre personne qui mentionne {{name}} reçoit une réponse publique l’invitant à s’adresser d’abord à vous.",
       "removePerson": "Retirer {{name}}",
       "showMore": "Afficher {{count}} de plus",
-      "selectedHeading": "Sélection",
-      "canAsk": "Peut solliciter",
-      "selected": "Sélection : {{count}}",
-      "addOne": "Ajouter 1 personne",
-      "addMany": "Ajouter {{count}} personnes",
       "searchIn": "Rechercher des personnes dans {{workspace}}",
       "peopleIn": "Personnes dans {{workspace}}",
       "noOneNamed": "Aucune personne nommée « {{query}} » dans {{workspace}}",
@@ -36088,23 +36094,14 @@
       "cap": "{{count}} personnes au maximum ici.",
       "saving": "Enregistrement…",
       "retry": "Réessayer",
-      "addedCount": "Ajoutés : {{count}} sur {{max}}",
       "addFailed": "Impossible d’ajouter {{names}}.",
-      "removeFailed": "Impossible de retirer les personnes que vous avez ajoutées.",
-      "keptOnlyMe": "Accès retiré pour {{names}}.",
       "fullBot": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes par bot serait dépassée.",
       "fullWorkspace": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes de cet espace de travail serait dépassée.",
       "hostAccount": "Compte de {{host}}",
       "caption": "Qui peut solliciter",
       "addPeople": "Ajouter des personnes",
-      "onlyMe": "Moi uniquement",
-      "removeAll": "Tout retirer",
-      "removeAllPrompt": "Retirer les {{count}} ?",
-      "removeAllPrompt_one": "Retirer {{count}} ?",
-      "removeAllPrompt_many": "Retirer les {{count}} ?",
-      "removeAllPrompt_other": "Retirer les {{count}} ?",
       "showLess": "Afficher moins",
-      "addSelected": "Ajouter {{count}}"
+      "allAdded": "Ces personnes peuvent déjà demander"
     },
     "composio": {
       "connectedAs": "Connecté en tant que {{label}}",
@@ -36417,8 +36414,6 @@
         "deletedRole": "Rôle supprimé",
         "roleTag": "Rôle Discord",
         "roleNote": "Toute personne disposant de {{roles}} sur {{server}} peut solliciter {{name}} et utiliser ses outils. Les approbations passent toujours par {{owner}}.",
-        "addOneRole": "Ajouter 1 rôle",
-        "addSelected": "Ajouter {{count}}",
         "searchIn": "Rechercher des rôles Discord ou des personnes sur {{server}}",
         "rolesHeading": "Rôles Discord",
         "peopleIn": "Vus sur {{server}}",
@@ -36680,8 +36675,6 @@
         "outsiders": "Toutes les autres personnes dans {{org}} sont informées que seuls le propriétaire ou les personnes invitées peuvent solliciter le bot.",
         "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}.",
         "groupTag": "Groupe",
-        "addOneGroup": "Ajouter 1 groupe",
-        "addManyGroups": "Ajouter {{count}} groupes",
         "loadFailedWithGroups": "Impossible de charger les personnes ou les groupes de {{service}}. Réessayez.",
         "searchInWithGroups": "Rechercher des groupes ou des personnes dans {{org}}",
         "groupsHeading": "Groupes de {{service}}",
