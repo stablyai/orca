@@ -47,3 +47,7 @@ WINDOWS, short repeat (run 52644635995): MET. 4 of 4 forced rounds with a real l
 macOS, COUNTED (run 52644822227), judged once: NOT MET. 8 of 10 forced rounds with a real loss (8 needed) and 0 wrong lines in the 14 rounds that could be read, the server was the same process. In the last natural round the terminal process on the Linux host crashed (SIGSEGV, it jumped to memory
   that isn't there), so its terminal was gone and the round has no end. The two PRs change nothing in that process. Trial 2 on the same kind of machine had lost its server process without a record. Two of three such runs lost a Node process.
 DIAGNOSIS, not counted, no verdict for or against the PRs: the same machine and builds, 10 forced and 20 natural rounds; a crash now leaves its stack.
+
+VERDICT of the counted reconnect rounds (run 52643121590), judged once by judge_again.py: EVERY LIMIT MET. With both, 260 rounds, 0 repeated, missing or changed lines, 0 blocks behind or across the first picture of a connect in windows and phones, no viewer that stayed was disturbed, longest pause 0.19 s.
+  A window reconnected in 120 flood rounds and 60 steady rounds: 0 faults with both. main: 3 of 120 and 8 of 60, and 3 of its 12 first connects during output; in 3 of those a line stood twice at the end. No phone got a recovery picture, so that known case did not occur and nothing is said about it.
+  The first verdict (rule.txt, NOT MET) stays as it is.
