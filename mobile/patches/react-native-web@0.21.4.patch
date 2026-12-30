@@ -1,0 +1,328 @@
+diff --git a/dist/exports/Pressable/index.js b/dist/exports/Pressable/index.js
+index d3148da48808306b3e4d88f6b0a8e44cc6fe6b1d..f012f8ee2bacbf8607246aad95be5e673978f617 100644
+--- a/dist/exports/Pressable/index.js
++++ b/dist/exports/Pressable/index.js
+@@ -51,9 +51,10 @@ function Pressable(props, forwardedRef) {
+   var _useForceableState2 = useForceableState(false),
+     focused = _useForceableState2[0],
+     setFocused = _useForceableState2[1];
+-  var _useForceableState3 = useForceableState(testOnly_pressed === true),
+-    pressed = _useForceableState3[0],
+-    setPressed = _useForceableState3[1];
++  var _useState2 = useState('rest'),
++    pressLook = _useState2[0],
++    setPressLook = _useState2[1];
++  var pressed = pressLook === 'pressed' || testOnly_pressed === true;
+   var hostRef = useRef(null);
+   var setRef = useMergeRefs(forwardedRef, hostRef);
+   var pressConfig = useMemo(() => ({
+@@ -63,11 +64,11 @@ function Pressable(props, forwardedRef) {
+     disabled,
+     onLongPress,
+     onPress,
+-    onPressChange: setPressed,
++    onPressChange: setPressLook,
+     onPressStart: onPressIn,
+     onPressMove,
+     onPressEnd: onPressOut
+-  }), [delayLongPress, delayPressIn, delayPressOut, disabled, onLongPress, onPress, onPressIn, onPressMove, onPressOut, setPressed]);
++  }), [delayLongPress, delayPressIn, delayPressOut, disabled, onLongPress, onPress, onPressIn, onPressMove, onPressOut, setPressLook]);
+   var pressEventHandlers = usePressEvents(hostRef, pressConfig);
+   var onContextMenuPress = pressEventHandlers.onContextMenu,
+     onKeyDownPress = pressEventHandlers.onKeyDown;
+@@ -128,7 +129,7 @@ function Pressable(props, forwardedRef) {
+     onFocus: focusHandler,
+     onKeyDown: keyDownHandler,
+     ref: setRef,
+-    style: [disabled ? styles.disabled : styles.active, typeof style === 'function' ? style(interactionState) : style],
++    style: [disabled ? styles.disabled : styles.active, pressLook === 'fading' && styles.fading, typeof style === 'function' ? style(interactionState) : style],
+     tabIndex: _tabIndex
+   }), typeof children === 'function' ? children(interactionState) : children);
+ }
+@@ -145,6 +146,11 @@ var styles = StyleSheet.create({
+   },
+   disabled: {
+     pointerEvents: 'box-none'
++  },
++  fading: {
++    transitionProperty: 'background-color, opacity',
++    transitionDuration: '150ms',
++    transitionTimingFunction: 'cubic-bezier(0.23, 1, 0.32, 1)'
+   }
+ });
+ var MemoedPressable = /*#__PURE__*/memo(/*#__PURE__*/forwardRef(Pressable));
+diff --git a/dist/modules/usePressEvents/PressResponder.js b/dist/modules/usePressEvents/PressResponder.js
+index be76b2b81b0173e63b47e3c8687c044204283133..b61bb130aee9a3986f49da1f417fd7b822ae133e 100644
+--- a/dist/modules/usePressEvents/PressResponder.js
++++ b/dist/modules/usePressEvents/PressResponder.js
+@@ -72,6 +72,38 @@ var isValidKeyPress = event => {
+ };
+ var DEFAULT_LONG_PRESS_DELAY_MS = 450; // 500 - 50
+ var DEFAULT_PRESS_DELAY_MS = 50;
++// A press shows at once, except inside something that scrolls: there the finger first gets this long to
++// start moving, so scrolling a list doesn't flash its rows.
++var SCROLLER_PRESS_DELAY_MS = 20;
++// A quick tap still shows its press this long, as in React Native, and then fades out.
++var MIN_PRESSED_MS = 130;
++var PRESS_FADE_MS = 150;
++// A finger that moves further than this is scrolling or dragging; before its press shows, less will do.
++var PRESS_SLOP = 10;
++var DELAYED_PRESS_SLOP = 3;
++// A finger landing on a scroller that it moved this recently is stopping it.
++var SCROLL_SETTLE_MS = 100;
++var fingerScrolledAt = new WeakMap();
++if (typeof document !== 'undefined') {
++  var isFingerMoving = false;
++  var listen = (type, listener) => document.addEventListener(type, listener, {
++    capture: true,
++    passive: true
++  });
++  listen('touchmove', () => {
++    isFingerMoving = true;
++  });
++  ['touchstart', 'touchend', 'touchcancel'].forEach(type => listen(type, () => {
++    isFingerMoving = false;
++  }));
++  // A finger's scroll and its glide count; text arriving in a chat scrolled up shifts the offset too.
++  listen('scroll', event => {
++    var now = performance.now();
++    if (isFingerMoving || now - fingerScrolledAt.get(event.target) < SCROLL_SETTLE_MS) {
++      fingerScrolledAt.set(event.target, now);
++    }
++  });
++}
+ 
+ /**
+  * =========================== PressResponder Tutorial ===========================
+@@ -155,6 +187,11 @@ export default class PressResponder {
+     this._longPressDispatched = false;
+     this._pressDelayTimeout = null;
+     this._pressOutDelayTimeout = null;
++    this._pressDelayFrame = null;
++    this._pressLookTimeout = null;
++    this._pressShownAt = null;
++    this._hasShownPress = false;
++    this._isPressHidden = false;
+     this._touchState = NOT_RESPONDER;
+     this._responderElement = null;
+     this.configure(config);
+@@ -170,6 +207,8 @@ export default class PressResponder {
+     this._cancelLongPressDelayTimeout();
+     this._cancelPressDelayTimeout();
+     this._cancelPressOutDelayTimeout();
++    // <Activity> resets a control it hides but keeps its state, so a look left on would be there when it returns.
++    this._dropPress();
+   }
+ 
+   /**
+@@ -190,8 +229,18 @@ export default class PressResponder {
+       this._touchState = NOT_RESPONDER;
+       this._isPointerTouch = event.nativeEvent.type === 'touchstart';
+       this._receiveSignal(RESPONDER_GRANT, event);
++      var touch = getTouchFromResponderEvent(event);
++      this._touchActivatePosition = {
++        pageX: touch.pageX,
++        pageY: touch.pageY
++      };
++      var scroll = this._isPointerTouch ? getScrollState(event.target) : null;
++      this._hasShownPress = false;
++      this._isPressHidden = scroll === 'moving';
+       var delayPressStart = normalizeDelay(this._config.delayPressStart, 0, DEFAULT_PRESS_DELAY_MS);
+-      if (shouldDelay !== false && delayPressStart > 0) {
++      if (scroll != null && this._config.delayPressStart == null) {
++        this._delayPressFrames(event, performance.now());
++      } else if (shouldDelay !== false && this._config.delayPressStart > 0) {
+         this._pressDelayTimeout = setTimeout(() => {
+           this._receiveSignal(DELAY, event);
+         }, delayPressStart);
+@@ -212,9 +261,8 @@ export default class PressResponder {
+       if (this._touchState !== NOT_RESPONDER && isValidKeyPress(event)) {
+         end(event);
+         document.removeEventListener('keyup', keyupHandler);
+-        var role = target.getAttribute('role');
+         var elementType = getElementType(target);
+-        var isNativeInteractiveElement = role === 'link' || elementType === 'a' || elementType === 'button' || elementType === 'input' || elementType === 'select' || elementType === 'textarea';
++        var isNativeInteractiveElement = elementType === 'a' || elementType === 'button' || elementType === 'input' || elementType === 'select' || elementType === 'textarea';
+         var isActiveElement = this._responderElement === target;
+         if (onPress != null && !isNativeInteractiveElement && isActiveElement) {
+           onPress(event);
+@@ -264,9 +312,16 @@ export default class PressResponder {
+         if (this._touchActivatePosition != null) {
+           var deltaX = this._touchActivatePosition.pageX - touch.pageX;
+           var deltaY = this._touchActivatePosition.pageY - touch.pageY;
+-          if (Math.hypot(deltaX, deltaY) > 10) {
++          var distance = Math.hypot(deltaX, deltaY);
++          if (distance > PRESS_SLOP) {
+             this._cancelLongPressDelayTimeout();
+           }
++          if (this._isPointerTouch && distance > (this._hasShownPress ? PRESS_SLOP : DELAYED_PRESS_SLOP)) {
++            // A press still waiting now starts with the lift or the long press, so a look drawn from `onPressStart` doesn't flash either.
++            cancelAnimationFrame(this._pressDelayFrame);
++            this._isPressHidden = true;
++            this._hidePress();
++          }
+         }
+       },
+       onResponderRelease: event => end(event),
+@@ -311,6 +366,13 @@ export default class PressResponder {
+           if (this._longPressDispatched || this._selectionTerminated) {
+             event.preventDefault();
+           } else if (onPress != null && event.altKey === false) {
++            // A tap too quick for the delay, one while its list moved or a screen reader's has shown nothing yet.
++            if (!this._hasShownPress) {
++              this._isPressHidden = false;
++              this._showPress();
++              this._hidePress(true);
++            }
++            this._hasShownPress = false;
+             onPress(event);
+           }
+         } else {
+@@ -374,6 +436,7 @@ export default class PressResponder {
+       }, 0);
+       this._touchActivatePosition = null;
+       this._cancelLongPressDelayTimeout();
++      this._hidePress(signal === RESPONDER_RELEASE);
+     }
+     if (isPressStartSignal(prevState) && signal === LONG_PRESS_DETECTED) {
+       var onLongPress = this._config.onLongPress;
+@@ -388,6 +451,7 @@ export default class PressResponder {
+     var isNextActive = isActiveSignal(nextState);
+     if (!isPrevActive && isNextActive) {
+       this._activate(event);
++      this._showPress();
+     } else if (isPrevActive && !isNextActive) {
+       this._deactivate(event);
+     }
+@@ -409,32 +473,17 @@ export default class PressResponder {
+     this._cancelPressDelayTimeout();
+   }
+   _activate(event) {
+-    var _this$_config5 = this._config,
+-      onPressChange = _this$_config5.onPressChange,
+-      onPressStart = _this$_config5.onPressStart;
+-    var touch = getTouchFromResponderEvent(event);
+-    this._touchActivatePosition = {
+-      pageX: touch.pageX,
+-      pageY: touch.pageY
+-    };
++    var onPressStart = this._config.onPressStart;
+     if (onPressStart != null) {
+       onPressStart(event);
+     }
+-    if (onPressChange != null) {
+-      onPressChange(true);
+-    }
+   }
+   _deactivate(event) {
+-    var _this$_config6 = this._config,
+-      onPressChange = _this$_config6.onPressChange,
+-      onPressEnd = _this$_config6.onPressEnd;
++    var onPressEnd = this._config.onPressEnd;
+     function end() {
+       if (onPressEnd != null) {
+         onPressEnd(event);
+       }
+-      if (onPressChange != null) {
+-        onPressChange(false);
+-      }
+     }
+     var delayPressEnd = normalizeDelay(this._config.delayPressEnd);
+     if (delayPressEnd > 0) {
+@@ -445,7 +494,59 @@ export default class PressResponder {
+       end();
+     }
+   }
++
++  // The pressed look has its own timing; `onPressStart` and `onPressEnd` still follow the finger.
++  _setPressLook(look) {
++    if (this._config.onPressChange != null) {
++      this._config.onPressChange(look);
++    }
++  }
++  _showPress() {
++    if (this._isPressHidden) {
++      return;
++    }
++    clearTimeout(this._pressLookTimeout);
++    this._pressShownAt = performance.now();
++    this._hasShownPress = true;
++    this._setPressLook('pressed');
++  }
++  // A lifted finger fades the look out; a scroll or drag that takes the touch drops it at once.
++  _hidePress(isLifted) {
++    if (this._pressShownAt == null) {
++      return;
++    }
++    if (!isLifted) {
++      this._dropPress();
++      return;
++    }
++    clearTimeout(this._pressLookTimeout);
++    var remaining = this._pressShownAt + MIN_PRESSED_MS - performance.now();
++    this._pressLookTimeout = setTimeout(() => {
++      this._pressShownAt = null;
++      this._setPressLook('fading');
++      this._pressLookTimeout = setTimeout(() => this._setPressLook('rest'), PRESS_FADE_MS);
++    }, Math.max(remaining, normalizeDelay(this._config.delayPressEnd)));
++  }
++  _dropPress() {
++    clearTimeout(this._pressLookTimeout);
++    this._pressShownAt = null;
++    this._hasShownPress = false;
++    this._setPressLook('rest');
++  }
++  // Frames, not a timer: Chromium holds timers back up to 100 ms after a touch.
++  _delayPressFrames(event, startedAt) {
++    this._pressDelayFrame = requestAnimationFrame(() => {
++      if (performance.now() - startedAt < SCROLLER_PRESS_DELAY_MS) {
++        this._delayPressFrames(event, startedAt);
++      } else {
++        this._receiveSignal(DELAY, event);
++      }
++    });
++  }
+   _handleLongPress(event) {
++    if (this._touchState === RESPONDER_INACTIVE_PRESS_START) {
++      this._receiveSignal(DELAY, event);
++    }
+     if (this._touchState === RESPONDER_ACTIVE_PRESS_START || this._touchState === RESPONDER_ACTIVE_LONG_PRESS_START) {
+       this._receiveSignal(LONG_PRESS_DETECTED, event);
+     }
+@@ -461,6 +562,10 @@ export default class PressResponder {
+       clearTimeout(this._pressDelayTimeout);
+       this._pressDelayTimeout = null;
+     }
++    if (this._pressDelayFrame != null) {
++      cancelAnimationFrame(this._pressDelayFrame);
++      this._pressDelayFrame = null;
++    }
+   }
+   _cancelPressOutDelayTimeout() {
+     if (this._pressOutDelayTimeout != null) {
+@@ -478,6 +583,25 @@ function normalizeDelay(delay, min, fallback) {
+   }
+   return Math.max(min, delay !== null && delay !== void 0 ? delay : fallback);
+ }
++var isScroll = overflow => overflow === 'auto' || overflow === 'scroll';
++// 'moving' or 'still' when the finger landed inside something that scrolls, else null.
++function getScrollState(target) {
++  var state = null;
++  for (var element = target; element != null; element = element.parentElement) {
++    var overflowsX = element.scrollWidth > element.clientWidth;
++    var overflowsY = element.scrollHeight > element.clientHeight;
++    if (overflowsX || overflowsY) {
++      var style = getComputedStyle(element);
++      if (overflowsX && isScroll(style.overflowX) || overflowsY && isScroll(style.overflowY)) {
++        if (performance.now() - fingerScrolledAt.get(element) < SCROLL_SETTLE_MS) {
++          return 'moving';
++        }
++        state = 'still';
++      }
++    }
++  }
++  return state;
++}
+ function getTouchFromResponderEvent(event) {
+   var _event$nativeEvent = event.nativeEvent,
+     changedTouches = _event$nativeEvent.changedTouches,
