@@ -1,11 +1,10 @@
 import type { MouseEventHandler, ReactNode } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import { ThreadMarkGlyph } from './ThreadMarkGlyph'
 
 export type CardRowLayout = 'compact' | 'full'
 
-/** The agent row's own box: state column (only unread here), icon, title, time. Without an icon it is a quiet line there.
+/** The agent row's own box: state column (empty here), icon, title, time. Without an icon it is a quiet line there.
  *  A `tab` has no state, so its icon starts where the title above it does. */
 export function CardRowFrame({
   layout,
@@ -56,11 +55,7 @@ export function CardRowFrame({
           onClick={onOpen}
           className="absolute inset-0 cursor-pointer rounded-sm focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-worktree-sidebar-ring"
         />
-        {isTab ? null : (
-          <span aria-hidden className="flex size-2.5 shrink-0 items-center justify-center">
-            {unread ? <ThreadMarkGlyph mark="unread" /> : null}
-          </span>
-        )}
+        {isTab ? null : <span aria-hidden className="size-2.5 shrink-0" />}
         {icon ? (
           <span
             aria-hidden
