@@ -1,6 +1,7 @@
 // Share URL parsing between main terminal side-effect PR facts and renderer link pickers.
 import { getPublicForgeProviderForHost } from '../../git/remotes/public-forge-host'
 import { findLinkInText, soleLinkField } from '../../text/link-in-text'
+import { openItemUrl } from '../../text/open-item-url'
 
 const GH_ITEM_PATH_RE = /^\/([^/]+)\/([^/]+)\/(issues|pull)\/(\d+)(?:\/.*)?$/i
 
@@ -38,7 +39,7 @@ function parseHttpUrl(value: string): URL | null {
   const link = soleLinkField(value)
   try {
     const url = new URL(isSchemelessGitHubUrl(link) ? `https://${link}` : link)
-    return url.protocol === 'https:' || url.protocol === 'http:' ? url : null
+    return url.protocol === 'https:' || url.protocol === 'http:' ? openItemUrl(url) : null
   } catch {
     return null
   }
