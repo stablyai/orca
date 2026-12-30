@@ -454,6 +454,25 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     'echo a; echo "say \\"hi # there\\""; x=`date # now`; echo \'it\\\'s # literal\'; echo done'
   ],
   [
+    'cmd.exe caret line continuations, but not an escaped or quoted caret at a line end',
+    'cmd',
+    [
+      'docker run -d ^',
+      '  -p 8080:80 ^',
+      '\tnginx',
+      'echo a^',
+      'b',
+      'echo ^^',
+      'echo "a ^',
+      'echo ^"c ^',
+      'd^"',
+      '# note ^',
+      'echo kept ^',
+      '# tail'
+    ],
+    'docker run -d  -p 8080:80  nginx; echo ab; echo ^^; echo "a ^; echo ^"c d^"; echo kept ^'
+  ],
+  [
     'cmd.exe on Windows keeps trailing `#` text intact',
     'cmd',
     ['echo a # b', 'dir'],
