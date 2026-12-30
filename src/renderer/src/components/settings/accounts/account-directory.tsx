@@ -7,9 +7,11 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { SettingsHostBadge, settingsHostSentenceName } from '../host-scope/SettingsHostBadge'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
+import type { useRotatingAccounts } from './use-rotating-accounts'
 import { useAddAccount } from './add-account'
 import type { useAutomaticAccountSwitching } from './providers/AutomaticAccountSwitchingSetting'
 import { AccountSwitchingBehavior } from './account-switching-behavior'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import { ProviderSettings } from './provider-settings-dialog'
 import { AccountQuery } from './account-filter'
 import { ProviderDirectory } from './account-provider'
@@ -51,18 +53,18 @@ function revealHeader(group: HTMLElement | null, focus: boolean) {
   })
 }
 
-const PROVIDERS_WITH_SETTINGS = ['codex', 'claude', 'antigravity'] as const
-
 export function AccountDirectory({
   model,
   children,
   location,
-  automaticSwitching
+  automaticSwitching,
+  rotates
 }: {
   model: AccountsPaneSectionModel
   children: ReactNode
   location?: ReactNode
   automaticSwitching: ReturnType<typeof useAutomaticAccountSwitching>
+  rotates: ReturnType<typeof useRotatingAccounts>
 }) {
   const t = useTranslate()
   const input = useRef<HTMLInputElement>(null)
@@ -102,9 +104,13 @@ export function AccountDirectory({
     id === 'accounts-codex' ? codex.row : id === 'accounts-claude' ? claude.row : null
   const add = (id: string) =>
     id === 'accounts-codex' ? codex.button : id === 'accounts-claude' ? claude.button : null
+  const signInNew = (provider: 'claude' | 'codex') =>
+    provider === 'codex' ? codex.signInNew : claude.signInNew
   const settings = (id: string) => {
-    const provider = PROVIDERS_WITH_SETTINGS.find((entry) => id === `accounts-${entry}`)
-    return provider ? <ProviderSettings provider={provider} model={model} /> : null
+    const provider = AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS.find((entry) => id === `accounts-${entry}`)
+    return provider ? (
+      <ProviderSettings provider={provider} model={model} canRotate={rotates(provider)} />
+    ) : null
   }
   const searchingSettings = Boolean(model.searchQuery.trim())
   const filter = searchingSettings ? '' : query.trim()
@@ -155,7 +161,11 @@ export function AccountDirectory({
         )}
       </div>
       {location}
-      <AccountSwitchingBehavior model={model} automaticSwitching={automaticSwitching} />
+      <AccountSwitchingBehavior
+        model={model}
+        automaticSwitching={automaticSwitching}
+        rotates={rotates}
+      />
       {codex.otherHostPrompt}
       {claude.otherHostPrompt}
       {!model.isRemoteAccountScope && !codex.pending && <CodexLoginLinkNotice />}
@@ -210,6 +220,7 @@ export function AccountDirectory({
             searchingSettings,
             settings,
             add,
+            signInNew,
             signIn
           }}
         >
