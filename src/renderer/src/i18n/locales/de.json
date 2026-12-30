@@ -1118,6 +1118,7 @@
         "needJson": "Für Cookies aus {{browser}} ist eine JSON-Datei nötig.",
         "another": "Andere Datei wählen",
         "add": "Exportierte Datei hinzufügen",
+        "cookiesExpired": "Diese Cookies sind abgelaufen. Exportiere eine neue Datei und versuche es erneut.",
         "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
       },
       "historyShared": "Wird von allen deinen Browserprofilen in Orca genutzt",
