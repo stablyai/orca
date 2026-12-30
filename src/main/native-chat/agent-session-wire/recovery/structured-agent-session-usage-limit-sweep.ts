@@ -114,6 +114,17 @@ export function retainUsageLimitShown(args: {
   return shown
 }
 
+function deferSwitchForChildWork(
+  sw: UsageLimitSweepDeps['accountSwitch'],
+  id: string,
+  read: HostUsageLimitCut | null
+) {
+  if (read && sw?.active() && sw.isSwitchedPending(id, read)) {
+    return sw.releaseSwitched(id, read, 'blocked')
+  }
+  return undefined
+}
+
 export async function runUsageLimitContinueSweep(args: {
   deps: UsageLimitSweepDeps
   holds: UsageLimitAccountHolds
@@ -245,8 +256,9 @@ export async function runUsageLimitContinueSweep(args: {
       resetContinue?.observe(id, read, true)
     }
     const sw = deps.accountSwitch
-    if (childWorkActive && read && canTry && sw?.active() && sw.isSwitchedPending(id, read)) {
-      await sw.releaseSwitched(id, read, 'blocked')
+    const deferred = childWorkActive && canTry && deferSwitchForChildWork(sw, id, read)
+    if (deferred) {
+      await deferred
       resetContinue?.report(id, 'switch_pending')
       continue
     }
