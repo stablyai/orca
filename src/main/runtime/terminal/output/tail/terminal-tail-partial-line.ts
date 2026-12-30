@@ -1,8 +1,5 @@
-import { ownRetainedString } from '../../../../../shared/text/own-retained-string'
-import {
-  isLowSurrogate,
-  sliceFromCodeUnitStart
-} from '../../../../../shared/text/surrogate-safe-text-slice'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import { isLowSurrogate, sliceFromCodeUnitStart } from '#shared/text/surrogate-safe-text-slice'
 import { terminalLineContentEnd, trimTerminalLineRight } from './terminal-tail-line-controls'
 import { MAX_TAIL_CHARS, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 
