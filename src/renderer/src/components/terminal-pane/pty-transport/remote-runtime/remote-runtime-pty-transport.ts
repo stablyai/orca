@@ -2190,6 +2190,11 @@ export function createRemoteRuntimePtyTransport(
           isPairingRefusedError(error) ||
           (isRefusedUntilUserReconnects(error) && isRuntimeRequestUnsent(error))
         ) {
+          // The refused capability probes chose this launch; unless a create may have run, the replay asks again.
+          if (!creation.mustReconcile) {
+            creation.forgetReplay()
+            savedOriginOptions = undefined
+          }
           stopConnectUntilUserReconnects()
         } else if (deferral) {
           // A deferred create never ran; drop the cached closure so a later reveal sends fresh spawnIntent.
