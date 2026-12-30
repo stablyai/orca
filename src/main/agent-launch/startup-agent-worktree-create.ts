@@ -1,9 +1,9 @@
 /** Preserve worktree.create’s terminal startup and prompt delivery through the shared executor. */
 
-import type { AgentLaunchPrompt } from '../../shared/agent-launch/contracts/agent-launch-intent'
-import { getRepoSshConnectionId } from '../../shared/execution-host/execution-host'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type { CreateWorktreeResult } from '../../shared/worktree/create-types'
+import type { AgentLaunchPrompt } from '#shared/agent-launch/contracts/agent-launch-intent'
+import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { CreateWorktreeResult } from '#shared/worktree/create-types'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { StartupPromptsPart } from '../runtime/workspaces/startup/startup-prompts-part'
 import type { WorkspaceCreationsPart } from '../runtime/workspaces/creation/workspace-creations-part'
