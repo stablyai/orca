@@ -16,6 +16,13 @@ export class PairingCodeRejectedError extends Error {
   }
 }
 
+/** No way to the desktop worked, and none said why. */
+export class PairingUnreachableError extends Error {
+  constructor() {
+    super('direct and relay pairing paths both failed')
+  }
+}
+
 // Relay and direct report a refused credential differently; old desktops use the same signals.
 function isRefusedError(error: unknown): boolean {
   return (
@@ -89,11 +96,7 @@ export function racePairingCandidates(
     function rejectIfFinished(): void {
       if (!settled && failures === candidates.length && successes.length === 0) {
         settled = true
-        reject(
-          codeRejected
-            ? new PairingCodeRejectedError()
-            : new Error('direct and relay pairing paths both failed')
-        )
+        reject(codeRejected ? new PairingCodeRejectedError() : new PairingUnreachableError())
       }
     }
   })

@@ -259,9 +259,7 @@
       "pairThisComputer": "Appairer avec cet ordinateur ?",
       "onlyYourOwn": "N’appairez qu’avec un ordinateur de confiance.",
       "pairNamedServer": "Appairer avec {{server}} ?",
-      "connecting": "Connexion…",
       "pairButton": "Appairer",
-      "pairingFailed": "Échec de l'appairage : {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Empreinte de clé"
     },
@@ -283,7 +281,8 @@
       "allowCamera": "Autoriser la caméra",
       "pointAtCode": "Visez le code dans Orca sur votre ordinateur",
       "scanCode": "Scanner le code",
-      "downloadCodeScanned": "C’est le code de téléchargement. Scannez le code d’appairage dans Paramètres → Mobile sur votre ordinateur."
+      "downloadCodeScanned": "C’est le code de téléchargement. Scannez le code d’appairage dans Paramètres → Mobile sur votre ordinateur.",
+      "nothingToPaste": "Rien à coller. Copiez d’abord le code."
     },
     "terminalSettings": {
       "leaveAppHeading": "Lorsque vous quittez l'application",
@@ -342,7 +341,10 @@
     },
     "pairing": {
       "connectTimedOut": "Votre ordinateur n’a pas répondu en {{seconds}} secondes.",
-      "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur."
+      "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur.",
+      "noAnswer": "Votre ordinateur n’a pas répondu. Vérifiez qu’il est allumé et qu’Orca est ouvert, puis réessayez.",
+      "looking": "Recherche de votre ordinateur…",
+      "stillTrying": "Toujours en cours. Gardez Orca ouvert sur votre ordinateur."
     }
   },
   "appMove": {

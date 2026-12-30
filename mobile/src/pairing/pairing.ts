@@ -75,8 +75,23 @@ export function parsePastedPairingCode(input: string): PairingOffer | null {
   return parsePairingCode(cleanPastedPairingCode(input))
 }
 
+/** A real code whose Relay invite ran out, which `parsePairingCode` refuses like any other text. */
+export function isExpiredPairingCode(input: string): boolean {
+  try {
+    const cleaned = cleanPastedPairingCode(input).trim()
+    const code = extractPairingCodeFromUrl(cleaned) ?? cleaned
+    const { error } = PairingOfferSchema.safeParse(readPairingJson(code))
+    return error?.issues.every(({ path }) => path.at(-1) === 'inviteExpiresAt') ?? false
+  } catch {
+    return false
+  }
+}
+
 function decodePairingBase64(base64url: string): PairingOffer {
+  return PairingOfferSchema.parse(readPairingJson(base64url))
+}
+
+function readPairingJson(base64url: string): unknown {
   // Restore desktop-stripped QR padding for runtimes that reject unpadded atob input.
-  const json = atob(normalizePairingBase64(base64url))
-  return PairingOfferSchema.parse(JSON.parse(json))
+  return JSON.parse(atob(normalizePairingBase64(base64url)))
 }

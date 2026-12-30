@@ -183,9 +183,7 @@
       "pairThisComputer": "要与这台电脑配对吗？",
       "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
-      "connecting": "正在连接…",
       "pairButton": "配对",
-      "pairingFailed": "配对失败：{{error}}",
       "addressLabel": "地址",
       "keyFingerprintLabel": "密钥指纹"
     },
@@ -207,7 +205,8 @@
       "allowCamera": "允许使用相机",
       "pointAtCode": "将相机对准电脑上 Orca 中的二维码",
       "scanCode": "扫描二维码",
-      "downloadCodeScanned": "这是下载码。请扫描电脑上“设置” → “移动端”中的配对码"
+      "downloadCodeScanned": "这是下载码。请扫描电脑上“设置” → “移动端”中的配对码",
+      "nothingToPaste": "没有可粘贴的内容，请先复制配对码"
     },
     "terminalSettings": {
       "leaveAppHeading": "离开应用时",
@@ -263,7 +262,10 @@
     },
     "pairing": {
       "connectTimedOut": "你的电脑在 {{seconds}} 秒内没有响应",
-      "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码"
+      "codeExpired": "此配对码已过期或已被使用，请在电脑上显示新的配对码",
+      "noAnswer": "你的电脑没有响应。请确认电脑未休眠且已打开 Orca，然后重试",
+      "looking": "正在查找你的电脑…",
+      "stillTrying": "仍在尝试连接，请让电脑上的 Orca 保持打开"
     }
   },
   "appMove": {
