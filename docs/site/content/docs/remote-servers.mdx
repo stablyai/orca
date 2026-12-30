@@ -29,8 +29,6 @@ Server computer · Orca server
 
 Install and authenticate Codex, Claude Code, OpenCode, `git`, and any provider CLIs on the **server computer**. A login on your laptop does not automatically carry over to the server.
 
-For `orca account add --agent codex`, keep Orca running on the server and leave the command open there. Codex uses device authorization. Follow the sign-in instructions in a browser on another machine, then check `orca account list` on the server.
-
 On a headless `orca serve` host, register managed Claude/Codex accounts from the server shell (the remote client disables **Add account**):
 
 ```bash
@@ -38,6 +36,8 @@ orca account add --agent claude
 orca account add --agent codex
 orca account list
 ```
+
+For `orca account add --agent codex`, keep Orca running on the server and leave the command open there. Codex uses device authorization. Follow the sign-in instructions in a browser on another machine, then check `orca account list` on the server.
 
 Install or refresh agent skills without a Settings UI:
 
