@@ -315,8 +315,8 @@ export class TerminalHistorySessionWriter {
       }
       if (opts.startsOver) {
         putBack = await setUnreadableTerminalHistoryAside(this.dir, [
-          'output.log',
           'checkpoint.json',
+          'output.log',
           // Last: the next start deletes a checkpoint that has no metadata.
           ...(opts.newMeta ? ['meta.json'] : [])
         ])

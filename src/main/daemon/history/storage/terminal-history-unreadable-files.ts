@@ -2,17 +2,25 @@ import { promises as fsPromises } from 'node:fs'
 import { join } from 'node:path'
 import { isFileMissing } from '#shared/errors/errno-code'
 import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
-import { PRIVATE_DIR_MODE } from '../../endpoint/publication/daemon-private-file-modes'
+import {
+  PRIVATE_DIR_MODE,
+  PRIVATE_FILE_MODE
+} from '../../endpoint/publication/daemon-private-file-modes'
 
 const UNREADABLE_DIR_NAME = 'unreadable'
 
 /** A readable file stays in place too: a crash before the new files are there must not hide its rows. */
 async function setAside(from: string, to: string): Promise<void> {
-  try {
-    await fsPromises.copyFile(from, to)
-  } catch {
-    await fsPromises.rm(to, { force: true })
+  const data = await fsPromises.readFile(from).catch(() => null)
+  if (!data) {
     await renameFileWithWindowsRetryAsync(from, to)
+    return
+  }
+  try {
+    await fsPromises.writeFile(to, data, { mode: PRIVATE_FILE_MODE })
+  } catch (error) {
+    await fsPromises.rm(to, { force: true })
+    throw error
   }
 }
 
@@ -38,7 +46,10 @@ export async function setUnreadableTerminalHistoryAside(
   const moved: string[] = []
   const putBack = async (): Promise<void> => {
     for (const name of moved) {
-      await renameFileWithWindowsRetryAsync(join(asideDir, name), join(sessionDir, name))
+      // One that fails must not keep the others away.
+      await renameFileWithWindowsRetryAsync(join(asideDir, name), join(sessionDir, name)).catch(
+        () => {}
+      )
     }
     await fsPromises.rmdir(asideDir).catch(() => {})
   }
