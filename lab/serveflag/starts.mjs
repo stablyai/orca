@@ -23,8 +23,7 @@ import {
   processes,
   serverOf,
   startServe,
-  startSsh,
-  WINDOWS
+  startSsh
 } from './common.mjs'
 
 const [mode, OUT, bunPackage] = process.argv.slice(2)
@@ -156,22 +155,20 @@ await attempt('another Node', async () => {
     server?.command
   )
 })
-if (!WINDOWS) {
-  await attempt('crash', async () => {
-    const data = folder('crash')
-    await startServe(build, data, ['--supervise'])
-    const first = serverOf(build)
-    process.kill(first.pid, 'SIGKILL')
-    const second = await waitFor('a restarted server', () => {
-      const next = serverOf(build)
-      return next.pid !== first.pid && next
-    })
-    check(second.command.includes(FLAG), 'restart after a crash', {
-      before: first.command,
-      after: second.command
-    })
+await attempt('crash', async () => {
+  const data = folder('crash')
+  await startServe(build, data, ['--supervise'])
+  const first = serverOf(build)
+  process.kill(first.pid, 'SIGKILL')
+  const second = await waitFor('a restarted server', () => {
+    const next = serverOf(build)
+    return next.pid !== first.pid && next
   })
-}
+  check(second.command.includes(FLAG), 'restart after a crash', {
+    before: first.command,
+    after: second.command
+  })
+})
 if (process.platform === 'linux') {
   await attempt('update', async () => {
     const data = folder('update')

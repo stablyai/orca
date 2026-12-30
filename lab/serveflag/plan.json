@@ -1,19 +1,6 @@
 {
-  "arms": "off,same,on",
-  "note": "counted, first run",
-  "rows": [
-    { "name": "linux", "os": "ubuntu-24.04", "kind": "serve", "n": 1, "rounds": 12 },
-    { "name": "win", "os": "windows-2025", "kind": "serve", "n": 1, "rounds": 12 },
-    { "name": "win-ssh", "os": "windows-2025", "kind": "ssh", "n": 1, "rounds": 12 },
-    { "name": "linux", "os": "ubuntu-24.04", "kind": "serve", "n": 2, "rounds": 12 },
-    { "name": "win", "os": "windows-2025", "kind": "serve", "n": 2, "rounds": 12 },
-    { "name": "win-ssh", "os": "windows-2025", "kind": "ssh", "n": 2, "rounds": 12 },
-    { "name": "linux", "os": "ubuntu-24.04", "kind": "serve", "n": 3, "rounds": 12 },
-    { "name": "win", "os": "windows-2025", "kind": "serve", "n": 3, "rounds": 12 },
-    { "name": "win-ssh", "os": "windows-2025", "kind": "ssh", "n": 3, "rounds": 12 },
-    { "name": "linux", "os": "ubuntu-24.04", "kind": "serve", "n": 4, "rounds": 12 },
-    { "name": "win", "os": "windows-2025", "kind": "serve", "n": 4, "rounds": 12 },
-    { "name": "win-ssh", "os": "windows-2025", "kind": "ssh", "n": 4, "rounds": 12 }
-  ],
+  "arms": "off,same",
+  "note": "Windows starts again, now with the crash restart",
+  "rows": [{ "name": "starts-win", "os": "windows-2025", "kind": "starts", "n": 1 }],
   "bun": false
 }
