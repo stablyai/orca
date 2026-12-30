@@ -173,7 +173,14 @@ export async function registerBackendIpcRows(
   })
   registerCleanup(windowHost.dispose)
   await windowHost.installed
-  registerCleanup(registerBackendDesktopCoreCalls({ ...ipcOptions, notifyHost }))
+  registerCleanup(
+    registerBackendDesktopCoreCalls({
+      ...ipcOptions,
+      notifyHost: async (snapshot) => {
+        await callHost(snapshot)
+      }
+    })
+  )
   registerBackendUninstall(ipcOptions)
   if (telemetry) {
     registerCleanup(
