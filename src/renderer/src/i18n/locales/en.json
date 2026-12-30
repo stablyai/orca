@@ -1158,6 +1158,9 @@
     "richMarkdown": {
       "tooLarge": "File is larger than the {{limit}} rich editing limit. Showing source mode instead.",
       "openAnyway": "Open anyway",
+      "tableCellCheckbox": {
+        "label": "Toggle checkbox"
+      },
       "toolbar": {
         "insert": "Insert",
         "codeBlock": "Code block",
