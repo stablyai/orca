@@ -15,7 +15,6 @@ import {
 const DEFAULT_SAVE_DEBOUNCE_MS = 2_000
 
 export class PerServerJsonFile<Entry> {
-  runId?: string
   readonly entries = new Map<string, Entry>()
   /** Servers edited since initialize; the async disk load must not overwrite them. */
   private readonly mutatedEnvs = new Set<string>()
@@ -39,7 +38,7 @@ export class PerServerJsonFile<Entry> {
   constructor(
     private readonly fileName: string,
     private readonly version: number,
-    private readonly parse: (raw: unknown, runId?: string) => Map<string, Entry>,
+    private readonly parse: (raw: unknown) => Map<string, Entry>,
     private readonly debounceMs = DEFAULT_SAVE_DEBOUNCE_MS,
     /** Adds a copy of a server that was read after windows could have edited it; without it the one here wins. */
     private readonly addLate?: (current: Entry | undefined, late: Entry) => Entry
@@ -173,43 +172,35 @@ export class PerServerJsonFile<Entry> {
       return
     }
     this.saveTimer = setTimeout(() => {
-      void this.flushPending().catch(() => {})
+      this.saveTimer = null
+      if (!this.dirty || !this.writer) {
+        return
+      }
+      const writer = this.writer
+      const generation = this.loadGeneration
+      this.dirty = false
+      this.inFlightWrites += 1
+      const write = async (): Promise<void> => {
+        const readCopies = this.readCopies
+        await writer.write(() => this.serialize())
+        if (readCopies.length > 0 && this.readCopies === readCopies) {
+          this.readCopies = []
+          this.readCopies.push(...(await removeFileCopies(readCopies)))
+        }
+      }
+      void (this.unread ? this.read().then(write) : write())
+        .catch(() => {
+          if (this.writer === writer && this.loadGeneration === generation) {
+            this.scheduleSave()
+          }
+        })
+        .finally(() => {
+          if (this.writer === writer) {
+            this.inFlightWrites = Math.max(0, this.inFlightWrites - 1)
+          }
+        })
     }, this.debounceMs)
     this.saveTimer.unref?.()
-  }
-
-  async flushPending(): Promise<void> {
-    if (this.saveTimer) {
-      clearTimeout(this.saveTimer)
-    }
-    this.saveTimer = null
-    const writer = this.writer
-    if (!this.dirty || !writer) {
-      return writer?.waitForPendingWrite()
-    }
-    const generation = this.loadGeneration
-    this.dirty = false
-    this.inFlightWrites += 1
-    try {
-      if (this.unread) {
-        await this.read()
-      }
-      const readCopies = this.readCopies
-      await writer.write(() => this.serialize())
-      if (readCopies.length > 0 && this.readCopies === readCopies) {
-        this.readCopies = []
-        this.readCopies.push(...(await removeFileCopies(readCopies)))
-      }
-    } catch (error) {
-      if (this.writer === writer && this.loadGeneration === generation) {
-        this.scheduleSave()
-      }
-      throw error
-    } finally {
-      if (this.writer === writer) {
-        this.inFlightWrites = Math.max(0, this.inFlightWrites - 1)
-      }
-    }
   }
 
   private read(): Promise<void> {
@@ -253,7 +244,7 @@ export class PerServerJsonFile<Entry> {
   private takeStored(raw: string, isLate: boolean): boolean {
     let stored: Map<string, Entry>
     try {
-      stored = this.parse(JSON.parse(raw), isLate ? undefined : this.runId)
+      stored = this.parse(JSON.parse(raw))
     } catch {
       return false // Damaged content starts empty.
     }
@@ -293,10 +284,6 @@ export class PerServerJsonFile<Entry> {
   }
 
   private content(): string {
-    return JSON.stringify({
-      version: this.version,
-      run: this.runId,
-      servers: Object.fromEntries(this.entries)
-    })
+    return JSON.stringify({ version: this.version, servers: Object.fromEntries(this.entries) })
   }
 }

@@ -17,9 +17,8 @@ import { toError } from '#shared/errors/to-error'
 const outboundMemoryBudgets = new BrowserNetworkTunnelOutboundMemoryBudgetRegistry()
 
 type PairedRuntimeBrowserNetworkRouteOptions = {
-  port?: number
   environmentId?: string
-  connection: PairedRuntimeConnection | (() => Promise<PairedRuntimeConnection>)
+  connection: PairedRuntimeConnection
   lease: BrowserHostLeaseAuthority
   executionHostRevision: number
   executionHost?: BrowserNetworkExecutionHost
@@ -114,7 +113,7 @@ export class PairedRuntimeBrowserNetworkRoute {
         throw new Error('Browser network route outbound memory admission failed')
       }
       await this.connectTransport()
-      const address = await this.socks.listen(this.options.port)
+      const address = await this.socks.listen()
       if (this.closed || !this.transport?.tunnel) {
         throw new Error('Browser network route closed during startup')
       }

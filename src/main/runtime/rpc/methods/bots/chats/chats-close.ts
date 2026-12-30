@@ -13,7 +13,7 @@ import { botNamed, namedOrCallerBot } from '../access/caller-bot'
 /** Whether the call does the owner's work: their Orca or terminal, or a chat or worker started for them. */
 function callsForOwner(context: RpcContext, askingChatId: string | undefined): boolean {
   const { runtime } = context
-  const bots = runtime.bots.list()
+  const bots = runtime.parts.bots.records.list()
   const { terminalHandle: handle, paneKey } = context.orchestrationCompatibilityEvidence ?? {}
   const caller = handle
     ? { kind: 'terminal' as const, handle, ...(paneKey ? { paneKey } : {}) }
@@ -37,7 +37,7 @@ export const BOT_CHATS_CLOSE_METHOD = defineMethod({
       throw new InvalidArgumentError('Run this on the computer the bot lives on.')
     }
     const asking = params.callerSessionId
-    if (asking && runtime.lookAround?.botOfLook(asking)) {
+    if (asking && runtime.parts.bots.lookAround?.botOfLook(asking)) {
       throw new InvalidArgumentError(LOOK_AROUND_REFUSAL)
     }
     // The asking chat's bot and person are read from the chat host's records.

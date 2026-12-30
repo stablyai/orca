@@ -1,14 +1,14 @@
 import {
   hostStableKey,
   parseHostStableKey
-} from '../../../../../shared/automations/ownership/automation-owner-key'
+} from '#shared/automations/ownership/automation-owner-key'
 import { translate } from '@/i18n/i18n'
 import type {
   AutomationOwnerRef,
   StableAutomationAuthorityRef,
   StableAutomationCatalogRef
-} from '../../../../../shared/automations/ownership/automation-owner-ref'
-import { isOwnedSshTargetId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/automations/ownership/automation-owner-ref'
+import { isOwnedSshTargetId } from '#shared/execution-host/execution-host'
 import {
   automationAuthorityCatalogKey,
   type AutomationCatalogSshMirrorInput,

@@ -5,10 +5,10 @@ import { useSyncExternalStore } from 'react'
 import {
   type ConnectorGitHubInstallation,
   GITHUB_LOGIN_PATTERN
-} from '../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import type { BotRef } from './bot-hosts'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { createListenerSet } from '#shared/collections/listener-set'
 import {
   awaitGitHubChange,
   type AwaitGitHubOptions,
@@ -331,7 +331,8 @@ export function resumeGitHubInstall(): void {
   save({ ...saved, surface: 'pill' })
   const hostId = saved.bot.hostId
   void refreshBotGitHub(hostId).then(() => {
-    if (!record) {
+    // The bot ref survives dialog/pill updates, but closing and reopening creates a new setup.
+    if (!record?.waiting || record.bot !== saved.bot) {
       return
     }
     if (gitHubInstallChanged(record, readBotGitHub(hostId))) {

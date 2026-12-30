@@ -2,10 +2,10 @@ import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialize
 import type {
   OrcaProfileCloudSummary,
   OrcaProfileListState
-} from '../../../shared/orca-profiles/orca-profiles'
-import { hasAllowedOrgMembership } from '../../../shared/orca-profiles/orca-managed-auth-gate'
-import { hostCopyEnglish, type HostCopyCode } from '../../../shared/host-copy/host-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/orca-profiles/orca-profiles'
+import { hasAllowedOrgMembership } from '#shared/orca-profiles/orca-managed-auth-gate'
+import { hostCopyEnglish, type HostCopyCode } from '#shared/host-copy/host-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { getManagedPolicyState } from '../managed-policy/managed-policy-state'
 import { leaveAccount } from '../../phone-account-access/leave-account'
 import type { OrcaCloudAuthConfig } from '../cloud-auth/profile-cloud-auth-config'
@@ -140,11 +140,13 @@ async function installExchangedSession(
       return refusedWith('orcaAccountOrgNotApproved')
     }
     const previousCloud = profileCloud(profileId, userDataPath)
-    const refusal = guards.mayCommit?.({
-      profileId,
-      nextUserId: exchange.cloud.userId,
-      currentUserId: previousCloud?.userId ?? null
-    })
+    const checkLinks = () =>
+      guards.mayCommit?.({
+        profileId,
+        nextUserId: exchange.cloud.userId,
+        currentUserId: previousCloud?.userId ?? null
+      })
+    const refusal = checkLinks()
     if (refusal) {
       return { status: 'refused', error: refusal }
     }
@@ -176,6 +178,15 @@ async function installExchangedSession(
       }
       if (failed) {
         return { status: 'refused', error: 'orca_cloud_session_save_failed' }
+      }
+      try {
+        const blocked = checkLinks()
+        if (blocked) {
+          throw new Error(blocked)
+        }
+      } catch (error) {
+        await restore()
+        throw error
       }
     }
     let list: OrcaProfileListState

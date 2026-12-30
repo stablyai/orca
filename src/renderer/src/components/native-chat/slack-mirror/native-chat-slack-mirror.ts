@@ -14,11 +14,11 @@ import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client
 import { readFolderFromHost } from '@/store/folder-workspaces/folder-workspace-host-read'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
-import type { SlackMirrorStatus } from '../../../../../shared/connectors/connector-slack-mirror-contract'
-import { slackMirrorAvailable } from '../../../../../shared/connectors/slack-mirror-state'
+import type { Bot } from '#shared/bot-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
 import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 type SlackMirrorMethod = Extract<keyof RpcResultByMethod, `connector.slackMirror.${string}`>
@@ -76,7 +76,7 @@ export function useNativeChatSlackMirror(
     const call = <Method extends SlackMirrorMethod>(
       method: Method,
       params: RpcSendParams<Method>
-    ) => callBotRpc<RpcResultByMethod[Method]>(ref, method, params)
+    ) => callBotRpc(ref, method, params)
     const ok = (answer: Promise<{ ok: boolean }>) =>
       answer.then((value) => value.ok).catch(() => false)
     return {

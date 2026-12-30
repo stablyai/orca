@@ -6,7 +6,7 @@ import {
   isRecordedLocalRoot,
   resolveRegisteredRootPath
 } from './registered-worktree-root-match'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { RegisteredWorktreeRootStore as Store } from './registered-worktree-root-store'
 import {
   listWorktreeRootsWithConcurrency,

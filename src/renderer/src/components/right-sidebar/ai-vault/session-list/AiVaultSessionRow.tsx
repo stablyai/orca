@@ -39,6 +39,7 @@ import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-orig
 
 export function VaultSessionRow({
   session,
+  selected,
   liveState,
   resumeStartup,
   realHomeResumeStartup,
@@ -74,6 +75,7 @@ export function VaultSessionRow({
   onPick
 }: {
   session: AiVaultSession
+  selected?: boolean
   liveState: AgentDotState | null
   resumeStartup: AiVaultResumeStartup
   realHomeResumeStartup: AiVaultResumeStartup
@@ -148,6 +150,8 @@ export function VaultSessionRow({
         return
       }
       const providerTitle = session.title.trim()
+      // The drop rebuilds the prompt from the file path; a second copy could exceed the payload cap.
+      const { prompt: _prompt, ...realHomeStartup } = realHomeResumeStartup
       writeAiVaultSessionDragData(event.dataTransfer, {
         agent: session.agent,
         sessionId: session.sessionId,
@@ -169,7 +173,7 @@ export function VaultSessionRow({
         ...(resumeStartup.env ? { env: resumeStartup.env } : {}),
         ...(resumeStartup.envToDelete ? { envToDelete: resumeStartup.envToDelete } : {}),
         ...(resumeStartup.launchConfig ? { launchConfig: resumeStartup.launchConfig } : {}),
-        ...(session.structuredSession ? {} : { realHomeStartup: realHomeResumeStartup })
+        ...(session.structuredSession ? {} : { realHomeStartup })
       })
       window.dispatchEvent(new Event(AI_VAULT_SESSION_DRAG_START_EVENT))
     },
@@ -178,7 +182,8 @@ export function VaultSessionRow({
 
   const body = (
     <div
-      className="group/session-row flex w-full min-w-0 cursor-pointer flex-col border-b border-sidebar-border px-3 py-2 text-left transition-colors hover:bg-sidebar-accent/55"
+      data-selected={selected ? 'true' : undefined}
+      className="ai-vault-session-row group/session-row flex w-full min-w-0 cursor-pointer flex-col rounded-lg bg-foreground/5 px-2.5 py-2 text-left transition-colors hover:bg-foreground/10"
       onClick={(event) => {
         // Ignore portaled React clicks outside the row DOM so menu actions cannot expand the row.
         const target = event.target

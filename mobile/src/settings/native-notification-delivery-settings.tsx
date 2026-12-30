@@ -1,13 +1,12 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { AppState } from 'react-native'
-import { useFocusEffect } from 'expo-router'
+import { useCallback, useRef, useState } from 'react'
+import { useAppReturn } from '../navigation/use-app-return'
+import { useAppScreenFocus } from '../navigation/use-app-screen-focus'
 import { NotificationDeliverySection } from '../notifications/delivery-policy/NotificationDeliverySection'
 import {
   DEFAULT_NOTIFICATION_DELIVERY,
-  loadNotificationDeliveryPreferences,
   type NotificationDeliveryPreferences
 } from '../notifications/delivery-policy/notification-delivery-preferences'
-import { setNotificationDeliveryPreferences } from '../notifications/push-registration'
+import { readNotificationDelivery, saveNotificationDelivery } from './notification-delivery-store'
 import { useRemotePushCapableHosts } from '../notifications/push-registration/use-remote-push-capable-hosts'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { SettingsNote } from './settings-screen-frame'
@@ -29,7 +28,7 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
     }
     const revision = ++refreshRevision.current
     try {
-      const value = await loadNotificationDeliveryPreferences()
+      const value = await readNotificationDelivery()
       if (revision !== refreshRevision.current) {
         return
       }
@@ -48,19 +47,12 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
       )
     }
   }, [t])
-  useFocusEffect(
+  useAppScreenFocus(
     useCallback(() => {
       void refresh()
     }, [refresh])
   )
-  useEffect(() => {
-    const subscription = AppState.addEventListener('change', (state) => {
-      if (state === 'active') {
-        void refresh()
-      }
-    })
-    return () => subscription.remove()
-  }, [refresh])
+  useAppReturn(refresh)
   const change = async (value: NotificationDeliveryPreferences) => {
     if (saveInProgress.current) {
       return
@@ -70,7 +62,7 @@ export function NativeNotificationDeliverySettings({ enabled }: { enabled: boole
     setSaving(true)
     setError(null)
     try {
-      await setNotificationDeliveryPreferences(value)
+      await saveNotificationDelivery(value)
       setDelivery(value)
     } catch {
       setError(

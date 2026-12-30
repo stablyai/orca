@@ -1,5 +1,5 @@
-import type { OrchestrationCompatibilityEvidence } from '../../../../../../shared/orchestration/orchestration-compatibility-evidence'
-import { orchestrationSkillRecoveryData } from '../../../../../../shared/orchestration/orchestration-rpc-contract'
+import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
+import { orchestrationSkillRecoveryData } from '#shared/orchestration/orchestration-rpc-contract'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import type { RunRow } from '../../../../orchestration/db/orchestration-records'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -9,7 +9,7 @@ import {
   type OrchestrationEntryCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { currentCoordinatorAddress } from './displaced-coordinator'
-import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '../../../../../../shared/orchestration/mailbox/orchestration-party-identity'
+import type { OrchestrationPartyIdentity as OrchestrationCallerIdentity } from '#shared/orchestration/mailbox/orchestration-party-identity'
 import { resolveDeclaredCallerParty } from '../../../../orchestration/addressing/orchestration-party'
 import {
   findCallerWorkerDispatches,
@@ -103,7 +103,7 @@ export function resolveOrchestrationCaller(
       params.callerSession === undefined
         ? params.callerAuthority?.terminalHandle === params.callerTerminalHandle
           ? params.callerAuthority.paneKey
-          : runtime.getTerminalPaneKey(params.callerTerminalHandle)
+          : runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle)
         : undefined
   })
   if (!hasRunBindingKey(caller)) {
@@ -179,7 +179,8 @@ export function resolveRunScope(runtime: OrcaRuntimeService, params: RunScopePar
     session: params.callerSession,
     paneKey:
       params.callerSession === undefined
-        ? (params.callerPaneKey ?? runtime.getTerminalPaneKey(params.callerTerminalHandle))
+        ? (params.callerPaneKey ??
+          runtime.parts.records.getTerminalPaneKey(params.callerTerminalHandle))
         : undefined
   })
   if (!hasRunBindingKey(caller)) {

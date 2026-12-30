@@ -1,6 +1,7 @@
 // Markdown -> Telegram HTML converter, phone-friendly table cards, and balanced 4,096-char chunker.
 import { replaceInlineCodeSpans } from '../../shared/markdown/markdown-inline-code-spans'
 import { nestEmphasisTags } from './telegram-emphasis-nesting'
+import { findTextBreak } from '../local-connectors/text-break'
 import { readFencedCodeBlock } from './telegram-markdown-code'
 import {
   decodeMarkdownAddress,
@@ -308,17 +309,7 @@ function findSafeSplitIndex(text: string, maxLen: number): number {
   if (text.length <= maxLen) {
     return text.length
   }
-  const minSplit = Math.floor(maxLen * 0.4)
-  let cut = text.lastIndexOf('\n\n', maxLen)
-  if (cut < minSplit) {
-    cut = text.lastIndexOf('\n', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = text.lastIndexOf(' ', maxLen)
-  }
-  if (cut < minSplit) {
-    cut = maxLen
-  }
+  let cut = findTextBreak(text, maxLen)
   // Never split inside an HTML tag or entity.
   const lastOpenLt = text.lastIndexOf('<', cut - 1)
   const lastCloseGt = text.lastIndexOf('>', cut - 1)

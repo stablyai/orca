@@ -1,12 +1,15 @@
+import { shouldContainCoverThumbnail } from '#shared/file-preview/image-thumbnail-fit'
 import {
   readRasterImageDimensions,
   type RasterImageDimensions
-} from '../../../../../../shared/file-preview/raster-image-dimensions'
+} from '#shared/file-preview/raster-image-dimensions'
 import {
   isKnownRasterImageMimeType,
   isRasterImagePreviewDimensions,
   RASTER_IMAGE_PREVIEW_HEADER_MAX_BYTES
-} from '../../../../../../shared/file-preview/raster-image-preview-limits'
+} from '#shared/file-preview/raster-image-preview-limits'
+
+export { shouldContainCoverThumbnail }
 
 export type ThumbnailCropMode = 'cover-center' | 'cover-top-left' | 'contain'
 
@@ -26,21 +29,6 @@ export type ThumbnailDrawPlan = {
 }
 
 const THUMBNAIL_WEBP_QUALITY = 0.92
-const MAX_COVER_ASPECT_MISMATCH = 2
-
-/** Thin strips (wider than 2:1 or taller than 1:2 relative to the tile) fall back to contain so cover cropping never hides their content. */
-export function shouldContainCoverThumbnail(
-  imageWidth: number,
-  imageHeight: number,
-  targetWidth = 1,
-  targetHeight = 1
-): boolean {
-  if (imageWidth <= 0 || imageHeight <= 0 || targetWidth <= 0 || targetHeight <= 0) {
-    return false
-  }
-  const ratio = imageWidth / imageHeight / (targetWidth / targetHeight)
-  return ratio > MAX_COVER_ASPECT_MISMATCH || ratio < 1 / MAX_COVER_ASPECT_MISMATCH
-}
 
 export function resolveThumbnailImageClassName(imageClassName: string, contain: boolean): string {
   if (!contain) {

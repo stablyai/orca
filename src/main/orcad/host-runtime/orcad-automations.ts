@@ -23,8 +23,8 @@ export function startOrcadAutomations(
     runtime,
     ...usage,
     allowRemoteHostScheduling: true,
-    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit(),
-    ...(onTelemetryTick ? { onTelemetryTick } : {})
+    ...(onTelemetryTick ? { onTelemetryTick } : {}),
+    isHostQuitting: () => isHostShuttingDown() || runtime.parts.window.isFrozenForQuit()
   })
   stopScheduler = () => service.stop()
   // Stop before final profile flush so runs cannot persist afterward.
@@ -37,10 +37,10 @@ export function stopOrcadAutomationScheduler(): void {
   stopScheduler?.()
 }
 
-/** Pending schedules/runs must keep the host alive. */
-export function orcadAutomationsKeepHostBusy(store: AutomationStore): boolean {
-  return (
-    store.listAutomations().some((automation) => automation.enabled) ||
-    store.listAutomationRuns().some((run) => !isFinalAutomationRunStatus(run.status))
-  )
+export function orcadHasEnabledAutomation(store: AutomationStore): boolean {
+  return store.listAutomations().some((automation) => automation.enabled)
+}
+
+export function isOrcadAutomationRunning(store: AutomationStore): boolean {
+  return store.listAutomationRuns().some((run) => !isFinalAutomationRunStatus(run.status))
 }

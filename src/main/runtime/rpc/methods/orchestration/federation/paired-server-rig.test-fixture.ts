@@ -5,12 +5,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   ORCHESTRATION_CLIENT_AGENT_ASKS_RUNTIME_CAPABILITY,
   ORCHESTRATION_CONTRACT_VERSION
-} from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { orchestrationReader } from '../../../../orchestration/db/reader-worker/orchestration-reader-client'
@@ -97,12 +97,12 @@ export function usePairedServerRig() {
     })
     vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
     vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue(bots)
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
     vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
       undefined
     )
-    vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
+    vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
     runtime.parts.crew.setOrchestrationDb(db)
     return {
       db,
@@ -162,7 +162,7 @@ export function usePairedServerRig() {
           state.statusFailures -= 1
           throw new Error('Build Box is not answering yet')
         }
-        const status = server.runtime.getStatus()
+        const status = server.runtime.parts.host.getStatus()
         return {
           id: 'status',
           ok: true,
@@ -176,7 +176,7 @@ export function usePairedServerRig() {
             ],
             hostDescriptor: { installationId: 'install_s' }
           },
-          _meta: { runtimeId: server.runtime.getRuntimeId() }
+          _meta: { runtimeId: server.runtime.parts.host.getRuntimeId() }
         }
       }
       const answered = pull && send?.readyOnly ? state.readyPullAnswered : undefined

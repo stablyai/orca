@@ -1,3 +1,4 @@
+import type { PromptForAgent } from '@/lib/agent-session/messaging/notes-send-agent-targets'
 import type {
   AgentSubjectRead,
   AgentSubjectReadIntent
@@ -38,6 +39,8 @@ export type PendingSidebarWorktreeReveal = {
   highlight?: boolean
   beginRename?: boolean
   keepFolds?: boolean
+  /** The person asked to see the row, so its section opens even when they folded it. */
+  unfoldSection?: boolean
 }
 
 export type PendingSidebarRowReveal = {
@@ -52,6 +55,7 @@ export type AgentSendPopoverTargetMode = {
   worktreeId: string
   source: 'diff-notes' | 'browser-annotations'
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   eligiblePaneKeys: string[]
@@ -70,6 +74,7 @@ export type OpenAgentSendPopoverTargetModeArgs = {
   worktreeId: string
   source: AgentSendPopoverTargetMode['source']
   prompt: string
+  promptForAgent?: PromptForAgent
   label: string
   launchSource: LaunchSource
   onPromptDelivered?: () => void
@@ -244,6 +249,7 @@ export type UISliceCore = {
       highlight?: boolean
       beginRename?: boolean
       keepFolds?: boolean
+      unfoldSection?: boolean
       executionHostId?: ExecutionHostId
     }
   ) => void

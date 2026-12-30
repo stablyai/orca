@@ -3,7 +3,7 @@ import { ipcMain, type WebContents } from 'electron'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
 import { mainProcessState as state } from './main-process-state'
-import { parseOpenInMainWindowRequest } from '../../shared/window-ownership/main-window-view-request'
+import { parseOpenInMainWindowRequest } from '#shared/window-ownership/main-window-view-request'
 import { registerDesktopCoreOwnerIpcHandlers } from '../ipc/desktop-core-owner-setting-ipc'
 import { isFullTrustRendererSender } from '../ipc/renderer-requests/main-renderer-sender-trust'
 import { sendToAllFullWindows } from '../window/app-window-routing'
@@ -95,7 +95,7 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingBotLink', async () => {
     const { areHostBotsEnabled } = await import('../bots/access/bot-team-policy')
     // Bots off: the link only brings Orca forward.
-    if (!areHostBotsEnabled(state.store?.getSettings() ?? state.nativeSettings?.getSettings())) {
+    if (!areHostBotsEnabled(state.store?.getSettings())) {
       state.deepLinks.discardConnectorLinks()
       state.deepLinks.consumeBotLink()
       return null
@@ -108,6 +108,10 @@ export function registerMainProcessIpcHandlers(): void {
     const accessRequest = state.deepLinks.consumeAccessRequest()
     if (accessRequest) {
       return { kind: 'access-request', ...accessRequest }
+    }
+    const accountLink = state.deepLinks.consumeAccountLink()
+    if (accountLink) {
+      return { kind: 'account-link', ...accountLink }
     }
     const botShareId = state.deepLinks.consumeBotShare()
     if (botShareId) {

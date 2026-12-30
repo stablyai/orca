@@ -7,6 +7,7 @@ import type {
   AgentLaunchModeReceipt
 } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import type { WorkspaceLookupsPart } from '../../../workspaces/catalog/workspace-lookups-part'
 import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { TerminalQueriesPart } from '../../../terminal/query/terminal-queries-part'
@@ -69,8 +70,9 @@ async function agentLaunchIntent(
 
 async function validateReusedTerminal(
   intent: AgentLaunchIntent,
-  runtime: Pick<OrcaRuntimeService, 'isTerminalLaunchStarting'> & {
+  runtime: {
     parts: {
+      records: Pick<TerminalRecordsPart, 'isTerminalLaunchStarting'>
       agents: Pick<PaneAgentsPart, 'isTerminalRunningAgent'>
       queries: Pick<TerminalQueriesPart, 'showTerminal'>
     }
@@ -88,7 +90,7 @@ async function validateReusedTerminal(
   }
   const { handle } = intent.reuseTerminal
   if (
-    !runtime.isTerminalLaunchStarting(handle, intent.agent) &&
+    !runtime.parts.records.isTerminalLaunchStarting(handle, intent.agent) &&
     !(await runtime.parts.agents.isTerminalRunningAgent(handle))
   ) {
     throw new Error('agent_launch_terminal_not_running_agent')
@@ -106,7 +108,7 @@ export async function resolveUnlaunchedIntent(
   if (!params.reuseTerminal) {
     assertTuiAgentLaunchEnabled(
       params.agent,
-      runtime.requireStore().getSettings().disabledTuiAgents
+      runtime.parts.host.requireStore().getSettings().disabledTuiAgents
     )
   }
   const intent = await agentLaunchIntent(params, runtime, early?.paneKey)

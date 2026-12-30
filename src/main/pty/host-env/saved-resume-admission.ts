@@ -1,12 +1,12 @@
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   normalizeAgentProviderSession,
   type AgentProviderSessionMetadata,
   type SleepingAgentLaunchConfig,
   type SleepingAgentSessionRecord
-} from '../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import type { RefusedPaneResume } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import type { RefusedPaneResume } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { AgentResumePart } from '../../runtime/agent-session/lifecycle/agent-resume-part'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { AgentSessionRecordStore } from '../../runtime/agent-session/records/agent-session-record-store'
@@ -40,8 +40,10 @@ type AdmissionStore = Pick<
 >
 
 type AdmissionRuntime = {
-  openAgentSessionRecordStore(): Promise<AdmissionStore>
-  parts: { chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'> }
+  parts: {
+    host: { openAgentSessionRecordStore(): Promise<AdmissionStore> }
+    chats: Pick<ChatTabsPart, 'mayRunInAnotherTerminal'>
+  }
 }
 
 /** `chat-home`: an automatic restore of a conversation an open chat continues; `chat-writing`:
@@ -134,7 +136,7 @@ async function judgeResumes(
     )
   let store: AdmissionStore
   try {
-    store = await runtime.openAgentSessionRecordStore()
+    store = await runtime.parts.host.openAgentSessionRecordStore()
   } catch (error) {
     console.warn(
       "[pty] native chat records unreadable; cannot tell whether a resume is a chat's",

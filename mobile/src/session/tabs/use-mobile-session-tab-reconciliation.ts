@@ -1,7 +1,9 @@
 import type { MobileSessionTabReconciliationScope } from './mobile-session-tab-reconciliation-scope'
 import { useEffect, useLayoutEffect, useRef, useCallback, useMemo, useState } from 'react'
-import { startRuntimeCapabilityProbe } from '../../transport/connection/runtime-capability-probe'
-import { readRuntimeStatusProbe } from '../../transport/connection/runtime-status-probe'
+import {
+  readRuntimeStatusProbe,
+  startRuntimeStatusProbe
+} from '../../transport/connection/runtime-status-probe'
 import { supportsMobileQuickCommands } from '../../terminal/quick-commands/quick-commands'
 import { terminalQuickCommandAgentPromptMaxLength } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import { MOBILE_AI_VAULT_CAPABILITY } from '../../agent-history/agent-history-capability'
@@ -25,7 +27,7 @@ import {
 
 export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconciliationScope) {
   const { hostId, worktreeId } = scope.route
-  const { client, connState } = scope.connection
+  const { client, clientId, connState } = scope.connection
   const {
     sessionTabsRef,
     setSessionTabs,
@@ -241,6 +243,12 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
   const hostQueryReplyInputSupportedRef = useRef(false)
   const hostProgramStatusSupportedRef = useRef(false)
 
+  // A reconnect keeps the active editor. Another session or pairing starts fresh.
+  useLayoutEffect(
+    () => () => setShowQuickCommands(false),
+    [client, clientId, hostId, worktreeId, setShowQuickCommands]
+  )
+
   useEffect(() => {
     if (!client || connState !== 'connected') {
       setBrowserScreencastSupported(null)
@@ -249,17 +257,24 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
       setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
+      if (connState === 'auth-failed') {
+        setShowQuickCommands(false)
+      }
       hostQueryReplyInputSupportedRef.current = false
       hostProgramStatusSupportedRef.current = false
       return
     }
-    const applyCapabilities = (capabilities: readonly string[]) => {
+    const applyCapabilities = (reported: readonly string[] | null) => {
+      const capabilities = reported ?? []
       setBrowserScreencastSupported(capabilities.includes('browser.screencast.v1'))
       setBrowserHostSupport(mobileBrowserHostSupport(capabilities))
       setAgentSessionHistorySupported(capabilities.includes(MOBILE_AI_VAULT_CAPABILITY))
       setAgentSessionHostSupport(structuredAgentSessionHostSupport(capabilities))
-      setQuickCommandsSupported(supportsMobileQuickCommands(capabilities))
+      const quickCommands = supportsMobileQuickCommands(capabilities)
+      setQuickCommandsSupported(quickCommands)
+      if (reported && !quickCommands) {
+        setShowQuickCommands(false)
+      }
       setQuickCommandAgentPromptMaxLength(terminalQuickCommandAgentPromptMaxLength(capabilities))
       // Older hosts discard inputKind, turning forwarded xterm replies into floor-stealing shell input.
       hostQueryReplyInputSupportedRef.current = capabilities.includes(
@@ -281,12 +296,13 @@ export function useMobileSessionTabReconciliation(scope: MobileSessionTabReconci
       setAgentSessionHostSupport(null)
       setQuickCommandsSupported(null)
       setQuickCommandAgentPromptMaxLength(null)
-      setShowQuickCommands(false)
       hostQueryReplyInputSupportedRef.current = false
       hostProgramStatusSupportedRef.current = false
     }
     // Retry status after cutover/timeouts even when connection state never changes or features can remain hidden forever.
-    return startRuntimeCapabilityProbe(client, applyCapabilities)
+    return startRuntimeStatusProbe(client, (status) =>
+      applyCapabilities(status ? (status.capabilities ?? []) : null)
+    )
   }, [client, connState])
   return {
     readLastSessionTabs,

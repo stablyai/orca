@@ -3,6 +3,7 @@
 
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { editorTabFile } from '#shared/workspace-layout/editor-tabs/workspace-layout-editor-tab-file'
 import {
   FACT_SESSION_FIELDS,
@@ -129,6 +130,10 @@ export function projectLastSeenWorkspaceSessionResult(
   let incomplete = false
 
   for (const [key, rawLayout] of Object.entries(serverWorkspaces)) {
+    // Every host shares this id for its local floating workspace, which must stay local-only.
+    if (key === FLOATING_TERMINAL_WORKTREE_ID) {
+      continue
+    }
     try {
       const stripped = stripLivePaneBindings(rawLayout)
       const { layout: knownRaw, droppedKinds } = filterUnknownServerTabKinds(stripped)

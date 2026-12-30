@@ -1,13 +1,4 @@
-import { routeWslHostSend } from './backend-wsl-signals'
-export { forwardFocusAndWslSignalsToBackend } from './backend-wsl-signals'
-import { readDesktopMetrics } from './backend-resource-view'
-import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
-import {
-  setInstalledBunAotRuntimePath,
-  setBunAotHelpersHeld
-} from '#shared/runtime/desktop-bun-aot-runtime'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
-import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
 import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
@@ -16,23 +7,16 @@ import {
   RATE_LIMIT_USAGE_UPDATE_CHANNEL
 } from '#shared/backend/backend-limits-ipc-channels'
 import {
-  publishPairingNotification,
-  publishUnpairedDeviceAuthFailure
-} from '../register-lazy-mobile-handlers'
-import { publishDesktopRelayStatus } from '../../startup/cloud-startup/main-process-relay-status'
-import {
-  requestBackgroundWindowOpen,
-  requestMobilePairingUiOpen
-} from '../../window/activation/background-window-open'
-import {
   BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
   BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
   BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
-  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
+  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
+  BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
+  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
-import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-skills-ipc-channels'
+import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '#shared/backend/backend-skills-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -69,6 +53,8 @@ import {
   sendToMainWindow,
   sendToSenderWindow
 } from '../../window/app-window-routing'
+import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
+import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
@@ -81,10 +67,7 @@ export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
   signal?: AbortSignal
 ) => Promise<unknown>
-export type DesktopSettingsSnapshotHandler = (
-  settings: Readonly<GlobalSettings>,
-  updateUi: Extract<BackendRuntimeCoreIpcHostParams, { op: 'settingsSnapshot' }>['updateUi']
-) => void
+export type DesktopSettingsSnapshotHandler = (settings: Readonly<GlobalSettings>) => void
 export type DesktopUiStateChangedHandler = (ui: unknown) => void
 
 let windowHostActionHandler: DesktopWindowHostActionHandler | null = null
@@ -92,13 +75,11 @@ let settingsSnapshotHandler: DesktopSettingsSnapshotHandler | null = null
 let uiStateChangedHandler: DesktopUiStateChangedHandler | null = null
 
 const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
-  'orcaUninstall:progress',
   'ownership:createdElsewhere',
   'repos:clone-progress',
   'projectGroups:scanNestedProgress',
   'workspaceCleanup:scanProgress',
   'workspaceSpace:progress',
-  ...BACKEND_EMULATOR_PUSHES,
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
@@ -143,6 +124,42 @@ export function setDesktopUiStateChangedHandler(
   handler: DesktopUiStateChangedHandler | null
 ): void {
   uiStateChangedHandler = handler
+}
+
+/** Windows only: forwards window focus and main-side WSL launch signals to the backend. */
+export function forwardWslSignalsToBackend(
+  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
+  isQuitting: () => boolean
+): () => void {
+  if (process.platform !== 'win32') {
+    return () => {}
+  }
+  const notify = (
+    channel:
+      | typeof BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
+      | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
+    args: unknown[]
+  ): void => {
+    if (isQuitting()) {
+      return
+    }
+    void backend
+      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
+        channel,
+        senderId: 0,
+        args
+      })
+      .catch(() => {})
+  }
+  const onFocus = (): void => notify(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
+  app.on('browser-window-focus', onFocus)
+  const stopLaunch = onWslDistroLaunchSignal((distro) =>
+    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
+  )
+  return () => {
+    app.off('browser-window-focus', onFocus)
+    stopLaunch()
+  }
 }
 
 /** Forwards OS sleep and wake lifecycle transitions from Electron main to the desktop backend. */
@@ -207,24 +224,12 @@ export function relaunchBackendProfile(
 }
 
 export async function handleDesktopHostAction(
-  parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' | 'plugin' }>,
+  parsed: Exclude<BackendRuntimeCoreIpcHostParams, { op: 'send' }>,
   onJiraGrants?: (grants: JiraImageGrantSnapshot[]) => void,
   signal?: AbortSignal
 ): Promise<unknown> {
   if (signal?.aborted) {
     return null
-  }
-  if (parsed.op === 'uninstall') {
-    const { uninstallDesktop } = await import('../orca-uninstall-desktop')
-    signal?.throwIfAborted()
-    const { action } = parsed
-    if (action.kind === 'reveal') {
-      return uninstallDesktop.reveal(action.path)
-    }
-    if (action.kind === 'openWindowsUninstaller') {
-      return uninstallDesktop.openWindowsUninstaller(action.path)
-    }
-    return uninstallDesktop[action.kind]()
   }
   if (parsed.op === 'runtimeRpcStartFailure') {
     const { reportBackendRuntimeRpcStartFailure } =
@@ -232,21 +237,6 @@ export async function handleDesktopHostAction(
     signal?.throwIfAborted()
     reportBackendRuntimeRpcStartFailure(parsed)
     return null
-  }
-  if (parsed.op === 'mobile') {
-    const { action } = parsed
-    switch (action.kind) {
-      case 'status':
-        return publishDesktopRelayStatus(action.status, action.cellUrl, action.clockOffsetMs)
-      case 'pairing':
-        return publishPairingNotification(action.notification)
-      case 'refused':
-        return publishUnpairedDeviceAuthFailure()
-      case 'open':
-        return action.target === 'background'
-          ? requestBackgroundWindowOpen()
-          : requestMobilePairingUiOpen(action.environmentId)
-    }
   }
   if (parsed.op === 'window') {
     return windowHostActionHandler ? windowHostActionHandler(parsed.action, signal) : null
@@ -266,34 +256,6 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
-  if (parsed.op === 'sshHolds') {
-    retainBackendSshHolds(parsed.value)
-    return null
-  }
-  if (parsed.op === 'dashboardPreview') {
-    const { hasDashboardPreview } = await import('../dashboard/dashboard-popout')
-    return hasDashboardPreview(parsed.ptyId)
-  }
-  if (parsed.op === 'clearServerStorage') {
-    const { retireServerStorage } =
-      await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
-    retireServerStorage(parsed.environmentId, Promise.resolve())
-    return null
-  }
-  if (parsed.op === 'clearSshBrowserStorage') {
-    const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
-    await clearTargetBrowserStorage(parsed.targetId)
-    return null
-  }
-  if (parsed.op === 'confirmElevatedRestart') {
-    const { confirmElevatedRestart } = await import('../../windows/windows-administrator-restart')
-    return confirmElevatedRestart(signal)
-  }
-  if (parsed.op === 'resetMacFolderAccess') {
-    const { resetAndPromptMacFolderAccess } =
-      await import('../../daemon/permissions/daemon-folder-access-reset')
-    return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
-  }
   if (parsed.op === 'profileRelaunch') {
     return relaunchBackendProfile(parsed.reason, parsed.senderId, parsed.notice)
   }
@@ -310,15 +272,44 @@ export async function handleDesktopHostAction(
     }
     throw new Error('orca_cloud_auth_browser_open_failed')
   }
-  if (parsed.op === 'deviceClipboard') {
-    try {
-      const { publishClipboardText } =
-        await import('../../window/clipboard/clipboard-text-publisher')
-      await publishClipboardText(parsed.text, 'ordinary', () => !signal?.aborted)
-      return !signal?.aborted
-    } catch {
-      return false
+  if (parsed.op === 'sshHolds') {
+    retainBackendSshHolds(parsed.value)
+    return null
+  }
+  if (parsed.op === 'isOwnAppProcess') {
+    const { isOwnAppProcess } =
+      await import('../../browser/network/tunnels/remote-browser-socks-client-owner')
+    return isOwnAppProcess(parsed.pid)
+  }
+  if (parsed.op === 'clearServerStorage') {
+    const { retireServerStorage } =
+      await import('../runtime-environments/catalog/runtime-environment-catalog-broadcast')
+    retireServerStorage(parsed.environmentId, Promise.resolve())
+    return null
+  }
+  if (parsed.op === 'clearSshBrowserStorage') {
+    const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
+    await clearTargetBrowserStorage(parsed.targetId)
+    return null
+  }
+  if (parsed.op === 'wslDistroMayHaveStopped') {
+    let observedAt: number | undefined
+    if (parsed.observedMonotonicMs !== undefined) {
+      const monotonicNowMs = Number(process.hrtime.bigint()) / 1_000_000
+      observedAt = performance.now() - Math.max(0, monotonicNowMs - parsed.observedMonotonicMs)
     }
+    noteWslDistroMayHaveStopped(parsed.distro, {
+      ...(parsed.shellExit ? { shellExit: true } : {}),
+      ...(parsed.seen ? { seen: true } : {}),
+      ...(parsed.disappeared ? { disappeared: true } : {}),
+      ...(observedAt !== undefined ? { observedAt } : {})
+    })
+    return null
+  }
+  if (parsed.op === 'resetMacFolderAccess') {
+    const { resetAndPromptMacFolderAccess } =
+      await import('../../daemon/permissions/daemon-folder-access-reset')
+    return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
   }
   if (parsed.op === 'trash') {
     try {
@@ -335,9 +326,6 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
     return null
-  }
-  if (parsed.op === 'appMetrics') {
-    return readDesktopMetrics()
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
@@ -356,52 +344,17 @@ export async function handleDesktopHostAction(
     receiveNotificationEvent(parsed.event)
     return null
   }
-  if (parsed.op === 'speechMicrophone') {
-    await (await import('../lazy-speech-handlers')).requestSpeechMicrophone()
-    return null
-  }
-  if (parsed.op === 'speechLocale') {
-    return (await import('../../i18n/main-i18n')).getMainSystemLocale()
-  }
-  return handleDesktopProfileAction(parsed)
-}
-
-function handleDesktopProfileAction(
-  parsed: Extract<
-    BackendRuntimeCoreIpcHostParams,
-    {
-      op:
-        | 'teamRules'
-        | 'settingsSnapshot'
-        | 'bunAotRuntime'
-        | 'profileSaveDelay'
-        | 'openAccountSignInLink'
-        | 'resolveProxy'
-        | 'proxySettings'
-    }
-  >
-): unknown {
   if (parsed.op === 'teamRules') {
     applyBackendTeamRules(parsed)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Backend pushes its GlobalSettings snapshot over the private control channel.
-    const settings = parsed.settings as unknown as Readonly<GlobalSettings>
-    settingsSnapshotHandler?.(settings, parsed.updateUi)
-    return null
-  }
-  if (parsed.op === 'bunAotRuntime') {
-    setBunAotHelpersHeld(parsed.held)
-    setInstalledBunAotRuntimePath(parsed.path)
+    settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
     return null
   }
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
-    return null
-  }
-  if (parsed.op === 'openAccountSignInLink') {
-    openAccountSignInLink(parsed.provider, parsed.signInLink)
     return null
   }
   if (parsed.op === 'resolveProxy') {
@@ -410,6 +363,10 @@ function handleDesktopProfileAction(
     return isProxySessionPinnedOverride(proxySession)
       ? 'DIRECT'
       : proxySession.resolveProxy(parsed.url)
+  }
+  if (parsed.op === 'openAccountSignInLink') {
+    openAccountSignInLink(parsed.provider, parsed.signInLink)
+    return null
   }
   return applySavedProxySettings(parsed)
 }
@@ -461,12 +418,7 @@ export function routeBackendHostSend(
     }
     return
   }
-  if (routeWslHostSend(parsed)) {
-    return
-  }
   if (
-    (parsed.channel === 'speech:downloadProgress' && parsed.senderId === null) ||
-    parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL ||
     parsed.channel === RATE_LIMIT_UPDATE_CHANNEL
   ) {
@@ -478,7 +430,7 @@ export function routeBackendHostSend(
     return
   }
   if (
-    WSL_HOST_PUSH_CHANNELS.some((channel) => channel === parsed.channel) ||
+    parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)
   ) {

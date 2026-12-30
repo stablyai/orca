@@ -1,9 +1,6 @@
-import type {
-  GitStatusEntry,
-  GitUpstreamStatus
-} from '../../../../../../shared/git/status/git-status-types'
-import { preserveVerifiedDivergenceFields } from '../../../../../../shared/git/remotes/git-upstream-status'
-import type { GitPushTarget } from '../../../../../../shared/worktree/types'
+import type { GitStatusEntry, GitUpstreamStatus } from '#shared/git/status/git-status-types'
+import { preserveVerifiedDivergenceFields } from '#shared/git/remotes/git-upstream-status'
+import type { GitPushTarget } from '#shared/worktree/types'
 
 export type ChecksPanelGitStatusContextInput = {
   repoId: string | null | undefined
@@ -100,6 +97,24 @@ export function buildChecksPanelGitStatusContextKey(
         }
       : null
   })
+}
+
+export function matchesCreatedGitLabReview(
+  originalKey: string,
+  currentKey: string,
+  mrNumber: number
+): boolean {
+  if (originalKey === currentKey) {
+    return true
+  }
+  const original: ChecksPanelGitStatusContextInput = JSON.parse(originalKey)
+  const current: ChecksPanelGitStatusContextInput = JSON.parse(currentKey)
+  // Linking the MR and updating its push remote both leave the review in place.
+  original.pushTarget = current.pushTarget
+  if (current.linkedGitLabMR === mrNumber) {
+    original.linkedGitLabMR = mrNumber
+  }
+  return buildChecksPanelGitStatusContextKey(original) === currentKey
 }
 
 export function shouldPollChecksPanelRuntimeSshStatus(input: {

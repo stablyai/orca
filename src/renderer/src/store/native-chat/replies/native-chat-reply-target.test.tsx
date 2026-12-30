@@ -2,9 +2,24 @@
 import { cleanup } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import {
+  cancelNativeChatReplyTarget,
+  createNativeChatReplyTarget,
   resetNativeChatReplyTargetsForTests,
-  nativeChatReplyTargetFromSentText
+  nativeChatReplyTargetFromSentText,
+  readNativeChatReplyTarget,
+  setNativeChatReplyTarget,
+  settleNativeChatReplySend,
+  subscribeToNativeChatReplyTarget
 } from './native-chat-reply-target'
+import { hydrateNativeChatComposerDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
+import {
+  flushNativeChatComposerDrafts,
+  nativeChatComposerDraftWritesSettled
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  createMemoryNativeChatComposerDraftStorage,
+  setNativeChatComposerDraftStorageForTests
+} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { setNativeChatComposerDraftOwnerResolver } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import {
   nativeChatReplyExcerpt,
@@ -83,4 +98,54 @@ describe('reply quotes', () => {
     )
     expect(nativeChatReplyQuoteOf(crlf)?.rest).toBe('first\r\nsecond')
   })
+})
+
+it('keeps an unsent reply, and the group member it is for, across a window reload', async () => {
+  const storage = createMemoryNativeChatComposerDraftStorage()
+  const reload = async (): Promise<void> => {
+    flushNativeChatComposerDrafts()
+    await nativeChatComposerDraftWritesSettled()
+    resetNativeChatReplyTargetsForTests()
+    clearNativeChatComposerDraftsForTests()
+    setNativeChatComposerDraftStorageForTests(storage)
+    await hydrateNativeChatComposerDrafts()
+  }
+  await reload()
+  const reply = createNativeChatReplyTarget({
+    messageId: 'message-1',
+    author: 'agent',
+    text: 'Shall I do it?',
+    botId: 'tom',
+    botName: 'Tom'
+  })
+  setNativeChatReplyTarget('bot-group:room-1', reply)
+  setNativeChatReplyTarget('agent-session:chat-1', reply)
+  await reload()
+  expect(readNativeChatReplyTarget('bot-group:room-1')).toEqual(reply)
+  expect(readNativeChatReplyTarget('bot-group:room-2')).toBeNull()
+  expect(cancelNativeChatReplyTarget('agent-session:chat-1')).toBe(true)
+  await reload()
+  expect(readNativeChatReplyTarget('agent-session:chat-1')).toBeNull()
+
+  // Another window replaces the reply: the copy read back here must not address the old bot.
+  const room = 'bot-group:room-1'
+  const dropped = new Promise<void>((resolve) => {
+    subscribeToNativeChatReplyTarget(room, resolve)
+  })
+  const replaced = { ...reply, id: 'other-window', groupBotId: 'sara' }
+  await storage.write(`reply-target:${room}`, {
+    text: JSON.stringify(replaced),
+    images: [],
+    savedAt: 1
+  })
+  const otherWindow = new BroadcastChannel('orca-native-chat-composer-drafts')
+  otherWindow.postMessage({ scopeKey: `reply-target:${room}` })
+  await dropped
+  otherWindow.close()
+  expect(readNativeChatReplyTarget(room)).toBeNull()
+
+  // Sending the shared words here ends the reply saved with them.
+  settleNativeChatReplySend(room)
+  await reload()
+  expect(readNativeChatReplyTarget(room)).toBeNull()
 })

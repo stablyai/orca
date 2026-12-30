@@ -2,7 +2,7 @@ import {
   getOrcadSshDeployment,
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 export type CatalogEnvironment = Pick<
   PublicKnownRuntimeEnvironment,

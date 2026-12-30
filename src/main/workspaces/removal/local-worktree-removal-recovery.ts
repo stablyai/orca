@@ -2,13 +2,13 @@ import {
   defaultBranchProtection,
   retainedDefaultBranch
 } from '../../git/worktrees/removal/verified-merged-branch-guard'
-import type { RemoveWorktreeResult } from '../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import { readGitCommandFailureText } from '#shared/git/commands/git-command-failure-text'
-import type { GitWorktreeInfo } from '../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import {
   assertWorktreeUnlockedForRemoval,
   CheckoutIdentityRefusal
-} from '../../../shared/worktree/removal/removal'
+} from '#shared/worktree/removal/removal'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { formatWorktreeRemovalError, isOrphanedWorktreeError } from '../paths/worktree-logic'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
@@ -36,7 +36,7 @@ import { inspectFinderCleanupRoot } from '../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../wsl/filesystem/unc-path-access'
 import { removeWorktreeTrashPath, renameDirectoryToWorktreeTrash } from './worktree-trash-rename'
 import { assertRemainingMarkerBelongsToRepoWorktree } from './local-worktree-leftover-marker-proof'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 
 type LocalPartialRemovalRecoveryArgs = {
   error: unknown

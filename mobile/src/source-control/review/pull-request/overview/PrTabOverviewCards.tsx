@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import {
+  CircleAlert,
   CircleCheck,
   CircleDashed,
   CircleMinus,
@@ -23,7 +24,7 @@ import type { MobilePrTab } from '../use-mobile-pr-tab'
 import { prTabStylesSheet } from '../pr-tab-styles'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 
-export type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
+type PrChangesSummary = { title: string; meta: string; additions: number; deletions: number }
 
 // The PR's files as one row of the gates group: "12 files changed", +340 −44, "3 of 12 viewed · 6 comments".
 export function prChangesSummary(data: PrSidebarData, t: Translate): PrChangesSummary | null {
@@ -65,6 +66,7 @@ const GATE_ICON: Record<Exclude<PrGateTone, 'loading'>, LucideIcon> = {
   passed: CircleCheck,
   blocking: CircleX,
   waiting: CircleDashed,
+  action: CircleAlert,
   idle: CircleMinus
 }
 
@@ -84,7 +86,7 @@ export function PrGateIcon({ row }: { row: PrGateRow }) {
       ? colors.statusGreen
       : row.tone === 'blocking'
         ? colors.statusRed
-        : row.tone === 'waiting'
+        : row.tone === 'waiting' || row.tone === 'action'
           ? colors.statusAmber
           : colors.textMuted
   return <Icon size={20} color={color} strokeWidth={2} />
@@ -157,6 +159,7 @@ export function PrDescription({ tab, data }: { tab: MobilePrTab; data: PrSidebar
               onPress={() => setExpanded((value) => !value)}
               accessibilityRole="button"
               hitSlop={8}
+              style={({ pressed }) => pressed && pressedStyle}
             >
               <Text style={styles.showMore}>
                 {expanded

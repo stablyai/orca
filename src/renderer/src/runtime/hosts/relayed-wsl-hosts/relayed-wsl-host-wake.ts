@@ -3,12 +3,12 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RelayedWslHostView } from '../../../../../shared/remote-runtime/relay/relayed-wsl-host-view'
+import type { RelayedWslHostView } from '#shared/remote-runtime/relay/relayed-wsl-host-view'
 import {
   isLoadableRelayedWslHost,
   relayedWslHostOf
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { refreshRelayedWslHostsFresh } from './relayed-wsl-host-catalog'
 import {
   RELAYED_WSL_MACHINE_CONTACT_PENDING,
@@ -18,7 +18,7 @@ import {
   readRuntimeStatuses,
   runtimeHostStatusEntry
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { runtimeHostContactForEntry } from '../../../../../shared/remote-runtime/host-status/runtime-host-contact'
+import { runtimeHostContactForEntry } from '#shared/remote-runtime/host-status/runtime-host-contact'
 
 const waking = new Map<string, Promise<boolean>>()
 const told = new Map<string, Promise<boolean>>()

@@ -20,14 +20,12 @@ type OrcadDaemonStartup =
 
 /** Serve without a daemon only when unsupervised; never claim terminal persistence without one. */
 export async function startOrcadDaemon(
-  platform: NodeJS.Platform = process.platform,
-  beforeDaemonSpawn?: () => Promise<void>
+  platform: NodeJS.Platform = process.platform
 ): Promise<OrcadDaemonStartup> {
   // Taken before the daemon launches so neither it nor its terminals pass it on.
   const supervised = takeOrcadServeSupervision()
   // Daemons must survive SSH logout; macOS GUI-session retirement would kill their terminals.
   const policy = {
-    beforeDaemonSpawn,
     macosLoginSessionWatch: false,
     spawnAdmission: resolveTerminalSpawnAdmissionMode(),
     // First Windows execution of uploaded Node/conpty may exceed 10 seconds under antivirus.

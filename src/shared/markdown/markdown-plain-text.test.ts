@@ -2,6 +2,21 @@ import { describe, expect, it } from 'vitest'
 import { decodeHtmlEntities } from '../text/html-entities'
 import { markdownPlainText } from './markdown-plain-text'
 
+it('preserves quoted file patterns with wildcard extensions', () => {
+  // Why: `"*.test.*"` was not held as a glob, so its two stars read as emphasis and the command lost them.
+  expect(markdownPlainText('**Found** tests with rg -g "*.test.*"')).toBe(
+    'Found tests with rg -g "*.test.*"'
+  )
+  expect(markdownPlainText('**Found** "*.my test.*"')).toBe('Found "*.my test.*"')
+})
+
+it('preserves wildcards in quoted file patterns with spaces alongside bold text', () => {
+  // Why: a space inside the quotes stopped the glob from being held, so its stars read as bold.
+  expect(markdownPlainText('**Passed** and "**/Generated Files/**"')).toBe(
+    'Passed and "**/Generated Files/**"'
+  )
+})
+
 describe('markdownPlainText HTML comments', () => {
   it.each([
     ['<!-- summary -->\nAll checks passed.', 'All checks passed.'],

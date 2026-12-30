@@ -1,4 +1,5 @@
 import React from 'react'
+import { defaultFilter } from 'cmdk'
 import { Check, ChevronsUpDown, GitBranch, RotateCw, Star } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,15 +21,20 @@ import {
   branchRefLabel,
   branchRefLabels,
   probedDefaultBranchRef
-} from '../../../../shared/git/refs/branch-ref-label'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../shared/worktree/types'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+} from '#shared/git/refs/branch-ref-label'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useCreateFromPickerRefs } from './create-from-picker-refs'
 import { useTranslate } from '@/i18n/use-translate'
 import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
 
 const DEFAULT_VALUE = '__project_default__'
+
+function filterBranch(value: string, search: string, keywords?: string[]): number {
+  const trimmedSearch = search.trim()
+  return trimmedSearch ? defaultFilter(value, trimmedSearch, keywords) : 1
+}
 
 function createBranchOptions(
   effectiveDefault: string | null,
@@ -71,7 +77,8 @@ export function CreateFromPicker({
   row = false,
   readOnly = false,
   onValueChange,
-  onSetDefault
+  onSetDefault,
+  focusAfterPickRef
 }: {
   repoId: string
   repoMap: Map<string, Repo>
@@ -84,6 +91,8 @@ export function CreateFromPicker({
   readOnly?: boolean
   onValueChange: (baseBranch: string) => void
   onSetDefault?: (baseBranch: string) => void | Promise<void>
+  /** Takes the keyboard once a branch is picked, instead of the trigger. */
+  focusAfterPickRef?: React.RefObject<HTMLElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
   const repo = repoMap.get(repoId)
@@ -170,6 +179,13 @@ export function CreateFromPicker({
     },
     [focusFrameRef, setOpen]
   )
+
+  const pick = (baseBranch: string): void => {
+    onValueChange(baseBranch)
+    setOpen(false)
+    // Not once it has closed: the search field would swallow what is typed during the animation.
+    focusAfterPickRef?.current?.focus()
+  }
 
   const compactTriggerContent = (
     <>
@@ -258,8 +274,14 @@ export function CreateFromPicker({
               event.preventDefault()
               focusSearchInput()
             }}
+            onCloseAutoFocus={(event) => {
+              const next = focusAfterPickRef?.current
+              if (next && next === document.activeElement) {
+                event.preventDefault()
+              }
+            }}
           >
-            <Command>
+            <Command filter={filterBranch}>
               <CommandInput
                 ref={setInputNode}
                 value={query}
@@ -314,10 +336,7 @@ export function CreateFromPicker({
                   effectiveDefault ?? '',
                   <CommandItem
                     value={effectiveDefault ? `${effectiveDefault} default` : 'project default'}
-                    onSelect={() => {
-                      onValueChange('')
-                      setOpen(false)
-                    }}
+                    onSelect={() => pick('')}
                   >
                     <Check
                       className={cn(
@@ -335,14 +354,7 @@ export function CreateFromPicker({
                   .map((branch) =>
                     renderBranchContextMenu(
                       branch,
-                      <CommandItem
-                        key={branch}
-                        value={branch}
-                        onSelect={() => {
-                          onValueChange(branch)
-                          setOpen(false)
-                        }}
-                      >
+                      <CommandItem key={branch} value={branch} onSelect={() => pick(branch)}>
                         <Check
                           className={cn('size-4', value === branch ? 'opacity-100' : 'opacity-0')}
                         />

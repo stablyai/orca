@@ -8,7 +8,7 @@ You can commit, push, and open the review without leaving Orca. The commit panel
 ## Commit
 
 1. Stage changed files from the Source Control panel.
-1. Write a commit message in the bottom panel, or use **Generate with AI** when you want Orca to draft one from the staged changes.
+1. Write a commit message in the bottom panel, or use **Generate commit message with AI** when you want Orca to draft one from the staged changes.
 1. Hit **Commit** (`Cmd-Enter` on macOS, `Ctrl-Enter` on Windows / Linux) when focus is in Source Control and the primary action is Commit.
 
 Pre-commit hooks from the repo run as usual. If a hook fails Orca surfaces the output inline.
@@ -19,7 +19,7 @@ When a commit fails, use **Fix with AI** from the failure details to start the d
 
 **Push** pushes the worktree's branch to `origin`, setting upstream the first time. If the branch is behind, Orca will not silently force-push.
 
-When you've rewritten history (rebase, amend, squash) and the remote only has older copies of your local commits, the Source Control panel surfaces **Force push with lease** as an explicit, separate action — never as a fallback for plain Push. The label shows the commit count being replaced and the upstream branch name so you know exactly what's about to change. Force push uses `--force-with-lease`, so a stale local view of the remote aborts the push instead of clobbering someone else's commits.
+When you've rewritten history (rebase, amend, squash) and the remote only has older copies of your local commits, the Source Control panel surfaces **Force Push** as an explicit, separate action — never as a fallback for plain Push. Its tooltip shows the commit count being replaced and the upstream branch name so you know exactly what's about to change. Force push uses `--force-with-lease`, so a stale local view of the remote aborts the push instead of clobbering someone else's commits.
 
 ## Open a hosted review
 
@@ -33,7 +33,7 @@ Use **Generate pull request details with AI** in the create-review dialog when y
 
 ## Per-repo AI action recipes
 
-**Generate with AI**, **Generate pull request details with AI**, **Fix with AI**, and **Resolve with AI** are all Source Control AI actions — each one is backed by an **action recipe** that picks the agent, CLI arguments, and prompt template Orca runs when you trigger the action. Edit them under [Settings → Git & review](/docs/settings) → **Action recipes**, either as your global default or scoped to the current repository. For commit messages, pull request details, branch names, and chat names, choose the agent, **Model**, and **Effort** in the action card and save your changes. The commit message model is the default for the other text actions unless they specify their own. Existing Arguments continue to work; when a picker replaces a recognized model or effort flag, Orca removes that flag on save.
+**Generate commit message with AI**, **Generate pull request details with AI**, **Fix with AI**, and **Resolve with AI** are all Source Control AI actions — each one is backed by an **action recipe** that picks the agent, CLI arguments, and prompt template Orca runs when you trigger the action. Edit them under [Settings → Git & review](/docs/settings) → **Action recipes**, either as your global default or scoped to the current repository. For commit messages, pull request details, branch names, and chat names, choose the agent, **Model**, and **Effort** in the action card and save your changes. The commit message model is the default for the other text actions unless they specify their own. Existing Arguments continue to work; when a picker replaces a recognized model or effort flag, Orca removes that flag on save.
 
 Templates can include variables such as `{basePrompt}`, `{branch}`, `{stagedFiles}`, `{stagedPatch}`, and **`{linkedIssue}`** for commit messages; PR details also support `{baseBranch}`, `{currentTitle}`, `{currentBody}`, `{commitSummary}`, `{changedFiles}`, and `{patch}`.
 
@@ -59,7 +59,7 @@ Open **Graph** from the changed-file header or its **More** menu to browse local
 
 Use the changed-file header button to switch between **View as tree** and **View as list**. Right-click a changed file for **Copy Path** / **Copy Relative Path** (relative to the worktree root).
 
-The panel's primary button at the bottom shifts with state so the next useful action is always one click away: **Stage Files** when there are unstaged changes, then **Commit**, then **Push** / **Pull** / **Sync** depending on how the branch sits against its upstream.
+The panel's primary button at the bottom shifts with state so the next useful action is always one click away: **Stage All** when there are unstaged changes, then **Commit**, then **Push** / **Pull** / **Sync** depending on how the branch sits against its upstream.
 
 When a merge, rebase, cherry-pick, or revert pauses with conflicts, the branch row shows the operation and its next available action. Use **Resolve with AI** (**Resolve**) to hand conflicts to an agent when AI actions are enabled, or choose **Review conflicts** to inspect them yourself. Once ready, use **Continue**; if a step failed, the row may offer **Retry**. To stop an in-progress operation you no longer want, open its **⋯** menu and select **Abort** (**Abort merge** / **Abort rebase**) twice to confirm.
 

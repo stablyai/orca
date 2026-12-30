@@ -104,11 +104,7 @@ export class MainLayoutLaunchTabs {
     shownByMain: NonNullable<AgentLaunchTabPublishRequest['shownByMain']>
   ): void {
     const notifier = this.host.getNotifier()
-    if (
-      !windowOwns(request.worktreeId) ||
-      !notifier?.publishAgentLaunchTab ||
-      !this.host.hasAuthoritativeWindow()
-    ) {
+    if (!windowOwns(request.worktreeId) || !notifier || !this.host.hasAuthoritativeWindow()) {
       return
     }
     // Window display is advisory; launch never waits or fails on it.

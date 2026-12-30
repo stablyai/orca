@@ -21,6 +21,19 @@ it.each([
   expect(result).toEqual({ listing, listedPath: '~' })
 })
 
+it.each([
+  ['\\\\studio\\art\\design\\deleted', '\\\\studio\\art\\design'],
+  ['//studio/art/deleted', '//studio/art/']
+])('recovers the nearest Windows network folder for %s', async (initial, parent) => {
+  const { listedPath } = await fetchExistingBrowseListing(initial, async (path) => {
+    if (path !== parent && path !== '~') {
+      throw new Error('Cannot find path')
+    }
+    return { ...listing, pathFlavor: 'win32' }
+  })
+  expect(listedPath).toBe(parent)
+})
+
 it('reports a locked folder instead of opening its parent', async () => {
   const denied = new Error("sh: 1: cd: can't cd to /srv/locked")
   await expect(

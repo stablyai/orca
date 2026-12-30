@@ -1,7 +1,7 @@
 import * as z from 'zod'
 import { salvagedOptional, salvagingArray } from '../../../../src/shared/validation/zod-salvage'
 
-// Keep legacy missing/unreadable file lists empty; validate the container before projecting nonempty relative paths.
+// Keep missing/unreadable file lists empty; validate the container before projecting nonempty relative paths.
 export const workspaceFilePathsSchema = z
   .looseObject({
     files: salvagedOptional(

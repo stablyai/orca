@@ -19,7 +19,8 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { ImagePreviewTooltipContent } from '@/components/ui/ImagePreviewTooltipContent'
+import { Tooltip, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import type {
   NativeChatAttachmentPreviewMenu,
@@ -103,9 +104,9 @@ function HeaderIconButton({
           {/* Native-disabled buttons fire no pointer events, so a wrapper span lets the tooltip show on hover. */}
           {nativeDisabled ? <span className="inline-flex">{button}</span> : button}
         </TooltipTrigger>
-        <TooltipContent side="bottom" sideOffset={4}>
+        <ImagePreviewTooltipContent side="bottom" sideOffset={4}>
           {tooltip ?? label}
-        </TooltipContent>
+        </ImagePreviewTooltipContent>
       </Tooltip>
     </>
   )
@@ -202,9 +203,9 @@ export function NativeChatAttachmentPreviewHeader({
                   </Button>
                 </DropdownMenuTrigger>
               </TooltipTrigger>
-              <TooltipContent side="bottom" sideOffset={4}>
+              <ImagePreviewTooltipContent side="bottom" sideOffset={4}>
                 {moreActionsLabel}
-              </TooltipContent>
+              </ImagePreviewTooltipContent>
             </Tooltip>
             <DropdownMenuContent align="end">
               {menuActions.map((action) => (
@@ -230,9 +231,9 @@ export function NativeChatAttachmentPreviewHeader({
               </Button>
             </DialogClose>
           </TooltipTrigger>
-          <TooltipContent side="bottom" sideOffset={4}>
+          <ImagePreviewTooltipContent side="bottom" sideOffset={4}>
             {closeLabel}
-          </TooltipContent>
+          </ImagePreviewTooltipContent>
         </Tooltip>
       </div>
     </header>

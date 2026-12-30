@@ -46,6 +46,7 @@ type ReadContext = {
     StructuredAgentSessionClientDelivery,
     'readCommandsSettled' | 'subscribers' | 'readChildWork' | 'backgroundWork' | 'childWorkOpen'
   >
+  conversationDelivery: { keptOpens: { shown: (id: string) => void } }
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
   publishStatus: (id: string) => void
   retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
@@ -85,7 +86,9 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
     }
   }))
   // Opening returns the saved journal; external history catches up afterward.
-  const atRestHistory = scheduleOpenStructuredAgentSessionAtRestHistory(context)
+  const atRestHistory = scheduleOpenStructuredAgentSessionAtRestHistory(context, (id) =>
+    context().conversationDelivery.keptOpens.shown(id)
+  )
   const openForReveal = async (sessionId: string): Promise<StructuredAgentSessionHostSession> => {
     const opened = await context().conversation(sessionId)
     atRestHistory.request(sessionId)

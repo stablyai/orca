@@ -1,3 +1,5 @@
+import { escapeRegex } from '../text/regex-escaping'
+
 // Why: --crlf lets $ match before CRLF, but the default engine rejects a CR (\r, or \x, \u or \U of 0x0D) and PCRE2's CRLF mode
 // never matches $ between CR and LF (\cM, octal \015 or \o{15}, \N{U+000D}); it also changes \z and (?-m) on LF files.
 // An escape follows an odd run of backslashes, and (?x) allows whitespace inside it.
@@ -7,10 +9,11 @@ const CRLF_INCOMPATIBLE_REGEX =
 /** The rg flags and pattern for a query; a query that names a line break also matches CRLF ones. */
 export function ripgrepPatternArgs(
   query: string,
-  useRegex: boolean | undefined
+  useRegex: boolean | undefined,
+  wholeWord?: boolean
 ): { modeArgs: string[]; pattern: string } {
   if (!useRegex) {
-    return { modeArgs: ['--fixed-strings'], pattern: query }
+    return wholeWord ? wholeWordTextArgs(query) : { modeArgs: ['--fixed-strings'], pattern: query }
   }
   const portable = withPortableCodePoints(query)
   const multiline = multilineRegex(portable)
@@ -20,6 +23,22 @@ export function ripgrepPatternArgs(
   const crlf = query.includes('$') && !CRLF_INCOMPATIBLE_REGEX.test(query)
   // Why: auto picks PCRE2 only when the default engine rejects the regex (look-around, backrefs).
   return { modeArgs: ['--engine', 'auto', ...(crlf ? ['--crlf'] : [])], pattern: portable }
+}
+
+/** What rg counts as part of a word, its Unicode `\w`. */
+const WORD_CHARACTER = '[\\p{Alphabetic}\\p{M}\\p{Nd}\\p{Pc}\\p{Join_Control}]'
+
+// Why: --word-regexp wants a non-word character on both sides, so `total(` misses `total(items)`. As in the
+// editor's Find, only an end of the query that is part of a word has to be the end of a word.
+function wholeWordTextArgs(query: string): { modeArgs: string[]; pattern: string } {
+  const startsInWord = new RegExp(`^${WORD_CHARACTER}`, 'u').test(query)
+  const endsInWord = new RegExp(`${WORD_CHARACTER}$`, 'u').test(query)
+  if ((startsInWord && endsInWord) || query.includes('\n')) {
+    return { modeArgs: ['--word-regexp', '--fixed-strings'], pattern: query }
+  }
+  const start = startsInWord ? '\\b{start-half}' : ''
+  const end = endsInWord ? '\\b{end-half}' : ''
+  return { modeArgs: [], pattern: `${start}${escapeRegex(query)}${end}` }
 }
 
 /** Spells `\u00e9` as `\x{00e9}`: PCRE2 rejects \u and \U, and rg's default engine reads both alike. */

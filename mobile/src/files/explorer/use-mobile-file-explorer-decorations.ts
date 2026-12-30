@@ -25,7 +25,7 @@ import {
 } from './file-tree'
 import { MAX_IGNORED_QUERY_PATHS, requestIgnoredPaths } from './mobile-ignored-paths-request'
 
-export type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
+type MobileFileDecoration = { status: GitFileStatus | null; ignored: boolean }
 export type DecorateFileRow = (relativePath: string, isDirectory: boolean) => MobileFileDecoration
 
 const NO_DECORATION: MobileFileDecoration = { status: null, ignored: false }
@@ -72,7 +72,7 @@ function combineIgnored(results: UseQueryResult<string[]>[]): Set<string> {
 export function useMobileFileExplorerDecorations(args: {
   host: { hostId: string; client: RpcClient | null }
   target: HostQueryTarget & { worktree: string }
-  /** Hosts old enough to need the whole-tree fallback get no decorations. */
+  /** False until the root folder is listed. */
   enabled: boolean
   directoryCache: DirectoryCache
   rows: readonly FileExplorerRow[]

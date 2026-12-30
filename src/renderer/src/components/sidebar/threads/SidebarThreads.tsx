@@ -150,9 +150,7 @@ export default function SidebarThreads({
                 selected={selectedKey === thread.paneKey}
                 done={Boolean(record?.done || record?.archived)}
                 editable={editable}
-                canToggle={
-                  editable && !record?.pendingClose && thread.paneKey !== `launch-${thread.tab.id}`
-                }
+                canToggle={editable && !record?.pendingClose}
                 deleteDisabled={!!deleting}
                 open={open}
                 setDone={setDone}

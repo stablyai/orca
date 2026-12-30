@@ -1,5 +1,5 @@
 import { loadWindowsTerminalCapabilities } from '../capabilities/windows-terminal-capabilities'
-import { findMissingWslDistroTerminalRefusal } from '../../../../../shared/execution-host/project-runtime-terminal-refusal'
+import { findMissingWslDistroTerminalRefusal } from '#shared/execution-host/project-runtime-terminal-refusal'
 
 /**
  * wsl.exe refused `distro` as not registered. Main asks the registry and forgets the distro only

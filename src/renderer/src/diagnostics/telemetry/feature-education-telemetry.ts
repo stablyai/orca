@@ -1,8 +1,5 @@
-import type { ContextualTourId } from '../../../../shared/feature-education/contextual-tours/contextual-tours'
-import type {
-  EventName,
-  EventProps
-} from '../../../../shared/telemetry/telemetry-event-classification'
+import type { ContextualTourId } from '#shared/feature-education/contextual-tours/contextual-tours'
+import type { EventName, EventProps } from '#shared/telemetry/telemetry-event-classification'
 import {
   normalizeFeatureEducationSource,
   normalizeSetupGuideSource,
@@ -10,12 +7,12 @@ import {
   type SetupGuideCloseOutcome,
   type SetupGuideSource,
   type TerminalPaneSplitSource
-} from '../../../../shared/feature-education/feature-education-telemetry'
+} from '#shared/feature-education/feature-education-telemetry'
 import {
   getFeatureWallSetupSectionId,
   isFeatureWallSetupStepId,
   type FeatureWallSetupStepId
-} from '../../../../shared/feature-education/explore/feature-wall-setup-steps'
+} from '#shared/feature-education/explore/feature-wall-setup-steps'
 import { track } from './telemetry'
 
 const SETUP_GUIDE_TELEMETRY_COMPLETED_STEPS_STORAGE_KEY =
@@ -44,6 +41,24 @@ export function trackContextualTourShown(args: {
   })
 }
 
+// The picker can be revisited with Back, or skipped entirely when its target disappears.
+let sidebarViewStart: 'threads' | 'workspaces' | undefined
+let sidebarViewInteracted = false
+let sidebarViewSave: Promise<void> | undefined
+
+export function noteSidebarViewShown(view: 'threads' | 'workspaces'): void {
+  sidebarViewStart ??= view
+}
+
+// Clicking the selected radio confirms the current view without triggering a save.
+export function noteSidebarViewInteraction(): void {
+  sidebarViewInteracted = true
+}
+
+export function noteSidebarViewSave(save: Promise<void>): void {
+  sidebarViewSave = save
+}
+
 export function trackContextualTourOutcome(args: {
   tourId: ContextualTourId
   source: string | null | undefined
@@ -53,7 +68,11 @@ export function trackContextualTourOutcome(args: {
   furthestStepIndex?: number
   definedStepCount?: number
 }): void {
-  emitFeatureEducationTelemetry('contextual_tour_outcome', {
+  const sidebar = args.tourId === 'unified-sidebar'
+  const props: EventProps<'contextual_tour_outcome'> = {
+    ...(sidebar && sidebarViewStart
+      ? { sidebar_view_start: sidebarViewStart, sidebar_view_interacted: sidebarViewInteracted }
+      : {}),
     tour_id: args.tourId,
     source: normalizeFeatureEducationSource(args.source),
     outcome: args.outcome,
@@ -65,7 +84,19 @@ export function trackContextualTourOutcome(args: {
           defined_step_count: clampTourStepCount(args.definedStepCount, 1)
         }
       : {})
-  })
+  }
+  const save = sidebar && sidebarViewSave
+  if (sidebar) {
+    sidebarViewStart = undefined
+    sidebarViewInteracted = false
+    sidebarViewSave = undefined
+  }
+  const emit = () => emitFeatureEducationTelemetry('contextual_tour_outcome', props)
+  if (save) {
+    void save.then(emit, emit)
+  } else {
+    emit()
+  }
 }
 
 export function trackSetupGuideOpened(args: {

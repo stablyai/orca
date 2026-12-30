@@ -25,7 +25,7 @@ export type BranchAutoRenameOutcome =
   | { kind: 'ineligible'; reason: BranchAutoRenameIneligibleReason }
 
 /** Attempts run on the desktop's own host; a same-id workspace on another host is a different one. */
-export type BranchAutoRenameAttemptHost = 'local'
+type BranchAutoRenameAttemptHost = 'local'
 
 export type BranchAutoRenameAttemptEvent =
   | {

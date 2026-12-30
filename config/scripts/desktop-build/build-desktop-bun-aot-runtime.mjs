@@ -5,6 +5,7 @@
 // - `session-scanner-service-entry`
 // - `computer-sidecar`
 // `--core` builds a separate dev-only binary that also holds the desktop core and its workers.
+import '../test-runtime/environment/remove-live-orca-env.mjs'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
@@ -21,7 +22,6 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
-import process from 'node:process'
 import { DatabaseSync } from 'node:sqlite'
 import { gzipSync } from 'node:zlib'
 import { verifyNativeBinaryFormat } from '../native-build/native-binary-format.mjs'
@@ -33,7 +33,8 @@ import { buildSqliteMacos, SQLITE_MACOS_PIN } from '../native-build/macos/build-
 import { smokeUsageBackend } from './usage-backend-smoke.mjs'
 import { createScannerSmokeFixture } from './scanner-smoke-fixture.mjs'
 import { mergePortableAotOrderFiles, supportsBunAotOrder } from './bun-aot-order-file.mjs'
-import { BUN_AOT_TYPED_SOURCE_ARGS } from './bun-aot-typed-source.mjs'
+import { runBunAotBuild } from './bun-aot-compile.mjs'
+import { BUN_AOT_TSCONFIG } from './bun-aot-typed-source.mjs'
 
 const ROOT = join(import.meta.dirname, '../../..')
 const argv = process.argv.slice(2)
@@ -51,7 +52,8 @@ const outDir = resolve(
     join(ROOT, 'out', includeCore ? 'desktop-bun-aot-core' : 'desktop-bun-aot')
 )
 const shouldSmoke = argv.includes('--smoke')
-const disableTrim = argv.includes('--no-trim')
+// Automatic trim only, since plugins may use any API; none on macOS, where trimmed builds start slower.
+const disableTrim = argv.includes('--no-trim') || process.platform === 'darwin'
 const keepFunctionSource = argv.includes('--keep-function-source')
 const isReleaseAsset = argv.includes('--release-asset')
 const recordOrder = argv.includes('--record-order')
@@ -107,7 +109,7 @@ const core = includeCore
       bundledWorkerEntries,
       ROOT
     )
-  : { entries: [], externalModules: [], defineArgs: [] }
+  : { entries: [], externalModules: [], defines: {}, defineArgs: [] }
 
 const { version: rootPackageVersion } = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'))
 const cliVersion = resolveBundledBunAotCliVersion(rootPackageVersion)
@@ -137,35 +139,32 @@ const externalModules = [
   'cpu-features',
   ...core.externalModules
 ]
-const bunArgs = [
-  'build',
-  entryPoint,
-  ...bundledWorkerEntries,
-  ...core.entries,
-  '--compile',
-  '--minify',
-  '--no-compile-autoload-dotenv',
-  '--no-compile-autoload-bunfig',
-  '--aot',
-  ...BUN_AOT_TYPED_SOURCE_ARGS,
-  '--aot-allow-code-from-disk',
-  ...(recordOrder ? ['--aot-record-order'] : []),
-  ...(useAotOrder ? [`--aot-order=${orderFilePath}`] : []),
-  ...(disableTrim ? [] : ['--trim']),
-  ...(keepFunctionSource ? [] : ['--no-compile-function-source']),
-  '--define',
-  `__ORCA_CLI_VERSION__=${JSON.stringify(cliVersion)}`,
-  '--define',
-  '__ORCA_BUN_AOT__=true',
-  '--define',
-  '__ORCA_BUNDLED_AOT_WORKERS__=true',
-  '--define',
-  `__ORCA_DESKTOP_AOT_USAGE_ONLY__=${String(!includeCore)}`,
-  ...core.defineArgs,
-  '--outfile',
-  buildBinPath,
-  ...externalModules.flatMap((mod) => ['--external', mod])
-]
+const bunBuildConfig = {
+  entrypoints: [entryPoint, ...bundledWorkerEntries, ...core.entries],
+  minify: true,
+  conditions: ['orca-source'],
+  tsconfig: BUN_AOT_TSCONFIG,
+  subsetMainLocales: includeCore,
+  define: {
+    __ORCA_CLI_VERSION__: JSON.stringify(cliVersion),
+    __ORCA_BUN_AOT__: 'true',
+    __ORCA_BUNDLED_AOT_WORKERS__: 'true',
+    __ORCA_DESKTOP_AOT_USAGE_ONLY__: String(!includeCore),
+    ...core.defines
+  },
+  external: externalModules,
+  compile: {
+    outfile: buildBinPath,
+    aot: true,
+    aotAllowCodeFromDisk: true,
+    ...(recordOrder ? { aotRecordOrder: true } : {}),
+    ...(useAotOrder ? { aotOrder: orderFilePath } : {}),
+    ...(disableTrim ? {} : { trim: true }),
+    ...(keepFunctionSource ? {} : { functionSource: false }),
+    autoloadDotenv: false,
+    autoloadBunfig: false
+  }
+}
 
 function promoteBinary(sourcePath, targetPath) {
   if (sourcePath === targetPath) {
@@ -237,7 +236,7 @@ function waitForChildExit(child, signal) {
 
 try {
   const compileStart = performance.now()
-  const compileResult = spawnSync(bunExecutable, bunArgs, { cwd: ROOT, stdio: 'inherit' })
+  const compileResult = runBunAotBuild(bunExecutable, bunBuildConfig, ROOT)
   if (compileResult.error) {
     throw new Error(`Failed to invoke ${bunExecutable}: ${compileResult.error.message}`)
   }

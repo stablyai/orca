@@ -1,15 +1,15 @@
-import { paneSessionPartition } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import { paneSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import type { TerminalCreateOptions } from './terminal-create-options'
 import {
   isAgentLaunchHoldingPane,
   trackRunningAgentLaunchPane
 } from '../../../agent-launch/agent-launch-pane-attachment'
-import { PaneOwnerContentionError } from '../../../ipc/pty/pane/pane-spawn-operation'
+import { PaneOwnerContentionError } from '../../../providers/pty/pane-owner-contention-error'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/execution-host/execution-host'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import {
   trackSplitRatios,
   type SplitRollback
@@ -18,16 +18,16 @@ import type {
   TerminalPaneAdmission,
   TerminalPaneAdmissionOutcome
 } from '../../../persistence/terminal-topology/pane-admission/terminal-pane-admission'
-import type { LayoutRefusalCode } from '../../../../shared/workspace-layout/workspace-layout-command-types'
+import type { LayoutRefusalCode } from '#shared/workspace-layout/workspace-layout-command-types'
 import type { RuntimePtyController } from '../lifecycle/runtime-pty-controller-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { PaneResumeOutcome } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import type { PaneResumeOutcome } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   paneStartFailure,
   type PaneResumeOutcomes,
   type PaneStartStatuses
 } from '../surface/pane-start-statuses'
-import { TERMINAL_PANE_CLOSED } from '../../../../shared/workspace-layout/closed-pane-spawn-refusal'
+import { TERMINAL_PANE_CLOSED } from '#shared/workspace-layout/closed-pane-spawn-refusal'
 import { noteCallerOpenedTerminal } from '../../rpc/server/pairing/paired-terminal-creators'
 import { tabListOfPty } from '../../session-tabs/person/person-workspace-target'
 
@@ -295,7 +295,8 @@ export async function spawnInAdmittedPane(
       (disposition === 'retained' ||
         ((startStatus.keepOnFailure || admittedAs === 'exists') && paneStillWritten(store, args)))
     ) {
-      startStatus.sink.set(paneKey, paneStartFailure(shown))
+      const automatic = spawnArgs.spawnIntent === 'automatic-restore'
+      startStatus.sink.set(paneKey, paneStartFailure(shown, automatic))
     } else {
       startStatus?.sink.clear(paneKey)
     }

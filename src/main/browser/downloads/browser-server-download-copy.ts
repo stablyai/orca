@@ -1,4 +1,3 @@
-import { desktopServerCalls } from '../../runtime/environments/requests/desktop-server-calls'
 import { open, type FileHandle } from 'node:fs/promises'
 import type {
   BrowserServerDownloadCopyArgs,
@@ -25,7 +24,7 @@ import {
   cleanupLocalTransferPath,
   createSiblingTransferPath,
   promoteDownloadedFileWithoutOverwrite
-} from '../../ipc/filesystem/downloads/filesystem-download-promotion'
+} from '../../filesystem/downloads/filesystem-download-promotion'
 import { BROWSER_DOWNLOAD_COPY_MAX_BYTES } from '../guest-lifecycle/manager/downloads/browser-download-copy-offers'
 import { browserDownloadDestinationReservations } from './browser-download-destination'
 import { withBrowserPaneUiRuntimeRpcSource } from '#shared/remote-runtime/rpc/runtime-rpc-feature-interaction-source'
@@ -57,8 +56,7 @@ export async function copyBrowserServerDownloadHere(
   args: BrowserServerDownloadCopyArgs,
   rendererGone: AbortSignal
 ): Promise<BrowserServerDownloadCopyResult> {
-  const { environmentId, copyId } = args
-  let { expectedEnvironmentPairingRevision } = args
+  const { environmentId, copyId, expectedEnvironmentPairingRevision } = args
   // Why: a relayed WSL host's page is rendered by its paired machine, whose process holds the copy
   // offer; the host itself has none, so the copy and its release never go to the host.
   const machineId =
@@ -94,20 +92,14 @@ export async function copyBrowserServerDownloadHere(
   let saved = false
   try {
     // A copy id names a file only on the pairing that sent it.
-    let subscribe = subscribeRuntimeEnvironment
-    if (desktopServerCalls) {
-      expectedEnvironmentPairingRevision ??= await desktopServerCalls.revision(machineId, signal)
-      subscribe = desktopServerCalls.subscribe.bind(null, expectedEnvironmentPairingRevision)
-    } else {
-      const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
-      const changed = runtimeEnvironmentRevisionFailure(
-        environment,
-        expectedEnvironmentPairingRevision,
-        'browser.downloadCopyStream'
-      )
-      if (changed && !changed.ok) {
-        throw new Error(changed.error.message)
-      }
+    const environment = await resolveEnvironment(getRuntimeEnvironmentRegistryRoot(), machineId)
+    const changed = runtimeEnvironmentRevisionFailure(
+      environment,
+      expectedEnvironmentPairingRevision,
+      'browser.downloadCopyStream'
+    )
+    if (changed && !changed.ok) {
+      throw new Error(changed.error.message)
     }
     const reserved = await browserDownloadDestinationReservations.reserveIncoming(args.filename)
     reservationKey = reserved.reservationKey
@@ -181,7 +173,7 @@ export async function copyBrowserServerDownloadHere(
           fail(error instanceof Error ? error : new Error(String(error)))
         )
       }
-      void subscribe(
+      void subscribeRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
         machineId,
         'browser.downloadCopyStream',
@@ -295,19 +287,17 @@ export async function copyBrowserServerDownloadHere(
     await handle?.close().catch(() => {})
     if (!saved) {
       await cleanupLocalTransferPath(tempPath)
-      if (!desktopServerCalls || expectedEnvironmentPairingRevision !== undefined) {
-        // The server need not hold a copy nobody will finish.
-        void (desktopServerCalls?.call ?? callRuntimeEnvironment)(
-          getRuntimeEnvironmentRegistryRoot(),
-          machineId,
-          'browser.releaseDownloadCopy',
-          withBrowserPaneUiRuntimeRpcSource({ copyId }),
-          COPY_RELEASE_TIMEOUT_MS,
-          expectedEnvironmentPairingRevision,
-          undefined,
-          { background: true }
-        ).catch(() => {})
-      }
+      // The server need not hold a copy nobody will finish.
+      void callRuntimeEnvironment(
+        getRuntimeEnvironmentRegistryRoot(),
+        machineId,
+        'browser.releaseDownloadCopy',
+        withBrowserPaneUiRuntimeRpcSource({ copyId }),
+        COPY_RELEASE_TIMEOUT_MS,
+        expectedEnvironmentPairingRevision,
+        undefined,
+        { background: true }
+      ).catch(() => {})
     }
   }
 }

@@ -2,12 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import {
-  folderWorkspaceKey,
-  type WorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey, type WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../../lib/workspace/persistence/workspace-session-host-hydration'
 import { collectFolderWorkspaceKeysFromSession } from '../../lib/workspace/persistence/workspace-session-hydration-keys'
 import { useAppStore } from '../../store/index'
@@ -23,6 +20,33 @@ const EMPTY_LOCAL_SESSION: WorkspaceSessionState = {
   activeTabId: null,
   tabsByWorktree: {},
   terminalLayoutsByTabId: {}
+}
+
+const FLOATING = 'global-floating-terminal'
+const FLOATING_NOTE = {
+  filePath: '/home/me/floating/note.md',
+  relativePath: 'note.md',
+  worktreeId: FLOATING,
+  language: 'markdown'
+}
+const LOCAL_FLOATING_TAB: Partial<WorkspaceSessionState> = {
+  openFilesByWorktree: { [FLOATING]: [FLOATING_NOTE] },
+  unifiedTabs: {
+    [FLOATING]: [
+      {
+        id: 'note-tab',
+        entityId: 'editor:global-floating-terminal:local:%2Fhome%2Fme%2Ffloating%2Fnote.md',
+        groupId: 'group',
+        worktreeId: FLOATING,
+        contentType: 'editor',
+        label: 'note.md',
+        customLabel: null,
+        color: null,
+        sortOrder: 0,
+        createdAt: 1
+      }
+    ]
+  }
 }
 
 function makeSplitPartition(args: {
@@ -255,6 +279,49 @@ describe('listRuntimeSessionHostsForStartup', () => {
       second: { type: 'leaf', groupId: 'group-right' },
       ratio: 0.5
     })
+  })
+
+  it.each([
+    ['no floating tabs', {}],
+    ['a floating tab of the same path', LOCAL_FLOATING_TAB]
+  ])("recovers a server's floating text beside %s, and saves floating here", async (_, own) => {
+    const read = await fetchWorkspaceSessionWithRuntimeHostOwners(
+      {
+        listPureClientFrozen: async () => [SHARED_ENV_ID],
+        get: async (hostId) =>
+          hostId === SHARED_HOST_ID
+            ? {
+                ...EMPTY_LOCAL_SESSION,
+                openFilesByWorktree: {
+                  [FLOATING]: [
+                    {
+                      ...FLOATING_NOTE,
+                      runtimeEnvironmentId: SHARED_ENV_ID,
+                      dirtyDraftContent: 'typed here',
+                      fromProjectMove: true,
+                      workspaceMissing: true
+                    }
+                  ]
+                }
+              }
+            : { ...EMPTY_LOCAL_SESSION, ...own }
+      },
+      [],
+      [SHARED_HOST_ID]
+    )
+    useAppStore.getState().hydrateEditorSession(read.session)
+
+    const { strandedEditorDrafts, openFiles } = useAppStore.getState()
+    expect(strandedEditorDrafts[FLOATING]?.map((file) => file.dirtyDraftContent)).toEqual([
+      'typed here'
+    ])
+    expect(openFiles.filter((file) => file.runtimeEnvironmentId)).toEqual([])
+    // A parked copy would bring the text back to the server's session after it was discarded.
+    const parked = read.contestedHostWorkspaceSessions[SHARED_HOST_ID]
+    expect(parked?.openFilesByWorktree?.[FLOATING]).toBeUndefined()
+    // The server's partition is frozen: floating tabs opened here would be lost there.
+    expect(read.contestedPrimaryHostBySessionKey[FLOATING]).toBe('local')
+    expect(read.runtimeHostIdByWorkspaceSessionKey[FLOATING]).toBeUndefined()
   })
 
   it("reads the saved tabs of a paired machine's own WSL host, which no saved server names", async () => {

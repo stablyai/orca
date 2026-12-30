@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { RotateCw } from 'lucide-react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { BunAotRuntimeStatus } from '../../../../../shared/runtime/bun-aot-runtime-contract'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { BunAotRuntimeStatus } from '#shared/runtime/bun-aot-runtime-contract'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { Switch } from '../../ui/switch'
@@ -46,10 +46,6 @@ export function BunAotRuntimeExperimentalSetting({
     const unsubscribe = runtimeApi.onProgress((next) => {
       if (active) {
         setStatus(next)
-        // A replacement core can report an interrupted download. Dismiss without cancelling.
-        if (next.state === 'not-installed' && !next.killSwitched) {
-          setDialogOpen(false)
-        }
       }
     })
     return () => {
@@ -82,10 +78,7 @@ export function BunAotRuntimeExperimentalSetting({
   const startDownload = async (persistOptIn: boolean): Promise<void> => {
     setDialogMode('enable')
     setDialogOpen(true)
-    const next = await runtimeApi.install().catch(() => null)
-    if (!next) {
-      return
-    }
+    const next = await runtimeApi.install()
     setStatus(next)
     if (persistOptIn && next.state === 'ready' && !next.killSwitched) {
       await updateSettings({

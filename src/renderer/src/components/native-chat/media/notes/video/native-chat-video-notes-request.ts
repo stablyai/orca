@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** A video a chat link asked to open in the notes viewer. */
 export type NativeChatVideoNotesRequest = {

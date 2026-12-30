@@ -1,6 +1,6 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   getCanonicalRepoKey,
   peekCanonicalRepoKey

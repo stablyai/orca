@@ -66,7 +66,7 @@ function whenForeground(): Promise<void> {
 export function LaunchPlaceRestore({ stored }: { stored: Promise<string | null> }): null {
   const container = useNavigationContainerRef()
   const router = useRouter()
-  const openHostStackRoute = useOpenHostStackRoute(true)
+  const openHostStackRoute = useOpenHostStackRoute(true, true)
 
   const reopen = useEffectEvent((href: string) => {
     const session = placeSessionTarget(href)

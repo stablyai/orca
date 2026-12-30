@@ -85,7 +85,7 @@ function offerDraft(page: StartPageState): void {
 
 /** With the terminal still picked, the reopened page would show no sign of its task. */
 function withDefaultAgent(resume: ComposerModalData): Record<string, unknown> {
-  const { resumed, recovery: _recovery, ...rest } = resume
+  const { resumed, ...rest } = resume
   return { ...rest, resumed: resumed && { ...resumed, agent: undefined, command: '' } }
 }
 

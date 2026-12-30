@@ -120,7 +120,9 @@ async function isDesktopBridgeTabInWorkspace(
 }
 
 export async function requireSetupPageInAgentWorkspace(
-  runtime: RuntimeKey & { bots: { list(): readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] } },
+  runtime: RuntimeKey & {
+    parts: { bots: { records: { list(): readonly Pick<Bot, 'id' | 'folderWorkspaceId'>[] } } }
+  },
   botId: string,
   change: z.infer<typeof GoogleSetupWrite>['change'],
   options?: { signal?: AbortSignal; setupHome?: BotHomeOf | null }
@@ -129,7 +131,7 @@ export async function requireSetupPageInAgentWorkspace(
   if (!page) {
     return
   }
-  const bot = runtime.bots.list().find((entry) => entry.id === botId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === botId)
   if (!bot) {
     throw pageNotOwnedError(page)
   }

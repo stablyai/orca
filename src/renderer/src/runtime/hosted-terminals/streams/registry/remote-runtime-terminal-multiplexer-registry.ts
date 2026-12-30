@@ -9,6 +9,8 @@ import {
   onRuntimeEnvironmentsRetired
 } from '../../../rpc/environment-revisions/runtime-environment-revision'
 
+import { onServerRefused } from '@/runtime/rpc/compatibility/too-old-servers'
+
 const multiplexers = new Map<string, RemoteRuntimeTerminalMultiplexer>()
 
 // Older hosts close a shared stream when any one of its terminals ends, so theirs get one each:
@@ -41,6 +43,14 @@ onRuntimeEnvironmentRevisionsPublished(() => {
   }
 })
 
+onServerRefused((environmentId) => {
+  for (const multiplexer of openMultiplexers()) {
+    if (multiplexer.environmentId === environmentId) {
+      multiplexer.closeForRefusedServer()
+    }
+  }
+})
+
 function releaseRemoteRuntimeTerminalMultiplexer(
   environmentId: string,
   multiplexer: RemoteRuntimeTerminalMultiplexerBase
@@ -55,7 +65,7 @@ export function getRemoteRuntimeTerminalMultiplexer(
   environmentId: string
 ): RemoteRuntimeTerminalMultiplexer {
   exposeE2eRemoteTerminalMultiplexAckGate(multiplexers)
-  if (window.api.runtimeEnvironments.previewOnly || hostsCuttingSharedStreams.has(environmentId)) {
+  if (hostsCuttingSharedStreams.has(environmentId)) {
     const sole = new RemoteRuntimeTerminalMultiplexer(
       environmentId,
       releaseRemoteRuntimeTerminalMultiplexer,

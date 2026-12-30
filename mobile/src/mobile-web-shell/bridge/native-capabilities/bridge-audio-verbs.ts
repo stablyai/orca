@@ -5,17 +5,17 @@ import { MAX_DICTATION_AUDIO_CHUNK_BYTES } from '../../../../../src/shared/rpc-c
 // Keep verb grant segments lowercase: a camel-cased audio.readChunk would fail manifest grammar and reject the whole bundle.
 
 // A full ring drain goes to the host as one chunk, so stay within its chunk cap; shipped shells validate maxBytes against this.
-export const BRIDGE_AUDIO_RING_MAX_BYTES = MAX_DICTATION_AUDIO_CHUNK_BYTES
+const BRIDGE_AUDIO_RING_MAX_BYTES = MAX_DICTATION_AUDIO_CHUNK_BYTES
 
 // Base64 uses four chars per three bytes; a full ring drain fits the message cap.
-export const BRIDGE_AUDIO_READ_MAX_BASE64_CHARS = Math.ceil(BRIDGE_AUDIO_RING_MAX_BYTES / 3) * 4
+const BRIDGE_AUDIO_READ_MAX_BASE64_CHARS = Math.ceil(BRIDGE_AUDIO_RING_MAX_BYTES / 3) * 4
 
 // Accept the device’s actual rate when it cannot open the requested 16 kHz; the page must forward that rate to desktop.
-export const BRIDGE_AUDIO_MIN_SAMPLE_RATE = 8_000
-export const BRIDGE_AUDIO_MAX_SAMPLE_RATE = 48_000
+const BRIDGE_AUDIO_MIN_SAMPLE_RATE = 8_000
+const BRIDGE_AUDIO_MAX_SAMPLE_RATE = 48_000
 
 // Return denied permission as start data so the page offers Settings rather than a transport fault; retain undetermined for OS answers outside the prompting path.
-export const BRIDGE_AUDIO_PERMISSIONS = ['granted', 'denied', 'undetermined'] as const
+const BRIDGE_AUDIO_PERMISSIONS = ['granted', 'denied', 'undetermined'] as const
 
 export type BridgeAudioPermission = (typeof BRIDGE_AUDIO_PERMISSIONS)[number]
 

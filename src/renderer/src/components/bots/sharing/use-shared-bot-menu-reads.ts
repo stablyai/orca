@@ -1,22 +1,22 @@
 // What a shared agent's + menu reads from its owner's computer each time it opens here, so the menu
 // follows what that computer offers now: the agents for a new chat, and the Windows shells it starts.
 import { useCallback, useEffect, useState } from 'react'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
+import type { Bot } from '#shared/bot-types'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
 import {
   BUILT_IN_WINDOWS_TERMINAL_SHELLS,
   type BuiltInWindowsTerminalShell
-} from '../../../../../shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
 
 /** The owner's list, or null when its computer didn't answer with one. */
 export async function readSharedBotOwnerAgents(bot: Bot): Promise<BotNewChatAgent[] | null> {
   try {
-    const { newChatAgents } = await callBotRpc<{ newChatAgents?: BotNewChatAgent[] }>(
-      bot,
-      'bots.agentChoices'
-    )
+    const { newChatAgents } = await callBotRpc<
+      'bots.agentChoices',
+      { newChatAgents?: BotNewChatAgent[] }
+    >(bot, 'bots.agentChoices')
     return newChatAgents && newChatAgents.length > 0 ? newChatAgents : null
   } catch (error) {
     console.warn('[shared-agents] could not read the owner’s agents', error)
@@ -31,11 +31,9 @@ async function readSharedBotHostShells(
   worktreeId: string
 ): Promise<BuiltInWindowsTerminalShell[] | null> {
   try {
-    const { shells } = await callBotRpc<{ shells?: unknown[] }>(
-      bot,
-      'session.tabs.terminalShellChoices',
-      { worktree: toRuntimeWorktreeSelector(worktreeId) }
-    )
+    const { shells } = await callBotRpc(bot, 'session.tabs.terminalShellChoices', {
+      worktree: toRuntimeWorktreeSelector(worktreeId)
+    })
     // A shell this build can't name is dropped rather than failing the whole answer.
     return (shells ?? []).filter((shell): shell is BuiltInWindowsTerminalShell =>
       BUILT_IN_WINDOWS_TERMINAL_SHELLS.some((known) => known === shell)

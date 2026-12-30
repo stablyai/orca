@@ -1,4 +1,4 @@
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { clearElectronProxyCredentialsForSession } from './electron-proxy-credentials'
 import { runBoundedProxyApplication } from './bounded-proxy-application'
 import { notifyProxySessionReadinessChanged } from './proxy-session-readiness-listeners'

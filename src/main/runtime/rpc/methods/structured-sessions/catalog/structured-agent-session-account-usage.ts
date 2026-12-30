@@ -108,8 +108,8 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
     const result = await read
     const offer = sessionAccountUsageOffer(
       record,
-      runtime.requireStore().getSettings(),
-      await runtime.getUsageRateLimits()?.getState()
+      runtime.parts.host.requireStore().getSettings(),
+      await runtime.parts.host.accounts.usageRateLimits()?.getState()
     )
     return {
       status: 'ok',
