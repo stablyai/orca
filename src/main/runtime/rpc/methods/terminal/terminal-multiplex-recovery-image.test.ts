@@ -177,3 +177,75 @@ it('answers with no image older than the one it pushed before', async () => {
 
   expect(events.at(-1)).toEqual([1, 'old new'])
 })
+
+const CLIPBOARD = '\x1b]52;c;aGk=\x1b\\'
+
+// The image tells only the ESC, and showing it makes the viewer's terminal forget the start of the sequence.
+it('sends a clipboard write again when an image cuts its end in half', async () => {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  stream.ackWindowBytes = 1024
+  const { ingestion, screens } = runtime.parts
+  const start = CLIPBOARD.slice(0, -1)
+  ingestion.onPtyData(stream.ptyId, start, NOW)
+  stream.outputBatcher.flush()
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: start.length })
+  const image = { data: 'one', cols: 80, rows: 24, pendingEscapeTailAnsi: '\x1b' } as const
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValue({
+    ...image,
+    seq: start.length,
+    source: 'headless'
+  })
+  const { sendFrame } = state
+  const tails: unknown[] = []
+  state.sendFrame = (id, opcode, payload, ...rest) => {
+    if (opcode === TerminalStreamOpcode.SnapshotStart) {
+      tails.push(JSON.parse(decodeTerminalStreamText(payload!)).pendingEscapeTailAnsi)
+    }
+    return sendFrame(id, opcode, payload, ...rest)
+  }
+  await state.sendRequestedSnapshot(stream, { requestId: 1 })
+  expect(tails).toEqual([start])
+
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  ingestion.onPtyData(stream.ptyId, '\\two', NOW)
+  stream.outputBatcher.flush()
+  expect(events).toEqual([
+    [1, `\x18\x1b^\x1b\\${start}`],
+    [1, '\\two']
+  ])
+})
+
+it('keeps a clipboard write whose end is cut by one image and covered by the next', async () => {
+  const { state, events, runtime, open } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const { ingestion, output, screens } = runtime.parts
+  const start = CLIPBOARD.slice(0, -1)
+  noteSentImage(state, stream, {
+    seq: start.length,
+    pendingEscapeTailAnsi: '\x1b',
+    numbering: output.outputSequences.numberingOf(stream.ptyId),
+    isFirst: true
+  })
+  ingestion.onPtyData(stream.ptyId, start.slice(0, 9), NOW)
+  stream.outputBatcher.flush()
+  stream.ackWindowBytes = 1
+  ingestion.onPtyData(stream.ptyId, `${start.slice(9)}\\two`, NOW)
+  stream.outputBatcher.flush()
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'two',
+    cols: 80,
+    rows: 24,
+    seq: CLIPBOARD.length + 3,
+    source: 'headless'
+  })
+  stream.ackWindowBytes = 1024
+  events.length = 0
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  expect(events).toContainEqual([1, `\x18\x1b^\x1b\\${CLIPBOARD}`])
+})
