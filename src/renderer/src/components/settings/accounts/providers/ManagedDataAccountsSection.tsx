@@ -1,3 +1,4 @@
+import { offersOpenCodeProviders } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { useEffect, useState } from 'react'
 import { Copy, RefreshCw } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '../../../ui/dropdown-menu'
@@ -27,6 +28,7 @@ import { AccountRowMoreMenu } from '../account-row-more-menu'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
 import { AccountCard } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
+import { systemDefaultLabel } from '../system-default-label'
 import { SavedAccountList } from '../provider-account-list'
 
 function accountSearchText(account: ManagedDataAccountSummary): string {
@@ -107,6 +109,18 @@ export function ManagedDataAccountsSection({
         })
       )
     } catch (cause) {
+      if (provider === 'opencode' && action === 'remove') {
+        await refresh()
+        if (errorMessage(cause).includes("Another program is still using this account's files.")) {
+          setError(
+            t(
+              'accounts.managedData.removeFilesInUse',
+              "Another program is still using this account's files. Close it, then try again."
+            )
+          )
+          return
+        }
+      }
       setError(errorMessage(cause))
     } finally {
       setPending(null)
@@ -114,7 +128,7 @@ export function ManagedDataAccountsSection({
   }
 
   const command = `orca account add --agent ${provider}`
-  const system = t('accounts.managedData.system', 'System default')
+  const system = systemDefaultLabel(t)
   const saved = state?.accounts ?? []
   const accounts = saved.map((account) => {
     const duplicate =
@@ -240,7 +254,7 @@ export function ManagedDataAccountsSection({
               onSelect={() => void mutate('select', account.id)}
               selecting={selecting === account.id}
               selectDisabled={busy || isActive}
-              actions={
+              menu={
                 <AccountRowMoreMenu
                   accountLabel={label}
                   t={t}
@@ -286,9 +300,40 @@ export function ManagedDataAccountsSection({
                   </p>
                 )}
                 <p>
-                  {t(
-                    'accounts.managedData.removeDescription',
-                    'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
+                  {provider === 'opencode' ? (
+                    <>
+                      {t(
+                        'accounts.managedData.removeOpenCode',
+                        'Running OpenCode chats on this account stop. Your chats stay and continue on another login.'
+                      )}
+                      {!accounts.some(
+                        (account) =>
+                          account.id !== removeId &&
+                          account.signedOutAt === undefined &&
+                          !pausedAccounts?.isPaused(provider, account.id) &&
+                          offersOpenCodeProviders(
+                            account.integrations,
+                            removing?.integrations ?? []
+                          )
+                      ) && (
+                        <>
+                          {' '}
+                          {t(
+                            'accounts.managedData.systemHistory',
+                            "OpenCode then saves them in this computer's own history."
+                          )}
+                        </>
+                      )}{' '}
+                      {t(
+                        'accounts.managedData.removeOpenCodeTerminalHistory',
+                        'Conversations from OpenCode terminals on this account are deleted.'
+                      )}
+                    </>
+                  ) : (
+                    t(
+                      'accounts.managedData.removeDescription',
+                      'Stop agents using this profile first. Removal deletes its saved credentials and conversation data. Your system login stays unchanged.'
+                    )
                   )}
                 </p>
               </div>

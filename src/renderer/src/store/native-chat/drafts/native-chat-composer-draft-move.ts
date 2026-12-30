@@ -18,7 +18,10 @@ import {
   hydrateNativeChatComposerDrafts,
   installMovedPaneDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
-import { persistNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  flushNativeChatComposerDrafts,
+  persistNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
   pendingPaneDraftRecoveries,
   previousPaneDrafts,
@@ -27,10 +30,12 @@ import {
 } from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
 import {
   deferredRemovals,
+  dirtyScopes,
   hasLocalChange,
   isNativeChatMemoryOnlyDraft,
   installNativeChatDraftRecord,
   load,
+  movedRevisions,
   nextSavedAt,
   notifyScope,
   reconcileRestoredImageChecks,
@@ -267,6 +272,14 @@ export function moveNativeChatComposerDraft(
     owner ??= resolveNativeChatComposerDraftOwner(destinationScope) ?? source.owner
   }
   const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
+  const moving = nonempty && records.get(sourceScope)
+  if (moving) {
+    // Saved first, so storage holds exactly the revision that moves.
+    if (dirtyScopes.has(sourceScope)) {
+      flushNativeChatComposerDrafts()
+    }
+    movedRevisions.set(sourceScope, moving)
+  }
   movePendingInput(sourceScope, destinationScope)
   // Between two chats, the write that saves the draft there also removes it here.
   const together = [sourceScope, destinationScope].every(structuredAgentSessionIdOfDraftScope)

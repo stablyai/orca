@@ -3,11 +3,7 @@ import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reade
 import { githubPrRepoSlugSchema } from '../../source-control/review/github-operations/github-pr-read-reply-schema'
 import {
   taskProjectAccessibleListSchema,
-  taskProjectAssignableUserListSchema,
-  taskProjectCommentMutationSchema,
   taskProjectCommentWriteSchema,
-  taskProjectIssueTypeListSchema,
-  taskProjectLabelListSchema,
   taskProjectMutationStatusSchema,
   taskProjectRefSchema,
   taskProjectRowDetailSchema,
@@ -68,37 +64,7 @@ export const githubProjectRowDetailRead = bindDeferredRpcOperation(
   })
 )
 
-export const githubProjectLabelListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.repo-labels',
-    method: 'github.project.listLabelsBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-labels', taskProjectLabelListSchema)
-  })
-)
-
-export const githubProjectAssignableUserListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.assignable-users',
-    method: 'github.project.listAssignableUsersBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-assignable-users', taskProjectAssignableUserListSchema)
-  })
-)
-
-export const githubProjectIssueTypeListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.issue-types',
-    method: 'github.project.listIssueTypesBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-issue-types', taskProjectIssueTypeListSchema)
-  })
-)
-
-// Both editors read ok unguarded; reject null envelopes as incompatible replies before either property access.
+// The caller reads ok unguarded; reject null envelopes as incompatible replies before either property access.
 export const githubProjectIssueUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.project.update-issue',
@@ -119,36 +85,6 @@ export const githubProjectPullRequestUpdate = bindDeferredRpcOperation(
   })
 )
 
-export const githubProjectIssueTypeUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.update-issue-type',
-    method: 'github.project.updateIssueTypeBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-updated-issue-type', taskProjectMutationStatusSchema)
-  })
-)
-
-export const githubProjectFieldUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.update-item-field',
-    method: 'github.project.updateItemField',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-updated-field', taskProjectMutationStatusSchema)
-  })
-)
-
-export const githubProjectFieldClear = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.clear-item-field',
-    method: 'github.project.clearItemField',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-cleared-field', taskProjectMutationStatusSchema)
-  })
-)
-
 export const githubProjectCommentWrite = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'github.project.add-issue-comment',
@@ -156,26 +92,6 @@ export const githubProjectCommentWrite = bindDeferredRpcOperation(
     acceptance: 'require-result-or-throw-message',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('github-project-issue-comment', taskProjectCommentWriteSchema)
-  })
-)
-
-export const githubProjectCommentUpdate = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.update-issue-comment',
-    method: 'github.project.updateIssueCommentBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-updated-comment', taskProjectCommentMutationSchema)
-  })
-)
-
-export const githubProjectCommentDelete = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.project.delete-issue-comment',
-    method: 'github.project.deleteIssueCommentBySlug',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-project-deleted-comment', taskProjectCommentMutationSchema)
   })
 )
 

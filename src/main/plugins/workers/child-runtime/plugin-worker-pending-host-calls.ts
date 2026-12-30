@@ -49,7 +49,14 @@ export function createPluginWorkerPendingHostCalls(
             resolve(response.result)
           }
         })
-        send(pluginRequest(id, method, params))
+        try {
+          send(pluginRequest(id, method, params))
+        } catch (error) {
+          // Something in `params` cannot be sent, so no answer will ever come.
+          pending.delete(id)
+          signal?.removeEventListener('abort', abort)
+          reject(error)
+        }
       })
     },
     failAll(error) {

@@ -1,7 +1,7 @@
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import type { PaletteFilterOption } from './palette-filter-options'
 
 export const FILTER_OPTION_ROW_HEIGHT = 32

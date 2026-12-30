@@ -9,7 +9,7 @@ import {
 import { keptProviderRelay } from '../../../provider-relay/provider-relay-launch-inventory'
 import { watchProviderRelayInstance } from '../../../provider-relay/provider-relay-instance-signals'
 import { onWslDistroGateNote } from '../../../wsl/discovery/wsl-background-distro-gate'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { RetryKeptAgent } from '../startup/structured-agent-session-kept-agent'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
@@ -36,6 +36,8 @@ export type StructuredAgentSessionKeptOpensInput = {
 const RETRY_FIRST_MS = 2_000
 /** The backoff ceiling. Attempts have no cap, so a chat left open and waiting is never given up on. */
 const RETRY_MAX_MS = 5 * 60_000
+/** The ceiling while its start answers but a busy stream times a reattach out. */
+const RETRY_TIMED_OUT_MAX_MS = 15_000
 
 /** One daemon start's open waiting chats and its retry: due, or running. */
 type InstanceRetry = {
@@ -268,9 +270,39 @@ export class StructuredAgentSessionKeptOpens {
     } else {
       retry.attempt += 1
       const backoffMs = RETRY_FIRST_MS * 2 ** (retry.attempt - 1)
-      retry.dueAt = backoffMs < RETRY_MAX_MS ? Date.now() + backoffMs : this.nextCeilingTick()
+      retry.dueAt = this.anyTimedOut(retry)
+        ? Date.now() + Math.min(backoffMs, RETRY_TIMED_OUT_MAX_MS)
+        : backoffMs < RETRY_MAX_MS
+          ? Date.now() + backoffMs
+          : this.nextCeilingTick()
     }
     this.arm(retry.dueAt)
+  }
+
+  private anyTimedOut(retry: InstanceRetry): boolean {
+    return [...retry.chats].some((id) => {
+      const session = this.input.sessions.get(id)
+      return session !== undefined && this.reattaches.timedOut(session)
+    })
+  }
+
+  /** The next ask was set before this timeout was known; one still running sets its own when it ends. */
+  private hastenTimedOut(
+    id: string,
+    open: StructuredAgentSessionHostSession,
+    instance: string,
+    retry: InstanceRetry
+  ): void {
+    if (
+      this.retries.get(instance) === retry &&
+      retry.dueAt !== null &&
+      retry.chats.has(id) &&
+      this.input.sessions.get(id) === open &&
+      this.reattaches.timedOut(open)
+    ) {
+      retry.dueAt = Math.min(retry.dueAt, Date.now() + RETRY_TIMED_OUT_MAX_MS)
+      this.arm(retry.dueAt)
+    }
   }
 
   /**
@@ -314,6 +346,7 @@ export class StructuredAgentSessionKeptOpens {
           void this.reattach(id, session, instance, retry)
           return
         }
+        this.reattaches.notKept(session)
         if (verdict !== 'unknown') {
           retry.chats.delete(id)
           this.waitingOn.delete(id)
@@ -336,6 +369,7 @@ export class StructuredAgentSessionKeptOpens {
     } finally {
       retry.reattaching.delete(open)
       this.endIfIdle(instance, retry)
+      this.hastenTimedOut(id, open, instance, retry)
     }
   }
 

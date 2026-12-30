@@ -8,7 +8,7 @@ import {
 } from '@/components/ui/dialog'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WslMoveTypingLockReason } from '../../../../shared/wsl-move/wsl-move-typing-lock'
+import type { WslMoveTypingLockReason } from '#shared/wsl-move/wsl-move-typing-lock'
 import { useWslMoveTypingLock } from './wsl-move-typing-lock'
 
 export function WslMoveTypingLockNotice({

@@ -5,11 +5,8 @@ import {
 import { applyDefaultOnStatusBarItems } from '../../../../shared/status-bar/status-bar-defaults'
 import { withoutTeammateViewActivityMarkSeeds } from '../../../../shared/agent-status/activity-marks/activity-mark-seeds'
 import { normalizeGitGraphFilters } from '../../../../shared/git/history/git-graph-filters'
-import { resolveStatusBarCompactChangeNoticeDismissed } from '../../../../shared/status-bar/status-bar-compact-change-notice'
 import { migrateExplorerDisplayRoots } from '../../../../shared/file-listing/file-explorer-display-root'
 import { getWorktreeCardModeProperties } from '../../../../shared/worktree/row-display/card-properties'
-import { isExistingPersistedProfile } from '../../../../shared/sidebar-list/sections/project-order-manual-default-notice'
-import { resolveUsagePercentageDisplayChangeNoticeDismissed } from '../../../../shared/status-bar/usage-percentage-display-change-notice'
 import { normalizePersistedWorkspaceStatuses } from '../../../../shared/workspace/status/workspace-statuses'
 import {
   normalizeNotificationsMutedByWorktree,
@@ -49,31 +46,6 @@ function resolveRightSidebarOpen(parsed: PersistedState, defaults: PersistedStat
     : defaults.ui.rightSidebarOpen
 }
 
-function resolveUsageDisplayNotices(parsed: PersistedState, onboarding: OnboardingState) {
-  const isExistingProfile = isExistingPersistedProfile({
-    repoCount: parsed.repos?.length ?? 0,
-    onboardingClosedAt: onboarding.closedAt,
-    ui: parsed.ui
-  })
-  // Only upgraded profiles on the new default need the usage-display notice.
-  const percentageNoticeDismissed = resolveUsagePercentageDisplayChangeNoticeDismissed({
-    rawDismissed: parsed.ui?.usagePercentageDisplayChangeNoticeDismissed,
-    rawUsagePercentageDisplay: parsed.ui?.usagePercentageDisplay,
-    isExistingProfile
-  })
-  const statusBarCompactChangeNoticeDismissed = resolveStatusBarCompactChangeNoticeDismissed({
-    rawDismissed: parsed.ui?.statusBarCompactChangeNoticeDismissed,
-    rawUsageMode: parsed.ui?.statusBarUsageMode,
-    isExistingProfile
-  })
-  return {
-    // Compact rollout notice supersedes the percentage notice.
-    usagePercentageDisplayChangeNoticeDismissed:
-      percentageNoticeDismissed || !statusBarCompactChangeNoticeDismissed,
-    statusBarCompactChangeNoticeDismissed
-  }
-}
-
 /** Whether the raw view must be repaired on disk before defaults hide its legacy Search shape. */
 function explorerViewNeedsSave(
   saved: unknown,
@@ -108,7 +80,6 @@ export function normalizeLoadedUiState(
     ui?.setupGuideSidebarDismissed,
     normalizedOnboarding
   )
-  const usageDisplayNotices = resolveUsageDisplayNotices(parsed, normalizedOnboarding)
   // Why here: a headless serve never runs the renderer, and its usage fetches read this list.
   const statusBarDefaultOn = applyDefaultOnStatusBarItems(ui)
   const cleanedActivityMarkSeeds = withoutTeammateViewActivityMarkSeeds(ui?.activityMarkSeeds)
@@ -119,10 +90,6 @@ export function normalizeLoadedUiState(
     explorerViewNeedsSave(ui.rightSidebarExplorerView, rightSidebarExplorerView, defaults) ||
     (ui.setupGuideSidebarDismissed !== setupGuideSidebarDismissed &&
       (setupGuideSidebarDismissed || ui.setupGuideSidebarDismissed !== undefined)) ||
-    ui.statusBarCompactChangeNoticeDismissed !==
-      usageDisplayNotices.statusBarCompactChangeNoticeDismissed ||
-    ui.usagePercentageDisplayChangeNoticeDismissed !==
-      usageDisplayNotices.usagePercentageDisplayChangeNoticeDismissed ||
     statusBarDefaultOn.needsSave ||
     cleanedActivityMarkSeeds !== ui.activityMarkSeeds
   ) {
@@ -141,7 +108,6 @@ export function normalizeLoadedUiState(
     rightSidebarTab: normalizeRightSidebarTab(ui?.rightSidebarTab),
     rightSidebarExplorerView,
     setupGuideSidebarDismissed,
-    ...usageDisplayNotices,
     setupGuideBrowserMilestoneMigrated:
       typeof ui?.setupGuideBrowserMilestoneMigrated === 'boolean'
         ? ui.setupGuideBrowserMilestoneMigrated

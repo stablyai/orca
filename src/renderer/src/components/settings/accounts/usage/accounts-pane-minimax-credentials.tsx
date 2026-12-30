@@ -12,7 +12,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '../../../ui/popover'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getAccountsMiniMaxRowKeywords } from '../accounts-minimax-search'
 import { UnsealedCredentialNotice } from '../../../provider-accounts/UnsealedCredentialNotice'
-import type { ProviderRateLimits } from '../../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { MiniMaxCredentialsModel } from './use-minimax-credentials'
 import {
   usageCredentialSealedElsewhere,

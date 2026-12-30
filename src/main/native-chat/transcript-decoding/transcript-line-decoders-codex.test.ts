@@ -1,7 +1,10 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { decodeCodexTranscriptLine } from './transcript-line-decoders-codex'
-import { mergeNativeChatMessages } from '#shared/native-chat/transcript/streaming/native-chat-merge'
+import {
+  applyAppend,
+  createNativeChatMerger
+} from '#shared/native-chat/transcript/streaming/native-chat-merge'
 import { withoutRecordedCodexScripts } from '#shared/native-chat/tools/native-chat-codex-script-rows'
 import { visibleNativeChatPendingSends } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 
@@ -38,8 +41,8 @@ describe('Codex standalone generated images', () => {
   const completed = (item: Record<string, unknown>) =>
     JSON.stringify({ type: 'event_msg', payload: { type: 'item_completed', item } })
   const decodeAll = (lines: string[]) =>
-    mergeNativeChatMessages(
-      [],
+    applyAppend(
+      createNativeChatMerger(),
       lines.flatMap((line, index) => decodeCodexTranscriptLine(line, `line-${index}`) ?? [])
     )
 
@@ -246,4 +249,19 @@ describe('Codex tools run from a script', () => {
     expect(rows.map(({ id }) => id)).toEqual(['l-0', 'exec-0', 'l-2'])
     expect(JSON.stringify(rows)).not.toContain('held back')
   })
+})
+
+it('keeps a failed Codex turn as a notice without adding a reply or importing it twice', () => {
+  const complete = (error: unknown) =>
+    JSON.stringify({
+      type: 'event_msg',
+      payload: { type: 'task_complete', turn_id: 'turn', error }
+    })
+  const line = complete({ codex_error_info: 'usage_limit_exceeded', message: 'Limit reached.' })
+  expect(decodeCodexTranscriptLine(line, 'id')).toMatchObject({
+    role: 'system',
+    blocks: [{ type: 'text', text: 'Limit reached.', tone: 'error' }]
+  })
+  expect(decodeCodexTranscriptLine(line, 'id', { historyImport: true })).toBeNull()
+  expect(decodeCodexTranscriptLine(complete(null), 'id')).toBeNull()
 })

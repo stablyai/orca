@@ -47,6 +47,9 @@ function canRunGitHubCliWithoutRepoCwd(args: string[]): boolean {
 }
 
 function isMissingCommandInWsl(stderr: string, command: string): boolean {
+  if (/\bHTTP \d{3}\b/i.test(stderr)) {
+    return false
+  }
   const s = stderr.toLowerCase()
   const c = command.toLowerCase()
   return s.includes(`${c}: command not found`) || s.includes(`${c}: not found`)

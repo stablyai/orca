@@ -1,5 +1,5 @@
 import type { Editor, JSONContent } from '@tiptap/core'
-import { memoizeStringResult } from '../../../../../../shared/collections/string-result-cache'
+import { memoizeStringResult } from '#shared/collections/string-result-cache'
 import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scanning/html-character-reference-decoder'
 
 // Literal `&` only parses differently before an entity name, `<` unless spaced (HTML, autolinks, MDX JSX), and `>` at a
@@ -7,13 +7,17 @@ import { decodeHtmlTextCharacterReferences } from '../../markdown/source-scannin
 const REDUNDANT_ENTITY = /&amp;(?!#?[A-Za-z0-9]+;|$)|&lt;(?=[ \t])|(?<=[^\s*+\-.)][ \t]+)&gt;/g
 const LITERAL_BY_ENTITY: Record<string, string> = { '&amp;': '&', '&lt;': '<', '&gt;': '>' }
 
+export type EncodeText = (text: string, node: JSONContent, parentNode?: JSONContent) => string
+
 /** Keep typed `&`, `<` and `>` literal where encoding them cannot change how the Markdown parses. */
-export function preserveLiteralProseEntities(editor: Editor): void {
+export function preserveLiteralProseEntities(
+  editor: Editor,
+  keepFormulas = (encodeText: EncodeText): EncodeText => encodeText
+): void {
   const manager = editor.markdown!
   // Depends on @tiptap/markdown's private text encoder and mark serializer; recheck on upgrade.
-  const encode: (text: string, node: JSONContent, parentNode?: JSONContent) => string =
-    manager['encodeTextForMarkdown'].bind(manager)
-  const encodeProse = (text: string, node: JSONContent, parentNode?: JSONContent): string => {
+  const encode: EncodeText = manager['encodeTextForMarkdown'].bind(manager)
+  const encodeProse: EncodeText = (text, node, parentNode) => {
     const encoded = encode(text, node, parentNode)
     // Unchanged output covers code, whose literal entity text must not be decoded.
     if (encoded === text) {
@@ -28,17 +32,18 @@ export function preserveLiteralProseEntities(editor: Editor): void {
       ? prose.replaceAll('\\](', '&#93;(')
       : prose
   }
+  const encodeText = keepFormulas(encodeProse)
   manager['encodeTextForMarkdown'] = (
     text: string,
     node: HeldText,
     parentNode?: JSONContent
   ): string => {
     if (!node.heldEdges || !text.trim()) {
-      return encodeProse(text, node, parentNode)
+      return encodeText(text, node, parentNode)
     }
     const [start, end] = node.heldEdges
     const inner = text.slice(start ? 1 : 0, end ? -1 : undefined)
-    return encodeEdgeSpaces(start) + encodeProse(inner, node, parentNode) + encodeEdgeSpaces(end)
+    return encodeEdgeSpaces(start) + encodeText(inner, node, parentNode) + encodeEdgeSpaces(end)
   }
   const renderNodes: RenderNodes = manager['renderNodesWithMarkBoundaries'].bind(manager)
   manager['renderNodesWithMarkBoundaries'] = ((nodes, parentNode, separator, level) =>

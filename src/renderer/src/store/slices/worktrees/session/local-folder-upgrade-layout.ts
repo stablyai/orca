@@ -1,7 +1,4 @@
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { replaceTabBuckets } from '../../../record-transitions/keyed-record-transitions'
 
 export function pickActiveId(

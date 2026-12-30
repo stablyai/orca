@@ -2,14 +2,32 @@ import { randomUUID, createHash } from 'node:crypto'
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   chatMovePath,
   discardChatFile,
   readChatChunk,
   stageChatChunk
 } from '../../../native-chat/agent-session-journal/forks/chat-move-file'
-import { withChatTransfer } from './chat-move-transfer'
+import { chatMoveInstallHeld } from '../../../updater/lifecycle/chat-move-install-hold'
+import type { RpcContext } from '../core'
+import { transferStep, withChatTransfer } from './chat-move-transfer'
+
+const here = randomUUID()
+const mocks = vi.hoisted(() => ({ snapshot: vi.fn(), host: vi.fn() }))
+vi.mock('../../hosts/platform-probe/host-descriptor', () => ({
+  loadOrCreateHostInstallationId: async () => here
+}))
+vi.mock('../../environments/catalog/runtime-environment-registry-root', () => ({
+  getRuntimeEnvironmentRegistryRoot: () => ''
+}))
+vi.mock('../../hosts/management/remote-server-updater', () => ({
+  getRemoteServerUpdaterSnapshot: mocks.snapshot
+}))
+vi.mock('./structured-sessions/creation/structured-agent-session-gate', () => ({
+  requireInstalledStructuredHost: mocks.host,
+  structuredCallerFor: () => ({ callerKey: 'person' })
+}))
 
 it('cancelling after the last write but before the lock leaves neither computer a chat file', async () => {
   const root = await mkdtemp(join(tmpdir(), 'move-'))
@@ -67,4 +85,82 @@ it('cancelling after the last write but before the lock leaves neither computer 
   } finally {
     await rm(root, { recursive: true, force: true })
   }
+})
+
+describe('files of a move on this computer', () => {
+  const bytes = Buffer.from('chat')
+  const piece = () => ({
+    id: randomUUID(),
+    byteLength: bytes.length,
+    sha256: createHash('sha256').update(bytes).digest('hex')
+  })
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these steps only read the runtime id
+  const ctx = { runtime: { parts: { host: { getRuntimeId: () => '' } } } } as unknown as RpcContext
+  let root: string
+  const step = (id: string, action: Parameters<typeof transferStep>[1]['step']) =>
+    transferStep(ctx, { id, installationId: here, step: action }, new AbortController().signal)
+  const stage = (id: string, file: ReturnType<typeof piece>) =>
+    step(id, { action: 'stage', file, offset: 0, data: bytes.toString('base64') })
+  const host = () => ({ deps: { journalDatabase: { stateDirectory: root } } })
+  const files = () => readdir(join(root, 'chat-moves'))
+
+  beforeEach(async () => {
+    root = await mkdtemp(join(tmpdir(), 'move-'))
+    await mkdir(join(root, 'chat-moves'))
+    mocks.snapshot.mockResolvedValue({ status: { state: 'idle' } })
+    mocks.host.mockImplementation(async () => host())
+  })
+  afterEach(async () => {
+    mocks.host.mockReset()
+    await rm(root, { recursive: true, force: true })
+  })
+
+  it('lets an install that already runs go on when it refuses a move', async () => {
+    const id = randomUUID()
+    mocks.snapshot.mockResolvedValue({ status: { state: 'downloaded', installing: true } })
+    expect(await step(id, { action: 'hold' })).toEqual({ reason: 'updating' })
+    expect(chatMoveInstallHeld()).toBe(false)
+    await step(id, { action: 'release' })
+  })
+
+  it('writes no late piece once the move was released', async () => {
+    const id = randomUUID()
+    await step(id, { action: 'hold' })
+    const ready = Promise.withResolvers<void>()
+    mocks.host.mockImplementationOnce(async () => {
+      await ready.promise
+      return host()
+    })
+    const late = stage(id, piece())
+    await vi.waitFor(() => expect(mocks.host).toHaveBeenCalled())
+    await step(id, { action: 'release' })
+    ready.resolve()
+    expect(await late).toEqual({ reason: 'changed' })
+    expect(await files()).toEqual([])
+  })
+
+  it('removes the files on a second release when the first one failed', async () => {
+    const id = randomUUID()
+    await step(id, { action: 'hold' })
+    await stage(id, piece())
+    mocks.host.mockRejectedValueOnce(new Error('busy'))
+    expect(await step(id, { action: 'release' })).toEqual({ reason: 'invalid' })
+    expect(await stage(id, piece())).toEqual({ reason: 'changed' })
+    expect(await files()).toHaveLength(1)
+    expect(await step(id, { action: 'release' })).toEqual({ ok: true })
+    expect(await files()).toEqual([])
+  })
+
+  it('never lets one move take over and delete the file of another', async () => {
+    const [first, second] = [randomUUID(), randomUUID()]
+    const file = piece()
+    await step(first, { action: 'hold' })
+    await step(second, { action: 'hold' })
+    expect(await stage(first, file)).toEqual({ size: bytes.length })
+    expect(await stage(second, file)).toEqual({ reason: 'changed' })
+    await step(second, { action: 'release' })
+    expect(await files()).toEqual([`in-${file.id}`])
+    await step(first, { action: 'release' })
+    expect(await files()).toEqual([])
+  })
 })

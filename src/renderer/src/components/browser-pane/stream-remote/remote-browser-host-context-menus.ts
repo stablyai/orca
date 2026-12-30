@@ -1,4 +1,4 @@
-import type { BrowserContextMenuTarget } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserContextMenuTarget } from '#shared/browser/guest-lifecycle/browser-guest-events'
 
 // The host reports the menu right after the forwarded press reaches the page; past this it opened none.
 const RIGHT_PRESS_MENU_WAIT_MS = 3_000

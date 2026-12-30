@@ -4,9 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { getDefaultSettings } from '../../../../../shared/orca-profiles/constants'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { markLiveCodexSessionsForRestart } from '@/lib/agent-session/accounts/codex/codex-session-restart'
 import {
   notifyConfirmedCodexRestartRecovery,
@@ -17,7 +17,7 @@ import * as processInspection from '@/runtime/hosted-terminals/inspection/runtim
 import * as rendererPlatform from '@/app-shell/platform/renderer-app-platform'
 import { verifyCodexBulkRestartConsentAtClaim } from './codex-bulk-restart-claim'
 import { queueValidatedCodexBulkRestarts } from './codex-bulk-restart-execution'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 
 const LEAF_1 = '11111111-1111-4111-8111-111111111111'
 const LEAF_2 = '22222222-2222-4222-8222-222222222222'
@@ -420,6 +420,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account B',
       previousAccountId: 'acct-a',
       nextAccountId: 'acct-b',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 
@@ -429,6 +430,7 @@ describe('codex bulk restart lifecycle, consent binding, and retargeting invaria
       nextAccountLabel: 'Account C',
       previousAccountId: 'acct-b',
       nextAccountId: 'acct-c',
+      resolvePreviousAccountLabel: String,
       owner: { kind: 'environment', environmentId: 'env-1' }
     })
 
