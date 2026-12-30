@@ -139,6 +139,10 @@ function toOptions(
   return options
 }
 
+function isExactFileMatch({ matchKind }: ExistingFileMatch): boolean {
+  return matchKind === 'exact-path' || matchKind === 'exact-basename'
+}
+
 function locationOf(target: QuickOpenQueryTarget): { location?: QuickOpenQueryTarget } {
   return target.line === undefined ? {} : { location: target }
 }
@@ -247,20 +251,19 @@ export function getTabEntryOptions(
   }
 
   const actionLimit = clampActionLimit(limit)
-  const target = preferListedQuickOpenTarget(
-    trimmed,
-    parseQuickOpenQueryTarget(trimmed),
-    fileList.files
-  )
+  const files = getPreparedQuickOpenFiles(fileList.files)
+  const findFiles = (text: string) => findExistingFileMatches(text, files, Math.max(actionLimit, 1))
+  const filesAsTyped = findFiles(trimmed)
+  // A file with exactly the typed name comes before a line in a file with a shorter one.
+  const target = filesAsTyped.some(isExactFileMatch)
+    ? { pathQuery: trimmed }
+    : preferListedQuickOpenTarget(trimmed, parseQuickOpenQueryTarget(trimmed), fileList.files)
   const namesLine = target.line !== undefined
-  const existingFiles = findExistingFileMatches(
-    target.pathQuery,
-    getPreparedQuickOpenFiles(fileList.files),
-    Math.max(actionLimit, 1)
-  ).map((file) => ({ ...file, ...locationOf(target) }))
-  const exactExistingFiles = existingFiles.filter(
-    (file) => file.matchKind === 'exact-path' || file.matchKind === 'exact-basename'
-  )
+  const existingFiles =
+    target.pathQuery === trimmed
+      ? filesAsTyped
+      : findFiles(target.pathQuery).map((file) => ({ ...file, ...locationOf(target) }))
+  const exactExistingFiles = existingFiles.filter(isExactFileMatch)
 
   if (domainReadiness === 'failed') {
     const failure = blockedOption(

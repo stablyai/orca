@@ -172,7 +172,7 @@ describe('tab create entry file locations', () => {
     await ensureListedDomainParserLoaded()
     const files = {
       ...EMPTY_FILES,
-      files: ['src/cart.ts', 'packages/web/src/app.ts', 'plan:12.md']
+      files: ['src/cart.ts', 'packages/web/src/app.ts', 'docs/plan:12.md', 'log/cart.ts:12']
     }
     const optionsFor = (query: string) =>
       getTabEntryOptions(query, files, 4, { allowAbsolutePaths: true }).map(
@@ -191,7 +191,14 @@ describe('tab create entry file locations', () => {
       { kind: 'absolute-file', filePath: '/repo/src/cart.ts', location: { line: 12 } }
     ])
     expect(optionsFor('src/missing.ts:12').map(({ kind }) => kind)).toEqual(['search'])
-    expect(optionsFor('plan:12.md')[0]).not.toHaveProperty('location')
+    for (const [query, relativePath] of [
+      ['docs/plan:12.md', 'docs/plan:12.md'],
+      ['cart.ts:12', 'log/cart.ts:12']
+    ]) {
+      const [first] = optionsFor(query)
+      expect(first).toMatchObject({ kind: 'existing-file', relativePath })
+      expect(first).not.toHaveProperty('location')
+    }
     expect(optionsFor('localhost:3000')).toEqual([
       { kind: 'host-url', url: 'http://localhost:3000/' }
     ])

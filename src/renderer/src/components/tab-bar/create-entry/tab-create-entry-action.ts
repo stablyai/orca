@@ -1,4 +1,5 @@
 import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
+import { openQuickOpenFile } from '@/components/file-actions/quick-open/quick-open-file-navigation'
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
 import { joinPath } from '@/lib/path'
@@ -16,7 +17,6 @@ import {
   type SearchUrlOptions
 } from '../../../../../shared/browser/navigation/browser-url'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
-import { openQuickOpenFile } from '../../file-actions/quick-open/quick-open-file-navigation'
 import { openWorkspaceBrowserTab } from '@/lib/browser/workspace/workspace-browser-tab-open'
 import {
   classifyTabEntryQuery,
