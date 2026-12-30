@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { askChatMove } from '@/runtime/native-chat/chat-move-runs'
 import {
   EXECUTION_HOST_LABEL_FIELDS,
@@ -17,6 +17,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { ChatMoveCheckResult } from '#shared/rpc-contract/chat-move/chat-move-check'
+import { createChatMoveChecks } from './chat-move-checks'
 import { isMoveHost, type MovableChat } from './native-chat-move-context'
 import type { ChatMoveReason } from './native-chat-move-words'
 
@@ -58,7 +59,6 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
   const statuses = useRuntimeStatusByEnvironmentId()
   const [thisComputer, setThisComputer] = useState<string>()
   const [answers, setAnswers] = useState<ReadonlyMap<string, ChatMoveCheckResult>>(new Map())
-  const [round, setRound] = useState(0)
   const [late, setLate] = useState(false)
   useEffect(() => {
     let current = true
@@ -76,26 +76,35 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
 
   // A chat on a server can only come here, so this computer asks for it.
   const asked = from === null ? Object.keys(names) : [from]
-  const reachable = asked.filter((id) => {
-    const state = runtimeHostConnectionStateForEntry(statuses.get(id))
-    return state === 'connected' || state === 'workspace-window-closed'
-  })
-  const askKey = reachable.join('\n')
+  // By computer: its name with the connection it has now, for those that can be asked.
+  const reachable = new Map(
+    asked.flatMap((id) => {
+      const entry = statuses.get(id)
+      const state = runtimeHostConnectionStateForEntry(entry)
+      return state === 'connected' || state === 'workspace-window-closed'
+        ? [[id, `${id} ${entry?.connectionGeneration ?? 0}:${entry?.hostContactEpoch ?? 0}`]]
+        : []
+    })
+  )
+  const checks = useRef<ReturnType<typeof createChatMoveChecks>>(null)
   useEffect(() => {
-    const controller = new AbortController()
-    for (const id of askKey ? askKey.split('\n') : []) {
-      void askChatMove<ChatMoveCheckResult>(
-        'chatMove.check',
-        { sessionId, from, to: from === null ? id : null },
-        controller.signal
-      ).then((answer) => {
-        if (!controller.signal.aborted) {
-          setAnswers((latest) => new Map(latest).set(id, answer))
-        }
-      })
-    }
-    return () => controller.abort()
-  }, [askKey, from, round, sessionId])
+    const asking = createChatMoveChecks(
+      (key, signal) =>
+        askChatMove(
+          'chatMove.check',
+          { sessionId, from, to: from === null ? key.split(' ')[0] : null },
+          signal
+        ),
+      setAnswers
+    )
+    checks.current = asking
+    return () => asking.reach([])
+  }, [from, sessionId])
+  const askKeys = [...reachable.values()].join('\n')
+  useEffect(
+    () => checks.current?.reach(askKeys ? askKeys.split('\n') : []),
+    [askKeys, from, sessionId]
+  )
 
   // The answer doesn't say whose Git is too old, so the chat's own computer is asked alone.
   const [ownGitTooOld, setOwnGitTooOld] = useState(false)
@@ -125,10 +134,11 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
   }, [from, sessionId, someGitTooOld, target])
 
   const reasonOf = (id: string): MoveComputer['reason'] => {
-    if (!reachable.includes(id)) {
+    const key = reachable.get(id)
+    if (key === undefined) {
       return 'offline'
     }
-    const answer = answers.get(id)
+    const answer = answers.get(key)
     return answer ? ('reason' in answer ? answer.reason : undefined) : null
   }
   const others = Object.entries(names).map(([id, label]): MoveComputer => ({
@@ -158,8 +168,8 @@ export function useChatMoveComputers({ sessionId, target }: MovableChat) {
     ownGitTooOld,
     thisComputer: thisComputer ?? '',
     askAgain: () => {
-      setAnswers(new Map())
-      setRound((latest) => latest + 1)
+      checks.current?.reach([])
+      checks.current?.reach([...reachable.values()])
     }
   }
 }

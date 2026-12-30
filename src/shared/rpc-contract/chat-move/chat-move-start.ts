@@ -14,8 +14,7 @@ export const ChatMoveStartParams = lazyZodSchema(() =>
   ChatMoveCheckParams.options[0].omit({ trial: true }).extend({
     action: z.enum(['start', 'resolve', 'retry', 'keep']),
     sourceLabel: ChatMoveLockParams.shape.label,
-    targetLabel: ChatMoveLockParams.shape.label,
-    confirmCommands: z.boolean().optional()
+    targetLabel: ChatMoveLockParams.shape.label
   })
 )
 export type ChatMoveStartParams = z.infer<typeof ChatMoveStartParams>
@@ -24,10 +23,7 @@ export const ChatMoveStep = lazyZodSchema(() =>
   z.discriminatedUnion('action', [
     ChatMovePackParams.extend({ action: z.literal('copy'), targetSessionId: z.uuid() }),
     ChatMovePackParams.extend({ action: z.literal('inspect'), installationId: z.uuid() }),
-    ChatMoveIdentity.extend({
-      action: z.literal('stop'),
-      confirm: z.boolean()
-    }),
+    ChatMoveIdentity.extend({ action: z.literal('stop') }),
     ChatMoveIdentity.extend({ action: z.literal('end') }),
     ChatMoveLockParams.extend({
       action: z.literal('lock'),

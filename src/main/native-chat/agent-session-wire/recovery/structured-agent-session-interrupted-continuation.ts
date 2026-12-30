@@ -11,12 +11,7 @@ import {
   type StructuredAgentSessionContinuationOutcome
 } from './structured-agent-session-restart-continuation'
 
-type InterruptedContinuationHost = Omit<
-  StructuredAgentSessionContinuationHost,
-  'stillResumable'
-> & {
-  cameFromElsewhere: (sessionId: string) => boolean
-}
+type InterruptedContinuationHost = Omit<StructuredAgentSessionContinuationHost, 'stillResumable'>
 
 export type StructuredAgentSessionInterruptedContinuationOutcome = {
   sessionId: string
@@ -57,13 +52,12 @@ export async function continueInterruptedStructuredAgentSessionTurn(
   const stillCut = async (): Promise<boolean> => (await readCut()) !== undefined
   const continuationId = interruptedContinuationId(sessionId, turnItemId, host.now(), input.nonce)
   try {
-    const cutByMove = (await readCut())?.cause === 'move'
-    const chatMove = host.cameFromElsewhere(sessionId) ? 'there' : 'here'
+    const cut = await readCut()
     const started = await startStructuredAgentSessionContinuation(
       // A paired client may time out before provider startup completes.
       { ...continuationDeps(host, stillCut), answerAtAcceptance: true },
       sessionId,
-      cutByMove ? { chatMove } : (input.offer ?? {}),
+      cut?.cause === 'move' ? { chatMove: cut.cameAlong ? 'there' : 'here' } : (input.offer ?? {}),
       continuationId
     )
     if ('verdict' in started) {

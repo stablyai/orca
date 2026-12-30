@@ -1,4 +1,4 @@
-import { Suspense, useContext, useState } from 'react'
+import { Suspense, useContext, useRef, useState } from 'react'
 import { ChevronDown, Server } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { Button } from '@/components/ui/button'
@@ -37,9 +37,11 @@ export function NativeChatMoveButton({
 }): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
+  const button = useRef<HTMLButtonElement>(null)
   return (
     <>
       <Button
+        ref={button}
         type="button"
         variant="ghost"
         size="chat-footer"
@@ -60,7 +62,12 @@ export function NativeChatMoveButton({
       </Button>
       {open ? (
         <Suspense fallback={null}>
-          <NativeChatMoveDialog chat={chat} repoId={repoId} onClose={() => setOpen(false)} />
+          <NativeChatMoveDialog
+            chat={chat}
+            repoId={repoId}
+            opener={button}
+            onClose={() => setOpen(false)}
+          />
         </Suspense>
       ) : null}
     </>

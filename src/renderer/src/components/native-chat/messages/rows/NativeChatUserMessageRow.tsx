@@ -1,3 +1,4 @@
+import { compareAgentJournalPositions } from '#shared/agent-session/journal/agent-session-journal-position'
 import { MovedChatPicturesContext, PictureElsewhere } from '../../move/moved-chat-pictures'
 import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
@@ -158,7 +159,9 @@ export function NativeChatUserMessageRow({
   const folded = useFoldedIntoBotRequest(from)
   const movedPictures = useContext(MovedChatPicturesContext)
   const picturesOn =
-    movedPictures && message.timestamp !== null && message.timestamp < movedPictures.arrivedAt
+    movedPictures &&
+    message.journalPosition &&
+    compareAgentJournalPositions(message.journalPosition, movedPictures.arrival) < 0
       ? movedPictures.computer
       : undefined
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
