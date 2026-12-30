@@ -4,7 +4,8 @@ import { AddCliLoginButton, cliLoginIsSaved } from '../add-cli-login'
 import { readingNeedsSignIn } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import { AccountCard } from '../account-card'
 import { SignInStepsButton } from '../account-problem'
-import { systemDefaultLabel } from '../system-default-label'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
+import { cliLoginHint } from '../cli-login-hint'
 import { codexSystemDefaultProblem } from './codex-sign-in-again'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
@@ -19,8 +20,7 @@ import type { AccountsPaneSectionModel } from '../accounts-pane-types'
 
 function systemDefaultIdentity(model: AccountsPaneSectionModel, t: Translate): string {
   return joinAccountDetails([
-    'Codex',
-    systemDefaultLabel(t),
+    cliLoginLabel('codex', t),
     model.systemCodexIdentity?.email,
     model.accountRuntime.label
   ])
@@ -62,7 +62,7 @@ export function renderCodexSystemDefaultButton(
     codexAccounts,
     isRemoteAccountScope
   )
-  const name = systemDefaultLabel(t)
+  const name = cliLoginLabel('codex', t)
   const email = systemCodexIdentity?.authKind === 'oauth' ? systemCodexIdentity.email : null
   const includesWsl = clearsHiddenWslLanes(systemDefaultLanes)
   const reading =
@@ -73,13 +73,13 @@ export function renderCodexSystemDefaultButton(
           runtime: accountRuntime.runtime,
           wslDistro: accountRuntime.wslDistro ?? null
         })
-  const canAdd =
-    Boolean(email) &&
-    !systemCodexNeedsSignIn &&
-    !(reading && readingNeedsSignIn(reading)) &&
-    !cliLoginIsSaved('codex', model)
-  // `pausedAccounts` is set only while automatic switching is on; WSL accounts never switch automatically.
-  const automaticSwitchingOn = accountRuntime.runtime === 'host' && !!model.pausedAccounts
+  const signedOut = systemCodexNeedsSignIn || Boolean(reading && readingNeedsSignIn(reading))
+  const canAdd = Boolean(email) && !signedOut && !cliLoginIsSaved('codex', model)
+  // WSL and older hosts report no identity; a successful reading proves a login there.
+  const signInFound = systemCodexIdentity
+    ? systemCodexIdentity.hasAuth && systemCodexIdentity.authKind !== 'none'
+    : reading?.status === 'ok'
+  const hint = signInFound && !signedOut ? cliLoginHint('codex', model, t) : undefined
   return (
     <AccountCard
       title={email ?? name}
@@ -101,14 +101,8 @@ export function renderCodexSystemDefaultButton(
       active={systemCodexActive && model.codexAccountsLoaded !== false}
       problem={codexSystemDefaultProblem(model, t)}
       action={codexSystemDefaultSignIn(model, t)}
-      notes={[
-        automaticSwitchingOn
-          ? t(
-              'accounts.automaticSwitch.codexSystemDefaultNote',
-              'Automatic switching only moves to accounts saved in Orca.'
-            )
-          : null
-      ]}
+      notes={[hint]}
+      fullFacts={hint ? [hint] : undefined}
       facts={email && !includesWsl ? [name] : undefined}
       detail={
         email && includesWsl
