@@ -140,11 +140,9 @@ function fadeOut(
       layer.append(copy)
     }
   }
-  if (look.over) {
-    content.append(layer)
-  } else {
-    content.prepend(layer)
-  }
+  layer.style.zIndex = look.over ? '1' : ''
+  // Always first: what follows the rows is read as part of the chat.
+  content.prepend(layer)
   const fade = layer.animate([{ opacity: 1 }, { opacity: 0 }], {
     ...look.timing,
     fill: 'forwards'
