@@ -117,7 +117,7 @@ export function TaskPageLinearIssueDialog({
           </button>
         </div>
 
-        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-sleek px-6 py-4 gap-3">
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-y-auto scrollbar-sleek px-6 py-4 gap-3">
           {team.hint}
           <ImeInput
             autoFocus
