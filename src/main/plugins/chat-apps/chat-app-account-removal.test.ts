@@ -6,7 +6,12 @@ import type { Bot } from '#shared/bot-types'
 import type { BotController } from '../../bots/core/bot-controller'
 import type { BotMessagingHosts } from '../../runtime/agent-session/bots/bot-removal'
 import { installTestPlugin } from '../plugin-service.test-fixture'
-import { APP, chatAppTestWorld, noConversations } from './chat-app-accounts.test-fixture'
+import {
+  APP,
+  chatAppTestWorld,
+  emptyInbox,
+  noConversations
+} from './chat-app-accounts.test-fixture'
 
 describe('Removing the accounts of a chat app', () => {
   const world = chatAppTestWorld()
@@ -15,6 +20,10 @@ describe('Removing the accounts of a chat app', () => {
     'leaves no login behind: %s',
     async (way) => {
       const { keeper, account } = await world.connected({ token: 'xoxo-secret' })
+      const wasOpen: boolean[] = []
+      vi.spyOn(emptyInbox, 'leave').mockImplementation(async () => {
+        wasOpen.push(!world.plugin.last.closed)
+      })
       const file = join(world.folder, 'accounts.enc')
       expect(readFileSync(file, 'utf8')).not.toContain('xoxo-secret')
       if (way === 'disconnect') {
@@ -26,6 +35,8 @@ describe('Removing the accounts of a chat app', () => {
         await vi.waitFor(() => expect(keeper.list()).toEqual([]))
       }
       await vi.waitFor(() => expect(keeper.list()).toEqual([]))
+      // Else what stands in the chat for its open questions stays there for good.
+      expect(wasOpen).toEqual([true])
       expect(world.plugin.last.closed).toBe(true)
       expect(existsSync(file)).toBe(false)
       expect(world.cleared).toEqual([`acme.my-app ${account}`])
