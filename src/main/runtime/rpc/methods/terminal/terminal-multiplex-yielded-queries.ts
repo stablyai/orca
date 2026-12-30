@@ -14,6 +14,7 @@ import { getOutputAfterSnapshotSeq } from './terminal-stream-replay'
 const YIELDED_QUERY_MAX_AGE_MS = 5_000
 // Room for a full-screen program's whole start-up burst, so its mode queries cannot evict the fence it waits on.
 const YIELDED_QUERY_MAX_ENTRIES = 64
+const CANCEL_BYTE = 0x18
 
 /** `discarded`: main dropped the carrying output unsent, so the next covering snapshot owes the replay.
  * `stateful`: the reply depends on screen or mode state, so only the snapshot it was buffered behind can replay it. */
@@ -49,15 +50,16 @@ export function recordYieldedTerminalQueries(
   }
   // Why: frames split large events with per-slice seqs, so settle by each query's own end seq; transformed text can't map offsets to seq.
   const mapsToSeq = (meta.rawLength ?? data.length) === data.length
+  const isBehindImage =
+    meta.seq - (meta.rawLength ?? data.length) < (stream.recoveryImage?.seq ?? 0)
   const { queries, state } = scanTerminalReplyQuerySequences(
     data,
     meta.seq - data.length,
-    mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+    mapsToSeq ? stream.yieldedQueryScan : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
+    isBehindImage ? { ascii: false, anyReport: true } : undefined
   )
   stream.yieldedQueryScan = mapsToSeq ? state : EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
   const at = Date.now()
-  const isBehindImage =
-    meta.seq - (meta.rawLength ?? data.length) < (stream.recoveryImage?.seq ?? 0)
   for (const query of queries) {
     const seq = mapsToSeq ? query.endSeq : meta.seq
     if (isStatelessRendererReplyCsiQuery(query.data)) {
@@ -186,10 +188,12 @@ function isSnapshotQueryReplayFrame(frame: TerminalOutputFrameChunk): boolean {
 }
 
 /** Replays still queued for an older snapshot would re-enter its stale escape tail; the newer snapshot re-replays them. */
-function purgeQueuedSnapshotQueryReplays(stream: TerminalMultiplexStream): void {
+function purgeQueuedSnapshotQueryReplays(
+  stream: TerminalMultiplexStream
+): TerminalOutputFrameChunk[] {
   const purged = stream.ackPendingOutput.filter(isSnapshotQueryReplayFrame)
   if (purged.length === 0) {
-    return
+    return purged
   }
   stream.ackPendingOutput = stream.ackPendingOutput.filter(
     (frame) => !isSnapshotQueryReplayFrame(frame)
@@ -198,6 +202,7 @@ function purgeQueuedSnapshotQueryReplays(stream: TerminalMultiplexStream): void 
     stream.ackPendingOutputBytes -= frame.bytes.byteLength
   }
   markYieldedQueriesDiscardedInFrames(stream, purged)
+  return purged
 }
 
 function queryReplayFrames(
@@ -266,13 +271,17 @@ export function replaySnapshotCoveredQueries(
   stream: TerminalMultiplexStream,
   chunks: readonly TerminalOutputChunk[],
   snapshotSeq: number | undefined,
-  pendingEscapeTailAnsi?: string
+  pendingEscapeTailAnsi?: string,
+  isSameSnapshot = false
 ): void {
   if (typeof snapshotSeq !== 'number') {
     return
   }
-  purgeQueuedSnapshotQueryReplays(stream)
-  if (stream.yieldedQueries.length === 0) {
+  const [firstPurged] = purgeQueuedSnapshotQueryReplays(stream)
+  // The CAN of an earlier replay went out already, so this snapshot's escape tail must still follow it.
+  const owesEscapeTail =
+    isSameSnapshot && firstPurged !== undefined && firstPurged.bytes[0] !== CANCEL_BYTE
+  if (stream.yieldedQueries.length === 0 && !owesEscapeTail) {
     return
   }
   const isDiscardedCovered = (query: YieldedTerminalQuery): boolean =>
@@ -317,7 +326,7 @@ export function replaySnapshotCoveredQueries(
       }
     }
   }
-  if (replays.length === 0) {
+  if (replays.length === 0 && !owesEscapeTail) {
     return
   }
   const frames = queryReplayFrames(replays, pendingEscapeTailAnsi)

@@ -203,7 +203,8 @@ function resumedOsc(input: string, body: number): { end: number; retained?: stri
   return change ? { end, retained: `\x1b]${id};${slots.join(';')}\x1b\\` } : { end }
 }
 
-type Recovery = { ascii: boolean; resume?: boolean }
+/** `anyReport`: every form that xterm answers, not only the usual ones, and clipboard writes. */
+type Recovery = { ascii: boolean; resume?: boolean; anyReport?: boolean }
 type StringEnd = { endIndex: number; matches: boolean; retained?: string }
 const PARTIAL: StringEnd = { endIndex: -1, matches: false }
 
@@ -212,7 +213,7 @@ function scanOsc(input: string, start: number, body: number, recovery?: Recovery
   if (osc.kind === 'match') {
     return { endIndex: osc.endIndex - 1, matches: true }
   }
-  if (recovery?.resume) {
+  if (recovery?.resume || recovery?.anyReport) {
     const extra = resumedOsc(input, body)
     if (extra) {
       return { endIndex: extra.end, matches: true, retained: extra.retained }
@@ -239,7 +240,7 @@ function isDcsRequest(input: string, body: number, recovery?: Recovery): boolean
 
 // Return only the controls executed inside a report. A non-query must pass through untouched.
 function csiRemainder(csi: string, consumed: number, recovery?: Recovery): string | undefined {
-  if (isReplayableCsi(csi)) {
+  if (isReplayableCsi(csi) || (recovery?.anyReport && isResumedReport(csi))) {
     return ''
   }
   if (recovery?.resume && isResumedReport(csi.replace(CSI_CONTROLS, ''))) {

@@ -46,7 +46,13 @@ export type TerminalSubscribeBinaryState = {
   pendingOutputBytes: number
   pendingOutputOverflowed: boolean
   /** The first image sent, until output past it arrives; a daemon's image can be ahead of the output. */
-  firstImage?: { seq: number; escapeTail: string; numbering: number } | null
+  firstImage?: {
+    seq: number
+    escapeTail: string
+    /** An escape the image ends in that was not sent with it; what follows the image needs it first. */
+    unsentEscapeTail: string
+    numbering: number
+  } | null
   readonly pendingQuerySequences: TerminalReplyQuerySequence[]
   pendingQueryOverflowed: boolean
   canSeedHeadlessFromRenderer?: boolean

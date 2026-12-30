@@ -113,7 +113,8 @@ it.each([
   'has the viewer answer every query its initial snapshot covers once, in output order, when they reach the server %s it',
   async (_when, late) => {
     const view = await attachToHiddenPty()
-    const output = '$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c'
+    // Late output would answer in any form that a terminal accepts, so handing it back must too.
+    const output = `$ \x1b[6n\x1b[?2004$p\x1b[?u\x1b[c${late ? '\x1b[06n\x9b6n\x9bc' : ''}`
     if (late) {
       vi.spyOn(view.runtime.parts.screens, 'serializeTerminalBuffer').mockResolvedValue({
         data: '$ ',
@@ -133,7 +134,8 @@ it.each([
       '\x1b[1;3R',
       '\x1b[?2004;2$y',
       '\x1b[?0u',
-      '\x1b[?1;2c'
+      '\x1b[?1;2c',
+      ...(late ? ['\x1b[1;3R', '\x1b[1;3R', '\x1b[?1;2c'] : [])
     ])
     expect(await view.hostRepliesSettled()).toEqual([])
   }

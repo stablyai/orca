@@ -52,7 +52,14 @@ export function takeOutputAfterRecoveryImage(
   const rest = isShown ? null : cutFrameAtSnapshot(stream, frame, image.seq)
   if (rest !== frame) {
     // The viewer has shown nothing past the image yet, so its parser still holds the image's escape tail.
-    replaySnapshotCoveredQueries(connection, stream, [], image.seq, image.pendingEscapeTailAnsi)
+    replaySnapshotCoveredQueries(
+      connection,
+      stream,
+      [],
+      image.seq,
+      image.pendingEscapeTailAnsi,
+      true
+    )
   }
   return rest
 }

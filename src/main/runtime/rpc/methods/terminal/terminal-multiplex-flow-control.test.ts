@@ -601,6 +601,35 @@ it.each([
   ])
 })
 
+it('finishes the color a pushed image ends in when credit cut the query sent before it', async () => {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 5
+  const stream = await open(1)
+  markHiddenRendererPty(stream.ptyId)
+  const parts = ['one\x1b[c', '\x1b[3']
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockResolvedValueOnce({
+    data: 'one',
+    pendingEscapeTailAnsi: '\x1b[3',
+    cols: 80,
+    rows: 24,
+    seq: parts.join('').length,
+    source: 'headless'
+  })
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  events.length = 0
+  for (const data of [...parts, '1mred']) {
+    runtime.parts.ingestion.onPtyData(stream.ptyId, data, Date.now())
+    stream.outputBatcher.flush()
+  }
+  for (let ack = 0; ack < 5; ack += 1) {
+    receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  }
+
+  const sent = events.map((event) => (Array.isArray(event) ? event[1] : '')).join('')
+  expect(sent.endsWith('\x1b[31mred')).toBe(true)
+})
+
 it.each([
   ['nothing waits', 8 * 1024 * 1024, 'abcdef\x1b[5n<requested image><recovery image>\x1b[c'],
   ['older output waits', 6, 'abcdef<requested image><recovery image>\x1b[5n\x1b[c']

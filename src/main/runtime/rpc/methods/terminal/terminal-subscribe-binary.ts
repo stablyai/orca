@@ -175,7 +175,8 @@ export async function runTerminalBinarySubscription(args: TerminalSubscriptionAr
         const scan = scanTerminalReplyQuerySequences(
           data,
           meta.seq - rawLength,
-          pendingQueryScanState
+          pendingQueryScanState,
+          { ascii: false, anyReport: true }
         )
         pendingQueryScanState = scan.state
         for (const query of scan.queries) {

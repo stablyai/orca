@@ -62,7 +62,19 @@ export function pushLiveOutput(
     !image ||
     image.numbering !== numbering ||
     typeof seq !== 'number' ||
-    seq - (rawLength ?? chunk.data.length) >= image.seq ||
+    seq - (rawLength ?? chunk.data.length) > image.seq
+  ) {
+    state.firstImage = null
+    state.outputBatcher.push(chunk.data, chunk.meta)
+    return
+  }
+  if (image.unsentEscapeTail) {
+    state.outputBatcher.push(image.unsentEscapeTail)
+    image.escapeTail = image.unsentEscapeTail
+    image.unsentEscapeTail = ''
+  }
+  if (
+    seq - (rawLength ?? chunk.data.length) === image.seq ||
     // Rewritten output has no positions to cut at.
     (transformed && seq > image.seq)
   ) {
@@ -252,8 +264,8 @@ async function publishSnapshot(
   let snapshotOutputSeq = serialized?.seq
   // Phones have no escape-tail field: end the image in it so the next live chunk finishes the escape.
   // An overflowed replay drops the live bytes that would complete it.
-  let escapeTail =
-    isMobile && !initialOutputOverflowed ? (serialized?.pendingEscapeTailAnsi ?? '') : ''
+  let imageEscapeTail = serialized?.pendingEscapeTailAnsi ?? ''
+  let escapeTail = isMobile && !initialOutputOverflowed ? imageEscapeTail : ''
   emit({
     type: 'subscribed',
     streamId: state.streamId,
@@ -318,6 +330,7 @@ async function publishSnapshot(
     state.pendingOutputBytes = trimmed.bytes
     snapshotOutputSeq = recovery.seq
     escapeTail = '' // The recovery image replaced the screen that ended in this tail.
+    imageEscapeTail = recovery.escapeTail ?? ''
   }
   streamToken?.ledger?.anchor(initialOutputOverflowed ? undefined : snapshotOutputSeq, escapeTail)
   state.buffering = false
@@ -330,7 +343,14 @@ async function publishSnapshot(
     initialOutputOverflowed ? Infinity : snapshotOutputSeq
   )
   state.firstImage =
-    typeof snapshotOutputSeq === 'number' ? { seq: snapshotOutputSeq, escapeTail, numbering } : null
+    typeof snapshotOutputSeq === 'number'
+      ? {
+          seq: snapshotOutputSeq,
+          escapeTail,
+          unsentEscapeTail: escapeTail ? '' : imageEscapeTail,
+          numbering
+        }
+      : null
   state.pendingOutputBytes = 0
   state.outputBatcher.flush()
 }

@@ -43,6 +43,8 @@ type PhonePublication = {
   pendingOutput?: TerminalOutputChunk[]
   /** Output from this position on that reaches the server only once the stream is live. */
   lateFrom?: number
+  /** Other clients of this subscription are not sent the escape their image ends in. */
+  isMobile?: boolean
 }
 
 function queryAt(data: string, startSeq: number): TerminalReplyQuerySequence {
@@ -70,7 +72,8 @@ async function publishToPhone({
   pendingQuery,
   creditRecovery,
   pendingOutput = [],
-  lateFrom
+  lateFrom,
+  isMobile = true
 }: PhonePublication = {}): Promise<string[]> {
   const model = new HeadlessEmulator({ cols: 30, rows: 4 })
   await model.write(beforeCut)
@@ -135,7 +138,7 @@ async function publishToPhone({
     clientId: undefined,
     viewer: { deviceId: undefined, followsHostRespawn: false },
     pairedDeviceId: undefined,
-    isMobile: true,
+    isMobile,
     supportsDesktopViewportClaims: false,
     supportsWriteUnavailable: false,
     missingHeadlessStateBeforeMobileFit: false,
@@ -223,15 +226,16 @@ async function expectPhoneMatchesDesktop(
 
 describe('phone terminal snapshot cut inside an escape', () => {
   it.each([
-    ['nothing new', 'one\r\ntwo\r\n', ''],
-    ['another line', 'one\r\ntwo\r\n', 'three'],
-    ['the end of a color', BEFORE_CUT, AFTER_CUT]
+    ['nothing new', 'one\r\ntwo\r\n', '', true],
+    ['another line', 'one\r\ntwo\r\n', 'three', true],
+    ['the end of a color', BEFORE_CUT, AFTER_CUT, true],
+    ['the end of a color to a client that is no phone', BEFORE_CUT, AFTER_CUT, false]
   ])(
     'draws output once when the snapshot was ahead of it, and it adds %s',
-    async (_what, beforeCut, afterCut) => {
+    async (_what, beforeCut, afterCut, isMobile) => {
       const pendingQuery = queryAt('\x1b[6n', 5)
       const { phone, cursorReplies } = await writePhone(
-        await publishToPhone({ beforeCut, afterCut, lateFrom: 5, pendingQuery })
+        await publishToPhone({ beforeCut, afterCut, lateFrom: 5, pendingQuery, isMobile })
       )
       await expectPhoneMatchesDesktop(phone, beforeCut + afterCut)
       expect(cursorReplies).toBe(1)
