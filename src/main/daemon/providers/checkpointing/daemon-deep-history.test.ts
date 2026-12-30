@@ -89,6 +89,37 @@ it.each([
   }
 )
 
+it.each([
+  [50_000, ''],
+  [50_000, '\x1b[2J\x1b[3J\x1b[H'],
+  [5000, '\x1b[2J\x1b[3J\x1b[H']
+])('repairs output of a lost reply at quit, depth %i, after %j', async (depth, clear) => {
+  readHistoryDepthFrom(() => depth)
+  const sessionId = 'gap'
+  await harness.adapter.spawn({ ...size, sessionId })
+  await print(sessionId, 0, 4000)
+  await harness.adapter.spawn({ ...size, sessionId })
+  const { checkpoints, client } = harness.adapter['parts']
+  await print(sessionId, 4000, 4100)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+
+  harness.subprocess.emitData(clear)
+  await print(sessionId, 4100, 4200)
+  const request = client.request.bind(client)
+  vi.spyOn(client, 'request').mockImplementationOnce(async (...args) => {
+    await request(...args)
+    throw new Error('lost reply')
+  })
+  await expect(checkpoints.writeSessionCheckpoint(sessionId, periodic)).rejects.toThrow('lost')
+  await print(sessionId, 4200, 4300)
+  await checkpoints.writeSessionCheckpoint(sessionId, periodic)
+  await print(sessionId, 4300, 4400)
+  await harness.adapter.disconnectOnly()
+
+  const saved = await harness.adapter['parts'].historyReader!.detectColdRestore(sessionId)
+  expect(rowsIn(saved?.snapshotAnsi)).toEqual(upTo(4400).slice(clear ? 4100 : 0))
+})
+
 it('keeps a joined burst within the chosen depth', async () => {
   readHistoryDepthFrom(() => 25_000)
   const sessionId = 'bounded'

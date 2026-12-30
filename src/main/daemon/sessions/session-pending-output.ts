@@ -1,7 +1,10 @@
 import { jsonBytes, REPLY_MAX_BYTES } from '../emulation/reply-sized-snapshot'
 import type { PendingOutputRecord, TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../protocol/terminal-snapshot'
-import { clearsNormalScreen } from '../providers/checkpointing/daemon-drained-output-screen'
+import {
+  clearsNormalScreen,
+  unfinishedSequence
+} from '../providers/checkpointing/daemon-drained-output-screen'
 
 const PENDING_OUTPUT_MAX_BYTES = 2 * 1024 * 1024
 const SEGMENT_MAX_BYTES = PENDING_OUTPUT_MAX_BYTES / 2
@@ -9,16 +12,31 @@ const SEGMENT_MAX_BYTES = PENDING_OUTPUT_MAX_BYTES / 2
 const BASE_MAX_CHARS = 512 * 1024
 
 /** `base` is the screen the records continue from; null when they continue the previous take. */
-type Segment = { base: TerminalSnapshot | null; records: PendingOutputRecord[]; bytes: number }
+type Segment = {
+  base: TerminalSnapshot | null
+  /** An escape sequence that the output before the records left unfinished. */
+  lead: string
+  records: PendingOutputRecord[]
+  bytes: number
+}
 
-const emptySegment = (base: TerminalSnapshot | null = null): Segment => ({
+const emptySegment = (base: TerminalSnapshot | null = null, lead = ''): Segment => ({
   base,
+  lead,
   records: [],
   bytes: 0
 })
 
-const clearsScrollback = ({ base, records }: Segment, next: Segment['base'] = null): boolean =>
-  clearsNormalScreen(records, {
+const leadAfter = ({ lead, records }: Segment): string => {
+  const last = records.at(-1)
+  return last?.kind === 'output' ? unfinishedSequence(last.data) : records.length > 0 ? '' : lead
+}
+
+const clearsScrollback = (
+  { base, lead, records }: Segment,
+  next: Segment['base'] = null
+): boolean =>
+  clearsNormalScreen([{ kind: 'output', data: lead }, ...records], {
     before: base?.modes.alternateScreen,
     after: next?.modes.alternateScreen
   })
@@ -26,7 +44,7 @@ const clearsScrollback = ({ base, records }: Segment, next: Segment['base'] = nu
 export class SessionPendingOutputBuffer {
   private older: Segment | null = null
   private newest = emptySegment()
-  private droppedClear = false
+  private clearSeq = 0
   overflowed = false
   seq = 0
 
@@ -42,7 +60,7 @@ export class SessionPendingOutputBuffer {
     pendingOutputRecords: readonly PendingOutputRecord[]
     pendingOutputSeq: number
     pendingOutputOverflowed: boolean
-    pendingOutputCleared?: boolean
+    pendingOutputClearSeq?: number
   }): void {
     this.clear()
     this.newest.records = state.pendingOutputRecords.slice()
@@ -51,14 +69,13 @@ export class SessionPendingOutputBuffer {
     }
     this.seq = state.pendingOutputSeq
     this.overflowed = state.pendingOutputOverflowed
-    this.droppedClear = state.pendingOutputCleared === true
+    // An older daemon does not say whether the output it dropped held a clear.
+    this.clearSeq = state.pendingOutputClearSeq ?? (this.overflowed ? this.seq + 1 : 0)
   }
 
-  /** Whether an overflow cleared the scrollback, so rows saved before it must not come back. */
-  get overflowCleared(): boolean {
-    return (
-      this.overflowed && (this.droppedClear || this.olderClears() || clearsScrollback(this.newest))
-    )
+  /** Counts output not taken yet as the next take. */
+  get lastClearSeq(): number {
+    return this.olderClears() || clearsScrollback(this.newest) ? this.seq + 1 : this.clearSeq
   }
 
   record(entry: PendingOutputRecord): void {
@@ -75,9 +92,11 @@ export class SessionPendingOutputBuffer {
     }
     // Drop a whole segment: the next one starts from a known screen, never inside an escape or a color.
     this.overflowed ||= this.older !== null
-    this.droppedClear ||= this.olderClears()
+    if (this.olderClears()) {
+      this.clearSeq = this.seq + 1
+    }
     this.older = this.newest
-    this.newest = emptySegment(this.readBase())
+    this.newest = emptySegment(this.readBase(), leadAfter(this.older))
   }
 
   take(
@@ -89,14 +108,21 @@ export class SessionPendingOutputBuffer {
     if (this.overflowed && !includeSnapshot) {
       // The full checkpoint this calls for may come later, so the kept output stays here for it.
       this.seq += 1
-      return { records: [], seq: this.seq, overflowed: true, snapshot: null }
+      return {
+        records: [],
+        seq: this.seq,
+        overflowed: true,
+        snapshot: null,
+        lastClearSeq: this.lastClearSeq
+      }
     }
     const snapshot = includeSnapshot
       ? takeSnapshot(() => jsonBytes([this.records, releasedHeldBytes]))
       : null
-    const { records, overflowed, overflowCleared } = this
+    const { records, overflowed, lastClearSeq } = this
     const overflowTail = overflowed && wantsOverflowTail ? this.keptTail() : undefined
     this.clear()
+    this.clearSeq = lastClearSeq
     if (includeSnapshot || records.length > 0) {
       this.seq += 1
     }
@@ -109,7 +135,7 @@ export class SessionPendingOutputBuffer {
       ...(includeSnapshot ? { drainedRecords: records } : {}),
       seq: this.seq,
       overflowed,
-      ...(overflowed ? { overflowCleared } : {}),
+      lastClearSeq,
       snapshot
     }
     const withTail = { ...taken, overflowTail }
@@ -119,9 +145,8 @@ export class SessionPendingOutputBuffer {
 
   clear(): void {
     this.older = null
-    this.newest = emptySegment()
+    this.newest = emptySegment(null, leadAfter(this.newest))
     this.overflowed = false
-    this.droppedClear = false
   }
 
   private olderClears(): boolean {

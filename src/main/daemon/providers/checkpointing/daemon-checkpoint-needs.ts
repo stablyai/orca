@@ -32,17 +32,18 @@ export class CheckpointNeeds {
   }
 
   /** A save the disk refused; `durable` also holds the files' rows unless it is `live` itself. */
-  holdRefusedSave(
-    sessionId: string,
-    durable: TerminalSnapshot,
-    live: TerminalSnapshot,
-    seq: number
-  ): void {
-    if (durable === live) {
-      this.refusedScreens.set(sessionId, { snapshot: durable, seq })
+  holdRefusedSave(sessionId: string, durable: TerminalSnapshot, live: RefusedScreen): void {
+    if (durable === live.snapshot) {
+      this.refusedScreens.set(sessionId, live)
     } else {
-      this.sleptScreens.set(sessionId, sleptScreenAfter(durable, seq))
+      this.sleptScreens.set(sessionId, sleptScreenAfter(durable, live.seq))
     }
+  }
+
+  /** Output may be missing between the files and the daemon, so the next save must check and join. */
+  oweAfterGap(sessionId: string): void {
+    this.full.add(sessionId)
+    this.continuity.add(sessionId)
   }
 
   dropHeldScreens(sessionId: string): void {

@@ -1,18 +1,18 @@
 import { retryWindowsFileOperationAsync } from '#shared/file-write/windows-retry-file-operations'
-import {
-  buildDurableCheckpointSnapshot,
-  foldDurableHistorySnapshot
-} from './daemon-durable-history-snapshot'
+import { foldDurableHistorySnapshot } from './daemon-durable-history-snapshot'
 import {
   foldOnSleptScreen,
   joinLiveOnFiles,
   sleptScreenAfter,
   sleptScreenOfFiles,
   sleptScreenOfRefusedSave,
+  withOverflowTail,
+  type RefusedScreen,
   type SleptScreen
 } from './daemon-slept-screen-fold'
 import type { CheckpointNeeds } from './daemon-checkpoint-needs'
 import type { DeepSaveSlot } from './daemon-deep-save-slot'
+import { takeOutput } from './daemon-take-output'
 import { readDaemonLiveSleepCwd } from '../adapter/daemon-live-sleep-cwd'
 import type { DaemonPtySessions } from '../adapter/daemon-pty-sessions'
 import type {
@@ -112,12 +112,7 @@ export class DaemonPtyCheckpointPersistence {
     if (kept === 'needs-checkpoint') {
       return await this.replaceFullLog(sessionId, opts.final)
     }
-    const take = await this.parts.client.request<TakePendingOutputResult | null>(
-      'takePendingOutput',
-      {
-        sessionId
-      }
-    )
+    const take = await takeOutput(this.parts, { sessionId })
     if (!take) {
       return 'done'
     }
@@ -205,10 +200,8 @@ export class DaemonPtyCheckpointPersistence {
       })
       return isOwed(checkpoint.checkpoint) ? 'deferred' : 'done'
     } catch (error) {
-      // The daemon may have drained records this reply lost; appending past that gap makes the log unreadable.
       if (this.parts.historyManager?.hasWriter(sessionId)) {
-        this.parts.needs.full.add(sessionId)
-        this.parts.needs.continuity.add(sessionId)
+        this.parts.needs.oweAfterGap(sessionId)
       }
       throw error
     }
@@ -283,34 +276,29 @@ export class DaemonPtyCheckpointPersistence {
       this.parts.markSessionDirty(sessionId)
       return { checkpoint: 'not-written', snapshot: null }
     }
-    const take = await this.parts.client.request<TakePendingOutputResult | null>(
-      'takePendingOutput',
-      {
-        sessionId,
-        includeSnapshot: true,
-        teardownSnapshot: opts.teardown,
-        overflowTail: true
-      }
-    )
+    const take = await takeOutput(this.parts, {
+      sessionId,
+      includeSnapshot: true,
+      teardownSnapshot: opts.teardown,
+      overflowTail: true
+    })
     if (take?.snapshot && this.parts.historyManager) {
       // Missing drainedRecords on older daemons cannot mean empty: snapshotting still drained their queue.
       // Teardown records repeat held bytes already emitted; use drainedRecords to avoid replaying them twice.
-      const live = take.overflowTail
-        ? await buildDurableCheckpointSnapshot({
-            sessionId,
-            liveSnapshot: take.snapshot,
-            restoreInfo: { ...take.overflowTail.base, cwd: take.overflowTail.base.cwd ?? '' },
-            pendingRecords: take.overflowTail.records,
-            isFirstTake: false,
-            resizeModel: this.parts.historyManager.hostingResizeModel()
-          })
-        : take.snapshot
+      const resizeModel = this.parts.historyManager.hostingResizeModel()
+      const live = await withOverflowTail(
+        { ...take, snapshot: take.snapshot },
+        sessionId,
+        resizeModel
+      )
       const held = wasUnsaved
         ? await this.heldScreen(sessionId, files, { seq: take.seq, snapshot: take.snapshot })
         : this.parts.needs.sleptScreens.get(sessionId)
       const missesOutput = opts.forceLiveSnapshot === true || take.overflowed
       // At the default depth the newest output alone nearly fills the files.
       const joinsDeepFiles = missesOutput && isDeepHistory(historyDepthRows())
+      // An older daemon cannot say whether the lost output cleared the scrollback.
+      const lastClearSeq = take.lastClearSeq ?? (joinsDeepFiles ? Infinity : undefined)
       let durable: TerminalSnapshot | null
       try {
         durable =
@@ -319,10 +307,10 @@ export class DaemonPtyCheckpointPersistence {
             : take.drainedRecords === undefined || missesOutput
               ? joinsDeepFiles
                 ? await joinLiveOnFiles(
-                    () => this.readFilesForHeldScreen(sessionId),
-                    { ...take, snapshot: live },
+                    await this.readFilesForHeldScreen(sessionId),
+                    { ...take, snapshot: live, lastClearSeq },
                     sessionId,
-                    this.parts.historyManager.hostingResizeModel()
+                    resizeModel
                   )
                 : live
               : await this.buildDurableHistorySnapshot(
@@ -334,6 +322,7 @@ export class DaemonPtyCheckpointPersistence {
                     // Compaction keeps the log instead.
                     joinsOverGap: !opts.keepLogUnlessDurable,
                     retryLocked: opts.teardown,
+                    lastClearSeq,
                     ...(opts.requireContinuityProof === true &&
                     !(take.seq === 1 && this.parts.needs.seeded.has(sessionId))
                       ? { requiredPreviousPendingOutputSeq: take.seq - 1 }
@@ -344,7 +333,12 @@ export class DaemonPtyCheckpointPersistence {
         if (!(error instanceof TerminalHistoryLockedError)) {
           throw error
         }
-        this.keepUntilUnlocked(sessionId, take, joinsDeepFiles ? live : null, error)
+        this.keepUntilUnlocked(
+          sessionId,
+          take,
+          joinsDeepFiles ? { snapshot: live, seq: take.seq, lastClearSeq } : null,
+          error
+        )
         return { checkpoint: 'not-written', snapshot: take.snapshot }
       }
       if (!durable) {
@@ -369,7 +363,11 @@ export class DaemonPtyCheckpointPersistence {
       })
       if (checkpoint === 'not-written') {
         if (!held) {
-          this.parts.needs.holdRefusedSave(sessionId, durable, live, take.seq)
+          this.parts.needs.holdRefusedSave(sessionId, durable, {
+            snapshot: live,
+            seq: take.seq,
+            lastClearSeq
+          })
         }
         this.parts.needs.full.add(sessionId)
         // Most locks are gone by the next save; only a disk that keeps refusing gets the usual pause.
@@ -410,7 +408,7 @@ export class DaemonPtyCheckpointPersistence {
   private keepUntilUnlocked(
     sessionId: string,
     take: TakePendingOutputResult,
-    joined: TerminalSnapshot | null,
+    joined: RefusedScreen | null,
     error: TerminalHistoryLockedError
   ): void {
     const kept = joined
@@ -421,7 +419,7 @@ export class DaemonPtyCheckpointPersistence {
           followsLog: !this.parts.needs.full.has(sessionId)
         }
     if (joined) {
-      this.parts.needs.holdRefusedSave(sessionId, joined, joined, take.seq)
+      this.parts.needs.holdRefusedSave(sessionId, joined.snapshot, joined)
       this.parts.needs.full.add(sessionId)
     }
     this.parts.historyManager?.keepOutput(sessionId, kept, error)
@@ -514,6 +512,7 @@ export class DaemonPtyCheckpointPersistence {
       isFirstTake: boolean
       joinsOverGap: boolean
       retryLocked: boolean
+      lastClearSeq?: number
       requiredPreviousPendingOutputSeq?: number
     }
   ): Promise<NonNullable<TakePendingOutputResult['snapshot']>> {
@@ -529,6 +528,7 @@ export class DaemonPtyCheckpointPersistence {
         isFirstTake: opts.isFirstTake,
         requiredPreviousPendingOutputSeq: opts.requiredPreviousPendingOutputSeq,
         joinsOverGap: opts.joinsOverGap,
+        lastClearSeq: opts.lastClearSeq,
         wslDistro: this.parts.sessions.wslDistros.get(sessionId),
         resizeModel: this.parts.historyManager?.hostingResizeModel()
       }

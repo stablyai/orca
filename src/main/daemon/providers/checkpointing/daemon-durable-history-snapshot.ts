@@ -37,6 +37,7 @@ export async function foldDurableHistorySnapshot(opts: {
   resizeModel?: string | null
   /** Output between the files and live is missing: keep both, instead of live alone. */
   joinsOverGap?: boolean
+  lastClearSeq?: number
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, pendingRecords } = opts
   const requiredSeq = opts.requiredPreviousPendingOutputSeq
@@ -95,7 +96,9 @@ export async function foldDurableHistorySnapshot(opts: {
     pendingRecords,
     isFirstTake: opts.isFirstTake,
     resizeModel: opts.resizeModel,
-    hasGap
+    hasGap,
+    clearsOlderRows:
+      (opts.lastClearSeq ?? 0) > (restoreInfo?.lastReadSeq ?? restoreInfo?.pendingOutputSeq ?? 0)
   })
 }
 
@@ -115,6 +118,8 @@ export async function buildDurableCheckpointSnapshot(opts: {
   resizeModel?: string | null
   /** pendingRecords do not follow restoreInfo. */
   hasGap?: boolean
+  /** With a gap: the scrollback was cleared after restoreInfo was saved. */
+  clearsOlderRows?: boolean
 }): Promise<TerminalSnapshot> {
   const { liveSnapshot, restoreInfo, pendingRecords } = opts
   if (!restoreInfo && pendingRecords.length === 0) {
@@ -184,6 +189,7 @@ export async function joinDrainedOnReplay(
     liveSnapshot: TerminalSnapshot
     pendingRecords: readonly PendingOutputRecord[]
     resizeModel?: string | null
+    clearsOlderRows?: boolean
     baseCwd: string | null | undefined
   }
 ): Promise<TerminalSnapshot> {
@@ -205,7 +211,7 @@ export async function joinDrainedOnReplay(
     isFirstTake: false,
     hasGap: false
   })
-  if (clearsNormal) {
+  if (clearsNormal || opts.clearsOlderRows) {
     return { ...newer, cwd: newer.cwd ?? baseCwd ?? null }
   }
   const startsAfterGap = newer.scrollbackLines > liveSnapshot.scrollbackLines

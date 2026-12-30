@@ -45,17 +45,19 @@ export async function readDrainedOutputScreen(
   }
 }
 
-/** Without a known screen before or after the records, their first switch tells. */
+/** An escape sequence cut off at the end; the next output finishes it. */
+export function unfinishedSequence(text: string): string {
+  return UNFINISHED_SEQUENCE.exec(text.slice(-32))?.[0] ?? ''
+}
+
+/** A clear counts unless it surely ran in a full-screen program: rather forget rows than show cleared ones. */
 export function clearsNormalScreen(
   records: readonly PendingOutputRecord[],
   inAlternate: { before?: boolean; after?: boolean }
 ): boolean {
   const switches = screenSwitches(records)
-  const first = switches.find((entry) => entry.kind !== 'clear')?.kind
-  return hasNormalClear(
-    switches,
-    inAlternate.before ?? (first ? first === 'leave' : inAlternate.after === true)
-  )
+  const hasSwitch = switches.some((entry) => entry.kind !== 'clear')
+  return hasNormalClear(switches, inAlternate.before ?? (!hasSwitch && inAlternate.after === true))
 }
 
 function hasNormalClear(
@@ -107,7 +109,7 @@ function screenSwitches(
         found.push({ kind: final === 'h' ? 'enter' : 'leave' })
       }
     }
-    unfinished = UNFINISHED_SEQUENCE.exec(text)?.[0] ?? ''
+    unfinished = unfinishedSequence(text)
   }
   return found
 }

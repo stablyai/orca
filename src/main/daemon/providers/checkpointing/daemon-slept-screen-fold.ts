@@ -15,11 +15,11 @@ import type {
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { historyDepthRows } from '../../history/restoration/terminal-history-depth'
 import {
+  buildDurableCheckpointSnapshot,
   joinDrainedOnReplay,
   rebaseLiveOnReplay,
   replayPendingRecords
 } from './daemon-durable-history-snapshot'
-import { clearsNormalScreen } from './daemon-drained-output-screen'
 import { restoreSegments } from './daemon-history-row-join'
 
 /** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
@@ -32,9 +32,11 @@ export type SleptScreen = {
   rows: number
   cwd: string | null
   seq: number
+  /** Differs from `seq` when output after it could not be read. */
+  lastReadSeq?: number
 }
 
-export type RefusedScreen = { snapshot: TerminalSnapshot; seq: number }
+export type RefusedScreen = { snapshot: TerminalSnapshot; seq: number; lastClearSeq?: number }
 
 export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
   return {
@@ -67,34 +69,40 @@ export function sleptScreenOfFiles(
     cols: files?.cols ?? take.snapshot.cols,
     rows: files?.rows ?? take.snapshot.rows,
     cwd: files?.cwd ?? null,
-    seq: kept?.seq ?? savedSeq
+    seq: kept?.seq ?? savedSeq,
+    lastReadSeq: kept?.seq ?? files?.lastReadSeq
   }
 }
 
-/** Some output was dropped, but the files still hold the rows from before that. */
-export async function joinLiveOnFiles(
-  readFiles: () => Promise<ColdRestoreInfo | null>,
+/** The live screen, with the rows of an overflow that the daemon still held. */
+export async function withOverflowTail(
   take: TakePendingOutputResult & { snapshot: TerminalSnapshot },
   sessionId: string,
   resizeModel: string | null | undefined
 ): Promise<TerminalSnapshot> {
-  if (clearsOlderRows(take)) {
-    // A copy, so a refused save does not join it to the files later.
-    return { ...take.snapshot }
-  }
-  const older = sleptScreenOfFiles(await readFiles(), null, take)
-  const joined = older && (await foldOnSleptScreen(older, take, sessionId, resizeModel))
-  return joined ?? take.snapshot
+  const { snapshot, overflowTail: tail } = take
+  return tail
+    ? await buildDurableCheckpointSnapshot({
+        sessionId,
+        liveSnapshot: snapshot,
+        restoreInfo: { ...tail.base, cwd: tail.base.cwd ?? '' },
+        pendingRecords: tail.records,
+        isFirstTake: false,
+        resizeModel
+      })
+    : snapshot
 }
 
-function clearsOlderRows(take: TakePendingOutputResult): boolean {
-  const { overflowed, overflowCleared, overflowTail: tail } = take
-  return (
-    overflowed &&
-    (overflowCleared ??
-      (tail !== undefined &&
-        clearsNormalScreen(tail.records, { before: tail.base.modes.alternateScreen })))
-  )
+/** Some output was dropped, but the files still hold the rows from before that. */
+export async function joinLiveOnFiles(
+  files: ColdRestoreInfo | null,
+  take: TakePendingOutputResult & { snapshot: TerminalSnapshot },
+  sessionId: string,
+  resizeModel: string | null | undefined
+): Promise<TerminalSnapshot> {
+  const older = sleptScreenOfFiles(files, null, take)
+  const joined = older && (await foldOnSleptScreen(older, take, sessionId, resizeModel))
+  return joined ?? take.snapshot
 }
 
 /** The files, then a refused save that did not include them. */
@@ -136,9 +144,6 @@ export async function foldOnSleptScreen(
   resizeModel: string | null | undefined
 ): Promise<TerminalSnapshot | null> {
   const live = take.snapshot
-  if (clearsOlderRows(take)) {
-    return { ...live, cwd: live.cwd ?? slept.cwd }
-  }
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: slept.cols,
@@ -171,6 +176,7 @@ export async function foldOnSleptScreen(
       sessionId,
       liveSnapshot: live,
       pendingRecords: take.overflowed ? [] : (take.drainedRecords ?? []),
+      clearsOlderRows: (take.lastClearSeq ?? 0) > (slept.lastReadSeq ?? slept.seq),
       resizeModel,
       baseCwd: slept.cwd
     })

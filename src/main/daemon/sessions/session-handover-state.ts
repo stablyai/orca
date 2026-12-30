@@ -31,7 +31,7 @@ export type OutputPlaneHandoverState = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
-  pendingOutputCleared?: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -75,7 +75,7 @@ export type OutputPlaneHandoverHydration = {
   pendingOutputRecords: PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
-  pendingOutputCleared?: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }
@@ -124,7 +124,7 @@ export function hydrateOutputPlaneHandoverState(
     pendingOutputRecords: serialized.pendingOutputRecords,
     pendingOutputSeq: serialized.pendingOutputSeq,
     pendingOutputOverflowed: serialized.pendingOutputOverflowed,
-    pendingOutputCleared: serialized.pendingOutputCleared,
+    pendingOutputClearSeq: serialized.pendingOutputClearSeq,
     historySeeded: serialized.historySeeded,
     historySeedShellPosition: serialized.historySeedShellPosition
   }
@@ -179,7 +179,7 @@ export function buildOutputPlaneHandoverState(params: {
   pendingOutputRecords: readonly PendingOutputRecord[]
   pendingOutputSeq: number
   pendingOutputOverflowed: boolean
-  pendingOutputCleared?: boolean
+  pendingOutputClearSeq?: number
   historySeeded?: boolean
   historySeedShellPosition?: string
 }): OutputPlaneHandoverState | null {
@@ -193,7 +193,7 @@ export function buildOutputPlaneHandoverState(params: {
     pendingOutputRecords: params.pendingOutputRecords.slice(),
     pendingOutputSeq: params.pendingOutputSeq,
     pendingOutputOverflowed: params.pendingOutputOverflowed,
-    pendingOutputCleared: params.pendingOutputCleared,
+    pendingOutputClearSeq: params.pendingOutputClearSeq,
     ...(params.historySeeded !== undefined ? { historySeeded: params.historySeeded } : {}),
     ...(params.historySeedShellPosition !== undefined
       ? { historySeedShellPosition: params.historySeedShellPosition }

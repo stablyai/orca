@@ -22,6 +22,8 @@ export type ColdRestoreInfo = {
   rows: number
   scrollbackLines?: number
   pendingOutputSeq?: number
+  /** The last take the rows include, also when output after it could not be read. */
+  lastReadSeq?: number
   modes: TerminalModes
   pendingEscapeTailAnsi?: string
   lastTitle?: string
@@ -178,11 +180,10 @@ export async function coldRestoreInfoFromIncrementalLog(opts: {
     const snapshot = emulator.getSnapshot()
     const cwd = snapshot.cwd ?? meta.lastProbedCwd ?? checkpoint?.cwd ?? null
     return {
-      restoreInfo: coldRestoreInfoFromSnapshot(
-        { ...snapshot, pendingOutputSeq: lastBatchSeq },
-        cwd,
-        meta
-      ),
+      restoreInfo: {
+        ...coldRestoreInfoFromSnapshot({ ...snapshot, pendingOutputSeq: lastBatchSeq }, cwd, meta),
+        lastReadSeq: log.batches.at(-1)?.seq ?? checkpoint?.pendingOutputSeq
+      },
       readFailed: log.truncatedTail,
       ...(cwd === null ? { cwdFromSpawn: true } : {})
     }
