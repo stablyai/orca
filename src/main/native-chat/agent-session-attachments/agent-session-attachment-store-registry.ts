@@ -2,6 +2,8 @@
 
 import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionAttachmentStore } from './agent-session-attachment-store'
+import { parseAgentSessionAttachmentStorePath } from './agent-session-attachment-references'
+import { setChatAttachmentBoundary } from '../../filesystem/access/chat-attachment-boundary'
 
 /** Requires every store upload `body` references and claims it for `sessionId`, through the journal
  *  writer that owns claims and sweeps; throws `AgentSessionAttachmentExpiredError` for a gone one. */
@@ -19,6 +21,13 @@ export function setAgentSessionAttachmentStore(
 ): void {
   installedStore = store
   installedClaimer = store ? claimer : null
+  setChatAttachmentBoundary(
+    store && {
+      rootDir: store.rootDir,
+      isStoredFile: (root, filePath) =>
+        parseAgentSessionAttachmentStorePath(root, filePath) !== null
+    }
+  )
 }
 
 export function getAgentSessionAttachmentStore(): AgentSessionAttachmentStore | null {

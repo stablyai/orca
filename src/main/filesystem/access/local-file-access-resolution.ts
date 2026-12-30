@@ -19,6 +19,7 @@ import { isDeviceNamespacePath, isNetworkSharePath } from './automatic-load-path
 import { isWindowsReservedDeviceName } from '../windows-entry-name'
 import { NOT_A_REGULAR_FILE_MESSAGE } from '../local-file-io/local-regular-file-read'
 import { isChatImageTarget } from './chat-image-target'
+import { getChatAttachmentBoundary } from './chat-attachment-boundary'
 import {
   realpathAcrossWslDriveMount,
   windowsFsPath
@@ -156,6 +157,19 @@ async function resolveChatImagePath(
   return realTarget
 }
 
+/** Only committed files of the chat attachment store, by name and again by real path. */
+async function resolveChatAttachmentPath(targetPath: string): Promise<string> {
+  const store = getChatAttachmentBoundary()
+  if (!store?.isStoredFile(store.rootDir, targetPath)) {
+    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+  }
+  const realTarget = await realpathForRead(resolve(targetPath))
+  if (!store.isStoredFile(await realpathForRead(store.rootDir), realTarget)) {
+    throw new Error(PATH_ACCESS_DENIED_MESSAGE)
+  }
+  return realTarget
+}
+
 /** Writes beside an opened document must remain within its real folder. */
 async function resolveDocumentFolderPath(
   targetPath: string,
@@ -207,6 +221,9 @@ function parseLocalFileAccess(access: unknown): LocalFileAccess | undefined {
   }
   if (access.kind === 'chat-image') {
     return { kind: 'chat-image' }
+  }
+  if (access.kind === 'chat-attachment') {
+    return { kind: 'chat-attachment' }
   }
   if (
     access.kind === 'document-folder' &&
@@ -262,6 +279,8 @@ function declaredKindRule(
       return operation === 'read'
         ? (targetPath) => resolveChatImagePath(targetPath, store, refresh)
         : undefined
+    case 'chat-attachment':
+      return operation === 'read' ? resolveChatAttachmentPath : undefined
     case 'document-folder':
       return operation === 'import-into'
         ? (targetPath) => resolveDocumentFolderPath(targetPath, fileAccess.documentPath)
@@ -297,7 +316,10 @@ export async function resolveLocalRequestPath(
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
   // Device names must be refused before any automatic load, even inside projects.
-  const automaticLoad = fileAccess.kind === 'document-resource' || fileAccess.kind === 'chat-image'
+  const automaticLoad =
+    fileAccess.kind === 'document-resource' ||
+    fileAccess.kind === 'chat-image' ||
+    fileAccess.kind === 'chat-attachment'
   if (automaticLoad && isRefusedAutomaticLoadPath(resolve(targetPath))) {
     throw new Error(PATH_ACCESS_DENIED_MESSAGE)
   }
