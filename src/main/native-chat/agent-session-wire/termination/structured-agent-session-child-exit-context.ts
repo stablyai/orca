@@ -1,4 +1,4 @@
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionLeaseStore } from '../host/structured-agent-session-lease-release'
 import type { StructuredAgentSessionSinkBarrier } from '../journal-ingress/structured-agent-session-event-sink'

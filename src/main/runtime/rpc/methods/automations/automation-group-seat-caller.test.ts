@@ -1,15 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AutomationEventTrigger } from '../../../../../shared/automation-event-triggers'
+import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
 import type {
   Automation,
   AutomationBotTarget,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type {
   AutomationOwnerPrecondition,
   AutomationUpdatePreconditions
-} from '../../../../../shared/automations/ownership/automation-owner-precondition'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/automations/ownership/automation-owner-precondition'
+import type { Bot } from '#shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
 import type * as BotReadFor from '../../../../bots/turns/bot-read-for'
 import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
@@ -21,7 +21,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { RpcDispatcher } from '../../dispatcher'
 import { AUTOMATION_METHODS } from './automations'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { withInMemorySessions } from '../../../construction/test-context/in-memory-session-store-fixture'

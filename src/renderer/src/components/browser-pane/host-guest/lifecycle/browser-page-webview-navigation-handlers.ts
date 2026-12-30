@@ -4,8 +4,8 @@ import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../../shared/browser/navigation/browser-url'
-import type { BrowserLoadError } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/navigation/browser-url'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
 import { BROWSER_GUEST_RECOVERY_ERROR_CODE } from '@/lib/browser/guest/browser-page-guest-recovery'
 import { rememberLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import {
@@ -13,12 +13,12 @@ import {
   type BrowserOverlayViewport
 } from '../../describe-page/browser-annotation-geometry'
 import { consumeBrowserAnnotationViewportMessage } from '../../annotate/viewport/browser-annotation-viewport-message'
-import { getBrowserDisplayTitle } from '../../../../../../shared/browser/browser-display-title'
+import { getBrowserDisplayTitle } from '#shared/browser/browser-display-title'
 import { isChromiumErrorPage, toDisplayUrl } from '../../describe-page/browser-page-url-display'
 import {
   browserNavigationLeavesFaviconOrigin,
   pickDisplayableFaviconUrl
-} from '../../../../../../shared/browser/browser-favicon-url'
+} from '#shared/browser/browser-favicon-url'
 import {
   applyBrowserExtensionPageFavicon,
   isChromeExtensionPageUrl

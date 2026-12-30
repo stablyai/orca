@@ -101,7 +101,7 @@ export function buildAgentChildWorkAliases(
 }
 
 /** The fields only the host writes: identity, the invocation, and when it settled. */
-export type AgentChildWorkHostFields = {
+type AgentChildWorkHostFields = {
   childWorkId: AgentChildWorkId
   firstObservedAt: number
   invocation: AgentChildWorkInvocationFence

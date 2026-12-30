@@ -483,6 +483,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "您的回答未能送達。請再試一次，或取消後重新開始。"
+    },
     "googleCookieClear": {
       "signInKeyword": "登入",
       "unavailable": "無法用於所選主機上的此設定檔。",
@@ -1902,6 +1905,8 @@
         "unavailable": "無法使用瀏覽器識別設定。"
       },
       "sitePermissions": {
+        "unsaved": "此變更現已生效，但無法儲存。結束 Orca 後可能會遺失。",
+        "changeFailed": "無法變更此權限。請再試一次。",
         "allow": "允許",
         "block": "封鎖",
         "ask": "再次詢問",
@@ -3299,7 +3304,8 @@
         "title": "確認提示",
         "running": "關閉執行中的聊天或終端機",
         "chat": "刪除聊天",
-        "phone": "移除手機"
+        "phone": "移除手機",
+        "thread": "刪除討論串"
       },
       "pages": {
         "folder": "工作區資料夾",
@@ -3347,7 +3353,8 @@
           "orcaUpdates": "Orca 更新",
           "aboutTitle": "關於",
           "nest": "巢狀",
-          "nonOrca": "非 Orca"
+          "nonOrca": "非 Orca",
+          "thread": "討論串"
         }
       },
       "cli": {
@@ -27405,6 +27412,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "無法變更自動關閉設定。請再試一次。",
         "badgeTooltip": "編排工作者",
         "keepOpen": "保持開啟",
         "badge": "工作者",
@@ -37460,8 +37468,8 @@
     "finishedUnread": "代理程式已完成 · 未讀",
     "delete": "刪除討論串",
     "deleteTitle": "要刪除討論串「{{title}}」嗎？",
-    "deleteClosed": "這會從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
-    "deleteOpen": "這會關閉窗格、停止執行中的代理程式，並從側邊欄移除討論串。已儲存的工作階段和工作區檔案會保留。",
+    "deleteClosed": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
+    "deleteOpen": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
     "changed": "討論串已變更，請再試一次。",
     "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除討論串」。",
     "closeError": "無法關閉討論串。",
@@ -37470,8 +37478,9 @@
     "deleteCountMenu": "刪除 {{count}} 個討論串",
     "deleteCount": "刪除 {{count}} 個討論串",
     "deleteCountTitle": "要刪除 {{count}} 個討論串嗎？",
-    "deleteWorkspace": "這會關閉所有分頁、停止執行中的工作，並捨棄未傳送的訊息。已儲存的工作階段會保留。",
-    "filesKept": "在此建立的檔案會保留。",
+    "deleteWorkspace": "關閉分頁並停止執行中的工作。已儲存的工作階段會保留。",
+    "deleteWorkspaceUnknownDrafts": "關閉分頁、停止執行中的工作並捨棄未傳送的訊息。已儲存的工作階段會保留。",
+    "filesKept": "檔案會保留。",
     "showFiles": "顯示檔案",
     "filesStayOnHost": "{{hosts}} 上的檔案會保留。",
     "doneError": "無法儲存討論串狀態。",

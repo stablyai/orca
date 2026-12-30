@@ -22,7 +22,7 @@ import {
   captureWorkspaceChatDraftKeys,
   deleteWorkspaceChatDrafts
 } from '@/store/slices/worktrees/teardown/removed-worktree-chat-drafts'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import {
   pendingCreationChatDraftScopeKey,
   type PendingWorktreeCreation,

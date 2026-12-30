@@ -18,7 +18,7 @@ import type { PrActionMutations } from './pr-action-mutation-contract'
 
 const MAX_CONCURRENT_JOB_RETRIES = 4
 
-export type GitLabReviewerMutationQueue = {
+type GitLabReviewerMutationQueue = {
   tail: Promise<void>
 }
 

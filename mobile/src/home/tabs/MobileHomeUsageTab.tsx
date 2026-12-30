@@ -272,7 +272,6 @@ function UsageCard(props: {
   const styles = useThemedStyles(mobileHomeUsageStylesSheet)
   const t = useMobileTranslation()
   const colors = useMobileColors()
-  const [pressed, setPressed] = useState(false)
   const { card } = props
   const title = !card.managedProvider
     ? getProviderDisplayName(card.provider)
@@ -301,62 +300,62 @@ function UsageCard(props: {
         .filter(Boolean)
         .join(', ')}
       accessibilityHint={t('home.usage.openComputerAccountsHint', 'Opens this computer’s accounts')}
-      onPressIn={() => setPressed(true)}
-      onPressOut={() => setPressed(false)}
       onPress={props.onPress}
     >
-      <Animated.View
-        style={[
-          styles.card,
-          props.separated && styles.cardSeparated,
-          pressFeedbackStyle('surface', pressed, {
-            fill: colors.translucentFill,
-            reduceMotion: props.reducedMotion
-          })
-        ]}
-      >
-        <View style={styles.head}>
-          <View style={styles.tile}>
-            <MobileAgentIcon agentId={card.provider} size={16} />
-          </View>
-          <View style={styles.headText}>
-            <Text style={styles.cardTitle} numberOfLines={1}>
-              {title}
-            </Text>
-            {subtitle ? (
-              <Text style={styles.cardSubtitle} numberOfLines={1}>
-                {subtitle}
+      {({ pressed }) => (
+        <Animated.View
+          style={[
+            styles.card,
+            props.separated && styles.cardSeparated,
+            pressFeedbackStyle('surface', pressed, {
+              fill: colors.translucentFill,
+              reduceMotion: props.reducedMotion
+            })
+          ]}
+        >
+          <View style={styles.head}>
+            <View style={styles.tile}>
+              <MobileAgentIcon agentId={card.provider} size={16} />
+            </View>
+            <View style={styles.headText}>
+              <Text style={styles.cardTitle} numberOfLines={1}>
+                {title}
               </Text>
+              {subtitle ? (
+                <Text style={styles.cardSubtitle} numberOfLines={1}>
+                  {subtitle}
+                </Text>
+              ) : null}
+            </View>
+            {card.active ? (
+              <View style={styles.badge}>
+                <Text style={styles.badgeText}>{t('home.usage.active', 'Active')}</Text>
+              </View>
             ) : null}
           </View>
-          {card.active ? (
-            <View style={styles.badge}>
-              <Text style={styles.badgeText}>{t('home.usage.active', 'Active')}</Text>
+          {windows.map((windowRow) => (
+            <MobileHomeUsageMeter
+              key={windowRow.key}
+              label={windowRow.label}
+              limits={card.limits}
+              usageWindow={windowRow.window}
+              fetching={card.fetching}
+              wide={windowRow.wide}
+              now={props.now}
+              reducedMotion={props.reducedMotion}
+            />
+          ))}
+          {windows.length === 0 && card.limits?.prepaidBalance ? (
+            <ProviderBalanceRows balance={card.limits.prepaidBalance} />
+          ) : null}
+          {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
+          {card.limits?.error && (card.metered || !card.managedProvider) ? (
+            <View style={styles.statusNote}>
+              <UsageStatusNote limits={card.limits} />
             </View>
           ) : null}
-        </View>
-        {windows.map((windowRow) => (
-          <MobileHomeUsageMeter
-            key={windowRow.key}
-            label={windowRow.label}
-            limits={card.limits}
-            usageWindow={windowRow.window}
-            fetching={card.fetching}
-            wide={windowRow.wide}
-            now={props.now}
-            reducedMotion={props.reducedMotion}
-          />
-        ))}
-        {windows.length === 0 && card.limits?.prepaidBalance ? (
-          <ProviderBalanceRows balance={card.limits.prepaidBalance} />
-        ) : null}
-        {/* As on Accounts: a System default with no reading shows no error, only its hint. */}
-        {card.limits?.error && (card.metered || !card.managedProvider) ? (
-          <View style={styles.statusNote}>
-            <UsageStatusNote limits={card.limits} />
-          </View>
-        ) : null}
-      </Animated.View>
+        </Animated.View>
+      )}
     </Pressable>
   )
 }

@@ -13,7 +13,7 @@ import {
 import type { ClaudeSession } from '../claude-structured-session-state'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { StructuredAgentSessionAdapter } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
-import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agent-session/options/selection/structured-agent-session-option-codec'
+import { decodeStructuredAgentSessionOptionValue } from '#shared/agent-session/options/selection/structured-agent-session-option-codec'
 
 import { beginClaudeOptionMutation } from '../turns/claude-structured-execution-observations'
 import {

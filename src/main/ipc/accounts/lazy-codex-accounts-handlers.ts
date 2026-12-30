@@ -1,6 +1,6 @@
 import { CODEX_ACCOUNT_IPC_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import type { CodexAccountService } from '../../codex-accounts/service'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { broadcastCodexPendingLoginUrl } from './codex-pending-login-url-broadcast'
 import { openAccountSignInLink } from './account-sign-in-link-opener'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'

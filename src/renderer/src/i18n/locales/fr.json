@@ -30,6 +30,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Votre réponse n'a pas été transmise. Réessayez, ou annulez et recommencez."
+    },
     "googleCookieClear": {
       "signInKeyword": "connexion",
       "unavailable": "Indisponible pour ce profil sur l’hôte sélectionné.",
@@ -1381,6 +1384,8 @@
         "unavailable": "L'identité du navigateur n'est pas disponible."
       },
       "sitePermissions": {
+        "unsaved": "Cette modification s'applique maintenant, mais n'a pas pu être enregistrée. Elle peut être perdue lorsque vous quitterez Orca.",
+        "changeFailed": "Impossible de modifier cette autorisation. Réessayez.",
         "allow": "Autoriser",
         "block": "Bloquer",
         "search": {
@@ -2573,7 +2578,8 @@
         "title": "Confirmations",
         "running": "Fermeture d'un chat ou d'un terminal en cours d'exécution",
         "chat": "Suppression d'un chat",
-        "phone": "Retrait d'un téléphone"
+        "phone": "Retrait d'un téléphone",
+        "thread": "Suppression d’un fil"
       },
       "pages": {
         "folder": "Dossier des espaces de travail",
@@ -2621,7 +2627,8 @@
           "orcaUpdates": "Mises à jour d’Orca",
           "aboutTitle": "À propos",
           "nest": "imbriquer",
-          "nonOrca": "hors Orca"
+          "nonOrca": "hors Orca",
+          "thread": "fil"
         }
       },
       "cli": {
@@ -27320,6 +27327,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Impossible de modifier la fermeture automatique. Réessayez.",
         "badgeTooltip": "Worker d’orchestration",
         "keepOpen": "Garder ouvert",
         "badge": "Worker",
@@ -38137,8 +38145,8 @@
     "finishedUnread": "Agent terminé · Non lu",
     "delete": "Supprimer le fil",
     "deleteTitle": "Supprimer le fil « {{title}} » ?",
-    "deleteClosed": "Le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
-    "deleteOpen": "Le volet sera fermé, tout agent en cours sera arrêté et le fil sera retiré de la barre latérale. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+    "deleteClosed": "Le retire de la barre latérale. Les sessions enregistrées et les fichiers sont conservés.",
+    "deleteOpen": "Ferme le volet et arrête tout agent en cours. Les sessions enregistrées et les fichiers sont conservés.",
     "changed": "Le fil a changé. Réessayez.",
     "stopUnconfirmed": "Impossible de confirmer l’arrêt de l’agent. Réessayez de supprimer le fil.",
     "closeError": "Impossible de fermer le fil.",
@@ -38147,8 +38155,9 @@
     "deleteCountMenu": "Supprimer {{count}} fils",
     "deleteCount": "Supprimer {{count}} fils",
     "deleteCountTitle": "Supprimer {{count}} fils ?",
-    "deleteWorkspace": "Les onglets seront fermés, les tâches en cours arrêtées et les messages non envoyés supprimés. Les sessions enregistrées seront conservées.",
-    "filesKept": "Les fichiers créés ici sont conservés.",
+    "deleteWorkspace": "Ferme les onglets et arrête les tâches en cours. Les sessions enregistrées sont conservées.",
+    "deleteWorkspaceUnknownDrafts": "Ferme les onglets, arrête les tâches en cours et supprime les messages non envoyés. Les sessions enregistrées sont conservées.",
+    "filesKept": "Les fichiers sont conservés.",
     "showFiles": "Afficher les fichiers",
     "filesStayOnHost": "Les fichiers sur {{hosts}} sont conservés.",
     "doneError": "Impossible d’enregistrer l’état du fil.",

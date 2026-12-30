@@ -22,8 +22,8 @@ export const paddedIconButton = {
 
 const MIRRORED = { transform: [{ scaleX: -1 }] } as const
 
-export const CHAT_ACTION_GLYPH = 16
-export const CHAT_ACTION_GAP = spacing.lg
+const CHAT_ACTION_GLYPH = 16
+const CHAT_ACTION_GAP = spacing.lg
 export const chatActionIcon = {
   size: CHAT_ACTION_GLYPH,
   strokeWidth: 1.5,

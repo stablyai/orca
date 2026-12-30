@@ -4,7 +4,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { CircleAlert, Laptop, Smartphone } from 'lucide-react-native'
 import type { UseMobileDictationResult } from './recording/mobile-dictation-session-state'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { radii, spacing, typography } from '../theme/mobile-theme'
+import { pressedStyle, radii, spacing, typography } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import {
@@ -104,7 +104,7 @@ function MobileDictationPill({
   return (
     <View style={styles.pill}>
       <Pressable
-        style={styles.body}
+        style={({ pressed }) => [styles.body, pressed && pressedStyle]}
         onPress={onOpen}
         accessibilityRole="button"
         accessibilityLabel={
@@ -191,7 +191,7 @@ function MobileDictationToast({
               accessibilityRole="button"
               hitSlop={8}
               // The message gives way; the action is never cut.
-              style={styles.toastActionPress}
+              style={({ pressed }) => [styles.toastActionPress, pressed && pressedStyle]}
               onPress={() => {
                 onDone()
                 ;(toast.open ?? toast.action?.onPress)?.()

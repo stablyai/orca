@@ -79,10 +79,25 @@ export function reconcileSerializedMarkdown({
   const mergeOurs = preserveSingleTrailingNewline ? originalSourceLf.slice(0, -1) : originalSourceLf
 
   const matchTablePadding = createTablePaddingMatcher(mergeOurs)
-  const merge = (base: string, edit: string): string | null =>
-    mergeLines3Way(matchTablePadding(base), mergeOurs, matchTablePadding(edit), timeLeft)
+  const merge = (
+    base: string,
+    edit: string,
+    editFirst = false,
+    onMeetAtLineEnd?: () => void
+  ): string | null =>
+    mergeLines3Way(
+      matchTablePadding(base),
+      mergeOurs,
+      matchTablePadding(edit),
+      timeLeft,
+      editFirst,
+      onMeetAtLineEnd
+    )
   const tightEdit = isTightened ? matchTightLists(editedLf) : editedLf
-  const mergedLf = merge(tightBase, tightEdit)
+  let meetAtLineEnd = false
+  const mergedLf = merge(tightBase, tightEdit, false, () => {
+    meetAtLineEnd = true
+  })
   if (mergedLf === null) {
     return restoreEol(editedLf, eol)
   }
@@ -125,9 +140,15 @@ export function reconcileSerializedMarkdown({
     const merged = indented && merge(indented[0], indented[1])
     return merged && nestsListsLikeEdit(merged, tightEdit) ? provedMerge(merged) : null
   }
+  // Typed right where the source goes on unseen: a blank line, spaces, a cell too many.
+  const provedEditFirstMerge = (): string | null => provedMerge(merge(tightBase, tightEdit, true))
+  // Each failed proof reopens the file, so the likelier order goes first.
+  const triesEditFirst = roundTrip !== null && meetAtLineEnd
   const provedLf =
     provedIndentedMerge(false) ??
+    (triesEditFirst ? provedEditFirstMerge() : null) ??
     provedMerge(mergedLf) ??
+    (triesEditFirst ? null : provedEditFirstMerge()) ??
     // Without the blank line, some edits would turn the list below into text.
     (isTightened ? provedMerge(merge(baseLf, editedLf)) : null) ??
     // Last: an item that moves keeps its own padding, which can differ from its new level's.
@@ -333,7 +354,9 @@ function mergeLines3Way(
   base: string,
   ours: string,
   theirs: string,
-  timeLeft: () => number
+  timeLeft: () => number,
+  theirsFirst: boolean,
+  onMeetAtLineEnd?: () => void
 ): string | null {
   const baseLines = splitLinesKeepNewline(base)
   const oursLines = splitLinesKeepNewline(ours)
@@ -374,6 +397,6 @@ function mergeLines3Way(
     resolveConflict: (b, o, t) =>
       t === '' && normalizeLineForAlignment(b) === normalizeLineForAlignment(o)
         ? ''
-        : mergeWords3Way(b, o, t, timeLeft)
+        : mergeWords3Way(b, o, t, timeLeft, theirsFirst, onMeetAtLineEnd)
   })
 }

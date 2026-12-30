@@ -31,7 +31,7 @@ const heldSchema = z.object({
   state: z.enum(SHARED_BOT_HELD_STATES)
 })
 
-export const sharedAgentViewSchema = z.object({
+const sharedAgentViewSchema = z.object({
   environmentId: z.string(),
   shareId: z.string(),
   botId: z.string(),
