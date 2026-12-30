@@ -17,6 +17,8 @@ export type ThumbnailGeometry = {
   targetWidth: number
   targetHeight: number
   crop: ThumbnailCropMode
+  /** Lossy encoding dulls small coloured text shown at full density. */
+  lossless?: boolean
 }
 
 export type ThumbnailDrawPlan = {
@@ -50,7 +52,7 @@ function readAscii(bytes: Uint8Array, start: number, length: number): string {
 }
 
 export function formatThumbnailGeometryKey(geometry: ThumbnailGeometry): string {
-  return `${geometry.targetWidth}x${geometry.targetHeight}:${geometry.crop}`
+  return `${geometry.targetWidth}x${geometry.targetHeight}:${geometry.crop}${geometry.lossless ? ':lossless' : ''}`
 }
 
 export async function hashThumbnailSourceFallback(src: string): Promise<string | null> {
@@ -299,8 +301,11 @@ export function computeThumbnailDrawPlan(
 /** Draws the crop plan onto a scaled canvas and releases the source ImageBitmap before async encoding. */
 export async function drawAndEncodeThumbnailPlan(
   bitmap: ImageBitmap,
-  plan: ThumbnailDrawPlan
+  plan: ThumbnailDrawPlan,
+  lossless = false
 ): Promise<Blob | null> {
+  // Chromium writes lossless WebP at quality 1.
+  const quality = lossless ? 1 : THUMBNAIL_WEBP_QUALITY
   if (typeof OffscreenCanvas !== 'undefined') {
     const canvas = new OffscreenCanvas(plan.dw, plan.dh)
     const ctx = canvas.getContext('2d')
@@ -318,7 +323,7 @@ export async function drawAndEncodeThumbnailPlan(
     try {
       const webp = await canvas.convertToBlob({
         type: 'image/webp',
-        quality: THUMBNAIL_WEBP_QUALITY
+        quality
       })
       if (webp.size > 0) {
         canvas.width = 0
@@ -346,11 +351,7 @@ export async function drawAndEncodeThumbnailPlan(
       bitmap.close()
     }
     return await new Promise<Blob | null>((resolve) => {
-      canvas.toBlob(
-        (blob) => resolve(blob && blob.size > 0 ? blob : null),
-        'image/webp',
-        THUMBNAIL_WEBP_QUALITY
-      )
+      canvas.toBlob((blob) => resolve(blob && blob.size > 0 ? blob : null), 'image/webp', quality)
     })
   } finally {
     canvas.width = 0

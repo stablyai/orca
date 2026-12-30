@@ -83,5 +83,8 @@ export function forgetImageReservation(key: string): void {
   reservations.delete(key)
 }
 
+/** The `max-h-96` below. */
+export const NATIVE_CHAT_IMAGE_MAX_HEIGHT_PX = 384
+
 /** Shared by the image and its spacer, so both get the same size. */
 export const NATIVE_CHAT_IMAGE_SIZE_CLASS = 'max-h-96 max-w-full object-contain'

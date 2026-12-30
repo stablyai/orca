@@ -27,7 +27,6 @@ import {
   nativeChatTranscriptFilesContext
 } from './native-chat-markdown-image-owner'
 import { nativeChatLinkActions } from '../../links/actions/native-chat-link-target-actions'
-import { useNativeChatImageOriginal } from './native-chat-image-original'
 import { NativeChatImageActionsMenu } from './NativeChatImageActionsMenu'
 import { NativeChatImageDownloadButton } from './NativeChatImageDownloadButton'
 import { NativeChatImageSpacer } from './NativeChatImageSpacer'
@@ -42,6 +41,7 @@ import { resolveNativeChatFileLink } from '../../links/actions/native-chat-file-
 import { useNativeChatFileLinkClick } from '../../links/actions/use-native-chat-file-link-click'
 import { observeTranscriptVisibility } from './native-chat-image-visibility'
 import { useFirstLoadScrollHold } from './use-first-load-scroll-hold'
+import { useNativeChatInlineImage } from './use-native-chat-inline-image'
 import { useNativeChatMediaHref } from './use-native-chat-media-href'
 import { useNativeChatLinkClick } from '../../links/actions/native-chat-link-click-context'
 import { classifyRemoteChatImageUrl } from '../../../../../../shared/native-chat/media/remote-chat-image-url'
@@ -194,12 +194,15 @@ function NativeChatMarkdownImagePreview({
   }, [visible])
   // Keep the decoded blob available for byte comparison even if a reread outlasts revocation grace.
   const decodedSrc = decoded?.cacheKey === cacheKey ? decoded.src : undefined
-  const previewSrc = loadedSrc ?? (localImageStatus === 'loading' ? decodedSrc : undefined)
-  const imageSrc = external || attachment ? src : previewSrc
+  const fileSrc = loadedSrc ?? (localImageStatus === 'loading' ? decodedSrc : undefined)
+  const imageSrc = external || attachment ? src : fileSrc
   const candidateSrc = imageSrc === failedSrc ? undefined : imageSrc
-  const { src: readySrc, blocked } = useNativeChatImageOriginal(candidateSrc, decodedSrc, true)
-  // A changed file keeps its last picture until the new one is inspected.
-  const displaySrc = readySrc ?? (candidateSrc && !blocked ? decodedSrc : undefined)
+  const {
+    original: displaySrc,
+    preview,
+    blocked,
+    rejectPreview
+  } = useNativeChatInlineImage(candidateSrc, !external && !attachment, cacheKey)
   if (decoded && (!decodedSrc || decodedSrc !== displaySrc)) {
     setDecoded(undefined)
   }
@@ -234,6 +237,7 @@ function NativeChatMarkdownImagePreview({
   }, [forget, reservationKey])
   const canHold = Boolean(reservation) || Boolean(footprint && localSrc)
   const held = canHold && !released && loadedDisplaySrc === null
+  const boxSize = held ? footprint : preview?.size
   useFirstLoadScrollHold(triggerRef, held && !footprint)
   const onFileLinkClick = useNativeChatFileLinkClick(fileLinkContext)
   // The image's own name, when it has one; a failure in the image set names it.
@@ -297,6 +301,7 @@ function NativeChatMarkdownImagePreview({
   return (
     <ExpandableMarkdownImage
       src={displaySrc}
+      preview={preview}
       alt={title}
       open={open && visible}
       onOpenChange={(nextOpen) => {
@@ -316,6 +321,10 @@ function NativeChatMarkdownImagePreview({
         reservation && loadedDisplaySrc !== null && 'media-stage-crossfade'
       )}
       onError={() => {
+        if (preview) {
+          rejectPreview()
+          return
+        }
         setFailedSrc(imageSrc)
         setFootprint(undefined)
         setReleased(true)
@@ -324,7 +333,8 @@ function NativeChatMarkdownImagePreview({
         }
       }}
       onLoad={(event) => {
-        const { naturalWidth: w, naturalHeight: h } = event.currentTarget
+        const { naturalWidth, naturalHeight } = event.currentTarget
+        const { w, h } = preview?.size ?? { w: naturalWidth, h: naturalHeight }
         setLoadedDisplaySrc(displaySrc ?? null)
         if (w > 0 && h > 0) {
           setReleased(false)
@@ -350,9 +360,9 @@ function NativeChatMarkdownImagePreview({
       }}
       triggerRef={triggerRef}
       spacer={
-        held &&
-        (footprint ? <NativeChatImageSpacer {...footprint} /> : <span className="block h-24" />)
+        boxSize ? <NativeChatImageSpacer {...boxSize} /> : held && <span className="block h-24" />
       }
+      spacerRevealed={!held}
       triggerClassName={
         held
           ? cn(

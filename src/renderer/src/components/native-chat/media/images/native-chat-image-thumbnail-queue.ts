@@ -250,10 +250,25 @@ export type ThumbnailJobResult = {
   byteSize: number
   blocked: boolean
   contain: boolean
+  /** The original's size, set with `url`. */
+  dimensions?: { w: number; h: number }
 }
 
 export function needsNativeChatImageInspection(src: string | undefined): src is string {
   return Boolean(src && /^(?:blob|data):/i.test(src))
+}
+
+/** Chromium decodes an image painted before all its bytes arrive inside the commit, freezing scroll. */
+export function preloadImage(src: string, signal: AbortSignal): Promise<void> {
+  return new Promise((resolve) => {
+    const image = new Image()
+    image.onload = image.onerror = () => resolve()
+    image.src = src
+    // Holding the loaded image here lets the visible one reuse it.
+    signal.addEventListener('abort', () => {
+      image.src = ''
+    })
+  })
 }
 
 function canGenerateThumbnail(): boolean {
@@ -317,9 +332,10 @@ export async function generateThumbnailWithSlot(
     if (!plan || signal.aborted) {
       return { url: null, byteSize: 0, blocked: false, contain }
     }
+    const dimensions = { w: bitmap.width, h: bitmap.height }
     const activeBitmap = bitmap
     bitmap = null
-    const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan)
+    const thumbBlob = await drawAndEncodeThumbnailPlan(activeBitmap, plan, geometry.lossless)
     if (!thumbBlob || thumbBlob.size === 0 || signal.aborted) {
       return { url: null, byteSize: 0, blocked: false, contain }
     }
@@ -327,7 +343,8 @@ export async function generateThumbnailWithSlot(
       url: URL.createObjectURL(thumbBlob),
       byteSize: thumbBlob.size,
       blocked: false,
-      contain
+      contain,
+      dimensions
     }
   } catch {
     return { url: null, byteSize: 0, blocked: !validated, contain }

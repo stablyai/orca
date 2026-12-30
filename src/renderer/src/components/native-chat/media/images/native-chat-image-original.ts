@@ -6,21 +6,9 @@ import { useNativeChatFollowedImage } from './native-chat-captured-image'
 import type { ImageRef } from './transcript-image-source'
 import {
   generateThumbnailWithSlot,
-  needsNativeChatImageInspection
+  needsNativeChatImageInspection,
+  preloadImage
 } from './native-chat-image-thumbnail-queue'
-
-/** Chromium decodes an image painted before all its bytes arrive inside the commit, freezing scroll. */
-function preloadImage(src: string, signal: AbortSignal): Promise<void> {
-  return new Promise((resolve) => {
-    const image = new Image()
-    image.onload = image.onerror = () => resolve()
-    image.src = src
-    // Holding the loaded image here lets the visible one reuse it.
-    signal.addEventListener('abort', () => {
-      image.src = ''
-    })
-  })
-}
 
 /** A file reread can replace the blob URL after its tile joined the viewer. `preload` holds the
  *  image back until all its bytes are in. */

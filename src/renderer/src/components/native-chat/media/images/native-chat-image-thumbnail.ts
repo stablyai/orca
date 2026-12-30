@@ -10,6 +10,7 @@ import {
 import {
   generateThumbnailWithSlot,
   needsNativeChatImageInspection,
+  preloadImage,
   prepareCompactThumbnailCacheKey,
   type ThumbnailJobResult
 } from './native-chat-image-thumbnail-queue'
@@ -17,7 +18,8 @@ import {
 export { resolveNativeChatTileGeometry, resolveThumbnailImageClassName }
 
 const MAX_THUMBNAIL_CACHE_ENTRIES = 128
-const MAX_THUMBNAIL_CACHE_BYTES = 16 * 1024 * 1024
+// Holds about 75 lossless full HD copies at 2x; a copy made again is decoded and kept again.
+const MAX_THUMBNAIL_CACHE_BYTES = 32 * 1024 * 1024
 
 type ThumbnailHandle = Omit<ThumbnailJobResult, 'byteSize'> & { release: () => void }
 
@@ -25,6 +27,14 @@ type ThumbnailCacheEntry = ThumbnailJobResult & {
   key: string
   ephemeralNegative: boolean
   refs: number
+  /** Chromium keeps one more decode for every load, so each showing must find this one loaded. */
+  image: HTMLImageElement | null
+}
+
+function loadHeldImage(url: string): HTMLImageElement {
+  const image = new Image()
+  image.src = url
+  return image
 }
 
 type InFlightJob = {
@@ -45,6 +55,7 @@ function deleteCacheEntry(entry: ThumbnailCacheEntry): void {
     thumbnailCache.delete(entry.key)
     cachedBytes = Math.max(0, cachedBytes - entry.byteSize)
   }
+  entry.image = null
   if (entry.url) {
     URL.revokeObjectURL(entry.url)
   }
@@ -87,6 +98,7 @@ function retainEntry(entry: ThumbnailCacheEntry): ThumbnailHandle {
     url: entry.url,
     blocked: entry.blocked,
     contain: entry.contain,
+    dimensions: entry.dimensions,
     release
   }
 }
@@ -146,7 +158,8 @@ function handleWaiterSettlement(
     key,
     ...result,
     ephemeralNegative: /^data:/i.test(src),
-    refs: 0
+    refs: 0,
+    image: result.url ? loadHeldImage(result.url) : null
   }
   thumbnailCache.set(key, entry)
   cachedBytes += entry.byteSize
@@ -219,13 +232,21 @@ export function acquireNativeChatImageThumbnail(
   return { promise, cancelWait: () => cancelJobWait() }
 }
 
-/** Downscale local/data tile images off-thread to Retina-sized WebP blobs so Skia never caches 4K tiles. */
+/** Downscale local/data tile images off-thread to Retina-sized WebP blobs so Skia never caches 4K tiles.
+ *  `preload` holds back the next image until all its bytes are in, so swapping it in shows no gap. */
 export function useNativeChatImageThumbnail(
   src: string | undefined,
   active: boolean,
   geometry: ThumbnailGeometry,
-  cacheKey: string | null
-): { src: string | undefined; previousSrc?: string; blocked: boolean; contain: boolean } {
+  cacheKey: string | null,
+  preload = false
+): {
+  src: string | undefined
+  previousSrc?: string
+  blocked: boolean
+  contain: boolean
+  dimensions?: ThumbnailJobResult['dimensions']
+} {
   const identity = cacheKey ?? src
   const geometryKey = formatThumbnailGeometryKey(geometry)
   const activeHandleRef = useRef<{
@@ -236,7 +257,7 @@ export function useNativeChatImageThumbnail(
   const [retained, setRetained] = useState<
     (ThumbnailHandle & { src: string; identity: string }) | null
   >(null)
-  const { targetWidth, targetHeight, crop } = geometry
+  const { targetWidth, targetHeight, crop, lossless } = geometry
 
   const original = retained && !retained.blocked && !retained.url ? retained.src : undefined
   const refreshing =
@@ -273,8 +294,17 @@ export function useNativeChatImageThumbnail(
       return
     }
     let cancelled = false
-    const request = acquireNativeChatImageThumbnail(src, { targetWidth, targetHeight, crop })
-    void request.promise.then((handle) => {
+    const preloading = new AbortController()
+    const request = acquireNativeChatImageThumbnail(src, {
+      targetWidth,
+      targetHeight,
+      crop,
+      lossless
+    })
+    void request.promise.then(async (handle) => {
+      if (preload && !handle.blocked && !cancelled) {
+        await preloadImage(handle.url ?? src, preloading.signal)
+      }
       if (cancelled) {
         handle.release()
         return
@@ -286,9 +316,10 @@ export function useNativeChatImageThumbnail(
     })
     return () => {
       cancelled = true
+      preloading.abort()
       request.cancelWait()
     }
-  }, [cacheKey, crop, eligible, geometryKey, src, targetHeight, targetWidth])
+  }, [cacheKey, crop, eligible, geometryKey, lossless, preload, src, targetHeight, targetWidth])
 
   if (!eligible) {
     return { src: active ? src : undefined, blocked: false, contain: false }
@@ -297,14 +328,20 @@ export function useNativeChatImageThumbnail(
     if (retained.blocked) {
       return { src: undefined, blocked: true, contain: false }
     }
-    return { src: retained.url ?? src, blocked: false, contain: retained.contain }
+    return {
+      src: retained.url ?? src,
+      blocked: false,
+      contain: retained.contain,
+      dimensions: retained.dimensions
+    }
   }
   if (retained && !retained.blocked && retained.identity === identity) {
     return {
       src: retained.url ?? retained.src,
       previousSrc: retained.src,
       blocked: false,
-      contain: retained.contain
+      contain: retained.contain,
+      dimensions: retained.dimensions
     }
   }
   return { src: undefined, blocked: false, contain: false }
