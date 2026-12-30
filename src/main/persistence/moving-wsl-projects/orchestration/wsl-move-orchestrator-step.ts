@@ -325,12 +325,7 @@ export async function runWslMoveOrchestratorStep(
       .catch((): WslMoveHostReadiness => 'unverifiable')
     if (readiness !== 'ready' || changedUnder(record)) {
       if (isHostSetupError(readiness) && !changedUnder(record)) {
-        if (readiness.slept && (own || awayRecheck)) {
-          return { unverified: true }
-        }
-        // The first time only: twice in a row, the set-up itself may be what ends the distro.
-        if (own && readiness.maybeStopped && !context.cutOffSetUps.has(key)) {
-          context.cutOffSetUps.add(key)
+        if (isSetUpCutOff(readiness, own, awayRecheck, context.cutOffSetUps, key)) {
           return { unverified: true }
         }
         // Nothing else would wake a move whose host could not be set up.
@@ -430,4 +425,23 @@ export async function runWslMoveOrchestratorStep(
     logWslMoveNotMoved(result, commit(prepared ? settled : next, result, prepared), now())
   }
   return undefined
+}
+
+/** Whether the computer's sleep or a stopped distro may have ended the set-up: checked again, not counted. */
+function isSetUpCutOff(
+  readiness: Extract<WslMoveHostReadiness, object>,
+  own: boolean,
+  awayRecheck: boolean,
+  cutOffSetUps: Set<string>,
+  key: string
+): boolean {
+  if (readiness.slept) {
+    return own || awayRecheck
+  }
+  // The first time only: twice in a row, the set-up itself may be what ends the distro.
+  if (!own || !readiness.maybeStopped || cutOffSetUps.has(key)) {
+    return false
+  }
+  cutOffSetUps.add(key)
+  return true
 }

@@ -14,8 +14,7 @@ import {
   wslHostAddRefusal,
   wslHostNewWorkRefusal
 } from './wsl-host-add-admission'
-import { wslHostFailureReason } from './wsl-host-failure-reason'
-import { askAgainAfterSleep } from './wsl-host-failure-reason'
+import { askAgainAfterSleep, wslHostFailureReason } from './wsl-host-failure-reason'
 import { abandonWslHostAdd, connectForWslHostAdd } from './wsl-host-first-connect'
 import { noteWslHostSetupError } from './wsl-host-setup-failures'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
