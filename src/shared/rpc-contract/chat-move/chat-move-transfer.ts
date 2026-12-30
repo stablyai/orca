@@ -8,6 +8,8 @@ import {
 } from './chat-move-params'
 import { ChatMoveCheckReply } from './chat-move-check'
 
+const size = z.number().int().nonnegative()
+
 const bundle = lazyZodSchema(() =>
   z.strictObject({
     file: ChatMoveFile,
@@ -20,7 +22,13 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
     installationId: z.uuid(),
     id: z.uuid(),
     step: z.discriminatedUnion('action', [
-      z.strictObject({ action: z.literal('hold') }),
+      z.strictObject({
+        action: z.literal('hold'),
+        /** What has to fit here before the first piece comes. */
+        space: z
+          .strictObject({ files: size, workspace: size, repoId: z.string().nullable() })
+          .optional()
+      }),
       ChatMovePackParams.extend({ action: z.literal('pack'), project: z.string().nullable() }),
       ChatMoveReadParams.extend({ action: z.literal('read') }),
       ChatMoveStageParams.extend({ action: z.literal('stage') }),
@@ -29,7 +37,8 @@ export const ChatMoveTransferParams = lazyZodSchema(() =>
         project: z.string().min(1),
         repoId: z.string()
       }),
-      z.strictObject({ action: z.literal('release'), files: z.array(ChatMoveFile).max(2) })
+      /** Drops every file the move has here, however many. */
+      z.strictObject({ action: z.literal('release') })
     ])
   })
 )
@@ -42,11 +51,15 @@ export const ChatMoveTransferReply = lazyZodSchema(() =>
     z.strictObject({
       file: ChatMoveFile,
       proof: ChatMoveFile.shape.sha256,
-      bundle: bundle.optional()
+      bundle: bundle.extend({ workspaceBytes: size }).optional()
     }),
     z.strictObject({ data: ChatMoveStageParams.shape.data }),
     z.strictObject({ size: ChatMoveFile.shape.byteLength }),
-    z.strictObject({ workspaceId: z.string(), branch: z.string(), plainFiles: z.array(z.string()) })
+    z.strictObject({
+      workspaceId: z.string(),
+      branch: z.string(),
+      plainFiles: z.strictObject({ count: size, names: z.array(z.string()).max(5) })
+    })
   ])
 )
 export type ChatMoveTransferReply = z.infer<typeof ChatMoveTransferReply>

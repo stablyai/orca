@@ -16,7 +16,6 @@ export const ChatMoveFile = lazyZodSchema(() =>
   })
 )
 export type ChatMoveFile = z.infer<typeof ChatMoveFile>
-export const ChatMoveDiscardParams = lazyZodSchema(() => z.strictObject({ file: ChatMoveFile }))
 export const ChatMoveReadParams = lazyZodSchema(() =>
   z.strictObject({
     file: ChatMoveFile,

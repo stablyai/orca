@@ -37,6 +37,7 @@ import { receiveMoveBundle } from './move-bundle'
 import { MoveGitError, requireMove, withMoveGit, type MoveGit } from './move-git'
 import { moveRef, readFinishedMove, saveFinishedMove, type MoveBundle } from './move-record'
 import { readChanges, type MoveState } from './move-snapshot'
+import { moveWorkspaceRoot, readTreeBytes, requireMoveSpace } from './move-space'
 
 type MoveTarget = {
   repo: Repo
@@ -68,6 +69,8 @@ export function createMoveWorkspace(
           return finished
         }
         const { state, arrival } = await receiveMoveBundle(git, bundlePath, bundle, saved)
+        const root = await moveWorkspaceRoot(target.repo, target.settings)
+        await requireMoveSpace([{ path: root, bytes: await readTreeBytes(git, state.files) }])
         const claim = openWorktreeCreatePathClaim()
         try {
           const place = await choosePlace(git, target, state.branch, claim)
