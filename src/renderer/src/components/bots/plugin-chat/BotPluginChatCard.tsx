@@ -74,7 +74,7 @@ export function BotPluginChatCard({
     void runCardAction(setBusy, async () => {
       const claim = await calls.claimState(ref)
       if (app && claim.ok && claim.value?.status === 'pending') {
-        pluginSetup.open(bot, { app, claim: claim.value })
+        pluginSetup.open(bot, { app, accountId: id, claim: claim.value })
       } else {
         void refreshBotPlugins(bot.hostId)
       }

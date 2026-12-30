@@ -1,5 +1,5 @@
 import type { CloudSessionServerReply } from '../cloud-session/profile-cloud-session-owner'
-import { mainSessionFetch } from '../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
 import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
 import { collectAuthorizedDesktopReport } from './desktop-client-report'
@@ -198,7 +198,7 @@ async function readCloudErrorCode(response: Response): Promise<string | undefine
 }
 
 async function postJson<T>(url: string, body: unknown, options?: PostJsonOptions): Promise<T> {
-  const response = await mainSessionFetch(url, {
+  const response = await cloudSessionFetch(url, {
     method: 'POST',
     headers: {
       'content-type': 'application/json',

@@ -29,7 +29,7 @@ export type AcpRegistryProbeResult = {
 
 export type AcpRegistryDistributionKind = 'binary' | 'npx' | 'uvx'
 
-export type AcpRegistryBinaryOption = {
+type AcpRegistryBinaryOption = {
   target: string
   archive: string
   cmd: string
@@ -38,7 +38,7 @@ export type AcpRegistryBinaryOption = {
   sha256?: string
 }
 
-export type AcpRegistryPackageOption = {
+type AcpRegistryPackageOption = {
   package: string
   args: readonly string[]
   env?: Readonly<Record<string, string>>

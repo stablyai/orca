@@ -6,7 +6,7 @@ import { SPLIT_RATIO_TOLERANCE } from '../terminal-topology/terminal-pane-tree'
 import type { BrowserTabVisibility } from '../../browser/client-hosting/browser-tab-visibility'
 
 /** A split by its direction and the first pane (or group) on each side. */
-export type SplitIdentity = { direction: string; first: string; second: string }
+type SplitIdentity = { direction: string; first: string; second: string }
 
 export type SplitRatioIntent = {
   path: string
