@@ -1,8 +1,5 @@
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import {
-  authorityKey,
-  type HostAuthority
-} from '../../../../../shared/execution-host/host-authority'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { authorityKey, type HostAuthority } from '#shared/execution-host/host-authority'
 import { pairingEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import {
   getEnvironmentSshStateGeneration,
