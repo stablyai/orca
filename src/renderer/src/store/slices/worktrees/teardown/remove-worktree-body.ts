@@ -1,7 +1,7 @@
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
-import { differentCheckoutAtPathError } from '../../../../../../shared/worktree/removal/removal'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -47,8 +47,8 @@ import {
   resolveArchiveDisposition
 } from '@/diagnostics/telemetry/workflow-outcomes'
 import type { CompleteWorktreeRemoval } from './remove-worktree'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createCompleteWorktreeRemoval(

@@ -28,7 +28,7 @@ const ROWS_SENTINEL = '\u0000rows\u0000'
 const ROWS_TOKEN = JSON.stringify(ROWS_SENTINEL)
 
 /** Gives the page its thread back between slices; null encodes in one go (hide, where the app may stop next). */
-export type EncodePause = (() => Promise<void>) | null
+type EncodePause = (() => Promise<void>) | null
 
 function rowsOf(stored: StoredChatTranscript): readonly unknown[] {
   return stored.kind === 'terminal' ? stored.messages : stored.journal.items

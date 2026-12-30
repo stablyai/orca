@@ -21,7 +21,7 @@ import type { GitLabProjectRef } from '../../../../../../src/shared/gitlab/gitla
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 import type { PrThreadActions } from './PrThreadRow'
 
-export type PrCommentActionsInput = {
+type PrCommentActionsInput = {
   provider?: PrSidebarProvider
   hostId: string
   client: RpcClient | null
@@ -256,7 +256,7 @@ export function useMobilePrCommentActions(input: PrCommentActionsInput) {
   }
 }
 
-export type MobilePrCommentActions = ReturnType<typeof useMobilePrCommentActions>
+type MobilePrCommentActions = ReturnType<typeof useMobilePrCommentActions>
 
 /** The row and thread callbacks, stable so a row re-renders only when its own thread changes. */
 export function usePrThreadActions(

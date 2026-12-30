@@ -1,7 +1,7 @@
 import type { TaskPageGroups } from '../../task-page-groups'
 import { memo, useState } from 'react'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { cn } from '@/lib/class-names'
 import { findLinearIssueWorkspaceAttachmentInIndex } from '@/lib/work-items/linear/linear-issue-workspace-attachment'
 import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-attachment-label'

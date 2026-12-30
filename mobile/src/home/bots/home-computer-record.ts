@@ -7,7 +7,7 @@ import type { HomeComputerBots } from './home-bots-query'
 
 /** How Home holds a computer's answer: read on this connection, kept while it may answer again, or
  *  kept while it (or the route to it) is down. */
-export type HomeComputerMode = 'live' | 'pending' | 'offline'
+type HomeComputerMode = 'live' | 'pending' | 'offline'
 
 export type HomeComputerEntry = KeptComputerAnswer & {
   mode: HomeComputerMode
