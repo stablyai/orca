@@ -44,13 +44,14 @@ export function AppUpdateProgressRing(): React.JSX.Element {
 }
 
 export function AppUpdateProgressBar(): React.JSX.Element {
+  const t = useTranslate()
   const percent = useAppStoreKey('updateStatus', downloadPercent)
   return (
     <div className="flex flex-col gap-2 text-xs text-muted-foreground">
       <Progress value={percent} className="h-1.5" />
       <span aria-hidden>{percent}%</span>
       <span className="sr-only">
-        <AppUpdateProgressLabel />
+        {t('statusBar.attention.downloading', 'Downloading… {{percent}}%', { percent })}
       </span>
     </div>
   )

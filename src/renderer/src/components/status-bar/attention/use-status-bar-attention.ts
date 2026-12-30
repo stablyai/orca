@@ -201,28 +201,20 @@ export function useStatusBarAttention(): StatusBarAttention {
     return all.filter((host) => resumeHostHasItems(host.summary))
   }, [localEnabled, localOffer, localRun, runtimes, remote])
 
-  const notices = useMemo(
+  const otherNotices = useMemo(
     () =>
       [
-        appUpdateRowNotice(updateStatus, installFailure, retryingVersion, cardVisible, t),
         serverUpdatesNotice([...serverUpdates.values()], serversRunning, t),
         outdatedServersNotice(outdatedServers, t),
         wslRuntimeUpdatesNotice(wslPendingHostIds, t),
         skillUpdateNotice(skillRun, t)
       ].filter((notice): notice is AttentionUpdateNotice => notice !== null),
-    [
-      updateStatus,
-      installFailure,
-      retryingVersion,
-      cardVisible,
-      serverUpdates,
-      serversRunning,
-      outdatedServers,
-      wslPendingHostIds,
-      skillRun,
-      t
-    ]
+    [serverUpdates, serversRunning, outdatedServers, wslPendingHostIds, skillRun, t]
   )
+  const notices = useMemo(() => {
+    const app = appUpdateRowNotice(updateStatus, installFailure, retryingVersion, cardVisible, t)
+    return app ? [app, ...otherNotices] : otherNotices
+  }, [updateStatus, installFailure, retryingVersion, cardVisible, t, otherNotices])
   const cliFact = useMemo(
     () => agentCliUpdatesFact(cliGroups.flatMap((group) => group.rows)),
     [cliGroups]

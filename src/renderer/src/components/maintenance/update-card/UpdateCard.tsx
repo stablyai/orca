@@ -105,6 +105,7 @@ export function UpdateCard(): React.JSX.Element | null {
       !status.automaticDownload &&
       !status.requiredByTeam &&
       !status.requiredByOrca &&
+      !status.teamRestart &&
       resolveAutomaticUpdateMode(useAppStore.getState().settings) === 'off' &&
       !isLocalAgentCliBusy(useAppStore.getState().agentCliUpdates)
     ) {
@@ -143,14 +144,28 @@ export function UpdateCard(): React.JSX.Element | null {
   }
 
   const handleUpdate = (): void => {
-    restartTarget.current =
-      status.state === 'available' &&
-      resolveAutomaticUpdateMode(useAppStore.getState().settings) === 'off'
-        ? { version: status.version, source: status.source }
+    const before = useAppStore.getState()
+    const target =
+      cachedVersion && resolveAutomaticUpdateMode(before.settings) === 'off'
+        ? { version: cachedVersion, source: status.source }
         : null
-    void window.api.updater.download().catch(() => {
-      restartTarget.current = null
-    })
+    restartTarget.current = target
+    void window.api.updater.download().then(
+      () => {
+        // Main publishes the start before replying. A refused request must not arm a later download.
+        if (
+          restartTarget.current === target &&
+          useAppStore.getState().updateStatus === before.updateStatus
+        ) {
+          restartTarget.current = null
+        }
+      },
+      () => {
+        if (restartTarget.current === target) {
+          restartTarget.current = null
+        }
+      }
+    )
   }
   const handleEnableHttp1Compatibility = (): void => {
     if (compatibilityRelaunching) {
@@ -256,7 +271,11 @@ export function UpdateCard(): React.JSX.Element | null {
     />
   )
 
-  if (status.state === 'downloaded' && status.teamRestart?.phase === 'countdown') {
+  if (
+    status.state === 'downloaded' &&
+    !status.installing &&
+    status.teamRestart?.phase === 'countdown'
+  ) {
     return cardContent
   }
 
