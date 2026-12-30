@@ -206,7 +206,9 @@ export function useNativeChatPendingDelivery(args: {
   }, [nextHoldDeadline, messages, save, sessionId])
 
   const notices = useMemo(() => {
-    if (!pending.some((entry) => entry.delivery !== 'unconfirmed')) {
+    // Claude's unconfirmed rows stay without words, as before other agents had any.
+    const saysUnconfirmed = agent !== 'claude'
+    if (!pending.some((entry) => saysUnconfirmed || entry.delivery !== 'unconfirmed')) {
       return NO_NOTICES
     }
     const result = new Map<string, NativeChatDeliveryNotice>()
@@ -219,11 +221,17 @@ export function useNativeChatPendingDelivery(args: {
       ) {
         result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
       }
-      if (entry.delivery !== 'rejected') {
+      if (!entry.delivery || (entry.delivery === 'unconfirmed' && !saysUnconfirmed)) {
         continue
       }
       result.set(`pending:${entry.id}`, {
-        text: t('components.native-chat.messageNotSent', 'Message not sent'),
+        text:
+          entry.delivery === 'rejected'
+            ? t('components.native-chat.messageNotSent', 'Message not sent')
+            : t(
+                'components.native-chat.failureWords.unconfirmed',
+                "Couldn't confirm whether this was sent. It hasn't been resent."
+              ),
         ...(composerRef
           ? {
               onSend: () => {
@@ -243,7 +251,7 @@ export function useNativeChatPendingDelivery(args: {
     }
     return result
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [pending, cancel, returnToDraft, composerRef, languageRevision, t])
+  }, [pending, agent, cancel, returnToDraft, composerRef, languageRevision, t])
   return { pending, record, cancel, reject, returnToComposer, holdUnconfirmed, clear, notices }
 }
 

@@ -133,7 +133,9 @@ export function useNativeChatPtyComposerSend(args: {
       let writeRefused = false
       // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
-        args.agent === 'claude' || classification !== 'chat'
+        args.agent === 'claude' ||
+        classification !== 'chat' ||
+        nativeChatComposerTargetIsRemote(target.ptyId)
           ? {
               ...launchSendOptions,
               onWriteRejected: () => {
