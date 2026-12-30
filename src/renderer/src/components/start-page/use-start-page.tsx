@@ -364,12 +364,12 @@ export function useStartPage(args: StartPageArgs) {
       cardProps.onClearSmartNameSelection()
     }
   }
-  const taskHostId = contacts.picked
-    ? contacts.picked.hostId
-    : noProject.active
-      ? noProject.hostId
-      : cardProps.selectedRepoExecutionHostId
+  const taskHostId =
+    contacts.picked?.hostId ??
+    (noProject.active ? noProject.hostId : cardProps.selectedRepoExecutionHostId)
   const startsVm = !noProject.active && Boolean(cardProps.selectedEphemeralVmRecipeId)
+  // A group's folder can run in WSL, which only its members tell.
+  const startsGroup = !noProject.selected && Boolean(projectGroupId)
   const composerProps: StartPageComposerProps | undefined = taskBox
     ? {
         quickOpen: quickOpenProps(args, contacts.picked !== null, placement.openQuickTab),
@@ -394,7 +394,7 @@ export function useStartPage(args: StartPageArgs) {
           box,
           hasTask,
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
-          skillHostId: startsVm && !contacts.picked ? undefined : taskHostId,
+          skillHostId: (startsVm || startsGroup) && !contacts.picked ? undefined : taskHostId,
           skillRepoId: contacts.picked ? undefined : placement.sourceRepoId,
           hostId: taskHostId,
           holdsFiles: contacts.picked

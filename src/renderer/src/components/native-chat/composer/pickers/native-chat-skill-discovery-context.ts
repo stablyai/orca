@@ -215,7 +215,8 @@ function resolveLaunchHostSkillDiscoveryContext(
   }
   if (parsedHost.kind === 'runtime') {
     return {
-      key: JSON.stringify(['environment', parsedHost.environmentId, parsedHost.id, null, cwd]),
+      // Unlike the worktree scan of this folder, this one names no worktree the host could pick WSL from.
+      key: JSON.stringify(['launch', 'environment', parsedHost.environmentId, parsedHost.id, cwd]),
       cwd,
       executionHostKind: 'runtime',
       runtimeTarget: { kind: 'environment', environmentId: parsedHost.environmentId },
@@ -223,10 +224,9 @@ function resolveLaunchHostSkillDiscoveryContext(
     }
   }
   // The lookup goes by id alone, so give it only this host's copy of the repo.
-  const projectRuntime =
-    cwd && repo
-      ? getLocalRepoProjectExecutionRuntimeContext({ ...state, repos: [repo] }, repo.id)
-      : undefined
+  const projectRuntime = repo
+    ? getLocalRepoProjectExecutionRuntimeContext({ ...state, repos: [repo] }, repo.id)
+    : undefined
   const projectRuntimeKey =
     projectRuntime?.status === 'resolved'
       ? projectRuntime.runtime.cacheKey
@@ -236,9 +236,10 @@ function resolveLaunchHostSkillDiscoveryContext(
     cwd,
     executionHostKind: 'local',
     runtimeTarget: { kind: 'local' },
-    discoveryTarget: cwd
-      ? { cwd, ...(projectRuntime ? { projectRuntime } : {}) }
-      : { sourceKinds: GLOBAL_LAUNCH_SKILL_SOURCE_KINDS }
+    discoveryTarget: {
+      ...(cwd ? { cwd } : { sourceKinds: GLOBAL_LAUNCH_SKILL_SOURCE_KINDS }),
+      ...(projectRuntime ? { projectRuntime } : {})
+    }
   }
 }
 

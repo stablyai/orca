@@ -115,7 +115,7 @@ export type StartPageComposerProps = {
     box: RefObject<NativeChatComposerHandle | null>
     hasTask: boolean
     worktreeId: string | undefined
-    /** Whose skills it can name while there is no worktree; a new VM's are not known yet. */
+    /** Whose skills it can name while there is no worktree; unknown for a new VM or a project group. */
     skillHostId?: ExecutionHostId | null
     skillRepoId?: string
     /** The machine that will read the task's files. */
