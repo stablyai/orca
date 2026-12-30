@@ -273,6 +273,14 @@ export function formatCustomAcpArgsText(args: readonly string[]): string {
 
 const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
+/** A value pasted from a .env file comes in quotes; the Arguments field reads quotes as syntax. */
+function unquoteCustomAcpEnvValue(value: string): string {
+  const text = value.trim()
+  const quote = text[0]
+  const quoted = text.length > 1 && (quote === '"' || quote === "'") && text.endsWith(quote)
+  return quoted && !text.slice(1, -1).includes(quote) ? text.slice(1, -1) : value
+}
+
 export function parseCustomAcpEnvText(input: string): {
   env: Record<string, string>
   invalidLines: string[]
@@ -295,7 +303,7 @@ export function parseCustomAcpEnvText(input: string): {
       invalidLines.push(trimmedStart.trim())
       continue
     }
-    env[key] = value
+    env[key] = unquoteCustomAcpEnvValue(value)
   }
   return { env, invalidLines }
 }
@@ -305,6 +313,11 @@ export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | u
     return ''
   }
   return Object.entries(env)
-    .map(([key, value]) => `${key}=${value}`)
+    .map(([key, value]) => {
+      // A value with quotes of its own goes inside the other kind, so it reads back unchanged.
+      const other = value.trim()[0] === '"' ? "'" : '"'
+      const wrap = unquoteCustomAcpEnvValue(value) === value || value.includes(other) ? '' : other
+      return `${key}=${wrap}${value}${wrap}`
+    })
     .join('\n')
 }

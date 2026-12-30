@@ -140,6 +140,20 @@ describe('custom-acp-agents', () => {
     expect(formatCustomAcpEnvText(parsedEnv.env)).toBe('API_KEY=abc=123\nEMPTY=')
   })
 
+  it('reads an env value pasted from a .env file without its quotes', () => {
+    // Why: the agent got `"sk-abc"`, quotes included, as its key.
+    const pasted = ['API_KEY="sk-abc"', "BASE_URL= 'https://x.test' ", 'PAIR="a" "b"', 'OPEN="a']
+    expect(parseCustomAcpEnvText(pasted.join('\r\n'))).toEqual({
+      env: { API_KEY: 'sk-abc', BASE_URL: 'https://x.test', PAIR: '"a" "b"', OPEN: '"a' },
+      invalidLines: []
+    })
+
+    // A value that has quotes of its own is written inside the other kind, so a save keeps it.
+    const literal = { JSON_TEXT: '"x"', NAME: "'y'", PLAIN: 'a b' }
+    expect(formatCustomAcpEnvText(literal)).toBe(`JSON_TEXT='"x"'\nNAME="'y'"\nPLAIN=a b`)
+    expect(parseCustomAcpEnvText(formatCustomAcpEnvText(literal)).env).toEqual(literal)
+  })
+
   it('keeps the backslashes of bare paths on a Windows host only', () => {
     const typed = String.raw`C:\tools\a.json \\server\share\ {\"a\":1}`
     const args = ['C:\\tools\\a.json', '\\\\server\\share\\', '{"a":1}']
