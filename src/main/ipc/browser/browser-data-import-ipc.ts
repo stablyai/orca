@@ -367,6 +367,8 @@ export function registerBrowserDataImportHandlers(ipc: IpcHandleRegistrar = ipcM
       } finally {
         if (keepRun && !controller.signal.aborted) {
           run?.waitForNextStep()
+        } else {
+          await run?.close()
         }
         if (runId) {
           tasks.delete(runId)

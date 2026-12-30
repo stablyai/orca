@@ -1,5 +1,5 @@
-import type { BigIntStats } from 'node:fs'
-import { stat } from 'node:fs/promises'
+import { constants } from 'node:fs'
+import { open, stat, type FileHandle } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   browserCookieImportFailure,
@@ -11,16 +11,15 @@ import { isMacPrivacyDenial } from '../cookies/sources/browser-cookie-macos-priv
 import type { DetectedBrowser } from '../cookies/sources/browser-cookie-source-profiles'
 import { releaseImportSelection, retainImportSelection } from './browser-import-selection'
 
-type ProfileIdentity = { dev: bigint; ino: bigint; birthtimeNs: bigint }
-
 export type InstalledImportRun = {
   destination: string
   host?: string
   family: string
   profile?: string
   browser?: DetectedBrowser
-  identity?: ProfileIdentity
+  directory?: FileHandle
   waitForNextStep: () => void
+  close: () => Promise<void>
 }
 
 const waiting = new WeakMap<Electron.WebContents, Map<string, InstalledImportRun>>()
@@ -47,6 +46,7 @@ export function installedImportRun(
       return undefined
     }
     // The active request owns cancellation. Only the gap between steps has an expiry.
+    paused.delete(runId)
     releaseImportSelection(owner, key)
     return current
   }
@@ -61,7 +61,16 @@ export function installedImportRun(
     profile: browserProfile,
     waitForNextStep() {
       paused.set(runId, run)
-      retainImportSelection(owner, [key], () => paused.delete(runId))
+      retainImportSelection(owner, [key], () => {
+        if (paused.delete(runId)) {
+          void run.close()
+        }
+      })
+    },
+    async close() {
+      const directory = run.directory
+      run.directory = undefined
+      await directory?.close().catch(() => {})
     }
   }
   return run
@@ -75,7 +84,23 @@ export function expiredImportSource(): BrowserCookieImportFailure {
   }
 }
 
-// Another Linux installation can become the most recently used while approval is open.
+// Keep the original directory open so its inode cannot be recycled between steps.
+async function sameProfileDirectory(run: InstalledImportRun, path: string): Promise<boolean> {
+  run.directory ??= await open(path, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0))
+  const [held, current] = await Promise.all([
+    run.directory.stat({ bigint: true }),
+    stat(path, { bigint: true })
+  ])
+  return (
+    held.isDirectory() &&
+    current.isDirectory() &&
+    (process.platform === 'win32' || held.nlink > 0n) &&
+    held.dev === current.dev &&
+    held.ino === current.ino &&
+    (held.ino !== 0n || (held.birthtimeNs > 0n && held.birthtimeNs === current.birthtimeNs))
+  )
+}
+
 export async function checkImportProfile(
   run: InstalledImportRun,
   browser: DetectedBrowser
@@ -84,9 +109,10 @@ export async function checkImportProfile(
     ? join(browser.rootPath, browser.selectedProfile)
     : browser.profileFolders?.get(browser.selectedProfile)
   if (directory) {
-    let info: BigIntStats
     try {
-      info = await stat(directory, { bigint: true })
+      if (!(await sameProfileDirectory(run, directory))) {
+        return expiredImportSource()
+      }
     } catch (error) {
       if (isMacPrivacyDenial(error)) {
         return browserCookieImportFailure('macFullDiskAccess', { browser: browser.label })
@@ -103,18 +129,6 @@ export async function checkImportProfile(
         reason: t('browser.import.failed', 'Couldn’t import this data. Try again.')
       }
     }
-    if (!info.isDirectory()) {
-      return expiredImportSource()
-    }
-    const { dev, ino, birthtimeNs } = info
-    const saved = run.identity
-    if (
-      saved &&
-      (saved.dev !== dev || saved.ino !== ino || (!ino && saved.birthtimeNs !== birthtimeNs))
-    ) {
-      return expiredImportSource()
-    }
-    run.identity ??= { dev, ino, birthtimeNs }
   } else if (browser.family !== 'safari') {
     return expiredImportSource()
   }
