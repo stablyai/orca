@@ -105,6 +105,17 @@ export function installWorkerDockSchema(db: Database.Database): void {
   END;
   CREATE TRIGGER IF NOT EXISTS worker_dock_report_deleted AFTER DELETE ON messages BEGIN
     UPDATE worker_dock_facts SET report_id = NULL, result_lost_at = CAST(round(unixepoch('now', 'subsec') * 1000) AS INTEGER), changed_at = CAST(round(unixepoch('now', 'subsec') * 1000) AS INTEGER) WHERE report_id = OLD.id;
+  END;
+  -- A remote ask's hold ends when its Run moves to another coordinator, after the schema has that column.
+  CREATE TRIGGER IF NOT EXISTS trg_remote_owned_questions_clear_hold_on_coordinator_change
+  AFTER UPDATE OF coordinator_handle, coordinator_orca_session_id, coordinator_orca_session_id_generation, consumer_generation ON runs
+  WHEN OLD.coordinator_handle IS NOT NEW.coordinator_handle
+    OR OLD.coordinator_orca_session_id IS NOT NEW.coordinator_orca_session_id
+    OR OLD.coordinator_orca_session_id_generation IS NOT NEW.coordinator_orca_session_id_generation
+    OR OLD.consumer_generation IS NOT NEW.consumer_generation
+  BEGIN
+    UPDATE remote_owned_questions SET held_by = NULL
+    WHERE run_id = NEW.id AND held_by IS NOT NULL;
   END;`)
   db.exec(`CREATE TRIGGER IF NOT EXISTS worker_dock_report_inserted AFTER INSERT ON messages
     WHEN NEW.type = 'worker_done' BEGIN

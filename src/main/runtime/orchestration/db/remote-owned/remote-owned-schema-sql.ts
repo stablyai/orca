@@ -125,15 +125,4 @@ CREATE TABLE IF NOT EXISTS remote_owned_questions (
 );
 CREATE INDEX IF NOT EXISTS idx_remote_owned_questions_run ON remote_owned_questions(run_id);
 
--- A hold belongs to the coordinator that sent it; a Run moving to another coordinator ends it.
-CREATE TRIGGER IF NOT EXISTS trg_remote_owned_questions_clear_hold_on_coordinator_change
-AFTER UPDATE OF coordinator_handle, coordinator_orca_session_id, coordinator_orca_session_id_generation, consumer_generation ON runs
-WHEN OLD.coordinator_handle IS NOT NEW.coordinator_handle
-  OR OLD.coordinator_orca_session_id IS NOT NEW.coordinator_orca_session_id
-  OR OLD.coordinator_orca_session_id_generation IS NOT NEW.coordinator_orca_session_id_generation
-  OR OLD.consumer_generation IS NOT NEW.consumer_generation
-BEGIN
-  UPDATE remote_owned_questions SET held_by = NULL
-  WHERE run_id = NEW.id AND held_by IS NOT NULL;
-END;
 `

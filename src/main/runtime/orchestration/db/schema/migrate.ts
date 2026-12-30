@@ -44,7 +44,7 @@ export function migrate(orchestration: OrchestrationDb): void {
   db.exec('BEGIN IMMEDIATE')
   try {
     db.exec(
-      'DROP TRIGGER IF EXISTS trg_deliveries_one_outstanding; DROP VIEW IF EXISTS outstanding_deliveries;'
+      'DROP TRIGGER IF EXISTS trg_deliveries_one_outstanding; DROP VIEW IF EXISTS outstanding_deliveries; DROP TRIGGER IF EXISTS trg_remote_owned_questions_clear_hold_on_coordinator_change;'
     )
     // Why: their bodies name columns a step may drop or rebuild; the open after migrate recreates them.
     db.exec(DROP_REMOVED_WORK_TRIGGERS_SQL)
