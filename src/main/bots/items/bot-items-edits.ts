@@ -238,11 +238,17 @@ export class BotItemsEdits {
     if (item.questionEvent !== null) {
       return false
     }
-    const [before, last] = this.tables.eventsBefore(item.uid, 0, 2)
-    // A status set together with an edit keeps its note on the edit.
-    const noteOnEdit = before?.kind === 'edited' && before.data.note !== undefined
+    // Ending a snooze writes its own event between the two.
+    const [before, last] = this.tables
+      .eventsBefore(item.uid, 0, 3)
+      .filter((event) => event.kind !== 'unsnoozed')
+      .slice(-2)
+    // The question can be a comment sent just before, or the note kept on an edit made with the status.
+    const mayAsk =
+      (before?.kind === 'commented' && before.actor.kind === 'bot') ||
+      (before?.kind === 'edited' && before.data.note !== undefined)
     return (
-      !noteOnEdit &&
+      !mayAsk &&
       last?.kind === 'status' &&
       last.data.to === 'needs_you' &&
       last.data.note === undefined &&
