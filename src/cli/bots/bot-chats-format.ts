@@ -28,6 +28,7 @@ function formatChat(chat: BotChatRow, address: string, now: number): string {
       `${BOT_CHAT_ID_PREFIX}${chat.id}`,
       name,
       ...(active ? [`active ${active}`] : []),
+      ...(chat.hidden ? ['(hidden)'] : []),
       ...(chat.self ? ['(this chat)'] : []),
       ...(ownerHome && !chat.closed ? [`<- usual destination for --to ${address}`] : [])
     ].join('  '),
@@ -81,6 +82,33 @@ export function formatBotChatsClose({ bot, chats }: BotChatsCloseResult): string
       : []),
     ...(chats.some((chat) => chat.status === 'closed' || chat.status === 'tab-closed')
       ? [`Open one again: orca bot chats open <chat-id> ${botFlag}`]
+      : [])
+  ].join('\n')
+}
+
+type BotChatsHideResult = RpcResultByMethod['bots.chats.setHidden']
+
+const HIDDEN_AS = {
+  hidden: 'Hidden',
+  'already-hidden': 'Already hidden',
+  shown: 'Unhidden',
+  'already-shown': 'Already visible'
+} as const
+
+/** `orca bot chats hide` / `unhide` as text: a line for each chat. */
+export function formatBotChatsHide({ bot, chats }: BotChatsHideResult): string {
+  const lines = chats.map((chat) => {
+    const title = oneLine(chat.title)
+    const name = `${BOT_CHAT_ID_PREFIX}${chat.chatId}${title ? `  ${JSON.stringify(title)}` : ''}`
+    return chat.status === 'refused'
+      ? `Unchanged: ${name}  ${chat.reason}`
+      : `${HIDDEN_AS[chat.status]}: ${name}`
+  })
+  const botFlag = `--bot=${quotePosixDoubleQuotedUnlessPlain(bot)}`
+  return [
+    ...lines,
+    ...(chats.some((chat) => chat.status === 'hidden')
+      ? [`Unhide one: orca bot chats unhide <chat-id> ${botFlag}`]
       : [])
   ].join('\n')
 }

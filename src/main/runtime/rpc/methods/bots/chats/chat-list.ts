@@ -40,10 +40,11 @@ export function readBotChatsNow(
       orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
     }
   },
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHidden = true
 ): BotChatRow[] {
   const rows = listBotChats(
     readAgentSessionRecordStore(),
@@ -51,7 +52,8 @@ export function readBotChatsNow(
     bot,
     callerSessionId,
     runtime.parts.bots.lookAround,
-    view
+    view,
+    includeHidden
   )
   return all ? rows : rows.filter((row) => !row.closed)
 }
@@ -59,22 +61,23 @@ export function readBotChatsNow(
 /** A bot's chats on this host; with `all`, its closed ones too. */
 export async function readBotChats(
   runtime: BotChatReadRuntime,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   all = false,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHidden = true
 ): Promise<BotChatRow[]> {
   // The records live in the chat host, which opens lazily only when a persisted store exists.
   await ensurePersistedStructuredAgentSessionHostUnlessRefused(() =>
     runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   ).catch(() => undefined)
-  return readBotChatsNow(runtime, bot, callerSessionId, all, view)
+  return readBotChatsNow(runtime, bot, callerSessionId, all, view, includeHidden)
 }
 
 /** Bind a wait to the stable chat address even when its caller is a /clear successor. */
 export async function callerBotChat(
   runtime: BotChatReadRuntime,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   caller: string
 ): Promise<{ id: string; sessionId: string } | null> {
   if (!isOrcaSessionId(caller)) {
@@ -158,11 +161,12 @@ export function botChatRecordRow(
 export function listBotChats(
   store: AgentSessionRecordReader | null,
   db: OrchestrationDb,
-  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares'>,
+  bot: Pick<Bot, 'folderWorkspaceId' | 'chatSessionId' | 'shares' | 'hiddenChats'>,
   callerSessionId: string | null,
   /** Look around and Tidy-up run as conversations in the bot's home, but are never chats. */
   backgroundRuns: BotBackgroundRuns,
-  view: 'chats' | 'sessions' = 'chats'
+  view: 'chats' | 'sessions' = 'chats',
+  includeHidden = true
 ): BotChatRow[] {
   if (!store) {
     return []
@@ -203,10 +207,13 @@ export function listBotChats(
       const recipient = { sessionId, address: formatOrcaSessionAddress(sessionId) }
       // The delivery check itself, so a picker lists exactly the chats mail would reach.
       const refusal = refuseUndeliverableSessionRecipientWith(context, recipient, store)
+      const closed = refusal !== null
+      const hidden = includeHidden && !closed && bot.hiddenChats?.[row.id] !== undefined
       return {
         ...row,
         self: row.id === self,
-        closed: refusal !== null,
+        closed,
+        ...(hidden ? { hidden: true } : {}),
         ...(refusal ? { reason: refusal.unreachable ?? 'unverifiable' } : {})
       }
     })

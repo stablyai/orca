@@ -34,6 +34,7 @@ export function runtimeBotItems(runtime: {
   bots: () => readonly Bot[]
   store: () => RuntimeStore | null
   notify: (scope: BotChangeScope) => void
+  onNeedsYouChat?: (botId: string, chatId: string) => void
   announcedQuestions: AnnouncedBotItemQuestions
   sendMail: BotItemsHostDeps['sendMail']
   /** The orchestration database when it exists; reading never creates it. */
@@ -93,6 +94,7 @@ export function runtimeBotItems(runtime: {
         retireAnswered(Object.values(scope.itemUids).flat())
       }
     },
+    onNeedsYouChat: runtime.onNeedsYouChat,
     sendMail: runtime.sendMail
   })
   const stopMailNotices = onBotItemMail(

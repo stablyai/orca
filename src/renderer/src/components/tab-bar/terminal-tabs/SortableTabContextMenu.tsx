@@ -1,4 +1,4 @@
-import { CopyX, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
+import { CopyX, EyeOff, Pencil, Pin, PinOff, SquareTerminal, Timer, X } from 'lucide-react'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -52,6 +52,8 @@ type SortableTabContextMenuProps = {
   onToggleViewMode?: () => void
   canSplitTerminal?: boolean
   nativeChat?: NativeChatTabSession
+  onHideBotChat?: () => void
+  hideBotChatBlockedReason?: string | null
 }
 
 export function SortableTabContextMenu({
@@ -79,7 +81,9 @@ export function SortableTabContextMenu({
   isChatView = false,
   onToggleViewMode,
   canSplitTerminal = true,
-  nativeChat
+  nativeChat,
+  onHideBotChat,
+  hideBotChatBlockedReason
 }: SortableTabContextMenuProps): React.JSX.Element {
   const t = useTranslate()
   const keybindings = useAppStoreKey('keybindings')
@@ -144,6 +148,12 @@ export function SortableTabContextMenu({
           {isPinned
             ? t('auto.components.tab.bar.SortableTabContextMenu.417722e9c2', 'Unpin Tab')
             : t('auto.components.tab.bar.SortableTabContextMenu.60f958ec75', 'Pin Tab')}
+        </ContextMenuItem>
+      ) : null}
+      {onHideBotChat ? (
+        <ContextMenuItem blockedReason={hideBotChatBlockedReason} onSelect={onHideBotChat}>
+          <EyeOff className="size-3.5 shrink-0" />
+          {t('bots.chats.hide', 'Hide')}
         </ContextMenuItem>
       ) : null}
       {onAllowAutoClose ? (

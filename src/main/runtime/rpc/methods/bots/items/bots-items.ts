@@ -225,9 +225,12 @@ async function runReassign(
     )
   }
   const prev = out.previousOwnerBotId
-  const moved = prev && prev !== updated.ownerBotId
+  const moved = Boolean(prev && prev !== updated.ownerBotId)
   runtime.parts.bots.botItems.changed(
-    moved ? [{ uid: updated.uid, ownerBotId: prev }, updated] : [updated]
+    moved ? [{ uid: updated.uid, ownerBotId: prev! }, updated] : [updated],
+    {
+      resurfaceNeedsYou: updated.status === 'needs_you' && (moved || updated.chatId !== item.chatId)
+    }
   )
   const [shown] = botItemsForClient(await runtime.parts.bots.botItems.views([updated]), context)
   if (writerSessionId && out.eventId !== null) {

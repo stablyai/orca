@@ -14,7 +14,8 @@ import { useBotHostDown, useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey, callBotRpc } from '@/lib/bot-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
 import {
   botChatListView,
   botChatMoreMatchesNote
@@ -46,6 +47,7 @@ import { updateBotReporting } from '../settings-view/bot-update-reporting'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotChatsSkeleton } from './BotChatsSkeleton'
 import { BotChatsPersonFilter } from './BotChatsPersonFilter'
+import { BotChatsHiddenSection, useBotPanelHiddenShelf } from './BotChatsHiddenSection'
 import { botPersonPickName, useBotPeoplePick } from '../access/BotPersonPickItems'
 import { useBotPersonFilter } from '../items/list/use-bot-items-filter'
 import {
@@ -77,6 +79,24 @@ export default function BotChatsPanel(): React.JSX.Element | null {
   ) : null
 }
 
+function useBotChatsStopIndex(bot: Bot, chats: readonly BotChatTreeChat[]) {
+  const stopWorkspaces = useMemo(
+    () => [
+      folderWorkspaceKey(bot.folderWorkspaceId),
+      ...new Set(
+        chats.flatMap((chat) =>
+          [...chat.running, ...chat.finished].flatMap((worker) =>
+            worker.worktreeId ? [worker.worktreeId] : []
+          )
+        )
+      )
+    ],
+    [bot.folderWorkspaceId, chats]
+  )
+  const stops = useBotUsageLimitStops(bot, stopWorkspaces)
+  return useMemo(() => indexUsageLimitStops(stops), [stops])
+}
+
 export function BotChatsTab({
   bot,
   workspaceId
@@ -98,21 +118,7 @@ export function BotChatsTab({
   const pickName = entries && !own ? botPersonPickName(pick, entries) : null
   const { chats } = tree
   // Its home's chats and runs, and each listed worker's own workspace.
-  const stopWorkspaces = useMemo(
-    () => [
-      folderWorkspaceKey(bot.folderWorkspaceId),
-      ...new Set(
-        chats.flatMap((chat) =>
-          [...chat.running, ...chat.finished].flatMap((worker) =>
-            worker.worktreeId ? [worker.worktreeId] : []
-          )
-        )
-      )
-    ],
-    [bot.folderWorkspaceId, chats]
-  )
-  const stops = useBotUsageLimitStops(bot, stopWorkspaces)
-  const stopIndex = useMemo(() => indexUsageLimitStops(stops), [stops])
+  const stopIndex = useBotChatsStopIndex(bot, chats)
   const [steps, setSteps] = useState(0)
   const [query, setQuery] = useState('')
   const searching = query.trim() !== ''
@@ -170,8 +176,24 @@ export function BotChatsTab({
   const heldSends = useSharedBotHosts().flatMap((host) => host.held)
   const held = ({ chatId }: { chatId: string }): boolean =>
     heldSends.some((send) => send.sessionId === chatId && send.state !== 'delivered')
-  const { found, older, lastStep, onlyHome, noMatch, searchFailed, moreMatches, noneFromPick } =
-    botChatListView(chats, { steps, query, search, pick, held })
+  const {
+    found,
+    older,
+    hidden,
+    lastStep,
+    onlyHome,
+    noMatch,
+    searchFailed,
+    moreMatches,
+    noneFromPick
+  } = botChatListView(chats, { steps, query, search, pick, held })
+  const {
+    showHidden,
+    toggleHidden,
+    onToggleRemovedWithFocus,
+    onVisibleRowFocus,
+    onVisibleRowBlur
+  } = useBotPanelHiddenShelf(scroller, hidden)
   const searchLabel = own
     ? t('bots.chats.searchOwn', 'Search your chats')
     : pickName
@@ -304,17 +326,19 @@ export function BotChatsTab({
             <BotChatRows
               hits={chatHits}
               renderChat={(chat, underNewerRun) => (
-                <BotChatTreeGroup
-                  bot={bot}
-                  workspaceId={workspaceId}
-                  chat={chat}
-                  hidePerson={!entries || pick.kind !== 'everyone'}
-                  unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
-                  limit={workers.get(chat.chatId)?.limit}
-                  onFold={(open, limit) => fold(chat.chatId, open, limit)}
-                  loadMore={tree.loadMore}
-                  underNewerRun={underNewerRun}
-                />
+                <div onFocus={() => onVisibleRowFocus(chat.chatId)} onBlur={onVisibleRowBlur}>
+                  <BotChatTreeGroup
+                    bot={bot}
+                    workspaceId={workspaceId}
+                    chat={chat}
+                    hidePerson={!entries || pick.kind !== 'everyone'}
+                    unfolded={searching ? null : (workers.get(chat.chatId)?.open ?? false)}
+                    limit={workers.get(chat.chatId)?.limit}
+                    onFold={(open, limit) => fold(chat.chatId, open, limit)}
+                    loadMore={tree.loadMore}
+                    underNewerRun={underNewerRun}
+                  />
+                </div>
               )}
             />
             {workerHits.length > 0 ? (
@@ -394,6 +418,20 @@ export function BotChatsTab({
               onFewer={!searching && steps > 0 ? () => setSteps(0) : null}
               className="px-2 py-1 text-xs"
             />
+            {!searching && hidden.length > 0 ? (
+              <BotChatsHiddenSection
+                bot={bot}
+                workspaceId={workspaceId}
+                chats={hidden}
+                open={showHidden}
+                onToggle={toggleHidden}
+                onToggleRemovedWithFocus={onToggleRemovedWithFocus}
+                hidePerson={!entries || pick.kind !== 'everyone'}
+                workers={workers}
+                onFold={fold}
+                loadMore={tree.loadMore}
+              />
+            ) : null}
           </fieldset>
         </div>
       </div>

@@ -89,6 +89,8 @@ export type RuntimeBots = {
   /** Null in `orca serve` and in builds without cloud auth. */
   getConnectorCloud(): Pick<ConnectorCloud, 'cloudFeatures'> | null
   announceBotWorkerProgress(dispatchId: string): void
+  resurfaceHiddenChatForPane(paneKey: string): void
+  resurfaceHiddenChatForDispatch(dispatchId: string): void
   /** The bot whose home a worktree is, or whose home it sits under (its agents work for that bot). */
   botOfWorkspace(worktreeId: string): string | null
   onChatMessageAdmitted(message: AdmittedMessage): void

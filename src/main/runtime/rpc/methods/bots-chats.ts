@@ -12,6 +12,7 @@ import { botChatForOpen } from './bots/chats/chat-reach'
 import { botNamed, namedOrCallerBot } from './bots/access/caller-bot'
 import { focusOpensBotGroupRoom } from './bots/chats/chat-group-room'
 import { BOT_CHATS_CLOSE_METHOD } from './bots/chats/chats-close'
+import { BOT_CHATS_SET_HIDDEN_METHOD } from './bots/chats/chats-hide'
 import { botShareScopeOf } from '../../../bots/team-share/bot-share-chats'
 import { defineMethod, InvalidArgumentError, notShared } from '../core'
 import { readBotChats } from './bots/chats/chat-list'
@@ -28,7 +29,8 @@ const BOT_CHATS_METHOD = defineMethod({
     const { bot, caller } = namedOrCallerBot(params, context)
     // With the agent named, the claim only marks which row is the asking chat, so a paired client's
     // counts; a teammate's client asks from none (they reach every chat, rule 1).
-    const asking = botShareScopeOf(context)
+    const isTeammate = Boolean(botShareScopeOf(context))
+    const asking = isTeammate
       ? undefined
       : (caller ?? (params.botId ? params.callerSessionId : undefined))
     return {
@@ -38,7 +40,8 @@ const BOT_CHATS_METHOD = defineMethod({
         bot,
         asking ?? null,
         params.all ?? false,
-        params.excludeWorkers ? 'chats' : 'sessions'
+        params.excludeWorkers ? 'chats' : 'sessions',
+        !isTeammate
       )
     }
   }
@@ -115,5 +118,6 @@ export const BOT_CHATS_METHODS = [
   BOT_CHATS_UNSEEN_METHOD,
   BOT_CHATS_SEEN_METHOD,
   BOT_CHATS_CLOSE_METHOD,
+  BOT_CHATS_SET_HIDDEN_METHOD,
   BOT_CHATS_OPEN_METHOD
 ]

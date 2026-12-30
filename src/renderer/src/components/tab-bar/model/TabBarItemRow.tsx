@@ -73,6 +73,8 @@ type TabBarItemRowProps = {
   canCloseSplitPane: boolean
   /** This editor tab's own status, so a git status write re-renders only the tabs it changed. */
   gitStatus: GitFileStatus | null
+  hideBotChat?: () => void
+  hideBotChatBlockedReason?: string | null
 }
 
 function TabBarItemRow({
@@ -96,7 +98,9 @@ function TabBarItemRow({
   viewModeTabId,
   canDuplicate,
   canCloseSplitPane,
-  gitStatus
+  gitStatus,
+  hideBotChat,
+  hideBotChatBlockedReason
 }: TabBarItemRowProps): React.JSX.Element {
   const t = useTranslate()
   const liveTerminalTitle = useLiveTerminalTabTitle(
@@ -289,6 +293,8 @@ function TabBarItemRow({
         canPin={!ruledSideChat}
         isBotHome={ruledHome}
         canContinueInTerminal={bot === null}
+        onHideBotChat={hideBotChat}
+        hideBotChatBlockedReason={hideBotChatBlockedReason}
         identityIcon={
           bot ? <BotAvatar bot={bot} className="size-3 rounded-[3px] text-3xs" /> : undefined
         }

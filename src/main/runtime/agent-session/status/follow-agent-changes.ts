@@ -76,6 +76,12 @@ function offerMailAtKimiTurnEnd({ agents, records, mail }: RuntimeParts): void {
 }
 
 function followAgentsForBots({ agents, bots }: RuntimeParts): void {
+  agents.agentTransitions.subscribe((change) => {
+    const phase = change.kind === 'moved' ? change.to : change.phase
+    if (phase === 'working' || phase === 'needs-you') {
+      bots.resurfaceHiddenChatForPane(change.paneKey)
+    }
+  })
   followAgentPhasesForBots(agents.agentTransitions, bots.botChangeNotices, {
     hasBots: () => bots.records.list().length > 0,
     botOfWorkspace: (worktreeId) => bots.botOfWorkspace(worktreeId),

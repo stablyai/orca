@@ -145,6 +145,8 @@ export type BotChatListView = {
   found: BotChatSearchHit[]
   /** Chats past the pages shown; closed ones come last, so they fold into these. */
   older: number
+  /** Idle chats parked by the owner into the collapsible Hidden shelf; empty while searching. */
+  hidden: BotChatTreeChat[]
   /** The next step shows all of them. */
   lastStep: boolean
   /** Only an unstarted Home Chat so far, which gets the explainer line. */
@@ -260,7 +262,9 @@ export function botChatListView(
   if (picked) {
     chats = chats.flatMap((chat) => botChatOfPick(pick, chat) ?? [])
   }
-  const rows = searching ? [] : foldBotChatRuns(chats, held)
+  const visible = searching ? chats : chats.filter((chat) => !chat.hidden)
+  const hidden = searching ? [] : chats.filter((chat) => Boolean(chat.hidden))
+  const rows = searching ? [] : foldBotChatRuns(visible, held)
   const shown = shownRowCount(rows.length, first + CHAT_TREE_CAPS.step * steps)
   const found = searching
     ? (search?.hits ?? []).flatMap((hit) => {
@@ -271,8 +275,13 @@ export function botChatListView(
   return {
     found,
     older: rows.slice(shown).reduce((sum, row) => sum + 1 + (row.olderRuns?.chats.length ?? 0), 0),
+    hidden,
     lastStep: !botChatTreeStepIsPartial(rows.length - shown),
-    onlyHome: chats.length === 1 && chats[0].origin === 'home' && chats[0].finishedTotal === 0,
+    onlyHome:
+      hidden.length === 0 &&
+      visible.length === 1 &&
+      visible[0].origin === 'home' &&
+      visible[0].finishedTotal === 0,
     noMatch:
       searching && search !== null && !search.pending && !search.failed && found.length === 0,
     searchFailed: searching && search?.failed === true,

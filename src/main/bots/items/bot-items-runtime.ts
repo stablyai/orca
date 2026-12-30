@@ -59,6 +59,8 @@ export type BotItemsHostDeps = {
   /** Whether an automation's run started the chat (by its /clear root). */
   automationRunChat: (chatId: string) => boolean
   notify: (scope: BotChangeScope) => void
+  /** Called when an item enters `needs_you` so any hidden owning chat resurfaces immediately. */
+  onNeedsYouChat?: (botId: string, chatId: string) => void
   /** Stores a write's mail for its items' chat; true once nothing is owed. */
   sendMail: (mail: BotItemMail) => Promise<boolean>
 }
@@ -110,7 +112,7 @@ export class BotItemsHost {
       bots: deps.bots,
       automations: deps.automations,
       existingStore: () => this.existingStore(),
-      changed: (items) => this.changed(items),
+      changed: (items) => this.changed(items, { resurfaceNeedsYou: true }),
       sendOwedMail: () => this.sendOwedMail()
     })
   }
@@ -245,9 +247,26 @@ export class BotItemsHost {
   }
 
   /** These items changed: their bots' lists re-read just them, and one that is now In progress with
-   *  a worker already stopped on its usage limit waits. */
-  changed(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
+   *  a worker already stopped on its usage limit waits. Only explicit Needs you transitions resurface
+   *  a hidden owning chat so snooze-only edits leave parked chats alone. */
+  changed(
+    items: readonly (Pick<BotItemRecord, 'uid' | 'ownerBotId'> &
+      Partial<Pick<BotItemRecord, 'status' | 'chatId'>>)[],
+    options?: { resurfaceNeedsYou?: boolean | ReadonlySet<string> }
+  ): void {
     this.notifyChanged(items)
+    const resurface = options?.resurfaceNeedsYou
+    if (resurface) {
+      for (const item of items) {
+        if (
+          item.status === 'needs_you' &&
+          item.chatId &&
+          (resurface === true || resurface.has(item.uid))
+        ) {
+          this.deps.onNeedsYouChat?.(item.ownerBotId, item.chatId)
+        }
+      }
+    }
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
@@ -268,7 +287,7 @@ export class BotItemsHost {
     try {
       const items = await (await this.existingStore())?.waitEnded(ended)
       if (items?.length) {
-        this.changed(items)
+        this.changed(items, { resurfaceNeedsYou: true })
       }
     } catch (error) {
       warn(error)

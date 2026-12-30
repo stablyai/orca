@@ -194,6 +194,19 @@ export class BotDispatchPlacement {
     return [...this.found.values()].map((entry) => entry.dispatch)
   }
 
+  chatOfDispatch(dispatchId: string): string | null {
+    return this.found.get(dispatchId)?.dispatch.chatId ?? null
+  }
+
+  hasRunningForChat(chatId: string): boolean {
+    for (const { dispatch } of this.found.values()) {
+      if (dispatch.chatId === chatId && !dispatch.settled) {
+        return true
+      }
+    }
+    return false
+  }
+
   /** Every session and pane whose Dispatches are the bot's: its chats' and its workers'. */
   creatorKeys(): { sessions: string[]; panes: string[] } {
     return {

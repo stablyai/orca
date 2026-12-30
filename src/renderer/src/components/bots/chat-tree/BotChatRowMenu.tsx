@@ -2,7 +2,8 @@
 // Open, then Delete chat (stopping it when it runs), off with the reason while it can't go. The live
 // Home, where the agent's mail and connectors land, has no Delete.
 import type React from 'react'
-import { ArrowUpRight, Ellipsis, Trash2 } from 'lucide-react'
+import { ArrowUpRight, Ellipsis, Eye, EyeOff, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import {
   ContextMenu,
@@ -20,17 +21,22 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { MenuItemBlockedReason } from '@/components/ui/menu-item-blocked-reason'
 import { useTranslate } from '@/i18n/use-translate'
+import { callBotRpc } from '@/lib/bot-hosts'
 import { useMemberChatReason } from '@/lib/bots/use-bot-member-limit'
 import { cn } from '@/lib/class-names'
+import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import {
   useDeleteOrcaChat,
   useOrcaChatDeleteHostReason
 } from '@/lib/agent-session/chat-deletion/orca-chat-delete'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   botChatOffersDelete,
+  chatIsGoing,
   type BotChatTreeChat
-} from '../../../../../shared/bots/chat-tree/bot-chat-tree'
+} from '#shared/bots/chat-tree/bot-chat-tree'
+import { botChatOffersHide } from '#shared/bots/chats/bot-hidden-chats'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 type MenuKind = 'dropdown' | 'context'
 
@@ -52,12 +58,47 @@ function BotChatMenuItems({
   const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
   const Separator = kind === 'context' ? ContextMenuSeparator : DropdownMenuSeparator
   const label = t('bots.chats.delete', 'Delete chat')
+  const offersHide = botChatOffersHide(chat) && !sharedBotHostOf(bot.hostId)
+  const hideLabel = chat.hidden ? t('bots.chats.unhide', 'Unhide') : t('bots.chats.hide', 'Hide')
+  const hideReason =
+    !chat.hidden && chatIsGoing(chat)
+      ? t('bots.chats.hideBlockedActive', 'Wait until this chat is idle to hide it')
+      : null
+  const toggleHidden = (): void => {
+    void callBotRpc(bot, 'bots.chats.setHidden', {
+      botId: bot.id,
+      chatIds: [chat.chatId],
+      hidden: !chat.hidden
+    })
+      .then(({ chats: [outcome] }) => {
+        if (outcome?.status === 'refused') {
+          toast.error(outcome.reason)
+        }
+      })
+      .catch((error: unknown) => {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_328)) {
+          toast.error(t('bots.chats.hideUnsupportedHost', 'Update this Orca host to hide chats.'))
+          return
+        }
+        toast.error(t('bots.chats.hideFailed', 'Could not update chat visibility.'))
+        console.error('Failed to update hidden state of bot chat:', error)
+      })
+  }
   return (
     <>
       <Item onSelect={onOpen}>
         <ArrowUpRight className="size-3.5" />
         {t('bots.chats.open', 'Open')}
       </Item>
+      {offersHide ? (
+        <HideItem
+          label={hideLabel}
+          hidden={Boolean(chat.hidden)}
+          reason={hideReason}
+          kind={kind}
+          onToggle={toggleHidden}
+        />
+      ) : null}
       {botChatOffersDelete(chat) ? (
         <>
           <Separator />
@@ -70,6 +111,36 @@ function BotChatMenuItems({
         </>
       ) : null}
     </>
+  )
+}
+
+function HideItem({
+  label,
+  hidden,
+  reason,
+  kind,
+  onToggle
+}: {
+  label: string
+  hidden: boolean
+  reason: string | null
+  kind: MenuKind
+  onToggle: () => void
+}): React.JSX.Element {
+  const Item = kind === 'context' ? ContextMenuItem : DropdownMenuItem
+  const Icon = hidden ? Eye : EyeOff
+  return (
+    <MenuItemBlockedReason
+      reason={reason}
+      label={label}
+      side={kind === 'context' ? 'right' : 'left'}
+      render={(blocked) => (
+        <Item {...blocked} onSelect={reason ? undefined : onToggle}>
+          <Icon className="size-3.5" />
+          {label}
+        </Item>
+      )}
+    />
   )
 }
 

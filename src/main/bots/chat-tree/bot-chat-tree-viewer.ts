@@ -70,7 +70,7 @@ function wireChat(
   if (viewer.person === 'owner' && !viewer.teammateReads) {
     return chat
   }
-  const { tab: _hostTab, unseen: _ownerSeen, ...theirs } = chat
+  const { tab: _hostTab, unseen: _ownerSeen, hidden: _ownerHidden, ...theirs } = chat
   return { ...theirs, unread: false }
 }
 

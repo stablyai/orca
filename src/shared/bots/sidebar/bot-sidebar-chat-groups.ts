@@ -36,7 +36,7 @@ export function botSidebarListedChats(
     if (chat.closed) {
       return false
     }
-    if (chat.origin === 'home' || chat.tab !== false) {
+    if (chat.origin === 'home' || chat.tab !== false || chat.hidden) {
       return true
     }
     return (
