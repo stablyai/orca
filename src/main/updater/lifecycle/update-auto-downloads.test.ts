@@ -12,7 +12,7 @@ const { dl, bus, m, N } = await vi.hoisted(async () => {
   const m = [
     { app, autoUpdater: new E(), powerMonitor: { on: fn() } },
     { prestageBunAotRuntimeForUpdate: P },
-    { isExternallyManagedLinuxInstall: F },
+    { isExternallyManagedLinuxInstall: async () => false },
     { ...m1, ...m2, resetMacInstallState: fn() }
   ]
   return { dl, bus, m, N }
@@ -59,7 +59,9 @@ const offer = (v = '1.6.0') => run(u!.available.offer(v), u!.downloads.publishOf
 const step = async (v = '1.6.0') => (offer(v), await flush())
 const prog = (d: number, t: number, p: number) =>
   bus.emit('download-progress', { delta: d, transferred: t, percent: p })
+const originalPlatform = process.platform
 function make(impl: Impl, opts?: Opts) {
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
   run(vi.useFakeTimers(), u?.downloads.dispose(), bus.removeAllListeners())
   run((bus.autoInstallOnAppQuit = false), (tokens = []), (outcomes = []))
   dl.mockReset().mockImplementation((t) => (tokens.push(t), impl(t)))
@@ -78,6 +80,7 @@ function makeDefer(next: Impl, opts?: Opts) {
   return p
 }
 afterEach(() => {
+  Object.defineProperty(process, 'platform', { value: originalPlatform })
   run(u?.downloads.dispose(), (u = null), bus.removeAllListeners())
   run(setUpdaterOutcomeSink(null), vi.useRealTimers(), vi.restoreAllMocks())
 })

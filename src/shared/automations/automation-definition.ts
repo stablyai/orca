@@ -143,7 +143,11 @@ export type AutomationCreateInput = {
   createdBy?: AutomationCreator
 }
 
-export type AutomationUpdateInput = { launchSetupPatch?: AutomationLaunchSetupPatch } & Partial<
+export type AutomationUpdateInput = {
+  launchSetupPatch?: AutomationLaunchSetupPatch
+  /** Turning it on keeps a run that came due while it was off; never saved. */
+  keepDueRun?: boolean
+} & Partial<
   Pick<
     Automation,
     | 'name'
