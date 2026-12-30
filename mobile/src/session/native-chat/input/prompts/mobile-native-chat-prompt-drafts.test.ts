@@ -1,4 +1,6 @@
-import { expect, it } from 'vitest'
+import type { ReactTestRenderer } from 'react-test-renderer'
+import { expect, it, vi } from 'vitest'
+import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   type TerminalAskWait,
   claimMobileNativeChatPromptDraft,
@@ -33,4 +35,79 @@ it('carries only the answers edited during a handoff to a confirmed repeat', () 
   } finally {
     dropMobileNativeChatPromptDraft(key)
   }
+})
+
+it('brings a half-made answer back on a new page, only to the question it was made for', async () => {
+  const question = (labels: string[]): AgentJournalQuestion[] => [
+    {
+      id: 'q',
+      question: 'Which rule?',
+      multiSelect: false,
+      options: labels.map((label) => ({ id: label, label }))
+    }
+  ]
+  const key = mobileNativeChatPromptDraftKey('chat', 'item', 1)
+  const answer = { '0': { picks: [-1], other: 'Before tax, except gift cards' } }
+  const device = new Map<string, string>()
+  /** The card on a page of its own, which knows only what the last one saved. */
+  const openCard = async (questions: AgentJournalQuestion[]) => {
+    vi.resetModules()
+    const { createElement } = await import('react')
+    const { act, create } = await import('react-test-renderer')
+    const { publishPageDeviceStore } =
+      await import('../../../../mobile-web-shell/bridge/page-storage/page-device-store')
+    publishPageDeviceStore({
+      available: () => true,
+      read: async (_table, keys) => ({
+        status: 'ok',
+        values: keys.map((name) => device.get(name) ?? null)
+      }),
+      write: async (_table, ops) => {
+        for (const op of ops) {
+          if (op.value === null) {
+            device.delete(op.key)
+          } else {
+            device.set(op.key, op.value)
+          }
+        }
+        return { written: true }
+      }
+    })
+    const page = await import('./mobile-native-chat-prompt-drafts')
+    let card!: ReturnType<typeof page.useMobileStructuredAskDrafts>
+    let rendered!: ReactTestRenderer
+    function Card() {
+      card = page.useMobileStructuredAskDrafts(key, questions)
+      return null
+    }
+    await act(async () => {
+      rendered = create(createElement(Card))
+    })
+    return {
+      saved: () => card.drafts?.saved,
+      restored: () => card.restored,
+      answer: () => act(async () => card.drafts?.onChange(answer, '0')),
+      accept: () => act(async () => page.dropMobileNativeChatPromptDraft(key)),
+      close: async () => {
+        await vi.waitFor(() => expect(device.size).toBe(card.drafts?.saved ? 1 : 0))
+        act(() => rendered.unmount())
+      }
+    }
+  }
+
+  const first = await openCard(question(['Before', 'After']))
+  await first.answer()
+  expect(first.restored()).toBe(false)
+  await first.close()
+
+  const changed = await openCard(question(['After', 'Before']))
+  expect(changed.saved()).toBeUndefined()
+
+  const again = await openCard(question(['Before', 'After']))
+  expect(again.restored()).toBe(true)
+  expect(again.saved()).toEqual(answer)
+  await again.accept()
+  await again.close()
+
+  expect((await openCard(question(['Before', 'After']))).saved()).toBeUndefined()
 })

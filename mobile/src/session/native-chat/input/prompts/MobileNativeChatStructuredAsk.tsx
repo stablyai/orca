@@ -7,7 +7,7 @@ import {
 import { MobileNativeChatAsk } from './MobileNativeChatAsk'
 import {
   dropMobileNativeChatPromptDraft,
-  mobileNativeChatAskDrafts
+  useMobileStructuredAskDrafts
 } from './mobile-native-chat-prompt-drafts'
 import type { MobileNativeChatAskFiles } from './use-mobile-native-chat-ask-attachments'
 
@@ -32,9 +32,10 @@ export function MobileNativeChatStructuredAsk({
   autoFocus?: boolean
   files?: MobileNativeChatAskFiles | null
   onStepChange?: (index: number) => void
-  /** Where the unsent answer is kept while the card is away. */
+  /** Where the unsent answer is kept while the card is away or the app is closed. */
   draftKey?: string
 }): React.JSX.Element {
+  const { drafts, restored } = useMobileStructuredAskDrafts(draftKey, questions)
   const settle = async (request: Promise<boolean>): Promise<boolean> => {
     const accepted = await request
     if (accepted) {
@@ -44,9 +45,10 @@ export function MobileNativeChatStructuredAsk({
   }
   return (
     <MobileNativeChatAsk
+      key={String(restored)}
       {...structuredQuestionCard(questions)}
       questionKeys={questions.map((_, index) => String(index))}
-      drafts={mobileNativeChatAskDrafts(draftKey)}
+      drafts={drafts}
       onAnswer={async (selections) => {
         const answers = structuredQuestionAnswers(questions, selections)
         return answers ? settle(onAnswer(encodeAgentSessionQuestionAnswers(answers))) : false

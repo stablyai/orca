@@ -1,10 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { awaitingCurrentRequestsAuthority } from '../../../../../../src/shared/agent-session/requests/agent-session-current-requests'
-import type { StructuredAgentSessionState } from '../../../../../../src/shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { parseAskFromStatus } from '../../../../../../src/shared/native-chat/input/native-chat-ask'
-import { nativeChatAskDismissKey } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-dismiss-key'
-import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
+import * as z from 'zod'
+import type { AgentJournalQuestion } from '#shared/agent-session/journal/agent-session-journal-types'
+import { awaitingCurrentRequestsAuthority } from '#shared/agent-session/requests/agent-session-current-requests'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { parseAskFromStatus } from '#shared/native-chat/input/native-chat-ask'
+import { nativeChatAskDismissKey } from '#shared/native-chat/input/questions/native-chat-ask-dismiss-key'
+import { canonicalJson } from '#shared/json/canonical-json'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
+import { fingerprintString } from '#shared/text/string-fingerprint'
+import { setBoundedScopeCacheEntry } from '#shared/native-chat/input/composer/native-chat-scope-cache'
 import {
   loadDurableDraftFields,
   readDurableDraftFields,
@@ -138,10 +143,12 @@ function save(
   setBoundedScopeCacheEntry(drafts, key, next)
 }
 
-const approvalWordsRow = (chat: string): string => durableDraftRowKey('approvalWords', '', chat)
+// A chat's one saved note and one saved answer, each behind the key of the request it is for.
+const promptRow = (chat: string): string => durableDraftRowKey('approvalWords', '', chat)
+const promptRowOf = (key: string): string => promptRow(key.slice(0, key.lastIndexOf('\0')))
 
 export function useMobileNativeChatDeclineWords(key: string | undefined) {
-  const row = key === undefined ? null : approvalWordsRow(key.slice(0, key.lastIndexOf('\0')))
+  const row = key === undefined ? null : promptRowOf(key)
   const [saved, setSaved] = useDurableDraftField(row, 'words')
   const [kept, setKept] = useState(() => (key && drafts.get(key)?.words) || '')
   const prefix = `${key}\0`
@@ -167,7 +174,8 @@ export function useMobileNativeChatDeclineWords(key: string | undefined) {
 /** An ask card's picks, typed words and step under `key`, read when the card mounts. */
 export function mobileNativeChatAskDrafts(
   key: string | undefined,
-  wait: TerminalAskWait | null = null
+  wait: TerminalAskWait | null = null,
+  onSaved?: (key: string) => void
 ): MobileNativeChatAskDrafts | undefined {
   return key === undefined
     ? undefined
@@ -178,9 +186,73 @@ export function mobileNativeChatAskDrafts(
         get step() {
           return held(key, wait)?.step
         },
-        onChange: (saved, editedKey) => save(key, { saved }, wait, editedKey),
-        onStep: (step) => save(key, { step }, wait)
+        onChange: (saved, editedKey) => {
+          save(key, { saved }, wait, editedKey)
+          onSaved?.(key)
+        },
+        onStep: (step) => {
+          save(key, { step }, wait)
+          onSaved?.(key)
+        }
       }
+}
+
+const savedAnswersSchema = z.object({
+  saved: z.record(z.string(), z.object({ picks: z.array(z.number()), other: z.string() })),
+  step: z.number().optional()
+})
+
+/** A structured question's drafts, which also outlive the page. `restored` turns true when an answer
+ *  comes back from the device: a card already open mounts again to show it. */
+export function useMobileStructuredAskDrafts(
+  key: string | undefined,
+  questions: readonly AgentJournalQuestion[]
+): { drafts: MobileNativeChatAskDrafts | undefined; restored: boolean } {
+  const [restoredKey, setRestoredKey] = useState<string>()
+  // Picks are positions, so they come back only to the very same questions.
+  const prefix = `${key}\0${fingerprintString(canonicalJson(questions))}\0`
+  useEffect(() => {
+    if (key === undefined) {
+      return
+    }
+    const row = promptRowOf(key)
+    let current = true
+    void loadDurableDraftFields(row).then(() => {
+      const { answers } = readDurableDraftFields(row)
+      // What was picked or typed before the read landed wins.
+      if (!current || drafts.has(key) || !answers?.startsWith(prefix)) {
+        return
+      }
+      const saved = savedAnswersSchema.safeParse(parseJsonOrNull(answers.slice(prefix.length)))
+      if (saved.success) {
+        save(key, saved.data)
+        setRestoredKey(key)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [key, prefix])
+  const keep = (draftKey: string): void => {
+    const { saved = {}, step } = drafts.get(draftKey) ?? {}
+    const answered = Object.values(saved).some(({ picks, other }) => picks.length > 0 || other)
+    updateDurableDraftField(promptRowOf(draftKey), 'answers', (kept) =>
+      answered ? prefix + JSON.stringify({ saved, step }) : kept.startsWith(prefix) ? '' : kept
+    )
+  }
+  return {
+    drafts: mobileNativeChatAskDrafts(key, null, keep),
+    restored: key !== undefined && restoredKey === key
+  }
+}
+
+/** Clears the chat's saved note and answer whose request `isOver`. */
+function retireSavedPromptFields(row: string, isOver: (saved: string) => boolean): void {
+  for (const [field, saved] of Object.entries(readDurableDraftFields(row))) {
+    if (isOver(saved)) {
+      updateDurableDraftField(row, field, '')
+    }
+  }
 }
 
 /** Remount a repeated question only when the card would keep answers from the previous wait. */
@@ -215,6 +287,7 @@ export function useMobileNativeChatAskCardOccurrence(
 export function dropMobileNativeChatPromptDraft(key: string | undefined): void {
   if (key !== undefined) {
     drafts.delete(key)
+    retireSavedPromptFields(promptRowOf(key), (saved) => saved.startsWith(`${key}\0`))
   }
 }
 
@@ -326,12 +399,14 @@ export function useRetireStructuredPromptDrafts(
       ))
     retireMobileNativeChatPromptDrafts(sessionKey, openKeys)
     // Not subscribed: this hook runs in the session screen, which must not render on every key press.
-    const row = approvalWordsRow(sessionKey)
+    const row = promptRow(sessionKey)
     let current = true
     void loadDurableDraftFields(row).then(() => {
-      const { words } = readDurableDraftFields(row)
-      if (current && words && !openKeys().some((key) => words.startsWith(`${key}\0`))) {
-        updateDurableDraftField(row, 'words', '')
+      if (current) {
+        retireSavedPromptFields(
+          row,
+          (saved) => !openKeys().some((key) => saved.startsWith(`${key}\0`))
+        )
       }
     })
     return () => {
