@@ -45,7 +45,8 @@ export function sendCarriesRideAlong(
   )
 }
 
-/** Unread notes, those a refused send claimed, and those this send claimed (a fresh retry re-carries them). */
+/** Unread notes, those a refused send claimed, and those this send claimed (a fresh retry re-carries them).
+ *  With attachments too: what is told of them is bounded, and the message may answer them. */
 export async function carriedAutomationResults(
   journal: AutomationResultsJournal,
   turnScope: AgentJournalTurnScope,
@@ -54,7 +55,7 @@ export async function carriedAutomationResults(
   body: AgentJournalMessageItem
 ): Promise<AutomationResultNote[]> {
   // Words that join a running turn may answer a post; a result waits for a turn of its own.
-  if (!sendCarriesRideAlong(AGENT_JOURNAL_THREAD_SCOPE, personal, body)) {
+  if (!agentSessionSendDeliversStoppedHistory(personal, body)) {
     return []
   }
   // Results from before a context clear belong to the conversation the agent no longer has.

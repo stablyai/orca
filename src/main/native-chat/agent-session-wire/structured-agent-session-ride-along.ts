@@ -181,17 +181,12 @@ export function structuredAgentSessionRideAlong(
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
+      const parts = [...ahead, ...(text ? [text] : []), ...automationResultsRideAlong(results)]
       if (!carried && text) {
         // One context block ahead of the words: merging them would glue it on with a single `\n`.
-        return {
-          ...sent,
-          blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
-        }
+        return { ...sent, blocks: [{ type: 'text', text: parts.join('\n\n') }, ...sent.blocks] }
       }
-      return prepend(
-        withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
-        ahead
-      )
+      return prepend(sent, parts)
     },
     uncertain: async () => {
       const keys = plan?.uncertain?.()
