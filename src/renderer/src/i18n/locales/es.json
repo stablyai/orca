@@ -7106,20 +7106,9 @@
             "remaining": "{{value0}}% restante",
             "bare": "{{value0}}%"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "La visualización del uso ahora es compacta",
-            "compactBody": "Una métrica principal por proveedor. Elige «<detailed>Detailed</detailed>» en el menú «Usage» para ver más límites."
-          },
           "usageUnitLabel": {
             "used": "Usado",
             "remaining": "Restante"
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "El uso ahora muestra el porcentaje utilizado",
-            "body": "¿Prefieres ver el uso restante? Cámbialo en Ajustes.",
-            "dismiss": "Descartar",
-            "openSettings": "Abrir ajustes",
-            "gotIt": "Entendido"
           },
           "UsageRosterPanel": {
             "wslUsageNotShown": "El uso de WSL aún no se muestra",
@@ -8678,7 +8667,6 @@
         "SidebarNav": {
           "80611a8b10": "Buscar",
           "0c3395fd32": "Buscar worktrees y pestañas del navegador",
-          "c86d83b5c3": "Nuevo",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automatizaciones",
           "e7ad3c540d": "Abrir tareas de Jira",
@@ -8722,7 +8710,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "El tablero de espacios de trabajo se movió a la barra inferior",
           "a30e34eb5c": "Cerrar tablero de espacios de trabajo",
           "49f62c5665": "Tablero de espacios de trabajo"
         },
@@ -9204,7 +9191,7 @@
                 "unverified": "La versión antigua del entorno de ejecución del host no pudo confirmar el cierre de las terminales. El espacio de trabajo se mantuvo abierto; actualiza el host y vuelve a intentarlo."
               },
               "output": {
-                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba el espacio libre en disco y vuelve a intentarlo."
+                "unsaved": "No se pudo guardar en el disco parte de la salida de las terminales, por lo que el espacio de trabajo se mantuvo abierto. Comprueba que haya espacio libre en el disco y que Orca pueda acceder a su carpeta de datos, y vuelve a intentarlo."
               },
               "twin": {
                 "unattributed": "Orca no pudo determinar qué host ejecuta las terminales de este espacio de trabajo, por lo que el espacio de trabajo se mantuvo abierto. Vuelve a conectar sus hosts e inténtalo de nuevo."
@@ -16068,7 +16055,8 @@
           "uncompared": "Orca no pudo comparar esta versión con la que aprobaste. Revisa a qué puede acceder antes de actualizar.",
           "newInVersion": "Novedades de esta versión:",
           "titleMany": "Revisar {{value0}} actualizaciones",
-          "history": "Ver sus cambios en {{value0}}"
+          "history": "Ver sus cambios en {{value0}}",
+          "chatApp": "No pide nada nuevo. Orca pregunta antes de cada actualización de un plugin que conecta una app de chat."
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "su editor",
@@ -16104,7 +16092,8 @@
           "failed": "No se pudo actualizar {{value0}}",
           "morePlugins": "y {{value0}} plugins más",
           "uncompared": "Orca no pudo compararla con la versión que aprobaste.",
-          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins."
+          "held": "{{value0}} cambió después de que lo revisaras, así que espera tu revisión en Ajustes → Plugins.",
+          "chatAppTitle": "{{value0}} {{value1}} necesita tu aprobación"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "Asegúrate de que confías en esta carpeta",
@@ -21259,10 +21248,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Administrar agentes",
           "986f946354": "Terminal en blanco",
           "579c768bde": "Ningún agente coincide con tu búsqueda.",
-          "48c6a5a9b4": "Buscar agentes...",
           "9c6b59fe58": "Establecer como predeterminado",
           "1b0d6965fa": "Valor predeterminado actual"
         },
@@ -22251,6 +22238,7 @@
         "close": "Cerrar",
         "listLabel": "Agentes",
         "untitled": "Agente sin título",
+        "dismiss": "Descartar",
         "dismissAll": "Descartar todo",
         "retry": "Reintentar",
         "stateStopped": "Detenido",
@@ -22789,6 +22777,7 @@
         "send": "Enviar",
         "sendShortcutHint": "{{shortcut}} para enviar",
         "alternateSteerHint": "{{shortcut}} para enviar ahora",
+        "escapeAgainToStop": "Pulsa Esc otra vez para detener",
         "alternateInterruptHint": "{{shortcut}} para interrumpir y enviar",
         "previewQueue": "Poner en cola",
         "previewSteer": "Enviar ahora",
@@ -22850,6 +22839,7 @@
         "noEffortLevels": "No hay niveles de esfuerzo disponibles",
         "notSet": "Sin configurar",
         "toggleOption": "Alternar {{value0}}",
+        "answeringModel": "Modelo que responde: {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Enviado al agente — sin confirmar",
         "setWhenSessionStarts": "Solo se puede configurar al iniciar la sesión.",
@@ -25361,7 +25351,6 @@
       "handOffToAnotherAgent": "Delegar a agente",
       "untitledSession": "Sesión actual",
       "agent": "Agente",
-      "selectAgent": "Selecciona un agente",
       "detectingAgents": "Detectando agentes en el host de este espacio de trabajo…",
       "detectionFailed": "No se pudieron detectar agentes en el host de este espacio de trabajo.",
       "noAgents": "No se detectaron agentes habilitados en este host del espacio de trabajo.",
@@ -25426,6 +25415,15 @@
         "sendShortcutCopy": "Elige {{shortcut}} o {{shiftShortcut}} para añadir líneas nuevas con Intro.",
         "sendShortcutSearchNewLine": "nueva línea",
         "sendShortcutSearchShortcut": "atajo de teclado",
+        "escapeToStopTitle": "Detener con Esc",
+        "escapeToStopCopy": "Cuántas veces hay que pulsar Esc en el cuadro de mensaje para detener el agente. El botón Detener siempre funciona con un solo clic.",
+        "escapeToStopOptionStop": "Pulsar una vez",
+        "escapeToStopOptionConfirm": "Pulsar dos veces",
+        "escapeToStopOptionIgnore": "No hacer nada",
+        "escapeToStopSearchEscape": "escape",
+        "escapeToStopSearchStop": "detener",
+        "escapeToStopSearchTwice": "pulsar dos veces",
+        "escapeToStopSearchNothing": "no hacer nada",
         "followUpBehaviorCopy": "Retiene mensajes e imágenes hasta que termine el turno. Cmd/Ctrl+Intro invierte esto para un mensaje. Con el cuadro vacío, envía ahora el primer mensaje en espera.",
         "inlineVisualsTitle": "Elementos visuales en línea",
         "inlineVisualsCopy": "Permite que los agentes incluyan gráficos, diagramas y maquetas en chats nuevos.",
@@ -26426,10 +26424,6 @@
       "hostUpdateRequired": "Generar títulos de Jira requiere un servidor de Orca más reciente. Actualiza el host de la conexión de Jira e inténtalo de nuevo.",
       "generating": "Generando título. Haz clic para detener.",
       "failed": "No se pudo generar un resumen a partir de la descripción."
-    },
-    "agentCombobox": {
-      "clearSelection": "Borrar selección de agente",
-      "startInTerminal": "Iniciar {{value0}} en una terminal"
     },
     "newWorkspace": {
       "agentOptional": "Agente [Opcional]",
@@ -27761,13 +27755,6 @@
         "addressInUse": "Otro proceso puede estar reteniendo el puerto. Reinicie Orca para intentarlo nuevamente.",
         "unknown": "Reinicie Orca para intentarlo nuevamente."
       }
-    }
-  },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Los agentes son más fáciles de encontrar",
-      "description": "Tu vista de Agentes ahora es una pestaña dedicada de la barra lateral. Tu actividad y filtros se conservan.",
-      "dismiss": "Entendido"
     }
   },
   "notifications": {
@@ -29365,10 +29352,7 @@
       "failedDescription": "Actívala en Ajustes."
     },
     "attentionDeprecated": {
-      "badge": "Experimental",
-      "title": "Atención de terminal obsoleta",
-      "body": "Las alertas de pestañas y notificaciones siguen funcionando.",
-      "gotIt": "Entendido"
+      "badge": "Experimental"
     },
     "inputAriaLabel": "Entrada de terminal",
     "close": {
@@ -31548,7 +31532,11 @@
     "bots": "Bots",
     "models": "Modelos",
     "searchBotsAndModels": "Buscar bots y modelos",
-    "countMore": "{{count}} más"
+    "countMore": "{{count}} más",
+    "showFewer": "Mostrar menos",
+    "jumpTo": "Ir a",
+    "runsOn": "Funciona con",
+    "botOwnSettings": "El modelo y el razonamiento se definen en la configuración de cada bot."
   },
   "wslMove": {
     "entry": {
@@ -32916,7 +32904,6 @@
         "actsAsYou": "Orca actúa como tú en Linear desde este equipo."
       },
       "whoCanAsk": {
-        "outsiders": "Las demás personas de {{workspace}} recibirán una respuesta pública que les indicará que te pidan acceso.",
         "needsSetup": "Termina la configuración para vincular tu cuenta de Linear en {{workspace}} y luego elige personas aquí.",
         "noMatchDetail": "Puedes agregar a miembros e invitados de Linear en {{workspace}}. Las demás personas recibirán una respuesta pública que les indicará que te pidan acceso."
       },
@@ -32966,7 +32953,6 @@
     "github": {
       "whoCanAsk": {
         "search": "Buscar por nombre de usuario de GitHub",
-        "outsiders": "Las demás personas de GitHub recibirán una respuesta pública que les indicará que te pidan acceso.",
         "needsSetup": "Termina la configuración para vincular tu cuenta de GitHub y luego elige personas aquí.",
         "found": "Personas en GitHub",
         "noUser": "No hay ningún usuario de GitHub llamado «{{query}}»",
@@ -34755,9 +34741,9 @@
         "viaOrca": "{{name}} (mediante Orca)",
         "app": "APP",
         "sample": "Lánzalo después de eso",
-        "line": "Cuando respondes a un hilo de Slack desde Orca, se publica como <picker>{{name}}</picker>",
         "waitingOn": "Para cambiar a {{name}}, {{installer}} tiene que aprobarlo en Slack.",
-        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack."
+        "waiting": "Para cambiar a {{name}}, hace falta aprobarlo en Slack.",
+        "replyAs": "Tus respuestas se publican como"
       },
       "mentionLine": "Menciona a <code>@{{name}}</code> en un canal o mensaje directo.",
       "reconnect": {
@@ -34824,6 +34810,24 @@
         "check": "Verificar de nuevo",
         "denied": "Slack no lo permitió. Solo tu administrador de Slack puede cambiarlo.",
         "noAnswer": "Tu administrador de Slack aún no ha respondido."
+      },
+      "link": {
+        "title": "Vincula tu cuenta de Slack",
+        "why": "para que tus bots te reconozcan en Slack",
+        "which": "Inicia sesión con la cuenta que usas en el espacio de trabajo donde pulsaste «Link Orca account».",
+        "whichIn": "Inicia sesión con la cuenta que usas en {{place}}.",
+        "to": "Se vinculará a tu cuenta de Orca.",
+        "toNamed": "Se vinculará a tu cuenta de Orca {{email}}.",
+        "continue": "Continuar con Slack",
+        "waiting": "Termina de iniciar sesión en Slack en tu navegador…",
+        "stopped": "Este enlace ya no es válido.",
+        "again": "Cada botón «Link Orca account» sirve una vez. Vuelve a preguntar a tu bot en Slack para recibir uno nuevo.",
+        "goBack": "Vuelve a Slack y pregunta de nuevo.",
+        "done": "Tu cuenta de Slack está vinculada",
+        "toHost": "Se vinculará a {{email}}, la cuenta de Orca con la que {{host}} tiene la sesión iniciada."
+      },
+      "owner": {
+        "onComputer": "Vincula Slack en tu ordenador"
       }
     },
     "whoCanAsk": {
@@ -34834,13 +34838,9 @@
       "owner": "Propietario",
       "needsSlack": "Agrega {{name}} a Slack primero para elegir personas de tu espacio de trabajo.",
       "outsiders": "El resto de personas de {{workspace}} recibe una nota privada para pedírtelo.",
+      "outsidersPublic": "A cualquier otra persona que mencione a {{name}} se le responde públicamente que te pida permiso primero.",
       "removePerson": "Quitar {{name}}",
       "showMore": "Mostrar {{count}} más",
-      "selectedHeading": "Selección",
-      "canAsk": "Con acceso",
-      "selected": "Selección: {{count}}",
-      "addOne": "Agregar 1 persona",
-      "addMany": "Agregar {{count}} personas",
       "searchIn": "Buscar personas en {{workspace}}",
       "peopleIn": "Personas en {{workspace}}",
       "noOneNamed": "Nadie llamado «{{query}}» en {{workspace}}",
@@ -34848,23 +34848,14 @@
       "cap": "El máximo aquí es de {{count}} personas.",
       "saving": "Guardando…",
       "retry": "Reintentar",
-      "addedCount": "Personas agregadas: {{count}} de {{max}}",
       "addFailed": "No se pudo agregar a {{names}}.",
-      "removeFailed": "No se pudo quitar a las personas que agregaste.",
-      "keptOnlyMe": "Se quitó a {{names}}.",
       "fullBot": "No se agregó a nadie: con {{names}} se superaría el límite de {{count}} personas con acceso al bot.",
       "fullWorkspace": "No se agregó a nadie: con {{names}} se superaría el límite de {{count}} personas de este espacio de trabajo con acceso al bot.",
       "hostAccount": "Cuenta de {{host}}",
       "caption": "Quién puede preguntar",
       "addPeople": "Agregar personas",
-      "onlyMe": "Solo yo",
-      "removeAll": "Quitar todos",
-      "removeAllPrompt": "¿Quitar los {{count}}?",
-      "removeAllPrompt_one": "¿Quitar {{count}}?",
-      "removeAllPrompt_many": "¿Quitar los {{count}}?",
-      "removeAllPrompt_other": "¿Quitar los {{count}}?",
       "showLess": "Mostrar menos",
-      "addSelected": "Agregar {{count}}"
+      "allAdded": "Ya pueden preguntar"
     },
     "automations": {
       "paused": "En pausa",
@@ -34989,9 +34980,6 @@
       "reachGitHub": "Comentar, revisar y hacer push en GitHub como tú",
       "trust": "Agrega solo a personas a las que confiarías tu teclado.",
       "adviceHeading": "Antes de compartir",
-      "fixOnlyMe": "Mantener {{name}} solo para ti",
-      "fixOnlyMeDetail": "Quita a las personas que agregaste aquí.",
-      "fixOnlyMeAction": "Mantener solo para mí",
       "fixGoogle": "Desactivar Google para {{name}}",
       "fixGoogleDetail": "Para todos, tú incluido, desde su próxima solicitud a Google.",
       "fixGoogleAction": "Desactivar",
@@ -35001,16 +34989,12 @@
       "fixAskDetailCodex": "Así, Codex funciona en modo de solo lectura hasta que se apruebe una solicitud. Quien hizo la petición original podrá seguir aprobando solicitudes. Las conversaciones ya abiertas conservan sus permisos.",
       "fixAskAction": "Cambiar",
       "fixAskDone": "Las conversaciones nuevas empiezan en Pedir aprobación.",
-      "undo": "Deshacer",
       "separateBot": "Un bot aparte para el equipo de trabajo tiene su propio modo de permisos, su propio control para activar o desactivar Google y sus propias herramientas. Sigue actuando en tu nombre en {{computer}}.",
       "newBot": "Nuevo bot…",
       "reachGoogleEmail": "Leer y enviar tu correo",
       "reachGoogleCalendar": "Usar tu calendario",
       "reachGoogleUnknown": "Tu cuenta de Google, hasta donde lo permitiste al iniciar sesión",
-      "fixOnlyMeConfirm": "¿Mantener {{name}} solo para ti?",
-      "fixOnlyMeConfirmDetail": "{{name}} dejará de aceptar preguntas de {{people}}. Para volver a darles acceso, primero se te preguntará.",
       "fixAskConfirm": "¿Iniciar las conversaciones nuevas en Pedir aprobación?",
-      "fixOnlyMeFailed": "No se pudo quitar a {{names}}. Vuelve a intentarlo.",
       "reachGoogleDrive": "Usar tus archivos de Drive",
       "reachGoogleDocs": "Leer y editar tus documentos de Docs",
       "reachGoogleSheets": "Leer y editar tus hojas de Sheets",
@@ -36246,6 +36230,12 @@
       "sessionRefused": "«{{automation}}» no pudo empezar.",
       "askedYou": "{{bot}} te preguntó",
       "accessAsked": "{{person}} pidió usar {{bot}}",
+      "answerNotSent": "La respuesta de {{bot}} no llegó a {{app}}",
+      "answerRefused": "{{app}} la rechazó. La respuesta está en Orca.",
+      "answerLate": "{{app}} aún no la acepta. Orca seguirá intentándolo durante un día.",
+      "answerTooOld": "{{app}} no la aceptó en un día. La respuesta está en Orca.",
+      "answerMayMiss": "Puede faltar una parte de la respuesta de {{bot}} en {{app}}",
+      "answerUnsure": "{{app}} no confirmó esta parte:",
       "webhookNeedsLook": "El webhook de {{bot}} necesita revisión",
       "webhookRefusals": "«{{automation}}» rechazó {{refused}} llamadas en los últimos 10 minutos. Si no las esperas, ponla en pausa.",
       "webhookHourlyCap": "«{{automation}}» alcanzó su límite de {{limit}} ejecuciones por hora; las demás llamadas esperan. Para detenerlas, ponla en pausa.",
@@ -36417,8 +36407,6 @@
         "deletedRole": "Rol eliminado",
         "roleTag": "Rol de Discord",
         "roleNote": "Cualquier persona con {{roles}} en {{server}} puede hacerle preguntas a {{name}} y usar sus herramientas. Las aprobaciones siguen dependiendo de {{owner}}.",
-        "addOneRole": "Agregar 1 rol",
-        "addSelected": "Agregar {{count}}",
         "searchIn": "Buscar roles o personas de Discord en {{server}}",
         "rolesHeading": "Roles de Discord",
         "peopleIn": "Vistos en {{server}}",
@@ -36571,8 +36559,18 @@
       "removeNote": "Se elimina el inicio de sesión y nadie podrá preguntar allí a {{name}}. El plugin sigue instalado.",
       "removeConfirm": "Quitar",
       "removeFailed": "No se pudo quitar {{app}}.",
+      "unreachable": "No se puede conectar con {{app}} en este momento. Orca lo sigue intentando.",
       "through": "Mediante el plugin {{plugin}}",
-      "removeAction": "Quitar {{app}}…"
+      "removeAction": "Quitar {{app}}…",
+      "notRunning": "El plugin {{plugin}} no se está ejecutando.",
+      "loginRejected": "{{service}} no aceptó ese inicio de sesión.",
+      "otherAccount": "Ese inicio de sesión pertenece a otra cuenta.",
+      "signedOut": "{{app}} cerró la sesión de {{name}}. Vuelve a conectar para continuar.",
+      "blocked": "{{app}} no permite el acceso a {{name}}.",
+      "loginLost": "El inicio de sesión guardado ya no está. Vuelve a conectar para continuar.",
+      "credentialsUnreadable": "No se pudieron leer los inicios de sesión guardados de las apps de chat de plugins en {{host}}. Puede que los haya guardado otra copia de Orca. Si lo configuras de nuevo, habrá que volver a introducirlos todos, para cada agente de este ordenador.",
+      "howToAsk": "Envía un mensaje directo a <code>{{handle}}</code> o menciónalo en un grupo. Responde a sus mensajes para continuar.",
+      "says": "{{app}} dice: {{text}}"
     },
     "lark": {
       "setup": {
@@ -36680,8 +36678,6 @@
         "outsiders": "Al resto de las personas en {{org}} se les indica que solo el propietario o las personas invitadas pueden preguntar.",
         "notYet": "Vuelve a conectar {{service}} para agregar personas de {{org}}.",
         "groupTag": "Grupo",
-        "addOneGroup": "Agregar 1 grupo",
-        "addManyGroups": "Agregar {{count}} grupos",
         "loadFailedWithGroups": "No se pudieron cargar las personas ni los grupos de {{service}}. Vuelve a intentarlo.",
         "searchInWithGroups": "Buscar grupos o personas en {{org}}",
         "groupsHeading": "Grupos de {{service}}",
@@ -36863,23 +36859,6 @@
       "titleWithModel": "¿Cambiar {{name}} a {{agent}} · {{model}}?",
       "action": "Cambiar a {{agent}}",
       "body": "Home Chat, los chats nuevos y las automatizaciones usarán {{agent}}. Los grupos también cambian. Los demás chats y los hilos de Slack no cambiarán."
-    },
-    "followUpsChangeNotice": {
-      "title": "Nuevo: los bots te leen antes",
-      "details": "Detalles"
-    },
-    "followUpsChangeDialog": {
-      "title": "Mensajes a un bot ocupado",
-      "description": "¿Qué ocurre cuando envías un mensaje mientras el bot trabaja?",
-      "steerTitle": "Leer en el siguiente paso",
-      "steerTag": "Nueva opción predeterminada",
-      "steerDescription": "Las correcciones llegan antes. El bot puede cambiar de rumbo durante la tarea.",
-      "queueTitle": "Esperar a que termine",
-      "queueTag": "Anterior",
-      "queueDescription": "La tarea actual continúa sin interrupciones y tu mensaje espera su turno.",
-      "footnote": "No afecta a los mensajes de Slack. Puedes cambiarlo en cualquier momento en Ajustes › Bots.",
-      "usePrevious": "Usar la opción anterior",
-      "keepNew": "Mantener la nueva opción"
     },
     "pins": {
       "saveFailed": "No se pudieron guardar los elementos fijados en este dispositivo.",
