@@ -1,7 +1,6 @@
 import { useCallback, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { Alert, View } from 'react-native'
-import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useAppScreenFocus, useAppScreenFocused } from '../navigation/use-app-screen-focus'
 import { useBackClaim } from '../navigation/use-back-claim'
@@ -62,6 +61,7 @@ import { MobileHomeFeedTab } from './tabs/MobileHomeFeedTab'
 import { MobileHomeNavigation } from './tabs/MobileHomeNavigation'
 import { HomeTabBarUnderKeyboard, HomeTabPane } from './tabs/MobileHomeTabBar'
 import { MobileHomeUsageTab } from './tabs/MobileHomeUsageTab'
+import { AnnouncingHome } from '../whats-new/AnnouncingHome'
 import { MobileHomeWorkspacesTab } from './tabs/MobileHomeWorkspacesTab'
 
 // Floating button height (56), gap above the tab bar, hitSlop (6), and breathing room for trailing controls.
@@ -298,7 +298,7 @@ export function MobileHomeScreen() {
 
   return (
     // Agent rows swipe; no gesture root sits above Home.
-    <GestureHandlerRootView style={styles.fill}>
+    <AnnouncingHome data={data} focused={focused} onOpenTab={selectTab}>
       <SafeAreaView style={styles.container} edges={['top']}>
         <View style={styles.fill}>
           {HOME_TABS.map((id) =>
@@ -512,7 +512,7 @@ export function MobileHomeScreen() {
           />
         )}
       </HomeSentTray>
-    </GestureHandlerRootView>
+    </AnnouncingHome>
   )
 }
 

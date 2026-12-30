@@ -1,9 +1,9 @@
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import type { ListDetectedWorktreesArgs } from '../../../shared/worktree/catalog/detected-worktree-provider-contract'
-import { WorkspaceLinkedItemSchema } from '../../../shared/workspace-attachments/workspace-linked-item-schema'
-import { WorkspaceAttachmentsSchema } from '../../../shared/workspace-attachments/workspace-attachment-schema'
-import { TaskSourceContextSchema } from '../../../shared/work-items/task-source-context-schema'
-import { isWorkspaceLinkedItemSourceContextMatch } from '../../../shared/workspace-attachments/workspace-linked-item-source-context'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import type { ListDetectedWorktreesArgs } from '#shared/worktree/catalog/detected-worktree-provider-contract'
+import { WorkspaceLinkedItemSchema } from '#shared/workspace-attachments/workspace-linked-item-schema'
+import { WorkspaceAttachmentsSchema } from '#shared/workspace-attachments/workspace-attachment-schema'
+import { TaskSourceContextSchema } from '#shared/work-items/task-source-context-schema'
+import { isWorkspaceLinkedItemSourceContextMatch } from '#shared/workspace-attachments/workspace-linked-item-source-context'
 
 export type DetectedWorktreeRequestArgs = { repoId: string } | ListDetectedWorktreesArgs
 
