@@ -41,13 +41,12 @@ import {
 } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-idle-exit'
 import type { WslOrcadHostTarget } from './wsl-orcad-host-target'
 import { pinnedWslHostLinuxUser } from './wsl-orcad-host-user'
+import { isBackgroundFenced } from './wsl-orcad-background-stop-fences'
 import {
   isNoBootRefusal,
+  WslDistroConfirmedStoppedError,
   WslDistroStoppedInSetUpError
 } from './connection/wsl-orcad-connection-errors'
-
-/** `secondTryOf`: see SshExecOptions. A shell answered before it, so the distro did run. */
-export type WslSpawnProof = (requestedAt: number, secondTryOf?: Error) => Promise<void>
 
 export type WslOrcadHostTransport = OrcadHostTransport & {
   getTarget(): WslOrcadHostTarget
@@ -58,7 +57,7 @@ export type WslOrcadHostTransport = OrcadHostTransport & {
    * refuses the spawn. Before that, the command that asks for the wsl.exe (its own, or a new loop's)
    * awaits `prove` with when it asked (performance.now()). Returns the unregister.
    */
-  gateSpawns(check: () => void, prove?: WslSpawnProof): () => void
+  gateSpawns(check: () => void, prove?: (requestedAt: number) => Promise<void>): () => void
 }
 
 export type WslOrcadHostTransportOptions = {
@@ -84,10 +83,23 @@ export type WslOrcadHostTransportOptions = {
 
 const WSL_STDIN_COMMAND_ARGV0 = 'orca-wsl-stdin-exec'
 
-async function assertRunsForSecondTry(distro: string, secondTryOf: Error): Promise<void> {
-  const state = await readWslDistroRunningState(distro, { startedAfter: performance.now() })
-  if (state !== 'running') {
-    throw state === 'stopped' ? new WslDistroStoppedInSetUpError(distro) : secondTryOf
+/**
+ * Whoever asked, a click or a background step: a second try starts nothing unless a list read since
+ * then names the distro. No fence replaces this: some pass while they are open or a user connect runs.
+ */
+async function assertRunsForSecondTry(
+  distro: string,
+  secondTryOf: Error,
+  requestedAt: number
+): Promise<void> {
+  const state = await readWslDistroRunningState(distro, { startedAfter: requestedAt })
+  if (state === 'stopped') {
+    throw isBackgroundFenced(distro)
+      ? new WslDistroConfirmedStoppedError(distro)
+      : new WslDistroStoppedInSetUpError(distro)
+  }
+  if (state === 'unverifiable') {
+    throw secondTryOf
   }
 }
 
@@ -110,11 +122,11 @@ export function createWslOrcadHostTransport(
     return commandLineLength([program, ...args]) <= MAX_COMMAND_LINE_CHARS
   }
   const spawnGates = new Set<() => void>()
-  const spawnProofs = new Set<WslSpawnProof>()
+  const spawnProofs = new Set<(requestedAt: number) => Promise<void>>()
   // Sequential, one anchor: a later proof reuses a probe an earlier one started after it.
-  const proveSpawn: WslSpawnProof = async (requestedAt, secondTryOf) => {
+  const proveSpawn = async (requestedAt: number): Promise<void> => {
     for (const prove of spawnProofs) {
-      await prove(requestedAt, secondTryOf)
+      await prove(requestedAt)
     }
   }
   const spawnWsl = (shellArgs: string[]) => {
@@ -179,8 +191,15 @@ export function createWslOrcadHostTransport(
     if (execOptions?.signal?.aborted || options.signal?.aborted) {
       throw createSshOperationAbortError()
     }
+    const requestedAt = performance.now()
     if (spawnProofs.size > 0) {
-      await proveSpawn(performance.now(), execOptions?.secondTryOf)
+      await proveSpawn(requestedAt)
+    }
+    if (execOptions?.secondTryOf) {
+      await assertRunsForSecondTry(target.distro, execOptions.secondTryOf, requestedAt)
+      if (execOptions.signal?.aborted) {
+        throw createSshOperationAbortError()
+      }
     }
     const child = spawnWsl(shellArgs)
     const channel = wrapWslCommandProcess(child)
@@ -219,10 +238,6 @@ export function createWslOrcadHostTransport(
         const line = fenced(command)
         if (execOptions?.secondTryOf) {
           loops?.giveUp()
-          // Gated transports prove it at the spawn. A user's click may be old by now (a sleep, a stop).
-          if (spawnProofs.size === 0) {
-            await assertRunsForSecondTry(target.distro, execOptions.secondTryOf)
-          }
         }
         const looped = await loops?.run(line, execOptions?.signal)
         if (looped) {
