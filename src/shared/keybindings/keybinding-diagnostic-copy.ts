@@ -6,6 +6,8 @@ export const KEYBINDING_REASON_COPY = {
   invalidFormat: 'Use a shortcut like Ctrl+Shift+P or Cmd+K.',
   mixedModifiers: 'Use either Mod or a platform-specific modifier, not both.',
   modifierRequired: 'Include at least one modifier key.',
+  chatStopShortcut:
+    'Choose a function key or a shortcut with a modifier. Esc, Enter and Shift+Insert are reserved.',
   digitKeyRequired: 'Pick a number key 1–9 with a modifier, like Cmd+1 or Ctrl+1.',
   modifierOnly: 'Press a key, not only a modifier.',
   invalidBindingValue: 'Use a string, string array, null, or false.',

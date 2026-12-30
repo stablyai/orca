@@ -8,6 +8,7 @@ import {
   accentedLetterKeyToken,
   canonicalizeParsedKeybinding,
   endsWithPlusKey,
+  isFunctionKeyToken,
   isSafeBareKey,
   parseKeybinding
 } from './parser'
@@ -23,6 +24,20 @@ export function normalizeKeybindingWithOptions(
   }
   if (parsed.mod && (parsed.meta || parsed.control)) {
     return keybindingValidationFailure('mixedModifiers')
+  }
+  if (options.actionId === 'chat.stop') {
+    // The editor sees keydowns only. Keep typing, sending, pasting and Escape in the composer.
+    if (
+      parsed.doubleTapModifier ||
+      parsed.key === 'Enter' ||
+      parsed.key === 'Escape' ||
+      (parsed.shift && parsed.key === 'Insert')
+    ) {
+      return keybindingValidationFailure('chatStopShortcut')
+    }
+    if (isFunctionKeyToken(parsed.key)) {
+      return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
+    }
   }
   if (parsed.doubleTapModifier) {
     return { ok: true, value: canonicalizeParsedKeybinding(parsed) }
@@ -126,6 +141,7 @@ export function normalizeOptionsForAction(
 ): NormalizeKeybindingOptions {
   const definition = DEFINITIONS_BY_ID.get(actionId)
   return {
+    actionId,
     allowBareKeybindings: definition?.allowBareKeybindings === true,
     allowShiftOnlyKeybindings: definition?.allowShiftOnlyKeybindings === true
   }
