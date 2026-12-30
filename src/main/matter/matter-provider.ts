@@ -1,18 +1,22 @@
 /**
- * Local patch (item 188): built-in Matter task source (read-only, stage 1).
- * Resolves settings, calls the Matter HTTP service, and maps results to shared task-source shapes.
+ * Local patch (item 188): built-in Matter task source.
+ * Stage 1 reads list/get/activity/projects/members; stage 2 writes create/update/content/status/assignees
+ * under Matter's own `baseRev`/`baseContentRev` optimistic concurrency.
  */
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   taskProviderFailure,
   type TaskProviderErrorCode
 } from '#shared/work-items/task-provider-failure'
-import type {
-  MatterIssue,
-  MatterIssueActivityPage,
-  MatterProject
+import {
+  isMatterIssueStatus,
+  type MatterIssue,
+  type MatterIssueActivityPage,
+  type MatterMember,
+  type MatterProject
 } from '#shared/matter/matter-types'
 import { normalizeMatterBaseUrl } from '#shared/matter/matter-issue-url'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { MatterClient, MatterRemoteError } from './matter-client'
 import {
   mapMatterActivity,
@@ -34,6 +38,10 @@ export type MatterIssueDetailResult =
   | MatterFailure
 
 export type MatterProjectListResult = { ok: true; projects: MatterProject[] } | MatterFailure
+
+export type MatterMemberListResult = { ok: true; members: MatterMember[] } | MatterFailure
+
+export type MatterIssueMutationResult = { ok: true; issue: MatterIssue } | MatterFailure
 
 const MAX_ISSUE_PAGE = 100
 
@@ -60,15 +68,77 @@ function clientFor(
 
 function failureFromError(error: unknown): MatterFailure {
   if (error instanceof MatterRemoteError) {
-    const code: TaskProviderErrorCode = /unauthorized|forbidden/i.test(error.code)
-      ? 'matter.notAuthorized'
-      : 'matter.requestFailed'
-    return taskProviderFailure(code, error.message)
+    return taskProviderFailure(matterErrorCode(error.code), error.message)
   }
   return taskProviderFailure(
     'matter.requestFailed',
     error instanceof Error ? error.message : 'Matter request failed.'
   )
+}
+
+function matterErrorCode(code: string): TaskProviderErrorCode {
+  if (/conflict/i.test(code)) {
+    return 'matter.conflict'
+  }
+  if (/unauthorized|forbidden/i.test(code)) {
+    return 'matter.notAuthorized'
+  }
+  return 'matter.requestFailed'
+}
+
+/** Matter member DTOs -> the directory shape the renderer shows in assignee pickers. */
+function mapMatterMembers(rawMembers: unknown[]): MatterMember[] {
+  const members: MatterMember[] = []
+  for (const member of rawMembers) {
+    if (!isPlainRecord(member)) {
+      continue
+    }
+    const id = typeof member.userId === 'string' ? member.userId : ''
+    const name =
+      typeof member.name === 'string' && member.name.trim()
+        ? member.name
+        : typeof member.email === 'string'
+          ? member.email
+          : id
+    if (!id) {
+      continue
+    }
+    members.push({
+      id,
+      name,
+      ...(typeof member.email === 'string' ? { email: member.email } : {})
+    })
+  }
+  return members.sort((a, b) => a.name.localeCompare(b.name))
+}
+
+/** Read one issue back after a mutation, folding the `setAssignees` answer (which only returns ids). */
+async function mapMutationIssue(
+  client: MatterClient,
+  rawIssue: unknown,
+  memberNames?: ReadonlyMap<string, string>
+): Promise<MatterIssue> {
+  const issue = mapMatterIssue(rawIssue, { baseUrl: client.baseUrl, memberNames })
+  if (typeof issue.id === 'string' && issue.id) {
+    try {
+      const detail = await client.getIssue(issue.id)
+      if (Array.isArray(detail.assignees)) {
+        issue.assignees = detail.assignees.filter((id): id is string => typeof id === 'string')
+        if (memberNames) {
+          const names = issue.assignees.flatMap((id) => {
+            const name = memberNames.get(id)
+            return name ? [name] : []
+          })
+          if (names.length > 0) {
+            issue.assigneeNames = names
+          }
+        }
+      }
+    } catch {
+      // The mutation already succeeded; a detail re-read failure leaves the DTO's own fields.
+    }
+  }
+  return issue
 }
 
 function isFailure(value: MatterClient | MatterFailure): value is MatterFailure {
@@ -185,6 +255,204 @@ export async function getMatterIssue(
         ...(activity.nextBeforeSeq !== undefined ? { nextBeforeSeq: activity.nextBeforeSeq } : {})
       }
     }
+  } catch (error) {
+    return failureFromError(error)
+  }
+}
+
+/** List workspace members for assignee pickers and name resolution. */
+export async function listMatterMembers(
+  settings: Partial<MatterTask>
+): Promise<MatterMemberListResult> {
+  const client = clientFor(settings)
+  if (isFailure(client)) {
+    return client
+  }
+  try {
+    return { ok: true, members: mapMatterMembers(await client.listMembers()) }
+  } catch (error) {
+    return failureFromError(error)
+  }
+}
+
+/** Create an issue; `requestId` is Matter's idempotency key so a retry returns the first issue. */
+export async function createMatterIssue(
+  settings: Partial<MatterTask>,
+  input: {
+    requestId: string
+    title: string
+    issueType: string
+    projectId?: string | null
+    md?: string | null
+    priority?: string | null
+    areas?: string[]
+    labels?: string[]
+    assignees?: string[]
+  }
+): Promise<MatterIssueMutationResult> {
+  const client = clientFor(settings)
+  if (isFailure(client)) {
+    return client
+  }
+  const title = input.title.trim()
+  const issueType = input.issueType.trim()
+  if (!title) {
+    return taskProviderFailure('matter.requestFailed', 'Title is required.')
+  }
+  if (!issueType) {
+    return taskProviderFailure('matter.requestFailed', 'Issue type is required.')
+  }
+  if (!input.requestId.trim()) {
+    return taskProviderFailure('matter.requestFailed', 'Missing request id.')
+  }
+  try {
+    const members = await client.listMembers().catch(() => [])
+    const raw = await client.createIssue({
+      requestId: input.requestId.trim(),
+      title,
+      issueType,
+      ...(input.projectId ? { projectId: input.projectId } : {}),
+      ...(input.md ? { md: input.md } : {}),
+      ...(input.priority ? { priority: input.priority } : {}),
+      ...(input.areas !== undefined ? { areas: input.areas } : {}),
+      ...(input.labels !== undefined ? { labels: input.labels } : {}),
+      ...(input.assignees !== undefined ? { assignees: input.assignees } : {})
+    })
+    const issue = await mapMutationIssue(client, raw, memberNameMap(members))
+    return { ok: true, issue }
+  } catch (error) {
+    return failureFromError(error)
+  }
+}
+
+/** Update issue metadata under `baseRev`; a stale rev returns `matter.conflict` without overwriting. */
+export async function updateMatterIssue(
+  settings: Partial<MatterTask>,
+  input: {
+    issueId: string
+    baseRev: number
+    patch: {
+      title?: string
+      issueType?: string
+      priority?: string | null
+      areas?: string[]
+      labels?: string[]
+      startDate?: string | null
+      dueDate?: string | null
+    }
+  }
+): Promise<MatterIssueMutationResult> {
+  const client = clientFor(settings)
+  if (isFailure(client)) {
+    return client
+  }
+  if (!Number.isFinite(input.baseRev) || input.baseRev < 0) {
+    return taskProviderFailure('matter.conflict', 'Missing base revision; reopen the issue.')
+  }
+  const patch = { ...input.patch }
+  if (patch.title !== undefined) {
+    patch.title = patch.title.trim()
+    if (!patch.title) {
+      return taskProviderFailure('matter.requestFailed', 'Title is required.')
+    }
+  }
+  try {
+    const members = await client.listMembers().catch(() => [])
+    const raw = await client.updateIssue({
+      issueId: input.issueId,
+      baseRev: input.baseRev,
+      patch
+    })
+    const issue = await mapMutationIssue(client, raw, memberNameMap(members))
+    return { ok: true, issue }
+  } catch (error) {
+    return failureFromError(error)
+  }
+}
+
+/** Update the Markdown body under `baseContentRev`; a stale contentRev returns `matter.conflict`. */
+export async function updateMatterIssueContent(
+  settings: Partial<MatterTask>,
+  input: { issueId: string; baseContentRev: number; md: string }
+): Promise<MatterIssueMutationResult> {
+  const client = clientFor(settings)
+  if (isFailure(client)) {
+    return client
+  }
+  if (!Number.isFinite(input.baseContentRev) || input.baseContentRev < 0) {
+    return taskProviderFailure(
+      'matter.conflict',
+      'Missing base content revision; reopen the issue.'
+    )
+  }
+  try {
+    const members = await client.listMembers().catch(() => [])
+    const raw = await client.updateContent({
+      issueId: input.issueId,
+      baseContentRev: input.baseContentRev,
+      md: input.md
+    })
+    const issue = await mapMutationIssue(client, raw, memberNameMap(members))
+    return { ok: true, issue }
+  } catch (error) {
+    return failureFromError(error)
+  }
+}
+
+/** Set status under `baseRev`; Matter's close gate is surfaced as a failure message. */
+export async function setMatterIssueStatus(
+  settings: Partial<MatterTask>,
+  input: { issueId: string; baseRev: number; status: string; noDeliverableReason?: string }
+): Promise<MatterIssueMutationResult> {
+  const client = clientFor(settings)
+  if (isFailure(client)) {
+    return client
+  }
+  if (!isMatterIssueStatus(input.status)) {
+    return taskProviderFailure('matter.requestFailed', `Unknown Matter status: ${input.status}`)
+  }
+  if (!Number.isFinite(input.baseRev) || input.baseRev < 0) {
+    return taskProviderFailure('matter.conflict', 'Missing base revision; reopen the issue.')
+  }
+  try {
+    const members = await client.listMembers().catch(() => [])
+    const raw = await client.setStatus({
+      issueId: input.issueId,
+      baseRev: input.baseRev,
+      status: input.status,
+      ...(input.noDeliverableReason ? { noDeliverableReason: input.noDeliverableReason } : {})
+    })
+    const issue = await mapMutationIssue(client, raw, memberNameMap(members))
+    return { ok: true, issue }
+  } catch (error) {
+    return failureFromError(error)
+  }
+}
+
+/** Replace the assignee set; Matter does not bump `rev` for this, so no base revision is sent. */
+export async function setMatterIssueAssignees(
+  settings: Partial<MatterTask>,
+  input: { issueId: string; memberIds: string[] }
+): Promise<MatterIssueMutationResult> {
+  const client = clientFor(settings)
+  if (isFailure(client)) {
+    return client
+  }
+  try {
+    const members = await client.listMembers().catch(() => [])
+    const memberIds = await client.setAssignees({
+      issueId: input.issueId,
+      memberIds: input.memberIds.filter((id) => typeof id === 'string' && id.trim().length > 0)
+    })
+    const detail = await client.getIssue(input.issueId)
+    const memberNames = memberNameMap(members)
+    const issue = mapMatterIssue(detail.issue, { baseUrl: client.baseUrl, memberNames })
+    issue.assignees = memberIds
+    issue.assigneeNames = memberIds.flatMap((id) => {
+      const name = memberNames.get(id)
+      return name ? [name] : []
+    })
+    return { ok: true, issue }
   } catch (error) {
     return failureFromError(error)
   }

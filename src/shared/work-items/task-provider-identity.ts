@@ -32,6 +32,7 @@ export type JiraTaskProviderIdentity = {
 /** Local patch: Matter ISS/PRJ task source identity. */
 export type MatterTaskProviderIdentity = {
   provider: 'matter'
+  issueId?: string | null
   projectId?: string | null
   workspaceId?: string | null
   baseUrl?: string | null
@@ -91,6 +92,7 @@ export function normalizeTaskProviderIdentity(
     case 'matter':
       return {
         provider,
+        issueId: normalizeNonEmptyString(raw.issueId),
         projectId: normalizeNonEmptyString(raw.projectId),
         workspaceId: normalizeNonEmptyString(raw.workspaceId),
         baseUrl: normalizeNonEmptyString(raw.baseUrl)
@@ -129,7 +131,7 @@ export function isStoredTaskProviderIdentity(provider: TaskProvider, identity: u
     case 'jira':
       return ['siteId', 'siteUrl', 'projectKey'].every((key) => isNullableOptionalString(raw[key]))
     case 'matter':
-      return ['projectId', 'workspaceId', 'baseUrl'].every((key) =>
+      return ['issueId', 'projectId', 'workspaceId', 'baseUrl'].every((key) =>
         isNullableOptionalString(raw[key])
       )
   }
@@ -140,7 +142,7 @@ const TASK_PROVIDER_IDENTITY_FIELDS: Record<TaskProvider, readonly string[]> = {
   gitlab: ['projectId', 'namespace', 'project', 'webUrl'],
   linear: ['workspaceId', 'workspaceName', 'teamId', 'teamKey'],
   jira: ['siteId', 'siteUrl', 'projectKey'],
-  matter: ['projectId', 'workspaceId', 'baseUrl']
+  matter: ['issueId', 'projectId', 'workspaceId', 'baseUrl']
 }
 
 export function areTaskProviderIdentitiesEqual(
@@ -179,7 +181,9 @@ export function taskProviderIdentityCachePart(
     case 'jira':
       return [identity.siteId ?? identity.siteUrl, identity.projectKey].filter(Boolean).join('/')
     case 'matter':
-      return [identity.baseUrl, identity.workspaceId, identity.projectId].filter(Boolean).join('/')
+      return [identity.baseUrl, identity.workspaceId, identity.projectId, identity.issueId]
+        .filter(Boolean)
+        .join('/')
   }
 }
 

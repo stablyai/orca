@@ -1,13 +1,21 @@
-/** Local patch (item 188): Matter task-source RPC methods (read-only in stage 1). */
+/** Local patch (item 188): Matter task-source RPC methods (read + stage 2 write-back). */
+import { randomUUID } from 'node:crypto'
 import { defineMethod } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeHost } from '../../../../construction/runtime-host-contract'
 import { MatterClient, MatterRemoteError } from '../../../../../matter/matter-client'
 import {
+  createMatterIssue,
   getMatterIssue,
   listMatterIssues,
-  listMatterProjects
+  listMatterMembers,
+  listMatterProjects,
+  setMatterIssueAssignees,
+  setMatterIssueStatus,
+  updateMatterIssue,
+  updateMatterIssueContent
 } from '../../../../../matter/matter-provider'
 import { writeMatterSettings } from '../../../../../matter/matter-settings-store'
 import { normalizeMatterBaseUrl } from '#shared/matter/matter-issue-url'
@@ -16,10 +24,16 @@ import {
   MatterActivityParams,
   MatterClearParams,
   MatterConnectParams,
+  MatterCreateIssueParams,
   MatterIssueListParams,
   MatterIssueParams,
+  MatterMemberListParams,
   MatterProjectListParams,
-  MatterStatusParams
+  MatterSetAssigneesParams,
+  MatterSetStatusParams,
+  MatterStatusParams,
+  MatterUpdateContentParams,
+  MatterUpdateIssueParams
 } from '#shared/rpc-contract/matter/matter-params'
 import type { MatterConnectionStatus } from '#shared/matter/matter-types'
 
@@ -218,5 +232,96 @@ export const MATTER_METHODS = [
     params: MatterProjectListParams,
     handler: async (_params, { runtime }): Promise<RpcResultByMethod['matter.listProjects']> =>
       listMatterProjects(settingsOf(runtime))
+  }),
+  defineMethod({
+    name: 'matter.listMembers',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: MatterMemberListParams,
+    handler: async (_params, { runtime }): Promise<RpcResultByMethod['matter.listMembers']> =>
+      listMatterMembers(settingsOf(runtime))
+  }),
+  defineMethod({
+    name: 'matter.createIssue',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: MatterCreateIssueParams,
+    handler: (params, context): Promise<RpcResultByMethod['matter.createIssue']> =>
+      rememberClientWrite('matter.createIssue', params.clientWriteId, context, () =>
+        createMatterIssue(settingsOf(context.runtime), {
+          // Why: Matter's own idempotency key; reusing the client write id makes a lost-reply retry land on the same issue.
+          requestId: params.clientWriteId ?? randomUUID(),
+          title: params.title,
+          issueType: params.issueType,
+          projectId: params.projectId ?? null,
+          md: params.md ?? null,
+          priority: params.priority ?? null,
+          ...(params.areas !== undefined ? { areas: params.areas } : {}),
+          ...(params.labels !== undefined ? { labels: params.labels } : {}),
+          ...(params.assignees !== undefined ? { assignees: params.assignees } : {})
+        })
+      )
+  }),
+  defineMethod({
+    name: 'matter.updateIssue',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: MatterUpdateIssueParams,
+    handler: (params, context): Promise<RpcResultByMethod['matter.updateIssue']> =>
+      rememberClientWrite('matter.updateIssue', params.clientWriteId, context, () =>
+        updateMatterIssue(settingsOf(context.runtime), {
+          issueId: params.issueId.trim(),
+          baseRev: params.baseRev,
+          patch: params.patch ?? {}
+        })
+      )
+  }),
+  defineMethod({
+    name: 'matter.updateContent',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: MatterUpdateContentParams,
+    handler: (params, context): Promise<RpcResultByMethod['matter.updateContent']> =>
+      rememberClientWrite('matter.updateContent', params.clientWriteId, context, () =>
+        updateMatterIssueContent(settingsOf(context.runtime), {
+          issueId: params.issueId.trim(),
+          baseContentRev: params.baseContentRev,
+          md: params.md
+        })
+      )
+  }),
+  defineMethod({
+    name: 'matter.setStatus',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: MatterSetStatusParams,
+    handler: (params, context): Promise<RpcResultByMethod['matter.setStatus']> =>
+      rememberClientWrite('matter.setStatus', params.clientWriteId, context, () =>
+        setMatterIssueStatus(settingsOf(context.runtime), {
+          issueId: params.issueId.trim(),
+          baseRev: params.baseRev,
+          status: params.status.trim(),
+          ...(params.noDeliverableReason ? { noDeliverableReason: params.noDeliverableReason } : {})
+        })
+      )
+  }),
+  defineMethod({
+    name: 'matter.setAssignees',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: MatterSetAssigneesParams,
+    handler: (params, context): Promise<RpcResultByMethod['matter.setAssignees']> =>
+      rememberClientWrite('matter.setAssignees', params.clientWriteId, context, () =>
+        setMatterIssueAssignees(settingsOf(context.runtime), {
+          issueId: params.issueId.trim(),
+          memberIds: params.memberIds
+        })
+      )
   })
 ]

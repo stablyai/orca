@@ -16,29 +16,35 @@ function nonEmpty(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined
 }
 
+const ATTACHMENT_PROVIDERS = [
+  'github',
+  'gitlab',
+  'linear',
+  'jira',
+  'matter',
+  'bitbucket',
+  'azure-devops',
+  'gitea'
+] as const satisfies readonly WorkspaceAttachment['provider'][]
+
+function isAttachmentProvider(value: unknown): value is WorkspaceAttachment['provider'] {
+  return ATTACHMENT_PROVIDERS.some((provider) => provider === value)
+}
+
 export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachment | null {
   if (!isPlainRecord(value)) {
     return null
   }
   const raw = value
   const provider = raw.provider
-  if (
-    provider !== 'github' &&
-    provider !== 'gitlab' &&
-    provider !== 'linear' &&
-    provider !== 'jira' &&
-    provider !== 'matter' &&
-    provider !== 'bitbucket' &&
-    provider !== 'azure-devops' &&
-    provider !== 'gitea'
-  ) {
+  if (!isAttachmentProvider(provider)) {
     return null
   }
   const type = raw.type
   if (type !== 'issue' && type !== 'pr' && type !== 'mr') {
     return null
   }
-  if ((provider === 'linear' || provider === 'jira' || provider === 'matter') && type !== 'issue') {
+  if (STRING_ID_PROVIDERS.has(provider) && type !== 'issue') {
     return null
   }
   if (type === 'mr' && provider !== 'gitlab') {
@@ -52,10 +58,7 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
     nonEmpty(raw.linearIdentifier) ??
     nonEmpty(raw.jiraIdentifier) ??
     nonEmpty(raw.matterIdentifier)
-  if (
-    raw.number === 0 &&
-    (!identifier || (provider !== 'linear' && provider !== 'jira' && provider !== 'matter'))
-  ) {
+  if (raw.number === 0 && (!identifier || !STRING_ID_PROVIDERS.has(provider))) {
     return null
   }
   if (raw.url !== undefined) {
@@ -107,11 +110,13 @@ export function normalizeWorkspaceAttachment(value: unknown): WorkspaceAttachmen
   return item
 }
 
+const STRING_ID_PROVIDERS = new Set<WorkspaceAttachment['provider']>(['linear', 'jira', 'matter'])
+
 function attachmentIdentity(item: WorkspaceAttachment): string {
   return JSON.stringify([
     item.provider,
     item.type,
-    item.provider === 'linear' || item.provider === 'jira' || item.provider === 'matter'
+    STRING_ID_PROVIDERS.has(item.provider)
       ? (item.identifier ??
         item.linearIdentifier ??
         item.jiraIdentifier ??

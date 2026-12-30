@@ -111,6 +111,7 @@ export const TaskProviderIdentity = lazyZodSchema(() =>
       z
         .object({
           provider: z.literal('matter'),
+          issueId: z.string().nullable().optional(),
           projectId: z.string().nullable().optional(),
           workspaceId: z.string().nullable().optional(),
           baseUrl: z.string().nullable().optional()

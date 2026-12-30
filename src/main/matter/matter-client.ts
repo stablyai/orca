@@ -1,7 +1,8 @@
 /**
  * Local patch (item 188): HTTP JSON client for the Matter service (`POST /api/<namespace>/<method>`).
  * Envelope: `{ ok: true, value }` or `{ ok: false, error: { code, message, details? } }`.
- * Read-only in stage 1; bearer personal access token never leaves the host.
+ * Stage 1 reads; stage 2 adds the issue mutations (`request`-wrapped args on the server).
+ * The bearer personal access token never leaves the host.
  */
 import { normalizeMatterBaseUrl } from '#shared/matter/matter-issue-url'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -62,6 +63,51 @@ export type MatterIssueDetailResult = { issue: unknown; assignees?: unknown[] }
 export type MatterActivityPageResult = {
   items: unknown[]
   nextBeforeSeq?: number
+}
+
+export type MatterCreateIssueInput = {
+  /** Idempotency key recorded by Matter, so a retried request returns the same issue. */
+  requestId: string
+  title: string
+  issueType: string
+  projectId?: string
+  md?: string
+  priority?: string | null
+  areas?: string[]
+  labels?: string[]
+  assignees?: string[]
+}
+
+export type MatterUpdateIssueInput = {
+  issueId: string
+  baseRev: number
+  patch: {
+    title?: string
+    issueType?: string
+    priority?: string | null
+    areas?: string[]
+    labels?: string[]
+    startDate?: string | null
+    dueDate?: string | null
+  }
+}
+
+export type MatterUpdateContentInput = {
+  issueId: string
+  baseContentRev: number
+  md: string
+}
+
+export type MatterSetStatusInput = {
+  issueId: string
+  baseRev: number
+  status: string
+  noDeliverableReason?: string
+}
+
+export type MatterSetAssigneesInput = {
+  issueId: string
+  memberIds: string[]
 }
 
 export class MatterClient {
@@ -219,5 +265,93 @@ export class MatterClient {
   async listMembers(): Promise<unknown[]> {
     const value = await this.call<unknown>('matterIdentity', 'listMembers', {})
     return Array.isArray(value) ? value : []
+  }
+
+  /** `matterIssues/create` — returns the created (or previously created, by `requestId`) issue DTO. */
+  async createIssue(input: MatterCreateIssueInput): Promise<unknown> {
+    const request: Record<string, unknown> = {
+      requestId: input.requestId,
+      title: input.title,
+      issueType: input.issueType
+    }
+    if (input.projectId) {
+      request.projectId = input.projectId
+    }
+    if (input.md !== undefined) {
+      request.md = input.md
+    }
+    if (input.priority !== undefined && input.priority !== null) {
+      request.priority = input.priority
+    }
+    if (input.areas !== undefined) {
+      request.areas = input.areas
+    }
+    if (input.labels !== undefined) {
+      request.labels = input.labels
+    }
+    if (input.assignees !== undefined) {
+      request.assignees = input.assignees
+    }
+    return this.call<unknown>('matterIssues', 'create', { request })
+  }
+
+  /** `matterIssues/update` — metadata patch under `baseRev` optimistic concurrency. */
+  async updateIssue(input: MatterUpdateIssueInput): Promise<unknown> {
+    const patch: Record<string, unknown> = {}
+    if (input.patch.title !== undefined) {
+      patch.title = input.patch.title
+    }
+    if (input.patch.issueType !== undefined) {
+      patch.issueType = input.patch.issueType
+    }
+    if (input.patch.priority !== undefined) {
+      patch.priority = input.patch.priority
+    }
+    if (input.patch.areas !== undefined) {
+      patch.areas = input.patch.areas
+    }
+    if (input.patch.labels !== undefined) {
+      patch.labels = input.patch.labels
+    }
+    if (input.patch.startDate !== undefined) {
+      patch.startDate = input.patch.startDate
+    }
+    if (input.patch.dueDate !== undefined) {
+      patch.dueDate = input.patch.dueDate
+    }
+    return this.call<unknown>('matterIssues', 'update', {
+      request: { issueId: input.issueId, baseRev: input.baseRev, patch }
+    })
+  }
+
+  /** `matterIssues/updateContent` — Markdown body under `baseContentRev` optimistic concurrency. */
+  async updateContent(input: MatterUpdateContentInput): Promise<unknown> {
+    return this.call<unknown>('matterIssues', 'updateContent', {
+      request: {
+        issueId: input.issueId,
+        baseContentRev: input.baseContentRev,
+        md: input.md
+      }
+    })
+  }
+
+  /** `matterIssues/setStatus` — workflow status under `baseRev`. */
+  async setStatus(input: MatterSetStatusInput): Promise<unknown> {
+    return this.call<unknown>('matterIssues', 'setStatus', {
+      request: {
+        issueId: input.issueId,
+        baseRev: input.baseRev,
+        status: input.status,
+        ...(input.noDeliverableReason ? { noDeliverableReason: input.noDeliverableReason } : {})
+      }
+    })
+  }
+
+  /** `matterIssues/setAssignees` — replaces the assignee set; returns the member ids after the write. */
+  async setAssignees(input: MatterSetAssigneesInput): Promise<string[]> {
+    const value = await this.call<unknown>('matterIssues', 'setAssignees', {
+      request: { issueId: input.issueId, memberIds: input.memberIds }
+    })
+    return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : []
   }
 }

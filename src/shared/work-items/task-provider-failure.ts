@@ -43,6 +43,7 @@ export type TaskProviderErrorCode =
   | 'jira.invalidCloudId'
   | 'matter.notConfigured'
   | 'matter.notAuthorized'
+  | 'matter.conflict'
   | 'matter.requestFailed'
 
 export function taskProviderFailure(
