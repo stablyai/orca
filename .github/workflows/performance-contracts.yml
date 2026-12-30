@@ -1,5 +1,5 @@
 name: Performance contracts
-run-name: Verify both preflights on consistently formatted Windows Markdown
+run-name: Compare lint findings and compiler loads on the same five-file change
 on:
   workflow_dispatch:
 
@@ -9,18 +9,22 @@ permissions:
 jobs:
   compare:
     if: github.ref == 'refs/heads/nwparker/devex-ci-remeasure'
-    name: Preflight inputs on ${{ matrix.os }} with ${{ matrix.order }}
+    name: Quality gate on ${{ matrix.os }} with ${{ matrix.order }}
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include:
+          - os: ubuntu-24.04-arm
+            order: parent-first
+          - os: ubuntu-24.04
+            order: head-first
+          - os: macos-15
+            order: parent-first
           - os: windows-2022
             order: head-first
-          - os: windows-2022
-            order: parent-first
-    timeout-minutes: 23
+    timeout-minutes: 20
     env:
       PAIR: ${{ matrix.order }}
       ORCA_BACKGROUND_LAUNCH: '1'
@@ -35,159 +39,164 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: 083e094d5e0284dde07ba820c7b1f92b7b0418c7
+          ref: 30faffb2f2a1bca9bd51a6357d0efe7c7557a0f3
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
           cache-pnpm-store: 'false'
           native-runtime: node
           node-version: '24'
-      - name: Compare task plans, verify an invalid model date fails, and measure both gates
+      - name: Exercise every parser path, then time the entire five-file gate
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = 083e094d5e0284dde07ba820c7b1f92b7b0418c7
-          test "$(git rev-parse HEAD~1)" = c5c172e05bcd970c56dd5c9294e4990e1112a4b5
+          test "$(git rev-parse HEAD)" = 30faffb2f2a1bca9bd51a6357d0efe7c7557a0f3
+          test "$(git rev-parse HEAD~1)" = d87d331bae86c286ed1cdc076ba349e5f007878e
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/measure.py" <<'PROBE'
           from pathlib import Path
-          import os,sys,json,subprocess as sp,tempfile,time,hashlib,re
+          import os,sys,subprocess as sp,time,tempfile,json,hashlib
           d=Path(__file__).resolve().parent
-          root=Path.cwd()
-          assert os.getenv('GITHUB_ACTIONS')=='true'
+          local='local'in sys.argv
           folder=Path('config/scripts/preflight/changed-checks')
-          files=['check-changed.mjs','check-changed-code-quality.mjs','check-changed-pass-cache.mjs']
-          p,c,w=files
-          old={name:folder/('.compare-'+str(os.getpid())+'-'+name)for name in files}
-          doc=Path('AGENTS.md')
-          model=Path('src/main/agent-cli-update/agent-cli-model-requirements.json')
-          extra=Path('config/scripts/measure-gate-source.mjs')
-          def git(*args):return sp.check_output(['git',*args],timeout=28)
-          exclusions=Path(os.fsdecode(git('rev-parse','--git-path','info/exclude').strip()))
-          saved=exclusions.read_bytes()if exclusions.exists()else None
-          original={f:f.read_bytes()for f in [doc,model]}
-          def call(kind,quality=False,want=0):
-           script=c if quality else p
-           cmd=['node',str(old[script] if kind=='parent'else folder/script)]+(['HEAD']if quality else ['--force','--base=HEAD'])
+          entry=folder/'check-changed-code-quality.mjs'
+          files=[folder/x for x in ['class-chain-growth.mjs','upward-import-growth.mjs','function-growth.mjs']]+[Path('config/scripts/static-analysis/type-assertion-budget/existing-type-assertions.mjs')]
+          if not local:
+           for f in files:(d/f.name).write_bytes(sp.check_output(['git','show','HEAD^:'+f.as_posix()],timeout=22))
+          def run(case,verify=False):
+           result=d/'import-observations.json'
+           result.unlink(missing_ok=True)
+           command=['node','--import',(d/'versions.mjs').as_uri(),str(d/'fixtures.mjs')] if verify else ['node','--import',(d/'versions.mjs').as_uri(),str(entry),'HEAD' if local else 'HEAD^']
+           env={**os.environ,'DEVEX_KIND':case,'DEVEX_RESULT':str(result)}
            t=time.monotonic()
            with tempfile.TemporaryFile(dir=d)as out:
-            proc=sp.Popen(cmd,stdout=out,stderr=sp.STDOUT)
-            result={}
+            p=sp.Popen(command,stdout=out,stderr=sp.STDOUT,env=env)
+            metrics={}
             if sys.platform in ('linux','darwin'):
-             _,status,u=os.wait4(proc.pid,0);proc.returncode=os.waitstatus_to_exitcode(status)
-             result=dict(cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024))
-            else:proc.wait(timeout=180)
-            result['wall']=time.monotonic()-t
-            out.seek(0);log=out.read().decode(errors='replace').replace('\r','')
-            assert proc.returncode==want,(cmd,proc.returncode,log[-790:])
-            return log,result
-          def benchmark():
-           doc.write_bytes(original[doc].rstrip()+b'\n\nChecking one documentation edit.\n')
-           # Normalize the mixed CRLF checkout and LF fixture with the project's own formatter before the timer.
-           sp.run(['node','--input-type=module','-e',"""import { resolveOxcCliInvocation } from './config/scripts/tool-invocation/oxc-cli-invocation.mjs'
-           import { execFileSync } from 'node:child_process'
-           const {command,prefixArgs}=resolveOxcCliInvocation('oxfmt','oxfmt',process.cwd())
-           execFileSync(command,[...prefixArgs,'--write','--threads=2','AGENTS.md'],{stdio:'inherit',windowsHide:true,timeout:25000})"""],timeout=35,check=True)
-           assert b'Checking one documentation edit.' in doc.read_bytes()
-           order=['parent','head']if os.environ.get('PAIR')!='head-first'else ['head','parent']
-           n=6 if sys.platform=='linux'else 3
+             _,status,u=os.wait4(p.pid,0);p.returncode=os.waitstatus_to_exitcode(status)
+             metrics=dict(cpu=u.ru_utime+u.ru_stime,rss=u.ru_maxrss/(2**20 if sys.platform=='darwin'else 1024))
+            else:p.wait(timeout=120)
+            metrics['wall']=time.monotonic()-t
+            out.seek(0);log=out.read()
+            if p.returncode:
+             print(case,log[:920].decode(errors='replace'),flush=True)
+             raise SystemExit(1)
+            loads=json.loads(result.read_text())
+            assert loads['seen']==4,loads
+            metrics.update(gateCPU=loads['cpu'],gateRSS=loads['rss'])
+            return log,metrics,loads['compiler']
+          def compare():
+           n=2 if local or sys.platform!='linux'else 5
+           order=['parent','head'] if os.environ.get('PAIR')!='head-first'else ['head','parent']
+           reference=None
            for step in range(n):
             for case in order:
-             out,r=call(case)
-             count=3 if case=='parent'else 2
-             assert '1 changed file(s)' in out and f'{count} check(s) passed' in out,out[-830:]
-             assert ('changed-code quality' in out)==(case=='parent') and 'CI jobs of moved files' in out and 'format' in out,out[-830:]
-             print('METRIC',json.dumps(dict(step=step,case=case,**{k:round(v,4)for k,v in r.items()})),flush=True)
+             log,metrics,compiler=run(case)
+             assert compiler==(case=='parent'),(case,'loaded typescript',compiler)
+             assert b'5 changed file(s).' in log,log[:690]
+             if reference is None:reference=log
+             assert reference==log and b'Changed-code quality gate passed' in log,log[-461:]
+             print('METRIC',json.dumps(dict(step=step,case=case,compiler=compiler,**{k:round(v,4)for k,v in metrics.items()})),flush=True)
             order.reverse()
-           print('PASS AGENTS.md preflight preserved formatting and moved-file CI checks, removed one empty process')
-           doc.write_bytes(original[doc])
-          def verify():
-           obj=json.loads(original[model])
-           obj['updatedAt']='invalid'
-           model.write_text(json.dumps(obj)+'\n')
-           for case in ['parent','head']:
-            err,_=call(case,True,1)
-            assert '::error file='+model.as_posix() in err and 'updatedAt' in err,err[:470]
-           model.write_bytes(original[model])
-           print('PASS parent and head rejected an invalid model list date')
-           extra.write_bytes(b'export const active = true\n')
-           a,_=call('parent',True)
-           b,_=call('head',True)
-           assert a==b and 'Changed-code quality gate passed' in a and 'type-aware code quality:' in a,a[:500]
-           print('PASS identical script lint output',hashlib.sha256(a.encode()).hexdigest()[:16])
-           extra.unlink()
-          assert not extra.exists() and not any(f.exists()for f in old.values())
-          try:
-           exclusions.parent.mkdir(parents=True,exist_ok=True)
-           exclusions.write_bytes((saved or b'')+b'\n'+''.join('/'+f.as_posix()+'\n'for f in old.values()).encode())
-           for name in files:
-            src=git('show','HEAD^:'+(folder/name).as_posix())
-            if name==p:
-             src=src.replace(('./'+w).encode(),('./'+old[w].name).encode()).replace((folder/c).as_posix().encode(),old[c].as_posix().encode())
-            old[name].write_bytes(src)
-           benchmark()
-           verify()
-          finally:
-           for f,v in original.items():
-            if not f.exists()or f.read_bytes()!=v:f.write_bytes(v)
-           for f in [extra,*old.values()]:f.unlink(missing_ok=True)
-           if saved is None:exclusions.unlink(missing_ok=True)
-           else:exclusions.write_bytes(saved)
+           print('PASS identical quality checks',hashlib.sha256(reference).hexdigest()[:16])
+          if __name__=='__main__':
+           if 'fixtures' in sys.argv:
+            old=run('parent',True);new=run('head',True)
+            assert old[2] and new[2] and old[0]==new[0]
+            print('PASS',new[0][:370].decode())
+           else:compare()
           PROBE
-          cat > "$RUNDIR/check.mjs" <<'PROBE'
+          cat > "$RUNDIR/versions.mjs" <<'PROBE'
+          import { registerHooks } from 'node:module'
+          import { pathToFileURL } from 'node:url'
           import fs from 'node:fs'
+          import path from 'node:path'
+          const prefix='config/scripts/'
+          const folder=prefix+'preflight/changed-checks/'
+          const files=['class-chain-growth.mjs','upward-import-growth.mjs','function-growth.mjs'].map(f=>folder+f)
+          files.push(prefix+'static-analysis/type-assertion-budget/existing-type-assertions.mjs')
+          const old=new Map(files.map(f=>[pathToFileURL(path.resolve(f)).href,fs.readFileSync(path.join(import.meta.dirname,path.basename(f)),'utf8')]))
+          const seen=new Set()
+          let compiler=false
+          registerHooks({
+           resolve(specifier,context,next){if(specifier==='typescript-api')compiler=true;return next(specifier,context)},
+           load(url,context,next){
+            if(!old.has(url))return next(url,context)
+            seen.add(url)
+            if(process.env.DEVEX_KIND==='parent')return{shortCircuit:true,format:'module',source:old.get(url)}
+            return next(url,context)
+           }
+          })
+          process.on('exit',()=>{
+           fs.writeFileSync(process.env.DEVEX_RESULT,JSON.stringify({compiler,seen:seen.size,cpu:(process.cpuUsage().user+process.cpuUsage().system)/1e6,rss:process.resourceUsage().maxRSS/1024}))
+          })
+          PROBE
+          cat > "$RUNDIR/fixtures.mjs" <<'PROBE'
+          import {execFileSync,spawnSync} from 'node:child_process'
           import assert from 'node:assert/strict'
           import path from 'node:path'
+          import fs from 'node:fs'
           import {pathToFileURL}from 'node:url'
-          import {execFileSync}from 'node:child_process'
-          const local=process.argv.includes('local')
-          const dir=import.meta.dirname
-          const root=process.cwd()
-          const folder='config/scripts/preflight/changed-checks'
-          const cli=folder+'/check-changed.mjs'
-          const quality=folder+'/check-changed-code-quality.mjs'
-          const original=path.resolve(folder,'.quality-parent-'+process.pid+'.mjs')
-          const git=(...args)=>execFileSync('git',args,{encoding:'utf8',timeout:16000,maxBuffer:2**26})
-          const load=(file)=>import(pathToFileURL(path.resolve(file)))
-          const {isCodeQualityInput,MODEL_LIST}=await load(folder+'/code-quality-inputs.mjs')
-          const {buildTasks}=await load(cli)
-          const expected=(file)=>/\.(?:[cm]?[jt]sx?)$/.test(file)||file==='src/main/agent-cli-update/agent-cli-model-requirements.json'
-          assert(!fs.existsSync(original))
+          import {createHash}from 'node:crypto'
+          const load=spec=>import(pathToFileURL(path.resolve('config/scripts',spec+'.mjs')))
+          const {resolveOxlintInvocation}=await load('tool-invocation/oxlint-cli-invocation')
+          const {command,prefixArgs}=resolveOxlintInvocation(process.cwd())
+          const {scanUpwardImportGrowth}=await load('preflight/changed-checks/upward-import-growth')
+          const {scanClassChainGrowth}=await load('preflight/changed-checks/class-chain-growth')
+          const {scanFunctionGrowth}=await load('preflight/changed-checks/function-growth')
+          const {createExistingTypeAssertionMatcher}=await load('static-analysis/type-assertion-budget/existing-type-assertions')
+          const check=createExistingTypeAssertionMatcher([{file:'src/shared/sample.ts',source:'const label = item as Marker; const count = <number>total; const key = "✓" as const'},{file:'src/shared/broken.ts',source:'const broken = ; const value = item as Other'}])
+          const tests=['item as Marker','item  /* spaces */ as Marker','total as number','<number>total','"✓" as const','item as Other','item as string']
+          const ok=tests.map(x=>check(x))
+          assert.deepEqual(ok,[true,true,false,true,true,false,false])
+          const root=fs.mkdtempSync(path.join(import.meta.dirname,'growth-'))
           try{
-           fs.writeFileSync(original,local?fs.readFileSync(path.join(dir,'before-check.mjs')):git('show','HEAD^:'+cli))
-           const before=await load(original)
-           const model='src/main/agent-cli-update/agent-cli-model-requirements.json'
-           assert.equal(MODEL_LIST,model)
-           const tracked=git('ls-files','-z').split('\0').filter(Boolean)
-           const extra=['src/renamed.ts','src/renamed.json','docs/readme.md','.github/workflows/pr.yml','package.json','src/main/a.txt','src/a.test.tsx',model,'assets/icons.svg','src/中文 file.ts','code with space.mjs','x.vue','app.cjs','src/model.JSON','notes.js.yml','src/renamed.js\n','src/a.cjsx']
-           for(const lead of ['','m','c'])for(const base of ['js','ts'])for(const tail of ['','x'])extra.push('nested/new.'+lead+base+tail)
-           const groups=[...extra.map(f=>[f]),[model,'README.md'],['notes.md','src/new.ts'],['src/a.js','src/a.md'],['src/a.md','src/a.js'],['.gitattributes','.prettierignore'],['notes.txt','docs/list.json']]
-           for(const file of [...tracked,...extra])assert.equal(isCodeQualityInput(file),expected(file),file)
-           const plan={staticAnalysis:true,checks:[],typecheckProjects:[],unitTests:{related:[],colocated:[]}}
-           for(const files of groups)for(const active of [false,true]){
-            const build=fn=>fn(root,{...plan,staticAnalysis:active},{files,mergeBase:'HEAD',bun:()=>'',transitive:false,treeEnv:{}})
-            const a=build(before.buildTasks)
-            const b=build(buildTasks)
-            assert.deepEqual(b,a.filter(t=>t.name!=='changed-code quality'||files.some(expected)),files.toString())
-            assert.equal(b.some(t=>t.steps?.some(s=>s.args?.includes(quality))),active&&files.some(expected))
+           execFileSync('git',['init','-q'],{cwd:root,windowsHide:true})
+           const record=(file,source,baseSource=null)=>({file,source,baseSource,basePath:baseSource?file:null})
+           const save=(file,src)=>{fs.mkdirSync(path.dirname(path.join(root,file)),{recursive:true});fs.writeFileSync(path.join(root,file),src)}
+           const file='src/shared/chain.ts'
+           const pre='class First {}\nclass Second extends First {}\nclass Third extends Second {}\n'
+           const src=pre+'class Fourth extends Third {}\n'
+           save(file,src)
+           const chain=scanClassChainGrowth(root,[record(file,src,pre)])
+           assert(chain.length>0&&chain[0].code==='class-chain')
+           assert.deepEqual(scanClassChainGrowth(root,[record(file,src,src)]),[])
+           const edge=record('src/renderer/src/lib/feature.ts',"import { value } from '../components/panel'\n")
+           const upwards=scanUpwardImportGrowth([edge])
+           assert(upwards.length===1)
+           assert.deepEqual(scanUpwardImportGrowth([{...edge,basePath:edge.file,baseSource:edge.source}]),upwards)
+           assert.deepEqual(scanUpwardImportGrowth([{...edge,source:edge.source.replace("components/panel","components/ui/button")}]),[])
+           const cfg='config/oxlint-function-growth.json'
+           save(cfg,fs.readFileSync(cfg))
+           const make=(name,lines)=>'export function '+name+'(n) {\n'+Array(lines).fill('  n += 1').join('\n')+'\n  return n\n}\n'
+           const target='src/shared/wrapper.ts'
+           const runOxlintScan=(_,scan,files,cwd)=>{
+            const p=spawnSync(command,[...prefixArgs,...scan.args,'--threads=2','--format','json',...files],{cwd,encoding:'utf8',windowsHide:true,timeout:17000,maxBuffer:2**24})
+            assert(!p.error&&p.stdout?.trim(),p.error?.message??p.stderr?.slice(-360))
+            return JSON.parse(p.stdout).diagnostics??[]
            }
-           console.log('PASS',tracked.length,'tracked paths,',extra.length,'edge paths and',2*groups.length,'complete task plans with both classifications')
-          }finally{fs.rmSync(original,{force:true})}
+           const functions=baseSources=>scanFunctionGrowth({root,files:[target],baseSources,runOxlintScan})
+           save(target,'export function counter(n){return moved(n)}\n'+make('moved',210))
+           const grown=functions([])
+           assert(grown.some(v=>v.code==='function-length'))
+           const moved=functions([{file:target,source:make('counter',215)}])
+           assert.deepEqual(moved,[])
+           const fingerprint=createHash('sha256').update(JSON.stringify([chain,upwards,grown,moved,ok])).digest('hex')
+           console.log('Seven assertion cases, invalid syntax, inherited class, upward import, long function and moved wrapper',fingerprint)
+          }finally{fs.rmSync(root,{recursive:true,force:true})}
           PROBE
           cat > "$RUNDIR/paired.sh" <<'PROBE'
           set -eu
-          node "$RUNDIR/check.mjs"
-          if [[ "$RUNNER_OS" = Windows ]]; then
-            python -u "$RUNDIR/measure.py"
-          else
-            python3 -u "$RUNDIR/measure.py"
-          fi
+          pythonCmd=python3
+          if [[ "$RUNNER_OS" = Windows ]]; then pythonCmd=python; fi
+          "$pythonCmd" -u "$RUNDIR/measure.py" hosted fixtures
+          "$pythonCmd" -u "$RUNDIR/measure.py" hosted
           PROBE
 
           if [[ $RUNNER_OS = Linux ]];then
             cpus=$(python3 -c "import os;print(','.join(map(str,sorted(os.sched_getaffinity(0))[:2])))")
-            timeout 1160s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
+            timeout 980s taskset -c "$cpus" bash "$RUNDIR/paired.sh"
           else
             bash "$RUNDIR/paired.sh"
           fi
