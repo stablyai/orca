@@ -48,8 +48,6 @@ type InstanceRetry = {
   dueAt: number | null
   attempt: number
   lastStartedAt: number
-  /** A chat still waiting had its reattach time out. */
-  timedOut: boolean
   /** Its start said hello again while an ask ran: ask once more when that one ends. */
   woken: boolean
   unwatch: () => void
@@ -134,7 +132,6 @@ export class StructuredAgentSessionKeptOpens {
         dueAt: Date.now() + RETRY_FIRST_MS,
         attempt: 1,
         lastStartedAt: 0,
-        timedOut: false,
         woken: false,
         unwatch: () => {}
       }
@@ -250,7 +247,6 @@ export class StructuredAgentSessionKeptOpens {
       }
       retry.dueAt = null
       retry.lastStartedAt = now
-      retry.timedOut = false
       void this.retry(instance, retry)
         .catch((error: unknown) =>
           this.warn('settling a chat whose agent turned out not kept failed', instance, error)
@@ -274,13 +270,39 @@ export class StructuredAgentSessionKeptOpens {
     } else {
       retry.attempt += 1
       const backoffMs = RETRY_FIRST_MS * 2 ** (retry.attempt - 1)
-      retry.dueAt = retry.timedOut
+      retry.dueAt = this.anyTimedOut(retry)
         ? Date.now() + Math.min(backoffMs, RETRY_TIMED_OUT_MAX_MS)
         : backoffMs < RETRY_MAX_MS
           ? Date.now() + backoffMs
           : this.nextCeilingTick()
     }
     this.arm(retry.dueAt)
+  }
+
+  private anyTimedOut(retry: InstanceRetry): boolean {
+    return [...retry.chats].some((id) => {
+      const session = this.input.sessions.get(id)
+      return session !== undefined && this.reattaches.timedOut(session)
+    })
+  }
+
+  /** The next ask was set before this timeout was known; one still running sets its own when it ends. */
+  private hastenTimedOut(
+    id: string,
+    open: StructuredAgentSessionHostSession,
+    instance: string,
+    retry: InstanceRetry
+  ): void {
+    if (
+      this.retries.get(instance) === retry &&
+      retry.dueAt !== null &&
+      retry.chats.has(id) &&
+      this.input.sessions.get(id) === open &&
+      this.reattaches.timedOut(open)
+    ) {
+      retry.dueAt = Math.min(retry.dueAt, Date.now() + RETRY_TIMED_OUT_MAX_MS)
+      this.arm(retry.dueAt)
+    }
   }
 
   /**
@@ -314,7 +336,6 @@ export class StructuredAgentSessionKeptOpens {
           this.waitingOn.delete(id)
           return
         }
-        retry.timedOut ||= this.reattaches.timedOut(session)
         if (retry.reattaching.has(session)) {
           return
         }
@@ -325,6 +346,7 @@ export class StructuredAgentSessionKeptOpens {
           void this.reattach(id, session, instance, retry)
           return
         }
+        this.reattaches.notKept(session)
         if (verdict !== 'unknown') {
           retry.chats.delete(id)
           this.waitingOn.delete(id)
@@ -347,6 +369,7 @@ export class StructuredAgentSessionKeptOpens {
     } finally {
       retry.reattaching.delete(open)
       this.endIfIdle(instance, retry)
+      this.hastenTimedOut(id, open, instance, retry)
     }
   }
 

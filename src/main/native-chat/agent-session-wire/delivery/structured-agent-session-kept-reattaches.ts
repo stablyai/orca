@@ -8,7 +8,14 @@ const REATTACH_CONCURRENCY = 4
 /** An agent that refuses its reattach is left to the chat's next send; one timed out isn't counted. */
 const MAX_REATTACHES = 5
 
-type KeptOpenRun = { since: number; reattaches: number; timeouts: number }
+type KeptOpenRun = {
+  since: number
+  reattaches: number
+  /** All of them, for its place in the queue. */
+  timeouts: number
+  /** Its start last said kept, and the reattach after that timed out. */
+  timedOut: boolean
+}
 
 export type StructuredAgentSessionKeptReattachesInput = {
   sessions: ReadonlyMap<string, StructuredAgentSessionHostSession>
@@ -40,7 +47,12 @@ export class StructuredAgentSessionKeptReattaches {
   }
 
   timedOut(open: StructuredAgentSessionHostSession): boolean {
-    return this.runOf(open).timeouts > 0
+    return this.runOf(open).timedOut
+  }
+
+  /** Its start no longer says kept, so a busy stream is not what the chat waits for. */
+  notKept(open: StructuredAgentSessionHostSession): void {
+    this.runOf(open).timedOut = false
   }
 
   /** Without another reattach, nothing this agent does or ends reaches the chat. */
@@ -58,7 +70,12 @@ export class StructuredAgentSessionKeptReattaches {
   private runOf(open: StructuredAgentSessionHostSession): KeptOpenRun {
     let run = this.runs.get(open)
     if (!run) {
-      run = { since: open.journal.cursor().sequence + 1, reattaches: 0, timeouts: 0 }
+      run = {
+        since: open.journal.cursor().sequence + 1,
+        reattaches: 0,
+        timeouts: 0,
+        timedOut: false
+      }
       this.runs.set(open, run)
     }
     return run
@@ -76,6 +93,7 @@ export class StructuredAgentSessionKeptReattaches {
     const outcome = await this.input
       .reattachKept(id, open)
       .catch((error: unknown) => this.input.warn(id, error))
+    run.timedOut = outcome === 'timed-out'
     // A chat closed and reopened meanwhile has its own wait, which this attempt must not end.
     if (outcome === 'busy' || this.input.sessions.get(id) !== open) {
       return
