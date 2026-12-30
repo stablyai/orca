@@ -72,6 +72,7 @@ export const BOT_SHARE_SCOPED_METHODS = [
   'bots.discord.state',
   'bots.telegram.state',
   'bots.lark.state',
+  'bots.plugin.state',
   'bots.teams.offered',
   'google.status'
 ] as const
