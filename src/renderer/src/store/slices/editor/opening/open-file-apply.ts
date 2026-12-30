@@ -75,6 +75,26 @@ function recentlyClosedPreviewPatch(
   }
 }
 
+// Compare resolved ids so aliases share a view but another runtime's file does not.
+function groupShowingFile(
+  s: AppState,
+  placementId: string,
+  fileId: string,
+  targetGroupId: string | undefined
+): string | undefined {
+  let first: string | undefined
+  for (const tab of s.unifiedTabsByWorktree[placementId] ?? []) {
+    if (tab.contentType !== 'editor' || tab.entityId !== fileId) {
+      continue
+    }
+    if (tab.groupId === targetGroupId) {
+      return targetGroupId
+    }
+    first ??= tab.groupId
+  }
+  return first ?? targetGroupId
+}
+
 export function applyOpenFileToState(
   s: AppState,
   file: Omit<OpenFile, 'id' | 'isDirty'>,
@@ -187,13 +207,7 @@ export function applyOpenFileToState(
     options?.selection === 'none' ? {} : buildEditorActiveResult(s, placementId, id)
   if (existing) {
     if (options?.reuseAcrossGroups && file.mode === 'edit' && !linkIntent) {
-      // Use the resolved file id so aliases share a view but another runtime's file does not.
-      const views = s.unifiedTabsByWorktree[placementId]?.filter(
-        (tab) => tab.contentType === 'editor' && tab.entityId === id
-      )
-      if (views?.length && !views.some((tab) => tab.groupId === targetGroupId)) {
-        scratch.editorItemTargetGroupId = views[0].groupId
-      }
+      scratch.editorItemTargetGroupId = groupShowingFile(s, placementId, id, targetGroupId)
     }
     const refreshed = refreshExistingOpenFile({
       existing,

@@ -118,7 +118,12 @@ function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>)
   return `${stage}:${reason}`
 }
 
-const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
+const BOT_CAPS = {
+  opencode_account_removed_continued: 20,
+  bot_agent_switch: 4,
+  slack_question_card: 8,
+  bot_workspace_cleanup_run: 4
+}
 export type BotOutcomeEvent = keyof typeof BOT_CAPS
 const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
 let sessionGeneration = 0
@@ -168,6 +173,9 @@ export function telemetryEventSampleRate(
     name === 'codex_server_started'
   ) {
     return 0.01
+  }
+  if (name === 'mac_daemon_start') {
+    return props.outcome === 'launchd' && props.runtime === 'node' ? 0.1 : 1
   }
   if (name === 'daemon_audit_eligibility') {
     return 0.001

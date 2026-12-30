@@ -1,4 +1,6 @@
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
+import { runtimeRpcErrorData } from '../../rpc/calls/runtime-rpc-result'
+import { isIdleStopRefusal } from '../../rpc/compatibility/runtime-compatibility-probe'
 import {
   getRemoteRuntimePtyEnvironmentId,
   getRemoteRuntimePtyOwner
@@ -56,14 +58,17 @@ export async function inspectRuntimeTerminalProcess(
     jobMembershipOnly?: boolean
     /** Local/daemon panes only: a fresh, terminal-scoped read of the PTY's foreground group. */
     foregroundOnly?: boolean
+    /** Never start a host that stopped while idle; nothing runs there once it proved its terminals ended. */
+    leaveStoppedHost?: boolean
   }
 ): Promise<RuntimeTerminalProcessInspection> {
   const owner = getRemoteRuntimePtyOwner(ptyId)
   const remote = isRemoteInspectionPtyId(ptyId)
+  const { leaveStoppedHost, ...localOptions } = options ?? {}
   if (!owner) {
     try {
       const result = await (options
-        ? window.api.pty.inspectProcess(ptyId, options)
+        ? window.api.pty.inspectProcess(ptyId, localOptions)
         : window.api.pty.inspectProcess(ptyId))
       return normalizeInspectionResult(result, remote)
     } catch (error) {
@@ -90,10 +95,16 @@ export async function inspectRuntimeTerminalProcess(
           ? { includeForegroundCommandLines: true }
           : {})
       },
-      { timeoutMs: 15_000 }
+      { timeoutMs: 15_000, ...(leaveStoppedHost ? { wake: false } : {}) }
     )
     return normalizeInspectionResult(result.process, true)
   } catch (error) {
+    if (leaveStoppedHost && isIdleStopRefusal(error)) {
+      const data = runtimeRpcErrorData(error)
+      return 'terminalsGone' in data && data.terminalsGone === true
+        ? { foregroundProcess: null, hasChildProcesses: false }
+        : clientOnlyUnverifiableInspection('host_stopped')
+    }
     const reason = classifyTerminalProcessInspectionFailure(error)
     if (reason) {
       return clientOnlyUnverifiableInspection(reason)

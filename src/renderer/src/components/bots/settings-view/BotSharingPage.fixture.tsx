@@ -39,7 +39,7 @@ const withTeammates: Bot = {
       addedAt: 1,
       acceptedAt: 2
     },
-    { kind: 'invite', shareId: 'share-sam', email: 'sam@northwind.dev', addedAt: 3 }
+    { kind: 'invite', shareId: 'share-sam', email: 'sam@northwind.dev', addedAt: 3, emailedAt: 3 }
   ]
 }
 

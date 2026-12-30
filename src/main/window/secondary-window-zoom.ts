@@ -21,7 +21,7 @@ import type { NativeSettingsProjection } from '../core-desktop/native-settings-p
 import { mainWindow } from './app-window-registry'
 import { sendResolvedWindowShortcutAction } from './main-window/main-window-shortcut-actions'
 import { resolveZoomShortcutDirection } from './companion-window-zoom'
-import { installRendererFocusMirror } from './renderer-focus-mirror'
+import { installRendererFocusMirror, rendererKeybindings } from './renderer-focus-mirror'
 
 /** Main window's live zoom level when loaded, else its persisted UI zoom setting. */
 export function resolveMainWindowZoomLevel(
@@ -124,7 +124,7 @@ export function installSecondaryFullWindowInputRouting(
     if (input.type !== 'keyDown') {
       return
     }
-    const keybindings = getKeybindings?.()
+    const keybindings = rendererKeybindings(contents, getKeybindings?.())
     const matchOptions: KeybindingMatchOptions = {
       context: 'app',
       terminalShortcutPolicy: normalizeTerminalShortcutPolicy(

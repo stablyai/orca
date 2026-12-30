@@ -1,3 +1,5 @@
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+
 // Proof that the teardown gate refused, carried as data so no message text can claim it.
 export const STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND =
   'worktree_structured_session_teardown_refused'
@@ -6,6 +8,7 @@ export type StructuredSessionTeardownRefusal = {
   kind: typeof STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND
   /** Read after the close attempt: `live` saw a session still attached. */
   observation: 'live' | 'unverifiable'
+  nestedBranchRecoveries?: RemoveWorktreeResult['nestedBranchRecoveries']
 }
 
 /** Thrown only by the proof-requiring teardown gate, which every removal runs before deleting checkout files. */
@@ -36,7 +39,14 @@ export function readStructuredSessionTeardownRefusal(
   if (data.observation !== 'live' && data.observation !== 'unverifiable') {
     return null
   }
-  return { kind: STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND, observation: data.observation }
+  const refusal: StructuredSessionTeardownRefusal = {
+    kind: STRUCTURED_SESSION_TEARDOWN_REFUSAL_KIND,
+    observation: data.observation
+  }
+  if ('nestedBranchRecoveries' in data && Array.isArray(data.nestedBranchRecoveries)) {
+    refusal.nestedBranchRecoveries = data.nestedBranchRecoveries
+  }
+  return refusal
 }
 
 /** Electron keeps only an Error's message, so the local handler answers a refusal as a value. */
