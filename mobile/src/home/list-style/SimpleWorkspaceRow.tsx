@@ -323,8 +323,9 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
                   {health ? (
                     <View style={styles.trouble}>
                       {place}
-                      <Text style={[styles.where, styles.health]}>
-                        {session || where ? ` · ${health}` : health}
+                      <Text style={[styles.where, styles.health]} numberOfLines={1}>
+                        {/* On the web a one-line text drops a plain leading space. */}
+                        {session || where ? `\u00a0· ${health}` : health}
                       </Text>
                     </View>
                   ) : (
@@ -427,9 +428,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
   // The chat's name gives way early so the time after it always shows.
   session: { flexShrink: 1, maxWidth: '70%' },
   whereRest: { flexShrink: 1, minWidth: 0 },
-  // Takes what the time leaves, so a long trouble word wraps instead of pushing the time out.
+  // Takes what the time leaves, so a long trouble word can't push the time out.
   trouble: { flex: 1, flexDirection: 'row', alignItems: 'baseline', minWidth: 0 },
-  // A host's trouble word stays readable while its name truncates.
+  // The names before a host's trouble word truncate first, then the word itself.
   health: { flexShrink: 0, maxWidth: '100%', color: colors.statusAmber },
   when: {
     ...type.meta,
