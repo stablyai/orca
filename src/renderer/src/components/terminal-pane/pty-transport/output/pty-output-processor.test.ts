@@ -57,6 +57,20 @@ describe('createPtyOutputProcessor split OSC titles', () => {
     expect(onTitleChange).toHaveBeenCalledWith('✳ Claude Code', '✳ Claude Code')
   })
 
+  it('keeps the start of an image that replaces output cut inside a status record', () => {
+    const { processor, feed } = createWorkingProcessor()
+    const image = '\x1b[2J\x1b[3J\x1b[H\x1b]8;;\x1b\\screen'
+    const onReplayData = vi.fn()
+    feed('\x1b]9999;{"state":"wor')
+    processor.processData(
+      image,
+      { onReplayData },
+      { replayingBufferedData: true, suppressAttentionEvents: true, snapshotSeq: 9 }
+    )
+
+    expect(onReplayData).toHaveBeenCalledWith(image, { snapshotSeq: 9 })
+  })
+
   it('drops the carried title prefix across an output gap', () => {
     const { processor, feed, onTitleChange } = createWorkingProcessor()
     feed('\x1b]0;✳ Claude')

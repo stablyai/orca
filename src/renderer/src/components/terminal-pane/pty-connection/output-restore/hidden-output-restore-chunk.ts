@@ -13,11 +13,15 @@ import {
   isPrimaryDeviceAttributesQuerySequence,
   isTerminalPixelSizeQuerySequence
 } from '../../../../../../shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import { CoveredOutputSignals } from '../../../../../../shared/terminal/output/terminal-covered-output-signals'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import { escapeTailBeforeCut } from '../../pty-transport/delivery/terminal-stream-position'
 import { createAgentStatusOscProcessor } from '../../../../../../shared/agent-status/transport/agent-status-osc'
 import { writeXtermParseBarrier } from '@/lib/pane-manager/terminal-output/xterm-parse-barrier'
 import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
+
+// eslint-disable-next-line no-control-regex -- terminal control sequences
+const OSC_SEQUENCE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 
 export type HiddenOutputRestoreChunk = {
   answerSnapshotCoveredQueries: (
@@ -63,6 +67,60 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
   let coveredQueryGeneration: number | undefined
   let coveredQueryHighWater = 0
   let coveredQuerySnapshotSeq = 0
+  let pushedImage: {
+    ptyId: string | null
+    endSeq: number
+    readThrough: number
+    isEscapeCancelled: boolean
+  } = {
+    ptyId: null,
+    endSeq: 0,
+    readThrough: 0,
+    isEscapeCancelled: false
+  }
+  let pushedImageSignals = new CoveredOutputSignals()
+
+  /** The pane never writes output that a pushed image replaced, so the terminal still needs its clipboard writes and the like. */
+  function writeSignalsBehindPushedImage(
+    chunk: PendingHiddenOutputRestoreChunk,
+    startSeq: number
+  ): void {
+    const endSeq = chunk.coveredThroughSeq
+    const text = chunk.unstrippedData ?? chunk.data
+    if (endSeq === undefined || chunk.seq === undefined) {
+      return
+    }
+    const ptyId = session.transport.getPtyId()
+    if (pushedImage.ptyId !== ptyId || pushedImage.endSeq !== endSeq) {
+      pushedImage = { ptyId, endSeq, readThrough: 0, isEscapeCancelled: false }
+      pushedImageSignals = new CoveredOutputSignals()
+    }
+    const readFrom = Math.max(startSeq, pushedImage.readThrough)
+    const readTo = Math.min(chunk.seq, endSeq)
+    if (readTo <= readFrom) {
+      return
+    }
+    pushedImage.readThrough = readTo
+    const mapsToSeq = chunk.seq - startSeq === text.length
+    const covered = mapsToSeq
+      ? text.slice(readFrom - startSeq, readTo - startSeq)
+      : readTo === chunk.seq
+        ? text
+        : ''
+    // The byte observers saw the whole chunk; only the terminal's own handlers did not.
+    let output = pushedImageSignals.read(covered).match(OSC_SEQUENCE)?.join('') ?? ''
+    if (output) {
+      output = `\x18${output}`
+      pushedImage.isEscapeCancelled = true
+    }
+    if (readTo === endSeq && pushedImage.isEscapeCancelled) {
+      output += pushedImageSignals.openSequence
+    }
+    if (output) {
+      session.writePtyOutputToXterm(output, true)
+    }
+  }
+
   session.answerSnapshotCoveredQueries = function (
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | null | undefined
@@ -73,7 +131,11 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     const rawLength = chunk.rawLength ?? chunk.data.length
     const startSeq = chunk.seq - rawLength
     const coveredLength = Math.min(rawLength, snapshotSeq - startSeq)
-    if (coveredLength <= 0 || (rawLength !== chunk.data.length && coveredLength < rawLength)) {
+    if (coveredLength <= 0) {
+      return
+    }
+    writeSignalsBehindPushedImage(chunk, startSeq)
+    if (rawLength !== chunk.data.length && coveredLength < rawLength) {
       return
     }
     const ptyId = session.transport.getPtyId()

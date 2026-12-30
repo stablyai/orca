@@ -433,6 +433,39 @@ it.each([
   }
 )
 
+it.each([
+  ['arrives after', '\x07', false],
+  ['waited for', '\x07', true],
+  ['is split by', '', true]
+])('writes the clipboard once for output that %s an older host image', async (_how, end, held) => {
+  const output = 'one\x1b]52;c;aGk=\x07two'
+  const { session } = createRemotePane(async () => null)
+  let written = ''
+  session.writePtyOutputToXterm = (data) => {
+    written += data
+  }
+  const pushImage = () =>
+    session.replayDataCallback('one', {
+      snapshotSeq: end ? output.length - 3 : output.length - 4,
+      ...(end ? {} : { pendingEscapeTailAnsi: '\x1b]52;c;aGk=' })
+    })
+  const print = () => session.dataCallback(output, { seq: output.length, rawLength: output.length })
+  if (held) {
+    session.replayDataCallback('', { snapshotSeq: 0 })
+    print()
+    pushImage()
+  } else {
+    pushImage()
+    await vi.advanceTimersByTimeAsync(100)
+    print()
+  }
+  await vi.advanceTimersByTimeAsync(100)
+  // An image that ends inside the write already holds its start.
+  expect((end ? '' : '\x1b]52;c;aGk=') + written).toBe(
+    end ? '\x18\x1b]52;c;aGk=\x07two' : '\x1b]52;c;aGk=\x07two'
+  )
+})
+
 it('finishes an escape that an older host left out of the image it pushed', async () => {
   const { session } = createRemotePane(async () => null)
   let written = ''

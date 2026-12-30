@@ -196,6 +196,10 @@ export function createPtyOutputProcessor({
     if (options.pendingEscapeTailAnsi) {
       partialEscapeTail = options.pendingEscapeTailAnsi
     }
+    if (options.snapshotSeq !== undefined) {
+      // An unfinished status record from before the image would swallow its start, which clears the screen.
+      processAgentStatusChunk = createAgentStatusOscProcessor()
+    }
     const processed = processAgentStatusChunk(data)
     const arrived = data
     data = processed.cleanData
