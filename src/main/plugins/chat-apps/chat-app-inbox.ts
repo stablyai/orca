@@ -19,18 +19,14 @@ import type { DiscardableReplyJournal } from '../../local-connectors/disconnect-
 import { isTooOldToAnswer } from '../../local-connectors/message-age'
 import { withGroupIdsNow } from '../../local-connectors/moved-groups'
 import { RecentMessages } from '../../local-connectors/recent-messages'
-import {
-  canActOnLocalConversation,
-  quotedAuthorAccess,
-  refusedText
-} from '../../local-connectors/sender-role'
+import { quotedAuthorAccess, refusedText } from '../../local-connectors/sender-role'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import { saveChatAppFiles, type ChatAppFiles } from './chat-app-files'
 import { overheardText } from './chat-app-forwards'
 import { readChatAppHistory } from './chat-app-history'
 import type { ChatAppOutbox } from './chat-app-outbox'
 import type { ChatAppQuestions } from './chat-app-questions'
-import { askerNow } from './chat-app-role-now'
+import { askerNow, mayAnswerNow } from './chat-app-role-now'
 import { startInputOf, type Asked, type Heard } from './chat-app-start-input'
 import type { ChatAppStateStore } from './chat-app-state-store'
 import { readTags, withoutAgentTags } from './chat-app-tags'
@@ -248,7 +244,7 @@ export class ChatAppInbox {
       role: decision.role
     }
     const delivery = [chat.id, message.id].map(pluginIdPart).join('/')
-    const mayAnswer = canActOnLocalConversation(bot, 'plugin', account.id, account.owner, sender.id)
+    const mayAnswer = mayAnswerNow(this.deps, account, sender)
     await this.handOver(seam, asked, key, delivery, mayAnswer)
     if (isGroup && inChain) {
       this.hear(account.id, place, message)
@@ -264,7 +260,7 @@ export class ChatAppInbox {
     asked: Asked,
     key: { source: 'plugin'; externalId: string },
     delivery: string,
-    mayAnswer: boolean
+    mayAnswer: () => boolean
   ): Promise<void> {
     const { account, bot, message } = asked
     const { questions, working } = this.deps
@@ -305,7 +301,7 @@ export class ChatAppInbox {
     account: ChatAppInboxAccount,
     externalId: string,
     message: ChatIncoming,
-    mayAnswer: boolean
+    mayAnswer: () => boolean
   ): Promise<boolean> {
     const { outbox, questions, working, press } = this.deps
     const live = outbox.connectionOf(account.id)
@@ -316,7 +312,7 @@ export class ChatAppInbox {
     const { note, post } =
       typeof typed === 'string'
         ? // Nobody hears how to answer who may not.
-          { note: mayAnswer ? typed : refusedText('answer') }
+          { note: mayAnswer() ? typed : refusedText('answer') }
         : await press(account, typed)
     if (typeof typed !== 'string' && post && live?.can.includes('edit')) {
       void live.edit(typed.at, post)

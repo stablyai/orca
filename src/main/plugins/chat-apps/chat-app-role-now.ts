@@ -3,11 +3,13 @@ import type { ReadyAsker } from '../../external-conversations/external-conversat
 import { refused } from '../../external-conversations/external-conversation-types'
 import { withGroupIdsNow } from '../../local-connectors/moved-groups'
 import {
+  canActOnLocalConversation,
   localGroupAllowed,
   localSenderRole,
   type SenderRole
 } from '../../local-connectors/sender-role'
-import type { ChatAppInboxDeps } from './chat-app-inbox'
+import type { ChatIncoming } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatAppInboxAccount, ChatAppInboxDeps } from './chat-app-inbox'
 import type { Asked } from './chat-app-start-input'
 
 /** As at admission, but by the list of now. */
@@ -43,3 +45,13 @@ export const askerNow =
     const role = roleNow(deps, asked)
     return role && asker ? { ...asker, role } : refused('conversation_cancelled')
   }
+
+/** Whether somebody may answer a question, at each moment that it is asked. */
+export const mayAnswerNow =
+  (
+    { bot }: Pick<ChatAppInboxDeps, 'bot'>,
+    { id, botId, owner }: ChatAppInboxAccount,
+    sender: ChatIncoming['sender']
+  ) =>
+  (): boolean =>
+    canActOnLocalConversation(bot(botId) ?? { members: [] }, 'plugin', id, owner, sender.id)
