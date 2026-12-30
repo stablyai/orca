@@ -296,11 +296,15 @@ describe.skipIf(skipInactiveAccountPass)(
         {
           accountId: bob.id,
           originalCredentials: bob.credentials,
-          refreshedCredentials: renewed
+          refreshedCredentials: renewed,
+          limits: antigravityOk(30)
         }
       ])
       expect(harness.getVault().accounts[1].credentials === renewed).toBe(true)
       expect(harness.getVault().accounts[1].email).toBe('bob@example.com')
+      expect(
+        harness.getVault().accounts[1].usage?.[0].rateLimits.usageMetadata?.account?.email
+      ).toBeNull()
       harness.setActiveCredential(fakeCred('bob', 'new-sign-in'))
       const state = await harness.service.addCurrentAccount()
       expect(state.accounts.map((account) => account.id)).toEqual(['active', 'bob'])
