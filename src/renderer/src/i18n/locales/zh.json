@@ -15799,7 +15799,8 @@
           "uncompared": "Orca 无法将此版本与你批准的版本进行比较。更新前请检查它可以访问的内容",
           "newInVersion": "此版本新增：",
           "titleMany": "审核 {{value0}} 个更新",
-          "history": "在 {{value0}} 上查看更改"
+          "history": "在 {{value0}} 上查看更改",
+          "chatApp": "未请求任何新权限。对于连接聊天应用的插件，Orca 在每次更新前都会询问。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "其发布者",
@@ -15835,7 +15836,8 @@
           "failed": "无法更新 {{value0}}",
           "morePlugins": "以及另外 {{value0}} 个插件",
           "uncompared": "Orca 无法将其与你批准的版本进行比较",
-          "held": "{{value0}} 在你审核后发生了变化，因此正在 设置 → 插件 中等待你审核"
+          "held": "{{value0}} 在你审核后发生了变化，因此正在 设置 → 插件 中等待你审核",
+          "chatAppTitle": "{{value0}} {{value1}} 需要你的批准"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "请确认你信任此文件夹",
@@ -20931,10 +20933,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "管理智能体",
           "986f946354": "空白终端",
           "579c768bde": "没有智能体符合你的搜索",
-          "48c6a5a9b4": "搜索智能体...",
           "9c6b59fe58": "设置为默认值",
           "1b0d6965fa": "当前默认值"
         },
@@ -24930,7 +24930,6 @@
       "handOffToAnotherAgent": "交接给智能体",
       "untitledSession": "当前会话",
       "agent": "智能体",
-      "selectAgent": "选择智能体",
       "detectingAgents": "正在此工作区主机上检测智能体…",
       "detectionFailed": "无法检测此工作区主机上的智能体。",
       "noAgents": "未在此工作区主机上检测到已启用的智能体。",
@@ -25989,10 +25988,6 @@
       "hostUpdateRequired": "生成 Jira 标题需要较新版本的 Orca 服务器，请更新 Jira 连接的主机并重试",
       "generating": "正在生成标题，点击停止",
       "failed": "无法根据描述生成摘要"
-    },
-    "agentCombobox": {
-      "clearSelection": "清除智能体选择",
-      "startInTerminal": "在终端中启动 {{value0}}"
     },
     "newWorkspace": {
       "agentOptional": "智能体 [可选]",
@@ -35824,8 +35819,18 @@
       "removeNote": "其登录信息将被删除，之后任何人都无法在那里向 {{name}} 提问。插件仍保持安装。",
       "removeConfirm": "移除",
       "removeFailed": "无法移除 {{app}}。",
+      "unreachable": "目前无法连接 {{app}}。Orca 会继续尝试。",
       "through": "通过插件 {{plugin}}",
-      "removeAction": "移除 {{app}}…"
+      "removeAction": "移除 {{app}}…",
+      "notRunning": "插件 {{plugin}} 未在运行。",
+      "loginRejected": "{{service}} 未接受该登录信息。",
+      "otherAccount": "该登录信息属于另一个账户。",
+      "signedOut": "{{app}} 已让 {{name}} 退出登录。请重新连接以继续。",
+      "blocked": "{{app}} 不允许 {{name}} 访问。",
+      "loginLost": "保存的登录信息已不存在。请重新连接以继续。",
+      "credentialsUnreadable": "无法读取 {{host}} 上保存的插件聊天应用登录信息。它们可能由另一个 Orca 副本保存。如果重新设置，此计算机上所有智能体的这些登录信息都需要重新输入。",
+      "howToAsk": "直接私信 <code>{{handle}}</code>，或在群组中提及它。回复其消息即可继续对话。",
+      "says": "{{app}} 提示：{{text}}"
     },
     "lark": {
       "setup": {
