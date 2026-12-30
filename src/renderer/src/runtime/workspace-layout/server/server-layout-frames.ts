@@ -203,7 +203,8 @@ function openServerFrames(
         const liveKeys = new Set(translated.workspaces.map((ws) => ws.key))
         replayed.forEach((_, k) => !liveKeys.has(k) && replayed.delete(k))
         checkedRev.clear()
-      } else if (translated.type === 'workspace') {
+      } else if (translated.type === 'workspace' || translated.type === 'removed') {
+        void (translated.type === 'removed' && replayed.delete(translated.key))
         checkedRev.delete(translated.key)
       } else if (translated.type === 'records') {
         for (const c of translated.workspaces) {

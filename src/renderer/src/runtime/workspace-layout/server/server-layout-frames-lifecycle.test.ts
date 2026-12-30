@@ -519,17 +519,17 @@ describe('paired server layout frames lifecycle', () => {
     const store = harness.mirroredStore()
     harness.setServers(store, [{ ...CAPABLE, remoteClient: true }])
     harness.install(store)
-    const [stream, sender] = [mocks.streams!.openTo(ENV), mainLayoutFrameSender()]
+    const [st, sender] = [mocks.streams!.openTo(ENV), mainLayoutFrameSender()]
     const tab = { ...serverTerminalTab('b', LEAF_ID, 'p'), kind: 'browser' as const }
     const clientHost = { browserHostClientId: 'desktop-own', savedAt: NOW }
     const bt = { id: 'b', createdAt: NOW, pageIds: ['page-1'], clientHost }
     const layout: PublishedWorkspaceLayout = { ...serverLayout([tab]), browserTabs: [bt] }
     const layouts: Record<string, PublishedWorkspaceLayout> = { [WT]: layout }
     let seq = 0
-    const send = (f: ReturnType<typeof senderSnapshot>) =>
-      Promise.resolve(mocks.streams!.send(stream, f)).then(settle)
-    const full = (l: typeof layouts) => send(senderSnapshot(sender, l, ++seq))
-    await full(layouts)
+    const s = (l: typeof layouts) => senderSnapshot(sender, l, ++seq)
+    const send = (...fs: ReturnType<typeof senderSnapshot>[]) =>
+      fs.reduce((p, f) => p.then(() => (mocks.streams!.send(st, f), settle())), Promise.resolve())
+    await send(s(layouts))
     expect(mocks.refresh).toHaveBeenCalledTimes(0)
     mocks.refresh.mockRejectedValueOnce(new Error('t'))
     const key = sessionTabsFreshnessKey(ENV, WT)
@@ -538,21 +538,23 @@ describe('paired server layout frames lifecycle', () => {
     await (redrawServerLayoutWorkspace(ENV, WT), settle())
     expect(replayableSessionTabsSnapshotByWorktree.get(key)).toEqual(snap)
     const draft = (d: string) => ({ ...layout, editorDrafts: { f: { dirtyDraftContent: d } } })
-    for (const d of ['a', 'b']) {
-      await send(sender.records(WT, draft(d), ++seq))
-    }
+    await send(sender.records(WT, draft('a'), ++seq), sender.records(WT, draft('b'), ++seq))
     expect(mocks.refresh).toHaveBeenCalledTimes(1)
-    await full(layouts)
-    await full(layouts)
+    await send(s(layouts), s(layouts))
     const call = [ENV, WT, { background: true, errorMode: 'throw' }]
     expect(mocks.refresh.mock.calls).toEqual([call, call])
-    const stale = Promise.withResolvers<void>()
-    mocks.refresh.mockReturnValueOnce(stale.promise)
-    for (const l of [{}, layouts, {}, layouts]) {
-      await full(l)
+    const check = async (want: number, next: () => ReturnType<typeof senderSnapshot>[]) => {
+      const stale = Promise.withResolvers<void>()
+      mocks.refresh.mockReturnValueOnce(stale.promise)
+      await send(s({}), s(layouts), ...next())
+      const after = mocks.refresh.mock.calls.length
+      await (stale.reject(new Error('stale')), settle()).then(() => send(s(layouts)))
+      expect([after, mocks.refresh.mock.calls.length]).toEqual([want, want])
     }
-    await (stale.reject(new Error('stale')), settle())
-    await full(layouts)
-    expect(mocks.refresh).toHaveBeenCalledTimes(4)
+    await check(4, () => [s({}), s(layouts)])
+    await check(6, () => [
+      { type: 'removed', key: WT, seq: ++seq },
+      { type: 'workspace', key: WT, layout, seq: ++seq }
+    ])
   })
 })
