@@ -10,7 +10,10 @@ import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useNativeChatFontScale } from '../../preferences/native-chat-text-settings'
 import { chatMetaType } from '../../transcript/messages/mobile-native-chat-message-styles'
 import { queuedCountLabel } from './MobileQueuedCardHeader'
-import { queuedMessageStylesSheet } from './mobile-native-chat-queued-message-styles'
+import {
+  QUEUE_ICON_COLUMN,
+  queuedMessageStylesSheet
+} from './mobile-native-chat-queued-message-styles'
 
 /** The header's Delete all: its button, and the sheet that asks first. */
 export function MobileQueuedDeleteAll({
@@ -23,7 +26,7 @@ export function MobileQueuedDeleteAll({
   ids: readonly string[]
   pending: boolean
   disabled: boolean
-  /** Paused with Send all shown: on their own line, the wider gap comes out of this button's empty side. */
+  /** Paused with Send all shown: the gap after Send all comes out of this button's empty left side. */
   givesSendAllGap: boolean
   onConfirm: () => void
 }): React.JSX.Element {
@@ -32,6 +35,15 @@ export function MobileQueuedDeleteAll({
   const colors = useMobileColors()
   const t = useMobileTranslation()
   const largeText = useLargeSystemText()
+  // On one line the button is narrower; its clear right border keeps the icon and spinner over the row icons.
+  const gapStyle = largeText
+    ? { marginLeft: -spacing.sm }
+    : {
+        minWidth: QUEUE_ICON_COLUMN - spacing.sm,
+        paddingHorizontal: 0,
+        borderRightWidth: spacing.sm,
+        borderColor: 'transparent'
+      }
   const [asked, setAsked] = useState<{ ids: readonly string[]; open: boolean } | null>(null)
   // A changed list closes the question, so a confirm never deletes a message it did not count.
   const asking = asked?.open === true && asked.ids.join('\u0000') === ids.join('\u0000')
@@ -45,11 +57,7 @@ export function MobileQueuedDeleteAll({
         label={label}
         icon={<Trash2 size={type.fontSize} color={colors.textPrimary} strokeWidth={2} />}
         iconOnly
-        style={[
-          styles.headerAction,
-          styles.card,
-          givesSendAllGap && largeText && { marginLeft: -spacing.sm }
-        ]}
+        style={[styles.headerAction, styles.card, givesSendAllGap && gapStyle]}
         spinnerColor={colors.textPrimary}
         pending={pending}
         disabled={disabled}
