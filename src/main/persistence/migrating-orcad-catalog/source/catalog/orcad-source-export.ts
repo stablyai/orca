@@ -121,8 +121,11 @@ export class OrcadSourceExportPersistence {
   }
 
   /** Retain unfinished migrations' snapshots even if their tabs close. */
-  syncOrcadMigrationScrollbackRetention(pending: readonly OrcadMigrationManifest[]): void {
-    syncOrcadMigrationScrollbackRetention(this.runtime, pending)
+  syncOrcadMigrationScrollbackRetention(
+    pending: readonly OrcadMigrationManifest[],
+    releaseFinished: boolean
+  ): void {
+    syncOrcadMigrationScrollbackRetention(this.runtime, pending, releaseFinished)
   }
 
   /** Verify snapshot bytes against the signed manifest so changed buffers cannot be transferred. */

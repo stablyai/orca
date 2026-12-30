@@ -12,10 +12,13 @@ const JOURNAL_TEMPORARY = /^[A-Za-z0-9_-]{1,128}\.json\.(\d+)\.\d+\.[0-9a-f]+\.t
 // Spares a write another instance may still be finishing.
 const TEMPORARY_SWEEP_MIN_AGE_MS = 60_000
 
+/** `raw` is empty when not even the bytes could be read. */
+export type DamagedMigrationJournal = { path: string; raw: string; error: unknown }
+
 export type MigrationJournalDirectory<T extends { migrationId: string }> = {
   directory: (userDataPath: string) => string
-  /** Throws rather than skipping an unreadable record. */
-  list: (userDataPath: string) => T[]
+  /** Throws on an unreadable record, unless the caller takes the damaged files itself. */
+  list: (userDataPath: string, onDamaged?: (file: DamagedMigrationJournal) => void) => T[]
   /** Durable before it returns. */
   write: (userDataPath: string, record: T) => void
   remove: (userDataPath: string, migrationId: string) => void
@@ -43,9 +46,10 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       throw options.unreadable(errorMessage(error))
     }
   }
-  const readFile = (path: string, migrationId: string): T => {
+  const readFile = (path: string, migrationId: string, onRaw?: (raw: string) => void): T => {
     try {
       const raw = readNodeFileSyncWithinLimit(path, options.maxFileBytes).buffer.toString('utf8')
+      onRaw?.(raw)
       const record = options.parse(JSON.parse(raw))
       if (record.migrationId !== migrationId) {
         throw new Error('file name does not match its migration id')
@@ -65,7 +69,7 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
   }
   return {
     directory,
-    list: (userDataPath) => {
+    list: (userDataPath, onDamaged) => {
       const dir = directory(userDataPath)
       if (!existsSync(dir)) {
         parsed.delete(dir)
@@ -97,10 +101,19 @@ export function createMigrationJournalDirectory<T extends { migrationId: string 
       for (const file of files) {
         const version = fileVersion(file.path)
         const cached = prev?.get(file.name)
-        const record =
-          cached?.version === version
-            ? cached.record
-            : readFile(file.path, file.name.slice(0, -'.json'.length))
+        let record = cached?.version === version ? cached.record : null
+        let raw = ''
+        try {
+          record ??= readFile(file.path, file.name.slice(0, -'.json'.length), (text) => {
+            raw = text
+          })
+        } catch (error) {
+          if (!onDamaged) {
+            throw error
+          }
+          onDamaged({ path: file.path, raw, error })
+          continue
+        }
         next.set(file.name, { version, record })
         records.push(record)
       }

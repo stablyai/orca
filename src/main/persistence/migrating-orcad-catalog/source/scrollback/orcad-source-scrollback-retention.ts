@@ -18,7 +18,8 @@ type RetentionRuntime = Pick<
 /** Persist signed snapshots until commit/abandonment so tab closes cannot break transfer retries. */
 export function syncOrcadMigrationScrollbackRetention(
   runtime: RetentionRuntime,
-  pending: readonly OrcadMigrationManifest[]
+  pending: readonly OrcadMigrationManifest[],
+  releaseFinished: boolean
 ): void {
   const { migrationScrollback } = runtime
   for (const manifest of pending) {
@@ -33,6 +34,9 @@ export function syncOrcadMigrationScrollbackRetention(
       manifest.migrationId,
       snapshots.map((snapshot) => snapshot.ref)
     )
+  }
+  if (!releaseFinished) {
+    return
   }
   const released = migrationScrollback.releaseFinished(
     new Set(pending.map((manifest) => manifest.migrationId))
