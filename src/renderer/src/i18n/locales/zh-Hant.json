@@ -195,6 +195,8 @@
         "orcadUnanswered": "發行版中的 Orca 伺服器未回應。",
         "restartGaveUp_other": "嘗試 {{count}} 次後仍無法重新啟動 {{distro}} 中的 Orca 伺服器",
         "distroStoppedMeanwhile": "{{distro}} 在 Orca 完成之前停止了。只有在你要求時，Orca 才會再次啟動它。",
+        "removeCommandFailed": "Orca 無法確認其在 {{distro}} 中的伺服器已停止。",
+        "removeCommandUnanswered": "{{distro}} 在 Orca 停止其伺服器期間未及時回應。",
         "serviceUnconfirmed": "WSL 服務未確認此發行版是否正在執行。",
         "peerCheckFailed": "Orca 無法向 WSL 主機詢問此電腦上的另一個 Orca 是否仍在使用該主機：{{detail}}",
         "removalUnrecorded": "Orca 無法記錄此次移除後仍在執行的項目：{{detail}}",
@@ -28780,6 +28782,8 @@
       "count": "{{count}} 個正在執行的終端機"
     },
     "restartedInputNotSent": "終端機在你輸入時重新啟動，部分輸入可能未送達。請先檢視新的 shell，再重新輸入。",
+    "typedTextMayBeLost": "部分輸入的文字可能未送達終端機。",
+    "orcaReconnecting": "正在重新連線…",
     "typingBeforeStartNotSent": "終端機啟動期間輸入的部分按鍵未送出。",
     "windowsFontWeight": {
       "title": "Windows 上的終端機文字現在變細了",

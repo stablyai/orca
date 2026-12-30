@@ -27414,6 +27414,8 @@
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
         "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
+        "removeCommandFailed": "{{distro}} 内の Orca サーバーが停止したことを確認できませんでした。",
+        "removeCommandUnanswered": "Orca がサーバーを停止している間に {{distro}} から時間内に応答がありませんでした。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Orca は WSL ホストに、このコンピュータ上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
@@ -29211,6 +29213,8 @@
       "count": "実行中のターミナル {{count}} 個"
     },
     "restartedInputNotSent": "入力中にターミナルが再起動したため、一部の入力が届いていない可能性があります。もう一度入力する前に新しいシェルを確認してください。",
+    "typedTextMayBeLost": "入力したテキストの一部がターミナルに届いていない可能性があります。",
+    "orcaReconnecting": "再接続中…",
     "typingBeforeStartNotSent": "ターミナルの起動中に入力した一部のキーは送信されませんでした。",
     "windowsFontWeight": {
       "title": "Windows のターミナルの文字が細くなりました",

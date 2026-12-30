@@ -74,7 +74,6 @@
   "accounts": {
     "screen": {
       "agentLogin": "Utiliser l'authentification de l'agent",
-      "connecting": "Connexion à l'hôte…",
       "connectingTo": "Connexion à {{name}}…",
       "default": "Valeur par défaut du système",
       "fableWindow": "Fable",
@@ -166,7 +165,6 @@
       "skipped_other": "{{count}} transcripts ignorés",
       "title": "Historique des agents",
       "unknownHostPlatform": "Impossible de déterminer la plateforme de l'hôte.",
-      "waitingForHost": "En attente de l'hôte…",
       "workspace": "Espace de travail"
     },
     "resumeTarget": {
@@ -189,8 +187,7 @@
     },
     "useAgentHistoryState": {
       "hostUnreachable": "Impossible de joindre l'hôte",
-      "loadFailed": "Impossible de charger les discussions d'agent",
-      "waitingForHost": "En attente de l'hôte…"
+      "loadFailed": "Impossible de charger les discussions d'agent"
     },
     "worktreeNavigationActions": {
       "agentSessionHistory": "Historique des agents",
@@ -259,9 +256,7 @@
       "pairThisComputer": "Appairer avec cet ordinateur ?",
       "onlyYourOwn": "N’appairez qu’avec un ordinateur de confiance.",
       "pairNamedServer": "Appairer avec {{server}} ?",
-      "connecting": "Connexion…",
       "pairButton": "Appairer",
-      "pairingFailed": "Échec de l'appairage : {{error}}",
       "addressLabel": "Adresse",
       "keyFingerprintLabel": "Empreinte de clé"
     },
@@ -283,7 +278,8 @@
       "allowCamera": "Autoriser la caméra",
       "pointAtCode": "Visez le code dans Orca sur votre ordinateur",
       "scanCode": "Scanner le code",
-      "downloadCodeScanned": "C’est le code de téléchargement. Scannez le code d’appairage dans Paramètres → Mobile sur votre ordinateur."
+      "downloadCodeScanned": "C’est le code de téléchargement. Scannez le code d’appairage dans Paramètres → Mobile sur votre ordinateur.",
+      "nothingToPaste": "Rien à coller. Copiez d’abord le code."
     },
     "terminalSettings": {
       "leaveAppHeading": "Lorsque vous quittez l'application",
@@ -342,7 +338,10 @@
     },
     "pairing": {
       "connectTimedOut": "Votre ordinateur n’a pas répondu en {{seconds}} secondes.",
-      "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur."
+      "codeExpired": "Ce code a expiré ou a déjà été utilisé. Affichez-en un nouveau sur votre ordinateur.",
+      "noAnswer": "Votre ordinateur n’a pas répondu. Vérifiez qu’il n’est pas en veille et qu’Orca est ouvert, puis réessayez.",
+      "looking": "Recherche de votre ordinateur…",
+      "stillTrying": "Toujours en cours. Gardez Orca ouvert sur votre ordinateur."
     }
   },
   "appMove": {
@@ -2016,7 +2015,8 @@
     "offline": {
       "waitingFor": "En attente de {{host}}",
       "waiting": "En attente de votre ordinateur",
-      "reconnect": "Reconnecter"
+      "reconnect": "Reconnecter",
+      "nothingChanged": "Impossible de joindre votre ordinateur. Rien n’a été modifié."
     },
     "noMatch": {
       "title": "Aucun résultat",
@@ -2041,8 +2041,8 @@
     "save": "Enregistrer",
     "settings": "Paramètres",
     "unknown": "Inconnu",
-    "waitingForHost": "En attente de l'hôte…",
-    "connectingToHost": "Connexion à l'hôte…",
+    "waitingForHost": "En attente de votre ordinateur…",
+    "connectingToHost": "Connexion à votre ordinateur…",
     "loading": "Chargement…",
     "listSeparator": ", ",
     "listAnd": "{{head}} et {{last}}",
@@ -3582,7 +3582,8 @@
       "save": "Enregistrer",
       "removeComputer": "Supprimer l'hôte",
       "updateStepsDesktop": "Sur l'ordinateur, ouvrez Orca et recherchez des mises à jour.",
-      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici."
+      "updateStepsServerOld": "Ce serveur utilise une ancienne version qui ne prend pas en charge les mises à jour entre machines. Mettez-le à jour une fois sur le serveur lui-même, puis vous pourrez le mettre à jour d’ici.",
+      "discardMessage": "Vos modifications du nom ou de l’adresse de cet ordinateur ne sont pas enregistrées."
     },
     "updates": {
       "cliFailedTitle": "Échec de la mise à jour de {{product}}",
@@ -5129,9 +5130,6 @@
     "usePrCommentActions": {
       "actionFailed": "Échec de l'action sur le commentaire"
     },
-    "usePrTitleAction": {
-      "disconnected": "Aucune connexion à l'ordinateur."
-    },
     "useQuickCommands": {
       "loadFailed": "Échec du chargement des commandes rapides",
       "saveFailed": "Échec de l'enregistrement de la commande rapide"
@@ -5852,7 +5850,6 @@
       "commitMessageDisabled": "Message de commit désactivé. Aucun fichier indexé.",
       "commitMessagePlaceholder": "Message de commit",
       "generateMessage": "Générer le message de commit avec l'IA",
-      "reconnectingToComputer": "Reconnexion…",
       "noChanges": "Aucune modification",
       "regenerateHint": "Effacez le message pour le régénérer.",
       "stageAllNeedsNewerOrca": "Indexer toutes les modifications nécessite une version plus récente. Rien n’a été indexé."
@@ -6326,7 +6323,19 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Certains fichiers ne sont pas listés, des conflits peuvent donc subsister. Vérifiez sur votre ordinateur.",
       "pausedToResolve": "{{operation}} · {{count}} à résoudre",
-      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer."
+      "continueOnComputerShort": "Continuez sur votre ordinateur pour terminer.",
+      "fetching": "Fetch en cours…",
+      "pulling": "Pull en cours…",
+      "pushing": "Push en cours…",
+      "syncing": "Synchronisation…",
+      "switchingTo": "Passage à {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "La branche a changé sur votre ordinateur.",
+      "stageFailed": "Impossible d’indexer {{name}}.",
+      "stageSomeFailed": "Impossible d’indexer certains fichiers.",
+      "unstageFailed": "Impossible de désindexer {{name}}.",
+      "unstageSomeFailed": "Impossible de désindexer certains fichiers."
     },
     "fileList": {
       "stageAll": "Tout indexer",
@@ -7249,7 +7258,6 @@
       "notSet": "Non défini",
       "catchUpHours": "Sous {{count}} heures",
       "catchUpMinutes": "Sous {{count}} minutes",
-      "offlineSaved": "Hors ligne. Affichage des automatisations enregistrées.",
       "noAutomations": "Aucune automatisation pour l’instant",
       "noAutomationsHint": "Planifiez le travail d’un agent sur cet ordinateur.",
       "runNoLongerRetained": "Cette exécution ne figure plus dans l’historique de l’hôte.",
@@ -7266,7 +7274,8 @@
       "needsNewerOrca": "Nécessaire pour exécuter des automatisations ici",
       "agentVerificationNeedsNewerOrca": "La vérification des agents de ce projet nécessite une version plus récente.",
       "once": "Une fois",
-      "automationGone": "Cette automatisation n’existe plus"
+      "automationGone": "Cette automatisation n’existe plus",
+      "runsWhenBack": "Les exécutions s’afficheront au retour de {{host}}"
     },
     "orphanIssues": {
       "hostReselection": "Modifiez cette automatisation et sélectionnez à nouveau son hôte avant de l’exécuter.",

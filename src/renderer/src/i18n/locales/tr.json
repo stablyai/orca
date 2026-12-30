@@ -189,6 +189,8 @@
         "restartGaveUp_one": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
         "restartGaveUp_other": "{{count}} denemeden sonra {{distro}} içindeki Orca sunucusu yeniden başlatılamadı",
         "distroStoppedMeanwhile": "{{distro}}, Orca işini bitirmeden durdu. Orca onu yalnızca siz istediğinizde yeniden başlatır.",
+        "removeCommandFailed": "Orca, {{distro}} içindeki sunucusunun durduğunu doğrulayamadı.",
+        "removeCommandUnanswered": "{{distro}}, Orca sunucusunu durdururken zamanında yanıt vermedi.",
         "serviceUnconfirmed": "WSL hizmeti dağıtımın çalışıp çalışmadığını doğrulamadı.",
         "peerCheckFailed": "Orca tarafından WSL ana makinesine bu bilgisayardaki başka bir Orca'nın onu hâlâ kullanıp kullanmadığı sorulamadı: {{detail}}",
         "removalUnrecorded": "Bu kaldırma işleminden sonra nelerin çalışmaya devam ettiği Orca tarafından kaydedilemedi: {{detail}}",
@@ -28773,6 +28775,8 @@
       "count": "Çalışan {{count}} terminal"
     },
     "restartedInputNotSent": "Siz yazarken terminal yeniden başlatıldı, bu nedenle girdilerinizin bir kısmı terminale ulaşmamış olabilir. Yeniden yazmadan önce yeni kabuğu kontrol edin.",
+    "typedTextMayBeLost": "Yazdığınız metnin bir kısmı terminale ulaşmamış olabilir.",
+    "orcaReconnecting": "Yeniden bağlanılıyor…",
     "typingBeforeStartNotSent": "Terminal başlatılırken yazılan bazı tuşlar gönderilmedi.",
     "recentImages": {
       "pasted": "Yapıştırılan görsel",

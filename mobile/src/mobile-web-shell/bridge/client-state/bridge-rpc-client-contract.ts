@@ -35,8 +35,8 @@ export type BridgeRpcClient = RpcClient &
     claimTerminalKeyRail: ReturnType<typeof createBridgeClientTerminalKeys>['claim']
     /** Each step of the iOS edge swipe, for the page's stack to follow; only a shell granted `backSwipeProgress` sends them. */
     followBackSwipe: (follower: (swipe: BridgeBackSwipe) => void) => () => void
-    /** Whether that swipe's Back would only pop the page's stack, so the stack may follow the finger. */
-    backSwipePopsStack: () => boolean
+    /** Whether that swipe's Back would only pop the page's stack off its top screen `scope`, so the stack may follow the finger. */
+    backSwipePopsStack: (scope: string | null) => boolean
     getShellSession: () => BridgeShellSession | null
     // False without navigate lets tap handlers fall back safely instead of throwing into uncaught UI callbacks.
     notifyNavigate: (href: string, replace?: boolean) => boolean

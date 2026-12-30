@@ -21,6 +21,7 @@ type Loaded = {
   pages: MobileGitHistoryPages
   baseRef: string | null
   review: SourceControlReviewBase | null
+  readAt: number
 }
 
 /** Reads the branch's commits page by page; reloads keep the shown pages until fresh ones land. */
@@ -115,7 +116,8 @@ export function useMobileGitHistoryPages({
           setLoaded({
             pages: appendMobileGitHistoryPage(null, history.result),
             baseRef: history.baseRef,
-            review
+            review,
+            readAt: Date.now()
           })
         }
       } catch (err) {
@@ -180,7 +182,17 @@ export function useMobileGitHistoryPages({
           )
           if (nextPages && generation.current === current) {
             setMoreState('idle')
-            setLoaded((prev) => (prev?.pages === pages ? { ...prev, pages: nextPages } : prev))
+            const readAt = Date.now()
+            setLoaded((prev) =>
+              prev?.pages === pages
+                ? {
+                    ...prev,
+                    pages: nextPages,
+                    // A changed branch is read again from its first page, which replaces every row.
+                    readAt: nextPages.items[0] === pages.items[0] ? prev.readAt : readAt
+                  }
+                : prev
+            )
           }
         } catch {
           if (generation.current === current) {

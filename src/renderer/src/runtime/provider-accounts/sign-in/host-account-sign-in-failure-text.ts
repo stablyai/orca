@@ -24,8 +24,8 @@ export function hostAccountSignInFailureText(
     return FAILURE_COPY[status.errorCode]()
   }
   return (
-    hostCopyCodeText(status.errorCode, translate, status.errorParams) ??
-    status.error ??
+    hostCopyCodeText(status.errorCode, translate, status.errorParams) ||
+    status.error ||
     translate('accounts.hostSignIn.errors.failed', 'Sign-in failed. Try again.')
   )
 }
