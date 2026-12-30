@@ -30932,7 +30932,11 @@
     "bots": "ボット",
     "models": "モデル",
     "searchBotsAndModels": "ボットとモデルを検索",
-    "countMore": "ほか {{count}} 件"
+    "countMore": "ほか {{count}} 件",
+    "showFewer": "表示数を減らす",
+    "jumpTo": "移動先",
+    "runsOn": "実行に使用",
+    "botOwnSettings": "モデルと推論は各ボットの設定で指定します。"
   },
   "wslMove": {
     "entry": {

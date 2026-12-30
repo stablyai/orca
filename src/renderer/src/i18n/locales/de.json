@@ -36386,7 +36386,11 @@
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",
-    "countMore": "{{count}} weitere"
+    "countMore": "{{count}} weitere",
+    "showFewer": "Weniger anzeigen",
+    "jumpTo": "Springen zu",
+    "runsOn": "Läuft mit",
+    "botOwnSettings": "Modell und Denkprozess werden in den Einstellungen des jeweiligen Bots festgelegt."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",

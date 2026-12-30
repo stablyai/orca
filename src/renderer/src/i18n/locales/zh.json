@@ -30843,7 +30843,11 @@
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜索 Bots 和模型",
-    "countMore": "还有 {{count}} 个"
+    "countMore": "还有 {{count}} 个",
+    "showFewer": "收起",
+    "jumpTo": "跳转到",
+    "runsOn": "运行于",
+    "botOwnSettings": "模型和推理在各个 Bot 的设置中指定。"
   },
   "wslMove": {
     "entry": {

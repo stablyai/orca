@@ -36296,7 +36296,11 @@
     "bots": "Botlar",
     "models": "Modeller",
     "searchBotsAndModels": "Bot ve model ara",
-    "countMore": "{{count}} tane daha"
+    "countMore": "{{count}} tane daha",
+    "showFewer": "Daha az göster",
+    "jumpTo": "Şuraya git",
+    "runsOn": "Şununla çalışır",
+    "botOwnSettings": "Model ve akıl yürütme her botun ayarlarından belirlenir."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} bir tarayıcı sekmesini kontrol ediyor",

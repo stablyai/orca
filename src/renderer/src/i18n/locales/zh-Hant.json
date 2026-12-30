@@ -36387,7 +36387,11 @@
     "bots": "Bots",
     "models": "模型",
     "searchBotsAndModels": "搜尋 Bots 與模型",
-    "countMore": "還有 {{count}} 個"
+    "countMore": "還有 {{count}} 個",
+    "showFewer": "顯示較少",
+    "jumpTo": "跳至",
+    "runsOn": "執行於",
+    "botOwnSettings": "模型和推理在各個 Bot 的設定中指定。"
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} 正在控制一個瀏覽器分頁",

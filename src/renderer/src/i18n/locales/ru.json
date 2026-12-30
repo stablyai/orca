@@ -37658,7 +37658,11 @@
     "bots": "Боты",
     "models": "Модели",
     "searchBotsAndModels": "Поиск ботов и моделей",
-    "countMore": "ещё {{count}}"
+    "countMore": "ещё {{count}}",
+    "showFewer": "Показать меньше",
+    "jumpTo": "Перейти к",
+    "runsOn": "Работает на",
+    "botOwnSettings": "Модель и рассуждения задаются в настройках каждого бота."
   },
   "checks": {
     "gitlabAllowedFailure": "Допускается сбой",
