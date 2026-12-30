@@ -1,13 +1,15 @@
 // @vitest-environment happy-dom
 import { beforeEach, expect, it, vi } from 'vitest'
 
-const host = vi.hoisted(() => ({
-  program: 'missing',
-  front: null as string | null,
-  frame: null as ((frame: unknown) => void) | null
-}))
+const host = vi.hoisted(
+  (): { program: string; front: string; frame: (frame: unknown) => void } => ({
+    program: 'missing',
+    front: 'curl',
+    frame: () => {}
+  })
+)
 const publish = (): void =>
-  host.frame?.({
+  host.frame({
     type: 'availability',
     agents: [{ agent: 'pi', state: 'unknown', chatProgram: host.program }]
   })
@@ -28,7 +30,7 @@ vi.mock('@/lib/agent-session/launch/inventory/agent-detection-target-inventory',
 }))
 vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection', () => ({
   inspectRuntimeTerminalProcess: async (ptyId: string) =>
-    ptyId === 'installer-pty' && host.front
+    ptyId === 'installer-pty'
       ? { foregroundProcess: host.front, hasChildProcesses: true, childProcessEvidence: 'children' }
       : { foregroundProcess: null, hasChildProcesses: false, idleShellProven: true }
 }))
@@ -37,6 +39,7 @@ import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/term
 import { useAppStore } from '@/store'
 import {
   agentInstallKey,
+  checkAgentProgram,
   lookAgainForAgent,
   readAgentTerminalInstall,
   startAgentTerminalInstall
@@ -88,7 +91,8 @@ it('ignores a command that finishes in another pane of the installer tab', async
     second: { type: 'leaf', leafId: SPLIT }
   })
   dispatchTerminalCommandFinishedEvent('wt', 0, `tab:${SPLIT}`)
-  await new Promise((resolve) => setTimeout(resolve, 50))
+  // Waits behind any check that command started.
+  await checkAgentProgram(subject, true)
   expect(phase()).toBe('running')
 
   dispatchTerminalCommandFinishedEvent('wt', 1, `tab:${INSTALLER}`)
