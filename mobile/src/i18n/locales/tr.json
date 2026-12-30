@@ -10735,7 +10735,8 @@
       "tryAgain": "Tekrar dene",
       "companyRule": "{{name}} açılamıyor",
       "companyRuleDetail": "Şirketiniz telefondan açılmasına izin vermiyor.",
-      "online": "Çevrimiçi"
+      "online": "Çevrimiçi",
+      "updateNeeded": "Bazı bilgisayarların burada görünmesi için Orca’nın güncellenmesi gerekiyor."
     }
   },
   "github": {

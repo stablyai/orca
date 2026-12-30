@@ -6555,7 +6555,8 @@
       "loadLinearContextFailed": "加载 Linear 上下文失败",
       "loadMoreGitHubTasksFailed": "加载更多 GitHub 任务失败",
       "loadTasksFailed": "加载任务失败",
-      "updateIssueSourceFailed": "更新议题源失败"
+      "updateIssueSourceFailed": "更新议题源失败",
+      "selectLinearTeam": "请先选择一个 Linear 团队。"
     },
     "projectBoard": {
       "addProjectFailed": "添加项目失败。",
@@ -9644,7 +9645,8 @@
     },
     "settingsView": {
       "sharing": "分享",
-      "sharingOn": "已开启"
+      "sharingOn": "已开启",
+      "effort": "推理强度"
     },
     "settingsPage": {
       "off": "关闭",
@@ -10729,7 +10731,8 @@
       "tryAgain": "重试",
       "companyRule": "无法打开 {{name}}",
       "companyRuleDetail": "你的公司不允许从手机打开它。",
-      "online": "在线"
+      "online": "在线",
+      "updateNeeded": "部分电脑需要更新 Orca 才会显示在这里。"
     }
   },
   "github": {
