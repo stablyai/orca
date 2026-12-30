@@ -2,6 +2,8 @@ import { isDeepStrictEqual } from 'node:util'
 import { isBotHandoverSuppressed } from '../../bots/runs/bot-side-chat-handover'
 import { botPluginAccounts } from '#shared/bot-types'
 import { persistBotStore } from '../../bots/core/bot-controller-store'
+import { runtimeConversationHost } from '../../external-conversations/external-conversation-runtime-host'
+import { localReplyJournal } from '../../local-connectors/disconnect-replies'
 import type { Store } from '../../persistence/loading-store/store'
 import { installChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -33,10 +35,10 @@ export function installChatAppAccounts(
         // On the disk before the login goes, which nobody could match with the list afterwards.
         await persistBotStore(store)
       },
-      // Refused, not dropped: the chat app keeps a message that nobody confirmed.
-      received: async () => {
-        throw new Error('this Orca cannot answer in chat app plugins yet')
-      },
+      bot: (botId) => store.getBots().find((bot) => bot.id === botId),
+      seam: () => runtime.parts.bots.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      journal: localReplyJournal,
       onStateChanged: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
     }
   })
