@@ -1,10 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { errorMessage } from '#shared/errors/error-message'
-import type { ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatIncoming, ChatLogin } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { LocalConnectorHostService } from '../../connector-cloud/local-connector-host-lifecycle'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
+import type { BotPluginAccount } from '#shared/bot-types'
+import { pluginAccountId } from '#shared/connectors/plugin-chat-accounts'
 import type { ChatAppAccount } from './chat-app-account-store'
+import type { ChatAppInbox, ChatAppInboxAccount } from './chat-app-inbox'
+import type { ChatAppOutbox } from './chat-app-outbox'
 import {
   ChatAppLine,
   type ChatAppConnectResult,
@@ -14,17 +18,42 @@ import {
 } from './chat-app-line'
 import { logChatApp, onChatAppPluginsChanged, runningChatApp } from './chat-app-plugin-slot'
 
-export type ChatAppConnectionKeeperDeps = Pick<
-  ChatAppLineDeps,
-  'store' | 'botExists' | 'received' | 'clearPluginData'
-> & {
+export type ChatAppConnectionKeeperDeps = Pick<ChatAppLineDeps, 'store' | 'botExists'> & {
+  inbox: Pick<ChatAppInbox, 'connected' | 'received' | 'people' | 'forget' | 'close'>
+  outbox: Pick<ChatAppOutbox, 'connected' | 'disconnected' | 'repliesFilled'>
+  clearPluginData: (pluginKey: string, account: string) => void
   /** From before `forgetBot` until the bot is gone: no login may come after the mark. */
   botBeingDeleted: (botId: string) => boolean
+  listAccounts: (botId: string, accounts: BotPluginAccount[]) => Promise<void>
   onStateChanged?: () => void
 }
 
 export type ChatAppAccountStatus = Omit<ChatAppAccount, 'login' | 'halted' | 'leaving'> &
-  ChatAppLineStatus
+  ChatAppLineStatus & { listedId: string }
+
+/** Its id in the bot's record; null until it is known who it is. */
+const listedId = ({ me, ...row }: ChatAppAccount): string | null =>
+  me ? pluginAccountId({ ...row, me }) : null
+
+function talker(record: ChatAppAccount): ChatAppInboxAccount | null {
+  const { account: binding, botId, app, appName = app, me } = record
+  const id = listedId(record)
+  return id && me ? { id, binding, botId, appName, me: me.id } : null
+}
+
+/** Beside another one of the same name, also what the app itself tells them apart by. */
+function listedName(row: ChatAppAccount, rows: readonly ChatAppAccount[]): string | undefined {
+  const { app, appName = app, me, server } = row
+  const twins = rows.filter(
+    (other) => (other.appName ?? other.app) === appName && other.me?.name === me?.name
+  )
+  if (twins.length < 2 || !me) {
+    return me?.name
+  }
+  const servers = new Set(twins.map((twin) => twin.server))
+  const told = server && servers.size === twins.length ? server : [me.id, server].join(' ').trim()
+  return me.name ? `${me.name} (${told})` : told
+}
 
 /**
  * Keeps every account of a chat app plugin connected, on this computer. The file says what is wanted,
@@ -50,23 +79,58 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
         this.follow(row)
       }
     }
+    for (const botId of new Set(Object.values(store.rows).map((row) => row.botId))) {
+      // Not awaited: a deletion of the bot may be waiting for this start.
+      void this.updateBot(botId).catch((error: unknown) =>
+        console.warn('[chat-apps] could not list the accounts of a bot', error)
+      )
+    }
+  }
+
+  private async updateBot(botId: string): Promise<void> {
+    if (this.deps.botExists(botId)) {
+      const rows = Object.values(this.deps.store.rows).filter(
+        (row) => row.botId === botId && !row.leaving
+      )
+      await this.deps.listAccounts(
+        botId,
+        rows.flatMap((row) => {
+          const { pluginKey, app, appName = app } = row
+          const id = listedId(row)
+          const name = listedName(row, rows)
+          return id ? [{ id, pluginKey, appName, ...(name ? { name } : {}) }] : []
+        })
+      )
+    }
   }
 
   stop(): void {
     this.stopped = true
     this.stops.splice(0).forEach((stop) => stop())
     this.lines.forEach((line) => line.stop())
+    this.deps.inbox.close()
   }
 
   list(): ChatAppAccountStatus[] {
     return [...this.lines.values()].flatMap(({ record, status }) => {
       // Who it is, is written with a proven login.
-      if (!record?.me) {
+      const id = record && listedId(record)
+      if (!id) {
         return []
       }
       const { login: _login, halted: _halted, leaving: _leaving, ...shown } = record
-      return { ...shown, ...status }
+      return { ...shown, ...status, listedId: id }
     })
+  }
+
+  repliesFilled(): void {
+    this.deps.outbox.repliesFilled()
+  }
+
+  /** Who wrote to the bot in an account of its record. */
+  async people(botId: string, id: string): Promise<ChatIncoming['sender'][]> {
+    const listed = this.list().some((row) => row.botId === botId && row.listedId === id)
+    return listed ? this.deps.inbox.people(id) : []
   }
 
   /** The account's open connection, or null while there is none. */
@@ -123,6 +187,11 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
   /** Done once it is written; the account then stays as `removing` until everything is deleted. */
   disconnect(account: string): Promise<void> {
     return this.remove((row) => row.account === account)
+  }
+
+  /** By the id that the bot's record has for it. */
+  disconnectListed(botId: string, id: string): Promise<void> {
+    return this.remove((row) => row.botId === botId && listedId(row) === id)
   }
 
   forgetBot(botId: string): Promise<void> {
@@ -207,6 +276,34 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
       ...this.deps,
       plugin: runningChatApp,
       log: logChatApp,
+      updateBot: (botId) => this.updateBot(botId),
+      received: async (record, message) => {
+        const account = talker(record)
+        if (!account) {
+          throw new Error('it is not known yet whose message this is')
+        }
+        await this.deps.inbox.received(account, message)
+      },
+      onLive: (record, connection) => {
+        const account = talker(record)
+        if (account && connection) {
+          this.deps.outbox.connected(account, connection)
+          this.deps.inbox.connected()
+        } else if (account) {
+          this.deps.outbox.disconnected(account.id)
+        }
+      },
+      clearData: async (record) => {
+        this.deps.clearPluginData(record.pluginKey, record.account)
+        const id = listedId(record)
+        // Connected anew meanwhile: what is kept is the new one's.
+        const again = Object.values(this.deps.store.rows).some(
+          (other) => !other.leaving && listedId(other) === id
+        )
+        if (id && !again) {
+          await this.deps.inbox.forget(id)
+        }
+      },
       onStatus: () => this.deps.onStateChanged?.()
     })
     this.lines.set(row.account, line)

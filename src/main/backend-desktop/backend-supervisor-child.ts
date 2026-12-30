@@ -107,6 +107,7 @@ function forkBackend(role: BackendSupervisorRole, startedAt: number) {
 }
 
 export function spawnBackendChild(args: {
+  windowRestoresTerminals: boolean
   role: BackendSupervisorRole
   store: UsageWorktreeSource | null
   options?: BackendSupervisorOptions
@@ -123,7 +124,7 @@ export function spawnBackendChild(args: {
   const msg = backendRoleMessages(args.role)
   const startedAt = performance.now()
   const { port1, port2 } = new MessageChannelMain()
-  const control = new BackendPortRpc(
+  const control: BackendPortRpc = new BackendPortRpc(
     backendMessagePort(port1),
     'desktop',
     createBackendDesktopCapabilities(
@@ -132,7 +133,8 @@ export function spawnBackendChild(args: {
       args.options?.onRuntimeControl,
       args.role === 'runtime'
         ? { handle: (params) => heavyWorkers?.handle(params) ?? null }
-        : undefined
+        : undefined,
+      () => control
     ),
     undefined,
     undefined,
@@ -315,7 +317,8 @@ export function spawnBackendChild(args: {
     () => args.isCurrent(child),
     args.role,
     args.options?.readWindowRestore,
-    bootstrapFailed
+    bootstrapFailed,
+    args.windowRestoresTerminals
   )
   const stop = (deadlineMs: number): Promise<void> =>
     stopBackendUtilityChild({

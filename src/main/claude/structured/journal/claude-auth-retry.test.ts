@@ -131,6 +131,31 @@ const failureTexts = (items: AgentJournalRenderItem[]) =>
     item.body.kind === 'status' && item.body.tone === 'error' ? [item.body.text] : []
   )
 
+it("records Claude's refusal of an account without a plan once, in Claude's words", () => {
+  // As Claude Code 2.1.358 reports it, for a turn that never reached a model.
+  const refused = {
+    api_error_status: 403,
+    api_error_code: 'oauth_not_allowed_for_organization',
+    api_error_type: 'permission_error',
+    api_error_origin: 'first_party'
+  }
+  const text =
+    "Claude Code can't use your Claude subscription, usually because your plan has ended or a payment is past due · Pay or renew at https://claude.ai/settings/billing (if you just paid, try again shortly)"
+  const facts = (externalAuth: boolean, shown = text) => {
+    const { items, send } = claudeChat({ externalAuth: () => externalAuth })
+    send(authAssistant('a-plan', shown, { error: 'oauth_org_not_allowed', ...refused }))
+    send(errResult(403, text, { terminal_reason: 'api_error', ...refused }))
+    expect(turnOutcome(items)).toBe('failure')
+    expect(failureTexts(items)).toEqual([expect.stringContaining(text)])
+    return items.flatMap(({ body }) =>
+      body.kind === 'status' ? [readAgentSessionFailureFact(body.failure)?.noSubscription] : []
+    )
+  }
+  expect(facts(false)).toEqual([true])
+  expect(facts(false, 'Failed to authenticate.')).toEqual([true])
+  expect(facts(true)).toEqual([undefined])
+})
+
 it('classifies HTTP 403, subagent 403, and transcript camelCase apiErrorStatus 403 as providerResponseFailed', () => {
   const { items, send } = claudeChat()
   send(authAssistant('a-403', UPSTREAM_403))
