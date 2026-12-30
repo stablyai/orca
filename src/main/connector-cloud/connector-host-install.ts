@@ -27,6 +27,7 @@ import { PLUGIN_CHAT_APPS_ENABLED } from '#shared/plugins/contributions/plugin-c
 import { LOCAL_GROUP_CHAT_SOURCES } from '#shared/connectors/external-conversation-link'
 import { withGitHubMembersTagged } from '../../shared/bot-types'
 import { runtimeConversationHost } from '../external-conversations/external-conversation-runtime-host'
+import { installRuntimeLocalItemCards } from '../bots/items/bot-item-local-cards-runtime'
 import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
@@ -248,6 +249,7 @@ export function installConnectorHost({
     installLocalThreadMute(source, localLinkThreadMute(store, source))
   }
   stops.push(() => muted.forEach((source) => installLocalThreadMute(source, null)))
+  stops.push(installRuntimeLocalItemCards(runtime))
   const messageTriggers: LocalMessageTriggers = {
     automations: () => store.listAutomations(),
     run: (automationId, event, gate) =>
