@@ -164,9 +164,13 @@ export class AcpAtRestCommandCatalog extends AtRestCommandCatalog {
               throw new Error('ACP command discovery unavailable')
             }
             const listing = acpModelListingForRelease(launchSpec.modelDiscovery, version.version)
-            // Releases that list without a session (OpenCode 1.x) report commands only in chats.
             if (listing?.kind !== 'session') {
-              answer({ commands: undefined, fromAgent: false })
+              const commands =
+                listing?.kind === 'command'
+                  ? await listing.projectCommands?.(cwd, launch.env, signal)
+                  : undefined
+              check()
+              answer({ commands, fromAgent: false })
               return
             }
             const location = launchSpec.skillRoots
