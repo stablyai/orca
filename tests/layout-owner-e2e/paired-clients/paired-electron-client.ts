@@ -12,15 +12,21 @@ import {
 import type { ContextualTourId } from '../../../src/shared/feature-education/contextual-tours/contextual-tours'
 import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
-import { installMainStartedPaneSpawnOracle } from './main-started-pane-spawn-oracle'
-import { runWithOracleCleanCheck, watchPageForLayoutCacheOracle } from './layout-cache-oracle-e2e'
-import { cleanupE2EDaemons, closeElectronAppForE2E } from './electron-process-shutdown'
+import { installMainStartedPaneSpawnOracle } from '../electron-app/main-started-pane-spawn-oracle'
+import {
+  runWithOracleCleanCheck,
+  watchPageForLayoutCacheOracle
+} from '../layout-checks/layout-cache-oracle-e2e'
+import {
+  cleanupE2EDaemons,
+  closeElectronAppForE2E
+} from '../electron-app/electron-process-shutdown'
 import {
   assertElectronResolvedIsolatedHome,
   createElectronHomeIsolation
 } from '../../e2e/desktop/electron-fixtures/electron-home-isolation'
 import { retryTransientMainEvaluate } from '../../e2e/desktop/electron-fixtures/electron-main-evaluate-retry'
-import { forwardElectronProcessLogs } from './orca-app'
+import { forwardElectronProcessLogs } from '../electron-app/orca-app'
 import {
   replaceRuntimePairingInPlace,
   type SameIdPairingReplacement
