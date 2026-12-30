@@ -464,10 +464,7 @@ it('undoes a later form’s lost edit back to the confirmed copy', async () => {
   expectMovedWithEdits(harness)
 })
 
-it('keeps an edit made on the copy after a later form’s create failed', async () => {
-  const harness = await sessionHarness()
-  harness.updateCopy({ ...fullAccess, prompt: 'EDITED ON COPY', enabled: false })
-  harness.faults.rejectDelete = false
+function rejectNextCreate() {
   const respond = rpc.getMockImplementation()
   let rejected = false
   rpc.mockImplementation(async (...request) => {
@@ -477,8 +474,14 @@ it('keeps an edit made on the copy after a later form’s create failed', async 
     }
     return respond?.(...request)
   })
-  await harness.saveSession(unedited)
-  expect(rejected).toBe(true)
+}
+
+it('keeps an edit made on the copy after a later form’s create failed', async () => {
+  const harness = await sessionHarness()
+  harness.updateCopy({ ...fullAccess, prompt: 'EDITED ON COPY', enabled: false })
+  harness.faults.rejectDelete = false
+  rejectNextCreate()
+  expect(await harness.saveSession(unedited)).not.toEqual([])
   expect(harness.sourceRows()).toHaveLength(1)
   harness.updateCopy({ baseBranch: 'release' })
   await harness.saveSession(unedited)
@@ -734,4 +737,94 @@ it('takes narrower permissions set on the source when the first try only changed
   await harness.saveSession(unedited)
   expectMovedWithEdits(harness)
   expect(harness.destinationRows()[0]?.launchSetup?.launchPreferences?.model).toBe('opus')
+})
+
+const opus = (draft: AutomationDraft): AutomationDraft => ({
+  ...draft,
+  launchSetupPatch: { choices: { model: 'opus' } }
+})
+const askOnCopy: AutomationUpdateInput = {
+  launchSetupPatch: { choices: { permissionMode: 'ask' } }
+}
+
+it('keeps an edit made on the copy over a later form’s edit that never landed', async () => {
+  const harness = await sessionHarness()
+  harness.faults.rejectDelete = false
+  rejectNextCreate()
+  await harness.saveSession((draft) => ({ ...draft, prompt: 'Delete stale branches.' }))
+  harness.updateCopy({ prompt: 'EDITED ON COPY' })
+  await harness.saveSession(unedited)
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toMatchObject([{ prompt: 'EDITED ON COPY' }])
+})
+
+it.each(['never landed', 'landed without a reply'])(
+  'keeps permissions narrowed on the copy after a later form’s model edit %s',
+  async (outcome) => {
+    const harness = moveHarness()
+    harness.updateSource(fullAccess)
+    await harness.saveSession(unedited)
+    harness.faults.rejectDelete = false
+    if (outcome === 'never landed') {
+      rejectNextCreate()
+    } else {
+      harness.faults.loseUpdateReply = true
+    }
+    await harness.saveSession(opus)
+    harness.updateCopy(askOnCopy)
+    harness.faults.loseUpdateReply = false
+    await harness.saveSession(unedited)
+    expect(harness.sourceRows()).toEqual([])
+    expect(harness.destinationRows()[0]?.launchSetup?.launchPreferences?.permissionMode).toBe('ask')
+  }
+)
+
+it('keeps permissions narrowed on the copy between two tries of one form', async () => {
+  const harness = moveHarness()
+  harness.updateSource(fullAccess)
+  await harness.saveSession(unedited)
+  harness.faults.rejectDelete = false
+  rejectNextCreate()
+  await harness.saveSession(opus, (draft) => {
+    harness.updateCopy(askOnCopy)
+    return opus(draft)
+  })
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()[0]?.launchSetup?.launchPreferences).toEqual({
+    permissionMode: 'ask',
+    model: 'opus'
+  })
+})
+
+it('undoes an edit within one form after the copy confirmed it', async () => {
+  const harness = await sessionHarness()
+  await harness.saveSession(
+    (draft) => ({ ...draft, ...opus(draft), prompt: 'Delete stale branches.' }),
+    (draft) => {
+      harness.faults.rejectDelete = false
+      return draft
+    }
+  )
+  expectMovedWithEdits(harness)
+  expect(harness.destinationRows()[0]?.launchSetup?.launchPreferences?.model).toBeUndefined()
+})
+
+it('undoes a lost workspace choice that the copy stored without its branch', async () => {
+  const harness = moveHarness()
+  harness.updateSource({ baseBranch: 'main' })
+  await harness.saveSession(unedited)
+  harness.faults.rejectDelete = false
+  harness.faults.loseUpdateReply = true
+  await harness.saveSession((draft) => ({
+    ...draft,
+    workspaceMode: 'existing',
+    workspaceId: 'reporting::/home/demo/w'
+  }))
+  expect(harness.destinationRows()).toMatchObject([{ workspaceMode: 'existing' }])
+  harness.faults.loseUpdateReply = false
+  await harness.saveSession(unedited)
+  expect(harness.sourceRows()).toEqual([])
+  expect(harness.destinationRows()).toMatchObject([
+    { workspaceMode: 'new_per_run', baseBranch: 'main' }
+  ])
 })

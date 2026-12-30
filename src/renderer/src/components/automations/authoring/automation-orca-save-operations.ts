@@ -46,6 +46,8 @@ import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import type { AutomationAuthorityChangeReason } from '../hosts/automation-host-invalidation'
 import type { AutomationSaveContext } from './automation-save-context'
 import { automationAuthorityCatalogKey } from '../hosts/automation-host-catalog-types'
+import { normalizeAutomationPrecheck } from '#shared/automations/launch/automation-precheck'
+import { canonicalAutomationSchedule } from '#shared/automations/scheduling/automation-schedule-canonical-form'
 import { withoutIgnoredRruleParts } from '../../../../../shared/automations/scheduling/automation-schedule-parsing'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
@@ -191,12 +193,19 @@ export async function moveAutomationToDestination(
     source.id,
     target.entry.stableKey
   )
+  const existing = input.workspaceMode === 'existing'
+  // Matches what the destination stores, so a lost write that landed is recognized as ours.
   const definition = {
     ...input,
-    workspaceId: input.workspaceMode === 'existing' ? input.workspaceId : null,
-    precheck: input.precheck ?? null,
+    name: input.name.trim(),
+    workspaceId: existing ? input.workspaceId : null,
+    baseBranch: existing ? null : input.baseBranch,
+    setupDecision: existing ? undefined : input.setupDecision,
+    setupTrustHash: existing ? undefined : input.setupTrustHash,
+    reuseSession: existing && (input.reuseSession ?? false),
+    precheck: normalizeAutomationPrecheck(input.precheck),
     // The destination refuses parts this host dropped (#45519).
-    rrule: withoutIgnoredRruleParts(input.rrule)
+    rrule: canonicalAutomationSchedule(withoutIgnoredRruleParts(input.rrule))
   }
   const attempts = context.moveAttemptsRef.current
   const attempt: AutomationMoveAttempt = attempts.get(operationKey) ?? {
@@ -204,6 +213,7 @@ export async function moveAutomationToDestination(
     source,
     input: definition,
     unconfirmed: new Set(),
+    sent: [],
     confirmed: null,
     draftAtOpen: context.draftAtOpen,
     resumedFrom: null
@@ -240,6 +250,7 @@ export async function moveAutomationToDestination(
     attempt.unconfirmed.clear()
     context.invalidateWrittenHost(target.entry.stableRef, 'definition')
   }
+  attempt.sent = []
   attempt.confirmed = { source, copy: saved.value }
 
   const removed = await dispatchAutomationDelete(

@@ -25,6 +25,8 @@ export type AutomationMoveAttempt = {
   input: AutomationMoveInput
   /** Fields that may differ there, including writes whose reply was lost. */
   unconfirmed: Set<keyof AutomationMoveInput>
+  /** Every definition sent since the last confirmed try; any of them may have landed. */
+  sent: AutomationMoveInput[]
   confirmed: AutomationMoveSnapshot | null
   /** Identifies the form session of the last try. */
   draftAtOpen: AutomationDraft | null
@@ -86,9 +88,10 @@ function copyHolds(
 }
 
 export function trackAutomationMoveRevision(
-  { input, unconfirmed, confirmed }: AutomationMoveAttempt,
+  { input, unconfirmed, confirmed, sent }: AutomationMoveAttempt,
   definition: AutomationMoveInput
 ): void {
+  sent.push(definition)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: All keys come from the two definitions.
   const keys = Object.keys({ ...input, ...definition }) as (keyof AutomationMoveInput)[]
   // Pausing the original to stop double runs must not pause the copy.
@@ -101,6 +104,16 @@ export function trackAutomationMoveRevision(
       group.forEach((key) => unconfirmed.add(key))
     }
   }
+}
+
+/** False when someone else changed these fields on the copy since. */
+export function copyHoldsSentRevision(
+  { unconfirmed, sent }: AutomationMoveAttempt,
+  copy: Automation,
+  fields: readonly string[]
+): boolean {
+  const keys = [...unconfirmed].filter((key) => fields.includes(key))
+  return keys.length > 0 && sent.some((definition) => copyHolds(copy, definition, keys))
 }
 
 /** Drops fields the replayed create shows the copy already holds. */

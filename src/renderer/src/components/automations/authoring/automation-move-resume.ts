@@ -13,7 +13,11 @@ import type { AutomationDraft } from './AutomationEditorDialog'
 import type { AutomationCreateDestination } from './automation-create-destination'
 import { draftEdits } from './automation-draft-model'
 import { buildAutomationEditDraft } from './automation-edit-draft'
-import type { AutomationMoveAttempt, AutomationMoveSnapshot } from './automation-move-attempt'
+import {
+  copyHoldsSentRevision,
+  type AutomationMoveAttempt,
+  type AutomationMoveSnapshot
+} from './automation-move-attempt'
 
 type AutomationEdit = {
   automation: Automation
@@ -127,14 +131,17 @@ export async function resumeAutomationMove(
     // With no copy left, the next one can only come from what this form saves.
     attempt.source = edit.automation
     attempt.confirmed = attempt.resumedFrom = null
-  } else if (attempt.draftAtOpen !== edit.draftAtOpen) {
-    const unconfirmed = new Set<string>(attempt.unconfirmed)
-    // Later tries compare with the copy this form saw, so reading a value never counts as writing it.
+  } else if (
+    attempt.draftAtOpen !== edit.draftAtOpen ||
+    // Once this form's own try is confirmed, its edits must still apply to what it started from.
+    (confirmed && attempt.resumedFrom === confirmed)
+  ) {
+    // Our own lost writes are undone to the confirmed copy; anything else on the copy was changed there and stays.
     attempt.confirmed = attempt.resumedFrom = confirmed
       ? {
           source: confirmed.source,
           copy: withFieldsFrom(latest, confirmed.copy, (group) =>
-            group.some((key) => unconfirmed.has(key))
+            copyHoldsSentRevision(attempt, latest, group)
           )
         }
       : { source: attempt.source, copy: latest }
