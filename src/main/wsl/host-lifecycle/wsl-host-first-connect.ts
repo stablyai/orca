@@ -20,6 +20,7 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
+import { WslOrcadUnrecordedInstanceError } from '../orcad/wsl-orcad-instance-adoption'
 import { failedStepOf } from './wsl-host-failure-note'
 import { wslHostFailureReason } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
@@ -84,7 +85,10 @@ export async function connectForWslHostAdd(
     if (notStarted) {
       return notStarted
     }
-    if (error instanceof WslSetAsideRefusedError) {
+    if (
+      error instanceof WslSetAsideRefusedError ||
+      error instanceof WslOrcadUnrecordedInstanceError
+    ) {
       const { text, code, params } = error.coded
       return {
         ok: false,
@@ -93,7 +97,8 @@ export async function connectForWslHostAdd(
         errorCode: code,
         errorParams: params,
         failureReason: 'leftover_server',
-        leftoverServerFiles: true
+        ...failedStepOf(error),
+        ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
       }
     }
     if (error instanceof WslOrcadLaunchDeferredError) {

@@ -3,6 +3,8 @@ import type { PreloadApi } from '../../../../preload/api-types'
 import {
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY,
+  GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
   GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
 } from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
@@ -116,7 +118,21 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
         state: 'opened'
       }),
     mergeMR: (args) => route(GITLAB_WEB_RPC_METHODS.mergeMR, args),
-    updateMR: (args) => route(GITLAB_WEB_RPC_METHODS.updateMR, args),
+    updateMR: async (args) => {
+      if (args.updates.draft) {
+        try {
+          return await transport.call(GITLAB_WEB_RPC_METHODS.updateMR, mapRepoPathArg(args), {
+            requiredCapability: GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY
+          })
+        } catch (error) {
+          if (!(error instanceof RuntimeCapabilityMissingError)) {
+            throw error
+          }
+          return { ok: false, error: GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE }
+        }
+      }
+      return route(GITLAB_WEB_RPC_METHODS.updateMR, args)
+    },
     updateMRReviewers: (args) => route(GITLAB_WEB_RPC_METHODS.updateMRReviewers, args),
     addMRComment: (args) => route(GITLAB_WEB_RPC_METHODS.addMRComment, args),
     addMRInlineComment: (args) => route(GITLAB_WEB_RPC_METHODS.addMRInlineComment, args),

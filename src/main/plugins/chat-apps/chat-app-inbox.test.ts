@@ -742,13 +742,6 @@ it('believes only the app about who was tagged, and only in a message it lets in
   expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')
 })
 
-it('goes on treating a group as one when it is called a direct chat later', async () => {
-  await startOrca()
-  await write({ addressed: 'nobody' })
-  await write({ chat: { id: 'room:1', kind: 'direct' }, addressed: 'nobody' })
-  expect(taken).toEqual([])
-})
-
 it('takes nothing in, sends nothing and writes nothing while the switch is off', async () => {
   const { state } = await startOrca()
   await dm({ id: 'q1' })
@@ -865,25 +858,33 @@ it('starts something new for a message with the number of one from before the mo
   const there = { chat: { id: 'room:2', kind: 'group' as const } }
   await write({ ...there, id: '5' })
   await write({ ...there, id: '6', replyTo: { id: '5' } })
+  expect(taken).toHaveLength(3)
   const [before, after, reply] = taken.map(({ session }) => session)
   expect(after).not.toBe(before)
   expect(reply).toBe(after)
 })
 
+// Else whoever joins reads what the bot tells one person, and can ask without being allowed there.
+it('takes nothing from a chat of two that somebody joined, and says so only in Orca', async () => {
+  await startOrca()
+  await dm()
+  world.plugin.posts = []
+  await write({ chat: { id: 'dm', kind: 'group' } })
+  await dm({ addressed: 'me' })
+  await world.plugin.last.input.listener.moved('room:1', 'dm')
+  expect(taken).toHaveLength(1)
+  expect(world.plugin.posts).toEqual([])
+})
+
 it('moves no chat of two, and nothing into a chat that is known', async () => {
   bot.members = [...bot.members, { ...member(MAYA), id: 'room:1', kind: 'group' }]
   await startOrca()
-  await write()
-  await write({ chat: { id: 'room:3', kind: 'group' } })
-  await dm({ id: 'd1' })
-  const { listener } = world.plugin.last.input
-  // Called a group later, it is still a chat of two.
-  await write({ id: 'd2', chat: { id: 'dm', kind: 'group' }, addressed: 'nobody' })
-  await listener.moved('dm', 'room:9')
-  await listener.moved('room:1', 'room:3')
+  await Promise.all([write(), write({ chat: { id: 'room:3', kind: 'group' } }), dm()])
+  await world.plugin.last.input.listener.moved('dm', 'room:9')
+  await world.plugin.last.input.listener.moved('room:1', 'room:3')
   await write({ sender: BEN, chat: { id: 'room:3', kind: 'group' } })
   await write({ sender: BEN, chat: { id: 'room:9', kind: 'group' } })
-  expect(taken).toHaveLength(4)
+  expect(taken).toHaveLength(3)
   await write({ sender: BEN })
-  expect(taken).toHaveLength(5)
+  expect(taken).toHaveLength(4)
 })
