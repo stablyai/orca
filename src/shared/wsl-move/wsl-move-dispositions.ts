@@ -52,6 +52,10 @@ export const PERSISTED_STATE_DISPOSITIONS = {
     note: 'Local repos do write `local:<probe path>` keys; recompute for the Linux probe path, never string-map.'
   }),
   mobileClientTabSelectionsByDeviceId: moveDisposition(37),
+  terminalConversationCopies: notApplicableDisposition(
+    62,
+    'Copies belong to their recording host.'
+  ),
   worktreeMeta: moveDisposition(11),
   worktreeMetaByIdentity: moveDisposition(15, {
     note: 'Readers prefer the identity row, and some rows exist only there: the effective metadata moves.'

@@ -1,3 +1,4 @@
+import { isLocalHookConnectionId } from '#shared/agent-hook-listener/transport/wsl-hook-relay-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { commitRuntimeSessionEdit } from './worktree-terminal-stop'
 import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
@@ -131,6 +132,24 @@ export class AgentResumeRecords {
 
   // Main records accepted status for its panes even without windows, preserving window resume rules; serialize writes so statuses read prior records.
   recordStatus(row: AgentStatusIpcPayload): void {
+    // Capture the host's launch while it still owns the pane, including identity-only reports.
+    if (
+      row.providerSession?.id &&
+      row.agentType &&
+      !row.structuredHost &&
+      isLocalHookConnectionId(row.connectionId)
+    ) {
+      const launch = this.host.getLaunchStatementForPaneKey(row.paneKey, row)
+      const workspace = this.host.getTerminalWorktreeIdForPaneKey(row.paneKey) ?? row.worktreeId
+      if (launch && workspace) {
+        this.store?.parts.terminalConversationCopies?.remember(
+          workspace,
+          row.agentType,
+          row.providerSession.id,
+          launch.agentCopy
+        )
+      }
+    }
     const status = resumeStatusFromHookRow(row, this.previousHookStatusByPaneKey.get(row.paneKey))
     if (!status) {
       return

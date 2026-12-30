@@ -1,3 +1,4 @@
+import { withTerminalConversationCopy } from './structured-agent-session-create-prepared'
 import { findAgentCopy } from '#shared/agent-launch/catalog/agent-copies'
 import { structuredAgentRuntimeMetadata } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { isHostShuttingDown } from '../../../../../host/host-shutdown-state'
@@ -256,6 +257,7 @@ export async function handleStructuredAgentSessionCreateSupport(
   ctx: RpcContext
 ): Promise<RpcResultByMethod['agentSession.createSupport'] & { installation?: never }> {
   requireStructuredCreateSupportAdmission(ctx, params.agent, params.resumeFrom !== undefined)
+  params = withTerminalConversationCopy(ctx.runtime.parts.host, params)
   // The installed release stays host-side: the reply keeps its released shape.
   const { installation: _installation, ...support } = await resolveCreateSupport(params, ctx).catch(
     rethrowWslOfflineCoded

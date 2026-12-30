@@ -22,6 +22,7 @@ export type RuntimeStoreParts = {
   bots: StorePart<'bots'>
   metadata: StorePart<'metadata'>
   projects: StorePart<'projects'>
+  terminalConversationCopies?: StorePart<'terminalConversationCopies'>
   mobileTabSelections?: Partial<StorePart<'mobileTabSelections'>>
 }
 

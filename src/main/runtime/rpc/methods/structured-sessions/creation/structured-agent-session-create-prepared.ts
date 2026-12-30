@@ -18,6 +18,24 @@ export type PreparedStructuredAgentSessionCreate = {
   atRest?: StructuredAgentSessionCreateOptions
 }
 
+// Phones and Session History send just the conversation, even after the terminal has closed.
+export function withTerminalConversationCopy<
+  T extends {
+    agent: string
+    worktree: string
+    agentCopy?: string
+    resumeFrom?: { providerSessionId: string }
+  }
+>(runtime: Pick<OrcaRuntimeService['parts']['host'], 'requireStore'>, request: T): T {
+  if (!request.resumeFrom || request.agentCopy) {
+    return request
+  }
+  const copies = runtime.requireStore().parts.terminalConversationCopies
+  const workspace = request.worktree.replace(/^id:/, '')
+  const agentCopy = copies?.get(workspace, request.agent, request.resumeFrom.providerSessionId)
+  return agentCopy ? { ...request, agentCopy } : request
+}
+
 /**
  * The named agent copy the chat runs as; one this host lacks refuses before anything exists. A fork
  * runs as its source's copy, so one that names another is malformed, refused before the source is copied.

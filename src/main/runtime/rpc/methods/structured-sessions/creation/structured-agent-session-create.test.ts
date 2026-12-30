@@ -1,3 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { Store } from '../../../../../persistence/loading-store/store'
+import {
+  closeTestStores,
+  createSqliteTestStore
+} from '../../../../../persistence/persistence-test-harness'
+import { AgentResumeRecords } from '../../../../terminal/stop/agent-resume-records'
 import { describe, expect, it, vi } from 'vitest'
 import { isAgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { resolveUncommittedStructuredCreate } from './structured-agent-session-precommit-refusal'
@@ -107,4 +116,62 @@ it.each(['replay', 'resume'])('keeps the turned-off copy on chat %s', async (kin
   }
   const prepared = await prepareStructuredAgentSessionCreateForWorktree(args)
   expect(prepared.attachParams.agentCopy).toBe('claude.source')
+})
+
+it('adopts the recorded terminal copy without a client hint after the pane and host are gone', async () => {
+  const root = mkdtempSync(join(tmpdir(), 'copy-adoption-'))
+  const dataFile = join(root, 'orca-data.json')
+  try {
+    const store = createSqliteTestStore(Store, { dataFile })
+    store.updateSettings(settings)
+    const paneKey = 'tab:22222222-2222-4222-8222-222222222222'
+    const records = new AgentResumeRecords({
+      getStore: () => store,
+      getTerminalWorktreeIdForPaneKey: () => 'wt-1',
+      getWorkspaceSessionHostIdForWorktree: () => 'local',
+      getWorkspaceSessionHostIdsForTab: () => ['local'],
+      getLaunchStatementForPaneKey: () => ({
+        agentCopy: 'claude.source',
+        agentArgs: '',
+        agentEnv: {}
+      })
+    })
+    records.recordStatus({
+      paneKey,
+      agentType: 'claude',
+      state: 'working',
+      prompt: '',
+      connectionId: null,
+      receivedAt: 1,
+      stateStartedAt: 1,
+      providerSession: { key: 'session_id', id: 'existing' }
+    })
+    records.retireExited(paneKey, 2)
+    await records.inOrder(async () => {})
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+    const reopened = createSqliteTestStore(Store, { dataFile })
+    const args = forkArgs()
+    delete args.forkFrom
+    args.resumeFrom = { providerSessionId: 'existing' }
+    args.runtime.parts.host.requireStore = () => reopened
+    Object.assign(args.runtime.parts.chatHost, {
+      resolveStructuredAgentSessionCreateIntent: async () => ({
+        location: { workspaceId: 'wt-1' },
+        provider: 'claude',
+        agent: 'claude'
+      })
+    })
+    const resume = async () =>
+      (await prepareStructuredAgentSessionCreateForWorktree(args)).attachParams
+    expect((await resume()).agentCopy).toBe('claude.source')
+    args.worktree = 'id:wt-2'
+    expect((await resume()).agentCopy).toBeUndefined()
+    args.worktree = 'id:wt-1'
+    args.resumeFrom = { providerSessionId: 'unrelated' }
+    expect((await resume()).agentCopy).toBeUndefined()
+  } finally {
+    await closeTestStores()
+    rmSync(root, { recursive: true, force: true })
+  }
 })
