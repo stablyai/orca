@@ -23152,7 +23152,8 @@
         "modelRequiresCliVersion": "{{model}}에는 {{cli}} {{minVersion}} 이상이 필요합니다.",
         "modelRequiresNewerCli": "{{model}}에는 더 새로운 버전의 {{cli}}가 필요합니다.",
         "cliUpdatedSendAgain": "{{cli}}가 업데이트되었습니다. 다시 보내세요.",
-        "cliUpdatedNewChat": "{{cli}}가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요."
+        "cliUpdatedNewChat": "{{cli}}가 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
+        "learnMore": "자세히 알아보기"
       },
       "providerFrame": {
         "byteCount_one": "{{count}}바이트",

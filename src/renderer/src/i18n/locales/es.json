@@ -23601,7 +23601,8 @@
         "modelRequiresCliVersion": "{{model}} requiere {{cli}} {{minVersion}} o posterior.",
         "modelRequiresNewerCli": "{{model}} requiere una versión más reciente de {{cli}}.",
         "cliUpdatedSendAgain": "{{cli}} actualizada. Vuelve a enviar.",
-        "cliUpdatedNewChat": "{{cli}} actualizada. Inicia un chat nuevo para usar la nueva versión."
+        "cliUpdatedNewChat": "{{cli}} actualizada. Inicia un chat nuevo para usar la nueva versión.",
+        "learnMore": "Más información"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",

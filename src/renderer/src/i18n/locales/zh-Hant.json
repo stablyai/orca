@@ -23945,7 +23945,8 @@
         "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更新版本。",
         "modelRequiresNewerCli": "{{model}} 需要較新版本的 {{cli}}。",
         "cliUpdatedSendAgain": "{{cli}} 已更新。請重新傳送。",
-        "cliUpdatedNewChat": "{{cli}} 已更新。開始新對話即可使用新版本。"
+        "cliUpdatedNewChat": "{{cli}} 已更新。開始新對話即可使用新版本。",
+        "learnMore": "瞭解更多"
       },
       "composer": {
         "planMode": "計畫",

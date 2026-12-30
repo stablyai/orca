@@ -23960,7 +23960,8 @@
         "stopDetailStopped": "The app stopped on {{machine}}.",
         "stopDetailClosed": "The app was closed on {{machine}}.",
         "stopDetail": "This response was interrupted on {{machine}}.",
-        "stopDetailContinued": "The agent was asked to continue."
+        "stopDetailContinued": "The agent was asked to continue.",
+        "learnMore": "Learn more"
       },
       "composer": {
         "send": "Send",

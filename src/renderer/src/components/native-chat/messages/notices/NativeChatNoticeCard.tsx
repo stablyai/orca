@@ -12,6 +12,7 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatNoticeTone } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import type { NativeChatDetailsParts } from '../diagnostics/NativeChatProviderDetails'
+import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { nativeChatNoticeWords, type NativeChatNoticeWords } from './native-chat-notice-words'
 
 const TONES: Record<NativeChatNoticeTone | 'success', { icon: LucideIcon; color: string }> = {
@@ -28,6 +29,7 @@ export function NativeChatNoticeCard({
   action,
   recovery,
   details,
+  linked = false,
   messageId
 }: {
   tone: NativeChatNoticeTone | 'success'
@@ -39,6 +41,8 @@ export function NativeChatNoticeCard({
   recovery?: React.ReactNode
   /** The raw report, behind Details. */
   details?: NativeChatDetailsParts | null
+  /** Words and report are the agent's own chat text, so their links work as they do there. */
+  linked?: boolean
   messageId?: string
 }): React.JSX.Element {
   const t = useTranslate()
@@ -80,7 +84,12 @@ export function NativeChatNoticeCard({
             {/* A narrow card keeps Details beside words that fit on its line, else below them. */}
             <div className="min-w-0 flex-1 select-text whitespace-pre-wrap py-1 [overflow-wrap:anywhere] @max-sm:basis-auto">
               {title ? <p className="font-medium text-chat-foreground-strong">{title}</p> : null}
-              {detail ? (
+              {detail && linked ? (
+                <NativeChatMarkdown
+                  content={detail}
+                  className={cn(title && 'mt-0.5 text-chat-foreground-faint')}
+                />
+              ) : detail ? (
                 <p className={cn(title && 'mt-0.5 text-chat-foreground-faint')}>{detail}</p>
               ) : null}
             </div>
@@ -109,7 +118,7 @@ export function NativeChatNoticeCard({
           data-native-chat-code-content
           className="scrollbar-sleek max-h-64 overflow-auto whitespace-pre-wrap border-t border-chat-code-border py-3 pr-3.5 pl-10 font-mono text-chat-code text-chat-foreground-faint [overflow-wrap:anywhere]"
         >
-          {details.body}
+          {linked ? <NativeChatMarkdown content={details.body} /> : details.body}
         </pre>
       ) : null}
     </div>

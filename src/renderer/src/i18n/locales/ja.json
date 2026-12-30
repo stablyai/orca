@@ -23150,7 +23150,8 @@
         "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
         "modelRequiresNewerCli": "{{model}} には新しい {{cli}} が必要です。",
         "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
-        "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使うには新規チャットを開始してください。"
+        "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使うには新規チャットを開始してください。",
+        "learnMore": "詳しく見る"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト",

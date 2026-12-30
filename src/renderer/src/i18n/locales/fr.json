@@ -24195,7 +24195,8 @@
         "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
         "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
         "cliUpdatedSendAgain": "{{cli}} mise à jour. Renvoyez.",
-        "cliUpdatedNewChat": "{{cli}} mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version."
+        "cliUpdatedNewChat": "{{cli}} mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version.",
+        "learnMore": "En savoir plus"
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",

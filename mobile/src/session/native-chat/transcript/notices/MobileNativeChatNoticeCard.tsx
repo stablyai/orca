@@ -21,6 +21,7 @@ import {
 } from '../kit/MobileNativeChatStatusCard'
 import { MONO_SIZE, scaledType } from '../messages/mobile-native-chat-message-styles'
 import { MobileNativeChatEventSheet } from '../messages/MobileNativeChatEventSheet'
+import { MobileNativeChatMarkdown } from '../message-content/MobileNativeChatMarkdown'
 import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 
@@ -51,6 +52,8 @@ export type MobileNativeChatNoticeCardProps = {
   actionNote?: string | null
   /** The host's own words, as code in the card's sheet. */
   details?: string | null
+  /** The details are the agent's own chat text, so their links work as they do there. */
+  linked?: boolean
   fontScale: number
   onLongPress?: () => void
 }
@@ -64,6 +67,7 @@ export function MobileNativeChatNoticeCard({
   action,
   actionNote,
   details,
+  linked = false,
   fontScale,
   onLongPress
 }: MobileNativeChatNoticeCardProps): React.JSX.Element {
@@ -114,7 +118,9 @@ export function MobileNativeChatNoticeCard({
           >
             {text}
           </Text>
-          {details ? (
+          {details && linked ? (
+            <MobileNativeChatMarkdown content={details} />
+          ) : details ? (
             <View style={toolStyles.codeBox}>
               <Text
                 selectable={INLINE_TEXT_SELECTION}

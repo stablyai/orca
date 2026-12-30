@@ -23946,7 +23946,8 @@
         "modelRequiresCliVersion": "{{model}}, {{cli}} {{minVersion}} veya daha yeni bir sürüm gerektirir.",
         "modelRequiresNewerCli": "{{model}}, daha yeni bir {{cli}} sürümü gerektirir.",
         "cliUpdatedSendAgain": "{{cli}} güncellendi. Yeniden gönderin.",
-        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın."
+        "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
+        "learnMore": "Daha fazla bilgi"
       },
       "composer": {
         "planMode": "Planla",

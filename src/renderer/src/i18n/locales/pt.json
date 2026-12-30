@@ -24936,7 +24936,8 @@
         "modelRequiresCliVersion": "{{model}} requer {{cli}} {{minVersion}} ou posterior.",
         "modelRequiresNewerCli": "{{model}} requer uma versão mais recente de {{cli}}.",
         "cliUpdatedSendAgain": "{{cli}} atualizada. Envie novamente.",
-        "cliUpdatedNewChat": "{{cli}} atualizada. Inicie um novo chat para usar a nova versão."
+        "cliUpdatedNewChat": "{{cli}} atualizada. Inicie um novo chat para usar a nova versão.",
+        "learnMore": "Saiba mais"
       },
       "composer": {
         "planMode": "Planejar",

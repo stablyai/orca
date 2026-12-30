@@ -24742,7 +24742,8 @@
         "modelRequiresCliVersion": "{{model}} требует {{cli}} {{minVersion}} или новее.",
         "modelRequiresNewerCli": "{{model}} требует более новую версию {{cli}}.",
         "cliUpdatedSendAgain": "{{cli}} обновлён. Отправьте сообщение снова.",
-        "cliUpdatedNewChat": "{{cli}} обновлён. Начните новый чат, чтобы использовать новую версию."
+        "cliUpdatedNewChat": "{{cli}} обновлён. Начните новый чат, чтобы использовать новую версию.",
+        "learnMore": "Подробнее"
       },
       "composer": {
         "planMode": "Планирование",
