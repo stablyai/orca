@@ -18,6 +18,7 @@ type UseNativeChatComposerHandleArgs = Parameters<typeof useNativeChatTypedInser
     pastedTextEditor: (() => NativeChatComposerInput | null) | null
     /** Text this long pastes as a "Pasted text" file; defaults to chat's. */
     longPasteThreshold?: number
+    preparingDrop?: boolean
   }
 
 /** Expose typed/pasted insertion to pane routing and return the paste handler. */
@@ -76,6 +77,7 @@ export function useNativeChatComposerHandle(
   const {
     handlePaste: handlePasteEvent,
     pasteFromClipboard,
+    clipboardReads,
     ...pasteParts
   } = useNativeChatComposerPaste({
     ...pasteArgs,
@@ -105,6 +107,12 @@ export function useNativeChatComposerHandle(
       replaceText,
       insertPastedText: insertPastedTextOrFile,
       acceptsText,
+      canRestoreText: () =>
+        acceptsText() &&
+        !isComposing() &&
+        !args.preparingDrop &&
+        clipboardReads.current === 0 &&
+        textareaRef.current?.value === '',
       appendText,
       handlePasteEvent,
       pasteFromClipboard,
@@ -116,6 +124,8 @@ export function useNativeChatComposerHandle(
       isComposing,
       focus,
       args.resend,
+      args.preparingDrop,
+      clipboardReads,
       insertTypedText,
       replaceText,
       insertPastedTextOrFile,

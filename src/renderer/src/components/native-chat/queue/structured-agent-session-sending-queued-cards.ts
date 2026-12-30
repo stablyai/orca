@@ -1,4 +1,6 @@
 import { toast } from 'sonner'
+import { nativeChatAttachmentPaths } from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { nativeChatReplyQuoteOf } from '#shared/native-chat/input/quotes/native-chat-reply-quote'
 import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionQueuedMessage } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
@@ -210,7 +212,36 @@ export async function sendQueuedMessageCard(args: {
   }
 }
 
+function recoverableQueueText(body: AgentSessionQueuedMessage['body']): string | undefined {
+  const personal =
+    body.role === 'user' && !body.from && !body.origin && body.typedBy?.by !== 'agent'
+  const [block] = body.blocks
+  if (
+    !personal ||
+    body.command ||
+    body.sentAs ||
+    body.skills?.length ||
+    body.quoted?.length ||
+    body.blocks.length !== 1 ||
+    block?.type !== 'text'
+  ) {
+    return
+  }
+  const { text } = block
+  if (
+    !text.trim() ||
+    text.trimStart().startsWith('/') ||
+    nativeChatReplyQuoteOf(text) ||
+    nativeChatAttachmentPaths(text).length > 0
+  ) {
+    return
+  }
+  return text
+}
+
 export async function deleteQueuedMessageCard(args: {
+  onDeleted?: (text: string) => void
+  sending?: readonly StructuredAgentSessionPendingSend[]
   sessionId: string
   messageId: string
   cards: readonly QueuedMessageCard[]
@@ -244,6 +275,27 @@ export async function deleteQueuedMessageCard(args: {
   }
   if (args.isCurrent() && result && !result.deleted && result.disposition === 'dispatched') {
     alreadySentQueuedMessageNotice()
+  }
+  // 삭제 응답에는 본문이 없으므로 클릭 당시의 카드만 사용한다.
+  if (args.onDeleted && result?.deleted && result.messageId === args.messageId) {
+    const message = args.queuedMessages?.find((entry) => entry.messageId === args.messageId)
+    if (message?.unattended || message?.itemOwner) {
+      return
+    }
+    // 대기열 목록이 갱신되기 전에 삭제한 경우 같은 요청의 전송 사본을 쓴다.
+    const body =
+      message?.body ??
+      args.sending?.find(
+        (entry) =>
+          entry.clientMessageId === args.messageId &&
+          entry.delivery === 'queue-if-active' &&
+          !entry.callerKeepsText &&
+          !entry.usageLimitContinuationOfTurnItemId
+      )?.body
+    const text = body && recoverableQueueText(body)
+    if (text !== undefined) {
+      args.onDeleted(text)
+    }
   }
 }
 

@@ -1,3 +1,4 @@
+import { useQueuedTextRecovery, type QueueRecoveryTarget } from './use-queued-text-recovery'
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
 import { QueuedMessagesBlockedReason } from './NativeChatQueuedMessageRowTools'
 import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -30,6 +31,7 @@ import { NATIVE_CHAT_QUEUE_FULL_ROWS, useNativeChatQueueRoom } from './use-nativ
 /** Keep host-held drafts outside the transcript until consumed; keep the live region mounted for the first card. */
 export function NativeChatQueuedMessageList({
   controller,
+  recovery,
   chatWorktreeId,
   agentName,
   statedFailures,
@@ -40,6 +42,7 @@ export function NativeChatQueuedMessageList({
   editAttachTo
 }: {
   controller: StructuredAgentSessionQueuedMessagesController
+  recovery?: QueueRecoveryTarget
   /** Where a card's sender is opened from; null shows it unlinked. */
   chatWorktreeId: string | null
   agentName?: string
@@ -94,6 +97,8 @@ export function NativeChatQueuedMessageList({
     }
   }
   const editing = controller.editor !== undefined
+  const { captureDeletion, notice } = useQueuedTextRecovery(recovery, blocked, editing)
+  const recoveryShown = notice !== null
   // An editor opened elsewhere (Edit on a waiting agent message in the transcript) must be seen;
   // once open, the person may still fold the list.
   const [editSeen, setEditSeen] = useState(editing)
@@ -153,7 +158,7 @@ export function NativeChatQueuedMessageList({
     if (regionRef.current) {
       invalidateNativeChatDockFit(regionRef.current)
     }
-  }, [cards.length, editing, rowCap, userOpen, showAll, expanded])
+  }, [cards.length, editing, rowCap, userOpen, showAll, expanded, recoveryShown])
   // Refocus only if focus stayed on the queue; an active prompt card takes priority over the composer.
   const refocusAfter = (action: Promise<unknown>): void =>
     refocusAfterQueueAction(action, queueRef.current ?? regionRef.current, focusComposer)
@@ -303,7 +308,14 @@ export function NativeChatQueuedMessageList({
                           : undefined
                       }
                       onSteer={() => refocusAfter(controller.steer(card.messageId))}
-                      onDelete={() => refocusAfter(controller.remove(card.messageId))}
+                      onDelete={(personal) =>
+                        refocusAfter(
+                          controller.remove(
+                            card.messageId,
+                            personal ? captureDeletion() : undefined
+                          )
+                        )
+                      }
                       onEdit={
                         controller.editCapable
                           ? () => void controller.edit(card.messageId)
@@ -367,6 +379,7 @@ export function NativeChatQueuedMessageList({
           ) : null}
         </div>
       </Collapse>
+      {notice}
     </div>
   )
 }
