@@ -12,7 +12,7 @@ import {
 } from './mobile-bot-row-line'
 import { useMobileBotUsageLimitStop } from './core/use-mobile-bot-usage-limit-stop'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
-import { spacing, type } from '../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { AgentSpinner } from '../agents/presentation/AgentSpinner'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -188,7 +188,7 @@ export function MobileBotHomeRow({
               accessibilityLabel={fold.label}
               accessibilityState={{ expanded: !view.lineageCollapsed }}
               aria-expanded={!view.lineageCollapsed}
-              style={styles.fold}
+              style={({ pressed }) => [styles.fold, pressed && pressedStyle]}
             >
               {view.lineageCollapsed ? (
                 // The status of its most urgent live workspace, then how many it has in all.
