@@ -237,12 +237,22 @@ export function TabBarQuickCommandsMenuContent({
           const pinButton = content.querySelector<HTMLButtonElement>(
             '[role="option"][aria-selected="true"] [data-quick-command-pin]'
           )
+          const source = searchInput ?? content
+          const focusedPin =
+            event.target instanceof Element
+              ? event.target.closest<HTMLButtonElement>('[data-quick-command-pin]')
+              : null
+          // Pointer movement can highlight another row while focus stays on the old star.
+          if (focusedPin && focusedPin !== pinButton) {
+            event.preventDefault()
+            source.focus()
+            return
+          }
           if (!showSearch && !pinButton) {
             return
           }
-          const source = searchInput ?? content
           const buttons = pinButton ? [pinButton, ...addButtons] : addButtons
-          const current = event.target === pinButton ? pinButton : addButton
+          const current = focusedPin ?? addButton
           let nextTarget: HTMLElement | undefined
           if (current) {
             const step = event.shiftKey ? -1 : 1
