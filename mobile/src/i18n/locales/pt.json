@@ -703,6 +703,8 @@
       "modelRequiresNewerCli": "O {{model}} requer uma versão mais recente do {{cli}}.",
       "cliUpdatedSendAgain": "O {{cli}} foi atualizado. Envie novamente.",
       "cliUpdatedNewChat": "O {{cli}} foi atualizado. Inicie um novo chat para usar a nova versão.",
+      "cliUpdated": "{{cli}} foi atualizado.",
+      "cliUpdatedSendMessage": "{{cli}} foi atualizado. Envie uma mensagem para continuar.",
       "stoppedManually": "Interrompido manualmente",
       "permissionDenied": "{{agent}} negou a permissão. Ver detalhes.",
       "safetyReviewApproved": "{{agent}} aprovou esta ação. Ver detalhes.",

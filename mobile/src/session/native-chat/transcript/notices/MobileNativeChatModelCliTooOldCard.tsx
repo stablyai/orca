@@ -51,6 +51,14 @@ function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Tr
         '{{cli}} updated. Start a new chat to use the new version.',
         words.values
       )
+    case 'updatedOnly':
+      return t('chat.notice.cliUpdated', '{{cli}} updated.', words.values)
+    case 'updatedSendMessage':
+      return t(
+        'chat.notice.cliUpdatedSendMessage',
+        '{{cli}} updated. Send a message to continue.',
+        words.values
+      )
   }
 }
 

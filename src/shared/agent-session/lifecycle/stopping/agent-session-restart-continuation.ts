@@ -66,3 +66,9 @@ export const AGENT_SESSION_UPDATE_NOTES: ReadonlyMap<string, string> = new Map([
   ],
   [AGENT_SESSION_RESTART_NOT_CONNECTED_NOTE, AGENT_SESSION_UPDATE_NOT_CONNECTED_NOTE]
 ])
+
+const UPDATE_NOTE_TEXTS: ReadonlySet<string> = new Set(AGENT_SESSION_UPDATE_NOTES.values())
+
+export function isAgentSessionUpdateNote(text: string): boolean {
+  return UPDATE_NOTE_TEXTS.has(text)
+}

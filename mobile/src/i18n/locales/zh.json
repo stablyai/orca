@@ -630,6 +630,8 @@
       "modelRequiresNewerCli": "{{model}} 需要更高版本的 {{cli}}",
       "cliUpdatedSendAgain": "{{cli}} 已更新。请重新发送。",
       "cliUpdatedNewChat": "{{cli}} 已更新。请开始新聊天以使用新版本。",
+      "cliUpdated": "{{cli}} 已更新",
+      "cliUpdatedSendMessage": "{{cli}} 已更新，请发送一条消息来继续",
       "stoppedManually": "已手动停止",
       "permissionDenied": "{{agent}} 拒绝了权限。查看详情",
       "safetyReviewApproved": "{{agent}} 已批准此操作。查看详情",

@@ -701,6 +701,8 @@
       "modelRequiresNewerCli": "{{model}} には、より新しいバージョンの {{cli}} が必要です。",
       "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
       "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使用するには、新しいチャットを開始してください。",
+      "cliUpdated": "{{cli}} を更新しました。",
+      "cliUpdatedSendMessage": "{{cli}} を更新しました。続けるにはメッセージを送信してください。",
       "stoppedManually": "手動で停止しました",
       "permissionDenied": "{{agent}} が権限を拒否しました。詳細を表示。",
       "safetyReviewApproved": "{{agent}} がこの操作を承認しました。詳細を表示。",

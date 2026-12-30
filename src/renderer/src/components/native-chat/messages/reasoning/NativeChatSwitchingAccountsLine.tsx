@@ -18,6 +18,7 @@ import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session
 import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { structuredAgentTurnAnchors } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
+import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 import { useNativeChatOrcaStopView } from '../notices/native-chat-orca-stop-context'
 
 /** While another saved account may take a usage-limit turn over, a divider under it says so, where
@@ -82,7 +83,7 @@ export function NativeChatSwitchingAccountsLine({
   )
 }
 
-/** The held turn shows no Failed bar while another account may still take it over. */
+/** No Failed bar for a turn another account may still take over, or a refused one the chat got past. */
 export function useNativeChatHeldSettledTurns(
   settledTurns: NativeChatSettledTurns | undefined,
   items: readonly AgentJournalRenderItem[] | undefined,
@@ -90,15 +91,24 @@ export function useNativeChatHeldSettledTurns(
   latestTurn: AgentSessionLatestTurn | null | undefined
 ): NativeChatSettledTurns | undefined {
   const held = useNativeChatOrcaStopView().usageLimitSwitchHold?.turnItemId
+  const refused = useNativeChatHostSetupView()?.refusedModels?.quietTurns
   // Anchors never read reply text, so a streaming reply keeps the memo.
   const rows = items ? rowsBesideStreamedText(items) : undefined
   return useMemo(() => {
-    const anchor =
-      held && rows ? structuredAgentTurnAnchors(rows, submissions, latestTurn).get(held) : null
-    return anchor && settledTurns?.get(anchor)
-      ? new Map(settledTurns).set(anchor, null)
-      : settledTurns
-  }, [held, rows, submissions, latestTurn, settledTurns])
+    const quiet = [...(held ? [held] : []), ...(refused ?? [])]
+    if (quiet.length === 0 || !rows || !settledTurns) {
+      return settledTurns
+    }
+    const anchors = structuredAgentTurnAnchors(rows, submissions, latestTurn)
+    const shown = new Map(settledTurns)
+    for (const turn of quiet) {
+      const anchor = anchors.get(turn)
+      if (anchor && shown.get(anchor)) {
+        shown.set(anchor, null)
+      }
+    }
+    return shown
+  }, [held, refused, rows, submissions, latestTurn, settledTurns])
 }
 
 /** An automatic account switch across the transcript: shimmering while Orca switches, then where

@@ -1058,6 +1058,8 @@
       "modelRequiresNewerCli": "{{model}}에는 더 최신 버전의 {{cli}}이(가) 필요합니다.",
       "cliUpdatedSendAgain": "{{cli}}이(가) 업데이트되었습니다. 다시 보내세요.",
       "cliUpdatedNewChat": "{{cli}}이(가) 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",
+      "cliUpdated": "{{cli}}가 업데이트되었습니다.",
+      "cliUpdatedSendMessage": "{{cli}}가 업데이트되었습니다. 메시지를 보내 계속하세요.",
       "stoppedManually": "수동으로 중지됨",
       "permissionDenied": "{{agent}}이(가) 권한을 거부했습니다. 세부 정보 보기.",
       "safetyReviewApproved": "{{agent}}이(가) 이 작업을 승인했습니다. 세부 정보 보기.",

@@ -33,7 +33,9 @@ export type AgentCliUpdateView = {
 /** One agent's CLI update on one host, read from the state the status bar item also shows. */
 export function useAgentCliUpdate(
   target: RuntimeClientTarget | null | undefined,
-  agent: string | undefined
+  agent: string | undefined,
+  /** The chat whose refused request its host carries on once `start` lands. */
+  sessionId?: string
 ): AgentCliUpdateView {
   const key = target ? agentCliUpdateHostKey(target) : null
   const supported = agent !== undefined && isAgentCliUpdateAgent(agent) ? agent : null
@@ -44,8 +46,10 @@ export function useAgentCliUpdate(
     () =>
       key === null || supported === null
         ? Promise.resolve(false)
-        : useAppStore.getState().runAgentCliUpdate(agentCliUpdateHostTarget(key), supported),
-    [key, supported]
+        : useAppStore
+            .getState()
+            .runAgentCliUpdate(agentCliUpdateHostTarget(key), supported, sessionId),
+    [key, supported, sessionId]
   )
   const openFailure = useCallback(
     (tryAgain?: () => unknown) => {

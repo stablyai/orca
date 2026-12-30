@@ -654,6 +654,8 @@
       "modelRequiresNewerCli": "{{model}} için daha yeni bir {{cli}} sürümü gerekir.",
       "cliUpdatedSendAgain": "{{cli}} güncellendi. Tekrar gönderin.",
       "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın.",
+      "cliUpdated": "{{cli}} güncellendi.",
+      "cliUpdatedSendMessage": "{{cli}} güncellendi. Devam etmek için bir mesaj gönderin.",
       "stoppedManually": "Elle durduruldu",
       "permissionDenied": "{{agent}} izin vermedi. Ayrıntıları görüntüleyin.",
       "safetyReviewApproved": "{{agent}} bu işleme onay verdi. Ayrıntıları görüntüleyin.",

@@ -4399,6 +4399,8 @@
       "copyAndStartNewChat": "Copy & start new chat"
     },
     "notice": {
+      "cliUpdated": "{{cli}} updated.",
+      "cliUpdatedSendMessage": "{{cli}} updated. Send a message to continue.",
       "modelRequiresCliVersion": "{{model}} requires {{cli}} {{minVersion}} or later.",
       "modelRequiresNewerCli": "{{model}} requires a newer {{cli}}.",
       "cliUpdatedSendAgain": "{{cli}} updated. Send again.",

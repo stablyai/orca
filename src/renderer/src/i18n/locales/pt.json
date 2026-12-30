@@ -24911,6 +24911,8 @@
         "stopDetailContinued": "O agente recebeu o pedido para continuar.",
         "orcaStopCanContinue": "Você pode continuar nesta conversa.",
         "orcaStopUnnamedServer": "o servidor remoto",
+        "cliUpdated": "{{cli}} foi atualizado.",
+        "cliUpdatedSendMessage": "{{cli}} foi atualizado. Envie uma mensagem para continuar.",
         "updateContinued": "O agente recebeu o pedido para continuar.",
         "updateContinueRefused": "Este chat não pôde continuar. Envie uma mensagem para continuar.",
         "updateContinueUnconfirmed": "Este agente recebeu o pedido para continuar após a atualização, mas não há confirmação de que continuou. Confira a última resposta dele antes de enviar outra mensagem.",

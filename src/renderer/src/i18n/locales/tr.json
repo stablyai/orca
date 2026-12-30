@@ -23925,6 +23925,8 @@
         "forkedFrom": "Çatallandığı kaynak",
         "forkedFromUnknown": "Başka bir sohbetten çatallandı",
         "forkedFromSchedules": "Zamanlanmış görevler asıl sohbette kaldı.",
+        "cliUpdated": "{{cli}} güncellendi.",
+        "cliUpdatedSendMessage": "{{cli}} güncellendi. Devam etmek için bir mesaj gönderin.",
         "updateContinued": "Ajandan devam etmesi istendi.",
         "updateContinueRefused": "Bu sohbet sürdürülemedi. Devam etmek için bir mesaj gönderin.",
         "updateContinueUnconfirmed": "Güncellemenin ardından bu ajandan devam etmesi istendi ancak devam ettiği doğrulanmadı. Yeni bir mesaj göndermeden önce son yanıtını kontrol edin.",

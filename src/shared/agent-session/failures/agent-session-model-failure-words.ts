@@ -22,12 +22,26 @@ export function ownCliTooOld(fact: AgentSessionFailureFact | undefined): OwnCliT
 /** Which sentence the card says, and what fills it. */
 export function modelCliTooOldWords(
   { model, agent, minVersion }: OwnCliTooOld,
-  { updated = false, backgroundWork = false } = {}
+  {
+    updated = false,
+    backgroundWork = false,
+    goesOn
+  }: {
+    updated?: boolean
+    backgroundWork?: boolean
+    /** The host carries the refused request on; what it refused decides what the person does. */
+    goesOn?: 'turn' | 'unsent'
+  } = {}
 ) {
   const needs = minVersion ? ('requiresVersion' as const) : ('requiresNewer' as const)
   // Only an idle Codex is replaced by the updated one before the next message.
-  const settled =
-    agent === 'codex' && !backgroundWork ? ('updated' as const) : ('updatedNewChat' as const)
+  const settled = goesOn
+    ? goesOn === 'turn' && !backgroundWork
+      ? ('updatedSendMessage' as const)
+      : ('updatedOnly' as const)
+    : agent === 'codex' && !backgroundWork
+      ? ('updated' as const)
+      : ('updatedNewChat' as const)
   return {
     copy: updated ? settled : needs,
     values: {

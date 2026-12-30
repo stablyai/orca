@@ -23911,6 +23911,8 @@
         "stopDetailContinued": "Der Agent wurde gebeten, fortzufahren.",
         "orcaStopCanContinue": "Die Unterhaltung kann fortgesetzt werden.",
         "orcaStopUnnamedServer": "dem entfernten Server",
+        "cliUpdated": "{{cli}} wurde aktualisiert.",
+        "cliUpdatedSendMessage": "{{cli}} wurde aktualisiert. Eine Nachricht senden, um fortzufahren.",
         "updateContinued": "Der Agent wurde gebeten, fortzufahren.",
         "updateContinueRefused": "Dieser Chat konnte nicht fortgesetzt werden. Eine Nachricht senden, um ihn fortzusetzen.",
         "updateContinueUnconfirmed": "Dieser Agent wurde nach dem Update zum Fortfahren aufgefordert, eine Bestätigung dafür liegt aber nicht vor. Vor einer weiteren Nachricht seine letzte Antwort prüfen.",

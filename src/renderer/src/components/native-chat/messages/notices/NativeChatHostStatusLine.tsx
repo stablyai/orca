@@ -1,4 +1,5 @@
 import { useEffect } from 'react'
+import { CircleCheck } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
@@ -22,7 +23,7 @@ import {
 import { appStoreActions } from '@/store/actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { NativeChatNoticeCard } from './NativeChatNoticeCard'
+import { NativeChatNoticeCard, NativeChatNoticeLine } from './NativeChatNoticeCard'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 
 function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Translate): string {
@@ -131,34 +132,61 @@ function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Tr
         '{{cli}} updated. Start a new chat to use the new version.',
         words.values
       )
+    case 'updatedOnly':
+      return t('components.native-chat.notices.cliUpdated', '{{cli}} updated.', words.values)
+    case 'updatedSendMessage':
+      return t(
+        'components.native-chat.notices.cliUpdatedSendMessage',
+        '{{cli}} updated. Send a message to continue.',
+        words.values
+      )
   }
 }
 
 /** A model the person's own Claude Code or Codex is too old for. */
 export function NativeChatModelCliTooOldCard({
-  tooOld
+  tooOld,
+  rowId
 }: {
   tooOld: OwnCliTooOld
+  /** The transcript row that reports the refusal. */
+  rowId: string | undefined
 }): React.JSX.Element {
   const t = useTranslate()
   const setup = useNativeChatHostSetupView()
   const target = setup?.host
   const { agent } = tooOld
   // By the refusing agent: the chat may have switched to another since.
-  const view = useAgentCliUpdate(target, agent)
+  const waiting = setup?.refusedModels?.waiting
+  const refusal = waiting?.rowId === rowId ? waiting : undefined
+  const view = useAgentCliUpdate(target, agent, refusal?.sessionId)
   useEffect(() => {
     if (target) {
       void appStoreActions.checkAgentCliUpdatesOnOpen(target, { agents: [agent] })
     }
   }, [target, agent])
-  const { updated, update, run } = modelCliUpdateState(tooOld, view)
-  const words = modelCliTooOldWords(tooOld, { updated, backgroundWork: setup?.backgroundWork })
+  const { updated: installed, update, run } = modelCliUpdateState(tooOld, view)
+  const landing = refusal?.shows === 'landing'
+  const updated = installed && !landing
+  const words = modelCliTooOldWords(tooOld, {
+    updated,
+    backgroundWork: setup?.backgroundWork,
+    goesOn: refusal?.goesOn
+  })
   return (
     <CliUpdateCard
       text={modelCliTooOldText(words, t)}
       updated={updated}
-      update={update?.runnable ? { ...view, update, run } : null}
+      update={
+        landing
+          ? { ...view, run: { phase: 'running' } }
+          : update?.runnable
+            ? { ...view, update, run }
+            : null
+      }
       explained={update?.message}
+      goesOn={refusal !== undefined}
+      sendAgain={refusal?.sendAgain}
     />
   )
 }
@@ -167,14 +195,34 @@ function CliUpdateCard({
   text,
   updated,
   update,
-  explained
+  explained,
+  goesOn = false,
+  sendAgain
 }: {
   text: string
   updated: boolean
   update: AgentCliUpdateView | null
   explained: string | undefined
+  /** The chat goes on in place, so its update is one more line of the conversation. */
+  goesOn?: boolean
+  sendAgain?: { run: () => void; busy: boolean } | null
 }): React.JSX.Element {
   const t = useTranslate()
+  if (updated && goesOn) {
+    return sendAgain ? (
+      <NativeChatNoticeCard
+        tone="success"
+        words={text}
+        action={
+          <Button type="button" size="toolbar" disabled={sendAgain.busy} onClick={sendAgain.run}>
+            {t('components.native-chat.sharedHeld.sendAgain', 'Send again')}
+          </Button>
+        }
+      />
+    ) : (
+      <NativeChatNoticeLine icon={CircleCheck}>{text}</NativeChatNoticeLine>
+    )
+  }
   const running = update?.run?.phase === 'running' || update?.run?.phase === 'queued'
   const failed = update?.run?.phase === 'failed'
   return (
@@ -182,10 +230,11 @@ function CliUpdateCard({
       tone={updated ? 'success' : 'warning'}
       words={text}
       recovery={
-        explained ? (
-          <p className="select-text text-chat-foreground-faint">{explained}</p>
-        ) : update ? (
-          <>
+        explained ? <p className="select-text text-chat-foreground-faint">{explained}</p> : null
+      }
+      action={
+        update && !explained ? (
+          <div className="flex min-w-0 flex-row-reverse flex-wrap items-center gap-1.5 @max-sm:flex-row @max-sm:gap-x-4">
             <Button
               type="button"
               size="toolbar"
@@ -204,12 +253,13 @@ function CliUpdateCard({
                 type="button"
                 variant="ghost-destructive"
                 size="toolbar"
+                className="@max-sm:-ml-2.5"
                 onClick={() => update.openFailure()}
               >
                 {t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
               </Button>
             ) : null}
-          </>
+          </div>
         ) : null
       }
     />

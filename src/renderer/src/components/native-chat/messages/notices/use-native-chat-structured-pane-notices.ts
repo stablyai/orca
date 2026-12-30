@@ -20,6 +20,7 @@ import {
 import { useAntigravityChatAuthDetection } from '@/runtime/provider-accounts/sign-in/antigravity-chat-auth-detection'
 import { useAntigravityChatSignIn } from '@/components/provider-accounts/use-antigravity-chat-sign-in'
 import { isAntigravityGoogleMethod } from '@/components/provider-accounts/antigravity-chat-runtime-sign-in-policy'
+import { useNativeChatRefusedModels } from '../../host-access/use-native-chat-refused-models'
 import { useNativeChatAvailabilityNotice } from './use-native-chat-availability-notice'
 import { structuredSessionNotices } from './native-chat-structured-session-notices'
 import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
@@ -215,9 +216,15 @@ export function useNativeChatStructuredPaneNotices({
   // A new bot's setup card offers the kickoff's sign-in, so the composer doesn't repeat it.
   const shown = kickoffOwed ? notices.filter((notice) => notice.signIn === undefined) : notices
   const backgroundWork = controller.backgroundTasks.holdsWork
+  const refusedModels = useNativeChatRefusedModels({
+    ...props,
+    journalItems: controller.journalItems,
+    submissions: controller.submissions,
+    backgroundWork
+  })
   const rowSetup = useMemo(
-    () => ({ ...setup, signInInComposer, backgroundWork }),
-    [setup, signInInComposer, backgroundWork]
+    () => ({ ...setup, signInInComposer, backgroundWork, refusedModels }),
+    [setup, signInInComposer, backgroundWork, refusedModels]
   )
   return { setup: rowSetup, notices: shown }
 }

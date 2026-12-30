@@ -23917,6 +23917,8 @@
         "copyError": "Copy error",
         "orcaStopCanContinue": "You can continue in this conversation.",
         "orcaStopUnnamedServer": "the remote server",
+        "cliUpdated": "{{cli}} updated.",
+        "cliUpdatedSendMessage": "{{cli}} updated. Send a message to continue.",
         "updateContinued": "The agent was asked to continue.",
         "updateContinueRefused": "This chat couldn't continue. Send a message to continue it.",
         "updateContinueUnconfirmed": "This agent was asked to continue after the update, but there's no confirmation that it did. Check its latest reply before sending another message.",
