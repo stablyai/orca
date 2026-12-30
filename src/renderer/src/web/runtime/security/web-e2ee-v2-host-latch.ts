@@ -2,7 +2,7 @@ import {
   createPairedE2EEFramingPolicy,
   type PairedE2EEFramingPolicy,
   type PairedE2EEV2LatchStore
-} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-framing-policy'
 
 // Hosts (by pinned public key) that took capability-carrying v2 token auth from this browser.
 const STORAGE_KEY = 'orca.web.e2eeV2Hosts.v1'

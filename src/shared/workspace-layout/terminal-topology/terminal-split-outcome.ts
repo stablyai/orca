@@ -1,4 +1,4 @@
-export type TerminalSplitOutcomeData = {
+type TerminalSplitOutcomeData = {
   /** The new pane's leaf id: the split's operation id, and what `--retry-split` takes. */
   splitId: string
   tabId: string

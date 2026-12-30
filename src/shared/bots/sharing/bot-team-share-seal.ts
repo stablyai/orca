@@ -136,7 +136,7 @@ export function openBotTeamShareOffer(
 const ComputerCode = lazyZodSchema(() =>
   z.object({ v: z.literal(1), requestId: Id, pairingUrl: z.string().min(1) })
 )
-export type ComputerCode = z.infer<typeof ComputerCode>
+type ComputerCode = z.infer<typeof ComputerCode>
 
 /** The code sealed to the key of the phone's sign-in. */
 export function sealComputerCode(

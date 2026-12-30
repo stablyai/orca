@@ -1,8 +1,8 @@
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../shared/browser/navigation/browser-url'
-import type { BrowserGuestMetadata } from '../../../../../shared/browser/guest-lifecycle/browser-guest-metadata'
+} from '#shared/browser/navigation/browser-url'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
 
 export type PresentationState = {
   state?: BrowserGuestMetadata

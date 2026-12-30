@@ -5,8 +5,8 @@ import { withdrawClosedUnsavedFiles } from '@/lib/editor/unsaved-files/closed-un
 import { withSavedStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { useAppStore } from '@/store/index'
 import { drawsServerWorkspaceFrames } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { unsavedDraftFiles } from '../../../../../shared/workspace-session/repeated-editor-files'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { unsavedDraftFiles } from '#shared/workspace-session/repeated-editor-files'
 
 export function createReturnedWorkspaceTexts(environmentId: string): {
   noteGone: (workspaceKeys: readonly string[]) => void

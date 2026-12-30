@@ -1,6 +1,6 @@
-import { normalizeTagToVersion, type ReleaseChannel } from '../../../shared/updater/release-channel'
-import { updateDelayDaysToMs } from '../../../shared/updater/update-delay'
-import type { DelayedUpdate } from '../../../shared/updater/update-status-types'
+import { normalizeTagToVersion, type ReleaseChannel } from '#shared/updater/release-channel'
+import { updateDelayDaysToMs } from '#shared/updater/update-delay'
+import type { DelayedUpdate } from '#shared/updater/update-status-types'
 import { PROTOCOL_VERSION } from '../../daemon/protocol/daemon-protocol-version'
 import type { UpdateCheckVariant } from '../lifecycle/updater-types'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
@@ -16,7 +16,7 @@ import {
   releaseSelectionPolicy,
   type TeamUpdatePolicy
 } from './updater-release-policy'
-import type { RemoteServerUpdateInstallMode } from '../../../shared/remote-runtime/host-catalog/remote-server-update'
+import type { RemoteServerUpdateInstallMode } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import {
   getPlatformManifestStatus,
   isLinuxHeadlessServerTarget,
