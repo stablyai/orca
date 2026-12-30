@@ -24,6 +24,9 @@ export const LIST_FACE_SLOT = 32
 /** Where hairlines and text start in a group whose rows lead with a face. */
 export const LIST_FACE_INSET = LIST_ROW_PADDING + LIST_FACE_SLOT + spacing.md
 
+/** Past this a 180 pt value can leave the title less than one word's width. */
+const NARROW_VALUE_TEXT_SCALE = 1.4
+
 type ListRowProps = {
   title: string
   /** Drawn in place of the title's text, e.g. with a search's matches in bold; `title` stays its label. */
@@ -152,7 +155,8 @@ export function ListRow({
   const colors = useMobileColors()
   const listRowStyles = useThemedStyles(listRowStylesSheet)
   // Larger text wraps rather than cutting off what fits at the normal size.
-  const fewestLines = useSystemTextScale() > 1 ? 2 : 1
+  const textScale = useSystemTextScale()
+  const fewestLines = textScale > 1 ? 2 : 1
   const valueLines = Math.max(askedValueLines, fewestLines)
   const inertState = { disabled: disabled || busy, ...(busy && { busy }) }
   const rowStyle = [
@@ -231,7 +235,9 @@ export function ListRow({
             style={[
               listRowStyles.value,
               valueLines > 1 && listRowStyles.valueWrapped,
-              fewestLines > 1 && valueIcon === undefined && listRowStyles.valueNarrow,
+              textScale > NARROW_VALUE_TEXT_SCALE &&
+                valueIcon === undefined &&
+                listRowStyles.valueNarrow,
               compactText && listRowStyles.valueCompact,
               valueColor !== undefined && { color: valueColor }
             ]}
