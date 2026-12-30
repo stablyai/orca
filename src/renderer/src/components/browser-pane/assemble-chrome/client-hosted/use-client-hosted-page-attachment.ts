@@ -30,6 +30,8 @@ export type ClientHostedMissingGuestIntent = 'stop' | 'reload'
 type RetryState = 'idle' | 'pending' | 'waking'
 
 const noop = (): void => {}
+const READ_ERR = Symbol('viewer-read-error')
+const BG_REFRESH = { acceptCurrentSnapshot: true, background: true } as const
 const viewerListenersByEnv = new Map<string, Set<(viewer: unknown) => void>>()
 let stopViewerBridge: (() => void) | null = null
 
@@ -50,7 +52,7 @@ async function readOrReclaimViewer(envId: string, ready: () => boolean): Promise
 const readHostViewer = (envId: string) =>
   (
     window.api?.runtimeEnvironments?.browserClientHostViewer?.(envId) ?? Promise.resolve(null)
-  ).catch(() => null)
+  ).catch(() => READ_ERR)
 const watchContact = (envId: string, onContact: () => void): (() => void) => {
   let on = true
   const off = appRuntimeStatusSubscriptions().subscribeEntry(
@@ -92,7 +94,9 @@ function watchViewerReturn(envId: string, initial: unknown, observedAbsent: bool
       if (!armed || returned) {
         return (fire(), noop)
       }
-      void (sawAbsent && catchUp && readHostViewer(envId).then((v) => v !== null && fire()))
+      if (sawAbsent && catchUp) {
+        void readHostViewer(envId).then((v) => v != null && v !== READ_ERR && fire())
+      }
       return stop
     }
   }
@@ -118,6 +122,7 @@ export function useClientHostedPageAttachment(
   const attemptedKeyRef = useRef<string | null>(null)
   const pendingKeyRef = useRef<string | null>(null)
   const updatePageStateRef = useRef(onUpdatePageState)
+  const bump = () => setRemountRevision((revision) => revision + 1)
   const clearWatch = () => void (stopWatchRef.current(), (stopWatchRef.current = noop))
   const failOutcome = (key: string) =>
     void (
@@ -150,12 +155,9 @@ export function useClientHostedPageAttachment(
   /** Releases the recovery budget and records recovery success only for the matching generation. */
   const noteSettledNavigation = useCallback(
     (gen: number): void => {
-      const pending = pendingKeyRef.current
+      const hit = pendingKeyRef.current === `${browserPageId}:${gen}`
       attemptedKeyRef.current = pendingKeyRef.current = null
-      void (
-        pending === `${browserPageId}:${gen}` &&
-        observeRemoteOutcome('client_hosted_page_recover_ok')
-      )
+      void (hit && observeRemoteOutcome('client_hosted_page_recover_ok'))
     },
     [browserPageId]
   )
@@ -198,55 +200,51 @@ export function useClientHostedPageAttachment(
       const page = { browserPageId, pageHostGeneration }
       const key = `${browserPageId}:${pageHostGeneration}`
       const freedOnly = options?.freedOnly === true
+      void (freedOnly && (pendingKeyRef.current = key))
       const s = { active: true, done: false, wake: noop, shown: noop, contact: noop, gap: noop }
-      const stopAll = () => {
-        s.active = false
-        ;[s.shown, s.contact, s.gap, s.wake].forEach((f) => f())
-        s.shown = s.contact = s.gap = s.wake = noop
-      }
+      const stopWait = () => void (s.shown(), s.contact(), (s.shown = s.contact = noop))
+      const stopAll = () =>
+        void ((s.active = false), stopWait(), s.gap(), s.wake(), (s.gap = s.wake = noop))
       const mount = (): void => {
         s.done = true
         endRetry({ loading: true, loadError: null }, true)
         setGuestMissing(false)
         clearWatch()
         stopAll()
-        setRemountRevision((revision) => revision + 1)
+        bump()
       }
       const revive = (): void =>
         void (
           clearWatch(),
-          isInContact(envId)
-            ? (stopAll(),
-              (attemptedKeyRef.current = null),
-              setRemountRevision((revision) => revision + 1))
-            : (stopWatchRef.current = watchContact(envId, revive))
+          fence(revive)
+            ? (stopAll(), (attemptedKeyRef.current = null), bump())
+            : s.active && (stopWatchRef.current = stopWait)
         )
       const fail = (watch?: ReturnType<typeof watchViewerReturn>, catchUp = false): void => {
-        endRetry({ loading: false })
-        setGuestMissing(false)
-        s.gap = noop
+        void ((s.done = true), (s.gap = noop), endRetry({ loading: false }), setGuestMissing(false))
         if (onUnavailable) {
           return (watch?.stop(), onUnavailable())
         }
         setAttachmentError(code)
         clearWatch()
-        stopWatchRef.current = !mayHostHere
+        const stop = !mayHostHere
           ? (watch?.stop(), noop)
           : isInContact(envId)
             ? (watch?.arm(revive, catchUp) ?? noop)
             : (watch?.stop(), watchContact(envId, revive))
+        void (stop !== noop && (stopWatchRef.current = stop))
       }
       const fence = (resume: () => void, reqContact = true): boolean =>
-        !s.active || !isGenCurrent(browserPageId, pageHostGeneration)
-          ? false
-          : !container.isConnected || !isBrowserClientPageContainerShown(container)
+        !s.active || !container.isConnected || !isGenCurrent(browserPageId, pageHostGeneration)
+          ? (stopAll(), false)
+          : !isBrowserClientPageContainerShown(container)
             ? (s.wake(),
-              s.shown(),
+              stopWait(),
               (s.shown = whenBrowserClientPageContainerShown(container, resume)),
               false)
             : reqContact && !isInContact(envId)
               ? (s.wake(),
-                s.contact(),
+                stopWait(),
                 (s.contact = watchContact(
                   envId,
                   () => void ((s.contact = noop), s.active && resume())
@@ -271,16 +269,14 @@ export function useClientHostedPageAttachment(
         if (viewer === undefined || !ready()) {
           return
         }
-        if (viewer === null) {
+        if (viewer === null || viewer === READ_ERR) {
+          const absent = viewer === null
           observeRemoteOutcome('client_hosted_page_recover_host_unavailable')
-          return fail(watchViewerReturn(envId, null, true), true)
+          return fail(watchViewerReturn(envId, absent ? null : undefined, absent), absent)
         }
         const gap = watchViewerReturn(envId, viewer, false)
         s.gap = gap.stop
-        await refreshWebRuntimeSessionTabsSnapshot(envId, worktreeId, {
-          acceptCurrentSnapshot: true,
-          background: true
-        }).catch(noop)
+        await refreshWebRuntimeSessionTabsSnapshot(envId, worktreeId, BG_REFRESH).catch(noop)
         if (!ready()) {
           return s.gap()
         }
@@ -323,13 +319,11 @@ export function useClientHostedPageAttachment(
             return
           }
           if (!mayHostHere || attemptedKeyRef.current === key) {
-            return (
-              (settled = true),
-              fail(
-                mayHostHere && isInContact(envId)
-                  ? watchViewerReturn(envId, undefined, false)
-                  : undefined
-              )
+            settled = true
+            return fail(
+              mayHostHere && isInContact(envId)
+                ? watchViewerReturn(envId, undefined, false)
+                : undefined
             )
           }
           if (!isInContact(envId)) {
@@ -345,9 +339,11 @@ export function useClientHostedPageAttachment(
         s.wake = wakeBrowserClientPage(
           page,
           () =>
-            freedOnly || settled
-              ? mountGuarded(freedOnly || mayHostHere)
-              : void (fence(startWake, false) && mount()),
+            freedOnly
+              ? void (fence(finishFreed, true) && mount())
+              : settled
+                ? mountGuarded(mayHostHere)
+                : void (fence(startWake, false) && mount()),
           onMissed,
           options
         )
@@ -356,7 +352,10 @@ export function useClientHostedPageAttachment(
       s.shown = whenBrowserClientPageContainerShown(container, startWake)
       stopWakeRef.current = () => {
         stopAll()
-        void (!s.done && pendingKeyRef.current === key && (pendingKeyRef.current = null))
+        void (
+          !s.done &&
+          ((s.done = true), pendingKeyRef.current === key && (pendingKeyRef.current = null))
+        )
         endRetry({ loading: false })
       }
       return stopWakeRef.current
