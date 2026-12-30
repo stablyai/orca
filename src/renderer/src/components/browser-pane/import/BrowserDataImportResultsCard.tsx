@@ -5,6 +5,7 @@ import type {
   BrowserImportCategoryStatus
 } from '../../../../../shared/browser/import/browser-data-import-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { categoryLabel } from './BrowserDataImportCategoryList'
 import { BROWSER_IMPORT_CATEGORY_ORDER } from '@/lib/browser/cookies/browser-data-import-model'
 
 type BrowserDataImportResultsCardProps = {
@@ -45,7 +46,7 @@ function StatusIcon({
   )
 }
 
-export function BrowserDataImportCategoryIcon({
+function BrowserDataImportCategoryIcon({
   category
 }: {
   category: BrowserImportCategory
@@ -63,30 +64,13 @@ export function BrowserDataImportCategoryIcon({
   }
 }
 
-export function browserImportCategoryLabel(
-  category: BrowserImportCategory,
-  t: ReturnType<typeof useTranslate>
-): string {
-  switch (category) {
-    case 'passwords':
-      return t('browser.import.category.passwords', 'Saved passwords')
-    case 'cookies':
-      return t('browser.import.category.cookies', 'Cookies')
-    case 'history':
-      return t('browser.import.category.history', 'Browsing history')
-    case 'extensions':
-      return t('browser.import.category.extensions', 'Extensions')
-  }
-}
-
 export function BrowserDataImportResultsCard({
   results,
   historyMergedCount
 }: BrowserDataImportResultsCardProps): React.JSX.Element {
   const t = useTranslate()
 
-  const labelFor = (category: BrowserImportCategory): string =>
-    browserImportCategoryLabel(category, t)
+  const labelFor = (category: BrowserImportCategory): string => categoryLabel(category, t)
 
   const rows = BROWSER_IMPORT_CATEGORY_ORDER.filter((category) => results[category] !== undefined)
 
