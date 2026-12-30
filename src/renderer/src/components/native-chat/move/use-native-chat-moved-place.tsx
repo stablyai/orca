@@ -204,6 +204,25 @@ export function useNativeChatMoveNote(sessionId: string, target: RuntimeClientTa
   return useSyncExternalStore(subscribe, read, read)
 }
 
+/** What was last asked of the chat's move; an answer goes once it is no longer needed. */
+function useReadRun(
+  sessionId: string,
+  state: 'locked' | 'moved' | undefined,
+  shown: boolean
+): ChatMoveRun | undefined {
+  const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
+  // Opening it again asks again.
+  useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
+  const over = run?.result?.state === 'moved' || run?.result?.state === 'released'
+  // Until the chat's own state says so too, the answer keeps it from being asked again.
+  useEffect(() => {
+    if (over && state !== 'locked') {
+      clearChatMoveRun(sessionId)
+    }
+  }, [over, sessionId, state])
+  return run
+}
+
 /** For a chat that went to another computer: takes the person there, or says why it can't. The chat
  *  that arrived takes over the unsent draft whenever it is shown, however it was opened. */
 export function useNativeChatMovedPlace(
@@ -232,7 +251,6 @@ export function useNativeChatMovedPlace(
   const { environmentId, pairedAs, there, outage, reachable } = useOtherComputer(
     movedTo?.installationId
   )
-  const run = useSyncExternalStore(subscribeChatMoveRuns, () => readChatMoveRun(sessionId))
   const [copying, setCopying] = useState(false)
   useEffect(() => {
     if (isVisible) {
@@ -259,15 +277,7 @@ export function useNativeChatMovedPlace(
 
   const state = movedTo?.state
   const shown = isVisible && state !== undefined
-  // Opening it again asks again.
-  useEffect(() => (shown ? clearChatMoveRun(sessionId) : undefined), [sessionId, shown])
-  const over = run?.result?.state === 'moved' || run?.result?.state === 'released'
-  // Until the chat's own state says so too, the answer keeps it from being asked again.
-  useEffect(() => {
-    if (over && state !== 'locked') {
-      clearChatMoveRun(sessionId)
-    }
-  }, [over, sessionId, state])
+  const run = useReadRun(sessionId, state, shown)
   useEffect(() => {
     if (!copying && shown && state === 'locked' && !run && reachable) {
       void ask('resolve')
