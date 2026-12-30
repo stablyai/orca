@@ -58,7 +58,7 @@ export function keepLaunchPicture(): void {
   spareModule()?.keepLaunchPicture?.()
 }
 
-export type LaunchPageNote = {
+type LaunchPageNote = {
   readonly directory: string
   /** The app's answer to the page, under a session id of its own, so the page can draw before this code runs. */
   readonly init?: unknown

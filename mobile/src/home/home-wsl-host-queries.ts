@@ -24,7 +24,7 @@ import {
 } from './home-wsl-host-agents'
 
 // Same pace as the workspace list's poll; a busy agent's notices can arrive many times a second.
-export const HOME_WSL_REFRESH_FLOOR_MS = 3000
+const HOME_WSL_REFRESH_FLOOR_MS = 3000
 
 // Home's own snapshots (deltas only), so its single-host reads never prune the workspace list's.
 const homeWslRowSnapshots = new ServerRowSnapshots(true)

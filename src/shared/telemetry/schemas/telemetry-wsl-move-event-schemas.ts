@@ -52,7 +52,7 @@ export const WSL_MOVE_REFUSAL_VALUES = [
 ] as const
 
 /** The last move phase the desktop journaled before it was reset or left waiting. */
-export const WSL_MOVE_PHASE_VALUES = [
+const WSL_MOVE_PHASE_VALUES = [
   'none',
   'before_stage',
   'destination_staged',
@@ -95,7 +95,7 @@ export const wslMovePathConflictWithSchema = lazyZodSchema(() =>
 )
 
 /** Why a move was put back to zero, or is waiting for its host. */
-export const WSL_MOVE_RESET_REASON_VALUES = [
+const WSL_MOVE_RESET_REASON_VALUES = [
   'none',
   'staged_claim_conflict',
   'repository_path_conflict',
@@ -133,28 +133,22 @@ export const WSL_MOVE_RESET_REASON_VALUES = [
   'other'
 ] as const
 
-export const WSL_MOVE_BYTES_BUCKETS = [
-  '0',
-  'lt_1mb',
-  '1mb_10mb',
-  '10mb_100mb',
-  'gte_100mb'
-] as const
+const WSL_MOVE_BYTES_BUCKETS = ['0', 'lt_1mb', '1mb_10mb', '10mb_100mb', 'gte_100mb'] as const
 
 /** Chats a move paused though nothing proved their agent gone; absent for none. */
-export const WSL_MOVE_UNPROVEN_CHATS_BUCKETS = ['1', '2_5', 'gte_6'] as const
+const WSL_MOVE_UNPROVEN_CHATS_BUCKETS = ['1', '2_5', 'gte_6'] as const
 
 /** The most Sleep tries one pause of the move needed; absent when nothing was paused. */
-export const WSL_MOVE_SLEEP_TRIES_BUCKETS = ['1', '2', '3', 'gte_4'] as const
+const WSL_MOVE_SLEEP_TRIES_BUCKETS = ['1', '2', '3', 'gte_4'] as const
 
 /** Terminals of the moved workspaces that ended only after their Sleep was given up, up to the
  *  move's own end; absent for none. */
-export const WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS = ['1', '2_5', 'gte_6'] as const
+const WSL_MOVE_LATE_SLEEP_ENDS_BUCKETS = ['1', '2_5', 'gte_6'] as const
 
 /** Who started the move: the orchestrator on its own, or the user (dialog, prompt or Retry). */
-export const WSL_MOVE_INITIATOR_VALUES = ['auto', 'user'] as const
+const WSL_MOVE_INITIATOR_VALUES = ['auto', 'user'] as const
 /** A recorded move's initiator; `unknown` for no move, or one journaled before it was recorded. */
-export const WSL_MOVE_RECORDED_INITIATOR_VALUES = [...WSL_MOVE_INITIATOR_VALUES, 'unknown'] as const
+const WSL_MOVE_RECORDED_INITIATOR_VALUES = [...WSL_MOVE_INITIATOR_VALUES, 'unknown'] as const
 
 /** Time since a move started; never the timestamp itself. */
 export const WSL_MOVE_AGE_BUCKETS = ['lt_1h', '1h_24h', '1d_7d', '7d_30d', 'gte_30d'] as const
@@ -207,7 +201,7 @@ export const wslMoveSchema = lazyZodSchema(() =>
 )
 
 /** What woke the move orchestrator for a distro; `timer` is a retry or deferred re-check. */
-export const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
+const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
   'connect',
   'project_opened',
   'launch_check',
@@ -217,7 +211,7 @@ export const WSL_MOVE_ORCHESTRATOR_TRIGGER_VALUES = [
 ] as const
 
 /** The state the orchestrator left the distro in; reported only when it changes. */
-export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
+const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
   'idle',
   'pending',
   'deferred',
@@ -250,7 +244,7 @@ export const WSL_MOVE_ORCHESTRATOR_TRANSITION_VALUES = [
  * Why Orca's own move waited: input with the window shown, no idle time, a fresh wake, or a phone
  * connected through another computer (or a phone list that couldn't be read).
  */
-export const WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES = [
+const WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES = [
   'active',
   'idle_unreadable',
   'resumed',
@@ -258,7 +252,7 @@ export const WSL_MOVE_ORCHESTRATOR_PRESENCE_VALUES = [
   'relayed_phone_unreadable'
 ] as const
 
-export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
+const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
   'none',
   'export_incomplete',
   'manifest_too_large',
@@ -272,7 +266,7 @@ export const WSL_MOVE_ORCHESTRATOR_PARK_REASON_VALUES = [
   'path_conflict'
 ] as const
 
-export const WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS = ['0', '1', '2_3', 'gte_4'] as const
+const WSL_MOVE_ORCHESTRATOR_ATTEMPT_BUCKETS = ['0', '1', '2_3', 'gte_4'] as const
 
 // Same enum-only rule as `wsl_move`: no distro, project or migration id leaves.
 export const wslMoveOrchestratorSchema = lazyZodSchema(() =>

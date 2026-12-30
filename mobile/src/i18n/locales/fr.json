@@ -7727,7 +7727,9 @@
       "workspace": "Espace de travail",
       "project": "Projet",
       "agent": "Agent",
-      "computer": "Ordinateur"
+      "computer": "Ordinateur",
+      "none": "Aucun",
+      "pullRequest": "Pull request"
     },
     "options": {
       "groupBy": "Grouper par",
@@ -7752,7 +7754,11 @@
       "results": "Résultats",
       "needYouCount_one": "{{count}} nécessite votre attention",
       "needYouCount_many": "{{count}} nécessitent votre attention",
-      "needYouCount_other": "{{count}} nécessitent votre attention"
+      "needYouCount_other": "{{count}} nécessitent votre attention",
+      "recent": "Récents",
+      "noPullRequest": "Sans pull request",
+      "limited": "Limité",
+      "stopped": "Arrêté"
     },
     "swipe": {
       "read": "Lu",
@@ -7771,7 +7777,10 @@
       "computer": "Ordinateur",
       "allComputers": "Tous les ordinateurs",
       "show": "Afficher",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Projets",
+      "all": "Tous",
+      "backToFilter": "Retour au filtre"
     }
   },
   "bots": {
@@ -10958,7 +10967,8 @@
     "emptyBody": "Lancez un agent et sa discussion apparaîtra ici.",
     "segments": {
       "workspaces": "Espaces de travail"
-    }
+    },
+    "filteredTitle": "Aucune discussion ne correspond à ces filtres"
   },
   "homeWorkspaces": {
     "groupByComputer": "Ordinateur",

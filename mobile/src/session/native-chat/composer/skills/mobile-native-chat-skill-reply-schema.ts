@@ -84,7 +84,7 @@ const legacyReplySchema = z
     sources
   }))
 
-export type MobileSkillDiscoveryReply =
+type MobileSkillDiscoveryReply =
   | { kind: 'unchanged'; snapshotId: string }
   | { kind: 'compact'; snapshotId: string | null; skills: DiscoveredSkill[] }
   | { kind: 'full'; snapshotId: null; skills: DiscoveredSkill[]; sources: SkillDiscoverySource[] }

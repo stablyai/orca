@@ -6,7 +6,7 @@ export const DESKTOP_SECRETS_STATUS_METHOD = 'secrets.status'
 export const DESKTOP_SECRETS_SEAL_METHOD = 'secrets.seal'
 export const DESKTOP_SECRETS_UNSEAL_METHOD = 'secrets.unseal'
 
-export const SecretSealingSchema = lazyZodSchema((): z.ZodType<SecretSealing> =>
+const SecretSealingSchema = lazyZodSchema((): z.ZodType<SecretSealing> =>
   z.discriminatedUnion('kind', [
     z.object({ kind: z.literal('os-keychain') }).strip(),
     z.object({ kind: z.literal('host-key'), warning: z.string() }).strip(),
