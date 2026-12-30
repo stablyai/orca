@@ -478,7 +478,8 @@ export const MOBILE_WEB_SESSION_SCENARIOS = [
       await searchInput.fill('401')
       await searchInput.press('Enter')
       await page.getByText('Add offline retry notice').waitFor({ state: 'hidden' })
-      await page.getByText('Fix mobile bundle boot').waitFor()
+      // The full list waits hidden behind its results, with the same row in it.
+      await page.getByText('Fix mobile bundle boot').filter({ visible: true }).waitFor()
       await searchInput.fill('')
       await searchInput.press('Enter')
       await page.getByText('Add offline retry notice').waitFor()

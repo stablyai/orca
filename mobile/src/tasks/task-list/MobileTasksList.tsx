@@ -1,5 +1,5 @@
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native'
+import { ActivityIndicator, FlatList, Platform, StyleSheet, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
 import { openExternalLink } from '../../platform/external-links/external-link'
@@ -87,7 +87,11 @@ export function MobileTasksList(props: TasksListProps) {
     full !== null &&
     full.githubPages.length < 2 &&
     model.connState === 'connected' &&
-    (!model.listsGitHub || model.githubListPending || model.githubPages.length > 0)
+    (!model.listsGitHub ||
+      // The kept rows still show a task closed during the search, so they can't stand in for GitHub's.
+      (model.githubListPending
+        ? full.removedTasks === model.removedTasks
+        : model.githubPages.length > 0))
   const nextWaits = searching || (waits && resumes && model.githubListPending)
   if (nextWaits !== waits) {
     setWaits(nextWaits)
@@ -103,7 +107,7 @@ export function MobileTasksList(props: TasksListProps) {
   return (
     <View style={styles.lists}>
       {full || !searching ? (
-        // Seen through, not display:none, which would have its rows measure as empty.
+        // Hidden, not display:none, which would have its rows measure as empty.
         <View
           style={[StyleSheet.absoluteFill, searching && styles.covered]}
           pointerEvents={searching ? 'none' : 'auto'}
@@ -306,7 +310,10 @@ function TaskRows({ model, bottomBarHeight, paused }: TasksListProps & Waiting) 
   )
 }
 
-const styles = StyleSheet.create({ lists: { flex: 1 }, covered: { opacity: 0 } })
+const styles = StyleSheet.create({
+  lists: { flex: 1 },
+  covered: { opacity: 0, ...Platform.select({ web: { visibility: 'hidden' } }) }
+})
 
 const stylesSheet = themedStyleSheet((colors) => ({
   heading: {

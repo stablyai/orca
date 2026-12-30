@@ -3,6 +3,12 @@ import { Keyboard, type GestureResponderEvent } from 'react-native'
 // Past a tap's drift, about where a browser takes a touch for a scroll.
 const DRAG_SLOP_PX = 10
 
+type ListWheelEvent = {
+  currentTarget: unknown
+  target: unknown
+  nativeEvent: Pick<WheelEvent, 'deltaX' | 'deltaY'>
+}
+
 let start: { x: number; y: number } | null = null
 
 /** On iPad a list can sit beside someone else's field, like the terminal's, which keeps its keyboard. */
@@ -46,8 +52,8 @@ export function dragDismissesKeyboard(onDrag?: () => void) {
         dragged(currentTarget)
       }
     },
-    onWheel: ({ currentTarget, target }: { currentTarget: unknown; target: unknown }) => {
-      if (target !== document.activeElement) {
+    onWheel: ({ currentTarget, target, nativeEvent: { deltaX, deltaY } }: ListWheelEvent) => {
+      if (target !== document.activeElement && Math.abs(deltaY) > Math.abs(deltaX)) {
         dragged(currentTarget)
       }
     }
