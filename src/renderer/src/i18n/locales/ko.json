@@ -7962,9 +7962,7 @@
           "confirmHost": "{{host}}에서 삭제합니다.",
           "confirmPermanent": "이 작업은 취소할 수 없습니다.",
           "failed": "스킬을 삭제할 수 없습니다.",
-          "hostUnavailable": "선택한 시스템에 연결할 수 없습니다. 새로고침하고 다시 시도하세요.",
           "hostUnresolved": "이 스킬이 있는 컴퓨터를 아직 찾고 있습니다.",
-          "hostUpdateRequired": "스킬을 삭제하려면 선택한 컴퓨터에서 Orca를 업데이트하세요.",
           "nothingOne": "해당 스킬은 여기에서 삭제할 수 없습니다.",
           "placementSummaryParts": "{{roots}}에서 {{parts}}를 제거합니다.",
           "placementJoin": "와 ",
@@ -17670,6 +17668,13 @@
             "createInProgress": "PR 생성 중...",
             "workspaceHostUnresolved": "워크스페이스 호스트를 확인할 수 없습니다. 워크스페이스를 새로고침한 후 다시 시도하세요.",
             "branchDiscoveryFailed": "브랜치를 감지하지 못했습니다."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "기준 브랜치, {{value0}}",
+            "pushAndCreateDraft": "푸시 및 초안 {{value0}} 만들기",
+            "createDraft": "초안 {{value0}} 만들기",
+            "generate": "제목 및 설명 생성",
+            "stop": "제목 및 설명 생성 중지"
           }
         }
       },
