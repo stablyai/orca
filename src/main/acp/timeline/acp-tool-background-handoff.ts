@@ -157,8 +157,7 @@ export class AcpToolBackgroundHandoff {
         command = true
         continue
       }
-      const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
-      if (withinScheduleHold && name && hold?.({ name })) {
+      if (withinScheduleHold && holdsSchedule(entry, hold)) {
         schedule = true
       }
     }
@@ -285,10 +284,13 @@ export class AcpToolBackgroundHandoff {
       return this.agentKills.take(terminated)
     })
     // agy finishes the task before it starts the turn that reports the result.
-    if (running) {
-      if (held.command) {
+    if (held) {
+      const command = running
+        ? held.command
+        : held.liveInTurn || held.update.fallbackKind === 'command'
+      if (command) {
         this.awaitingCommandReport ||= !terminated
-      } else if (held.name === 'schedule' && settled.state === 'done') {
+      } else if (settled.state === 'done' && holdsSchedule(held, dialect.canOutliveFailedTurn)) {
         this.awaitingScheduleReport = true
       }
     }
@@ -364,4 +366,9 @@ export class AcpToolBackgroundHandoff {
     this.aliases.clear()
     this.endTurn()
   }
+}
+
+function holdsSchedule(entry: ActiveBackgroundedCall, hold: AcpDialect['canOutliveFailedTurn']) {
+  const name = entry.state === 'running' ? entry.name : entry.update.fallbackLabel
+  return name && hold?.({ name })
 }

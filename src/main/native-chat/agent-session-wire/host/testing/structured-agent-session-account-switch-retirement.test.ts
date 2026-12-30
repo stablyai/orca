@@ -129,9 +129,14 @@ it.each(['command', 'schedule'])('keeps an idle %s silently until the next send'
   expect(chat.child()?.accountKey).toBe('account-b')
 })
 
-it.each([true, false])(
-  'holds work through its report with automatic switching %s',
-  async (automatic) => {
+it.each([
+  [true, 'running'],
+  [true, 'unverifiable'],
+  [false, 'running'],
+  [false, 'unverifiable']
+] as const)(
+  'holds work through its report with automatic switching %s and stored state %s',
+  async (automatic, state) => {
     const { host } = (await idleSavedAccountChat()).rig
     const { deps, sessions, clientDelivery } = host.collaboratorsForTests()
     deps.usageLimitAutoContinue = {
@@ -156,26 +161,29 @@ it.each([true, false])(
       [deadline, deadline, false],
       [deadline + 1, deadline, false]
     ] as const) {
-      for (const name of ['schedule', 'run_command']) {
+      for (const name of ['schedule', 'run_workflow', 'run_command']) {
         const tasks = new AcpToolBackgroundHandoff()
-        const input = name === 'schedule' ? { DurationSeconds: 300 } : { command: 'pnpm test' }
-        tasks.handoff('task', { kind: 'tool-call', name, input, state: 'running' }, input)
+        const input = name === 'run_command' ? { command: 'pnpm test' } : {}
+        tasks.handoff('task', { kind: 'tool-call', name, input, state: 'running' }, input, {
+          unverifiable: state === 'unverifiable',
+          at: NOW - 2
+        })
         deps.adapter.usageLimitWork = () =>
           tasks.usageLimitWork(at, ANTIGRAVITY_ACP_DIALECT.canOutliveFailedTurn, until)
         const held = () => [
           work.holdsAccountSwitch?.(),
           work.nonAgentChildWorkOpen?.(until !== undefined)
         ]
-        const scheduled = name === 'schedule' && scheduleHeld
+        const scheduled = name !== 'run_command' && scheduleHeld
         const expected = [name === 'run_command' || scheduled, scheduled && until !== undefined]
-        expect(held()).toEqual(expected)
+        expect.soft(held(), name).toEqual(expected)
         tasks.update(
           { toolCallId: 'task', status: 'completed' },
           ANTIGRAVITY_ACP_DIALECT,
           at,
           () => 'done'
         )
-        expect(held()).toEqual(expected)
+        expect.soft(held(), name).toEqual(expected)
         tasks.endTurn()
         expect(held()).toEqual([false, false])
       }
