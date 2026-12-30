@@ -191,7 +191,7 @@ export function formatMobileNativeChatActiveTurnLabel(
   if (label.source === 'silent') {
     return t(
       'chat.turnStatus.silent',
-      'Nothing from {{agent}} for over 10 minutes. Stop ends this turn.',
+      "{{agent}} hasn't answered for over 10 minutes. Press Stop to end this turn.",
       { agent: label.agentName }
     )
   }

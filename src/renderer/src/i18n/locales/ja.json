@@ -22837,7 +22837,7 @@
         "working": "処理中…",
         "stopping": "停止中…",
         "waitingFor": "{{agent}} の応答を待っています…",
-        "silent": "{{agent}} から 10 分以上何も届いていません。停止するとこのターンが終わります。",
+        "silent": "{{agent}} から 10 分以上応答がありません。停止を押すとこのターンが終わります。",
         "sendingTo": "{{agent}} に送信しています…",
         "startingWithMcpServers": "{{agent}} を起動中（MCP サーバー: {{servers}}）…",
         "queueAfterStop": "停止後に実行するメッセージをキューに追加",

@@ -23094,7 +23094,7 @@
         "responding": "El agente está respondiendo",
         "stopping": "Deteniendo…",
         "waitingFor": "Esperando a {{agent}}…",
-        "silent": "Nada de {{agent}} desde hace más de 10 minutos. Detener termina este turno.",
+        "silent": "{{agent}} no ha respondido desde hace más de 10 minutos. Pulsa Detener para terminar este turno.",
         "sendingTo": "Enviando a {{agent}}…",
         "startingWithMcpServers": "Iniciando {{agent}} con servidores MCP: {{servers}}…",
         "queueAfterStop": "Pon en cola un mensaje para que se ejecute después de detenerse",

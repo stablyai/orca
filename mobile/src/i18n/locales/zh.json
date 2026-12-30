@@ -981,7 +981,7 @@
       "interruptedAfter": "{{value0}} 后中断",
       "minutesSeconds": "{{minutes}} 分 {{seconds}} 秒",
       "waitingFor": "正在等待 {{agent}}…",
-      "silent": "超过 10 分钟没有收到 {{agent}} 的任何内容。停止会结束本轮。",
+      "silent": "{{agent}} 已超过 10 分钟没有回应。按“停止”可结束本轮。",
       "queueAfterStop": "将消息加入队列，在停止后运行",
       "responding": "智能体正在回复",
       "seconds_one": "{{count}} 秒",

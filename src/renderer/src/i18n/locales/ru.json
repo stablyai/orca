@@ -25148,7 +25148,7 @@
         "temporaryErrorWithHttpStatusRetryingAttempts": "Временная ошибка · повтор ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})",
         "temporaryErrorWithHttpStatusRetrying": "Временная ошибка · повтор (HTTP {{httpStatus}})",
         "waitingFor": "Ожидание агента {{agent}}…",
-        "silent": "От {{agent}} ничего нет больше 10 минут. «Остановить» завершит этот ход.",
+        "silent": "{{agent}} не отвечает больше 10 минут. Нажмите «Остановить», чтобы завершить этот ход.",
         "sendingTo": "Отправка агенту {{agent}}…",
         "startingWithMcpServers": "Запуск {{agent}} с MCP-серверами: {{servers}}…",
         "switchingAccounts": "Достигнут лимит использования {{agent}} · переключение учётной записи…",

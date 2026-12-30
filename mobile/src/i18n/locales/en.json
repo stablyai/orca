@@ -4315,7 +4315,7 @@
       "working": "Working…",
       "stopping": "Stopping…",
       "waitingFor": "Waiting for {{agent}}…",
-      "silent": "Nothing from {{agent}} for over 10 minutes. Stop ends this turn.",
+      "silent": "{{agent}} hasn't answered for over 10 minutes. Press Stop to end this turn.",
       "queueAfterStop": "Queue a message to run after the stop",
       "sendAfterStop": "Send a message to run after the stop",
       "workingFor": "Working for {{value0}}",

@@ -22839,7 +22839,7 @@
         "working": "작업 중…",
         "stopping": "중지하는 중…",
         "waitingFor": "{{agent}} 응답 대기 중…",
-        "silent": "10분 넘게 {{agent}}에서 아무 응답이 없습니다. 중지하면 이 턴이 끝납니다.",
+        "silent": "{{agent}}에서 10분 넘게 응답이 없습니다. 중지를 누르면 이 턴이 끝납니다.",
         "sendingTo": "{{agent}}에 보내는 중…",
         "queueAfterStop": "중지 후에 실행할 메시지를 대기열에 추가",
         "sendAfterStop": "중지 후에 실행할 메시지 보내기",

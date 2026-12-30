@@ -24269,7 +24269,7 @@
         "working": "處理中…",
         "stopping": "正在停止…",
         "waitingFor": "正在等待 {{agent}}…",
-        "silent": "超過 10 分鐘沒有收到 {{agent}} 的任何內容。停止會結束這一輪。",
+        "silent": "{{agent}} 已超過 10 分鐘沒有回應。按「停止」可結束這一輪。",
         "sendingTo": "正在傳送給 {{agent}}…",
         "startingWithMcpServers": "正在啟動 {{agent}}，使用的 MCP 伺服器：{{servers}}…",
         "queueAfterStop": "將訊息加入佇列，在停止後執行",

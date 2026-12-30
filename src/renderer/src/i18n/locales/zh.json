@@ -22729,7 +22729,7 @@
         "failedAfter": "{{value0}} 后失败",
         "toggleDetails": "切换回合详情",
         "waitingFor": "正在等待 {{agent}}…",
-        "silent": "超过 10 分钟没有收到 {{agent}} 的任何内容。停止会结束本轮。",
+        "silent": "{{agent}} 已超过 10 分钟没有回应。按“停止”可结束本轮。",
         "sendingTo": "正在发送给 {{agent}}…",
         "startingWithMcpServers": "正在启动 {{agent}} 并加载 MCP 服务器：{{servers}}…",
         "compacting": "正在压缩上下文…",

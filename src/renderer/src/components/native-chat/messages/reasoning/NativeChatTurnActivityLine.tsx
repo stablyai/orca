@@ -227,7 +227,7 @@ function activityLabel(
     case 'silent':
       return t(
         'components.native-chat.status.silent',
-        'Nothing from {{agent}} for over 10 minutes. Stop ends this turn.',
+        "{{agent}} hasn't answered for over 10 minutes. Press Stop to end this turn.",
         { agent: resolved.agentName }
       )
     case 'compacting':

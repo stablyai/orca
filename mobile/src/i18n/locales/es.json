@@ -1081,7 +1081,7 @@
       "interruptedAfter": "Interrumpido tras {{value0}}",
       "minutesSeconds": "{{minutes}} min {{seconds}} s",
       "waitingFor": "Esperando a {{agent}}…",
-      "silent": "Nada de {{agent}} desde hace más de 10 minutos. Detener termina este turno.",
+      "silent": "{{agent}} no ha respondido desde hace más de 10 minutos. Pulsa Detener para terminar este turno.",
       "queueAfterStop": "Pon en cola un mensaje para que se ejecute después de detenerse",
       "responding": "El agente está respondiendo",
       "seconds_many": "{{count}} s",

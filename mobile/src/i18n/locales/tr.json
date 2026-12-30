@@ -1004,7 +1004,7 @@
       "interruptedAfter": "{{value0}} sonra kesildi",
       "minutesSeconds": "{{minutes}} dk {{seconds}} sn",
       "waitingFor": "{{agent}} bekleniyor…",
-      "silent": "10 dakikadan uzun süredir {{agent}} tarafından bir şey gelmedi. Durdur bu turu bitirir.",
+      "silent": "{{agent}} 10 dakikadan uzun süredir yanıt vermedi. Bu turu bitirmek için Durdur düğmesine basın.",
       "queueAfterStop": "Durduktan sonra işlenecek bir mesajı sıraya alın",
       "responding": "Ajan yanıt veriyor",
       "seconds_one": "{{count}} sn",
