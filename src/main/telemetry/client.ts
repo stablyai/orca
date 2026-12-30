@@ -1,6 +1,5 @@
 // All main/IPC telemetry shares shutdown → sampling → burst cap → consent → validation → capture ordering. Cap before settings reads to bound renderer flood cost; disable person profiles per capture because the Node SDK lacks an init-time equivalent.
 
-import { privateAntigravityAccountsEnabled } from '../antigravity/accounts/agy-account-selection'
 import { createHash, randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
 import type * as events from '../../shared/telemetry/telemetry-event-classification'
@@ -18,7 +17,6 @@ import { bindUpdaterTelemetrySession } from './updater-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
-  isBeforeSharingResumed,
   isConsentEnvOverridden,
   resolveConsent,
   recordSharingAtLaunch,
@@ -27,7 +25,7 @@ import {
 import * as postHogStart from './posthog-client-start'
 import * as transport from './posthog-transport'
 import { captureOptOutThenOptOutSdk } from './opt-out-capture'
-import { bindAgyAccountResults, flushAgyAccountResults } from './agy-account-result'
+import { flushAgyAccountResults } from './agy-account-result'
 import { flushPickerAccepts, rollUpPickerAccept } from './picker-accept-rollup'
 import * as remote from './remote-outcome-rollup'
 import {
@@ -142,18 +140,6 @@ export function initTelemetry(
   appOpenedSkippedForLaunch = false
   trackedDashboardActiveDays.clear()
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
-  bindAgyAccountResults(
-    store,
-    () =>
-      privateAntigravityAccountsEnabled() &&
-      isTelemetryEnabled() &&
-      sampling.isInstallSampled(activeInstallId(), 'agy-account', 0.01),
-    (summary) => {
-      if (!isBeforeSharingResumed(telemetrySettings(), summary.usage_day)) {
-        track('agy_account_result', summary)
-      }
-    }
-  )
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
   bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
   bindUpdaterTelemetrySession(track)
