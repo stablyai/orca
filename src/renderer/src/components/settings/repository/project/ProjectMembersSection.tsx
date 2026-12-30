@@ -13,6 +13,8 @@ import type {
 import type { Repo } from '../../../../../../shared/repository/repo-types'
 import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
 import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -44,6 +46,45 @@ function defaultMemberForRepo(repo: Repo): ProjectMember {
   }
 }
 
+function membersOf(project: Project | null | undefined, repo: Repo): ProjectMember[] {
+  return project?.members?.length ? project.members : [defaultMemberForRepo(repo)]
+}
+
+function memberPathsOnHost(member: ProjectMember, hostRepos: Repo[], hostId: string): string[] {
+  const repoPath = hostRepos.find((candidate) => candidate.id === member.repoId)?.path
+  // Imported members keep their own path, which outlives the registered repository.
+  const ownPath =
+    !member.sourceHostId || member.sourceHostId === hostId ? member.sourcePath : undefined
+  return [repoPath, ownPath].flatMap((path) =>
+    path ? [normalizeRuntimePathForComparison(path)] : []
+  )
+}
+
+function membersNotYetLinked(
+  current: ProjectMember[],
+  candidates: ProjectMember[],
+  hostRepos: Repo[],
+  hostId: string
+): ProjectMember[] {
+  const repoIds = new Set(current.map((member) => member.repoId))
+  const paths = new Set(current.flatMap((member) => memberPathsOnHost(member, hostRepos, hostId)))
+  return candidates.filter((candidate) => {
+    const candidatePaths = memberPathsOnHost(candidate, hostRepos, hostId)
+    if (
+      (candidate.repoId && repoIds.has(candidate.repoId)) ||
+      candidatePaths.some((path) => paths.has(path))
+    ) {
+      return false
+    }
+    repoIds.add(candidate.repoId)
+    candidatePaths.forEach((path) => paths.add(path))
+    return true
+  })
+}
+
+// Fields stay usable during a save, so the next save waits and starts from what this one stored.
+const pendingWrites = new Map<string, Promise<void>>()
+
 export function ProjectMembersSection({
   repo,
   project,
@@ -52,15 +93,11 @@ export function ProjectMembersSection({
 }: ProjectMembersSectionProps): React.JSX.Element | null {
   const t = useTranslate()
   const repos = useAppStoreKey('repos')
-  const [saving, setSaving] = useState(false)
-  const [errorText, setErrorText] = useState<string | null>(null)
+  const [pendingOperations, setPendingOperations] = useState(0)
+  const saving = pendingOperations > 0
+  const [saveError, setSaveError] = useState<{ text: string; memberId?: string } | null>(null)
 
-  const members = useMemo<ProjectMember[]>(() => {
-    if (project?.members && project.members.length > 0) {
-      return project.members
-    }
-    return [defaultMemberForRepo(repo)]
-  }, [project?.members, repo])
+  const members = useMemo(() => membersOf(project, repo), [project, repo])
 
   const repoById = useMemo(() => new Map(repos.map((r) => [r.id, r])), [repos])
 
@@ -81,17 +118,8 @@ export function ProjectMembersSection({
   )
 
   const linkedPaths = useMemo(
-    () =>
-      new Set(
-        [
-          ...hostRepos.filter((r) => linkedRepoIds.has(r.id)).map((r) => r.path),
-          // Imported members keep their own path, which outlives the registered repository.
-          ...members
-            .filter((m) => !m.sourceHostId || m.sourceHostId === repoHostId)
-            .flatMap((m) => m.sourcePath ?? [])
-        ].map(normalizeRuntimePathForComparison)
-      ),
-    [hostRepos, linkedRepoIds, members, repoHostId]
+    () => new Set(members.flatMap((member) => memberPathsOnHost(member, hostRepos, repoHostId))),
+    [hostRepos, members, repoHostId]
   )
 
   const availableRepos = useMemo(
@@ -108,30 +136,59 @@ export function ProjectMembersSection({
     return null
   }
 
-  const persistMembers = (nextMembers: ProjectMember[]): Promise<boolean> => {
-    setSaving(true)
-    setErrorText(null)
-    return Promise.resolve(updateProject(project.id, { members: nextMembers })).then(
-      (result) => {
-        setSaving(false)
-        if (result === false) {
-          setErrorText(
-            t('settings.project.members.saveFailed', 'Could not save project members. Try again.')
-          )
+  const beginOperation = (): (() => void) => {
+    setPendingOperations((count) => count + 1)
+    return () => setPendingOperations((count) => count - 1)
+  }
+
+  const persistMembers = (
+    change: (current: ProjectMember[]) => ProjectMember[],
+    memberId?: string
+  ): Promise<boolean> => {
+    const endOperation = beginOperation()
+    return runKeyedSerializedOperation(pendingWrites, project.id, async () => {
+      const latest = useAppStore.getState().projects.find((entry) => entry.id === project.id)
+      const current = membersOf(latest, repo)
+      const next = change(current)
+      return next === current ? undefined : updateProject(project.id, { members: next })
+    })
+      .then(
+        (result) => {
+          if (result === false) {
+            setSaveError({
+              text: t(
+                'settings.project.members.saveFailed',
+                'Could not save project members. Try again.'
+              ),
+              memberId
+            })
+            return false
+          }
+          // A card's next save carries its refused text too; any other failure stays visible.
+          setSaveError((current) => (memberId && current?.memberId === memberId ? null : current))
+          return true
+        },
+        (error) => {
+          setSaveError({ text: errorMessage(error), memberId })
           return false
         }
-        return true
-      },
-      (error) => {
-        setErrorText(errorMessage(error))
-        setSaving(false)
-        return false
-      }
-    )
+      )
+      .finally(endOperation)
+  }
+
+  /** Resolves to the number of members stored, or null when the save failed. */
+  const addMembers = async (candidates: ProjectMember[]): Promise<number | null> => {
+    let addedCount = 0
+    const saved = await persistMembers((current) => {
+      const added = membersNotYetLinked(current, candidates, hostRepos, repoHostId)
+      addedCount = added.length
+      return addedCount > 0 ? [...current, ...added] : current
+    })
+    return saved ? addedCount : null
   }
 
   const handleBrowseFromDisk = (): void => {
-    setErrorText(null)
+    setSaveError(null)
     void window.api.repos
       .pickFolder()
       .then(async (pickedPath) => {
@@ -150,8 +207,8 @@ export function ProjectMembersSection({
             : { sourcePath: probed.path, sourceHostId: repoHostId }),
           ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
         }
-        const saved = await persistMembers([...members, nextMember])
-        if (saved && probed.kind === 'git') {
+        const addedCount = await addMembers([nextMember])
+        if (addedCount && probed.kind === 'git') {
           toast.info(
             t(
               'settings.project.members.upgradedToGit',
@@ -162,26 +219,19 @@ export function ProjectMembersSection({
         }
       })
       .catch((error: unknown) => {
-        setErrorText(errorMessage(error))
+        setSaveError({ text: errorMessage(error) })
       })
   }
 
   const handleRefreshFolderRepositories = (): void => {
-    setErrorText(null)
-    setSaving(true)
+    setSaveError(null)
+    const endOperation = beginOperation()
     void window.api.projectGroups
       .scanNested({ path: repo.path })
       .then(async (scan) => {
         const discovered = scan.repos.filter(
           (entry) => !linkedPaths.has(normalizeRuntimePathForComparison(entry.path))
         )
-        if (discovered.length === 0) {
-          toast.info(
-            t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
-          )
-          setSaving(false)
-          return
-        }
         const addedMembers: ProjectMember[] = []
         for (const entry of discovered) {
           const matchingRepo = hostRepoByPath.get(normalizeRuntimePathForComparison(entry.path))
@@ -199,20 +249,24 @@ export function ProjectMembersSection({
             ...(resolvedRemote ? { gitRemoteIdentity: resolvedRemote } : {})
           })
         }
-        const saved = await persistMembers([...members, ...addedMembers])
-        if (saved) {
+        const addedCount = await addMembers(addedMembers)
+        if (addedCount === 0) {
+          toast.info(
+            t('settings.project.members.refreshNoneFound', 'No new repositories found in folder')
+          )
+        } else if (addedCount !== null) {
           toast.success(
             t('settings.project.members.refreshAdded', 'Added {{count}} repositories from folder', {
-              count: addedMembers.length,
+              count: addedCount,
               defaultValue_one: 'Added {{count}} repository from folder'
             })
           )
         }
       })
       .catch((error: unknown) => {
-        setErrorText(readIpcErrorDetail(error) ?? String(error))
-        setSaving(false)
+        setSaveError({ text: readIpcErrorDetail(error) ?? String(error) })
       })
+      .finally(endOperation)
   }
 
   const handleLinkExistingRepo = (candidate: Repo): void => {
@@ -223,14 +277,16 @@ export function ProjectMembersSection({
       repoId: candidate.id,
       ...(candidate.gitRemoteIdentity ? { gitRemoteIdentity: candidate.gitRemoteIdentity } : {})
     }
-    void persistMembers([...members, nextMember])
+    setSaveError(null)
+    void addMembers([nextMember])
   }
 
   const handleRemoveMember = (memberId: string): void => {
     if (members.length <= 1) {
       return
     }
-    void persistMembers(members.filter((member) => member.id !== memberId))
+    setSaveError(null)
+    void persistMembers((current) => current.filter((member) => member.id !== memberId))
   }
 
   const sectionTitle = t('settings.project.members.title', 'Repositories & folders')
@@ -298,27 +354,21 @@ export function ProjectMembersSection({
                 saving={saving}
                 onRemove={() => handleRemoveMember(member.id)}
                 onUpdateDefaults={(updates) => {
-                  const nextMembers = members.map((entry) =>
-                    entry.id === member.id
-                      ? {
-                          ...entry,
-                          ...(updates.defaultRemote
-                            ? { defaultRemote: updates.defaultRemote }
-                            : { defaultRemote: undefined }),
-                          ...(updates.defaultBaseBranch
-                            ? { defaultBaseBranch: updates.defaultBaseBranch }
-                            : { defaultBaseBranch: undefined })
-                        }
-                      : entry
+                  setSaveError(null)
+                  return persistMembers(
+                    (current) =>
+                      current.map((entry) =>
+                        entry.id === member.id ? { ...entry, ...updates } : entry
+                      ),
+                    member.id
                   )
-                  return persistMembers(nextMembers)
                 }}
               />
             )
           })}
         </div>
 
-        {errorText ? <p className="text-xs text-destructive">{errorText}</p> : null}
+        {saveError ? <p className="text-xs text-destructive">{saveError.text}</p> : null}
       </div>
     </SearchableSetting>
   )
