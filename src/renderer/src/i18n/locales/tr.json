@@ -36081,8 +36081,8 @@
         "failedNext": "Hiçbir şey kaybolmadı. Kaldığı yerden devam etmek için yeniden deneyin. Sorun sürerse bağlantıyı kesip {{name}} kurulumunu yeniden yapın."
       },
       "prepare": {
-        "seen": "İnsanlar onu Teams’te böyle görür.",
-        "check": "Önce adı ve resmi kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
+        "seen": "Teams’te insanlar bu resmi değil, bu adı ve renkli bir kare içinde baş harflerini görür.",
+        "check": "Önce adı kontrol edin. Sonradan değiştirmek için yine Teams yöneticiniz gerekir."
       },
       "done": {
         "title": "{{name}} artık Teams’te",

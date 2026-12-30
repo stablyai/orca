@@ -46,6 +46,10 @@ type ChatAppDescriptor = {
   /** True while the cloud switches the app on per account: its command stays out of help and lists, and
    *  only an assistant that is in the app is told of it. */
   readonly byAccount?: true
+  /** True when Orca Cloud can put buttons (`orca bot reply --choice`) under a post there. */
+  readonly buttons?: true
+  /** True when Orca Cloud can post a card (`orca bot reply --card-file`) there. */
+  readonly cards?: true
 }
 
 export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
@@ -53,7 +57,9 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     source: 'slack',
     label: CONNECTOR_SOURCE_NAMES.slack,
     command: 'slack',
-    verbs: ['find', 'check', 'read', 'post', 'react', 'edit', 'delete']
+    verbs: ['find', 'check', 'read', 'post', 'react', 'edit', 'delete'],
+    buttons: true,
+    cards: true
   },
   discord: {
     source: 'discord',
@@ -86,7 +92,9 @@ export const CHAT_APPS: Readonly<Record<ChatAppSource, ChatAppDescriptor>> = {
     command: 'teams',
     verbs: ['find', 'read', 'post', 'react'],
     resultsFeature: CONNECTOR_CLOUD_TEAMS_FEATURE,
-    byAccount: true
+    byAccount: true,
+    buttons: true,
+    cards: true
   }
 }
 
@@ -101,6 +109,14 @@ export function availableChatAppCommands(): ChatAppDescriptor[] {
   return CHAT_APP_SOURCES.map((source) => CHAT_APPS[source]).filter(
     (app) => app.command !== null && !app.byAccount
   )
+}
+
+/** The apps that have it, by name, for a sentence: "Slack or Microsoft Teams". */
+export function chatAppsWith(ability: 'buttons' | 'cards'): string {
+  return CHAT_APP_SOURCES.map((source) => CHAT_APPS[source])
+    .filter((app) => app[ability])
+    .map((app) => app.label)
+    .join(' or ')
 }
 
 const URL_SOURCE_PATTERNS: readonly (readonly [RegExp, ConnectorSource])[] = [

@@ -36895,8 +36895,8 @@
         "failedNext": "Nada foi perdido. Tente novamente para continuar dali. Se continuar falhando, desconecte e configure {{name}} de novo."
       },
       "prepare": {
-        "seen": "É assim que as pessoas o veem no Teams.",
-        "check": "Confira primeiro o nome e a imagem. Mudá-los depois exige de novo seu admin do Teams."
+        "seen": "No Teams, as pessoas veem este nome e suas iniciais em um quadrado colorido, não esta imagem.",
+        "check": "Confira primeiro o nome. Mudá-lo depois exige de novo seu admin do Teams."
       },
       "done": {
         "title": "{{name}} está no Teams",
