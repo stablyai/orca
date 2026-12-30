@@ -1,10 +1,9 @@
 import { join, posix as pathPosix } from 'node:path'
-import satisfies from 'semver/functions/satisfies'
-import valid from 'semver/functions/valid'
-import validRange from 'semver/ranges/valid'
 import type { SFTPWrapper } from 'ssh2'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '#shared/open-directory'
+import { satisfiesSemver, validSemverRange } from '#shared/semver/semver-range'
+import { validSemver } from '#shared/semver/semver-version'
 import {
   isNoEntryError,
   readdir as readdirRemote
@@ -40,11 +39,11 @@ export function isDshVersionCompatibleWithRange(runtimeVersion: string, range: s
   if (!trimmed || trimmed === '*' || trimmed === 'workspace:*') {
     return true
   }
-  const validRuntime = valid(runtimeVersion.trim())
-  if (!validRuntime || !validRange(trimmed, { includePrerelease: true })) {
+  const validRuntime = validSemver(runtimeVersion.trim())
+  if (!validRuntime || !validSemverRange(trimmed, { includePrerelease: true })) {
     return true
   }
-  return satisfies(validRuntime, trimmed, { includePrerelease: true })
+  return satisfiesSemver(validRuntime, trimmed, { includePrerelease: true })
 }
 
 type DshProfileCheck = {
@@ -88,7 +87,7 @@ function resolveProfileEngineVersion(
       const spec = deps[pkg]
       if (typeof spec === 'string') {
         const cleaned = spec.replace(/^[~^=]/, '').trim()
-        if (valid(cleaned)) {
+        if (validSemver(cleaned)) {
           return cleaned
         }
       }

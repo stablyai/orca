@@ -401,9 +401,6 @@ importers:
       '@types/sax':
         specifier: 1.2.7
         version: 1.2.7
-      '@types/semver':
-        specifier: 7.8.0
-        version: 7.8.0
       '@types/ssh2':
         specifier: ^1.15.6
         version: 1.15.6
@@ -662,9 +659,6 @@ importers:
       sax:
         specifier: 1.6.0
         version: 1.6.0
-      semver:
-        specifier: 7.8.6
-        version: 7.8.6
       shiki:
         specifier: 4.6.1
         version: 4.6.1
@@ -4482,9 +4476,6 @@ packages:
 
   '@types/sax@1.2.7':
     resolution: {integrity: sha512-rO73L89PJxeYM3s3pPPjiPgVVcymqU490g0YO5n5By0k2Erzj6tay/4lr1CHAAU4JyOWd1rpQ8bCf6cZfHU96A==}
-
-  '@types/semver@7.8.0':
-    resolution: {integrity: sha512-1mAINjtQCXXeLkJ9ehXkwOcBpqtLxiVtKhpUf83DdRNdQKV0iXZpaHYqRr7nj+wvxuJzoAmAwXI+sCNMv1CzLQ==}
 
   '@types/set-cookie-parser@2.4.10':
     resolution: {integrity: sha512-GGmQVGpQWUe5qglJozEjZV/5dyxbOOZ0LHe/lqyWssB88Y4svNfst0uqBVscdDeIKl5Jy5+aPSvy7mI9tYRguw==}
@@ -11052,8 +11043,6 @@ snapshots:
   '@types/sax@1.2.7':
     dependencies:
       '@types/node': 24.19.5
-
-  '@types/semver@7.8.0': {}
 
   '@types/set-cookie-parser@2.4.10':
     dependencies:

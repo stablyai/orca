@@ -1,4 +1,4 @@
-import satisfies from 'semver/functions/satisfies'
+import { satisfiesSemver } from '#shared/semver/semver-range'
 import type { PluginMarketplaceGitSource } from '#shared/plugins/catalog/plugin-marketplace'
 import {
   isCommunityPluginChannel,
@@ -19,7 +19,7 @@ export function requiredPluginReleaseAllowed(
       (rule) =>
         rule.pluginKey !== pluginKey ||
         (source !== undefined &&
-          satisfies(version, rule.version) &&
+          satisfiesSemver(version, rule.version) &&
           matchesCatalog(rule.catalog, source))
     ) ?? true
   )

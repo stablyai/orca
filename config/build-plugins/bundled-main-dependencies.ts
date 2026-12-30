@@ -16,7 +16,6 @@ export const BUNDLED_MAIN_DEPENDENCIES = new Set([
   'hast-util-from-html-isomorphic',
   // Windows NSIS copies app.asar before external resources; bootstrap must not race resources/node_modules.
   'zod',
-  'semver',
   'chardet',
   // Loaded via dynamic import() in pairing flows; bundling avoids shipping 29 CLI-only yargs/pngjs deps.
   'qrcode',

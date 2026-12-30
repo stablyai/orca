@@ -3,8 +3,7 @@
 import { open } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { delimiter, dirname, isAbsolute } from 'node:path'
-import satisfies from 'semver/functions/satisfies'
-import validRange from 'semver/ranges/valid'
+import { satisfiesSemver, validSemverRange } from '#shared/semver/semver-range'
 import { resolveCliCommandAsync } from '#shared/shell/command-resolution/node-cli-command-async-resolution'
 import { readAgentCliVersion } from '../agent-launch/preflight/agent-cli-version-probe'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../lib/background-probe-no-install-env'
@@ -62,9 +61,9 @@ async function runsOnNode(installedFile: string): Promise<boolean> {
 
 /** False only when the CLI's Node is known to be outside `range`: npm warns about that and installs anyway. */
 export async function cliNodeSatisfies(cli: OwnAgentCli, range: string): Promise<boolean> {
-  if (!validRange(range) || !(await runsOnNode(cli.realPath))) {
+  if (!validSemverRange(range) || !(await runsOnNode(cli.realPath))) {
     return true
   }
   const version = await nodeVersionFor(cli)
-  return !version || satisfies(version, range, { includePrerelease: true })
+  return !version || satisfiesSemver(version, range, { includePrerelease: true })
 }

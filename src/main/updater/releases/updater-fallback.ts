@@ -1,4 +1,4 @@
-import parse from 'semver/functions/parse'
+import { parseSemver } from '#shared/semver/semver-version'
 import type { UpdateStatus } from '../../../shared/updater/update-status-types'
 import {
   compareAppVersions,
@@ -7,7 +7,7 @@ import {
 } from '../../../shared/app-lifecycle/identity/app-version'
 
 function parseComparableSemver(value: string) {
-  const parsed = parse(value.trim().replace(/^V/, 'v'))
+  const parsed = parseSemver(value.trim().replace(/^V/, 'v'))
   // Keep numeric identifiers outside the safe integer range exact.
   return parsed?.prerelease.some((id) => typeof id === 'string' && /^\d+$/.test(id)) ? null : parsed
 }

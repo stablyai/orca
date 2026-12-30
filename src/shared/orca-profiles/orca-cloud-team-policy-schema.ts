@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import validRange from 'semver/ranges/valid'
+import { validSemverRange } from '../semver/semver-range'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { pluginMarketplaceGitSourceSchema } from '../plugins/catalog/plugin-marketplace'
 import { isQualifiedPluginKey } from '../plugins/manifest/plugin-manifest'
@@ -12,7 +12,7 @@ const requiredPluginRuleSchema = lazyZodSchema(() =>
     version: z
       .string()
       .max(128)
-      .refine((range) => range.trim().length > 0 && validRange(range) !== null)
+      .refine((range) => range.trim().length > 0 && validSemverRange(range) !== null)
   })
 )
 
