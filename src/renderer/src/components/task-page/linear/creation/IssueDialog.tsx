@@ -47,8 +47,8 @@ export function TaskPageLinearIssueDialog({
     >
       <DialogContent
         showCloseButton={false}
-        surface="panel"
-        className="flex max-h-[calc(100dvh-3rem)] flex-col overflow-hidden sm:max-w-2xl"
+        scrollable
+        className="sm:max-w-2xl bg-background border-border shadow-2xl p-0 overflow-hidden flex flex-col gap-0 rounded-xl"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {
             event.preventDefault()
@@ -142,7 +142,7 @@ export function TaskPageLinearIssueDialog({
             placeholder={t('auto.components.TaskPage.9bc8aea407', 'Add description...')}
             rows={5}
             disabled={newLinearIssueSubmitting}
-            className="w-full min-w-0 text-sm bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 p-0 placeholder:text-muted-foreground text-foreground resize-none max-h-60 overflow-y-auto scrollbar-sleek py-1"
+            className="shrink-0 w-full min-w-0 text-sm bg-transparent border-none outline-none focus:outline-none focus:ring-0 focus-visible:ring-0 p-0 placeholder:text-muted-foreground text-foreground resize-none max-h-60 overflow-y-auto scrollbar-sleek py-1"
           />
 
           <TaskPageLinearIssueAttributes groups={groups} />
