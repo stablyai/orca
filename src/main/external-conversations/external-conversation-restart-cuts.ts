@@ -2,6 +2,7 @@
 // ends that turn: its conversation would wait on it forever. Each such turn its conversation heard
 // ends once, as interrupted, so the conversation offers Resume.
 
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type {
   StructuredAgentSessionRestartCut,
@@ -19,6 +20,7 @@ import { turnOpenerOf } from './external-conversation-ended-turn'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { slackMirrorMayPost } from '#shared/connectors/slack-mirror-state'
 import { opensConversationReport, stampedRequests } from './external-conversation-turn-opener'
+import { replyEndState } from './external-conversation-turn-ends'
 import { conversationPane } from './external-conversation-types'
 
 type TurnEnded = Extract<ConversationEvent, { kind: 'turn-ended' }>
@@ -162,6 +164,45 @@ export function heldTurnEnds(seam: () => Pick<ExternalConversationSeam, 'tellTur
     }
   }
   return { tell, flush: () => held.splice(0).forEach(tell) }
+}
+
+// A restart can lose the outward end while the durable cut is waiting for a switch.
+export function restoreSlackPause(
+  store: ExternalConversationLinkStore,
+  tell: (end: TurnEnded) => void,
+  signal?: AbortSignal
+) {
+  return async (id: string, turn: string, rows: JournalConnectorReplyRow[]) => {
+    const owed = rows.filter(
+      (r) =>
+        r.conversation.source === 'slack' &&
+        !r.claimMessageId &&
+        r.cut?.turnId === turn &&
+        r.cutFailure?.category === 'usage_limit'
+    )
+    const host = getStructuredAgentSessionHost()
+    if (!host || !owed.length) {
+      return
+    }
+    const at = await host.usageLimitContinue.noticeAt(id, turn).catch(() => undefined)
+    if (signal?.aborted || host !== getStructuredAgentSessionHost() || at === 'superseded') {
+      return
+    }
+    for (const { link, workspace } of findLinksForSession(store, id)) {
+      const failure = owed.find((r) => r.conversation.externalId === link.externalId)?.cutFailure
+      if (link.source === 'slack' && failure) {
+        tell({
+          kind: 'turn-ended',
+          ...conversationPane(link, workspace.worktreeId),
+          turnId: Math.trunc(performance.timeOrigin),
+          at: Date.now(),
+          stateOnly: true,
+          stopReason: 'failure',
+          ...replyEndState(failure, true, at)
+        })
+      }
+    }
+  }
 }
 
 /** Once the launch continuation settled, the linked chats it left cut end their open turn; then

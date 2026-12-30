@@ -375,16 +375,21 @@ it('alerts Home Chat once for a side-chat failure and ignores replay and concurr
   expect(woke).toEqual([{ to: `orca_session_id:${HOME}`, type: 'status' }])
 })
 
-it.each(['refused', 'spent'])(
+it.each(['refused', 'spent', 'new limit'])(
   'reports a %s continuation once when the account walk ends',
   async (kind) => {
     const root = writeTurn(SIDE, 'root', 'completed', 'failure')
     const itemId = kind === 'spent' ? writeTurn(SIDE, 'next', 'completed', 'failure') : root
     const cut = {
-      turnItemId: root,
+      turnItemId: kind === 'new limit' ? 'later-limit' : root,
       chain: 0,
       resetsAt: now + 1000,
-      signedOut: kind === 'spent' ? { cause: 'quota', at: now, turnItemId: itemId } : { at: now }
+      signedOut:
+        kind === 'new limit'
+          ? undefined
+          : kind === 'spent'
+            ? { cause: 'quota', at: now, turnItemId: itemId }
+            : { at: now }
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the switch decision and the latest journal cut are read.
     const limit = new StructuredAgentSessionUsageLimitContinue({

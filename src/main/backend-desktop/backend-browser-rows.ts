@@ -1,4 +1,6 @@
+import type { BrowserSessionProfileChange } from '#shared/browser/workspaces/browser-workspace-types'
 import { webContents } from 'electron'
+import { sendToAllFullWindows } from '../window/app-window-routing'
 import { isDeepStrictEqual } from 'node:util'
 import { BACKEND_BROWSER_ROWS } from '#shared/backend/backend-runtime-contract'
 import type { BrowserRowChanges } from '../backend/backend-browser-rows'
@@ -78,6 +80,27 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
   const notices = new Set<string | undefined>()
   const sent: ReturnType<typeof readRows> = new Map()
 
+  function publishProfiles(loaded: BrowserHub, profilesChanged?: BrowserSessionProfileChange) {
+    // A deletion can finish after its backend has gone. Notify local windows at commit.
+    if (profilesChanged) {
+      sendToAllFullWindows('browser:session:profilesChanged')
+    }
+    if (!connected) {
+      return
+    }
+    const changes: BrowserRowChanges = {
+      pages: [],
+      tabs: [],
+      worktrees: [],
+      notifications: [],
+      profiles: loaded.browserSessionRegistry
+        .listProfiles()
+        .map(({ id, label, scope }) => ({ id, label, scope })),
+      profilesChanged
+    }
+    void backend.callRuntimeControl(BACKEND_BROWSER_ROWS, changes).catch(() => {})
+  }
+
   function flush(recovering: boolean) {
     queued = false
     if (!hub || !connected) {
@@ -93,6 +116,7 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
     const rows = replay || dirty.size ? readRows(hub, replay ? null : dirty) : undefined
     if (rows) {
       if (replay) {
+        publishProfiles(hub)
         for (const id of rows.keys()) {
           dirty.add(id)
         }
@@ -157,6 +181,8 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
   }
   const unsubscribe = whenBrowserHubLoaded((loaded) => {
     hub = loaded
+    loaded.browserSessionRegistry.onProfilesChanged = (change) =>
+      publishProfiles(loaded, change ?? {})
     hub.browserManager.setWindowPageRowChangedListener((id) => {
       dirty.add(id)
       schedule()
@@ -188,6 +214,9 @@ export function installBackendBrowserRows(backend: Pick<BackendSupervisor, 'call
       notify = undefined
       hub?.browserManager.setWindowPageRowChangedListener(null)
       hub?.browserManager.setBrowserGuestStateChangedListener(null)
+      if (hub) {
+        hub.browserSessionRegistry.onProfilesChanged = null
+      }
       hub = undefined
       sent.clear()
     }

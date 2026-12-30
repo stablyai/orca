@@ -316,11 +316,11 @@ export class StructuredAgentSessionUsageLimitContinue {
       return 'moved'
     }
     const cut = this.activeCut(id, await this.deps.readLoadedCut(id))
-    if (
-      this.disposed ||
-      (cut && cut.turnItemId !== turnItemId && cut.signedOut?.turnItemId !== turnItemId)
-    ) {
+    if (this.disposed) {
       return 'moved'
+    }
+    if (cut && cut.turnItemId !== turnItemId && cut.signedOut?.turnItemId !== turnItemId) {
+      return 'superseded'
     }
     const shown = this.readState(id, cut)
     return shown?.state === 'scheduled'

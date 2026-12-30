@@ -123,10 +123,14 @@ export async function readReplyEvidence(
     return row && turn ? { row, turnId: turn.turnId, verdict: turnVerdictOf(row) } : undefined
   }
   // Recovery and the next account can race to see the refusal. Both reread rows after this.
-  const claims = rows.flatMap((row) =>
-    row.cut?.kind === 'usage_limit' && row.claimMessageId ? [row.claimMessageId] : []
+  const claims = new Map(
+    rows.flatMap((row) =>
+      row.cut?.kind === 'usage_limit' && row.claimMessageId
+        ? [[row.claimMessageId, row.cut] as const]
+        : []
+    )
   )
-  for (const claim of new Set(claims)) {
+  for (const [claim, cut] of claims) {
     const send = submissionByKey(agentJournalSubmissionKey(claim))
     if (
       send?.origin === 'host' &&
@@ -135,7 +139,9 @@ export async function readReplyEvidence(
       agentJournalSubmissionProvenUnwritten(send) &&
       !turnOpenedBy(claim)
     ) {
-      await journal.releaseClaim(claim)
+      // If no further account takes the cut, its last refusal is why it stopped.
+      const root = send.usageLimitContinuation?.turnItemId
+      await journal.recut(claim, root ? { ...cut, turnId: root } : cut, rejectionOf(send).failure)
     }
   }
   // Its turn's opener, a send answered into that turn, or the cut send itself (and
@@ -246,7 +252,12 @@ export async function claimCut(
     // A claim is cut again when its continuation's turn is the cut, or, cut before any turn took it,
     // when the continuation is the cut send itself.
     for (const claim of new Set(unfilled.flatMap((row) => row.claimMessageId ?? []))) {
-      if (claim === cut.turnId || view.turnOpenedBy(claim)?.turnId === cut.turnId) {
+      const opened = view.turnOpenedBy(claim)
+      if (
+        claim === cut.turnId ||
+        opened?.turnId === cut.turnId ||
+        opened?.row.itemId === cut.turnId
+      ) {
         await journal.recut(claim, cut)
       }
     }
