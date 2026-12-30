@@ -27531,6 +27531,9 @@
       "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}.",
       "folder": {
         "expired": "Vuelve a elegir la carpeta del perfil para continuar."
+      },
+      "files": {
+        "expired": "Elige de nuevo el archivo exportado para continuar."
       }
     },
     "passkey": {

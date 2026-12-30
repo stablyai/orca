@@ -1039,6 +1039,9 @@
       "passwordsUnsupportedBrowser": "{{browser}} tarayıcısından doğrudan parola içe aktarılamıyor.",
       "folder": {
         "expired": "Devam etmek için profil klasörünü yeniden seçin."
+      },
+      "files": {
+        "expired": "Devam etmek için dışa aktarılan dosyayı yeniden seçin."
       }
     },
     "passkey": {
