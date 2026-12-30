@@ -63,11 +63,14 @@ export type ChatAppLineDeps = {
   plugin: (pluginKey: string, app: string) => RunningChatApp | null
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
-  clearPluginData: (pluginKey: string, account: string) => void
+  /** Everything kept for the account, except its login. */
+  clearData: (record: ChatAppAccount) => Promise<void>
   /** The bot's record lists its accounts, and who may ask there, as the file does. */
   updateBot: (botId: string) => Promise<void>
   log: (pluginKey: string, line: string) => void
   onStatus: () => void
+  /** The connection that answers go out on; null once it is over. */
+  onLive: (record: ChatAppAccount, connection: PluginChatConnection | null) => void
 }
 
 /**
@@ -235,18 +238,24 @@ export class ChatAppLine {
       }
     }
     const since = performance.now()
+    // One for both calls: a first login has only now said who it is.
+    const met = this.record ?? record
     if (connection && !said.end) {
       this.hangs = 0
       this.live = connection
       // What the plugin said while connecting still stands.
       this.show({ ...this.shown, state: 'connected' })
       connection.start()
+      this.deps.onLive(met, connection)
     }
     if (attempt && attempt !== this.attempt) {
       attempt.settle({ ok: true, account: record.account })
     }
     await over.promise
-    this.live = null
+    if (this.live) {
+      this.live = null
+      this.deps.onLive(met, null)
+    }
     const end = said.end ?? LOST
     if (end.state === 'disconnected') {
       this.show({ state: 'connecting' })
@@ -376,9 +385,10 @@ export class ChatAppLine {
   }
 
   /** The login goes last: while it is there, the next start finishes this. */
-  private async erase({ account, pluginKey, botId }: ChatAppAccount): Promise<void> {
+  private async erase(record: ChatAppAccount): Promise<void> {
+    const { account, botId } = record
     try {
-      this.deps.clearPluginData(pluginKey, account)
+      await this.deps.clearData(record)
       await this.deps.updateBot(botId)
       await this.deps.store.change(({ [account]: _erased, ...rest }) => rest)
     } catch (error) {

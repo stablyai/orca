@@ -335,7 +335,9 @@ export function teamsSetupStart(
 export function botPluginCalls(hostId: ExecutionHostId) {
   return {
     disconnect: (args: { botId: string; accountId: string }) =>
-      call(hostId, 'bots.plugin.disconnect', args)
+      call(hostId, 'bots.plugin.disconnect', args),
+    people: (args: { botId: string; accountId: string; query: string }) =>
+      call(hostId, 'bots.plugin.people', args)
   }
 }
 
