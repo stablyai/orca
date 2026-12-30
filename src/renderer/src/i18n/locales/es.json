@@ -11234,6 +11234,7 @@
           "serverReplaced": "{{value0}} no es el servidor Orca con el que se emparejó este equipo: Orca se conecta al host con otro usuario SSH o su servidor se ha reinstalado. Abre aquí el menú ⋯ y elige «Olvidar…»; después conecta el host SSH para emparejar este equipo con el servidor actual del host.",
           "6f303a89a3": "Cambiar servidor",
           "4ae8a4a381": "Quitar servidor",
+          "removeForgottenWebDefault": "Eliminar este servidor también lo quita como servidor predeterminado para los proyectos nuevos.",
           "removeDefaultServerRowMenuDescription": "Este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de quitarlo. Las sesiones existentes del host se mantienen.",
           "connectedNewProjectsRowMenuHint": "Conectado a {{value0}}. Para crear proyectos nuevos allí de forma predeterminada, elige «Abrir proyectos nuevos aquí» en su menú ⋯.",
           "removeDefaultServerRowMenuBlocked": "Este servidor es el host predeterminado para proyectos nuevos. Cambia el host predeterminado desde el menú ⋯ de un servidor antes de quitarlo.",
@@ -27414,7 +27415,7 @@
       "completeTitle": "Importación completada",
       "retry": "Reintentar",
       "done": "Listo",
-      "title": "Importar desde tu navegador",
+      "title": "Importar datos de navegación",
       "subtitle": "Elige qué datos quieres importar al navegador integrado",
       "fromLabel": "Origen",
       "noBrowsers": "No se encontraron navegadores compatibles en este dispositivo.",
@@ -27521,12 +27522,36 @@
       "passwordsUndecryptableCsvHint_many": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUndecryptableCsvHint_other": "No se pudieron descifrar {{count}} contraseñas guardadas. Exporta un archivo CSV desde {{browser}} para importarlas.",
       "passwordsUnsupportedBrowser": "No se pueden importar contraseñas directamente desde {{browser}}.",
+      "unavailable": "No hay datos disponibles para importar de este perfil.",
       "folder": {
-        "expired": "Vuelve a elegir la carpeta del perfil para continuar."
+        "copyAddress": "Copiar {{address}}",
+        "expired": "Vuelve a elegir la carpeta del perfil para continuar.",
+        "profileFolder": "Carpeta del perfil",
+        "profilePath": "Ruta del perfil"
       },
       "files": {
         "expired": "Elige de nuevo el archivo exportado para continuar."
-      }
+      },
+      "another": "Otro navegador",
+      "kinds": {
+        "passwords": "contraseñas",
+        "cookies": "cookies",
+        "history": "historial",
+        "extensions": "extensiones"
+      },
+      "onComputer": "En este equipo",
+      "moreProfiles": "{{count}} más",
+      "notListed": "¿No aparece en la lista?",
+      "anotherDetail": "Zen, Thorium, LibreWolf y otros desde una carpeta de perfil",
+      "chooseProfile": "Elige uno de los {{count}} perfiles.",
+      "profiles": "Perfiles",
+      "profileFolderHidden": "Carpeta no mostrada",
+      "whichProfile": "¿Qué perfil «{{name}}»? Abre",
+      "profileMatch": "en el que quieras usar. El campo «{{field}}» termina en {{folders}}.",
+      "back": "Atrás",
+      "profilesCount_other": "{{count}} perfiles",
+      "profilesCount_one": "{{count}} perfil",
+      "profilesCount_many": "{{count}} perfiles"
     },
     "passkey": {
       "notice": {
@@ -27987,7 +28012,15 @@
     },
     "richMarkdown": {
       "tooLarge": "El archivo supera el límite de edición enriquecida de {{limit}}. Se muestra el modo de código fuente.",
-      "openAnyway": "Abrir de todos modos"
+      "openAnyway": "Abrir de todos modos",
+      "tableCellCheckbox": {
+        "label": "Alternar casilla"
+      },
+      "toolbar": {
+        "insert": "Insertar",
+        "codeBlock": "Bloque de código",
+        "math": "Matemáticas"
+      }
     },
     "fileLoad": {
       "hostUnresolved": "El host no pudo encontrar el espacio de trabajo de este archivo. Puede que se haya eliminado o que el host aún no lo conozca. Reintenta o cierra esta pestaña desde la barra de pestañas.",
@@ -28043,6 +28076,11 @@
         "stoppedBySignal": "Detenido por {{signal}}.",
         "timedOut": "Tiempo de espera agotado."
       }
+    },
+    "panelHeader": {
+      "copyAsMarkdownCopied": "Markdown copiado",
+      "copyAsMarkdownFailed": "No se pudo copiar el Markdown.",
+      "copyAsMarkdown": "Copiar como Markdown"
     }
   },
   "accounts": {
@@ -30446,6 +30484,7 @@
   },
   "jira": {
     "savedFilters": {
+      "loading": "Cargando…",
       "retry": "Reintentar",
       "find": "Buscar un filtro guardado",
       "noMatch": "No hay filtros coincidentes.",

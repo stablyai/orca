@@ -39,7 +39,11 @@ export function startRuntimeSubscriptions(parts: RuntimeParts): void {
   }
   parts.commands.automationController.localTriggerRefs = (bot, on, saved) =>
     withLocalTriggerRefs(parts.host.service, bot, on, saved)
-  parts.commands.automationController.resultPlaces = resultPlaceLookup(parts.host.service)
+  parts.commands.automationController.resultPlaces = resultPlaceLookup(
+    parts.host.service,
+    () => parts.bots.getConnectorCloud()?.refResolver() ?? null,
+    () => parts.bots.getConnectorCloud()?.cloudFeatures() ?? null
+  )
   followAgentChanges(parts)
   publishHostChanges(parts)
   connectWindowOwnership(parts, () => BotHosts.localBotGroupsForOwnership(parts.host.service))
