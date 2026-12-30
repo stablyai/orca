@@ -1,7 +1,7 @@
 import { spawnProcess } from '@orca/process-host'
 import { createRuntimePipeTransport, RUNTIME_IPC_PIPES } from '#shared/runtime/runtime-ipc-pipes'
 import type { WindowsKillOnCloseJob } from '../windows/windows-kill-on-close-job'
-import type { MessagePort } from 'node:worker_threads'
+import { isMarkedAsUntransferable, type MessagePort } from 'node:worker_threads'
 import { boundWorkerChildOutputAfterExit } from './worker-thread-bounded-output-drain'
 import type { WorkerThreadChildErrorPayload } from './worker-thread-child-process-protocol'
 import { toErrorPayload } from './worker-thread-provider-owner-server'
@@ -113,7 +113,13 @@ function launchChild(
     }
   }
   child.stderr?.on('error', pipes ? awaitExit : reportError).on('data', (chunk: Buffer) => {
-    post({ type: 'stderr', chunk })
+    const buffer = chunk.buffer
+    // Socket reads normally own their buffer. Pooled buffers must stay on this thread.
+    if (pipes && buffer instanceof ArrayBuffer && !isMarkedAsUntransferable(buffer)) {
+      activePort?.postMessage({ type: 'stderr', chunk } satisfies RuntimeIpcEvent, [buffer])
+    } else {
+      post({ type: 'stderr', chunk })
+    }
     child.stderr?.pause()
   })
   const receive = (message: unknown): void => post({ type: 'message', message })
