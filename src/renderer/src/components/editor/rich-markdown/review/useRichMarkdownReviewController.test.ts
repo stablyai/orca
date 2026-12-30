@@ -9,6 +9,7 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { useRichMarkdownReviewController } from './useRichMarkdownReviewController'
+import { useRichMarkdownReviewData } from './useRichMarkdownReviewData'
 import { useRichMarkdownReviewEditorEffects } from './useRichMarkdownReviewEditorEffects'
 
 const SENTENCE = 'Ship the parser before the renderer.'
@@ -101,4 +102,36 @@ it('gives a half-typed note to the next rich editor of its view, on its text, an
   const afterCancel = openView('pane-a:plan.md:rich', PLAN_GROWN)
   expect(afterCancel.result.current.annotationPopover).toBeNull()
   afterCancel.leave()
+})
+
+it('keys an absolute-path tab note like Code mode, so both surfaces share it', () => {
+  // Why: a chat-scratch tab's relativePath is absolute; Code mode stores notes under it verbatim.
+  // Rich stripped the leading slash, hiding those notes here while Code Mode showed them.
+  const scratchPath =
+    '/home/user/.config/orca/chat-scratch/0123456789abcdef0123456789abcdef/plan.md'
+  const { result, unmount } = renderHook(() =>
+    useRichMarkdownReviewData({
+      allDiffComments: [
+        {
+          id: 'note-1',
+          worktreeId: 'wt',
+          filePath: scratchPath,
+          source: 'markdown',
+          lineNumber: 3,
+          body: 'Ship it.',
+          createdAt: 0,
+          side: 'modified'
+        }
+      ],
+      filePath: scratchPath,
+      markdownAnnotationFilePath: scratchPath,
+      markdownAnnotationsEnabled: true,
+      markdownReviewContent: PLAN,
+      worktreeId: 'wt',
+      worktreeRoot: null
+    })
+  )
+  expect(result.current.sourceRelativePath).toBe(scratchPath)
+  expect(result.current.markdownComments.map((comment) => comment.id)).toEqual(['note-1'])
+  unmount()
 })

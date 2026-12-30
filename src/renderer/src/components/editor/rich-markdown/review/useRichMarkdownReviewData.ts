@@ -3,6 +3,7 @@ import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/
 import { useMemo } from 'react'
 import { getRelativePathInsideRoot } from '@/lib/path'
 import { normalizeRelativePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { isAbsolutePathLike } from '../../view-mode/editor-panel-file-mode'
 import { isMarkdownComment } from '@/lib/source-control/review/comments/diff-comment-compat'
 import {
   formatMarkdownReviewNotes,
@@ -41,14 +42,18 @@ export function useRichMarkdownReviewData({
 } {
   const t = useTranslate()
   const languageRevision = useUiLanguageRevision()
-  const sourceRelativePath = useMemo(
-    () =>
-      // Git paths use '/'; only a Windows file path's backslashes are separators.
-      markdownAnnotationFilePath
-        ? normalizeRelativePath(markdownAnnotationFilePath, filePath)
-        : getRelativePathInsideRoot(filePath, worktreeRoot),
-    [filePath, markdownAnnotationFilePath, worktreeRoot]
-  )
+  const sourceRelativePath = useMemo(() => {
+    if (!markdownAnnotationFilePath) {
+      return getRelativePathInsideRoot(filePath, worktreeRoot)
+    }
+    // Why: Code mode files an absolute-path tab's notes (chat scratch, outside the worktree) under
+    // that path verbatim; normalizing it here would hide those notes from this surface.
+    if (isAbsolutePathLike(markdownAnnotationFilePath)) {
+      return markdownAnnotationFilePath
+    }
+    // Git paths use '/'; only a Windows file path's backslashes are separators.
+    return normalizeRelativePath(markdownAnnotationFilePath, filePath)
+  }, [filePath, markdownAnnotationFilePath, worktreeRoot])
   const canAnnotateRichMarkdown = Boolean(markdownAnnotationsEnabled && sourceRelativePath !== null)
   // Why: stored notes stay intact; disabled review tools just stop surfacing them.
   const markdownComments = useMemo(() => {
