@@ -8029,7 +8029,10 @@
             "machine": "Machine",
             "unreachable": "Injoignable",
             "show": "Afficher",
-            "view": "Affichage"
+            "view": "Affichage",
+            "order": "Ordre",
+            "leastLeft": "Le moins restant",
+            "fixedOrder": "Ordre fixe"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Active",

@@ -14,6 +14,7 @@ import type {
   ProviderRateLimits,
   RateLimitWindow
 } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { UsageOrder } from '#shared/agent-usage/display/usage-order'
 import { clampUsedPercent } from '../../../../../shared/agent-usage/display/usage-percentage-display'
 import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
@@ -72,10 +73,17 @@ function providerRosterSortRank(p: ProviderRateLimits): number {
   return p.usageMetadata?.ownerNotSetUp ? -3 : -2
 }
 
-/** Shared worst-first order for both the bottom bar and the Usage popover; non-readings trail at the end. */
+/** Shared order for both the bottom bar and the Usage popover: the fixed one, else worst-first. */
 export function sortUsageRosterProviders(
-  providers: readonly ProviderRateLimits[]
+  providers: readonly ProviderRateLimits[],
+  order: UsageOrder = null
 ): ProviderRateLimits[] {
+  if (order) {
+    // Providers the fixed order does not name keep their own order after it.
+    const place = (p: ProviderRateLimits): number =>
+      order.includes(p.provider) ? order.indexOf(p.provider) : order.length
+    return [...providers].sort((a, b) => place(a) - place(b))
+  }
   const ranks = new Map(providers.map((provider) => [provider, providerRosterSortRank(provider)]))
   return [...providers].sort((a, b) => (ranks.get(b) ?? -3) - (ranks.get(a) ?? -3))
 }

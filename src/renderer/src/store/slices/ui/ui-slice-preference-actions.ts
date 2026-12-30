@@ -44,6 +44,7 @@ import {
 import { createHostWorkspaceStatusActions } from './ui-slice-host-workspace-statuses'
 import { createUiBotPreferenceActions } from './ui-slice-bot-preference-actions'
 import { createGroupPreferenceActions } from './collapsed-group-toggle'
+import { createUsageOrderActions } from './ui-slice-usage-order-actions'
 import { createLazyActionGroup } from '../worktrees/lazy-core-slice-actions'
 import type { AppStoreGet, AppStoreSet } from '../../types'
 
@@ -307,6 +308,7 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
       window.api.ui.set({ usageMachine }).catch(console.error)
       set({ usageMachine })
     },
+    ...createUsageOrderActions(set),
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)

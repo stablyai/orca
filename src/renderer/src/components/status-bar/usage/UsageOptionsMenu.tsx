@@ -8,6 +8,13 @@ import {
   DropdownMenuLabel,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue
+} from '@/components/ui/select'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useLatchedOpen } from '@/hooks/use-latched-open'
@@ -17,6 +24,7 @@ import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
 } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsageOrder } from '#shared/agent-usage/display/usage-order'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'
@@ -81,8 +89,13 @@ export function UsageHeaderRefreshButton({
   )
 }
 
-/** Header options button (sliders) for the usage popover: Detailed/Compact and Left/Used. */
-export function UsageOptionsMenu(): React.JSX.Element {
+/** Header options button (sliders) for the usage popover: Detailed/Compact, order and Left/Used. */
+export function UsageOptionsMenu({
+  shownOrder
+}: {
+  /** What "Fixed order" keeps: the providers as the popover lists them now. */
+  shownOrder: NonNullable<UsageOrder>
+}): React.JSX.Element {
   const t = useTranslate()
   const [open, setOpen] = useState(false)
   const hasOpened = useLatchedOpen(open)
@@ -105,12 +118,16 @@ export function UsageOptionsMenu(): React.JSX.Element {
           {title}
         </TooltipContent>
       </Tooltip>
-      {hasOpened ? <UsageOptionsMenuContent /> : null}
+      {hasOpened ? <UsageOptionsMenuContent shownOrder={shownOrder} /> : null}
     </DropdownMenu>
   )
 }
 
-function UsageOptionsMenuContent(): React.JSX.Element {
+function UsageOptionsMenuContent({
+  shownOrder
+}: {
+  shownOrder: NonNullable<UsageOrder>
+}): React.JSX.Element {
   return (
     <DropdownMenuContent
       {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
@@ -122,6 +139,7 @@ function UsageOptionsMenuContent(): React.JSX.Element {
       className="w-60"
     >
       <ViewToggle />
+      <OrderSection shownOrder={shownOrder} />
       <DisplayToggle />
     </DropdownMenuContent>
   )
@@ -141,6 +159,60 @@ function ViewToggle(): React.JSX.Element {
         ['compact', t('auto.components.status.bar.UsageRosterPanel.compact', 'Compact')]
       ]}
     />
+  )
+}
+
+function OrderSection({ shownOrder }: { shownOrder: NonNullable<UsageOrder> }): React.JSX.Element {
+  const t = useTranslate()
+  const order = useAppStoreKey('usageOrder') ? 'fixed' : 'least-left'
+  const setOrder = appStoreActions.setUsageOrder
+  const [listOpen, setListOpen] = useState(false)
+  const triggerItem = useTriggerMenuItem(setListOpen)
+  const label = t('auto.components.status.bar.UsageOptionsMenu.order', 'Order')
+  return (
+    <>
+      <DropdownMenuLabel>{label}</DropdownMenuLabel>
+      <div className="px-2 pt-0.5 pb-1">
+        <Select
+          open={listOpen}
+          onOpenChange={setListOpen}
+          value={order}
+          onValueChange={(value) => {
+            // Why: typing on the closed trigger must not pick a value the user never saw.
+            if (listOpen) {
+              setOrder(value === 'fixed' ? shownOrder : null)
+            }
+          }}
+        >
+          <DropdownMenuItem asChild {...triggerItem}>
+            <SelectTrigger
+              size="sm"
+              density="compact"
+              className="w-full"
+              aria-label={label}
+              // Why: the menu item's role would otherwise replace the trigger's.
+              role="combobox"
+            >
+              <SelectValue />
+            </SelectTrigger>
+          </DropdownMenuItem>
+          <SelectContent
+            {...OPTIONS_MENU_ATTR}
+            {...STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS}
+            position="popper"
+            align="start"
+            collisionPadding={COLLISION_PADDING}
+          >
+            <SelectItem value="least-left">
+              {t('auto.components.status.bar.UsageOptionsMenu.leastLeft', 'Least left first')}
+            </SelectItem>
+            <SelectItem value="fixed">
+              {t('auto.components.status.bar.UsageOptionsMenu.fixedOrder', 'Fixed order')}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+    </>
   )
 }
 

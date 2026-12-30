@@ -8775,7 +8775,10 @@
             "machine": "Компьютер",
             "unreachable": "Не удаётся связаться",
             "show": "Показать",
-            "view": "Вид"
+            "view": "Вид",
+            "order": "Порядок",
+            "leastLeft": "Меньше всего осталось",
+            "fixedOrder": "Фиксированный порядок"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Активный",

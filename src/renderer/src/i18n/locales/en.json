@@ -8441,7 +8441,10 @@
             "machine": "Machine",
             "unreachable": "Can’t reach",
             "show": "Show",
-            "view": "View"
+            "view": "View",
+            "order": "Order",
+            "leastLeft": "Least left first",
+            "fixedOrder": "Fixed order"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Active",

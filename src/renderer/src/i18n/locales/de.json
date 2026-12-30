@@ -8417,7 +8417,10 @@
             "machine": "Rechner",
             "unreachable": "Nicht erreichbar",
             "show": "Anzeigen",
-            "view": "Ansicht"
+            "view": "Ansicht",
+            "order": "Reihenfolge",
+            "leastLeft": "Am wenigsten übrig",
+            "fixedOrder": "Feste Reihenfolge"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Aktiv",

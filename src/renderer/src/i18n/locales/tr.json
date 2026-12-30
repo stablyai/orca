@@ -8417,7 +8417,10 @@
             "machine": "Makine",
             "unreachable": "Ulaşılamıyor",
             "show": "Göster",
-            "view": "Görünüm"
+            "view": "Görünüm",
+            "order": "Sıralama",
+            "leastLeft": "Önce en az kalan",
+            "fixedOrder": "Sabit sıra"
           },
           "UsageMachineSwitcher": {
             "activeBadge": "Etkin",
