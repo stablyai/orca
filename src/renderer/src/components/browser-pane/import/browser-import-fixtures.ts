@@ -86,11 +86,6 @@ export function setupImportExample() {
   Reflect.set(window.api, 'browserPasswords', {
     getStatus: async () => ({ availability: { available: true }, reauthMethod: 'none' })
   })
-  window.api.browser.sessionImportCookies = async ({ profileId }) => ({
-    ok: true,
-    profileId,
-    summary: { totalCookies: 1, importedCookies: 1, skippedCookies: 0, domains: ['site.example'] }
-  })
   window.api.browser.sessionImportSources = {
     chooseFolder: async (_id, path = FOLDER) => {
       if (!path.includes('Thorium')) {

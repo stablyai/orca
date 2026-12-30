@@ -229,7 +229,7 @@ export function registerBrowserSessionProfileHandlers(ipc: IpcHandleRegistrar = 
       if (!isTrustedBrowserRenderer(event.sender)) {
         return []
       }
-      return detectedBrowserPickerEntries(family)
+      return detectedBrowserPickerEntries(family, { requireCookies: false })
     }
   )
 

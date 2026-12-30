@@ -80,7 +80,6 @@ function useInstalledSources(
 
   return {
     groups,
-    detectedBrowsers,
     sourceMachine,
     detectedBrowsersLoaded,
     searchFailed,
