@@ -41,7 +41,7 @@ jobs:
           test -s out/mobile-web/manifest.json
           node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON config/scripts/orcad-distribution/prebuilds/build-orcad-prebuilds.mjs --slot="$TARGET"
           pnpm build:orcad-template --targets "$TARGET"
-          grep -q recoveryRepeats out/orcad-template/orcad-server.js; tar -cf template.tar -C out orcad-template
+          if [ '${{ needs.plan.outputs.side }}' = main ]; then ! grep -q recoveryRepeats out/orcad-template/orcad-server.js || exit 1; else grep -q recoveryRepeats out/orcad-template/orcad-server.js; fi; tar -cf template.tar -C out orcad-template
       - uses: actions/upload-artifact@v7
         with: { name: os-template, path: template.tar, if-no-files-found: error, retention-days: 14 }
   mac:
