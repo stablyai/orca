@@ -48,12 +48,14 @@ export function useReposInSpace(repos: readonly Repo[]): readonly Repo[] {
 type ThreadProject = { repo: Pick<Repo, 'id'> | null }
 
 /** Threads without a project belong to no Space, so every Space lists them. */
+export function isListedInSpace(spaces = readSpaces()): (thread: ThreadProject) => boolean {
+  const scoped = isScoped(spaces)
+  return ({ repo }) => !scoped || !repo || isInActiveSpace(spaces, repo)
+}
+
 export function useIsListedInSpace(): (thread: ThreadProject) => boolean {
   const spaces = useSpaces()
-  return useMemo(() => {
-    const scoped = isScoped(spaces)
-    return ({ repo }) => !scoped || !repo || isInActiveSpace(spaces, repo)
-  }, [spaces])
+  return useMemo(() => isListedInSpace(spaces), [spaces])
 }
 
 /** Keeps the list it was given when it drops nothing. */

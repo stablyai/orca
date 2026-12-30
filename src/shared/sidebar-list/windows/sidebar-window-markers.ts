@@ -30,6 +30,8 @@ export type SidebarWindowMarkerArgs = {
   readonly ownership: WindowOwnershipSnapshot | WindowOwnershipLookup
   readonly repoMap: ReadonlyMap<string, Repo>
   readonly repos?: readonly Repo[]
+  /** False leaves a project out of "In other windows", as its Space is not on screen. */
+  readonly isListed?: (project: { repo: Repo }) => boolean
   readonly hostLabelById?: ReadonlyMap<string, string>
   readonly collapsedGroups?: ReadonlySet<string>
   readonly hasFilters?: boolean
@@ -301,7 +303,7 @@ function applyFlatModeMarkers(
       continue
     }
     const repo = ctx.resolveRepoForHost(entry.claim.hostId, entry.claim.repoId)
-    if (refs.length === 0 && !repo) {
+    if (refs.length === 0 && (!repo || args.isListed?.({ repo }) === false)) {
       continue
     }
     otherWindowMarkers.push(ctx.buildProjectMarkerRow(entry, { repo }))

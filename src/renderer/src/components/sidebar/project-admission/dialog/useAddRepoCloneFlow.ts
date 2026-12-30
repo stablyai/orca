@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import { toast } from 'sonner'
+import { claimIfAdded } from '@/lib/spaces/claim-added-projects'
+import { useAppStore } from '@/store'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   typedPathForHost,
@@ -195,6 +197,7 @@ export function useAddRepoCloneFlow({
       if (await checkCloneFolderTaken(target, isCurrent)) {
         return
       }
+      const claim = claimIfAdded(useAppStore.getState)
       const repo =
         target.kind === 'environment'
           ? // Cloning is the user's act: it may wake an idle-stopped WSL host (#46567).
@@ -209,6 +212,7 @@ export function useAddRepoCloneFlow({
       const { repo: ownedRepo } = upsertAddedRepoWithProjectHostSetup(repo, {
         runtimeEnvironmentId: activeRuntimeEnvironmentId
       })
+      claim(ownedRepo.id)
       if (!isCurrent()) {
         return
       }

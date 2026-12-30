@@ -4,7 +4,6 @@ import {
   toRuntimeExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import { claimAddedProjects } from '@/lib/spaces/claim-added-projects'
 import { useAppStore } from '@/store/index'
 import { mergeProjectCompatibilityForHostRepoChange } from '@/store/repos/repo-catalog-identity'
 import { getRepoHostIdentity } from '../../../../../../shared/repository/repo-host-identity'
@@ -47,8 +46,5 @@ export function upsertAddedRepoWithProjectHostSetup(
       hostId: getRepoExecutionHostId(ownedRepo)
     })
   })
-  if (!alreadyPresent) {
-    claimAddedProjects(useAppStore.getState(), [ownedRepo.id])
-  }
   return { alreadyPresent, repo: ownedRepo }
 }

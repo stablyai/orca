@@ -22,13 +22,25 @@ export function claimAddedProjects(catalog: Catalog, projectIds: readonly string
     return
   }
   const { layout, active } = spaces
-  for (const repo of catalog.repos) {
-    if (projectIds.includes(repo.id) && spaceIdOfProject(layout, repo.id) === DEFAULT_SPACE_ID) {
-      const [copy] = copiesOnOtherHosts(catalog, repo)
+  for (const id of projectIds) {
+    if (spaceIdOfProject(layout, id) === DEFAULT_SPACE_ID) {
+      // The refresh can fail or miss the project, and then its copies are unknown.
+      const repo = catalog.repos.find((entry) => entry.id === id)
+      const [copy] = repo ? copiesOnOtherHosts(catalog, repo) : []
       const spaceId = copy ? spaceIdOfProject(layout, copy.id) : active.id
       if (spaceId !== DEFAULT_SPACE_ID) {
-        saveSpaces((current) => moveProjects(current, [repo.id], spaceId))
+        saveSpaces((current) => moveProjects(current, [id], spaceId))
       }
+    }
+  }
+}
+
+/** Call before the request: a list refresh can show the new project before the answer comes. */
+export function claimIfAdded(getCatalog: () => Catalog): (projectId: string) => void {
+  const known = new Set(getCatalog().repos.map(({ id }) => id))
+  return (id) => {
+    if (!known.has(id)) {
+      claimAddedProjects(getCatalog(), [id])
     }
   }
 }
