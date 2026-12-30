@@ -53,7 +53,8 @@ async function shownIn(source: App, body: object): Promise<string> {
         return { message_id: 1 }
       }
     }
-    const [api, store, target] = [client, { addMessageToThread: async () => {} }, { chatId: 5 }]
+    const noted = { addMessageToThread: async () => {}, clearSilentPosts: async () => {} }
+    const [api, store, target] = [client, noted, { chatId: 5 }]
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: posting a prompt only sends and notes the message.
     await postTelegramPrompt(api as never, store as never, target as never, 'x', prompt)
     expect(shown.length).toBeLessThanOrEqual(4096)
