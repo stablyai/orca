@@ -73,6 +73,8 @@ export type AutomationsPageFocusTarget = {
   returnRunId?: string
   /** That run qualified by its automation row, for tables that list several hosts. */
   returnRunKey?: string
+  /** The page's search may hide the row being returned to, so its absence is final. */
+  searchActive?: boolean
   page: string
 }
 
@@ -166,6 +168,7 @@ export function useAutomationsPageFocus(
   const returnSelector = target?.returnSelector ?? null
   const returnRunId = target?.returnRunId
   const returnRunKey = target?.returnRunKey
+  const searchActive = target?.searchActive ?? false
   useLayoutEffect(() => {
     // Why: resolving states (loading, deep link) have no target; keep the last real page.
     if (key === null || page === null) {
@@ -252,7 +255,9 @@ export function useAutomationsPageFocus(
       }
       const element =
         (selector ? container.querySelector<HTMLElement>(selector) : null) ??
-        (selector && performance.now() < giveUpAt ? null : resolvePageFocusTarget(container))
+        (selector && !searchActive && performance.now() < giveUpAt
+          ? null
+          : resolvePageFocusTarget(container))
       if (element) {
         if (selector && element.matches(selector)) {
           // Why: focus set from code after a pointer click draws no ring, so mark the row
@@ -277,5 +282,5 @@ export function useAutomationsPageFocus(
       cancelAnimationFrame(handle)
       document.removeEventListener('focusin', onFocusIn, true)
     }
-  }, [key, page, parents, returnSelector, returnRunId, returnRunKey, containerRef])
+  }, [key, page, parents, returnSelector, returnRunId, returnRunKey, searchActive, containerRef])
 }

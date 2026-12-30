@@ -29,6 +29,8 @@ export type MobileDictationMeter = {
   readonly subscribe: (listener: () => void) => () => void
   readonly getSnapshot: () => MobileDictationMeterState
   readonly start: () => void
+  /** A new dictation: speech measured in the last one no longer counts. */
+  readonly forgetSpeech: () => void
   readonly push: (pcm: Uint8Array) => void
   readonly stop: () => void
   /** Date.now() when a pushed window last measured as speech; 0 until then. */
@@ -98,7 +100,6 @@ export function createMobileDictationMeter(): MobileDictationMeter {
       stop()
       analyzer = createDictationMeterAnalyzerState()
       sampleClockMs = 0
-      lastSpeechAt = 0
       creditMs = 0
       lastTickAt = performance.now()
       timer = setInterval(tick, WINDOW_MS)
@@ -132,6 +133,9 @@ export function createMobileDictationMeter(): MobileDictationMeter {
       queue.splice(0, dropped)
     },
     stop,
+    forgetSpeech: () => {
+      lastSpeechAt = 0
+    },
     lastSpeechAt: () => lastSpeechAt
   }
 }

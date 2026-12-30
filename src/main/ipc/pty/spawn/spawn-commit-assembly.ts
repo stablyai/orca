@@ -10,9 +10,12 @@ import type { PtyBindingSourceExpectation } from '../../../persistence/loading-s
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { PtyRegistrationClaim } from '../../../runtime/terminal/records/runtime-terminal-state-records'
 import { markNativeWindowsConptyPty } from '../../../runtime/terminal/output/terminal-model-query-authority'
-import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { IPtyProvider, PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
-import type { CodexPaneHomeRoute } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
+import type {
+  CodexPaneAccountRecord,
+  CodexPaneHomeRoute
+} from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '../../../../shared/agent-accounts/codex/codex-selection-lane'
 import type { PtySpawnTiming } from './pty-spawn-timing'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
@@ -69,9 +72,11 @@ export type PtySpawnCommitState = {
   stablePaneOwner: StablePaneOwner | null
   provisionalPtySize: PtySpawnSizeSeed | undefined
   isDaemonHostSpawn: boolean
-  codexResumeHomeSelected: boolean
   codexResumeUnavailable?: boolean
   selectedCodexHomePath: string | null
+  codexLaunchAccount: CodexPaneAccountRecord | null
+  /** As handed to the provider, after every edit. */
+  spawnOptions: Pick<PtySpawnOptions, 'env' | 'envToDelete'>
   codexSelectionTarget: CodexAccountSelectionTarget
   codexHomeLaunchStartedAt: Date | undefined
   codexHomeLaunchStartedSequence: number | undefined

@@ -10,6 +10,7 @@ import { zcodeBotMcpServers, type ZcodeSessionMcpServer } from '../../../bots/to
 import { SessionMcpTools, withSessionMcpToolsEnv } from '../../../mcp-servers/session-mcp-tools'
 import type { StructuredAgentCommandSettings } from '../../../native-chat/agent-launch/structured-agent-command-resolution'
 import type { ZcodeAccount } from '../credentials/zcode-account-config-push'
+import type { ZcodeNewerPreference } from './zcode-runtime-preferences'
 import type { ZcodeRuntimeKind } from './zcode-runtime-resolution'
 import { zcodeSessionStorage } from './zcode-session-storage'
 import { resolveZcodeAppServer } from './zcode-app-server-launch'
@@ -36,6 +37,8 @@ export type ZcodeStructuredResolvedLaunch = {
   args: string[]
   runtimeKind: ZcodeRuntimeKind
   account?: ZcodeAccount
+  /** Preferences this build refuses, so Orca must not send them. */
+  unknownPreferences?: readonly ZcodeNewerPreference[]
   instructions?: string
   cwd: string
   env: Record<string, string>

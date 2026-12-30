@@ -1,6 +1,6 @@
 import { access, open, readFile } from 'node:fs/promises'
 import { homedir, platform } from 'node:os'
-import { delimiter, dirname, join, resolve as resolvePath } from 'node:path'
+import { delimiter, dirname, isAbsolute, join, resolve as resolvePath, win32 } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
   resolveStructuredAgentCommandAsync,
@@ -21,6 +21,9 @@ export type ResolvedZcodeRuntime = {
 }
 
 const MIN_NODE_MAJOR = 22
+const WINDOWS_UNINSTALL_VALUE_PATTERN =
+  /^\s*(InstallLocation|DisplayIcon|UninstallString)\s+REG_\w+\s+(.+?)\s*$/iu
+const WINDOWS_ICON_INDEX_PATTERN = /\s*,\s*[+-]?\d+$/u
 const node22Cache = new Map<string, Promise<boolean>>()
 let windowsInstallDirCache: Promise<string[]> | null = null
 
@@ -31,6 +34,97 @@ async function fileExists(filePath: string): Promise<boolean> {
   } catch {
     return false
   }
+}
+
+function stripOuterQuotes(value: string): string {
+  const trimmed = value.trim()
+  if (trimmed.length >= 2 && trimmed.startsWith('"') && trimmed.endsWith('"')) {
+    return trimmed.slice(1, -1).trim()
+  }
+  return trimmed
+}
+
+function normalizeWindowsDir(rawPath: string): string | null {
+  const trimmed = rawPath.trim()
+  if (!trimmed || !win32.isAbsolute(trimmed)) {
+    return null
+  }
+  const normalized = win32.normalize(trimmed)
+  const { root } = win32.parse(normalized)
+  if (root.length <= 1) {
+    return null
+  }
+  return normalized === root ? normalized : normalized.replace(/[\\/]+$/u, '')
+}
+
+function parseWindowsDisplayIconDir(rawValue: string): string | null {
+  const unquoted = stripOuterQuotes(rawValue.replace(WINDOWS_ICON_INDEX_PATTERN, '').trim())
+  const iconPath = unquoted.replace(WINDOWS_ICON_INDEX_PATTERN, '').trim()
+  if (!iconPath || /[\\/]$/u.test(iconPath)) {
+    return null
+  }
+  const normalized = normalizeWindowsDir(iconPath)
+  if (!normalized || normalized === win32.parse(normalized).root) {
+    return null
+  }
+  return normalizeWindowsDir(win32.dirname(normalized))
+}
+
+function parseWindowsUninstallStringDir(rawValue: string): string | null {
+  const trimmed = rawValue.trim()
+  const match = /^"([^"]+)"/u.exec(trimmed) ?? /^(.+?\.exe)(?:\s+[/-]|$)/iu.exec(trimmed)
+  const exePath = match?.[1]?.trim()
+  if (!exePath || !/\.exe$/iu.test(exePath)) {
+    return null
+  }
+  const normalized = normalizeWindowsDir(exePath)
+  if (!normalized || win32.basename(normalized).toLowerCase() === 'msiexec.exe') {
+    return null
+  }
+  return normalizeWindowsDir(win32.dirname(normalized))
+}
+
+export function parseWindowsUninstallZcodeDirs(stdout: string): string[] {
+  const installDirs: string[] = []
+  const iconDirs: string[] = []
+  const uninstallDirs: string[] = []
+
+  for (const line of stdout.split(/\r?\n/u)) {
+    const match = WINDOWS_UNINSTALL_VALUE_PATTERN.exec(line)
+    if (!match?.[1] || !match[2]) {
+      continue
+    }
+    const key = match[1].toLowerCase()
+    const rawValue = match[2]
+    if (key === 'installlocation') {
+      const dir = normalizeWindowsDir(stripOuterQuotes(rawValue))
+      if (dir) {
+        installDirs.push(dir)
+      }
+    } else if (key === 'displayicon') {
+      const dir = parseWindowsDisplayIconDir(rawValue)
+      if (dir) {
+        iconDirs.push(dir)
+      }
+    } else {
+      const dir = parseWindowsUninstallStringDir(rawValue)
+      if (dir) {
+        uninstallDirs.push(dir)
+      }
+    }
+  }
+
+  const dirs: string[] = []
+  const seen = new Set<string>()
+  for (const dir of [...installDirs, ...iconDirs, ...uninstallDirs]) {
+    const dedupeKey = dir.toLowerCase()
+    if (seen.has(dedupeKey)) {
+      continue
+    }
+    seen.add(dedupeKey)
+    dirs.push(dir)
+  }
+  return dirs
 }
 
 async function discoverWindowsUninstallZcodeDirs(): Promise<string[]> {
@@ -55,16 +149,7 @@ async function discoverWindowsUninstallZcodeDirs(): Promise<string[]> {
           if (result.code !== 0 || !result.stdout) {
             continue
           }
-          for (const line of result.stdout.split(/\r?\n/u)) {
-            const match = /^\s*(?:InstallLocation|DisplayIcon)\s+REG_\w+\s+(.+?)\s*$/iu.exec(line)
-            if (!match?.[1]) {
-              continue
-            }
-            const raw = match[1].replace(/^"|"$/gu, '').replace(/,\d+$/u, '').trim()
-            if (!raw) {
-              continue
-            }
-            const dir = raw.toLowerCase().endsWith('.exe') ? dirname(raw) : raw
+          for (const dir of parseWindowsUninstallZcodeDirs(result.stdout)) {
             dirs.add(dir)
           }
         } catch {
@@ -237,6 +322,15 @@ async function findNode22Executable(env: Readonly<Record<string, string>>): Prom
     }
   }
   return null
+}
+
+/** The ZCode program itself: a command override may put flags or a runner before it. */
+export function zcodeRuntimeEntry(runtime: ResolvedZcodeRuntime): string {
+  return (
+    runtime.bundlePath ??
+    runtime.prefixArgs.find((arg) => isAbsolute(arg) && /[/\\]zcode\.[cm]?js$/iu.test(arg)) ??
+    runtime.command
+  )
 }
 
 export async function resolveZcodeCli(
