@@ -19,7 +19,7 @@ export type TerminalOutputFrameChunk = {
   seq?: number
   opcode?: TerminalStreamOpcode
   replayedQuery?: { seq: number; data: string }
-  replayedEscapeTail?: true
+  replayedEscapeTail?: string
   /** Bells, titles and the like from output that an image replaced. */
   isSignals?: true
   /** The front of this block went out as signals; the frame holds it for the app's text detectors. */

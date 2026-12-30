@@ -210,7 +210,7 @@ export function cutFrameAtSnapshot(
 }
 
 function isSnapshotQueryReplayFrame(frame: TerminalOutputFrameChunk): boolean {
-  return frame.replayedQuery !== undefined || frame.replayedEscapeTail === true
+  return frame.replayedQuery !== undefined || frame.replayedEscapeTail !== undefined
 }
 
 /** Replays still queued for an older snapshot would re-enter its stale escape tail; the newer snapshot re-replays them. */
@@ -257,11 +257,12 @@ const HALF_ENDED_STRING = /\x1b[\]PX^_][^\x1b]*\x1b$/
 
 export function escapeTailFrame(
   stream: TerminalMultiplexStream,
-  tail: string
+  tail: string,
+  before = ''
 ): TerminalOutputFrameChunk {
   // The app keeps back an ESC at the end, and what it writes first would abort the string: end it here.
   const text = HALF_ENDED_STRING.test(tail) ? `${tail}\\\x1b` : tail
-  return { ...serverTextFrame(stream, text), replayedEscapeTail: true }
+  return { ...serverTextFrame(stream, before + text), replayedEscapeTail: tail }
 }
 
 /** Queries in output dropped behind a snapshot the viewer asked for, which leaves the ACK queue in place: they follow it. */

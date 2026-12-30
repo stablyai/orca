@@ -330,10 +330,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
               const { seq, escapeTail } = beforeBuffer
               stream.outputBeforeQueue = { seq, escapeTail }
               if (escapeTail) {
-                state.queueOrSendOutput(
-                  stream,
-                  escapeTailFrame(stream, `${LEAVE_SEQUENCE}${escapeTail}`)
-                )
+                state.queueOrSendOutput(stream, escapeTailFrame(stream, escapeTail, LEAVE_SEQUENCE))
               }
             } else if (image && image !== beforeBuffer.image && pendingOutput.length > 0) {
               // It was pushed meanwhile, and the output it reads next is the output that waited here.

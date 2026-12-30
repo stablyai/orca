@@ -137,12 +137,7 @@ export function takeOutputAfterRecoveryImage(
     image.needsResume = false
     const tail = image.signals.openSequence || image.pendingEscapeTailAnsi
     if (tail) {
-      const frame = escapeTailFrame(stream, `${LEAVE_SEQUENCE}${tail}`)
-      connection.queueOrSendOutput(stream, frame)
-      if (stream.outputBeforeQueue?.seq === image.seq && stream.ackPendingOutput.includes(frame)) {
-        // The next image replaces this frame with the queue, and can cover the output that ends the escape.
-        stream.outputBeforeQueue = { seq: image.seq, escapeTail: ownRetainedString(tail) }
-      }
+      connection.queueOrSendOutput(stream, escapeTailFrame(stream, tail, LEAVE_SEQUENCE))
     }
   }
   return rest
@@ -225,7 +220,7 @@ export function receivedEscapeTail(
   // That image shows all output so far, so its scan read it.
   const isRead =
     recoveryImage &&
-    recoveryImage.seq > seq &&
+    recoveryImage.seq >= seq &&
     recoveryImage.numbering === outputSequences.numberingOf(ptyId)
   return isRead && tail === '\x1b'
     ? recoveryImage.signals.openSequence || tail
@@ -277,8 +272,13 @@ export function dropQueuedOutputShownBySnapshot(
     )
     return undefined
   }
-  const first = stream.ackPendingOutput.find(({ seq }) => seq !== undefined)
-  const before = first && escapeTailAt(stream, first.seq! - first.displayLength)
+  const firstIndex = stream.ackPendingOutput.findIndex(({ seq }) => seq !== undefined)
+  const first = stream.ackPendingOutput[firstIndex]
+  // An escape queued before the output goes with the queue, so the viewer has not got it.
+  const queuedTail = stream.ackPendingOutput
+    .slice(0, Math.max(firstIndex, 0))
+    .findLast(({ replayedEscapeTail }) => replayedEscapeTail !== undefined)?.replayedEscapeTail
+  const before = first && (queuedTail || escapeTailAt(stream, first.seq! - first.displayLength))
   const scan = new CoveredOutputSignals(before)
   const kept = stream.ackPendingOutput.filter(({ isSignals }) => isSignals)
   const retained: TerminalOutputFrameChunk[] = []
