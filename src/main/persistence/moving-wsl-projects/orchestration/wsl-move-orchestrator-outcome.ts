@@ -19,6 +19,7 @@ import {
 } from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 import { wslHostNotAtFault } from './wsl-move-orchestrator-failing'
+import { wslMoveOnlyChanged } from './wsl-move-orchestrator-failures'
 
 /** An in-flight refusal whose earlier move could not be checked is a failed attempt after all. */
 const IN_FLIGHT_UNVERIFIABLE = 'wsl_move_already_in_flight_unverifiable'
@@ -51,7 +52,8 @@ export type WslMoveOutcome =
     }
   | { next: 'parked'; reason: WslMoveOrchestratorParkReason; conflictPath?: string }
   | ({ next: 'waiting'; migrationId: string } & WslMoveOutcomeSkipped)
-  | ({ next: 'done'; migrationId: string } & WslMoveOutcomeSkipped)
+  /** `later`: how many projects wait for the next move, as one could not carry them all. */
+  | ({ next: 'done'; migrationId: string; later?: number } & WslMoveOutcomeSkipped)
   | { next: 'distro-replaced' }
 
 /** The projects a move left on this computer, as its notice keeps them. */
@@ -134,7 +136,15 @@ function refusalOutcome(
     case 'wsl_move_pause_failed':
       return refusalDetail(preview).detail === WSL_MOVE_THREW_AFTER_PAUSE
         ? { next: 'transient', reason: code }
-        : { next: 'transient', reason: code, undone: true }
+        : {
+            next: 'transient',
+            reason: code,
+            undone: true,
+            // Kept only where it decides the next try; other details can hold names.
+            ...(wslMoveOnlyChanged({ reason: code, ...refusalDetail(preview) })
+              ? refusalDetail(preview)
+              : {})
+          }
   }
 }
 
@@ -175,7 +185,12 @@ export function classifyWslMoveOutcome(result: WslMovePreview | WslMoveResult): 
     case 'refused':
       return refusalOutcome(result.code, result)
     case 'moved':
-      return { next: 'done', migrationId: result.migrationId, ...skippedOf(result.refused) }
+      return {
+        next: 'done',
+        migrationId: result.migrationId,
+        ...(result.later?.length ? { later: result.later.length } : {}),
+        ...skippedOf(result.refused)
+      }
     case 'reset':
       return pathConflictOutcome(result.detail) ?? { next: 'transient', reason: result.detail }
     case 'waiting-for-host':

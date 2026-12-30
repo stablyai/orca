@@ -34,8 +34,8 @@ import { setFrameDrawnServerWorkspaces } from '../frame-drawn/frame-drawn-server
 import { VISIBILITY_INVENTORY_REMOVAL_EPOCH, type WebSessionTabsSyncState } from '../state'
 import type { AppState } from '@/store/types'
 import type { RuntimeMobileSessionTabsRemovedResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 // Perf contract: live profile showed 20–24.7s/min Long Tasks & 700–1,100 MB/min V8 heap churn from
 // unconditional markHostMirrorPatchFullResync destroying incremental diffs on every streaming frame.

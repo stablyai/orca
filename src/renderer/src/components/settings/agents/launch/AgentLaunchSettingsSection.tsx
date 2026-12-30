@@ -21,6 +21,7 @@ import { AgentLaunchSettingsLoading } from './AgentLaunchSettingsLoading'
 import { HostAgentLaunchSettings } from './HostAgentLaunchSettings'
 import { SettingsHostScopeUnavailableNotice } from '../../host-scope/SettingsHostScopePicker'
 import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { useSavedHostName } from '@/runtime/hosts/display/saved-host-name'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useTranslate } from '@/i18n/use-translate'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -47,6 +48,7 @@ export function AgentLaunchSettingsSection({
   const environment = useAppStateValue((state) =>
     environmentId ? state.runtimeEnvironments.find((entry) => entry.id === environmentId) : null
   )
+  const hostName = useSavedHostName(environmentId)
   return (
     <section className="space-y-10">
       {!environmentId ? (
@@ -61,7 +63,7 @@ export function AgentLaunchSettingsSection({
           key={`${environmentId}:${environment.pairingRevision ?? environment.createdAt}`}
           environmentId={environmentId}
           pairingRevision={environment.pairingRevision ?? environment.createdAt}
-          hostName={environment.name}
+          hostName={hostName ?? environment.name}
           renderPermissions={renderPermissions}
           catalogSlots={catalogSlots}
         />

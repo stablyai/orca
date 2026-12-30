@@ -5,7 +5,8 @@ import type { BotRequestRecord } from '../../../../../bots/requests/bot-request-
 import type { BotRequestActsFor } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { runtimeChatHost } from '../../../../../external-conversations/external-conversation-chat'
-import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { passedOn, type BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
 import { stampedActsFor } from '../../../../../bots/access/bot-stamped-askers'
 import { resolveOrchestrationParty } from '../../../../orchestration/addressing/orchestration-party'
 import { sendsAsDispatchWorker } from '../../../../orchestration/mailbox/senders/agent-message-relation'
@@ -58,11 +59,22 @@ export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readon
 }
 
 /** Whom the worker that sent a mail was started for, by its Dispatch's stamp; null for mail of anyone
- *  else, of a worker on another computer, or of one whose stamp names nobody. */
+ *  else, of a worker on another computer, or of one whose stamp names nobody. An answer to
+ *  a request, or Orca's word of one, is for whom the request was. Orca's own mail of an item says itself whom it is for, or adds nobody
+ *  (items-mail.ts): no caller can send as its sender. */
 export function workerMailIsFor(db: OrchestrationDb, messageId: string): BotRequestAsker[] | null {
   const mail = db.inbox.getMessageById(messageId)
   if (!mail) {
     return null
+  }
+  if (mail.from_handle === BOT_ITEM_MAIL_SENDER) {
+    const isFor = parsePayload(mail.payload)?.isFor
+    return Array.isArray(isFor) ? isFor : []
+  }
+  const about = parsePayload(mail.payload)?.aboutRequest
+  if (typeof about === 'string') {
+    const isFor = botRequestActsFor(db, about)?.isFor
+    return isFor ? passedOn(isFor) : null
   }
   const sender = resolveOrchestrationParty(mail.from_handle, db)
   const named =

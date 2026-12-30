@@ -10,7 +10,7 @@ import {
   selectWorktreeTitleActivityStatus
 } from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
 import { forEachChangedKey } from '@/components/sidebar/workspace-card/slots/worktree-card-slot-layout-invalidation'
-import type { WorktreeStatus } from '../../../../../shared/worktree/row-display/worktree-status-rollup'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
 
 /** Title statuses that positively say an agent works or asks; an idle live shell reads `active`. */
 const TITLE_WORK: ReadonlySet<WorktreeStatus> = new Set(['working', 'monitoring', 'permission'])

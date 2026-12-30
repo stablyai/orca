@@ -2,8 +2,8 @@ import {
   BrowserClientDownloadCommitUnconfirmed,
   BrowserClientDownloadCanceled
 } from '../../../client-hosts/file-transfers/browser-client-download-routing'
-import { BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES } from '../../../../../shared/browser/client-hosting/browser-client-file-channel-protocol'
-import type { BrowserDownloadFinishedEvent } from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
+import { BROWSER_CLIENT_FILE_CHANNEL_TRANSFER_MAX_BYTES } from '#shared/browser/client-hosting/browser-client-file-channel-protocol'
+import type { BrowserDownloadFinishedEvent } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { ActiveDownload } from './browser-active-download'
 import type { BrowserPageDownloads } from './browser-page-downloads'
 

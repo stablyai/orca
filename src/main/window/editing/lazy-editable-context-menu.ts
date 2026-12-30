@@ -2,7 +2,7 @@ import { ipcMain, type BrowserWindow, type WebContents } from 'electron'
 import {
   plainTextContextMenuTargetChannel,
   richMarkdownContextMenuTargetChannel
-} from '../../../shared/editor/markdown/rich-markdown-context-menu'
+} from '#shared/editor/markdown/rich-markdown-context-menu'
 import type { createEditableContextMenuPopup } from './editable-context-menu-popup'
 
 export type LazyEditableContextMenuController = {

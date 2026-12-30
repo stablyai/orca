@@ -18,7 +18,7 @@ import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-
 import { resetWslStoppedDistroHoldsForTests } from '../../wsl/filesystem/wsl-stopped-distro-hold'
 import { lastKnownWslMappedDrives } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import type * as DistroRegistryModule from '../../wsl/discovery/wsl-distro-registry-id'
-import { hasGitCheckpointRef } from './git-checkpoint-restore'
+import { hasGitCheckpointRef } from './git/git-checkpoint-restore'
 import { RewindCheckpointService, turnCheckpointRef } from './rewind-checkpoint-service'
 import type { RewindCheckpointStorage } from './rewind-checkpoint-schema'
 
@@ -372,6 +372,33 @@ describe('RewindCheckpoint cleanup admission tier, absence classification, and n
       await service.drainDeletingCheckpoints()
       expect(await chatsLeft(storage)).toEqual([])
     })
+
+    // An interactive bash without a terminal, as in the login-shell route, always prints this.
+    const bashNoise =
+      'bash: cannot set terminal process group (-1): Inappropriate ioctl for device\nbash: no job control in this shell\n'
+    it.each([
+      ['rev-parse', bashNoise],
+      ['for-each-ref', '']
+    ])(
+      'starts nothing and keeps the rows when a stop cuts off %s unnoticed',
+      async (cutOff, stderr) => {
+        const { storage } = createSqliteStorage()
+        const service = new RewindCheckpointService(storage, silentLogger, () => 10_000)
+        await leaveRow(storage, 'Ubuntu')
+        wsl.running.add('Ubuntu')
+        gitExecOverride = async (args) => {
+          if (args.includes(cutOff)) {
+            throw Object.assign(new Error('cut off'), { code: 1, stdout: '', stderr })
+          }
+          return { stdout: '', stderr: '' }
+        }
+
+        await service.deleteSessionCheckpoints('sess-Ubuntu')
+        expect(recordedGitCalls.at(-1)?.args).toContain(cutOff)
+        expect(recordedGitCalls).toHaveLength(cutOff === 'rev-parse' ? 1 : 2)
+        expect(await chatsLeft(storage)).toEqual(['sess-Ubuntu'])
+      }
+    )
 
     it('still removes a checkpoint whose chat was deleted while it was being taken', async () => {
       const { storage } = createSqliteStorage()

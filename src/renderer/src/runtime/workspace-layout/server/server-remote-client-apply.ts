@@ -3,19 +3,19 @@
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
 import { getWindowOwnershipSnapshot } from '@/lib/workspace/ownership/window-ownership-client'
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   CommandOf,
   EditorFileRename,
   LayoutCommandResult
-} from '../../../../../shared/workspace-layout/workspace-layout-command-types'
-import { makePaneKey, parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   ownedEditorFileId,
   parseOwnedEditorFileId,
   reownedDiffEditorFileId
-} from '../../../../../shared/workspace-session/workspace-session-pane-ownership'
-import type { LayoutEditorFile } from '../../../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-session/workspace-session-pane-ownership'
+import type { LayoutEditorFile } from '#shared/workspace-layout/workspace-layout-model'
 import { movesWholeTab } from '#shared/workspace-layout/commands/workspace-layout-whole-tab-move'
 import type { WindowLayoutCommand } from '../commands/layout-apply-send'
 import {

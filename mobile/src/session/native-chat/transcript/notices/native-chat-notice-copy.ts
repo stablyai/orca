@@ -63,7 +63,7 @@ export function nativeChatHostStatusCopy(t: Translate) {
     ),
     'dsh-sandbox-kept': t(
       'chat.hostStatus.dshSandboxKept',
-      'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, Orca automatically approves requests to run outside it. To work without the sandbox, start a new chat.'
+      'This chat was saved with the DeepSeek Harness sandbox on, so commands and file changes start in the sandbox. With Full access, requests to run outside it are approved automatically. To work without the sandbox, start a new chat.'
     )
   }
 }

@@ -13,6 +13,7 @@ import { dispatchLocalConnectorAction } from '../runtime/rpc/methods/connectors/
 import { chunkTelegramHtml, markdownToTelegramHtml } from '../telegram/telegram-format'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import type { ConversationChat } from './external-conversation-chat'
+import { codexApprovalItem } from '../codex/structured/prompts/codex-structured-prompt-items'
 import { pendingChatPrompt } from './external-conversation-chat-prompts'
 import type { ConversationEvent, ConversationSnapshot } from './external-conversation-events'
 import type { ExternalConversationHost } from './external-conversation-host'
@@ -189,6 +190,7 @@ it('takes a token out of command line posts and edits, and out of file names', a
       source: 'lark',
       places: async () => [],
       capabilities: async () => null,
+      resultPlaces: async () => ({ places: [], state: 'complete' as const }),
       resultPlace: async () => ({ ref: '', label: '', hasPerson: async () => false }),
       act: async ({ args }) => {
         acted.push(args)
@@ -222,4 +224,27 @@ it('takes a token out of command line posts and edits, and out of file names', a
   expect(await prepareLocalOutboundFile('telegram', { path, name: `${TOKEN}.log` })).toMatchObject({
     item: { path, name: `${GONE}.log` }
   })
+})
+
+it('tells a plugin when a command is redacted, cut or missing, and only then', () => {
+  const partial = (params: object, more: object = {}, source = 'plugin') => {
+    const method = 'item/commandExecution/requestApproval'
+    const body = { ...codexApprovalItem({ method, params, detail: null }), ...more }
+    const chat = {
+      publishedWork: () => ({ actionablePrompts: [{ itemId: 'p-1', body }] })
+    }
+    const link = { source, externalId: 'a:room:direct', sessionId: 's-1', agent: 'codex' }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: a pending prompt reads only these.
+    const read = pendingChatPrompt as (...of: unknown[]) => object | null
+    const prompt = read(chat, link)
+    expect(prompt).toMatchObject({ kind: 'approval' })
+    return prompt && 'isPartial' in prompt
+  }
+  expect(partial({ command: 'ls -a' })).toBe(false)
+  expect(partial({ command: `curl -H ${TOKEN}` })).toBe(true)
+  expect(partial({ command: `curl -H ${TOKEN}` }, {}, 'telegram')).toBe(false)
+  expect(partial({ reason: 'to look around' })).toBe(true)
+  expect(partial({})).toBe(true)
+  // As agents cut a long tool input.
+  expect(partial({}, { detail: 'rm a b\u2026' })).toBe(true)
 })

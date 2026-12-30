@@ -50,7 +50,7 @@ export function useSetupScript({
 }) {
   // The newest answer of any repo; it counts only while that repo is the selected one.
   const [answer, setAnswer] = useState<{ repoKey: string; hooks: OrcaHooks | null } | null>(null)
-  const [decision, setDecision] = useState<'run' | 'skip' | null>(null)
+  const [choice, setChoice] = useState<'run' | 'skip' | null>(null)
   const [isPicked, setIsPicked] = useState(false)
   const [keptChoice, setKeptChoice] = useState(initialChoice)
   const keptDecision =
@@ -90,13 +90,14 @@ export function useSetupScript({
   } = deriveWorkspaceSetupState(
     selectedRepo,
     setupConfig,
-    decision,
+    choice,
     support !== 'unsupported',
     support === 'pending' || isCheckPending
   )
   const defaultDecision = shouldWaitForSetupCheck
     ? null
     : getDefaultSetupDecision(Boolean(setupConfig), setupPolicy)
+  const decision = choice ?? defaultDecision
 
   const loadHooks = useCallback(
     (phase: CheckPhase): Promise<HookCheckResult> => {
@@ -149,19 +150,19 @@ export function useSetupScript({
     runtimeEnvironmentId // null until settings arrive
   ])
 
-  // A new script or policy drops a choice that is not kept, also when the default stays the same.
+  // Only a new script or policy drops a choice that is not kept; the end of a check does not.
   useEffect(() => {
     const reopened = isRestoredTarget ? reopenedChoiceRef.current : null
-    setDecision(keptDecision ?? reopened?.decision ?? defaultDecision)
+    setChoice(keptDecision ?? reopened?.decision ?? null)
     setIsPicked(reopened !== null)
-  }, [keptDecision, defaultDecision, isRestoredTarget, repoId, setupKey, shouldWaitForSetupCheck])
+  }, [keptDecision, isRestoredTarget, repoId, setupKey])
 
   const chooseDecision = useCallback(
-    (choice: 'run' | 'skip'): void => {
-      setDecision(choice)
+    (picked: 'run' | 'skip'): void => {
+      setChoice(picked)
       setIsPicked(true)
       if (keepsChoice) {
-        setKeptChoice({ repoId, hostId: executionHostId, decision: choice })
+        setKeptChoice({ repoId, hostId: executionHostId, decision: picked })
       } else {
         reopenedChoiceRef.current = null
       }

@@ -6,7 +6,7 @@ import {
   resolveWorktreeHostConnection,
   type WorktreeHostConnection
 } from '@/lib/workspace/ownership/worktree-host-connection-phase'
-import { isNativeChatTranscriptLocalReadable } from '../../../../../shared/native-chat/transcript/messages/native-chat-transcript-readability'
+import { isNativeChatTranscriptLocalReadable } from '#shared/native-chat/transcript/messages/native-chat-transcript-readability'
 import {
   selectRuntimeAwareSshError,
   selectRuntimeAwareSshTargetLabel,
