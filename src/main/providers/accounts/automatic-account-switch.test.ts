@@ -1,5 +1,8 @@
 import { createClaudeAutomaticTerminalAdapter } from '../../runtime/session-lifecycle/projection/automatic-terminal-adapters'
-import { recordFreshLaunch } from '../../runtime/terminal/launch/launch-evidence'
+import {
+  recordFreshLaunch,
+  recordReattachedLaunch
+} from '../../runtime/terminal/launch/launch-evidence'
 import { TerminalUsageLimit } from '../../runtime/terminal/recovery/terminal-usage-limit'
 import { makeMoverTestDouble } from '../../runtime/terminal/recovery/terminal-usage-limit-gate.test-fixture'
 import {
@@ -163,9 +166,14 @@ it.each([
   }
 )
 
-it.each(['token', 'gateway', 'shared', 'standard'])(
-  'only charges the host for a Claude terminal using its login (%s)',
-  async (kind) => {
+it.each(
+  ['token', 'gateway', 'shared', 'standard'].flatMap((kind) => [
+    { kind, launch: 'fresh' },
+    { kind, launch: 'reattached' }
+  ])
+)(
+  'only charges the host for a Claude terminal using its login ($kind, $launch)',
+  async ({ kind, launch }) => {
     const t = await startLateChat('claude', ['a', 'b'], 'a', {})
     t.readInactive('b', 5, UNTIL)
     const home = t.launchHome().path
@@ -179,15 +187,21 @@ it.each(['token', 'gateway', 'shared', 'standard'])(
       token: { CLAUDE_CODE_OAUTH_TOKEN: 'fixture' },
       gateway: { ANTHROPIC_BASE_URL: 'https://gateway.example' }
     }
-    recordFreshLaunch(pty, {
-      agent: 'claude',
-      token: 'launch',
-      config: {
-        agentCopy: kind === 'standard' ? undefined : 'claude.work',
-        agentArgs: '',
-        agentEnv: envs[kind] ?? {}
-      }
-    })
+    const config = {
+      agentCopy: kind === 'standard' ? undefined : 'claude.work',
+      agentArgs: '',
+      agentEnv: envs[kind] ?? {}
+    }
+    if (launch === 'reattached') {
+      // Hydration replays the limit before the foreground check settles.
+      pty.incarnationId = 'surviving-process'
+      recordReattachedLaunch(pty, pty.incarnationId, {
+        launchToken: 'launch',
+        launchConfig: config
+      })
+    } else {
+      recordFreshLaunch(pty, { agent: 'claude', token: 'launch', config })
+    }
     const dir = kind === 'token' ? '/homes/default/.claude' : home
     const session = {
       key: 'session_id' as const,
@@ -216,7 +230,11 @@ it.each(['token', 'gateway', 'shared', 'standard'])(
       readHookRow: () => row,
       readCooldowns: t.marks
     })
-    trigger.observe(movedToDone({ at: NOW }))
+    if (launch === 'reattached') {
+      trigger.reconcileHydratedPane(PANE_KEY)
+    } else {
+      trigger.observe(movedToDone({ at: NOW }))
+    }
     await trigger.awaitLimitSwitch(PANE_KEY, NOW)
     expect({ selected: t.active(), cooldowns: Object.keys(t.marks() ?? {}) }).toEqual(
       kind === 'standard' || kind === 'shared'

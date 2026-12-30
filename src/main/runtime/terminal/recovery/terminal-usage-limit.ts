@@ -1,5 +1,4 @@
-import { claudeCopyHasOwnLogin } from '../../../providers/accounts/agent-copy-login'
-import { heldLaunchConfig } from '../launch/launch-evidence'
+import { terminalUsesClaudeCopyLogin } from '../launch/launch-evidence'
 import { BoundedMap } from '#shared/collections/bounded-map'
 import { agentPaneWorkspace } from '../../../agent-hooks/observations/agent-transition-detector'
 import { pendingClaudeStop } from './claude-terminal-onward-gate'
@@ -328,11 +327,8 @@ export class TerminalUsageLimit {
     }
     const pane = resolved.timedOut ? null : resolved.pane
     // A copy can write its transcript in a host folder while billing a different login.
-    if (adapter.provider === 'claude') {
-      const launch = heldLaunchConfig(pane?.pty, 'claude')
-      if (launch?.agentCopy && claudeCopyHasOwnLogin(launch.agentEnv)) {
-        return UNMOVED
-      }
+    if (adapter.provider === 'claude' && terminalUsesClaudeCopyLogin(pane?.pty)) {
+      return UNMOVED
     }
     const account = pane ? terminal.paneAccount(pane) : undefined
     if (!pane || account === undefined) {

@@ -1,3 +1,4 @@
+import { claudeCopyHasOwnLogin } from '../../../providers/accounts/agent-copy-login'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
 import type {
   AgentProviderSessionMetadata,
@@ -12,7 +13,13 @@ import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-no
 /** Main's word on whether a PTY's process still runs an Orca launch. Always replaced whole, so its
  *  identity fences an async check; never persisted, so a main restart starts unknown. */
 export type LaunchEvidence =
-  | { readonly kind: 'unknown'; readonly token?: string; readonly handedOver?: boolean }
+  | {
+      readonly kind: 'unknown'
+      readonly token?: string
+      readonly handedOver?: boolean
+      /** Billing only. Keep no environment values from an unconfirmed launch. */
+      readonly claudeCopyOwnLogin?: boolean
+    }
   | {
       readonly kind: 'gone'
       readonly incarnationId: PtyIncarnationId | null
@@ -51,6 +58,18 @@ export function heldLaunchConfig(
     sameAgentIdentity(evidence.agent, agent)
     ? evidence.config
     : undefined
+}
+
+function hasOwnClaudeLogin(config: SleepingAgentLaunchConfig | undefined): boolean {
+  return !!config?.agentCopy?.startsWith('claude.') && claudeCopyHasOwnLogin(config.agentEnv)
+}
+
+/** The terminal keeps its launch environment even while the foreground check is pending. */
+export function terminalUsesClaudeCopyLogin(pty: PtyLaunchFacts | null | undefined): boolean {
+  const evidence = pty?.launchEvidence
+  return evidence?.kind === 'unknown'
+    ? evidence.claudeCopyOwnLogin === true
+    : hasOwnClaudeLogin(heldLaunchConfig(pty, 'claude'))
 }
 
 /** Past this, a shell without command marks may be back in front of an exited agent. */
@@ -197,6 +216,7 @@ export function recordReattachedLaunch(
   const pending: LaunchEvidence = {
     kind: 'unknown',
     token: note?.launchToken,
+    claudeCopyOwnLogin: hasOwnClaudeLogin(note?.launchConfig),
     handedOver: note?.handoverPgid !== undefined
   }
   pty.launchEvidence = pending
