@@ -42,8 +42,8 @@ type PrSidebarControllerInput = {
   worktreeId: string
   branch: string | null
   headSha: string | null
-  /** What the screen always shows; other parts load when asked for. */
-  demand?: 'summary' | 'details'
+  /** Reads every part from the start; otherwise parts load when asked for. */
+  readsAll?: boolean
 }
 
 export type PrSidebarLoadOptions = {
@@ -70,7 +70,7 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
   const identity = buildMobilePrSidebarIdentity(input)
   const scope = identity && `${hostId}\u0000${exec}\u0000${identity}`
 
-  const { demanded, detailsDemanded, raiseDemand } = usePrSidebarDemand(scope, input.demand)
+  const { demanded, detailsDemanded, raiseDemand } = usePrSidebarDemand(scope, input.readsAll)
   const [showPRSidebar, setShowPRSidebar] = useState(false)
 
   const {
@@ -170,7 +170,12 @@ export function useMobilePrSidebarController(input: PrSidebarControllerInput) {
       ? isSidebarQueryReadFailed(activeGitLabChecksQuery)
       : isSidebarQueryReadFailed(checksQuery)) && !checks
   const checksError = isGitLabReview ? activeGitLabChecksQuery.error : checksQuery.error
-  const details = isGitLabReview ? gitlabDetailsQuery.data?.details : detailsQuery.data
+  // A PR just created is read by its address until the host names its repository, which moves the key.
+  const githubDetails = useLastShownData(
+    detailsQuery.data,
+    reviewScope && resource && `${reviewScope}\u0000${resource}`
+  )
+  const details = isGitLabReview ? gitlabDetailsQuery.data?.details : githubDetails
   const detailsFailed = isGitLabReview
     ? isSidebarQueryReadFailed(gitlabDetailsQuery)
     : isSidebarQueryReadFailed(detailsQuery)

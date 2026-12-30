@@ -7,6 +7,7 @@ import { MobileBotCardContexts } from './transcript/bot-cards/MobileBotCardConte
 import type { MobileNativeChatViewProps } from './mobile-native-chat-view-props'
 import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mobile-native-chat-item-navigation'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
+import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
 import { nativeChatTaskListPredecessors } from '../../../../src/shared/native-chat/input/task-lists/native-chat-task-list-history'
@@ -14,7 +15,7 @@ import {
   MobileNativeChatDisclosureContext,
   useMobileNativeChatDisclosures
 } from './transcript/viewport/mobile-native-chat-disclosure-store'
-import { type NativeScrollEvent, type NativeSyntheticEvent, View } from 'react-native'
+import type { NativeScrollEvent, NativeSyntheticEvent } from 'react-native'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -51,6 +52,8 @@ import { MobileNativeChatScrollRootsBoundary } from './transcript/viewport/Mobil
 import { useMobileNativeChatUnderfill } from './transcript/ingestion/use-mobile-native-chat-underfill'
 import { MobileNativeChatRowList } from './transcript/MobileNativeChatRowList'
 import { useMobileNativeChatRowRenderer } from './transcript/projection/use-mobile-native-chat-row-renderer'
+import { MobileNativeChatDeliveryContext } from './transcript/notices/mobile-native-chat-delivery'
+import { useMobileNativeChatRefusedSends } from './transcript/notices/use-mobile-native-chat-refused-sends'
 import { MobileNativeChatOpenFileContext } from './links/mobile-native-chat-open-file-context'
 import { MobileNativeChatChangedFilesCardContext } from './transcript/tool-results/mobile-native-chat-changed-files-card-context'
 import { MobileNativeChatLowerRegion } from './lower-region/MobileNativeChatLowerRegion'
@@ -101,6 +104,7 @@ export function MobileNativeChatView({
   getSendCompletionGeneration,
   getComposerEditGeneration,
   pending,
+  onWithdrawPending,
   imagePreviewsByMessageId,
   draftKey,
   composerScopeKey,
@@ -233,6 +237,12 @@ export function MobileNativeChatView({
     },
     [sendMessage, onClearSendError, sendWithPin]
   )
+
+  const delivery = useMobileNativeChatRefusedSends({
+    pending,
+    send: waitingOnYou || offlineQueue.composerLock.disabled ? null : handleSend,
+    withdraw: onWithdrawPending
+  })
 
   const dictating = Boolean(micActive || micStarting || micProcessing)
   const questionAnswer = useMobileBotQuestionAnswering(
@@ -402,8 +412,8 @@ export function MobileNativeChatView({
     </>
   )
 
-  const body =
-    status === 'loading' && messages.length === 0 ? (
+  const transcript =
+    status === 'loading' && data.length === 0 ? (
       <MobileStateView
         loading
         title={t('session.nativeChatView.loading', 'Loading conversation…')}
@@ -411,7 +421,7 @@ export function MobileNativeChatView({
     ) : firstScreen ? (
       <MobileBotFirstScreen firstScreen={firstScreen} />
     ) : (
-      <View style={styles.listWrap}>
+      <ArrivalFade animate="after-wait" style={styles.listWrap}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardContexts
             typed={handleSend}
@@ -445,8 +455,14 @@ export function MobileNativeChatView({
           canvasFades
           {...{ showJumpToTail: tail.showJumpToTail, onJumpToTail: jumpToTail }}
         />
-      </View>
+      </ArrivalFade>
     )
+
+  const body = (
+    <MobileNativeChatDeliveryContext.Provider value={delivery}>
+      {transcript}
+    </MobileNativeChatDeliveryContext.Provider>
+  )
 
   return (
     <MobileNativeChatOpenFileContext value={onOpenFile}>

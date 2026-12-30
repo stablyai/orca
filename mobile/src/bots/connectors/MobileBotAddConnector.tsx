@@ -12,6 +12,7 @@ import {
 } from '../../../../src/shared/bots/connectors/bot-mcp-apps'
 import { useState, type ReactNode } from 'react'
 import { View } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Plus, ListFilter, Webhook } from 'lucide-react-native'
 import { MobileNoMatchState } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
@@ -94,6 +95,7 @@ export function MobileBotAddConnector(props: {
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
   const [query, setQuery] = useState('')
   const [picked, setFilter] = useState<Filter>(null)
   const [filtering, setFiltering] = useState(false)
@@ -206,6 +208,7 @@ export function MobileBotAddConnector(props: {
         placeholder={t('bots.apps.search', 'Search apps')}
         bottomInset={0}
         inSheet
+        roomBelow={insets.bottom}
         onCoveredHeightChange={setBarHeight}
         leading={{
           icon: ListFilter,

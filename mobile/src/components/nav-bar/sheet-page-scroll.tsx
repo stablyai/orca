@@ -2,6 +2,7 @@ import {
   createContext,
   useContext,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -9,6 +10,8 @@ import {
   type RefObject
 } from 'react'
 import {
+  Animated,
+  Platform,
   ScrollView,
   View,
   type ScrollViewInstance,
@@ -18,6 +21,7 @@ import {
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
 import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 import { SearchScroll } from '../list/SearchScroll'
+import { navBarDividerOpacity } from './NavBar'
 
 /** One scroll view whose pages swap in place: each new page header starts it at the top. Drawers reset it. */
 export const SheetPageScrollContext = createContext<RefObject<ScrollViewInstance | null> | null>(
@@ -32,6 +36,10 @@ export type PagerScroll = {
   setOverflows?: (overflows: boolean) => void
 }
 export const PagerScrollContext = createContext<PagerScroll | null>(null)
+
+/** Keeps a page's SheetHeader, and so its Back, at the top of that scroll view over what scrolls under it. */
+type SheetPageBar = { inset: number; dividerOpacity: Animated.AnimatedInterpolation<number> }
+export const SheetPageBarContext = createContext<SheetPageBar | null>(null)
 
 export function useSheetPageTop(title: string): void {
   const scroll = useContext(SheetPageScrollContext)
@@ -98,6 +106,12 @@ export function CoveredSheetPage({ covered, children }: { covered: boolean; chil
   )
 }
 
+// What a screen reader or the keyboard moves to stops below the page's bar, not under it. Room for the
+// tallest one, whose title and subtitle sit above its actions on a narrow phone.
+const BELOW_BAR: StyleProp<ViewStyle & { scrollPaddingTop?: number }> = Platform.select({
+  web: { scrollPaddingTop: 100 }
+})
+
 /** A drawer's page area: the scroll view its pages swap in, and under it the bar the shown page pins. */
 export function SheetPageScroll({
   style,
@@ -111,6 +125,11 @@ export function SheetPageScroll({
 }) {
   const scroll = useRef<ScrollViewInstance>(null)
   const [footer] = useState(createSheetPageFooterSlot)
+  const [scrollY] = useState(() => new Animated.Value(0))
+  const bar = useMemo(
+    () => ({ inset, dividerOpacity: navBarDividerOpacity(scrollY) }),
+    [inset, scrollY]
+  )
   const [pager] = useState<PagerScroll>(() => {
     const offset = { value: 0 }
     return {
@@ -122,10 +141,11 @@ export function SheetPageScroll({
     <>
       <ScrollView
         ref={scroll}
-        style={style}
+        style={[style, BELOW_BAR]}
         contentContainerStyle={{ paddingHorizontal: inset }}
         onScroll={(event) => {
           pager.offset.value = event.nativeEvent.contentOffset.y
+          scrollY.setValue(event.nativeEvent.contentOffset.y)
         }}
         scrollEventThrottle={16}
         showsVerticalScrollIndicator={false}
@@ -135,7 +155,9 @@ export function SheetPageScroll({
       >
         <SheetPageScrollContext.Provider value={scroll}>
           <SheetPageFooterContext.Provider value={footer}>
-            <PagerScrollContext.Provider value={pager}>{children}</PagerScrollContext.Provider>
+            <PagerScrollContext.Provider value={pager}>
+              <SheetPageBarContext.Provider value={bar}>{children}</SheetPageBarContext.Provider>
+            </PagerScrollContext.Provider>
           </SheetPageFooterContext.Provider>
         </SheetPageScrollContext.Provider>
       </ScrollView>

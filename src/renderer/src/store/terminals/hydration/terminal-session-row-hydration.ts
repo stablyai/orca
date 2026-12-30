@@ -20,7 +20,7 @@ type CanonicalTerminals = CanonicalPtyOwners & {
   aiVaultTitleByTabId: Map<string, AiVaultSessionTitle>
 }
 
-export type WorkspaceTerminalRowHydration = {
+type WorkspaceTerminalRowHydration = {
   rows: TerminalTab[]
   /** PTYs a retained row must give up because a canonical row already owns them. */
   releasedPtyIdsByTabId: Map<string, Set<string>>

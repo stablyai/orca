@@ -79,15 +79,14 @@ const listIdOf = (model: ConnectionPresentationModel): string =>
 export function MobileTasksList(props: TasksListProps) {
   const { model } = props
   const searching = model.searchText !== ''
-  // A search is a list of its own, so it leaves the tab's place alone.
-  const [searchPlaces] = useState(() => newTaskTabLists().places)
   // The full list waits as it was behind its search, then until GitHub's rows for it are back.
   const [waits, setWaits] = useState(false)
-  const [restarts, setRestarts] = useState(0)
+  const [restarts, setRestarts] = useState<Readonly<Record<string, number>>>({})
+  const listId = listIdOf(model)
+  const hiddenToTop = useRef<(() => void) | null>(null)
   const fullRef = useRef<ConnectionPresentationModel | null>(null)
   const kept = searching || waits ? fullRef.current : null
-  const full =
-    kept && kept.displayedEntries.length > 0 && listIdOf(kept) === listIdOf(model) ? kept : null
+  const full = kept && kept.displayedEntries.length > 0 && listIdOf(kept) === listId ? kept : null
   // GitHub gives back one page, or none after a failure or offline; a longer list would shrink under the reader.
   const resumes =
     full !== null &&
@@ -102,7 +101,7 @@ export function MobileTasksList(props: TasksListProps) {
   if (nextWaits !== waits) {
     setWaits(nextWaits)
     if (!nextWaits && full && !resumes) {
-      setRestarts(restarts + 1)
+      setRestarts({ ...restarts, [listId]: (restarts[listId] ?? 0) + 1 })
     }
   }
   useLayoutEffect(() => {
@@ -122,16 +121,23 @@ export function MobileTasksList(props: TasksListProps) {
           <Tasks
             {...props}
             model={nextWaits && full ? full : model}
+            tabLists={
+              searching ? { places: props.tabLists.places, toTop: hiddenToTop } : props.tabLists
+            }
             paused={nextWaits}
-            restarts={restarts}
+            restarts={restarts[listId]}
           />
         </View>
       ) : null}
-      {searching ? (
-        <Tasks {...props} tabLists={{ places: searchPlaces, toTop: props.tabLists.toTop }} />
-      ) : null}
+      {searching ? <SearchedTasks {...props} /> : null}
     </View>
   )
+}
+
+/** A search is a list of its own, new each time, so it leaves the tab's place alone. */
+function SearchedTasks(props: TasksListProps) {
+  const [{ places }] = useState(newTaskTabLists)
+  return <Tasks {...props} tabLists={{ places, toTop: props.tabLists.toTop }} />
 }
 
 function Tasks({ restarts = 0, ...props }: TasksListProps & Waiting) {
