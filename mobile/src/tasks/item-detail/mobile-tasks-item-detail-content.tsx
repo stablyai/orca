@@ -284,12 +284,10 @@ function Discussion({
 /** The open item's comment, written at the end of its page; Jira's are read only. */
 export function TaskCommentBox({
   model,
-  item,
-  onFocus
+  item
 }: {
   model: ConnectionPresentationModel
   item: ActionableTaskItem
-  onFocus: () => void
 }) {
   const styles = useThemedStyles(stylesSheet)
   const legacyStyles = useThemedStyles(legacyStylesSheet)
@@ -306,7 +304,6 @@ export function TaskCommentBox({
       <MessageBox
         value={model.itemCommentText}
         onChangeText={model.setItemCommentText}
-        onFocus={onFocus}
         placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
         onSend={() =>
           void (item.provider === 'linear'

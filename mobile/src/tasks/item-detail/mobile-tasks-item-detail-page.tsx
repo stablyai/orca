@@ -143,10 +143,7 @@ export function MobileTasksItemDetailPage({
     }
   }, [returning, show])
   const barHeight = startWorkspaceBarHeight(model.insets.bottom)
-  const { column, lift, onCommentFocus, scroll } = useCommentBoxOverKeyboard(
-    barHeight,
-    model.insets.bottom
-  )
+  const { column, lift, scroll } = useCommentBoxOverKeyboard(barHeight, model.insets.bottom)
   const copyKey = mobileTaskCopyKey(item)
   // Back closes an open checks or sub-issues list before it leaves the item.
   useBackClaim(() => {
@@ -178,7 +175,7 @@ export function MobileTasksItemDetailPage({
                 openSubpage={pager.open}
               />
             </GitHubReferenceLinks>
-            {detail ? <TaskCommentBox model={model} item={item} onFocus={onCommentFocus} /> : null}
+            {detail ? <TaskCommentBox model={model} item={item} /> : null}
           </ScrollView>
         </View>
       </View>

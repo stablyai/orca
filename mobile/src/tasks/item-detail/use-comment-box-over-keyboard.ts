@@ -18,28 +18,30 @@ export function useCommentBoxOverKeyboard(below: number, bottomInset: number) {
   const atEnd = useRef(false)
   const overInset = useMobileSessionKeyboardLift(bottomInset, columnRef)
   const lift = Math.max(0, overInset - (below - bottomInset))
+  const isUp = lift > 0
+  // Ahead of the ride, so the whole box is what rides the keys.
+  useLayoutEffect(() => {
+    if (isUp) {
+      atEnd.current = true
+      scrollRef.current?.scrollToEnd({ animated: false })
+    }
+  }, [isUp])
   const ride = useKeyboardRide(columnRef, { pad: lift, floor: 0, below })
-  const toEnd = () => {
-    atEnd.current = true
-    scrollRef.current?.scrollToEnd({ animated: false })
-  }
   const holdEnd = () => {
-    if (lift > 0 && atEnd.current) {
-      toEnd()
+    if (isUp && atEnd.current) {
+      scrollRef.current?.scrollToEnd({ animated: false })
     }
   }
   // A comment that joins the page moves the box within the same frame.
   useLayoutEffect(holdEnd)
   return {
     column: { ref: columnRef, ride },
-    /** Before the keyboard comes, so the whole box is what rides it. */
-    onCommentFocus: toEnd,
     lift,
     scroll: {
       ref: scrollRef,
       onLayout: holdEnd,
       onContentSizeChange: holdEnd,
-      scrollEventThrottle: 100,
+      scrollEventThrottle: 1,
       onScroll: ({ nativeEvent }: NativeSyntheticEvent<NativeScrollEvent>) => {
         const { contentOffset, contentSize, layoutMeasurement } = nativeEvent
         atEnd.current = contentSize.height - layoutMeasurement.height - contentOffset.y < 2
