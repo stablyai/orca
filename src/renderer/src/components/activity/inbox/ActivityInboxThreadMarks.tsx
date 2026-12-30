@@ -2,8 +2,8 @@ import React from 'react'
 import { Folder, SquareTerminal } from 'lucide-react'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { RepoMark } from '@/components/repo/RepoMark'
-import { formatAgentTypeLabel } from '../../../../../shared/agent-status/presentation/agent-type-label'
-import { isFloatingWorkspaceId } from '../../../../../shared/workspace/identity/floating-workspace-worktree'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { isFloatingWorkspaceId } from '#shared/workspace/identity/floating-workspace-worktree'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 /** Folder workspaces and standalone terminals have no project, so they show what they are instead. */
