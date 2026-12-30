@@ -2436,6 +2436,10 @@
       "tryAgain": "다시 시도",
       "home": "홈"
     },
+    "rowBoundary": {
+      "item": "이 항목을 표시할 수 없습니다",
+      "message": "이 메시지를 표시할 수 없습니다"
+    },
     "pullDownMenu": {
       "close": "메뉴 닫기"
     },
@@ -2795,8 +2799,8 @@
   "diagnostics": {
     "connectionDiagnosticsView": {
       "copyReport": "보고서 복사",
-      "noEvents": "아직 연결 이벤트가 없습니다. 앱이 이 호스트에 연결을 시도하면 이벤트가 표시됩니다.",
-      "noHosts": "페어링된 호스트가 없습니다.",
+      "noEvents": "아직 연결 이벤트가 없습니다. 앱이 이 컴퓨터에 연결을 시도하면 표시됩니다.",
+      "noHosts": "아직 페어링된 컴퓨터가 없습니다.",
       "status": {
         "connecting": "연결 중",
         "handshaking": "보안 연결 설정 중",
@@ -2825,15 +2829,15 @@
       "elapsedMilliseconds": "{{elapsedMs}}밀리초",
       "fetchBundle": "모바일 웹 번들 가져오기",
       "fetching": "번들 가져오는 중…",
-      "host": "호스트",
-      "unknownHost": "알 수 없는 호스트"
+      "host": "컴퓨터",
+      "unknownHost": "알 수 없는 컴퓨터"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "워크스페이스 업데이트"
     },
     "troubleshootCommonIssues": {
       "allowNotifications": "시스템 설정에서 Orca 알림이 허용되어 있고 집중 모드나 방해 금지 모드가 꺼져 있는지 확인하세요.",
-      "checkTailnet": "데스크톱이 절전 모드가 아니며 tailnet에 연결된 상태로 표시되는지 확인하세요.",
+      "checkTailnet": "컴퓨터가 절전 모드가 아니며 tailnet에 연결된 상태로 표시되는지 확인하세요.",
       "disableVpn": "해당 VPN을 끄거나 분할 터널링 / \"LAN 허용\"을 켜세요.",
       "notificationsIssue": "알림이 오지 않음",
       "wifiIssue": "같은 Wi-Fi에 연결되어 있지 않음",
@@ -2843,17 +2847,17 @@
       "vpnIssue": "다른 VPN이 켜져 있음",
       "firewallIssue": "포트 {{port}}이(가) 차단됨",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
-      "keepTailscaleOn": "100.x.x.x나 *.ts.net 같은 호스트 주소는 Tailscale을 통해 연결되므로 Tailscale을 켜 두세요.",
+      "keepTailscaleOn": "100.x.x.x나 *.ts.net 같은 주소는 Tailscale을 통해 연결됩니다. Tailscale을 켜 두세요.",
       "macosFirewall": "macOS: 시스템 설정 → 네트워크 → 방화벽에서 Orca를 허용하세요.",
       "notificationNetwork": "모바일 데이터나 다른 Wi-Fi 네트워크를 사용해 보세요. 전환 후 알림이 도착한다면 기존 네트워크에서 알림 전달이 지연되고 있을 수 있습니다.",
-      "openDesktop": "연결을 받으려면 데스크톱에서 Orca가 실행 중이어야 합니다.",
+      "openDesktop": "연결을 받으려면 컴퓨터에서 Orca가 실행 중이어야 합니다.",
       "pairAfterUpdate": "업데이트 후에는 QR 코드로 다시 페어링해야 할 수 있습니다.",
       "reconnectWifi": "두 기기에서 WiFi를 다시 연결해 보세요.",
       "restartBothApps": "시간 초과가 계속되면 두 앱을 모두 다시 시작하세요.",
       "restartDesktop": "Orca를 다시 시작해 보세요. 앱 실행 시 모바일 연동 서버가 시작됩니다.",
       "restartTailscale": "iOS/Android에서 별도 알림 없이 터널이 멈출 수 있습니다. Tailscale 앱에서 Tailscale을 껐다가 다시 켜세요.",
       "restrictedNetwork": "회사나 학교 네트워크는 P2P를 차단할 수 있습니다. 개인용 핫스팟을 사용해 보세요.",
-      "retryHost": "호스트 목록으로 돌아가 호스트를 탭하여 다시 시도하세요.",
+      "retryHost": "컴퓨터 목록으로 돌아가 하나를 탭하여 다시 시도하세요.",
       "sameNetwork": "두 기기는 같은 LAN에 연결되어 있어야 합니다(Tailscale로 연결한 경우 제외).",
       "sameSubnet": "이더넷과 WiFi는 같은 서브넷을 사용해야 합니다.",
       "updateTailscale": "Tailscale 앱을 업데이트하세요. 최근 버전에는 재연결 버그 수정 사항이 포함되어 있습니다.",
@@ -2873,14 +2877,14 @@
     },
     "useTroubleshootDiagnostics": {
       "connected": "연결됨",
-      "hostDataFailed": "호스트 데이터를 읽지 못했습니다.",
+      "hostDataFailed": "컴퓨터 데이터를 읽지 못했습니다.",
       "hostTestFailed": "테스트하지 못했습니다.",
       "hosts": "컴퓨터",
       "internet": "인터넷",
       "noConnection": "연결 안 됨",
       "noPairedHosts": "없음 — QR 코드를 스캔해 페어링하세요.",
       "pairedCount": "{{count}}개 페어링됨",
-      "pairedHosts": "페어링된 호스트",
+      "pairedHosts": "페어링된 컴퓨터",
       "platform": "플랫폼",
       "reachable": "{{endpoint}}에 연결 가능",
       "unexpectedResponse": "예상치 못한 응답"
@@ -6158,7 +6162,19 @@
       "commits_other": "커밋 {{count}}개",
       "conflictsMayRemain": "일부 파일만 표시되어 충돌이 남아 있을 수 있습니다. 컴퓨터에서 확인하세요.",
       "pausedToResolve": "{{operation}} · 해결 필요 {{count}}개",
-      "continueOnComputerShort": "마무리하려면 컴퓨터에서 계속하세요."
+      "continueOnComputerShort": "마무리하려면 컴퓨터에서 계속하세요.",
+      "fetching": "가져오는 중…",
+      "pulling": "풀하는 중…",
+      "pushing": "푸시하는 중…",
+      "syncing": "동기화 중…",
+      "switchingTo": "{{branch}}(으)로 전환 중"
+    },
+    "staging": {
+      "branchChanged": "컴퓨터에서 브랜치가 바뀌었습니다.",
+      "stageFailed": "{{name}}을(를) 스테이징하지 못했습니다.",
+      "stageSomeFailed": "일부 파일을 스테이징하지 못했습니다.",
+      "unstageFailed": "{{name}}을(를) 언스테이징하지 못했습니다.",
+      "unstageSomeFailed": "일부 파일을 언스테이징하지 못했습니다."
     },
     "fileList": {
       "stageAll": "모두 스테이징",
@@ -6466,7 +6482,6 @@
       "viewNumber": "보기 #{{number}}",
       "viewOrder": "보기 순서"
     },
-    "prFileDiff": {},
     "projectComments": {
       "comments_one": "댓글 {{count}}개",
       "comments_other": "댓글 {{count}}개",
@@ -6499,13 +6514,11 @@
       "cloneTo": "{{host}}에 복제",
       "chooseItsFolder": "폴더 선택…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "description": "설명",
       "noDescription": "설명이 없습니다.",
       "title": "제목"
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "모든 저장소",
       "upstreamSource": "업스트림 · {{slug}}",
@@ -8350,7 +8363,6 @@
       "replyToValue": "{{value0}}에 답장",
       "create": "생성",
       "removingDefault": "{{name}}을(를) 제거하면 답장 설정이 “멘션될 때만”으로 바뀝니다.",
-      "loadEarlierMessages": "이전 메시지 로드",
       "memberRemoved": "멤버 제거됨",
       "composerPlaceholder": "그룹에 메시지 보내기, @로 봇 멘션",
       "repliesValue": "답장: {{value0}}",
