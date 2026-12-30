@@ -2,7 +2,6 @@ import { BranchRecoveryError } from '../../../git/worktrees/removal/branch-recov
 import { BranchSwitchLandedWithWarningError } from '../../../git/worktrees/checkout/branch-switch'
 import { mapBrowserError } from './browser-error-response'
 import { ZodError } from 'zod'
-import { BotFailureInvalidArgumentError } from '../rpc-argument-errors'
 import {
   InvalidArgumentError,
   formatZodError,
@@ -27,16 +26,15 @@ import {
 export function invalidArgumentResponse(
   request: RpcRequest,
   meta: RpcEnvelopeMeta,
-  message: string
+  message: string,
+  data?: InvalidArgumentError['data']
 ): RpcResponse {
   return errorResponse(
     request.id,
     meta,
     'invalid_argument',
     message,
-    request.method.startsWith('computer.')
-      ? computerUseErrorRecoveryData('invalid_argument')
-      : undefined
+    request.method.startsWith('computer.') ? computerUseErrorRecoveryData('invalid_argument') : data
   )
 }
 
@@ -89,11 +87,8 @@ function mapErrorByKind(request: RpcRequest, meta: RpcEnvelopeMeta, error: unkno
   if (error instanceof ZodError) {
     return invalidArgumentResponse(request, meta, formatZodError(error))
   }
-  if (error instanceof BotFailureInvalidArgumentError) {
-    return errorResponse(request.id, meta, 'invalid_argument', error.message, error.data)
-  }
   if (error instanceof InvalidArgumentError) {
-    return invalidArgumentResponse(request, meta, error.message)
+    return invalidArgumentResponse(request, meta, error.message, error.data)
   }
   if (error instanceof PluginHookDeniedError) {
     // Final, not transient: a retry sends the same refused action.

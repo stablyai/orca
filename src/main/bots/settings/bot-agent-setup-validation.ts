@@ -1,4 +1,5 @@
 import type { Bot, BotAgent } from '../../../shared/bot-types'
+import { botFailure, botFailureEnglish } from '#shared/bots/core/bot-failure-copy'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import * as bo from '../../telemetry/bot-outcomes'
 import {
@@ -25,7 +26,6 @@ import {
   type HostBotAgentChoices
 } from '../../runtime/rpc/methods/bots/roster/agent-choices'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
-import { BotFailureInvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import {
   isAgentRpcCaller,
   type RpcCallerIdentity
@@ -78,12 +78,10 @@ function assertAgentRunnable(
   const reason = choices.unavailable[agent]
   const runnable = choices.agents.filter(canUse)
   if (reason === 'off') {
-    throw runnable.length
-      ? new BotFailureInvalidArgumentError('agentDisabledWithAlternatives', {
-          agent,
-          agents: runnable.join(', ')
-        })
-      : new BotFailureInvalidArgumentError('agentDisabledNoAlternatives', { agent })
+    const failure = runnable.length
+      ? botFailure('agentDisabledWithAlternatives', { agent, agents: runnable.join(', ') })
+      : botFailure('agentDisabledNoAlternatives', { agent })
+    throw new InvalidArgumentError(botFailureEnglish(failure), { botFailure: failure })
   }
   const note = runnable.length
     ? `Available agents on this host: ${runnable.join(', ')}.`

@@ -39,6 +39,7 @@ import { useBotSoulMemorySkills } from '../soul-memory/use-bot-soul-memory-skill
 import { useMobileBotSharingSettings } from '../sharing/MobileBotSharing'
 import { useBotSharedFromSettings } from '../sharing/MobileBotSharedFrom'
 import { botSaveErrorMessage } from '../core/mobile-bot-sheet-copy'
+import { botFailureMessage } from '../core/bot-failure-message'
 import { useBotScheduleSettings } from './MobileBotScheduleSettings'
 import { whoCanAskLine } from './bot-settings-lines'
 import { DrillRow } from '../../host-screen/workspace-options/workspace-option-rows'
@@ -104,8 +105,7 @@ export function MobileBotSettingsTab(props: {
     onPress: closePage
   }
 
-  const errorMessage = (error: unknown, agentSwitch = false) =>
-    botSaveErrorMessage(error, props.hostName, agentSwitch)
+  const errorMessage = (error: unknown) => botSaveErrorMessage(error, props.hostName)
 
   const save = async (updates: BotUpdateParams['updates']): Promise<boolean> => {
     if (!props.client) {
@@ -123,7 +123,8 @@ export function MobileBotSettingsTab(props: {
       applyBot(reply.bot)
       return true
     } catch (error) {
-      props.showToast(errorMessage(error, updates.agent !== undefined), 1800)
+      const refusal = updates.agent !== undefined ? botFailureMessage(error) : null
+      props.showToast(refusal ?? errorMessage(error), 1800)
       return false
     } finally {
       setSaving(false)
