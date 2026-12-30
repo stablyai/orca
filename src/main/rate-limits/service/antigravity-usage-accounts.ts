@@ -150,7 +150,6 @@ export class AntigravityUsageAccounts {
       }
       if (
         options?.refreshIfActiveChanged &&
-        previousActiveId &&
         snapshot.login?.accountId &&
         snapshot.login.accountId !== previousActiveId
       ) {

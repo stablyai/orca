@@ -68,6 +68,55 @@ it.each([
   }
 )
 
+it.each([
+  [
+    'a blank line',
+    ['* Open **File** > **Settings** and check:', '', '  * The _region_', '', '* Save', ''],
+    ' and check:'
+  ],
+  [
+    'a cell the table has no column for',
+    [
+      '| Prop | Type |',
+      '| --- | --- |',
+      '| on | () => void |',
+      '| size | small | How large it is |',
+      ''
+    ],
+    'small'
+  ],
+  [
+    'such a cell in a file too long for one merge',
+    [
+      '| Prop | Type |',
+      '| --- | --- |',
+      '| size | small | How large it is |',
+      '',
+      'word '.repeat(10_000).trim(),
+      ''
+    ],
+    'small'
+  ]
+])('adds only the word that is typed in front of %s', (_, lines, text) => {
+  const source = lines.join('\n')
+  const editor = createEditor(source)
+  try {
+    const refs = {
+      originalSourceRef: { current: source },
+      baseCanonicalRef: { current: editor.getMarkdown() },
+      lastCommittedMarkdownRef: { current: source }
+    }
+
+    appendToText(editor, text, ' new')
+
+    expect(commitRichMarkdownSerialization(editor, refs, roundTrip).markdown).toBe(
+      source.replace(text, `${text} new`)
+    )
+  } finally {
+    editor.destroy()
+  }
+})
+
 it('preserves list boundaries after a nested fence containing literal Markdown', () => {
   const firstList = ['- ```md', '  > ```', '  - literal code ', '  ```', '- Milk', '']
   const source = [...firstList, '* Call Sam', ''].join('\n')

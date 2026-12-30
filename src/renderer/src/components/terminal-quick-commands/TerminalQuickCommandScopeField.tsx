@@ -53,6 +53,7 @@ export function TerminalQuickCommandScopeField({
   setDraft
 }: TerminalQuickCommandScopeFieldProps): React.JSX.Element {
   const t = useTranslate()
+  const projectScopeRepoId = getQuickCommandProjectScopeRepoId(repos, lastRepoScopeId)
   const chooseProjectLabel = t(
     'auto.components.terminal.quick.commands.TerminalQuickCommandScopeField.2496523a6f',
     'Choose project'
@@ -79,15 +80,14 @@ export function TerminalQuickCommandScopeField({
               setDraft((current) => ({ ...current, scope: { type: 'global' } }))
             }
             if (value === 'repo' && selectedScope.type !== 'repo') {
-              const repoId = getQuickCommandProjectScopeRepoId(repos, lastRepoScopeId)
-              if (!repoId) {
+              if (!projectScopeRepoId) {
                 return
               }
               // Global toggling must preserve the chosen project instead of selecting the first repo.
-              rememberRepoScopeId(repoId)
+              rememberRepoScopeId(projectScopeRepoId)
               setDraft((current) => ({
                 ...current,
-                scope: { type: 'repo', repoId }
+                scope: { type: 'repo', repoId: projectScopeRepoId }
               }))
             }
           }}
@@ -102,7 +102,7 @@ export function TerminalQuickCommandScopeField({
           </ToggleGroupItem>
           <ToggleGroupItem
             value="repo"
-            disabled={repos.length === 0}
+            disabled={!projectScopeRepoId}
             className={QUICK_COMMAND_TOGGLE_ITEM_CLASS}
           >
             {t(
