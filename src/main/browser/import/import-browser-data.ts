@@ -188,7 +188,8 @@ export async function importBrowserDataFromBrowser(
     }
 
     let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
-      requireCookies: false
+      requireCookies: false,
+      profileDirectory: request.browserProfile
     })
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
