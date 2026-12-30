@@ -8,7 +8,7 @@ import { runShellEffect, type ShellEffectContext } from './mobile-web-shell-sess
 
 // One episode per failed update, kept while the reducer's notice stays set: a dismissal outlives a
 // same-document remount, and ordinary steps keep its identity so they cause no render.
-export type UpdateNoticeEpisode = {
+type UpdateNoticeEpisode = {
   readonly notice: MobileWebShellUpdateNotice
   readonly dismissed: boolean
   // Dismisses only this episode, so a callback captured earlier cannot dismiss a later one or another host's.

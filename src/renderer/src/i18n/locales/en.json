@@ -1161,6 +1161,7 @@
         "needJson": "{{browser}} cookies need a JSON file.",
         "another": "Choose another file",
         "add": "Add an exported file",
+        "cookiesExpired": "These cookies have expired. Export a new file and try again.",
         "expired": "Choose the exported file again to continue."
       },
       "historyShared": "Shared by all your Orca browser profiles",
@@ -30150,6 +30151,7 @@
     "preview": {
       "counts": "Projects: {{projects}} · Workspaces: {{workspaces}} · Terminals: {{terminals}} · Chats: {{chats}}",
       "whyHost": "Work then runs inside Linux, next to your files, so terminals, Git and file changes are faster and more reliable. Your projects don’t change.",
+      "staysUsable": "You can keep using these projects from Windows in the meantime.",
       "whatHappens": "Your files stay where they are. Terminals restart in the same folder; their output, shell history and agent conversations are kept.",
       "projects": "Projects in {{distro}}",
       "folderBadge": "Folder",
