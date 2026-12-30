@@ -1,5 +1,5 @@
 import { terminalLaunchOpened } from './new-tab/launch-agent-in-new-tab-host-agents'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
@@ -118,13 +118,16 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
 
 /** A declined chat falls back to its agent's terminal only where that CLI may be installed. */
 export function declinedTerminalCanOpen(
-  agent: TuiAgent,
+  agent: string,
   worktreeId: string,
   host: ExecutionHostId,
   opensCallerSurface?: true
 ): boolean {
   if (opensCallerSurface) {
     return true
+  }
+  if (!isTuiAgent(agent)) {
+    return false
   }
   const parsed = parseExecutionHostId(host)
   const inventory = readAgentInventoryForTarget(
@@ -140,7 +143,7 @@ export function declinedTerminalCanOpen(
 
 /** Ask the executing host before creating tabs/records/prompts/focus intent. Admission opens chat; refusal uses caller terminal (resume without equivalent fails); unreachable server opens nothing. Local unable-to-answer/unresolvable opens chat for its own create to report. */
 export function beginHostAdmittedStructuredLaunch(args: {
-  plan: AgentSessionLaunchPlan & { agent: TuiAgent }
+  plan: AgentSessionLaunchPlan
   hooks: StructuredAgentLaunchHooks
   worktreeId: string
   executionHostId: ExecutionHostId
