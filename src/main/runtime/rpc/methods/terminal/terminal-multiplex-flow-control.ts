@@ -102,7 +102,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           scrollbackRows: serialized.scrollbackRows,
           // The output that follows may start inside the escape sequence this image ends in.
           pendingEscapeTailAnsi: stream.readsCoveredOutput
-            ? serialized.pendingEscapeTailAnsi
+            ? // '' tells the app that there is none.
+              (serialized.pendingEscapeTailAnsi ?? '')
             : undefined,
           data: serialized.data
         }
