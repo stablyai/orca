@@ -1,3 +1,4 @@
+import type { CodexResumeLaunch } from '../../../pty/host-env/codex-resume'
 import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { ReplacedPaneOwner } from '../pane/replaced-pane-owner'
 import type { TerminalViewAttributes } from '../../../../shared/terminal/protocol/queries/terminal-view-attributes'
@@ -98,6 +99,7 @@ export type RuntimePtySpawnState = {
   selectedCodexHomePath: string | null
   codexLaunchAccount: CodexPaneAccountRecord | null
   codexResumeHomeSelected: boolean
+  codexResumeLaunch?: CodexResumeLaunch
   agentResumeUnavailable: boolean
   codexResumeArgvDropped: boolean
   /** The dropped resume owes the user a notice: the pane runs a fresh session. */
