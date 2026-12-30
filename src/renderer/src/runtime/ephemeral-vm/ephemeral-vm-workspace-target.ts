@@ -22,7 +22,7 @@ import { ephemeralVmErrorText } from '@/runtime/ephemeral-vm/ephemeral-vm-error-
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { assertRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-capability-proof'
 
-export type PrepareEphemeralVmWorkspaceTargetArgs = {
+type PrepareEphemeralVmWorkspaceTargetArgs = {
   repoId: string
   recipeId: string
   projectId: string
@@ -36,7 +36,7 @@ export type PrepareEphemeralVmWorkspaceTargetArgs = {
   ) => Promise<ProjectHostSetupResult | null>
 }
 
-export type PrepareEphemeralVmWorkspaceTargetResult =
+type PrepareEphemeralVmWorkspaceTargetResult =
   | {
       ok: true
       setup: ProjectHostSetupResult

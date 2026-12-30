@@ -1,5 +1,5 @@
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { botFailureMessage, botFailureOutdatedPeer } from './core/bot-failure-message'
+import { botErrorText, botFailureOutdatedPeer } from './core/bot-failure-message'
 import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useState } from 'react'
@@ -131,7 +131,7 @@ export function MobileBotGroupMembers({
           )
       onSaved(result.group)
     } catch (error) {
-      setError(botFailureMessage(error) ?? String(error))
+      setError(botErrorText(error))
       setOutdatedPeer(botFailureOutdatedPeer(error))
       setBusy(false)
     }

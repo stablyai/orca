@@ -10,7 +10,6 @@ import Animated, {
   withTiming,
   type SharedValue
 } from 'react-native-reanimated'
-import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { feedback, typography } from '../../theme/mobile-theme'
@@ -84,7 +83,6 @@ export function SwipeFullActions({
 
 /** The row's drag and what it moves. */
 function useFullSwipe(hasLeading: boolean, trailing: readonly FullSwipeAction[]) {
-  useBackFromEdgeOnly()
   const reducedMotion = useReduceMotion()
   const reduced = useSharedValue(reducedMotion)
   useEffect(() => {

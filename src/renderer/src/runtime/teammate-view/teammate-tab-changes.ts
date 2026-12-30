@@ -23,7 +23,7 @@ const changedAtByKey = new Map<PersonWorkspaceKey, number>()
 const listeners = createListenerSet()
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 
-export type TeammateTabChanges = {
+type TeammateTabChanges = {
   /** Those with a tab opened since this window last showed their workspace. */
   fresh: ReadonlySet<PersonWorkspaceKey>
   /** When each list last gained or lost a tab, as their host stamps it; absent from older hosts. */
