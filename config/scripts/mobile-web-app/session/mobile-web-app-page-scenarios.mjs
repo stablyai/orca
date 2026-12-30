@@ -1,4 +1,11 @@
 import { once } from 'node:events'
+import { readFileSync } from 'node:fs'
+
+const en = JSON.parse(
+  readFileSync(new URL('../../../../mobile/src/i18n/locales/en.json', import.meta.url), 'utf8')
+)
+/** The app's words by key, so rewording a screen does not fail its scenario. */
+const words = (key) => key.split('.').reduce((at, part) => at[part], en)
 
 const ARTIFACT_URL = 'https://share.onorca.dev/a/launch-dashboard'
 
@@ -59,7 +66,7 @@ const HOME_SCENARIO = {
   ],
   async run({ page, calls, settle }) {
     const visible = (locator) => locator.locator('visible=true').first()
-    const text = (words) => visible(page.getByText(words, { exact: true }))
+    const text = (shown) => visible(page.getByText(shown, { exact: true }))
     const tab = (name) => visible(page.getByRole('tab', { name: new RegExp(`^${name}`) }))
     const openTab = async (name, shown) => {
       await tab(name).click()
@@ -67,22 +74,23 @@ const HOME_SCENARIO = {
       await settle()
     }
     const openFromMore = async (name, shown) => {
-      await tab('More').click()
-      await text('Done').waitFor()
+      await tab(words('home.tabs.more')).click()
+      await text(words('common.done')).waitFor()
       await settle()
       await text(name).click()
       await visible(page.getByText(shown)).waitFor()
       await settle()
     }
-    await text('Pair a computer').waitFor()
-    await openTab('Bots', 'Scout')
-    await openTab('Threads', 'Claude Chat')
-    await openTab('Workspaces', 'forks')
-    await openTab('Feed', 'Pair a computer')
-    await openFromMore('Usage', 'personal@example.com')
-    await openFromMore('Automations', /newer version/)
-    await openFromMore('Activity', 'You’re all caught up')
-    await openFromMore('Artifacts', 'Launch dashboard')
+    const pair = words('home.computers.pairComputer')
+    await text(pair).waitFor()
+    await openTab(words('home.tabs.bots'), 'Scout')
+    await openTab(words('home.tabs.sessions'), 'Claude Chat')
+    await openTab(words('homeSessions.segments.workspaces'), 'forks')
+    await openTab(words('home.tabs.feed'), pair)
+    await openFromMore(words('home.tabs.usage'), 'personal@example.com')
+    await openFromMore(words('home.tabs.automations'), words('home.automationsTab.needsNewerOrca'))
+    await openFromMore(words('home.tabs.activity'), words('activity.empty.caughtUp'))
+    await openFromMore(words('home.more.artifacts'), 'Launch dashboard')
     const opened = once(calls, 'native.link.open')
     await text('Launch dashboard').click()
     const [{ url }] = await opened
@@ -94,21 +102,24 @@ const HOME_SCENARIO = {
 
 // Each of these is a page of its own in the app, so each starts from its own document.
 const SETTINGS_SCREENS = [
-  { pathname: '/settings', shown: 'Default agent view' },
-  { pathname: '/appearance-settings', shown: 'Compact folders' },
-  { pathname: '/browser-settings', shown: 'Ask each time' },
-  { pathname: '/native-chat-settings', shown: 'Line spacing' },
+  { pathname: '/settings', shown: 'settings.defaultAgentView.title' },
+  { pathname: '/appearance-settings', shown: 'settings.appearance.files.compactFolders' },
+  { pathname: '/browser-settings', shown: 'settings.browserSettingsScreen.askEachTime' },
+  { pathname: '/native-chat-settings', shown: 'settings.nativeChatText.lineSpacing' },
   {
     pathname: '/terminal-settings',
-    shown: 'Predictive local echo',
+    shown: 'app.terminalSettings.predictiveEcho',
     allowedUnknownMethods: ['terminal.getAutoRestoreFit']
   },
-  { pathname: '/host-settings', shown: 'Remove computer', params: { id: 'mock-host' } },
-  { pathname: '/terminal-font-settings', shown: 'Font and size' },
-  { pathname: '/terminal-keys', shown: 'Shortcuts' },
-  { pathname: '/notifications', shown: 'Only when an agent needs me' },
-  { pathname: '/voice-settings', shown: 'Transcribe on' },
-  { pathname: '/about', shown: 'Check for updates' }
+  { pathname: '/host-settings', shown: 'host.edit.removeComputer', params: { id: 'mock-host' } },
+  { pathname: '/terminal-font-settings', shown: 'app.terminalSettings.fontAndSize' },
+  { pathname: '/terminal-keys', shown: 'components.terminalToolbarSettings.shortcuts' },
+  {
+    pathname: '/notifications',
+    shown: 'notifications.notificationDeliverySection.onlyWhenAgentNeedsInput'
+  },
+  { pathname: '/voice-settings', shown: 'settings.voiceTranscribeOn.heading' },
+  { pathname: '/about', shown: 'settings.appUpdateSettingsRows.checkUpdates' }
 ]
 
 export const APP_PAGE_SCENARIOS = [
@@ -119,7 +130,7 @@ export const APP_PAGE_SCENARIOS = [
     initialRoute: { pathname, ...(params ? { params } : {}) },
     allowedUnknownMethods,
     async run({ page, settle }) {
-      await page.getByText(shown, { exact: true }).locator('visible=true').first().waitFor()
+      await page.getByText(words(shown), { exact: true }).locator('visible=true').first().waitFor()
       await settle()
       const failed = page.getByText(/^Could(n’t| not) load/).locator('visible=true')
       if (await failed.count()) {

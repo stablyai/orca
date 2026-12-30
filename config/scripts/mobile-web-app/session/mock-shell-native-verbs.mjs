@@ -45,10 +45,11 @@ export function createNativeVerbAnswers() {
     'native.store.rows': storeRows,
     'native.storage.read': () => ({ value: null }),
     'native.pairings.installations': () => ({ installationIds: [] }),
-    'native.clipboard.write': () => ({ ok: true }),
-    'native.clipboard.read': () => ({ text: '' }),
-    'native.speech.act': () => ({ status: 'unsupported' }),
-    'native.a11y.announce': () => ({ ok: true }),
+    'native.clipboard.write': () => ({ written: true }),
+    'native.clipboard.read': () => ({ value: '' }),
+    'native.speech.act': ({ action, locale }) =>
+      action === 'status' ? { status: 'unsupported', locale, preference: 'automatic' } : undefined,
+    'native.a11y.announce': () => ({ announced: true }),
     'native.link.open': () => ({ opened: true }),
     'native.app.act': ({ action }) => ({ done: true, value: APP_VALUES[action] })
   }
