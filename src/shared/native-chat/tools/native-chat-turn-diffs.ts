@@ -51,6 +51,19 @@ export function nativeChatTurnDiffEditFile(
   return normalizedToolEditFiles(edit.call, edit.result)?.[edit.fileIndex]
 }
 
+/** What an opened file shows, edit by edit: changed lines, or at least its old name or that it was cut. */
+export function nativeChatTurnDiffPatches(
+  file: NativeChatTurnDiffFile
+): { key: string; patch: NativeChatEditFile }[] {
+  return file.edits.flatMap((edit) => {
+    const patch = nativeChatTurnDiffEditFile(edit)
+    const { messageId, editKey } = edit.target
+    return patch && (patch.lines.length > 0 || patch.oldPath || patch.truncated)
+      ? [{ patch, key: `${messageId}:${editKey}:${edit.fileIndex}` }]
+      : []
+  })
+}
+
 export function nativeChatTurnDiffs(
   messages: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],

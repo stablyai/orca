@@ -29,40 +29,30 @@ import {
 } from '#shared/native-chat/tools/native-chat-edit-model'
 import { NATIVE_CHAT_TURN_DIFF_SHOWN_FILES } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
-  nativeChatTurnDiffEditFile,
+  nativeChatTurnDiffPatches,
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
 } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
 import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
 
-function filePatches(file: NativeChatTurnDiffFile): { key: string; patch: NativeChatEditFile }[] {
-  return file.edits.flatMap((edit) => {
-    const patch = nativeChatTurnDiffEditFile(edit)
-    return patch && (patch.lines.length > 0 || patch.oldPath)
-      ? [{ patch, key: `${edit.target.messageId}:${edit.target.editKey}:${edit.fileIndex}` }]
-      : []
-  })
-}
-
 /** What the lines below cannot say: the file's old name, and that the diff was cut. */
 function TurnDiffPatchNote({ patch }: { patch: NativeChatEditFile }): React.JSX.Element | null {
   const t = useTranslate()
-  const { oldPath, path, truncated } = patch
+  const { oldPath, truncated } = patch
   if (!oldPath && !truncated) {
     return null
   }
   return (
-    <div className="flex min-w-0 items-baseline gap-2 px-1.5">
+    // Starts under the row's file name.
+    <div className="flex min-w-0 items-baseline gap-1.5 pr-1.5 pl-7">
       {oldPath ? (
-        <span className="min-w-0 truncate" title={`${oldPath} → ${path}`}>
-          <span className="sr-only">{oldPath}</span>
-          <span aria-hidden className="line-through">
-            {nativeChatEditFileBaseName(oldPath)}
-          </span>
-          {' → '}
-          {nativeChatEditFileBaseName(path)}
+        <span className="min-w-0 truncate" title={oldPath}>
+          {t('editorConflicts.renamedFrom', 'Renamed from {{path}}', {
+            path: nativeChatEditFileBaseName(oldPath)
+          })}
         </span>
       ) : null}
+      {oldPath && truncated ? <span aria-hidden>·</span> : null}
       {truncated ? (
         <span className="shrink-0">
           {t('components.native-chat.tool.diffTruncated', 'Diff truncated')}
@@ -76,7 +66,7 @@ function TurnDiffPatchNote({ patch }: { patch: NativeChatEditFile }): React.JSX.
 function TurnDiffFilePatches({ file }: { file: NativeChatTurnDiffFile }): React.JSX.Element {
   return (
     <div className="space-y-1 pb-1.5">
-      {filePatches(file).map(({ patch, key }) => (
+      {nativeChatTurnDiffPatches(file).map(({ patch, key }) => (
         <Fragment key={key}>
           <TurnDiffPatchNote patch={patch} />
           {patch.lines.length > 0 ? <NativeChatDiffPatch file={patch} flush /> : null}
@@ -123,7 +113,7 @@ function TurnDiffFileRow({
         {hideButton}
         <NativeChatCopyButton
           text={() =>
-            filePatches(file)
+            nativeChatTurnDiffPatches(file)
               .map(({ patch }) => nativeChatEditFilePatchText(patch.lines))
               .filter(Boolean)
               .join('\n')
