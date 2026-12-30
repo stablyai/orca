@@ -1,5 +1,4 @@
-import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
-import { mapCheckRunRESTConclusion, mapCheckStatus } from '../../api/github-read-response'
+import type { PRCheckRunDetails } from '../../../../shared/github/checks/check-types'
 export function nullableString(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null
 }
@@ -90,22 +89,4 @@ export function parseActionsJobId(url: string | null, workflowRunId: number): nu
   }
   const id = Number(match[2])
   return Number.isSafeInteger(id) ? id : undefined
-}
-
-export function mapCheckRunDetailsStatusAndConclusion(checkRun: Record<string, unknown> | null): {
-  status: PRCheckDetail['status'] | null
-  conclusion: PRCheckDetail['conclusion']
-} {
-  const rawStatus = nullableString(checkRun?.status)
-  const rawConclusion = nullableString(checkRun?.conclusion)
-  if (!rawStatus) {
-    return {
-      status: null,
-      conclusion: rawConclusion ? mapCheckRunRESTConclusion('completed', rawConclusion) : null
-    }
-  }
-  return {
-    status: mapCheckStatus(rawStatus),
-    conclusion: mapCheckRunRESTConclusion(rawStatus, rawConclusion)
-  }
 }
