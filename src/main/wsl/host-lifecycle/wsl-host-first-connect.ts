@@ -20,7 +20,9 @@ import {
   WslDistroVersion1Error,
   wslUnsupportedDistroFixMessage
 } from '../discovery/wsl-distro-unsupported'
-import { wslHostFailureReason } from './wsl-host-failure-reason'
+import { WslOrcadUnrecordedInstanceError } from '../orcad/wsl-orcad-instance-adoption'
+import { failedStepOf } from './wsl-host-failure-note'
+import { askAgainAfterSleep, wslHostFailureReason, wslHostHangOf } from './wsl-host-failure-reason'
 import { wslHostAddRefusal } from './wsl-host-add-admission'
 import { nodeDownloadBlockedMirror } from '../../managed-server/install/node-download-blocked'
 import { sshFailureChain } from '../../managed-server/install/orcad-remote-context'
@@ -70,10 +72,15 @@ export async function connectForWslHostAdd(
 ): Promise<{ connection: WslOrcadConnection } | WslHostAddRefusal> {
   let connection: WslOrcadConnection
   try {
-    connection = await connector.connect(distro, {
-      ...options,
-      ...(options.noBoot ? {} : { endOnStop: true })
-    })
+    const connect = (more: WslOrcadConnectIntent = {}) =>
+      connector.connect(distro, {
+        ...options,
+        ...(options.noBoot ? {} : { endOnStop: true }),
+        ...more
+      })
+    // The user agreed once to set the old server's files aside.
+    const once = options.noBoot || options.setAsideLeftovers
+    connection = await (once ? connect() : askAgainAfterSleep(connect))
   } catch (error) {
     // Before the abandon, which lets the distro stop.
     const stillWanted = (): boolean => lateRefusal() === null
@@ -83,7 +90,10 @@ export async function connectForWslHostAdd(
     if (notStarted) {
       return notStarted
     }
-    if (error instanceof WslSetAsideRefusedError) {
+    if (
+      error instanceof WslSetAsideRefusedError ||
+      error instanceof WslOrcadUnrecordedInstanceError
+    ) {
       const { text, code, params } = error.coded
       return {
         ok: false,
@@ -92,7 +102,8 @@ export async function connectForWslHostAdd(
         errorCode: code,
         errorParams: params,
         failureReason: 'leftover_server',
-        leftoverServerFiles: true
+        ...failedStepOf(error),
+        ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
       }
     }
     if (error instanceof WslOrcadLaunchDeferredError) {
@@ -100,6 +111,7 @@ export async function connectForWslHostAdd(
         ok: false,
         kind: 'deferred',
         message: error.launch.reason,
+        ...failedStepOf(error),
         ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
       }
     }
@@ -114,6 +126,7 @@ export async function connectForWslHostAdd(
       return {
         ...wslHostAddRefusal('failed', NODE_DOWNLOAD_REFUSAL[mirror], { distro }),
         failureReason: 'node_download',
+        ...failedStepOf(error),
         failureDetail: errorMessage(error)
       }
     }
@@ -121,6 +134,7 @@ export async function connectForWslHostAdd(
       return {
         ...wslHostAddRefusal('failed', 'diskFull', { distro }),
         failureReason: 'disk',
+        ...failedStepOf(error),
         failureDetail: errorMessage(error)
       }
     }
@@ -129,6 +143,8 @@ export async function connectForWslHostAdd(
       kind: connectFailureKind(error),
       message: wslUnsupportedDistroFixMessage(error) ?? errorMessage(error),
       failureReason: wslHostFailureReason(error),
+      ...failedStepOf(error),
+      ...wslHostHangOf(error),
       ...(offersSetAsideLeftovers(error) ? { leftoverServerFiles: true } : {})
     }
   }

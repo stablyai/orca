@@ -4,6 +4,7 @@ import type { PipedProcessSpawner } from '@orca/process-host/process-spec'
 import { MAX_COMMAND_LINE_CHARS } from '#shared/shell/launch/windows-command-line-budget'
 import { execCommand } from '../../ssh/remote-exec/remote-exec-command'
 import { createWslOrcadHostTransport } from './wsl-orcad-host-transport'
+import { openWslSetUpStopFence } from './wsl-orcad-set-up-stop-fence'
 
 // A stop note's proof: the list read past it no longer names the distro (a terminate).
 vi.mock('./wsl-orcad-background-death-check', () => ({
@@ -65,6 +66,66 @@ describeOnPosix('WSL host transport commands past the Windows command-line limit
       await expect(execCommand(transport, command, { compressCommand: false })).rejects.toThrow(
         /exit 3\b[\s\S]*wsl failed to start/u
       )
+    } finally {
+      transport.dispose()
+    }
+  })
+})
+
+describeOnPosix('WSL host transport command that hangs in the reused shell', () => {
+  it('is not sent again when it may change something', async () => {
+    const lines: string[][] = []
+    const transport = transportRecordingCommandLines(lines, true)
+    try {
+      await expect(execCommand(transport, 'sleep 5', { timeoutMs: 200 })).rejects.toThrow(
+        'timed out'
+      )
+      expect(lines).toHaveLength(1)
+    } finally {
+      transport.dispose()
+    }
+  })
+
+  // No list of running distros outside Windows, so every distro reads as stopped here.
+  it.each(['before its fence', 'as its first command'])(
+    'does not start a stopped distro for the second try of a set-up the user clicked: %s',
+    async (when) => {
+      const lines: string[][] = []
+      const transport = transportRecordingCommandLines(lines, true)
+      const fence =
+        when === 'as its first command'
+          ? openWslSetUpStopFence('Ubuntu', transport, undefined)
+          : undefined
+      try {
+        await expect(
+          execCommand(transport, 'sleep 5', { timeoutMs: 200, readOnly: true })
+        ).rejects.toThrow('stopped while Orca was setting it up')
+        expect(lines).toHaveLength(1)
+      } finally {
+        fence?.dispose()
+        transport.dispose()
+      }
+    }
+  )
+
+  it('does not start a distro that stopped meanwhile to ask a read again', async () => {
+    const lines: string[][] = []
+    const transport = transportRecordingCommandLines(lines, true)
+    let stopped = false
+    transport.gateSpawns(
+      () => {},
+      async () => {
+        if (stopped) {
+          throw new Error('distro stopped')
+        }
+        stopped = true
+      }
+    )
+    try {
+      await expect(
+        execCommand(transport, 'sleep 5', { timeoutMs: 200, readOnly: true })
+      ).rejects.toThrow('distro stopped')
+      expect(lines).toHaveLength(1)
     } finally {
       transport.dispose()
     }

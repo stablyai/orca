@@ -13,6 +13,7 @@ import {
 } from '../ipc/runtime-environments/subscriptions/runtime-environment-subscription-handlers'
 
 import { BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
+import { setDesktopAppProcessCheck } from '../browser/network/tunnels/remote-browser-socks-client-owner'
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { retryConnectionsNow } from '../ipc/runtime-environments/connectivity/runtime-environment-retry'
@@ -71,6 +72,12 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   abortSignal.throwIfAborted()
   const hasDocument = () => hasLiveFullWindowOrFallback(null)
   let stopResume: (() => void) | undefined
+  if (process.platform === 'win32') {
+    setDesktopAppProcessCheck(
+      async (pid) => (await callHost({ op: 'isOwnAppProcess', pid })) === true
+    )
+    abortSignal.addEventListener('abort', () => setDesktopAppProcessCheck(null), { once: true })
+  }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   installDesktopServerLayouts(
     runtime,
@@ -132,6 +139,10 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   })
   registerSshBrowseHandler(registrar, () => connectionManager)
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
+  // #90610 replaces server placement with desktop hosting in the core.
+  registrar.handle('runtimeEnvironments:prepareBrowserClientHostPlacement', () => ({
+    kind: 'server'
+  }))
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})
@@ -155,7 +166,8 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted())
+      started.then(() => abortSignal.throwIfAborted()),
+      runtime.parts.bots.getConnectorCloud()
     )
   ])
 }

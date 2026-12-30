@@ -1,9 +1,9 @@
-export type GitHubSourceOwnerRepo = {
+type GitHubSourceOwnerRepo = {
   owner: string
   repo: string
 }
 
-export type GitHubSourceErrorEnvelope = {
+type GitHubSourceErrorEnvelope = {
   sources?: {
     issues: GitHubSourceOwnerRepo | null
     prs?: GitHubSourceOwnerRepo | null

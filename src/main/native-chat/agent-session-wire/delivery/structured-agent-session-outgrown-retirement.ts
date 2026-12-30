@@ -38,6 +38,14 @@ export function retainedStructuredAgentSessionWork(
   continuingId?: string
 ): RetirementDeps['work'] {
   const { deps, sessions } = source
+  const switchingOn = () => {
+    const provider = deps.store.getRecord(id)?.provider
+    return (
+      (provider === 'claude' || provider === 'codex' || provider === 'antigravity') &&
+      deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.(provider) === true
+    )
+  }
+  const scheduled = () => deps.adapter.usageLimitWork?.(id) === 'schedule-or-workflow'
   return {
     currentWork: () =>
       readHostStructuredAgentSessionWork({ store: deps.store, sessions }, id, {
@@ -45,15 +53,10 @@ export function retainedStructuredAgentSessionWork(
       }),
     childWork: () => source.readChildWork(id),
     childWorkOpen: () => source.childWorkOpen(id),
-    nonAgentChildWorkOpen: (atLimit) => {
-      if (atLimit && deps.usageLimitAutoContinue?.isAutomaticAccountSwitchingOn?.()) {
-        const provider = deps.store.getRecord(id)?.provider
-        if (provider === 'claude' || provider === 'codex' || provider === 'antigravity') {
-          return source.childWorkOpen(id, 'blocks-limit-switch')
-        }
-      }
-      return source.childWorkOpen(id, 'non-agent')
-    },
+    holdsAccountSwitch: () => switchingOn() && scheduled(),
+    nonAgentChildWorkOpen: (atLimit) =>
+      (atLimit && scheduled()) ||
+      source.childWorkOpen(id, atLimit && switchingOn() ? 'blocks-limit-switch' : 'non-agent'),
     // Durable orchestration dispatch custody survives idle-child eviction, so only live child work blocks replacement.
     providerHoldsDispatch: () =>
       deps.adapter.holdsDispatch?.(id) === true ||
@@ -169,6 +172,7 @@ export function createStructuredAgentSessionOutgrownRetirement(input: {
     let retired = false
     return await retireOutgrownStructuredAgentSessionChild(sessionId, session, {
       next,
+      provider: next?.origin === 'host' ? deps.store.getRecord(sessionId)?.provider : undefined,
       keepChild: keepChild ?? policy?.keepChild,
       ...account,
       launchAuthRetired: () => {

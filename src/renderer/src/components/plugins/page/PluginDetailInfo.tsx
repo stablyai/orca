@@ -16,7 +16,7 @@ import { openSystemHttpLink } from '@/lib/browser/navigation/http-link-routing'
 import {
   pluginRepositoryHostName,
   pluginRepositoryPageUrl
-} from '../../../../../shared/plugins/catalog/plugin-repository-link'
+} from '#shared/plugins/catalog/plugin-repository-link'
 import type { PluginAuthor } from '../presentation/plugin-author'
 import {
   pluginAuthorGithubUrl,

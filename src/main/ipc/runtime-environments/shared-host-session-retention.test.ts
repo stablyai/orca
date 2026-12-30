@@ -101,7 +101,7 @@ async function restartWith(
   const store = createStore()
   if (owner === 'backend') {
     setSharedHosts(NO_SHARED_HOSTS)
-    await startBackendSavedRuntimeEnvironments(store, () => {}, Promise.resolve())
+    await startBackendSavedRuntimeEnvironments(store, () => {}, Promise.resolve(), null)
   } else {
     const loaded = kept.load()
     setSharedHosts(

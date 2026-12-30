@@ -1,9 +1,9 @@
 import { useEffect, useMemo } from 'react'
 import { create } from 'zustand'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
-import type { PluginStatusBarItemAlignment } from '../../../../../shared/plugins/contributions/plugin-status-bar-item-contribution'
-import type { PluginStatusBarOverrides } from '../../../../../shared/plugins/contributions/plugin-status-bar-state'
-import type { PluginDeclarativeTone } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import type { PluginStatusBarItemAlignment } from '#shared/plugins/contributions/plugin-status-bar-item-contribution'
+import type { PluginStatusBarOverrides } from '#shared/plugins/contributions/plugin-status-bar-state'
+import type { PluginDeclarativeTone } from '#shared/plugins/declarative/plugin-declarative-catalog'
 import {
   fromPlugin,
   installedPluginDisplayNames,

@@ -9,8 +9,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { BROWSER_FAMILY_LABELS } from '../../../../../../shared/browser/browser-family-labels'
-import type { BrowserSessionProfile } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 
 export type BrowserToolbarProfileSubProps = {
   browserPageId: string
