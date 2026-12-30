@@ -132,7 +132,7 @@ By default, local terminal panes on macOS and Linux open your system shell (`$SH
 
 When Orca uses its bash integration wrapper, it starts bash with `--rcfile` instead of `-l`. The wrapper sources the same login files without separately sourcing `~/.bashrc`; bash itself is not in login mode.
 
-To open a different shell, choose **Custom shell** under [Settings → Terminal → Default shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
+To open a different shell, choose **Custom shell** under [Settings → Terminal → Terminal shell](/docs/settings). Under **Advanced → Shell arguments / Custom args**, keep **-l (default)** for a login shell or enter replacement arguments one per line (for example, `--rcfile` and its path on separate lines) for ordinary local panes. An empty list requests no arguments: unwrapped interactive bash then reads `~/.bashrc` instead of the login files. When the terminal daemon is unavailable, Orca's bash or zsh integration can override custom arguments and retain login startup. Agent launches, startup commands, and one-off shell choices do not use this argument setting.
 
 ## Shell history
 

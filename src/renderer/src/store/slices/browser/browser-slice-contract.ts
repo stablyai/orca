@@ -354,7 +354,10 @@ export type BrowserSlice = {
     options?: { bump?: boolean }
   ) => void
   /** Merges bulk imported history rows by normalized URL, keeping the newest visit and highest count. */
-  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => number
+  mergeBrowserHistoryEntries: (entries: readonly BrowserHistoryEntry[]) => {
+    count: number
+    includesUpdates: boolean
+  }
   /** Returns what it removed so an Undo can put it back with its visit count. */
   removeBrowserHistoryEntry: (normalizedUrl: string) => RemovedBrowserHistory
   /** Puts removed or cleared entries back, except ones a revisit has already re-created. */
