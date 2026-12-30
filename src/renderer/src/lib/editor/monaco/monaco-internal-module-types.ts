@@ -29,6 +29,11 @@ declare module 'monaco-editor/esm/vs/basic-languages/shell/shell.js' {
   export const language: languages.IMonarchLanguage
 }
 
+declare module 'monaco-editor/esm/vs/basic-languages/sql/sql.js' {
+  import type { languages } from 'monaco-editor'
+  export const language: languages.IMonarchLanguage
+}
+
 declare module 'monaco-editor/esm/vs/basic-languages/swift/swift.js' {
   import type { languages } from 'monaco-editor'
   export const language: languages.IMonarchLanguage
