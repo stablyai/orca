@@ -235,10 +235,12 @@ export function createUiAgentActions(
             import('@/lib/agent-session/messaging/terminal/active-agent-note-send'),
             import('@/lib/agent-session/messaging/agent-message-send')
           ])
+          const { tabId } = target
+          const messageTarget = runningAgentMessageTarget(target)
           return sendMessageToAgent({
             worktreeId: mode.worktreeId,
-            prompt: mode.prompt,
-            target: runningAgentMessageTarget(target)
+            prompt: mode.promptForAgent?.({ tabId, messageTarget }) ?? mode.prompt,
+            target: messageTarget
           })
         })
         .catch(() => {
