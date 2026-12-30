@@ -1,0 +1,77 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { ChatPress, ChatPressed } from '#shared/plugins/workers/plugin-chat-protocol'
+import { localSenderRole, refusedText } from '../../local-connectors/sender-role'
+import type { ChatAppInboxAccount, ChatAppInboxDeps } from './chat-app-inbox'
+import { UNSURE } from './chat-app-questions'
+import { keep } from './chat-app-state-store'
+
+/** Some chat apps change a post only within 5 seconds of a press. */
+const ANSWER_MS = 2_000
+const MOST_REMEMBERED = 200
+
+/** What becomes of a press of a button in a plugin's chat app, and what the app shows for it. */
+export class ChatAppPresses {
+  /** So that a press that comes again gets the same answer and counts once. */
+  private readonly answers = new Map<string, { press: string; answer: Promise<ChatPressed> }>()
+
+  constructor(
+    private readonly deps: Pick<ChatAppInboxDeps, 'bot' | 'seam' | 'outbox' | 'questions'>
+  ) {}
+
+  /** Never rejects. */
+  async pressed(account: ChatAppInboxAccount, press: ChatPress): Promise<ChatPressed> {
+    const { at, button, sender } = press
+    const key = [account.id, at.chat, press.id].join('\0')
+    const same = JSON.stringify([account.binding, at.message, at.thread, button, sender.id])
+    const known = this.answers.get(key)
+    if (known && known.press !== same) {
+      return { note: UNSURE }
+    }
+    const live = this.deps.outbox.connectionOf(account.id)
+    const answer: Promise<ChatPressed> =
+      known?.answer ??
+      this.answer(account, press).catch((error: unknown) => {
+        console.warn('[chat-apps] could not answer a press', error)
+        return { note: UNSURE }
+      })
+    keep(this.answers, key, { press: same, answer }, MOST_REMEMBERED)
+    const soon = await withTimeout<ChatPressed | null>(answer, ANSWER_MS, null)
+    if (!soon && !known) {
+      void answer.then(({ post }) => {
+        const isOpen = live && this.deps.outbox.connectionOf(account.id) === live
+        return post?.text && isOpen && live.can.includes('edit')
+          ? live.edit(at, { ...post, text: post.text })
+          : undefined
+      })
+    }
+    return soon ?? { note: 'This takes longer. Orca has not confirmed it yet.' }
+  }
+
+  forget(account: string): void {
+    for (const key of this.answers.keys()) {
+      if (key.startsWith(`${account}\0`)) {
+        this.answers.delete(key)
+      }
+    }
+  }
+
+  private async answer(account: ChatAppInboxAccount, press: ChatPress): Promise<ChatPressed> {
+    const { sender } = press
+    const { bot: botOf, outbox, questions } = this.deps
+    const seam = this.deps.seam()
+    if (!botOf(account.botId) || !seam) {
+      return { note: UNSURE }
+    }
+    const live = outbox.connectionOf(account.id)
+    const roleNow = () => {
+      const bot = botOf(account.botId)
+      const isOpen = outbox.connectionOf(account.id) === live
+      return bot && isOpen && !sender.bot
+        ? localSenderRole(bot, 'plugin', account.id, account.owner, sender.id)
+        : null
+    }
+    return roleNow()
+      ? questions.pressed(seam, account, press, roleNow)
+      : { note: refusedText('answer') }
+  }
+}
