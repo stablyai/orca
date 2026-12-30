@@ -258,6 +258,14 @@ export function PrCreateSheet({ tab }: { tab: MobilePrTab }) {
         provider: outcome.prefill.provider,
         committed: outcome.committed
       }
+      tab.showCreated({
+        provider: created.provider,
+        number: outcome.number,
+        url: outcome.url,
+        title: fields.title.trim(),
+        base: hostedReviewBaseLabel(fields.base),
+        draft: fields.draft
+      })
       // A Created notice is another modal, so it waits for this sheet to finish closing.
       tab.closeSheetThen(() => tab.onCreateSettled?.({ created, committed: outcome.committed }))
     } catch (err) {

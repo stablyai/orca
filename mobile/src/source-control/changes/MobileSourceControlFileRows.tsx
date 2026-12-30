@@ -336,7 +336,8 @@ export function GitFileRow({
   dimmed = false,
   onPage = false,
   onPress,
-  accessibilityLabel
+  accessibilityLabel,
+  trailing
 }: {
   status: GitFileStatus
   path: string
@@ -350,6 +351,8 @@ export function GitFileRow({
   /** Omitted for a drawing that can't be pressed. */
   onPress?: () => void
   accessibilityLabel: string
+  /** After the row's stats, e.g. a viewed tick. */
+  trailing?: ReactNode
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
@@ -379,6 +382,7 @@ export function GitFileRow({
             }
             added={added}
             removed={removed}
+            trailing={trailing}
           />
         </>
       )}

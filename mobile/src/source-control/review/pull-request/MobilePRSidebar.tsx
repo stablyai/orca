@@ -1,5 +1,20 @@
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
-import { Pressable, ScrollView, Text, View, type HostInstance } from 'react-native'
+import {
+  useCallback,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
+import {
+  Pressable,
+  ScrollView,
+  Text,
+  View,
+  type HostInstance,
+  type ScrollViewInstance
+} from 'react-native'
 import { FileDiff, MoreHorizontal, RotateCw } from 'lucide-react-native'
 import { MobileLoadErrorState, MobileStateView } from '../../../components/feedback/MobileStateView'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
@@ -8,6 +23,7 @@ import type { PrSidebarData } from './mobile-pr-sidebar-state'
 import { isPrSidebarDetailsPlaceholder } from './mobile-pr-sidebar-state'
 import { prSidebarRenderBranch } from './mobile-pr-sidebar-presentation'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../../components/list/ListGroup'
+import { ArrivalFade } from '../../../components/motion/ArrivalFade'
 import { MiddleEllipsisText } from '../../../components/text/MiddleEllipsisText'
 import { useNow } from '../../../hooks/use-now'
 import { commentRelativeTime } from './comments/pr-comment-relative-time'
@@ -47,8 +63,8 @@ type BodyProps = {
   tab: MobilePrTab
   onRetry: () => void
   bottomInset?: number
-  /** Opens the Changes segment from the changes card; absent outside the hub. */
-  onOpenChanges?: () => void
+  /** Opens the PR's files; absent beside a diff, which lists them itself. */
+  onOpenFiles?: () => void
   branchCompare?: BranchCompare
   /** The dock's bottom action. The hub passes none: its next-step bar is the one bottom action there. */
   footer?: ReactNode
@@ -61,7 +77,7 @@ export function MobilePrTabBody({
   tab,
   onRetry,
   bottomInset = 0,
-  onOpenChanges,
+  onOpenFiles,
   branchCompare = null,
   footer = null,
   grouped = false
@@ -72,6 +88,15 @@ export function MobilePrTabBody({
   const t = useMobileTranslation()
   const { state, actions } = tab
   const branch = prSidebarRenderBranch(state)
+  const scrollRef = useRef<ScrollViewInstance>(null)
+  const restoreScroll = useEffectEvent(() =>
+    scrollRef.current?.scrollTo({ y: tab.keptPlace().scrollY, animated: false })
+  )
+  useLayoutEffect(() => {
+    if (branch === 'ready') {
+      restoreScroll()
+    }
+  }, [branch])
 
   const blockedFallback =
     tab.provider === 'gitlab'
@@ -160,12 +185,15 @@ export function MobilePrTabBody({
   return (
     <View style={container}>
       <ScrollView
+        ref={scrollRef}
         style={styles.scroll}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: bottomInset }]}
         showsVerticalScrollIndicator={false}
+        onScroll={(event) => tab.keepPlace({ scrollY: event.nativeEvent.contentOffset.y })}
+        scrollEventThrottle={100}
       >
         {refreshFailed}
-        <PrTabSections tab={tab} data={state.data} onOpenChanges={onOpenChanges} />
+        <PrTabSections tab={tab} data={state.data} onOpenFiles={onOpenFiles} />
       </ScrollView>
       {footer}
     </View>
@@ -175,16 +203,18 @@ export function MobilePrTabBody({
 function PrTabSections({
   tab,
   data,
-  onOpenChanges
+  onOpenFiles
 }: {
   tab: MobilePrTab
   data: PrSidebarData
-  onOpenChanges?: () => void
+  onOpenFiles?: () => void
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
   const pr = data.pr
   const changes = prChangesSummary(data, t)
+  // Rows drawn before the details keep the height of two lines, so what arrives moves nothing.
+  const [arrives] = useState(data.details === null)
   const gates = useMemo(
     () =>
       buildPrGateRows(
@@ -224,7 +254,10 @@ function PrTabSections({
             <ListRow
               key={row.key}
               title={row.title}
-              subtitle={row.subtitle ?? undefined}
+              subtitle={
+                row.subtitle ??
+                (arrives && (row.key === 'threads' || row.key === 'approvals') ? '' : undefined)
+              }
               leading={<PrGateIcon row={row} />}
               navigates={row.target === 'checks' || row.target === 'comments'}
               picker={row.target === 'reviewers'}
@@ -233,16 +266,19 @@ function PrTabSections({
           )
         })}
         {changes ? (
-          <ListRow
-            key="changes"
-            title={changes.title}
-            subtitle={changes.meta}
-            leading={<FileDiff size={20} color={colors.textSecondary} strokeWidth={2} />}
-            accessory={<PrChangesValue summary={changes} />}
-            navigates={onOpenChanges !== undefined}
-            onPress={onOpenChanges}
-            accessibilityLabel={`${changes.title}, +${changes.additions} −${changes.deletions}, ${changes.meta}`}
-          />
+          <ArrivalFade key="changes" animate={arrives}>
+            <ListRow
+              title={changes.title}
+              subtitle={changes.meta}
+              leading={<FileDiff size={20} color={colors.textSecondary} strokeWidth={2} />}
+              accessory={<PrChangesValue summary={changes} />}
+              navigates={onOpenFiles !== undefined}
+              onPress={onOpenFiles}
+              accessibilityLabel={`${changes.title}, +${changes.additions} −${changes.deletions}, ${changes.meta}`}
+            />
+          </ArrivalFade>
+        ) : data.details === null ? (
+          <ListRow key="changes-loading" title="" subtitle="" />
         ) : null}
       </ListGroup>
       <PrDescription tab={tab} data={data} />
@@ -256,6 +292,7 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
   const t = useMobileTranslation()
   const now = useNow(60_000)
   const { pr, details } = data
+  const [arrives] = useState(details === null)
   const item = details && !isPrSidebarDetailsPlaceholder(details) ? details.item : null
   const badge = prStateBadge(pr.state, t)
   const badgeColor = statusColor(badge.token, colors)
@@ -294,7 +331,11 @@ function PrTabHeader({ data }: { data: PrSidebarData }) {
       </Text>
       {headRef && baseRef ? (
         // A long branch loses its middle, so where it goes stays in view (the page measures to cut it).
-        <MiddleEllipsisText style={styles.refs} text={`${headRef} → ${baseRef}`} />
+        <ArrivalFade animate={arrives}>
+          <MiddleEllipsisText style={styles.refs} text={`${headRef} → ${baseRef}`} />
+        </ArrivalFade>
+      ) : details === null ? (
+        <View style={styles.refsLoading} />
       ) : null}
     </View>
   )
@@ -311,19 +352,12 @@ export function MobilePRSidebar({ onRetry, bottomInset = 0, ...input }: SidebarP
   const t = useMobileTranslation()
   const [screen, setScreen] = useState<PrTabScreen | null>(null)
   const { refetch } = input
-  const onCreateSettled = useCallback(
-    ({ created }: MobilePrCreateSettled) => {
-      if (!created) {
-        return
-      }
-      refetch({ includeDetails: true })
-      // The dock has no Created notice, so "already open" or "created but not refreshed" opens the PR instead.
-      if (created.warning) {
-        openMobilePrUrl(created.url)
-      }
-    },
-    [refetch]
-  )
+  // The dock has no Created notice, so "already open" or "created but not refreshed" opens the PR instead.
+  const onCreateSettled = useCallback(({ created }: MobilePrCreateSettled) => {
+    if (created?.warning) {
+      openMobilePrUrl(created.url)
+    }
+  }, [])
   const tab = useMobilePrTab({
     ...input,
     onOpenScreen: setScreen,

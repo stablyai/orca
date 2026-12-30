@@ -28,6 +28,7 @@ export const prTabStylesSheet = themedStyleSheet((colors) => ({
   meta: { ...type.meta, color: colors.textSecondary, flexShrink: 1 },
   title: { ...type.detailTitle, color: colors.textPrimary },
   refs: { ...type.rowSubtitle, color: colors.textSecondary },
+  refsLoading: { height: type.rowSubtitle.lineHeight },
   changesValue: { ...type.rowValue, fontVariant: ['tabular-nums'] },
   additions: { color: colors.gitDecorationAdded },
   deletions: { color: colors.gitDecorationDeleted },
