@@ -136,6 +136,175 @@
         "turnOn": "开启",
         "turnOff": "关闭",
         "toggle": "默认使用聊天界面"
+      },
+      "customAcp": {
+        "addButton": "添加智能体",
+        "title": "自定义 ACP 智能体",
+        "description": "从官方 ACP 目录添加智能体，或为聊天界面定义你自己的 stdio ACP 连接器",
+        "searchAcp": "ACP",
+        "searchRegistry": "目录",
+        "searchCustom": "自定义",
+        "searchConnector": "连接器",
+        "searchBringYourOwn": "自带",
+        "errorEnv": "环境变量行无效：{{line}}。请使用 KEY=value 格式。",
+        "envLabel": "环境变量（可选）",
+        "envPlaceholder": "MISTRAL_API_KEY=...\nLOG_LEVEL=info",
+        "iconUrlLabel": "图标 URL（可选）",
+        "iconUrlPlaceholder": "https://example.com/icon.svg",
+        "fullAccessArgsLabel": "完全访问参数",
+        "fullAccessArgsPlaceholder": "--always-approve",
+        "fullAccessArgsHelp": "以“完全访问”模式启动时附加的额外标志（可选）",
+        "loginCommandLabel": "登录命令",
+        "loginCommandPlaceholder": "vibe login",
+        "permissionModesLabel": "由智能体执行的 ACP 权限模式 ID（可选）",
+        "permissionModesHelp": "留空则由 Orca 处理 ACP 权限请求（请求批准 / 完全访问）",
+        "modeAskPlaceholder": "请求批准（例如 default）",
+        "modeAskAria": "“请求批准”模式 ID",
+        "modeAcceptEditsPlaceholder": "接受编辑（可选）",
+        "modeAcceptEditsAria": "“接受编辑”模式 ID",
+        "modeAutoPlaceholder": "替我批准（可选）",
+        "modeAutoAria": "“替我批准”模式 ID",
+        "modeFullAccessPlaceholder": "完全访问（例如 bypass）",
+        "modeFullAccessAria": "“完全访问”模式 ID",
+        "errorSaveFailed": "保存自定义 ACP 智能体失败",
+        "editTitle": "编辑自定义 ACP 智能体",
+        "addTitle": "添加自定义 ACP 智能体",
+        "dialogDescription": "将任意 stdio Agent Client Protocol（ACP）服务器连接到 Orca 聊天界面",
+        "nameLabel": "名称",
+        "namePlaceholder": "Mistral Vibe",
+        "idLabel": "ID",
+        "idPlaceholder": "mistral-vibe-acp",
+        "commandLabel": "命令",
+        "commandPlaceholder": "vibe-acp",
+        "argsLabel": "参数",
+        "argsPlaceholder": "acp",
+        "envHelp": "每行一个 KEY=value 键值对，会传递给智能体进程",
+        "advancedLabel": "高级选项",
+        "sectionIdentity": "身份",
+        "sectionLaunch": "启动",
+        "advancedOptional": "图标、权限、登录",
+        "saveChanges": "保存更改",
+        "loadFailed": "无法从 {{host}} 加载自定义 ACP 智能体",
+        "loading": "正在加载自定义 ACP 智能体…",
+        "empty": "未配置自定义 ACP 智能体。可从官方 ACP 目录添加，或连接任意本地 ACP CLI，以便在聊天界面中使用。",
+        "addedSubsection": "通过 ACP 添加 · 聊天界面",
+        "statusReady": "就绪",
+        "statusNotFound": "未找到",
+        "editAria": "编辑 {{name}}",
+        "editTooltip": "编辑",
+        "removeAria": "移除 {{name}}",
+        "removeTooltip": "移除",
+        "probeFailed": "无法连接到 ACP 智能体",
+        "probeTitle": "连接检查",
+        "probing": "正在测试…",
+        "probeButton": "测试连接",
+        "probeConnected": "ACP 握手成功",
+        "probeModels": "{{count}} 个模型",
+        "probeCommands": "{{count}} 条命令",
+        "probeAuthRequired": "需要登录",
+        "probeAddEnv": "添加到环境变量",
+        "probeUseSignIn": "填入登录命令",
+        "probeGetKey": "获取密钥",
+        "probeHint": "验证该命令能否启动并通过 stdio 建立 ACP 连接，并查看智能体报告的模型或登录方式",
+        "errorName": "请输入此智能体的显示名称",
+        "errorIdRequired": "请输入此智能体的 ID",
+        "errorIdReserved": "“{{id}}”已保留给内置智能体。请换一个 ID。",
+        "errorIdFormat": "ID 必须以字母开头，且只能包含字母、数字、连字符或下划线",
+        "errorIdDuplicate": "ID 为“{{id}}”的智能体已存在",
+        "errorCommand": "请输入要启动的可执行文件或路径",
+        "errorModeAskRequired": "定义智能体权限模式时，请设置“请求批准”模式 ID",
+        "errorIconUrl": "图标 URL 必须是有效的 https:// URL",
+        "errorInvalid": "自定义 ACP 智能体配置无效"
+      },
+      "acpRegistry": {
+        "hostUnsupported": "请更新 {{host}} 以浏览官方 ACP 目录。你仍可手动添加自定义智能体。",
+        "loadFailed": "无法加载官方 ACP 目录",
+        "unifiedTitle": "添加智能体",
+        "title": "添加 ACP 智能体",
+        "noMatch": "没有与“{{query}}”匹配的 ACP 智能体",
+        "customTitle": "自定义智能体",
+        "customHeading": "添加自定义智能体",
+        "modeLabel": "智能体类型",
+        "modeAcp": "聊天界面（ACP）",
+        "modeCli": "终端（CLI）",
+        "search": "搜索官方 ACP 目录",
+        "loading": "正在加载官方 ACP 目录…",
+        "filterLabel": "按类别筛选",
+        "chipAll": "全部",
+        "chipBuiltIn": "内置",
+        "tagBuiltIn": "内置",
+        "captionBuiltIn": "Orca 内置",
+        "captionRegistry": "官方 ACP 目录",
+        "distBinary": "托管二进制文件",
+        "distNpx": "npx",
+        "distUvx": "uvx",
+        "addFailed": "无法添加 {{name}}",
+        "hostTarget": "主机",
+        "launchCommand": "命令",
+        "checksumLabel": "SHA-256",
+        "checksumSidecar": "通过随附的 .sha256 文件验证",
+        "pinnedPackage": "软件包",
+        "checksumSidecarNotice": "此发布者未在官方 ACP 目录中直接列出 SHA-256。Orca 会在添加前查找随附的 .sha256 文件，如果发布者未提供，则取消添加。",
+        "managedPackageTrustNotice": "将在 {{host}} 上安装隔离的托管 {{runner}} 软件包，版本固定为 v{{version}}。请只添加你信任的发布者的软件包。",
+        "envHint": "启动时传递的 KEY=value 键值对（可选）。如果智能体使用自己的登录方式，请留空。",
+        "adding": "正在添加…",
+        "rowManaged": "托管 · v{{version}}",
+        "updateTo": "更新到 v{{version}}",
+        "updatedToast": "已将 {{name}} 更新到 v{{version}}",
+        "updateFailed": "无法更新 {{name}}"
+      },
+      "customCli": {
+        "hookHintOsc": "发出带有 app={{id}} 的 OSC 7501，即可向 Orca 报告实时的工作中/空闲状态",
+        "hookHintHttpStatus": "以 POST 请求将 JSON { \"paneKey\": \"$ORCA_PANE_KEY\", \"status\": \"working\" | \"waiting\" | \"done\" | \"stopped\" | \"error\" } 连同请求头 X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN 发送到 http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH",
+        "hookHintClaude": "Orca 会注入其兼容 Claude 的钩子插件，并通过 /hook/custom/claude/{{id}} 路由钩子事件",
+        "hookHintPi": "Orca 会将其 Pi 状态扩展安装到 PI_CODING_AGENT_DIR 指定的目录，并通过 /hook/custom/pi/{{id}} 路由钩子事件",
+        "hookPresetLabel": "状态钩子",
+        "hookNone": "无",
+        "hookOsc": "OSC 7501 终端状态",
+        "hookHttpStatus": "HTTP 状态 Webhook",
+        "hookClaude": "Claude 兼容 HTTP 钩子",
+        "hookPi": "Pi 兼容扩展",
+        "promptModeLabel": "提示词传递方式",
+        "promptStdin": "启动后粘贴",
+        "promptArgv": "位置参数",
+        "promptFlag": "提示词标志（例如 -p）",
+        "promptFlagInputLabel": "提示词标志",
+        "promptFlagPlaceholder": "-p",
+        "detectCmdLabel": "要检测的可执行文件名（可选）",
+        "commandPlaceholder": "openhands",
+        "expectedProcessLabel": "进程名称（可选）",
+        "errorSaveFailed": "保存自定义 CLI 智能体失败",
+        "editTitle": "编辑自定义 CLI 智能体",
+        "addTitle": "添加自定义 CLI 智能体",
+        "dialogDescription": "从 Orca 的新标签页菜单启动任意终端智能体 CLI，或用另一套配置启动同一 CLI，并可选用状态钩子",
+        "presetLabel": "从预设开始（可选）",
+        "presetPlaceholder": "从头配置 CLI 或复制内置配置…",
+        "namePlaceholder": "OpenHands CLI",
+        "idPlaceholder": "openhands",
+        "argsPlaceholder": "--profile work",
+        "envPlaceholder": "CLAUDE_CONFIG_DIR=~/.claude-work",
+        "advancedOptional": "钩子、提示词、检测、图标",
+        "badgeOsc": "OSC 7501",
+        "badgeHttpStatus": "HTTP Webhook",
+        "badgeClaudeHooks": "Claude 钩子",
+        "badgePiExtension": "Pi 扩展",
+        "addedSubsection": "自定义 CLI · 终端",
+        "terminalBadge": "终端",
+        "presetClaude": "Claude Code 配置",
+        "presetCodex": "Codex 配置",
+        "presetPi": "Pi 兼容 CLI（例如 gentle-shell）",
+        "presetOpenHands": "OpenHands CLI",
+        "errorInvalid": "自定义 CLI 智能体配置无效",
+        "removed": "已移除 {{name}}",
+        "removeFailed": "移除 {{name}} 失败",
+        "title": "自定义 CLI 智能体",
+        "description": "配置自定义终端 CLI/TUI 智能体，可选用 OSC 7501、Claude 钩子或 Pi 扩展来报告状态",
+        "searchCli": "命令行",
+        "searchTui": "TUI",
+        "searchTerminal": "终端",
+        "searchCustom": "自定义",
+        "searchHooks": "钩子",
+        "searchOsc": "OSC 7501"
       }
     },
     "terminal": {
@@ -733,7 +902,9 @@
       "search": {
         "duration": "持续时间"
       },
-      "runtimeWhere": "选择 Orca 在哪里查找并启动智能体"
+      "runtimeWhere": "选择 Orca 在哪里查找并启动智能体",
+      "readyCount": "已就绪",
+      "otherBuiltInClis": "未检测到的其他内置 CLI"
     },
     "followSymlinkedDirectoriesKeywords": {
       "symlink": "符号链接",
@@ -2403,17 +2574,6 @@
         "killSwitched": "已被远程安全策略暂时暂停。Orca 将使用标准 Electron 运行时。",
         "disabledAfterFailure": "因辅助进程启动失败，已在此版本中自动暂停。重新开启即可重试。",
         "stayOnStandard": "继续使用标准运行时"
-      },
-      "slackQuestionCards": {
-        "title": "Bots 的 Slack 提问卡片",
-        "description": "事项需要你回答时，Bots 会在 Slack 中通过卡片提问。",
-        "kw": {
-          "slack": "slack",
-          "question": "问题",
-          "cards": "卡片",
-          "bots": "机器人",
-          "items": "事项"
-        }
       },
       "shallowCloneRepack": {
         "title": "整理浅克隆中的 Git 存储",
@@ -5750,6 +5910,9 @@
         "sonner": {
           "closeToast": "关闭提示",
           "notifications": "通知"
+        },
+        "dialog-parts": {
+          "cancel": "取消"
         }
       },
       "terminal": {
@@ -8831,6 +8994,9 @@
               "8bc3fc0671": "无法让工作区休眠",
               "legacy": {
                 "unverified": "旧版主机运行时无法确认终端已关闭，工作区已保持打开，请更新主机后重试"
+              },
+              "output": {
+                "unsaved": "部分终端输出无法保存到磁盘，因此工作区保持打开状态。请检查可用磁盘空间后重试"
               },
               "twin": {
                 "unattributed": "Orca 无法判断此工作区的终端在哪台主机上运行，因此工作区保持打开状态。请重新连接其主机并重试"
@@ -23868,12 +24034,17 @@
         "confirmSubtitle": "你的智能体在运行应用调用的工具前不会询问。",
         "confirmTitle": "允许 {{server}} 应用运行 {{tool}} 吗？",
         "exitFullscreen": "退出全屏",
+        "hide": "隐藏应用",
+        "hideServer": "隐藏 {{server}} 应用",
+        "hideServerEverywhere": "在所有聊天中隐藏 {{server}} 应用",
         "loading": "正在加载 {{server}} 应用",
         "messageSend": "发送",
         "messageTitle": "发送来自 {{server}} 应用的这条消息吗？",
         "messageTrust": "在此聊天中不再对此应用询问",
         "retry": "重试",
+        "serverHidden": "{{server}} 应用将保持隐藏",
         "show": "显示应用",
+        "showServer": "显示 {{server}} 应用",
         "stopped": "{{server}} 应用已停止",
         "title": "{{server}} 应用",
         "unavailable": "{{server}} 应用不可用"
@@ -25050,6 +25221,13 @@
         "openedPullRequestsTitle": "已创建的拉取请求",
         "openedPullRequestsCopy": "列出每轮创建的拉取请求，包括标题和行数。",
         "openedPullRequestsSearchCard": "拉取请求卡片",
+        "hiddenMcpApp": "{{server}} 应用已隐藏",
+        "mcpAppsCopy": "自动打开部分工具返回的交互式应用。关闭后，可在工具调用所在行选择“显示应用”来打开。",
+        "mcpAppsSearchCard": "应用卡片",
+        "mcpAppsSearchMcp": "MCP 应用",
+        "mcpAppsTitle": "工具应用",
+        "showMcpApp": "显示",
+        "showMcpAppLabel": "显示 {{server}} 应用",
         "turnActivityTitle": "回合活动",
         "turnDiffsTitle": "每轮文件更改",
         "turnDiffsCopy": "在每条回复下方列出更改的文件和行数。",
@@ -25855,6 +26033,7 @@
       "inherit": "浏览器设置（{{scope}}）",
       "deletedOption": "已删除的配置文件",
       "deleted": "为此项目选择的配置文件已被删除，因此新标签页会沿用浏览器设置",
+      "loadFailed": "无法从此项目所在主机加载浏览器配置文件",
       "saveFailed": "无法保存浏览器配置文件，此项目所在主机上的 Orca 可能需要更新"
     },
     "managed-runtime": {
@@ -26885,7 +27064,8 @@
         "installCanceled": "安装已取消",
         "manifestV2Unsupported": "已不再支持 Manifest V2 扩展",
         "onlyChromeWebStore": "仅支持导入 Chrome Web Store 扩展",
-        "turnedOff": "浏览器扩展已在设置中关闭。"
+        "turnedOff": "浏览器扩展已在设置中关闭。",
+        "alreadyDisabled": "已安装。请在“扩展”中启用。"
       },
       "historyNotFound": "未在 {{browser}} 中找到浏览记录。",
       "historyPermissionDenied": "macOS 拒绝访问 {{browser}} 浏览记录。请在“系统设置”中为 Orca 授予“完全磁盘访问权限”。",
@@ -28257,7 +28437,9 @@
     "save": "保存",
     "undo": "撤销",
     "deleteNamed": "删除“{{name}}”？",
-    "back": "后退"
+    "back": "后退",
+    "edit": "编辑",
+    "remove": "移除"
   },
   "fileExplorer": {
     "root": {
@@ -28303,6 +28485,11 @@
       "fileOptionCollapsedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已折叠",
       "fileOptionExpanded_one": "{{name}}，{{count}} 处匹配，已展开",
       "fileOptionExpandedWithFolder_one": "{{name}}，{{folder}}，{{count}} 处匹配，已展开"
+    },
+    "permanentDelete": {
+      "directory": "这会永久删除该目录及其内容，此操作无法撤销",
+      "file": "这会永久删除该文件，此操作无法撤销",
+      "items": "这会永久删除所选的各项及任何目录内容，此操作无法撤销"
     }
   },
   "sparsePreset": {
@@ -30723,6 +30910,7 @@
     "blockerHint": {
       "chatWorking": "等待其完成，或在聊天中将其停止，然后重新检查。",
       "agentWorking": "等待它完成，或在其终端中停止它，然后重新检查",
+      "openCodeService": "OpenCode 仍在后台运行。请在此终端中运行 `opencode service stop` 将其停止。这也会停止 OpenCode 在其他终端中的工作",
       "processRunning": "停止该程序（例如开发服务器或编辑器），然后重新检查",
       "agentNotResumable": "在其终端中退出该智能体，然后重新检查",
       "unverifiable": "请稍候，然后重新检查。Orca 不会为了移动而停止任何内容",
@@ -30826,7 +31014,8 @@
       "autoMovedNoticeChats_one": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
       "showChats_one": "显示聊天",
       "autoMovedNoticeChats_other": "你打开的聊天仍在此电脑上。可在侧边栏的“已移至 WSL 主机”下找到。",
-      "showChats_other": "显示聊天"
+      "showChats_other": "显示聊天",
+      "unlistedWorkspaces_other": "Git 已不再列出以下工作区，因此在 {{distro}} 主机上也不会显示：{{names}}。其文件夹仍在该发行版中。"
     },
     "bridgePrompt": {
       "label": "将项目移至 {{distro}} 主机",

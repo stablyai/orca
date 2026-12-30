@@ -12,6 +12,23 @@ export type BrowserImportCategory = 'passwords' | 'cookies' | 'history' | 'exten
 
 export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
 
+export type BrowserImportProfile = {
+  name: string
+  directory: string
+  account?: string
+  /** Local desktop discovery reports which files are present per profile. */
+  available?: BrowserDataImportSelection
+}
+
+export type BrowserImportExtension = { id: string; name: string }
+
+export type BrowserImportPreview = {
+  passwordCount?: number
+  siteCount?: number
+  historyCount?: number
+  extensions?: BrowserImportExtension[]
+}
+
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
 
 export type BrowserCookiesImportCategoryResult = {
@@ -74,6 +91,8 @@ export type BrowserDataImportRequest = {
   browserFamily: string
   browserProfile?: string
   categories: BrowserDataImportSelection
+  runId?: string
+  extensionIds?: string[]
   sshTargetId?: string
   /** Registrable domains to import cookies for; omitted imports every site. */
   sites?: string[]
