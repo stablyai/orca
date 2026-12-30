@@ -25,7 +25,7 @@ To add a setting, do steps 1 to 3, 6 and 7, and the step of its kind:
    - **May the phone change it?** Add it to `SettingsUpdate` in [`client-settings-params.ts`](../rpc-contract/client-ui/client-settings-params.ts), the only list of what it may change.
    - **Yes/no?** `windowMustSendBoolean: true` ignores any other value from this computer's window.
    - **Needs more than its own saved value?** Leave it out of the table. Work it out in `get()` in [`runtime-client-settings.ts`](../../main/runtime/client/settings/runtime-client-settings.ts), and add it to `RuntimeClientSettings` in [`client-settings-rpc-results.ts`](../rpc-contract/client-ui/client-settings-rpc-results.ts).
-   - **On the phone,** read it in a host query with `signal: settingsSignal(['yourKey'])`, which rereads when the setting changes, as in [`use-mobile-native-chat-bare-github-references.ts`](../../../mobile/src/session/native-chat/preferences/use-mobile-native-chat-bare-github-references.ts). An older computer does not send the key, so give it a default there too.
+   - **On the phone,** read it in a host query with `signal: settingsSignal(['yourKey'])`, which rereads when the setting changes, as in [`use-mobile-native-chat-bare-github-references.ts`](../../../mobile/src/session/native-chat/preferences/use-mobile-native-chat-bare-github-references.ts). The read it calls is declared in [`mobile-native-chat-host-preference-operations.ts`](../../../mobile/src/session/native-chat/preferences/mobile-native-chat-host-preference-operations.ts). An older computer does not send the key, so give it a default there too.
 
 `pnpm tc:node` finds a wrong key and a missing `leftOutOfUpdateReply`. Nothing reports a missing default or a missing line in `settings.mdx`.
 
