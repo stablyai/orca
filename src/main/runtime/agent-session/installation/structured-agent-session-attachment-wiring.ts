@@ -4,7 +4,8 @@ import { mkdirSync } from 'node:fs'
 import { AgentSessionAttachmentStore } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store'
 import {
   publishAgentSessionUploadRemoval,
-  setAgentSessionAttachmentStore
+  setAgentSessionAttachmentStore,
+  setAgentSessionAttachmentWriter
 } from '../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import {
   startAgentSessionAttachmentSweeps,
@@ -57,13 +58,11 @@ export function installAgentSessionAttachments(deps: {
       return read.kind === 'session-attachments' ? read.uploadIds : []
     }
   })
-  setAgentSessionAttachmentStore(attachments, async (sessionId, body) => {
+  setAgentSessionAttachmentWriter(attachments, async (effect) => {
     if (deps.journalDatabase.readOnly || deps.journalDatabase.isClosed) {
       throw new Error('Chat attachments cannot be claimed on this host now')
     }
-    await deps.journalDatabase.effects([
-      { kind: 'claim', claim: { sessionId, body, required: true, now: Date.now() } }
-    ])
+    await deps.journalDatabase.effects([effect])
   })
   const retainedUploadIds = deps.retainedUploadIds
   sweeper = startAgentSessionAttachmentSweeps(

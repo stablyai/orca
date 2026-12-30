@@ -3,17 +3,18 @@ import { botChat, receiveBotHomeMail } from './sending-bot-turn.test-fixture'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { join } from 'node:path'
-import {
-  claimAgentSessionAttachmentsInTransaction,
-  ensureAgentSessionAttachmentClaimTables
-} from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
+import { applyJournalWriterEffect } from '../../../../../native-chat/agent-session-journal/journal-writer-effects'
+import { ensureAgentSessionAttachmentClaimTables } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { BotGroupRuntime } from '../../../../../bots/groups/bot-group-runtime'
 import { deliverRemoteAsks } from '../../../../../bots/groups/bot-group-remote'
 import { remoteAsksFor } from '../../../../../bots/groups/bot-group-remote-question'
 import { botGroupRemoteKey, type BotGroup } from '#shared/bots/groups/bot-group'
 import { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
-import { setAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import {
+  setAgentSessionAttachmentStore,
+  setAgentSessionAttachmentWriter
+} from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
 
 // Two generated 2×1 PNGs for the paired attachment and mail RPCs.
@@ -74,15 +75,11 @@ export async function pairedGroupImages(
   const claims: string[] = []
   ensureAgentSessionAttachmentClaimTables(b.db.db)
   const receive = () =>
-    setAgentSessionAttachmentStore(peer, async (sessionId, body) => {
-      claimAgentSessionAttachmentsInTransaction(b.db.db, {
-        stateDirectory: join(dir, 'b'),
-        sessionId,
-        body,
-        required: true,
-        now: 1
-      })
-      claims.push(sessionId)
+    setAgentSessionAttachmentWriter(peer, async (effect) => {
+      applyJournalWriterEffect(b.db.db, join(dir, 'b'), effect)
+      if (effect.kind === 'claim') {
+        claims.push(effect.claim.sessionId)
+      }
     })
   const call = transport.call
   const wire: unknown[] = []

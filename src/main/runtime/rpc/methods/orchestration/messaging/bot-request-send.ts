@@ -4,6 +4,7 @@ import type {
   OrchestrationSendResult,
   OrchestrationUnsentResult
 } from '#shared/orchestration/mailbox/orchestration-send-result'
+import { peerImageRefusal } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import { isBotGroupMemberSession } from '../../../../../../shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
@@ -154,10 +155,7 @@ async function admitBotRequestMail(
         reach.sessionId !== receiving.chat ||
         args.to !== sessionAddress(reach.sessionId)
       ) {
-        throw new OrchestrationError(
-          'bot_chat_not_found',
-          'The chat changed before it could take these images.'
-        )
+        throw peerImageRefusal('groupRemoteImageChatUnavailable', 'bot_chat_not_found')
       }
     }
     return { bot, purpose: params.type }

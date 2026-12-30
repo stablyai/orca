@@ -120,6 +120,15 @@ export const BOT_FAILURE_COPY = {
   groupImagesTooMany: 'Group messages take up to {{max}} images.',
   groupImagesTooLarge:
     'These images add up to {{totalMb}} MB. A group message takes up to {{maxMb}} MB.',
+  groupRemoteImageUploadFailed:
+    'Image upload failed. No question was sent. Check the images and the bot’s chat.',
+  groupRemoteImageReceiptMissing: 'The receiving chat did not confirm all images.',
+  groupRemoteImageChatUnavailable:
+    'The original bot chat is unavailable. Re-add the bot or attach images in its own chat.',
+  groupRemoteImageRejected:
+    'The receiving chat could not accept these images. Check the attachments and the message size.',
+  groupRemoteImagePairingRequired:
+    'Images require a paired computer and a question to one existing bot chat.',
   groupImageNotStored: 'Only pasted or attached images can go in a group message.',
   groupAttachmentsUnavailable:
     "This computer can't take attachments right now. Try sending again in a moment.",

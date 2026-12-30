@@ -73,6 +73,9 @@ export function MobileBotGroupRemoteAsk({
       <View style={styles.turn}>
         {children}
         <MobileNativeChatTurnStatus pendingLabel={status} startedAt={null} fontScale={fontScale} />
+        {detail ? (
+          <Text style={[styles.notice, styles.turnNotice, metaScale]}>{detail}</Text>
+        ) : null}
         {/* No image source: a path in the answer is on that computer, not the group's. */}
         <MobileNativeChatRowOverlaysHost conversation={conversation} linkOpenMode="ask">
           <MobileNativeChatMessage

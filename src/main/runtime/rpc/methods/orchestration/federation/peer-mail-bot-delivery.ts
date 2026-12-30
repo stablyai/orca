@@ -1,3 +1,4 @@
+import { peerImageRefusal } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { MAX_PROMPT_BYTES } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import { botRequestRefusal } from '../../../../../bots/requests/bot-request-policy'
@@ -5,7 +6,7 @@ import { botChatTakingMail } from '../../bots/chats/chat-reach'
 import { readGroupImages } from '../../../../../bots/groups/bot-group-attachments'
 import { hasAttachmentStoreReference } from '../../../../../bots/chats/bot-attachment-images'
 import {
-  getAgentSessionAttachmentClaimer,
+  getAgentSessionAttachmentHolder,
   getAgentSessionAttachmentStore
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { z } from 'zod'
@@ -59,10 +60,7 @@ export async function deliverPeerMailToBot(
       params.homeOnceClosed ||
       params.replyTo !== undefined)
   ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Images require a paired question to one existing bot chat.'
-    )
+    throw peerImageRefusal('groupRemoteImagePairingRequired')
   }
   const named = params.chat !== undefined || params.item !== undefined
   // A reply carries no type and is stored as a local reply is, never as a new request.
@@ -102,9 +100,10 @@ export async function deliverPeerMailToBot(
   // A restart while a chat was made for it can leave its request held with no mail; nothing is in flight now.
   db.botRequests.releaseBotRequest(params.messageId)
   admitting.add(params.messageId)
+  let settle: ((admitted: boolean) => Promise<void>) | undefined
   try {
     if (images) {
-      await claimPeerImages(runtime, params, images, uploadCaller!)
+      settle = await holdPeerImages(runtime, params, images, uploadCaller!)
     }
     const routed = await routeBotMail(
       { runtime, orchestrationCaller: undefined, recordMutationReceipt: undefined },
@@ -147,30 +146,37 @@ export async function deliverPeerMailToBot(
     )
     if (!('receipt' in routed)) {
       if (images) {
-        throw new OrchestrationError('invalid_argument', 'Only a bot chat can take group images.')
+        throw peerImageRefusal('groupRemoteImageChatUnavailable')
       }
       return routed
     }
     link()
     return 'delivered'
   } finally {
-    admitting.delete(params.messageId)
+    try {
+      // A wake-up or receipt can fail after COMMIT. Keep the claim whenever mail landed.
+      if (settle) {
+        await settle(
+          !!db.inbox.getMessageById(params.messageId) ||
+            !!db.peerMail.getPeerMailMessage(params.messageId)
+        )
+      }
+    } finally {
+      admitting.delete(params.messageId)
+    }
   }
 }
 
-async function claimPeerImages(
+async function holdPeerImages(
   runtime: OrcaRuntimeService,
   params: z.infer<typeof PeerMailDeliverParams>,
   paths: readonly string[],
   callerKey: string
-): Promise<void> {
+): Promise<(admitted: boolean) => Promise<void>> {
   const chat = params.chat!
   const bot = runtime.parts.bots.records.list().find((entry) => params.to === `bot:${entry.id}`)
   if (!bot || (await botChatTakingMail(runtime, bot, chat))?.sessionId !== chat) {
-    throw new OrchestrationError(
-      'bot_chat_not_found',
-      'The original bot chat is not available. Re-add the bot or attach images in its own chat.'
-    )
+    throw peerImageRefusal('groupRemoteImageChatUnavailable', 'bot_chat_not_found')
   }
   const refusal = botRequestRefusal({
     enabled: runtime.parts.bots.records.enabled(),
@@ -183,32 +189,26 @@ async function claimPeerImages(
     throw new OrchestrationError(refusal.code, refusal.message)
   }
   const store = getAgentSessionAttachmentStore()
-  const claim = getAgentSessionAttachmentClaimer()
+  const hold = getAgentSessionAttachmentHolder()
   // Leave room for the formatted request, provenance and the image blocks, never just a pointer.
   if (
     !store ||
-    !claim ||
+    !hold ||
     hasAttachmentStoreReference(params.body ?? '') ||
     Buffer.byteLength(JSON.stringify(params)) > MAX_PROMPT_BYTES / 2 ||
     paths.some((path) => !store.uploadedBy(path, chat, callerKey))
   ) {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'Expected this device’s uploads for the named chat and a message that fits.'
-    )
+    throw peerImageRefusal('groupRemoteImageRejected')
   }
   try {
     await readGroupImages(store, paths)
-    await claim(chat, {
+    return await hold(chat, {
       kind: 'message',
       role: 'user',
       blocks: paths.map((path) => ({ type: 'image-ref', path }))
     })
   } catch {
-    throw new OrchestrationError(
-      'invalid_argument',
-      'The receiving chat could not validate or claim all images.'
-    )
+    throw peerImageRefusal('groupRemoteImageRejected')
   }
 }
 

@@ -233,7 +233,7 @@ describe('agent mail between paired Orca servers', () => {
     const { chat, claims, post, bytes, wire, peer, call } = await groupImages()
     expect(await post([0], false, '')).toMatchObject([{ state: 'sent', imageDelivery: 'admitted' }])
     expect(await post([1, 0, 1], true)).toMatchObject([
-      { state: 'failed' },
+      { state: 'failed', failure: { code: 'groupRemoteImageChatUnavailable' } },
       { state: 'sent', imageDelivery: 'admitted' }
     ])
     expect(claims).toEqual([chat, chat])
@@ -323,15 +323,73 @@ describe('agent mail between paired Orca servers', () => {
     bCapabilities = (caps) => caps
     fail('upload')
     expect(await post([0, 1], true)).toMatchObject([
-      { state: 'failed' },
+      { state: 'failed', failure: { code: 'groupRemoteImageUploadFailed' } },
       { state: 'sent', imageDelivery: 'admitted' }
     ])
     fail('lost')
     expect(await post([0])).toMatchObject([{ state: 'unknown', imageDelivery: 'unconfirmed' }])
     fail('plain')
-    expect(await post([0])).toMatchObject([{ state: 'unknown', imageDelivery: 'unconfirmed' }])
+    expect(await post([0])).toMatchObject([
+      {
+        state: 'unknown',
+        imageDelivery: 'unconfirmed',
+        failure: { code: 'groupRemoteImageReceiptMissing' }
+      }
+    ])
     expect(wire).toHaveLength(4)
     expect(mailFor(b, CHAT_ON_B)).toHaveLength(4)
+  })
+
+  it('releases only failed group image claims and keeps a retried delivery after a lost reply', async () => {
+    const { post, wire, call, fail } = await groupImages()
+    const held = () =>
+      b.db.db
+        .prepare('SELECT upload_id FROM agent_session_attachment_claims ORDER BY upload_id')
+        .all()
+    fail('lost')
+    await post([0])
+    const delivered = held()
+    expect(delivered).toHaveLength(1)
+    b.db.db.exec(`CREATE TEMP TRIGGER refuse_question BEFORE INSERT ON messages
+      BEGIN SELECT RAISE(ABORT, 'question refused'); END`)
+    await post([1, 0])
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(1)
+    expect(held()).toEqual(delivered)
+    const retry = PeerMailDeliverParams.parse(wire[1])
+    const previous = PeerMailDeliverParams.parse(wire[0])
+    expect(
+      await call('devB', 'orchestration.peerMailDeliver', {
+        ...retry,
+        attachments: [...previous.attachments!, ...retry.attachments!]
+      })
+    ).toMatchObject({ ok: false })
+    expect(held()).toEqual(delivered)
+    b.db.db.exec('DROP TRIGGER refuse_question')
+    expect(await call('devB', 'orchestration.peerMailDeliver', retry)).toMatchObject({
+      ok: true,
+      result: { admittedImages: { count: 2 } }
+    })
+    expect(held()).toHaveLength(3)
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(2)
+
+    // The bot pauses between the attachment check and the admission check.
+    const enabled = vi
+      .spyOn(b.runtime.parts.bots.records, 'enabled')
+      .mockImplementation(() => held().length === 3)
+    await post([1])
+    expect(held()).toHaveLength(3)
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(2)
+    enabled.mockReturnValue(true)
+
+    // The transaction is already durable when the chat is woken.
+    vi.spyOn(b.runtime.parts.mail, 'notifyMessageArrived').mockImplementationOnce(() => {
+      throw new Error('Wake failed')
+    })
+    await post([0])
+    expect(held()).toHaveLength(4)
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(3)
+    expect(await call('devB', 'orchestration.peerMailDeliver', wire[3])).toMatchObject({ ok: true })
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(3)
   })
 
   it('refuses cross-device and cross-chat uploads, foreign paths, stale replay and disguised images', async () => {

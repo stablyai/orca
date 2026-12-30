@@ -112,7 +112,10 @@ export type AgentSessionAttachmentClaim = {
 /** Share the message transaction so missing required uploads roll back the entire send. */
 export function claimAgentSessionAttachmentsInTransaction(
   db: Database.Database,
-  claim: AgentSessionAttachmentClaim
+  claim: AgentSessionAttachmentClaim,
+  /** A concurrent holder already acquired these. Check their files and sweep marks again,
+   *  but don't issue a permanent INSERT for a second provisional claim. */
+  held?: ReadonlySet<string>
 ): { referenced: Set<string>; inserted: string[] } {
   const root = agentSessionAttachmentStoreRoot(claim.stateDirectory)
   const uploadIds = agentSessionAttachmentReferences(root, claim.body)
@@ -135,7 +138,8 @@ export function claimAgentSessionAttachmentsInTransaction(
       )
     )
   }
-  const inserted = insertClaims(db, required, claim.sessionId, claim.now)
+  const fresh = held ? required.filter((id) => !held.has(id)) : required
+  const inserted = insertClaims(db, fresh, claim.sessionId, claim.now)
   const bestEffort = [...uploadIds].filter((id) => !required.includes(id))
   if (bestEffort.length === 0) {
     return { referenced: uploadIds, inserted }

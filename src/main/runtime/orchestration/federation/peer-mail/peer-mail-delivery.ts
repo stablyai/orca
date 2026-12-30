@@ -1,3 +1,4 @@
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { createHash } from 'node:crypto'
 import {
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
@@ -43,6 +44,19 @@ export type PeerMailRuntime = {
 }
 
 const NOTHING_SENT = { effectsApplied: false } as const
+
+/** Keep the RPC refusal and its display code together across a pairing. */
+export function peerImageRefusal(
+  reason:
+    | 'groupRemoteImageChatUnavailable'
+    | 'groupRemoteImageRejected'
+    | 'groupRemoteImagePairingRequired',
+  code = 'invalid_argument'
+): OrchestrationError {
+  const failure = new BotFailureError(reason)
+  return new OrchestrationError(code, failure.message, { ...NOTHING_SENT, ...failure.data })
+}
+
 const RuntimeStatusCapabilities = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() })
 )
@@ -268,7 +282,7 @@ export async function deliverPeerMail(
       receipt.admittedImages.chat !== message.chat ||
       receipt.admittedImages.count !== message.attachments.length
     ) {
-      throw new Error('The receiving chat did not confirm all images. Delivery is unknown.')
+      throw new BotFailureError('groupRemoteImageReceiptMissing')
     }
   }
   const warnings = PeerMailDeliverResult.safeParse(result).data?.warnings ?? []

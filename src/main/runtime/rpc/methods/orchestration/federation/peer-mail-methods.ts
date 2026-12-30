@@ -1,3 +1,5 @@
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import { peerImageRefusal } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import { botItemMailImageBlocks } from '../../../../orchestration/mailbox/structured-mail/bot-item-mail-images'
 import { rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
 import type { RpcContext } from '../../../core'
@@ -147,11 +149,7 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
         images &&
         (!uploadCaller || !params.chat || params.type !== 'question' || params.homeOnceClosed)
       ) {
-        throw new OrchestrationError(
-          'invalid_argument',
-          'Images require a paired computer and a named bot question.',
-          NOTHING_DELIVERED
-        )
+        throw peerImageRefusal('groupRemoteImagePairingRequired')
       }
       const botReceipt = () => {
         const message = { id: params.messageId, to: params.to }
@@ -170,10 +168,9 @@ export const ORCHESTRATION_PEER_MAIL_METHODS = [
           blocks.length !== images.length ||
           blocks.some(({ path }, i) => path !== images[i])
         ) {
-          throw new OrchestrationError(
-            'request_mismatch',
-            'The stored bot question does not match these images.'
-          )
+          // Mail may have landed. Do not mark a mismatched receipt as proof of refusal.
+          const missing = new BotFailureError('groupRemoteImageReceiptMissing')
+          throw new OrchestrationError('request_mismatch', missing.message, missing.data)
         }
         return { message, admittedImages: { chat: params.chat, count: blocks.length } }
       }

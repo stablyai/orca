@@ -265,8 +265,7 @@ export async function deliverRemoteAsks(
                   // No question was issued. Unclaimed commits expire with the store's other uploads.
                   await settleAsk(groups, message, ask.requestId, {
                     state: 'failed',
-                    error:
-                      'Image upload failed. No question was sent. Check the images and the bot’s chat.'
+                    ...refusedAsk(new BotFailureError('groupRemoteImageUploadFailed'))
                   })
                   continue
                 }
@@ -288,10 +287,14 @@ export async function deliverRemoteAsks(
                   imageDelivery: omitted ? 'omitted' : attachments ? 'admitted' : undefined
                 })
               } catch (error) {
+                const reason = refusedAsk(error)
+                const refused =
+                  reason.failure?.code !== 'groupRemoteImageReceiptMissing' &&
+                  refusedBeforeAdmission(error)
                 await settleAsk(groups, message, ask.requestId, {
-                  state: refusedBeforeAdmission(error) ? 'failed' : 'unknown',
+                  state: refused ? 'failed' : 'unknown',
                   ...(omitted ? { imageDelivery: 'omitted' as const } : {}),
-                  error: errorMessage(error)
+                  ...reason
                 })
               }
             }

@@ -62,7 +62,9 @@ export function botGroupRemoteAskLines(
           'bots.groups.remoteImagesOmitted',
           'Images not sent. This connection does not support group images. Update Orca or attach them in the bot’s own chat.'
         )
-      : ask.imageDelivery === 'unconfirmed' && (ask.state === 'unknown' || ask.state === 'sent')
+      : ask.imageDelivery === 'unconfirmed' &&
+          (ask.state === 'unknown' || ask.state === 'sent') &&
+          !(detail && ask.error && ask.failure?.code === 'groupRemoteImageReceiptMissing')
         ? t('bots.groups.remoteImagesUnknown', 'Image delivery unconfirmed.')
         : null
   return {

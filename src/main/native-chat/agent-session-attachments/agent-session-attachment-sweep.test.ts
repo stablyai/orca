@@ -135,3 +135,42 @@ it('preserves unclaimed stored drafts within the 7-day window and sweeps older o
     expect(await readdir(store.rootDir)).toEqual([KEPT])
   })
 })
+
+it('releases only the last failed hold and protects a claim reused by another send', async () => {
+  await withSweep(async (database, store) => {
+    const gone = await upload(store, ORPHAN, 'a.png')
+    const kept = await upload(store, KEPT, 'b.png')
+    const claim = (path: string, holdId?: string) =>
+      database.effects([
+        {
+          kind: 'claim',
+          holdId,
+          claim: {
+            sessionId: 'chat',
+            required: true,
+            now: NOW,
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'image-ref', path }] }
+          }
+        }
+      ])
+    const finish = (holdId: string, admitted: boolean) =>
+      database.effects([{ kind: 'settle-claim', holdId, admitted }])
+    const owners = (uploadId: string) =>
+      database.readers.database({ kind: 'attachment-sessions', uploadId })
+    await claim(gone, 'first')
+    await claim(gone, 'retry')
+    await finish('first', false)
+    expect(await owners(ORPHAN)).toMatchObject({ sessionIds: ['chat'] })
+    await finish('retry', false)
+    expect(await owners(ORPHAN)).toMatchObject({ sessionIds: [] })
+    await claim(gone, 'late')
+    await claim(gone)
+    await finish('late', false)
+    expect(await owners(ORPHAN)).toMatchObject({ sessionIds: ['chat'] })
+    await claim(kept, 'refused')
+    await claim(kept, 'accepted')
+    await finish('accepted', true)
+    await finish('refused', false)
+    expect(await owners(KEPT)).toMatchObject({ sessionIds: ['chat'] })
+  })
+})
