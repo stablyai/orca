@@ -14,6 +14,8 @@ const UPDATE_REASONS = [
   'runtime_changed',
   'version_mismatch',
   'status_unavailable',
+  'release_not_ready',
+  'requested_version_unavailable',
   'check_failed',
   'updater_timeout',
   'download_failed',

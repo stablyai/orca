@@ -137,7 +137,7 @@ export function createCodexHistoryCollector(
     }
     store(key, row, turn.root, -Infinity, false, 'root')
   }
-  const recover = createCodexViewedImageRecovery()
+  const recover = createCodexViewedImageRecovery(sessionId)
   const findImage = (id: string) => {
     const body = window.get(`${segment}:${id}`)?.body
     return body?.kind === 'message'

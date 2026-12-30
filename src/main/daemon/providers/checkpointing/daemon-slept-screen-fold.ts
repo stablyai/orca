@@ -1,26 +1,39 @@
 import { loadHeadlessEmulator } from '../../emulation/headless-emulator-loader'
 import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-replay-writer'
 import type { ColdRestorePayload } from '../../history/restoration/cold-restore-payload-cache'
-import { sleptScreenSeedSegments } from '../../history/seed-transfer/terminal-history-seed-segments'
+import type { ColdRestoreInfo } from '../../history/restoration/terminal-history-cold-restore-info'
+import type { KeptOutput } from '../../history/storage/terminal-history-session-writer'
+import {
+  getRecoveredHistorySeedSegments,
+  sleptScreenSeedSegments
+} from '../../history/seed-transfer/terminal-history-seed-segments'
 import { historyReplayWindowsPty } from '../../protocol/daemon-history-replay-pty'
-import type { TakePendingOutputResult } from '../../protocol/daemon-rpc-contract'
+import type {
+  PendingOutputRecord,
+  TakePendingOutputResult
+} from '../../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 import { DESKTOP_TERMINAL_SCROLLBACK_ROWS_DEFAULT } from '#shared/terminal/replay/terminal-scrollback-policy'
 import {
+  joinDrainedOnReplay,
   rebaseLiveOnReplay,
-  rebaseOnOlderRows,
-  restoreSegments
+  replayPendingRecords
 } from './daemon-durable-history-snapshot'
+import { restoreSegments } from './daemon-history-row-join'
 
-/** The text a damaged tab's save builds on: its files cannot supply it, and the daemon keeps only
- *  the newest rows. `seq` is the last output take already in it. */
+/** The text a save builds on when the files lack some of it: the daemon keeps only the newest rows,
+ *  and joining them to older ones must lose neither. `seq` is the last output take already in it. */
 export type SleptScreen = {
   segments: readonly string[]
+  /** Output after the segments. */
+  records?: readonly PendingOutputRecord[]
   cols: number
   rows: number
   cwd: string | null
   seq: number
 }
+
+export type RefusedScreen = { snapshot: TerminalSnapshot; seq: number }
 
 export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
   return {
@@ -30,6 +43,51 @@ export function sleptScreenOf(payload: ColdRestorePayload): SleptScreen {
     cwd: payload.cwd,
     seq: 0
   }
+}
+
+/** The files and the output an append could not add to them; undefined when both are empty. */
+export function sleptScreenOfFiles(
+  files: ColdRestoreInfo | null,
+  kept: KeptOutput | null,
+  take: { seq: number; snapshot: TerminalSnapshot }
+): SleptScreen | undefined {
+  if (!files && !kept) {
+    return undefined
+  }
+  const savedSeq = files?.pendingOutputSeq ?? 0
+  const isFirstTake = (kept?.seq ?? take.seq) === 1
+  return {
+    segments: !files
+      ? []
+      : isFirstTake
+        ? getRecoveredHistorySeedSegments(files, take.snapshot.historySeedShellPosition)
+        : restoreSegments(files),
+    records: kept?.records,
+    cols: files?.cols ?? take.snapshot.cols,
+    rows: files?.rows ?? take.snapshot.rows,
+    cwd: files?.cwd ?? null,
+    seq: kept?.seq ?? savedSeq
+  }
+}
+
+/** The files, then a refused save that did not include them. */
+export async function sleptScreenOfRefusedSave(
+  files: ColdRestoreInfo | null,
+  kept: KeptOutput | null,
+  refused: RefusedScreen,
+  sessionId: string,
+  resizeModel: string | null | undefined
+): Promise<SleptScreen> {
+  const older = sleptScreenOfFiles(files, kept, refused)
+  const joined =
+    older &&
+    (await foldOnSleptScreen(
+      older,
+      { records: [], overflowed: true, ...refused },
+      sessionId,
+      resizeModel
+    ))
+  return sleptScreenAfter(joined ?? refused.snapshot, refused.seq)
 }
 
 /** What an unwritten save held, for the next one: its output has already left the daemon. */
@@ -65,6 +123,9 @@ export async function foldOnSleptScreen(
         return null
       }
     }
+    if (slept.records && !(await replayPendingRecords(replay, slept.records))) {
+      return null
+    }
     if (!take.overflowed && take.drainedRecords && take.seq === slept.seq + 1) {
       const folded = await rebaseLiveOnReplay(
         emulator,
@@ -76,11 +137,13 @@ export async function foldOnSleptScreen(
       // It hands back the live snapshot itself when it fails.
       return folded === live ? null : folded
     }
-    // Output is missing in between, so rows both sides hold cannot be matched: repeat them, lose none.
-    return {
-      ...rebaseOnOlderRows(live, emulator.serializeNormalBufferHead(0)),
-      cwd: live.cwd ?? slept.cwd
-    }
+    return await joinDrainedOnReplay(emulator, replay, {
+      sessionId,
+      liveSnapshot: live,
+      pendingRecords: take.overflowed ? [] : (take.drainedRecords ?? []),
+      resizeModel,
+      baseCwd: slept.cwd
+    })
   } catch (error) {
     console.warn('[history] damaged history rebuild failed:', sessionId, error)
     return null
