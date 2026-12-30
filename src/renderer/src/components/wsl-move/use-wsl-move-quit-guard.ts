@@ -37,7 +37,9 @@ export async function confirmQuitDuringWslMove(
       'A project is moving to its WSL host. Quit anyway? The move will be undone at next launch.'
     ),
     confirmLabel: translate('sidebar.wslMoved.quitDuringMoveConfirm', 'Quit anyway'),
-    confirmVariant: 'destructive'
+    confirmVariant: 'destructive',
+    // Native quit can fire while a menu or status-bar popover stays open underneath.
+    aboveMenus: true
   })
 }
 

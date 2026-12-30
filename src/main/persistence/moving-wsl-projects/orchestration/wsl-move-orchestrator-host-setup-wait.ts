@@ -50,9 +50,9 @@ export function withHostSetupDisproved(
   return record.failing?.hostSetup ? withoutWslMoveFailedTries(record, now) : record
 }
 
-/** Only its own timer, or a window showing the project again by itself, leaves the wait running. */
+/** Its own timer, Orca's launch check and a window restoring the project leave the wait running. */
 export function endsHostSetupWait(trigger: WslMoveOrchestratorTrigger): boolean {
-  return trigger !== 'timer' && trigger !== 'project-restored'
+  return trigger !== 'timer' && trigger !== 'project-restored' && trigger !== 'launch-check'
 }
 
 export function withHostSetupWaitEnded(

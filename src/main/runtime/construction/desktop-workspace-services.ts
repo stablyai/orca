@@ -48,10 +48,11 @@ export function installDesktopWorkspaceVmWaker(
 ): void {
   // Opening a recipe VM's workspace from a client wakes the VM through the runtime's one owner.
   registerRecipeVmWaker({
-    state: (workspaceId, suspended) => runtime.workspaceVmState(workspaceId, suspended),
-    noteOpened: (workspaceId) => runtime.noteWorkspaceReopened(workspaceId),
+    state: (workspaceId, suspended) =>
+      runtime.parts.workspaces.workspaceVmState(workspaceId, suspended),
+    noteOpened: (workspaceId) => runtime.parts.workspaces.noteWorkspaceReopened(workspaceId),
     holdOpen: (workspaceId, suspended, timeoutMs, signal) =>
-      runtime.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
+      runtime.parts.workspaces.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
     openEnvironment: async (selector) => {
       const root = getRuntimeEnvironmentRegistryRoot()
       const [{ openRecipeVmEnvironment }, environment] = await Promise.all([
