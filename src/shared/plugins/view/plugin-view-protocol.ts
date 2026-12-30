@@ -105,7 +105,7 @@ export type PluginViewRequestBody =
       wslHosts: readonly PluginViewWslHost[] | null
     }
 
-export type PluginViewReplay = {
+type PluginViewReplay = {
   tree: PluginDeclarativeNode | null
   /** CSS pixels; absent takes the right sidebar's current width. */
   width?: number

@@ -32,7 +32,7 @@ export type MobileWebShellUpdateFailureCause = {
 }
 
 // Transport failure alone proves nothing about bundle validity.
-export type MobileWebShellReadFailure = 'transport' | 'bundle'
+type MobileWebShellReadFailure = 'transport' | 'bundle'
 
 export function readFailureSide(
   reason: MobileWebShellUpdateFailureReason

@@ -4,8 +4,8 @@ import { useTranslate } from '@/i18n/use-translate'
 
 import { groupLinearIssues } from './task-page-linear-issue-grouping'
 
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { LinearDisplayProperty } from '../../../../../../shared/linear/issue-view-resume-state'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { LinearDisplayProperty } from '#shared/linear/issue-view-resume-state'
 
 export function useTaskPageLinearListPresentation(
   groups: Pick<TaskPageGroups, 'linearView' | 'linearTeamPicker' | 'linearListPage'>

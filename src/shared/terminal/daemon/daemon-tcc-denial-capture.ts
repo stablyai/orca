@@ -61,13 +61,13 @@ export const HELPER_AGE_BUCKETS = [
   '7d+',
   'unknown'
 ] as const
-export type HelperAgeBucket = (typeof HELPER_AGE_BUCKETS)[number]
+type HelperAgeBucket = (typeof HELPER_AGE_BUCKETS)[number]
 
 export const HELPER_ORIGIN_VALUES = ['adopted', 'spawned', 'unknown'] as const
 export type HelperOrigin = (typeof HELPER_ORIGIN_VALUES)[number]
 
 export const GOOD_READ_COUNT_BUCKETS = ['0', '1', '2-5', '6+'] as const
-export type GoodReadCountBucket = (typeof GOOD_READ_COUNT_BUCKETS)[number]
+type GoodReadCountBucket = (typeof GOOD_READ_COUNT_BUCKETS)[number]
 
 export const ELAPSED_BUCKETS = [
   'never',
@@ -78,7 +78,7 @@ export const ELAPSED_BUCKETS = [
   '30m-6h',
   '6h+'
 ] as const
-export type ElapsedBucket = (typeof ELAPSED_BUCKETS)[number]
+type ElapsedBucket = (typeof ELAPSED_BUCKETS)[number]
 
 export const FULL_DISK_ACCESS_VALUES = ['granted', 'denied', 'unsupported', 'unknown'] as const
 export type FullDiskAccessValue = (typeof FULL_DISK_ACCESS_VALUES)[number]
