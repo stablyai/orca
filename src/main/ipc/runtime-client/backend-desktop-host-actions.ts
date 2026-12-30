@@ -1,3 +1,4 @@
+import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
@@ -375,6 +376,9 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
     return null
+  }
+  if (parsed.op === 'appMetrics') {
+    return readDesktopMetrics()
   }
   if (parsed.op === 'desktopAway') {
     return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
