@@ -15,12 +15,10 @@ import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
 import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
 import { toRuntimeRepoIdSelector } from '#shared/repository/repo-selector'
-import { WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
-import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
-import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import {
-  buildSetupAgentStartupHookSettings,
-  getRepoSetupAgentStartupPolicy
+  applyHookSettingsChange,
+  hasHookSettingsChange,
+  takeHookSettingsChange
 } from '#shared/workspace-setup/repo-hook-settings-defaults'
 
 // The host checks the rest; dropping a field here would hide its refusal from the caller.
@@ -34,26 +32,6 @@ const CLIENT_CHECKS = {
   ghAccount: REPO_UPDATE_CHECKS.ghAccount,
   customWorktreeVisibilitySources: REPO_UPDATE_CHECKS.customWorktreeVisibilitySources,
   worktreeVisibilitySourcePreferences: REPO_UPDATE_CHECKS.worktreeVisibilitySourcePreferences
-}
-
-/** Servers without this capability may ignore the policy-only field, so they get the row's whole settings. */
-function repoUpdateForOwner(
-  updates: RepoUpdate,
-  row: Repo,
-  target: RuntimeClientTarget
-): RepoUpdate {
-  const { setupAgentStartupPolicy, ...others } = updates
-  return setupAgentStartupPolicy &&
-    target.kind === 'environment' &&
-    !readCachedRuntimeEnvironmentCapability(
-      target.environmentId,
-      WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
-    )
-    ? {
-        ...others,
-        hookSettings: buildSetupAgentStartupHookSettings(row.hookSettings, setupAgentStartupPolicy)
-      }
-    : updates
 }
 
 export const updateRepoChainsByStore = new WeakMap<() => AppState, Map<string, Promise<boolean>>>()
@@ -107,8 +85,7 @@ export function createRepoUpdateActions(
         try {
           const sanitizedUpdates = sanitizeRepoUpdate(updates, CLIENT_CHECKS)
           const target = ownerTarget
-          const ownerUpdates = repoUpdateForOwner(sanitizedUpdates, row, target)
-          const updatedRepo =
+          const send = async (ownerUpdates: RepoUpdate): Promise<Repo | null> =>
             target.kind === 'local'
               ? await window.api.repos.update({
                   repoId: projectId,
@@ -126,11 +103,16 @@ export function createRepoUpdateActions(
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          let updatedRepo = await send(sanitizedUpdates)
+          const { change } = takeHookSettingsChange(sanitizedUpdates)
+          if (change && updatedRepo && !hasHookSettingsChange(updatedRepo.hookSettings, change)) {
+            // A host from before these fields drops them but answers with its saved row: change that.
+            const hookSettings = applyHookSettingsChange(updatedRepo.hookSettings, change)
+            updatedRepo = await send({ hookSettings })
+          }
           if (
-            sanitizedUpdates.setupAgentStartupPolicy &&
-            (!updatedRepo ||
-              getRepoSetupAgentStartupPolicy(updatedRepo) !==
-                sanitizedUpdates.setupAgentStartupPolicy)
+            change &&
+            (!updatedRepo || !hasHookSettingsChange(updatedRepo.hookSettings, change))
           ) {
             return false
           }

@@ -10,6 +10,7 @@ import {
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
+import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '#shared/backend/backend-skills-ipc-channels'
 import {
   isCatalogBroadcast,
   type BackendRuntimeCoreIpcHostParams,
@@ -23,10 +24,12 @@ import {
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
+import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
+import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
 import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
@@ -58,6 +61,7 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   'workspaceSpace:progress',
   ...BACKEND_FILESYSTEM_HOST_SEND_CHANNELS,
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
+  ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
 
@@ -203,6 +207,19 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
+  if (parsed.op === 'openExternal') {
+    try {
+      const { allowedAccountUrl } = await import('./backend-account-url')
+      const url = allowedAccountUrl(parsed.url, parsed.consoleOrigin)
+      if (url && !signal?.aborted) {
+        await shell.openExternal(url)
+        return null
+      }
+    } catch {
+      // Shell failures can include the entire sign-in or console link.
+    }
+    throw new Error('orca_cloud_auth_browser_open_failed')
+  }
   if (parsed.op === 'clearSshBrowserStorage') {
     const { clearTargetBrowserStorage } = await import('../ssh/ssh-electron-desktop-host')
     await clearTargetBrowserStorage(parsed.targetId)
@@ -229,10 +246,25 @@ export async function handleDesktopHostAction(
     onJiraGrants?.(parsed.grants)
     return null
   }
+  if (parsed.op === 'desktopAway') {
+    return getRuntimeDesktopSurface().isAwayForMobileNotifications?.() ?? null
+  }
+  if (parsed.op === 'desktopNotice') {
+    getRuntimeDesktopSurface().showNotification(parsed.notice)
+    return null
+  }
+  if (parsed.op === 'removeNotices') {
+    getRuntimeDesktopSurface().removeNotifications?.(parsed.paneKey, parsed.ids)
+    return null
+  }
   if (parsed.op === 'notificationEvent') {
     const { receiveNotificationEvent } =
       await import('../notifications/backend-notification-bridge')
     receiveNotificationEvent(parsed.event)
+    return null
+  }
+  if (parsed.op === 'teamRules') {
+    applyBackendTeamRules(parsed)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {
