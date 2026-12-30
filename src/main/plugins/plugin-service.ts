@@ -326,6 +326,22 @@ export class PluginService {
   readonly removePlugin = (pluginKey: string, remove: () => Promise<void>): Promise<void> =>
     this.enqueue(() => this.installed.remove(pluginKey, remove))
 
+  /** Runs `replace`, which brings another version, while the plugin has no chat post under way: of one
+   *  that is cut off nobody knows whether it arrived. */
+  async replaceVersion<T>(pluginKey: string, replace: () => Promise<T>): Promise<T> {
+    const chat = this.runningWorker(pluginKey)?.chat
+    const resume = await chat?.holdPosts()
+    try {
+      if (chat && this.disposed) {
+        // The end of its process ended the wait.
+        throw new Error('Orca is quitting')
+      }
+      return await replace()
+    } finally {
+      resume?.()
+    }
+  }
+
   async deactivatePlugin(pluginKey: string): Promise<void> {
     await this.workerController.deactivate(pluginKey)
     this.notifyChanged(false)

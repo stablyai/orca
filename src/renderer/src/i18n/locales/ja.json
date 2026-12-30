@@ -15824,7 +15824,8 @@
           "uncompared": "Orca はこのバージョンを承認済みのバージョンと比較できませんでした。更新する前にアクセス内容を確認してください。",
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
-          "history": "{{value0}} で変更を見る"
+          "history": "{{value0}} で変更を見る",
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -15860,7 +15861,8 @@
           "failed": "{{value0}} を更新できませんでした",
           "morePlugins": "ほか {{value0}} 件のプラグイン",
           "uncompared": "Orca は承認済みのバージョンと比較できませんでした。",
-          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。"
+          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。",
+          "chatAppTitle": "{{value0}} {{value1}} には承認が必要です"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "このフォルダーを信頼できることを確認してください",
@@ -20928,10 +20930,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agent の管理",
           "986f946354": "ブランクターミナル",
           "579c768bde": "検索に一致する Agent はありません。",
-          "48c6a5a9b4": "Agent を検索…",
           "9c6b59fe58": "デフォルトとして設定",
           "1b0d6965fa": "現在のデフォルト"
         },
@@ -25042,7 +25042,6 @@
       "handOffToAnotherAgent": "Agent に引き継ぐ",
       "untitledSession": "現在のセッション",
       "agent": "Agent",
-      "selectAgent": "Agent を選択",
       "detectingAgents": "このワークスペースホストで Agent を検出中…",
       "detectionFailed": "このワークスペースホストで Agent を検出できませんでした。",
       "noAgents": "このワークスペースホストでは有効な Agent が検出されませんでした。",
@@ -25972,10 +25971,6 @@
       "hostUpdateRequired": "Jira のタイトルを生成するには、更新された Orca サーバーが必要です。Jira 接続のホストを更新して、再試行してください。",
       "generating": "タイトルを生成しています。クリックして停止します。",
       "failed": "説明から概要を生成できませんでした。"
-    },
-    "agentCombobox": {
-      "clearSelection": "Agent の選択をクリア",
-      "startInTerminal": "ターミナルで {{value0}} を開始します"
     },
     "newWorkspace": {
       "agentOptional": "Agent [任意]",
@@ -35952,7 +35947,16 @@
       "removeConfirm": "削除",
       "removeFailed": "{{app}} を削除できませんでした。",
       "through": "プラグイン {{plugin}} 経由",
-      "removeAction": "{{app}} を削除…"
+      "removeAction": "{{app}} を削除…",
+      "notRunning": "プラグイン {{plugin}} は実行されていません。",
+      "loginRejected": "{{service}} がそのログイン情報を受け付けませんでした。",
+      "otherAccount": "そのログイン情報は別のアカウントのものです。",
+      "signedOut": "{{app}} が {{name}} をログアウトさせました。続けるには再接続してください。",
+      "blocked": "{{app}} が {{name}} のアクセスを許可していません。",
+      "loginLost": "保存されたログイン情報がありません。続けるには再接続してください。",
+      "credentialsUnreadable": "{{host}} に保存されたプラグインのチャットアプリのログイン情報を読み取れませんでした。別の Orca が保存した可能性があります。もう一度設定すると、このコンピューターのすべての Agent について、すべてのログイン情報を入力し直す必要があります。",
+      "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループでメンションしてください。メッセージに返信して続けられます。",
+      "says": "{{app}} からのメッセージ: {{text}}"
     },
     "lark": {
       "setup": {
