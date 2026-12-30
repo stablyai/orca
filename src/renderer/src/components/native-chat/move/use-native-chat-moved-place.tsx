@@ -250,6 +250,7 @@ export function useNativeChatMovedPlace(
   const copyAction = {
     label: t('components.native-chat.move.continueInCopy', 'Continue in a copy'),
     disabled: copying || Boolean(asking),
+    wraps: true,
     onClick: () => movedTo && void openCopy(target, sessionId, movedTo.sessionId, setCopying)
   }
   if (state === 'moved') {
