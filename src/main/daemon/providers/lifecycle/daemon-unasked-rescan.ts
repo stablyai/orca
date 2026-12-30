@@ -65,7 +65,10 @@ async function rescanOlderDaemons(): Promise<boolean> {
     const unused = router.getLegacyAdapters().filter((adapter) => found.includes(adapter))
     router.disposeRouterOnly()
     for (const adapter of routing.getAllDaemonAdapters(installed)) {
-      adapter.shareSessionListingWith(() => routing.getAllDaemonAdapters(installed))
+      // Read late: a restart that overlapped this scan may install its own provider.
+      adapter.shareSessionListingWith(() =>
+        routing.getAllDaemonAdapters(state.getDaemonProvider() ?? installed)
+      )
     }
     // Unlike disconnectOnly, dispose never asks the daemon to shut down when idle.
     unused.forEach((adapter) => adapter.dispose())
