@@ -140,6 +140,9 @@
       "enterCodeStep": "Diesen Code eingeben",
       "waitingForPage": "Warten, bis du auf der Seite fertig bist",
       "signedInAs": "Angemeldet als {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}}-CLI-Anmeldung"
     }
   },
   "agentHistory": {
@@ -4190,7 +4193,10 @@
       "noConflicts": "Keine Konflikte"
     },
     "checkStatus": {
-      "cancelled": "Abgebrochen"
+      "cancelled": "Abgebrochen",
+      "actionRequired": "Aktion erforderlich",
+      "checksNeedAction_one": "{{count}} Check erfordert eine Aktion",
+      "checksNeedAction_other": "{{count}} Checks erfordern eine Aktion"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Vor dem Erstellen eines Pull Requests einen Branch auschecken.",
@@ -4571,7 +4577,7 @@
       "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
       "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
-      "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
+      "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
       "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
       "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
       "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
@@ -6915,6 +6921,7 @@
       "schedule": "Zeitplan",
       "project": "Projekt",
       "unavailable": "Nicht verfügbar",
+      "updateNeeded": "Update erforderlich",
       "workspace": "Arbeitsbereich",
       "edit": "Bearbeiten",
       "deleteAutomation": "Automatisierung löschen",
@@ -8673,9 +8680,6 @@
       "reachGoogleUnknown": "Dein Google-Konto, so weit du es bei der Anmeldung erlaubt hast",
       "trust": "Füge nur Personen hinzu, denen du an deiner Tastatur vertrauen würdest.",
       "adviceHeading": "Bevor du teilst",
-      "fixOnlyMe": "{{name}} nur für dich behalten",
-      "fixOnlyMeDetail": "Entfernt die Personen, die du hier hinzugefügt hast.",
-      "fixOnlyMeAction": "Nur mich behalten",
       "fixGoogle": "Google für {{name}} deaktivieren",
       "fixGoogleDetail": "Für alle, auch für dich, ab seiner nächsten Google-Anfrage.",
       "fixGoogleAction": "Deaktivieren",
@@ -8684,10 +8688,7 @@
       "fixAskDetail": "{{name}} fragt bei mehr Arbeitsschritten vorher nach. Wer den Bot gefragt hat, kann weiterhin genehmigen. Bereits offene Unterhaltungen behalten ihre Berechtigung.",
       "fixAskDetailCodex": "Codex arbeitet dann schreibgeschützt, bis eine Anfrage genehmigt wird. Wer den Bot gefragt hat, kann weiterhin genehmigen. Bereits offene Unterhaltungen behalten ihre Berechtigung.",
       "fixAskAction": "Wechseln",
-      "fixOnlyMeConfirm": "{{name}} nur für dich behalten?",
-      "fixOnlyMeConfirmDetail": "{{name}} kann von {{people}} nicht mehr gefragt werden. Wenn du wieder Zugriff gibst, wirst du zuerst gefragt.",
       "fixAskConfirm": "Neue Unterhaltungen im Modus „Genehmigung anfordern“ starten?",
-      "fixOnlyMeFailed": "Entfernen von {{names}} fehlgeschlagen. Versuche es erneut.",
       "fixAskDone": "Neue Unterhaltungen starten im Modus „Genehmigung anfordern“.",
       "undo": "Rückgängig",
       "separateBot": "Ein separater Bot für das Team bekommt eine eigene Berechtigung, einen eigenen Google-Schalter und eigene Werkzeuge. Er läuft weiterhin auf {{computer}} in deinem Namen.",
@@ -9684,14 +9685,12 @@
       "retry": "Erneut versuchen",
       "searching": "Suche läuft…",
       "cancel": "Abbrechen",
-      "selectedHeading": "Ausgewählt",
       "incomplete": "Nicht alle sind aufgeführt. Suche nach Namen, um jemanden zu finden.",
       "searchIn": "Personen in {{workspace}} suchen",
       "peopleIn": "Personen in {{workspace}}",
       "noOneNamed": "Niemand namens „{{query}}“ in {{workspace}}",
       "needsSlack": "Füge {{name}} zuerst zu Slack hinzu, um Personen aus deinem Workspace auszuwählen.",
       "noMatchDetail": "Mitglieder, Gäste und Personen aus anderen Organisationen im Slack von {{workspace}} können hinzugefügt werden. Alle anderen erhalten einen privaten Hinweis, dich zu fragen.",
-      "add": "Hinzufügen",
       "allAdded": "Sie können bereits fragen",
       "noneYet": "Derzeit niemand mehr hinzuzufügen",
       "needsUpdate": "Um Personen aus {{services}} hinzuzufügen"
@@ -9845,7 +9844,6 @@
         "updatePermissions": "Slack-Berechtigungen aktualisieren…"
       },
       "mentionLinePlain": "Erwähne @{{name}} in einem Kanal oder einer DM.",
-      "replies": "Antworten",
       "postAs": {
         "title": "Posten als",
         "changeOn": "Auf {{host}} ändern",
@@ -9855,7 +9853,8 @@
         "linePlain": "Wenn du aus Orca auf einen Slack-Thread antwortest, wird die Antwort als {{name}} gepostet.",
         "approve": "In Slack genehmigen",
         "waitingOn": "Für den Wechsel zu {{name}} muss {{installer}} in Slack zustimmen.",
-        "waiting": "Der Wechsel zu {{name}} muss in Slack genehmigt werden."
+        "waiting": "Der Wechsel zu {{name}} muss in Slack genehmigt werden.",
+        "replyAs": "Deine Antworten erscheinen als"
       },
       "token": {
         "open": "Konfigurations-Token abrufen",
@@ -9900,6 +9899,9 @@
         "check": "Erneut prüfen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
+      },
+      "owner": {
+        "yours": "Dein Slack-Konto ist nicht verknüpft. Verknüpfe es auf deinem Computer."
       }
     },
     "cloudSignIn": {
@@ -10594,7 +10596,7 @@
     "codexLoginExited": "Die Codex-Anmeldung wurde mit Code {{code}} beendet.",
     "codexLoginExitedWithoutCode": "Die Codex-Anmeldung wurde mit unbekanntem Code beendet.",
     "codexLoginWithoutEmail": "Die Codex-Anmeldung wurde abgeschlossen, aber Orca konnte die E-Mail-Adresse des Kontos nicht ermitteln.",
-    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Anbieter {{provider}} festlegt. Verwende für diesen Anbieter weiterhin das systemstandardmäßige Konto oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
+    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Anbieter {{provider}} festlegt. Verwende für diesen Anbieter weiterhin die Codex-CLI-Anmeldung oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
     "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
     "codexSignInClosedEarly": "Die Codex-Anmeldung wurde nicht abgeschlossen",
     "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `claude` in deinem PATH liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut.",

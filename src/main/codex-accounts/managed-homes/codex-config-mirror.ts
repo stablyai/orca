@@ -18,6 +18,8 @@ import {
   codexModelProviderSkipsOpenAiAuth,
   readCodexTopLevelModelProvider
 } from '../../codex/structured/launch/codex-model-provider-config'
+import { readCodexTopLevelString } from '../../codex/configuration/toml/config-toml-top-level-string'
+import type { CodexHostLoginConfig } from '../credentials/codex-account-identity'
 import type { Store } from '../../persistence/loading-store/store'
 import type { CodexManagedAccount } from '../../../shared/agent-accounts/managed-account-types'
 import {
@@ -35,28 +37,31 @@ export type CanonicalCodexConfig = {
 }
 
 export class CodexConfigMirror {
-  private readonly hostSkipsOpenAiAuth = createIntegrationStateFileCache({
+  private readonly hostLoginConfig = createIntegrationStateFileCache({
     filePath: () => join(homedir(), '.codex', 'config.toml'),
-    readFromDisk: () => {
+    readFromDisk: (): CodexHostLoginConfig => {
       try {
-        return codexModelProviderSkipsOpenAiAuth(
-          this.readHostConfigContents(join(homedir(), '.codex', 'config.toml'))
-        )
+        const config = this.readHostConfigContents(join(homedir(), '.codex', 'config.toml'))
+        const store = readCodexTopLevelString(config, 'cli_auth_credentials_store')
+        return {
+          skipsOpenAiAuth: codexModelProviderSkipsOpenAiAuth(config),
+          keepsLoginInFile: store === null || store === 'file'
+        }
       } catch (error) {
         if (!isDefinitiveAbsence(error)) {
           throw error
         }
-        return false
+        return { skipsOpenAiAuth: false, keepsLoginInFile: true }
       }
     }
   })
 
-  async readHostSkipsOpenAiAuth(): Promise<boolean> {
+  async readHostLoginConfig(): Promise<CodexHostLoginConfig> {
     try {
-      return await this.hostSkipsOpenAiAuth.get()
+      return await this.hostLoginConfig.get()
     } catch {
       console.warn('[codex-accounts] Failed to read canonical provider config')
-      return false
+      return { skipsOpenAiAuth: false, keepsLoginInFile: false }
     }
   }
 

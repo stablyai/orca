@@ -1,3 +1,4 @@
+import { normalizeSwitchingByProvider } from '#shared/settings/automatic-account-switching'
 import { normalizeAgentDefaultSurface } from '../../../../shared/native-chat/settings/native-chat-providers'
 import { normalizeUsageLimitAutoContinueDefaultOn } from '../../../../shared/native-chat/settings/native-chat-usage-limit-auto-continue'
 import { normalizeNativeChatAppearanceSettings } from '../../../../shared/native-chat/settings/native-chat-appearance-settings'
@@ -58,7 +59,6 @@ export function normalizeLoadedGlobalSettings(
     migratedExternalVisibility,
     migratedTerminalScrollback,
     migratedTerminalFontWeight,
-    migratedTerminalAttentionNotice,
     migratedTerminalTuiScrollSensitivity,
     migratedSourceControlAi,
     migratedOptionAsAlt,
@@ -70,7 +70,6 @@ export function normalizeLoadedGlobalSettings(
   } = terminal
   const {
     migratedPortugueseUiLanguage,
-    migratedExperimentalActivity,
     migratedAutoRenameBranchFromWork,
     migratedPluginSystemEnabled,
     migratedNestedWorkerMaxDepth,
@@ -147,7 +146,6 @@ export function normalizeLoadedGlobalSettings(
     ...migratedTerminalCursorStyle,
     terminalLineHeight: migratedTerminalLineHeight,
     ...migratedTerminalFontWeight,
-    ...migratedTerminalAttentionNotice,
     // False was always explicit; the old true default may be reset once.
     terminalRightClickToPaste: terminalRightClickToPasteDefaultedForPlatform
       ? (parsed.settings?.terminalRightClickToPaste ?? defaults.settings.terminalRightClickToPaste)
@@ -162,11 +160,6 @@ export function normalizeLoadedGlobalSettings(
       parsed.settings?.terminalRemotePredictiveEchoStyle
     ),
     ...migratedTerminalTuiScrollSensitivity.settings,
-    experimentalActivity: migratedExperimentalActivity,
-    experimentalActivityDefaultedOffForAllUsers: true,
-    agentsSidebarMigratedFromExperimental:
-      parsed.settings?.agentsSidebarMigratedFromExperimental === true ||
-      migratedExperimentalActivity,
     experimentalAgentDashboardEverEnabled:
       parsed.settings?.experimentalAgentDashboardEverEnabled === true ||
       parsed.settings?.experimentalAgentDashboardPopout === true ||
@@ -239,6 +232,9 @@ export function normalizeLoadedGlobalSettings(
       seedDefaults: true
     }),
     allowedUncHosts: normalizeAllowedUncHosts(parsed.settings?.allowedUncHosts),
+    automaticAccountSwitchingByProvider: normalizeSwitchingByProvider(
+      parsed.settings?.automaticAccountSwitchingByProvider
+    ),
     pausedAccounts: normalizePausedAccounts(parsed.settings?.pausedAccounts, {
       claude: parsed.settings?.claudeManagedAccounts,
       codex: parsed.settings?.codexManagedAccounts

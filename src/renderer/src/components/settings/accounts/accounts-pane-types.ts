@@ -24,6 +24,12 @@ export type AccountsPanePaused = {
   toggle: (provider: AutomaticAccountSwitchProvider, id: string) => void
 }
 
+/** Which providers take part in automatic switching. */
+export type AccountsPaneSwitchingProviders = {
+  isOff: (provider: AutomaticAccountSwitchProvider) => boolean
+  save: (provider: AutomaticAccountSwitchProvider, on: boolean) => void
+}
+
 export type AccountsPaneCodexResetAction = {
   canRedeem: boolean
   creditCount: number
@@ -115,6 +121,7 @@ export type AccountsPaneSectionModel = {
   settings: GlobalSettings
   accountOrder?: AccountsPaneOrder
   pausedAccounts?: AccountsPanePaused
+  switchingProviders?: AccountsPaneSwitchingProviders
   /** Host whose accounts the pane lists and mutates. */
   accountOwner: RuntimeClientTarget
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
@@ -172,6 +179,8 @@ export type AccountsPaneSectionModel = {
   codexRateLimitTarget: RateLimitRuntimeTarget
   /** Readings by the account slot each one names, never by roster selection. */
   claudeAccountUsage: ObservedAccountUsage
+  /** What the shown server last said about Claude usage, also when it names no login. */
+  serverClaudeReading?: ProviderRateLimits | null
   codexAccountUsage: ObservedAccountUsage
   usageActions?: AccountsPaneUsageActions
   setRemoveCodexTarget: Dispatch<SetStateAction<RemoveAccountTarget | null>>

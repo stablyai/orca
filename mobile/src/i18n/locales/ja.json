@@ -140,6 +140,9 @@
       "enterCodeStep": "このコードを入力",
       "waitingForPage": "ページでの操作が終わるのを待っています",
       "signedInAs": "{{email}} としてサインインしました"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI ログイン"
     }
   },
   "agentHistory": {
@@ -4183,7 +4186,10 @@
       "noConflicts": "競合なし"
     },
     "checkStatus": {
-      "cancelled": "キャンセル済み"
+      "cancelled": "キャンセル済み",
+      "actionRequired": "操作が必要です",
+      "checksNeedAction_other": "{{count}} 件のチェックに対応が必要",
+      "checksNeedAction_one": "{{count}} 件のチェックに対応が必要"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "PR を作成する前にブランチをチェックアウトしてください。",
@@ -4564,7 +4570,7 @@
       "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
       "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
       "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+      "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
       "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
       "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
       "permissionCheckUnavailable": "{{agent}} はツール権限を確認できませんでした。一部の操作は実行されませんでした。このチャットで続行できます。",
@@ -6908,6 +6914,7 @@
       "schedule": "スケジュール",
       "project": "プロジェクト",
       "unavailable": "利用不可",
+      "updateNeeded": "更新が必要",
       "workspace": "ワークスペース",
       "edit": "編集",
       "deleteAutomation": "オートメーションを削除",
@@ -8663,9 +8670,6 @@
       "reachGoogleUnknown": "あなたの Google アカウント（サインイン時に許可した範囲）",
       "trust": "自分のキーボードを任せられるほど信頼できる人だけを追加してください。",
       "adviceHeading": "共有する前に",
-      "fixOnlyMe": "{{name}} を自分専用にする",
-      "fixOnlyMeDetail": "ここで追加した人を削除します。",
-      "fixOnlyMeAction": "自分のみにする",
       "fixGoogle": "{{name}} の Google をオフにする",
       "fixGoogleDetail": "あなたを含む全員に対して、次回の Google リクエストから適用されます。",
       "fixGoogleAction": "オフにする",
@@ -8674,10 +8678,7 @@
       "fixAskDetail": "{{name}} はより多くの作業の前に確認を求めます。依頼した人は引き続き承認できます。すでに開いている会話は現在の権限のままです。",
       "fixAskDetailCodex": "以降、Codex はリクエストが承認されるまで読み取り専用で動作します。依頼した人は引き続き承認できます。すでに開いている会話は現在の権限のままです。",
       "fixAskAction": "切り替え",
-      "fixOnlyMeConfirm": "{{name}} を自分専用にしますか？",
-      "fixOnlyMeConfirmDetail": "{{people}} は {{name}} に質問できなくなります。再度アクセスを許可する場合は、事前にあなたの確認が必要です。",
       "fixAskConfirm": "新規会話を「承認を求める」で開始しますか？",
-      "fixOnlyMeFailed": "{{names}} を削除できませんでした。もう一度お試しください。",
       "fixAskDone": "新規会話は「承認を求める」で開始します。",
       "undo": "元に戻す",
       "separateBot": "チーム用に別のボットを作ると、独自の権限、Google のオン/オフ、ツールを持てます。ただし、引き続き {{computer}} 上であなたとして動作します。",
@@ -9674,14 +9675,12 @@
       "retry": "再試行",
       "searching": "検索中…",
       "cancel": "キャンセル",
-      "selectedHeading": "選択中",
       "incomplete": "全員は表示されていません。名前で検索して探してください。",
       "searchIn": "{{workspace}} のユーザーを検索",
       "peopleIn": "{{workspace}} のユーザー",
       "noOneNamed": "{{workspace}} に「{{query}}」という名前の人はいません",
       "needsSlack": "ワークスペースからユーザーを選ぶには、先に {{name}} を Slack に追加してください。",
       "noMatchDetail": "{{workspace}} の Slack のメンバー、ゲスト、他の組織のユーザーを追加できます。それ以外の人には、あなたにアクセスをリクエストするよう案内する非公開メッセージが届きます。",
-      "add": "追加",
       "allAdded": "すでに質問できます",
       "noneYet": "追加できる人はまだいません",
       "needsUpdate": "{{services}}のユーザーを追加するには更新が必要です"
@@ -9835,7 +9834,6 @@
         "updatePermissions": "Slack の権限を更新…"
       },
       "mentionLinePlain": "チャンネルや DM で @{{name}} をメンションしてください。",
-      "replies": "返信",
       "postAs": {
         "title": "投稿者",
         "changeOn": "{{host}} で変更してください",
@@ -9845,7 +9843,8 @@
         "linePlain": "Orca から Slack スレッドに返信すると、{{name}} として投稿されます。",
         "approve": "Slack で承認",
         "waitingOn": "{{name}} に切り替えるには、{{installer}} が Slack で承認する必要があります。",
-        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。"
+        "waiting": "{{name}} に切り替えるには、Slack での承認が必要です。",
+        "replyAs": "あなたの返信の投稿者名"
       },
       "token": {
         "open": "設定トークンを取得",
@@ -9890,6 +9889,9 @@
         "check": "再確認",
         "denied": "Slack で許可されませんでした。変更できるのは Slack の管理者だけです。",
         "noAnswer": "Slack の管理者からまだ回答がありません。"
+      },
+      "owner": {
+        "yours": "あなたの Slack アカウントは連携されていません。パソコンで連携してください。"
       }
     },
     "cloudSignIn": {
@@ -10584,7 +10586,7 @@
     "codexLoginExited": "Codex のログインはコード {{code}} で終了しました。",
     "codexLoginExitedWithoutCode": "Codex のログインは不明なコードで終了しました。",
     "codexLoginWithoutEmail": "Codex のログインは完了しましたが、Orca はアカウントのメールアドレスを特定できませんでした。",
-    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではシステムの既定のアカウントを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
+    "codexCustomProviderPinned": "Orca は、~/.codex/config.toml がカスタムプロバイダー {{provider}} を固定している間は Codex OAuth アカウントを追加できません。このプロバイダーではCodex CLI ログインを使い続けるか、OAuth アカウントを追加する前に model_provider を削除するか、\"openai\" に設定してください。Orca は設定を変更していません。",
     "codexSignInTimedOut": "Codex へのサインインに時間がかかりすぎました。もう一度お試しください。",
     "codexSignInClosedEarly": "Codex へのサインインが完了しませんでした",
     "claudeCliNotFound": "Claude Code CLI が見つかりません。Claude Code をインストールし、`claude` が PATH に含まれていることを確認してから（インストール直後の場合は Orca を再起動してください）、もう一度お試しください。",

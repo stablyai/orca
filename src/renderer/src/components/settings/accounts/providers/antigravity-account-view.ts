@@ -83,13 +83,22 @@ export function agyCurrentLabel(
   if (state.agyAdcAuth) {
     return t('accounts.antigravity.adcTitle', 'gcloud credentials')
   }
-  if (!view.launchesUse && view.currentExpiredAt !== undefined) {
-    return t('accounts.antigravity.expired', 'Expired')
-  }
   return view.launchAccount
     ? getOptionalEmailAccountPrimaryLabel(
         view.launchAccount,
         t('accounts.antigravity.saved', 'Saved Google account')
       )
     : (state.currentAccount?.email ?? undefined)
+}
+
+export function agyExpiredOn(
+  at: number | undefined,
+  locale: string,
+  t: Translate,
+  unused = false
+): string {
+  const date = new Date(at ?? 0).toLocaleDateString(locale)
+  return unused
+    ? t('accounts.antigravity.expiredUnused', 'Expired {{date}} · not saved', { date })
+    : t('accounts.antigravity.expiredOn', 'Expired {{date}}', { date })
 }

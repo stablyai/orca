@@ -1708,8 +1708,8 @@
     "followSymlinkedDirectories": "Suivre les dossiers liés symboliquement",
     "followSymlinkedDirectoriesDescription": "Incluez les dossiers liés dans Quick Open et développez les liens locaux dans l’Explorateur de fichiers.",
     "accounts": {
-      "codexRemoveHome": "Orca supprime le dossier Codex de ce compte sur {{host}}, y compris sa connexion et ses connexions MCP. Cette action est irréversible. Si ce compte est sélectionné, le prochain Codex que vous démarrez utilise la valeur par défaut du système.",
-      "claudeRemoveProfile": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur {{host}}. Votre connexion par défaut du système et l'historique de chat partagé avec elle sont conservés. Si ce compte est sélectionné, le prochain Claude que vous démarrez utilise la valeur par défaut du système.",
+      "codexRemoveHome": "Orca supprime le dossier Codex de ce compte sur {{host}}, y compris sa connexion et ses connexions MCP. Cette action est irréversible. Si ce compte est sélectionné, le prochain Codex que vous démarrez utilise la connexion Codex CLI.",
+      "claudeRemoveProfile": "Orca supprime le dossier Claude propre à ce compte et la connexion qui y est enregistrée sur {{host}}. Votre connexion Claude CLI et l'historique de chat partagé avec elle sont conservés. Si ce compte est sélectionné, le prochain Claude que vous démarrez utilise la connexion Claude CLI.",
       "search": {
         "region": "région",
         "group": "groupe"
@@ -4371,7 +4371,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "Valeur par défaut du système",
             "9f0b1c2d3e": "Compte Codex"
           }
         }
@@ -7892,17 +7891,6 @@
             "used": "Utilisé",
             "remaining": "Restant"
           },
-          "StatusBarUsageChangeNotices": {
-            "compactTitle": "L’affichage de l’utilisation est désormais compact",
-            "compactBody": "Une mesure principale par fournisseur. Choisissez <detailed>Détaillé</detailed> dans le menu Utilisation pour afficher plus de limites."
-          },
-          "UsagePercentageDisplayChangeNotice": {
-            "title": "L'utilisation affiche désormais le pourcentage consommé",
-            "body": "Vous préférez le restant ? Changez ce choix dans les paramètres.",
-            "dismiss": "Ignorer",
-            "openSettings": "Ouvrir les paramètres",
-            "gotIt": "Compris"
-          },
           "UsageRosterPanel": {
             "wslUsageNotShown": "L’utilisation de WSL n’est pas encore affichée",
             "title": "Utilisation",
@@ -9478,7 +9466,6 @@
         "SidebarNav": {
           "80611a8b10": "Recherche",
           "0c3395fd32": "Rechercher parmi les worktrees et les onglets du navigateur",
-          "c86d83b5c3": "Nouveau",
           "1b5c41caee": "Orca Mobile",
           "f323383e9a": "Automatisations",
           "e7ad3c540d": "Ouvrir les tâches Jira",
@@ -9522,7 +9509,6 @@
           "c4f8e1b72a": "X"
         },
         "SidebarToolbar": {
-          "87d0064026": "Tableau des espaces de travail déplacé dans la barre inférieure",
           "a30e34eb5c": "Fermer le tableau des espaces de travail",
           "49f62c5665": "Tableau des espaces de travail"
         },
@@ -10723,13 +10709,8 @@
           "973741a871": "Conserver les sessions Gemini CLI existantes disponibles. Les identifiants Gemini ne vous connectent pas à Antigravity.",
           "0c64dc2a64": "Gemini CLI (hérité)",
           "3d245ef7d9": "Codex signale que cette connexion est périmée",
-          "589eba1eee": "Réauthentification requise",
-          "b4c9450319": "{{value0}} utilise sa connexion Codex par défaut jusqu’à l’ajout d’un compte ici.",
-          "93c47b333a": "Connexion requise",
-          "f2a265f8c7": "Valeur par défaut du système",
           "94d351af4a": "Comptes IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} utilise sa connexion Claude par défaut jusqu’à l’ajout d’un compte ici.",
           "fcc4093fc1": "Utiliser la connexion Codex sur {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Échec de la mise à jour du compte Claude.",
@@ -10743,10 +10724,7 @@
           "0b4591ff93": "Choisissez où consulter et ajouter des comptes Claude et Codex.",
           "0c67a2a1aa": "WSL n'est pas disponible sur cette machine.",
           "2cd197025c": "Consultez et ajoutez des comptes dans {{value0}} ou WSL.",
-          "fd62f37c24": "La connexion Codex sur {{value0}} est expirée.",
           "e4a28e8894": "Reconnectez-vous à Codex sur {{value0}} avant de démarrer de nouvelles sessions.",
-          "75ca9b718e": "Codex signale que le compte actif doit être reconnecté. Réauthentifiez-le avant de démarrer de nouvelles sessions Codex.",
-          "e05d0ff737": "Utiliser la connexion Claude sur {{value0}}.",
           "8e6f0cb1d8": "Le cookie MiniMax n'a pas été enregistré.",
           "8d61637a77": "Cookie MiniMax enregistré.",
           "b43e761fe5": "Échec de la mise à jour du cookie MiniMax.",
@@ -10781,8 +10759,6 @@
           "remoteServerFallback": "le serveur distant",
           "loadAccountsFailed": "Impossible de charger les comptes du fournisseur.",
           "accountScopeRemoteServerUnnamed": "Serveur distant",
-          "remoteEmptyClaudeAccounts": "{{value0}} utilise sa connexion Claude par défaut. Ajoutez des comptes sur ce serveur.",
-          "remoteEmptyCodexAccounts": "{{value0}} utilise sa connexion Codex par défaut. Ajoutez des comptes sur ce serveur.",
           "codexSystemDefaultCustomProvider": "Fournisseur personnalisé — aucune consommation suivie.",
           "codexSystemDefaultNeedsSignIn": "Aucune connexion Codex trouvée pour {{value0}}.",
           "codexConfigSyncMissingSource": "Codex utilise toujours les derniers paramètres synchronisés car {{value0}} est absent. Restaurez ce fichier pour reprendre la synchronisation.",
@@ -19619,7 +19595,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Suivi non configuré",
-                  "cc39a87288": "Connecté · Par défaut du système",
                   "00087eecb2": "Connecté · {{value0}}"
                 }
               },
@@ -22828,7 +22803,7 @@
           },
           "accounts": {
             "signInHostOnly": "L'ajout ou la reconnexion d'un compte n'est disponible que dans l'application de bureau sur l'ordinateur qui exécute Orca.",
-            "claudeWslDefaultUnavailable": "Revenir d'un contexte WSL à la valeur par défaut du système n'est disponible que dans l'application de bureau."
+            "claudeWslDefaultUnavailable": "Revenir d'un contexte WSL à la connexion Claude CLI n'est disponible que dans l'application de bureau."
           },
           "copilotAccounts": {
             "hostOnly": "Les détails de connexion Copilot CLI ne sont lisibles que sur l’ordinateur qui exécute Orca."
@@ -23036,6 +23011,7 @@
         "close": "Fermer",
         "listLabel": "Agents",
         "untitled": "Agent sans titre",
+        "dismiss": "Ignorer",
         "dismissAll": "Tout ignorer",
         "retry": "Réessayer",
         "stateStopped": "Arrêté",
@@ -23462,7 +23438,7 @@
         "startServiceRestarted": "Le service d'arrière-plan d'Orca a redémarré pendant le démarrage de ce chat.",
         "startServerLog": "Le journal du serveur en dit plus : logs/orcad.trace.ndjson dans le dossier de données d'Orca sur cet ordinateur.",
         "mcpServerFailed": "Échec de connexion au serveur MCP {{server}}. Reconnectez-le ou supprimez-le.",
-        "codexSystemHomeMissing": "Le dossier Valeur par défaut du système de Codex était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
+        "codexSystemHomeMissing": "Le dossier de la connexion Codex CLI était introuvable au démarrage de ce chat. Sur l’ordinateur qui exécute ce chat, ouvrez un terminal avec le même HOME que ce chat et exécutez `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` avec la même installation Codex prise en charge. Une fois que Codex a créé ~/.codex, arrêtez cette commande et relancez le chat.",
         "autoPermissionUnavailable": "{{agent}} ne propose pas « Approuver pour moi » sur cet ordinateur ou ce compte. Choisissez une autre autorisation, puis renvoyez votre message.",
         "conversationOpenElsewhere": "Une autre fenêtre, un autre terminal ou un autre chat Codex maintient cette conversation ouverte. Fermez-la là-bas et réessayez.",
         "conversationHeldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte. Fermez vos autres chats Codex, attendez environ deux minutes, puis réessayez.",
@@ -23648,6 +23624,7 @@
         "noEffortLevels": "Aucun niveau d’effort disponible",
         "notSet": "Non défini",
         "toggleOption": "Basculer {{value0}}",
+        "answeringModel": "Modèle qui répond : {{model}}",
         "pillAccessibleName": "{{value0}} {{value1}}",
         "sentNotConfirmed": "Envoyé à l'agent — non confirmé",
         "setWhenSessionStarts": "Défini au démarrage de la session.",
@@ -28877,13 +28854,6 @@
       "configure": "Configurer"
     }
   },
-  "agentsSidebarIntro": {
-    "migrated": {
-      "title": "Les agents sont plus faciles à trouver",
-      "description": "Votre vue Agents est désormais un onglet de barre latérale dédié. Votre activité et vos filtres sont conservés.",
-      "dismiss": "J'ai compris"
-    }
-  },
   "rendererRecovery": {
     "restart": "Redémarrer Orca",
     "restartDetail": "Si le problème persiste, redémarrez Orca. Toutes les fenêtres d’Orca se fermeront.",
@@ -29206,7 +29176,6 @@
       "add": "Copier la commande de configuration",
       "refresh": "Actualiser les comptes",
       "upgrade": "Si les comptes n’apparaissent pas, mettez à jour ou redémarrez l’hôte Orca.",
-      "system": "Compte système par défaut",
       "remove": "Supprimer",
       "removeTitle": "Supprimer le compte géré ?",
       "removeFilesInUse": "Un autre programme utilise encore les fichiers de ce compte. Fermez-le, puis réessayez.",
@@ -29214,7 +29183,8 @@
       "removeOpenCodeTerminalHistory": "Les conversations des terminaux OpenCode de ce compte seront supprimées.",
       "systemHistory": "OpenCode les enregistre alors dans l’historique propre à cet ordinateur.",
       "removeDescription": "Arrêtez d’abord les agents utilisant ce profil. Sa suppression efface les identifiants et conversations enregistrés. Votre connexion système reste inchangée.",
-      "cancel": "Annuler"
+      "cancel": "Annuler",
+      "system": "Compte système par défaut"
     },
     "antigravity": {
       "chatCancel": "Annuler",
@@ -29287,7 +29257,6 @@
       "adcTitle": "Identifiants gcloud",
       "environment": "Environnement",
       "googleLogin": "Connexion Google",
-      "expired": "Expirée",
       "expiredUnused": "Expirée le {{date}} · non enregistrée",
       "expiredOn": "Expirée le {{date}}",
       "signInAgain": "Se reconnecter",
@@ -29383,20 +29352,15 @@
     "claude": {
       "added": "Compte ajouté. Sélectionnez-le pour l'utiliser pour le prochain Claude que vous démarrez.",
       "nextLaunch": "{{value0}} → {{value1}}. Le prochain terminal Claude que vous démarrez utilisera ce compte. Les terminaux Claude en cours conservent leur compte.",
-      "systemDefault": "Valeur par défaut du système",
       "unnamedAccount": "Compte Claude",
-      "systemDefaultNamed": "Système par défaut : {{value0}}",
       "systemDefaultMissingSignIn": "Aucune connexion Claude trouvée pour {{value0}}.",
       "systemDefaultExpiredSignIn": "La connexion Claude pour {{value0}} nécessite une nouvelle connexion.",
-      "systemDefaultSignInHelp": "Exécutez claude auth login dans un nouveau terminal sur {{value0}}, puis actualisez l'utilisation.",
-      "systemDefaultIsSaved": "Système par défaut est connecté en tant que {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Système par défaut et exécutez claude /login.",
+      "systemDefaultIsSaved": "La connexion Claude CLI correspond à {{value0}}, qui est aussi un compte enregistré. Une version antérieure d'Orca a peut-être copié cette connexion à cet endroit. S'il ne s'agit pas de votre propre connexion, sélectionnez Connexion Claude CLI et exécutez claude /login.",
       "systemDefaultIsSavedDismiss": "Ignorer",
       "signInRequired": "Reconnectez-vous pour utiliser ce compte",
-      "signInAgain": "Se reconnecter",
       "usageSignInLabel": "Se reconnecter",
       "usageSignInMessage": "Ce compte nécessite une nouvelle connexion.",
       "signIn": "Se connecter",
-      "moreSignInOptions": "Plus d'options de connexion",
       "copySignInLink": "Copier plutôt le lien de connexion",
       "signInLinkCopyFailed": "Impossible de copier le lien.",
       "switchSessions": {
@@ -29471,14 +29435,15 @@
       "organizationSuffix": "Organisation ···{{suffix}}",
       "personalOrganization": "Personnelle",
       "signedInAsOther": "Connecté en tant que {{value0}} à la place. Reconnectez-vous pour utiliser ce compte",
-      "signedInAsOtherInfo": "Attention requise · Connecté en tant que {{value0}} à la place",
-      "signedInAsOtherShort": "Connecté en tant que {{value0}} à la place"
+      "signedInAsOtherShort": "Connecté en tant que {{value0}} à la place",
+      "systemDefaultSignInSteps": "Exécutez ceci dans un nouveau terminal sur {{value0}}, puis actualisez l’utilisation."
     },
     "codex": {
       "usageSignInLabel": "Déconnecté",
       "usageSignInMessage": "Connectez-vous pour voir l’utilisation.",
       "usageSignInSettingsMessage": "Ouvrez Paramètres → Comptes pour vous connecter.",
-      "signInAgain": "Se reconnecter"
+      "signInAgain": "Se reconnecter",
+      "signInBeforeSessions": "Reconnectez-vous avant de démarrer de nouvelles sessions Codex."
     },
     "hostSignIn": {
       "continue": "Continuer",
@@ -29501,7 +29466,7 @@
     },
     "remoteCodexAddFailed": "Impossible d’ajouter un compte Codex sur {{value0}}.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Revenir à la valeur par défaut du système pour le contexte WSL de cet hôte n'est pas encore possible d'ici.",
+      "claudeRemoteWslDefaultUnavailable": "Revenir à la connexion Claude CLI pour le contexte WSL de cet hôte n'est pas encore possible d'ici.",
       "claudeSwitchesHostOnly": "Ne change que l'hôte. WSL conserve son compte Claude actuel.",
       "claudeWslLanesNotReset": "Les comptes Claude WSL ne peuvent pas encore être réinitialisés d'ici.",
       "codexSystemDefaultIncludingWsl": "Utiliser la connexion Codex sur {{value0}}, WSL compris.",
@@ -29524,11 +29489,11 @@
       "handle": "Réorganiser {{account}}",
       "moveDown": "Descendre",
       "moveUp": "Monter",
-      "saveFailed": "Impossible d’enregistrer l’ordre des comptes"
+      "saveFailed": "Impossible d’enregistrer l’ordre des comptes",
+      "drag": "Faites glisser pour définir la priorité"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} n’a plus de quota. Vous n’avez qu’un seul compte {{agent}} enregistré, il n’y a donc aucun autre compte vers lequel basculer.",
-      "noOtherCodexAccount": "{{agent}} n’a plus de quota et il n’y a aucun autre compte {{agent}} enregistré vers lequel basculer. Le changement automatique ne bascule que vers les comptes enregistrés dans Orca, pas vers « Valeur par défaut du système ».",
+      "noOtherAccount": "{{agent}} n’a plus de quota. Orca n’a trouvé aucun autre compte {{agent}} enregistré vers lequel basculer.",
       "allCoolingDown": "Tous les comptes {{agent}} enregistrés n’ont plus de quota. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
       "allCoolingDownModel": "Tous les comptes {{agent}} enregistrés n’ont plus de quota pour {{model}}. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
       "allCoolingDownUnnamedModel": "Tous les comptes {{agent}} enregistrés n’ont plus de quota pour ce modèle. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
@@ -29542,13 +29507,16 @@
     "automaticSwitch": {
       "saveFailed": "Impossible d’enregistrer le changement de compte automatique",
       "title": "Changer de compte automatiquement",
-      "codexSystemDefaultNote": "Le changement automatique ne bascule que vers les comptes enregistrés dans Orca."
+      "offForOne": "Désactivé pour {{value0}}",
+      "offForTwo": "Désactivé pour {{value0}} et {{value1}}",
+      "offForMany": "Désactivé pour {{value0}} fournisseurs"
     },
     "pause": {
-      "pause": "Mettre le compte en pause pour le basculement automatique",
-      "resume": "Réactiver le compte pour le basculement automatique",
       "badge": "En pause",
-      "badgeTooltip": "En pause pour le basculement automatique"
+      "badgeTooltip": "En pause pour le basculement automatique",
+      "pauseSwitching": "Exclure du changement automatique",
+      "resumeSwitching": "Reprendre le changement automatique",
+      "inUse": "Utilisé, exclu du changement automatique"
     },
     "rowMenu": {
       "moreActions": "Plus d’actions",
@@ -29574,14 +29542,12 @@
       "codexSessions": "Seules les nouvelles sessions Codex utilisent le compte sélectionné.",
       "details": "Détails",
       "done": "Terminé",
-      "include": "Inclure dans le basculement automatique",
       "keep": "Les sessions en cours restent sur le compte précédent.",
       "loadError": "Impossible de charger les comptes",
       "loading": "Chargement des comptes…",
       "more": "Plus de fournisseurs",
       "multiple": "{{value0}} actifs",
       "noWsl": "WSL n’est pas disponible sur cet hôte.",
-      "order": "Faites glisser pour définir la priorité lorsque Claude, Codex ou Antigravity a au moins deux comptes enregistrés. Vous pouvez toujours passer manuellement aux comptes en pause.",
       "pending": "Terminez ou annulez d’abord la connexion en cours.",
       "refresh": "Actualiser l’utilisation de Claude et Codex",
       "restart": "Les sessions éligibles redémarrent sur le nouveau compte, ce qui interrompt tout travail en cours.",
@@ -29622,6 +29588,20 @@
     },
     "switchSessions": {
       "notChecked": "Impossible de vérifier les sessions {{agent}} en cours. Celles qui tournent encore restent sur le compte précédent jusqu’à ce que vous les redémarriez."
+    },
+    "cliLogin": {
+      "add": "Ajouter à Orca",
+      "addHint": "Connectez-vous une fois de plus pour que le changement automatique puisse utiliser ce compte.",
+      "name": "Connexion {{agent}} CLI",
+      "here": "Connexion de cet ordinateur, non enregistrée dans Orca",
+      "hereSaved": "Connexion de cet ordinateur, aussi enregistrée dans Orca",
+      "hereSignedOut": "Connexion de cet ordinateur, déconnectée",
+      "onHost": "Connexion sur {{host}}, non enregistrée dans Orca",
+      "onHostSaved": "Connexion sur {{host}}, aussi enregistrée dans Orca",
+      "onHostSignedOut": "Connexion sur {{host}}, déconnectée",
+      "signIn": "Se connecter",
+      "hereOnly": "Connexion de cet ordinateur",
+      "onHostOnly": "Connexion sur {{host}}"
     }
   },
   "osDocumentOpen": {
@@ -29724,10 +29704,10 @@
       "dismiss": "Rejeter"
     },
     "claudeOldTerminalBanner": {
-      "title": "Ce terminal a été ouvert avant la mise à jour des comptes Claude d'Orca ; claude y utilise donc la connexion de Système par défaut.",
+      "title": "Ce terminal a été ouvert avant la mise à jour des comptes Claude d'Orca ; claude y utilise donc la connexion Claude CLI.",
       "dialogTitle": "Pourquoi claude n'utilise pas ici le compte sélectionné",
       "dialogDescription": "Orca conserve désormais chaque compte Claude dans son propre dossier, et claude dans un nouveau terminal suit le compte que vous sélectionnez.",
-      "dialogCause": "Les terminaux ouverts avant cette mise à jour ne le font pas, donc claude se connecte ici avec la connexion de Système par défaut. Ouvrez un nouveau terminal pour utiliser le compte sélectionné."
+      "dialogCause": "Les terminaux ouverts avant cette mise à jour ne le font pas, donc claude utilise ici la connexion Claude CLI. Ouvrez un nouveau terminal pour utiliser le compte sélectionné."
     },
     "fileDrop": {
       "copyUploadedPaths": "Copier les chemins",
@@ -29803,10 +29783,7 @@
       "body": "Pour le masquer, tapez /diff dans Claude Code. Claude se souvient de ce choix pour les sessions ultérieures."
     },
     "attentionDeprecated": {
-      "badge": "Expérimental",
-      "title": "L’alerte d’attention du terminal est obsolète",
-      "body": "Les alertes d’onglet et de notification continuent de fonctionner.",
-      "gotIt": "Compris"
+      "badge": "Expérimental"
     },
     "inputAriaLabel": "Saisie du terminal",
     "close": {
@@ -31548,7 +31525,11 @@
     "bots": "Bots",
     "models": "Modèles",
     "searchBotsAndModels": "Rechercher des bots et des modèles",
-    "countMore": "{{count}} de plus"
+    "countMore": "{{count}} de plus",
+    "showFewer": "Afficher moins",
+    "jumpTo": "Aller à",
+    "runsOn": "Fonctionne avec",
+    "botOwnSettings": "Le modèle et le raisonnement se définissent dans les réglages de chaque bot."
   },
   "wslMove": {
     "entry": {
@@ -34500,9 +34481,6 @@
       "reachGitHub": "Commenter, soumettre des revues et pousser du code sur GitHub en votre nom",
       "trust": "N’ajoutez que des personnes à qui vous confieriez votre clavier.",
       "adviceHeading": "Avant de partager",
-      "fixOnlyMe": "Garder {{name}} pour vous",
-      "fixOnlyMeDetail": "Retire les personnes que vous avez ajoutées ici.",
-      "fixOnlyMeAction": "Ne garder que moi",
       "fixGoogle": "Désactiver Google pour {{name}}",
       "fixGoogleDetail": "Pour tout le monde, vous compris, dès sa prochaine requête Google.",
       "fixGoogleAction": "Désactiver",
@@ -34512,16 +34490,12 @@
       "fixAskDetailCodex": "Codex travaille alors en lecture seule jusqu’à l’approbation d’une demande. La personne à l’origine de la requête peut toujours approuver. Les conversations déjà ouvertes gardent leur autorisation.",
       "fixAskAction": "Changer",
       "fixAskDone": "Les nouvelles conversations démarrent en mode Demander l’approbation.",
-      "undo": "Annuler",
       "separateBot": "Un bot distinct pour l’équipe dispose de sa propre autorisation, de son propre interrupteur Google et de ses propres outils. Il s’exécute toujours sur {{computer}} en votre nom.",
       "newBot": "Nouveau bot…",
       "reachGoogleEmail": "Lire et envoyer vos e-mails",
       "reachGoogleCalendar": "Utiliser votre agenda",
       "reachGoogleUnknown": "Votre compte Google, dans la limite de ce que vous avez autorisé à la connexion",
-      "fixOnlyMeConfirm": "Garder {{name}} pour vous ?",
-      "fixOnlyMeConfirmDetail": "{{name}} n’acceptera plus les demandes de {{people}}. Redonner l’accès demandera d’abord votre confirmation.",
       "fixAskConfirm": "Démarrer les nouvelles conversations en mode Demander l’approbation ?",
-      "fixOnlyMeFailed": "Impossible de retirer {{names}}. Réessayez.",
       "reachGoogleDrive": "Utiliser vos fichiers Drive",
       "reachGoogleDocs": "Lire et modifier vos Docs",
       "reachGoogleSheets": "Lire et modifier vos Sheets",
@@ -35695,7 +35669,6 @@
         "actsAsYou": "Orca agit en votre nom dans Linear depuis cet ordinateur."
       },
       "whoCanAsk": {
-        "outsiders": "Toute autre personne de {{workspace}} reçoit une réponse publique l’invitant à s’adresser à vous.",
         "needsSetup": "Terminez la configuration pour associer votre compte Linear dans {{workspace}}, puis choisissez des personnes ici.",
         "noMatchDetail": "Les membres et les invités de l’espace de travail Linear {{workspace}} peuvent être ajoutés. Toute autre personne reçoit une réponse publique l’invitant à s’adresser à vous."
       },
@@ -35745,7 +35718,6 @@
     "github": {
       "whoCanAsk": {
         "search": "Rechercher par nom d’utilisateur GitHub",
-        "outsiders": "Toute autre personne sur GitHub reçoit une réponse publique l’invitant à s’adresser à vous.",
         "needsSetup": "Terminez la configuration pour associer votre compte GitHub, puis choisissez des personnes ici.",
         "found": "Personnes sur GitHub",
         "noUser": "Aucun utilisateur GitHub nommé « {{query}} »",
@@ -35995,9 +35967,9 @@
         "viaOrca": "{{name}} (via Orca)",
         "app": "APP",
         "sample": "On le livre après ça",
-        "line": "Quand vous répondez à un fil Slack depuis Orca, le message est publié en tant que <picker>{{name}}</picker>",
         "waitingOn": "Passer à {{name}} nécessite l’approbation de {{installer}} dans Slack.",
-        "waiting": "Passer à {{name}} nécessite une approbation dans Slack."
+        "waiting": "Passer à {{name}} nécessite une approbation dans Slack.",
+        "replyAs": "Vos réponses au nom de"
       },
       "mentionLine": "Mentionnez <code>@{{name}}</code> dans un canal ou un message privé.",
       "reconnect": {
@@ -36064,6 +36036,24 @@
         "check": "Revérifier",
         "denied": "Slack ne l’a pas autorisé. Seul votre administrateur Slack peut changer cela.",
         "noAnswer": "Votre administrateur Slack n’a pas encore répondu."
+      },
+      "link": {
+        "title": "Associez votre compte Slack",
+        "why": "pour que vos bots vous reconnaissent dans Slack",
+        "which": "Connectez-vous avec le compte que vous utilisez dans l’espace de travail où vous avez appuyé sur « Link Orca account ».",
+        "whichIn": "Connectez-vous avec le compte que vous utilisez dans {{place}}.",
+        "to": "Il sera associé à votre compte Orca.",
+        "toNamed": "Il sera associé à votre compte Orca {{email}}.",
+        "continue": "Continuer avec Slack",
+        "waiting": "Terminez la connexion à Slack dans votre navigateur…",
+        "stopped": "Ce lien n’est plus valide.",
+        "again": "Chaque bouton « Link Orca account » ne sert qu’une fois. Posez de nouveau votre question à votre bot dans Slack pour en recevoir un autre.",
+        "goBack": "Retournez dans Slack et posez de nouveau votre question.",
+        "done": "Votre compte Slack est associé",
+        "toHost": "Il sera associé à {{email}}, le compte Orca auquel {{host}} est connecté."
+      },
+      "owner": {
+        "onComputer": "Associez Slack sur votre ordinateur"
       }
     },
     "whoCanAsk": {
@@ -36074,13 +36064,9 @@
       "owner": "Propriétaire",
       "needsSlack": "Ajoutez d’abord {{name}} à Slack pour choisir des personnes de votre espace de travail.",
       "outsiders": "Les autres personnes de {{workspace}} reçoivent un message privé les invitant à vous demander l’accès.",
+      "outsidersPublic": "Toute autre personne qui mentionne {{name}} reçoit une réponse publique l’invitant à s’adresser d’abord à vous.",
       "removePerson": "Retirer {{name}}",
       "showMore": "Afficher {{count}} de plus",
-      "selectedHeading": "Sélection",
-      "canAsk": "Peut solliciter",
-      "selected": "Sélection : {{count}}",
-      "addOne": "Ajouter 1 personne",
-      "addMany": "Ajouter {{count}} personnes",
       "searchIn": "Rechercher des personnes dans {{workspace}}",
       "peopleIn": "Personnes dans {{workspace}}",
       "noOneNamed": "Aucune personne nommée « {{query}} » dans {{workspace}}",
@@ -36088,23 +36074,14 @@
       "cap": "{{count}} personnes au maximum ici.",
       "saving": "Enregistrement…",
       "retry": "Réessayer",
-      "addedCount": "Ajoutés : {{count}} sur {{max}}",
       "addFailed": "Impossible d’ajouter {{names}}.",
-      "removeFailed": "Impossible de retirer les personnes que vous avez ajoutées.",
-      "keptOnlyMe": "Accès retiré pour {{names}}.",
       "fullBot": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes par bot serait dépassée.",
       "fullWorkspace": "Personne n’a été ajouté : avec {{names}}, la limite de {{count}} personnes de cet espace de travail serait dépassée.",
       "hostAccount": "Compte de {{host}}",
       "caption": "Qui peut solliciter",
       "addPeople": "Ajouter des personnes",
-      "onlyMe": "Moi uniquement",
-      "removeAll": "Tout retirer",
-      "removeAllPrompt": "Retirer les {{count}} ?",
-      "removeAllPrompt_one": "Retirer {{count}} ?",
-      "removeAllPrompt_many": "Retirer les {{count}} ?",
-      "removeAllPrompt_other": "Retirer les {{count}} ?",
       "showLess": "Afficher moins",
-      "addSelected": "Ajouter {{count}}"
+      "allAdded": "Ces personnes peuvent déjà demander"
     },
     "composio": {
       "connectedAs": "Connecté en tant que {{label}}",
@@ -36417,8 +36394,6 @@
         "deletedRole": "Rôle supprimé",
         "roleTag": "Rôle Discord",
         "roleNote": "Toute personne disposant de {{roles}} sur {{server}} peut solliciter {{name}} et utiliser ses outils. Les approbations passent toujours par {{owner}}.",
-        "addOneRole": "Ajouter 1 rôle",
-        "addSelected": "Ajouter {{count}}",
         "searchIn": "Rechercher des rôles Discord ou des personnes sur {{server}}",
         "rolesHeading": "Rôles Discord",
         "peopleIn": "Vus sur {{server}}",
@@ -36680,8 +36655,6 @@
         "outsiders": "Toutes les autres personnes dans {{org}} sont informées que seuls le propriétaire ou les personnes invitées peuvent solliciter le bot.",
         "notYet": "Reconnectez {{service}} pour ajouter des personnes depuis {{org}}.",
         "groupTag": "Groupe",
-        "addOneGroup": "Ajouter 1 groupe",
-        "addManyGroups": "Ajouter {{count}} groupes",
         "loadFailedWithGroups": "Impossible de charger les personnes ou les groupes de {{service}}. Réessayez.",
         "searchInWithGroups": "Rechercher des groupes ou des personnes dans {{org}}",
         "groupsHeading": "Groupes de {{service}}",
@@ -36863,23 +36836,6 @@
       "titleWithModel": "Passer {{name}} à {{agent}} · {{model}} ?",
       "action": "Passer à {{agent}}",
       "body": "Le Home Chat, les nouveaux chats et les automatisations utiliseront {{agent}}. Les groupes changent aussi. Les autres chats et fils Slack ne changeront pas."
-    },
-    "followUpsChangeNotice": {
-      "title": "Nouveau : les bots lisent les messages suivants plus tôt",
-      "details": "Détails"
-    },
-    "followUpsChangeDialog": {
-      "title": "Messages à un bot occupé",
-      "description": "Que se passe-t-il lorsque vous envoyez un message à un bot en plein travail ?",
-      "steerTitle": "Lire à l’étape suivante",
-      "steerTag": "Nouveau réglage par défaut",
-      "steerDescription": "Les corrections arrivent plus tôt. Le bot peut changer de direction en cours de tâche.",
-      "queueTitle": "Attendre la fin de la tâche",
-      "queueTag": "Ancien réglage",
-      "queueDescription": "Le travail en cours se poursuit sans interruption et votre message attend son tour.",
-      "footnote": "Les messages Slack ne sont pas concernés. Vous pouvez modifier ce choix à tout moment dans Paramètres › Bots.",
-      "usePrevious": "Revenir à l’ancien réglage",
-      "keepNew": "Garder le nouveau réglage"
     },
     "pins": {
       "saveFailed": "Impossible d’enregistrer les éléments épinglés sur cet appareil.",
@@ -38028,7 +37984,7 @@
     "codexAppServerTimedOut": "La session codex app-server a dépassé {{limit}}.",
     "codexNoSignInLink": "Codex n’a pas renvoyé de lien de connexion.",
     "codexLoginWithoutEmail": "La connexion à Codex s’est terminée, mais Orca n’a pas pu déterminer l’adresse e-mail du compte.",
-    "codexCustomProviderPinned": "Orca ne peut pas ajouter de compte Codex OAuth tant que ~/.codex/config.toml impose le fournisseur personnalisé {{provider}}. Continuez d’utiliser le compte par défaut du système pour ce fournisseur, ou supprimez model_provider (ou définissez-le sur « openai ») avant d’ajouter un compte OAuth. Orca n’a pas modifié votre configuration.",
+    "codexCustomProviderPinned": "Orca ne peut pas ajouter de compte Codex OAuth tant que ~/.codex/config.toml impose le fournisseur personnalisé {{provider}}. Continuez d’utiliser la connexion au CLI Codex pour ce fournisseur, ou supprimez model_provider (ou définissez-le sur « openai ») avant d’ajouter un compte OAuth. Orca n’a pas modifié votre configuration.",
     "claudeCommandExited": "La commande Claude s’est terminée avec le code {{code}}.",
     "claudeCommandExitedWithoutCode": "La commande Claude s’est terminée avec un code inconnu.",
     "claudeSignInDenied": "La connexion à Claude a été refusée. Veuillez réessayer.",

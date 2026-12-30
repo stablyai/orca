@@ -606,6 +606,9 @@
       "copyCode": "Copy code",
       "waitingForPage": "Waiting for you to finish on the page",
       "signedInAs": "Signed in as {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI login"
     }
   },
   "agentHistory": {
@@ -2647,7 +2650,10 @@
       "noConflicts": "No conflicts"
     },
     "checkStatus": {
-      "cancelled": "Cancelled"
+      "cancelled": "Cancelled",
+      "actionRequired": "Action required",
+      "checksNeedAction_one": "{{count}} check needs action",
+      "checksNeedAction_other": "{{count}} checks need action"
     },
     "gitlabMergeState": {
       "mergedHint": "This merge request is already merged",
@@ -3746,7 +3752,7 @@
       "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
       "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
       "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
-      "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+      "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
       "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
       "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
       "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -8156,9 +8162,6 @@
       "reachGoogleUnknown": "Your Google account, as far as you allowed it when you signed in",
       "trust": "Add only people you’d trust at your keyboard.",
       "adviceHeading": "Before you share",
-      "fixOnlyMe": "Keep {{name}} to yourself",
-      "fixOnlyMeDetail": "Removes the people you added here.",
-      "fixOnlyMeAction": "Keep only me",
       "fixGoogle": "Turn off Google for {{name}}",
       "fixGoogleDetail": "For everyone, you included, from its next Google request.",
       "fixGoogleAction": "Turn off",
@@ -8167,10 +8170,7 @@
       "fixAskDetail": "{{name}} asks before more of its work. Whoever asked can still approve. Conversations already open keep their permission.",
       "fixAskDetailCodex": "Codex then works read-only until a request is approved. Whoever asked can still approve. Conversations already open keep their permission.",
       "fixAskAction": "Switch",
-      "fixOnlyMeConfirm": "Keep {{name}} to yourself?",
-      "fixOnlyMeConfirmDetail": "{{people}} can no longer ask {{name}}. Giving them access again asks you first.",
       "fixAskConfirm": "Start new conversations in Ask for approval?",
-      "fixOnlyMeFailed": "Couldn’t remove {{names}}. Try again.",
       "fixAskDone": "New conversations start in Ask for approval.",
       "undo": "Undo",
       "separateBot": "A separate bot for the team gets its own permission, Google switch and tools. It still runs on {{computer}} as you.",
@@ -8743,7 +8743,6 @@
         "updatePermissions": "Update Slack permissions…"
       },
       "mentionLinePlain": "Mention @{{name}} in a channel or DM.",
-      "replies": "Replies",
       "postAs": {
         "title": "Post as",
         "changeOn": "Change it on {{host}}",
@@ -8753,7 +8752,8 @@
         "linePlain": "When you reply to a Slack thread from Orca, it posts as {{name}}.",
         "approve": "Approve in Slack",
         "waitingOn": "Switching to {{name}} needs {{installer}} to approve in Slack.",
-        "waiting": "Switching to {{name}} needs approval in Slack."
+        "waiting": "Switching to {{name}} needs approval in Slack.",
+        "replyAs": "Your replies post as"
       },
       "token": {
         "open": "Get config token",
@@ -8798,6 +8798,9 @@
         "check": "Check again",
         "denied": "Slack didn’t allow this. Only your Slack admin can change that.",
         "noAnswer": "Your Slack admin hasn’t answered yet."
+      },
+      "owner": {
+        "yours": "Your Slack account is not linked. Link it on your computer."
       }
     },
     "cloudSignIn": {
@@ -9193,14 +9196,12 @@
       "retry": "Try again",
       "searching": "Searching…",
       "cancel": "Cancel",
-      "selectedHeading": "Selected",
       "incomplete": "Not everyone is listed. Search by name to find someone.",
       "searchIn": "Search people in {{workspace}}",
       "peopleIn": "People in {{workspace}}",
       "noOneNamed": "No one named “{{query}}” in {{workspace}}",
       "needsSlack": "Add {{name}} to Slack first to pick people from your workspace.",
       "noMatchDetail": "Members, guests and people from other organizations in {{workspace}}’s Slack can be added. Anyone else gets a private note to ask you.",
-      "add": "Add",
       "allAdded": "They can already ask",
       "needsUpdate": "To add people from {{services}}",
       "noneYet": "No one else to add yet"
@@ -9619,6 +9620,7 @@
       "agent": "Agent",
       "project": "Project",
       "unavailable": "Unavailable",
+      "updateNeeded": "Update needed",
       "workspace": "Workspace",
       "instructions": "Instructions",
       "runNow": "Run now",
@@ -10518,7 +10520,7 @@
     "codexLoginExited": "Codex login exited with code {{code}}.",
     "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
     "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
-    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the Codex CLI login for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
     "codexSignInTimedOut": "Codex sign-in took too long to finish. Please try again.",
     "codexSignInClosedEarly": "Codex sign-in didn't finish",
     "claudeCliNotFound": "Claude Code CLI not found. Install Claude Code and make sure `claude` is on your PATH (restart Orca if you just installed it), then try again.",

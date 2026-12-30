@@ -334,7 +334,11 @@ export function NativeChatUsageLimitCard({
               <>
                 {actions?.account ? <span className="contents">{actions.account}</span> : null}
                 {autoSwitchButton && shownClockAuto ? (
-                  <UsageLimitAutoSwitchButton auto={shownClockAuto} disabled={!actionable} />
+                  <UsageLimitAutoSwitchButton
+                    auto={shownClockAuto}
+                    agent={actions?.agent}
+                    disabled={!actionable}
+                  />
                 ) : shownClockAuto ? (
                   // Locally, a host still loading or yet to publish offers the setting as "off".
                   <UsageLimitAutoContinueTool
@@ -342,6 +346,7 @@ export function NativeChatUsageLimitCard({
                     autoTime={cancelAutoTime ?? autoTime}
                     ownResetTime={ownResetTime}
                     canAutoSwitch={showResumeMenu}
+                    agent={actions?.agent}
                     disabled={!actionable}
                     closing={closing}
                     portalOwnerId={portalOwnerId}

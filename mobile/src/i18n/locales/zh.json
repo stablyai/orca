@@ -68,6 +68,9 @@
       "enterCodeStep": "输入此代码",
       "waitingForPage": "正在等待你在页面上完成",
       "signedInAs": "已登录为 {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}} CLI 登录"
     }
   },
   "agentHistory": {
@@ -4114,7 +4117,10 @@
       "noConflicts": "没有冲突"
     },
     "checkStatus": {
-      "cancelled": "已取消"
+      "cancelled": "已取消",
+      "actionRequired": "需要操作",
+      "checksNeedAction_other": "{{count}} 项检查需要处理",
+      "checksNeedAction_one": "{{count}} 项检查需要处理"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} 未关联到开放的 PR",
@@ -4495,7 +4501,7 @@
       "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
       "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
       "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
-      "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
+      "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
       "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
       "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
       "permissionCheckUnavailable": "{{agent}} 无法检查工具权限。部分操作未运行。你可以在此聊天中继续。",
@@ -6840,6 +6846,7 @@
       "agent": "智能体",
       "project": "项目",
       "unavailable": "不可用",
+      "updateNeeded": "需要更新",
       "workspace": "工作区",
       "edit": "编辑",
       "deleteAutomation": "删除自动化",
@@ -8596,9 +8603,6 @@
       "reachGoogleUnknown": "你的 Google 账户，在你登录时授权的范围内",
       "trust": "只添加你放心把键盘交给对方的人",
       "adviceHeading": "分享之前",
-      "fixOnlyMe": "让 {{name}} 仅供你自己使用",
-      "fixOnlyMeDetail": "移除你在此处添加的人",
-      "fixOnlyMeAction": "仅保留我",
       "fixGoogle": "为 {{name}} 关闭 Google",
       "fixGoogleDetail": "对所有人（包括你）生效，从它的下一次 Google 请求开始",
       "fixGoogleAction": "关闭",
@@ -8607,10 +8611,7 @@
       "fixAskDetail": "{{name}} 会在更多操作前先征求批准。提问的人仍可批准。已打开的对话保留原有权限",
       "fixAskDetailCodex": "之后 Codex 将以只读方式工作，直到请求获得批准。提问的人仍可批准。已打开的对话保留原有权限",
       "fixAskAction": "切换",
-      "fixOnlyMeConfirm": "要让 {{name}} 仅供你自己使用吗？",
-      "fixOnlyMeConfirmDetail": "{{people}} 将无法再向 {{name}} 提问。再次授予他们访问权限时会先征求你的确认",
       "fixAskConfirm": "要让新对话以“请求批准”模式开始吗？",
-      "fixOnlyMeFailed": "无法移除 {{names}}。请重试",
       "fixAskDone": "新对话将以“请求批准”模式开始",
       "undo": "撤销",
       "separateBot": "为团队单独创建的 bot 拥有自己的权限、Google 开关和工具。它仍会以你的身份在 {{computer}} 上运行",
@@ -9183,7 +9184,6 @@
         "updatePermissions": "更新 Slack 权限…"
       },
       "mentionLinePlain": "在频道或私信中提及 @{{name}}",
-      "replies": "回复",
       "postAs": {
         "title": "发布身份",
         "changeOn": "在 {{host}} 上更改",
@@ -9193,7 +9193,8 @@
         "linePlain": "你从 Orca 回复 Slack 话题时，会以 {{name}} 的身份发布",
         "approve": "在 Slack 中批准",
         "waitingOn": "切换为 {{name}} 需要 {{installer}} 在 Slack 中批准",
-        "waiting": "切换为 {{name}} 需要在 Slack 中获得批准"
+        "waiting": "切换为 {{name}} 需要在 Slack 中获得批准",
+        "replyAs": "你的回复发布身份"
       },
       "token": {
         "open": "获取配置令牌",
@@ -9238,6 +9239,9 @@
         "check": "重新检查",
         "denied": "Slack 未允许此操作。只有你的 Slack 管理员才能更改。",
         "noAnswer": "你的 Slack 管理员尚未答复。"
+      },
+      "owner": {
+        "yours": "你的 Slack 账户未关联。请在电脑上关联。"
       }
     },
     "cloudSignIn": {
@@ -9737,14 +9741,12 @@
       "retry": "重试",
       "searching": "正在搜索…",
       "cancel": "取消",
-      "selectedHeading": "已选择",
       "incomplete": "此处未列出所有人。可按名字搜索来查找",
       "searchIn": "在 {{workspace}} 中搜索人员",
       "peopleIn": "{{workspace}} 中的人员",
       "noOneNamed": "{{workspace}} 中没有名为“{{query}}”的人",
       "needsSlack": "请先将 {{name}} 添加到 Slack，才能从你的工作区中选择人员",
       "noMatchDetail": "可以添加 Slack 工作区 {{workspace}} 中的成员、访客以及来自其他组织的人员。其他人会收到一条私密提示，可借此向你申请访问权限",
-      "add": "添加",
       "allAdded": "他们已经可以提问",
       "noneYet": "暂时没有其他人可添加",
       "needsUpdate": "更新后即可添加来自 {{services}} 的人员"
@@ -10518,7 +10520,7 @@
     "codexLoginExited": "Codex 登录已退出，退出代码为 {{code}}。",
     "codexLoginExitedWithoutCode": "Codex 登录已退出，退出代码未知。",
     "codexLoginWithoutEmail": "Codex 登录已完成，但 Orca 无法解析账户邮箱。",
-    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用系统默认账户，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
+    "codexCustomProviderPinned": "~/.codex/config.toml 指定了自定义提供商 {{provider}}，因此 Orca 无法添加 Codex OAuth 账户。请继续为此提供商使用Codex CLI 登录，或在添加 OAuth 账户前移除 model_provider（或将其设为 \"openai\"）。Orca 未更改你的配置。",
     "codexSignInTimedOut": "Codex 登录等待超时，请重试",
     "codexSignInClosedEarly": "Codex 登录未完成",
     "claudeCliNotFound": "找不到 Claude Code CLI。请安装 Claude Code，并确保 `claude` 位于 PATH 中（如果刚刚安装，请重启 Orca），然后重试。",
