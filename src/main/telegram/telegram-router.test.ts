@@ -514,7 +514,7 @@ describe('TelegramRouter', () => {
     ])
   })
 
-  it('keeps nothing of its own, an anonymous admin, a DM, a paused bot or an old message', async () => {
+  it('keeps nothing of its own, an anonymous admin, a DM, a paused bot, a status line or an old message', async () => {
     const { bot, chat, date, rex, say, scoutId, seen } = withOtherBots()
     bot.telegramBots = [scoutId, '100003003'].map((telegramBotId) => ({
       telegramBotId,
@@ -529,6 +529,7 @@ describe('TelegramRouter', () => {
     await say(rex, 'paused')
     bot.paused = false
     await say(rex, 'just now')
+    await say(rex, 'Working on it…')
     expect(await seen()).toEqual(['no_access Rex (bot): just now'])
     expect(await seen({ chat: { id: rex.id, type: 'group' } })).toEqual([])
   })

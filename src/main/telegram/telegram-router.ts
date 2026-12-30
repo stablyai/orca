@@ -1,6 +1,7 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { isTooOldToAnswer } from '../local-connectors/message-age'
+import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
 import { botTelegramBots, type Bot } from '../../shared/bot-types'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
@@ -243,7 +244,8 @@ export class TelegramRouter {
       )
     if (decision.kind !== 'admit') {
       // A paused bot keeps nothing, so no paused message reaches a later request's context.
-      if (!bot.paused) {
+      // Nor another assistant's status line, which is gone once it has answered.
+      if (!bot.paused && !(author.fromBot && rawText === WORKING_TEXT)) {
         hear(author.fromBot)
       }
       // Another bot's is only context for a person's request: it starts and answers nothing.
