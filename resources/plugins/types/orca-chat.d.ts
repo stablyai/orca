@@ -145,13 +145,13 @@ declare module 'orca/chat' {
     remove?(at: MessageAt, signal: AbortSignal): Promise<Result>
   }
 
-  // Orca does not call the parts below yet.
-
-  // A sign that the bot is on it.
+  // A sign that the bot is on it, on the question. Renew one that fades until `on` is false.
 
   export interface Connection {
     busy?(at: MessageAt, on: boolean, signal: AbortSignal): Promise<Result> // at: the question
   }
+
+  // Orca does not call the parts below yet.
 
   // Files in and out.
 
