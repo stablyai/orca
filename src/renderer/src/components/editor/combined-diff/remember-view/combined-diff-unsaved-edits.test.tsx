@@ -209,6 +209,8 @@ async function reloadUnderEditor(
   })
   result.current.modifiedEditorsRef.current.set(0, editor)
   prepare?.(editor)
+  // Focus would paint the editor, which the canvas stub cannot do either.
+  vi.spyOn(editor, 'hasTextFocus').mockReturnValue(true)
   vi.stubGlobal('api', {
     git: { diff: async () => ({ ...savedDiff, modifiedContent: 'agent\n' }) }
   })

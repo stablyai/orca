@@ -92,7 +92,7 @@ export function reloadedContentGeneration(
   // An open note still needs one: the swap is what moves the note with its line.
   const keepsEditor = current.loading
     ? generation === 0
-    : openEditor !== undefined &&
+    : openEditor?.hasTextFocus() === true &&
       !hasOpenDiffCommentDraft(openEditor) &&
       canEditorTakeReload(openEditor.getModel(), current, next)
   if (keepsEditor) {
