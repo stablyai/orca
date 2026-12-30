@@ -173,7 +173,11 @@ export function clearOwnerMessages(refs: readonly { hostId: ExecutionHostId; id:
       const settle = (cleared: boolean): void => {
         batch.forEach((id) => clearing.delete(refKey(hostId, id)))
         const read = reads.get(hostId)
-        if (cleared && read?.list) {
+        // Nobody listens any more: publishing now would turn the pending snapshot into an empty one.
+        if (!read) {
+          return
+        }
+        if (cleared && read.list) {
           const gone = new Set(batch)
           read.list = { ...read.list, messages: read.list.messages.filter((m) => !gone.has(m.id)) }
         }
