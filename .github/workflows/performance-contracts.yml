@@ -39,7 +39,7 @@ jobs:
         with:
           persist-credentials: false
 
-          ref: b13d6e10335de4df1ed843b93f56bf6725e38f1b
+          ref: d0190d60bb3d7793926d854a98a7b23099cb0a97
           fetch-depth: 2
       - uses: ./.github/actions/install-node-dependencies
         with:
@@ -50,8 +50,8 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = b13d6e10335de4df1ed843b93f56bf6725e38f1b
-          test "$(git rev-parse HEAD~1)" = bbe69eb0abb81fd71e05ba8bd6fbfa097e7459fa
+          test "$(git rev-parse HEAD)" = d0190d60bb3d7793926d854a98a7b23099cb0a97
+          test "$(git rev-parse HEAD~1)" = abed30eda1712e0af9890e7c6875a23aa3456e0e
           export RUNDIR="$RUNNER_TEMP/comparison"
           mkdir -p "$RUNDIR"
           cat > "$RUNDIR/measure.py" <<'PROBE'
@@ -149,7 +149,7 @@ jobs:
            write('.gitignore','/node_modules/\n/out/\n/src/packages/pkg/dist/\n.env*\n')
            write('node_modules/.pnpm/lock.yaml','version: 1\n')
            write('src/packages/pkg/package.json','{}\n');write('src/packages/pkg/dist/index.js')
-           for(const f of ['docs/page.md','tests/e2e/main.ts','src/share.ts','src/shared/a.ts','src/shared/marker.ts','src/shared/a.test.ts','src/cli/entry.ts','src/main/here.ts','src/main.jsx','src/maintain/a.ts','src/renderer/x.tsx','src/renderer/src/i18n/keys.ts','src/renderer/src/i18n.ts','src/renderer/a.txt','src/MainOther/file.ts','src/main-x/f.ts','src/màin/u.ts','nested/src/main/f.ts','config/build-plugins/test.ts','src/utils/file with spaces.ts','src/cli.spec.mjs','src/packages/pkg/changed.js'])write(f)
+           for(const f of ['docs/page.md','mobile/x.ts','.github/scripts/build.mjs','apps/mobile/x.ts','docs.ts','tests.ts','mobile-extras/x.ts','test/main.ts','docs/cli/x.ts','.github-test/release.yml','nested/docs/file.ts','tests/e2e/main.ts','src/share.ts','src/shared/a.ts','src/shared/marker.ts','src/shared/a.test.ts','src/cli/entry.ts','src/main/here.ts','src/main.jsx','src/maintain/a.ts','src/renderer/x.tsx','src/renderer/src/i18n/keys.ts','src/renderer/src/i18n.ts','src/renderer/a.txt','src/MainOther/file.ts','src/main-x/f.ts','src/màin/u.ts','nested/src/main/f.ts','config/build-plugins/test.ts','src/utils/file with spaces.ts','src/cli.spec.mjs','src/packages/pkg/changed.js'])write(f)
            git('add','.')
            const tree=git('write-tree').trim()
            const commit=git('-c','user.name=Local Fixture','-c','user.email=test@example.invalid','commit-tree',tree,'-m','Inputs').trim()
@@ -166,14 +166,15 @@ jobs:
            remove('src/shared/a.ts')
            write('src/cli/new.ts');write('src/main/new.ts');write('src/renderer/new.tsx');write('src/shared/new.ts')
            write('src/packages/pkg/dist/index.js','export const built=1\n');write('.env.local','VITE_DEMO=1\n')
-           if(process.platform==='linux'){write('src/Main/a.ts');write('src/cli/b\tn.ts');write('src/cli\nentry.ts');write('src/cli-extra/文件名.ts')}
-           same('dirty and untracked')
+           if(process.platform==='linux'){write('src/Main/a.ts');write('Mobile/case.ts');write('Docs/Docs.md');write('src/cli/b\tn.ts');write('src/cli\nentry.ts');write('src/cli-extra/文件名.ts')}
+           write('mobile/x.ts','changed');write('docs/added.ts');remove('.github/scripts/build.mjs');write('tests/new.ts');write('tests.ts','const x = 1');same('dirty and untracked')
            for(const key of ['GIT_LITERAL_PATHSPECS','GIT_ICASE_PATHSPECS','GIT_GLOB_PATHSPECS','GIT_NOGLOB_PATHSPECS']){
             const original=process.env[key]
             try{process.env[key]='1';same(key)}finally{if(original===undefined)delete process.env[key];else process.env[key]=original}
            }
            git('config','core.ignorecase','true');same('case insensitive index')
            git('config','core.ignorecase',process.platform==='linux'?'false':'true')
+           git('mv','mobile','mobile-old');write('mobile');same('regular file at directory path')
            const tracked=execFileSync('git',['ls-files','-z'],{encoding:'utf8',maxBuffer:2**26}).split('\0').filter(Boolean)
            for(const file of tracked)for(const t of targets)assert.equal(a.isInput(t,file),b.isInput(t,file),file)
            console.log('PASS',pairs,'exact maps and keys,',tracked.length*3,'tracked input decisions')
