@@ -29335,6 +29335,10 @@
     },
     "usage": {
       "otherAccount": "其他帳戶"
+    },
+    "cliLogin": {
+      "add": "加入 Orca",
+      "addHint": "再登入一次，自動切換即可使用此帳戶。"
     }
   },
   "fileSearch": {

@@ -29609,6 +29609,10 @@
     },
     "usage": {
       "otherAccount": "Autre compte"
+    },
+    "cliLogin": {
+      "add": "Ajouter à Orca",
+      "addHint": "Connectez-vous une fois de plus pour que le changement automatique puisse utiliser ce compte."
     }
   },
   "osDocumentOpen": {
