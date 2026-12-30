@@ -188,7 +188,13 @@ export function createAutomationHostCache(
         record.request = request
       }
     },
-    pendingRequest: (ref) => records.get(hostStableKey(ref))?.request ?? null,
+    pendingRequest: (ref) => {
+      const record = records.get(hostStableKey(ref))
+      // Why: after a membership change the answer cannot commit, so the entry has to be asked again.
+      return record?.catalogGeneration === catalogGenerationOf(ref.authority)
+        ? record.request
+        : null
+    },
     abandonRequest: (fence) => {
       const record = records.get(fence.stableKey)
       if (!record || record.requestGeneration !== fence.requestGeneration) {
@@ -206,7 +212,12 @@ export function createAutomationHostCache(
         record.attempt = 0
         record.error = null
         if (input.orphanCount !== undefined && input.orphanCount !== null) {
-          record.orphanCount = input.orphanCount
+          // The count is the authority's: an evicted orphan entry must not take the newest one along, or an older one brings that entry back without end.
+          for (const entry of records.values()) {
+            if (entry.authorityKey === record.authorityKey) {
+              entry.orphanCount = input.orphanCount
+            }
+          }
         }
       }),
     // Why: a failed refresh keeps the last good rows readable and records the error beside them.
