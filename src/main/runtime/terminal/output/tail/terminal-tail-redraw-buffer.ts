@@ -12,6 +12,13 @@ import {
 } from './terminal-tail-line-controls'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
 import {
+  EMPTY_CUT_RANGES,
+  EMPTY_CUT_RANGE_MAP,
+  clipCutRanges,
+  prefixCutRanges,
+  type RetainedCutRange
+} from './terminal-tail-cut-ranges'
+import {
   eraseRetainedRow,
   retainedRow,
   retainedRowSnapshot,
@@ -19,11 +26,11 @@ import {
   type RetainedTerminalRow
 } from './terminal-tail-redraw-row'
 
-function rowStartsCut(
+function rowCutRanges(
   index: number,
-  previousCompletedCutRows: readonly number[] | undefined
-): boolean {
-  return previousCompletedCutRows !== undefined && previousCompletedCutRows.includes(index)
+  previousCutRanges: ReadonlyMap<number, readonly RetainedCutRange[]> | undefined
+): readonly RetainedCutRange[] {
+  return previousCutRanges?.get(index) ?? EMPTY_CUT_RANGES
 }
 
 function recordCompletedCut(offsets: number[], cut: boolean, lineOffset: number): void {
@@ -36,39 +43,45 @@ function retainedCompletedCutOffsets(offsets: readonly number[], droppedLines: n
   return offsets.filter((offset) => offset >= droppedLines)
 }
 
-function cutRowIndexes(rows: readonly { cut: boolean }[], removedPrefix: number): number[] {
-  const indexes: number[] = []
+function completedRowCutRanges(
+  rows: readonly { cutRanges: readonly RetainedCutRange[] }[],
+  removedPrefix: number
+): ReadonlyMap<number, readonly RetainedCutRange[]> {
+  let rangesByRow: Map<number, readonly RetainedCutRange[]> | null = null
   for (let index = removedPrefix; index < rows.length; index += 1) {
-    if (rows[index]!.cut) {
-      indexes.push(index - removedPrefix)
+    const ranges = rows[index]!.cutRanges
+    if (ranges.length > 0) {
+      rangesByRow ??= new Map()
+      rangesByRow.set(index - removedPrefix, ranges)
     }
   }
-  return indexes
+  return rangesByRow ?? EMPTY_CUT_RANGE_MAP
 }
 
 export function appendNormalizedToMultilineTailBufferUnwindowed(
   previousLines: string[],
   boundedPreviousPartialLine: string,
   normalizedChunk: string,
-  previousPartialLineCut: boolean,
+  previousPartialLineCutRanges: readonly RetainedCutRange[],
   previousRedrawCursor: RetainedTailRedrawCursor | null,
-  previousCompletedCutRows?: readonly number[]
+  previousCutRanges?: ReadonlyMap<number, readonly RetainedCutRange[]>
 ): {
   lines: string[]
   partialLine: string
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   partialLineCut: boolean
+  partialLineCutRanges: readonly RetainedCutRange[]
   newlyCompletedCutLineOffsets: number[]
-  lineCutIndexes: number[]
+  lineCutRanges: ReadonlyMap<number, readonly RetainedCutRange[]>
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
 } {
-  const partialRow = retainedRow(boundedPreviousPartialLine, false, previousPartialLineCut)
+  const partialRow = retainedRow(boundedPreviousPartialLine, false, previousPartialLineCutRanges)
   const rows: RetainedTerminalRow[] = [
     ...previousLines.map((line, index) =>
-      retainedRow(line, true, rowStartsCut(index, previousCompletedCutRows))
+      retainedRow(line, true, rowCutRanges(index, previousCutRanges))
     ),
     partialRow
   ]
@@ -82,7 +95,7 @@ export function appendNormalizedToMultilineTailBufferUnwindowed(
   let newlyCompletedLineCharacters = 0
   let newlyCompletedLineStart = 0
   let droppedCompletedLines = 0
-  let truncated = previousPartialLineCut
+  let truncated = previousPartialLineCutRanges.length > 0
   let droppedLeadingRows = false
 
   const retainNewlyCompletedLine = (line: string): void => {
@@ -248,7 +261,8 @@ function finalizeRetainedTerminalRows(input: {
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   partialLineCut: boolean
-  lineCutIndexes: number[]
+  partialLineCutRanges: readonly RetainedCutRange[]
+  lineCutRanges: ReadonlyMap<number, readonly RetainedCutRange[]>
   droppedLeadingRows: boolean
   newCompleteLines: number
   newlyCompletedLines: string[]
@@ -269,7 +283,7 @@ function finalizeRetainedTerminalRows(input: {
         ? retainPartialLineBlanks(row.text)
         : retainedRowSnapshot(row),
     completed: row.completed,
-    cut: row.cut
+    cutRanges: row.cutRanges
   }))
 
   if (retainedRows.length > MAX_TAIL_LINES + 1) {
@@ -309,18 +323,21 @@ function finalizeRetainedTerminalRows(input: {
   const completedRows = lastRow && !lastRow.completed ? retainedRows.slice(0, -1) : retainedRows
   let lines = completedRows.map((row) => row.text)
 
-  let partialLineCut = lastRow !== undefined && !lastRow.completed && lastRow.cut
+  let partialLineCutRanges =
+    lastRow !== undefined && !lastRow.completed
+      ? clipCutRanges(lastRow.cutRanges, lastRow.text.length)
+      : EMPTY_CUT_RANGES
   if (partialLine.length > MAX_TAIL_PARTIAL_CHARS) {
     partialLine = sliceTailAtCodeUnitLimit(partialLine, MAX_TAIL_PARTIAL_CHARS)
     truncated = true
-    partialLineCut = true
+    partialLineCutRanges = prefixCutRanges(partialLine.length)
   }
   if (lines.length > MAX_TAIL_LINES) {
     lines = lines.slice(lines.length - MAX_TAIL_LINES)
     truncated = true
     droppedLeadingRows = true
   }
-  const lineCutIndexes = cutRowIndexes(completedRows, completedRows.length - lines.length)
+  const lineCutRanges = completedRowCutRanges(completedRows, completedRows.length - lines.length)
   const outputRowCount = lines.length + 1
   const defaultCursorRow = outputRowCount - 1
   const redrawCursor =
@@ -333,12 +350,13 @@ function finalizeRetainedTerminalRows(input: {
 
   return {
     lines,
-    lineCutIndexes,
+    lineCutRanges,
     // Only partial lines accumulate backing slices across frames; written runs already own storage, and owning rows adds 20–36% TUI cost.
     partialLine: ownRetainedString(partialLine),
     redrawCursor,
     truncated,
-    partialLineCut,
+    partialLineCut: partialLineCutRanges.length > 0,
+    partialLineCutRanges,
     droppedLeadingRows,
     newCompleteLines,
     newlyCompletedLines

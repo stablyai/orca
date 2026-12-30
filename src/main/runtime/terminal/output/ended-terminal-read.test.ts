@@ -284,6 +284,19 @@ it('clears cut state when overwrite and erase together remove all cut content', 
   })
 })
 
+it('preserves cut column ranges across redraw chunks', async () => {
+  const { runtime, handle } = await terminalThatPrinted('')
+  runtime.parts.ingestion.onPtyData('pty-1', 'x'.repeat(5_000), 2)
+  runtime.parts.ingestion.onPtyData('pty-1', '\n', 3)
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[A\rdone', 4)
+  runtime.parts.ingestion.onPtyData('pty-1', '\x1b[K\n', 5)
+
+  expect(await runtime.parts.queries.readTerminal(handle, { cursor: 1 })).toMatchObject({
+    tail: ['done'],
+    truncated: false
+  })
+})
+
 it('shifts cut line markers when a continued pane or handle raises its line count', () => {
   const pty = {
     tailLinesTotal: 0,

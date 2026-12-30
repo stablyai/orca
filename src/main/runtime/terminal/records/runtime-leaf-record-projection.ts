@@ -39,6 +39,7 @@ export const RUNTIME_LEAF_PTY_FACT_FIELDS = [
   'tailTruncated',
   'tailLinesTotal',
   'tailCutLineNumbers',
+  'tailPartialLineCutRanges',
   'tailPreview',
   'waitBlockedAt',
   'lastAgentStatus',

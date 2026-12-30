@@ -68,6 +68,7 @@ export function buildSyncedLeafRecord(input: SyncLeafRecordInput): RuntimeLeafRe
     tailTruncated: tailSource?.tailTruncated ?? false,
     tailLinesTotal: tailSource?.tailLinesTotal ?? 0,
     tailCutLineNumbers: tailSource?.tailCutLineNumbers ?? [],
+    tailPartialLineCutRanges: tailSource?.tailPartialLineCutRanges ?? [],
     tailPreview: tailSource ? tailSource.tailPreview : '',
     waitBlockedAt: tailSource?.waitBlockedAt ?? null,
     lastAgentStatus: tailSource?.lastAgentStatus ?? null,

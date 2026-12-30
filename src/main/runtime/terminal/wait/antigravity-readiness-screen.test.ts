@@ -82,6 +82,7 @@ function makePty(overrides: Partial<RuntimePtyWorktreeRecord> = {}): RuntimePtyW
     tailTruncated: false,
     tailLinesTotal: 0,
     tailCutLineNumbers: [],
+    tailPartialLineCutRanges: [],
     tailPreview: null,
     waitBlockedAt: null,
     ...overrides

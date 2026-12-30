@@ -124,6 +124,7 @@ export class TerminalChunkTails {
     leaf.tailTruncated = pty.tailTruncated
     leaf.tailLinesTotal = pty.tailLinesTotal
     leaf.tailCutLineNumbers = pty.tailCutLineNumbers
+    leaf.tailPartialLineCutRanges = pty.tailPartialLineCutRanges
     leaf.tailPreview = pty.tailPreview
     leaf.waitBlockedAt = pty.waitBlockedAt
     // The PTY's wait scan is throttled: copying undefined makes the leaf work its own out next chunk.
@@ -187,13 +188,15 @@ function appendToTail(
 ): void {
   const previousLinesTotal = record.tailLinesTotal
   const previousLineCut = record.tailCutLineNumbers.at(-1) === previousLinesTotal
+  const previousPartialCut =
+    record.tailPartialLineCutRanges.length > 0 ? record.tailPartialLineCutRanges : previousLineCut
   const tail = appendNormalizedToTailBuffer(
     record.tailBuffer,
     record.tailPartialLine,
     normalized.text,
     record.tailRedrawCursor,
     normalized.hasVerticalControl,
-    previousLineCut,
+    previousPartialCut,
     record
   )
   const transcript = appendCompletedTerminalTranscript(
@@ -207,6 +210,7 @@ function appendToTail(
   record.tailTranscriptBuffer = transcript.lines
   record.tailTranscriptChars = transcript.characters
   record.tailPartialLine = tail.partialLine
+  record.tailPartialLineCutRanges = tail.partialLineCutRanges
   record.tailRedrawCursor = tail.redrawCursor
   record.tailTruncated = record.tailTruncated || tail.truncated || transcript.truncated
   let cutLineNumbers = record.tailCutLineNumbers.filter(

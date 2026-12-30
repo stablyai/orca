@@ -1,9 +1,8 @@
 import { ownRetainedString } from '#shared/text/own-retained-string'
 import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
+import type { RetainedCutRange } from './terminal-tail-cut-ranges'
 
 // Splice strings once per run; unchanged/revisited rows reuse cached newline snapshots.
-export type RetainedCutRange = { start: number; end: number }
-
 export type RetainedTerminalRow = {
   text: string
   /** Right-trimmed snapshot; null after a content change. */
@@ -20,10 +19,19 @@ export type RetainedTerminalRow = {
   cutRanges: RetainedCutRange[]
 }
 
-export function retainedRow(text: string, completed: boolean, cut = false): RetainedTerminalRow {
+export function retainedRow(
+  text: string,
+  completed: boolean,
+  cutRanges: readonly RetainedCutRange[] = []
+): RetainedTerminalRow {
   // A carried row may be a snapshot that slices up to twice its length.
-  const cutRanges: RetainedCutRange[] =
-    cut && text.length > 0 ? [{ start: 0, end: text.length }] : []
+  const retainedCutRanges =
+    cutRanges.length > 0 && text.length > 0
+      ? cutRanges
+          .slice()
+          .map((range) => ({ start: range.start, end: Math.min(range.end, text.length) }))
+          .filter((range) => range.end > range.start)
+      : []
   return {
     text,
     snapshot: null,
@@ -31,8 +39,8 @@ export function retainedRow(text: string, completed: boolean, cut = false): Reta
     blankPrefix: 0,
     backing: 2 * text.length,
     completed,
-    cut: cutRanges.length > 0,
-    cutRanges
+    cut: retainedCutRanges.length > 0,
+    cutRanges: retainedCutRanges
   }
 }
 

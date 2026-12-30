@@ -1,6 +1,12 @@
 import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { MAX_TAIL_LINES } from './terminal-tail-limits'
 import {
+  EMPTY_CUT_RANGE_MAP,
+  EMPTY_CUT_RANGES,
+  cutRangesEqual,
+  type RetainedCutRange
+} from './terminal-tail-cut-ranges'
+import {
   handleAliasedTerminalLineRingWrite,
   type TerminalLineRingOwner
 } from './terminal-ring-ownership'
@@ -30,7 +36,7 @@ export class TerminalLineRing {
   private _revision = 0
   private readonly sentinels: TerminalRingSentinelIndex | null
   private cachedArray: string[] | null = null
-  private cutSeqs: Set<number> | null = null
+  private cutSeqs: Map<number, readonly RetainedCutRange[]> | null = null
   private lineScan: {
     tests: readonly LineTest[]
     found: { scannedTo: number; last: number }[]
@@ -85,22 +91,22 @@ export class TerminalLineRing {
     return this.slots[(this.head + index) & this.mask]!
   }
 
-  cutAt(index: number): boolean {
-    return this.cutSeqs?.has(this._baseSeq + index) ?? false
+  cutRangesAt(index: number): readonly RetainedCutRange[] {
+    return this.cutSeqs?.get(this._baseSeq + index) ?? EMPTY_CUT_RANGES
   }
 
-  cutIndexes(): number[] {
+  cutRangeMap(): ReadonlyMap<number, readonly RetainedCutRange[]> {
     if (this.cutSeqs === null || this.cutSeqs.size === 0) {
-      return []
+      return EMPTY_CUT_RANGE_MAP
     }
-    const indexes: number[] = []
-    for (const seq of this.cutSeqs) {
+    const map = new Map<number, readonly RetainedCutRange[]>()
+    for (const [seq, ranges] of this.cutSeqs) {
       const index = seq - this._baseSeq
       if (index >= 0 && index < this._length) {
-        indexes.push(index)
+        map.set(index, ranges)
       }
     }
-    return indexes.sort((left, right) => left - right)
+    return map.size > 0 ? map : EMPTY_CUT_RANGE_MAP
   }
 
   slice(start: number = 0, end: number = this._length): string[] {
@@ -129,7 +135,10 @@ export class TerminalLineRing {
       return false
     }
     for (let i = 0; i < this._length; i += 1) {
-      if (this.at(i) !== other.at(i) || this.cutAt(i) !== other.cutAt(i)) {
+      if (
+        this.at(i) !== other.at(i) ||
+        !cutRangesEqual(this.cutRangesAt(i), other.cutRangesAt(i))
+      ) {
         return false
       }
     }
@@ -149,7 +158,7 @@ export class TerminalLineRing {
     copy._totalChars = this._totalChars
     copy._rightTrimmed = this._rightTrimmed
     copy._baseSeq = this._baseSeq
-    copy.cutSeqs = this.cutSeqs === null ? null : new Set(this.cutSeqs)
+    copy.cutSeqs = this.cutSeqs === null ? null : new Map(this.cutSeqs)
     if (this.sentinels !== null) {
       Object.assign(copy.sentinels!, this.sentinels.clone())
     }
@@ -163,7 +172,7 @@ export class TerminalLineRing {
     maxChars: number,
     charCapPartialChars: number | null,
     appendedRightTrimmed: boolean = true,
-    appendedCutIndexes?: readonly number[]
+    appendedCutRanges?: ReadonlyMap<number, readonly RetainedCutRange[]>
   ): boolean {
     this.assertMutable()
     const existingLen = this._length
@@ -212,11 +221,11 @@ export class TerminalLineRing {
       if (!appendedRightTrimmed) {
         this._rightTrimmed = false
       }
-      if (appendedCutIndexes !== undefined && appendedCutIndexes.length > 0) {
-        const cutSeqs = (this.cutSeqs ??= new Set())
-        for (const index of appendedCutIndexes) {
-          if (index >= appendedStart && index < appended.length) {
-            cutSeqs.add(appendStartSeq + index - appendedStart)
+      if (appendedCutRanges !== undefined && appendedCutRanges.size > 0) {
+        const cutSeqs = (this.cutSeqs ??= new Map())
+        for (const [index, ranges] of appendedCutRanges) {
+          if (index >= appendedStart && index < appended.length && ranges.length > 0) {
+            cutSeqs.set(appendStartSeq + index - appendedStart, ranges)
           }
         }
       }
@@ -233,7 +242,7 @@ export class TerminalLineRing {
     maxLines: number,
     maxChars: number,
     charCapPartialChars: number | null,
-    replacementCutIndexes?: readonly number[]
+    replacementCutRanges?: ReadonlyMap<number, readonly RetainedCutRange[]>
   ): boolean {
     this.assertMutable()
     const clampedPrefix = Math.max(0, Math.min(prefixLength, this._length))
@@ -257,7 +266,7 @@ export class TerminalLineRing {
       maxChars,
       charCapPartialChars,
       true,
-      replacementCutIndexes
+      replacementCutRanges
     )
     this.contentChanged()
     return truncated
@@ -270,11 +279,11 @@ export class TerminalLineRing {
     maxChars: number,
     charCapPartialChars: number | null,
     rightTrimmed: boolean = true,
-    cutIndexes?: readonly number[]
+    cutRanges?: ReadonlyMap<number, readonly RetainedCutRange[]>
   ): boolean {
     this.assertMutable()
     this.resetSlots(this._length, true)
-    return this.append(lines, maxLines, maxChars, charCapPartialChars, rightTrimmed, cutIndexes)
+    return this.append(lines, maxLines, maxChars, charCapPartialChars, rightTrimmed, cutRanges)
   }
 
   hasSentinelMatch(): boolean {
@@ -412,7 +421,7 @@ export class TerminalLineRing {
     if (this.cutSeqs === null) {
       return
     }
-    for (const cutSeq of this.cutSeqs) {
+    for (const cutSeq of this.cutSeqs.keys()) {
       if (cutSeq >= seq) {
         this.cutSeqs.delete(cutSeq)
       }

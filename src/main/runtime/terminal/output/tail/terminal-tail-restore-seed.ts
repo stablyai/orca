@@ -9,6 +9,12 @@ import {
 import { appendNormalizedToTailBuffer } from './terminal-tail-buffer'
 import { applyTerminalLineControls } from './terminal-tail-line-controls'
 import { appendCompletedTerminalTranscript } from './terminal-tail-state'
+import {
+  EMPTY_CUT_RANGES,
+  clipCutRanges,
+  prefixCutRanges,
+  type RetainedCutRange
+} from './terminal-tail-cut-ranges'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
 
 export type RestoredTerminalTailSeed = {
@@ -20,6 +26,7 @@ export type RestoredTerminalTailSeed = {
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   cutLineNumbers: readonly number[]
+  partialLineCutRanges: readonly RetainedCutRange[]
   linesTotal: number
   preview: string | null
 }
@@ -35,6 +42,7 @@ export type RestorableTerminalTailRecord = {
   tailTruncated: boolean
   tailLinesTotal: number
   tailCutLineNumbers: readonly number[]
+  tailPartialLineCutRanges: readonly RetainedCutRange[]
   tailPreview: string | null
 }
 
@@ -68,6 +76,7 @@ export function applyRestoredTerminalTailSeed(
   record.tailTruncated = seed.truncated
   const lineOffset = Math.max(0, record.tailLinesTotal - seed.linesTotal)
   record.tailCutLineNumbers = seed.cutLineNumbers.map((lineNumber) => lineNumber + lineOffset)
+  record.tailPartialLineCutRanges = seed.partialLineCutRanges
   // A terminal continuing a dormant pane's line cursors already counted these lines.
   record.tailLinesTotal = Math.max(record.tailLinesTotal, seed.linesTotal)
   record.tailPreview = seed.preview
@@ -97,15 +106,19 @@ export function applyRestoredTerminalTailSeedToTargets(
   return seedAttachedToPty
 }
 
-function restoreCutPartialSurvived(
+function restoreCutPartialRanges(
   cutPartialStart: boolean,
   normalizedText: string,
   partialLine: string
-): boolean {
+): readonly RetainedCutRange[] {
   if (!cutPartialStart || partialLine.length === 0) {
-    return false
+    return EMPTY_CUT_RANGES
   }
-  return applyTerminalLineControls(normalizedText, normalizedText.length).cutContentSurvived
+  return clipCutRanges(
+    applyTerminalLineControls(normalizedText, prefixCutRanges(normalizedText.length))
+      .cutContentRanges,
+    partialLine.length
+  )
 }
 
 export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTailSeed | null {
@@ -142,11 +155,13 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     tail.newlyCompletedLines,
     tail.newCompleteLines
   )
-  const cutPartialSurvived = restoreCutPartialSurvived(
+  const restoreCutRanges = restoreCutPartialRanges(
     cutPartialStart,
     normalized.text,
     tail.partialLine
   )
+  const partialLineCutRanges =
+    tail.partialLineCutRanges.length > 0 ? tail.partialLineCutRanges : restoreCutRanges
   return {
     lines: tail.lines,
     transcriptLines: transcript.lines,
@@ -157,8 +172,9 @@ export function buildRestoredTerminalTailSeed(text: string): RestoredTerminalTai
     truncated: sliced || tail.truncated || transcript.truncated,
     cutLineNumbers: [
       ...tail.newlyCompletedCutLineOffsets,
-      ...(tail.partialLineCut || cutPartialSurvived ? [tail.newCompleteLines] : [])
+      ...(partialLineCutRanges.length > 0 ? [tail.newCompleteLines] : [])
     ],
+    partialLineCutRanges,
     linesTotal: tail.newCompleteLines,
     preview: null
   }
