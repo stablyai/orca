@@ -6,6 +6,7 @@ import { useBotGroupTurnRows } from './use-bot-group-turn-rows'
 import { createNativeChatMessageListProjection } from '../../native-chat/conversation/projection/native-chat-message-list-projection'
 import { Reply, Square } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { NATIVE_CHAT_ROW_LANDING_RING } from '../../native-chat/messages/rows/native-chat-row-landing-ring'
 import { NativeChatWorkingStatus } from '../../native-chat/conversation/turns/NativeChatWorkingStatus'
@@ -339,6 +340,7 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
       ? botGroupSavedTurnNoReplyKind(turn)
       : null
   const noReplyLabel = botGroupNoReplyLabel(noReplyKind, t)
+  const stopLabel = t('bots.groups.stopValue', 'Stop {{value0}}', { value0: turn.botName })
   if (quiet) {
     return agentSwitch && <NativeChatHarnessSwitchedRow look={agentSwitch} />
   }
@@ -381,16 +383,21 @@ const BotGroupTurnContent = memo(function BotGroupTurnContent({
             actions={
               <>
                 {!turn.revoked && !rejection && (working || waiting) ? (
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    aria-label={t('bots.groups.stopValue', 'Stop {{value0}}', {
-                      value0: turn.botName
-                    })}
-                    onClick={() => onStop(turn.botId)}
-                  >
-                    <Square className="size-3" />
-                  </Button>
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon-xs"
+                        aria-label={stopLabel}
+                        onClick={() => onStop(turn.botId)}
+                      >
+                        <Square className="size-3 fill-current" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="top" sideOffset={4}>
+                      {stopLabel}
+                    </TooltipContent>
+                  </Tooltip>
                 ) : null}
                 <Button
                   variant="ghost"
