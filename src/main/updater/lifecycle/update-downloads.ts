@@ -1,7 +1,11 @@
 import { app } from 'electron'
 import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
 import { errorMessage } from '../../../shared/errors/error-message'
-import type { ChangelogData, UpdateStatus } from '../../../shared/updater/update-status-types'
+import type {
+  ChangelogData,
+  UpdateCheckOptions,
+  UpdateStatus
+} from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
 import { isWindowsSignatureCheckUnavailableFailure } from '#shared/updater/updater-windows-signature-check'
 import type { UpdateCheckRun } from '../checks/update-check-run'
@@ -16,6 +20,7 @@ import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-p
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
 import type { UpdateFeed } from '../releases/update-feed'
+import { isPerfPrereleaseTag } from '../releases/updater-prerelease-feed'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import type { AvailableUpdate } from './available-update'
 import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
@@ -85,6 +90,7 @@ export class UpdateDownloads {
       handoff: Pick<InstallHandoff, 'isAdmitted' | 'isRequested'>
       preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
       installs: Pick<InstallRequests, 'request'>
+      recheck: (options?: UpdateCheckOptions) => void
     }
   ) {}
 
@@ -188,10 +194,9 @@ export class UpdateDownloads {
     if (!attempt) {
       return false
     }
-    if (attempt.waitingForPriorTransfer) {
-      return true
+    if (!attempt.waitingForPriorTransfer) {
+      this.settleDownloadError(attempt, err)
     }
-    this.settleDownloadError(attempt, err)
     return true
   }
 
@@ -308,19 +313,17 @@ export class UpdateDownloads {
 
   private settleDownloadError(attempt: ActiveDownload, err: unknown): void {
     const message = errorMessage(err)
-    this.settleAttemptFailure(
-      attempt,
-      isWindowsSignatureCheckUnavailableFailure(message)
-        ? 'signature_check_blocked'
-        : 'download_error',
-      message
-    )
+    const reason = isWindowsSignatureCheckUnavailableFailure(message)
+      ? 'signature_check_blocked'
+      : 'download_error'
+    this.settleAttemptFailure(attempt, reason, message, err)
   }
 
   private settleAttemptFailure(
     attempt: ActiveDownload,
     reason: 'download_stalled' | 'download_error' | 'signature_check_blocked',
-    message?: string
+    message?: string,
+    sourceError?: unknown
   ): void {
     if (!this.isAttemptActive(attempt)) {
       return
@@ -359,7 +362,7 @@ export class UpdateDownloads {
       return
     }
     recordDownloadOutcome(false, attempt.required, 'failed', reason)
-    status.sendError(resolvedMessage)
+    status.sendError(resolvedMessage, undefined, sourceError)
     if (attempt.pinnedBuild) {
       feed.restoreRelease()
     }
@@ -422,6 +425,14 @@ export class UpdateDownloads {
       recordDownloadOutcome(automatic, required, 'deferred', 'serve_unsupervised')
       return
     }
+    // The offered release may have been withdrawn; check again instead of asking for it once more.
+    if (status.current.state === 'error' && available.needsRecheckOnRetry) {
+      available.clear()
+      this.updater.recheck(
+        isPerfPrereleaseTag(version) ? { includePerfPrerelease: true } : undefined
+      )
+      return
+    }
     macStaging.finish()
     if (this.activeDownload) {
       this.invalidateActiveAttempt()
@@ -453,14 +464,10 @@ export class UpdateDownloads {
     this.armStallTimer(attempt)
     const runAttempt = () => this.startOrQueueAttempt(attempt)
     // Prepare before download because Squirrel stages on completion unless staging is deferred to install.
-    const preparingStaging = quitTimeInstall.isMacStagingDeferred()
+    const staging = quitTimeInstall.isMacStagingDeferred()
       ? null
       : prepareThisProcessShipItStaging()
-    if (preparingStaging) {
-      void preparingStaging.then(runAttempt)
-    } else {
-      runAttempt()
-    }
+    void (staging ? staging.then(runAttempt) : runAttempt())
   }
 
   private startOrQueueAttempt(attempt: ActiveDownload): void {

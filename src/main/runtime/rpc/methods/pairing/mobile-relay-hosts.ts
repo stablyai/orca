@@ -36,7 +36,11 @@ function capablePhone(ctx: RpcContext, key: string): RelayPhoneReader | undefine
         onClose: (release) =>
           ctx.signal?.aborted
             ? release()
-            : runtime.registerSubscriptionCleanup(`${key}:${connectionId}`, release, connectionId)
+            : runtime.parts.events.subscriptions.register(
+                `${key}:${connectionId}`,
+                release,
+                connectionId
+              )
       }
     : undefined
 }

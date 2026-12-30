@@ -31,6 +31,7 @@ import type { WslUsageMoveState } from './wsl-usage-move-state'
 import type { UnprovenLegacyAuthDistros } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import type { LegacyWslAuthDrainOutcome } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
 import type { WslMoveAutoMoveState } from './wsl-move-auto-move-state'
+import type { WslBridgeHoldDetails } from '#shared/wsl-move/wsl-move-unverifiable-reason'
 import type { WslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   bucketWslUsageCount,
@@ -84,7 +85,12 @@ export type WslUsageSnapshotInput = {
   bridgeOfflineState?: WslBridgeOfflineState
   bridgeStaysOnReason?: WslBridgeStaysOnReason | null
   bridgeHoldReasons?: WslBridgeHoldReason[]
+  bridgeHoldDetails?: WslBridgeHoldDetails
   servedByOrcaServe?: boolean
+  ghFromDefaultDistro?: boolean
+  glabFromDefaultDistro?: boolean
+  /** Null: on a drive whose target isn't known. */
+  floatingFolderInDistro?: boolean | null
   moveState?: WslUsageMoveState
   /** Distros per legacy Codex auth drain outcome this run; null before any drain ran. */
   codexAuthDrain?: Record<LegacyWslAuthDrainOutcome, number> | null
@@ -219,9 +225,24 @@ export function buildWslUsageSnapshot(input: WslUsageSnapshotInput): WslUsageSna
     ...(input.bridgeHoldReasons?.length
       ? { wsl_bridge_hold_reasons: input.bridgeHoldReasons }
       : {}),
+    ...(input.bridgeHoldDetails?.unverifiable?.length
+      ? { wsl_bridge_hold_unverifiable_reasons: input.bridgeHoldDetails.unverifiable }
+      : {}),
+    ...(input.bridgeHoldDetails?.conflictWith?.length
+      ? { wsl_bridge_hold_path_conflict_with: input.bridgeHoldDetails.conflictWith }
+      : {}),
     ...(input.servedByOrcaServe === undefined
       ? {}
       : { profile_served_by_orca_serve: input.servedByOrcaServe }),
+    ...(input.ghFromDefaultDistro === undefined
+      ? {}
+      : { gh_from_default_distro: input.ghFromDefaultDistro }),
+    ...(input.glabFromDefaultDistro === undefined
+      ? {}
+      : { glab_from_default_distro: input.glabFromDefaultDistro }),
+    ...(typeof input.floatingFolderInDistro === 'boolean'
+      ? { floating_folder_in_distro: input.floatingFolderInDistro }
+      : {}),
     ...countWslBridgeProjects(
       projects.flatMap((project) => (project.bridge && project.distro ? [project] : [])),
       new Map(userDistros.flatMap((d) => (d.distro ? [[d.distro.toLowerCase(), d.version]] : []))),

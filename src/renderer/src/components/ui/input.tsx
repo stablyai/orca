@@ -8,6 +8,7 @@ const inputVariants = cva('', {
   variants: {
     variant: {
       default: '',
+      search: 'bg-background text-sm',
       name: 'h-9.5 font-medium not-focus:text-ellipsis',
       identity:
         'h-8 border-0 bg-transparent px-0 text-xl font-semibold shadow-none md:text-xl dark:bg-transparent',
@@ -52,9 +53,10 @@ const inputVariants = cva('', {
       trailing: 'pr-8',
       clearButton: 'pr-9',
       warningAndClear: 'pr-20',
-      shortcut: 'pr-16 group-focus-within/rail-search:pr-8 @max-[40rem]/rail-page:pr-8',
-      shortcutStatic: 'pr-16',
-      shortcutAndClear: 'pr-16 @max-[40rem]/rail-page:pr-8'
+      // Clears the widest default hint, Ctrl + F; longer text ends in an ellipsis before it.
+      shortcut:
+        'pr-19 not-focus:text-ellipsis group-focus-within/rail-search:pr-8 @max-[40rem]/rail-page:pr-8',
+      shortcutStatic: 'pr-16'
     },
     focusFeedback: {
       default: '',

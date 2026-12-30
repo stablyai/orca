@@ -1,3 +1,4 @@
+import type { DaemonEndpointIdentity } from '../../protocol/daemon-hello-protocol'
 import { checkpointTerminalPaneAccounts } from '../../../pty/pane/terminal-pane-account-registry'
 import { bindDeferredDaemonPreview } from './daemon-deferred-preview'
 import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
@@ -102,7 +103,8 @@ export const ensureDaemonPtyProviderInitialized = () =>
   ensureDeferredDaemonProviderInitialized(() => adapter)
 export const ensureDaemonPtyProviderInitializedWithOutcome = () =>
   ensureDeferredDaemonProviderInitializedWithOutcome(() => adapter)
-export const startDeferredDaemonForManualRestart = () => startManualRestartDeferred(() => adapter)
+export const startDeferredDaemonForManualRestart = (restartOwner?: DaemonEndpointIdentity) =>
+  startManualRestartDeferred(() => adapter, restartOwner)
 export const getDaemonSpawner = (): DaemonSpawner | null => spawner
 
 export const withDeferredDaemonEmptyProof = <T>(
@@ -263,16 +265,20 @@ export async function listInProcessFallbackTerminals(): Promise<PtyProcessInfo[]
 }
 
 /** Every terminal that ends with this process: degraded fallback ones, or all of them when no daemon is installed. */
-export async function countInProcessTerminals(): Promise<number> {
+export async function listInProcessTerminals(): Promise<PtyProcessInfo[]> {
   if (adapter) {
-    return (await listInProcessFallbackTerminals()).length
+    return listInProcessFallbackTerminals()
   }
   const local = getLocalPtyProvider()
   // A disconnected daemon provider stays installed as the local provider; it cannot be counted here.
   if (!(local instanceof LocalPtyProvider)) {
     throw new Error('No daemon is installed, and terminals do not run on the in-process provider')
   }
-  return (await local.listProcesses()).length
+  return local.listProcesses()
+}
+
+export async function countInProcessTerminals(): Promise<number> {
+  return (await listInProcessTerminals()).length
 }
 
 /** Atomically fence new daemon terminals and retire only an idle, single-generation daemon. */

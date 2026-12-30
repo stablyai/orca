@@ -62,6 +62,8 @@ export type ChatClient = 'desktop' | 'mobile'
 const chatMessageSentDay = new Map<ChatClient | 'switch', number>()
 // Caps `agent_hook_ran_long` at one event per install every two UTC days, seeded once from settings.
 let agentHookRanLongDay: number | null | undefined
+// Caps `claude_added_model_refused` at one a day, seeded once from settings.
+let addedModelRefusedDay: number | undefined
 
 function chatClient(props: unknown): ChatClient {
   return props !== null &&
@@ -95,7 +97,10 @@ const WSL_RETIREMENT_COUNTS = [
   'bridge_projects_windows_drive',
   'bridge_projects_distro_worktrees',
   'projects_wsl_windows_drive',
-  'distros_wsl1'
+  'distros_wsl1',
+  'gh_from_default_distro',
+  'glab_from_default_distro',
+  'floating_folder_in_distro'
 ] as const satisfies readonly (keyof EventProps<'wsl_usage_snapshot'>)[]
 const NO_SAMPLE_RESETS: ReadonlySet<unknown> = new Set(['no_reset', 'reset_found'])
 
@@ -113,7 +118,12 @@ function deletedChatsDiscardFailureKey(props: Readonly<Record<string, unknown>>)
   return `${stage}:${reason}`
 }
 
-const BOT_CAPS = { bot_agent_switch: 4, slack_question_card: 8, bot_workspace_cleanup_run: 4 }
+const BOT_CAPS = {
+  opencode_account_removed_continued: 20,
+  bot_agent_switch: 4,
+  slack_question_card: 8,
+  bot_workspace_cleanup_run: 4
+}
 export type BotOutcomeEvent = keyof typeof BOT_CAPS
 const [botCounts, sessionResets] = [new Map<BotOutcomeEvent, number>(), new Set<() => void>()]
 let sessionGeneration = 0
@@ -132,6 +142,13 @@ function stringProp(props: unknown, key: 'fallback_reason' | 'reason'): string |
       ? 'fallback_reason' in props && props.fallback_reason
       : 'reason' in props && props.reason
   return typeof value === 'string' ? value : undefined
+}
+
+/** A day counts once; one before the last counted, after a clock change, does not count. */
+function addedModelRefusedRate(saved: TelemetrySettings | undefined, now: number): 0 | 1 {
+  addedModelRefusedDay ??= saved?.addedModelRefusedDay ?? -1
+  const counted = addedModelRefusedDay >= utcDayNumber(now)
+  return isHealthSampled(saved?.installId) && !counted ? 1 : 0
 }
 
 /** The saved chat day seeds its cursor once per client per launch so restarts stay sampled. */
@@ -157,12 +174,17 @@ export function telemetryEventSampleRate(
   ) {
     return 0.01
   }
+  if (name === 'mac_daemon_start') {
+    return props.outcome === 'launchd' && props.runtime === 'node' ? 0.1 : 1
+  }
   if (name === 'daemon_audit_eligibility') {
     return 0.001
   }
   if (
     name === 'wsl_usage_snapshot' &&
-    WSL_RETIREMENT_COUNTS.some((key) => props[key] !== undefined && props[key] !== '0')
+    WSL_RETIREMENT_COUNTS.some(
+      (key) => props[key] !== undefined && props[key] !== '0' && props[key] !== false
+    )
   ) {
     return 1
   }
@@ -192,6 +214,9 @@ export function telemetryEventSampleRate(
     const slot = workflowOutcomeSlotFromProps(name, props)
     return slot === null || workflowOutcomeSlotsSeen.has(slot) ? 0 : 1
   }
+  if (name === 'claude_added_model_refused') {
+    return addedModelRefusedRate(savedTelemetry(), now)
+  }
   if (name === 'deleted_chats_discard') {
     if (!isHealthSampled(savedTelemetry()?.installId)) {
       return 0
@@ -211,6 +236,20 @@ export function noteTelemetryEventQueued(
 ): void {
   if (name === 'agent_hook_unattributed') {
     unattributedHookReasonsSeen.add(stringProp(props, 'reason') ?? '')
+    return
+  }
+  if (name === 'claude_added_model_refused') {
+    addedModelRefusedDay = utcDayNumber(now)
+    const { telemetry } = store.getSettings()
+    try {
+      if (telemetry) {
+        store.updateSettings({
+          telemetry: { ...telemetry, addedModelRefusedDay }
+        })
+      }
+    } catch (err) {
+      console.warn('[telemetry] failed to persist added model refusal day', err)
+    }
     return
   }
   if (name === 'agent_hook_ran_long') {
@@ -275,6 +314,7 @@ export function noteTelemetryEventQueued(
 export function resetEventSamplingForSession(): void {
   chatMessageSentDay.clear()
   agentHookRanLongDay = undefined
+  addedModelRefusedDay = undefined
   unattributedHookReasonsSeen.clear()
   workflowOutcomeSlotsSeen.clear()
   deletedChatsDiscardFailuresSeen.clear()

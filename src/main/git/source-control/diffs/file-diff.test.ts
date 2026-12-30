@@ -60,12 +60,55 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
   }
 )
 
+it('keeps unchanged lines available for revert after a staged rename in Changes mode', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await writeFile(join(dir, 'colour.ts'), 'title\none\nkeep this line\ntwo\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  await git(['mv', 'colour.ts', 'color.ts'])
+  await writeFile(join(dir, 'color.ts'), 'title\nONE\nkeep this line\ntwo\n')
+  await git(['add', 'color.ts'])
+  await writeFile(join(dir, 'color.ts'), 'title\nONE\nkeep this line\nTWO\n')
+
+  expect(await getDiff(dir, 'color.ts', false, true)).toMatchObject({
+    originalContent: 'title\none\nkeep this line\ntwo\n',
+    modifiedContent: 'title\nONE\nkeep this line\nTWO\n'
+  })
+})
+
+it('keeps unchanged lines available for revert after an unstaged intent-to-add rename', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  const original = Array.from({ length: 30 }, (_, i) => `${i + 1}\n`).join('')
+  await writeFile(join(dir, 'old.txt'), original)
+  await git(['add', 'old.txt'])
+  await commitFixture(git)
+  await rename(join(dir, 'old.txt'), join(dir, 'new.txt'))
+  await git(['add', '-N', 'new.txt'])
+  const modified = original.replace('5\n', 'first 5\n').replace('23\n', 'second 23\n')
+  await writeFile(join(dir, 'new.txt'), modified)
+
+  expect(await getDiff(dir, 'new.txt', false, true)).toMatchObject({
+    originalContent: original,
+    modifiedContent: modified
+  })
+  expect(await getDiff(dir, 'new.txt', false, false)).toMatchObject({
+    originalContent: original,
+    modifiedContent: modified
+  })
+})
+
 it('finds the committed file under the letter case Git tracks when the host ignores case', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
   repo = dir
   const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
   await git(['init', '-q'])
-  await git(['config', 'core.ignorecase', 'true'])
+  await git(['config', 'core.ignorecase', 'on'])
   await mkdir(join(dir, 'components'))
   await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
   await git(['add', '.'])

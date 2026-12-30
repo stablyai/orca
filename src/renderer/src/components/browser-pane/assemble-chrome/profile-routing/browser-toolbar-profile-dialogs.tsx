@@ -10,6 +10,7 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type BrowserToolbarProfileDialogsProps = {
   pendingSwitchProfileId: string | null | undefined
@@ -39,6 +40,7 @@ export function BrowserToolbarProfileDialogs({
   const t = useTranslate()
   const [attempted, setAttempted] = useSubmitAttempt(newProfileDialogOpen)
   const nameError = useFieldError(attempted && !newProfileName.trim())
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => newProfileName !== '')
   const profileNameLabel = t(
     'auto.components.browser.pane.BrowserToolbarMenu.64f448fb6e',
     'Profile name'
@@ -77,7 +79,12 @@ export function BrowserToolbarProfileDialogs({
       </Dialog>
 
       <Dialog open={newProfileDialogOpen} onOpenChange={onNewProfileDialogOpenChange}>
-        <DialogContent className="sm:max-w-sm" showCloseButton={false}>
+        <DialogContent
+          className="sm:max-w-sm"
+          showCloseButton={false}
+          onPointerDownOutside={guardOutsideDismiss}
+          onInteractOutside={guardOutsideDismiss}
+        >
           <DialogHeader>
             <DialogTitle className="text-base">
               {t(

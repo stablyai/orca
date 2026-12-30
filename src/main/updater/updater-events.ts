@@ -329,7 +329,7 @@ export function registerAutoUpdaterHandlers({
     if (handleDownloadErrorEvent(err)) {
       return
     }
-    sendErrorStatus(message, wasUserInitiated || undefined)
+    sendErrorStatus(message, wasUserInitiated || undefined, err)
     if (isLocalBuildCheck() || isPinnedBuildCheck()) {
       restoreReleaseUpdateSource()
     }

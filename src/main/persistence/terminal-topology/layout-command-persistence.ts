@@ -98,6 +98,7 @@ export class LayoutCommandPersistence {
       stopBeforeWrite?: (ptyIds: readonly string[]) => boolean
       onEffects?: (effects: LayoutEffects, result: LayoutCommandResult) => void
       onApplied?: LayoutCommandRun['onApplied']
+      onTabMoved?: LayoutCommandRun['onTabMoved']
       /** Force save-first durability even for layout-only commands (e.g. paired-server ownership commits). */
       durable?: boolean
     } = {}
@@ -112,7 +113,8 @@ export class LayoutCommandPersistence {
         live: { leadChatOf: this.leadChatOf, ...run.live, visibility: run.visibility },
         stopBeforeWrite: run.stopBeforeWrite,
         noteEffects: (noted) => (effects = noted),
-        onApplied: run.onApplied
+        onApplied: run.onApplied,
+        onTabMoved: run.onTabMoved
       })
     )
     const admitted = (): BatchableDurableProfileStateMutation<LayoutApplyOutcome> => {
@@ -139,7 +141,7 @@ export class LayoutCommandPersistence {
       return commit()
     }
     // External side effects (onApplied, stopBeforeWrite) and explicit durable requests cannot defer durability.
-    const batchable = !run.onApplied && !run.stopBeforeWrite
+    const batchable = !run.onApplied && !run.onTabMoved && !run.stopBeforeWrite
     const writeBehind = batchable && !run.durable && isWriteBehindLayoutCommand(command)
     // Applied closes must stay closed even when persistence fails; layout-only edits commit in memory and write behind.
     const applied: Promise<LayoutApplyOutcome> = writeBehind
@@ -188,7 +190,8 @@ export class LayoutCommandPersistence {
 
   /** Persist partition renames together and return per-tab refusals. */
   applyTabRenames(
-    batches: readonly { hostId: string; renames: readonly CommandOf<'renameTab'>[] }[]
+    batches: readonly { hostId: string; renames: readonly CommandOf<'renameTab'>[] }[],
+    visibility?: LayoutClientVisibility
   ): Promise<{ rename: CommandOf<'renameTab'>; code: LayoutRefusalCode }[]> {
     const resolved = batches.map(({ hostId, renames }) => ({
       hostId: resolveHostId(hostId),
@@ -197,7 +200,7 @@ export class LayoutCommandPersistence {
     return this.writes.runDurableMutation(
       writingOnly(
         resolved.map(({ hostId }) => hostId),
-        applyLayoutRenames(resolved, this.topology())
+        applyLayoutRenames(resolved, this.topology(), visibility)
       ),
       { batchable: true }
     )
