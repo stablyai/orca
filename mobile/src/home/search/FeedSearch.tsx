@@ -2,7 +2,6 @@ import { Plus } from 'lucide-react-native'
 import { useState, useCallback, useMemo, useEffect, type ReactNode } from 'react'
 import { Keyboard, View } from 'react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import type { MobileHomeData } from '../use-mobile-home-data'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import type { HomeBotRow } from '../bots/home-bot-rows'
@@ -84,14 +83,6 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
     setOpen(false)
     Keyboard.dismiss()
   }, [])
-  useBackClaim(
-    props.active && open
-      ? () => {
-          done()
-          return true
-        }
-      : null
-  )
   const then =
     <A extends unknown[]>(action: (...args: A) => void) =>
     (...args: A) => {
@@ -143,23 +134,20 @@ export function FeedSearch(props: FeedSearchProps & { children: ReactNode }) {
       onFocus={() => setOpen(true)}
       hasSearch={open}
       onClear={done}
-      primary={
-        hasBots || props.onNewWorkspace
+      primary={{
+        icon: Plus,
+        accessibilityLabel: t('home.bottomBar.new', 'New'),
+        onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
+        ...(hasBots
           ? {
-              icon: Plus,
-              accessibilityLabel: t('home.bottomBar.new', 'New'),
-              onPress: props.onNewWorkspace ?? (() => setStartOpen(true)),
-              ...(hasBots
-                ? {
-                    onLongPress: () => setStartOpen(true),
-                    accessibilityHint: t('home.start.hold', 'Hold for bots')
-                  }
-                : {}),
-              // Keep the plus button visually paired with the search field.
-              plain: true
+              onLongPress: () => setStartOpen(true),
+              accessibilityHint: t('home.start.hold', 'Hold for bots')
             }
-          : undefined
-      }
+          : {}),
+        disabled: !hasBots && !props.onNewWorkspace,
+        // Keep the plus button visually paired with the search field.
+        plain: true
+      }}
       onCoveredHeightChange={onBarHeightChange}
     />
   ) : null

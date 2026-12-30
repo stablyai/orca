@@ -23,7 +23,7 @@ import { LeavingFileRow, MovingFileRow, useFileRowMoves, type FileRowMove } from
 
 type FileEntry = MobileGitStatusEntryView | MobileBranchEntryView
 function isWorkingTreeEntry(entry: FileEntry): entry is MobileGitStatusEntryView {
-  return typeof entry.stageActionId === 'string'
+  return typeof entry.discardActionId === 'string'
 }
 
 type FileSection = {
@@ -136,11 +136,10 @@ export function MobileSourceControlFileList({
   const compare = state.branchCompareResult
   if (state.shouldShowBranchCompareSection) {
     const ready = state.branchCompareState.kind === 'ready' && compare?.summary.status === 'ready'
+    const onThisBranch = t('sourceControl.fileList.onThisBranchHeading', 'On this branch')
     sections.push({
       key: 'committed',
-      title: t('sourceControl.fileList.onThisBranch', 'On this branch {{count}}', {
-        count: state.branchEntries.length
-      }),
+      title: ready ? `${onThisBranch} ${state.branchEntries.length}` : onThisBranch,
       trailing: compare?.summary.baseRef ? (
         <Text style={styles.sectionMeta}>
           {t('sourceControl.fileList.versusBase', 'vs {{base}}', {
