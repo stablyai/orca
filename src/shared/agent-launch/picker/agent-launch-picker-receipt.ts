@@ -104,14 +104,15 @@ export function publishAccepted(
       selectedSourceControlActionPreferences(recipe, entry.agent),
       result,
       patch,
-      argumentsAuthored ? undefined : authoredKeys
+      authoredKeys,
+      argumentsAuthored
     )
     argumentsEffect = sourceControlActionExecutionArgs(recipe, entry.agent)
   }
   const edits = draft.acceptedEdits
   const ownChoices = argumentsAuthored
-    ? dropRecognizedChoices(edits?.choices, result, patch)
-    : addPatchedChoices(edits?.choices, patch)
+    ? ownChoicesAfterArgumentsEdit(edits?.choices, result, patch)
+    : ownChoicesAfterPanelEdit(edits?.choices, patch)
   return {
     ...accepted,
     acceptedEdits: {
@@ -147,7 +148,7 @@ export function publishAccepted(
   }
 }
 
-/** Choices the arguments text now spells out; a choice made in the panel is no longer one. */
+/** Choices the arguments text spells out. An edit removes its keys; typed arguments add what they contain. */
 function editLiteralKeys(
   draft: AgentPickerDraft,
   result: AcceptedChoices,
@@ -220,13 +221,13 @@ function editRecipeArguments(
   result: AcceptedChoices,
   rawSource: string
 ): CurrentActionSelection {
-  if (selection.source.scope === 'repo' && !selection.source.ownsArgs) {
-    selection = {
-      ...selection,
-      current: { ...selection.current, argumentChoices: undefined }
-    }
-  }
-  const raw = editSourceControlActionArguments(selection, rawSource)
+  const inheritsArgs = selection.source.scope === 'repo' && !selection.source.ownsArgs
+  const raw = editSourceControlActionArguments(
+    inheritsArgs
+      ? { ...selection, current: { ...selection.current, argumentChoices: undefined } }
+      : selection,
+    rawSource
+  )
   const document = reconcileActionArgumentDocumentTransaction(
     {
       ...raw.current,
@@ -256,16 +257,17 @@ function editRecipeArguments(
   return editRecipeChoices(withArguments, entry, ownPatch, result, true)
 }
 
-/** The recipe's preferences, overruled by what the arguments text says. */
+/** The recipe's preferences, overruled by the arguments text except where this edit chose or cleared a value. */
 function choicesOfRecipe(
   preferences: AgentDedicatedChoices | undefined,
   result: AcceptedChoices,
   patch: AgentChoicePatch,
-  panelKeys: ReadonlySet<string> | undefined
+  authoredKeys: ReadonlySet<string>,
+  argumentsAuthored: boolean
 ): EditedChoices {
   const choices = { ...preferences, options: { ...preferences?.options } }
   for (const occurrence of result.recognized) {
-    if (panelKeys?.has(occurrence.key)) {
+    if (authoredKeys.has(occurrence.key) && !argumentsAuthored) {
       continue
     }
     if (occurrence.key === 'model') {
@@ -279,8 +281,8 @@ function choicesOfRecipe(
   return choices
 }
 
-/** The arguments text now carries the recognized choices, so they are no longer own edits. */
-function dropRecognizedChoices(
+/** The arguments text now carries the recognized choices, so only a cleared option stays an own edit. */
+function ownChoicesAfterArgumentsEdit(
   edited: AgentChoicePatch | undefined,
   result: AcceptedChoices,
   patch: AgentChoicePatch
@@ -304,7 +306,7 @@ function dropRecognizedChoices(
   return own
 }
 
-function addPatchedChoices(
+function ownChoicesAfterPanelEdit(
   edited: AgentChoicePatch | undefined,
   patch: AgentChoicePatch
 ): AgentChoicePatch {
