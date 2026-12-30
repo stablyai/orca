@@ -5,6 +5,7 @@ import {
   readAgentSessionOrcaStop,
   type AgentSessionOrcaStopCause
 } from '../../../agent-session/lifecycle/stopping/agent-session-orca-stop'
+import { AGENT_SESSION_MOVED_FROM_PRESENTATION } from '../../../agent-session/lifecycle/agent-session-moved-to'
 import type { AgentSessionLatestTurn } from '../../../agent-session/agent-session-wire'
 import { isRootAgentJournalItem } from '../../../agent-session/journal/agent-session-journal-producer'
 import { readWholeAgentSessionFailureFact } from '../../../agent-session/failures/agent-session-failure'
@@ -60,6 +61,8 @@ export function orcaStopCauseOfRow(item: AgentJournalRenderItem): AgentSessionOr
 export type NativeChatOrcaStopCut = {
   turnItemId: string
   cause: AgentSessionOrcaStopCause
+  /** "Moved from" stands after the turn, so it was cut on the computer the chat came from. */
+  cameAlong?: true
 }
 
 export function refusedUsageLimitContinue(
@@ -220,11 +223,15 @@ export function latestNativeChatOrcaStopCut(
 ): NativeChatOrcaStopCut | null {
   // A turn's rows follow its turn row, so the one scan that finds the turn passes its stop row.
   const causes = new Map<string, AgentSessionOrcaStopCause>()
+  let arrived = false
   const latest = latestNativeChatTurnSinceRequest(
     items,
     submissions,
     bodyOf,
     (item) => {
+      arrived ||=
+        item.body.kind === 'status' &&
+        item.body.presentation === AGENT_SESSION_MOVED_FROM_PRESENTATION
       const cause = item.turnScope?.kind === 'turn' ? orcaStopCauseOfRow(item) : null
       // Newest first, so the last write is the turn's first stop row, as the SQL reader picks.
       if (cause && item.turnScope?.kind === 'turn') {
@@ -238,7 +245,7 @@ export function latestNativeChatOrcaStopCut(
   }
   const turnItemId = latest.turnItem.itemId
   const cause = causes.get(turnItemId)
-  return cause ? { turnItemId, cause } : null
+  return cause ? { turnItemId, cause, ...(arrived ? { cameAlong: true } : {}) } : null
 }
 
 /** Intentional shutdown is cancellation in status; retain raw cut verdicts for Continue. */

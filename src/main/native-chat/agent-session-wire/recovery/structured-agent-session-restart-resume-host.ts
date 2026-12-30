@@ -336,12 +336,6 @@ export function createStructuredAgentSessionRestartResume(
     onDismissed: dismissals.onDismissed,
     continueAfterRestart,
     onAgentStarted: withdrawal.onAgentStarted,
-    continueInterrupted: createInterruptedContinuation(
-      {
-        ...continuationHost,
-        cameFromElsewhere: (id) => deps.store.getRecord(id)?.movedFrom !== undefined
-      },
-      readMarkers
-    )
+    continueInterrupted: createInterruptedContinuation(continuationHost, readMarkers)
   }
 }

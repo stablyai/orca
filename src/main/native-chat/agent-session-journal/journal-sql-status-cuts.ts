@@ -1,3 +1,6 @@
+import { AGENT_SESSION_MOVED_FROM_PRESENTATION } from '#shared/agent-session/lifecycle/agent-session-moved-to'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { compareAgentJournalItems } from '#shared/agent-session/journal/agent-session-journal-position'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
   readAgentJournalTurn,
@@ -306,6 +309,11 @@ export function readUsageLimitChain(
   return { chain, ...(refused.length && { refused }) }
 }
 
+const ARRIVAL_ROW = agentJournalItemKey({
+  provider: 'orca',
+  clientMessageId: AGENT_SESSION_MOVED_FROM_PRESENTATION
+})
+
 export function readJournalSqlOrcaStopCut(
   state: JournalSqlStatusContext,
   floor = 0
@@ -322,7 +330,9 @@ export function readJournalSqlOrcaStopCut(
     const displayed = state.displayed(item.itemId)
     const cause = displayed && orcaStopCauseOfRow(displayed)
     if (cause) {
-      return { turnItemId: latest.item.itemId, cause }
+      const arrival = state.displayed(ARRIVAL_ROW)
+      const cameAlong = arrival && compareAgentJournalItems(latest.item, arrival) < 0
+      return { turnItemId: latest.item.itemId, cause, ...(cameAlong ? { cameAlong } : {}) }
     }
   }
   return null
