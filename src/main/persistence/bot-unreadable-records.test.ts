@@ -2,7 +2,6 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { partitionPersistedBots } from '../../shared/bot-types'
 import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
 import { getDefaultPersistedState } from '../../shared/orca-profiles/constants'
 import {
@@ -101,32 +100,13 @@ describe('unreadable bot records', () => {
   const rows = (count: number) => Array.from({ length: count }, (_, i) => row(i))
   const texts = (count: number) => Array.from({ length: count }, (_, i) => `${i}`)
 
-  const overLimits = [
+  it.each([
     { members: rows(205) },
     { slackApps: texts(9).map((i) => ({ appId: `A${i}`, teamId: `T${i}` })) },
     { linearWorkspaces: texts(9).map((i) => ({ workspaceId: `w${i}`, workspaceName: 'W' })) },
     { github: { removedInstallationIds: texts(101) } },
-    { skillProjects: texts(21) },
-    { discordServers: texts(8).map((i) => ({ guildId: `10000000000000000${i}`, guildName: 'G' })) },
-    {
-      teamsCompanies: texts(9).map((i) => ({
-        companyId: `00000000-0000-0000-0000-00000000000${i}`,
-        state: 'unknown',
-        since: 1
-      }))
-    },
-    {
-      telegramBots: texts(9).map((i) => ({
-        telegramBotId: `100${i}`,
-        botName: 'B',
-        botUsername: 'b_bot'
-      }))
-    },
-    { larkApps: texts(9).map((i) => ({ appId: `cli_${i}`, region: 'lark' })) },
-    { handedPairedWorkspaces: texts(51).map((i) => ({ environmentId: 'e', worktreeId: i })) }
-  ]
-
-  it.each(overLimits)(
+    { skillProjects: texts(21) }
+  ])(
     'loads a bot whose list is over its limit, saved where no older build drops it: %o',
     async (long) => {
       const large = { ...makeTestBot({ id: 'large', folder: 'large' }), ...long }
@@ -152,24 +132,31 @@ describe('unreadable bot records', () => {
     }
   )
 
-  it.each(overLimits)(
-    'picks the copy older builds had live when a bot is saved twice: %o',
-    (long) => {
-      const refused = ['members', 'slackApps', 'linearWorkspaces', 'github', 'skillProjects']
-      const [over, within] = [
-        { ...makeTestBot({ name: 'Over' }), ...long },
-        makeTestBot({ name: 'Within' })
-      ]
-      // Older builds never had a refused copy live; one with a cut list was live when it came first.
-      const winner = refused.includes(Object.keys(long)[0]!) ? 'Within' : 'Over'
-      expect(partitionPersistedBots([over, within], []).bots.map((bot) => bot.name)).toEqual([
-        winner
-      ])
-      expect(partitionPersistedBots([within, over], []).bots.map((bot) => bot.name)).toEqual([
-        'Within'
-      ])
+  it.each([
+    { discordServers: texts(8).map((i) => ({ guildId: `10000000000000000${i}`, guildName: 'G' })) },
+    {
+      teamsCompanies: texts(9).map((i) => ({
+        companyId: `00000000-0000-0000-0000-00000000000${i}`,
+        state: 'unknown',
+        since: 1
+      }))
+    },
+    { telegramBots: texts(9).map((i) => ({ telegramBotId: `100${i}`, botUsername: 'b_bot' })) },
+    { larkApps: texts(9).map((i) => ({ appId: `cli_${i}`, region: 'lark' })) },
+    { handedPairedWorkspaces: texts(51).map((i) => ({ environmentId: 'e', worktreeId: i })) }
+  ])('keeps a list older builds empty or cut, on a bot they still list: %o', async (long) => {
+    const large = { ...makeTestBot({ id: 'large', folder: 'large' }), ...long }
+    seed({ bots: [makeTestBot(), large, makeTestBot({ id: 'last', folder: 'last' })] })
+    for (let load = 0; load < 2; load++) {
+      const store = createStore()
+      expect(store.getBots().find((bot) => bot.id === 'large')).toMatchObject(long)
+      await quit(store)
+      const saved = readPersistedState()
+      expect(saved.bots?.map((bot) => bot.id)).toEqual(['bot-1', 'large', 'last'])
+      expect(saved.bots?.[1]).toMatchObject(long)
+      expect(saved.botsOverLimits).toBeUndefined()
     }
-  )
+  })
 
   it('saves a bot apart while its list is over the limit, in its place in the order', async () => {
     seed({ bots: ['a', 'b', 'c'].map((id) => makeTestBot({ id, folder: id })) })

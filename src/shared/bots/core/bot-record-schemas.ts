@@ -102,7 +102,7 @@ export const BotLinearSchema = lazyZodSchema(() =>
   })
 )
 
-const BOT_MAX_REMOVED_INSTALLATIONS = 100
+export const BOT_MAX_REMOVED_INSTALLATIONS = 100
 
 /** The bot answers on GitHub, in every installation of Orca's one shared GitHub app the owner's link can see but the removed ones. */
 export const BotGitHubSchema = lazyZodSchema(() =>
