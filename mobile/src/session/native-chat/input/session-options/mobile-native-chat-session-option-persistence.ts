@@ -20,8 +20,12 @@ export function writeMobileNativeChatSessionOptions(
   return nativeChatSessionOptionsWrite
     .request(client, params)
     .then((reply) => {
-      // A host that never keeps picks has no failed save to report.
-      if (!reply.ok && !isMobileMethodUnavailableError(reply.error.code, reply.error.message)) {
+      // A host that can't keep this pick, such as an older one, has no failed save to report.
+      if (
+        !reply.ok &&
+        reply.error.code !== 'invalid_argument' &&
+        !isMobileMethodUnavailableError(reply.error.code, reply.error.message)
+      ) {
         throw new Error(reply.error.message)
       }
     })

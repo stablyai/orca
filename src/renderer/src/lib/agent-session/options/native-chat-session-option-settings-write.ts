@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { isRefusedByHost } from '#shared/older-versions/hosts-before'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../../shared/native-chat/input/native-chat-session-options'
 import { chosenModelOptionPicks } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -31,10 +32,11 @@ export function enqueueSessionOptionSettingsWrite(
   return callRuntimeRpc(target, 'settings.mutateNativeChatSessionOptions', mutation, options)
     .then(() => undefined)
     .catch((error: unknown) => {
-      // A host that never keeps picks has no failed save to report.
+      // A host that can't keep this pick, such as an older one, has no failed save to report.
       if (
-        error instanceof RuntimeRpcCallError &&
-        (error.code === 'method_not_found' || error.code === 'forbidden')
+        isRefusedByHost(error) ||
+        hasRuntimeRpcErrorCode(error, 'forbidden') ||
+        hasRuntimeRpcErrorCode(error, 'invalid_argument')
       ) {
         return
       }
@@ -42,7 +44,8 @@ export function enqueueSessionOptionSettingsWrite(
         translate(
           'settings.agents.saveFailed',
           'Couldn’t save agent settings. Check the host connection and try again.'
-        )
+        ),
+        { id: 'session-option-settings-write' }
       )
     })
 }
