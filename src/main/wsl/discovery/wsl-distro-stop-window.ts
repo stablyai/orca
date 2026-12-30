@@ -171,21 +171,6 @@ export function confirmedWslRunningFloor(distro: string): number {
   return Math.max(settledWslRunningFloor(distro), wslStopConfirmFloor(distro))
 }
 
-/**
- * Sleeps past any possible stop's windows, for at most WSL_STOP_CONFIRM_MAX_WAIT_MS however many
- * stops come: a dial after it waits for one running list only. Reads and starts nothing.
- */
-export async function waitOutWslStopWindow(distro: string): Promise<void> {
-  const waitUntil = performance.now() + WSL_STOP_CONFIRM_MAX_WAIT_MS
-  for (;;) {
-    const floor = Math.min(wslRunningProofFloor(distro), waitUntil)
-    if (floor <= performance.now()) {
-      return
-    }
-    await sleepUntilPerformanceTime(floor)
-  }
-}
-
 /** Timers truncate to whole ms on a ms clock and can wake ~2ms short; sleep until `at` has passed. */
 export async function sleepUntilPerformanceTime(at: number): Promise<void> {
   while (performance.now() < at) {

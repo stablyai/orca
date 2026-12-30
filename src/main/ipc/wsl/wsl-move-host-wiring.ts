@@ -11,7 +11,7 @@ import { commitRemoteOrcadMigrationCatalog } from '../../managed-server/migratio
 import { listRemoteOrcadRepositories } from '../../managed-server/migration/linking/orcad-server-repositories'
 import { stageRemoteOrcadMigrationBlobChunk } from '../../managed-server/migration/transfers/orcad-migration-chunk-client'
 import { listRemoteOrcadFolderCatalog } from '../../managed-server/migration/linking/orcad-server-folder-workspaces'
-import { waitOutWslStopWindow } from '../../wsl/discovery/wsl-distro-stop-window'
+import { waitOutWslStopWindow } from '../../wsl/discovery/wsl-stop-window-wait'
 import { getWslHostService } from '../../wsl/host-lifecycle/wsl-host-service-instance'
 import { defaultWslOrcadEnvironmentId } from '../../wsl/orcad/wsl-orcad-deploy'
 import { getRuntimeEnvironmentStatus } from '../../runtime/environments/status/runtime-environment-status-probe'

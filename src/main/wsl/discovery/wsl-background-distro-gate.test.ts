@@ -6,7 +6,7 @@ import {
   noteWslDistroMayHaveStopped,
   WSL_STOP_SETTLE_MS
 } from './wsl-background-distro-gate'
-import { waitOutWslStopWindow } from './wsl-distro-stop-window'
+import { waitOutWslStopWindow } from './wsl-stop-window-wait'
 import { resolveRunningWslDistros } from './wsl-running-distro-cache'
 import { assertWslUncPathRunning, runAsWslUserAct } from '../filesystem/wsl-unc-access-gate'
 
