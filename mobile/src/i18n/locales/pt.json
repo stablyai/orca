@@ -96,7 +96,6 @@
       "antigravitySwitched": "Conta alterada para {{account}}. Os novos chats já usam essa conta. Os chats com um turno em andamento mudam na próxima mensagem.",
       "antigravitySwitchFailed": "Falha ao atualizar a conta do Antigravity.",
       "weeklyWindow": "7d",
-      "pairingInvalidMessage": "Emparelhe novamente este telefone com seu desktop para ver suas contas.",
       "signedOut": "Desconectado",
       "addAccount": "Adicionar conta",
       "signIn": "Entrar"
@@ -326,17 +325,17 @@
       "doneReordering": "Concluir reordenação",
       "title": "Terminal",
       "predictiveEchoOff": "Desativado",
-      "predictiveEchoOffDetail": "Aguarda o host ecoar cada tecla pressionada.",
+      "predictiveEchoOffDetail": "As letras aparecem quando o computador responde.",
       "predictiveEchoAuto": "Automático",
-      "predictiveEchoAutoDetail": "Prevê a digitação automaticamente em conexões com alta latência.",
+      "predictiveEchoAutoDetail": "Só em conexões lentas.",
       "predictiveEchoAlways": "Sempre",
-      "predictiveEchoAlwaysDetail": "Prevê a digitação assim que o prompt confirmar o eco.",
+      "predictiveEchoAlwaysDetail": "Em qualquer conexão, quando o prompt mostra o que você digita.",
       "predictiveEchoStyleUnderline": "Sublinhado",
       "predictiveEchoStyleDim": "Esmaecido",
       "predictiveEchoStyleNone": "Nenhum",
       "typingHeading": "Digitação",
-      "predictiveEchoFooter": "Mostra a digitação sem esperar pelo host.",
-      "predictiveEcho": "Eco local preditivo",
+      "predictiveEchoFooter": "As letras aparecem antes de o computador responder.",
+      "predictiveEcho": "Mostrar a digitação na hora",
       "predictiveEchoStyle": "Estilo do texto previsto"
     },
     "pairing": {
@@ -2027,8 +2026,7 @@
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
-      "waiting": "Aguardando host",
-      "message": "Verifique se o host está ativado e se o Orca está em execução.",
+      "waiting": "Aguardando seu computador",
       "reconnect": "Reconectar"
     },
     "noMatch": {
@@ -2951,7 +2949,7 @@
       "connected": "Conectado",
       "hostDataFailed": "Não foi possível ler os dados dos hosts",
       "hostTestFailed": "Não foi possível testar",
-      "hosts": "Hosts",
+      "hosts": "Computadores",
       "internet": "Internet",
       "noConnection": "Sem conexão",
       "noPairedHosts": "Nenhum — escaneie um código QR para parear",
@@ -3064,7 +3062,7 @@
       "openAiCompatibleLabel": "Compatível com OpenAI",
       "inUseNeedsUpdate": "O ditado já está em uso em outro dispositivo. Para ditar nos dois, atualize o Orca ({{update}}).",
       "deleteFailed": "Falha ao excluir o modelo",
-      "desktopUpdateRequired": "Atualize o app Orca no desktop pareado para usar as configurações de voz do celular.",
+      "desktopUpdateRequired": "Atualize o Orca no seu computador para alterar as configurações de voz neste celular.",
       "downloadFailed": "Falha ao iniciar o download",
       "loadFailed": "Falha ao carregar os modelos de ditado",
       "modelBusy": "Outro dispositivo está ditando com um modelo de voz diferente. Tente de novo quando ele terminar.",
@@ -3618,6 +3616,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminais",
       "upToDate": "Atualizado",
+      "automatic": "Atualizar automaticamente",
+      "automaticOnNote": "Reinicia somente quando não há nada em execução.",
+      "automaticOffNote": "As novas versões aparecem aqui para você instalar.",
+      "automaticNotSaved": "Não foi possível salvar a configuração",
       "alreadyCurrent": "O Orca está atualizado",
       "olderThanClient": "Mais antigo que este app",
       "olderThanHost": "Mais antigo que {{host}}",
@@ -4751,7 +4753,6 @@
     "header": {
       "backToChat": "Voltar ao chat",
       "moreActions": "Mais ações da sessão",
-      "reconnectToDesktop": "Reconectar ao desktop",
       "showSidebar": "Mostrar barra lateral",
       "terminalTitle": "Terminal",
       "terminalLayout": "Layout do terminal",
@@ -5489,7 +5490,7 @@
       "lastCheckedMinutes_many": "Última verificação há {{count}} min",
       "lastCheckedMinutes_one": "Última verificação há {{count}} min",
       "lastCheckedMinutes_other": "Última verificação há {{count}} min",
-      "neverChecked": "Nunca",
+      "neverChecked": "Nunca verificado",
       "upToDate": "Atualizado",
       "updateToVersion": "Atualizar para o Orca {{version}}"
     },
@@ -5521,7 +5522,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "Perguntar sempre",
-      "desktopBrowser": "Navegador do Orca no desktop",
+      "desktopBrowser": "Navegador do Orca no seu computador",
       "loadFailed": "Não foi possível carregar as preferências do navegador. Tente novamente.",
       "openLinks": "Abrir links",
       "askHint": "Escolha um navegador ou copie o link",
@@ -5545,7 +5546,7 @@
     "defaultAgentView": {
       "title": "Visualização padrão do agente",
       "chat": "Chat",
-      "tui": "TUI",
+      "tui": "Terminal",
       "chatDescription": "Leia mensagens e código formatados.",
       "tuiDescription": "Controle o agente pelo terminal."
     },
@@ -5575,16 +5576,16 @@
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Não foi possível carregar as configurações de entrega. Reabra esta tela para tentar novamente.",
       "saveFailed": "Não foi possível salvar as configurações de entrega. Tente novamente.",
-      "updateDesktopHint": "Pareie um host atualizado para receber notificações neste celular.",
+      "updateDesktopHint": "Pareie um computador com o Orca mais recente para receber notificações neste celular.",
       "needsNewerOrca": "As notificações neste celular requerem uma versão mais recente."
     },
     "notificationDisplayTest": {
       "accepted": "O serviço de notificações push do Orca aceitou o teste. Verifique se a notificação chegou.",
-      "connectDesktop": "Conecte um desktop e tente novamente.",
+      "connectDesktop": "Conecte um computador e tente novamente.",
       "description": "Teste a entrega de notificações push ou uma notificação local quando o push não estiver disponível.",
-      "desktopUnreachable": "Não foi possível acessar o desktop. Tente novamente.",
-      "loadFailed": "Não foi possível carregar os desktops pareados.",
-      "pairDesktop": "Pareie um desktop e tente novamente.",
+      "desktopUnreachable": "Não foi possível acessar o computador. Tente novamente.",
+      "loadFailed": "Não foi possível carregar seus computadores.",
+      "pairDesktop": "Pareie um computador e tente novamente.",
       "pushServiceFailed": "Não foi possível enviar pelo serviço de notificações push do Orca. Tente novamente.",
       "hostClockSkew": "O relógio de {{host}} está {{seconds}} segundos errado, por isso o serviço push do Orca o recusou. Ajuste o relógio para a hora correta e tente novamente.",
       "hostClockSkewDuration": "O relógio de {{host}} está {{duration}} errado, por isso o serviço push do Orca o recusou. Ajuste o relógio para a hora correta e tente novamente.",
@@ -5600,7 +5601,7 @@
       "disabled": "As notificações estão desativadas no Orca. Ative-as e tente novamente.",
       "osDisabled": "As notificações estão desativadas nas configurações do sistema. Permita-as e tente novamente.",
       "noToken": "Nenhum token push está disponível neste telefone.",
-      "registrationPending": "O registro push ainda não está pronto neste computador. Tente novamente em instantes.",
+      "registrationPending": "As notificações push ainda não estão prontas neste computador. Tente novamente em breve.",
       "liveFallbackScheduled": "{{reason}} Teste local agendado. Verifique a notificação. Os alertas ao vivo estão disponíveis enquanto o Orca estiver em execução e conectado.",
       "needsNewerOrca": "As notificações push requerem uma versão mais recente."
     },
@@ -5621,7 +5622,7 @@
       "retryCleanup": "Tentar limpar as credenciais de pareamento novamente",
       "retryFailed": "Ainda não foi possível confirmar a limpeza. Tente novamente mais tarde.",
       "statusCheckFailed": "Não foi possível verificar o status da limpeza neste dispositivo. Tente novamente por segurança.",
-      "title": "Limpeza de credenciais de pareamento"
+      "title": "Chaves de pareamento antigas ainda podem estar neste celular"
     },
     "uiLanguageSettingsSection": {
       "pseudoLanguage": "Pseudoidioma (en-XA)"
