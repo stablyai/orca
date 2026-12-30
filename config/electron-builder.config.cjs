@@ -474,6 +474,7 @@ module.exports = {
     'out/main/grok/**',
     'out/main/hermes/**',
     'out/main/filesystem/asar-transparent-fs.js',
+    'out/main/filesystem/home-path-expansion.js',
     'out/main/filesystem/macos-tree-clone.js',
     'out/main/orca-profiles/profile-index-store.js',
     'out/main/persistence/profile-state/**',
@@ -1178,6 +1179,11 @@ module.exports = {
       {
         from: 'native/linux-launcher-badge/launcher-badge.py',
         to: 'linux-launcher-badge/launcher-badge.py'
+      },
+      {
+        from: 'resources/linux/packaging',
+        to: 'linux/packaging',
+        filter: ['orca-archive-keyring.asc', 'orca-archive-keyring.gpg']
       }
     ],
     // Keep local artifacts aligned with the release pipeline.
@@ -1191,6 +1197,8 @@ module.exports = {
   deb: {
     packageName: 'orca-ide',
     artifactName: 'orca-ide_${version}_${arch}.${ext}',
+    // Pin xz so packages built on newer Ubuntu hosts stay compatible with Debian 12 dpkg.
+    compression: 'xz',
     // Headless Chromium still needs display service; orca serve starts packaged Xvfb when available (ensure-virtual-display.ts).
     depends: [
       ...debElectronRuntimeDependencies,
@@ -1211,6 +1219,7 @@ module.exports = {
   rpm: {
     packageName: 'orca-ide',
     artifactName: 'orca-ide-${version}.${arch}.${ext}',
+    compression: 'xz',
     // Why: see deb depends. RPM distros ship Xvfb as xorg-x11-server-Xvfb (there
     // is no `xvfb` package), so the name differs from the deb here.
     depends: [
