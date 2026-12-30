@@ -11,14 +11,14 @@ import os from 'node:os'
 import path from 'node:path'
 import { runProcess } from '@orca/process-host'
 import type { ProcessResult } from '@orca/process-host/process-spec'
-export { launchOwnedBrowserForE2E } from './browser-sidecar-launch'
+export { launchOwnedBrowserForE2E } from '../server-hosts/browser-sidecar-launch'
 import { getE2ECompletedOnboardingProfile } from '../../e2e/desktop/electron-fixtures/e2e-completed-onboarding-profile'
 import { getOrcaElectronLaunchArgs } from '../../e2e/desktop/electron-fixtures/electron-launch-args'
 import {
   runWithOracleCleanCheck,
   watchPageForLayoutCacheOracle,
   type PageOracleWatcher
-} from './layout-cache-oracle-e2e'
+} from '../layout-checks/layout-cache-oracle-e2e'
 import { forwardElectronProcessLogs } from './orca-app'
 import {
   closeHoldingMainStartedPanes,

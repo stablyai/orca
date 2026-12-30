@@ -1,7 +1,7 @@
 import { NativeChatTypedByQueuedLine } from '@/components/native-chat/NativeChatTypedByTag'
 import { NativeChatAgentMessageSenders } from '@/components/native-chat/messages/agent-senders/NativeChatAgentMessageSenders'
 import { useTranslate } from '@/i18n/use-translate'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 
 /** Who queued a message the viewer did not type: another agent, an automation, a bot item or another person. */
 export function QueuedMessageSender({

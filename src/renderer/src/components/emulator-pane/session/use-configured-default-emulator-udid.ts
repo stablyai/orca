@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
-import { getEmulatorOpeningMode } from '../../../../../shared/emulator/emulator-opening-preferences'
+import { getEmulatorOpeningMode } from '#shared/emulator/emulator-opening-preferences'
 
 /** The device Settings opens by default. It names one of this desktop's simulators, so a paired
  *  server's workspace has none here; that server applies its own setting. The owner is looked up

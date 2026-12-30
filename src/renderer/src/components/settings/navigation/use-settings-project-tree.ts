@@ -1,8 +1,8 @@
 import { useMemo } from 'react'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { getFolderWorkspaceWorktreeHostId } from '#shared/folder-workspaces/folder-workspace-worktree'
-import { isProjectsHiddenHost } from '../../../../../shared/project/catalog/hidden-projects'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { isProjectsHiddenHost } from '#shared/project/catalog/hidden-projects'
+import type { Repo } from '#shared/repository/repo-types'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
