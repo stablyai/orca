@@ -428,7 +428,6 @@
       "pairingFailed": "Pairing failed: {{error}}",
       "pairButton": "Pair",
       "connecting": "Connecting…",
-      "backToHome": "Back to home",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
@@ -3146,7 +3145,6 @@
     },
     "header": {
       "showSidebar": "Show sidebar",
-      "backToWorktrees": "Back to worktrees",
       "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
       "reconnectToDesktop": "Reconnect to desktop",
@@ -10521,6 +10519,7 @@
     "antigravityMultipleSignInRequests": "Antigravity started more than one Google sign-in request.",
     "orcaAccountOrgPolicyInvalid": "This device has an invalid organization policy ({{error}}). Contact your IT administrator.",
     "orcaAccountOrgNotApproved": "This device is managed by your organization. Sign in with an account belonging to an approved organization.",
+    "folderInaccessible": "Cannot access folder: {{path}}. Check its permissions and try again.",
     "claudeLoginAlreadyUsed": "You signed in as {{login}}, which another Claude account already uses. Sign in again as {{account}}.",
     "claudeLoginMismatch": "You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.",
     "claudeAccountAlreadyAdded": "This Claude account is already added.",

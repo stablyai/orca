@@ -13,9 +13,7 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 
-export type SearchCommand =
-  | { kind: 'index-status' }
-  | { kind: 'search'; request: AiVaultSearchRequest }
+type SearchCommand = { kind: 'index-status' } | { kind: 'search'; request: AiVaultSearchRequest }
 
 // --index-status uses a different RPC; query flags would otherwise be silently ignored.
 const QUERY_ONLY_FLAGS = [
