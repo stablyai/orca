@@ -1,5 +1,5 @@
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { readRecordChanges } from '../../../record-transitions/keyed-record-change-reads'
 
 export const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
