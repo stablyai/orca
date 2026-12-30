@@ -4,12 +4,9 @@ import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isWslDistroNotRunningRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
-import type {
-  GetGitLabRateLimitResult,
-  GitLabRateLimitSnapshot
-} from '../../../../shared/gitlab/gitlab-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isWslDistroNotRunningRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import type { GetGitLabRateLimitResult, GitLabRateLimitSnapshot } from '#shared/gitlab/gitlab-types'
 import { translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { formatUiNarrowDurationFromSeconds } from '@/i18n/relative-time-format'

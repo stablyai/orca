@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { createPortal } from 'react-dom'
 import { defineFixture } from '@/component-fixtures/component-fixture'
 import { SidebarActivityBadge } from '@/components/activity/sidebar/sidebar-activity-badge'
-import { PROJECTS_SECTION_GROUP_KEY } from '../../../../../shared/sidebar-list/sections/group-keys'
+import { PROJECTS_SECTION_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
 import { ProjectsCollapseAllButton } from '../worktree-list/controls/ProjectsCollapseAllButton'
 import SidebarHeader from './SidebarHeader'
 

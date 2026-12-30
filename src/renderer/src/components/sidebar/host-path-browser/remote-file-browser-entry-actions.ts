@@ -1,17 +1,13 @@
 import { translate } from '@/i18n/i18n'
 import { shouldHandleTextControlPaste as isRemoteFileBrowserPathResolveTextTooLarge } from '@/lib/text-input/paste/text-control-paste'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import type { FilesystemPathFlavor } from '../../../../../shared/file-access/filesystem-path-flavor'
-import {
-  driveRootOf,
-  isDrivePath,
-  joinHostBrowsePath
-} from '../../../../../shared/file-access/host-browse-paths'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
+import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
+import { driveRootOf, isDrivePath, joinHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import {
   includesComposedSearchText,
   matchComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 export type DirEntry = {
   name: string
