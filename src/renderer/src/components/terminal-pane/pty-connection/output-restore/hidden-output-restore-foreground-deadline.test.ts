@@ -356,6 +356,7 @@ it('still discloses a loss whose 35 seconds ran out while the tab was hidden', a
       writes.push('output was skipped')
     }
   }
+  const lines = (): number => writes.filter((text) => text === 'output was skipped').length
   session.markHiddenOutputRestoreNeeded()
   session.deps.isVisibleRef.current = false
   await vi.advanceTimersByTimeAsync(36_000)
@@ -365,8 +366,9 @@ it('still discloses a loss whose 35 seconds ran out while the tab was hidden', a
   for (let request = 1; request < 7; request++) {
     await vi.advanceTimersByTimeAsync(10_000)
     failures[request]?.()
+    await vi.advanceTimersByTimeAsync(100)
+    // The seventh refusal discloses too, so the overdue notice must already be there.
+    expect(lines()).toBe(1)
   }
-  await vi.advanceTimersByTimeAsync(100)
   expect(failures).toHaveLength(7)
-  expect(writes.filter((text) => text === 'output was skipped')).toHaveLength(1)
 })
