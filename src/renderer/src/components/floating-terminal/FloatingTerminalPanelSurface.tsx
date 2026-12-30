@@ -116,7 +116,7 @@ export function renderFloatingTerminalPanelSurface(
               </div>
             )}
             <div
-              className={`absolute top-0 z-10 flex h-(--app-header-height) items-center ${maximized ? 'right-0' : 'right-1'}`}
+              className={`absolute top-0 z-20 flex h-(--app-header-height) items-center ${maximized ? 'right-0' : 'right-1'}`}
               data-floating-terminal-shortcut-surface
             >
               <div
