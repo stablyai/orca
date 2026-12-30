@@ -86,6 +86,8 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:session:listSourceSites',
   'browser:session:cookieRefreshSource',
   'browser:session:refreshCookies',
+  'browser:session:previewImportBrowser',
+  'browser:session:stopImport',
   'browser:session:importDataFromBrowser',
   'browserExtensions:list',
   'browserExtensions:setEnabled',
