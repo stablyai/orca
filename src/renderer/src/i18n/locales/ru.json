@@ -35316,7 +35316,8 @@
       "mentionChatUnverifiable": "Orca не может подтвердить, что этот чат принимает сообщения.",
       "mentionLabelChatUnavailable": "Упомянут бот: {{name}}, чат недоступен",
       "mentionOwnChats": "Ваши другие чаты",
-      "mentionLabelChat": "Упомянут бот: {{name}}, чат"
+      "mentionLabelChat": "Упомянут бот: {{name}}, чат",
+      "notStartedOver": "Я ещё работаю над вашим последним запросом или жду вашего ответа. После этого отправьте !new ещё раз."
     },
     "newChatWithAgent": "Новый чат с {{name}} · {{agent}}",
     "avatar": {

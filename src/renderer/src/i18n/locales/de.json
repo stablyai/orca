@@ -32070,7 +32070,8 @@
       "mentionChatUnverifiable": "Orca kann nicht bestätigen, dass dieser Chat Nachrichten annehmen kann.",
       "mentionLabelChatUnavailable": "Erwähnter Bot: {{name}}, Chat nicht verfügbar",
       "mentionOwnChats": "Deine anderen Chats",
-      "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
+      "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat",
+      "notStartedOver": "Ich arbeite noch an deiner letzten Anfrage oder warte auf deine Antwort. Sende danach noch einmal !new."
     },
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
     "avatar": {

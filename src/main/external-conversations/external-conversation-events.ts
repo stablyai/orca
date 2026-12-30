@@ -4,7 +4,12 @@ import type { ConnectorActsFor } from '../../shared/connectors/connector-cloud-c
 import { isAsyncQuestionPrompt } from './external-conversation-async-questions'
 import { chatPaneKey, liveLinkAgent } from './external-conversation-chat'
 import { ChatTurns } from './external-conversation-chat-turns'
-import { allLinks, findLinkForPane, type LinkedConversation } from './external-conversation-links'
+import {
+  allLinks,
+  findEarlierLink,
+  findLinkForPane,
+  type LinkedConversation
+} from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
 import { AnsweredPrompts } from './external-conversation-answered-prompts'
 import { ShownPrompts } from './external-conversation-snapshot-prompts'
@@ -52,6 +57,7 @@ export class ConversationEvents {
     this.chats = new ChatTurns({
       ...deps,
       linkedFor: (paneKey) => this.linkedFor(paneKey),
+      earlierLink: (paneKey) => findEarlierLink(deps.store, paneKey),
       emit: (event) => this.emit(event),
       keepAdoptedTurn: ({ link, workspace }, adoptedTurn) => {
         try {
@@ -228,7 +234,7 @@ export class ConversationEvents {
 
   /** Where this chat's agent replies: its conversation and the turn it is in, as turn events name it. */
   replyTarget(paneKey: string): ReplyTarget | null {
-    const linked = this.linkedFor(paneKey)
+    const linked = this.linkedFor(paneKey) ?? findEarlierLink(this.deps.store, paneKey)
     const opener = linked && this.deps.turnOpener(linked.link.sessionId)
     return linked && replyTargetOf(linked, this.chats.turnOf(paneKey), opener)
   }

@@ -37,6 +37,7 @@ const ExternalConversationLinkSchema = lazyZodSchema(() =>
     slackPlaceChecked: z.literal(true).optional().catch(undefined),
     teamsChannel: z.literal(true).optional().catch(undefined),
     sessionId: z.string().min(1),
+    earlierChats: z.array(z.string().min(1)).optional().catch(undefined),
     agent: ExternalConversationLinkAgentSchema,
     agentSwitchFence: z.number().int().nonnegative().optional().catch(undefined),
     pendingAgentSwitch: z

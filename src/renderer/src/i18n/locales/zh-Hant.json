@@ -32127,7 +32127,8 @@
       "mentionChatUnverifiable": "Orca 無法確認此聊天能否接收訊息。",
       "mentionLabelChatUnavailable": "已提及 bot：{{name}}，聊天無法使用",
       "mentionOwnChats": "你的其他聊天",
-      "mentionLabelChat": "已提及 bot：{{name}}，聊天"
+      "mentionLabelChat": "已提及 bot：{{name}}，聊天",
+      "notStartedOver": "我還在處理你的上一個請求，或在等你的回覆。之後請再次傳送 !new。"
     },
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
     "avatar": {

@@ -128,6 +128,8 @@ export function installExternalConversations(
         signal
       })
     let replyOutbox: ReturnType<typeof connectorReplyOutbox> | null = null
+    const flush = () =>
+      store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
     const lines = leaveLines({
       store,
       cloud: () => runtime.parts.bots.getConnectorCloud?.() ?? null,
@@ -137,13 +139,14 @@ export function installExternalConversations(
         () => wakeReplyDrainers(runtime),
         leaveLineReplyId
       ),
-      flush: () =>
-        store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
+      flush
     })
     installLeaveLines(lines)
     const restartCuts = heldTurnEnds(() => seam)
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
+      flush: () => flush().catch((error) => console.warn('[connectors] save failed', error)),
+      repliesFilled: () => wakeReplyDrainers(runtime),
       watched: () => {
         mirror?.flushHeld()
         restartCuts.flush()

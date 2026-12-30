@@ -50,9 +50,12 @@ import type { ExternalConversationHost } from './external-conversation-host'
 import {
   chatMailPlace,
   findLink,
+  findLinkForSession,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { conversationReplyFill } from './external-conversation-reply-fill'
+import { deliverLocalMessage } from './local-connector-admission'
+import * as disconnectReplies from '../local-connectors/disconnect-replies'
 import { ExternalConversationSeam } from './external-conversation-seam'
 import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import { LocalTurnReplyQueue } from './local-turn-reply-queue'
@@ -87,6 +90,10 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   let nowMs = BASE_NOW
   let nextChatSeq = 1
   let nextTurnSeq = 1
+  // What holds a chat, and what each link save and message admission did, in order.
+  const holds = new Map<string, 'turn' | 'question'>()
+  const steps: string[] = []
+  let onAdmit: (sessionId: string) => Promise<void> = async () => {}
   type SessionState = {
     items: AgentJournalRenderItem[]
     submissions: AgentJournalSubmission[]
@@ -209,6 +216,8 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       }
     ) => {
       const { sessionId, clientOperationId } = req.envelope
+      steps.push(`admit:${sessionId}`)
+      await onAdmit(sessionId)
       return {
         ok: true as const,
         value: { sessionId, submission: admit(sessionId, clientOperationId, req.body).submission }
@@ -235,7 +244,14 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       }
     },
     publishedWork: () => ({ working: false, actionablePrompts: [], activeTurnOpener: null }),
-    currentWork: async () => ({ working: () => false, hasActionablePrompt: () => false }),
+    currentWork: async (id: string) => ({
+      working: () => holds.get(id) === 'turn',
+      hasActionablePrompt: () => false
+    }),
+    readStatusSummary: (id: string) =>
+      holds.get(id) === 'question'
+        ? { awaitsQuestion: { itemId: 'q1', text: 'Which one?' } }
+        : undefined,
     conversation: async (sessionId: string) => {
       const state = ensureSession(sessionId)
       return {
@@ -271,14 +287,19 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     journal: () => replyJournal,
     onSaved: onFilled
   })
-  const seam = new ExternalConversationSeam(
-    quietSeamDeps({
-      store,
-      receipts: new DeliveryReceipts(() => orchDb),
-      replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
-      enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
-    })
-  )
+  const openSeam = () =>
+    new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        flush: async () => {
+          steps.push(`saved:${folderRecord.externalConversations?.map((l) => l.sessionId).join()}`)
+        },
+        receipts: new DeliveryReceipts(() => orchDb),
+        replyFill: () => conversationReplyFill(() => replyJournal, onFilled),
+        enqueueLocalTurnReply: (event) => localTurnReplies.enqueue(event)
+      })
+    )
+  const seam = openSeam()
 
   const completeTurn = (sessionId: string, openerItemId: string, assistantText: string) => {
     const state = ensureSession(sessionId)
@@ -403,6 +424,16 @@ function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     dir,
     store,
     seam,
+    openSeam,
+    holds,
+    steps,
+    onNextAdmit: (run: typeof onAdmit) => void (onAdmit = run),
+    textsIn: (id: string) =>
+      ensureSession(id).items.flatMap(({ body }) =>
+        body.kind === 'message' && body.role === 'user'
+          ? body.blocks.flatMap((block) => (block.type === 'text' ? [block.text] : []))
+          : []
+      ),
     host,
     replyJournal,
     waitOwed,
@@ -594,5 +625,162 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     h.reopenJournal()
     await startService(new LarkStateStore(statePath))
     await vi.waitFor(() => expect(countSent('oc_dm_maya', 'Report across Lark restart')).toBe(1))
+  })
+
+  describe('`!new`', () => {
+    const DM = 'telegram:77:501:dm'
+    const setup = (bot = scoutBot()) => {
+      const h = createRealSeamHarness(bot, () => {})
+      cleanups.push(() => h.close())
+      vi.spyOn(disconnectReplies, 'localReplyJournal').mockReturnValue(h.replyJournal)
+      const say = (
+        id: string,
+        text: string,
+        {
+          externalId = DM,
+          images,
+          seam = h.seam
+        }: Partial<{
+          externalId: string
+          images: string[]
+          seam: ExternalConversationSeam
+        }> = {}
+      ) =>
+        deliverLocalMessage(seam, h.host, { source: 'telegram', externalId }, id, {
+          agent: bot.agent,
+          target: { kind: 'bot', botId: bot.id },
+          prompt: text,
+          asker: {
+            userId: '501',
+            role: 'owner',
+            place: { kind: 'direct_message', id: '501' },
+            text,
+            context: []
+          },
+          reply: { account: 'telegram:77' },
+          ...(images ? { images } : {})
+        })
+      const linkOf = (externalId = DM) =>
+        findLink(h.store, { source: 'telegram', externalId })!.link
+      const said = async () =>
+        (await h.replyJournal.readOwed('telegram:77', null, 50)).map((row) => row.fill?.prose)
+      return { h, say, linkOf, said }
+    }
+
+    it('gives the direct message a new chat, and what the old one owes still reaches it', async () => {
+      const { h, say, linkOf } = setup()
+      const unwatch = h.seam.watch({ ...h.host, localBridge: true }, () => {})
+      await say('m1', 'my code word is walnut')
+      await say('t1', 'teammate asks', { externalId: 'telegram:77:502:dm' })
+      const old = linkOf().sessionId
+      const teammate = linkOf('telegram:77:502:dm').sessionId
+      h.finishLatestInboundTurn(old, 'Noted')
+      h.steps.length = 0
+      expect(await say('m2', ' !NEW ')).toEqual({ outcome: 'accepted' })
+      const next = linkOf().sessionId
+      expect(next).not.toBe(old)
+      // Saved before the new chat hears anything: a restart between never leads back to the old one.
+      expect(h.steps[0]).toMatch(/^saved:/)
+      expect(h.steps[0]).toContain(next)
+      expect(h.steps[0]).not.toContain(old)
+      expect(h.steps[1]).toBe(`admit:${next}`)
+      await say('m3', 'fix the login')
+      expect(h.textsIn(next).join()).toContain('fix the login')
+      expect(h.textsIn(old).join()).not.toContain('fix the login')
+      expect(linkOf('telegram:77:502:dm').sessionId).toBe(teammate)
+
+      h.runWorkerReportTurn(old, 'The old worker is done')
+      await h.waitOwed('telegram:77', 'The old worker is done')
+      unwatch()
+      h.runWorkerReportTurn(old, 'Done while nothing watched')
+      await h.waitOwed('telegram:77', 'Done while nothing watched')
+      h.runOrcaTypedTurn(old, 'a note typed in Orca', 'Only for Orca')
+      await say('m4', '!new')
+      expect(linkOf().earlierChats).toEqual([old, next])
+      expect(findLinkForSession(h.store, old)?.link.externalId).toBe(DM)
+      const owed = await h.replyJournal.readOwed('telegram:77', null, 50)
+      expect(owed.some((row) => row.fill?.prose === 'Only for Orca')).toBe(false)
+    })
+
+    it('switches nothing while the chat works or waits for an answer, and says so', async () => {
+      const { h, say, linkOf, said } = setup()
+      await say('m1', 'long job')
+      const old = linkOf().sessionId
+      const heard = h.textsIn(old).length
+      for (const [id, why] of [
+        ['m2', 'turn'],
+        ['m3', 'question']
+      ] as const) {
+        h.holds.set(old, why)
+        expect(await say(id, '!new')).toEqual({ outcome: 'accepted' })
+      }
+      // Typed as the answer to that question, it is stored nowhere and the question stays open.
+      const asker = {
+        userId: '501',
+        role: 'owner' as const,
+        place: { kind: 'direct_message' as const, id: '501' },
+        text: '!new',
+        context: []
+      }
+      expect(
+        await h.seam.answer(
+          h.host,
+          { source: 'telegram', externalId: DM },
+          'q1',
+          { text: '!new' },
+          {
+            deliveryId: 'm4',
+            asker,
+            reply: { account: 'telegram:77' }
+          }
+        )
+      ).toEqual({ outcome: 'refused', reason: 'prompt_unsupported' })
+      expect(linkOf().sessionId).toBe(old)
+      expect(h.textsIn(old)).toHaveLength(heard)
+      const lines = (await said()).filter((prose) => prose?.includes('Send !new again'))
+      expect(lines).toHaveLength(3)
+    })
+
+    it('starts one new chat for a delivery that comes twice, a restart in between included', async () => {
+      const { h, say, linkOf } = setup()
+      await say('m1', 'hello')
+      await Promise.all([say('m2', '!new'), say('m2', '!new')])
+      const next = linkOf().sessionId
+      await say('m2', '!new')
+      expect(linkOf().sessionId).toBe(next)
+      expect(linkOf().earlierChats).toHaveLength(1)
+
+      // Orca quits with the link saved and the new chat not told yet.
+      h.onNextAdmit(() => new Promise(() => {}))
+      void say('m3', '!new')
+      await vi.waitFor(() => expect(linkOf().sessionId).not.toBe(next))
+      const saved = linkOf().sessionId
+      h.onNextAdmit(async () => {})
+      const restarted = h.openSeam()
+      cleanups.push(() => restarted.dispose('connectors_disabled'))
+      expect(await say('m3', '!new', { seam: restarted })).toMatchObject({ outcome: 'unknown' })
+      expect(linkOf().sessionId).toBe(saved)
+      await say('m4', 'go on', { seam: restarted })
+      expect(h.textsIn(saved).join()).toContain('go on')
+    })
+
+    it('leaves the Home Chat behind, and is an ordinary message anywhere else', async () => {
+      const { h, say, linkOf } = setup()
+      h.seedLegacyBotChatLink('telegram', DM)
+      await say('m1', '/new')
+      expect(linkOf().bot?.kind).toBe('bot')
+      expect(linkOf().earlierChats).toBeUndefined()
+      const chat = linkOf().sessionId
+      const topic = 'telegram:77:501:topic:9'
+      await say('p1', 'topic talk', { externalId: topic })
+      const topicChat = linkOf(topic).sessionId
+      await say('p2', '!new', { externalId: topic })
+      await say('m2', '!new please look')
+      await say('m3', '/clear')
+      await say('m4', '!new', { images: ['/tmp/shot.png'] })
+      expect(linkOf(topic).sessionId).toBe(topicChat)
+      expect(linkOf().sessionId).toBe(chat)
+      expect(h.textsIn(chat).join()).toContain('!new please look')
+    })
   })
 })

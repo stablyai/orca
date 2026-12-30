@@ -245,7 +245,10 @@ export class ChatTurns {
     if (news.kind !== 'prompt') {
       this.deps.turnEnded?.(paneKey)
     }
-    const linked = this.deps.linkedFor(paneKey)
+    const current = this.deps.linkedFor(paneKey)
+    // A replaced chat only tells what its conversation is still owed, by its turn's end.
+    const earlier = news.kind === 'turn-ended' && !current ? this.deps.earlierLink : undefined
+    const linked = current ?? earlier?.(paneKey) ?? null
     const mirrored = news.kind === 'turn-ended' ? this.deps.mirrorTurn?.(news.sessionId) : null
     if (!linked) {
       // Unlinked mid-turn, its end still closes the turn, so a relinked chat's next turn names its delivery.
@@ -271,7 +274,7 @@ export class ChatTurns {
     const ended = {
       kind: 'turn-ended' as const,
       ...at,
-      turnId: this.turnOf(paneKey),
+      turnId: this.turnOf(paneKey) ?? (earlier ? news.at : null),
       stopReason: news.outcome,
       at: news.at
     }
@@ -329,7 +332,7 @@ export class ChatTurns {
           shownAsyncIds,
           links: readOnce(() => this.toldLinks.next(paneKey, linked.link)),
           emitEndedTurn,
-          deps: this.deps
+          deps: earlier ? { ...this.deps, linkedFor: earlier } : this.deps
         })
       )
     } catch (error) {

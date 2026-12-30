@@ -7,6 +7,12 @@ import type { AdmittedMessage } from '../native-chat/agent-session-wire/host/str
 import { nameLinkedPlace } from './external-conversation-place'
 import { isBotAgent } from '../../shared/bot-types'
 import * as chatHost from './external-conversation-chat'
+import {
+  chatIsHeld,
+  directCommandOf,
+  sayNotStartedOver,
+  STARTED_OVER_NOTE
+} from './external-conversation-direct-command'
 import { answerConversation, type AnswerMeta } from './external-conversation-answer'
 import * as aq from './external-conversation-async-questions'
 import { botChatFor } from './external-conversation-bots'
@@ -17,7 +23,12 @@ import {
 } from './external-conversation-chat-delivery'
 import { cancelConversation } from './external-conversation-cancel'
 import { resumeRefusal } from './external-conversation-resume'
-import { ConversationChain, type QueuedWork, type ReadyAsker } from './external-conversation-chain'
+import {
+  ConversationChain,
+  refusalOf,
+  type QueuedWork,
+  type ReadyAsker
+} from './external-conversation-chain'
 import { GoneChats, unlinkedByRelink, unlinkedOf } from './external-conversation-gone-chats'
 import type { ConversationEvents, ConversationWatchListener } from './external-conversation-events'
 import { WatchAudiences } from './external-conversation-watch-audiences'
@@ -114,10 +125,21 @@ export class ExternalConversationSeam {
     answer: string | ConnectorAnswer,
     meta?: AnswerMeta
   ): Promise<Delivery> {
+    const given = typeof answer === 'string' ? { optionId: answer } : answer
+    if (given.text !== undefined && meta?.asker && meta.deliveryId) {
+      const words = { ...meta, text: given.text, asker: { ...meta.asker, text: given.text } }
+      // A command answers nothing: its question stays open unless its chat was replaced.
+      if (directCommandOf(key, words)) {
+        const asked = this.linkedChat(key)?.sessionId
+        return this.send(host, key, meta.deliveryId, words).then((sent) =>
+          this.linkedChat(key)?.sessionId === asked ? refused('prompt_unsupported') : sent
+        )
+      }
+    }
     const seam = { ...this.deps, events: this.events, send: this.send.bind(this) }
     return answerConversation(host, seam, key, {
       promptId,
-      ...(typeof answer === 'string' ? { optionId: answer } : answer),
+      ...given,
       ...meta,
       signal: this.abort.signal
     })
@@ -217,6 +239,10 @@ export class ExternalConversationSeam {
       this.chain.deliver(conversationId(key), opening, prepare, async (delivered, signal) => {
         if (!isBotAgent(agent)) {
           return refused('unsupported_agent')
+        }
+        const fresh = await this.startOver(host, key, target.botId, delivered, signal)
+        if (fresh) {
+          return fresh
         }
         const chat = await botChatFor(this.deps.store, host.bots, key, target, delivered, signal)
         return 'outcome' in chat ? chat : this.deliverToChat(host, key, chat, delivered, signal)
@@ -353,6 +379,35 @@ export class ExternalConversationSeam {
     return delivered
   }
 
+  /** `!new`: a new chat takes the conversation unless its chat is held; null for any other message.
+   *  The link is on disk before that chat hears anything, so after a restart people write to it. */
+  private async startOver(
+    host: ExternalConversationHost,
+    key: ConversationKey,
+    botId: string,
+    message: ConnectorMessage & { deliveryId: string },
+    signal: AbortSignal
+  ): Promise<Delivery | null> {
+    if (directCommandOf(key, message) !== 'new' || !host.bots || host.bots.refusal(botId)) {
+      return null
+    }
+    const old = this.linkedChat(key, botId)
+    if (old && (await chatIsHeld(host.chat, old.sessionId, signal))) {
+      const said = await sayNotStartedOver(key, old.sessionId, message)
+      this.deps.repliesFilled()
+      return said ? { outcome: 'accepted' } : refused('agent_not_reachable')
+    }
+    const bot = { kind: 'bot' as const, botId }
+    const chat = { ...(await host.bots.open(bot, { key, ...message })), bot, account: host.account }
+    if (signal.aborted) {
+      return refused(refusalOf(signal))
+    }
+    this.linkChat(key, { ...chat, startsOver: true }, '', message.asker)
+    await this.deps.flush()
+    const note = [message.note, STARTED_OVER_NOTE].filter(Boolean).join('\n\n')
+    return this.deliverToChat(host, key, chat, { ...message, note }, signal)
+  }
+
   private async deliver(
     host: ExternalConversationHost,
     key: ConversationKey,
@@ -360,6 +415,10 @@ export class ExternalConversationSeam {
     message: ConnectorMessage & { deliveryId: string },
     signal: AbortSignal
   ): Promise<Delivery> {
+    const fresh = link.bot && (await this.startOver(host, key, link.bot.botId, message, signal))
+    if (fresh) {
+      return fresh
+    }
     const chat = link.bot
       ? await botChatFor(this.deps.store, host.bots, key, link.bot, message, signal)
       : linkedChat(workspace.worktreeId, link)

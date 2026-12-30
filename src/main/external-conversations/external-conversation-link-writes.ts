@@ -215,6 +215,13 @@ export function labelLink(
   }
 }
 
+/** The chats `!new` took the conversation from, the one it takes it from now included. */
+function earlierChatsOf(kept: ExternalConversationLink | undefined, chat: LinkableChat) {
+  const before = kept?.earlierChats ?? []
+  const now = kept?.bot?.kind === 'bot' && chat.startsOver ? [...before, kept.sessionId] : before
+  return now.length > 0 ? { earlierChats: now } : {}
+}
+
 /** A chat link, unless this exact one exists; a conversation names one place and a chat has one conversation. */
 export function writeChatLink(
   store: ExternalConversationLinkStore,
@@ -231,7 +238,8 @@ export function writeChatLink(
   const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)
   const existing = movedBot ? null : found
   const title =
-    existing?.link.title ?? (text === undefined ? '' : externalConversationTitle(key.source, text))
+    (chat.startsOver ? undefined : existing?.link.title) ??
+    (text === undefined ? '' : externalConversationTitle(key.source, text))
   // Sends follow the first link found, and events and replies name a chat's conversation by its pane.
   // A bot's chat is the exception: its Home chat answers whichever conversation wrote to it last.
   // A bot's own thread is new to the owner until its chat is first opened; a relink keeps that.
@@ -248,6 +256,7 @@ export function writeChatLink(
       : undefined
   const link: ExternalConversationLink = {
     ...base,
+    ...earlierChatsOf(kept, chat),
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),
     ...(found?.link.teamsChannel ? { teamsChannel: true } : {}),
     // A rebind changes the recipient, never custody of the running turn's private opener.
