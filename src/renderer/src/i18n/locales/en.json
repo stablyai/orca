@@ -14763,7 +14763,6 @@
             "0acdc17891": "Default terminal font family for new panes and live updates.",
             "33031c1465": "text size",
             "0fe0073f0c": "Default terminal font size for new panes and live updates.",
-            "ask_before_closing_running_terminals_description": "Confirm before closing a terminal with an active command or agent.",
             "scrollSpeed": {
               "description": "Adjust normal, fast and full-screen terminal scrolling.",
               "dd481aaad2": "Scroll speed"
@@ -14780,11 +14779,6 @@
             "wheel": "wheel",
             "trackpad": "trackpad",
             "tui": "tui",
-            "a0c44061ee": "confirm",
-            "close_terminal": "close",
-            "running": "running",
-            "command": "command",
-            "agent": "agent",
             "process": "process",
             "prompt": "prompt",
             "stop": "stop",

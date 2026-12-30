@@ -12,7 +12,8 @@ import type {
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationWatchListener } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
-import { ChatAppOutbox, type ChatAppOwnerNotice } from './chat-app-outbox'
+import type { ChatAppOwnerNotice } from './chat-app-answer-rows'
+import { ChatAppOutbox } from './chat-app-outbox'
 import { ChatAppQuestions } from './chat-app-questions'
 import { ChatAppStateStore } from './chat-app-state-store'
 
@@ -160,6 +161,16 @@ it('asks a question once when nobody knows whether it arrived, and names it to t
   expect(told[0]!.detail).toContain('Which one?')
 })
 
+it('does not call a question sent whose last post, with the buttons, did not go', async () => {
+  const { outbox } = startOrca(12)
+  app = () => {
+    outbox.disconnected(ID)
+    return { kind: 'done', id: 'p1' }
+  }
+  const buttons = [{ id: 'a', label: 'Yes' }]
+  expect(await outbox.say(ID, `${ID}:dm:direct`, LONG, { buttons })).toEqual({ kind: 'later' })
+})
+
 it('sends no part twice when Orca quits in the middle of a long answer', async () => {
   const hangs = Promise.withResolvers<ChatSendResult>()
   app = ({ text }) => (text === PARTS[1] ? hangs.promise : { kind: 'done' })
@@ -178,9 +189,10 @@ it('sends no part twice when Orca quits in the middle of a long answer', async (
 it('goes on with the next part when Orca quits during a pause between two', async () => {
   app = ({ text }) => (text === PARTS[1] ? { kind: 'later', afterMs: 60_000 } : { kind: 'done' })
   owe(LONG)
-  startOrca(12)
+  const { state } = startOrca(12)
   await expect.poll(() => asked.length).toBe(2)
   await expect.poll(() => vi.getTimerCount()).toBeGreaterThan(0)
+  await state.saved()
   app = () => ({ kind: 'done' })
   // Until then it counts as one that may have arrived.
   await expect.poll(() => readFile(join(folder, 'state.json'), 'utf8')).not.toMatch(/tried/)
