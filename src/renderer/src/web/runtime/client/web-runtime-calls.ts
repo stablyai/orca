@@ -304,17 +304,15 @@ export async function callRuntimeResultWithOwner<Method extends TypedReplyMethod
 export async function callRuntimeResultWithOwner<TResult, Method extends string = string>(
   method: UntypedReplyMethod<Method, string>,
   params?: unknown,
-  timeoutMs?: number,
-  responseTimeoutMs?: number
+  timeoutMs?: number
 ): Promise<OwnedResult<TResult>>
 export async function callRuntimeResultWithOwner<TResult>(
   method: string,
   params?: unknown,
-  timeoutMs?: number,
-  responseTimeoutMs?: number
+  timeoutMs?: number
 ): Promise<OwnedResult<TResult>> {
   const environmentId = requireActiveEnvironment().id
-  const result = await callRuntimeResult<TResult>(method, params, timeoutMs, responseTimeoutMs)
+  const result = await callRuntimeResult<TResult>(method, params, timeoutMs)
   return { result, hostId: toRuntimeExecutionHostId(environmentId), environmentId }
 }
 

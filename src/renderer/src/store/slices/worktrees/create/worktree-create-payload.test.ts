@@ -66,6 +66,20 @@ describe('buildRuntimeWorktreeCreateParams', () => {
     expect(params.clientMutationId).toBe('create-1')
   })
 
+  it('drops the replay key when retrying after a request mismatch', () => {
+    const request = {
+      repoId: 'repo-1',
+      name: 'feature-x',
+      creationId: 'create-1'
+    } satisfies WorktreeCreateRequest
+    const params = buildRuntimeWorktreeCreateParams(request, {
+      name: 'feature-x',
+      withoutRetryKey: true
+    })
+
+    expect('clientMutationId' in params).toBe(false)
+  })
+
   it('keeps the replay key optional for legacy creates without a creation id', () => {
     const request = { repoId: 'repo-1', name: 'feature-x' } satisfies WorktreeCreateRequest
     const params = buildRuntimeWorktreeCreateParams(request, { name: 'feature-x' })
@@ -75,13 +89,24 @@ describe('buildRuntimeWorktreeCreateParams', () => {
 })
 
 describe('buildWebWorktreeCreateParams', () => {
-  it('uses the stable creation id as the runtime replay key', () => {
+  it('forwards the client mutation key for runtime replay', () => {
+    const params = buildWebWorktreeCreateParams({
+      repoId: 'repo-1',
+      name: 'feature-x',
+      creationId: 'create-1',
+      clientMutationId: 'retry-key'
+    })
+
+    expect(params.clientMutationId).toBe('retry-key')
+  })
+
+  it('omits the client mutation key when the caller has none', () => {
     const params = buildWebWorktreeCreateParams({
       repoId: 'repo-1',
       name: 'feature-x',
       creationId: 'create-1'
     })
 
-    expect(params.clientMutationId).toBe('create-1')
+    expect('clientMutationId' in params).toBe(false)
   })
 })

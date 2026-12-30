@@ -276,8 +276,6 @@ export function buildRuntimeWorktreeCreateParams(
       : attempt.parentWorkspace || attempt.crossStoreParent
         ? { parentWorkspaceOrigin: 'manual' }
         : {}),
-    // Use the stable creation id as the runtime ledger key so timed-out retries replay the result.
-    ...(request.creationId ? { clientMutationId: request.creationId } : {}),
     // Switch point: a host lists the window's creation under its id only on the dark path.
     ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && request.creationId
       ? { creationId: request.creationId }

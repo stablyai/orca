@@ -50,6 +50,6 @@ export function buildWebWorktreeCreateParams(args: CreateWorktreeArgs): Record<s
     workspaceStatus: args.workspaceStatus,
     manualOrder: args.manualOrder,
     ...(ORCA_SIDEBAR_INPUTS_IS_MAIN && args.creationId ? { creationId: args.creationId } : {}),
-    ...(args.creationId ? { clientMutationId: args.creationId } : {})
+    ...(args.clientMutationId ? { clientMutationId: args.clientMutationId } : {})
   }
 }
