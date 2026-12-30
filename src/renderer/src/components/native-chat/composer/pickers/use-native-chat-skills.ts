@@ -9,6 +9,7 @@ import {
 } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '../../../../store/index'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import type {
   DiscoveredSkill,
@@ -77,7 +78,9 @@ export function useNativeChatSkills(
   agent: AgentType,
   terminalTabId: string,
   enabled = false,
-  launchWorktreeId?: string
+  launchWorktreeId?: string,
+  launchHostId?: ExecutionHostId,
+  launchRepoId?: string
 ): NativeChatSkillDiscovery {
   // Closed is the common state, so the tab-map subscription only runs while the picker is open.
   const inputs = useAppStore(
@@ -86,9 +89,16 @@ export function useNativeChatSkills(
   const resolvedContext = useMemo(
     () =>
       inputs
-        ? resolveNativeChatSkillDiscoveryContext(inputs, terminalTabId, launchWorktreeId)
+        ? resolveNativeChatSkillDiscoveryContext(
+            inputs,
+            terminalTabId,
+            launchWorktreeId,
+            launchHostId || launchRepoId
+              ? { hostId: launchHostId, repoId: launchRepoId }
+              : undefined
+          )
         : null,
-    [inputs, terminalTabId, launchWorktreeId]
+    [inputs, terminalTabId, launchWorktreeId, launchHostId, launchRepoId]
   )
   const contextKey = resolvedContext?.key ?? null
   const executionHostKind = resolvedContext?.executionHostKind ?? null

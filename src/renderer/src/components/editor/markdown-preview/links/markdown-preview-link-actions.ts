@@ -28,7 +28,10 @@ import {
   absolutePathToFileUri,
   resolveMarkdownLinkTarget
 } from '@/lib/editor/markdown/markdown-internal-links'
-import { resolveMarkdownPreviewHref } from '../../markdown/link-routing/markdown-preview-links'
+import {
+  isMarkdownPreviewSystemBrowserModifier,
+  resolveMarkdownPreviewHref
+} from '../../markdown/link-routing/markdown-preview-links'
 import { findMarkdownPreviewTargetWorktree } from './markdown-preview-source-routing'
 import {
   handleMarkdownPreviewSystemLinkClick,
@@ -132,11 +135,31 @@ export async function handleMarkdownPreviewLinkClick({
 
   // Why: taken before the lookup, so a slow host cannot put this click ahead of a newer one.
   const clickOrder = takeLinkOpenOrder()
+  let request: (() => boolean) | undefined
+  const beginFileOpen = (): (() => boolean) => {
+    request ??= beginLinkOpenRequest(clickOrder)
+    return request
+  }
   const activeAtClick = useAppStore.getState().activeWorktreeId
   const source = { ...context, sourceFilePath: filePath, worktreeId: sourceRoutingWorktreeId }
-  const href = await preferRepositoryRootHref(rawHref, source, useAppStore.getState)
+  const href = await preferRepositoryRootHref(
+    rawHref,
+    source,
+    useAppStore.getState,
+    (candidate) => {
+      // A same-page heading scrolls without superseding a file open.
+      if (
+        candidate.absolutePath !== filePath ||
+        candidate.line !== undefined ||
+        isMarkdownPreviewSystemBrowserModifier(event, context.isMac) ||
+        !resolveMarkdownPreviewHref(rawHref, filePath)?.hash
+      ) {
+        beginFileOpen()
+      }
+    }
+  )
 
-  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context, clickOrder })) {
+  if (handleMarkdownPreviewSystemLinkClick({ event, href, filePath, context, beginFileOpen })) {
     return
   }
 
@@ -173,7 +196,7 @@ export async function handleMarkdownPreviewLinkClick({
     return
   }
 
-  const isCurrent = beginLinkOpenRequest(clickOrder)
+  const isCurrent = beginFileOpen()
   if (!isCurrent()) {
     return
   }
@@ -222,7 +245,7 @@ export async function handleMarkdownPreviewLinkClick({
     }
     void openMarkdownFileLinkWithSystemDefault(
       classified.kind === 'file' ? classified.uri : absolutePathToFileUri(absolutePath),
-      markdownPreviewLinkEditorOpener(href, filePath, context)
+      markdownPreviewLinkEditorOpener(href, filePath, context, isCurrent)
     )
     return
   }
