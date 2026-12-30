@@ -405,7 +405,7 @@ export function MobileHomeScreen() {
               ? (data.hostLastConnected[actionTarget.id] ?? null) != null
               : false,
             onDismiss: () => setActionTarget(null),
-            onReconnect: (hostId) => void reconnectHost?.(hostId),
+            onReconnect: (hostId) => void reconnectHost(hostId),
             onDisconnect: disconnectHostClient,
             onDiagnostics: (hostId) =>
               data.router.push({ pathname: '/connection-log', params: { hostId } }),
