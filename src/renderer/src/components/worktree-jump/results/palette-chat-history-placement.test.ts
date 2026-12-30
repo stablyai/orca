@@ -65,8 +65,17 @@ describe('names that arrive after the list was painted', () => {
   })
 
   it('leave a full section and its "See more" row as they are', () => {
-    const late = arrive(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd', 'e'], false)
+    const late = arrive(['a', 'b', 'c', 'd', 'e'], ['a', 'b', 'c', 'd', 'e', 'f'], false)
     expect(late.rows).toEqual([['a', 'b', 'c'], []])
-    expect(late.slot.overflowCount).toBe(2)
+    expect(late.slot.overflowCount).toBe(3)
+  })
+
+  it('show the only row that would be left over, where it belongs', () => {
+    const inSlot = arrive(['a', 'b', 'c', 'd'], ['a', 'b', 'c', 'd'], false)
+    expect(inSlot.rows).toEqual([['a', 'b', 'c', 'd'], []])
+    expect(inSlot.slot.overflowCount).toBe(0)
+    const atEnd = arrive(['a', 'b', 'c'], ['a', 'b', 'c', 'd'], false)
+    expect(atEnd.rows).toEqual([['a', 'b', 'c'], ['d']])
+    expect(atEnd.end.overflowCount).toBe(0)
   })
 })

@@ -92,7 +92,8 @@ export function placeChatHistory(
     (atEnd.size + painted.end.overflowCount === 0 &&
       (painted.slotMayGrow || expanded > painted.expanded))
   const slotKeepsHint = !slotTakesMore && painted.slot.overflowCount > 0
-  const visible = slotKeepsHint ? held : items.slice(0, Math.max(cap, held.length))
+  const most = Math.max(cap, held.length)
+  const visible = slotKeepsHint ? held : items.slice(0, count === most + 1 ? count : most)
   const overflow = count - visible.length
   const hintInSlot = slotTakesMore || slotKeepsHint
   const slotRows = slotTakesMore ? visible : visible.filter((item) => inSlot.has(item.id))

@@ -237,7 +237,8 @@ export function useWorktreeJumpPaletteChatHistory(input: Input) {
       return chat && scope.has(paletteChatId(chat.hostId, chat.workspaceId)) ? [chat] : []
     })
     const taken = new Set([...listed, ...held.map((chat) => chat.id)])
-    const free = Math.max(0, CHATS_ALONE + expanded - held.length)
+    // One more than is shown, in case it would be the only one left out.
+    const free = Math.max(0, CHATS_ALONE + 1 + expanded - held.length)
     const found = names.search(query, hostIds, rooms, scope, taken, free)
     return { chats: [...held, ...found.chats], count: held.length + found.count }
   }, [expanded, hostIds, listed, names, paint, query, rooms, scope, search])

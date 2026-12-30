@@ -12,7 +12,8 @@ import {
   capPaletteSection,
   layoutMultiPrimaryPaletteSections,
   PALETTE_SECTION_EXPAND_STEP,
-  PALETTE_SECTION_RENDER_CAP
+  PALETTE_SECTION_RENDER_CAP,
+  TYPED_QUERY_LEADING_PREVIEW
 } from '@/components/cmd-j/palette-section-render-cap'
 import {
   DIGIT_INDEX_ACTION_ID,
@@ -226,7 +227,9 @@ export function useWorktreeJumpPaletteSections({
           leadingHardCap: openTabsLeadSections ? openTabsCap : worktreeCap,
           trailingHardCap: openTabsLeadSections ? worktreeCap : openTabsCap,
           leadingRetain: openTabsLeadSections ? retainOpenTab : retainWorktree,
-          trailingRetain: openTabsLeadSections ? retainWorktree : retainOpenTab
+          trailingRetain: openTabsLeadSections ? retainWorktree : retainOpenTab,
+          // Both sections first drawn without chats keep their counts, so late chats move nothing.
+          showsLoneRow: !multiPrimaryFirstScreen || leadingPreview < TYPED_QUERY_LEADING_PREVIEW
         })
       : null
     return {
