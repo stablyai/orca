@@ -4,6 +4,8 @@ import type {
   JournalCurrentWorkAuthority,
   JournalObserverResult
 } from '../status/journal-observer-read'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { orchestrationMailNotice } from '#shared/agent-session/journal/agent-session-message-source'
 import { JournalSqlStatusContext } from '../status/journal-sql-status-context'
 import { readJournalSqlCurrentWork } from '../current-work/journal-sql-current-work'
 import {
@@ -95,6 +97,12 @@ function owedSendsJoin(owed: readonly AgentJournalSubmission[], anySender: boole
   )
 }
 
+/** The send itself names only an agent; its row says whether that was a notice or a Task. */
+function isMailNoticeSend(context: JournalSqlStatusContext, send: AgentJournalSubmission): boolean {
+  const body = context.item(agentJournalSubmissionKey(send.clientMessageId))?.body
+  return body?.kind === 'message' && orchestrationMailNotice(body.from) !== null
+}
+
 export function selectJournalEligibleQueueCard(
   scope: JournalSqlScope,
   authority: JournalCurrentWorkAuthority,
@@ -141,7 +149,9 @@ export function selectJournalEligibleQueueCard(
         activeTurnItemId: state.activeTurnItemId,
         automatic: true,
         mailOnly,
-        personPastMail: takesSendNow === 'past-mail',
+        personPastMail:
+          takesSendNow === 'past-mail' &&
+          state.handover.every((send) => isMailNoticeSend(state.context, send)),
         mailJoinsTurn,
         // Gate boundary drain on !owed so a second follow-up cannot claim while the first is in handover.
         ...(queueBoundary

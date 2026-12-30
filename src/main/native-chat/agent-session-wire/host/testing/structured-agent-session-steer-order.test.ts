@@ -22,6 +22,12 @@ const MAIL: AgentMessageSource = {
   orchestration: { message: 'mail-notice', mailbox: 'term_sender', dispatchId: null, messages: [] }
 }
 
+const TASK: AgentMessageSource = {
+  kind: 'agent',
+  senders: [],
+  orchestration: { message: 'task', runId: 'run_1', taskId: 'task_1', dispatchId: 'ctx_1' }
+}
+
 let rig: QueuedMessageTestRig | undefined
 afterEach(async () => {
   await rig?.dispose()
@@ -30,7 +36,7 @@ afterEach(async () => {
 
 /** A running turn whose agent has not read `first` yet, so every later steer waits in the queue. */
 async function turnWithUnread(
-  first: 'mail' | 'steer',
+  first: 'mail' | 'task' | 'steer',
   options?: Parameters<typeof createQueuedMessageTestRig>[0]
 ): Promise<QueuedMessageTestRig> {
   const current = await createQueuedMessageTestRig(options)
@@ -49,9 +55,12 @@ async function turnWithUnread(
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
   await eventually(() => expect(current.host.readStatusSummary(SESSION)?.status).toBe('working'))
-  await (first === 'mail'
-    ? current.send('unread', 'queue-if-active', { internal: true, from: MAIL }).result
-    : current.send('unread').result)
+  await (first === 'steer'
+    ? current.send('unread').result
+    : current.send('unread', first === 'mail' ? 'queue-if-active' : undefined, {
+        internal: true,
+        from: first === 'mail' ? MAIL : TASK
+      }).result)
   await eventually(() => expect(texts(current)).toEqual(['work on this', 'unread']))
   return current
 }
@@ -181,4 +190,14 @@ it("hands one of a person's steers past unread mail and holds the rest in order"
     { messageId: two.id, state: 'waiting' },
     { messageId: mail.id, state: 'waiting' }
   ])
+})
+
+it("keeps a person's steer behind another agent's Task that is still unread", async () => {
+  const current = await turnWithUnread('task', {
+    wrapAdapter: (adapter) => Object.assign(adapter, { takesSendNow: () => 'past-mail' as const })
+  })
+  const one = current.send('one')
+  await one.result
+  expect(texts(current)).toEqual(['work on this', 'unread'])
+  expect(await current.drafts()).toEqual([{ messageId: one.id, state: 'waiting' }])
 })
