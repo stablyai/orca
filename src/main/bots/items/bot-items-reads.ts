@@ -38,6 +38,7 @@ import {
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
+import { readItemDelegationChain, type BotItemDelegation } from './bot-item-delegation'
 
 import {
   peopleScope,
@@ -114,6 +115,12 @@ export class BotItemsReads {
 
   /** Immutable Slack binding from the item's `made` event; null for legacy URL-only or non-Slack items. */
   itemSlackOrigin = (uid: string) => readItemSlackOrigin(this.db, uid)
+
+  /** Bot-to-bot delegation hops recorded on this item (oldest first); empty for direct user tasks. */
+  itemDelegationChain(uid: string): BotItemDelegation[] {
+    const item = this.tables.get(uid)
+    return item ? readItemDelegationChain(this.db, this.tables.columns.event, item) : []
+  }
 
   /** The title the item had at an event: what the first rename after it replaced (empty if that wasn't
    *  saved), else today's. */

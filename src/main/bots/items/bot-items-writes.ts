@@ -32,7 +32,7 @@ export class BotItemsWrites {
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'events' | 'links' | 'requireItem' | 'requireOwnerWrite'
+      'events' | 'get' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
     private readonly transactions: Pick<
       BotItemTransactions,
@@ -40,7 +40,12 @@ export class BotItemsWrites {
     >,
     private readonly steps: Pick<
       BotItemSteps,
-      'endSnooze' | 'insertLinks' | 'moveToWorking' | 'picksUpOnWorker' | 'writeStatus'
+      | 'endSnooze'
+      | 'insertLinks'
+      | 'moveToWait'
+      | 'moveToWorking'
+      | 'picksUpOnWorker'
+      | 'writeStatus'
     >
   ) {}
 
@@ -205,11 +210,103 @@ export class BotItemsWrites {
         wake = !(actor.kind === 'bot' && actor.botId === bot.botId && actor.chatId === nextChat)
       }
       const data = reassignEventData(item, target, options.fromBotName, note)
-      const eventId = this.transactions.appendEvent(uid, 'reassigned', actor, data, wake, now)
+      const withUpstream =
+        options.upstreamDelegation && actor.kind === 'bot' && bot && bot.botId !== actor.botId
+          ? { ...data, upstreamDelegation: options.upstreamDelegation }
+          : data
+      const eventId = this.transactions.appendEvent(
+        uid,
+        'reassigned',
+        actor,
+        withUpstream,
+        wake,
+        now
+      )
       if (wake) {
         this.db.prepare(`UPDATE items SET reassign_event = ? WHERE uid = ?`).run(eventId, uid)
       }
       return { uid, eventId, ...(bot ? { previousOwnerBotId: item.ownerBotId } : {}) }
+    })
+  }
+
+  /**
+   * Records a delegating bot's answer on the originating item with strict non-owner provenance
+   * (`actor.kind === 'bot'`, `ownerSourced: false`) and moves it from `waiting` back to `working`.
+   * Writes `mail: false` because the router delivers the single direct reply mail to the waiting bot.
+   */
+  recordDelegatedBotAnswer(
+    uid: string,
+    input: {
+      delegatedQuestionId: string
+      answerBody: string
+      answererBotId: string
+      answererChatId: string
+      answererName: string | null
+    },
+    now = Date.now()
+  ): BotItemWriteOutcome {
+    assertBotItemText('text', input.answerBody)
+    return this.transactions.run(() => {
+      const item = this.tables.get(uid)
+      if (!item || !isOpenBotItemStatus(item.status)) {
+        return { uid, eventId: null, unchanged: true }
+      }
+      const actor: BotItemBotActor = {
+        kind: 'bot',
+        botId: input.answererBotId,
+        chatId: input.answererChatId
+      }
+      const commentEventId = this.transactions.appendEvent(
+        uid,
+        'commented',
+        actor,
+        {
+          text: input.answerBody,
+          delegatedQuestionId: input.delegatedQuestionId,
+          answeredByBot: { botId: input.answererBotId, name: input.answererName },
+          ownerSourced: false
+        },
+        false,
+        now
+      )
+      let eventId = commentEventId
+      if (item.status === 'waiting') {
+        this.steps.writeStatus(uid, 'working', null, actor, now)
+        eventId = this.transactions.appendEvent(
+          uid,
+          'status',
+          actor,
+          {
+            from: 'waiting',
+            to: 'working',
+            cause: 'delegated_answer',
+            delegatedQuestionId: input.delegatedQuestionId
+          },
+          false,
+          now
+        )
+      }
+      return { uid, eventId }
+    })
+  }
+
+  /** Updates a waiting item's note silently as a delegated question advances across hops. */
+  updateDelegatedWaitNote(
+    uid: string,
+    note: string,
+    actor: BotItemBotActor,
+    now = Date.now()
+  ): BotItemWriteOutcome {
+    return this.transactions.run(() => {
+      const item = this.tables.get(uid)
+      if (!item || item.status !== 'waiting') {
+        return { uid, eventId: null, unchanged: true }
+      }
+      if (this.tables.waitText(item) === note) {
+        return { uid, eventId: null, unchanged: true }
+      }
+      const eventId = this.steps.moveToWait(item, note, actor, false, now)
+      return { uid, eventId }
     })
   }
 }

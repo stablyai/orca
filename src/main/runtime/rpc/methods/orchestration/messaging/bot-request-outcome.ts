@@ -10,6 +10,7 @@ import { botRequestRecord } from './bot-request-record'
 import { readBotTurnRequests } from './bot-turn-requests'
 import { ensureSenderRecords, tellSender, tellSenderNotStarted } from './bot-request-sender-notice'
 import { noteBotQuestionFailure } from './bot-question-notices'
+import { handleDelegatedQuestionHopUnresolved } from './bot-delegated-question-lifecycle'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
 import {
   stampQuestionTakes,
@@ -125,6 +126,7 @@ async function tellPendingNotStarted(
   }
   const messages = requestIds.map((id) => db.inbox.getMessageById(id))
   await ensureSenderRecords(runtime, messages)
+  const stuckDelegatedHops: { dqId: string; messageId: string; card: boolean }[] = []
   await journal.readInOrder(async (reads) => {
     // The mailbox reserves the card id across retries. Hold journal writes through the notice.
     const cardId = submission.queuedMessageId ?? submission.keptAsQueuedMessageId
@@ -146,11 +148,36 @@ async function tellPendingNotStarted(
     }
     const attempt = { sessionId, operationId: cardId ?? submission.clientMessageId }
     for (const message of messages) {
-      if (message) {
-        tellSenderNotStarted(runtime, db, message, attempt, { card: cardId !== undefined, reason })
+      if (!message) {
+        continue
       }
+      const delegated = db.delegatedQuestions.getRoutingByCurrentMessageId(message.id)
+      if (delegated) {
+        if (db.botRequestOutcomes.recordBotRequestOutcome(message.id, 'unanswered')) {
+          db.inbox.markAsRead([message.id], { kind: 'orca' })
+          stuckDelegatedHops.push({
+            dqId: delegated.id,
+            messageId: message.id,
+            card: cardId !== undefined
+          })
+        }
+        continue
+      }
+      tellSenderNotStarted(runtime, db, message, attempt, { card: cardId !== undefined, reason })
     }
   })
+  for (const hop of stuckDelegatedHops) {
+    await handleDelegatedQuestionHopUnresolved(
+      runtime,
+      hop.dqId,
+      hop.messageId,
+      'failed',
+      reason ??
+        (hop.card
+          ? 'Delegator chat failed to start (stuck Retry card)'
+          : 'Delegator chat failed to start')
+    )
+  }
 }
 
 async function settleBotRequests(

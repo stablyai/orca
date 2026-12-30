@@ -37,6 +37,7 @@ import { BotConversationActsForStore } from './bot-requests/bot-conversation-act
 import { BotRequestOutcomeStore } from './bot-requests/bot-request-outcomes'
 import { BotRequestStore } from './bot-requests/bot-request-store'
 import { BotRunResendStore } from './bot-requests/bot-run-resend-store'
+import { DelegatedQuestionStore } from './bot-requests/delegated-question-store'
 import { PeerMailStore } from './federation/peer-mail-store'
 import { MailWakeAttemptStore } from './messages/mail-wake-attempt-store'
 import { StructuredMailSendStore } from './messages/structured-mail-send-store'
@@ -181,6 +182,7 @@ export class OrchestrationDb extends OrchestrationConnection {
   readonly botRequestOutcomes: BotRequestOutcomeStore
   readonly botConversationActsFor: BotConversationActsForStore
   readonly botRunResends: BotRunResendStore
+  readonly delegatedQuestions: DelegatedQuestionStore
   readonly mailWakeAttempts: MailWakeAttemptStore
   readonly structuredMailSends: StructuredMailSendStore
   readonly peerMail: PeerMailStore
@@ -220,6 +222,7 @@ export class OrchestrationDb extends OrchestrationConnection {
     this.botRequestOutcomes = new BotRequestOutcomeStore(db, this)
     this.botConversationActsFor = new BotConversationActsForStore(db)
     this.botRunResends = new BotRunResendStore(db)
+    this.delegatedQuestions = new DelegatedQuestionStore(db)
     this.mailWakeAttempts = new MailWakeAttemptStore(db)
     this.structuredMailSends = new StructuredMailSendStore(db, this)
     this.peerMail = new PeerMailStore(db, this)

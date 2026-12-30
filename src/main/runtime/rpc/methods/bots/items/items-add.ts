@@ -19,6 +19,7 @@ import type { RpcContext } from '../../../core'
 import { decideBotWorkIntro } from '../work-intro'
 import type { BotItemWriter } from './items-caller'
 import { readBotTurnStart } from '../../orchestration/messaging/bot-turn-origin'
+import type { BotItemDelegation } from '../../../../../bots/items/bot-item-delegation'
 import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slack-origin'
 import { startedWorkIsFor } from '../../../../../bots/turns/bot-read-for'
 import { keptAskers } from './close-acts-for'
@@ -44,7 +45,7 @@ export async function addItem(
   await decideBotWorkIntro(runtime, runtime.parts.bots.records.list())
   const store = runtime.parts.bots.botItems.store()
   const typed = (params.links ?? []).map((ref) => parseWritableItemLink(ref, '<n>'))
-  const { startedIn, actsFor, slackOrigin } = await turnStart(context, writer)
+  const { startedIn, actsFor, slackOrigin, delegation } = await turnStart(context, writer)
   const workIsFor = await startedWorkIsFor(runtime, writer.sessionId)
   const links = uniqueBotItemLinks(startedIn ? withOrigin(typed, startedIn) : typed)
   const target = params.forBot
@@ -65,6 +66,7 @@ export async function addItem(
       {
         ...fields,
         ...(slackOrigin ? { slackOrigin } : {}),
+        ...(delegation ? { delegation } : {}),
         ownerBotId: writer.bot.id,
         chatId: writer.actor.chatId,
         source: writer.source,
@@ -102,6 +104,15 @@ export async function addItem(
           title
         ),
         madeBy: { botId: writer.bot.id, chatId: writer.actor.chatId },
+        ...(target.id !== writer.bot.id
+          ? {
+              delegation: {
+                handoffRequestId: botItemHandoffMailId(uid),
+                fromBotId: writer.bot.id,
+                fromChatId: writer.actor.chatId
+              }
+            }
+          : {}),
         actsForAccounts
       },
       writer.actor
@@ -122,9 +133,10 @@ async function turnStart(
   startedIn: string | null
   actsFor: BotRequestAsker[] | null
   slackOrigin: BotItemSlackOrigin | null
+  delegation: BotItemDelegation | null
 }> {
   try {
-    const { place, actsFor, slackOrigin } = await readBotTurnStart(
+    const { place, actsFor, slackOrigin, delegation } = await readBotTurnStart(
       context.runtime,
       context.runtime.parts.orchestration.getOrchestrationDb(),
       writer.sessionId,
@@ -134,14 +146,15 @@ async function turnStart(
     return {
       startedIn: place?.url ?? null,
       actsFor: actsFor && keptAskers(actsFor),
-      slackOrigin
+      slackOrigin,
+      delegation
     }
   } catch (error) {
     // A newest turn only the whole conversation's sends could place: neither, as designed.
     if (!(error instanceof Error && error.name === 'JournalWindowNotIndexed')) {
       console.warn('[bots] could not read where an item started', error)
     }
-    return { startedIn: null, actsFor: null, slackOrigin: null }
+    return { startedIn: null, actsFor: null, slackOrigin: null, delegation: null }
   }
 }
 

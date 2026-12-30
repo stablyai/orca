@@ -66,6 +66,8 @@ export const BotItemsSet = lazyZodSchema(() =>
     comment: OptionalString,
     /** With needs-you: the comment's body (`--comment`), its question lines (`--ask`) and quick replies (`--option`). */
     ask: BotItemAskSchema.optional(),
+    /** With `--status needs-you` on a delegated item: bypass delegating-bot routing for human-only approvals/decisions. */
+    needsHuman: OptionalBoolean,
     /** Attached to the comment `comment` or `ask` writes. */
     files: Files
   })

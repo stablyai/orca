@@ -44,6 +44,13 @@ export type BotItemWriteResult = {
   slackQuestion?: string
   /** A sentence for the owner, once per person. */
   intro?: string
+  /** Populated when a delegated item's `needs-you` move was routed to a delegating bot or escalated. */
+  delegatedQuestion?: {
+    id: string
+    status: 'routing' | 'escalated_needs_you'
+    routedToBotName?: string
+    reused?: boolean
+  }
 }
 
 /** Stops a write when the caller is not a bot chat, before any store work. The writer is the session

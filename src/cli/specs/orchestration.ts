@@ -9,7 +9,17 @@ import { CANCELLED_TASK_RESULT } from '../../shared/orchestration/orchestration-
 import { ORCHESTRATION_GATE_COMMAND_SPECS } from './orchestration-gate-specs'
 import { ORCHESTRATION_WORKER_COMMAND_SPECS } from './orchestration-worker-specs'
 
-const REPLY_FLAGS = ['id', 'body', 'body-file', 'run', 'from', 'on', 'retry-request']
+const REPLY_FLAGS = [
+  'id',
+  'body',
+  'body-file',
+  'forward',
+  'escalate',
+  'run',
+  'from',
+  'on',
+  'retry-request'
+]
 
 export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
   {
@@ -114,13 +124,15 @@ export const ORCHESTRATION_COMMAND_SPECS: CommandSpec[] = [
     summary: 'Reply to a message',
     rootHelp: { section: 'Orchestration', order: -1 },
     usage:
-      'orca orchestration reply --id <msg_id> (--body <text> | --body-file <path|->) [--run <run_id>] [--from <handle>] [--retry-request <id>] [--json]',
+      'orca orchestration reply --id <msg_id> (--body <text> | --body-file <path|-> | --forward [--body <context>] | --escalate [--body <context>]) [--run <run_id>] [--from <handle>] [--retry-request <id>] [--json]',
     // --on is accepted only to refuse it with the fix; a reply finds its server by itself.
     allowedFlags: [...GLOBAL_FLAGS, ...REPLY_FLAGS],
+    booleanFlags: ['forward', 'escalate'],
     identityFlagRoles: { from: 'caller' },
     notes: [
       AGENT_MAIL_QUOTING_RULE,
-      'A reply to mail from an agent on another server goes back to that server by itself; no flag is needed.'
+      'A reply to mail from an agent on another server goes back to that server by itself; no flag is needed.',
+      'For a routed delegated task question, use `--body` to answer directly, `--forward` (optional `--body` context) to pass up the delegation chain, or `--escalate` (optional `--body` context) to escalate once to Needs you.'
     ]
   },
   {

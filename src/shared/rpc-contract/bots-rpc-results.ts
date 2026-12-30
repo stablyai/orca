@@ -112,6 +112,12 @@ type BotItemWriteAnswer = {
   advice?: { codes: string[]; tip: string }
   slackQuestion?: string
   intro?: string
+  delegatedQuestion?: {
+    id: string
+    status: 'routing' | 'escalated_needs_you'
+    routedToBotName?: string
+    reused?: boolean
+  }
 }
 
 type BotItemEventsPage = { events: BotItemEvent[]; nextCursor?: string; earlierCursor?: string }

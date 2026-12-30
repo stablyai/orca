@@ -51,6 +51,12 @@ import type { BotItemSlackOrigin } from '../../../../../bots/items/bot-item-slac
 import { closingChatActsFor } from './close-acts-for'
 import { checkBotItemCloseGuard } from './close-guard'
 import { shouldSuppressSlackOriginAsk } from '../../orchestration/messaging/bot-turn-origin'
+import {
+  assertNotDuplicateHopNeedsYou,
+  routeDelegatedItemQuestion,
+  type DirectNeedsYouSupport
+} from '../../orchestration/messaging/bot-delegated-question-router'
+import { cancelDelegatedQuestionsForItem } from '../../orchestration/messaging/bot-delegated-question-lifecycle'
 import { withNeedsYouTip } from './needs-you-tip'
 import {
   lostItemOf,
@@ -85,11 +91,20 @@ const SET = defineMethod({
       throw new BotItemError('invalid_argument', '--file goes with --comment. Nothing was posted.')
     }
     const closing = status === 'done' || status === 'canceled'
-    if (params.files?.length || expectedVersion !== undefined || closing) {
+    if (
+      params.files?.length ||
+      expectedVersion !== undefined ||
+      closing ||
+      status === 'needs_you' ||
+      params.needsHuman
+    ) {
       // Refuse stale/invalid writes before admitting files or calling GitHub. The transaction checks again.
       assertBotItemSetInput({ ...params, comment, ask })
       assertBotItemOwnerWrite(item, writer.actor, status)
       assertBotItemVersion(item, expectedVersion)
+    }
+    if (status === 'needs_you') {
+      await assertNotDuplicateHopNeedsYou(context.runtime, writer, item)
     }
     const closeGuard = closing
       ? await checkBotItemCloseGuard({ context, writer, item, to: status, note, reason, force })
@@ -103,28 +118,71 @@ const SET = defineMethod({
       comment = attached.text
     }
     const images = attached.images.length > 0 ? attached.images : undefined
-    // Asked by the item's own thread chat while its thread's turn ran, the owner's answer, mailed to
-    // that chat, goes back to that thread. Home Chat, which the bot's direct messages share with its
-    // owner in Orca, keeps it in Orca, as does an ask about another chat's item.
-    const asked =
-      ask &&
-      writer.source.kind === 'thread' &&
-      writer.actor.chatId === item.chatId &&
-      context.runtime.parts.bots
-        .getExternalConversationSeam()
-        ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
-        ? { askedInConversation: writer.sessionId }
-        : {}
-    // The chat's open async question rides this ask, so the owner's answer here settles it there.
-    const chat = ask
-      ? getStructuredAgentSessionHost()?.readStatusSummary(writer.sessionId)
-      : undefined
-    const awaited = chat?.awaitsAnswer && chat.awaitsQuestion?.itemId
-    const chatQuestion = awaited
-      ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaited } }
-      : {}
-    const asks = status === 'needs_you' && (ask !== undefined || Boolean(comment?.trim()))
-    const question = asks ? await questionInItsChat(context, writer, item) : null
+    const needsYouSupport: DirectNeedsYouSupport = {
+      prepare: async (effective) => {
+        const effectiveAsk = effective.ask
+        const effectiveComment = effective.comment
+        const askedField =
+          effectiveAsk &&
+          writer.source.kind === 'thread' &&
+          writer.actor.chatId === item.chatId &&
+          context.runtime.parts.bots
+            .getExternalConversationSeam()
+            ?.conversationTurn(runtimeChatHost(context.runtime), writer.sessionId)
+            ? { askedInConversation: writer.sessionId }
+            : {}
+        const chatState = effectiveAsk
+          ? getStructuredAgentSessionHost()?.readStatusSummary(writer.sessionId)
+          : undefined
+        const awaitedId = chatState?.awaitsAnswer && chatState.awaitsQuestion?.itemId
+        const chatQuestionField = awaitedId
+          ? { chatQuestion: { sessionId: writer.sessionId, itemId: awaitedId } }
+          : {}
+        const asks = effectiveAsk !== undefined || Boolean(effectiveComment?.trim())
+        const question = asks ? await questionInItsChat(context, writer, item) : null
+        const askedForField = asks
+          ? { askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) }
+          : {}
+        return {
+          setFields: {
+            ...askedField,
+            ...askedForField,
+            ...chatQuestionField,
+            ...(question && question.state !== 'ask'
+              ? { suppressSlackOriginCard: true as const }
+              : {})
+          },
+          finish: async (written, wrote) => {
+            const slackQuestion = question && (await questionNotice(context, item.uid, question))
+            const withSlack =
+              slackQuestion && written.eventId !== null ? { ...written, slackQuestion } : written
+            return withNeedsYouTip(context, writer, withSlack, {
+              comment: effectiveComment,
+              ask: effectiveAsk,
+              wrote
+            })
+          }
+        }
+      }
+    }
+    if (status === 'needs_you') {
+      const routed = await routeDelegatedItemQuestion(context, writer, item, {
+        expectedVersion,
+        title,
+        description,
+        doneMeans,
+        comment,
+        ask,
+        images,
+        needsHuman: params.needsHuman,
+        needsYouSupport
+      })
+      if (routed !== null) {
+        return routed
+      }
+    }
+    const preparedNeedsYou =
+      status === 'needs_you' ? await needsYouSupport.prepare({ comment, ask }) : null
     const changes = {
       ...(closing ? { closedFor: await closingChatActsFor(context, writer, item.uid) } : {}),
       expectedVersion,
@@ -139,28 +197,23 @@ const SET = defineMethod({
       comment,
       ask,
       images,
-      ...asked,
-      ...(asks ? { askedFor: await startedWorkIsFor(context.runtime, writer.sessionId) } : {}),
-      ...chatQuestion,
-      suppressSlackOriginCard: question && question.state !== 'ask' ? true : undefined
+      ...preparedNeedsYou?.setFields
     }
     const defined = Object.fromEntries(
       Object.entries(changes).filter(([, value]) => value !== undefined)
     )
     const outcome = await store.set(item.uid, defined, writer.actor)
-    const slackQuestion = question && (await questionNotice(context, item.uid, question))
     const written = await writeResult(context, outcome, writer)
-    const result =
-      slackQuestion && written.eventId !== null ? { ...written, slackQuestion } : written
+    if (status !== undefined && !outcome.unchanged) {
+      cancelDelegatedQuestionsForItem(context.runtime, item.uid)
+    }
     if (closing && !outcome.unchanged) {
       void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
         (error: unknown) => console.warn('[bots] could not close finished task chat', error)
       )
     }
     const wrote = outcome.asked || Boolean(comment?.trim()) || ask !== undefined
-    return status === 'needs_you'
-      ? withNeedsYouTip(context, writer, result, { comment, ask, wrote })
-      : result
+    return preparedNeedsYou ? preparedNeedsYou.finish(written, wrote) : written
   }
 })
 
@@ -228,6 +281,7 @@ async function closeBotItem(
   )
   const result = await writeResult(context, outcome, writer)
   if (!outcome.unchanged) {
+    cancelDelegatedQuestionsForItem(context.runtime, item.uid)
     void closeFinishedBotChat(context.runtime, item.ownerBotId, item.chatId, 'task').catch(
       (error: unknown) => console.warn('[bots] could not close finished task chat', error)
     )
@@ -287,6 +341,12 @@ const LINK = defineMethod({
       Date.now(),
       linkedAutomationFacts(context.runtime, links)
     )
+    if (!outcome.unchanged && (item.status === 'waiting' || item.status === 'needs_you')) {
+      const updated = await store.get(item.uid)
+      if (updated && updated.status !== item.status) {
+        cancelDelegatedQuestionsForItem(context.runtime, item.uid)
+      }
+    }
     return writeResult(context, outcome, writer)
   }
 })

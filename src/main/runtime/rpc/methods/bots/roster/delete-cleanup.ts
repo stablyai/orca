@@ -16,6 +16,10 @@ import { composioBotsOf } from '../composio/bots-composio'
 import { releaseDeletedBotLinks } from './home-release'
 import { forgetDeletedBotTools } from '../tools/bots-tools'
 import { dropUnreadBotRequests } from '../../orchestration/messaging/bot-request-outcome'
+import {
+  advanceDelegatedQuestionsForDeletedBot,
+  cancelDelegatedQuestionsForOriginBot
+} from '../../orchestration/messaging/bot-delegated-question-lifecycle'
 import { stopWorkerAndHelpers } from '../../orchestration/worker/worker-stop'
 
 const MAX_CONCURRENT_WORKER_STOPS = 4
@@ -149,6 +153,8 @@ export async function deleteBotHandler(
     releaseDeletedBotLinks(runtime, bot)
     await composioBotsOf(runtime).forget(bot.id)
   }
+  cancelDelegatedQuestionsForOriginBot(runtime, params.botId)
+  await advanceDelegatedQuestionsForDeletedBot(runtime, params.botId)
   await dropUnreadBotRequests(runtime, params.botId, 'deleted')
   await cleanupDeletedBotOrchestration(runtime, params.botId, sessionIds)
   await Promise.all([cleanup, composioSetupHomes().forget(params.botId)])

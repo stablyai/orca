@@ -65,6 +65,7 @@ export function storePeerReply(
       body,
       threadId: payload.threadId ?? undefined,
       replyTo: payload.replyTo,
+      ...(payload.botAnswer ? { orcaAuthored: 'bot-answer' as const } : {}),
       ...(payload.notice ? { payload: botRequestNoticePayload(payload.notice.requestId) } : {}),
       ...carried
     },

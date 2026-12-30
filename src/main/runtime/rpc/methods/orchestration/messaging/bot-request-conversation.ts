@@ -28,14 +28,25 @@ async function requestConversation(
   record: BotRequestRecord,
   from: string,
   subject: string,
-  teammate: { accountId: string } | undefined
+  teammate: { accountId: string } | undefined,
+  messageId?: string
 ): Promise<string> {
+  const delegatedFromRequestId =
+    messageId &&
+    record.purpose === 'handoff' &&
+    record.fromBotId !== null &&
+    record.fromBotId !== bot.id &&
+    record.fromPairedComputer === undefined &&
+    record.group === undefined
+      ? messageId
+      : undefined
   const sessionId = await startBotSession(runtime, bot, {
     background: true,
     actsFor: {
       actsFor: record.askers,
       ...(record.triggeredBy ? { triggeredBy: record.triggeredBy } : {}),
-      ...(teammate ? { listHolder: teammateTabListKey({ botId: bot.id, ...teammate }) } : {})
+      ...(teammate ? { listHolder: teammateTabListKey({ botId: bot.id, ...teammate }) } : {}),
+      ...(delegatedFromRequestId ? { delegatedFromRequestId } : {})
     }
   })
   const title = botRequestChatTitle(record, from, bot.id, subject)
@@ -59,13 +70,22 @@ export async function admitInNewChat<Receipt>(
   subject: string,
   teammate: { accountId: string } | undefined,
   reservation: {
+    messageId?: string
     admit: (address: string) => { sent: boolean; receipt: Receipt }
     release: () => void
   }
 ): Promise<Receipt> {
   let sessionId: string
   try {
-    sessionId = await requestConversation(runtime, bot, record, from, subject, teammate)
+    sessionId = await requestConversation(
+      runtime,
+      bot,
+      record,
+      from,
+      subject,
+      teammate,
+      reservation.messageId
+    )
   } catch (error) {
     reservation.release()
     throw error

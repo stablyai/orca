@@ -257,6 +257,7 @@ class Harness {
       threadId: original.thread_id ?? original.id,
       replyTo: original.id,
       runId: this.askerRunId,
+      orcaAuthored: 'bot-answer',
       payload: botAnswerPayload(this.db, original)
     })
     this.db.inbox.markAsRead([original.id], { kind: 'reply' })

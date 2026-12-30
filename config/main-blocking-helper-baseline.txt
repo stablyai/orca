@@ -1045,6 +1045,7 @@
 4 src/main/runtime/orchestration/db/bot-groups/bot-group-reply-intents-db.ts
 11 src/main/runtime/orchestration/db/bot-groups/bot-group-store-db.ts
 1 src/main/runtime/orchestration/db/bot-requests/bot-request-outcomes.ts
+1 src/main/runtime/orchestration/db/bot-requests/delegated-question-store.ts # runAtomic wraps co-transacted orchestration.sqlite delegated_questions, bot_requests, and messages writes in runLifecycleWriteTransaction
 17 src/main/runtime/orchestration/db/cache-revisions/orchestration-cache-revisions.ts # one-time install and scoped cache reads, with the moved TEMP debt query needed separately only on fallback
 5 src/main/runtime/orchestration/db/connector-workers/connector-worker-candidates.ts
 1 src/main/runtime/orchestration/db/database-file-permissions.ts
@@ -1105,7 +1106,7 @@
 2 src/main/runtime/orchestration/db/runs/run-binding.ts
 3 src/main/runtime/orchestration/db/runs/run-coordinator-handover.ts
 1 src/main/runtime/orchestration/db/runs/run-store.ts # moved from run-lookup.ts and run-create.ts
-12 src/main/runtime/orchestration/db/schema/create-tables.ts
+11 src/main/runtime/orchestration/db/schema/create-tables.ts
 10 src/main/runtime/orchestration/db/schema/migrate-legacy-contract-storage.ts
 1 src/main/runtime/orchestration/db/schema/migrate-mailbox-pointer-enter-v33.ts
 1 src/main/runtime/orchestration/db/schema/migrate-role-mailbox-delivery-v34.ts
@@ -1309,6 +1310,7 @@
 3 src/main/runtime/rpc/methods/bots.ts
 1 src/main/runtime/rpc/methods/bots/access/write-turn.ts
 2 src/main/runtime/rpc/methods/bots/chats/chat-tree.ts
+1 src/main/runtime/rpc/methods/bots/items/bots-items.ts # reads the acting turn's bot handoff lineage via readBotTurnStart on bot-to-bot item reassign, matching items-add.ts
 1 src/main/runtime/rpc/methods/bots/items/items-add.ts
 1 src/main/runtime/rpc/methods/bots/items/owner-methods.ts
 3 src/main/runtime/rpc/methods/bots/items/write-methods.ts
@@ -1337,6 +1339,7 @@
 5 src/main/runtime/rpc/methods/orchestration/gates/gates.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/agent-question-notices.ts
 4 src/main/runtime/rpc/methods/orchestration/messaging/ask-methods.ts
+1 src/main/runtime/rpc/methods/orchestration/messaging/bot-delegated-question-router.ts # checks acting turn request ids via readCurrentTurnRequestIds to block duplicate Needs you items during a routed hop
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-handoff-end.ts
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-question-notices.ts
 3 src/main/runtime/rpc/methods/orchestration/messaging/bot-recipient.ts
@@ -1346,7 +1349,7 @@
 4 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-sender-notice.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-status-note.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/bot-status-waiting-ask.ts
-4 src/main/runtime/rpc/methods/orchestration/messaging/bot-turn-origin.ts
+5 src/main/runtime/rpc/methods/orchestration/messaging/bot-turn-origin.ts # +1: readCurrentTurnRequestIds calls readNewestTurn to resolve a bot turn's waking request ids
 2 src/main/runtime/rpc/methods/orchestration/messaging/bot-turn-read.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/bot-turn-requests.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/check-direct-audience.ts

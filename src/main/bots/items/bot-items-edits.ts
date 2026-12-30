@@ -100,7 +100,8 @@ export class BotItemsEdits {
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
         ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
         ...(input.actsFor ? { actsFor: input.actsFor } : {}),
-        ...(input.workIsFor ? { workIsFor: input.workIsFor } : {})
+        ...(input.workIsFor ? { workIsFor: input.workIsFor } : {}),
+        ...(input.delegation ? { delegation: input.delegation } : {})
       },
       false,
       now
@@ -326,6 +327,9 @@ export function assertBotItemSetInput(changes: BotItemSetInput): void {
   }
   if (changes.ask !== undefined && changes.status !== 'needs_you') {
     throw new BotItemError('invalid_argument', '--ask goes with --status needs-you.')
+  }
+  if (changes.needsHuman === true && changes.status !== 'needs_you') {
+    throw new BotItemError('invalid_argument', '--needs-human goes with --status needs-you.')
   }
   if (changes.comment !== undefined && changes.status === undefined) {
     throw new BotItemError(
