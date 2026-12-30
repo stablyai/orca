@@ -117,7 +117,7 @@ export function useOptionPager<Key extends string>() {
 
   const open = useCallback(
     (key: Key) => {
-      swipe.current.closing = false
+      swipe.current = { closing: false, speed: null }
       slide.value = 1
       setPage(key)
       slide.value = withTiming(0, pageTiming(reducedMotion))
@@ -151,7 +151,7 @@ export function useOptionPager<Key extends string>() {
   /** Open without the slide, e.g. a page a deep link lands on. */
   const show = useCallback(
     (key: Key) => {
-      swipe.current.closing = false
+      swipe.current = { closing: false, speed: null }
       slide.value = 0
       setPage(key)
     },
@@ -189,8 +189,6 @@ export function OptionPager(props: {
   fill?: boolean
   /** With `fill`, inside a sheet's side margin: the pages slide over it and keep it themselves. */
   inset?: boolean
-  /** False where Back swaps the page for another in place: a swipe has nothing under it to show. */
-  swipeable?: boolean
 }) {
   const styles = useThemedStyles(stylesSheet)
   const [width, setWidth] = useState(0)
@@ -199,10 +197,7 @@ export function OptionPager(props: {
   const pageOpen = props.page !== null
   const box = useRef<HostInstance>(null)
   const [held, setHeld] = useState(false)
-  useInnerPageSwipe(
-    { box, slide, swipe, onHold: setHeld },
-    pageOpen && !reducedMotion && props.swipeable !== false
-  )
+  useInnerPageSwipe({ box, slide, swipe, onHold: setHeld }, pageOpen && !reducedMotion)
   const lifted = held && LIFTED
   // A page that fills a screen scrolls itself.
   const { place, offset } = usePagePlace(pageOpen && !props.fill)
@@ -378,14 +373,23 @@ export function PushLevels(props: {
   const box = useRef<HostInstance>(null)
   const insideSheet = useContext(InsideBottomDrawerContext)
   const beneath = leaving ? undefined : covered.at(-1)
+  // A slide shows the wrong level to pull on when Back would not return to the one it leaves.
+  const closing = leaving !== null && covered.at(-1)?.key !== leaving.key
+  // Through every slide too, so a page around this one never takes a swipe begun during it.
   useInnerPageSwipe(
     {
       box,
       slide,
       swipe,
-      onHold: (held) => setPulledAt(held ? (pageScroll?.offset.value ?? 0) : null)
+      onHold: (held) => {
+        setPulledAt(held ? (pageScroll?.offset.value ?? 0) : null)
+        // Home again from a swipe that caught the level on its way in.
+        if (!held) {
+          setLeaving((now) => (now?.push ? null : now))
+        }
+      }
     },
-    beneath !== undefined && !reducedMotion
+    (leaving !== null || beneath !== undefined) && !reducedMotion
   )
   // The level a swipe is showing, held in view where it was seen.
   const pulled =
@@ -395,6 +399,7 @@ export function PushLevels(props: {
     []
   )
   useLayoutEffect(() => {
+    swipe.current.closing = closing
     if (!leaving) {
       return
     }
@@ -411,7 +416,7 @@ export function PushLevels(props: {
         runOnJS(finish)(key)
       }
     })
-  }, [leaving, pageScroll, reducedMotion, slide, finish])
+  }, [leaving, closing, pageScroll, reducedMotion, slide, finish])
   const topStyle = useAnimatedStyle(
     () =>
       reducedMotion

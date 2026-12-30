@@ -38,14 +38,8 @@ export function useInnerPageSwipe(page: InnerPage, open: boolean): void {
     const { slide, swipe } = latest.current
     let drag: Drag | null = null
     let declined = false
-    let held = false
     let backWait: ReturnType<typeof setTimeout> | undefined
-    const hold = (next: boolean) => {
-      if (next !== held) {
-        held = next
-        latest.current.onHold(next)
-      }
-    }
+    const hold = (next: boolean) => latest.current.onHold(next)
     const settleHome = (speed: number) => {
       slide.value = withSpring(0, swipeSettle(Math.min(speed, 0)), (finished) => {
         if (finished) {

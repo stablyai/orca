@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { AUTOMATION_EXTRA_AGENT_ARGS_RUNTIME_CAPABILITY } from '../../../src/shared/automations/automation-runtime-capabilities'
 import { BottomDrawer, OptionPager, useOptionPager } from '../components/bottom-drawer/BottomDrawer'
+import { useBottomDrawerModalHostBackClaim } from '../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { MessageBox } from '../components/composer-input/MessageBox'
 import { TextField } from '../components/composer-input/TextField'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
@@ -12,6 +13,7 @@ import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
 import { translate } from '../i18n/mobile-i18n'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import { useBackClaim } from '../navigation/use-back-claim'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
@@ -87,6 +89,14 @@ export function AutomationEditor(props: {
   const leave = useAutomationLeaveGuard(changed, props.leaveGuard, present, form.discard)
   const selectTargetDraft = useAutomationTargetDrafts(original, props.current === undefined)
   const pager = useOptionPager<'advanced'>()
+  const backToForm = pager.page
+    ? () => {
+        pager.close()
+        return true
+      }
+    : null
+  useBottomDrawerModalHostBackClaim(backToForm)
+  useBackClaim(backToForm)
   const initialized = useRef(false)
   // Kept across projects, whose agents are only known once detected.
   const chosenAgent = useRef(draft.agentId)

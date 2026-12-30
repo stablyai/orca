@@ -4,7 +4,7 @@ import type { SharedValue } from 'react-native-reanimated'
 
 /** What a page and the swipe on it tell each other, read as the finger moves and not on a render. */
 export type InnerPageSwipe = {
-  /** The page is already leaving: a swipe keeps its hands off. */
+  /** The page is already leaving, or slides over one Back won't show: a swipe keeps its hands off. */
   closing: boolean
   /** How fast a committed swipe let go, in widths per second, until the close it asked for takes it. */
   speed: number | null
