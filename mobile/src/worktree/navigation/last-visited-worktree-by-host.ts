@@ -62,7 +62,7 @@ export function readLastVisitedWorktreeOnHost(
   return record?.hostId === hostId ? { worktreeId: record.worktreeId } : null
 }
 
-export function withLastVisitedWorktree(
+function withLastVisitedWorktree(
   raw: string | null,
   record: LastVisitedWorktreeRecord & { executionHost?: ExecutionHostId }
 ): string {

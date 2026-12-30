@@ -29,7 +29,7 @@ type CertificateProceedState =
   | { challengeId: string; state: 'submitting' }
   | { challengeId: string; state: 'failed'; reason: MobileCertificateProceedFailure }
 
-export type MobileBrowserLoadFailureState = {
+type MobileBrowserLoadFailureState = {
   title: string
   message: string | null
   errorName: string | null

@@ -81,7 +81,7 @@ type TemplateSlots<S extends string> = S extends `${string}{{${infer Slot}}}${in
   ? Slot | TemplateSlots<Rest>
   : never
 
-export type TextGenerationFailureValues<C extends TextGenerationFailureCode> = Record<
+type TextGenerationFailureValues<C extends TextGenerationFailureCode> = Record<
   TemplateSlots<(typeof TEXT_GENERATION_FAILURE_COPY)[C]>,
   string | number
 >

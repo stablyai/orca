@@ -1,13 +1,13 @@
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { projectAgentPaneConversation } from '../conversation/agent-pane-conversation'
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { MAX_LIVE_AGENT_STATUSES } from './agent-status-capacity-eviction'
 import type { AgentLaunchConfigRegistryEntry } from '../contracts/agent-status-contract'
 import type { AgentStatusLiveEntryBuild } from './agent-status-live-entry-contract'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { liveResumeRecordChange } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { liveResumeRecordChange } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
 import { retiresLaunch } from '../launch-config/agent-status-launch-config'
 
 export type AgentStatusLiveUpdateReduction = {

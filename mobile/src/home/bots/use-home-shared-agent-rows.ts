@@ -34,7 +34,7 @@ export type HomeSharedAgentRow = HomeRowBase & {
 type Host = { hostId: string; client: RpcClient | null }
 
 /** The row of one shared agent: its host's read of it where there is one. */
-export function homeSharedAgentRow(
+function homeSharedAgentRow(
   pairedHostId: string,
   view: SharedBotHostView,
   bot: PhoneBot | undefined,

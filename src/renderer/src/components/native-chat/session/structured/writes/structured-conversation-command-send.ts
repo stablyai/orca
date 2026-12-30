@@ -1,34 +1,34 @@
 import type {
   AgentSessionConversationCommand,
   AgentSessionConversationCommandResult
-} from '../../../../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import type { AgentSessionFailureFact } from '../../../../../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import { agentSessionWriteNoticeText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import { hostCopyMessageText } from '@/lib/host-copy/host-copy-text'
-import { agentSessionVisibleFailureFacts } from '../../../../../../../shared/agent-session/failures/agent-session-visible-failures'
-import { pendingPromptsAllUnanswerableHere } from '../../../../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { agentSessionVisibleFailureFacts } from '#shared/agent-session/failures/agent-session-visible-failures'
+import { pendingPromptsAllUnanswerableHere } from '#shared/agent-session/requests/prompts/agent-session-approval-subject'
 import {
   structuredAgentSessionReplacedStartFailureRowIds,
   type StructuredPromptItem
-} from '../../../../../../../shared/agent-session/view/structured-agent-session-message-projection'
+} from '#shared/agent-session/view/structured-agent-session-message-projection'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionPendingSend } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 import type {
   StructuredAgentSessionCommandOutcome,
   StructuredAgentSessionCommandRefusalCause
-} from '../../../../../../../shared/agent-session/view/structured-agent-session-composer'
+} from '#shared/agent-session/view/structured-agent-session-composer'
 import {
   conversationCommandReply,
   heldConversationCommandParts,
   structuredConversationCommandHold,
   type StructuredConversationCommandHold
-} from '../../../../../../../shared/native-chat/input/commands/structured-conversation-command-hold'
+} from '#shared/native-chat/input/commands/structured-conversation-command-hold'
 import type { StructuredAgentSessionWriteOutcome } from './use-structured-agent-session-mutate'
-import { structuredAgentSessionCommandWriteRefusalCause } from '../../../../../../../shared/agent-session/failures/structured-agent-session-command-refusal-cause'
+import { structuredAgentSessionCommandWriteRefusalCause } from '#shared/agent-session/failures/structured-agent-session-command-refusal-cause'
 
 type CommandOutcome = Omit<StructuredAgentSessionCommandOutcome, 'handled'>
 

@@ -13,7 +13,7 @@ export const PROXY_URL_FAILURE_COPY = {
 
 export type ProxyUrlFailureCode = keyof typeof PROXY_URL_FAILURE_COPY
 
-export type ProxyUrlValidationResult =
+type ProxyUrlValidationResult =
   | { ok: true; value: string; message?: undefined }
   | { ok: false; value: ''; message: string; code: ProxyUrlFailureCode }
 
