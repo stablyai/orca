@@ -246,7 +246,11 @@ export function UntitledFileRenameDialog({
               <Tooltip>
                 <TooltipTrigger asChild>
                   {/* A disabled button gets no pointer events or focus, so the span carries the tooltip. */}
-                  <span className="inline-flex" tabIndex={disableBrowse ? 0 : undefined}>
+                  <span
+                    className="inline-flex rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                    aria-disabled={disableBrowse ? true : undefined}
+                    tabIndex={disableBrowse ? 0 : undefined}
+                  >
                     <Button
                       type="button"
                       variant="outline"
