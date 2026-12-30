@@ -6,6 +6,7 @@ const unreachable = (): Promise<never> => Promise.reject(new Error('renderer_una
 /** A window's notifier that hears everything, does nothing and answers no question, but for what a test gives. */
 export function quietRuntimeNotifier(given: Partial<RuntimeNotifier> = {}): RuntimeNotifier {
   return {
+    pipelineTrustRequested: quiet,
     agentHookNotice: quiet,
     automationsChanged: quiet,
     worktreesChanged: quiet,

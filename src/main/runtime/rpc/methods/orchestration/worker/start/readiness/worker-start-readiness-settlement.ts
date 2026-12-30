@@ -6,6 +6,7 @@ import {
 } from '../../../../../../../../shared/orchestration/orchestration-timing-budgets'
 import { agentSessionSendSubmission } from '#shared/agent-session/agent-session-wire'
 import type { OrcaRuntimeService } from '../../../../../../orca-runtime'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { OrchestrationDb } from '../../../../../../orchestration/db/orchestration-db'
 import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import type { RunRow, TaskRow } from '../../../../../../orchestration/db/orchestration-records'
@@ -54,6 +55,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
   dispatchId: string
   dispatchDepth: number
   structuredSession: StructuredSession
+  skill?: AgentJournalSkillRef
   terminalHandle: string
   coordinatorHandle: string
   devMode: boolean | undefined
@@ -102,6 +104,7 @@ export async function deliverAndSettleWorkerStartReadiness(args: {
         runtime,
         db,
         structuredSession,
+        skill: args.skill,
         terminalHandle,
         dispatchId: args.dispatchId,
         dispatchDepth: args.dispatchDepth,

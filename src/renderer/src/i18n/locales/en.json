@@ -37860,6 +37860,24 @@
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
   },
+  "pipelines": {
+    "trust": {
+      "title": "Trust this pipeline version?",
+      "description": "Review the commands and agent permissions before approving. Approval applies to this content hash only. Run the pipeline again after approval.",
+      "inputs": "Inputs fill agent prompts as text. A run can replace these defaults.",
+      "permission": "Permission",
+      "resources": "Skill / account",
+      "timeout": "Timeout (minutes)",
+      "cwd": "Directory",
+      "limits": "Spend and duration limits are not enforced in this version. Definitions requesting them are refused.",
+      "elevated": "Highlighted stages request automatic approval or full access. Full access can bypass the agent sandbox.",
+      "fullAccess": "Explicitly allow full access for this version. Otherwise, stages use your default unless bypass is already enabled in your settings.",
+      "hash": "SHA-256",
+      "cancel": "Cancel",
+      "approving": "Approving…",
+      "approve": "Approve this version"
+    }
+  },
   "pullRequestSidebar": {
     "checksPassed": "{{count}} passed",
     "couldNotLoadChecks": "Couldn't load checks",

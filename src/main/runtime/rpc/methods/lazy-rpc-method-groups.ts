@@ -13,6 +13,14 @@ import {
 import { LAZY_REPOSITORY_RPC_METHOD_GROUPS } from './lazy-repository-rpc-method-groups'
 
 const SERVICE_GROUPS = [
+  group(['pipelines.'], async () => {
+    // Runs and their status read the orchestration database, which loads on first use.
+    const [{ PIPELINE_METHODS }] = await Promise.all([
+      import('./pipelines/pipelines'),
+      loadOrchestrationDbClass()
+    ])
+    return PIPELINE_METHODS
+  }),
   group(['chatMove.'], async () => (await import('./chat-move')).CHAT_MOVE_METHODS),
   group(['ssh.'], async () => (await import('./ssh/ssh')).SSH_METHODS),
   group([], async () => (await import('./plugins/plugin-list-rpc')).PLUGIN_LIST_METHODS, {

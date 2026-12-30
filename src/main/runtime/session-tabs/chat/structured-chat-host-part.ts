@@ -34,6 +34,7 @@ export class StructuredChatHostPart implements StructuredChatHost {
     getCodexLaunchPreparer: () => this.deps.host.inputs.prepareCodexStructuredLaunch,
     getCodexLaunchHomeReader: () => this.deps.host.inputs.resolveCodexStructuredLaunchHome,
     requireStore: () => this.deps.host.requireStore(),
+    getOrchestrationDb: () => this.deps.orchestration.openedDb,
     launchEnv: (agent, settings) => this.structuredAgentLaunchEnv(agent, settings),
     resolveWorktreePath: (selector) => this.worktreePathOf(selector)
   })

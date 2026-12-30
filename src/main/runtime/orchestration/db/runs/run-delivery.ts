@@ -1,6 +1,7 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type { MessageType, MessageRow, RunRow, DeliveryRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
+import { refusePipelineMailboxConsumer } from '../../pipelines/pipeline-mailbox-owner'
 import { exposeMessageListTimestamps } from '../utc-timestamp'
 import type { MailboxDeliveryBatch } from '../messages/role-mailbox-delivery'
 import type { MailTaker } from '../messages/mail-taker'
@@ -10,6 +11,7 @@ import { MESSAGE_COLUMN_LIST } from '../row-column-lists'
 export class RunDeliveryStore extends OrchestrationStore {
   requireCurrentConsumer(runId: string, consumerGeneration: number): RunRow {
     const run = this.orchestration.runs.getRunRaw(runId)
+    refusePipelineMailboxConsumer(run)
     if (!run || run.legacy === 1 || run.consumer_generation !== consumerGeneration) {
       throw new OrchestrationError(
         'consumer_fenced',

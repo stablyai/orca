@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   ORCHESTRATION_CONTRACT_VERSION,
-  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY
+  ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+  ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY
 } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
 import { WorkerStartParams } from '#shared/rpc-contract/orchestration/orchestration-worker-start-params'
@@ -50,7 +51,12 @@ beforeEach(() => {
   vi.spyOn(home.runtime.parts.orchestration, 'callOrchestrationWorkerServer').mockImplementation(
     async (_server, method, params, _timeoutMs, envelope) => {
       if (method === 'status.get') {
-        return { capabilities: [ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY] }
+        return {
+          capabilities: [
+            ORCHESTRATION_REMOTE_OWNED_WORKERS_RUNTIME_CAPABILITY,
+            ORCHESTRATION_WORKER_RESOURCES_RUNTIME_CAPABILITY
+          ]
+        }
       }
       const reply = replies.shift() ?? unreachable()
       if (reply instanceof Error) {

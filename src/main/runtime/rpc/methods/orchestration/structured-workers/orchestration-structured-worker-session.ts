@@ -1,3 +1,4 @@
+import * as workerIdentity from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { stampWorkerChatActsFor } from '../../../../../bots/team-share/bot-share-chats'
 import { closeStructuredAgentSessionChild } from '../../../../agent-session/lifecycle/structured-agent-session-close'
 /** Create structured workers directly; attach is not readiness, so hold the preamble until the agent takes it.
@@ -11,12 +12,16 @@ import {
   agentSessionFailureDetailText,
   quotedProviderDetail
 } from '../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
-import type { AgentJournalSubmission } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalSkillRef,
+  AgentJournalSubmission
+} from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import { antigravityListedFamilySelection } from '../../../../../acp/acp-dialects/antigravity-dialect'
 import type { AgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { AgentMailPart } from '../../../../orchestration/mailbox/agent-mail-part'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
@@ -31,14 +36,7 @@ import {
   structuredWorkerSession
 } from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-authority'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import {
-  mintStructuredWorkerHandle,
-  structuredWorkerHostScope,
-  structuredWorkerIdentities,
-  mintStructuredWorkerPaneKey,
-  structuredWorkerProcessIncarnation,
-  type StructuredWorkerIdentity
-} from '../../../../orchestration/terminal-authority/structured-sessions/structured-worker-identity'
+
 import type { NewChatTabPerson } from '../../../../../bots/team-share/teammate-rules'
 import type { createStructuredAgentSessionForWorktree } from '../../structured-sessions/creation/structured-agent-session-create'
 import { createStructuredAgentSessionForWorktreeLazily } from '../../structured-sessions/creation/structured-agent-session-create-lazy'
@@ -58,7 +56,7 @@ export function releaseStructuredWorkerSession(
   const handle = handlesBySessionId.get(workerSessionId)
   if (handle) {
     handlesBySessionId.delete(workerSessionId)
-    structuredWorkerIdentities.forget(handle)
+    workerIdentity.structuredWorkerIdentities.forget(handle)
   }
   for (const sessionId of structuredWorkerSession({ sessionId: workerSessionId }).lineage) {
     mail.forgetStructuredSessionMail(sessionId)
@@ -67,7 +65,7 @@ export function releaseStructuredWorkerSession(
 
 /** Bind a worker's session once; creation and reuse share it, so a worker given new work after abandon is released again. */
 function ensureStructuredWorkerSessionBinding(
-  identity: Pick<StructuredWorkerIdentity, 'sessionId' | 'handle'>
+  identity: Pick<workerIdentity.StructuredWorkerIdentity, 'sessionId' | 'handle'>
 ): void {
   if (!handlesBySessionId.has(identity.sessionId)) {
     handlesBySessionId.set(identity.sessionId, identity.handle)
@@ -132,11 +130,12 @@ export async function createStructuredWorkerSession(args: {
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
+  accountHome?: AgentSessionAccountHome
   /** The dispatch's model, effort and inherited chat permission seeds. */
   options?: Readonly<Record<string, string>>
   person: NewChatTabPerson
 }): Promise<{
-  identity: StructuredWorkerIdentity
+  identity: workerIdentity.StructuredWorkerIdentity
   host: StructuredAgentSessionHost
   /** The lease the create was admitted at. */
   fence: number
@@ -146,12 +145,12 @@ export async function createStructuredWorkerSession(args: {
   const sessionId = randomUUID()
   // Register before attach builds child env or missing ORCA_TERMINAL_HANDLE can misroute orchestration to the coordinator.
   // Assert the provisional local scope against the created record; discard non-local sessions.
-  const identity = structuredWorkerIdentities.register({
-    handle: mintStructuredWorkerHandle(),
+  const identity = workerIdentity.structuredWorkerIdentities.register({
+    handle: workerIdentity.mintStructuredWorkerHandle(),
     sessionId,
     agent: args.agent,
-    paneKey: mintStructuredWorkerPaneKey(sessionId),
-    processIncarnation: structuredWorkerProcessIncarnation(sessionId),
+    paneKey: workerIdentity.mintStructuredWorkerPaneKey(sessionId),
+    processIncarnation: workerIdentity.structuredWorkerProcessIncarnation(sessionId),
     worktreeId: args.worktreeId,
     hostScope: { kind: 'local', hostId: 'local' }
   })
@@ -175,6 +174,7 @@ export async function createStructuredWorkerSession(args: {
       worktree: `id:${args.worktreeId}`,
       agent: args.agent,
       person: args.person,
+      accountHome: args.accountHome,
       // Absent, the host seeds the user's saved selection — the same fallback a chat gets.
       ...(args.options ? { options: args.options } : {}),
       // A named model replaces the saved selection so another model's options cannot ride along.
@@ -191,7 +191,7 @@ export async function createStructuredWorkerSession(args: {
     }
     const host = requireInstalledHost()
     const record = host.deps.store.requireWritableRecord(sessionId)
-    if (!record || !structuredWorkerHostScope(record.location)) {
+    if (!record || !workerIdentity.structuredWorkerHostScope(record.location)) {
       throw new OrchestrationError(
         'agent_unconfigured',
         'A structured worker must run on the local execution host outside WSL.'
@@ -202,7 +202,7 @@ export async function createStructuredWorkerSession(args: {
     return { identity, host, fence: created.value.fence, options }
   } catch (error) {
     // Failed post-create starts must retire the otherwise unowned live provider child.
-    structuredWorkerIdentities.forget(identity.handle)
+    workerIdentity.structuredWorkerIdentities.forget(identity.handle)
     if (structuredCreateMayHaveCommitted(created)) {
       await discardStructuredWorkerSession(sessionId, args.runtime)
     }
@@ -264,6 +264,7 @@ export async function sendStructuredWorkerPreamble(args: {
   sessionId: string
   dispatchId: string
   preamble: string
+  skill?: AgentJournalSkillRef
   /** Who the task is from (`dispatchTaskSource`), shown on the worker's turn. */
   from: AgentMessageSource
   /** The worker start's readiness budget, which the agent's start counts against. */
@@ -284,6 +285,7 @@ export async function sendStructuredWorkerPreamble(args: {
         kind: 'message',
         role: 'user',
         blocks: [{ type: 'text', text: args.preamble }],
+        ...(args.skill ? { skills: [args.skill] } : {}),
         from: args.from
       },
       delivery: 'now',

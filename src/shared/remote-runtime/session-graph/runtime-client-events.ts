@@ -1,3 +1,4 @@
+import type { PipelineDefinition } from '../../pipelines/pipeline-schema'
 import type { BrowserSessionProfileChange } from '../../browser/workspaces/browser-workspace-types'
 import type { BotChangeScope } from '../../bots/core/bot-change-scope'
 import type { NotificationAttentionAcknowledgement } from '../../notifications/notification-settings-types'
@@ -19,6 +20,13 @@ import type { AgentHeldForUnsentTextEvent } from '../../agent-accounts/usage-lim
 import type { WorkspaceCleanupRunFinishedEvent } from '../../workspace-cleanup/workspace-cleanup-run'
 
 export type RuntimeClientEvent =
+  | {
+      type: 'pipelineTrustRequested'
+      repo: string
+      pipelineId: string
+      hash: string
+      definition: PipelineDefinition
+    }
   | {
       type: 'notificationAttentionAcknowledged'
       acknowledgement: NotificationAttentionAcknowledgement

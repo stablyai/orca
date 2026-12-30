@@ -337,6 +337,7 @@ it("resumes an existing chat on the account a WSL host's desktop pushed, at its 
       getClaudeConfigDirectory: () => null
     }),
     requireStore: () => partialRuntimeStore({ getSettings: () => ({}) }),
+    getOrchestrationDb: () => null,
     resolveWorktreePath: async () => '/workspace',
     launchEnv: () => ({
       ORCA_CLAUDE_PROFILE_POINTER: '~/.local/share/orca/pointer',

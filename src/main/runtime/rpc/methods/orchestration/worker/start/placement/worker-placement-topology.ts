@@ -1,3 +1,5 @@
+import { pipelineTerminalPermission } from '../worker-pipeline-permission'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { OrchestrationError } from '../../../../../../orchestration/orchestration-error'
 import type { RuntimeTerminalCreate } from '../../../../../../../../shared/terminal/runtime/runtime-terminal-create-contract'
 import {
@@ -86,10 +88,12 @@ export function requireWorkerAuthority(runtime: OrcaRuntimeService, terminalHand
 }
 
 export async function createExistingWorktreeWorkerTerminal(args: {
+  pipelinePermission?: AgentChatPermissionChoice
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
   launchPreferences?: AgentLaunchPreferences
+  accountEnv?: Record<string, string>
   startupPrompt?: string
   onStartupPromptCarry?: (carried: boolean) => void
   title: string
@@ -110,6 +114,8 @@ export async function createExistingWorktreeWorkerTerminal(args: {
     ...(list !== 'host' ? { holder: list } : {}),
     // Resolve ids through agent config; cursor alone opens the desktop app, its CLI is cursor-agent.
     startupAgent: args.agent,
+    accountEnv: args.accountEnv,
+    ...pipelineTerminalPermission(args.pipelinePermission, args.launchPreferences),
     launchSource: 'orchestration',
     suppressStartupUpdatePrompt: true,
     ...(args.startupPrompt ? { startupPrompt: args.startupPrompt } : {}),
@@ -132,11 +138,13 @@ export async function createExistingWorktreeWorkerTerminal(args: {
 
 /** Return structured workers in the terminal authority shape; registry-backed pane/incarnation getters keep requireWorkerAuthority mode-independent. */
 export async function createStructuredWorkerSessionForWorktree(args: {
+  pipelinePermission?: AgentChatPermissionChoice
   runtime: OrcaRuntimeService
   worktreeId: string
   agent: TuiAgent
   dispatchId: string
   parentPermission: CoordinatorChatPermission | undefined
+  accountEnv?: Record<string, string>
   /** `--model`/`--effort`, matching a new chat picked onto that model; without `--model`, overlays the new-chat seed. */
   launchPreferences?: AgentLaunchPreferences
   effects: WorkerEffect[]
@@ -154,7 +162,8 @@ export async function createStructuredWorkerSessionForWorktree(args: {
       )
     : requested
   const support = agentChatPermissionModes(args.agent)
-  const inheritedMode = workerChatPermissionMode(args.parentPermission, args.agent, settings)
+  const inheritedMode =
+    args.pipelinePermission ?? workerChatPermissionMode(args.parentPermission, args.agent, settings)
   // Auto its agent turns out not to offer on this account becomes Ask at first start.
   const options =
     support && inheritedMode !== undefined
@@ -168,6 +177,11 @@ export async function createStructuredWorkerSessionForWorktree(args: {
     worktreeId: args.worktreeId,
     agent: args.agent,
     dispatchId: args.dispatchId,
+    accountHome: args.accountEnv
+      ? args.accountEnv.CODEX_HOME
+        ? { variable: 'CODEX_HOME', path: args.accountEnv.CODEX_HOME }
+        : { variable: 'CLAUDE_CONFIG_DIR', path: args.accountEnv.CLAUDE_CONFIG_DIR! }
+      : undefined,
     person: args.person,
     ...(options ? { options } : {})
   })

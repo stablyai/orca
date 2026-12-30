@@ -2,6 +2,7 @@ import type { OrcaSessionId } from '../../../../../shared/agent-session/identity
 import { OrchestrationStore } from '../orchestration-store'
 import type { RunRow } from '../orchestration-records'
 import { OrchestrationError } from '../../orchestration-error'
+import { refusePipelineMailboxConsumer } from '../../pipelines/pipeline-mailbox-owner'
 import { LEGACY_CONTRACT_VERSION } from '../contract-constants'
 import { findCallerWorkerDispatches, workerRunBindingRefusal } from './worker-run-binding'
 import { repointUnreadRunMail } from './run-coordinator-handover'
@@ -43,6 +44,7 @@ type RunBindingEffects = {
 
 export class RunBindingStore extends OrchestrationStore {
   bindRun(params: RunBindingRequest): RunRow | undefined {
+    refusePipelineMailboxConsumer(this.orchestration.runs.getRunRaw(params.runId))
     const coordinator: OrchestrationCoordinatorKey = {
       terminalHandle: params.coordinatorHandle,
       paneKey: params.coordinatorPaneKey,

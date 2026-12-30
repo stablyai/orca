@@ -19,6 +19,19 @@ export type HandlerGroup = {
 }
 
 export const HANDLER_GROUPS: readonly HandlerGroup[] = [
+  {
+    name: 'pipelines',
+    keys: [
+      'pipeline list',
+      'pipeline show',
+      'pipeline validate',
+      'pipeline run',
+      'pipeline runs',
+      'pipeline status',
+      'pipeline cancel'
+    ],
+    load: async () => (await import('../pipelines/pipelines.js')).PIPELINE_HANDLERS
+  },
   JIRA_HANDLER_GROUP,
   LINEAR_HANDLER_GROUP,
   REFERENCE_HANDLER_GROUP,

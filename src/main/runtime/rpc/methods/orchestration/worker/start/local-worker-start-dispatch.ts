@@ -13,6 +13,7 @@ import type { WorkerEffect } from './placement/worker-placement-topology'
 export function createLocalWorkerStartDispatch(
   {
     runtime,
+    systemCreator,
     db,
     bindRun,
     taskDeps,
@@ -94,6 +95,8 @@ export function createLocalWorkerStartDispatch(
     baseBranch: params.baseBranch ?? null,
     terminal: params.terminal ?? null,
     agent: agent ?? null,
+    skill: params.skill ?? null,
+    account: params.account ?? null,
     launch: launchReceipt,
     timeoutMs: params.timeoutMs ?? 60_000,
     setup: createsWorktree ? (params.setup ?? 'run') : 'not_applicable',
@@ -104,7 +107,9 @@ export function createLocalWorkerStartDispatch(
       : 'existing_worktree'
   }
   const started = db.workerStarts.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
+    creator:
+      systemCreator ??
+      startingDispatchCreator(runtime, params.from, callerSession, callerScope, startedFor),
     maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     requiredCreatorDispatchId: helperCreator?.id,
     taskId: existingTask?.id,
