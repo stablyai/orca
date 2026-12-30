@@ -182,6 +182,8 @@ const JOURNAL_WRITER_FORBIDDEN_CHUNKS = new Set([
   `${UNPACKED_CHUNK_PREFIX}workers-zod-desktop-reader`
 ])
 
+const JOURNAL_READER_LATE_CLOSURE_BUDGET_BYTES = 460 * 1024
+
 const JOURNAL_STATIC_FORBIDDEN_MODULE_PARTS = [
   '/node_modules/parse5/',
   '/src/shared/native-chat/markdown/chat-markdown-pipeline.ts',
@@ -218,7 +220,8 @@ function assertJournalWorkerStaticIsolation(
       if (forbiddenChunks.has(chunk.name)) {
         throw new Error(
           `[main-chunk-budget-guard] "${entryName}" statically reaches forbidden chunk ` +
-            `"${chunk.fileName}". Keep unrelated and opposite-role chunks out of journal worker startup.`
+            `"${chunk.fileName}". Keep unrelated and opposite-role chunks out of journal worker startup ` +
+            `(see classifyMainBuildModule in config/build-plugins/main-chunk-classification.ts).`
         )
       }
       for (const moduleId of Object.keys(chunk.modules)) {
@@ -227,11 +230,40 @@ function assertJournalWorkerStaticIsolation(
         if (hit) {
           throw new Error(
             `[main-chunk-budget-guard] "${entryName}" statically contains forbidden module ` +
-              `"${hit}" via "${chunk.fileName}" (${normalized}).`
+              `"${hit}" via "${chunk.fileName}" (${normalized}). ` +
+              `See classifyMainBuildModule in config/build-plugins/main-chunk-classification.ts.`
           )
         }
       }
     }
+  }
+}
+
+function assertJournalReaderLateClosureBudget(
+  entryByName: Map<string, OutputChunk>,
+  byFileName: Map<string, OutputChunk>
+): void {
+  const journalReaderEntry = entryByName.get('journal-sql-reader-entry')
+  if (!journalReaderEntry) {
+    return
+  }
+  const staticFiles = new Set(
+    collectChunkClosure(journalReaderEntry, byFileName, false).map((chunk) => chunk.fileName)
+  )
+  const lateChunks = collectChunkClosure(journalReaderEntry, byFileName, true).filter(
+    (chunk) => !staticFiles.has(chunk.fileName)
+  )
+  const lateBytes = lateChunks.reduce(
+    (sum, chunk) => sum + Buffer.byteLength(chunk.code, 'utf8'),
+    0
+  )
+  if (lateBytes > JOURNAL_READER_LATE_CLOSURE_BUDGET_BYTES) {
+    throw new Error(
+      `[main-chunk-budget-guard] worker "journal-sql-reader-entry" late closure is ` +
+        `${lateBytes} bytes (budget ${JOURNAL_READER_LATE_CLOSURE_BUDGET_BYTES}): ` +
+        `${lateChunks.map((c) => c.fileName).join(', ')}. ` +
+        `See classifyMainBuildModule in config/build-plugins/main-chunk-classification.ts.`
+    )
   }
 }
 
@@ -391,6 +423,7 @@ export function createMainChunkBudgetGuardPlugin(): Plugin {
       assertJournalWorkerStaticIsolation(entryByName, byFileName)
 
       if (options.minify !== 'dce-only') {
+        assertJournalReaderLateClosureBudget(entryByName, byFileName)
         for (const [workerName, budgetBytes] of [
           ...Object.entries(LIGHTWEIGHT_WORKER_CLOSURE_BUDGETS),
           ...Object.entries(WATCHDOG_WORKER_CLOSURE_BUDGETS),

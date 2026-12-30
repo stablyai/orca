@@ -36,6 +36,7 @@ export type MainChunkGraphSets = {
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
   journalReaderStaticIds: Set<string>
+  journalReaderAllIds: Set<string>
   journalWriterStaticIds: Set<string>
   daemonIds: Set<string>
   nonDaemonIds: Set<string>
@@ -80,6 +81,15 @@ function journalSplit(
   return sets.zodIsolatedStaticIds.has(id) ? journalChunk : otherChunk
 }
 
+// Keep writer-static modules that the reader's dynamic paths (e.g. Find) also use in the shared reader half
+// so first Find never pulls the whole writer-only chunk.
+function isJournalReaderChunkMember(id: string, sets: MainChunkGraphSets): boolean {
+  return (
+    sets.journalReaderStaticIds.has(id) ||
+    (sets.journalWriterStaticIds.has(id) && sets.journalReaderAllIds.has(id))
+  )
+}
+
 // Splits a chunk into reader-static, writer-only-static, and non-journal halves.
 function journalRoleSplit(
   id: string,
@@ -88,7 +98,7 @@ function journalRoleSplit(
   writerChunk: string,
   otherChunk: string
 ): string {
-  if (sets.journalReaderStaticIds.has(id)) {
+  if (isJournalReaderChunkMember(id, sets)) {
     return readerChunk
   }
   return sets.journalWriterStaticIds.has(id) ? writerChunk : otherChunk
@@ -104,7 +114,7 @@ function classifyZodIsolatedModule(
   if (isMainStatic) {
     return `${UNPACKED_CHUNK_PREFIX}workers-zod-startup`
   }
-  const inReader = sets.journalReaderStaticIds.has(id)
+  const inReader = isJournalReaderChunkMember(id, sets)
   const inWriter = sets.journalWriterStaticIds.has(id)
   const prefix =
     isDesktopStatic || isZodIsolatedEagerLeaf(normalizedId)
@@ -258,12 +268,10 @@ export function classifyMainBuildModule(
     return scannerOrZodFree
   }
   if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
-    return journalSplit(
-      id,
-      sets,
-      `${UNPACKED_CHUNK_PREFIX}cli-zod-light-journal`,
-      `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
-    )
+    // Include dynamic journal descendants (e.g. Find's URI helper) so first Find stays off unrelated CLI/worker chunks.
+    return sets.zodIsolatedWorkerIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}cli-zod-light-journal`
+      : `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
   }
   // The backend already loads daemon-startup. Keep its instance lock out of journal readers.
   if (

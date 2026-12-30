@@ -182,6 +182,11 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         getModuleInfo,
         false
       )
+      const journalReaderAllIds = collectReachableModules(
+        idsFor(['journal-sql-reader-entry']),
+        getModuleInfo,
+        true
+      )
       const journalWriterStaticIds = collectReachableModules(
         idsFor(['journal-sql-worker-entry']),
         getModuleInfo,
@@ -227,6 +232,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         zodIsolatedWorkerIds: reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
         zodIsolatedStaticIds: new Set([...journalReaderStaticIds, ...journalWriterStaticIds]),
         journalReaderStaticIds,
+        journalReaderAllIds,
         journalWriterStaticIds,
         daemonIds: reachableFor(['daemon-entry']),
         nonDaemonIds,
