@@ -275,7 +275,7 @@ export function PrCommentsScreen({ tab, onBack, bottomInset = 0, onOpenFile }: S
             'pullRequest.commentsSection.commentsLoadFailedRetry',
             'Could not load comments.'
           )}
-          onRetry={() => tab.refetch({ includeDetails: true })}
+          onRetry={() => tab.refetch({ includeDetails: true, refresh: true })}
         />
       ) : open.length + resolved.length + sending.length === 0 ? (
         <MobileStateView

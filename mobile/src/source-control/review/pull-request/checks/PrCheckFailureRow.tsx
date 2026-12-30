@@ -18,6 +18,7 @@ import { useClipboardWriter } from '../../../../platform/clipboard/clipboard'
 import { triggerError } from '../../../../platform/haptics/haptics'
 import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
 import { LIST_LEADING_SLOT, LIST_ROW_PADDING } from '../../../../components/list/ListGroup'
+import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { PullDownMenu } from '../../../../components/nav-bar/PullDownMenu'
 import type { ActionSheetAction } from '../../../../components/sheets/ActionSheetModal'
 import { PRCheckDetailView, type DetailEntry } from './PRCheckDetail'
@@ -168,7 +169,7 @@ export function PrCheckFailureRow({
           <MoreHorizontal size={MORE_ICON} color={colors.textSecondary} strokeWidth={2.2} />
         </Pressable>
       </View>
-      {open ? (
+      <AutoHeight open={open}>
         <View style={styles.body}>
           {!entry || entry.status === 'loading' ? (
             <ActivityIndicator color={colors.textSecondary} style={styles.loading} />
@@ -223,7 +224,7 @@ export function PrCheckFailureRow({
           ) : null}
           {showLog ? <PRCheckDetailView entry={entry} /> : null}
         </View>
-      ) : null}
+      </AutoHeight>
       <PullDownMenu
         visible={menuOpen}
         anchorRef={menuRef}
@@ -267,7 +268,7 @@ const TITLES_GAP = 2
 const TITLES_HEIGHT = type.rowTitle.lineHeight + TITLES_GAP + type.rowSubtitle.lineHeight
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  row: { paddingHorizontal: LIST_ROW_PADDING, paddingVertical: spacing.md, gap: spacing.sm },
+  row: { paddingHorizontal: LIST_ROW_PADDING, paddingVertical: spacing.md },
   head: { flexDirection: 'row', alignItems: 'center', gap: spacing.sm },
   headMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: spacing.md },
   leading: { width: LIST_LEADING_SLOT, alignItems: 'center' },
@@ -283,7 +284,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
-  body: { marginLeft: INDENT, gap: spacing.md },
+  body: { marginLeft: INDENT, paddingTop: spacing.sm, gap: spacing.md },
   loading: { alignSelf: 'flex-start' },
   muted: { ...type.body, color: colors.textSecondary },
   // The failure's one fix, as tall as every tap target, sized to its words.
