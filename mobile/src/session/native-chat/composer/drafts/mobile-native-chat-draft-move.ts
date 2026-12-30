@@ -22,7 +22,7 @@ import {
 } from './mobile-native-chat-draft-table'
 
 /** Everything unsent in one tab goes to another, after what that one holds. */
-export function moveMobileNativeChatTabDraft(from: string, to: string, closed = false): void {
+export function moveMobileNativeChatTabDraft(from: string, to: string): void {
   if (
     !hasMobileNativeChatDraftDestination(from) &&
     readMobileNativeChatOfflineSends(from).length === 0
@@ -54,7 +54,7 @@ export function moveMobileNativeChatTabDraft(from: string, to: string, closed = 
     ])
   }
   moveMobileNativeChatInFlightSends(from, to)
-  moveMobileNativeChatOfflineSends(from, to, closed)
+  moveMobileNativeChatOfflineSends(from, to)
   saveMobileNativeChatDraft(to, 'immediate', true)
   notifyMobileNativeChatDrafts()
 }

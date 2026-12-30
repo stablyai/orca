@@ -499,8 +499,11 @@ export function fitSavedDrafts<Encoded>(
   const closed = [...all].filter(([, draft]) => draft.closedAt !== undefined)
   closed.sort(([, a], [, b]) => (b.closedAt ?? 0) - (a.closedAt ?? 0))
   for (const [tabId, draft] of closed) {
-    const saved = persisted?.get(tabId) ?? draft
-    void (tryKeep(tabId, draft) || tryKeep(tabId, { ...saved, closedAt: draft.closedAt }))
+    const saved = persisted?.get(tabId)
+    const before = saved && fallbackSavedDraft(saved, draft, clearedText?.has(tabId) ?? false)
+    if (!tryKeep(tabId, draft) && before) {
+      tryKeep(tabId, { ...before, closedAt: draft.closedAt })
+    }
   }
   for (const [tabId, draft] of drafts) {
     if (draft.text && kept.get(tabId)?.text !== draft.text) {

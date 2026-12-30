@@ -45,7 +45,7 @@ import {
   moveReopenedMobileNativeChatDrafts,
   retainSavedMobileNativeChatDrafts,
   saveMobileNativeChatDraft,
-  supersedeSavedMobileNativeChatDraft
+  giveUpSavedMobileNativeChatDraft
 } from './mobile-native-chat-draft-persistence'
 import {
   isMobileNativeChatDraftUnsaved,
@@ -228,7 +228,7 @@ function retireTabText(scope: string): boolean {
   retireMobileNativeChatInFlightSends(scope)
   dropMobileNativeChatOfflineSends(scope)
   if (typed) {
-    supersedeSavedMobileNativeChatDraft(scope)
+    giveUpSavedMobileNativeChatDraft(scope)
   }
   if (typed?.text) {
     saveMobileNativeChatDraft(scope, 'immediate', true, true)

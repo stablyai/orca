@@ -8,6 +8,7 @@ import {
   sharedTerminals,
   type MobileNativeChatListedChat
 } from './mobile-native-chat-draft-tab-ownership'
+import { hasUnsavedComposerContent } from './mobile-native-chat-saved-draft-fit'
 import type { MobileNativeChatSavedDraft } from './mobile-native-chat-saved-drafts'
 
 const KEPT_AFTER_CLOSING_MS = 30 * 24 * 60 * 60 * 1000
@@ -93,6 +94,11 @@ export function closedTabsToKeep(
     .sort((a, b) => since(b) - since(a))
     .slice(0, KEPT_CLOSED_TABS)
 }
+
+export const tabsWithContent = (
+  drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>
+): string[] =>
+  [...drafts].flatMap(([tabId, draft]) => (hasUnsavedComposerContent(draft) ? [tabId] : []))
 
 export function rememberSavedConversations(
   { sessions, openTabs, closedAt }: DraftConversations,

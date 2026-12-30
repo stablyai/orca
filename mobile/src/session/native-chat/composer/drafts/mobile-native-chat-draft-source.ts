@@ -23,6 +23,7 @@ import {
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   mobileNativeChatOfflineSendScopes,
+  pauseMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
@@ -35,6 +36,7 @@ import {
 
 setMobileNativeChatDraftSource({
   move: moveMobileNativeChatTabDraft,
+  pause: pauseMobileNativeChatOfflineSends,
   held: () => [...mobileNativeChatDraftDestinationScopes(), ...mobileNativeChatOfflineSendScopes()],
   saved: (only) => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()

@@ -577,12 +577,12 @@ describe('restoring the offline queue after a restart', () => {
     const waiting = (closedAt: number, seed: number) => ({
       ...words,
       sessionId: `chat-${seed}`,
-      closedAt: Date.now() - closedAt,
+      closedAt,
       text: randomCjk(seed, 6_500)
     })
     await AsyncStorage.setItem(
       `orca:terminalDrafts:host:${worktreeId}`,
-      JSON.stringify({ chatDrafts: { older: waiting(2_000, 41), newer: waiting(1_000, 42) } })
+      JSON.stringify({ chatDrafts: { older: waiting(4e12, 41), newer: waiting(4e12 + 1, 42) } })
     )
     await loadMobileNativeChatDrafts('host', worktreeId)
     const tabs = [chatTab(TAB, 'open')]

@@ -13,7 +13,7 @@ import { sessionTerminalClose } from '../../terminal/session/mobile-session-term
 import type { MobileSessionTab } from './mobile-session-tabs'
 import type { TerminalRecord as Terminal } from '../../terminal/session/inventory/mobile-terminal-records'
 import { mobileNativeChatScopeKey } from '../native-chat/conversation/mobile-native-chat-scope-key'
-import { letGoOfMobileNativeChatDraftOnceClosed } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
+import { giveUpSavedMobileNativeChatDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-persistence'
 import { closeMobileNativeChatTabDraft } from '../native-chat/composer/drafts/mobile-native-chat-draft-store'
 import { useHostMutation, type HostMutationPhase } from '../../query/host-mutation'
 import { translate } from '../../i18n/mobile-i18n'
@@ -251,10 +251,9 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         keepTab(reply.ok ? undefined : reply.error)
       } else {
         const chatScope = mobileNativeChatScopeKey(hostId, worktreeId, tab.id)
-        if (chatScope && response.value.retirementConfirmed) {
+        const { retirementConfirmed: gone } = response.value
+        if (chatScope && (gone || giveUpSavedMobileNativeChatDraft(chatScope, true))) {
           closeMobileNativeChatTabDraft(chatScope)
-        } else if (chatScope) {
-          letGoOfMobileNativeChatDraftOnceClosed(chatScope)
         }
         if (tab.type === 'markdown') {
           setMarkdownDocs((prev) => {

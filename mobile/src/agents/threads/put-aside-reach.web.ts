@@ -36,8 +36,7 @@ export function useTellScreenBeneath(): TellBeneath {
   return useCallback(
     (notice) => {
       if (router.canGoBack()) {
-        announceThreadPutAside(notice)
-        return true
+        return announceThreadPutAside(notice)
       }
       const { hostId: _hostId, from: _from, ...thread } = notice
       // An app from before this can't show it. With no Undo to offer there, the session stays.

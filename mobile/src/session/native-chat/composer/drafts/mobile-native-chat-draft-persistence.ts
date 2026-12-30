@@ -16,6 +16,7 @@ import {
   rememberSavedConversations,
   reopenedTabs,
   setOpenDraftTabs,
+  tabsWithContent,
   withDraftConversation,
   type DraftConversations
 } from './mobile-native-chat-draft-conversations'
@@ -28,7 +29,6 @@ import {
 } from './mobile-native-chat-persisted-draft-tracker'
 import {
   fitSavedDrafts,
-  hasUnsavedComposerContent,
   remainingUnmigratedLegacyDrafts,
   unsavedDraftTabs
 } from './mobile-native-chat-saved-draft-fit'
@@ -63,8 +63,10 @@ export type MobileNativeChatDraftSource = {
   saved: (only?: readonly string[]) => Map<string, MobileNativeChatSavedDraft>
   // Puts back a saved draft unless the tab already holds user input.
   restore: (scope: string, draft: MobileNativeChatSavedDraft) => void
-  // Takes everything unsent from one tab scope to another; what was queued in one that `closed` waits for a tap.
-  move: (from: string, to: string, closed: boolean) => void
+  // Takes everything unsent from one tab scope to another.
+  move: (from: string, to: string) => void
+  // What is queued in a tab that was closed waits for a tap.
+  pause: (scope: string) => void
   // Every scope `move` could take something from.
   held: () => string[]
 }
@@ -371,9 +373,6 @@ function markTextPending(workspace: Workspace, tabId: string): void {
   }
 }
 
-const tabsWithContent = (drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>): string[] =>
-  [...drafts].flatMap(([tabId, draft]) => (hasUnsavedComposerContent(draft) ? [tabId] : []))
-
 function heldTabs({ hostId, worktreeId }: Workspace): string[] {
   const prefix = `${hostId}\0${worktreeId}\0`
   return (source?.held() ?? [])
@@ -397,7 +396,10 @@ function moveReopened(workspace: Workspace): void {
   workspace.committedUnsaved = rekeyTabIds(allMoved, workspace.committedUnsaved)
   rekeyWorkspaceUnsavedDrafts(workspace.hostId, workspace.worktreeId, allMoved)
   for (const [from, to] of moved) {
-    source?.move(`${prefix}${from}`, `${prefix}${to}`, workspace.closedAt.delete(from))
+    if (workspace.closedAt.delete(from)) {
+      source?.pause(`${prefix}${from}`)
+    }
+    source?.move(`${prefix}${from}`, `${prefix}${to}`)
   }
 }
 
@@ -407,8 +409,8 @@ function restore(workspace: Workspace, value: unknown): void {
   const reopened = reopenedTabs(workspace)
   const listed = workspace.retainedTabs
   // Before the first list, nothing says a tab has gone.
-  const gone = (id: string) => !!listed && !listed.has(id) && !workspace.closedTabs.has(id)
-  const kept = closedTabsToKeep(workspace, tabsWithContent(saved).filter(gone))
+  const gone = (id: string) => !listed?.has(id) && !reopened.has(id)
+  const kept = listed ? closedTabsToKeep(workspace, tabsWithContent(saved).filter(gone)) : []
   for (const [tabId, draft] of saved) {
     const live = !listed || listed.has(tabId) || reopened.has(tabId) || kept.includes(tabId)
     if (live && !workspace.closedTabs.has(tabId)) {
@@ -423,10 +425,7 @@ function restore(workspace: Workspace, value: unknown): void {
   moveReopened(workspace)
 }
 
-function liveDrafts(
-  workspace: Workspace,
-  only?: readonly string[]
-): Map<string, MobileNativeChatSavedDraft> {
+function liveDrafts(workspace: Workspace, only?: readonly string[]) {
   const drafts = new Map<string, MobileNativeChatSavedDraft>()
   for (const [scope, draft] of source?.saved(only) ?? []) {
     const tab = tabOf(scope)
@@ -489,11 +488,9 @@ export function recordMobileNativeChatTabSessions(
   recordDraftConversations(workspaceFor(hostId, worktreeId), tabs)
 }
 
-/** The closed tabs whose unsent text waits, leaving alone those the phone still shows. */
-function closedTabsHolding(workspace: Workspace, shown: readonly string[]): string[] {
-  const gone = heldTabs(workspace).filter(
-    (id) => !workspace.openTabs.has(id) && !shown.includes(id)
-  )
+/** The closed tabs whose unsent text waits, leaving alone those the phone itself (`own`) still shows. */
+function closedTabsHolding(workspace: Workspace, own: readonly string[]): string[] {
+  const gone = heldTabs(workspace).filter((id) => !workspace.openTabs.has(id) && !own.includes(id))
   const scopes = gone.map((id) => `${workspace.hostId}\0${workspace.worktreeId}\0${id}`)
   return closedTabsToKeep(workspace, tabsWithContent(liveDrafts(workspace, scopes)))
 }
@@ -506,11 +503,14 @@ export function moveReopenedMobileNativeChatDrafts(
   shownTabIds: readonly string[]
 ): string[] {
   const workspace = workspaceFor(hostId, worktreeId)
+  const back = listedTabs.filter((tab) => workspace.closedAt.has(tab.id))
+  back.forEach((tab) => source?.pause(`${hostId}\0${worktreeId}\0${tab.id}`))
   setOpenDraftTabs(workspace, listedTabs)
   if (workspace.row.state() === 'pending') {
     // A row that was empty restores nothing, so its load moves what was typed meanwhile.
     void workspace.row.load().then(() => moveReopened(workspace))
-    return [...reopenedTabs(workspace).keys(), ...closedTabsHolding(workspace, shownTabIds)]
+    const back = [...reopenedTabs(workspace).keys()]
+    return back.concat(closedTabsHolding(workspace, back.concat(shownTabIds)))
   }
   moveReopened(workspace)
   return closedTabsHolding(workspace, shownTabIds)
@@ -543,16 +543,15 @@ export function closeSavedMobileNativeChatDraft(scope: string): void {
   }
 }
 
-/** Text typed over a saved draft still on its way here, then sent or cleared: that one must not come back. */
-export function supersedeSavedMobileNativeChatDraft(scope: string): void {
+/** The saved draft must not come back: typed over before it loaded, then sent or cleared, or its tab was
+ *  `closedHere` by the user. True once its computer lists the tabs without it. */
+export function giveUpSavedMobileNativeChatDraft(scope: string, closedHere = false): boolean {
   const tab = tabOf(scope)
-  if (tab?.workspace.row.state() === 'pending') {
+  if (closedHere) {
+    tab?.workspace.closedHere.add(tab.tabId)
+  } else if (tab?.workspace.row.state() === 'pending') {
     tab.workspace.closedTabs.add(tab.tabId)
   }
-}
-
-/** The user closed this tab, though its computer hasn't said yet that it is gone for good. */
-export function letGoOfMobileNativeChatDraftOnceClosed(scope: string): void {
-  const tab = tabOf(scope)
-  tab?.workspace.closedHere.add(tab.tabId)
+  const listed = tab?.workspace.openTabs
+  return !!listed?.size && !listed.has(tab?.tabId ?? '')
 }
