@@ -93,6 +93,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
     visibleTerminalError
   } = groups.activeView
   const {
+    activePaneCanContinueInChat,
     activePaneCanContinueInNewSession,
     activePaneCanResumeInChat,
     activePaneIsChatLeaf,
@@ -358,6 +359,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
           paneTransportsRef={paneTransportsRef}
           canShowTerminal={activePaneIsChatLeaf}
           onShowTerminal={handleToggleNativeChat}
+          canContinueInChat={activePaneCanContinueInChat}
           canResumeInNewNativeChat={activePaneCanResumeInChat}
           canContinueAgentSessionInNewSession={activePaneCanContinueInNewSession}
           onContinueAgentSessionInNewSession={(pane) =>

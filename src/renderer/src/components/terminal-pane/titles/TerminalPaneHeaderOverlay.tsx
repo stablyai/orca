@@ -3,7 +3,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PaneTitleOverlayRect } from './pane-title-overlay-rects'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import type { CSSProperties, RefObject } from 'react'
-import { MessageSquarePlus, SquareTerminal, X } from 'lucide-react'
+import { MessageSquare, MessageSquarePlus, SquareTerminal, X } from 'lucide-react'
 import { focusPanePreservingOverlays } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
@@ -18,6 +18,7 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { TerminalPaneHeaderDropSurface } from '../input/file-drop/TerminalPaneHeaderDropSurface'
 import { TerminalPaneResumeInChatButton } from '../chat/TerminalPaneResumeInChatButton'
+import { terminalHeaderChatAction } from './terminal-header-chat-action'
 import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { NativeChatSettingsButton } from '../../native-chat/appearance/NativeChatSettingsButton'
 import { TerminalPaneSplitButton } from './TerminalPaneSplitButton'
@@ -66,11 +67,13 @@ type TerminalPaneHeaderOverlayProps = {
   hiddenStartupStyle: CSSProperties
   managerRef: RefObject<PaneManager | null>
   paneTransportsRef: RefObject<Map<number, PtyTransport>>
-  /** True for native chat’s return-to-terminal control; entering chat uses the conversation action. */
+  /** True when this pane is already showing native chat, so the header returns to the terminal. */
   canShowTerminal?: boolean
-  /** Flip the active pane from the native chat view back to the terminal. */
+  /** Toggle the active pane between the terminal and native chat. */
   onShowTerminal?: () => void
-  /** Offers the tab menu's "Switch to Chat" for the active pane's own conversation. */
+  /** True when this terminal can switch into native chat in place. */
+  canContinueInChat?: boolean
+  /** Offers a new chat when this terminal cannot switch in place. */
   canResumeInNewNativeChat?: boolean
   canContinueAgentSessionInNewSession?: boolean
   onContinueAgentSessionInNewSession?: (pane: ManagedPane) => void
@@ -113,6 +116,7 @@ export default function TerminalPaneHeaderOverlay({
   paneTransportsRef,
   canShowTerminal,
   onShowTerminal,
+  canContinueInChat,
   canResumeInNewNativeChat,
   canContinueAgentSessionInNewSession,
   onContinueAgentSessionInNewSession,
@@ -154,6 +158,16 @@ export default function TerminalPaneHeaderOverlay({
       return null
     }
     const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
+    const chatAction = terminalHeaderChatAction({
+      isActivePane,
+      canShowTerminal: Boolean(canShowTerminal),
+      canContinueInChat: Boolean(canContinueInChat),
+      canResumeInNewChat: Boolean(canResumeInNewNativeChat)
+    })
+    const continueInChatLabel = t(
+      'components.tab.bar.SortableTabContextMenu.switchToChatView',
+      'Continue in Chat'
+    )
     return (
       <TerminalPaneHeaderDropSurface
         destination={{ pane, tabId, worktreeId, cwd, managerRef, paneTransportsRef }}
@@ -283,7 +297,7 @@ export default function TerminalPaneHeaderOverlay({
                     </TooltipContent>
                   </Tooltip>
                 ) : null}
-                {canShowTerminal && isActivePane ? (
+                {chatAction === 'show-terminal' ? (
                   <Tooltip>
                     <TooltipTrigger asChild>
                       <Button
@@ -306,7 +320,27 @@ export default function TerminalPaneHeaderOverlay({
                       {t('components.native-chat.toggle.showTerminal', 'Show terminal')}
                     </TooltipContent>
                   </Tooltip>
-                ) : canResumeInNewNativeChat && isActivePane ? (
+                ) : chatAction === 'continue-in-chat' ? (
+                  <Tooltip>
+                    <TooltipTrigger asChild>
+                      <Button
+                        type="button"
+                        variant="pane-title"
+                        size="icon-xs"
+                        aria-label={continueInChatLabel}
+                        onClick={(event) => {
+                          event.stopPropagation()
+                          onShowTerminal?.()
+                        }}
+                      >
+                        <MessageSquare className="size-3" />
+                      </Button>
+                    </TooltipTrigger>
+                    <TooltipContent side="bottom" sideOffset={4}>
+                      {continueInChatLabel}
+                    </TooltipContent>
+                  </Tooltip>
+                ) : chatAction === 'resume-in-new-chat' ? (
                   <TerminalPaneResumeInChatButton
                     tabId={tabId}
                     worktreeId={worktreeId}
