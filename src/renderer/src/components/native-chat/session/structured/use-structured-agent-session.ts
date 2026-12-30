@@ -239,6 +239,13 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     admit,
     capturePresentation
   })
+  const stopActions = structuredAgentSessionStopControl({
+    published: transportEnabled,
+    ...legacyLaunchStop,
+    host: stopControl,
+    transportState,
+    sends: { sending, stopSends: sends.stopSends }
+  })
   return {
     epoch: state.epoch,
     /** Whether a live `/clear` is fading the old transcript out, and how many this view drew. */
@@ -317,19 +324,11 @@ export function useStructuredAgentSession(args: StructuredAgentSessionViewArgs) 
     backgroundTasks: transportState.backgroundTasks,
     turnId: transportState.turnId,
     fence: transportState.fence,
-    ...structuredAgentSessionStopControl({
-      published: transportEnabled,
-      ...legacyLaunchStop,
-      host: stopControl,
-      transportState,
-      sends: {
-        sending,
-        stopSends: () => {
-          stopVersion.current++
-          sends.stopSends()
-        }
-      }
-    }),
+    ...stopActions,
+    stop: () => {
+      stopVersion.current++
+      return stopActions.stop()
+    },
     readStopVersion: () => stopVersion.current,
     stopPressed: stopControl.pressed,
     queuedMessages: queuedController,
