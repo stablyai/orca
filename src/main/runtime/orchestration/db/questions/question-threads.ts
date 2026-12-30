@@ -163,6 +163,8 @@ export class QuestionStore extends OrchestrationStore {
       runId: string
       body: string
       captureSender?: () => string | undefined
+      /** Runs in the same write as an answer it takes, never for a repeated one. */
+      onAccepted?: (question: QuestionRow, mailbox: string) => void
     } & (
       | { consumerGeneration: number }
       /** A worker answering its own helper, fenced on its Dispatch instead of the Run's consumer. */
@@ -295,6 +297,7 @@ export class QuestionStore extends OrchestrationStore {
           this.orchestration.relayQueue.enqueueQuestionReply(answered, message)
           this.orchestration.inbox.markAsReadAndDelivered([message.id], { kind: 'orca' })
         }
+        params.onAccepted?.(answered, message.to_handle)
         const storedMessage = this.orchestration.inbox.getMessageById(message.id)!
         return {
           question: exposeQuestionTimestamps(answered),

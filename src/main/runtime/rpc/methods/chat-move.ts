@@ -13,8 +13,9 @@ import { startMove } from './chat-move-driver'
 import { ChatMoveTransferParams } from '#shared/rpc-contract/chat-move/chat-move-transfer'
 import { transferStep } from './chat-move-transfer'
 import { ChatMoveCheckParams } from '#shared/rpc-contract/chat-move/chat-move-check'
-import { checkChatMove, hasUnreadMoveMail, moveSourceRepo, sourceRefusal } from './chat-move-check'
+import { chatMoveMailCheck, checkChatMove, moveSourceRepo, sourceRefusal } from './chat-move-check'
 import { bindStructuredAgentSessionStream } from './structured-sessions/subscriptions/structured-agent-session-status-stream'
+import { createChatOrcaSessionIdResolver } from '../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { randomUUID } from 'node:crypto'
 import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import { callerTabPerson } from '../../../bots/team-share/teammate-rules'
@@ -86,8 +87,9 @@ function lock(
   const { sessionId } = identity
   const { proof, label } = step
   const { cut } = held
-  const refused = () =>
-    ({ reason: hasUnreadMoveMail(ctx, sessionId) ? 'mail' : 'changed' }) as const
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
+  const hasUnreadMail = chatMoveMailCheck(db, createChatOrcaSessionIdResolver()(sessionId))
+  const refused = () => ({ reason: hasUnreadMail() ? 'mail' : 'changed' }) as const
   const save = async (): Promise<ChatMoveStepReply> => {
     const reason = await sourceRefusal(ctx, host, sessionId)
     if (reason) {
@@ -102,7 +104,7 @@ function lock(
       return refused()
     }
     // Mail can land while the journal worker saves the lock.
-    if (hasUnreadMoveMail(ctx, sessionId)) {
+    if (hasUnreadMail()) {
       if ((await store.moveChat({ action: 'release', identity })) !== 'released') {
         throw new Error('chat_move_failed')
       }

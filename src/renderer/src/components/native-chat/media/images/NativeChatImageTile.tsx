@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
-import { Image as ImageIcon, ImageOff } from 'lucide-react'
+import { TriangleAlert } from 'lucide-react'
 import { useNativeChatImageExport } from './native-chat-image-drag'
 import { cn } from '../../../../lib/class-names'
 import { useTranslate } from '../../../../i18n/use-translate'
@@ -33,7 +33,8 @@ import {
 import { useIsNativeChatStagedFileInScope } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import {
   uploadProgressPercent,
-  useNativeChatStagedUploadState
+  useNativeChatStagedUploadState,
+  type NativeChatStagedUploadState
 } from '@/store/native-chat/drafts/native-chat-staged-uploads'
 
 /** A thumbnail that asks to open the viewer; it reads its image only near the viewport. `className`
@@ -45,6 +46,7 @@ export function NativeChatImageTile({
   onOpen,
   unavailable,
   viewed,
+  unreachable,
   preview,
   onRemoteImageLoaded,
   swapVersion,
@@ -59,6 +61,8 @@ export function NativeChatImageTile({
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
+  /** Whether a missing `runtimeContext` is settled; absent where that is not tracked. */
+  unreachable?: boolean
   preview?: TilePreview
   onRemoteImageLoaded?: (url: string) => void
   swapVersion?: (block: ImageRef) => void
@@ -108,6 +112,7 @@ export function NativeChatImageTile({
       onOpen={onOpen}
       unavailable={unavailable}
       viewed={viewed}
+      unreachable={unreachable}
       preview={preview}
       swapVersion={swapVersion}
       className={className}
@@ -116,18 +121,59 @@ export function NativeChatImageTile({
   )
 }
 
-/** What to draw instead of the tile, or null. Kept until a preview shows, so scrolling away and back
- *  never swaps it for a tile. */
-function useUnavailableFallback(
-  unavailable: ReactNode,
-  { hasSource, hasPreview, failed }: { hasSource: boolean; hasPreview: boolean; failed: boolean }
-): ReactNode {
-  const [fellBack, setFellBack] = useState(false)
-  const next = !hasPreview && (failed || fellBack)
-  if (next !== fellBack) {
-    setFellBack(next)
+/** Kept until a preview shows, so scrolling away and back never swaps the tile's failure for loading. */
+function useStickyFailure(failed: boolean, hasPreview: boolean): boolean {
+  const [stuck, setStuck] = useState(false)
+  const next = !hasPreview && (failed || stuck)
+  if (next !== stuck) {
+    setStuck(next)
   }
-  return !hasPreview && (!hasSource || next) ? unavailable : null
+  return next
+}
+
+/** The tile's box without a picture: empty while it loads, a quiet warning once it is gone. */
+function NativeChatImageTileFrame({
+  label,
+  tooltip,
+  gone,
+  viewed,
+  uploadState
+}: {
+  label: string
+  tooltip: string
+  gone: boolean
+  viewed?: boolean
+  uploadState: NativeChatStagedUploadState | undefined
+}): React.JSX.Element {
+  const t = useTranslate()
+  const unavailable = t('components.native-chat.visualImageUnavailable', 'Image unavailable')
+  const loading = t('components.native-chat.media.loadingImage', 'Loading image: {{name}}', {
+    name: label
+  })
+  return (
+    <div
+      role={gone ? 'alert' : 'status'}
+      aria-label={gone ? `${unavailable}: ${label}` : loading}
+      title={tooltip}
+      className={cn(
+        'flex min-w-0 flex-1 items-center justify-center overflow-hidden rounded-md border bg-muted/60 text-center text-xs text-chat-foreground-faint',
+        uploadState?.status === 'failed' ? 'border-destructive/70' : 'border-border'
+      )}
+    >
+      {gone && !uploadState ? (
+        <span
+          className={
+            viewed
+              ? 'inline-flex items-center gap-1.5 p-2'
+              : 'flex min-w-0 flex-col items-center gap-1 px-1'
+          }
+        >
+          <TriangleAlert className="size-3.5 shrink-0" />
+          <span>{unavailable}</span>
+        </span>
+      ) : null}
+    </div>
+  )
 }
 
 function NativeChatImageTileContent({
@@ -137,6 +183,7 @@ function NativeChatImageTileContent({
   onOpen,
   unavailable,
   viewed,
+  unreachable,
   preview,
   swapVersion,
   className = 'size-20',
@@ -149,6 +196,8 @@ function NativeChatImageTileContent({
   /** Drawn instead of the tile when the image has no preview. */
   unavailable?: ReactNode
   viewed?: boolean
+  /** Whether a missing `runtimeContext` is settled; absent where that is not tracked. */
+  unreachable?: boolean
   preview?: TilePreview
   swapVersion?: (block: ImageRef) => void
   className?: string
@@ -212,16 +261,11 @@ function NativeChatImageTileContent({
   const imageExport = useNativeChatImageExport(renderedSrc, originalSrc)
   const label = nativeChatImageLabel(block)
   const viewImageLabel = t('components.native-chat.composer.viewAttachment', 'View image')
-  const unavailableLabel = failed
-    ? t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')
-    : undefined
   const tooltip = uploadFailed
     ? uploadState.reason
     : uploadProgress !== undefined
       ? `${label} (${uploadProgress}%)`
-      : unavailableLabel
-        ? `${label} — ${unavailableLabel}`
-        : label
+      : label
 
   const isCoverTile = /\bobject-cover\b/.test(imageClassName)
   const coverFit = useContainCoverImage(
@@ -264,29 +308,9 @@ function NativeChatImageTileContent({
   const { register, key } = preview ?? {}
   // A failed read may just be cache pressure. The viewer gets its own attempt when selected.
   const verdict = rejected ? null : showPreview ? displaySrc : undefined
-  const fallback = useUnavailableFallback(
-    viewed ? (
-      <div
-        className="flex min-w-0 items-center gap-1.5 text-xs text-chat-foreground-faint"
-        title={block.path}
-      >
-        <ImageOff className="size-3.5 shrink-0" />
-        <span className="truncate">
-          {t('components.native-chat.transcript.viewedFile', 'Viewed {{name}}', { name: label })}
-        </span>
-        <span className="shrink-0">
-          · {t('components.native-chat.composer.imageUnavailable', 'Preview unavailable')}
-        </span>
-      </div>
-    ) : (
-      unavailable
-    ),
-    {
-      hasSource: Boolean(source),
-      hasPreview: Boolean(showPreview),
-      failed
-    }
-  )
+  const failedForGood = useStickyFailure(failed, Boolean(showPreview))
+  // Not sticky: a place found later loads again.
+  const gone = failedForGood || (!source && (unreachable || !(block.url?.trim() || block.path)))
   useLayoutEffect(() => {
     if (register && key && verdict !== undefined) {
       return register(key, verdict)
@@ -294,17 +318,13 @@ function NativeChatImageTileContent({
     return undefined
   }, [key, register, verdict])
 
-  if (fallback) {
+  // Where nobody tracks whether the place is still loading, the picture shows its name.
+  const instead =
+    unavailable ?? (!source && unreachable === undefined ? <ImageLabelChip label={label} /> : null)
+  if (instead && !showPreview && (gone || !source)) {
     return (
-      <div ref={ref} className={cn('min-w-0 max-w-full', viewed && 'basis-full')}>
-        {fallback}
-      </div>
-    )
-  }
-  if (!source) {
-    return (
-      <div ref={ref} className="min-w-0">
-        <ImageLabelChip label={label} />
+      <div ref={ref} className="min-w-0 max-w-full">
+        {instead}
       </div>
     )
   }
@@ -317,24 +337,26 @@ function NativeChatImageTileContent({
       className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
     />
   )
-  // Offscreen or loading keeps the tile's box so scrolling never rewraps the row.
+  const caption = viewed ? (
+    <div
+      className="absolute inset-x-0 top-full mt-1 truncate text-xs text-chat-foreground-faint"
+      title={label}
+    >
+      {label}
+    </div>
+  ) : null
+  // Loading, offscreen and unavailable keep the loaded tile's box, so nothing around it moves.
   if (!showPreview) {
     return (
-      <div
-        ref={ref}
-        className={cn(
-          'relative flex shrink-0 flex-col items-center justify-center gap-1 rounded-md border bg-chat-canvas px-1.5 text-xs text-chat-foreground-faint',
-          uploadFailed ? 'border-destructive/70' : 'border-border',
-          className
-        )}
-        title={tooltip}
-      >
-        {failed ? (
-          <ImageOff className="size-4 shrink-0" />
-        ) : (
-          <ImageIcon className="size-4 shrink-0" />
-        )}
-        <span className="max-w-full truncate">{unavailableLabel ?? label}</span>
+      <div ref={ref} className={cn('relative flex shrink-0', className)}>
+        <NativeChatImageTileFrame
+          label={label}
+          tooltip={tooltip}
+          gone={gone}
+          viewed={viewed}
+          uploadState={uploadState}
+        />
+        {caption}
         {uploadOverlay}
       </div>
     )
@@ -376,11 +398,7 @@ function NativeChatImageTileContent({
         />
         {imageExport.dragSource}
       </button>
-      {viewed ? (
-        <div className="mt-1 truncate text-xs text-chat-foreground-faint" title={label}>
-          {label}
-        </div>
-      ) : null}
+      {caption}
       {uploadOverlay}
     </div>
   )

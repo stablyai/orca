@@ -7,7 +7,7 @@ import { jiraSearchUsers } from '@/runtime/jira/runtime-jira-user-fields-client'
 import type { RowLessSource as RuntimeJiraSettings } from '@/runtime/hosts/selection/default-creation-host'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { JiraUser } from '../../../../../../shared/jira/jira-types'
+import type { JiraUser } from '#shared/jira/jira-types'
 
 const USER_SEARCH_DEBOUNCE_MS = 250
 
@@ -124,8 +124,13 @@ export function JiraUserPicker({
   }, [label, selectedUser, value, languageRevision, t])
   const searchLabel = t('components.jiraUserPicker.search', 'Search users')
 
+  const handleOpenChange = (nextOpen: boolean): void => {
+    setOpen(nextOpen)
+    setLoading(nextOpen)
+  }
+
   return (
-    <Popover open={open} onOpenChange={setOpen}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <button
           type="button"
@@ -154,7 +159,7 @@ export function JiraUserPicker({
             type="button"
             onClick={() => {
               option.onSelect()
-              setOpen(false)
+              handleOpenChange(false)
             }}
             className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-[12px] hover:bg-accent"
           >
@@ -170,7 +175,7 @@ export function JiraUserPicker({
             users={users}
             onSelect={(user) => {
               onSelect(user)
-              setOpen(false)
+              handleOpenChange(false)
             }}
           />
         )}
@@ -179,7 +184,7 @@ export function JiraUserPicker({
             type="button"
             onClick={() => {
               onSelect({ accountId: knownUserId, displayName: knownUserId })
-              setOpen(false)
+              handleOpenChange(false)
             }}
             className="flex w-full items-center gap-2 rounded-sm px-2 py-1.5 text-left text-xs hover:bg-accent"
           >

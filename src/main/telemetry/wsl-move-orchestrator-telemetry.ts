@@ -16,6 +16,7 @@ import { wslMoveResetReason } from './wsl-move-reset-reason'
 import {
   wslMoveHostFailureProps,
   wslMoveExportReasonProps,
+  wslMoveChangedPartProps,
   wslMoveLargestPartProps,
   wslMoveLeftOutReasonProps,
   wslMovePathConflictProps,
@@ -137,10 +138,20 @@ export function wslMoveOrchestratorEventProps(
           ...wslMovePauseReasonProps(cause),
           ...wslMoveHostFailureProps(cause),
           ...wslMoveLargestPartProps(cause),
+          ...wslMoveChangedPartProps(cause),
           ...wslMoveExportReasonProps(cause)
         }
       : {}),
-    ...(event?.kind === 'host-failed' ? { host_failure: event.reason } : {}),
+    ...(event?.kind === 'host-failed'
+      ? {
+          host_failure: event.reason,
+          host_failed_again: (record.failing?.tries ?? 0) > 1,
+          ...(event.step ? { host_failed_step: event.step } : {}),
+          ...(event.hang
+            ? { host_hang_where: event.hang.where, host_hang_timer: event.hang.timer }
+            : {})
+        }
+      : {}),
     ...(cause && 'blockers' in cause ? wslMoveUnverifiableReasonProps(cause.blockers) : {}),
     ...(cause && 'refused' in cause
       ? { ...wslMovePathConflictProps(cause.refused), ...wslMoveLeftOutReasonProps(cause.refused) }

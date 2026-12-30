@@ -1,3 +1,4 @@
+import { chatMoveNotice } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { createHash } from 'node:crypto'
 import {
   AGENT_CONVERSATION_REFUSAL_CODES as CODES,
@@ -176,7 +177,7 @@ async function admitTarget(
   if (running.record.chatMove) {
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `This chat continues on ${running.record.chatMove.label}. No message was sent.`
+      `${chatMoveNotice(running.record.chatMove)} No message was sent.`
     )
   }
   const { sessionId } = running

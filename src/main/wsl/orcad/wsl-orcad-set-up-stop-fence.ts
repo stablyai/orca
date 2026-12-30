@@ -13,7 +13,10 @@ import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import type { WslDistroHolder } from '../discovery/wsl-distro-holder-types'
 import { isWslDistroWitnessedRunning, settleQueuedWslExits } from '../execution/wsl-running-witness'
 import { confirmWslDistroRunsPastDeath } from './wsl-orcad-background-death-check'
-import { isNoBootRefusal, WslDistroStoppedInSetUpError } from './wsl-orcad-connection-errors'
+import {
+  isNoBootRefusal,
+  WslDistroStoppedInSetUpError
+} from './connection/wsl-orcad-connection-errors'
 
 export type WslSetUpStopFence = {
   /** The deploy's holder. It is first held after a command ran, so the fence closes there. */
