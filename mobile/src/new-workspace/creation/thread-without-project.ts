@@ -9,8 +9,8 @@ import { translate } from '../../i18n/mobile-i18n'
 import { folderWorkspaceRemove } from '../../host-screen/host-screen-operations'
 import type { HostProjectGroup } from '../../project-admission/use-host-project-groups'
 import type { ProjectAdmissionHost } from '../../project-admission/use-project-admission-hosts'
-import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isWriteUnconfirmed, sendRememberedWrite } from '../../transport/rpc/remembered-write'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { RpcIncompatibleReplyError } from '../../transport/rpc/rpc-incompatible-reply-error'
 import { draftGroup, type DraftGroup } from '../launcher/launcher-draft-project'
 import { startLauncherThread, THREAD_NEEDS_NEWER_HOST } from '../launcher/start-launcher-thread'
@@ -61,13 +61,14 @@ export async function startThreadWithoutProject(args: {
   prompt: string
   sessionOptions?: Readonly<Record<string, string>>
   hostSettings: unknown
+  reconnectWaitMs?: number
 }): Promise<GroupWorkspaceCreateResult> {
   const { client } = args
   let workspace: { id: string; name: string; projectGroupId?: unknown; folderPath?: unknown }
   try {
     const { reply } = await sendRememberedWrite(
       client,
-      { method: folderWorkspaceCreateRun.operation.method },
+      { method: folderWorkspaceCreateRun.operation.method, reconnectWaitMs: args.reconnectWaitMs },
       (host, clientWriteId) =>
         folderWorkspaceCreateRun.request(
           host,
