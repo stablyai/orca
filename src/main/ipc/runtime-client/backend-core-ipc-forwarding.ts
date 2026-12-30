@@ -80,7 +80,8 @@ export function createBackendCoreIpcForwarder(
     noteAiVaultScanProgress?: (scanKey: string, active: boolean) => void
   }
 ): BackendCoreIpcForwarder {
-  let runtimeStatusOwner: string | null = null
+  // Undefined until the first request. Null means the window asked during an outage.
+  let runtimeStatusOwner: string | null | undefined
   const threadViews = new WeakMap<WebContents, Promise<unknown>>()
   const activeControllers = new Set<AbortController>()
 
@@ -195,7 +196,7 @@ export function createBackendCoreIpcForwarder(
       }
     }
     if (channel === 'app:bunAotRuntime:getStatus') {
-      runtimeStatusOwner = options.getBackendIncarnation() ?? runtimeStatusOwner
+      runtimeStatusOwner = options.getBackendIncarnation()
     }
     options.trackSender(event.sender)
     const controller = new AbortController()
@@ -285,7 +286,7 @@ export function createBackendCoreIpcForwarder(
     invoke: (channel, event, args) => forwardInvoke(channel, event, args),
     listRepos: (event) => forwardInvoke('repos:list', event, []),
     refreshBunRuntimeStatus(incarnation) {
-      if (!runtimeStatusOwner || runtimeStatusOwner === incarnation) {
+      if (runtimeStatusOwner === undefined || runtimeStatusOwner === incarnation) {
         return
       }
       runtimeStatusOwner = incarnation
