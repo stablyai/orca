@@ -302,7 +302,7 @@ export function BrowserDataImportReview({
 }: ReviewProps) {
   const t = useTranslate()
   const { progress, approval, preparing } = importer
-  const { browserFamily, browserLabel, profileName, profileDirectory } = source
+  const { browserFamily, browserLabel, profileName, directoryLabel } = source
   const { preview, pending, retry } = usePreview(source, sources.previewApi)
   const submit = useRef<HTMLButtonElement>(null)
   const focusAfterSelection = useRef(false)
@@ -340,7 +340,8 @@ export function BrowserDataImportReview({
   )
   const sites = siteScope.sites(selected.cookies && !files.files.cookies)
   const hasSelection = hasAnyCategorySelected(selected) && (sites === undefined || sites.length > 0)
-  const name = source.duplicateName ? `${profileName} (${profileDirectory})` : profileName
+  const name =
+    source.duplicateName && directoryLabel ? `${profileName} (${directoryLabel})` : profileName
   const description =
     name && name !== 'Default'
       ? t('browser.import.route', 'From {{name}} into {{destination}} in Orca', {
@@ -366,6 +367,7 @@ export function BrowserDataImportReview({
   const issue = folderMessage(preview.issue, t)
   const disabled = pending || files.busy || preparing
   const any = hasAnyCategorySelected(enabled)
+  const showChecklist = any || sources.blockedByPolicy
   return (
     <>
       <ImportHeader
@@ -374,7 +376,7 @@ export function BrowserDataImportReview({
         back={back}
       />
       <ImportBody>
-        {any && (
+        {showChecklist && (
           <BrowserDataImportCategoryList
             source={source}
             sources={sources}
@@ -403,13 +405,13 @@ export function BrowserDataImportReview({
             }}
           />
         )}
-        {!any && pending && (
+        {!showChecklist && pending && (
           <p role="status" className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
             <LoadingSpinner className="size-4" />
             {t('browser.import.folder.reading', 'Checking this profile…')}
           </p>
         )}
-        {(issue || (!pending && !any)) && (
+        {(issue || (!pending && !showChecklist)) && (
           <div
             className="flex items-center justify-between gap-2 px-2 text-xs text-muted-foreground"
             role="status"
@@ -430,7 +432,7 @@ export function BrowserDataImportReview({
             </Button>
           </div>
         )}
-        {showError && !hasSelection && (
+        {showError && any && !hasSelection && (
           <p role="alert" className="pt-1 pr-2 pl-9 text-xs text-destructive">
             {sites?.length === 0
               ? t('browser.import.chooseSites', 'Choose at least one site.')
