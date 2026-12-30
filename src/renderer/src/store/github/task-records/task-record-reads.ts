@@ -1,7 +1,7 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { lookupGitHubWorkItemByOwnerRepoForSource } from '@/lib/work-items/github/github-work-item-source-lookup'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
 import { nextProviderRequestId } from '../requests/request-coordination'
 import {
   applyTaskChange,

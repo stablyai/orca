@@ -1,7 +1,7 @@
 import { MIN_TEXT_CONTRAST } from './plugin-theme-contrast-rules'
 import type { ColorProbe } from './plugin-theme-tokens'
-import { accentInkContrast, accentInkHex } from '../../../../shared/color/accent-ink'
-import { contrastRatio } from '../../../../shared/color/rgba-contrast'
+import { accentInkContrast, accentInkHex } from '#shared/color/accent-ink'
+import { contrastRatio } from '#shared/color/rgba-contrast'
 
 const THEME_ACCENT = '--text-link'
 const THEME_ACCENT_FOREGROUND = '--theme-accent-foreground'

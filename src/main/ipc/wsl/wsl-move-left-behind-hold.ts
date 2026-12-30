@@ -33,6 +33,7 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
   result: T,
   whole = true
 ): T {
+  const isAll = whole && !('later' in result && result.later?.length)
   const refused = 'refused' in result ? (result.refused ?? []) : []
   const held = 'heldByHost' in result ? (result.heldByHost ?? []) : []
   const left = new Set([
@@ -48,11 +49,11 @@ export function notingLeftBehind<T extends WslMovePreview | WslMoveResult>(
     void noteWslMoveLeftBehind(distro, [...left], {
       conflictWith: wslMovePathConflictsWith(refused)
     })
-    if (result.outcome === 'moved' && whole) {
+    if (result.outcome === 'moved' && isAll) {
       void noteWslMoveOpenWorkGone(distro)
     }
   } else if (ended) {
-    void noteWslMoveFinished(distro, whole)
+    void noteWslMoveFinished(distro, isAll)
   } else if (result.outcome === 'ready' && whole) {
     void noteWslMoveReady(distro)
   }
