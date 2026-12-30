@@ -93,7 +93,7 @@ export class JournalSqlOwner {
           !this.holds.active,
         currentWorker: () => this.activeWorker,
         sendClose: (worker) => this.sendToWorker(worker, { type: 'close' }),
-        onCloseError: (worker, exited, error) => this.failAndTerminate(worker, exited, error)
+        onCloseError: (worker, exited, error) => this.replaceAfterFailedStop(worker, exited, error)
       }
     )
     this.rollout = ownerWorker.startJournalSqlRolloutWatches({
@@ -103,9 +103,32 @@ export class JournalSqlOwner {
     this.spawnWorker()
   }
 
-  private async failAndTerminate(worker: Worker, exited: Promise<void>, error: unknown) {
-    this.fault(error instanceof Error ? error : new Error(String(error)))
+  private async replaceAfterFailedStop(worker: Worker, exited: Promise<void>, error: unknown) {
+    if (this.activeWorker?.worker === worker) {
+      this.failWorker(error instanceof Error ? error : new Error(String(error)))
+    }
     await ownerWorker.terminateJournalSqlWorker(worker, exited)
+  }
+
+  /** Unanswered requests fail and are never replayed; the next one starts a writer once this one exits. */
+  private failWorker(error: Error): void {
+    const handle = this.activeWorker
+    if (
+      !handle ||
+      !this.hasOpened ||
+      this.closing ||
+      this.failure ||
+      ownerWorker.isPermanentJournalOpenFailure(error)
+    ) {
+      this.fault(error)
+      return
+    }
+    console.warn('[agent-session-journal] replacing the chat writer after a failure', error)
+    this.activeWorker = undefined
+    this.workerReadySettled = false
+    this.idle.releaseFailedReopen(handle, error)
+    ownerWorker.rejectPendingJournalSqlRequests(this.pending, error)
+    void handle.worker.terminate().catch(() => undefined)
   }
 
   opened(): Promise<boolean> {
@@ -191,7 +214,7 @@ export class JournalSqlOwner {
       onMessage: (worker, ready, response) =>
         tracked(worker) && this.receive(worker, ready, response),
       onError: (worker, error) =>
-        tracked(worker) && !this.releaseFailedReopen(worker, error) && this.fault(error),
+        tracked(worker) && !this.releaseFailedReopen(worker, error) && this.failWorker(error),
       onExit: (worker, code) => this.handleWorkerExit(worker, code)
     })
     return this.activeWorker
@@ -230,6 +253,14 @@ export class JournalSqlOwner {
       return
     }
     const exitedHandle = this.activeWorker?.worker === worker ? this.activeWorker : undefined
+    const idleStopped = wasStopping && this.pending.size === 0 && code === 0
+    if (exitedHandle && !this.closing && !idleStopped) {
+      this.writeVolume?.flush()
+      this.failWorker(ownerWorker.journalWriterExitedError(code))
+      if (!this.failure) {
+        return
+      }
+    }
     if (exitedHandle) {
       this.activeWorker = undefined
       this.workerReadySettled = false
@@ -361,7 +392,7 @@ export class JournalSqlOwner {
       writeVolume: this.writeVolume,
       onTiming: this.onTiming,
       onComplete: (command, settled) => this.holds.recordCompletion(command, settled),
-      onFail: (cause) => this.fault(cause),
+      onFail: (cause) => this.failWorker(cause),
       onIdle: () => this.idle.schedule()
     })
     if (

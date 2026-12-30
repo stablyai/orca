@@ -1,6 +1,7 @@
 import { chmod, mkdir, mkdtemp, rename, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { Worker } from 'node:worker_threads'
 import { expect, it, vi } from 'vitest'
 import Database from '../../../sqlite/sync-database'
 import { journalDomainDatabasePath } from '../database/journal-host-database'
@@ -26,6 +27,32 @@ it('writes again once the database can be opened after a failed reopen', async (
     await rename(`${filename}.aside`, filename)
     await expect(write()).resolves.not.toThrow()
   } finally {
+    await owner.close().catch(() => {})
+    await rm(root, { recursive: true, force: true })
+  }
+})
+
+it('writes again after an idle stop fails', async () => {
+  const root = await mkdtemp(join(tmpdir(), 'orca-journal-stop-'))
+  const post = vi.spyOn(Worker.prototype, 'postMessage')
+  const owner = await JournalSqlOwner.start(
+    journalDomainDatabasePath(root),
+    root,
+    journalSqlWorkerPath(),
+    { idleStopMs: 50 }
+  )
+  try {
+    await owner.opened()
+    post.mockImplementationOnce(() => {
+      throw new Error('stop failed')
+    })
+    await vi.waitFor(() => expect(owner.isWorkerActive).toBe(false), { timeout: 5_000 })
+    expect(post.mock.results.filter((result) => result.type === 'throw')).toHaveLength(1)
+    await expect(
+      owner.maintain({ kind: 'fork-source-release', token: 'none' })
+    ).resolves.not.toThrow()
+  } finally {
+    post.mockRestore()
     await owner.close().catch(() => {})
     await rm(root, { recursive: true, force: true })
   }
