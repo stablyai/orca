@@ -1,5 +1,5 @@
 import { useAppStore } from '@/store/index'
-import React, { useMemo, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { RefreshCw, Save, Sparkles, Terminal, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { DialogFooter } from '@/components/ui/dialog'
@@ -57,6 +57,7 @@ type SourceControlTextGenerationDialogFormProps = {
   saveTargets: SourceControlTextGenerationSaveTarget[]
   onGenerate: (params: ResolvedSourceControlAiGenerationParams) => void
   onOpenChange: (open: boolean) => void
+  onUnsavedDraftChange: (hasUnsavedDraft: boolean) => void
   onSaveDefaults: (
     target: SourceControlAiWriteTarget,
     params: ResolvedSourceControlAiGenerationParams
@@ -87,6 +88,7 @@ export function SourceControlTextGenerationDialogForm({
   saveTargets,
   onGenerate,
   onOpenChange,
+  onUnsavedDraftChange,
   onSaveDefaults
 }: SourceControlTextGenerationDialogFormProps): React.JSX.Element {
   const t = useTranslate()
@@ -150,6 +152,16 @@ export function SourceControlTextGenerationDialogForm({
       repo
     })
   )
+  // A global save can match while a repository override keeps `baseParams` different.
+  const hasUnsavedDraft =
+    !defaultsAlreadySaved &&
+    (agentId !== (baseParams?.agentId ?? '') ||
+      commandTemplate.trim() !== (baseParams?.commandInputTemplate ?? '{basePrompt}').trim() ||
+      agentArgs.trim() !== (baseParams?.agentArgs ?? '').trim())
+  useEffect(() => {
+    onUnsavedDraftChange(hasUnsavedDraft)
+    return () => onUnsavedDraftChange(false)
+  }, [hasUnsavedDraft, onUnsavedDraftChange])
   const allSaveTargetsAlreadySaved = Boolean(
     params &&
     saveTargets.length > 0 &&

@@ -8,7 +8,10 @@ import type {
   JiraIssueUpdate,
   JiraMutationResult
 } from '../../../../../../shared/jira/jira-types'
-import { applyJiraIssueKeyCasing } from '../../../../../../shared/workspace/naming/workspace-name'
+import {
+  applyJiraIssueKeyCasing,
+  removeIntraWordApostrophes
+} from '../../../../../../shared/workspace/naming/workspace-name'
 import type { WorkspaceSeedNameOptions } from '../../../../../../shared/workspace/naming/workspace-name'
 import { foldLatinAccents } from '../../../../../../shared/text/latin-accent-folding'
 import { getJiraIssueKeyCasingSeedOptions } from '@/lib/work-items/jira/jira-issue-key-casing'
@@ -32,6 +35,7 @@ export function useJiraIssueWorkspaceActions({
   labelsDraft,
   labelsSource,
   setTitleDraft,
+  sendTitle,
   setLabelsDraft,
   setLabelsSource,
   mutateIssue
@@ -41,6 +45,7 @@ export function useJiraIssueWorkspaceActions({
   labelsDraft: string
   labelsSource: string
   setTitleDraft: (value: string) => void
+  sendTitle: (post: () => Promise<boolean>) => Promise<boolean>
   setLabelsDraft: (value: string) => void
   setLabelsSource: (value: string) => void
   mutateIssue: (
@@ -62,8 +67,9 @@ export function useJiraIssueWorkspaceActions({
       setTitleDraft(displayed.title)
       return
     }
-    void mutateIssue('title', { title }, { title })
-  }, [displayed, mutateIssue, setTitleDraft, titleDraft])
+    setTitleDraft(title)
+    void sendTitle(async () => (await mutateIssue('title', { title }, { title })).ok)
+  }, [displayed, mutateIssue, sendTitle, setTitleDraft, titleDraft])
 
   const handleSaveLabels = useCallback(() => {
     if (!displayed) {
@@ -97,7 +103,7 @@ export function buildJiraBranchName(
   issue: Pick<JiraIssue, 'key' | 'title'>,
   options: WorkspaceSeedNameOptions = {}
 ): string {
-  const slug = foldLatinAccents(issue.title)
+  const slug = removeIntraWordApostrophes(foldLatinAccents(issue.title))
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')

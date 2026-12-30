@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { appStoreActions } from '@/store/actions'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useCreatePullRequestDialogFields } from '../../hosted-review/creation/useCreatePullRequestDialogFields'
 import { useHostedReviewStackParent } from '../../hosted-review/provider-actions/useHostedReviewStackParent'
 import { shouldHydratePullRequestGenerationResult } from '@/store/slices/hosted-review/generation/pull-request-generation'
@@ -137,6 +138,7 @@ export function useChecksPanelComposerState({
     enabled: hostedReviewCreateProvider === 'github' && prStackedCreationSupported,
     repoPath: repo?.path ?? '',
     repoId: repo?.id ?? null,
+    repoOwnerExecutionHostId: repo ? getRepoExecutionHostId(repo) : null,
     base: prBase,
     // Use the repo default; eligibility's default may be the stacked worktree's parent branch.
     repoDefaultBase: prRepoDefaultBaseRef,

@@ -2,9 +2,10 @@
 // belongs to, so editing the credentials file can't re-point a value or move it to another tool or bot.
 import { resolve } from 'node:path'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
-import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 const ENVELOPE_PATTERN = /^(?:sealed|plain):[A-Za-z0-9+/=]*$/
 const Headers = lazyZodSchema(() => z.record(z.string(), z.string()))
@@ -85,14 +86,6 @@ export function sealEntry(folder: string, id: string, entry: Entry): Slot {
   return { envelope: seal(JSON.stringify({ folder: resolve(folder), id, entry })), entry }
 }
 
-const parseJson = (text: string): unknown => {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
 /**
  * The file's envelopes, still sealed, plus any older-layout or non-envelope entries kept untouched
  * on disk. A file in the older layout, with plaintext addresses beside separately sealed values,
@@ -106,7 +99,7 @@ function parseCredentialsFile(text: string | null): {
   if (text === null) {
     return { envelopes: {}, unparsedEnvelopes: {}, olderLayout: null }
   }
-  const json = parseJson(text)
+  const json = parseJsonOrNull(text)
   const parsed = CredentialsFile.safeParse(json)
   if (parsed.success) {
     const envelopes: Record<string, string> = {}

@@ -14,7 +14,7 @@ import {
 } from '../../shared/uninstall/orca-uninstall-types'
 import { disableHooksForUninstall } from '../agent-hooks/installation/agent-hook-uninstall'
 import type { Store } from '../persistence/loading-store/store'
-import { isHostUninstallFenced } from '../startup/quit/host-shutdown-state'
+import { isHostUninstallFenced } from '../host/host-shutdown-state'
 import { getLinuxRootPackageType } from '../updater/linux-package/linux-update-package-type'
 import {
   findWindowsUninstaller,

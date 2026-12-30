@@ -14,7 +14,7 @@ import {
   type LinearIssue
 } from './bot-automation-eval-linear'
 import { createLinear, setLinear } from './bot-automation-eval-linear-writes'
-import { CONNECTOR_PRIORITIES } from '../../shared/connector-action-contract'
+import { CONNECTOR_PRIORITIES } from '#shared/connector-action-contract'
 import type { StandInIo } from '../bot-orchestration-eval/bot-orchestration-eval-orca'
 import WORLD from './bot-automation-eval-linear-world.json'
 

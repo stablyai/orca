@@ -18,7 +18,7 @@ import { selectWorkspaceByHostTarget } from '@/store/workspaces/selection/worksp
 import {
   resolveQualifiedIndexedFolderWorkspace,
   selectFolderWorkspaceCopies
-} from '@/store/folder-workspaces/folder-workspace-record-index'
+} from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
 import { taskSourceRuntimeTarget } from '@/lib/work-items/task-source-runtime-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'

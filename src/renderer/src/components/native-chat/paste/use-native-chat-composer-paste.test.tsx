@@ -11,9 +11,17 @@ import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-re
 import type { NativeChatAttachmentOwner } from '@/store/native-chat/attachments/native-chat-attachment-owner'
 import { useNativeChatComposerAttachments } from '../attachments/chips/use-native-chat-composer-attachments'
 import { moveNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-move'
-import { readNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import {
+  readNativeChatComposerDraft,
+  updateNativeChatComposerDraft
+} from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import { getNativeChatStagedFilePaths } from '@/store/native-chat/drafts/native-chat-draft-attachment-staging'
 import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/drafts/native-chat-draft-reset'
+import { launchPromptFileStaging } from '../../agent/launch-prompt-attachments'
+import { useNativeChatExternalAttachments } from '../attachments/intake/use-native-chat-external-attachments'
+import type { NativeChatComposerInput } from '../composer/editor/native-chat-composer-input'
 import { useNativeChatComposerPaste } from './use-native-chat-composer-paste'
+import { useNativeChatPastedTextFile } from './use-native-chat-pasted-text-file'
 
 vi.mock('@/store', async () => {
   const { create } = await import('zustand')
@@ -188,3 +196,67 @@ it('refuses a saved path on a different host after a move and unmount', async ()
   expect(notify.mock.calls).toEqual([['Image paste failed.']])
   expect(composer.setNotice.mock.calls).toEqual([[null]])
 })
+
+it.each([
+  { browser: true, inline: true, staged: [] },
+  { browser: false, inline: false, staged: ['/client/pasted.txt'] }
+])(
+  'keeps the full text of a long paste into a paired launch (browser: $browser)',
+  async ({ browser, inline, staged }) => {
+    const scope = 'paired-launch-prompt'
+    vi.stubGlobal('__ORCA_WEB_CLIENT__', browser)
+    vi.stubGlobal('api', { ui: { savePastedTextAsFile: async () => '/client/pasted.txt' } })
+    const editor: NativeChatComposerInput = Object.assign(document.createElement('textarea'), {
+      stagePastedText: (text: string) => updateNativeChatComposerDraft(scope, { text }, 'immediate')
+    })
+    const textareaRef = { current: null }
+    let inserted = ''
+    const paste = renderHook(() => {
+      const { attachResolvedPaths, pendingChips } = useNativeChatComposerAttachments({
+        attachmentScopeKey: scope,
+        allowWithoutTarget: true,
+        acceptsImages: false,
+        imageReferences: true,
+        caret: 0,
+        disabled: false,
+        isComposing: () => false,
+        resolveTarget: () => null,
+        textareaRef,
+        setCaret: noop,
+        setDraft: noop,
+        setNotice: noop
+      })
+      const { resolveAttachmentOwner } = useNativeChatExternalAttachments({
+        terminalTabId: scope,
+        draftScopeKey: scope,
+        structuredWorktreeId: 'paired-workspace',
+        structuredSession: {
+          sessionId: scope,
+          runtimeEnvironmentId: 'paired',
+          ...launchPromptFileStaging('paired', scope, 'paired-workspace')
+        },
+        disabled: false,
+        attachResolvedPaths,
+        pendingChips,
+        setNotice: noop
+      })
+      return useNativeChatPastedTextFile({
+        scopeKey: scope,
+        scopeEditor: () => editor,
+        resolveAttachmentOwner,
+        insertTypedText: (text) => {
+          inserted += text
+          return true
+        },
+        setNotice: noop
+      })
+    })
+    const text = `start ${'x'.repeat(33 * 1024)} end`
+    await act(async () => {
+      paste.result.current(text)
+    })
+
+    expect(inserted).toBe(inline ? text : '')
+    expect(getNativeChatStagedFilePaths(scope)).toEqual(staged)
+  }
+)

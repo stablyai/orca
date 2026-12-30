@@ -1,6 +1,6 @@
 import { codexAuthEpochForHome, advanceCodexAuthEpochForHome } from './codex-auth-epoch'
 export { codexAuthEpochForHome } from './codex-auth-epoch'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { isCodexRelayReplay } from '../../app-server/codex-app-server-relay'
 import { retireSharedCodexServersForAuth } from '../../app-server/shared-servers/codex-shared-server-pool'
 import type {

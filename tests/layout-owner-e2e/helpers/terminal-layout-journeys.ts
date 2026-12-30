@@ -9,7 +9,7 @@ import {
   waitForActiveTerminalManager,
   waitForPaneCount
 } from './terminal'
-import { ensureTerminalVisible, waitForSessionReady } from './store'
+import { ensureTerminalVisible, waitForSessionReady } from '../../e2e/desktop/renderer-probes/store'
 import { SORTABLE_TAB } from './terminal-tab-menu'
 
 export type FolderWorkspaceSetup = {

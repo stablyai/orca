@@ -1,12 +1,12 @@
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 
 import {
   type OrcadMigrationDormantStatePayload,
   serializeOrcadMigrationValue
-} from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import { canonicalWorktreeIdentity } from '../../../../shared/worktree/identity'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
-import { omitDefaultWorktreeMetaFields } from '../../../../shared/worktree/metadata/meta-persisted-defaults'
+} from '#shared/orcad-migration/orcad-migration-manifest'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { omitDefaultWorktreeMetaFields } from '#shared/worktree/metadata/meta-persisted-defaults'
 
 export function assertOrcadDestinationCanonicalMetadata(
   state: PersistedState,

@@ -6,9 +6,10 @@ import { getUpdateInstallBlockGuidance } from '../../maintenance/update-card/upd
 import type { SkillUpdateRun } from '../../skills/freshness/skill-update-run-store'
 import { updatedSkillsLabel } from '@/lib/skills/presentation/skill-plan-op-copy'
 import type { AgentCliUpdateHostRow } from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
+import type { OutdatedServer } from '@/runtime/hosts/updates/use-outdated-servers'
 import type { AttentionUpdateFact } from './attention-summary'
 
-export type AttentionUpdateId = 'app' | 'servers' | 'wsl-runtime' | 'skills'
+export type AttentionUpdateId = 'app' | 'servers' | 'outdated-servers' | 'wsl-runtime' | 'skills'
 
 /** One pending update as a popover row; the pill counts these and opens them with their own actions. */
 export type AttentionUpdateNotice = Readonly<{
@@ -188,6 +189,25 @@ export function serverUpdatesNotice(
     ),
     attention: false,
     count: 1
+  }
+}
+
+export function outdatedServersNotice(
+  outdated: readonly OutdatedServer[],
+  t: Translate
+): AttentionUpdateNotice | null {
+  if (outdated.length === 0) {
+    return null
+  }
+  const host = outdated.map(([, server]) => server).join(', ')
+  return {
+    id: 'outdated-servers',
+    name: host,
+    icon: <AlertCircle className={`${ICON} text-status-warning-text`} />,
+    status: t('runtime.health.update', 'Update needed'),
+    tooltip: t('bots.toolApp.updateHostShort', 'Update Orca on {{host}}', { host }),
+    attention: true,
+    count: outdated.length
   }
 }
 

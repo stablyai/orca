@@ -1,6 +1,6 @@
 // What carries a device's socket, and what the wiring keeps of one that signed in.
 import type { WebSocket } from 'ws'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import type { RuntimeClientCapabilities } from '../callers/runtime-client-capabilities'
 import type { E2EEAuthenticatedDevice } from '../server/mobile-e2ee-authenticated-device'
 import type { BotShareGrant } from '../server/pairing/bot-share-device-store'

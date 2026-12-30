@@ -36,7 +36,7 @@ async function provenIdentityOf(path: string): Promise<Identity | null | undefin
 /** What Orca still lists: checkouts, folder projects, bots, workspaces and renamed workspaces' earlier paths. */
 function listedPaths(store: RuntimeStore, botsRoot?: string | null): string[] {
   const paths = store.getRepos().map((repo) => repo.path)
-  for (const folderWorkspace of store.getFolderWorkspaces?.() ?? []) {
+  for (const folderWorkspace of store.getFolderWorkspaces()) {
     paths.push(folderWorkspace.folderPath)
   }
   paths.push(...listedBotHomePaths(store, botsRoot))

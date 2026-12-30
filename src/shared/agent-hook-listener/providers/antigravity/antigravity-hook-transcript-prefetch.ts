@@ -1,3 +1,5 @@
+import { readHookAgentProcess } from '../../../agent-status/process/agent-process-presence'
+import { readHostVisibleProcess } from '../../../agent-status/process/linux-pid-namespace'
 import { parseHookPayloadForPrefetch } from '../../hook-envelope'
 import { readFirstString } from '../../interactive-tool'
 import type { HookListenerState } from '../../listener-state'
@@ -12,7 +14,7 @@ import {
   isAntigravityChildConversationHook,
   isAntigravityStopFailed,
   isAntigravityStopStillBusy,
-  resolveAntigravityKnownRootId
+  resolveAntigravityActiveRoot
 } from './antigravity-event-rules'
 import {
   createCoalescedAntigravityReader,
@@ -113,8 +115,14 @@ export async function prefetchAntigravityHookTranscriptReads(
   if (!wanted() || !eventName || !ANTIGRAVITY_STATUS_EVENTS.has(eventName)) {
     return reads
   }
-  const existingWork = state.antigravityChildWorkByPaneKey.get(paneKey)
-  const knownRootId = resolveAntigravityKnownRootId(state, paneKey)
+  const incomingProcess = readHostVisibleProcess(
+    readHookAgentProcess('antigravity', envelope.agentProcess)
+  )
+  const { existingWork, knownRootId, replaced } = resolveAntigravityActiveRoot(
+    state,
+    paneKey,
+    incomingProcess
+  )
   if (
     isAntigravityChildConversationHook(
       payload,
@@ -149,6 +157,7 @@ export async function prefetchAntigravityHookTranscriptReads(
     return reads
   }
   if (
+    !replaced &&
     eventName !== 'PreInvocation' &&
     eventName !== 'Stop' &&
     state.antigravityCompletedTranscriptByPaneKey.get(paneKey) === transcriptPath
@@ -157,7 +166,7 @@ export async function prefetchAntigravityHookTranscriptReads(
   }
   const needsPrompt =
     extractPromptText(payload).text.length === 0 &&
-    (eventName === 'PreInvocation' || !state.lastPromptByPaneKey.get(paneKey))
+    (replaced || eventName === 'PreInvocation' || !state.lastPromptByPaneKey.get(paneKey))
   if (needsPrompt && wanted()) {
     const prompt = await readSerializedText(
       `prompt:${transcriptPath}`,

@@ -30,7 +30,7 @@ describe('findRewrittenSoftBreaks', () => {
   it('puts back the break beside a deleted letter or word', () => {
     expect(restored(wrapped, at(7), 'so it hould stay', at(6))).toBe('so it\nhould stay')
     expect(restored(wrapped, at(4), 'so i should stay', at(4))).toBe('so i\nshould stay')
-    expect(restored(wrapped, at(12), 'so it\u00a0 stay', at(6))).toBe('so it\n stay')
+    expect(restored(wrapped, at(12), 'so it\u00a0 stay', at(6))).toBe('so it\n\u00a0stay')
   })
 
   it('lets the user delete or replace the break itself', () => {
@@ -51,6 +51,14 @@ describe('findRewrittenSoftBreaks', () => {
 
   it('treats a space typed at the start of a line as the break that is already there', () => {
     expect(restored(wrapped, at(6), 'so it\u00a0 should stay', at(7))).toBe(wrapped)
+  })
+
+  it('never leaves whitespace that collapses at the caret, which the next key would delete', () => {
+    expect(restored('so it\nr\nstay', at(7), 'so it\u00a0 stay', at(6))).toBe('so it\n\u00a0stay')
+    expect(restored('so it\nr', at(7), 'so it\u00a0', at(6))).toBe('so it\u00a0')
+    expect(restored('so it\u00a0\nstay', at(6), 'so it\u00a0 \u00a0stay', at(7))).toBe(
+      'so it\u00a0\u00a0\nstay'
+    )
   })
 
   it('finds nothing when the browser left the breaks alone', () => {

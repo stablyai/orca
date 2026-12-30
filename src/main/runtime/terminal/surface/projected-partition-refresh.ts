@@ -1,12 +1,12 @@
 // Refresh one host's ProjectedPartition or unwatched overlaid read from the single saved-partition cache + thin runtime overlay.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { recordLayoutFallback } from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { recordLayoutFallback } from '#shared/workspace-layout/layout-fallback-counters'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { PartitionHeldLayout } from '../../../persistence/loading-store/workspace-sessions/held-layouts'
-import { worktreeWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   ProjectedPartition,
   runtimeLayoutLoadContext,
@@ -36,7 +36,7 @@ export function readUnwatchedOverlaidPartition(
   store: ProjectionStore | null,
   unwatchedOverlays: Map<WorkspaceSessionPartitionId, UnwatchedOverlayEntry>
 ): LoadedWorkspaceLayoutRead | null {
-  const session = store?.getWorkspaceSession?.(hostId)
+  const session = store?.getWorkspaceSession(hostId)
   if (!session) {
     return null
   }
@@ -80,7 +80,7 @@ export function refreshProjectedPartition(args: {
   pending: Set<string> | 'whole' | undefined
 }): { partition: ProjectedPartition; routeKeys: readonly string[] | 'whole' | null } {
   const { hostId, store, cached, pending } = args
-  const session = store?.getWorkspaceSession?.(hostId)
+  const session = store?.getWorkspaceSession(hostId)
   if (!session) {
     return {
       partition: new ProjectedPartition(hostId, null, null, null),

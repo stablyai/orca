@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
+import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import {
   closeTestStores,
   createStore,

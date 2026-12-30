@@ -6,8 +6,8 @@ import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, beforeEach, expect, it } from 'vitest'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { removeTree } from '../../../shared/file-write/windows-transient-lock-removal'
-import { WorktreeCatalogUnavailableError } from '../../../shared/worktree/catalog/worktree-catalog-availability'
+import { removeTree } from '#shared/file-write/windows-transient-lock-removal'
+import { WorktreeCatalogUnavailableError } from '#shared/worktree/catalog/worktree-catalog-availability'
 import { listRegisteredWorktreeCatalog } from './worktree-catalog-scan-availability'
 
 const execFileAsync = promisify(execFile)

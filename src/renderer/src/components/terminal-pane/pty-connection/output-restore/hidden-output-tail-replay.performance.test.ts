@@ -50,7 +50,7 @@ describe('hidden output tail replay perf contract', () => {
       unregisterModelRestoreNeeded: null,
       hiddenRendererStateDirty: false,
       hiddenStartupRendererQueryPending: '',
-      deferredReattachLiveData: null,
+      reattachDeferral: { active: false },
       pendingReplayData: null,
       isHiddenDeliveryGateManagedPty: () => true,
       canUseHiddenOutputSnapshot: () => true,
@@ -63,7 +63,7 @@ describe('hidden output tail replay perf contract', () => {
           data
         ),
       writePtyOutputToXterm: (data: string) => terminal.write(data),
-      recordRendererOrderedSeq: () => {},
+      rendererSequence: { record: () => {} },
       requestHiddenOutputRestoreIfNeeded: requestSnapshotRestore,
       ackHiddenOutputRestoreApplied: ackRestoreApplied
     })

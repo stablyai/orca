@@ -3,7 +3,7 @@ import type {
   AiVaultScanIssue,
   AiVaultSession,
   AiVaultSubagentListResult
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   wslGatedReaddir,
   wslGatedStat

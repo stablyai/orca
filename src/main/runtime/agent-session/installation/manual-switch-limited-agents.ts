@@ -26,10 +26,11 @@ async function stoppedTerminals(
   switchedAt: number,
   current: () => boolean
 ) {
-  const { adapters, paneMover, readCooldowns } = runtime.getAutomaticSwitchRuntime()
+  const { adapters, paneMover, readCooldowns } =
+    runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)!
   const terminal = adapter.terminal!
-  const transitions = runtime.agentTransitions
+  const transitions = runtime.parts.agents.agentTransitions
   const idle = movePane.isAgentPaneIdlePhase
   const readHookRow = (key: string) => transitions.latestRow(key)
   const phaseOf = (key: string) => transitions.phaseOf(key)
@@ -55,11 +56,11 @@ async function stoppedTerminals(
     if (!limit || limit.cause === 'prediction-denied' || at > switchedAt) {
       return []
     }
-    const worker = runtime.capturePaneRestartWorker(pane)
+    const worker = runtime.parts.recovery.capturePaneRestartWorker(pane)
     if (!worker.eligible()) {
       return []
     }
-    const db = runtime.openedOrchestrationDb()
+    const db = runtime.parts.orchestration.openedDb
     const dispatch = worker.dispatchId && db?.dispatches.getDispatchContextById(worker.dispatchId)
     const source = terminal.paneAccount(pane)
     const eligible =
@@ -121,7 +122,13 @@ async function stoppedTerminals(
               return
             }
           }
-          if (dispatch && rebound && db && !db.isClosed && db === runtime.openedOrchestrationDb()) {
+          if (
+            dispatch &&
+            rebound &&
+            db &&
+            !db.isClosed &&
+            db === runtime.parts.orchestration.openedDb
+          ) {
             // Rebinding can release this limit's pending report before the prompt settles.
             if (
               prior?.report &&
@@ -130,7 +137,10 @@ async function stoppedTerminals(
             ) {
               return
             }
-            await runtime.terminalWorkerTurnStops.reportFailedContinuation(row, dispatch)
+            await runtime.parts.workers.terminalWorkerTurnStops.reportFailedContinuation(
+              row,
+              dispatch
+            )
           }
         }
       }
@@ -144,7 +154,7 @@ export async function usageLimitedAgents(
   choice?: Choice
 ): Promise<limited.LimitedAgentSwitch> {
   const { provider, accountId } = selection
-  const store = runtime.requireStore()
+  const store = runtime.parts.host.requireStore()
   const settings = store.getSettings()
   const switchedAt = settings.automaticAccountSwitchFloors?.[provider] ?? 0
   const auto = settings.automaticAccountSwitching === true
@@ -175,9 +185,9 @@ export async function usageLimitedAgents(
       !blocked
     )
   }
-  const { adapters, paneMover } = runtime.getAutomaticSwitchRuntime()
+  const { adapters, paneMover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const adapter = adapters.get(provider)
-  const service = runtime.getUsageRateLimits()
+  const service = runtime.parts.host.accounts.usageRateLimits()
   const stale = choice && (choice.switchedAt !== switchedAt || auto === !!choice.cutIds)
   if (stale || !current() || !adapter?.terminal || !service) {
     return result
@@ -197,12 +207,12 @@ export async function usageLimitedAgents(
   if (!current()) {
     return result
   }
-  if (!runtime.openedOrchestrationDb()) {
+  if (!runtime.parts.orchestration.openedDb) {
     await loadOrchestrationDbClassIfPresent({})
-    runtime.getExistingOrchestrationDbForReceipts()
+    runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   }
   const assignment = (id: string) => {
-    const db = runtime.openedOrchestrationDb()
+    const db = runtime.parts.orchestration.openedDb
     return db
       ? chatWorkerDispatches(id, db).map(({ dispatch }) => [
           dispatch.id,
@@ -224,7 +234,7 @@ export async function usageLimitedAgents(
   }
   const changed = choice ? new Set<string | null>() : undefined
   const { changedPtys } = paneMover.holders
-  const off = changed && runtime.watchPtyChanges((id) => changed.add(id))
+  const off = changed && runtime.parts.records.watchPtyChanges((id) => changed.add(id))
   try {
     if (changed) {
       changedPtys.set(provider, changed)

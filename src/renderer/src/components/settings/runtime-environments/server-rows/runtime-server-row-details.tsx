@@ -7,7 +7,6 @@ import type { RemoteServerUpdateEntry } from '../../../../../../shared/remote-ru
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import {
-  getHostModelCapabilitySummary,
   getRuntimeCapabilitiesSummary,
   type RuntimeHostDetails
 } from '../catalog/runtime-environment-host-details'
@@ -19,6 +18,7 @@ type RuntimeServerRowDetailsProps = {
   remoteUpdate: RemoteServerUpdateEntry | undefined
   /** The raw error, shown as-is for copying; the lead sentence explains it. */
   problem: string | null
+  help?: string
   sshRoute: string | null
   unreachable: boolean
   children?: React.ReactNode
@@ -42,6 +42,7 @@ export function RuntimeServerRowDetails({
   details,
   remoteUpdate,
   problem,
+  help,
   sshRoute,
   unreachable,
   children
@@ -50,9 +51,9 @@ export function RuntimeServerRowDetails({
   // Lead with explanatory copy; keep raw diagnostic errors collapsed for copying.
   const [errorOpen, setErrorOpen] = useState(false)
   const runtimeStatus = details?.runtimeStatus ?? null
-  const hostModelSummary = getHostModelCapabilitySummary(runtimeStatus, t)
   const updateError = remoteUpdate?.phase === 'failed' ? remoteUpdate.error : null
-  const rawError = [problem, updateError].filter(Boolean).join('\n')
+  const blocked = details?.compatibility?.kind === 'blocked'
+  const rawError = [blocked ? null : problem, updateError].filter(Boolean).join('\n')
   const kind = unreachable ? endpointKind(endpoint) : null
   const lead = unreachable
     ? t('auto.components.settings.serverList.unreachableLead', 'Orca couldn’t reach this server.')
@@ -88,7 +89,8 @@ export function RuntimeServerRowDetails({
           ])}
         </p>
       ) : null}
-      {remoteUpdate?.phase === 'manual' ? (
+      {blocked || help ? <p className="text-muted-foreground">{blocked ? problem : help}</p> : null}
+      {remoteUpdate?.phase === 'manual' && !blocked ? (
         <p className="text-muted-foreground">{getRemoteServerManualUpdateHelp(remoteUpdate, t)}</p>
       ) : null}
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-muted-foreground">
@@ -117,7 +119,6 @@ export function RuntimeServerRowDetails({
           </>
         ) : null}
       </dl>
-      {hostModelSummary ? <p className="text-muted-foreground">{hostModelSummary}</p> : null}
       {children}
       {rawError ? (
         <div className="space-y-1.5">

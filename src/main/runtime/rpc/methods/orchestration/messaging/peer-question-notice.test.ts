@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
 import {
   disposeStrandedWorkerMailMonitor,
   STRANDED_WORKER_MAIL_BOUNCE_MS
@@ -32,7 +32,7 @@ function pairedWorker(source: 'ask' | 'send') {
     creator: { kind: 'system' },
     maxDepth: 3,
     startOptions: { agent: 'codex' },
-    runtimeEpoch: runtime.getRuntimeId()
+    runtimeEpoch: runtime.parts.host.getRuntimeId()
   })
   const to = `dispatch:${dispatch.id}`
   const question =

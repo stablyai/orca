@@ -1,7 +1,7 @@
 // Full offline fake-server E2E suite for the Telegram connector (zero real Telegram calls).
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
 import { BotSchema, type Bot } from '../../shared/bot-types'
@@ -12,12 +12,16 @@ import { FakeTelegramServer } from './__tests__/fake-telegram-server'
 import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
 import { createTelegramPairingClient } from './telegram-pairing-client'
+import { applyInitialTelegramText } from './telegram-initial-text'
 import {
   clearActiveTelegramPairings,
   pollTelegramPairing,
   startTelegramPairing
 } from './telegram-setup-service'
 import { TelegramStateStore } from './telegram-state-store'
+
+// Runs the real code; only lets a test await the background step.
+vi.mock('./telegram-initial-text', { spy: true })
 
 const FIXED_NOW_MS = 1_700_000_000_000
 const FIXED_NOW_SEC = Math.floor(FIXED_NOW_MS / 1000)
@@ -328,6 +332,81 @@ describe('Telegram connector offline E2E', () => {
     }
   })
 
+  it('fills only empty profile text, and only on a newly created bot', async () => {
+    const cloud = makeFakeCloud(fake.baseUrl)
+    const pairingClient = createTelegramPairingClient({ cloud: () => cloud })
+    const pair = async (
+      ownText: { description?: string; short_description?: string },
+      replaceTelegramBotId?: string
+    ) => {
+      const started = await startTelegramPairing(
+        pairingClient,
+        bots.find((b) => b.id === 'bot-scout')!,
+        replaceTelegramBotId,
+        FIXED_NOW_MS
+      )
+      if (!started.ok) {
+        throw new Error(started.error)
+      }
+      const { pairingId, suggestedUsername: username } = started.value
+      fake.registerBot(SCOUT_TOKEN, {
+        id: 800101,
+        is_bot: true,
+        first_name: 'Scout',
+        username
+      })
+      Object.assign(fake.profileText(SCOUT_TOKEN), ownText)
+      fake.completePairing(pairingId, {
+        token: SCOUT_TOKEN,
+        botUsername: username,
+        ownerUserId: '5001'
+      })
+      const calls: string[] = []
+      const res = await pollTelegramPairing({
+        pairingClient,
+        host,
+        updateBot,
+        pairingId,
+        apiBaseUrl: fake.baseUrl,
+        fetchFn: (input, init) => {
+          calls.push(String(input))
+          return fetch(input, init)
+        },
+        now: FIXED_NOW_MS
+      })
+      expect(res.status).toBe('connected')
+      return calls
+    }
+
+    const textStep = () => vi.mocked(applyInitialTelegramText).mock.results.at(-1)?.value
+
+    await pair({ description: 'Ask Maya’s Scout.' })
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'Ask Maya’s Scout.',
+      short_description: 'An Orca bot'
+    })
+
+    // The same Telegram bot again: its owner may have cleared the text on purpose.
+    const again = await pair({})
+    expect(again.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(again.filter((url) => url.includes('Description'))).toEqual([])
+
+    // Reconnect replaces an existing link, so it leaves the text alone too.
+    await host.detachBot('800101')
+    const replaced = await pair({}, '800101')
+    expect(replaced.some((url) => url.endsWith('/getMe'))).toBe(true)
+    expect(replaced.filter((url) => url.includes('Description'))).toEqual([])
+
+    await host.detachBot('800101')
+    await pair({ short_description: 'Maya’s helper' })
+    await textStep()
+    expect(fake.profileText(SCOUT_TOKEN)).toEqual({
+      description: 'An Orca bot. It works on its owner’s computer and answers here.',
+      short_description: 'Maya’s helper'
+    })
+  })
+
   it('retries an update whose handling failed instead of ignoring it as already seen', async () => {
     await attachScoutAndPip()
     failStartsLeft = 1
@@ -454,7 +533,8 @@ describe('Telegram connector offline E2E', () => {
           (c) =>
             c.method === 'answerCallbackQuery' &&
             c.body.callback_query_id === 'cb-unauth' &&
-            c.body.text === 'Only the owner or invited people can answer this.' &&
+            c.body.text ===
+              'Only the bot’s owner and people they added can answer. Ask the owner to add you.' &&
             c.body.show_alert === true
         )
       ).toBe(true)
@@ -486,6 +566,87 @@ describe('Telegram connector offline E2E', () => {
         )
       ).toBe(true)
     })
+  })
+
+  it('sends only the working status without a sound: a silent answer would be missed', async () => {
+    await attachScoutAndPip()
+    fake.pushUpdate(SCOUT_TOKEN, {
+      update_id: 1,
+      message: {
+        message_id: 40,
+        date: FIXED_NOW_SEC,
+        chat: { id: 5001, type: 'private' },
+        from: { id: 5001, is_bot: false, first_name: 'Maya', username: 'mayalin' },
+        text: 'Is the build green?'
+      }
+    })
+    await vi.waitFor(() =>
+      expect(fake.recordedCalls.some((c) => c.method === 'sendMessage')).toBe(true)
+    )
+    const reply = (deliveryId: string, answerDeliveryId: string, prose: string) => ({
+      account: 'telegram:800101',
+      deliveryId,
+      answerDeliveryId,
+      externalId: 'telegram:800101:5001:dm',
+      prose
+    })
+    owedReplies = [
+      reply('report:1', 'report:1', 'Checking CI.'),
+      reply('tg:800101:5001:40', 'tg:800101:5001:40', 'The build is green.')
+    ]
+    await host.bridge.drainReplies('800101')
+    // The status is deleted, never edited into the answer: an edit might not notify anyone.
+    expect(
+      fake.recordedCalls
+        .filter((c) => /^(sendMessage|editMessageText|deleteMessage)$/.test(c.method))
+        .map((c) => [c.method, c.body.text, c.body.disable_notification])
+    ).toEqual([
+      ['sendMessage', 'Working on it…', true],
+      ['sendMessage', 'Checking CI.', undefined],
+      ['deleteMessage', undefined, undefined],
+      ['sendMessage', 'The build is green.', undefined]
+    ])
+  })
+
+  it('lets a group ask under its new id, and only while its entry and its move are known', async () => {
+    const at = { source: 'telegram', kind: 'group', workspaceId: '800101' } as const
+    const grant = { id: '-4100', name: 'Launch', ...at }
+    const scout = (bots[0] = makeBot('bot-scout', 'Scout', [grant]))
+    await attachScoutAndPip()
+    const cred = host.getCredential('800101')!
+    let id = 900
+    const say = (chatId: number, more: object = {}, { router } = host) => {
+      id += 1
+      const chat = { id: chatId, type: 'supergroup' as const, title: 'Launch' }
+      const from = { id: 6001, is_bot: false, first_name: 'Daniel' }
+      const asks = {
+        text: '@scout_a8f29c10fe_bot?',
+        entities: [{ type: 'mention', offset: 0, length: 21 }]
+      }
+      const message = { message_id: id, date: FIXED_NOW_SEC, chat, from, ...asks, ...more }
+      return router.routeUpdate(cred, { update_id: id, message })
+    }
+    await say(-2, { migrate_from_chat_id: -4100 })
+    await say(-3, { migrate_from_chat_id: -2 })
+    // Told again too late: it must not go back.
+    await say(-2, { migrate_from_chat_id: -4100 })
+    expect(await say(-3)).toMatchObject({ kind: 'message', role: 'member' })
+    expect(await say(-4)).toMatchObject({ kind: 'notice' })
+    expect(scout.members).toEqual([grant])
+
+    await host.stateStore.flush()
+    const restart = async (path: string) => {
+      const stateStore = new TelegramStateStore(resolve(dir, path))
+      await stateStore.load()
+      const deps = { userDataPath: dir, getBots: () => bots, seam: () => null, host: () => ({}) }
+      return new TelegramHostService({ ...deps, stateStore, now: () => FIXED_NOW_MS })
+    }
+    const restarted = await restart(host.stateStore.path)
+    expect(await say(-3, {}, restarted)).toMatchObject({ kind: 'message' })
+    expect(await say(-3, {}, await restart('lost.json'))).toMatchObject({ kind: 'notice' })
+    // The owner takes it off the list, where it has its first id.
+    scout.members = scout.members.filter((member) => member.id !== grant.id)
+    expect(await say(-3, {}, restarted)).toMatchObject({ kind: 'notice' })
   })
 
   describe('Reconnect', () => {

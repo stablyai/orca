@@ -1,3 +1,4 @@
+import type { NativeChatToolMetadata } from '#shared/native-chat/tools/native-chat-tool-identity'
 import type {
   AgentJournalMessageItem,
   AgentJournalToolCallItem
@@ -12,6 +13,7 @@ import { isClaudeInjectedUserMessage } from './claude-internal-message-content'
 import {
   isClaudeToolUseContent,
   isClaudeToolResultContent,
+  claudeToolReferenceName,
   claudeToolResultText,
   claudeToolResultFailed
 } from '../../../../shared/agent-hook-listener/providers/claude/transcripts/claude-tool-content'
@@ -147,7 +149,8 @@ function resultText(value: unknown): string {
         return [entry]
       }
       const part = claudeRecord(entry)
-      return part?.type === 'text' && typeof part.text === 'string' ? [part.text] : []
+      const text = part?.type === 'text' ? part.text : claudeToolReferenceName(part)
+      return typeof text === 'string' ? [text] : []
     })
     .join('\n')
 }
@@ -188,6 +191,8 @@ export function claudeThinkingText(envelope: ClaudeMessageEnvelope): string | nu
 export function claudeToolBody(input: {
   tool: ClaudeToolUse
   result?: ClaudeToolResult
+  /** How a command ended, beside its output. */
+  outcome?: Pick<NativeChatToolMetadata, 'exitCode' | 'durationMs'>
   editPatch?: NativeChatEditPatch | null
 }): AgentJournalToolCallItem {
   return {
@@ -197,7 +202,8 @@ export function claudeToolBody(input: {
     callId: input.tool.id,
     state: input.result ? (input.result.failed ? 'failed' : 'completed') : 'running',
     ...(input.result ? { output: journalPayload(input.result.output) } : {}),
-    ...(input.editPatch ? { editPatch: input.editPatch } : {})
+    ...(input.editPatch ? { editPatch: input.editPatch } : {}),
+    ...input.outcome
   }
 }
 

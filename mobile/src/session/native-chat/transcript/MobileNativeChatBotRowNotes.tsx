@@ -1,5 +1,6 @@
 import React from 'react'
 import { View } from 'react-native'
+import { ArrowRightLeft } from 'lucide-react-native'
 import { tookOverLabel } from '../../../../../src/shared/native-chat/took-over-notice'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-place'
@@ -41,7 +42,11 @@ export function MobileNativeChatTookOverRow({
   const goalBelow = rowId === undefined && { paddingBottom: MOBILE_NATIVE_CHAT_GAP.card }
   return (
     <View style={[styles.row, goalBelow]} testID={rowId ? mobileNativeChatRowId(rowId) : undefined}>
-      <MobileNativeChatDivider label={tookOverLabel(workspace)} fontScale={fontScale} />
+      <MobileNativeChatDivider
+        label={tookOverLabel(workspace)}
+        fontScale={fontScale}
+        Icon={ArrowRightLeft}
+      />
     </View>
   )
 }

@@ -43,6 +43,7 @@ export type EphemeralVmApi = {
     branch?: string
     ref?: string
     provisionId?: string
+    approvedRecipeHash?: string
   }) => Promise<
     | {
         ok: true

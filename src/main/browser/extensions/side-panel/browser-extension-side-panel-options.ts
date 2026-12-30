@@ -1,4 +1,4 @@
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import { getBrowserExtensionProfileStateStore } from '../profile-storage/browser-extension-profile-state-store'
 
@@ -131,7 +131,7 @@ export function forgetSidePanelExtensionOptions(profileId: string, extensionId: 
 export function getOpenSidePanelOnActionClick(profileId: string, extensionId: string): boolean {
   return (
     getBrowserExtensionProfileStateStore().read(profileId, extensionId)
-      .openSidePanelOnActionClick === true
+      ?.openSidePanelOnActionClick === true
   )
 }
 

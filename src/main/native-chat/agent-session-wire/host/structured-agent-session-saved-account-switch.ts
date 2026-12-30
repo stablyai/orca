@@ -72,7 +72,8 @@ export async function moveChatsToSelectedAccount(
   runningNotes.set(host, notes)
   await Promise.all(
     host.loadedSessionIds().map(async (sessionId) => {
-      const from = host.sessionAgent(sessionId) === agent && host.reads.childAccountKey(sessionId)
+      const from =
+        host.reads.sessionAgent(sessionId) === agent && host.reads.childAccountKey(sessionId)
       // No account selected when it launched: it ran on whatever login agy held, so nothing to name.
       if (!from) {
         return

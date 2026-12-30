@@ -4,7 +4,7 @@ import {
   isOpenBotItemStatus,
   type BotItemActor,
   type BotItemStatus
-} from '../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import type { BotItemLinkInput } from './bot-items-input'
 import { itemColumns, eventRecordOf, itemRecordOf, linkRecordOf, statusOf } from './bot-items-rows'
@@ -78,7 +78,7 @@ export class BotItemsTables {
     if (actor.kind === 'bot' && item.status === 'canceled' && this.canceledByOwner(item.uid)) {
       throw new BotItemError(
         'item_closed',
-        `Your owner canceled item ${item.number}, so ask them on the item (\`orca bot item comment ${item.number} --text '...'\`) before reopening it.`
+        `Your owner canceled item ${item.number}, so only they can reopen it: ask them to reopen it from the item's status menu.`
       )
     }
   }

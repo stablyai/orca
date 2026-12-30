@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
-import { resetOpenSshDefaultShellCacheForTests } from '../../../shared/shell/launch/openssh-default-shell'
+import { ORCAD_MANAGED_ACTIVATION_ROOT_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-managed-launch-env'
+import { resetOpenSshDefaultShellCacheForTests } from '#shared/shell/launch/openssh-default-shell'
 import { WINDOWS_REG_SZ } from '../../windows/windows-native-registry'
 import type * as WindowsNativeRegistry from '../../windows/windows-native-registry'
 import { resolveManagedSshHostLoginShell } from './managed-ssh-host-login-shell'

@@ -80,7 +80,7 @@ it.each(['approval', 'question'] as const)(
     })
     const answer = { itemId: input.turn!.promptIds[0], expectedRevision: 1, optionId: 'yes' }
     const envelope = rig.envelope(answer, `agentSession.respondTo:${kind}`, hostTestOperationId())
-    const late = await rig.host.respondToPrompt(QUEUED_RIG_CALLER, {
+    const late = await rig.host.mutations.respondToPrompt(QUEUED_RIG_CALLER, {
       ...answer,
       kind,
       envelope: {
@@ -108,14 +108,14 @@ it.each(['approval', 'question'] as const)(
   20000
 )
 
-it('refuses an assigned worker before stopping its writer', async () => {
+it('refuses an unidentified worker before stopping its writer', async () => {
   const snapshot = await busy()
   const input = await snapshot()
   expect(await rig.host.moveAccount({ ...input, hasActiveWorkerDispatch: () => true })).toEqual({
     outcome: 'refused',
-    reason: 'active-worker'
+    reason: 'worker-changed'
   })
-  expect(rig.host.agentRunning(id)).toBe(true)
+  expect(rig.host.reads.agentRunning(id)).toBe(true)
   expect(await rig.journal().stopMarks.latest()).toBeNull()
 })
 it('leaves a prior restart pause alone and refuses a stale input watermark', async () => {
@@ -127,7 +127,7 @@ it('leaves a prior restart pause alone and refuses a stale input watermark', asy
   const res = await rig.host.moveAccount(await snapshot())
   expect(res).toEqual({ outcome: 'refused', reason: 'queue-paused' })
   expect(await rig.journal().queuedMessages.pauses()).toEqual(pauses)
-  expect(rig.host.agentRunning(id)).toBe(true)
+  expect(rig.host.reads.agentRunning(id)).toBe(true)
 })
 it.each(['kill', 'lost', 'late', 'read'])(
   'leaves cards held without a successor on %s evidence',
@@ -141,7 +141,7 @@ it.each(['kill', 'lost', 'late', 'read'])(
       const reads = rig.journal().reads
       const generation = reads.generation.bind(reads)
       vi.spyOn(reads, 'generation').mockImplementation(async (request) => {
-        if (!rig.host.agentRunning(id) && request?.itemIds?.includes(input.turn!.itemId)) {
+        if (!rig.host.reads.agentRunning(id) && request?.itemIds?.includes(input.turn!.itemId)) {
           throw new Error('failed read')
         }
         return generation(request)
@@ -162,7 +162,7 @@ it.each(['kill', 'lost', 'late', 'read'])(
       const h = rig.host.collaboratorsForTests()
       await h.serialize(id, () => h.lifetime.stopAgent(id, { cause: 'host-stop' }))
     }
-    await rig.host.wakeQueuedMessages.andDeliver(id)
+    await rig.host.queued.refresh.andDeliver(id)
     expect(rig.starts).toHaveBeenCalledTimes(1)
     expect(await rig.queuePause()).toEqual({ reason: 'restarted' })
   }
@@ -204,7 +204,7 @@ it('rejects a late start after revocation without releasing waiting input', asyn
   cancel.abort()
   release()
   expect(await pending).toMatchObject({ outcome: 'interrupted-without-resume', exitProven: true })
-  await rig.host.wakeQueuedMessages.andDeliver(id)
+  await rig.host.queued.refresh.andDeliver(id)
   expect(await rig.drafts()).toHaveLength(4)
   await eventually(() => expect(rig.host.startingSessionIds()).not.toContain(id))
   expect(rig.dispatch).toHaveBeenCalledTimes(1)
@@ -216,7 +216,7 @@ it('lets Resume win before admission and never queues a synthetic card', async (
   let resumed = false
   vi.spyOn(rig.host, 'send').mockImplementationOnce(async (...args) => {
     resumed = (
-      await rig.host.queuedMessagesResume(QUEUED_RIG_CALLER, {
+      await rig.host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
         envelope: {
           ...rig.envelope({}, 'agentSession.queuedMessagesResume', hostTestOperationId()),
           expectedRuntimeFence: rig.store.requireWritableRecord(id).lease.runtimeFence
@@ -245,7 +245,7 @@ it.each(['reply', 'read'])('undoes its pause before Stop on a lost %s', async (f
   expect(await rig.host.moveAccount(await snapshot())).toEqual({ outcome: 'failed' })
   expect(moving.has(rig.host.collaboratorsForTests().sessions.get(id)!.journal)).toBe(false)
   expect(await rig.queuePause()).toBeNull()
-  expect(rig.host.agentRunning(id)).toBe(true)
+  expect(rig.host.reads.agentRunning(id)).toBe(true)
   expect(await rig.drafts()).toHaveLength(3)
   expect(rig.starts).toHaveBeenCalledTimes(1)
 })
@@ -298,6 +298,6 @@ it('does not assume a skipped close ended a writer', async () => {
   vi.spyOn(rig.host.collaboratorsForTests().lifetime, 'stopAgent').mockResolvedValueOnce(undefined)
   const res = await rig.host.moveAccount(input)
   expect(res).toEqual({ outcome: 'refused', reason: 'exit-not-proven' })
-  expect(rig.host.agentRunning(id)).toBe(true)
+  expect(rig.host.reads.agentRunning(id)).toBe(true)
   expect(rig.starts).toHaveBeenCalledTimes(1)
 })

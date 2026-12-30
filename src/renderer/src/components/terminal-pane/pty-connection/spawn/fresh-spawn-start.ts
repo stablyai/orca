@@ -8,6 +8,8 @@ import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-ter
 
 import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
 import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
+import { isPlainStartRefusedOffline, startOnceBridgeIsOnline } from './offline-refused-start'
+import { unaskedFreshStartOptions } from './wsl-distro-stopped-hold-pane'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
@@ -68,6 +70,8 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     let ownerRefused = false
     let paneClosed = false
     let retryable = false
+    let refusedOffline: string | null = null
+    const wasOfflineAtStart = useAppStore.getState().wslBridgeOffline
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
@@ -79,6 +83,9 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
+        if (isPlainStartRefusedOffline(session, message, activeStartup)) {
+          refusedOffline = message
+        }
         retryable = isStartRetryable(session, message, activeStartup)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
@@ -93,7 +100,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     const cleanupUnbound = (): void => {
       starts.releaseDeferredCwdFence(session)
       clearPreSignaledSerializer()
-      session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+      session.reattachDeferral.finish(false, outputCallbacks.generation)
       if (session.paneStartup?.launchConfig || coldRestoreOverride) {
         session.clearRegisteredStartupLaunchConfig(activeStartup)
       }
@@ -146,7 +153,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return restoreKept(keptReplacedPtyId)
         }
         if (outputCallbacks.generation !== session.transportStreamGeneration) {
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           clearPreSignaledSerializer()
           return null
         }
@@ -165,7 +172,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (deferral) {
           // Why before the launch-config cleanup below: a deferred launch is postponed, not dead.
           clearPreSignaledSerializer()
-          session.finishReattachLiveDataDeferral(false, outputCallbacks.generation)
+          session.reattachDeferral.finish(false, outputCallbacks.generation)
           session.enterSpawnDeferredSleep(deferral, startupOverride, options, visibleAtSpawn)
           return null
         }
@@ -189,7 +196,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
             outputCallbacks.generation,
             outputCallbacks.launchContext
           )
-          session.finishReattachLiveDataDeferral(accepted, outputCallbacks.generation)
+          session.reattachDeferral.finish(accepted, outputCallbacks.generation)
           const gen = await preSignalPromise
           if (accepted && resolvedPtyId && typeof gen === 'number') {
             void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
@@ -263,7 +270,7 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
         if (typeof gen === 'number') {
           void window.api.pty.settlePaneSerializer(session.cacheKey, gen).catch(() => {})
         }
-        session.finishReattachLiveDataDeferral(true, outputCallbacks.generation)
+        session.reattachDeferral.finish(true, outputCallbacks.generation)
         return resolvedPtyId
       })
       .catch(async (error: unknown) => {
@@ -301,6 +308,18 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         if (session.transport.getPtyId() || pendingSpawnByPaneKey.has(session.pendingSpawnKey)) {
+          return
+        }
+        if (refusedOffline !== null) {
+          session.settlePaneAttachAttempt?.('failed')
+          const start = () =>
+            session.startFreshSpawn(startupOverride, { ...options, onPassiveWslHold: undefined })
+          startOnceBridgeIsOnline(session, refusedOffline, wasOfflineAtStart, () =>
+            session.startFreshSpawn(startupOverride, {
+              ...options,
+              ...unaskedFreshStartOptions(session, start)
+            })
+          )
           return
         }
         settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed, retryable }, () => {

@@ -17,10 +17,7 @@ export function formatUiAutomationScheduleDescriptor(
     return t('auto.components.automations.automation.schedule.label.086a5a9fe2', 'Invalid schedule')
   }
   if (descriptor.kind === 'custom') {
-    if (descriptor.expression) {
-      return descriptor.expression
-    }
-    return t('auto.components.automations.automation.schedule.label.ba20c92073', 'Custom schedule')
+    return descriptor.expression
   }
   if (descriptor.kind === 'hourly') {
     return t(

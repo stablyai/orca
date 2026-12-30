@@ -1,4 +1,4 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { ApiKeyFileUnreadableError } from '../../../credentials/api-key-file-unreadable-error'
 import type { OpenCodeGoApiKeyResolution } from '../../providers/opencode-go/opencode-go-api-key-source'
 import { applyOpenCodeGoApiKeyErrorFallback } from '../opencode-go-credential-fallback'

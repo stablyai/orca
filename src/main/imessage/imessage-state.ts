@@ -3,7 +3,7 @@ import { createHmac, randomBytes, randomUUID } from 'node:crypto'
 import { chmodSync, closeSync, mkdirSync, openSync } from 'node:fs'
 import { join } from 'node:path'
 import SyncDatabase from '../sqlite/sync-database'
-import type { IMessageConnection } from '../../shared/connector-imessage-contract'
+import type { IMessageConnection } from '#shared/connector-imessage-contract'
 import { requireIMessageHost } from './imessage-switch'
 
 export const DELIVERY_UNKNOWN = 3

@@ -6,12 +6,13 @@ import {
   browserClientHostedPageInventoryByteLength,
   type BrowserClientHostedPageInventory,
   type BrowserClientHostCommandEvent
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import { isChromeExtensionSchemeUrl } from '../../../../shared/browser/client-hosting/browser-client-page-metadata-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import { isChromeExtensionSchemeUrl } from '#shared/browser/client-hosting/browser-client-page-metadata-protocol'
 import type { BrowserClientPageRenderer } from '../renderer/browser-client-page-renderer-contract'
 import { BrowserClientPageCommandError } from '../execution/browser-client-page-command-failure'
 import type { BrowserRouteGuestLifecycleClaim } from '../../routing/guest-authority/browser-route-page-authority'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export function createBrowserClientPageInventory(
   event: BrowserClientHostCommandEvent,
@@ -142,8 +143,7 @@ export function prepareBrowserClientPageInventoryForAttach(
     })
     .sort(
       (left, right) =>
-        right.savings - left.savings ||
-        compareBrowserPageIds(left.browserPageId, right.browserPageId)
+        right.savings - left.savings || compareCodeUnits(left.browserPageId, right.browserPageId)
     )
   for (const candidate of optionalUrls) {
     if (inventoryBytes <= BROWSER_CLIENT_HOST_PAGE_INVENTORY_MAX_BYTES) {
@@ -194,8 +194,4 @@ function browserRouteGuestLifecycleClaimIsCurrent(
   } catch {
     return false
   }
-}
-
-function compareBrowserPageIds(left: string, right: string): number {
-  return left < right ? -1 : left > right ? 1 : 0
 }

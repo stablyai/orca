@@ -2,6 +2,7 @@ import type { WebContents } from 'electron'
 import { trackRemoteCliInput } from '../../routing/input-ownership/remote-cli-page-admission'
 import { prepareGuestCdpInput, scaleGuestCdpInput } from './guest-cdp-input-scale'
 import { trackDebuggerSetting } from './guest-cdp-metrics'
+import { frameIdOfSession } from '../input/guest-frame-input-sessions'
 
 export type GuestCdpCommandOptions = {
   onMetricsApplied?: (epoch: number) => void
@@ -29,8 +30,12 @@ export function rawGuestSender(
       sessionId
     )
     const scaled = scaleGuestCdpInput(guest, rawMethod, rawParams, rawSessionId)
-    const result = trackRemoteCliInput(guest.id, rawMethod, intent, () =>
-      guest.debugger.sendCommand(rawMethod, scaled, rawSessionId)
+    const result = trackRemoteCliInput(
+      guest.id,
+      rawMethod,
+      intent,
+      () => guest.debugger.sendCommand(rawMethod, scaled, rawSessionId),
+      rawSessionId && frameIdOfSession(guest, rawSessionId)
     )
     if (
       rawMethod === 'Input.dispatchMouseEvent' &&

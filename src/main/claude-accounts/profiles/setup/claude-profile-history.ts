@@ -1,4 +1,3 @@
-import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { mergeDirectoryIntoLink } from '../../../filesystem/merged-directory-link'
 import { resolveClaudeDefaultHome } from '../claude-profile-paths'
@@ -10,6 +9,7 @@ import {
   type ClaudeProfileSurfaceOutcome
 } from '../claude-profile-report'
 import { mergeClaudeProfilePromptHistory } from './claude-profile-prompt-history'
+import { ensureDirectory } from '../../../filesystem/ensure-directory'
 
 // Exclude `sessions`: its live-process registry belongs to each folder's daemon.
 export const CLAUDE_PROFILE_HISTORY_DIRS = [
@@ -51,7 +51,7 @@ export async function shareClaudeProfileHistory(args: {
   const report = createClaudeProfileReport()
   const platform = args.platform ?? process.platform
   const defaultHome = resolveClaudeDefaultHome(args.userHome, args.userConfigDir)
-  mkdirSync(defaultHome, { recursive: true, mode: 0o700 })
+  await ensureDirectory(defaultHome, { mode: 0o700 })
   for (const name of CLAUDE_PROFILE_HISTORY_DIRS) {
     await runClaudeProfileSurface(report, name, () =>
       mergeClaudeProfileDirectory(args.profileHome, defaultHome, name, platform, report)

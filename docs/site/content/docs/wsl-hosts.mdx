@@ -14,7 +14,7 @@ On Windows, Orca can use a WSL 2 distro as a host. Orca runs a small Orca server
 
 ## Turning WSL hosts on or off
 
-WSL hosts are on by default. The switch is in **Settings → Remote Orca servers**, in the **WSL hosts** section, labelled **WSL distros as hosts**.
+WSL hosts are on by default. The switch is in **Settings → Remote hosts**, in the **WSL hosts** section, labelled **WSL distros as hosts**.
 
 When you turn it off:
 
@@ -27,7 +27,7 @@ If your WSL projects are [offline](#moving-wsllocalhost-projects-onto-a-host), t
 
 ## Adding a distro
 
-1. Open **Settings → Remote Orca servers** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host… → Add WSL distro**.
+1. Open **Settings → Remote hosts** and click **Add WSL distro** in the **WSL hosts** section. You can also start from **Add a project**, then **Add remote host… → Add WSL distro**.
 1. Choose a distro. Each one shows whether it's **Running** or **Stopped**.
 1. Click **Add host**.
 
@@ -43,6 +43,8 @@ Orca is moving WSL projects onto WSL hosts. A project you opened from a `\\wsl.l
 
 Two kinds of offline project need a different step. If the distro runs WSL 1, convert it to WSL 2 first. If the project is a Windows drive opened through WSL (`\\wsl.localhost\<distro>\mnt\c\…`), open it at its Windows path instead; the bar offers that.
 
+A project on a Windows drive can also have single workspaces inside a distro, and those can be offline while the project itself keeps working. The bar under the workspace's tabs offers what fits: **Move to your Windows drive…** if the project runs in WSL, or **Add on &lt;distro&gt; host…**, which adds the folder on the host as a project of its own. With the second one, the workspace's tabs and chats stay with the old entry.
+
 If you're not ready to move, turn off **WSL distros as hosts** and restart Orca. Your WSL projects then open from Windows again.
 
 When the distro's host is connected, or after you open one of the distro's projects, Orca may also show a card offering to move its projects onto the host. **Not now** hides it for a week, after which Orca asks again; it never moves them instead. **Don't ask again** stops asking for that distro, though Orca may show one more card saying that its projects still need to move. With either choice, projects you haven't moved can still go offline.
@@ -50,6 +52,14 @@ When the distro's host is connected, or after you open one of the distro's proje
 With WSL hosts turned on, Orca can move a distro's projects automatically too, but only while the distro is already running, once their terminals, chats, agents and automations are idle, and while you're away: no input on the computer for 10 minutes, or Orca's window minimized or hidden. Orca tells you afterwards. It never starts a stopped distro to do so, and never moves projects of a distro where you chose **Not now** or **Don't ask again**. You can still move those projects yourself.
 
 When you add a new folder from a `\\wsl.localhost` path, the **Add a project** dialog offers to run that distro as a host. If the distro is already a host, the dialog offers to add the project on that host instead.
+
+WSL hosts run only in the Orca app. `orca serve` on Windows can't move projects and can't open the ones the app has moved. To reach them from another computer, [use the app as the server](/docs/remote-servers#desktop-app-or-orca-serve).
+
+## Networking
+
+WSL hosts work with WSL's default (NAT) networking and with mirrored networking (`networkingMode=mirrored` in `.wslconfig`). You don't need to change anything in Orca. The server in the distro listens on `127.0.0.1` only, and takes another port if its usual one is in use.
+
+If a server ended without cleaning up, for example in a crash, Orca first makes sure that the old one is gone. With mirrored networking, that start can take a few seconds longer. If Orca can't be sure, for example because an Orca server is running in a container inside WSL, it doesn't start a second one. Stop the other server, then connect again.
 
 ## Bots on WSL
 

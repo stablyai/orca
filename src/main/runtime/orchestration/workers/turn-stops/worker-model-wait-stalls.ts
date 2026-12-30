@@ -1,4 +1,4 @@
-import type { FleetModelWait } from '../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+import type { FleetModelWait } from '#shared/orchestration/fleet/orchestration-fleet-projection'
 
 /** Workers whose model went quiet past the model-wait limit, as worker-show and worker-list show
  *  them. In memory only: after a restart a worker reads as plain working until its watch sees the

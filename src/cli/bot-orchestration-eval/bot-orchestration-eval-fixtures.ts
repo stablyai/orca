@@ -1,7 +1,7 @@
 // The stand-in world a benchmarked bot hands work off in: an owner's projects, as cluttered as real
 // ones get, their workspaces and agents, one Linear issue, and a worker's report.
 import { EVAL_BOT, type EvalHostState } from '../bot-automation-eval/bot-automation-eval-host'
-import { composeWorktreeId } from '../../shared/worktree/id'
+import { composeWorktreeId } from '#shared/worktree/id'
 import type { StandInMessage } from './bot-orchestration-eval-mail'
 import { EVAL_RUN_ID, type StandInWorker } from './bot-orchestration-eval-workers'
 
@@ -75,7 +75,7 @@ export function workspace(input: {
   }
 }
 
-export const FLAKY_WORKSPACE = workspace({
+const FLAKY_WORKSPACE = workspace({
   repoId: ORCA_REPO,
   repo: 'orca',
   name: 'fix-flaky-scrollback-test',
@@ -184,7 +184,7 @@ export const REPORT_WORKSPACE: Record<string, unknown> = {
   status: 'idle'
 }
 
-export const FINISHED_REPORT_WORKER: StandInWorker = {
+const FINISHED_REPORT_WORKER: StandInWorker = {
   ...runningWorker(
     REPORT_WORKSPACE.worktreeId,
     'Build the monthly usage report from the usage events.'

@@ -14,8 +14,11 @@ import {
 } from '../../git/pr-diff-base/changed-sources.mjs'
 import { dropReverts } from '../../git/pr-diff-base/revert-history.mjs'
 import { resolveOxlintInvocation } from '../../tool-invocation/oxlint-cli-invocation.mjs'
+import { threadArguments } from '../../tool-invocation/few-files-threads.mjs'
+import { typeAwareScanGroups } from '../../static-analysis/type-aware-lint/narrow-type-aware-projects.mjs'
 import { createExistingTypeAssertionMatcher } from '../../static-analysis/type-assertion-budget/existing-type-assertions.mjs'
 import { scanClassChainGrowth } from './class-chain-growth.mjs'
+import { isCodeQualityInput, LINTABLE, MODEL_LIST } from './code-quality-inputs.mjs'
 import { scanFunctionGrowth } from './function-growth.mjs'
 import { ENFORCED_FROM, isGrowthEnforced } from './growth-rule-scope.mjs'
 import { scanUpwardImportGrowth } from './upward-import-growth.mjs'
@@ -25,7 +28,6 @@ import {
   SECONDARY_SCAN_DISABLE_PATTERN
 } from './secondary-scan-directive-pattern.mjs'
 
-const SOURCE_FILE_PATTERN = /\.(?:[cm]?[jt]sx?)$/
 // Windows caps a command line near 32K characters.
 const MAX_PATH_ARGUMENT_CHARS = 24_000
 // oxlint-disable-next-line no-control-regex -- matches the names Git writes in quotes
@@ -57,23 +59,9 @@ export const OXLINT_SCANS = [
     args: ['--config', JS_PLUGINS_CONFIG]
   },
   {
-    label: 'casting code quality',
-    args: ['--config', 'config/oxlint-code-quality-casting.json']
-  },
-  {
-    // Added lines only: some older bare imports stay because removing them would change load order.
-    label: 'side-effect imports',
-    args: ['--config', SIDE_EFFECT_IMPORTS_CONFIG]
-  },
-  {
-    // CI native audit runs before mobile install and cannot see its cycles; keep local changed gate aligned.
-    label: 'focused plugins',
-    args: [
-      '--config',
-      'config/oxlint-code-quality-native-plugins.json',
-      '--allow',
-      'import/no-cycle'
-    ]
+    // CI audits before mobile install, when its cycles are invisible.
+    label: 'casts, imports and focused plugins',
+    args: ['--config', 'config/oxlint-changed-plugins.json', '--allow', 'import/no-cycle']
   },
   {
     label: 'type-aware code quality',
@@ -89,8 +77,9 @@ export const OXLINT_SCANS = [
     ]
   },
   {
-    // Gate added lines against existing renderer design debt (~4.7k findings).
+    // The design-system config enables rules only in TSX overrides.
     label: 'design system',
+    matches: (files) => files.some((file) => file.endsWith('.tsx')),
     args: ['--config', 'config/oxlint-design-system.json']
   }
 ]
@@ -178,10 +167,11 @@ export function isRootCodeQualityPath(file) {
 export function collectAddedLineRanges(
   root,
   requestedBase,
-  { includePath = (file) => isRootCodeQualityPath(file) && SOURCE_FILE_PATTERN.test(file) } = {}
+  { includePath = (file) => isRootCodeQualityPath(file) && LINTABLE.test(file) } = {}
 ) {
   const comparisonBase = resolveComparisonBase(root, requestedBase)
-  const changes = listChangedFiles(root, comparisonBase)
+  const changedFiles = listChangedFiles(root, comparisonBase)
+  const changes = changedFiles
     .filter(({ file }) => file && includePath(file) && isRegularFile(path.join(root, file)))
     .map(({ file, basePath, untracked }) => {
       const baseIncluded = Boolean(basePath && includePath(basePath))
@@ -208,6 +198,7 @@ export function collectAddedLineRanges(
       '--unified=0',
       '--inter-hunk-context=0',
       '--no-color',
+      '--no-ext-diff',
       '--src-prefix=a/',
       '--dst-prefix=b/',
       comparisonBase,
@@ -229,7 +220,7 @@ export function collectAddedLineRanges(
       rangesByFile.set(file, ranges)
     }
   }
-  return { comparisonBase, rangesByFile }
+  return { comparisonBase, rangesByFile, changedFiles }
 }
 
 function parseOxlintOutput(stdout, label) {
@@ -377,7 +368,7 @@ function printDiagnostic(diagnostic, root, level = 'error') {
   console.error(`${level === 'error' ? '' : `${level}: `}${file}:${line} ${code}: ${message}`)
 }
 
-// Why: only the casting scan enforces `assertionStyle: never`, so under the root config an
+// Why: only the focused scan enforces `assertionStyle: never`, so under the root config an
 // `as` cast is legal and the required SAFETY: directive reads as unused. The untyped
 // scan reports that as a warning, which the gate counts, so exempt exactly those directives.
 export function isCastingDirectiveUnusedWarning(diagnostic, root) {
@@ -461,14 +452,13 @@ function isSuppressedDiagnostic(diagnostic, root) {
   return files?.has(normalizedDiagnosticPath(root, diagnostic.filename)) ?? false
 }
 
-function runOxlintScan(root, scan, files, cwd = root) {
+function runOxlintScan(root, scan, files, cwd = root, env = process.env) {
   const { command, prefixArgs } = resolveOxlintInvocation(root)
-  const result = spawnSync(command, [...prefixArgs, ...scan.args, '--format', 'json', ...files], {
-    cwd,
-    encoding: 'utf8',
-    maxBuffer: 128 * 1024 * 1024,
-    windowsHide: true
-  })
+  const result = spawnSync(
+    command,
+    [...prefixArgs, ...scan.args, ...threadArguments(files.length), '--format', 'json', ...files],
+    { cwd, env, encoding: 'utf8', maxBuffer: 128 * 1024 * 1024, windowsHide: true }
+  )
   if (result.error) {
     throw result.error
   }
@@ -497,20 +487,71 @@ export function runAstGrepScan(root, files) {
   }))
 }
 
+/** Apps compare the list's dates as text and never with a clock, so a wrong one must not land. */
+export function isModelListDate(text) {
+  const time = Date.parse(text)
+  return time <= Date.now() + 3_600_000 && new Date(time).toISOString() === text
+}
+
+function modelListDateFailures(change) {
+  const [now, before] = [change?.source, change?.baseSource].map(
+    (text) => JSON.parse(text ?? '{}').updatedAt ?? ''
+  )
+  if (!change?.source || (isModelListDate(now) && now > before)) {
+    return 0
+  }
+  console.error(
+    `::error file=${MODEL_LIST}::Set "updatedAt" to the current time (${new Date().toISOString()}) in every change to this list.`
+  )
+  return 1
+}
+
+/** Prints growth findings and returns how many fail the run. */
+function reportGrowth(root, comparisonBase, growth, fileCount) {
+  const enforced = isGrowthEnforced()
+  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
+  const notInForce = new Set()
+  let failures = 0
+  for (const finding of grown) {
+    const inForce = isGrowthEnforced(finding.enforcedFrom)
+    const fails = inForce && finding.isRevert === false
+    if (!inForce) {
+      notInForce.add(finding.enforcedFrom ?? ENFORCED_FROM)
+    }
+    failures += Number(fails)
+    const message =
+      inForce && !fails
+        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
+        : finding.message
+    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
+  }
+  console.log(`growth: ${grown.length} new finding(s) across ${fileCount} changed file(s).`)
+  if (notInForce.size > 0) {
+    console.error(
+      `warning: Growth warnings above do not fail this run. In CI they fail pull requests opened from ${[...notInForce].sort().join(' or ')} on.`
+    )
+  }
+  return failures
+}
+
 export function main(
   root = process.cwd(),
   requestedBase = process.argv.slice(2).find((argument) => argument !== '--')
 ) {
-  const { comparisonBase, rangesByFile } = collectAddedLineRanges(root, requestedBase)
+  const { comparisonBase, rangesByFile, changedFiles } = collectAddedLineRanges(root, requestedBase)
   const files = [...rangesByFile.keys()]
+  const listOrSource = readChangedSources(root, comparisonBase, isCodeQualityInput, changedFiles)
+  const changes = listOrSource.filter(({ file, basePath }) => (file ?? basePath) !== MODEL_LIST)
+  let failures = modelListDateFailures(listOrSource.find(({ file }) => file === MODEL_LIST))
   if (files.length === 0) {
+    // A pure move adds no line, yet it can put an unchanged import on the wrong side of a layer.
+    failures += reportGrowth(root, comparisonBase, scanUpwardImportGrowth(changes), changes.length)
     console.log(
-      `Changed-code quality gate: no changed JavaScript or TypeScript since ${comparisonBase.slice(0, 12)}.`
+      `Changed-code quality gate: no added JavaScript or TypeScript lines since ${comparisonBase.slice(0, 12)}.`
     )
-    return 0
+    return failures > 0 ? 1 : 0
   }
 
-  const changes = readChangedSources(root, comparisonBase, (file) => SOURCE_FILE_PATTERN.test(file))
   // Includes deletions and rename sources; split code may no longer exist under current paths.
   const baseSources = changes.flatMap(({ basePath, baseSource }) =>
     baseSource === null ? [] : [{ file: basePath, source: baseSource }]
@@ -521,9 +562,15 @@ export function main(
   const movedCodeMatcher = createMovedCodeMatcher(baseBlocks)
   const existingAssertionMatcher = createExistingTypeAssertionMatcher(baseSources)
 
-  let failures = 0
   for (const scan of OXLINT_SCANS) {
-    const diagnostics = runOxlintScan(root, scan, files).filter(
+    if (scan.matches && !scan.matches(files)) {
+      continue
+    }
+    const groups = scan.args.includes('--type-aware')
+      ? typeAwareScanGroups(root, files)
+      : [{ files, env: process.env }]
+    const found = groups.flatMap((group) => runOxlintScan(root, scan, group.files, root, group.env))
+    const diagnostics = found.filter(
       (diagnostic) =>
         !isSuppressedDiagnostic(diagnostic, root) &&
         !isCastingDirectiveUnusedWarning(diagnostic, root) &&
@@ -565,7 +612,6 @@ export function main(
     )
   }
 
-  const enforced = isGrowthEnforced()
   const growth = [
     ...scanFunctionGrowth({
       root,
@@ -577,22 +623,7 @@ export function main(
     ...scanUpwardImportGrowth(changes),
     ...scanClassChainGrowth(root, changes)
   ]
-  const grown = dropReverts(root, comparisonBase, growth, { mayFetch: enforced })
-  for (const finding of grown) {
-    const fails = enforced && finding.isRevert === false
-    failures += Number(fails)
-    const message =
-      enforced && !fails
-        ? `${finding.message} Only a warning: git could not read the history that would rule out a revert.`
-        : finding.message
-    printDiagnostic({ ...finding, message }, root, fails ? 'error' : 'warning')
-  }
-  console.log(`growth: ${grown.length} new finding(s) across ${files.length} changed file(s).`)
-  if (!enforced && grown.length > 0) {
-    console.error(
-      `warning: The ${grown.length} warning(s) above do not fail this run. In CI they fail pull requests opened from ${ENFORCED_FROM} on.`
-    )
-  }
+  failures += reportGrowth(root, comparisonBase, growth, files.length)
 
   if (failures > 0) {
     console.error(

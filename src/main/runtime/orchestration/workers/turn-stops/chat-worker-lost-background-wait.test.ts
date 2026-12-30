@@ -17,9 +17,9 @@ import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-ses
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
-import type { AgentSessionOwnerProbe } from '../../../../../shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
-import { chatPaneKey } from '../../../../../shared/agent-session/view/structured-agent-session-projection'
+} from '#shared/agent-session/identity/orca-session-address'
+import type { AgentSessionOwnerProbe } from '#shared/agent-session/lifecycle/leases/agent-session-lease-adjudication'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { StructuredAgentSessionLaunchContinuationOnce } from '../../../agent-session/lifecycle/structured-agent-session-launch-continuation'
 import { OrchestrationDb } from '../../db/orchestration-db'
 import { recordedBackgroundWait } from './chat-worker-background-fallback'
@@ -70,7 +70,7 @@ beforeEach(async () => {
       }
     }
   })
-  await rig.host.setSessionTabVisibility(SESSION, true)
+  await rig.host.tabs.setSessionTabVisibility(SESSION, true)
 })
 
 afterEach(async () => {
@@ -155,6 +155,7 @@ function reportRestart(
   })
   const waits = backgroundWaits()
   return new RestartWorkerStopReporter({
+    runtimeId: 'test-runtime',
     launch,
     getDb: () => db,
     reportDeps: { getDb: () => db, isWaitingForMail: () => false, notify: () => {} },
@@ -162,6 +163,7 @@ function reportRestart(
     getRestartResume: () => ({ settleStartup: () => {}, isResumingThisStart: () => false }),
     getTurnStops: () => ({ backgroundWaits: waits, reportRestingPane: async () => {} }),
     reportUnconfirmedStart: async () => {},
+    observeAgentExit: () => {},
     notifyOffersChanged: () => {}
   }).reportOnce()
 }
@@ -180,7 +182,7 @@ const SAVED_ROW = {
 
 it('reports a lost wait once although its finished turn was restored first', async () => {
   await crashWhileWaiting()
-  await rig.host.seedSessionTabs()
+  await rig.host.tabs.seedSessionTabs()
   expect(statusRow()).toMatchObject(SAVED_ROW)
 
   await reportRestart()
@@ -192,7 +194,7 @@ it('reports a lost wait whose finished turn is restored while the host answers',
   await crashWhileWaiting()
   const goneCut = Promise.withResolvers<ReadonlySet<string>>()
   const reported = reportRestart({ goneCut: goneCut.promise })
-  await rig.host.seedSessionTabs()
+  await rig.host.tabs.seedSessionTabs()
   expect(statusRow()).toMatchObject(SAVED_ROW)
   goneCut.resolve(new Set())
   await reported
@@ -218,11 +220,11 @@ it('reports a lost wait once after the crash report opened its chat', async () =
 it('keeps a restored wait recorded and silent while its agent may still run', async () => {
   ownerProbe = { outcome: 'indeterminate', reason: 'the host did not answer' }
   await crashWhileWaiting()
-  await rig.host.seedSessionTabs()
+  await rig.host.tabs.seedSessionTabs()
   expect(statusRow()).toMatchObject(SAVED_ROW)
 
   await reportRestart()
-  vi.spyOn(rig.host, 'agentRunning').mockReturnValue(true)
+  vi.spyOn(rig.host.reads, 'agentRunning').mockReturnValue(true)
   await reportRestart()
   expect(escalations()).toEqual([])
   expect(recordedBackgroundWait(db, dispatchId)).not.toBeNull()
@@ -234,7 +236,7 @@ it('clears a wait when the restored turn is a newer one', async () => {
     kind: 'last-turn',
     lastTurn: { state: 'settled', at: TURN_END + 1, outcome: 'success', prompt: 'next' }
   })
-  await rig.host.seedSessionTabs()
+  await rig.host.tabs.seedSessionTabs()
 
   await reportRestart()
   expect(escalations()).toEqual([])

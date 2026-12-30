@@ -1,5 +1,5 @@
 import { readFileSync, rmSync, statSync } from 'node:fs'
-import { parseLinuxProcessState } from '../../../shared/linux-process-state'
+import { parseLinuxProcessState } from '#shared/linux-process-state'
 
 export function xvfbSocketPath(displayNumber: number): string {
   return `/tmp/.X11-unix/X${displayNumber}`

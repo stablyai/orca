@@ -2,8 +2,8 @@ import { afterEach, expect, it } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
   setWindowsSecurityForTests
-} from '../../../shared/secure-storage/windows-security-addon'
-import { createFakeWindowsSecurity } from '../../../shared/secure-storage/windows-security-addon.test-fixture'
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { readWindowsDriveConnections, readWindowsDriveTarget } from './windows-drive-connections'
 
 afterEach(() => resetWindowsSecurityLoadForTests())

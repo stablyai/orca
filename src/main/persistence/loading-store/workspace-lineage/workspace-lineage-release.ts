@@ -1,4 +1,4 @@
-import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 /** Deletes from `saved` every link in `links` that matches, saving if any went; returns the children it released. */
 export function releaseMatchingLineage<L extends { childWorkspaceKey: WorkspaceKey }>(

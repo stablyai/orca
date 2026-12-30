@@ -16,15 +16,20 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { NativeChatBackgroundTaskRun } from '../NativeChatBackgroundTaskRun'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../../shared/native-chat/native-chat-types'
 import { matchesBackgroundTaskProviderId } from '../../../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import { nativeChatFullCommand } from '../../../../../../../shared/native-chat/tools/native-chat-tool-input-text'
+import {
+  nativeChatCommandDescription,
+  nativeChatFullCommand
+} from '#shared/native-chat/tools/native-chat-tool-input-text'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockCommandBlock } from './WorkerDockCommandBlock'
 import { useWorkerDockCommandDetail } from './use-worker-dock-command-detail'
 
 export function WorkerDockProviderDetailsDialog({
   row,
+  childViews,
   opener,
   openerPane,
   sessionId,
@@ -32,6 +37,7 @@ export function WorkerDockProviderDetailsDialog({
   onClose
 }: {
   row: WorkerDockRowView
+  childViews?: readonly AgentChildWorkView[]
   opener: HTMLElement
   /** The opener's chat pane, found when it was clicked. */
   openerPane?: Element | null
@@ -46,6 +52,8 @@ export function WorkerDockProviderDetailsDialog({
   const t = useTranslate()
   const [block, setBlock] = useState<NativeChatBackgroundTaskBlock | null>(null)
   const [launchCommand, setLaunchCommand] = useState<string | null>(null)
+  const [launchDescription, setLaunchDescription] = useState<string | null>(null)
+  const [historyDone, setHistoryDone] = useState(() => Boolean(held.settlement || !held.providerId))
   const command = useWorkerDockCommandDetail(held, sessionId, target)
   useEffect(() => {
     let cancelled = false
@@ -86,6 +94,7 @@ export function WorkerDockProviderDetailsDialog({
           for (const { body } of newestFirst) {
             if (body.kind === 'tool-call' && body.callId === launchCallId) {
               setLaunchCommand(nativeChatFullCommand(body.input))
+              setLaunchDescription(nativeChatCommandDescription(body.input))
               return
             }
           }
@@ -95,7 +104,13 @@ export function WorkerDockProviderDetailsDialog({
         }
         cursor = result.page.window.oldest
       }
-    })().catch(() => {})
+    })()
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setHistoryDone(true)
+        }
+      })
     return () => {
       cancelled = true
     }
@@ -112,24 +127,33 @@ export function WorkerDockProviderDetailsDialog({
     >
       <DialogContent
         scrollable
+        density={isCommand ? 'compact' : undefined}
+        showCloseButton={isCommand ? true : undefined}
+        {...(isCommand ? { 'aria-describedby': undefined } : {})}
         onCloseAutoFocus={(event) => {
           event.preventDefault()
           returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
         }}
       >
-        <DialogHeader>
-          <DialogTitle>{row.name}</DialogTitle>
-          {isCommand ? null : <DialogDescription>{row.title}</DialogDescription>}
-        </DialogHeader>
+        {isCommand ? null : (
+          <DialogHeader>
+            <DialogTitle>{row.name}</DialogTitle>
+            <DialogDescription>{row.title}</DialogDescription>
+          </DialogHeader>
+        )}
         {isCommand ? (
           <WorkerDockCommandBlock
-            text={command.exact ?? launchCommand ?? row.title}
-            exact={command.exact !== null}
-            onCopy={command.copy}
+            held={held}
+            childViews={childViews}
+            block={block}
+            launchCommand={launchCommand}
+            launchDescription={launchDescription}
+            historyLoading={!historyDone}
+            command={command}
           />
         ) : null}
-        {block ? (
-          <NativeChatBackgroundTaskRun block={block} showsCommand={!isCommand} />
+        {isCommand ? null : block ? (
+          <NativeChatBackgroundTaskRun block={block} showsCommand countsTime={false} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {row.reason ??

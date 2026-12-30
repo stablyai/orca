@@ -143,7 +143,7 @@ it("keeps a teammate's own workspace whole when the owner's window syncs the Hom
     relativePath: 'notes/plan.md'
   })
   const ownerHears: string[] = []
-  const stop = r.runtime.onMobileSessionTabsChanged(
+  const stop = r.runtime.parts.tabs.onMobileSessionTabsChanged(
     (frame) => ownerHears.push(frame.worktree),
     'owner-desk'
   )

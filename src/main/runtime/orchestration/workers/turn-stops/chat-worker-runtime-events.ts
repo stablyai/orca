@@ -1,3 +1,5 @@
+import { ChatWorkerMoves } from './chat-worker-move'
+import type { AccountMove } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-account-move-transition'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
 import type {
   StructuredAgentSessionIdleDeath,
@@ -44,7 +46,7 @@ export async function chatWorkerRunLiveness(
   if (!host || !record || !lease || run === null) {
     return 'unverifiable'
   }
-  if (host.agentRunning(sessionId)) {
+  if (host.reads.agentRunning(sessionId)) {
     return 'live'
   }
   const placement = agentSessionRunPlacement(record)
@@ -81,17 +83,27 @@ export type ChatWorkerRuntimeEventsHost = {
 export class ChatWorkerRuntimeEvents {
   constructor(private readonly host: ChatWorkerRuntimeEventsHost) {}
 
+  private readonly chatWorkerMoves = new ChatWorkerMoves()
+
+  beginChatWorkerMove = (input: AccountMove) => {
+    return this.chatWorkerMoves.begin(input, this.host.getTurnStopReportDeps())
+  }
+
   /** A chat worker whose request settled failed tells the Run that dispatched it; a bot, its senders. */
   requestFailed(failure: StructuredAgentSessionRequestFailure): void {
-    void escalateChatWorkerError(failure, this.host.getTurnStopReportDeps(), {
-      runtimeId: this.host.getRuntimeId(),
-      settledRun: chatWorkerSettledRun,
-      runLiveness: chatWorkerRunLiveness,
-      idleNow: (sessionId) =>
-        chatWorkerSettledRun(sessionId) !== null &&
-        getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
-    })
-    this.host.botRequestFailed(failure)
+    this.chatWorkerMoves.forward(
+      failure,
+      (request) =>
+        void escalateChatWorkerError(request, this.host.getTurnStopReportDeps(), {
+          runtimeId: this.host.getRuntimeId(),
+          settledRun: chatWorkerSettledRun,
+          runLiveness: chatWorkerRunLiveness,
+          idleNow: (sessionId) =>
+            chatWorkerSettledRun(sessionId) !== null &&
+            getStructuredAgentSessionHost()?.reads.agentRunning(sessionId) === false
+        }),
+      (request) => this.host.botRequestFailed(request)
+    )
   }
 
   /** A chat worker whose provider died between turns tells the Run that dispatched it. */

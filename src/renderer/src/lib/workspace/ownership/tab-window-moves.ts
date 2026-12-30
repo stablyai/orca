@@ -57,7 +57,7 @@ export async function moveTabToNewWindow(
   dropPoint?: WindowDropPoint
 ): Promise<ClaimResult> {
   const item: TabWindowItem = { kind: 'tab', ...workspace, tabId }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.claim', {
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.claim', {
     item,
     ...(dropPoint ? { dropPoint } : {}),
     target: 'new-window',
@@ -72,7 +72,7 @@ export async function moveTabsToWindow(
   windowKey: string
 ): Promise<ClaimResult> {
   const request: WindowMoveTabsRequest = { ...workspace, tabIds, target: { windowKey } }
-  return await callRuntimeRpc<ClaimResult>(LOCAL_TARGET, 'window.moveTabs', request)
+  return await callRuntimeRpc(LOCAL_TARGET, 'window.moveTabs', request)
 }
 
 export async function moveGroupToNewWindow(

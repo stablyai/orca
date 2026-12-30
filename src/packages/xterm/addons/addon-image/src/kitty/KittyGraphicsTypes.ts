@@ -144,6 +144,8 @@ export interface IKittyImageData {
   height: number;
   format: 24 | 32 | 100;
   compression?: string;
+  // Decoded pixels, kept once a client places the image again.
+  bitmap?: ImageBitmap;
 }
 
 export interface IVirtualPlacement {

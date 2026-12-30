@@ -1,6 +1,10 @@
 // Freezes a pure-client server's stored partition and sends its desktop overlay while this window draws it.
 
 import type { AppState } from '@/store/types'
+import {
+  pureClientDraftTabKey,
+  type PureClientDesktopOverlayPatch
+} from '../../../../../shared/workspace-session/pure-client-desktop-overlay'
 import { setPureClientPartitionFrozen } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { sameValues } from './server-layout-frame-routing-inputs'
 import { syncPureClientPartitionFreeze } from './server-layout-stream-policy'
@@ -13,6 +17,21 @@ import {
   sendsPureClientOverlaysAtOnce
 } from './pure-client-overlay-flush'
 import { noteServerStreamClosed } from './stored-texts-known-here'
+
+/** Not one whose last tab closed on the server: its texts are recovered here already. */
+function goneWithTexts({
+  workspacesGone = [],
+  draftsRemove = [],
+  draftsSet = {},
+  draftsEnded = []
+}: PureClientDesktopOverlayPatch): string[] {
+  const left = draftsRemove.filter(
+    (tabKey) => !draftsSet[tabKey]?.waiting && !draftsEnded.includes(tabKey)
+  )
+  return workspacesGone.filter((key) =>
+    left.some((tabKey) => tabKey.startsWith(pureClientDraftTabKey(key, '')))
+  )
+}
 
 export function createPureClientFreezeController(
   environmentId: string,
@@ -35,7 +54,7 @@ export function createPureClientFreezeController(
   const overlaySync = createPureClientDesktopOverlaySync(environmentId, {
     readStateForUnload: () => (frozen ? getState() : null),
     sendPatch: (envId, patch) => {
-      returnedTexts.noteGone(patch.workspacesGone ?? [])
+      returnedTexts.noteGone(goneWithTexts(patch))
       return window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)
     }
   })

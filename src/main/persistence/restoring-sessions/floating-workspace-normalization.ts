@@ -1,5 +1,6 @@
 import { realpathSync, statSync } from 'node:fs'
 import { isAbsolute, resolve } from 'node:path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 
 export function resolveFloatingWorkspacePath(input: string, home: string): string {
@@ -30,7 +31,8 @@ export function canonicalTrustedFloatingTerminalCwd(
   trustedCwds: readonly string[],
   home: string
 ): string {
-  if (cwd.trim() === '~') {
+  // This runs at app start: looking at a share would start its distro.
+  if (cwd.trim() === '~' || isWslUncPath(cwd.trim())) {
     return cwd
   }
   const canonicalCwd = canonicalizePersistedFloatingWorkspaceDirectory(cwd, home)

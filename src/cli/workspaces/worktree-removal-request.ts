@@ -1,4 +1,3 @@
-import { z } from 'zod'
 import {
   WORKTREE_REMOVE_BRANCH_POLICY_RUNTIME_CAPABILITY,
   WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY
@@ -14,6 +13,7 @@ import {
   callerStopUnsupportedError,
   type CallerInRemovalTarget
 } from './worktree-removal-caller-in-target'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export type WorktreeRemovalRequest = {
   worktree: string
@@ -42,18 +42,17 @@ export async function requestWorktreeRemoval(
     waitForBackgroundRemoval: true
   }
   try {
-    return await client.call<RuntimeWorktreeRemoveResult>('worktree.rm', legacy, {
+    return await client.call<RpcResultByMethod['worktree.rm']>('worktree.rm', legacy, {
       timeoutMs: worktreeRemovalReplyTimeoutMs(request.runHooks),
       requestSelection: {
         paramsForStatus: (raw) => {
-          const parsed = BranchPolicyStatus.safeParse(raw)
-          if (!parsed.success) {
+          const capabilities = parseBranchPolicyCapabilities(raw)
+          if (capabilities === null) {
             throw new RuntimeClientError(
               'invalid_runtime_response',
               'The Orca host returned an invalid status response.'
             )
           }
-          const capabilities = parsed.data.capabilities ?? []
           if (
             caller &&
             !capabilities.includes(WORKTREE_REMOVE_REPLY_BEFORE_CALLER_STOP_RUNTIME_CAPABILITY)
@@ -87,4 +86,23 @@ export async function requestWorktreeRemoval(
   }
 }
 
-const BranchPolicyStatus = z.object({ capabilities: z.array(z.string()).optional() })
+function parseBranchPolicyCapabilities(raw: unknown): readonly string[] | null {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+    return null
+  }
+  if (!('capabilities' in raw) || raw.capabilities === undefined) {
+    return []
+  }
+  if (!Array.isArray(raw.capabilities)) {
+    return null
+  }
+  const result: string[] = []
+  for (let i = 0; i < raw.capabilities.length; i += 1) {
+    const entry: unknown = raw.capabilities[i]
+    if (typeof entry !== 'string') {
+      return null
+    }
+    result.push(entry)
+  }
+  return result
+}

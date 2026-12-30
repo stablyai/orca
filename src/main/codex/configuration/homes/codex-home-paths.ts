@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto'
 import {
   cpSync,
   lstatSync,
@@ -8,11 +9,13 @@ import {
   realpathSync,
   renameSync,
   rmdirSync,
-  rmSync,
   symlinkSync,
   unlinkSync
 } from 'node:fs'
 import { basename, dirname, join } from 'node:path'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { removeTreeKeepingLinkTargetsSync } from '#shared/file-write/windows-transient-lock-removal'
 import {
   clearCopiedResourceMarker,
   isSameCopySource,
@@ -210,6 +213,11 @@ function linkSystemCodexResource(
       )
       return
     } catch (error) {
+      const exists = error instanceof Error && 'code' in error && error.code === 'EEXIST'
+      if (exists && entryName !== CODEX_GLOBAL_INSTRUCTIONS_ENTRY) {
+        // Another launch is setting this folder up; clearing it could reach the one it is linking to.
+        return
+      }
       symlinkError = error
     }
   }
@@ -241,22 +249,28 @@ function copySystemCodexResourceAsOwnedFallback(
   entryName: string,
   symlinkError?: unknown
 ): void {
+  const isInstructions = entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+  // Renamed into place once marked: a crash that left it unmarked would freeze it as the user's own.
+  // The fixed name lets the next copy clear what a crash left.
+  const copyPath = isInstructions ? `${targetPath}.orca-copy.tmp` : targetPath
   try {
-    rmSync(targetPath, { recursive: true, force: true })
-    cpSync(sourcePath, targetPath, {
+    removeUnderOwnName(copyPath)
+    cpSync(sourcePath, copyPath, {
       recursive: true,
       force: false,
       errorOnExist: true,
       // Materialize symlinked instructions: WSL cannot use a copied host-side link.
-      dereference: entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY
+      dereference: isInstructions
     })
-    const contents =
-      entryName === CODEX_GLOBAL_INSTRUCTIONS_ENTRY ? readFileSync(targetPath) : undefined
+    const contents = isInstructions ? readFileSync(copyPath) : undefined
     markCopiedResource(managedHomePath, entryName, sourcePath, { contents })
+    if (copyPath !== targetPath) {
+      renameFileWithWindowsRetry(copyPath, targetPath)
+    }
   } catch (copyError) {
     // Roll back unmarked copies; later sync cannot safely refresh or remove them.
     try {
-      rmSync(targetPath, { recursive: true, force: true })
+      removeUnderOwnName(copyPath)
     } catch (cleanupError) {
       console.warn(
         '[codex-home] Failed to remove incomplete resource copy:',
@@ -270,6 +284,23 @@ function copySystemCodexResourceAsOwnedFallback(
       symlinkError ?? copyError
     )
   }
+}
+
+/**
+ * Renames before deleting: another launch may put a link to the user's folder at `path` meanwhile. That
+ * folder holds the same names, so a delete still working at `path` would remove them there.
+ */
+function removeUnderOwnName(path: string): void {
+  const ownPath = `${path}.orca-discarded-${randomUUID()}`
+  try {
+    renameFileWithWindowsRetry(path, ownPath)
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return
+    }
+    throw error
+  }
+  removeTreeKeepingLinkTargetsSync(ownPath)
 }
 
 /** Returns false when the copy stays: it matches `replacementPath` or cannot be read. */
@@ -298,7 +329,7 @@ function discardResourceCopy(
       return true
     }
   }
-  rmSync(targetPath, { recursive: true, force: true })
+  removeUnderOwnName(targetPath)
   return true
 }
 

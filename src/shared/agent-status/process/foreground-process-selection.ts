@@ -10,6 +10,9 @@ export type ForegroundProcessCandidate = {
   command: string
   depth: number
   stat?: string
+  pgid?: number
+  tpgid?: number
+  tty?: string
 }
 
 export type SelectedForegroundProcess = {
@@ -17,18 +20,30 @@ export type SelectedForegroundProcess = {
   recognized: RecognizedAgentProcess
 }
 
-type ProcessLineageRow = Pick<ForegroundProcessCandidate, 'pid' | 'ppid' | 'command'>
+type ProcessLineageRow = Omit<ForegroundProcessCandidate, 'depth'>
+
+function lazyPidIndex(rows: readonly ProcessLineageRow[]) {
+  let index: Map<number, ProcessLineageRow> | undefined
+  return () => (index ??= new Map(rows.map((row) => [row.pid, row])))
+}
 
 /** Recognized rows; one whose process title replaced its argv (OpenClaude) is headless when a launcher above it is. */
 export function recognizeForegroundCandidates<Row extends ProcessLineageRow>(
   candidates: readonly Row[],
   ancestryCandidates: readonly Row[]
 ): { candidate: Row; recognized: RecognizedAgentProcess }[] {
+  return recognizeWithAncestry(candidates, lazyPidIndex(ancestryCandidates))
+}
+
+function recognizeWithAncestry<Row extends ProcessLineageRow>(
+  candidates: readonly Row[],
+  byPid: () => ReadonlyMap<number, ProcessLineageRow>
+) {
   const headlessAncestryByAgent = new Map<TerminalAgent, (pid: number) => boolean>()
   const descendsFromHeadlessRun = (pid: number, agent: TerminalAgent): boolean => {
     let test = headlessAncestryByAgent.get(agent)
     if (!test) {
-      const candidatesByPid = new Map(ancestryCandidates.map((row) => [row.pid, row]))
+      const candidatesByPid = byPid()
       test = makeAncestorReachabilityTest(
         (ancestorPid) => isHeadlessRunOfAgent(candidatesByPid.get(ancestorPid)?.command, agent),
         candidatesByPid
@@ -38,7 +53,33 @@ export function recognizeForegroundCandidates<Row extends ProcessLineageRow>(
     return test(pid)
   }
   return candidates.flatMap((candidate) => {
-    const recognized = recognizeAgentProcessFromCommandLine(candidate.command)
+    const recognized = recognizeAgentProcessFromCommandLine(candidate.command, {
+      ownsForegroundGroup: () => {
+        if (
+          candidate.pid !== candidate.pgid ||
+          candidate.pid !== candidate.tpgid ||
+          !candidate.stat ||
+          /^[TtZ]/.test(candidate.stat)
+        ) {
+          return false
+        }
+        const rows = byPid()
+        // Any ancestor on another terminal means a nested terminal, not this one.
+        const seen = new Set<number>()
+        for (let up = rows.get(candidate.ppid); up && !seen.has(up.pid); up = rows.get(up.ppid)) {
+          if (
+            (up.tty && candidate.tty && up.tty !== candidate.tty) ||
+            (up.tpgid !== undefined && up.tpgid !== candidate.tpgid)
+          ) {
+            return false
+          }
+          seen.add(up.pid)
+        }
+        // A pipeline sibling can own the input even when the agent leads the group.
+        const belongs = makeAncestorReachabilityTest((pid) => pid === candidate.pid, rows)
+        return candidates.every((row) => belongs(row.pid))
+      }
+    })
     if (!recognized) {
       return []
     }
@@ -61,16 +102,14 @@ export function selectForegroundProcessCandidate(
   candidates: readonly ForegroundProcessCandidate[],
   ancestryCandidates: readonly ForegroundProcessCandidate[] = candidates
 ): SelectedForegroundProcess | null {
-  const recognized = recognizeForegroundCandidates(candidates, ancestryCandidates)
+  const byPid = lazyPidIndex(ancestryCandidates)
+  const recognized = recognizeWithAncestry(candidates, byPid)
   if (recognized.length === 0) {
     return null
   }
 
   const agentNames = new Set(recognized.map(({ recognized: agent }) => agent.agent))
   if (agentNames.size > 1) {
-    const candidatesByPid = new Map(
-      ancestryCandidates.map((candidate) => [candidate.pid, candidate])
-    )
     const outer = [...recognized].sort(
       (left, right) => left.candidate.depth - right.candidate.depth
     )[0]
@@ -79,7 +118,7 @@ export function selectForegroundProcessCandidate(
     }
     const descendsFromOuter = makeAncestorReachabilityTest(
       (pid) => pid === outer.candidate.pid,
-      candidatesByPid
+      byPid()
     )
     if (!recognized.every((entry) => descendsFromOuter(entry.candidate.pid))) {
       // Distinct sibling agents do not provide a trustworthy identity.

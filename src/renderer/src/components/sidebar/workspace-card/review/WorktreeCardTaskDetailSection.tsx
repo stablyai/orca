@@ -3,9 +3,12 @@ import { Copy, Globe, ListTodo, MonitorUp, Pencil } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { WorkspaceAttachment } from '../../../../../../shared/worktree/types'
-import { WorktreeCardDetailSection } from '../details/WorktreeCardDetailSection'
+import {
+  WorktreeCardDetailSection,
+  WorktreeCardDetailSectionContent
+} from '../details/WorktreeCardDetailSection'
 import { DetailHeader } from '../metadata/WorktreeCardMetadataControls'
-import { WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
+import { WorktreeCardReferenceItem, WorktreeCardReferenceRow } from './WorktreeCardReferenceRow'
 import { WorktreeCardRowActionsMenu } from '../surface/WorktreeCardRowActionsMenu'
 import { getWorkspaceAttachmentSourceLabel } from './workspace-attachment-source-label'
 import {
@@ -32,7 +35,7 @@ type CardTask = {
 }
 
 // Why: expressing the card's tasks as attachments shares labels, sources and menus with linked rows.
-export function getCardTasks(
+function getCardTasks(
   issue: WorktreeCardIssueDisplay | null | undefined,
   linearIssue: WorktreeCardLinearIssueDisplay | null | undefined,
   jiraIssue: WorktreeCardJiraIssueDisplay | null | undefined,
@@ -149,6 +152,7 @@ export function WorktreeCardTaskDetailSection({
   issue,
   linearIssue,
   jiraIssue,
+  stale,
   actions,
   onMenuOpenChange,
   onOpenLink,
@@ -157,6 +161,8 @@ export function WorktreeCardTaskDetailSection({
   issue?: WorktreeCardIssueDisplay | null
   linearIssue?: WorktreeCardLinearIssueDisplay | null
   jiraIssue?: WorktreeCardJiraIssueDisplay | null
+  /** Each state is the last known one. */
+  stale?: boolean
   actions: WorktreeCardTaskActionHandlers
   onMenuOpenChange: (open: boolean) => void
   onOpenLink: (url: string, event: MouseEvent) => void
@@ -171,12 +177,13 @@ export function WorktreeCardTaskDetailSection({
     <WorktreeCardDetailSection>
       <DetailHeader
         icon={<ListTodo className="size-3" />}
-        label={`${t('workspace.links.tasks', 'Issues & tasks')} · ${tasks.length}`}
+        label={t('workspace.links.tasks', 'Issues & tasks')}
+        count={tasks.length}
         onAddReference={onManageLinks}
       />
-      <div className="divide-y divide-border">
+      <WorktreeCardDetailSectionContent className="divide-y divide-border">
         {tasks.map(({ item, title, state, labels }) => (
-          <div key={item.provider} className="py-1.5">
+          <WorktreeCardReferenceItem key={item.provider}>
             <WorktreeCardReferenceRow
               review={null}
               kind="issue"
@@ -184,6 +191,7 @@ export function WorktreeCardTaskDetailSection({
               label={workspaceAttachmentLabel(item)}
               provider={workspaceAttachmentProviderLabel(item)}
               source={getWorkspaceAttachmentSourceLabel(item)}
+              stale={stale}
               taskState={state}
               labels={labels}
               url={item.url}
@@ -199,9 +207,9 @@ export function WorktreeCardTaskDetailSection({
                 />
               }
             />
-          </div>
+          </WorktreeCardReferenceItem>
         ))}
-      </div>
+      </WorktreeCardDetailSectionContent>
     </WorktreeCardDetailSection>
   )
 }

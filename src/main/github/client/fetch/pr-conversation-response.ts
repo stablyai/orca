@@ -10,7 +10,9 @@ import {
   tailOriginalDiffHunk
 } from '../../../../shared/github/comments/pr-comment-diff-hunk'
 import { restReviewCommentLocation } from './rest-review-comment-location'
+import { reviewRangeStart } from './review-range-start'
 import { viewerAuthorship } from '../../../source-control/comment-viewer-authorship'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
 
 const commentSchema = lazyZodSchema(() =>
   z.object({
@@ -126,17 +128,12 @@ async function mapGraphQLComment(
 }
 
 type ReviewMarkdownParser = { parse(value: string): { children: Nodes[] } }
-let reviewMarkdownLoader: Promise<ReviewMarkdownParser> | null = null
 
-function loadReviewMarkdownParser(): Promise<ReviewMarkdownParser> {
-  reviewMarkdownLoader ??= Promise.all([import('unified'), import('remark-parse')])
-    .then(([{ unified }, { default: remarkParse }]) => unified().use(remarkParse))
-    .catch((error: unknown) => {
-      reviewMarkdownLoader = null
-      throw error
-    })
-  return reviewMarkdownLoader
-}
+const loadReviewMarkdownParser = memoizeSuccessfulLoad((): Promise<ReviewMarkdownParser> =>
+  Promise.all([import('unified'), import('remark-parse')]).then(
+    ([{ unified }, { default: remarkParse }]) => unified().use(remarkParse)
+  )
+)
 
 async function hasVisibleReviewBody(body: string | null | undefined): Promise<boolean> {
   if (!body?.trim()) {
@@ -222,6 +219,12 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
     for (const thread of threads.nodes.filter((node) => node !== null)) {
       // GitHub reports line 1 for a comment on the whole file.
       const onWholeFile = thread.subjectType === 'FILE'
+      const rangeStart = reviewRangeStart({
+        ...thread,
+        side: thread.diffSide,
+        startSide: thread.startDiffSide,
+        diffHunk: thread.rootHunk?.nodes[0]?.diffHunk
+      })
       for (const c of thread.comments.nodes.filter(hasDatabaseId)) {
         reviewComments.push(
           Object.assign(await mapGraphQLComment(c), {
@@ -232,7 +235,7 @@ export async function mapPRConversationSources(sources: PRConversationSources): 
             isOutdated: onWholeFile ? thread.isOutdated === true : thread.line == null,
             side: thread.diffSide === 'LEFT' ? 'LEFT' : 'RIGHT',
             line: onWholeFile ? undefined : (thread.line ?? thread.originalLine ?? undefined),
-            startLine: thread.startLine ?? thread.originalStartLine ?? undefined
+            ...rangeStart
           })
         )
       }

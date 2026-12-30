@@ -20,7 +20,9 @@ import type {
   CommitCompareLike,
   EditorOpenTargetOptions,
   EditorTabSelection,
-  OpenFile
+  OpenFile,
+  PullRequestDiffContext,
+  PullRequestFileDiffEntry
 } from './open-file'
 import type { EditorBufferRecords } from '../buffers/editor-buffer-record'
 import type {
@@ -31,7 +33,11 @@ import type { EditorBufferDetachments, EditorBufferViewIndex } from '../buffers/
 import type { StrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
 import type { EditorOpenLinkIntent, EditorOpenResult } from './editor-open-link-intent'
-import type { OpenFilePathRekey, RekeyOpenFilesResult } from './open-file-path-rekey'
+import type {
+  EditorFilePlacement,
+  OpenFilePathRekey,
+  RekeyOpenFilesResult
+} from './open-file-path-rekey'
 import type {
   RestoredEditorOwnerMigration,
   RestoredEditorOwnerResult
@@ -52,6 +58,8 @@ export type OpenFileOptions = {
   selection?: EditorTabSelection
   /** Navigation should skip a reveal if a delayed open lost the active selection. */
   requireSelectionForResult?: boolean
+  /** Wait for the layout owner to confirm the view before returning a file id. */
+  requireShownForResult?: boolean
   /** Where in its group a reopened tab goes back to, when the open makes a new tab. */
   groupIndex?: number
 }
@@ -92,17 +100,21 @@ export type EditorFilesSlice = {
   /** Opens synchronously unless local file identity needs verification. */
   openFile: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
-    options?: OpenFileOptions
+    options?: OpenFileOptions,
+    isCurrentRequest?: () => boolean
   ) => string | Promise<string | undefined>
-  /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame. */
+  /** Open captured link intent; null on refusal, undefined once a newer open superseded it. onShown receives actual view after drawing, which requires main's frame, or the file's id when another window shows it. */
   openFileForLink: (
     file: Omit<OpenFile, 'id' | 'isDirty'>,
     options: Omit<OpenFileOptions, 'targetGroupId' | 'focusEditor' | 'selection'> | undefined,
     intent: EditorOpenLinkIntent | null,
-    onShown?: (result: EditorOpenResult | null) => void,
+    onShown?: (result: EditorOpenResult | null, fileIdElsewhere?: string) => void,
     isCurrentRequest?: () => boolean
   ) => EditorOpenResult | null | Promise<EditorOpenResult | null | undefined>
-  openNewMarkdownInActiveWorkspace: (groupId: string) => Promise<void>
+  openNewMarkdownInActiveWorkspace: (
+    groupId: string,
+    options?: { isCurrentRequest: () => boolean }
+  ) => Promise<boolean>
   acquireEditorFileOperationProvenance: (
     file: OpenFile,
     selected?: OpenFile['operationProvenance']
@@ -145,6 +157,7 @@ export type EditorFilesSlice = {
       placementWorkspaceId?: string
       /** A link's captured intent: placed beside its source like an editor link open; refused opens nothing. */
       linkIntent?: EditorOpenLinkIntent | null
+      focusEditor?: boolean
     }
   ) => boolean
   makePreviewFilePermanent: (fileId: string, tabId?: string) => void
@@ -160,6 +173,8 @@ export type EditorFilesSlice = {
       keepEditorBuffer?: EditorBufferKeepRequest
       placementWorkspaceId?: string
       discardUnsavedDraft?: boolean
+      /** Drops this window's record only: another window still shows the file. */
+      recordOnly?: boolean
     }
   ) => void
   closeAllFiles: () => void
@@ -186,6 +201,8 @@ export type EditorFilesSlice = {
     rekeys: readonly OpenFilePathRekey[]
     /** When set, dirty autosave-capable destinations get move-echo provenance + a synchronous autosave gate so the watcher can content-verify the echo. */
     moveOperationId?: string
+    /** Set by the window that renames; absent when this one follows another's rename. */
+    renamedInOtherWindows?: readonly EditorFilePlacement[]
   }) => RekeyOpenFilesResult
   setRestoredEditorOwnerMigrationPending: (fileId: string, pending: boolean) => boolean
   reparentRestoredEditorFileOwner: (args: RestoredEditorOwnerMigration) => RestoredEditorOwnerResult
@@ -196,7 +213,11 @@ export type EditorFilesSlice = {
     relativePath: string,
     language: string,
     staged: boolean,
-    options?: EditorOpenTargetOptions & { selection?: EditorTabSelection; oldPath?: string }
+    options?: EditorOpenTargetOptions & {
+      selection?: EditorTabSelection
+      oldPath?: string
+      stagedInSubmodule?: boolean
+    }
   ) => void
   openBranchDiff: (
     worktreeId: string,
@@ -211,6 +232,14 @@ export type EditorFilesSlice = {
     worktreePath: string,
     entry: GitBranchChangeEntry,
     compare: CommitCompareLike,
+    language: string,
+    options?: EditorOpenTargetOptions
+  ) => void
+  openPullRequestFileDiff: (
+    worktreeId: string,
+    worktreePath: string,
+    entry: PullRequestFileDiffEntry,
+    pullRequest: PullRequestDiffContext,
     language: string,
     options?: EditorOpenTargetOptions
   ) => void

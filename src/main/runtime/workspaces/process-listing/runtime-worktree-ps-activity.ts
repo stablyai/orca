@@ -225,7 +225,7 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
     const repo = args.repoById.get(summary.repoId)
     // Same-id repos on two hosts share one repoById entry; the row's own host names its session.
     const hostId = summary.hostId ?? (repo ? getRepoExecutionHostId(repo) : 'local')
-    const session = args.store?.getWorkspaceSession?.(hostId)
+    const session = args.store?.getWorkspaceSession(hostId)
     if (session) {
       sessionsByHostId.set(hostId, session)
     }
@@ -257,7 +257,7 @@ export function applyRuntimeWorktreePsSessionActivity(args: {
   }
   markActiveWorktreePsSummaries(
     sessionsByHostId,
-    (hostId) => args.store?.getWorkspaceSession?.(hostId),
+    (hostId) => args.store?.getWorkspaceSession(hostId),
     args.getSummary
   )
   for (const [tabId, tab] of args.tabs) {

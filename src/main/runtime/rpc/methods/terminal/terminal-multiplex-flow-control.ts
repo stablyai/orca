@@ -28,6 +28,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     if (
       !isMultiplexStreamAttached(state, stream) ||
       stream.outputPaused ||
+      stream.exitDrainTimer ||
       stream.ackRecoverySnapshotInFlight ||
       // Images bypass ACK windows, so one per drained window keeps a slow link from queueing them without bound.
       stream.ackRecoveryAwaitedBytes > 0
@@ -35,15 +36,20 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       return
     }
     stream.ackRecoverySnapshotInFlight = true
+    stream.ackRecoveryImageOutdated = false
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
       const carriesHistory = linkHasRoomForHistory(stream)
       const serialized = await serializeBudgetedRequestedSnapshot(
-        runtime,
+        runtime.parts.screens,
         stream.ptyId,
         carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
       )
-      if (!isMultiplexStreamAttached(state, stream) || stream.outputPaused) {
+      if (
+        !isMultiplexStreamAttached(state, stream) ||
+        stream.outputPaused ||
+        stream.exitDrainTimer
+      ) {
         return
       }
       if (!serialized) {
@@ -51,7 +57,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
       }
       // Overflow still queues, so batched covered output reaches the cutoff below instead of settling queries the viewer drops.
       stream.outputBatcher.flush()
-      const displayMode = runtime.getMobileDisplayMode(stream.ptyId)
+      const displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       const publication = sendSnapshotFrames(
         (opcode, payload) =>
           isMultiplexStreamAttached(state, stream) &&
@@ -68,6 +74,8 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           alternateScreen: serialized.alternateScreen,
           terminalOwner: serialized.terminalOwner,
           lastTitle: serialized.lastTitle,
+          mode2031Subscribed:
+            !stream.isMobile && runtime.parts.output.isMode2031Subscribed(stream.ptyId),
           truncatedByByteBudget: serialized.truncatedByByteBudget,
           scrollbackRows: serialized.scrollbackRows,
           data: serialized.data
@@ -96,11 +104,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         )
         releaseAckPendingHoldbackIfDrained(state, stream)
       }
-      stream.ackPendingOutputOverflowed = false
+      stream.ackPendingOutputOverflowed = stream.ackRecoveryImageOutdated
       stream.ackRecoveryHistoryOwed = !carriesHistory
       replaySnapshotCoveredQueries(state, stream, [], serialized.seq)
     } catch (error) {
-      if (!isMultiplexStreamAttached(state, stream)) {
+      if (!isMultiplexStreamAttached(state, stream) || stream.exitDrainTimer) {
         return
       }
       state.sendStreamError(

@@ -1,5 +1,5 @@
-import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import { redactKagiSessionToken } from '../../../../../shared/browser/navigation/browser-url'
+import type { BrowserLoadError } from '#shared/browser/workspaces/browser-workspace-types'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import type { BrowserGuestEventForwarder } from '../browser-guest-event-forwarder'
 
 /** The load error each guest shows, and the one its running navigation hides until it commits. */

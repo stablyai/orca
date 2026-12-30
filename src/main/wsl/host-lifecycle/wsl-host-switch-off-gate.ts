@@ -1,6 +1,6 @@
 // With "WSL distros as hosts" off, only the user's Connect, Start or Add makes a saved host's first
 // connect this session; no runtime call or focus does. A host that reached Ready behaves as before.
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import { wslDistroHolderKey } from '../discovery/wsl-distro-holder-record'
 import { wslBridgeOffline } from './wsl-bridge-offline'
 

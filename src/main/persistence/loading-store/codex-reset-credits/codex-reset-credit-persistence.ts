@@ -1,7 +1,7 @@
 import {
   parseCodexResetCreditAttemptLedger,
   type CodexResetCreditAttemptLedger
-} from '../../../../shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
+} from '#shared/agent-accounts/codex/codex-reset-credit-attempt-ledger'
 import type { PrimaryStateWriteOperations } from '../profile-writing/primary-state-writes'
 import type { StoreRuntimeState } from '../store-runtime-state'
 

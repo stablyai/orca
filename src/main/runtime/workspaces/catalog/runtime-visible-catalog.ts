@@ -43,9 +43,9 @@ function catalogStore(store: CatalogSource) {
   return {
     getRepos: () => store.getRepos(),
     getProjectGroups: () => store.getProjectGroups(),
-    getFolderWorkspace: (id: string) => store.getFolderWorkspace?.(id),
+    getFolderWorkspace: (id: string) => store.getFolderWorkspace(id),
     getProjectGroup: (id: string) => store.getProjectGroup(id),
-    getFolderWorkspaces: () => store.getFolderWorkspaces?.() ?? [],
+    getFolderWorkspaces: () => store.getFolderWorkspaces(),
     getSshTargets: () => store.getSshTargets?.() ?? [],
     getProjectHostSetups: () => store.getProjectHostSetups()
   }
@@ -168,7 +168,7 @@ export function runtimeHiddenHostIds(store: CatalogSource | null): ReadonlySet<E
   if (!store) {
     return new Set()
   }
-  const folders = store.getFolderWorkspaces?.() ?? []
+  const folders = store.getFolderWorkspaces()
   const visibleFolders = runtimeVisibleFolderWorkspaces(store)
   if (hiddenRepos.size === 0 && visibleFolders.length === folders.length) {
     return new Set()

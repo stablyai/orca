@@ -76,7 +76,7 @@ export function diffCommentSendKey(
     diffCommentOwnerKey(owner),
     note.id,
     note.body,
-    note.filePath,
+    note.source === 'markdown' ? null : note.filePath,
     note.lineNumber,
     note.startLine ?? null,
     note.selectedText ?? null,

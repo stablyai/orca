@@ -7,8 +7,8 @@ import { readFileHandleBytes } from '../../../../filesystem/local-file-io/local-
 import {
   mobileWebBundleBrotliPath,
   type MobileWebBundleAsset
-} from '../../../../../shared/mobile-web-bundle/manifest-contract'
-import { isFileMissing } from '../../../../../shared/errors/errno-code'
+} from '#shared/mobile-web-bundle/manifest-contract'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const brotliDecompressAsync = promisify(brotliDecompress)
 

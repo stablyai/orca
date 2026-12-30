@@ -33,6 +33,7 @@ jobs:
             .github/actions
             config
             native
+            src/main/agent-hooks/installation/scripts
             src/main/pi
             src/packages
             src/shared

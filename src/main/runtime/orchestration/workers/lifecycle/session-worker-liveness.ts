@@ -155,7 +155,8 @@ export function createSessionWorkerLivenessReader(
         running.record.ownerObservation.deathEvidence?.evictedIdle === true &&
         structuredWorkerOwned(running)
       ) {
-        return { status: 'exited', evictedIdle: true }
+        const { observedAt } = running.record.ownerObservation.deathEvidence
+        return { status: 'exited', evictedIdle: true, exitedAt: observedAt }
       }
       if (
         options.includeResumeGuidance &&

@@ -47,11 +47,12 @@ export type TransportOutputCallbacksSession = PaneSessionBase &
     | 'transportStreamGeneration'
     | 'createProcessExitState'
     | 'currentProcessExitState'
-    | 'beginReattachLiveDataDeferralIfUnowned'
+    | 'reattachDeferral'
     | 'predictiveEcho'
     | 'reportRemoteRendererSerializerReady'
     | 'syncHiddenRendererPtyDelivery'
     | 'catchUpMode2031'
+    | 'restoreMode2031Subscription'
     | 'markHiddenOutputRestoreNeeded'
     | 'dataCallback'
     | 'replayDataCallback'
@@ -110,9 +111,11 @@ export function bindCaptureTransportOutputCallbacks(
             applyTerminalLaunchResult(session, result, launchContext, 'observer')
           }
         },
-        onReattachDetermined: (): void => {
-          if (isCurrent()) {
-            session.beginReattachLiveDataDeferralIfUnowned(generation)
+        onReattachDetermined: (replayEnd?: Promise<void>): void => {
+          if (isCurrent() && session.reattachDeferral.beginIfUnowned(generation)) {
+            void replayEnd?.then(() =>
+              session.reattachDeferral.finish(session.transport.getPtyId() !== null, generation)
+            )
           }
         },
         onConnect: (): void => {
@@ -217,6 +220,11 @@ export function bindCaptureTransportOutputCallbacks(
           if (ptyId && isCurrent()) {
             session.predictiveEcho?.reset()
             session.revokeHiddenGraphicsAfterGap(ptyId)
+          }
+        },
+        onMode2031Subscribed: (): void => {
+          if (isCurrent()) {
+            session.restoreMode2031Subscription()
           }
         },
         onSpawnDeferred: (reason: SpawnDeferralReason): void => {

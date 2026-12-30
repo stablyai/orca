@@ -13,9 +13,13 @@ import {
   SPECIAL_COLOR_IDENTS,
   type TerminalOscSpecialColorSlot
 } from '../../../shared/terminal/protocol/queries/terminal-osc-appearance-query'
+import { installMode2031QueryResponder } from '../../../shared/terminal/protocol/queries/terminal-mode-2031-query-responder'
 import { installProgramStatusQueryResponder } from '../../../shared/program-status/query-responder'
 
-type ViewAttributeParser = Pick<Terminal['parser'], 'registerOscHandler' | 'registerCsiHandler'>
+type ViewAttributeParser = Pick<
+  Terminal['parser'],
+  'registerOscHandler' | 'registerCsiHandler' | 'registerEscHandler'
+>
 
 export type TerminalViewAttributeResponderDeps = {
   parser: ViewAttributeParser
@@ -103,6 +107,7 @@ export function installTerminalViewAttributeResponder(
     return true
   })
   installProgramStatusQueryResponder({ parser: deps.parser, emitReply: deps.emitReply })
+  installMode2031QueryResponder({ parser: deps.parser, emitReply: deps.emitReply })
   deps.parser.registerOscHandler(10, (data) => handleSpecialColor(data, 0))
   deps.parser.registerOscHandler(11, (data) => handleSpecialColor(data, 1))
   deps.parser.registerOscHandler(12, (data) => handleSpecialColor(data, 2))

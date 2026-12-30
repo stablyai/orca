@@ -1,7 +1,7 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useLocalSearchParams, usePathname } from 'expo-router'
-import { useRouteHandoff } from '../navigation/route-handoff'
+import { useLocalSearchParams, useNavigation, usePathname } from 'expo-router'
+import { useLeaveHostList, useRouteHandoff } from '../navigation/route-handoff'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useHostProtocolGates } from '../components/host-connection/host-protocol-gates-context'
 import { visibleHostRouteNotice } from '../host-route-notice'
@@ -11,11 +11,7 @@ import {
   useForceReconnect,
   useHostClient
 } from '../transport/connection/host-client-hooks'
-import {
-  useLastConnectedAt,
-  useReconnectAttempt,
-  useRelayRecoveryStatus
-} from '../transport/connection/client-context-connection-metrics'
+import { useHostConnectionInputs } from '../transport/connection/client-context-connection-metrics'
 import {
   useHostDisplayWorktrees,
   useResolvedHostPlatform
@@ -37,6 +33,10 @@ import { useHostBots } from '../bots/use-host-bots'
 import { useQueryClient } from '@tanstack/react-query'
 import { refreshBotListing } from '../bots/host-bot-listing-query'
 import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
+
+const NO_ROWS: Worktree[] = []
+const NO_CLIENT = { current: null }
 
 export type HostScreenProps = {
   embedded?: boolean
@@ -45,19 +45,35 @@ export type HostScreenProps = {
   // True while a mounted embedded sidebar is collapsed off-screen.
   hidden?: boolean
   onHideSidebar?: () => void
+  /** The list is drawn elsewhere: nothing only a list needs is read, and this hears a delete take a row or
+   *  give it back. Never changes. */
+  onRowTaken?: (row: Worktree, taken: boolean | 'deleted') => void
 }
 
 export function useHostScreenController({
   embedded = false,
   hostId: hostIdProp,
   hidden = false,
-  onHideSidebar
+  onHideSidebar,
+  onRowTaken
 }: HostScreenProps = {}) {
   const t = useMobileTranslation()
   const params = useLocalSearchParams<{ hostId: string; notice?: string }>()
   const hostId = hostIdProp ?? params.hostId
   const [dismissedNotice, setDismissedNotice] = useState<string | null>(null)
+  const navigation = useNavigation<{ setParams: (params: { notice: string }) => void }>()
   const noticeParam = params.notice?.trim()
+  // This list stays mounted when a session returns to it, so a notice shown before must be able to show again.
+  if (!noticeParam && dismissedNotice !== null) {
+    setDismissedNotice(null)
+  }
+  const dismissRouteNotice = useCallback(
+    (notice: string) => {
+      setDismissedNotice(notice)
+      navigation.setParams({ notice: '' })
+    },
+    [navigation]
+  )
   const routeNotice = visibleHostRouteNotice(t, embedded, noticeParam, dismissedNotice)
   // Use route handoff so the shell opens routes absent from the page instead of pushing them into this document.
   const router = useRouteHandoff()
@@ -65,9 +81,8 @@ export function useHostScreenController({
   const insets = useSafeAreaInsets()
   const { isWideLayout, contentMaxWidth } = useResponsiveLayout()
   const { client, state: connState } = useHostClient(hostId)
-  const reconnectAttempts = useReconnectAttempt(hostId)
-  const lastConnectedAt = useLastConnectedAt(hostId)
-  const relayRecovery = useRelayRecoveryStatus(hostId)
+  const connectionInputs = useHostConnectionInputs(hostId)
+  const { lastConnectedAt } = connectionInputs
   const forgetHostClient = useForgetHostClient()
   const forceReconnectHost = useForceReconnect()
   const {
@@ -83,12 +98,10 @@ export function useHostScreenController({
   const connectionVerdict = classifyConnection(
     {
       state: connState,
-      reconnectAttempts,
-      lastConnectedAt,
+      ...connectionInputs,
       hostName: state.hostName,
       // Link-local hosts are never dialed directly, so a refusal there must advise re-pairing.
-      endpoint: storedHost?.endpoint,
-      ...relayRecovery
+      endpoint: storedHost?.endpoint
     },
     t
   )
@@ -99,7 +112,17 @@ export function useHostScreenController({
   )
 
   useHostScreenIdentity({ client, hostId, state })
-  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !hidden)
+  const listElsewhere = onRowTaken !== undefined
+  const listHidden = hidden || listElsewhere
+  // What only a list reads and focuses.
+  const list = listElsewhere
+    ? {
+        client: null,
+        hostId: undefined,
+        state: { ...state, worktrees: NO_ROWS, lastKnownWorktrees: NO_ROWS, clientRef: NO_CLIENT }
+      }
+    : { client, hostId, state }
+  const sidebarFeed = useSwitchedHostSidebarFeed(client, hostId, !listHidden)
   const queryClient = useQueryClient()
   // The computer New bot starts on, while it is open.
   const [newBotHostId, setNewBotHostId] = useState<ExecutionHostId | null>(null)
@@ -125,25 +148,31 @@ export function useHostScreenController({
     }
   }
   const catalog = useHostWorktreeCatalog({
-    client,
+    ...list,
+    lastConnectedAt,
     connState,
-    embedded,
-    hidden,
+    embedded: embedded || listElsewhere,
+    hidden: listHidden,
     hostCapabilities,
     hostStatusReadable: statusReadable,
     hostStatusPending: statusPending,
-    hostId,
     sidebarFeed: sidebarFeed?.triggers ?? null,
-    state,
     syncViewSettingsFromDesktop: settings.syncViewSettingsFromDesktop
   })
+  const { syncViewSettingsFromDesktop } = settings
+  useEffect(() => {
+    if (listElsewhere && !hidden) {
+      // The menu's Status columns, which the list's own lifecycle reads otherwise.
+      void syncViewSettingsFromDesktop()
+    }
+  }, [listElsewhere, hidden, syncViewSettingsFromDesktop])
   // Opening a desktop's screen reads its too-large servers once more.
   useRetryTooLargeServers(catalog.subscribed ? client : null, hostId, hostCapabilities)
   useHostRepoMetadata({
     client,
     hostId,
     state,
-    subscribed: catalog.subscribed,
+    subscribed: listElsewhere ? !hidden : catalog.subscribed,
     refreshGeneration: catalog.refreshGeneration
   })
   const feed = sidebarFeed?.feed ?? null
@@ -162,6 +191,8 @@ export function useHostScreenController({
     forgetHostClient,
     hostCapabilities,
     hostId,
+    leaveHostList: useLeaveHostList(embedded),
+    onRowTaken,
     pathname,
     router,
     state
@@ -174,9 +205,10 @@ export function useHostScreenController({
   const hostPlatform = useResolvedHostPlatform(state, hostId)
   const { worktrees: displayWorktrees, hostContextOf } = useHostDisplayWorktrees(
     connState,
-    state,
+    list.state,
     hostPlatform,
-    t
+    t,
+    catalog
   )
   const hostBots = useHostBots({
     client,
@@ -187,7 +219,7 @@ export function useHostScreenController({
     serverHosts: state.serverWorkspaces.hosts,
     confirmedServerHosts: catalog.relayHostsSnapshot,
     refreshGeneration: catalog.refreshGeneration,
-    paused: hidden
+    paused: listHidden
   })
   const bots = hostBots.listings
   const botsLoading =
@@ -215,7 +247,7 @@ export function useHostScreenController({
     botsDiscoveryFailed,
     capBots: !embedded && !isWideLayout,
     refreshGeneration: catalog.refreshGeneration,
-    hidden
+    hidden: listHidden
   })
   const { collapsedGroups, projectOrderBy } = sectionsResult
   const { uniqueRepos, hiddenProjects } = sectionsResult
@@ -264,12 +296,10 @@ export function useHostScreenController({
     noticeParam,
     onHideSidebar,
     reconnect,
-    reconnectAttempts,
-    relayRecovery,
     routeNotice,
     router,
     sectionsResult,
-    setDismissedNotice,
+    dismissRouteNotice,
     settings,
     state,
     newBot: {

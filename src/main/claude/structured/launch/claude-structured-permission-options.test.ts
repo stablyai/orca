@@ -1,5 +1,5 @@
 import { afterEach, expect, it } from 'vitest'
-import { setAgentFullAccessPolicy } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { setAgentFullAccessPolicy } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import {
   allowedClaudeLaunchOptions,
   claudeStructuredPermissionOptions

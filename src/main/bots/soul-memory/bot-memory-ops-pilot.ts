@@ -1,6 +1,6 @@
 // Which bots run Tidy-up on ops (the pilot), and the owner's own typed words a turn end reads:
 // one physical line at a time, with pasted blocks and quoted lines cut out.
-import { parseBotMemoryFacts } from '../../../shared/bot-memory-lines'
+import { parseBotMemoryFacts } from '#shared/bot-memory-lines'
 import type { BotHomeFilesystem } from '../workspaces/bot-home'
 import type { TidyUpChat } from './bot-memory-tidy-up'
 

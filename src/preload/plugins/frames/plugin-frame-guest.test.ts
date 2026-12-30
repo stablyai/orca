@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm'
 import {
   PLUGIN_FRAME_IPC_CHANNEL,
   PLUGIN_FRAME_TRANSPORT_GLOBAL
-} from '../../../shared/plugins/frames/plugin-frame-guest'
+} from '#shared/plugins/frames/plugin-frame-guest'
 import {
   createPluginFrameGestureTracker,
   createPluginFrameSendBudget

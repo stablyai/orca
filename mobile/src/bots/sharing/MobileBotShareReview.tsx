@@ -59,10 +59,10 @@ export function reviewFlagPage(
   spot: BotShareFlagSpot,
   t: ReturnType<typeof useMobileTranslation>
 ): ReviewPage | null {
-  if (spot.flag.where === 'bot.json#setupNote') {
+  const page = shareFlagPage(spot, t)
+  if (page?.kind === 'list') {
     return { kind: 'list', list: 'accounts' }
   }
-  const page = shareFlagPage(spot, t)
   // A skill's page is the skill, as its row in Skills opens it.
   return page?.part.startsWith('skill:')
     ? { ...page, title: page.part.slice('skill:'.length), showNames: true }
@@ -270,6 +270,7 @@ export function ReviewToolTicks(props: {
   review: PhoneShareReview
   toolIds: string[]
   setToolIds: (ids: string[]) => void
+  disabled?: boolean
   first?: boolean
 }) {
   const t = useMobileTranslation()
@@ -285,6 +286,7 @@ export function ReviewToolTicks(props: {
             })}
             subtitle={tool.name}
             on={on}
+            disabled={props.disabled}
             onToggle={(next) =>
               props.setToolIds(
                 next ? [...props.toolIds, tool.id] : props.toolIds.filter((id) => id !== tool.id)

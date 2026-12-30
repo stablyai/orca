@@ -1,5 +1,5 @@
 import { defineMethod } from '../../core'
-import { BrowserIdentitySet } from '../../../../../shared/rpc-contract/browser/browser-identity-params'
+import { BrowserIdentitySet } from '#shared/rpc-contract/browser/browser-identity-params'
 import {
   getBrowserIdentityModeStatus,
   isBrowserIdentityModeStoreInitialized,
@@ -11,13 +11,14 @@ import {
   runtimeBrowserEngineIdentity,
   type RuntimeBrowserIdentity
 } from '../../../browser/installation/runtime-browser-commands-factory'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const localIdentity: RuntimeBrowserIdentity = {
   get: async () => getBrowserIdentityModeStatus(),
   set: setBrowserIdentityMode
 }
 
-function hostIdentity(): RuntimeBrowserIdentity {
+export function hostIdentity(): RuntimeBrowserIdentity {
   if (isBrowserIdentityModeStoreInitialized()) {
     return localIdentity
   }
@@ -37,8 +38,9 @@ export const BROWSER_IDENTITY_METHODS = [
     name: 'browser.identity.get',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: null,
-    handler: async (_params, { runtime }) => ({
+    handler: async (_params, { runtime }): Promise<RpcResultByMethod['browser.identity.get']> => ({
       ...(await hostIdentity().get()),
       ...clientHostedPagesSettingsNote(runtime, 'identity')
     })
@@ -47,8 +49,12 @@ export const BROWSER_IDENTITY_METHODS = [
     name: 'browser.identity.set',
     permission: 'workspace',
     share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
     params: BrowserIdentitySet,
-    handler: async ({ mode, reset }, { runtime }) => {
+    handler: async (
+      { mode, reset },
+      { runtime }
+    ): Promise<RpcResultByMethod['browser.identity.set']> => {
       const result = await hostIdentity().set(mode, { reset })
       return result.ok
         ? { ...result, ...clientHostedPagesSettingsNote(runtime, 'identity') }

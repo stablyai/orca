@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import type { BrowserClientHostCommandEvent } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserHostCommandResultCache } from '../../../runtime/browser-host/commands/browser-host-command-result-cache'
 import {
   createBrowserHostCommandPageState,

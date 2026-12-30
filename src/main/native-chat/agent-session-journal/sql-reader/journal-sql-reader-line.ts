@@ -1,4 +1,4 @@
-import { abortSignalReason } from '../../../../shared/concurrency/abort-signal-reason'
+import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import { JOURNAL_READER_START_TIMEOUT_MS } from '../journal-sql-failure'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import type {

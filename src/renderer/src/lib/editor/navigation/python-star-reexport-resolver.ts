@@ -9,6 +9,7 @@ import {
   findPythonAbsoluteSymbolImport,
   stripPythonTripleQuotedStrings
 } from './polyglot-import-resolvers'
+import { withLineContent } from './parsed-source-lines'
 import type { SymbolDefinitionTarget } from './symbol-definition-resolver'
 import { MAX_PARSE_BYTES } from './tree-sitter-runtime'
 
@@ -79,7 +80,7 @@ export async function resolvePythonStarReexport(
         return []
       }
       if (scan.sites.length > 0) {
-        return scan.sites.map((site) => ({ ...target, ...site }))
+        return withLineContent(scan.sites, content).map((site) => ({ ...target, ...site }))
       }
       const { importStatementsText: namedImports } = scan
       if (namedImports && findPythonNamedBinding(namedImports, name, target.relativePath)) {

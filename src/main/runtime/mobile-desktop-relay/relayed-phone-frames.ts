@@ -21,6 +21,7 @@ const STRIPPED_ENVELOPE_FIELDS = new Set([
   'deviceToken',
   'executionHost',
   'expectedPeerFingerprint',
+  'skipBrowserHost',
   'personAsked'
 ])
 

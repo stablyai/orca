@@ -1,7 +1,7 @@
 import { Suspense } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
@@ -84,8 +84,8 @@ export function LandingDefaultAgentItem({
       useAppStore.getState(),
       worktreeId
     )
-    // Why: same cancellation as the keyboard shortcut, plus the pane must still be waiting.
-    launchAgentTabShortcut(worktreeId, resolved, () => {
+    // Focus can move to another pane between pointer down and selection.
+    launchAgentTabShortcut(worktreeId, { ...resolved, groupId }, () => {
       const latest = useAppStore.getState()
       return (
         latest.activeWorktreeId === worktreeId &&

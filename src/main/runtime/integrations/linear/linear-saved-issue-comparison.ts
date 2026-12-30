@@ -1,4 +1,4 @@
-import type { LinearIssueUpdate } from '../../../../shared/work-items/issue-mutation-types'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
 import type { getIssueByUuidForAgent as getLinearIssueByUuidForAgent } from '../../../linear/issues/linear-issue-lookups'
 import { sameStringSet } from './linear-label-id-equality'
 

@@ -5,12 +5,12 @@ import type {
   PRMergeableState,
   PRReviewDecision,
   PRState
-} from '../../../../shared/github/pull-requests/pull-request-types'
-import { githubRepoIdentityKey } from '../../../../shared/github/repositories/repository-identity-key'
+} from '#shared/github/pull-requests/pull-request-types'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { codeHostReadExecutionScope as githubReadExecutionScope } from '../../../source-control/code-host-read-execution-scope'
 import { githubHostExecOptions } from '../../repositories/github-repository-host'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import type { GitHubRepoExecOptions } from '../../repositories/github-api-repository'
 import { noteRepositoryRateLimitSpend, repositoryRateLimitGuard } from '../../api/rate-limit'
 

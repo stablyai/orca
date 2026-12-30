@@ -1,13 +1,13 @@
 import { lstat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
-import { readGitAdminFile } from '../../../../shared/git/metadata/git-common-directory'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { readGitAdminFile } from '#shared/git/metadata/git-common-directory'
 import {
   readWorktreeAdminDirectories,
   type WorktreeAdminDirectory
-} from '../../../../shared/git/worktrees/git-worktree-admin'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/git/worktrees/git-worktree-admin'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { wslGitDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {

@@ -52,6 +52,17 @@ export function createWrappedTerminalHttpLinkProvider(
             range: rowRange,
             ...handlers,
             hover: (event: MouseEvent) => handlers.hover(event, parsed.url, range),
+            getSiblingRanges: () =>
+              logicalLine.rows.flatMap(({ y }) =>
+                y + 1 === bufferLineNumber
+                  ? []
+                  : (rangeForParsedLinkOnRow(
+                      logicalLine,
+                      parsed.startIndex,
+                      parsed.endIndex,
+                      y + 1
+                    ) ?? [])
+              ),
             isBufferValid: () =>
               logicalLine.rows.every((row) => {
                 const line = terminal.buffer.active.getLine(row.y)

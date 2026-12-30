@@ -24,6 +24,7 @@ import {
   createWorkerBriefWriteGuard,
   sendGuardedWorkerBrief
 } from '../../../../../../terminal/wait/launched-agent-write-guard'
+import type { AgentPromptExpectedBinding } from '../../../../../../terminal/input/agent-prompt-write-options'
 import { mayWorkerTakeBrief } from '../../../../../../orchestration/db/worker-dispatch/worker-awaiting-agent-stage'
 import { sendStructuredWorkerPreamble } from '../../../structured-workers/orchestration-structured-worker-session'
 import { chatAssigneeOf } from '../../../chat-assignee-admission'
@@ -56,6 +57,10 @@ export async function deliverWorkerDispatchPreamble(args: {
   requestId: string
   /** The agent this worker start launched into `terminalHandle`; absent for a caller's terminal. */
   launchedAgent?: string | null
+  /** The process a caller's terminal must still run to be sent the brief. */
+  reusedProcess?: AgentPromptExpectedBinding
+  /** Takes that terminal for this worker once nothing refuses the brief: a refused start leaves it alone. */
+  bindReusedTerminal?: () => void
   /** The slept agent this worker start resumed in the caller's terminal. */
   wokenAgent?: string | null
   /** The caller's readiness budget; a structured worker's start counts against it. */
@@ -76,7 +81,8 @@ export async function deliverWorkerDispatchPreamble(args: {
   const preamble = buildDispatchPreamble({
     configured: args.configured,
     // Only depth gates nesting; resolve structured callers' workspace so they can dispatch like PTY workers.
-    canDispatchSubWorkers: args.dispatchDepth < runtime.getNestedWorkerMaxDepth(),
+    canDispatchSubWorkers:
+      args.dispatchDepth < runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: args.taskId,
     dispatchId: args.dispatchId,
     taskSpec: args.taskSpec,
@@ -159,7 +165,7 @@ export async function deliverWorkerDispatchPreamble(args: {
           args.dispatchId,
           cliTarget,
           args.devMode,
-          runtime
+          runtime.parts.host
         ),
         operationId: args.requestId
       }
@@ -174,12 +180,14 @@ export async function deliverWorkerDispatchPreamble(args: {
     (write) =>
       sendAgentTurn({
         kind: 'terminal',
-        runtime,
+        input: runtime.parts.input,
         handle: terminalHandle,
         ...write,
         // Its receipt names a withheld Enter, so the coordinator is told why the brief waits.
         withholdSubmitOnDialog: true,
         refuseComposerDraft: !args.launchedAgent,
+        expectedBinding: args.reusedProcess,
+        assertContinuation: args.bindReusedTerminal,
         turn
       })
   )
@@ -230,6 +238,6 @@ function workerTaskSource(args: {
     dispatch: { id: args.dispatchId, run_id: args.runId, task_id: args.taskId },
     from: args.coordinatorHandle,
     senderSnapshot: (party, reported) =>
-      args.runtime.orchestrationSenderNames.snapshotOf(party, reported)
+      args.runtime.parts.mail.orchestrationSenderNames.snapshotOf(party, reported)
   })
 }

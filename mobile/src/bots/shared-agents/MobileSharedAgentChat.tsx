@@ -129,7 +129,7 @@ export function MobileSharedAgentChat() {
   }, [swapping])
   const back = () => router.back()
   if (page.kind !== 'agent') {
-    return <MobileSharedAgentUnavailable page={page} onBack={() => router.dismissTo('/')} />
+    return <MobileSharedAgentUnavailable page={page} onBack={back} />
   }
   const { view, bot } = page
   const name = bot?.name ?? view.botName
@@ -154,7 +154,6 @@ export function MobileSharedAgentChat() {
                 imageSource={{ client: page.client, worktreeId: chat.worktreeId }}
                 worktreePath={null}
                 connState={SHARED_AGENT_CHAT_CONNECTION}
-                onOpenFile={noop}
                 images={chat.images}
                 structuredComposer={chat.structuredComposer}
                 {...dictation.mic}

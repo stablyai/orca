@@ -1,12 +1,12 @@
 import * as fs from 'node:fs/promises'
 import { afterEach, expect, it, vi } from 'vitest'
-import { createFakeSpawnedChild } from '../../../../shared/__fixtures__/fake-spawned-child'
-import * as ps from '../../../../shared/process-observation/darwin/libproc-process-table'
+import { createFakeSpawnedChild } from '#shared/__fixtures__/fake-spawned-child'
+import * as ps from '#shared/process-observation/darwin/libproc-process-table'
 import { spawnManagedProviderProcess } from '../../../provider-process/managed-provider-process'
 import * as spawn from '../../../provider-process/provider-process-spawn'
 import { provenGone } from '../../../provider-relay/provider-relay-exit-probes'
 import type { ProviderProcessRow } from '../../../provider-process/provider-process-row-read'
-import type * as InstallSiblingRequire from '../../../../shared/runtime/install-sibling-require'
+import type * as InstallSiblingRequire from '#shared/runtime/install-sibling-require'
 import {
   type AgentSessionProcessProbeDeps,
   probeAgentSessionProcessIdentities,
@@ -15,7 +15,7 @@ import {
 
 vi.mock('node:fs/promises', { spy: true })
 const { requireNative } = vi.hoisted(() => ({ requireNative: vi.fn() }))
-vi.mock('../../../../shared/runtime/install-sibling-require', async (importOriginal) => ({
+vi.mock('#shared/runtime/install-sibling-require', async (importOriginal) => ({
   ...(await importOriginal<typeof InstallSiblingRequire>()),
   installSiblingRequire: () => requireNative
 }))

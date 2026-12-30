@@ -1,7 +1,7 @@
 import { statSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { isAbsolute, join, resolve } from 'node:path'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 
 const LOCAL_APP_DATA_MAX_LENGTH = 32_768
 
@@ -79,4 +79,4 @@ export function getHermesHome(env: NodeJS.ProcessEnv = process.env, homeDir?: st
   return explicit ? explicit : resolveDefaultHermesHome({ env, homeDir })
 }
 
-export { resolveHermesActiveProfileHome } from '../../shared/hermes/hermes-active-profile-home'
+export { resolveHermesActiveProfileHome } from '#shared/hermes/hermes-active-profile-home'

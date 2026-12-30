@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterAll, afterEach, describe, expect, it, vi } from 'vitest'
 import { journalDatabasePath } from '../../../../../../native-chat/agent-session-journal/database/journal-host-database'
-import { createOrcaSessionId } from '../../../../../../../shared/agent-session/identity/orca-session-address'
+import { createOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { setStructuredAgentSessionHost } from '../../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   mintStructuredWorkerHandle,
@@ -64,7 +64,7 @@ function settledChatWorkerWithoutRecord() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: release reads only these host and store members.
     setStructuredAgentSessionHost({
       hasSession: () => false,
-      isSessionTabVisible: () => false,
+      tabs: { isSessionTabVisible: () => false },
       publishBackgroundTasks: () => {},
       reads: { agentStarting: () => false },
       deps: {

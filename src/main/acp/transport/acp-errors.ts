@@ -4,7 +4,7 @@ import { withProviderRequestTimeout } from '../../provider-process/provider-requ
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 
 // Structured metadata is not user-facing diagnostic text.
 export function acpErrorDataWords(data: unknown): string | undefined {

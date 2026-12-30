@@ -74,6 +74,9 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
   if (process.platform !== 'win32') {
     await symlink(join(base, 'does-not-exist'), join(botHome, 'broken-link'))
     await symlink('loop-link', join(botHome, 'loop-link'))
+    await mkdir(join(botHome, 'docs'))
+    await symlink('./docs/', join(botHome, 'local-link'))
+    await symlink('local-link', join(botHome, 'indirect-link'))
   }
 
   const store = partialRuntimeStore({
@@ -141,6 +144,15 @@ it('reads and lists through a symlinked folder in a registered folder workspace 
     isDirectory: true,
     isSymlink: true
   })
+
+  if (process.platform !== 'win32') {
+    expect(followed.find((entry) => entry.name === 'local-link')).toMatchObject({
+      symlinkTargetName: 'docs'
+    })
+    expect(followed.find((entry) => entry.name === 'indirect-link')).not.toHaveProperty(
+      'symlinkTargetName'
+    )
+  }
 
   // Stat, directory listing, nested listing, text read, image preview, and chunk read all follow the link.
   expect(

@@ -15,6 +15,7 @@ export type LaunchParts = ReturnType<typeof createLaunchParts>
 /** Every way a terminal or agent starts, starts again or wakes. */
 export function createLaunchParts(
   {
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -84,6 +85,7 @@ export function createLaunchParts(
     registry: later.registry
   })
   const resume = new AgentResumePart({
+    mainSurfaces,
     window,
     host,
     orchestration,
@@ -101,6 +103,7 @@ export function createLaunchParts(
     workspaces: later.workspaces
   })
   const mobileTerminals = new MobileTerminalsPart({
+    mainSurfaces,
     window,
     host,
     records,

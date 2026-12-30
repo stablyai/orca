@@ -7,7 +7,10 @@ import {
   startHeadlessOracleHost,
   type HeadlessHostKind
 } from './helpers/headless-layout-oracle-hosts'
-import { pairMobileClient, type PairedMobileClient } from './helpers/paired-mobile-client'
+import {
+  pairMobileClient,
+  type PairedMobileClient
+} from '../e2e/remote/mobile-mirror/paired-mobile-client'
 import {
   expectLayoutCompatBaseline,
   IdLabels,

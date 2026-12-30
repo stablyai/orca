@@ -164,6 +164,8 @@ export type RuntimePtyWorktreeRecord = RuntimeTerminalTailState & {
   launchEvidence?: LaunchEvidence
   /** Identify flagged unmanaged --command panes before foreground reads; null for adopted/restored panes. */
   launchCommandAgent: TuiAgent | null
+  /** The command it was started with goes on after its first program (`claude; make`). */
+  launchHasMoreSteps?: boolean
   agentSessionOwners: AgentSessionOwnerBinding[]
   foregroundAgent: TerminalAgent | null
   readonly connected: boolean
@@ -250,6 +252,8 @@ export type RuntimePtyTitleTrackerEntry = {
   programActivity: AgentStatus | null
   /** The last observed title, so a program's activity change can re-classify it. */
   lastTitle: { raw: string; normalized: string } | null
+  /** The program's mode 2031 subscription; `ending` once a finish mark arrived that the shell has not confirmed. */
+  mode2031: 'subscribed' | 'ending' | null
 }
 
 export type RuntimeHeadlessTerminal = {

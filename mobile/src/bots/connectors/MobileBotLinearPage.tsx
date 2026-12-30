@@ -22,6 +22,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { PhoneBot } from '../core/host-bots-operations'
+import type { TeammateConnection } from './use-teammate-connection'
 import type { BotAccessRequests } from '../access/use-bot-access-requests'
 import { linearSetDefaultBot, linearUnlink } from './bot-connector-account-operations'
 import { slackCall } from './bot-slack-operations'
@@ -42,13 +43,14 @@ export function MobileBotLinearPage(props: {
   banner: ReactNode
   showToast: (message: string, durationMs?: number) => void
   save: (updates: BotUpdateParams['updates']) => Promise<boolean>
+  setConnection: TeammateConnection | null
   removeMember: (member: BotMember) => void
   onBack: () => void
   /** Finish setup in this workspace, or with none, add another; `signIn` opens on Linear's sign-in. */
   onSetUp: (workspaceId: string | undefined, signIn?: boolean) => void
 }) {
   const t = useMobileTranslation()
-  const { bot, workspace, linear, hostName } = props
+  const { bot, workspace, linear, hostName, setConnection } = props
   const [menuOpen, setMenuOpen] = useState(false)
   const menuAnchor = useRef(null)
   const [confirmRemove, setConfirmRemove] = useState(false)
@@ -64,6 +66,7 @@ export function MobileBotLinearPage(props: {
     bot,
     accessBot: props.accessBot,
     people: linearMembersOf(bot.members, workspace.workspaceId),
+    owner: linked && { name: linked.userName },
     requests: (props.access?.requests ?? []).filter(
       (request) => request.source === 'linear' && request.workspaceId === workspace.workspaceId
     ),
@@ -139,17 +142,23 @@ export function MobileBotLinearPage(props: {
         onConfirm={() => {
           setConfirmRemove(false)
           setBusy(true)
-          void saveRemovingMembers(
-            props.save,
-            bot.members.filter(
-              (member) =>
-                botMemberSource(member) === 'linear' && member.workspaceId === workspace.workspaceId
-            ),
-            {
-              linearWorkspaces: botLinearWorkspaces(bot).filter(
-                (entry) => entry.workspaceId !== workspace.workspaceId
-              )
-            }
+          void (
+            bot.shareViewer
+              ? (setConnection?.({ source: 'linear', id: workspace.workspaceId, on: false }) ??
+                Promise.resolve(false))
+              : saveRemovingMembers(
+                  props.save,
+                  bot.members.filter(
+                    (member) =>
+                      botMemberSource(member) === 'linear' &&
+                      member.workspaceId === workspace.workspaceId
+                  ),
+                  {
+                    linearWorkspaces: botLinearWorkspaces(bot).filter(
+                      (entry) => entry.workspaceId !== workspace.workspaceId
+                    )
+                  }
+                )
           ).then((saved) => {
             setBusy(false)
             if (saved) {
@@ -202,15 +211,18 @@ export function MobileBotLinearPage(props: {
         title={BOT_CONNECTOR_NAMES.linear}
         subtitle={place}
         onBack={{ label: t('bots.connectors.back', 'Back to Connectors'), onPress: props.onBack }}
+        // Every action in it signs in, or unlinks, as the owner.
         trailingButtons={
-          <NavBarButton
-            ref={menuAnchor}
-            icon={Ellipsis}
-            accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
-              name: BOT_CONNECTOR_NAMES.linear
-            })}
-            onPress={() => setMenuOpen(true)}
-          />
+          bot.shareViewer ? undefined : (
+            <NavBarButton
+              ref={menuAnchor}
+              icon={Ellipsis}
+              accessibilityLabel={t('bots.connector.actions', '{{name}} actions', {
+                name: BOT_CONNECTOR_NAMES.linear
+              })}
+              onPress={() => setMenuOpen(true)}
+            />
+          )
         }
       />
       {props.banner}
@@ -221,7 +233,7 @@ export function MobileBotLinearPage(props: {
           { handle: bot.folder }
         )}
       </SettingsNote>
-      {fix ? (
+      {fix && !bot.shareViewer ? (
         <SettingsSection>
           <ListRow
             title={t('bots.linear.connection.finishSetup', 'Finish setup')}
@@ -243,25 +255,29 @@ export function MobileBotLinearPage(props: {
             title={t('bots.connect.linkedAs', 'Linked as')}
             value={linked.userName || linked.userId}
           />
-          <ListRow
-            title={t('bots.connect.defaultBot', 'Default bot for my requests')}
-            value={defaultBot}
-            navigates
-            disabled={!props.online}
-            onPress={() => setPickingDefault(true)}
-          />
+          {bot.shareViewer ? null : (
+            <ListRow
+              title={t('bots.connect.defaultBot', 'Default bot for my requests')}
+              value={defaultBot}
+              navigates
+              disabled={!props.online}
+              onPress={() => setPickingDefault(true)}
+            />
+          )}
         </SettingsSection>
       ) : null}
       {people.section}
-      <SettingsSection>
-        <ListRow
-          title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
-          destructive
-          disabled={!props.online || busy}
-          accessibilityRole="button"
-          onPress={() => setConfirmRemove(true)}
-        />
-      </SettingsSection>
+      {bot.shareViewer && !setConnection ? null : (
+        <SettingsSection>
+          <ListRow
+            title={t('bots.connector.removeFrom', 'Remove from {{place}}…', { place })}
+            destructive
+            disabled={!props.online || busy}
+            accessibilityRole="button"
+            onPress={() => setConfirmRemove(true)}
+          />
+        </SettingsSection>
+      )}
       <PullDownMenu
         visible={menuOpen}
         anchorRef={menuAnchor}

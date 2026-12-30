@@ -22,7 +22,7 @@ import {
   SELF_WRITE_REMOTE_TTL_MS
 } from '@/lib/editor/external-changes/editor-self-write-registry'
 
-function closedUnsavedFilesToastTitle(count: number, workspace: string): string {
+export function closedUnsavedFilesToastTitle(count: number, workspace: string): string {
   return translate(
     'components.workspace.delete.unsavedEdits.closedToast',
     'Closed {{count}} files with unsaved edits from {{workspace}}',

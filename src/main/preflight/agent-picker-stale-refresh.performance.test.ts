@@ -109,8 +109,9 @@ vi.mock('../command-path/command-path-directory-worker-client', () => ({
 import {
   _resetHydrateShellPathCache,
   hydrateShellPath
-} from '../startup/shell-environment/hydrate-shell-path'
+} from '../shell-environment/hydrate-shell-path'
 import { invalidatePersistedWindowsPathCache } from '../pty/environment/windows-environment-path'
+import { runAsWslExecUserAct } from '../wsl/discovery/wsl-background-exec-gate'
 import { invalidateWslGuestEnvironment } from '../wsl/execution/wsl-guest-environment'
 import { resetCodexAppDiscoveryCachesForTests } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { beginExplicitNativeAgentRefresh } from './background-agent-revalidation'
@@ -461,7 +462,7 @@ describe('passive stale local agent inventory revalidation', () => {
     Object.defineProperty(process, 'platform', { value: 'win32' })
     const wslHost = { kind: 'local' as const, context: { wslDistro: 'Ubuntu' } }
 
-    const initial = await detectAgentsOnHost(wslHost)
+    const initial = await runAsWslExecUserAct('Ubuntu', () => detectAgentsOnHost(wslHost))
     expect(initial).toContain('claude')
 
     mockState.runProcessCalls.length = 0
@@ -475,7 +476,7 @@ describe('passive stale local agent inventory revalidation', () => {
     expect(mockState.runProcessCalls).toHaveLength(0)
 
     // Explicit Refresh still invalidates cached WSL env and re-probes inside the distro (login shell + lookup).
-    await refreshAgentsOnHost(wslHost, undefined, true)
+    await runAsWslExecUserAct('Ubuntu', () => refreshAgentsOnHost(wslHost, undefined, true))
     expect(mockState.runProcessCalls).toHaveLength(2)
     expect(mockState.runProcessCalls[0]?.args.join(' ')).toContain('__ORCA_WSL_CAPTURE_BEGIN_')
     expect(mockState.runProcessCalls[1]?.args.join(' ')).toContain('PATH=/usr/local/bin:/usr/bin')

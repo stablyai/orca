@@ -6,6 +6,7 @@
 import { IBufferRange, ILinkifier2 } from '../Types';
 import { getCoordsRelativeToElement } from '../input/Mouse';
 import { moveToCellSequence } from '../input/MoveToCell';
+import { withKittyCellsAsSpaces } from '../selection/KittyCellsAsSpaces';
 import { SelectionModel } from '../selection/SelectionModel';
 import { ISelectionRedrawRequestEvent, ISelectionRequestScrollLinesEvent } from '../selection/Types';
 import { ICoreBrowserService, IMouseCoordsService, IRenderService, ISelectionService } from './Services';
@@ -179,8 +180,11 @@ export class SelectionService extends Disposable implements ISelectionService {
    * are enabled.
    */
   public disable(): void {
-    this.clearSelection();
-    this._enabled = false;
+    // Orca: a TUI can reassert mouse tracking during a modifier drag or before the user copies it.
+    if (this._enabled) {
+      this.clearSelection();
+      this._enabled = false;
+    }
   }
 
   /**
@@ -215,7 +219,8 @@ export class SelectionService extends Disposable implements ISelectionService {
       return '';
     }
 
-    const buffer = this._bufferService.buffer;
+    // Orca: image cells copy as spaces, not as their coordinate characters.
+    const buffer = withKittyCellsAsSpaces(this._bufferService.buffer);
     const result: string[] = [];
 
     if (this._activeSelectionMode === SelectionMode.COLUMN) {

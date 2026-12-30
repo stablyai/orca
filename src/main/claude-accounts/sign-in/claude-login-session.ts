@@ -1,4 +1,4 @@
-import { CLAUDE_SIGN_IN_FAILED_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
+import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import { runAsWslUserAct } from '../../wsl/discovery/wsl-user-act-scope'
 import type { ClaudeCommandConfig, ClaudeCommandOptions } from './claude-command-process'
 import { prepareClaudeSignInBrowser, type ClaudeSignInBrowser } from './claude-sign-in-browser'
@@ -76,7 +76,7 @@ export async function runClaudeLoginSession(
         })
       )
     } catch (error) {
-      throw linkMissing ? new Error(CLAUDE_SIGN_IN_FAILED_MESSAGE) : error
+      throw linkMissing ? new HostCopyError('claudeSignInFailed') : error
     } finally {
       watch.abort()
       await browser?.dispose().catch((error: unknown) => {

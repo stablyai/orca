@@ -11,7 +11,7 @@ import {
 } from '../parse-cache/session-parse-cache-persistence'
 import { resetSessionParseCacheForTests } from '../parse-cache/session-parse-cache-store'
 import { setResumePointMinBytesForTests } from '../parse-cache/session-resume-points'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const RESUME_SESSION_ID = '019f0000-1111-7222-8333-444444444444'
 const BIG_OUTPUT = 'tool output '.repeat(20_000)

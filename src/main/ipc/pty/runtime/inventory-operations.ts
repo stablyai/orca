@@ -31,7 +31,7 @@ function markSshInventoryUnverifiable(
 ): void {
   const reason = errorMessage(error)
   for (const ptyId of getPtyIdsForHost(hostId)) {
-    runtime?.markPtyLivenessUnverifiable?.(ptyId, reason)
+    runtime?.parts.ptyHost.markPtyLivenessUnverifiable(ptyId, reason)
   }
 }
 

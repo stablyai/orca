@@ -2,6 +2,7 @@ import { useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 
 import { withManagedAccountDisplayNames } from '../../../../../shared/agent-accounts/managed-account-display-names'
 import { useObservedAccountUsage } from './use-observed-account-usage'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
+import { useScopeServerName } from '../../provider-accounts/use-provider-host-scope'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { getProviderAccountsOwnerKey } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -73,7 +74,6 @@ export function AccountsPane({
   const miniMaxRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.minimax)
   const deepSeekRateLimits = useAppStoreKey('rateLimits', (rateLimits) => rateLimits.deepseek)
   const recordFeatureInteraction = appStoreActions.recordFeatureInteraction
-  const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
   const recordedOpenCodeSettingEditsRef = useRef<Set<'cookie' | 'workspaceId' | 'apiKey'>>(
     new Set()
   )
@@ -95,9 +95,7 @@ export function AccountsPane({
   const currentAccountOwnerKeyRef = useRef(accountOwnerKey)
   const isCurrentAccountOwner = (): boolean => currentAccountOwnerKeyRef.current === accountOwnerKey
   // Keep real names separate so scope labels cannot interpolate prose fallbacks.
-  const remoteServerName = isRemoteAccountScope
-    ? (runtimeEnvironments.find((entry) => entry.id === scopeEnvironmentId)?.name ?? null)
-    : null
+  const remoteServerName = useScopeServerName(accountOwner)
   const remoteServerLabel = isRemoteAccountScope
     ? (remoteServerName ??
       t('auto.components.settings.AccountsPane.remoteServerFallback', 'the remote server'))
@@ -305,7 +303,7 @@ export function AccountsPane({
   const managedData = { target: accountOwner, pausedAccounts: model.pausedAccounts }
   // A desktop reads Grok/Cursor/Copilot from its own files; the web client gets its server's meter.
   const readsOwnerLocalAccounts = !isRemoteAccountScope || isWebClientLocation()
-  const managedDataShown = !searchQuery || /opencode|devin|account/i.test(searchQuery)
+  const managedDataShown = !searchQuery || /opencode|devin|muse|account/i.test(searchQuery)
   const matches = (entries: ReturnType<typeof getAccountsLocationSearchEntries>): boolean =>
     matchesSettingsSearch(searchQuery, entries)
   const localSection = (
@@ -368,6 +366,9 @@ export function AccountsPane({
     matches(getAccountsOpencodeSearchEntries()) ? renderOpenCodeAccountsSection(model, t) : null,
     managedDataShown ? (
       <ManagedDataAccountsSection key="devin" provider="devin" {...managedData} />
+    ) : null,
+    managedDataShown ? (
+      <ManagedDataAccountsSection key="muse" provider="muse" {...managedData} />
     ) : null,
     ...renderAccountsUsageSections({
       searchQuery,

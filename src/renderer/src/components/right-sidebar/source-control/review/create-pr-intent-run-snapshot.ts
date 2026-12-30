@@ -5,10 +5,7 @@ import {
   unchangedReview,
   unchangedUpstream
 } from '../panel/verify-member-proof'
-import {
-  bulkStageRuntimeGitPaths,
-  stageRuntimeGitWorktreeScope
-} from '@/runtime/source-control/git/runtime-git-working-tree-client'
+import { bulkStageRuntimeGitPaths } from '@/runtime/source-control/git/runtime-git-working-tree-client'
 import { operationGitContext } from '../listing/operation-target'
 import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
@@ -23,14 +20,14 @@ import type { SourceControlWorktreeContext } from '../listing/use-worktree-conte
 import type { SourceControlCreatePrIntentProbes } from './use-create-pr-intent-probes'
 import type { SourceControlBulkOperation } from '../commit/use-bulk-actions'
 
-type MemberMutation = 'fast-forward'
+type SnapshotMutation = 'fast-forward' | 'save' | 'stage' | 'commit-failed'
 
 export type CreatePrIntentRunSnapshot = {
   abortIfStale: () => boolean
   readonly entries: GitStatusEntry[]
   memberProof?: MemberProof
-  refreshIntentSnapshot: (mutation?: MemberMutation) => Promise<boolean>
-  stageLatestIntentPaths: () => Promise<boolean>
+  refreshIntentSnapshot: (mutation?: SnapshotMutation) => Promise<boolean>
+  stageLatestIntentPaths: (recovery?: 'commit-failed') => Promise<boolean>
   readonly upstreamStatus: SourceControlWorktreeContext['remoteStatus']
   wasAbortedByStaleTarget: () => boolean
 }
@@ -58,7 +55,6 @@ export function createCreatePrIntentRunSnapshot({
   token: CreatePrIntentRunToken
 }): CreatePrIntentRunSnapshot {
   let latestStatusEntries = initialEntries
-  let listingIsCapped = false
   let firstRead = true
   let latestUpstreamStatus = initialUpstreamStatus
   let abortedByStaleTarget = false
@@ -71,7 +67,7 @@ export function createCreatePrIntentRunSnapshot({
     return true
   }
 
-  const refreshIntentSnapshot = async (mutation?: MemberMutation): Promise<boolean> => {
+  const refreshIntentSnapshot = async (mutation?: SnapshotMutation): Promise<boolean> => {
     const fastForward = mutation === 'fast-forward'
     const firstReview = firstRead ? memberProof : undefined
     const needsProofAfterUpdate =
@@ -96,7 +92,12 @@ export function createCreatePrIntentRunSnapshot({
     if (abortIfStale()) {
       return false
     }
-    if (memberProof) {
+    // A failed hook owns the error notice. Skip recovery rather than restaging a partial list.
+    if (mutation === 'commit-failed' && refreshed.status.didHitLimit) {
+      return false
+    }
+    // Later unmarked reads update remote state after commit or push, with no staging left.
+    if (memberProof || firstRead || mutation !== undefined) {
       requireCompleteMemberIndex(refreshed.status)
     }
     if (
@@ -119,34 +120,36 @@ export function createCreatePrIntentRunSnapshot({
     ) {
       throw memberReviewChangedError()
     }
+    if (mutation === 'save') {
+      const listed = new Set(latestStatusEntries.flatMap(({ path, oldPath }) => [path, oldPath]))
+      // A saved `.gitignore` can expose files the user never saw in the list.
+      if (refreshed.status.entries.some(({ path }) => !listed.has(path))) {
+        throw memberReviewChangedError()
+      }
+    }
     latestStatusEntries = refreshed.status.entries
-    listingIsCapped = refreshed.status.didHitLimit === true
     latestUpstreamStatus = refreshed.upstreamStatus
     return true
   }
 
-  const stageLatestIntentPaths = async (): Promise<boolean> => {
+  const stageLatestIntentPaths = async (recovery?: 'commit-failed'): Promise<boolean> => {
     const stagePaths = getCreatePrIntentStagePaths({
       unstaged: latestStatusEntries.filter((entry) => entry.area === 'unstaged'),
       untracked: latestStatusEntries.filter((entry) => entry.area === 'untracked')
     })
-    if (stagePaths.length === 0 && !listingIsCapped) {
+    if (stagePaths.length === 0) {
       return true
     }
-    const operation = bulkOperation.begin(operationTarget.worktreeId)
+    const operation = bulkOperation.begin(operationTarget.worktreeId, 'stage')
     try {
-      const context = operationGitContext(operationTarget)
-      // A capped listing cannot name every change, so the host stages what it sees.
-      await (listingIsCapped
-        ? stageRuntimeGitWorktreeScope(context, 'all')
-        : bulkStageRuntimeGitPaths(context, stagePaths))
+      await bulkStageRuntimeGitPaths(operationGitContext(operationTarget), stagePaths)
     } finally {
       bulkOperation.finish(operation)
     }
     if (abortIfStale()) {
       return false
     }
-    return refreshIntentSnapshot()
+    return refreshIntentSnapshot(recovery ?? 'stage')
   }
 
   return {

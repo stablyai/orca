@@ -1,10 +1,10 @@
 import { EventEmitter } from 'node:events'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { hostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import type { HostedWorkerThread } from '../../../utility-worker-host/utility-worker-host-protocol'
 import type { Store } from '../../../persistence/loading-store/store'
 import { buildDetectedGitWorktreesAsync } from '../../../ipc/worktrees/listing/hosted-detected-git-worktrees'
@@ -16,6 +16,7 @@ import {
 } from './worktree-catalog-worker-protocol'
 import { createWorktreeCatalogWorkerProcessor } from './worktree-catalog-worker-entry'
 import { setWorktreeCatalogWorkerSpawner } from './worktree-catalog-host-transport'
+import { withCatalogReads } from '../../../runtime/construction/test-context/catalog-reads-fixture'
 
 function isDetectedRequest(value: unknown): value is BuildDetectedGitWorktreesRequest {
   return (
@@ -128,7 +129,7 @@ function makeFakeStore(options: {
     }
     return next
   })
-  const partial = {
+  const partial = withCatalogReads({
     getSettings: () => options.settings ?? sampleSettings,
     getRepos: () => repos,
     getProjectHostSetups: () => [],
@@ -146,7 +147,7 @@ function makeFakeStore(options: {
           }
         }
       : {})
-  }
+  })
   return {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test fixture implements all Store methods exercised by buildDetectedGitWorktreesAsync
     store: partial as unknown as Store,

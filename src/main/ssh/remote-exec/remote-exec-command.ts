@@ -20,11 +20,15 @@ import { buildPosixStdoutFence } from '../../../shared/shell/launch/posix-stdout
 import { lacksCommandDecoder, rememberLacksCommandDecoder } from './remote-command-decoder-memory'
 
 const EXEC_TIMEOUT_MS = 30_000
+// A read lost in a reused shell is asked again with its full limit, so this may be short.
+const REUSED_SHELL_READ_TIMEOUT_MS = 15_000
 const COMMAND_CLOSE_GRACE_MS = 5_000
 const MAX_EXEC_OUTPUT_CHARS = 1024 * 1024
 
 type ExecCommandOptions = SshExecOptions & {
   timeoutMs?: number
+  /** Changes nothing on the host: asked once more in a process of its own if a reused shell hangs. */
+  readOnly?: boolean
   // Log stderr separately: zero-exit probes can need diagnostics, but mixing them into stdout could match probe tokens or OpenSSH noise.
   onStderr?: (stderr: string) => void
   /** Streamed into the command's stdin, then EOF. A read error terminates the command. */
@@ -44,6 +48,8 @@ export function isSshExecTimeout(error: unknown): boolean {
   )
 }
 
+const reusedShellHangs = new WeakSet<Error>()
+
 export function isUnconfirmedSshCommandTermination(
   error: unknown
 ): error is SshCommandTerminationError {
@@ -54,7 +60,7 @@ export function isUnconfirmedSshCommandTermination(
 }
 
 /** stdout excludes quoted command text so classifiers see host output only. */
-type SshCommandExitError = Error & { exitCode: number; stdout: string }
+export type SshCommandExitError = Error & { exitCode: number; stdout: string }
 
 export function isSshCommandExitError(error: unknown): error is SshCommandExitError {
   return (
@@ -117,6 +123,22 @@ export async function execCommand(
   options?: ExecCommandOptions
 ): Promise<string> {
   try {
+    return await execCommandWithStdinFallback(conn, command, options)
+  } catch (error) {
+    if (!options?.readOnly || !(error instanceof Error) || !reusedShellHangs.has(error)) {
+      throw error
+    }
+    console.warn('[wsl] A read got no answer in a reused shell; asking in a process of its own')
+    return execCommandWithStdinFallback(conn, command, { ...options, secondTryOf: error })
+  }
+}
+
+async function execCommandWithStdinFallback(
+  conn: ExecTransport,
+  command: string,
+  options?: ExecCommandOptions
+): Promise<string> {
+  try {
     return await execCommandWithDecoderFallback(conn, command, options)
   } catch (error) {
     // The stdin reader rejects a short script before running it, so the exec-request wrapper can retry safely.
@@ -160,7 +182,7 @@ async function execCommandOnce(
   command: string,
   options?: ExecCommandOptions
 ): Promise<string> {
-  const { timeoutMs = EXEC_TIMEOUT_MS, onStderr, stdin, ...execOptions } = options ?? {}
+  const { timeoutMs = EXEC_TIMEOUT_MS, readOnly, onStderr, stdin, ...execOptions } = options ?? {}
   const signal = options?.signal
   if (signal?.aborted) {
     throw createSshOperationAbortError()
@@ -185,6 +207,8 @@ async function execCommandOnce(
     redactRelayInstallMarkerError(error)
     throw error
   }
+  const limitMs =
+    readOnly && channel.reusedShell ? Math.min(timeoutMs, REUSED_SHELL_READ_TIMEOUT_MS) : timeoutMs
   return new Promise((resolve, reject) => {
     let stdout = ''
     let stderr = ''
@@ -290,15 +314,15 @@ async function execCommandOnce(
       }
     }
     const timeout = setTimeout(() => {
-      requestTermination(
-        Object.assign(
-          new Error(
-            `Command "${quotedCommandForError(command)}" timed out after ${timeoutMs / 1000}s`
-          ),
-          { code: SSH_EXEC_TIMEOUT_CODE }
-        )
+      const error = Object.assign(
+        new Error(`Command "${quotedCommandForError(command)}" timed out after ${limitMs / 1000}s`),
+        { code: SSH_EXEC_TIMEOUT_CODE }
       )
-    }, timeoutMs)
+      if (channel.reusedShell) {
+        reusedShellHangs.add(error)
+      }
+      requestTermination(error)
+    }, limitMs)
 
     // Handle stream errors from remote reboot instead of letting EventEmitter crash main.
     signal?.addEventListener('abort', onAbort, { once: true })

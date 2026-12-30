@@ -2,6 +2,7 @@ import { isAscii, isUtf8 } from 'node:buffer'
 import { setImmediate } from 'node:timers/promises'
 import type { GitDiffEncodingOptions } from '../../../../shared/git/diff/git-diff-encoding'
 import { decodeLegacySingleByteCodepage } from './legacy-single-byte-codepages'
+import { Windows949Decoder } from './windows-949'
 
 // Combined diffs guess several sides on the same runtime thread.
 const ENCODING_SAMPLE_BYTES = 8 * 1024
@@ -191,7 +192,9 @@ async function decodeWithEncoding(bytes: Buffer, encoding: string): Promise<stri
   const expandEuros = (whatwgLabel === 'gbk' || whatwgLabel === 'gb18030') && bytes.includes(0x80)
   let decoded: string
   try {
-    const decoder = new TextDecoder(whatwgLabel, { fatal: true })
+    const decoder = Windows949Decoder.neededFor(whatwgLabel)
+      ? new Windows949Decoder()
+      : new TextDecoder(whatwgLabel, { fatal: true })
     if (bytes.length <= DECODE_CHUNK_BYTES) {
       decoded = decoder.decode(
         expandEuros ? expandLoneGbkEuros(bytes, 0, bytes.length).chunk : bytes

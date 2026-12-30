@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
-import { canonicalPeer, participantPattern } from '../../shared/imessage-address'
-import type { IMessageProblem } from '../../shared/connector-imessage-contract'
+import { canonicalPeer, participantPattern } from '#shared/imessage-address'
+import type { IMessageProblem } from '#shared/connector-imessage-contract'
 import type { SelfChat } from './imessage-state'
 import type { Send } from './selfchat-engine'
 import { requireIMessageHost } from './imessage-switch'
