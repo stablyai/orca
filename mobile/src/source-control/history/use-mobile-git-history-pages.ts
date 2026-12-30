@@ -192,12 +192,14 @@ export function useMobileGitHistoryPages({
     [client, connState, loaded, moreState, worktreeId]
   )
 
-  const reload = useCallback(() => setReloadNonce((n) => n + 1), [])
+  const reload = useCallback(() => {
+    markBranchBasesStale(queryClient, hostId, target)
+    setReloadNonce((n) => n + 1)
+  }, [hostId, queryClient, target])
   const pull = useCallback(() => {
     setPulling(true)
-    markBranchBasesStale(queryClient, hostId, target)
     reload()
-  }, [hostId, queryClient, reload, target])
+  }, [reload])
   const clearError = useCallback(() => setError(null), [])
 
   return { loaded, error, pulling, moreState, loadMore, reload, pull, clearError }

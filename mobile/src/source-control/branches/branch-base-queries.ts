@@ -1,8 +1,9 @@
 import type { QueryClient } from '@tanstack/react-query'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
+import { parseExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import { getRepoIdFromWorktreeId } from '../../../../src/shared/worktree/id'
+import { markHostQueriesStale, type HostQuerySignal } from '../../query/host-event-router'
 import { defineHostQuery, hostQueryOptions } from '../../query/host-query'
-import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
+import { hostQueryKey, type HostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { gitStatusQuery, type GitStatusRead } from '../changes/mobile-git-status-query'
 import {
@@ -14,20 +15,23 @@ import {
 import { branchCompareFailureMessage } from './mobile-branch-compare-outcome'
 import type { MobileDefaultBaseRef } from './mobile-repo-base-ref-operations'
 
-const REREAD_AFTER_MS = 60_000
+// The paired computer signals a changed base for its own and its SSH repos; a relayed server's go unheard.
+const baseChangeSignal: HostQuerySignal = {
+  events: ['worktreesChanged', 'reposChanged'],
+  floorMs: 10_000,
+  matches: (event, target) =>
+    event.type !== 'worktreesChanged' ||
+    (!event.sortOrderOnly && event.repoId === getRepoIdFromWorktreeId(target.worktree ?? ''))
+}
+
+const basesFreshFor = ({ queryKey }: { queryKey: HostQueryKey }) =>
+  parseExecutionHostId(queryKey[3].exec)?.kind === 'runtime' ? 60_000 : 5 * 60_000
 
 // Keyed by the branch a status read named: a saved base counts only for the branch it was saved on.
 export const savedBaseRefsQuery = defineHostQuery<{ branch: string | null }, MobileSavedBaseRefs>({
   family: 'git.savedBaseRefs',
-  staleTime: (query) => (query.state.data?.complete === false ? 0 : REREAD_AFTER_MS),
-  signal: {
-    events: ['worktreesChanged', 'reposChanged'],
-    floorMs: 10_000,
-    matches: (event, target) =>
-      target.exec === LOCAL_EXECUTION_HOST_ID &&
-      (event.type !== 'worktreesChanged' ||
-        (!event.sortOrderOnly && event.repoId === getRepoIdFromWorktreeId(target.worktree ?? '')))
-  },
+  staleTime: (query) => (query.state.data?.complete === false ? 0 : basesFreshFor(query)),
+  signal: baseChangeSignal,
   // A lost request names no base, so the last ones stay until it is asked again.
   keepCached: (read, cached) => (read.complete || !cached ? read : { ...cached, complete: false }),
   fetch: (client, target) => readMobileSavedBaseRefs(client, target.worktree ?? '')
@@ -39,7 +43,7 @@ export type DefaultBaseRefRead = MobileDefaultBaseRef & { error: string | null }
 export const defaultBaseRefQuery = defineHostQuery<Record<string, never>, DefaultBaseRefRead>({
   family: 'git.defaultBaseRef',
   staleTime: (query) =>
-    query.state.data?.error || query.state.data?.refused ? 0 : REREAD_AFTER_MS,
+    query.state.data?.error || query.state.data?.refused ? 0 : basesFreshFor(query),
   fetch: (client, target) =>
     readMobileDefaultBaseRef(client, target.worktree ?? '').then(
       (read) => ({ ...read, error: null }),
@@ -65,17 +69,14 @@ export function sharedBaseRefReads(
   }
   const branch = read.status.branch ?? null
   return {
-    // Changes, under both screens, reads an old answer again; a marked, partial or refused one is read here.
     saved: () =>
-      queryClient.fetchQuery({
-        ...hostQueryOptions(savedBaseRefsQuery, client, hostId, target, { branch }),
-        staleTime: (query) => (query.state.data?.complete === false ? 0 : Infinity)
-      }),
+      queryClient.fetchQuery(
+        hostQueryOptions(savedBaseRefsQuery, client, hostId, target, { branch })
+      ),
     repoDefault: async () => {
-      const { error, ...read } = await queryClient.fetchQuery({
-        ...hostQueryOptions(defaultBaseRefQuery, client, hostId, target, {}),
-        staleTime: (query) => (query.state.data?.error || query.state.data?.refused ? 0 : Infinity)
-      })
+      const { error, ...read } = await queryClient.fetchQuery(
+        hostQueryOptions(defaultBaseRefQuery, client, hostId, target, {})
+      )
       if (error) {
         throw new Error(error)
       }
@@ -91,9 +92,6 @@ export function markBranchBasesStale(
   target: HostQueryTarget
 ): void {
   for (const { family } of [savedBaseRefsQuery, defaultBaseRefQuery]) {
-    void queryClient.invalidateQueries({
-      queryKey: ['orca', hostId, family, target],
-      refetchType: 'none'
-    })
+    markHostQueriesStale(queryClient, hostId, family, target)
   }
 }

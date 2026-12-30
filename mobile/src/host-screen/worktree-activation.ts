@@ -39,7 +39,8 @@ export function activateTappedWorktree(client: RpcClient, worktreeId: string): v
 /** The opened session's activation: the tap's own when that was just now and worked, else a new one. */
 export function activateOpenedWorktree(
   client: RpcClient,
-  worktreeId: string
+  worktreeId: string,
+  isOpen: () => boolean
 ): Promise<RpcResponse> {
   const ask = () => activateWorktree(client, worktreeId)
   const sent = rowActivations.get(client)
@@ -47,6 +48,14 @@ export function activateOpenedWorktree(
   return sent?.worktreeId === worktreeId &&
     sent.generation === connectionGeneration(client) &&
     Date.now() - sent.at < SAME_OPEN_MS
-    ? sent.reply.then((reply) => (reply.ok ? reply : ask()), ask)
+    ? sent.reply.then(
+        (reply) => (reply.ok || !isOpen() ? reply : ask()),
+        (error: unknown) => {
+          if (isOpen()) {
+            return ask()
+          }
+          throw error
+        }
+      )
     : ask()
 }

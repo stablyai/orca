@@ -173,7 +173,7 @@ export function useMobileSessionStartup(
       }
       if (client && created !== '1' && !isFloatingWorkspaceRoute) {
         // Hydrate tabs without navigating other paired clients into this workspace.
-        void activateOpenedWorktree(client, worktreeId)
+        void activateOpenedWorktree(client, worktreeId, () => !disposed)
           .then(reportActivationOutcome)
           .catch(() => null)
       }

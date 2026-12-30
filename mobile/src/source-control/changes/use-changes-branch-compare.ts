@@ -1,6 +1,7 @@
 import { useCallback, useMemo } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import type { SourceControlReviewBase } from '../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import { markHostQueriesStale } from '../../query/host-event-router'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
 import { useLastShownData } from '../../query/use-last-shown-data'
@@ -122,10 +123,7 @@ export function useChangesBranchCompare({
   /** For a base that can move while HEAD stays; the compare is read again with the next status. */
   const markCompareStale = useCallback(
     (basesToo = false) => {
-      void queryClient.invalidateQueries({
-        queryKey: ['orca', hostId, changesBranchCompareQuery.family, target],
-        refetchType: 'none'
-      })
+      markHostQueriesStale(queryClient, hostId, changesBranchCompareQuery.family, target)
       if (basesToo) {
         markBranchBasesStale(queryClient, hostId, target)
       }

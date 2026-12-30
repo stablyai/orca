@@ -269,6 +269,7 @@ export function useMobileSourceControlState(params: MobileSourceControlStatePara
     sections,
     branchCompareResult,
     commitCount: loaders.commitCount,
+    markCompareStale: loaders.markCompareStale,
     branchEntries,
     shouldShowBranchCompareSection,
     hasVisibleChanges,
