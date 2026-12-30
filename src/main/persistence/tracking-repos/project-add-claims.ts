@@ -1,3 +1,6 @@
+// A failed setup removes a row only if a setup saved it, nobody was told of it, no other setup
+// holds it, and its path, link and setup method are what the setups wrote. Everyone answers with
+// the row that keepProjectRow or holdProjectRow returns.
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { Repo } from '#shared/repository/repo-types'
@@ -48,18 +51,27 @@ function claimsOf(repo: Repo): RowClaims {
   return claims
 }
 
-/** Only a running setup can remove a row, so nothing is remembered once the last add ends. */
-export async function runProjectAdd<T>(run: (add: ProjectAdd) => Promise<T>): Promise<T> {
+export function startProjectAdd(): ProjectAdd {
   const add = Symbol('project add')
   running.add(add)
+  return add
+}
+
+/** Only a running setup can remove a row, so nothing is remembered once the last add ends. */
+export function endProjectAdd(add: ProjectAdd): void {
+  running.delete(add)
+  if (running.size === 0) {
+    claimsByRow.clear()
+    removedRows.clear()
+  }
+}
+
+export async function runProjectAdd<T>(run: (add: ProjectAdd) => Promise<T>): Promise<T> {
+  const add = startProjectAdd()
   try {
     return await run(add)
   } finally {
-    running.delete(add)
-    if (running.size === 0) {
-      claimsByRow.clear()
-      removedRows.clear()
-    }
+    endProjectAdd(add)
   }
 }
 
