@@ -37,7 +37,7 @@ export function wakeUpChildWork(
     : context.readChildWork(sessionId)
 }
 
-/** While Claude still owes work, messages for a model it refused wait until it can be replaced. */
+/** Messages for a model Claude refused wait while its work holds up the newer Claude. */
 export async function holdRefusedModels(
   context: StructuredAgentSessionMutationContext,
   sessionId: string
@@ -86,8 +86,12 @@ async function readHeldModels(
   }
   const refused = child.refusedModels ?? []
   const work = retainedStructuredAgentSessionWork(context, sessionId)
-  const owes = refused.length > 0 && (starting || (await structuredAgentSessionChildOwesWork(work)))
-  return owes ? refused : []
+  const waits =
+    refused.length > 0 &&
+    (starting ||
+      ((await structuredAgentSessionChildOwesWork(work)) &&
+        (await context.deps.adapter.newerCliInstalled?.(sessionId))))
+  return waits ? refused : []
 }
 
 /** A live child that hit a usage limit or signed out cannot finish in-process subagents or run wake-ups. */
