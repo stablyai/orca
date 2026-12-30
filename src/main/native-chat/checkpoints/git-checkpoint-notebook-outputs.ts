@@ -1,4 +1,5 @@
-import { readFile, stat } from 'node:fs/promises'
+import { createReadStream } from 'node:fs'
+import { stat } from 'node:fs/promises'
 import type { CheckpointGitTarget } from './git-checkpoint-env'
 import { listLfsFilteredPaths, readLfsFilterConfig } from './git-checkpoint-lfs-filters'
 import type { ReplacedFile } from './git-checkpoint-raw-backup'
@@ -9,8 +10,22 @@ async function countCellsWithOutput(filePath: string): Promise<number> {
   if (!(await stat(filePath)).isFile()) {
     throw new Error(`Notebook is not a regular file: ${filePath}`)
   }
-  const text = await readFile(filePath, 'latin1')
-  return text.match(/"outputs"\s*:\s*\[\s*[^\s\]]/g)?.length ?? 0
+  let count = 0
+  let carried = ''
+  // In parts, so a very large notebook never blocks the app.
+  for await (const part of createReadStream(filePath, {
+    encoding: 'latin1',
+    highWaterMark: 1024 * 1024
+  })) {
+    const text: string = carried + part
+    let counted = 0
+    for (const match of text.matchAll(/"outputs"\s*:\s*\[\s*[^\s\]]/g)) {
+      count += 1
+      counted = match.index + match[0].length
+    }
+    carried = text.slice(Math.max(counted, text.length - 256))
+  }
+  return count
 }
 
 /**
