@@ -1,9 +1,9 @@
-import { rm, statfs, writeFile } from 'node:fs/promises'
+import { statfs, writeFile } from 'node:fs/promises'
 import { release } from 'node:os'
 import { join, toNamespacedPath } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
-import { transientLockRemovalOptions } from '../../file-write/windows-transient-lock-removal'
+import { removeTree } from '../../file-write/windows-transient-lock-removal'
 import { runP4, type P4CommandResult, type P4RunOptions } from '../p4-command'
 import { cpCloneTree } from './workspace-copy-cp-clone'
 import type { TreeCopyResult, TreeExclusions } from './workspace-copy-types'
@@ -115,11 +115,7 @@ export function createWorkspaceCopyHost(
     },
     removeTree:
       overrides.removeTree ??
-      ((path) =>
-        rm(
-          process.platform === 'win32' ? toNamespacedPath(path) : path,
-          transientLockRemovalOptions()
-        )),
+      ((path) => removeTree(process.platform === 'win32' ? toNamespacedPath(path) : path)),
     listProcesses: overrides.listProcesses,
     listFolderHolders: overrides.listFolderHolders,
     endProcess: overrides.endProcess
