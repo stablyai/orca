@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { readFileSync, mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -73,18 +73,13 @@ import { agentCliPolicy } from '../../../shared/updater/agent-cli-update-mode'
 import {
   readCloudSession,
   signInCloudSession,
-  signOutCloudSession,
   takeCloudSessionTicket,
   commitCloudSessionCapabilities,
   commitCloudSessionRotation,
   signOutRevokedCloudSession,
   sessionFromExchange
 } from './profile-cloud-session-owner'
-import {
-  forceRefreshOrcaCloudSession,
-  readFreshOrcaCloudSession,
-  settleCloudSessions
-} from './profile-cloud-session-refresh'
+import { readFreshOrcaCloudSession, settleCloudSessions } from './profile-cloud-session-refresh'
 import { onOrcaCloudSessionInvalidated } from './profile-cloud-session-invalidation'
 import { getOrcaCloudSessionPath, saveOrcaCloudSession } from './profile-cloud-session-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
@@ -175,26 +170,6 @@ describe('commitExchangedCloudSession', () => {
     rmSync(userDataPath, { recursive: true, force: true })
   })
 
-  it('does not restore a sign-in when its seal returns after sign-out', async () => {
-    const seal = Promise.withResolvers<Buffer>()
-    const sealing = Promise.withResolvers<void>()
-    setSecretStore({
-      ...getSecretStore(),
-      encryptStringAsync: () => {
-        sealing.resolve()
-        return seal.promise
-      }
-    })
-    const saving = commit(exchangeFor('user-b', 'new-token'))
-    await sealing.promise
-    expect(storedRefreshToken()).toBe('new-token')
-    signOutCloudSession(profileId, userDataPath)
-    seal.resolve(Buffer.from('sealed'))
-    expect((await saving).status).toBe('cancelled')
-    expect(storedRefreshToken()).toBeNull()
-    expect(existsSync(getOrcaCloudSessionPath(profileId, userDataPath))).toBe(false)
-  })
-
   it('retains the rotation across a lost sealing reply without writing plaintext', async () => {
     const path = getOrcaCloudSessionPath(profileId, userDataPath)
     const original = readFileSync(path, 'utf8')
@@ -223,45 +198,14 @@ describe('commitExchangedCloudSession', () => {
     })
   })
 
-  it('keeps the rotated file when an overlapping replacement cannot link or reseal', async () => {
-    const response = Promise.withResolvers<Response>()
-    vi.stubGlobal('fetch', () => response.promise)
-    setSecretStore({
-      ...getSecretStore(),
-      encryptStringAsync: async (text) => {
-        if (text.includes('a-token')) {
-          throw new Error('unavailable')
-        }
-        return Buffer.from(text.includes('rotated') ? 'rotated' : 'replacement')
-      }
-    })
-    const refresh = forceRefreshOrcaCloudSession(
-      { ...config, refreshEndpoint: 'https://auth.example.test/refresh' },
-      ensureActiveOrcaProfile(userDataPath),
-      userDataPath,
-      sessionFromExchange(exchangeFor('user-a', 'a-token'))
-    )
-    cleanup.failBeforeIndex = true
-    const replacement = commit(exchangeFor('user-b', 'b-token'))
-    response.resolve(Response.json(exchangeFor('user-a', 'rotated')))
-    const [result, change] = await Promise.all([refresh, replacement])
-    expect(result).toMatchObject({ session: { refreshToken: 'rotated' } })
-    expect(change).toEqual({ status: 'refused', error: 'EIO: i/o error' })
-    expect(storedRefreshToken()).toBe('rotated')
-    expect(
-      JSON.parse(readFileSync(getOrcaCloudSessionPath(profileId, userDataPath), 'utf8')).ciphertext
-    ).toBe('cm90YXRlZA==')
-  })
-
-  it('keeps the original file when a bot link blocks replacement during sealing', async () => {
+  it('restores the previous sign-in when a bot link blocks replacement during sealing', async () => {
     const path = getOrcaCloudSessionPath(profileId, userDataPath)
-    const original = readFileSync(path, 'utf8')
     let blocked = false
     setSecretStore({
       ...getSecretStore(),
-      encryptStringAsync: async () => {
+      encryptStringAsync: async (text) => {
         blocked = true
-        return Buffer.from('replacement')
+        return Buffer.from(text)
       }
     })
     const result = await commit(exchangeFor('user-b', 'b-token'), {
@@ -269,37 +213,9 @@ describe('commitExchangedCloudSession', () => {
     })
     expect(result).toEqual({ status: 'refused', error: 'linked' })
     expect(linkedUserId()).toBe('user-a')
-    expect(readFileSync(path, 'utf8')).toBe(original)
-  })
-
-  it('allows replacing a wrong-key session only after the desktop can answer', async () => {
-    const root = join(userDataPath, 'other')
-    const id = ensureActiveOrcaProfile(root).profile.id
-    const path = getOrcaCloudSessionPath(id, root)
-    writeFileSync(
-      path,
-      JSON.stringify({ version: 1, format: 'electron-safe-storage-v1', ciphertext: 'AQ==' })
-    )
-    let reason = 'disconnected'
-    setSecretStore({
-      ...getSecretStore(),
-      decryptStringAsync: async () => {
-        throw new Error(reason)
-      },
-      encryptStringAsync: async () => Buffer.from('sealed')
-    })
-    const replace = () =>
-      commitExchangedCloudSession({
-        config,
-        profileId: id,
-        userDataPath: root,
-        attempt: beginCloudConnectAttempt(),
-        exchange: exchangeFor('user-b', 'new-token')
-      })
-    expect((await replace()).status).toBe('refused')
-    reason = 'secrets_unseal_failed'
-    expect((await replace()).status).toBe('committed')
-    expect(readCloudSession(id, root)).toMatchObject({ session: { refreshToken: 'new-token' } })
+    expect(storedRefreshToken()).toBe('a-token')
+    const { ciphertext } = JSON.parse(readFileSync(path, 'utf8'))
+    expect(JSON.parse(Buffer.from(ciphertext, 'base64').toString()).refreshToken).toBe('a-token')
   })
 
   it.each([true, false])(

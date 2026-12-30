@@ -105,10 +105,6 @@ function finishRotation(key: string): void {
   rotating.delete(key)
 }
 
-export function pendingCloudSessionRefresh(key: string): Promise<OrcaCloudSession> | undefined {
-  return inflightCloudSessionRefreshes.get(key)
-}
-
 export async function settleCloudSessions(): Promise<void> {
   let saved: boolean
   do {

@@ -18,7 +18,6 @@ import {
 import { linkOrcaProfileToCloud } from '../cloud-auth/profile-cloud-index'
 import { loadOrCreateProfileIndex, readProfileIndex } from '../profile-index-store'
 import { getOrcaProfileIndexPath } from '../profile-storage-paths'
-import { pendingCloudSessionRefresh } from './profile-cloud-session-refresh'
 import type { OrcaCloudSessionExchangeResponse } from './profile-cloud-session-exchange'
 import {
   currentDesktopSession,
@@ -104,16 +103,10 @@ async function installExchangedSession(
 ): Promise<CloudSessionCommitOutcome> {
   const { config, profileId, userDataPath, attempt, exchange, guards = {} } = args
   let committed = false
-  let original: ReturnType<typeof captureSessionBeforeSignIn> | undefined
   try {
     const load = loadCloudSessionOnMiss(profileId, userDataPath)
     if (load) {
       await load
-    }
-    // Finish any request that can spend the previous token before taking its rollback snapshot.
-    const refresh = key && pendingCloudSessionRefresh(key)
-    if (refresh) {
-      await refresh.catch(() => undefined)
     }
     const cancelled = () =>
       isCloudConnectAttemptSuperseded(attempt) ||
@@ -153,23 +146,28 @@ async function installExchangedSession(
       return { status: 'refused', error: replaced.error }
     }
     const previous = attributed(replaced, previousCloud)
-    original = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
+    const undo = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
     signInCloudSession(profileId, userDataPath, exchange, {
-      requireSealed: guards.requireSealedStorage,
-      beforePublish: original?.beforePublish
+      requireSealed: guards.requireSealedStorage
     })
     const save = key && pendingSessionSave(key)
-    if (key && save && original) {
+    const restore = () => {
+      restoreCloudSession(profileId, userDataPath, previous)
+      return key && pendingSessionSave(key)
+    }
+    if (key && save) {
       await save
       if (currentDesktopSession(key)?.refreshToken !== exchange.refreshToken) {
         return { status: 'cancelled' }
       }
+      const failed = undo?.()
       if (cancelled()) {
-        await original.rollback()
+        if (!failed) {
+          await restore()
+        }
         return { status: 'cancelled' }
       }
-      if (original.failed()) {
-        await original.rollback()
+      if (failed) {
         return { status: 'refused', error: 'orca_cloud_session_save_failed' }
       }
       try {
@@ -178,7 +176,7 @@ async function installExchangedSession(
           throw new Error(blocked)
         }
       } catch (error) {
-        await original.rollback()
+        await restore()
         throw error
       }
     }
@@ -188,10 +186,9 @@ async function installExchangedSession(
     } catch (error) {
       const published = readPublishedList(profileId, userDataPath, exchange.cloud)
       if (!published) {
-        if (original && save) {
-          await original.rollback()
-        } else {
-          restoreCloudSession(profileId, userDataPath, previous)
+        const restoring = restore()
+        if (restoring) {
+          await restoring
         }
         throw error
       }
@@ -215,7 +212,6 @@ async function installExchangedSession(
   } catch (error) {
     return { status: 'refused', error: errorMessage(error) }
   } finally {
-    original?.discard()
     if (!committed) {
       revokeInBackground(config, sessionFromExchange(exchange))
     }
