@@ -130,14 +130,16 @@ export async function repairOrcadDuplicatePtyPanes(
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
 }
 
-/** First RPC clients must see a fully published graph. */
+/** A restoring window publishes the first graph only after its terminals reconnect. */
 export async function publishOrcadRuntimeGraph(
   runtime: OrcaRuntimeService,
-  options?: { permanentHeadless?: boolean }
+  options?: { permanentHeadless?: boolean; windowRestoresTerminals?: boolean }
 ): Promise<void> {
-  const { publishHeadlessRuntimeGraph } =
-    await import('../../runtime/session-graph/headless-runtime-graph')
-  publishHeadlessRuntimeGraph(runtime.parts.graph, options)
+  if (!options?.windowRestoresTerminals) {
+    const { publishHeadlessRuntimeGraph } =
+      await import('../../runtime/session-graph/headless-runtime-graph')
+    publishHeadlessRuntimeGraph(runtime.parts.graph, options)
+  }
   // Only the runtime can identify running shells and install deferred migrated history.
   void runtime.parts.hostMoves.orcadMigration
     .installPendingShellHistory()

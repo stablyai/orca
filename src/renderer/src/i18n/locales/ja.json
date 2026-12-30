@@ -4120,7 +4120,7 @@
         "pasteTooLarge": "貼り付け内容が大きすぎます。"
       },
       "useMacosTccPromptNotice": {
-        "fileAccessTitle": "macOS がファイルアクセスを確認しました",
+        "fileAccessTitle": "macOS がファイルアクセスの許可を求めました",
         "titleMany": "macOS がファイルの確認ダイアログを {{count}} 回表示しました",
         "subtitle": "フルディスクアクセスでこれらの確認を減らせます。",
         "enable": "フルディスクアクセスをオンにする",
@@ -8986,7 +8986,7 @@
                 "unverified": "古いホストランタイムでは、ターミナルの終了を確認できませんでした。ワークスペースは開いたままです。ホストを更新してから、もう一度お試しください。"
               },
               "output": {
-                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクの空き容量を確認してから、もう一度お試しください。"
+                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクに空き容量があること、Orca がデータフォルダーにアクセスできることを確認してから、もう一度お試しください。"
               },
               "twin": {
                 "unattributed": "Orca は、どのホストがこのワークスペースのターミナルを実行しているかを認識できなかったため、ワークスペースは開いたままになりました。ホストを再接続して、再試行してください。"
@@ -15824,7 +15824,8 @@
           "uncompared": "Orca はこのバージョンを承認済みのバージョンと比較できませんでした。更新する前にアクセス内容を確認してください。",
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
-          "history": "{{value0}} で変更を見る"
+          "history": "{{value0}} で変更を見る",
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -15860,7 +15861,8 @@
           "failed": "{{value0}} を更新できませんでした",
           "morePlugins": "ほか {{value0}} 件のプラグイン",
           "uncompared": "Orca は承認済みのバージョンと比較できませんでした。",
-          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。"
+          "held": "{{value0}} は確認後に変更されたため、設定 → プラグイン で確認を待っています。",
+          "chatAppTitle": "{{value0}} {{value1}} には承認が必要です"
         },
         "PluginInstallTrustDialog": {
           "titleFolder": "このフォルダーを信頼できることを確認してください",
@@ -20928,10 +20930,8 @@
       },
       "agent": {
         "AgentCombobox": {
-          "19522e25ee": "Agent の管理",
           "986f946354": "ブランクターミナル",
           "579c768bde": "検索に一致する Agent はありません。",
-          "48c6a5a9b4": "Agent を検索…",
           "9c6b59fe58": "デフォルトとして設定",
           "1b0d6965fa": "現在のデフォルト"
         },
@@ -21905,6 +21905,7 @@
         "close": "閉じる",
         "listLabel": "Agent",
         "untitled": "無題の Agent",
+        "dismiss": "非表示",
         "dismissAll": "すべて非表示",
         "retry": "再試行",
         "stateStopped": "停止",
@@ -22540,6 +22541,7 @@
         "send": "送信",
         "sendShortcutHint": "{{shortcut}} で送信",
         "alternateSteerHint": "{{shortcut}} で今すぐ送信",
+        "escapeAgainToStop": "もう一度 Esc を押すと停止します",
         "alternateInterruptHint": "{{shortcut}} で中断して送信",
         "previewQueue": "キューに入れる",
         "previewSteer": "今すぐ送信",
@@ -25041,7 +25043,6 @@
       "handOffToAnotherAgent": "Agent に引き継ぐ",
       "untitledSession": "現在のセッション",
       "agent": "Agent",
-      "selectAgent": "Agent を選択",
       "detectingAgents": "このワークスペースホストで Agent を検出中…",
       "detectionFailed": "このワークスペースホストで Agent を検出できませんでした。",
       "noAgents": "このワークスペースホストでは有効な Agent が検出されませんでした。",
@@ -25190,6 +25191,15 @@
         "sendShortcutCopy": "{{shortcut}} か {{shiftShortcut}} を選ぶと、Enter で改行できます。",
         "sendShortcutSearchNewLine": "改行",
         "sendShortcutSearchShortcut": "キーボードショートカット",
+        "escapeToStopTitle": "Esc で停止",
+        "escapeToStopCopy": "メッセージ欄で Esc を何回押すと Agent を停止するかを選びます。停止ボタンは常に 1 回のクリックで停止します。",
+        "escapeToStopOptionStop": "1 回押す",
+        "escapeToStopOptionConfirm": "2 回押す",
+        "escapeToStopOptionIgnore": "何もしない",
+        "escapeToStopSearchEscape": "エスケープ",
+        "escapeToStopSearchStop": "停止",
+        "escapeToStopSearchTwice": "2 回押す",
+        "escapeToStopSearchNothing": "何もしない",
         "followUpBehaviorCopy": "ターンの終了までメッセージと画像を待機させます。Cmd/Ctrl+Enter で 1 件だけ逆の動作にします。入力欄が空の場合は、最初の待機メッセージをすぐに送信します。",
         "inlineVisualsTitle": "インライン表示",
         "inlineVisualsCopy": "新規チャットで、Agent がグラフ、図、モックアップを含められるようにします。",
@@ -25971,10 +25981,6 @@
       "hostUpdateRequired": "Jira のタイトルを生成するには、更新された Orca サーバーが必要です。Jira 接続のホストを更新して、再試行してください。",
       "generating": "タイトルを生成しています。クリックして停止します。",
       "failed": "説明から概要を生成できませんでした。"
-    },
-    "agentCombobox": {
-      "clearSelection": "Agent の選択をクリア",
-      "startInTerminal": "ターミナルで {{value0}} を開始します"
     },
     "newWorkspace": {
       "agentOptional": "Agent [任意]",
@@ -30932,7 +30938,11 @@
     "bots": "ボット",
     "models": "モデル",
     "searchBotsAndModels": "ボットとモデルを検索",
-    "countMore": "ほか {{count}} 件"
+    "countMore": "ほか {{count}} 件",
+    "showFewer": "表示数を減らす",
+    "jumpTo": "移動先",
+    "runsOn": "実行に使用",
+    "botOwnSettings": "モデルと推論は各ボットの設定で指定します。"
   },
   "wslMove": {
     "entry": {
@@ -35618,6 +35628,12 @@
       "sessionRefused": "「{{automation}}」を開始できませんでした。",
       "askedYou": "{{bot}} から質問があります",
       "accessAsked": "{{person}} が {{bot}} の利用をリクエストしました",
+      "answerNotSent": "{{bot}} の回答が {{app}} に届きませんでした",
+      "answerRefused": "{{app}} に拒否されました。回答は Orca にあります。",
+      "answerLate": "{{app}} がまだ受け付けていません。Orca は 1 日の間、送信を試み続けます。",
+      "answerTooOld": "{{app}} が 1 日以内に受け付けませんでした。回答は Orca にあります。",
+      "answerMayMiss": "{{app}} で {{bot}} の回答の一部が欠けている可能性があります",
+      "answerUnsure": "{{app}} が次の部分の受信を確認しませんでした:",
       "webhookNeedsLook": "{{bot}} の Webhook を確認してください",
       "webhookRefusals": "「{{automation}}」は直近 10 分間に {{refused}} 件の呼び出しを拒否しました。想定外であれば一時停止してください。",
       "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。",
@@ -35941,8 +35957,18 @@
       "removeNote": "ログイン情報が削除され、そこからは誰も {{name}} に依頼できなくなります。プラグインはインストールされたままです。",
       "removeConfirm": "削除",
       "removeFailed": "{{app}} を削除できませんでした。",
+      "unreachable": "現在 {{app}} に接続できません。Orca は再試行を続けます。",
       "through": "プラグイン {{plugin}} 経由",
-      "removeAction": "{{app}} を削除…"
+      "removeAction": "{{app}} を削除…",
+      "notRunning": "プラグイン {{plugin}} は実行されていません。",
+      "loginRejected": "{{service}} がそのログイン情報を受け付けませんでした。",
+      "otherAccount": "そのログイン情報は別のアカウントのものです。",
+      "signedOut": "{{app}} が {{name}} をログアウトさせました。続けるには再接続してください。",
+      "blocked": "{{app}} が {{name}} のアクセスを許可していません。",
+      "loginLost": "保存されたログイン情報がありません。続けるには再接続してください。",
+      "credentialsUnreadable": "{{host}} に保存されたプラグインのチャットアプリのログイン情報を読み取れませんでした。別の Orca が保存した可能性があります。もう一度設定すると、このコンピューターのすべての Agent について、すべてのログイン情報を入力し直す必要があります。",
+      "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループでメンションしてください。メッセージに返信して続けられます。",
+      "says": "{{app}} からのメッセージ: {{text}}"
     },
     "lark": {
       "setup": {

@@ -1,7 +1,9 @@
 import { Component, createRef, type ReactNode } from 'react'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
-import type { SidebarThread } from '../thread-record'
-import { NO_PROJECT_MORE_KEY, type ThreadListRow } from './unified-thread-rows'
+import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { launchPaneKey, type SidebarThread } from '../thread-record'
+import { plainTerminalKey } from './plain-terminal-threads'
+import type { ThreadListRow } from './unified-thread-rows'
 
 type Props = {
   scroller: HTMLElement | null
@@ -9,6 +11,9 @@ type Props = {
   active: readonly SidebarThread[]
   snoozed: readonly SidebarThread[]
   archived: readonly SidebarThread[]
+  groupBy: UnifiedSidebarView['threadGroupBy']
+  /** The thread in front, which the list shows even where it would leave it out. */
+  frontKey: string | undefined
   children: ReactNode
 }
 type Drawn = {
@@ -29,6 +34,8 @@ const TIMING = { duration: 150, easing: 'ease-out' } as const
 const MAX_CHANGED_THREADS = 8
 // A row that passes this many others would cross the list; it fades instead.
 const LONG_MOVE_ROWS = 3
+// How far rows slide down as they enter with no row above to follow.
+const ENTER_TRAVEL_PX = 40
 const COPIED_STYLES = ['opacity', 'color', 'background-color']
 // What finds the live rows must not find a copy of one.
 const LIVE_ATTRIBUTES = [
@@ -85,60 +92,64 @@ function copyRow(row: HTMLElement, fading: boolean): HTMLElement {
   return copy
 }
 
+function sharesThread(from: readonly SidebarThread[], to: readonly SidebarThread[]): boolean {
+  if (!from.length || !to.length) {
+    return false
+  }
+  const keys = new Set(from.map((thread) => thread.paneKey))
+  return to.some((thread) => keys.has(thread.paneKey))
+}
+
 function movedBetweenSections(before: Props, after: Props): boolean {
   const archivedChanged = before.archived !== after.archived
   const snoozedChanged = before.snoozed !== after.snoozed
   if (!archivedChanged && !snoozedChanged) {
     return false
   }
-  const joins = (from: readonly SidebarThread[], to: readonly SidebarThread[]): boolean => {
-    if (!from.length || !to.length) {
-      return false
-    }
-    const keys = new Set(from.map((thread) => thread.paneKey))
-    return to.some((thread) => keys.has(thread.paneKey))
-  }
   return (
     (snoozedChanged &&
-      (joins(before.snoozed, after.active) || joins(after.snoozed, before.active))) ||
+      (sharesThread(before.snoozed, after.active) || sharesThread(after.snoozed, before.active))) ||
     (archivedChanged &&
-      (joins(before.active, after.archived) || joins(after.active, before.archived))) ||
+      (sharesThread(before.active, after.archived) ||
+        sharesThread(after.active, before.archived))) ||
     (archivedChanged &&
       snoozedChanged &&
-      (joins(before.snoozed, after.archived) || joins(after.snoozed, before.archived)))
+      (sharesThread(before.snoozed, after.archived) ||
+        sharesThread(after.snoozed, before.archived)))
   )
 }
 
+const namesTab = ({ paneKey, tab }: SidebarThread): boolean =>
+  paneKey === launchPaneKey(tab.id) || paneKey === plainTerminalKey(tab.id)
+
+/** A terminal's row changes keys once its agent reports, but is still the same row. */
+const sameRow = (before: ThreadListRow, after: ThreadListRow): boolean =>
+  motionKey(before) === motionKey(after) ||
+  (before.kind === 'thread' &&
+    after.kind === 'thread' &&
+    before.archived === after.archived &&
+    before.snoozed === after.snoozed &&
+    before.thread.tab.id === after.thread.tab.id &&
+    (namesTab(before.thread) || namesTab(after.thread)))
+
 const sameOrder = (before: readonly ThreadListRow[], after: readonly ThreadListRow[]): boolean =>
-  before.length === after.length &&
-  before.every((row, index) => motionKey(row) === motionKey(after[index]))
+  before.length === after.length && before.every((row, index) => sameRow(row, after[index]))
 
 /** The user opened or closed a part of the list, or grouped it another way. */
-function changedView(before: readonly ThreadListRow[], after: readonly ThreadListRow[]): boolean {
-  const old = new Map<string, boolean>()
-  let hasGroup = false
-  for (const row of before) {
-    if (row.kind === 'header' || row.kind === 'more') {
-      old.set(row.key, row.kind === 'header' ? !row.folded : row.open)
-      hasGroup ||= row.key !== NO_PROJECT_MORE_KEY
-    }
+function changedView(before: Props, after: Props): boolean {
+  if (before.groupBy !== after.groupBy) {
+    return true
   }
-  let sharedGroup = false
-  for (const row of after) {
-    if (row.kind !== 'header' && row.kind !== 'more') {
-      continue
-    }
-    const previous = old.get(row.key)
-    if (previous !== undefined && previous !== (row.kind === 'header' ? !row.folded : row.open)) {
-      return true
-    }
-    // Crossing the cap without a project doesn't change the grouping.
-    if (row.key !== NO_PROJECT_MORE_KEY) {
-      hasGroup = true
-      sharedGroup ||= previous !== undefined
-    }
-  }
-  return hasGroup && !sharedGroup
+  const openParts = (rows: readonly ThreadListRow[]): (readonly [string, boolean])[] =>
+    rows.flatMap((row) =>
+      row.kind === 'header'
+        ? [[row.key, !row.folded] as const]
+        : row.kind === 'more'
+          ? [[row.key, row.open] as const]
+          : []
+    )
+  const old = new Map(openParts(before.rows))
+  return openParts(after.rows).some(([key, open]) => (old.get(key) ?? open) !== open)
 }
 
 /** A thread came, went or changed places. Going to another workspace can also add or drop a row, and must stay free. */
@@ -150,15 +161,22 @@ function movedThreads(before: Props, after: Props): boolean {
   const wasShown = new Set(old)
   const isShown = new Set(now)
   const kept = now.filter((key) => wasShown.has(key))
-  if (kept.length === 0) {
+  // With no row in common, only a thread the list already knew tells a change from a load or a filter.
+  if (
+    kept.length === 0 &&
+    !sharesThread(before.active, after.active) &&
+    !sharesThread(before.archived, after.archived)
+  ) {
     return false
   }
   const stayed = old.filter((key) => isShown.has(key))
   if (kept.some((key, index) => key !== stayed[index])) {
     return true
   }
-  const existed = new Set(before.active.map((thread) => thread.paneKey))
-  const exists = new Set(after.active.map((thread) => thread.paneKey))
+  // While the same thread is in front, one that shows up or hides did so by itself, as from a folded group.
+  const sameFront = before.frontKey === after.frontKey
+  const existed = new Set(sameFront ? [] : before.active.map((thread) => thread.paneKey))
+  const exists = new Set(sameFront ? [] : after.active.map((thread) => thread.paneKey))
   const changed =
     now.filter((key) => !wasShown.has(key) && !existed.has(key)).length +
     old.filter((key) => !isShown.has(key) && !exists.has(key)).length
@@ -208,7 +226,7 @@ export class ThreadListMotion extends Component<Props, Record<string, never>, Be
     const changedSections = movedBetweenSections(previous, this.props)
     if (
       (!changedSections &&
-        (changedView(previous.rows, rows) || !movedThreads(previous, this.props))) ||
+        (changedView(previous, this.props) || !movedThreads(previous, this.props))) ||
       readPrefersReducedMotion()
     ) {
       return null
@@ -287,7 +305,7 @@ export class ThreadListMotion extends Component<Props, Record<string, never>, Be
   ): void {
     // A row that comes or goes travels with the row above it.
     const shifts = new Map<string, number>()
-    let shift = 0
+    let shift = -ENTER_TRAVEL_PX
     for (const [key, node, box] of placed) {
       const old = drawn.get(key)
       const from = old?.stays ? old : undefined

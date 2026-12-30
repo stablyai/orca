@@ -4114,7 +4114,10 @@
       "noConflicts": "没有冲突"
     },
     "checkStatus": {
-      "cancelled": "已取消"
+      "cancelled": "已取消",
+      "actionRequired": "需要操作",
+      "checksNeedAction_other": "{{count}} 项检查需要处理",
+      "checksNeedAction_one": "{{count}} 项检查需要处理"
     },
     "prSidebarCreateEmptyState": {
       "branchNotLinked": "{{branch}} 未关联到开放的 PR",
@@ -10765,6 +10768,19 @@
       "resolved": "{{author}} 的评论已被标记为已解决",
       "spam": "{{author}} 的评论已被标记为垃圾内容",
       "hidden": "{{author}} 的已隐藏评论"
+    }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "连接中",
+      "disconnected": "已断开",
+      "error": "需要处理",
+      "provisioning": "预配中",
+      "resumeFailed": "恢复失败",
+      "setupFailed": "配置失败",
+      "suspended": "已挂起",
+      "update": "需要更新",
+      "waking": "唤醒中"
     }
   }
 }
