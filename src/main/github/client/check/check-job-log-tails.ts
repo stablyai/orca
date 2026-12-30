@@ -78,21 +78,16 @@ export async function attachFailedJobLogTails(
   assertCheckLogActive(signal, context.deadlineAt)
   for (const job of jobs) {
     job.logTail = null
-    delete job.logState
   }
-  const eligibleFailedJobs = jobs.filter((job) => {
-    const state = job.conclusion ?? job.status
-    return (
-      job.id !== null && Number.isSafeInteger(job.id) && job.id > 0 && isCheckJobFailureState(state)
-    )
-  })
-  // Only failed jobs beyond the per-check cap were omitted from log downloads.
-  for (const job of eligibleFailedJobs.slice(PR_CHECK_LOG_TAIL_JOB_LIMIT)) {
+  const failedJobs = jobs.filter((job) => isCheckJobFailureState(job.conclusion ?? job.status))
+  for (const job of failedJobs) {
     job.logState = 'not_requested'
   }
-  const failedJobs = eligibleFailedJobs.slice(0, PR_CHECK_LOG_TAIL_JOB_LIMIT)
+  const jobsToDownload = failedJobs
+    .filter((job) => job.id !== null && Number.isSafeInteger(job.id) && job.id > 0)
+    .slice(0, PR_CHECK_LOG_TAIL_JOB_LIMIT)
 
-  for (const job of failedJobs) {
+  for (const job of jobsToDownload) {
     assertCheckLogActive(signal, context.deadlineAt)
     if (job.id === null) {
       continue
