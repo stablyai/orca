@@ -335,16 +335,32 @@ it('ignores a stale close after a hosted page reclaims its port on a replacement
   }
 })
 
-it('replays pages changed while the core was down before accepting another page request', async () => {
+it('replays hosted pages after core loss and repairs a lost close on the next change', async () => {
   const { hostedBrowserReady, hostedBrowserDisconnected, hostedPagesChanged } =
     await import('../backend-desktop/backend-hosted-browser-control')
   const { createHostedBrowserSockets } = await import('./backend-hosted-browser')
   const { port1, port2 } = new MessageChannel()
   const main = new BackendPortRpc(wrap(port1), 'main', async () => null)
+  let loseClose = true
   const core: BackendPortRpc = new BackendPortRpc(
     wrap(port2),
     'core',
-    async (method, params, signal) => (method === 'barrier' ? null : sockets.invoke(params, signal))
+    async (method, params, signal) => {
+      if (method === 'barrier') {
+        return null
+      }
+      if (
+        loseClose &&
+        params &&
+        typeof params === 'object' &&
+        'op' in params &&
+        params.op === 'changes'
+      ) {
+        loseClose = false
+        throw new Error('Publication refused')
+      }
+      return sockets.invoke(params, signal)
+    }
   )
   const sockets = createHostedBrowserSockets('', core, async () => false)
   const pages = ['one', 'two']
@@ -358,10 +374,16 @@ it('replays pages changed while the core was down before accepting another page 
     expect(sockets.hostsBrowserPage('server', 'two')).toBe(true)
     expect(sockets.browserHostClientId('server')).toBe('client')
     pages.pop()
-    hostedPagesChanged(read)
+    hostedPagesChanged(read, ['server', 'two', false])
+    await Promise.resolve()
+    await main.call('barrier', {})
+    expect(sockets.hostsBrowserPage('server', 'two')).toBe(true)
+    pages.push('three')
+    hostedPagesChanged(read, ['server', 'three', true])
     await Promise.resolve()
     await main.call('barrier', {})
     expect(sockets.hostsBrowserPage('server', 'two')).toBe(false)
+    expect(sockets.hostsBrowserPage('server', 'three')).toBe(true)
     expect([...sockets.heldBrowserEnvironments()]).toEqual(['server'])
   } finally {
     hostedBrowserDisconnected(main)

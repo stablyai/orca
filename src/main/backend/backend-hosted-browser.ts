@@ -2,6 +2,7 @@ import {
   HOSTED_BROWSER_EVENT,
   type HostedCall,
   type HostedPages,
+  type HostedPageChange,
   type HostedEvent,
   type HostedServer
 } from '#shared/backend/backend-hosted-browser'
@@ -38,6 +39,17 @@ type Handle = {
   stop: () => void
   subscription?: RemoteRuntimeTransportSubscription
   route?: PairedRuntimeBrowserNetworkRoute
+}
+
+function applyPageChanges(pages: Map<string, Set<string>>, changes: HostedPageChange[]) {
+  for (const [environmentId, page, held] of changes) {
+    const ids = pages.get(environmentId)
+    if (held) {
+      ids?.add(page)
+    } else {
+      ids?.delete(page)
+    }
+  }
 }
 
 export function createHostedBrowserSockets(
@@ -81,7 +93,13 @@ export function createHostedBrowserSockets(
 
   async function invoke(params: unknown, signal: AbortSignal) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only the desktop control port sends these operations.
-    const call = params as HostedCall | ({ op: 'pages' } & HostedPages)
+    const call = params as
+      | HostedCall
+      | ({ op: 'pages' } & HostedPages)
+      | { op: 'changes'; changes: HostedPageChange[] }
+    if (call.op === 'changes') {
+      return applyPageChanges(pages, call.changes)
+    }
     if (call.op === 'pages') {
       const next = new Map<string, Set<string>>()
       let added = false

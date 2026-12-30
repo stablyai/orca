@@ -1,4 +1,4 @@
-import type { HostedPages } from '#shared/backend/backend-hosted-browser'
+import type { HostedPages, HostedPageChange } from '#shared/backend/backend-hosted-browser'
 import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { PairedRuntimeTunnelSubscribe } from '../../network/execution-routes/paired-runtime-browser-network-transport'
 import { BROWSER_CLIENT_PROFILE_SWITCH_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-profile-switch-protocol'
@@ -90,7 +90,7 @@ type ProductionBrowserClientHostStart = PairedRuntimeBrowserClientHostStart &
     sockets?: {
       viewHost?: string
       viewer: BrowserRouteViewer
-      hostedPagesChanged(read: () => HostedPages): void
+      hostedPagesChanged(read: () => HostedPages, change?: HostedPageChange): void
       hostedLease(server: PairedRuntimeBrowserClientHostStart): PairedRuntimeTunnelSubscribe
       hostedRoute(
         server: PairedRuntimeBrowserClientHostStart,
@@ -154,8 +154,16 @@ const browserClientHosts =
         initialInput: input,
         createRoutes: (next, authority) => createNetworkRoutes(next, authority, input.viewer),
         createExecutor: (next, { retainNetworkRoute, onPageUnavailable }) => {
+          const { sockets, environmentId } = input
           executor = new BrowserClientPageCommandExecutor({
-            onHostedPagesChanged: publishPages,
+            onHostedPagesChanged: sockets
+              ? (page): void =>
+                  sockets.hostedPagesChanged(readPages, [
+                    environmentId,
+                    page,
+                    browserClientHosts.hostsPage(environmentId, page)
+                  ])
+              : undefined,
             orcaProfileId: next.orcaProfileId,
             authorityConnectionIdentity: next.authorityConnectionIdentity,
             pairingAuthorityConnectionIdentity: next.pairingAuthorityConnectionIdentity,
@@ -185,6 +193,9 @@ const browserClientHosts =
               read: () => executor?.hostedPageIds() ?? [],
               viewHost: input.sockets.viewHost
             })
+            if (clientHostRouteIdentities.has(input.environmentId)) {
+              publishPages?.()
+            }
           }
           return executor
         },
@@ -296,6 +307,11 @@ export async function startPairedRuntimeBrowserClientHost(options: {
   })
   if (options.isCurrent && !options.isCurrent()) {
     throw new Error('browser_client_host_pairing_changed')
+  }
+  const reader = sockets && pageReaders.get(options.environment.id)
+  if (sockets && reader && reader.viewHost !== sockets.viewHost) {
+    reader.viewHost = sockets.viewHost
+    publishPages?.()
   }
   const previous = clientHostRouteIdentities.get(options.environment.id)
   // An in-flight cookie clear uses object identity to detect route replacement.

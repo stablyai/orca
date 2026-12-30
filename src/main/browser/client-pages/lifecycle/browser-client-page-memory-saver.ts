@@ -327,7 +327,7 @@ export class BrowserClientPageMemorySaver implements BrowserClientPageMemoryOwne
 }
 
 // Observe both live and freed keys, including changes outside command dispatch.
-export function hostedPageMap<T>(changed?: () => void): Map<string, T> {
+export function hostedPageMap<T>(changed?: (page: string) => void): Map<string, T> {
   if (!changed) {
     return new Map()
   }
@@ -336,7 +336,7 @@ export function hostedPageMap<T>(changed?: () => void): Map<string, T> {
       const added = !this.has(key)
       super.set(key, value)
       if (added) {
-        changed?.()
+        changed?.(key)
       }
       return this
     }
@@ -344,13 +344,12 @@ export function hostedPageMap<T>(changed?: () => void): Map<string, T> {
       if (!super.delete(key)) {
         return false
       }
-      changed?.()
+      changed?.(key)
       return true
     }
     override clear() {
-      if (this.size) {
-        super.clear()
-        changed?.()
+      for (const key of this.keys()) {
+        this.delete(key)
       }
     }
   })()
