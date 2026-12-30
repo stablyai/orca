@@ -108,7 +108,7 @@ function AntigravityUnlistedAccount({
   state: AntigravityAccountState | null
 }): React.JSX.Element {
   const t = useTranslate()
-  const { limits, footer } = usage
+  const { limits } = usage
   // Without a login there is no account to name, and refreshing can't bring its usage.
   const signedOut =
     state?.currentAccount === null &&
@@ -120,7 +120,6 @@ function AntigravityUnlistedAccount({
     <AccountSwitchRowItem
       label={t('accounts.antigravity.notSignedIn', 'Not signed in')}
       active={false}
-      footer={footer}
       onSelect={(event) => event.preventDefault()}
     />
   ) : (
