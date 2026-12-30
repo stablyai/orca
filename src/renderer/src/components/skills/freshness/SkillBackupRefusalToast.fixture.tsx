@@ -6,7 +6,7 @@ import { Toaster } from '../../ui/sonner'
 import type {
   BundledSkillInstallResult,
   BundledSkillOpOutcome
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import {
   reportPreservedEdits,

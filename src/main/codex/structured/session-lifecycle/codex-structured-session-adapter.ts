@@ -1,3 +1,6 @@
+import { CodexSharedServerLease } from '../../app-server/shared-servers/codex-shared-server-lease'
+import { mapSettledWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import type { AgentSessionCloseObserver } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-stop'
 import * as codexGoneRun from '../threads/codex-gone-run-catch-up'
 import { createCodexMcpApps } from '../mcp-apps/codex-mcp-apps'
 import { copyCodexConversation } from '../../codex-conversation-copy'
@@ -28,7 +31,10 @@ import { createCodexStructuredNotificationRetry } from './codex-structured-notif
 import { acquireCodexStructuredSession } from '../acquisition/codex-structured-session-acquire'
 import * as requestEndWait from '../turns/codex-request-end-wait'
 import { changeCodexThreadGoalWithSettings } from '../threads/codex-structured-thread-goal'
-import { runCodexBackgroundWorkProbes } from '../background-work/codex-background-terminals'
+import {
+  listCodexThreadBackgroundTerminals,
+  runCodexBackgroundWorkProbes
+} from '../background-work/codex-background-terminals'
 import * as backgroundStops from '../background-work/codex-background-task-stops'
 import * as prompts from '../prompts/codex-structured-prompt-ownership'
 import { renameCodexProviderSession } from './codex-provider-session-rename'
@@ -335,8 +341,34 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
   prepareChatDelete: NonNullable<SessionAdapter['prepareChatDelete']> = (id, roots) =>
     prepareCodexSessionDelete(this.sessions.get(id), roots, this.deps.requestTimeoutMs)
 
-  closeSession: NonNullable<SessionAdapter['closeSession']> = (sessionId, observeClose) =>
-    this.teardown.close(sessionId, observeClose)
+  closeSession: NonNullable<SessionAdapter['closeSession']> = (id, observeClose, options) =>
+    options?.forMove && process.platform === 'win32'
+      ? this.closeForMoveOnWindows(id, observeClose)
+      : this.teardown.close(id, observeClose)
+
+  /** A command can outlive its terminal here, and a shared server then stops listing it. An interrupted
+   *  turn may also have started one Codex never reported, so only a chat at rest leaves none behind. */
+  private async closeForMoveOnWindows(id: string, observeClose?: AgentSessionCloseObserver) {
+    const session = this.sessions.get(id)
+    const lease = session?.connection
+    if (!session || !(lease instanceof CodexSharedServerLease)) {
+      return this.teardown.close(id, observeClose)
+    }
+    const threads = [...lease.threads].filter((thread) => lease.liveThreads.has(thread))
+    const lists = await mapSettledWithConcurrency(threads, 8, (thread) =>
+      listCodexThreadBackgroundTerminals(lease, thread, this.deps.requestTimeoutMs)
+    )
+    const work = session.backgroundTasks.relayOpenWork(!!session.activeTurnIds?.size)
+    const quiet =
+      threads.includes(session.threadId) &&
+      !session.dispatchPending &&
+      !work.turn.length &&
+      !work.command.length &&
+      lists.every((list) => list.status === 'fulfilled' && list.value?.length === 0)
+    return this.teardown.close(id, (evidence) =>
+      observeClose?.(quiet ? evidence : { ...evidence, workload: 'unverifiable' })
+    )
+  }
   forceCloseSession: NonNullable<SessionAdapter['forceCloseSession']> = (sessionId, observeClose) =>
     this.teardown.forceClose(sessionId, observeClose)
   disposeSession: NonNullable<SessionAdapter['disposeSession']> = this.closeSession
