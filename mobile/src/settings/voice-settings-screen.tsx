@@ -237,6 +237,7 @@ export default function VoiceSettingsScreen({
         return
       }
       setBusyAction({ modelId: model.id, type: 'select' })
+      setError(null)
       setModelFailure(null)
       const result = await sendChange(() =>
         operations.configure({ enabled: true, modelId: model.id })
@@ -259,6 +260,7 @@ export default function VoiceSettingsScreen({
       }
       requestEpoch.current += 1
       setBusyAction({ modelId: model.id, type: 'download' })
+      setError(null)
       setModelFailure(null)
       try {
         await operations.download(model.id)
@@ -279,6 +281,7 @@ export default function VoiceSettingsScreen({
       }
       const deletedSelectedModel = setup?.selectedModelId === model.id
       setBusyAction({ modelId: model.id, type: 'delete' })
+      setError(null)
       setModelFailure(null)
       const result = await sendChange(() => operations.delete(model.id))
       if (!result.ok) {
