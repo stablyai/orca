@@ -6,7 +6,7 @@ import {
   takeProviderRelayHandedBack
 } from '../../../provider-relay/app-provider-relays'
 import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { isUnansweredHandedOverSubmission } from '../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import type { StructuredAgentSessionEndedEvent } from '../providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderChild } from '../host/structured-agent-session-host-types'

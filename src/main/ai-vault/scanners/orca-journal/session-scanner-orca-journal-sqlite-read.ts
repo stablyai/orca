@@ -1,10 +1,7 @@
 import { existsSync } from 'node:fs'
-import {
-  isAiVaultAgent,
-  type AiVaultSession
-} from '../../../../shared/ai-vault/contracts/ai-vault-types'
-import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { isAiVaultAgent, type AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { buildOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
+import { extractString } from '#shared/text/trimmed-string'
 import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
 import { tableExists } from '../../../sqlite/sqlite-schema-probes'

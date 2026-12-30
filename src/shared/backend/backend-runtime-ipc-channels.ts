@@ -52,7 +52,10 @@ import {
   CATALOG_BROADCASTS
 } from './backend-worktree-ipc-channels'
 
+import { STAR_NAG_IPC_CHANNELS } from '../feature-education/star-nag/star-nag-channels'
+
 export const BACKEND_CORE_IPC_INVOKE_CHANNELS = [
+  ...STAR_NAG_IPC_CHANNELS,
   ...BACKEND_CATALOG_IPC_INVOKE_CHANNELS,
   'automations:listExternalManagerForOwner',
   'automations:runExternalActionForOwner',
