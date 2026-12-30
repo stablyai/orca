@@ -103,7 +103,7 @@ orca orchestration worker-show --dispatch <dispatchId>
 orca orchestration worker-read --dispatch <dispatchId> --limit 50
 orca orchestration worker-stop --dispatch <dispatchId>
 # After an accepted worker_done: reuse the same terminal for a follow-up Dispatch, or release it
-# (archives inspectable output, then closes only that coordinator-owned agent terminal):
+# (closes only that coordinator-owned agent terminal):
 orca orchestration worker-release --dispatch <dispatchId>
 # Keep a worker open after it finishes (or start it with worker-start --keep-open):
 orca orchestration worker-keep-open --dispatch <dispatchId>
@@ -123,7 +123,7 @@ If the user turns on **Let coordinators approve worker permission prompts** in O
 orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reason "<reason>"
 ```
 
-Do not leave completed worker terminals open just to re-read output — use `worker-read` after `worker-release`. Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
+Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
 
 ## Federated workers (optional)
 

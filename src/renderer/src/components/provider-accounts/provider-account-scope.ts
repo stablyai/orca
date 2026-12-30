@@ -22,21 +22,21 @@ function remoteServerScopeLabel(serverName: string | null, t: Translate): string
 
 function providerHostScopeLabel(
   target: RuntimeClientTarget,
-  serverName: string | null,
+  hostName: string | null,
   t: Translate
 ): string {
   return target.kind === 'environment'
-    ? remoteServerScopeLabel(serverName, t)
-    : translateLocalExecutionHostLabel(getLocalExecutionHostLabel())
+    ? remoteServerScopeLabel(hostName, t)
+    : (hostName ?? translateLocalExecutionHostLabel(getLocalExecutionHostLabel()))
 }
 
 export function getProviderAccountScope(
   target: RuntimeClientTarget,
-  serverName: string | null,
+  hostName: string | null,
   t: Translate = translate
 ): ProviderHostScope {
   return {
-    label: providerHostScopeLabel(target, serverName, t),
+    label: providerHostScopeLabel(target, hostName, t),
     description:
       target.kind === 'environment'
         ? t(
