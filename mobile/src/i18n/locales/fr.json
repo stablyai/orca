@@ -10797,6 +10797,7 @@
     "antigravityMultipleSignInRequests": "Antigravity a lancé plus d’une demande de connexion Google.",
     "orcaAccountOrgPolicyInvalid": "Cet appareil dispose d’une stratégie d’organisation non valide ({{error}}). Contactez votre administrateur informatique.",
     "orcaAccountOrgNotApproved": "Cet appareil est géré par votre organisation. Connectez-vous avec un compte appartenant à une organisation approuvée.",
+    "folderInaccessible": "Impossible d’accéder au dossier : {{path}}. Vérifiez ses autorisations et réessayez.",
     "claudeLoginAlreadyUsed": "Vous vous êtes connecté en tant que {{login}}, déjà utilisé par un autre compte Claude. Reconnectez-vous en tant que {{account}}.",
     "claudeLoginMismatch": "Vous vous êtes connecté en tant que {{login}}, et non {{account}}. Reconnectez-vous en tant que {{account}}, ou ajoutez-le comme nouveau compte.",
     "claudeAccountAlreadyAdded": "Ce compte Claude est déjà ajouté.",

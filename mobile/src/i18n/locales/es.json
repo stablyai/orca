@@ -10797,6 +10797,7 @@
     "antigravityMultipleSignInRequests": "Antigravity inició más de una solicitud de inicio de sesión con Google.",
     "orcaAccountOrgPolicyInvalid": "Este dispositivo tiene una política de organización no válida ({{error}}). Ponte en contacto con tu administrador de TI.",
     "orcaAccountOrgNotApproved": "Este dispositivo está administrado por tu organización. Inicia sesión con una cuenta que pertenezca a una organización aprobada.",
+    "folderInaccessible": "No se puede acceder a la carpeta: {{path}}. Comprueba sus permisos y vuelve a intentarlo.",
     "claudeLoginAlreadyUsed": "Has iniciado sesión como {{login}}, que ya usa otra cuenta de Claude. Vuelve a iniciar sesión como {{account}}.",
     "claudeLoginMismatch": "Has iniciado sesión como {{login}}, no como {{account}}. Vuelve a iniciar sesión como {{account}} o añádela como una cuenta nueva.",
     "claudeAccountAlreadyAdded": "Esta cuenta de Claude ya está añadida.",

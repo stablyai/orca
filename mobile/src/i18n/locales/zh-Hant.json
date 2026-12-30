@@ -10509,6 +10509,7 @@
     "antigravityMultipleSignInRequests": "Antigravity 發出了多個 Google 登入要求。",
     "orcaAccountOrgPolicyInvalid": "此裝置的組織原則無效（{{error}}）。請聯絡你的 IT 管理員。",
     "orcaAccountOrgNotApproved": "此裝置由你的組織管理。請使用屬於已核准組織的帳戶登入。",
+    "folderInaccessible": "無法存取資料夾：{{path}}。請檢查權限後再試一次。",
     "claudeLoginAlreadyUsed": "你登入的 {{login}} 已由另一個 Claude 帳戶使用。請以 {{account}} 重新登入。",
     "claudeLoginMismatch": "你登入的是 {{login}}，不是 {{account}}。請以 {{account}} 重新登入，或另行新增剛登入的帳戶。",
     "claudeAccountAlreadyAdded": "此 Claude 帳戶已經新增過了。",

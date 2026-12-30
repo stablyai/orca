@@ -12,6 +12,7 @@ import {
 import type { Store } from '../../persistence/loading-store/store'
 import { isFolderRepo } from '../../../shared/repository/repo-kind'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import { gitRepoAccessDenied } from '../../git/repositories/discovery/git-repo-access-denied'
 import {
   getGitRepoRootAsync,
   inspectGitRepoAccessAsync
@@ -89,6 +90,10 @@ export async function proveRepoKindChange(
   await refuseWslHostWindowsDrivePath(repo.path)
   const { conversion, ownershipError } = await inspectFolderToGitConversion(repo.path)
   if (!conversion) {
+    const denied = ownershipError ? null : await gitRepoAccessDenied(repo.path)
+    if (denied) {
+      throw denied
+    }
     throw new Error(
       ownershipError ??
         `${repo.path} isn't the top folder of a Git repository, so this project's type was not changed.`

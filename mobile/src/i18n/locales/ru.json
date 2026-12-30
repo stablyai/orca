@@ -10937,6 +10937,7 @@
     "antigravityMultipleSignInRequests": "Antigravity запустил более одного запроса входа через Google.",
     "orcaAccountOrgPolicyInvalid": "На этом устройстве задана недопустимая политика организации ({{error}}). Обратитесь к ИТ-администратору.",
     "orcaAccountOrgNotApproved": "Это устройство управляется вашей организацией. Войдите с аккаунтом, принадлежащим одобренной организации.",
+    "folderInaccessible": "Нет доступа к папке: {{path}}. Проверьте права доступа и повторите попытку.",
     "claudeLoginAlreadyUsed": "Вы вошли как {{login}}, который уже используется другой учётной записью Claude. Войдите снова как {{account}}.",
     "claudeLoginMismatch": "Вы вошли как {{login}}, а не {{account}}. Войдите снова как {{account}} или добавьте учётную запись, в которую вы вошли, как новую.",
     "claudeAccountAlreadyAdded": "Эта учётная запись Claude уже добавлена.",

@@ -10575,6 +10575,7 @@
     "antigravityMultipleSignInRequests": "Antigravity が複数の Google サインイン要求を開始しました。",
     "orcaAccountOrgPolicyInvalid": "このデバイスの組織ポリシーが無効です（{{error}}）。IT 管理者にお問い合わせください。",
     "orcaAccountOrgNotApproved": "このデバイスは組織によって管理されています。承認された組織に属するアカウントでサインインしてください。",
+    "folderInaccessible": "フォルダーにアクセスできません: {{path}}。権限を確認して、もう一度お試しください。",
     "claudeLoginAlreadyUsed": "{{login}} としてサインインしましたが、このログインは別の Claude アカウントですでに使用されています。{{account}} としてもう一度サインインしてください。",
     "claudeLoginMismatch": "{{login}} としてサインインしましたが、{{account}} ではありません。{{account}} としてもう一度サインインするか、新しいアカウントとして追加してください。",
     "claudeAccountAlreadyAdded": "この Claude アカウントはすでに追加されています。",
