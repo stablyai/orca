@@ -87,12 +87,10 @@ export function agentLaunchChoiceUpdates(
       [agent]: result.userArgs
     }),
     // An explicit pick is stored even when it equals the inherited value, so a later global change can't move it.
-    ...(permissionPatch !== undefined || nextPermission !== permissionMode
-      ? applyAgentPermissionOverrides(
-          settings,
-          [agent],
-          permissionPatch === 'default' ? 'default' : nextPermission
-        )
-      : {})
+    ...(permissionPatch === 'default'
+      ? applyAgentPermissionOverrides(settings, [agent], 'default')
+      : nextPermission === permissionPatch || nextPermission !== permissionMode
+        ? applyAgentPermissionOverrides(settings, [agent], nextPermission)
+        : {})
   }
 }
