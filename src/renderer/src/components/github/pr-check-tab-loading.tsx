@@ -8,7 +8,7 @@ const fade = 'animate-in fade-in-0 fill-mode-backwards delay-150 motion-reduce:a
 /** The compact header's one-line summary slot while the first read runs. */
 export function PRChecksSummaryLineLoading(): React.JSX.Element {
   return (
-    <div aria-hidden="true" className={cn('flex h-4 items-center', fade)}>
+    <div aria-hidden="true" className={cn('flex h-4 w-0 min-w-full items-center', fade)}>
       <span className={cn(bar, 'h-2 w-24')} />
     </div>
   )

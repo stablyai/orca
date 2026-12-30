@@ -178,8 +178,8 @@ export function ChecksCompactHeader({
   const t = useTranslate()
   return (
     <div className="border-b border-border/50 px-3 py-2">
-      <div className="flex min-w-0 items-start gap-2">
-        <div className="flex min-w-0 flex-1 items-start gap-2">
+      <div className="flex min-w-0 flex-wrap items-start gap-2">
+        <div className="flex min-w-fit flex-1 items-start gap-2">
           {counts.pending > 0 && counts.failing === 0 ? (
             <SpinnerFrame className="mt-0.5">
               <SummaryIcon className={cn('block size-3.5', summaryColor)} />
@@ -192,7 +192,7 @@ export function ChecksCompactHeader({
               {t('auto.components.PullRequestPage.94d95cf1f7', 'Checks')}
             </div>
             {listLength > 0 || showSummary ? (
-              <div className="truncate text-[11px] leading-4 text-muted-foreground">
+              <div className="w-0 min-w-full truncate text-[11px] leading-4 text-muted-foreground">
                 {summaryLabel}
               </div>
             ) : summaryLoading ? (
@@ -200,7 +200,7 @@ export function ChecksCompactHeader({
             ) : null}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           {refreshAction}
           {(listLength > 0 || summaryLoading) && rerunAction}
         </div>
