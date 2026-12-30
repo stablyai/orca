@@ -209,7 +209,10 @@ export function botSessionHooks(runtime: OrcaRuntimeService): BotSessionHooks {
       line: async (sessionId, message, joins) => {
         const bot = botOfSession(runtime.parts.bots.records, sessionId)
         const [writer, needsYou] = await Promise.all([
-          writerLines.line(sessionId, message, joins),
+          writerLines.line(sessionId, message, joins).catch((error: unknown) => {
+            console.warn('[bots] could not read who wrote a message', error)
+            return null
+          }),
           bot ? notes.needsYouNote(sessionId, bot.id, message).catch(() => null) : null
         ])
         return writer && needsYou
