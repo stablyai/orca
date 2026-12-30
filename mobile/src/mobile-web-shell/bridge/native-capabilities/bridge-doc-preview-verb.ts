@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { isDocPreviewGrantId } from '../../../../../src/shared/document-preview/doc-preview-scheme'
+import { isDocPreviewGrantId } from '#shared/document-preview/doc-preview-scheme'
 
 export const BRIDGE_DOC_PREVIEW_VERB = 'native.doc.preview'
 

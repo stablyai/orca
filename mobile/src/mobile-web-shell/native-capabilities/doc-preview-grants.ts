@@ -7,7 +7,7 @@ import {
   isMobileHtmlPath,
   type MobileDocPreviewSource
 } from '../bridge/native-capabilities/bridge-doc-preview-verb'
-import { isDocPreviewGrantId } from '../../../../src/shared/document-preview/doc-preview-scheme'
+import { isDocPreviewGrantId } from '#shared/document-preview/doc-preview-scheme'
 
 export function encodeMobileDocPreviewEntry(path: string): string | null {
   if (!isMobileHtmlPath(path)) {

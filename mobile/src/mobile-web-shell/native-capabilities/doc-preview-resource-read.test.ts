@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { DocPreviewFileReadChunk } from '../../../../src/shared/rpc-contract/filesystem/files-params'
+import { DocPreviewFileReadChunk } from '#shared/rpc-contract/filesystem/files-params'
 import { readMobileDocPreviewResource, resolveDocPreviewRange } from './doc-preview-resource-read'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 

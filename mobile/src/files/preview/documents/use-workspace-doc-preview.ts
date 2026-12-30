@@ -1,5 +1,5 @@
-import { parseExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { FILE_MOBILE_DOC_PREVIEW_RUNTIME_CAPABILITY } from '../../../../../src/shared/file-access/files-runtime-capabilities'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { FILE_MOBILE_DOC_PREVIEW_RUNTIME_CAPABILITY } from '#shared/file-access/files-runtime-capabilities'
 import { useOptionalRouteCapability } from '../../../worktree/execution-hosts/use-route-capability'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { useNativeDocPreviewBridge } from './use-native-doc-preview-bridge'

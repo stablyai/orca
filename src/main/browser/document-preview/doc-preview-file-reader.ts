@@ -1,7 +1,7 @@
 import { extname } from 'node:path'
 import type { RuntimeFilePreviewResult } from '../../../shared/file-content/runtime-file-read'
 import type { DocPreviewFileFailureReason } from '../../../shared/document-preview/doc-preview-scheme'
-import { docPreviewContentType } from '../../../shared/document-preview/doc-preview-content-type'
+import { docPreviewContentType } from '#shared/document-preview/doc-preview-content-type'
 import { MEDIA_FILE_MIME_TYPES } from '../../../shared/file-preview/media-mime-types'
 import { BINARY_PROBE_BYTES, isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
 import { isDocPreviewHtmlPath } from '../../../shared/document-preview/doc-preview-file-access'

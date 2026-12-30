@@ -1,12 +1,12 @@
-import { resolveMediaByteRange } from '../../../../src/shared/file-content/media-byte-range'
+import { resolveMediaByteRange } from '#shared/file-content/media-byte-range'
 import { Buffer } from 'buffer'
 import * as z from 'zod'
 import type {
   MobileDocPreviewRequest,
   MobileDocPreviewResponse
 } from '../../../modules/orca-mobile-web-shell/src/doc-preview'
-import { docPreviewContentType } from '../../../../src/shared/document-preview/doc-preview-content-type'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+import { docPreviewContentType } from '#shared/document-preview/doc-preview-content-type'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { defineRpcOperation, runRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'

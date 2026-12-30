@@ -1,4 +1,4 @@
-import { resolveMediaByteRange } from '../../shared/file-content/media-byte-range'
+import { resolveMediaByteRange } from '#shared/file-content/media-byte-range'
 import { MAX_FILE_RANGE_READ_BYTES } from '../../shared/file-content/file-range-read'
 
 type MediaReader = {
