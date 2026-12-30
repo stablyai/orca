@@ -13,7 +13,10 @@ let wakingTarget: {
 vi.mock('../../../../bots/chats/bot-session-tabs', () => ({
   botOfSession: () => sessionBot
 }))
-vi.mock('../../../../bots/turns/bot-turn-for', () => ({ botTurnFor: async () => 'owner' }))
+vi.mock('../../../../bots/turns/bot-turn-for', () => ({
+  botTurnFor: async () => 'owner',
+  sameSession: (a: string, b: string) => a === b
+}))
 vi.mock('../../../../connector-cloud/connector-actions', () => ({ postConnectorAction }))
 
 import { CONNECTOR_ACT_METHOD } from './connector-act'
