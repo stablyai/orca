@@ -178,7 +178,6 @@
       "missingCode": "缺少配对码"
     },
     "pairConfirm": {
-      "backToHome": "返回首页",
       "pairThisComputer": "要与这台电脑配对吗？",
       "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
@@ -4535,7 +4534,6 @@
       "requestFailed": "请求失败：{{method}}"
     },
     "header": {
-      "backToWorktrees": "返回工作树",
       "backToChat": "返回对话",
       "moreActions": "更多会话操作",
       "reconnectToDesktop": "重新连接到桌面",
