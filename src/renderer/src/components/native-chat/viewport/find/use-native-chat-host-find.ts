@@ -242,7 +242,9 @@ export function useNativeChatHostFind({
   // Async answers land through the latest render's view, and only for the query they answer.
   const landRef = useRef((_hit: NativeChatFindHit, _for: string) => {})
   useLayoutEffect(() => {
-    if (!windowEnd && landingRef.current?.step === 'extending') {
+    // A hit in the live tail switches us back at 'start'. A reader's jump cancels pending Find work.
+    if (!windowEnd && landingRef.current?.step !== 'start') {
+      stepRef.current?.abort()
       dropLanding()
       setHostActive(null)
     }
