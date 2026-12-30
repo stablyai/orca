@@ -46,6 +46,8 @@ const ENGLISH_SYMBOLS: SpokenLanguage['symbols'] = [
   [/(?<!\S)<(?!\S)/g, ' less than '],
   [/(?<!\S)>(?!\S)/g, ' greater than '],
   [/\|\|/g, ' or '],
+  // The voice runs "42/45" together and garbles "2/3".
+  [/(?<=\d)\s*\/\s*(?=\d)/g, ' slash '],
   [/(?<=\d\S{0,12}(?: [a-z]{1,12})?)\/s\b/gi, ' per second'],
   [
     /(?<=\d\S{0,12}(?: [a-z]{1,12})?)\/(?=(?:sec|min|minute|h|hr|hour|day|week|month|mo|year|yr|user|seat|request|M|K)\b)|(?<=[$€£][\d.,]+)\/(?=[a-z])/gi,
@@ -53,7 +55,7 @@ const ENGLISH_SYMBOLS: SpokenLanguage['symbols'] = [
   ]
 ]
 const UNSPOKEN =
-  /[^\p{L}\p{M}\p{N}\s.,;:!?'’%()$€£&/–-]|[\uFE0F\u20E3]|(?<!\d)\/|\/(?!\d)|(?<![\p{L}\p{N}%])-|-(?![\p{L}\p{N}$€£])/gu
+  /[^\p{L}\p{M}\p{N}\s.,;:!?'’%()$€£&–-]|[\uFE0F\u20E3]|(?<![\p{L}\p{N}%])-|-(?![\p{L}\p{N}$€£])/gu
 
 const SPOKEN: Record<ReadAloudLanguage, SpokenLanguage> = {
   en: { locale: 'en-US', symbols: ENGLISH_SYMBOLS }

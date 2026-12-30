@@ -20,6 +20,7 @@ type Reading = {
 }
 
 let current: { owner: number; controller: AbortController; ended: Promise<unknown> } | null = null
+let deletions = 0
 
 /** Stops the owner's reading, or anyone's. Resolves once its process is gone, so its files can be deleted. */
 export async function stopReadAloud(owner?: number): Promise<void> {
@@ -33,6 +34,10 @@ export async function stopReadAloud(owner?: number): Promise<void> {
 
 /** One reading at a time on this computer. Resolves false when it was stopped or replaced. */
 export async function readAloud(reading: Reading): Promise<boolean> {
+  // The engine runs in the voice's folder, and Windows can't delete a folder in use.
+  if (deletions > 0) {
+    throw new Error('The voice is being deleted.')
+  }
   const controller = new AbortController()
   const signal = AbortSignal.any([controller.signal, reading.signal])
   const finished = stopReadAloud().then(() => speak({ ...reading, signal }))
@@ -54,12 +59,17 @@ export async function readAloud(reading: Reading): Promise<boolean> {
 
 /** Another voice unpacks the engine again when it is read. */
 export async function deleteReadAloudVoice(models: ModelManager, modelId: string): Promise<void> {
-  await stopReadAloud()
-  await models.deleteModel(modelId)
-  // Windows can hold the program for a moment after it ends; the voice is already gone.
-  await rm(readAloudEngineDir(), { recursive: true, force: true, maxRetries: 5 }).catch(
-    (error: unknown) => console.warn('[speech] Could not remove the Read aloud engine:', error)
-  )
+  deletions += 1
+  try {
+    await stopReadAloud()
+    await models.deleteModel(modelId)
+    // Windows can hold the program for a moment after it ends; the voice is already gone.
+    await rm(readAloudEngineDir(), { recursive: true, force: true, maxRetries: 5 }).catch(
+      (error: unknown) => console.warn('[speech] Could not remove the Read aloud engine:', error)
+    )
+  } finally {
+    deletions -= 1
+  }
 }
 
 /** Unpacks the program that came with the voice once, and checks its hash on every reading. */
@@ -129,7 +139,8 @@ async function speak(reading: Reading): Promise<boolean> {
     if (code !== 0) {
       throw new Error(stderr.trim() || `Pocket TTS ended with code ${code}`)
     }
-    return true
+    // A stop can come after the program ended.
+    return !signal.aborted
   } finally {
     signal.removeEventListener('abort', stop)
   }

@@ -1,5 +1,5 @@
 import type { ReadAloudVoice } from '#shared/speech/speech-types'
-import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { defineFixture } from '@/component-fixtures/component-fixture'
 import { VoiceReadAloudSetting } from './VoiceReadAloudSetting'
 
 const offered = (state: Pick<ReadAloudVoice, 'status' | 'progress'>) =>

@@ -5,6 +5,7 @@ import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { isTerminalTabPresent } from '@/store/terminals/retirement/terminal-tab-retirement'
+import { NATIVE_CHAT_STREAMING_ID } from '#shared/native-chat/transcript/streaming/native-chat-streaming'
 import {
   isNativeChatViewTabOpenAnywhere,
   NativeChatViewTabContext
@@ -24,6 +25,10 @@ export function NativeChatSpeakReplyButton({
   const phase = useNativeChatReplySpeech(({ reading }) =>
     reading?.messageId === messageId ? reading.phase : null
   )
+  // A stopped agent's live preview gives way to the transcript's reply, whose id would not match the reading.
+  if (messageId === NATIVE_CHAT_STREAMING_ID) {
+    return null
+  }
   // A paired web client plays no audio from its host.
   if (unavailable || isWebClientLocation() || !window.api.speech?.readAloud) {
     return null
