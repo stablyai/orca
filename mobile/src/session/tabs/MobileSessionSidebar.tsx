@@ -19,7 +19,6 @@ import { DIM_FADE } from '../../components/motion/dim-fade'
 import { StatusDot } from '../../components/feedback/StatusDot'
 import { useNow } from '../../hooks/use-now'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { triggerSelection } from '../../platform/haptics/haptics'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -103,8 +102,6 @@ export function MobileSessionSidebar({
   const pick = (tab: MobileSessionTabSummary['tab']) => {
     const pending = controller.selection.pendingSelectionRef.current
     if (tab.id !== activeSessionTabId) {
-      // The one tab switch that buzzes: the user picked it. Landing tabs, splits and links stay quiet.
-      triggerSelection()
       switchSessionTab(tab, { wakeWslDistro: true })
     } else if (
       (tab.type === 'terminal' || tab.type === 'agent-session') &&
