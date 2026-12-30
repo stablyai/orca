@@ -4,6 +4,7 @@ import { getTaskSourceCacheScope } from '../work-items/task-source-context'
 import type { WorkspaceAttachment } from '../worktree/types'
 import { getPublicForgeProviderForHost } from '../git/remotes/public-forge-host'
 import { toGitLabIssueRoutePath } from '../new-workspace/gitlab-links'
+import { openItemUrl } from '../text/open-item-url'
 
 export type WorkspaceReferenceQuery =
   | { kind: 'url'; identity: string }
@@ -45,6 +46,7 @@ function referenceUrl(input: string): URL {
   if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) {
     throw new Error('Reference URLs must use HTTP or HTTPS and must not contain credentials.')
   }
+  url = openItemUrl(url)
   url.search = ''
   url.hash = ''
   url.pathname = url.pathname.replace(/\/+$/, '')
