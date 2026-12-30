@@ -1,5 +1,5 @@
 import { Gauge, Moon } from 'lucide-react-native'
-import type { ReactNode } from 'react'
+import { createContext, type ReactNode } from 'react'
 import { Text, View } from 'react-native'
 import { WorkingRing } from '../../agents/presentation/AgentStateDot'
 import { radii } from '../../theme/mobile-theme'
@@ -7,6 +7,9 @@ import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 export type BotFaceState = 'ask' | 'work' | 'new' | 'asleep' | 'idle'
+
+// A room's stacked avatars share the enclosing row's visibility.
+export const BotFaceVisibilityKey = createContext<string | undefined>(undefined)
 
 /** A row's face lane: the ring around a bot's picture. What nests under a bot lines up with it. */
 export const BOT_LANE = 40
@@ -68,7 +71,9 @@ export function BotFace(props: {
         />
       ) : null}
       <View style={state === 'asleep' ? styles.asleep : undefined}>
-        {props.children(size.avatar)}
+        <BotFaceVisibilityKey value={props.visibilityKey}>
+          {props.children(size.avatar)}
+        </BotFaceVisibilityKey>
       </View>
       {props.stopped ? (
         <View style={[styles.badge, badge(surface)]}>

@@ -70,6 +70,10 @@ import {
 } from 'lucide-react-native'
 import { createElement, memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
+import {
+  AgentSpinnerActiveContext,
+  useAgentSpinnerActive
+} from '../../agents/presentation/agent-spinner-visibility'
 import { DisclosureChevron } from '../../components/list/DisclosureChevron'
 import { REDUCED_MOTION_FADE_MS } from '../../components/motion/content-resize-motion'
 import { cssTransition, MotionView } from '../../components/motion/css-transition'
@@ -208,6 +212,7 @@ function HomeBotFolderRowComponent(
         defaultValue_one: '{{count}} bot'
       })
   const reduceMotion = useReduceMotion()
+  const active = useAgentSpinnerActive()
   return (
     <View style={styles.cell}>
       <MotionView
@@ -261,7 +266,9 @@ function HomeBotFolderRowComponent(
                 }
               ]}
             >
-              <FolderFaces count={props.count} shown={props.faces} />
+              <AgentSpinnerActiveContext value={active && folded}>
+                <FolderFaces count={props.count} shown={props.faces} />
+              </AgentSpinnerActiveContext>
             </MotionView>
           </View>
         </View>
