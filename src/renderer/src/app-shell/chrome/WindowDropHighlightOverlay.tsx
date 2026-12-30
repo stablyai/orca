@@ -4,7 +4,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type {
   WindowDropHighlight,
   WindowDropLabel
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import { cn } from '@/lib/class-names'
 import { isMac } from './app-window-chrome'
 

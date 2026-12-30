@@ -4,10 +4,10 @@ import * as path from 'node:path'
 import {
   OPERATION_RUN_CHANGED_ERROR,
   type GitConflictOperation
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { resolveGitDir } from '../resolve-git-dir'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 /**
  * The first rebase dir that exists. With `missingOnly`, only a dir that is missing lets the next

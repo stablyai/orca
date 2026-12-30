@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 import { useWorkspaceRuntimeEnvironmentId } from '@/lib/workspace/ownership/workspace-runtime-environment'
-import type { WslMoveStayedWorkspace } from '../../../../shared/wsl-move/wsl-move-stayed-workspace'
+import type { WslMoveStayedWorkspace } from '#shared/wsl-move/wsl-move-stayed-workspace'
 
 let workspaces: readonly WslMoveStayedWorkspace[] = []
 /** Notices closed by the user, until Orca restarts or there is something new to say. */

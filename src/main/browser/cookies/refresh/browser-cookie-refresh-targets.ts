@@ -1,10 +1,10 @@
 import { whenBrowserRoutePartitionsReady } from '../../routing/partitions/browser-route-partition-retirement-gate'
-import { browserCookieImportFailure } from '../../../../shared/browser/cookies/browser-cookie-import-failure-copy'
+import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieRefreshSource,
   BrowserCookieRefreshTarget
-} from '../../../../shared/browser/cookies/browser-cookie-refresh'
-import type { BrowserCookieImportResult } from '../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/cookies/browser-cookie-refresh'
+import type { BrowserCookieImportResult } from '#shared/browser/workspaces/browser-workspace-types'
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import type { CookieRefreshApproval } from '../imports/cookie-import-contracts'
 import { readCookieImportRecord } from './browser-cookie-import-record'

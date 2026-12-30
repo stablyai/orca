@@ -22,12 +22,12 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { keybindingMatchesAction } from '../../../../shared/keybindings/matching'
-import { textInputOwnsComposition } from '../../../../shared/keybindings/text-input-shortcut-policy'
-import { getPinnedWorktreeDisplayPolicy } from '../../../../shared/sidebar-list/row-types'
-import { getActiveSidebarWorkspaceId } from '../../../../shared/workspace/identity/workspace-scope'
-import { composeWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/execution-host/execution-host'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { textInputOwnsComposition } from '#shared/keybindings/text-input-shortcut-policy'
+import { getPinnedWorktreeDisplayPolicy } from '#shared/sidebar-list/row-types'
+import { getActiveSidebarWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 
 function shortcutTargetKey(target: VisibleWorktreeShortcutTarget): string {
   return target.focusWindowKey

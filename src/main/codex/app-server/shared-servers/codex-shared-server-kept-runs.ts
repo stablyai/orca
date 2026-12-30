@@ -1,5 +1,5 @@
-import { agentSessionAccountHomePath } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { agentSessionAccountHomePath } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { KeptProviderRelayUnreachableError } from '../../../provider-relay/app-provider-relays'
 import { providerRelayPlacedRunOf } from '../../../provider-relay/provider-relay-placed-records'
 import type { PooledRelayRun } from '../../../provider-relay/provider-relay-pooled-runs'

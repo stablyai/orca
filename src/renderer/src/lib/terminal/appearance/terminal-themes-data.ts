@@ -1,4 +1,4 @@
-import { TERMINAL_THEME_CATALOG } from '../../../../../shared/terminal-themes/terminal-theme-catalog'
+import { TERMINAL_THEME_CATALOG } from '#shared/terminal-themes/terminal-theme-catalog'
 import type { ITheme } from '@xterm/xterm'
 
 export function getThemeNames(): string[] {
