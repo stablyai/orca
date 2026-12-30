@@ -212,7 +212,10 @@ export function humanizeTerminalError(
   }
   // Hosts send a held start as its code (older) or English sentence (newer); either reads in the user's language.
   const unwrapped = localizeWslDistroMissingText(
-    localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t),
+    localizeWslDistroHoldText(
+      unwrapHostRefusalIpcLines(error.replace(/(^|: )backend_unavailable: /gm, '$1'), t),
+      t
+    ),
     t,
     wslDistroMissing
   )

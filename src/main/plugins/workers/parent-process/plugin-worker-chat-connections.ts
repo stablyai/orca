@@ -1,0 +1,320 @@
+import { randomUUID } from 'node:crypto'
+import type { z } from 'zod'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  normalizePluginErrorCode,
+  type PluginErrorCode,
+  type PluginHostCallOutcome
+} from '#shared/plugins/frames/plugin-protocol'
+import {
+  CHAT_CALL_TIMEOUT_MS,
+  CHAT_CLOSE_TIMEOUT_MS,
+  CHAT_CONNECT_TIMEOUT_MS,
+  CHAT_HOST_METHODS,
+  CHAT_WORKER_METHODS,
+  chatReceivedParamsSchema,
+  chatRefusedParamsSchema,
+  chatStatusParamsSchema,
+  readChatConnected,
+  readChatSendResult,
+  type ChatConnected,
+  type ChatIncoming,
+  type ChatLogin,
+  type ChatOutgoing,
+  type ChatRefusal,
+  type ChatSendResult,
+  type ChatStatus
+} from '#shared/plugins/workers/plugin-chat-protocol'
+import { createOwnerText } from './plugin-chat-owner-text'
+import type { PluginWorkerLogSink } from './plugin-host-process-types'
+import {
+  requestError,
+  sendPluginWorkerRequest,
+  type PluginWorkerRequestChannel
+} from './plugin-worker-requests'
+
+const MAX_WAITING_MESSAGES = 10_000
+const MAX_WAITING_CHARACTERS = 32 * 1024 * 1024
+
+/** What Orca does with what a connection reports. */
+export type PluginChatListener = {
+  /** In order for each chat. Resolves once the message is decided on and, if needed, saved. */
+  received(message: ChatIncoming): Promise<void>
+  /** Orca could not read a message, so it is lost. The connection stays: closing it would only bring
+   *  the same message back. */
+  refused(refusal: ChatRefusal): void
+  /** At once, also while still connecting. */
+  status(report: ChatStatus): void
+  /** Only after `connect`: Orca takes nothing more from this connection. It still has to be
+   *  closed. */
+  ended(reason: string): void
+}
+
+export type PluginChatConnectInput = {
+  /** The id in `contributes.chatApps`. */
+  app: string
+  account: string
+  login: ChatLogin
+  /** Keys of `login` whose values are kept out of every text and the log. */
+  secretKeys: readonly string[]
+  /** Gives up connecting; an open connection is ended by `close`. */
+  signal?: AbortSignal
+  listener: PluginChatListener
+}
+
+export type PluginChatConnection = ChatConnected & {
+  /** Lets `received` begin, once it is clear that this is the right bot. */
+  start(): void
+  /** Never rejects. `later` without a wait: the connection was gone before anything was sent.
+   *  Does not keep an order: whoever sends waits for each part of a chat before the next. */
+  send(post: ChatOutgoing): Promise<ChatSendResult>
+  /** Resolves once nothing of the connection is left: the plugin closed it or its process has
+   *  ended, and `received` is done here. */
+  close(): Promise<void>
+}
+
+type Live = {
+  id: string
+  input: PluginChatConnectInput
+  /** Makes a text of the plugin fit to be logged, shown or passed on. */
+  ownerText: (text: string) => string
+  /** Messages wait for it, from the first moment of `connect` on. */
+  started: PromiseWithResolvers<void>
+  opened: boolean
+  over: boolean
+  full: boolean
+  chats: Map<string, Promise<void>>
+  waiting: { messages: number; characters: number }
+  closing: Promise<void> | null
+  /** Fires once it is closed: a post still without an answer will not get one. */
+  gone: AbortController
+}
+
+/** Orca's half of `orca.chat` for one worker process. */
+export function createPluginWorkerChatConnections(
+  channel: PluginWorkerRequestChannel,
+  /** `gone` settles once the process has ended. The supervisor starts a killed one again. */
+  worker: { kill: () => void; gone: Promise<void> },
+  log: PluginWorkerLogSink
+) {
+  const request = (
+    name: keyof typeof CHAT_WORKER_METHODS,
+    params: unknown,
+    timeoutMs: number,
+    signal?: AbortSignal
+  ): Promise<unknown> =>
+    sendPluginWorkerRequest(channel, CHAT_WORKER_METHODS[name], params, timeoutMs, name, signal)
+  const connections = new Map<string, Live>()
+
+  function end(live: Live, reason: string): void {
+    if (!live.over) {
+      live.over = true
+      live.started.resolve()
+      if (live.opened) {
+        live.input.listener.ended(reason)
+      }
+    }
+  }
+
+  function close(live: Live): Promise<void> {
+    live.over = true
+    live.started.resolve()
+    live.closing ??= (async () => {
+      try {
+        await request('close', { connection: live.id }, CHAT_CLOSE_TIMEOUT_MS)
+      } catch (error) {
+        // Only a proper close proves that it is gone; else it could stay connected beside the next
+        // one, until the process has ended.
+        if (channel.isRunning()) {
+          log(
+            'error',
+            `${live.input.app}: ending the plugin: ${live.ownerText(errorMessage(error))}`
+          )
+          worker.kill()
+        }
+        await worker.gone
+      }
+      live.gone.abort()
+      await Promise.all(live.chats.values())
+      connections.delete(live.id)
+    })()
+    return live.closing
+  }
+
+  async function send(live: Live, post: ChatOutgoing): Promise<ChatSendResult> {
+    if (live.over) {
+      return { kind: 'later' }
+    }
+    try {
+      const result = readChatSendResult(
+        await request('send', { connection: live.id, post }, CHAT_CALL_TIMEOUT_MS, live.gone.signal)
+      )
+      return result.kind === 'never' && result.text !== undefined
+        ? { ...result, text: live.ownerText(result.text) }
+        : result
+    } catch (error) {
+      log('warn', `${live.input.app}: send failed: ${live.ownerText(errorMessage(error))}`)
+      if (errorCode(error) === 'timeout') {
+        // Its process may be stuck, and then every other post would be lost the same way. Closing
+        // shows it, and ends the process if need be.
+        end(live, 'a post got no answer')
+      }
+      return { kind: 'unknown' }
+    }
+  }
+
+  async function received(live: Live, message: ChatIncoming): Promise<PluginHostCallOutcome> {
+    const { waiting, chats } = live
+    if (live.full) {
+      return CLOSED
+    }
+    const characters = message.text.length + (message.replyTo?.text?.length ?? 0)
+    if (
+      waiting.messages >= MAX_WAITING_MESSAGES ||
+      waiting.characters + characters > MAX_WAITING_CHARACTERS
+    ) {
+      live.full = true
+      // What already waits is still taken, so that connecting again gets further each time.
+      void Promise.all(chats.values()).then(() => end(live, 'too many messages at once'))
+      return refused('rate_limited', 'too many messages are waiting')
+    }
+    waiting.messages += 1
+    waiting.characters += characters
+    try {
+      const taken = await runKeyedSerializedOperation(chats, message.chat.id, async () => {
+        await live.started.promise
+        if (live.over) {
+          return false
+        }
+        try {
+          await live.input.listener.received(message)
+        } catch (error) {
+          // Inside the queue, so that no later message of this chat gets past the lost one.
+          end(live, `a message could not be taken: ${errorMessage(error)}`)
+          return false
+        }
+        return true
+      })
+      return taken ? { ok: true, value: null } : CLOSED
+    } finally {
+      waiting.messages -= 1
+      waiting.characters -= characters
+    }
+  }
+
+  /** Reads one call of the plugin, or says in its log why Orca did not take it. */
+  function read<T extends { connection: string }>(
+    method: string,
+    schema: z.ZodType<T>,
+    params: unknown
+  ): { live: Live; params: T } | { refusal: PluginHostCallOutcome } {
+    const parsed = schema.safeParse(params)
+    if (!parsed.success) {
+      const issue = parsed.error.issues[0]
+      const reason = `${issue?.path.slice(1).join('.') || '(root)'}: ${issue?.message ?? 'invalid'}`
+      log('warn', `orca.${method} was not taken: ${reason}`)
+      return { refusal: refused('invalid_params', reason) }
+    }
+    const live = connections.get(parsed.data.connection)
+    return !live || live.over ? { refusal: CLOSED } : { live, params: parsed.data }
+  }
+
+  return {
+    /** Rejects when the plugin did not connect; by then nothing of the try is left. */
+    async connect(input: PluginChatConnectInput): Promise<PluginChatConnection> {
+      const { app, account, login, secretKeys, signal } = input
+      if (signal?.aborted) {
+        // Before anything is sent: there is nothing to close, and nobody else to disturb.
+        throw requestError('cancelled', 'connect was cancelled')
+      }
+      const live: Live = {
+        id: randomUUID(),
+        input,
+        ownerText: createOwnerText(secretKeys.map((key) => login[key] ?? '')),
+        started: Promise.withResolvers<void>(),
+        opened: false,
+        over: false,
+        full: false,
+        chats: new Map(),
+        waiting: { messages: 0, characters: 0 },
+        closing: null,
+        gone: new AbortController()
+      }
+      connections.set(live.id, live)
+      try {
+        const answer = await request(
+          'connect',
+          { connection: live.id, app, account, login },
+          CHAT_CONNECT_TIMEOUT_MS,
+          signal
+        )
+        const connected = readChatConnected(answer)
+        if (live.over) {
+          throw new Error('the plugin stopped')
+        }
+        live.opened = true
+        return {
+          ...connected,
+          start: () => live.started.resolve(),
+          send: (post) => send(live, post),
+          close: () => close(live)
+        }
+      } catch (error) {
+        await close(live)
+        const text = live.ownerText(errorMessage(error))
+        throw requestError(normalizePluginErrorCode(errorCode(error)), text)
+      }
+    },
+
+    /** Answers a call of the plugin's `Chat`, or null for any other host call. */
+    handleCall(method: string, params: unknown): Promise<PluginHostCallOutcome> | null {
+      if (method === CHAT_HOST_METHODS.received) {
+        const call = read(method, chatReceivedParamsSchema, params)
+        return 'refusal' in call
+          ? Promise.resolve(call.refusal)
+          : received(call.live, call.params.message)
+      }
+      if (method === CHAT_HOST_METHODS.refused) {
+        const call = read(method, chatRefusedParamsSchema, params)
+        if (!('refusal' in call)) {
+          const { live, params: refused } = call
+          log('warn', `a message was not taken: ${refused.refusal.detail}`)
+          void live.started.promise.then(
+            () => live.over || live.input.listener.refused(refused.refusal)
+          )
+        }
+        return Promise.resolve(CLOSED)
+      }
+      if (method === CHAT_HOST_METHODS.status) {
+        const call = read(method, chatStatusParamsSchema, params)
+        if ('refusal' in call) {
+          return Promise.resolve(call.refusal)
+        }
+        const { state, text } = call.params.report
+        call.live.input.listener.status(
+          text === undefined ? { state } : { state, text: call.live.ownerText(text) }
+        )
+        return Promise.resolve({ ok: true, value: null })
+      }
+      return null
+    },
+
+    /** The worker is closing or gone. */
+    endAll(reason: string): void {
+      for (const live of connections.values()) {
+        end(live, reason)
+      }
+    }
+  }
+}
+
+const CLOSED = refused('cancelled', 'the connection is closed')
+
+function refused(code: PluginErrorCode, error: string): PluginHostCallOutcome {
+  return { ok: false, code, error }
+}
+
+function errorCode(error: unknown): unknown {
+  return typeof error === 'object' && error !== null && 'code' in error ? error.code : undefined
+}

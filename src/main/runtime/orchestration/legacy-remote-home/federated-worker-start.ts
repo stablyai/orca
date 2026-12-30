@@ -124,7 +124,13 @@ export async function startFederatedWorker(
   const creationSetupSource = params.setup ? 'explicit_request' : 'orchestration_default'
   const runId = args.bindRunId()
   const started = db.workerStarts.createStartingWorkerDispatch({
-    creator: startingDispatchCreator(runtime, params.from, args.callerSession, args.callerScope),
+    creator: startingDispatchCreator(
+      runtime,
+      params.from,
+      args.callerSession,
+      args.callerScope,
+      args.startedFor
+    ),
     maxDepth: runtime.parts.orchestration.getNestedWorkerMaxDepth(),
     taskId: task?.id,
     taskSpec: params.spec,
