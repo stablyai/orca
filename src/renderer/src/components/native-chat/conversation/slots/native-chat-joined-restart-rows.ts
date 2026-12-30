@@ -7,6 +7,7 @@ import {
   revisedInPlace
 } from '../../../../../../shared/agent-session/view/revised-in-place-lists'
 import { AGENT_SESSION_RESTART_CONTINUATION_NOTE } from '../../../../../../shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '../../../../../../shared/agent-session/journal/agent-session-turn-notice'
 
 type Rows = {
   messages: readonly NativeChatMessage[]
@@ -27,8 +28,18 @@ function soleSystemBlock(message: NativeChatMessage | undefined) {
 const isStop = (message: NativeChatMessage | undefined): boolean =>
   soleSystemBlock(message)?.orcaStop !== undefined
 
-const isContinuedNote = (message: NativeChatMessage | undefined): boolean =>
-  soleSystemBlock(message)?.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE
+function isContinuedNote(message: NativeChatMessage | undefined): boolean {
+  const block = soleSystemBlock(message)
+  return (
+    block?.text === AGENT_SESSION_RESTART_CONTINUATION_NOTE &&
+    !block.failure &&
+    !block.orcaStop &&
+    !block.providerFrame &&
+    (block.tone === undefined || block.tone === 'notice') &&
+    (block.presentation === undefined ||
+      block.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION)
+  )
+}
 
 // One joined row per stop, so its drawn row keeps its identity across transcript updates.
 const joinedStops = new WeakMap<NativeChatMessage, NativeChatMessage>()
@@ -92,9 +103,17 @@ export function withJoinedRestartRows(rows: Rows): Rows {
   if (revised) {
     return revised
   }
-  const dropped = rows.messages.flatMap((message, index) =>
-    isContinuedNote(message) && isStop(rows.messages[index - 1]) ? [index] : []
-  )
+  const dropped: number[] = []
+  rows.messages.forEach((message, index) => {
+    if (!isContinuedNote(message) || !isStop(rows.messages[index - 1])) {
+      return
+    }
+    const stopTurn = rows.turnKeys[index - 1]
+    const noteTurn = rows.turnKeys[index]
+    if (!stopTurn || !noteTurn || stopTurn === noteTurn) {
+      dropped.push(index)
+    }
+  })
   const notes = new Set(dropped)
   const joined =
     dropped.length === 0

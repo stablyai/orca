@@ -290,11 +290,13 @@ export function NativeChatInterruptedContinueButton({
   onContinue,
   disabled,
   label,
+  size = 'xs',
   explanation: shownExplanation
 }: {
   onContinue: (hadFocus?: boolean) => void
   disabled?: boolean
   label?: string
+  size?: 'xs' | 'toolbar'
   /** What Continue does here, when it is not picking up a reply Orca's stop cut off. */
   explanation?: string
 }): React.JSX.Element {
@@ -312,7 +314,7 @@ export function NativeChatInterruptedContinueButton({
         <TooltipTrigger asChild>
           <Button
             type="button"
-            size="xs"
+            size={size}
             aria-describedby={explanationId}
             onClick={(event) =>
               onContinue(event.currentTarget === event.currentTarget.ownerDocument.activeElement)

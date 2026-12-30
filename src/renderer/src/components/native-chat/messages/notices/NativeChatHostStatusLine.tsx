@@ -1,4 +1,5 @@
-import { CircleCheck, Loader2 } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import {
   AGENT_SESSION_HOST_STATUS_COPY as HOST_STATUS_COPY,
   type AgentSessionHostStatusPresentation
@@ -10,9 +11,7 @@ import {
 } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
-import { AgentCliUpdateFailedChip } from '@/components/agent-cli-update/AgentCliUpdateFailedChip'
 import { NativeChatNoticeCard } from './NativeChatNoticeCard'
-import { NativeChatActionButton } from '../../composer/controls/NativeChatActionButton'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 
 function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Translate): string {
@@ -85,35 +84,39 @@ function NativeChatWarningHostStatusCard({
         'Antigravity CLI updated. Start a new chat to use the new version.'
       )
     : hostStatusText(presentation, t)
-  if (updated) {
-    return (
-      <div className="flex items-start gap-2 text-sm text-chat-foreground-faint">
-        <CircleCheck aria-hidden="true" className="mt-0.5 size-4 shrink-0 text-status-success" />
-        <p className="min-w-0 flex-1 select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
-          {text}
-        </p>
-      </div>
-    )
-  }
   return (
     <NativeChatNoticeCard
-      tone="warning"
+      tone={updated ? 'success' : 'warning'}
       words={text}
-      footer={
+      recovery={
         explained ? (
           <p className="select-text text-chat-foreground-faint">{explained}</p>
         ) : update ? (
-          <div className="flex flex-wrap items-center gap-2">
-            {failed ? <AgentCliUpdateFailedChip onOpen={() => update.openFailure()} /> : null}
-            <NativeChatActionButton disabled={running} onClick={() => void update.start()}>
-              {running ? <Loader2 className="animate-spin" /> : null}
+          <>
+            <Button
+              type="button"
+              size="toolbar"
+              disabled={running}
+              onClick={() => void update.start()}
+            >
+              {running ? <LoadingSpinner className="size-3.5" /> : null}
               {running
                 ? t('agentCliUpdate.updating', 'Updating…')
                 : failed
                   ? t('agentCliUpdate.tryAgain', 'Try again')
                   : t('agentCliUpdate.update', 'Update')}
-            </NativeChatActionButton>
-          </div>
+            </Button>
+            {failed ? (
+              <Button
+                type="button"
+                variant="ghost-destructive"
+                size="toolbar"
+                onClick={() => update.openFailure()}
+              >
+                {t('agentCliUpdate.failedChipLabel', 'Update failed: view error')}
+              </Button>
+            ) : null}
+          </>
         ) : null
       }
     />

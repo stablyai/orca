@@ -18,7 +18,7 @@ export function NativeChatBotOfflineSkillsRow({
       tone="notice"
       // Each line is its own topic, so none of them is a title.
       words={{
-        title: botOfflineSkillsLines(notice, (kind, values) =>
+        detail: botOfflineSkillsLines(notice, (kind, values) =>
           kind === 'inWsl'
             ? t('bots.offlineSkills.inWsl', BOT_OFFLINE_SKILLS_IN_WSL_COPY, values)
             : t('bots.offlineSkills.onDrive', BOT_OFFLINE_SKILLS_ON_DRIVE_COPY, values)

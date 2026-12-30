@@ -1,50 +1,113 @@
-import { AlertCircle, AlertTriangle, Info, type LucideIcon } from 'lucide-react'
-import { useIntlLocale } from '@/i18n/use-translate'
+import { useId, useState } from 'react'
+import {
+  AlertCircle,
+  AlertTriangle,
+  ChevronDown,
+  CircleCheck,
+  Info,
+  type LucideIcon
+} from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import type { NativeChatNoticeTone } from '../../../../../../shared/native-chat/transcript/notices/native-chat-notice'
+import type { NativeChatDetailsParts } from '../diagnostics/NativeChatProviderDetails'
 import { nativeChatNoticeWords, type NativeChatNoticeWords } from './native-chat-notice-words'
 
-const TONES: Record<NativeChatNoticeTone, { icon: LucideIcon; color: string }> = {
+const TONES: Record<NativeChatNoticeTone | 'success', { icon: LucideIcon; color: string }> = {
   notice: { icon: Info, color: 'text-chat-foreground-faint' },
+  success: { icon: CircleCheck, color: 'text-status-success' },
   warning: { icon: AlertTriangle, color: 'text-chat-warning' },
   error: { icon: AlertCircle, color: 'text-destructive' }
 }
 
-/** A boxed transcript notice, on the quiet fill code blocks use. Only the icon carries the tone. */
+/** A boxed transcript notice. Only the icon carries the tone. */
 export function NativeChatNoticeCard({
   tone,
   words,
   action,
-  footer,
+  recovery,
+  details,
   messageId
 }: {
-  tone: NativeChatNoticeTone
+  tone: NativeChatNoticeTone | 'success'
   /** Plain text leads with its first sentence. */
   words: string | NativeChatNoticeWords
+  /** The one short action, beside the words. */
   action?: React.ReactNode
-  /** Recovery controls and details, lined up under the words. */
-  footer?: React.ReactNode
+  /** Ways around the problem, on their own line under the words. */
+  recovery?: React.ReactNode
+  /** The raw report, behind Details. */
+  details?: NativeChatDetailsParts | null
   messageId?: string
 }): React.JSX.Element {
+  const t = useTranslate()
   const locale = useIntlLocale()
+  const panelId = useId()
+  const [open, setOpen] = useState(false)
   const { icon: Icon, color } = TONES[tone]
   const { title, detail } = typeof words === 'string' ? nativeChatNoticeWords(words, locale) : words
+  const toggle = details ? (
+    <Button
+      type="button"
+      variant="ghost"
+      size="toolbar"
+      aria-expanded={open}
+      aria-controls={open ? panelId : undefined}
+      className="gap-1 px-2 font-normal text-chat-foreground-faint has-[>svg]:pr-1.5"
+      onClick={() => setOpen(!open)}
+    >
+      {t('components.native-chat.notices.details', 'Details')}
+      {details.trail}
+      <ChevronDown
+        aria-hidden="true"
+        className={cn(
+          'size-3.5 transition-transform motion-reduce:transition-none',
+          open && 'rotate-180'
+        )}
+      />
+    </Button>
+  ) : null
   return (
     <div
       data-native-chat-message-id={messageId}
-      className="flex items-start gap-2.5 rounded-lg border border-border bg-chat-code-surface px-3.5 py-3 text-sm text-chat-foreground"
+      className="@container overflow-hidden rounded-xl border border-chat-code-border bg-chat-code-surface text-sm text-chat-foreground shadow-xs"
     >
-      <Icon aria-hidden="true" className={cn('mt-0.5 size-4 shrink-0', color)} />
-      <div className="min-w-0 flex-1">
-        <div className="flex flex-wrap items-center gap-x-4 gap-y-2.5">
-          <div className="min-w-0 flex-1 basis-48 select-text whitespace-pre-wrap [overflow-wrap:anywhere]">
-            <p className={cn(detail && 'font-medium text-chat-foreground-strong')}>{title}</p>
-            {detail ? <p className="mt-0.5 text-chat-foreground-faint">{detail}</p> : null}
+      <div className="flex items-start gap-2.5 py-2.5 pr-3 pl-3.5">
+        <Icon aria-hidden="true" className={cn('mt-1.5 size-4 shrink-0', color)} />
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            <div className="min-w-0 flex-1 select-text whitespace-pre-wrap py-1 [overflow-wrap:anywhere]">
+              {title ? <p className="font-medium text-chat-foreground-strong">{title}</p> : null}
+              {detail ? (
+                <p className={cn(title && 'mt-0.5 text-chat-foreground-faint')}>{detail}</p>
+              ) : null}
+            </div>
+            {/* In a narrow chat an action drops below the words, with Details at the far end. */}
+            <div className="flex shrink-0 items-center gap-1.5 empty:hidden @max-sm:has-[[data-notice-action]:not(:empty)]:w-full @max-sm:has-[[data-notice-action]:not(:empty)]:justify-between">
+              {recovery ? null : toggle}
+              <div data-notice-action="" className="contents @max-sm:order-first @max-sm:flex">
+                {action}
+              </div>
+            </div>
           </div>
-          {action}
+          {recovery ? (
+            <div className="mt-1.5 mb-1 flex flex-wrap items-center gap-1.5">
+              {recovery}
+              {toggle ? <div className="ml-auto">{toggle}</div> : null}
+            </div>
+          ) : null}
         </div>
-        {footer ? <div className="mt-2.5 space-y-2.5 empty:hidden">{footer}</div> : null}
       </div>
+      {details && open ? (
+        <pre
+          id={panelId}
+          data-native-chat-code-content
+          className="scrollbar-sleek max-h-64 overflow-auto whitespace-pre-wrap border-t border-chat-code-border py-3 pr-3.5 pl-10 font-mono text-chat-code text-chat-foreground-faint [overflow-wrap:anywhere]"
+        >
+          {details.body}
+        </pre>
+      ) : null}
     </div>
   )
 }

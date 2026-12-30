@@ -88,10 +88,18 @@ function Notices(): React.JSX.Element {
 
 export const tones = defineFixture({ width: 680, render: () => <Notices /> })
 
+export const detailsOpen = defineFixture({
+  width: 680,
+  render: () => <Notices />,
+  interact: (frame) => {
+    frame.querySelector<HTMLElement>('[aria-expanded]')?.click()
+  }
+})
+
 export const narrowDetailsOpen = defineFixture({
   width: 340,
   render: () => <Notices />,
   interact: (frame) => {
-    frame.querySelector<HTMLElement>('summary')?.click()
+    frame.querySelector<HTMLElement>('[aria-expanded]')?.click()
   }
 })

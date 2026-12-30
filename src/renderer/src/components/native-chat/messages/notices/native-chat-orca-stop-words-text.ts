@@ -31,7 +31,7 @@ export function nativeChatOrcaStopWords(
   stop: { cause: AgentSessionOrcaStopCause; continued: boolean },
   host: { machine: string; remoteHost: boolean; continueAvailable: boolean },
   t: Translate
-): NativeChatNoticeWords {
+): NativeChatNoticeWords & { title: string } {
   return {
     title: stopTitle(stop.cause, host.remoteHost, t),
     detail: joinSentences([

@@ -113,7 +113,7 @@ export const failureNotice = defineFixture({
   width: 640,
   render: () => (
     <NativeChatAntigravityAuthContext value={auth(FOUND)}>
-      <div className="space-y-3 p-4">
+      <div className="native-chat-appearance space-y-3 bg-chat-pane p-4">
         <NativeChatNoticeRow
           agentName="Antigravity"
           block={{
@@ -145,7 +145,7 @@ export const verificationFailureNotice = defineFixture({
   width: 640,
   render: () => (
     <NativeChatAntigravityAuthContext value={auth(FOUND)}>
-      <div className="space-y-3 p-4">
+      <div className="native-chat-appearance space-y-3 bg-chat-pane p-4">
         <NativeChatNoticeRow
           agentName="Antigravity"
           block={{
