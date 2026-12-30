@@ -195,10 +195,12 @@ export function patchCachedPRChecks(
   const refreshedItem = {
     ...item,
     // Why: a failed owner read has no summary and repeats the merge state the page was opened with.
-    // A REST fallback read leaves out facts it cannot tell; those keep their last known value.
+    // A REST fallback read omits the review decision, which keeps its last value. It also omits
+    // mergeable while GitHub computes it; an old value beside the new merge state could offer a merge.
     ...(refreshedOwner && ownerSummary
       ? omitUndefinedValues({
-          mergeable: refreshedOwner.mergeable,
+          mergeable:
+            refreshedOwner.mergeable ?? (refreshedOwner.mergeStateStatus ? 'UNKNOWN' : undefined),
           mergeStateStatus: refreshedOwner.mergeStateStatus,
           reviewDecision: refreshedOwner.reviewDecision,
           autoMergeEnabled: refreshedOwner.autoMergeEnabled
