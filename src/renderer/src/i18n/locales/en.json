@@ -24352,6 +24352,18 @@
       "jumpToLatest": "Jump to latest",
       "newRowsAnnouncement": "New messages arrived while you were away",
       "newRowsMarker": "New",
+      "turnBoundary": {
+        "user": "User turn",
+        "automation": "Automation",
+        "automationScheduled": "Scheduled automation",
+        "automationEvent": "Event automation",
+        "agent-mail": "Agent mail",
+        "task": "Cross-bot task",
+        "cross-bot": "Cross-bot turn",
+        "system": "System turn",
+        "agent": "Agent turn",
+        "reply": "System wake"
+      },
       "find": {
         "label": "Find in chat",
         "noResults": "No results",

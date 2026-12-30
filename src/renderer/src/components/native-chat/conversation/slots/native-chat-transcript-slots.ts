@@ -5,6 +5,10 @@ import type {
   NativeChatSubagentEntry
 } from '../../../../../../shared/native-chat/native-chat-types'
 import { automationHookId } from '#shared/automation-event-triggers'
+import {
+  nativeChatTurnBoundaries,
+  type NativeChatTurnBoundary
+} from '#shared/native-chat/transcript/turns/native-chat-turn-boundaries'
 import { nativeChatAutomationTurnKeys } from '../../../../../../shared/native-chat/transcript/turns/native-chat-automation-turns'
 import { nativeChatQuietAnswers } from '../../../../../../shared/native-chat/transcript/turns/native-chat-acting-turns'
 import { isNativeChatOrcaCard } from '../../../../../../shared/native-chat/native-chat-orca-card'
@@ -19,7 +23,10 @@ import {
 import { nativeChatRowRendersContent } from '../../../../../../shared/native-chat/transcript/row-content/native-chat-row-content'
 import { drawsNonSuppressedUsageLimitRow } from './native-chat-usage-limit-notice-row'
 import { nativeChatMarkdownImageSources } from '../../markdown/native-chat-markdown-image-sources'
-import { NATIVE_CHAT_SUBAGENT_HEAD_PX } from '../../viewport/virtualization/native-chat-row-height-estimate'
+import {
+  NATIVE_CHAT_ROW_GAP_PX,
+  NATIVE_CHAT_SUBAGENT_HEAD_PX
+} from '@/components/native-chat/viewport/virtualization/native-chat-row-height-estimate'
 import { nativeChatMessageSlotHeight } from './native-chat-message-slot-height'
 import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
 import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
@@ -61,7 +68,7 @@ import {
 } from './native-chat-quiet-turn-rows'
 import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { nativeChatUndrawnAnswerSlots } from './native-chat-undrawn-quiet-answers'
-import type { Translate } from '../../../../i18n/use-translate'
+import type { Translate } from '@/i18n/use-translate'
 
 export type NativeChatTranscriptSlot = NativeChatMessageSlot | NativeChatSubagentHeadSlot
 
@@ -73,6 +80,7 @@ export type NativeChatSubagentHeadSlot = {
   turnKey: string | undefined
   /** The roster's entry for the agent; absent when no roster names it. */
   entry: NativeChatSubagentEntry | undefined
+  turnBoundary?: NativeChatTurnBoundary
   estimatedHeight: number
 }
 
@@ -90,6 +98,7 @@ export type NativeChatMessageSlot = {
   status: NativeChatTurnStatus | undefined
   /** Provider-opened turns have no prompt; draw their bar at the turn position. */
   statusAbove?: boolean
+  replyBoundary?: boolean
   /** The bar sits right above a work or compaction row, which it draws close under it. */
   barJoinsBelow?: boolean
   /** In a quiet turn that just settled, what fades out and then goes: the row, or only its bar. */
@@ -125,6 +134,7 @@ export type NativeChatMessageSlot = {
   turnDiff: NativeChatTurnDiff | undefined
   /** Pull requests this row's turn opened, drawn after it. */
   openedPullRequests?: readonly NativeChatOpenedPullRequest[]
+  turnBoundary?: NativeChatTurnBoundary
   estimatedHeight: number
   /** Members of an unbroken work run, with message as its head. */
   workRun?: readonly NativeChatMessage[]
@@ -257,6 +267,7 @@ export function buildNativeChatTranscript(
       })
     }
   }
+  const pendingReplies = new Set<string>()
   for (const [index, current] of messages.entries()) {
     const message = nativeChatRowAsDrawn(leaving, current, index)
     if (!input.unfoldBotUpdates && quiet.rows.has(index)) {
@@ -266,6 +277,9 @@ export function buildNativeChatTranscript(
     const turnKey = turnKeys[index]
     if (isAgentSessionReplyBoundary(message)) {
       markNativeChatReplyBlockEnd(slots.at(-1), turnKey)
+      if (turnKey !== undefined) {
+        pendingReplies.add(turnKey)
+      }
     }
     const receipt = receipts.get(message.id)
     const bar = turnKey === undefined || turnKey === introTurn ? undefined : bars.get(turnKey)
@@ -325,6 +339,7 @@ export function buildNativeChatTranscript(
           typography
         )
       }
+      attachReplyBoundary(slot, pendingReplies, typography)
       // Marked last: rows that stay then share one shape, or every later list builds slower.
       if (!input.unfoldBotUpdates && leaving.rows.has(index)) {
         slot.leaving = 'row'
@@ -350,7 +365,10 @@ export function buildNativeChatTranscript(
   const lastWordsByTurn = new Map<string, NativeChatMessageSlot>()
   const lastImageByTurn = new Map<string, NativeChatMessageSlot>()
   let newestOffered: NativeChatMessageSlot | undefined
+  // Consume each turn once, after folding has selected its first visible row.
+  const boundaries = nativeChatTurnBoundaries(messages, turnKeys, turnStatuses, liveTurnKey)
   for (const slot of drawn) {
+    attachTurnBoundary(slot, boundaries, typography)
     if (slot.kind !== 'message') {
       continue
     }
@@ -416,5 +434,29 @@ export function buildNativeChatTranscript(
       return !input.unfoldBotUpdates && foldedRows.has(index) ? turnKeys[index] : undefined
     },
     forkPoint: forkOffer ? undrawn.forkPoint(newestOffered, forkOffer, working) : null
+  }
+}
+
+function attachTurnBoundary(
+  slot: NativeChatTranscriptSlot,
+  boundaries: Map<string, NativeChatTurnBoundary>,
+  typography: NativeChatTranscriptSlotsInput['typography']
+): void {
+  const boundary = slot.turnKey === undefined ? undefined : boundaries.get(slot.turnKey)
+  if (boundary) {
+    boundaries.delete(boundary.turnKey)
+    slot.turnBoundary = boundary
+    slot.estimatedHeight += (28 + NATIVE_CHAT_ROW_GAP_PX) * (typography?.spacingScale ?? 1)
+  }
+}
+
+function attachReplyBoundary(
+  slot: NativeChatMessageSlot,
+  pendingReplies: Set<string>,
+  typography: NativeChatTranscriptSlotsInput['typography']
+): void {
+  if (slot.drawsMessage && slot.turnKey !== undefined && pendingReplies.delete(slot.turnKey)) {
+    slot.replyBoundary = true
+    slot.estimatedHeight += (20 + NATIVE_CHAT_ROW_GAP_PX) * (typography?.spacingScale ?? 1)
   }
 }

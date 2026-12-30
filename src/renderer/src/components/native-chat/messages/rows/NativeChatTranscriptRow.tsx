@@ -33,6 +33,7 @@ import { NativeChatNewRowsMarker } from '../../viewport/new-rows/NativeChatNewRo
 import type { NativeChatNewRowsMarkerState } from '../../viewport/new-rows/native-chat-new-rows-marker'
 import { NativeChatBotUpdateFold } from './NativeChatBotUpdateFold'
 import { NativeChatBotNeedsYouCards } from '../../bot-items/NativeChatBotNeedsYouCard'
+import { NativeChatReplyBoundary, NativeChatTurnBoundary } from './NativeChatTurnBoundary'
 
 /** Memoize shared context so unchanged rows keep their props during transcript updates. */
 export type NativeChatTranscriptRowContext = {
@@ -125,11 +126,14 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
   )
   if (slot.kind === 'subagent') {
     return (
-      <NativeChatSubagentHead
-        agentId={slot.agentId}
-        entry={slot.entry}
-        onOpen={context.onOpenSubagent}
-      />
+      <div data-native-chat-turn-key={slot.turnKey} className="flex flex-col gap-4">
+        {slot.turnBoundary ? <NativeChatTurnBoundary boundary={slot.turnBoundary} /> : null}
+        <NativeChatSubagentHead
+          agentId={slot.agentId}
+          entry={slot.entry}
+          onOpen={context.onOpenSubagent}
+        />
+      </div>
     )
   }
   const {
@@ -209,6 +213,8 @@ export const NativeChatTranscriptRow = memo(function NativeChatTranscriptRow({
       )}
     >
       {newRowsMarker?.place === 'above-row' ? marker : null}
+      {slot.turnBoundary ? <NativeChatTurnBoundary boundary={slot.turnBoundary} /> : null}
+      {slot.replyBoundary ? <NativeChatReplyBoundary /> : null}
       {/* A turn with no user bubble carries its bar above its first row. */}
       {slot.statusAbove ? statusRow : null}
       {!slot.drawsMessage ? null : updates ? (
