@@ -1,38 +1,22 @@
 import { app } from 'electron'
 import { prestageBunAotRuntimeForUpdate } from '../../bun-runtime/bun-aot-runtime-lifecycle'
-import type {
-  ChangelogData,
-  UpdateCheckOptions,
-  UpdateStatus
-} from '../../../shared/updater/update-status-types'
+import type { ChangelogData, UpdateStatus } from '../../../shared/updater/update-status-types'
 import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
-import type { UpdateCheckRun } from '../checks/update-check-run'
-import type { UpdateCheckSchedule } from '../checks/update-check-schedule'
-import type { InstallHandoff } from '../install/install-handoff'
-import type { InstallPreparation } from '../install/install-preparation'
-import type { InstallRequests } from '../install/install-requests'
-import type { MacStagingWatch } from '../install/mac-staging-watch'
-import type { QuitTimeInstall } from '../install/quit-time-install'
-import type { RequiredTeamRestart } from '../install/required-team-restart'
 import { isExternallyManagedLinuxInstall } from '../linux-package/linux-update-package-type'
 import { prepareThisProcessShipItStaging } from '../mac-install/shipit-leftover-recovery'
 import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
-import type { UpdateFeed } from '../releases/update-feed'
 import { isPerfPrereleaseTag } from '../releases/updater-prerelease-feed'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
-import type { AvailableUpdate } from './available-update'
 import { prepareElectronUpdaterProxySession } from './electron-updater-proxy-session'
 import { isMeteredNetwork, MeteredDownloadGate } from './metered-network'
-import type { TeamUpdateRules } from './team-update-rules'
-import type { UpdateStatusPublisher } from './update-status-publisher'
-import type { UpdaterSettings } from './updater-settings'
 import {
   classifyDownloadError,
   createActiveDownload,
   evaluateDownloadingProgress,
   recordDownloadOutcome,
   runNativeDownload,
-  type ActiveDownload
+  type ActiveDownload,
+  type UpdateDownloadsCollaborators
 } from './update-download-attempt'
 import {
   AUTO_DOWNLOAD_STALL_TIMEOUT_MS,
@@ -51,24 +35,7 @@ export class UpdateDownloads {
   private pendingRetry: ActiveDownload | null = null
   private readonly metered = new MeteredDownloadGate(() => isMeteredNetwork())
 
-  constructor(
-    private readonly updater: {
-      settings: Pick<UpdaterSettings, 'isAutomaticDownloadAndInstallEnabled'>
-      feed: UpdateFeed
-      available: AvailableUpdate
-      check: Pick<UpdateCheckRun, 'launchPending' | 'queuedUserCheck'>
-      status: UpdateStatusPublisher
-      schedule: Pick<UpdateCheckSchedule, 'scheduleIn'>
-      teamRules: TeamUpdateRules
-      quitTimeInstall: QuitTimeInstall
-      requiredRestart: Pick<RequiredTeamRestart, 'publishDownload'>
-      macStaging: Pick<MacStagingWatch, 'finish' | 'version'>
-      handoff: Pick<InstallHandoff, 'isAdmitted' | 'isRequested'>
-      preparation: Pick<InstallPreparation, 'deferUnsupervisedServe'>
-      installs: Pick<InstallRequests, 'request'>
-      recheck: (options?: UpdateCheckOptions) => void
-    }
-  ) {}
+  constructor(private readonly updater: UpdateDownloadsCollaborators) {}
 
   publishOffer(
     offer: UpdateStatus,
@@ -149,15 +116,16 @@ export class UpdateDownloads {
       }
       return
     }
-    const { state } = download
-    if (state === 'error' && download.recovery?.kind === 'linux-package-install') {
+    if (download.state === 'error' && download.recovery?.kind === 'linux-package-install') {
       if (this.activeDownload) {
         this.clearActiveDownload(this.activeDownload)
       }
       this.metered.cancelProbe()
     } else if (
       (this.activeDownload || this.metered.hasPendingProbe()) &&
-      (state === 'idle' || state === 'not-available' || state === 'error')
+      (download.state === 'idle' ||
+        download.state === 'not-available' ||
+        download.state === 'error')
     ) {
       this.invalidateActiveAttempt()
     }
@@ -166,12 +134,11 @@ export class UpdateDownloads {
 
   /** Settles event-only download failures (e.g. macOS Squirrel errors after HTTP finish) once. */
   handleDownloadErrorEvent(err: unknown): boolean {
-    const attempt = this.activeDownload
-    if (!attempt) {
+    if (!this.activeDownload) {
       return false
     }
-    if (!attempt.waitingForPriorTransfer) {
-      this.settleDownloadError(attempt, err)
+    if (!this.activeDownload.waitingForPriorTransfer) {
+      this.settleDownloadError(this.activeDownload, err)
     }
     return true
   }
@@ -245,8 +212,10 @@ export class UpdateDownloads {
   }
 
   private hasExhaustedAutomaticDownloads(version: string): boolean {
-    const prev = this.failedAutomaticAttempt
-    return prev?.version === version && prev.count >= MAX_AUTO_DOWNLOAD_ATTEMPTS
+    return (
+      this.failedAutomaticAttempt?.version === version &&
+      this.failedAutomaticAttempt.count >= MAX_AUTO_DOWNLOAD_ATTEMPTS
+    )
   }
 
   private canDownloadAutomatically(version: string): boolean {
@@ -312,8 +281,10 @@ export class UpdateDownloads {
       return
     }
     if (attempt.automatic && !attempt.required) {
-      const prev = this.failedAutomaticAttempt
-      const count = (prev?.version === attempt.version ? prev.count : 0) + 1
+      const count =
+        (this.failedAutomaticAttempt?.version === attempt.version
+          ? this.failedAutomaticAttempt.count
+          : 0) + 1
       this.failedAutomaticAttempt = { version: attempt.version, count }
       recordDownloadOutcome(true, false, 'failed', reason)
       // Keep the offer suppressed only while another automatic download attempt remains eligible.
@@ -360,11 +331,10 @@ export class UpdateDownloads {
 
   private getDownloadableVersion(): string | null {
     const { available, status } = this.updater
-    const cur = status.current
-    if (cur.state === 'available') {
-      return cur.version
+    if (status.current.state === 'available') {
+      return status.current.version
     }
-    return cur.state === 'error' && available.isInstallable() ? available.version : null
+    return status.current.state === 'error' && available.isInstallable() ? available.version : null
   }
 
   download(automatic = false): void {
@@ -521,7 +491,11 @@ export class UpdateDownloads {
       prepareElectronUpdaterProxySession()
       const updater = feed.autoUpdater()
       this.activeNativeDownload = attempt
-      await runNativeDownload(updater, attempt, () => this.isAttemptActive(attempt))
+      await runNativeDownload(updater, attempt, () => this.isAttemptActive(attempt), {
+        updater: this.updater,
+        clearAttempt: () => (this.clearActiveDownload(attempt), available.endDownload()),
+        publishProgress: (next) => this.publishProgress(next)
+      })
     } catch (err) {
       if (this.isAttemptActive(attempt)) {
         this.settleDownloadError(attempt, err)

@@ -262,7 +262,9 @@ describeLinux('cached package eviction safety', () => {
       // Valid cached package is preserved.
       await fsp.writeFile(filePath, PAYLOAD)
       capture({ downloadedFile: filePath })
-      await recovery.prepareLinuxPackageCacheForDownload(VERSION)
+      await expect(recovery.prepareLinuxPackageCacheForDownload(VERSION)).resolves.toEqual({
+        kind: 'proceed-to-native'
+      })
       expect(await fsp.readFile(filePath, 'utf8')).toBe(PAYLOAD)
 
       // Corrupt cached package is removed even after tracked recovery state was cleared.
@@ -314,9 +316,11 @@ describeLinux('cached package eviction safety', () => {
       await fsp.writeFile(filePath, 'corrupt')
       const abortController = new AbortController()
       abortController.abort()
-      await recovery.prepareLinuxPackageCacheForDownload(VERSION, undefined, {
-        signal: abortController.signal
-      })
+      await expect(
+        recovery.prepareLinuxPackageCacheForDownload(VERSION, undefined, {
+          signal: abortController.signal
+        })
+      ).resolves.toEqual({ kind: 'aborted' })
       expect(await fsp.readFile(filePath, 'utf8')).toBe('corrupt')
 
       const badStats = await fsp.lstat(filePath)
@@ -384,17 +388,26 @@ describeLinux('cached package eviction safety', () => {
       )
       capture({ downloadedFile: aliasFilePath, files: [{ url: fileName, sha512: digest }] })
 
-      await recovery.prepareLinuxPackageCacheForDownload(VERSION, {
-        updateInfoAndProvider: {
-          info: { version: VERSION, files: [{ url: fileName, sha512: digest }] }
-        },
-        downloadedUpdateHelper: {
-          cacheDir: updaterDir,
-          cacheDirForPendingUpdate: path.join(updaterDir, 'pending'),
-          file: aliasFilePath,
-          versionInfo: { version: VERSION },
-          fileInfo: { info: { sha512: digest } }
-        }
+      await expect(
+        recovery.prepareLinuxPackageCacheForDownload(VERSION, {
+          updateInfoAndProvider: {
+            info: { version: VERSION, files: [{ url: fileName, sha512: digest }] }
+          },
+          downloadedUpdateHelper: {
+            cacheDir: updaterDir,
+            cacheDirForPendingUpdate: path.join(updaterDir, 'pending'),
+            file: aliasFilePath,
+            versionInfo: { version: VERSION },
+            fileInfo: { info: { sha512: digest } }
+          }
+        })
+      ).resolves.toEqual({
+        kind: 'verified-readonly-reuse',
+        packageType: 'deb',
+        version: VERSION,
+        downloadedFile: realFilePath,
+        fileName,
+        sha512: digest
       })
 
       const actualPayload = await fsp.readFile(realFilePath)
@@ -491,9 +504,18 @@ describeLinux('cached package eviction safety', () => {
     ).rejects.toBeInstanceOf(Error)
     expect(await fsp.readFile(keepPath, 'utf8')).toBe('keep sibling file')
 
-    // Intact package with matching metadata and release digest is permitted for read-only reuse.
+    // Intact package with matching metadata and release digest returns explicit read-only reuse.
     await fsp.writeFile(siblingInfoPath, JSON.stringify({ fileName, sha512: SHA512 }))
-    await recovery.prepareLinuxPackageCacheForDownload(VERSION, freshUpdater)
+    await expect(
+      recovery.prepareLinuxPackageCacheForDownload(VERSION, freshUpdater)
+    ).resolves.toEqual({
+      kind: 'verified-readonly-reuse',
+      packageType: 'deb',
+      version: VERSION,
+      downloadedFile: siblingDebPath,
+      fileName,
+      sha512: SHA512
+    })
     expect(await fsp.readFile(keepPath, 'utf8')).toBe('keep sibling file')
     expect(await fsp.readFile(siblingDebPath, 'utf8')).toBe(PAYLOAD)
   })

@@ -18,14 +18,18 @@ import {
 } from './linux-package-cache-containment'
 import {
   prepareLinuxPackageCacheForDownloadWithRetained,
-  type PrepareLinuxPackageCacheOptions
+  type PrepareLinuxPackageCacheOptions,
+  type PrepareLinuxPackageCacheResult,
+  type VerifiedReadOnlyLinuxPackageReuse
 } from './linux-package-cache-preparation'
 
 export {
   removeCachedLinuxPackageArtifact,
   type CachedEntryIdentity,
   type PrepareLinuxPackageCacheOptions,
-  type RemoveCachedLinuxPackageOptions
+  type PrepareLinuxPackageCacheResult,
+  type RemoveCachedLinuxPackageOptions,
+  type VerifiedReadOnlyLinuxPackageReuse
 }
 
 export type LinuxPackageArtifact = {
@@ -130,11 +134,10 @@ function resolveExpectedSha512(
 }
 
 /** Trust only the release event’s digest; retain the download for manual recovery. */
-export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifact | null {
-  const packageType = getLinuxRootPackageType()
-  if (!packageType) {
-    return null
-  }
+export function captureLinuxPackageArtifactForType(
+  event: unknown,
+  packageType: LinuxRootPackageType
+): LinuxPackageArtifact | null {
   const downloadedFile = (event as { downloadedFile?: unknown })?.downloadedFile
   const version = (event as { version?: unknown })?.version
   if (
@@ -159,6 +162,12 @@ export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifac
   trackedArtifact = artifact
   lastCachedArtifact = artifact
   return artifact
+}
+
+/** Trust only the release event’s digest; retain the download for manual recovery. */
+export function captureLinuxPackageArtifact(event: unknown): LinuxPackageArtifact | null {
+  const packageType = getLinuxRootPackageType()
+  return packageType ? captureLinuxPackageArtifactForType(event, packageType) : null
 }
 
 /** Anchor paths under the real cache root to exclude other users’ swap locations; same-user writes remain possible. */
@@ -230,8 +239,8 @@ export async function prepareLinuxPackageCacheForDownload(
   version: string,
   autoUpdater?: unknown,
   options?: PrepareLinuxPackageCacheOptions
-): Promise<void> {
-  await prepareLinuxPackageCacheForDownloadWithRetained({
+): Promise<PrepareLinuxPackageCacheResult> {
+  return prepareLinuxPackageCacheForDownloadWithRetained({
     version,
     autoUpdater,
     retained: lastCachedArtifact,

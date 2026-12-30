@@ -25,16 +25,25 @@ import {
 } from './linux-package-cache-containment'
 
 export type PrepareLinuxPackageCacheOptions = { signal?: AbortSignal }
-
+export type VerifiedReadOnlyLinuxPackageReuse = {
+  kind: 'verified-readonly-reuse'
+  packageType: LinuxRootPackageType
+  version: string
+  downloadedFile: string
+  fileName: string
+  sha512: string
+}
+export type PrepareLinuxPackageCacheResult =
+  | { kind: 'proceed-to-native' }
+  | { kind: 'aborted' }
+  | VerifiedReadOnlyLinuxPackageReuse
 export type RetainedLinuxPackageCandidate = {
   packageType: LinuxRootPackageType
   version: string
   path: string
   sha512: string
 }
-
 type PendingUpdateInfo = { fileName: string; sha512: string | null }
-
 type CacheCandidate = {
   packageType: LinuxRootPackageType
   canonicalPath: string
@@ -42,7 +51,6 @@ type CacheCandidate = {
   sha512: string | null
   digestSource: 'release' | 'metadata' | 'none'
 }
-
 type PreparationContext = {
   version: string
   packageType: LinuxRootPackageType
@@ -52,6 +60,8 @@ type PreparationContext = {
   helper: Record<string, unknown> | null
   retained: RetainedLinuxPackageCandidate | null
 }
+const PROCEED = { kind: 'proceed-to-native' } as const
+const ABORTED = { kind: 'aborted' } as const
 
 async function resolveDownloadHelper(
   autoUpdater: unknown
@@ -75,11 +85,10 @@ function resolveConfiguredUpdaterDirName(
   cacheRoot: string,
   realCacheRoot: string
 ): string {
-  const candidates: [unknown, boolean][] = [
+  for (const [raw, isPending] of [
     [safeGet(helper, 'cacheDir'), false],
     [safeGet(helper, 'cacheDirForPendingUpdate'), true]
-  ]
-  for (const [raw, isPending] of candidates) {
+  ] as const) {
     if (typeof raw !== 'string' || !path.isAbsolute(raw) || raw.includes('\0')) {
       continue
     }
@@ -132,36 +141,28 @@ function resolveReleasePackageCandidate(
         ? [{ url: rawPath, sha512: safeGet(info, 'sha512') }]
         : []
 
-  const matched: { fileName: string; url: string; sha512: string | null }[] = []
-  for (const entry of entries) {
+  const matched = entries.flatMap((entry) => {
     const fileName = extractDecodedPackageFileName(entry.url, packageType)
-    if (fileName) {
-      matched.push({
-        fileName,
-        url: typeof entry.url === 'string' ? entry.url : '',
-        sha512: typeof entry.sha512 === 'string' ? entry.sha512 : null
-      })
-    }
-  }
+    return fileName
+      ? [
+          {
+            fileName,
+            url: typeof entry.url === 'string' ? entry.url : '',
+            sha512: typeof entry.sha512 === 'string' ? entry.sha512 : null
+          }
+        ]
+      : []
+  })
   if (matched.length === 0) {
     return null
   }
   const selected = matched.find((entry) => entry.url.includes(process.arch)) ?? matched[0]
-  let validSha512: string | null = null
-  for (const entry of matched) {
-    if (entry.fileName !== selected.fileName) {
-      continue
-    }
-    if (
-      !entry.sha512 ||
-      !decodeExpectedDigest(entry.sha512) ||
-      (validSha512 !== null && validSha512 !== entry.sha512)
-    ) {
-      validSha512 = null
-      break
-    }
-    validSha512 = entry.sha512
-  }
+  const sameName = matched.filter((entry) => entry.fileName === selected.fileName)
+  const firstSha = sameName[0].sha512
+  const validSha512 =
+    firstSha && decodeExpectedDigest(firstSha) && sameName.every((e) => e.sha512 === firstSha)
+      ? firstSha
+      : null
   return {
     packageType,
     canonicalPath: path.join(pendingPath, selected.fileName),
@@ -182,13 +183,11 @@ async function readPendingUpdateInfo(
       return null
     }
     const parsed: unknown = JSON.parse(await fsp.readFile(infoPath, 'utf8'))
-    if (!isRecord(parsed)) {
-      return null
-    }
-    const { fileName, sha512 } = parsed
+    const fileName = safeGet(parsed, 'fileName')
     if (typeof fileName !== 'string' || !isValidPendingPackageFileName(fileName, packageType)) {
       return null
     }
+    const sha512 = safeGet(parsed, 'sha512')
     return {
       fileName,
       sha512: typeof sha512 === 'string' && decodeExpectedDigest(sha512) ? sha512 : null
@@ -245,18 +244,12 @@ async function collectLinuxPackageCacheCandidates(
 ): Promise<CacheCandidate[]> {
   const { version, packageType, pendingPath, pendingInfo, autoUpdater, helper, retained } = ctx
   const candidates = new Map<string, CacheCandidate>()
-  const add = (candidate: CacheCandidate | null): void =>
-    addDeduplicatedCandidate(candidates, candidate)
+  const add = (c: CacheCandidate | null): void => addDeduplicatedCandidate(candidates, c)
+  const addCanonical = async (rawPath: string, rawSha: string | null): Promise<void> =>
+    add(await resolveCanonicalReleaseCandidate(packageType, pendingPath, rawPath, rawSha))
   add(resolveReleasePackageCandidate(autoUpdater, version, packageType, pendingPath))
   if (retained) {
-    add(
-      await resolveCanonicalReleaseCandidate(
-        packageType,
-        pendingPath,
-        retained.path,
-        retained.sha512
-      )
-    )
+    await addCanonical(retained.path, retained.sha512)
   }
   const helperFile = safeGet(helper, 'file')
   const helperVersion = safeGet(safeGet(helper, 'versionInfo'), 'version')
@@ -267,24 +260,17 @@ async function collectLinuxPackageCacheCandidates(
     (typeof helperVersion !== 'string' || helperVersion === version)
   ) {
     const rawHelperSha512 = safeGet(safeGet(safeGet(helper, 'fileInfo'), 'info'), 'sha512')
-    add(
-      await resolveCanonicalReleaseCandidate(
-        packageType,
-        pendingPath,
-        helperFile,
-        typeof rawHelperSha512 === 'string' ? rawHelperSha512 : null
-      )
-    )
+    await addCanonical(helperFile, typeof rawHelperSha512 === 'string' ? rawHelperSha512 : null)
   }
   if (pendingInfo) {
     const metaCanonicalPath = path.join(pendingPath, pendingInfo.fileName)
     const releaseCandidates = [...candidates.values()]
-    const matchesKnownTarget =
+    if (
       releaseCandidates.length === 0 ||
       candidates.has(metaCanonicalPath) ||
       (pendingInfo.sha512 !== null &&
-        releaseCandidates.some((candidate) => candidate.sha512 === pendingInfo.sha512))
-    if (matchesKnownTarget) {
+        releaseCandidates.some((c) => c.sha512 === pendingInfo.sha512))
+    ) {
       add({
         packageType,
         canonicalPath: metaCanonicalPath,
@@ -373,10 +359,10 @@ async function inspectAndEvictCandidate(
     !hasNativeCrossSessionValidator && candidate.sha512
       ? decodeExpectedDigest(candidate.sha512)
       : null
-  if (!expectedDigest) {
-    return
-  }
-  if ((await verifyFileSha512(candidate.canonicalPath, expectedDigest, signal)) === 'mismatch') {
+  if (
+    expectedDigest &&
+    (await verifyFileSha512(candidate.canonicalPath, expectedDigest, signal)) === 'mismatch'
+  ) {
     await evictBadCandidate(candidate, updaterDirName, entryIdentity, signal)
   }
 }
@@ -384,7 +370,7 @@ async function inspectAndEvictCandidate(
 async function verifyReadOnlyAliasReuse(
   ctx: PreparationContext,
   signal?: AbortSignal
-): Promise<void> {
+): Promise<VerifiedReadOnlyLinuxPackageReuse | { kind: 'aborted' }> {
   const { version, packageType, pendingPath, pendingInfo, autoUpdater, helper, retained } = ctx
   if (!pendingInfo?.sha512 || pendingInfo.sha512 !== pendingInfo.sha512.trim()) {
     throw new Error(READ_ONLY_ALIAS_ERROR)
@@ -404,13 +390,14 @@ async function verifyReadOnlyAliasReuse(
             retained.sha512
           )
         : null
-  const expectedDigest =
+  const expectedSha512 =
     expected?.sha512 &&
     expected.fileName === pendingInfo.fileName &&
     expected.sha512 === pendingInfo.sha512
-      ? decodeExpectedDigest(expected.sha512)
+      ? expected.sha512
       : null
-  if (!expected || !expectedDigest) {
+  const expectedDigest = expectedSha512 ? decodeExpectedDigest(expectedSha512) : null
+  if (!expected || !expectedSha512 || !expectedDigest) {
     throw new Error(READ_ONLY_ALIAS_ERROR)
   }
   if (helper && safeGet(helper, 'versionInfo') != null) {
@@ -421,21 +408,33 @@ async function verifyReadOnlyAliasReuse(
         : null
     if (
       safeGet(safeGet(helper, 'versionInfo'), 'version') !== version ||
-      safeGet(safeGet(safeGet(helper, 'fileInfo'), 'info'), 'sha512') !== expected.sha512 ||
+      safeGet(safeGet(safeGet(helper, 'fileInfo'), 'info'), 'sha512') !== expectedSha512 ||
       (helperFile != null && helperCanonical !== expected.canonicalPath)
     ) {
       throw new Error(READ_ONLY_ALIAS_ERROR)
     }
   }
+  if (signal?.aborted) {
+    return ABORTED
+  }
   const stats = await fsp.lstat(expected.canonicalPath).catch(() => null)
-  if (
-    !stats ||
-    stats.isSymbolicLink() ||
-    !stats.isFile() ||
-    ((await verifyFileSha512(expected.canonicalPath, expectedDigest, signal)) !== 'match' &&
-      !signal?.aborted)
-  ) {
+  if (!stats || stats.isSymbolicLink() || !stats.isFile()) {
     throw new Error(READ_ONLY_ALIAS_ERROR)
+  }
+  const verification = await verifyFileSha512(expected.canonicalPath, expectedDigest, signal)
+  if (verification === 'aborted' || signal?.aborted) {
+    return ABORTED
+  }
+  if (verification !== 'match') {
+    throw new Error(READ_ONLY_ALIAS_ERROR)
+  }
+  return {
+    kind: 'verified-readonly-reuse',
+    packageType,
+    version,
+    downloadedFile: expected.canonicalPath,
+    fileName: expected.fileName,
+    sha512: expectedSha512
   }
 }
 
@@ -445,18 +444,18 @@ export async function prepareLinuxPackageCacheForDownloadWithRetained(params: {
   autoUpdater?: unknown
   retained: RetainedLinuxPackageCandidate | null
   signal?: AbortSignal
-}): Promise<void> {
+}): Promise<PrepareLinuxPackageCacheResult> {
   const { version, autoUpdater, retained, signal } = params
   if (signal?.aborted) {
-    return
+    return ABORTED
   }
   const packageType = await readLinuxPackageType()
   if (signal?.aborted || (packageType !== 'deb' && packageType !== 'rpm')) {
-    return
+    return signal?.aborted ? ABORTED : PROCEED
   }
   const helper = await resolveDownloadHelper(autoUpdater)
   if (signal?.aborted) {
-    return
+    return ABORTED
   }
   const cacheRoot = path.resolve(getUpdaterCacheRoot())
   let realCacheRoot: string
@@ -464,7 +463,7 @@ export async function prepareLinuxPackageCacheForDownloadWithRetained(params: {
     realCacheRoot = path.resolve(await fsp.realpath(cacheRoot))
   } catch (error) {
     if (isRecord(error) && error.code === 'ENOENT') {
-      return
+      return PROCEED
     }
     throw new Error('Could not access updater cache directory before downloading.')
   }
@@ -475,19 +474,16 @@ export async function prepareLinuxPackageCacheForDownloadWithRetained(params: {
   ).catch(() => {
     throw new Error('Updater cache directory is not a valid directory.')
   })
-  if (!resolvedPending || signal?.aborted) {
-    return
-  }
-  if (!resolvedPending.pendingPath) {
-    if (resolvedPending.isReadOnlyAlias) {
+  if (signal?.aborted || !resolvedPending?.pendingPath) {
+    if (!signal?.aborted && resolvedPending?.isReadOnlyAlias) {
       throw new Error(READ_ONLY_ALIAS_ERROR)
     }
-    return
+    return signal?.aborted ? ABORTED : PROCEED
   }
   const { pendingPath, isReadOnlyAlias } = resolvedPending
   const pendingInfo = await readPendingUpdateInfo(pendingPath, packageType)
   if (signal?.aborted) {
-    return
+    return ABORTED
   }
   const matchingRetained =
     retained?.packageType === packageType && retained.version === version ? retained : null
@@ -501,8 +497,7 @@ export async function prepareLinuxPackageCacheForDownloadWithRetained(params: {
     retained: matchingRetained
   }
   if (isReadOnlyAlias) {
-    await verifyReadOnlyAliasReuse(ctx, signal)
-    return
+    return verifyReadOnlyAliasReuse(ctx, signal)
   }
   // Native cross-session restart validation already hashes regular files; same-session fast path only checks pathExists.
   const hasNativeCrossSessionValidator =
@@ -518,7 +513,8 @@ export async function prepareLinuxPackageCacheForDownloadWithRetained(params: {
       signal
     )
     if (signal?.aborted) {
-      return
+      return ABORTED
     }
   }
+  return PROCEED
 }

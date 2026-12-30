@@ -544,3 +544,196 @@ itLinux(
     }
   }
 )
+
+itLinux(
+  'bypasses native downloadUpdate on read-only Linux updater alias reuse and preserves sibling blockmap and pending files',
+  async () => {
+    vi.useRealTimers()
+    Object.defineProperty(process, 'platform', { value: 'linux' })
+    linuxExternallyManagedHandler = async () => false
+    type NativeDebUpdaterCtor = new (
+      options: undefined,
+      appAdapter: object
+    ) => EventEmitter & {
+      downloadedUpdateHelper: unknown
+      httpExecutor: object
+      logger: null
+      autoDownload: boolean
+      disableDifferentialDownload: boolean
+      downloadUpdate: (...args: unknown[]) => Promise<string[]>
+    }
+    const { DebUpdater }: { DebUpdater: NativeDebUpdaterCtor } = requireHere('electron-updater')
+
+    const tempRoot = await fsp.mkdtemp(path.join(os.tmpdir(), 'orca-linux-alias-handoff-'))
+    try {
+      const cacheRoot = path.join(tempRoot, 'cache')
+      const siblingUpdaterDir = path.join(cacheRoot, 'other-updater')
+      const siblingPendingDir = path.join(siblingUpdaterDir, 'pending')
+      const aliasUpdaterDir = path.join(cacheRoot, 'orca-updater')
+      await fsp.mkdir(siblingPendingDir, { recursive: true })
+      await fsp.symlink(siblingUpdaterDir, aliasUpdaterDir)
+      vi.stubEnv('XDG_CACHE_HOME', cacheRoot)
+
+      const appUpdateConfigPath = path.join(tempRoot, 'app-update.yml')
+      await fsp.writeFile(appUpdateConfigPath, 'updaterCacheDirName: orca-updater\n')
+
+      const payload = 'valid deb package payload for read-only alias'
+      const sha512 = createHash('sha512').update(payload).digest('base64')
+      const fileName = 'Orca-1.4.325.deb'
+      const siblingPackagePath = path.join(siblingPendingDir, fileName)
+      const siblingInfoPath = path.join(siblingPendingDir, 'update-info.json')
+      const siblingBlockmapPath = path.join(siblingUpdaterDir, 'current.blockmap')
+      const siblingKeepPath = path.join(siblingPendingDir, 'keep.txt')
+
+      await fsp.writeFile(siblingPackagePath, payload)
+      await fsp.writeFile(siblingInfoPath, JSON.stringify({ fileName, sha512 }))
+      await fsp.writeFile(siblingBlockmapPath, 'sibling-blockmap-bytes')
+      await fsp.writeFile(siblingKeepPath, 'keep-sibling-pending')
+
+      const makeManifest = (releaseNotes?: string): string =>
+        [
+          'version: 1.4.325',
+          'files:',
+          `  - url: ${fileName}`,
+          `    sha512: ${sha512}`,
+          `path: ${fileName}`,
+          `sha512: ${sha512}`,
+          ...(releaseNotes ? [`releaseNotes: '${releaseNotes}'`] : []),
+          "releaseDate: '2026-12-30T00:00:00.000Z'"
+        ].join('\n')
+
+      const runFreshAliasSession = async (
+        manifest: string,
+        predicate: (status: UpdateStatus) => boolean
+      ): Promise<{ status: UpdateStatus; downloadCalls: number; setup: UpdaterSetup }> => {
+        clearTrackedLinuxPackageArtifact()
+        clearTrackedLinuxPackageArtifactForOtherVersion('0.0.0')
+        const nativeUpdater = new DebUpdater(undefined, {
+          version: '1.4.324',
+          name: 'Orca',
+          isPackaged: true,
+          appUpdateConfigPath,
+          userDataPath: tempRoot,
+          baseCachePath: cacheRoot,
+          whenReady: async () => {}
+        })
+        nativeUpdater.httpExecutor = {
+          request: async () => manifest,
+          download: async () => {
+            throw new Error('Offline transport must never be invoked through a read-only alias')
+          }
+        }
+        nativeUpdater.logger = null
+        nativeUpdater.autoDownload = false
+        nativeUpdater.disableDifferentialDownload = false
+
+        linuxPackageTypeOverride = 'deb'
+        activeJsUpdater = nativeUpdater
+        vi.mocked(shell.showItemInFolder).mockClear()
+
+        const downloadSpy = vi.spyOn(nativeUpdater, 'downloadUpdate')
+        const statusWaiters: {
+          predicate: (status: UpdateStatus) => boolean
+          resolve: (status: UpdateStatus) => void
+        }[] = []
+        const originalSend = UpdateStatusPublisher.prototype.send
+        const sendSpy = vi
+          .spyOn(UpdateStatusPublisher.prototype, 'send')
+          .mockImplementation(function (this: UpdateStatusPublisher, nextStatus, options) {
+            originalSend.call(this, nextStatus, options)
+            const published = this.current
+            for (let i = statusWaiters.length - 1; i >= 0; i -= 1) {
+              if (statusWaiters[i].predicate(published)) {
+                const [waiter] = statusWaiters.splice(i, 1)
+                waiter.resolve(published)
+              }
+            }
+          })
+
+        const waitForStatus = (match: (status: UpdateStatus) => boolean): Promise<UpdateStatus> =>
+          new Promise((resolve) => {
+            statusWaiters.push({ predicate: match, resolve })
+          })
+
+        try {
+          const setup = new UpdaterSetup()
+          setup.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
+          expect(nativeUpdater.disableDifferentialDownload).toBe(false)
+
+          const available = waitForStatus((s) => s.state === 'available')
+          setup.checkForUpdatesFromMenu()
+          expect(await available).toMatchObject({ state: 'available', version: '1.4.325' })
+
+          const settled = waitForStatus(predicate)
+          setup.downloadUpdate()
+          const status = await settled
+          return { status, downloadCalls: downloadSpy.mock.calls.length, setup }
+        } finally {
+          sendSpy.mockRestore()
+          downloadSpy.mockRestore()
+        }
+      }
+
+      // 1. Intact cached package under read-only alias succeeds without calling native downloadUpdate()
+      //    and preserves both other-updater/current.blockmap and other-updater/pending/keep.txt.
+      const initialReuse = await runFreshAliasSession(
+        makeManifest('Initial release notes'),
+        (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
+      )
+      expect(initialReuse.downloadCalls).toBe(0)
+      expect(initialReuse.status).toMatchObject({
+        state: 'error',
+        messageCode: 'linuxPackageManualInstall',
+        recovery: { kind: 'linux-package-install', packageType: 'deb', version: '1.4.325' }
+      })
+      await initialReuse.setup.showLinuxPackage()
+      expect(shell.showItemInFolder).toHaveBeenLastCalledWith(siblingPackagePath)
+      expect(await fsp.readFile(siblingBlockmapPath, 'utf8')).toBe('sibling-blockmap-bytes')
+      expect(await fsp.readFile(siblingKeepPath, 'utf8')).toBe('keep-sibling-pending')
+
+      // 2. Same-version releaseNotes metadata change still reuses the verified package without
+      //    invoking native downloadUpdate() (whose metadata mismatch would otherwise clear pending/).
+      const changedNotesReuse = await runFreshAliasSession(
+        makeManifest('Updated release notes for same version'),
+        (s) => s.state === 'error' && s.messageCode === 'linuxPackageManualInstall'
+      )
+      expect(changedNotesReuse.downloadCalls).toBe(0)
+      expect(changedNotesReuse.status).toMatchObject({
+        state: 'error',
+        messageCode: 'linuxPackageManualInstall',
+        recovery: { kind: 'linux-package-install', packageType: 'deb', version: '1.4.325' }
+      })
+      expect(await fsp.readFile(siblingBlockmapPath, 'utf8')).toBe('sibling-blockmap-bytes')
+      expect(await fsp.readFile(siblingKeepPath, 'utf8')).toBe('keep-sibling-pending')
+
+      // 3. Corrupt package under read-only alias fails closed without calling native downloadUpdate()
+      //    and leaves sibling blockmap, keep.txt, and the corrupt file untouched.
+      await fsp.writeFile(siblingPackagePath, 'corrupted alias bytes')
+      const corruptAlias = await runFreshAliasSession(
+        makeManifest('Updated release notes for same version'),
+        (s) => s.state === 'error' && s.failurePhase === 'download'
+      )
+      expect(corruptAlias.downloadCalls).toBe(0)
+      expect(corruptAlias.status).toMatchObject({ state: 'error', failurePhase: 'download' })
+      expect(await fsp.readFile(siblingPackagePath, 'utf8')).toBe('corrupted alias bytes')
+      expect(await fsp.readFile(siblingBlockmapPath, 'utf8')).toBe('sibling-blockmap-bytes')
+      expect(await fsp.readFile(siblingKeepPath, 'utf8')).toBe('keep-sibling-pending')
+
+      // 4. Missing package under read-only alias fails closed without calling native downloadUpdate()
+      //    and leaves sibling blockmap and keep.txt untouched.
+      await fsp.unlink(siblingPackagePath)
+      const missingAlias = await runFreshAliasSession(
+        makeManifest('Updated release notes for same version'),
+        (s) => s.state === 'error' && s.failurePhase === 'download'
+      )
+      expect(missingAlias.downloadCalls).toBe(0)
+      expect(missingAlias.status).toMatchObject({ state: 'error', failurePhase: 'download' })
+      expect(await fsp.readFile(siblingBlockmapPath, 'utf8')).toBe('sibling-blockmap-bytes')
+      expect(await fsp.readFile(siblingKeepPath, 'utf8')).toBe('keep-sibling-pending')
+    } finally {
+      clearTrackedLinuxPackageArtifact()
+      clearTrackedLinuxPackageArtifactForOtherVersion('0.0.0')
+      await fsp.rm(tempRoot, { recursive: true, force: true })
+    }
+  }
+)
