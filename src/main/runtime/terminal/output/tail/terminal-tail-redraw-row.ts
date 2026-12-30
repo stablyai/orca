@@ -1,6 +1,5 @@
 import { ownRetainedString } from '#shared/text/own-retained-string'
 import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
-import type { RetainedCutRange } from './terminal-tail-cut-ranges'
 
 // Splice strings once per run; unchanged/revisited rows reuse cached newline snapshots.
 export type RetainedTerminalRow = {
@@ -14,60 +13,18 @@ export type RetainedTerminalRow = {
   /** Upper bound on the backing string `text` may slice; 0 when `text` owns its storage. */
   backing: number
   completed: boolean
-  /** Some surviving content came from a line whose start was cut. */
-  cut: boolean
-  cutRanges: RetainedCutRange[]
 }
 
-export function retainedRow(
-  text: string,
-  completed: boolean,
-  cutRanges: readonly RetainedCutRange[] = []
-): RetainedTerminalRow {
+export function retainedRow(text: string, completed: boolean): RetainedTerminalRow {
   // A carried row may be a snapshot that slices up to twice its length.
-  const retainedCutRanges =
-    cutRanges.length > 0 && text.length > 0
-      ? cutRanges
-          .slice()
-          .map((range) => ({ start: range.start, end: Math.min(range.end, text.length) }))
-          .filter((range) => range.end > range.start)
-      : []
   return {
     text,
     snapshot: null,
     contentEnd: -1,
     blankPrefix: 0,
     backing: 2 * text.length,
-    completed,
-    cut: retainedCutRanges.length > 0,
-    cutRanges: retainedCutRanges
+    completed
   }
-}
-
-function removeCutColumns(row: RetainedTerminalRow, start: number, end: number): void {
-  if (row.cutRanges.length === 0 || end <= start) {
-    return
-  }
-  const next: RetainedCutRange[] = []
-  for (const range of row.cutRanges) {
-    if (range.end <= start || range.start >= end) {
-      next.push(range)
-      continue
-    }
-    if (range.start < start) {
-      next.push({ start: range.start, end: start })
-    }
-    if (range.end > end) {
-      next.push({ start: end, end: range.end })
-    }
-  }
-  row.cutRanges = next
-  row.cut = next.length > 0
-}
-
-function clearCutState(row: RetainedTerminalRow): void {
-  row.cutRanges = []
-  row.cut = false
 }
 
 function isTrimmedWhitespace(code: number): boolean {
@@ -84,7 +41,6 @@ export function writeRetainedRow(
 ): void {
   const text = row.text
   const runLength = end - start
-  const replacesWholeRow = column === 0 && runLength >= text.length
   const overlap = Math.max(0, Math.min(text.length - column, runLength))
   let offset = 0
   while (
@@ -94,16 +50,14 @@ export function writeRetainedRow(
     offset += 1
   }
   if (offset === runLength) {
-    removeCutColumns(row, column, column + runLength)
     return
   }
   let writeStart = column
   let writeEnd = column + runLength
   // Why own: the row can outlive this chunk as a tail line, and a long run is a slice of it.
-  if (replacesWholeRow) {
+  if (column === 0 && runLength >= text.length) {
     row.text = ownRetainedString(source.slice(start, end))
     row.backing = 0
-    clearCutState(row)
   } else if (column >= text.length) {
     const gap = column - text.length
     const run = ownRetainedString(source.slice(start, end))
@@ -135,7 +89,6 @@ export function writeRetainedRow(
     }
   }
   noteWrite(row, writeStart, writeEnd, writtenEnd(column, source, start, end))
-  removeCutColumns(row, writeStart, writeEnd)
 }
 
 function writtenEnd(column: number, source: string, start: number, end: number): number {
@@ -178,11 +131,6 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
     if (keep > 0 && isLowSurrogate(text.charCodeAt(keep))) {
       keep -= 1
     }
-    if (keep === 0) {
-      clearCutState(row)
-    } else {
-      removeCutColumns(row, keep, text.length)
-    }
     if (keep >= text.length) {
       return
     }
@@ -208,7 +156,6 @@ export function eraseRetainedRow(row: RetainedTerminalRow, mode: number, column:
     firstNonBlank += 1
   }
   row.blankPrefix = Math.max(row.blankPrefix, blankCount)
-  removeCutColumns(row, 0, blankCount)
   if (firstNonBlank >= blankCount) {
     return
   }

@@ -124,7 +124,6 @@ export class TerminalChunkTails {
     leaf.tailTruncated = pty.tailTruncated
     leaf.tailLinesTotal = pty.tailLinesTotal
     leaf.tailCutLineNumbers = pty.tailCutLineNumbers
-    leaf.tailPartialLineCutRanges = pty.tailPartialLineCutRanges
     leaf.tailPreview = pty.tailPreview
     leaf.waitBlockedAt = pty.waitBlockedAt
     // The PTY's wait scan is throttled: copying undefined makes the leaf work its own out next chunk.
@@ -188,15 +187,13 @@ function appendToTail(
 ): void {
   const previousLinesTotal = record.tailLinesTotal
   const previousLineCut = record.tailCutLineNumbers.at(-1) === previousLinesTotal
-  const previousPartialCut =
-    record.tailPartialLineCutRanges.length > 0 ? record.tailPartialLineCutRanges : previousLineCut
   const tail = appendNormalizedToTailBuffer(
     record.tailBuffer,
     record.tailPartialLine,
     normalized.text,
     record.tailRedrawCursor,
     normalized.hasVerticalControl,
-    previousPartialCut,
+    previousLineCut,
     record
   )
   const transcript = appendCompletedTerminalTranscript(
@@ -210,17 +207,19 @@ function appendToTail(
   record.tailTranscriptBuffer = transcript.lines
   record.tailTranscriptChars = transcript.characters
   record.tailPartialLine = tail.partialLine
-  record.tailPartialLineCutRanges = tail.partialLineCutRanges
   record.tailRedrawCursor = tail.redrawCursor
   record.tailTruncated = record.tailTruncated || tail.truncated || transcript.truncated
-  let cutLineNumbers = record.tailCutLineNumbers.filter(
-    (lineNumber) => lineNumber !== previousLinesTotal
-  )
-  cutLineNumbers = addCompletedCutLineMarkers(
-    cutLineNumbers,
-    previousLinesTotal,
-    tail.newlyCompletedCutLineOffsets
-  )
+  let cutLineNumbers = record.tailCutLineNumbers
+  if (previousLineCut || tail.newlyCompletedCutLineOffsets.length > 0) {
+    cutLineNumbers = cutLineNumbers.filter((lineNumber) => lineNumber !== previousLinesTotal)
+  }
+  if (tail.newlyCompletedCutLineOffsets.length > 0) {
+    cutLineNumbers = addCompletedCutLineMarkers(
+      cutLineNumbers,
+      previousLinesTotal,
+      tail.newlyCompletedCutLineOffsets
+    )
+  }
   record.tailLinesTotal += tail.newCompleteLines
   if (tail.partialLineCut && cutLineNumbers.at(-1) !== record.tailLinesTotal) {
     cutLineNumbers = [...cutLineNumbers, record.tailLinesTotal]

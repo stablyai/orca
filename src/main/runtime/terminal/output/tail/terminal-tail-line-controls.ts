@@ -7,7 +7,6 @@ import {
   isLowSurrogate
 } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { MAX_TAIL_CHARS, MAX_TAIL_LINES, MAX_TAIL_PARTIAL_CHARS } from './terminal-tail-limits'
-import { EMPTY_CUT_RANGES, clipCutRanges, type RetainedCutRange } from './terminal-tail-cut-ranges'
 
 export function trimTerminalLineRight(line: string): string {
   let end = line.length
@@ -165,129 +164,20 @@ export function breakZshUnfinishedLines(text: string): string {
   })
 }
 
-function redrawCutRanges(
-  carriageIndex: number,
-  latestRedraw: string,
-  ranges: readonly RetainedCutRange[] | undefined
-): readonly RetainedCutRange[] {
-  if (!ranges || ranges.length === 0) {
-    return EMPTY_CUT_RANGES
-  }
-  if (carriageIndex === -1) {
-    return clipCutRanges(ranges, latestRedraw.length)
-  }
-  const offset = carriageIndex + 1
-  const shifted: RetainedCutRange[] = []
-  for (const range of ranges) {
-    const start = Math.max(0, range.start - offset)
-    const end = Math.min(latestRedraw.length, range.end - offset)
-    if (end > start) {
-      shifted.push({ start, end })
-    }
-  }
-  return shifted.length > 0 ? shifted : EMPTY_CUT_RANGES
-}
-
-function sourceIsCut(ranges: readonly RetainedCutRange[], index: number): boolean {
-  for (const range of ranges) {
-    if (index >= range.start && index < range.end) {
-      return true
-    }
-  }
-  return false
-}
-
-function sourceCutSurvived(
-  cutActive: boolean,
-  cutRanges: readonly RetainedCutRange[],
-  index: number,
-  cursor: number,
-  currentLength: number
-): boolean {
-  return cutActive && cursor >= currentLength && sourceIsCut(cutRanges, index)
-}
-
-function cutActiveAfterWrite(cutActive: boolean, overwrote: boolean): boolean {
-  return overwrote ? false : cutActive
-}
-
-function cutActiveAfterClear(cutActive: boolean, cleared: boolean): boolean {
-  return cleared ? false : cutActive
-}
-
-function createCutSlots(cutRanges: readonly RetainedCutRange[]): boolean[] | null {
-  return cutRanges.length > 0 ? [] : null
-}
-
-function padCutSlots(cutSlots: boolean[] | null, from: number, to: number): void {
-  if (cutSlots) {
-    cutSlots.length = to
-    cutSlots.fill(false, from, to)
-  }
-}
-
-function pushCutSlot(cutSlots: boolean[] | null, fromCut: boolean): void {
-  cutSlots?.push(fromCut)
-}
-
-function setCutSlot(cutSlots: boolean[] | null, index: number, fromCut: boolean): void {
-  if (cutSlots) {
-    cutSlots[index] = fromCut
-  }
-}
-
-function truncateCutSlots(cutSlots: boolean[] | null, length: number): void {
-  if (cutSlots) {
-    cutSlots.length = Math.min(cutSlots.length, length)
-  }
-}
-
-function blankCutSlots(cutSlots: boolean[] | null, end: number): void {
-  if (cutSlots) {
-    cutSlots.fill(false, 0, Math.min(end, cutSlots.length))
-  }
-}
-
-function cutRangesFromSlots(cutSlots: boolean[] | null): readonly RetainedCutRange[] {
-  if (cutSlots === null) {
-    return EMPTY_CUT_RANGES
-  }
-  const ranges: RetainedCutRange[] = []
-  let start = -1
-  for (let index = 0; index <= cutSlots.length; index += 1) {
-    const cut = cutSlots[index] === true
-    if (cut && start === -1) {
-      start = index
-    } else if (!cut && start !== -1) {
-      ranges.push({ start, end: index })
-      start = -1
-    }
-  }
-  return ranges.length > 0 ? ranges : EMPTY_CUT_RANGES
-}
-
-export function applyTerminalLineControls(
-  line: string,
-  cutContentRanges?: readonly RetainedCutRange[]
-): {
+export function applyTerminalLineControls(line: string): {
   text: string
   cursorColumn: number
   hadControl: boolean
-  cutContentSurvived: boolean
-  cutContentRanges: readonly RetainedCutRange[]
 } {
   const carriageIndex = line.lastIndexOf('\r')
   const latestRedraw = carriageIndex !== -1 ? line.slice(carriageIndex + 1) : line
-  const cutRanges = redrawCutRanges(carriageIndex, latestRedraw, cutContentRanges)
   const firstEsc = latestRedraw.indexOf('\u001b')
   const firstBs = latestRedraw.indexOf('\u0008')
   if (firstEsc === -1 && firstBs === -1) {
     return {
       text: latestRedraw,
       cursorColumn: latestRedraw.length,
-      hadControl: carriageIndex !== -1,
-      cutContentSurvived: cutRanges.length > 0,
-      cutContentRanges: cutRanges
+      hadControl: carriageIndex !== -1
     }
   }
   // Fast path for spinner/status redraws (\r\x1b[2K..., optional trailing \x1b[K): avoid per-char array allocation.
@@ -298,62 +188,36 @@ export function applyTerminalLineControls(
         const nextEsc = latestRedraw.indexOf('\u001b', skip)
         if (nextEsc === -1) {
           const text = latestRedraw.slice(skip)
-          return {
-            text,
-            cursorColumn: text.length,
-            hadControl: true,
-            cutContentSurvived: false,
-            cutContentRanges: EMPTY_CUT_RANGES
-          }
+          return { text, cursorColumn: text.length, hadControl: true }
         }
         if (isTrailingEraseToLineEnd(latestRedraw, nextEsc)) {
           const text = latestRedraw.slice(skip, nextEsc)
-          return {
-            text,
-            cursorColumn: text.length,
-            hadControl: true,
-            cutContentSurvived: false,
-            cutContentRanges: EMPTY_CUT_RANGES
-          }
+          return { text, cursorColumn: text.length, hadControl: true }
         }
       }
     } else if (isTrailingEraseToLineEnd(latestRedraw, firstEsc)) {
       const text = latestRedraw.slice(0, firstEsc)
-      const remainingCutRanges = clipCutRanges(cutRanges, firstEsc)
-      return {
-        text,
-        cursorColumn: text.length,
-        hadControl: true,
-        cutContentSurvived: remainingCutRanges.length > 0,
-        cutContentRanges: remainingCutRanges
-      }
+      return { text, cursorColumn: text.length, hadControl: true }
     }
   }
 
   const chars: string[] = []
-  const cutSlots = createCutSlots(cutRanges)
-  let cutActive = cutRanges.length > 0
   let cursor = 0
   const moveCursorTo = (nextCursor: number): void => {
     cursor = clampTerminalPreviewCursor(nextCursor)
   }
-  const writeChar = (char: string, fromCut: boolean): void => {
+  const writeChar = (char: string): void => {
     if (cursor > chars.length) {
       const oldLength = chars.length
       chars.length = cursor
       chars.fill(' ', oldLength, cursor)
-      padCutSlots(cutSlots, oldLength, cursor)
     }
     if (cursor >= chars.length) {
       chars.push(char)
-      pushCutSlot(cutSlots, fromCut)
     } else {
       const replaced = codeAt(chars, cursor)
       chars[cursor] = char
-      blankStrandedHalf(chars, cursor, replaced, char.charCodeAt(0), (blanked) => {
-        setCutSlot(cutSlots, blanked, false)
-      })
-      setCutSlot(cutSlots, cursor, fromCut)
+      blankStrandedHalf(chars, cursor, replaced, char.charCodeAt(0))
     }
     cursor += 1
   }
@@ -378,23 +242,16 @@ export function applyTerminalLineControls(
       if (parsed.final === 'K') {
         const mode = parsed.firstParam ?? 0
         if (mode === 0 && cursor < chars.length) {
-          const eraseEnd = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor
-          chars.length = eraseEnd
-          truncateCutSlots(cutSlots, eraseEnd)
-          cutActive = cutActiveAfterClear(cutActive, eraseEnd === 0)
+          chars.length = cursor > 0 && isLowSurrogate(codeAt(chars, cursor)) ? cursor - 1 : cursor
         } else if (mode === 1) {
           const deleteCount = Math.min(cursor + 1, chars.length)
-          const eraseEnd = isLowSurrogate(codeAt(chars, deleteCount))
-            ? deleteCount + 1
-            : deleteCount
-          const clearedAll = eraseEnd === chars.length
-          chars.fill(' ', 0, eraseEnd)
-          blankCutSlots(cutSlots, eraseEnd)
-          cutActive = cutActiveAfterClear(cutActive, clearedAll)
+          chars.fill(
+            ' ',
+            0,
+            isLowSurrogate(codeAt(chars, deleteCount)) ? deleteCount + 1 : deleteCount
+          )
         } else if (mode === 2) {
           chars.length = 0
-          truncateCutSlots(cutSlots, 0)
-          cutActive = false
         }
       } else if (parsed.final === 'G' || parsed.final === '`') {
         moveCursorTo((parsed.firstParam ?? 1) - 1)
@@ -404,19 +261,10 @@ export function applyTerminalLineControls(
         moveCursorTo(cursor + (parsed.firstParam ?? 1))
       }
     } else {
-      const overwrote = cursor < chars.length
-      writeChar(char, sourceCutSurvived(cutActive, cutRanges, index, cursor, chars.length))
-      cutActive = cutActiveAfterWrite(cutActive, overwrote)
+      writeChar(char)
     }
   }
-  const finalCutRanges = cutRangesFromSlots(cutSlots)
-  return {
-    text: chars.join(''),
-    cursorColumn: cursor,
-    hadControl: true,
-    cutContentSurvived: finalCutRanges.length > 0,
-    cutContentRanges: finalCutRanges
-  }
+  return { text: chars.join(''), cursorColumn: cursor, hadControl: true }
 }
 
 function codeAt(chars: string[], index: number): number {
@@ -429,13 +277,11 @@ function blankStrandedHalf(
   chars: string[],
   index: number,
   replaced: number,
-  written: number,
-  onBlank?: (index: number) => void
+  written: number
 ): void {
   if (isHighSurrogate(replaced)) {
     if (!isHighSurrogate(written) && isLowSurrogate(codeAt(chars, index + 1))) {
       chars[index + 1] = ' '
-      onBlank?.(index + 1)
     }
   } else if (
     isLowSurrogate(replaced) &&
@@ -443,7 +289,6 @@ function blankStrandedHalf(
     isHighSurrogate(codeAt(chars, index - 1))
   ) {
     chars[index - 1] = ' '
-    onBlank?.(index - 1)
   }
 }
 

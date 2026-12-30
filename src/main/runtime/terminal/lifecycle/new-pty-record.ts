@@ -82,7 +82,6 @@ export function newPtyRecord(
     tailTruncated: false,
     tailLinesTotal: 0,
     tailCutLineNumbers: [],
-    tailPartialLineCutRanges: [],
     tailPreview: state.preview ?? '',
     waitBlockedAt: null
   }

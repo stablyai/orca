@@ -1,12 +1,6 @@
 import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { MAX_TAIL_LINES } from './terminal-tail-limits'
 import {
-  EMPTY_CUT_RANGE_MAP,
-  EMPTY_CUT_RANGES,
-  cutRangesEqual,
-  type RetainedCutRange
-} from './terminal-tail-cut-ranges'
-import {
   handleAliasedTerminalLineRingWrite,
   type TerminalLineRingOwner
 } from './terminal-ring-ownership'
@@ -36,7 +30,6 @@ export class TerminalLineRing {
   private _revision = 0
   private readonly sentinels: TerminalRingSentinelIndex | null
   private cachedArray: string[] | null = null
-  private cutSeqs: Map<number, readonly RetainedCutRange[]> | null = null
   private lineScan: {
     tests: readonly LineTest[]
     found: { scannedTo: number; last: number }[]
@@ -91,24 +84,6 @@ export class TerminalLineRing {
     return this.slots[(this.head + index) & this.mask]!
   }
 
-  cutRangesAt(index: number): readonly RetainedCutRange[] {
-    return this.cutSeqs?.get(this._baseSeq + index) ?? EMPTY_CUT_RANGES
-  }
-
-  cutRangeMap(): ReadonlyMap<number, readonly RetainedCutRange[]> {
-    if (this.cutSeqs === null || this.cutSeqs.size === 0) {
-      return EMPTY_CUT_RANGE_MAP
-    }
-    const map = new Map<number, readonly RetainedCutRange[]>()
-    for (const [seq, ranges] of this.cutSeqs) {
-      const index = seq - this._baseSeq
-      if (index >= 0 && index < this._length) {
-        map.set(index, ranges)
-      }
-    }
-    return map.size > 0 ? map : EMPTY_CUT_RANGE_MAP
-  }
-
   slice(start: number = 0, end: number = this._length): string[] {
     const from = start < 0 ? Math.max(this._length + start, 0) : Math.min(start, this._length)
     const to = end < 0 ? Math.max(this._length + end, 0) : Math.min(end, this._length)
@@ -135,10 +110,7 @@ export class TerminalLineRing {
       return false
     }
     for (let i = 0; i < this._length; i += 1) {
-      if (
-        this.at(i) !== other.at(i) ||
-        !cutRangesEqual(this.cutRangesAt(i), other.cutRangesAt(i))
-      ) {
+      if (this.at(i) !== other.at(i)) {
         return false
       }
     }
@@ -158,7 +130,6 @@ export class TerminalLineRing {
     copy._totalChars = this._totalChars
     copy._rightTrimmed = this._rightTrimmed
     copy._baseSeq = this._baseSeq
-    copy.cutSeqs = this.cutSeqs === null ? null : new Map(this.cutSeqs)
     if (this.sentinels !== null) {
       Object.assign(copy.sentinels!, this.sentinels.clone())
     }
@@ -171,8 +142,7 @@ export class TerminalLineRing {
     maxLines: number,
     maxChars: number,
     charCapPartialChars: number | null,
-    appendedRightTrimmed: boolean = true,
-    appendedCutRanges?: ReadonlyMap<number, readonly RetainedCutRange[]>
+    appendedRightTrimmed: boolean = true
   ): boolean {
     this.assertMutable()
     const existingLen = this._length
@@ -207,7 +177,6 @@ export class TerminalLineRing {
     if (appendedStart < appended.length) {
       this.ensureCapacity(finalLength)
       const sentinel = this.sentinels?.beginAppend(this._length === 0) ?? null
-      const appendStartSeq = this._baseSeq + this._length
       for (let i = appendedStart; i < appended.length; i += 1) {
         const line = appended[i]!
         const seq = this._baseSeq + this._length
@@ -221,14 +190,6 @@ export class TerminalLineRing {
       if (!appendedRightTrimmed) {
         this._rightTrimmed = false
       }
-      if (appendedCutRanges !== undefined && appendedCutRanges.size > 0) {
-        const cutSeqs = (this.cutSeqs ??= new Map())
-        for (const [index, ranges] of appendedCutRanges) {
-          if (index >= appendedStart && index < appended.length && ranges.length > 0) {
-            cutSeqs.set(appendStartSeq + index - appendedStart, ranges)
-          }
-        }
-      }
     }
 
     this.contentChanged()
@@ -241,8 +202,7 @@ export class TerminalLineRing {
     replacement: readonly string[],
     maxLines: number,
     maxChars: number,
-    charCapPartialChars: number | null,
-    replacementCutRanges?: ReadonlyMap<number, readonly RetainedCutRange[]>
+    charCapPartialChars: number | null
   ): boolean {
     this.assertMutable()
     const clampedPrefix = Math.max(0, Math.min(prefixLength, this._length))
@@ -253,21 +213,13 @@ export class TerminalLineRing {
         this.slots[slotIdx] = undefined
       }
       this._length = clampedPrefix
-      this.pruneCutSeqsFrom(this._baseSeq + clampedPrefix)
       this.sentinels?.truncateFrom(this._baseSeq + clampedPrefix)
       this.rescanLinesFrom(this._baseSeq + clampedPrefix)
     }
     if (!this._rightTrimmed && this._length > 0) {
       this.rightTrimRetainedRows()
     }
-    const truncated = this.append(
-      replacement,
-      maxLines,
-      maxChars,
-      charCapPartialChars,
-      true,
-      replacementCutRanges
-    )
+    const truncated = this.append(replacement, maxLines, maxChars, charCapPartialChars, true)
     this.contentChanged()
     return truncated
   }
@@ -278,12 +230,11 @@ export class TerminalLineRing {
     maxLines: number,
     maxChars: number,
     charCapPartialChars: number | null,
-    rightTrimmed: boolean = true,
-    cutRanges?: ReadonlyMap<number, readonly RetainedCutRange[]>
+    rightTrimmed: boolean = true
   ): boolean {
     this.assertMutable()
     this.resetSlots(this._length, true)
-    return this.append(lines, maxLines, maxChars, charCapPartialChars, rightTrimmed, cutRanges)
+    return this.append(lines, maxLines, maxChars, charCapPartialChars, rightTrimmed)
   }
 
   hasSentinelMatch(): boolean {
@@ -390,12 +341,6 @@ export class TerminalLineRing {
   }
 
   private shiftOne(): void {
-    if (this.cutSeqs !== null) {
-      this.cutSeqs.delete(this._baseSeq)
-      if (this.cutSeqs.size === 0) {
-        this.cutSeqs = null
-      }
-    }
     this._totalChars -= this.slots[this.head]!.length
     this.slots[this.head] = undefined
     this.head = (this.head + 1) & this.mask
@@ -412,23 +357,8 @@ export class TerminalLineRing {
     this._length = 0
     this._totalChars = 0
     this._rightTrimmed = rightTrimmed
-    this.cutSeqs = null
     this.contentChanged()
     this.sentinels?.reset()
-  }
-
-  private pruneCutSeqsFrom(seq: number): void {
-    if (this.cutSeqs === null) {
-      return
-    }
-    for (const cutSeq of this.cutSeqs.keys()) {
-      if (cutSeq >= seq) {
-        this.cutSeqs.delete(cutSeq)
-      }
-    }
-    if (this.cutSeqs.size === 0) {
-      this.cutSeqs = null
-    }
   }
 
   private ensureCapacity(required: number): void {

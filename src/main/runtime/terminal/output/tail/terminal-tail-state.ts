@@ -11,7 +11,6 @@ import {
   MAX_TAIL_LINES
 } from './terminal-tail-limits'
 import type { RetainedTailRedrawCursor } from './terminal-tail-redraw-buffer'
-import { cutRangesEqual, type RetainedCutRange } from './terminal-tail-cut-ranges'
 
 export type TerminalTailLineSource = TerminalLineRing | readonly string[]
 
@@ -108,7 +107,6 @@ type TailMirrorState = {
   redrawCursor: RetainedTailRedrawCursor | null
   truncated: boolean
   cutLineNumbers: readonly number[]
-  partialLineCutRanges: readonly RetainedCutRange[]
   linesTotal: number
 }
 
@@ -121,21 +119,19 @@ function tailMirrorState(record: TailMirrorRecord): TailMirrorState {
     redrawCursor: record.tailRedrawCursor,
     truncated: record.tailTruncated,
     cutLineNumbers: record.tailCutLineNumbers,
-    partialLineCutRanges: record.tailPartialLineCutRanges,
     linesTotal: record.tailLinesTotal
   }
 }
 
 export function tailStateMatches(left: TailMirrorState, snapshot: TailMirrorState): boolean {
   const { lines, transcriptLines, partialLine, pendingAnsi, redrawCursor, truncated } = left
-  const { cutLineNumbers, partialLineCutRanges, linesTotal } = left
+  const { cutLineNumbers, linesTotal } = left
   if (
     partialLine !== snapshot.partialLine ||
     pendingAnsi !== snapshot.pendingAnsi ||
     !tailRedrawCursorsMatch(redrawCursor, snapshot.redrawCursor) ||
     truncated !== snapshot.truncated ||
     !cutLineNumbersEqual(cutLineNumbers, snapshot.cutLineNumbers) ||
-    !cutRangesEqual(partialLineCutRanges, snapshot.partialLineCutRanges) ||
     linesTotal !== snapshot.linesTotal ||
     lines.length !== snapshot.lines.length ||
     transcriptLines.length !== snapshot.transcriptLines.length
@@ -182,7 +178,6 @@ type TailMirrorRecord = {
   tailTruncated: boolean
   tailLinesTotal: number
   tailCutLineNumbers: readonly number[]
-  tailPartialLineCutRanges: readonly RetainedCutRange[]
 }
 
 /**

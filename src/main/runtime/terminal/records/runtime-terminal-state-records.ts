@@ -18,7 +18,6 @@ import type { TerminalAgent } from '../../../../shared/agent-status/identity/ter
 import type { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import type { PtyProviderBufferSnapshot } from '../../../providers/pty/provider-contract'
 import type { RetainedTailRedrawCursor } from '../output/tail/terminal-tail-redraw-buffer'
-import type { RetainedCutRange } from '../output/tail/terminal-tail-cut-ranges'
 import type { EndedTerminalOutput } from '../output/tail/ended-terminal-output'
 import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
@@ -48,8 +47,6 @@ type RuntimeTerminalTailState = {
   tailLinesTotal: number
   /** Line numbers whose start was cut, including the next line while its unfinished line is cut. */
   tailCutLineNumbers: readonly number[]
-  /** Columns of the unfinished line whose content came from a cut start. */
-  tailPartialLineCutRanges: readonly RetainedCutRange[]
   /** Cached preview string; null means stale and must be derived via `readTerminalTailPreview`. */
   tailPreview: string | null
   waitBlockedAt: number | null

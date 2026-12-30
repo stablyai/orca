@@ -22,7 +22,6 @@ type CarriedTailField =
   | 'tailTruncated'
   | 'tailLinesTotal'
   | 'tailCutLineNumbers'
-  | 'tailPartialLineCutRanges'
   | 'waitBlockedAt'
   | 'lastAgentStatus'
   | 'lastAgentStatusObservedLive'
@@ -50,7 +49,6 @@ const VALUE_DEFAULT_TAIL_FIELDS = [
   'tailTruncated',
   'tailLinesTotal',
   'tailCutLineNumbers',
-  'tailPartialLineCutRanges',
   'lastAgentStatusObservedLive'
 ] as const satisfies readonly CarriedTailField[]
 

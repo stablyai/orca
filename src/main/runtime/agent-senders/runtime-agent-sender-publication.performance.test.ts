@@ -157,7 +157,6 @@ describe('RuntimeAgentSenderAssociations unchanged-frame refresh budget', () => 
         tailTruncated: false,
         tailLinesTotal: 0,
         tailCutLineNumbers: [],
-        tailPartialLineCutRanges: [],
         tailPreview: null,
         waitBlockedAt: null
       } satisfies RuntimePtyWorktreeRecord)
@@ -185,7 +184,6 @@ describe('RuntimeAgentSenderAssociations unchanged-frame refresh budget', () => 
         tailTruncated: false,
         tailLinesTotal: 0,
         tailCutLineNumbers: [],
-        tailPartialLineCutRanges: [],
         tailPreview: null,
         waitBlockedAt: null,
         lastAgentStatus: null,
