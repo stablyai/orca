@@ -220,6 +220,14 @@ export function botMembersFrom(members: readonly BotMember[], source: string): B
 /** One person on a connector's service, as Who can ask names them for removal. */
 type BotMemberKey = Pick<BotMember, 'id' | 'workspaceId'> & { source: string }
 
+export function botMemberKey(member: BotMember): BotMemberKey {
+  return {
+    id: member.id,
+    source: botMemberSource(member),
+    ...(member.workspaceId ? { workspaceId: member.workspaceId } : {})
+  }
+}
+
 /** Everyone but that person; a key without a workspace matches them in every workspace of the service. */
 export function withoutBotMember(members: readonly BotMember[], key: BotMemberKey): BotMember[] {
   return members.filter(
