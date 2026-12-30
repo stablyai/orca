@@ -1,5 +1,5 @@
 import type { Translate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { savedHostName } from '@/runtime/hosts/display/saved-host-name'
 import type { SettingsStoreModel } from './use-settings-store-model'
 import type { SettingsInteractionController } from './use-settings-interaction-controller'

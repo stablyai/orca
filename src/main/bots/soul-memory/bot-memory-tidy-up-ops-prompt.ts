@@ -1,6 +1,6 @@
 // The Tidy-up prompt for a bot on operations: MEMORY.md as numbered lines, and a reply of ops on them
 // instead of the whole file, so a big memory's tidy-up is a short reply.
-import { fenceQuotedText } from '../../../shared/quoted-text-fence'
+import { fenceQuotedText } from '#shared/quoted-text-fence'
 import { memorySnapshotText, type MemorySnapshotLine, TIDY_UP_OPS_MAX_LOSS } from './bot-memory-ops'
 import { ownerTypedSegments } from './bot-memory-ops-pilot'
 import {

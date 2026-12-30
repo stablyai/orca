@@ -1,12 +1,12 @@
 import type { JournalForkInstall } from '../forks/journal-fork-stages'
 import type { JournalSendAdmission } from '../journal-send-admission'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
 import type {
   AgentSessionQueueBatch,
   AgentSessionQueuedMessageMoveAnchor
-} from '../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AgentSessionProviderContextBoundary } from '../../../../shared/agent-session/conversation-context/agent-session-provider-context'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionProviderContextBoundary } from '#shared/agent-session/conversation-context/agent-session-provider-context'
 import type {
   AgentJournalEpochReason,
   JournalEpochRow,
@@ -15,7 +15,7 @@ import type {
 import type { JournalReplacementItem } from '../context-epochs/journal-epoch-replacement'
 import type { QueuedMessageHoldReason } from '../queued-messages/queued-message-table'
 import type { JournalQueueReopenCause } from '../queued-messages/queued-message-pause-marks'
-import type { AgentJournalDispatchRejection } from '../../../../shared/agent-session/failures/agent-session-failure-words'
+import type { AgentJournalDispatchRejection } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { JournalSubmissionSelector } from '../submissions/journal-submission-selector'
 import type { QueuedMessageUpdate } from '../queued-messages/queued-message-update'
 import type {
@@ -41,12 +41,12 @@ import type {
   AgentJournalCursor,
   AgentJournalItemIdentity,
   AgentSessionJournalIdentity
-} from '../../../../shared/agent-session/journal/agent-session-journal-identity'
+} from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { JournalWriterEffect } from '../journal-writer-effects'
 import type { JournalWriterHostFacts } from './journal-writer-host-facts'
 import type { JournalWriterStep } from './journal-writer-step'
 import type { JournalDomainEditLeaseOperation } from '../queued-messages/journal-domain-edit-leases'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { JournalRewindCut } from '../rewind/journal-domain-rewind-cut'
 
 /** The writer chooses the projection epoch; callers identify only their live open handle. */

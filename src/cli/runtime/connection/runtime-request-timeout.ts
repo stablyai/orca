@@ -1,16 +1,16 @@
-import { ARTIFACT_CLI_REQUEST_TIMEOUT_MS } from '../../../shared/artifacts/artifacts'
-import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
+import { ARTIFACT_CLI_REQUEST_TIMEOUT_MS } from '#shared/artifacts/artifacts'
+import { AGENT_MODEL_CATALOG_REQUEST_TIMEOUT_MS } from '#shared/agent-session/options/model-catalog/agent-model-catalog-request-timeout'
 import {
   WORKTREE_CREATE_TIMEOUT_MS,
   WORKTREE_SET_TIMEOUT_MS
-} from '../../../shared/worktree/creation/worktree-create-timeout'
+} from '#shared/worktree/creation/worktree-create-timeout'
 import {
   isWorkerStartTimeoutWithinTimerLimit,
   resolveWorkerStartClientTimeoutMs,
   resolveWorkerStartReadinessTimeoutMs
-} from '../../../shared/orchestration/orchestration-timing-budgets'
-import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
-import { FILE_DOWNLOAD_TIMEOUT_MS } from '../../../shared/tool-output-limits'
+} from '#shared/orchestration/orchestration-timing-budgets'
+import { MAX_TIMER_DELAY_MS } from '#shared/concurrency/timer-delay'
+import { FILE_DOWNLOAD_TIMEOUT_MS } from '#shared/tool-output-limits'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000

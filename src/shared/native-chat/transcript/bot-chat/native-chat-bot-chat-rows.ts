@@ -17,10 +17,10 @@ import {
 } from '../../bot-cards/native-chat-bot-card-kind'
 import { nativeChatNoticeBlock } from '../notices/native-chat-notice'
 
-export type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
+type NativeChatBotChatRowKind = 'hidden' | 'ask' | 'update' | 'kept'
 
 /** Fold rule for every card kind: reports fold as updates; cards asking the owner to act stay. */
-export const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
+const NATIVE_CHAT_BOT_CARD_ROW_KIND: Record<NativeChatBotCardKind, 'update' | 'kept'> = {
   memoryUpdated: 'update',
   toolAdded: 'update',
   importDone: 'update',
