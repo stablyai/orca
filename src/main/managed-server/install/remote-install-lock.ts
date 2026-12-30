@@ -2,7 +2,7 @@ import type { RemoteInstallTransport } from './remote-install-transport'
 import { execHostCommand } from '../../ssh/remote-exec/remote-host-exec'
 import { REMOTE_INSTALL_TIMEOUT_MS } from './remote-deploy-timing'
 import { isUnconfirmedSshCommandTermination } from '../../ssh/remote-exec/remote-exec-command'
-import { isRelayGcClaimed, waitForRelayGcClaimRelease } from './remote-install-gc-claim'
+import { isRelayGcClaimed, waitForRelayGcClaimRelease } from './cleanup/remote-install-gc-claim'
 import {
   acquireInstallLockParentCommand,
   lockAgeSecondsCommand,
