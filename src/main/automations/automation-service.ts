@@ -82,8 +82,8 @@ export class AutomationService {
     this.completionWatcher = opts.terminalObserver
       ? new AutomationRunCompletionWatcher({
           observer: opts.terminalObserver,
-          readRun: (automationId, runId) =>
-            this.store.listAutomationRuns(automationId).find((entry) => entry.id === runId) ?? null,
+          getRunsSnapshot: () => store.getAutomationRunsSnapshot(),
+          pendingQuitResume: opts.pendingQuitResume,
           markDispatchResult: (result, onAccepted) => this.markDispatchResult(result, onAccepted),
           isHostQuitting: opts.isHostQuitting
         })

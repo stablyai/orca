@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -67,7 +68,7 @@ export class RuntimeClientSettingsController {
     const settings = this.store.getSettings()
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
-    // Pulled out only to keep its place later in the reply.
+    // Pulled out only to keep its old place in the reply; a new setting needs nothing here.
     const { nativeChatLinkBareGitHubReferences, ...clientReadableSettings } =
       projectClientReadableSettings(settings)
     return {
@@ -106,6 +107,7 @@ export class RuntimeClientSettingsController {
       nativeChatLinkBareGitHubReferences,
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
+      newChatsStartIn: unifiedSidebarView(settings)?.newChatsStartIn ?? 'new',
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),

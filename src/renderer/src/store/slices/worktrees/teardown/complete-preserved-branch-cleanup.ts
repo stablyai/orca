@@ -27,20 +27,21 @@ export async function completePreservedBranchCleanup({
   }
   // Detached commits need confirmation. An incomplete default check needs a manual retry.
   const honorsAlwaysDelete = preservedBranch.reason === undefined
-  const autoDeleted =
+  const automatic =
     preservedBranch.head &&
     honorsAlwaysDelete &&
     get().settings?.alwaysForceDeletePreservedBranches === true
-      ? (
-          await get().forceDeletePreservedBranch(
-            worktreeId,
-            preservedBranch.branchName,
-            preservedBranch.head,
-            { ...branchCleanupOptions, suppressToast: true }
-          )
-        ).ok
-      : false
-  if (!autoDeleted && !suppressToast) {
+      ? await get().forceDeletePreservedBranch(
+          worktreeId,
+          preservedBranch.branchName,
+          preservedBranch.head,
+          { ...branchCleanupOptions, suppressToast: true }
+        )
+      : undefined
+  if (automatic?.ok || automatic?.recoveryReported) {
+    return true
+  }
+  if (!suppressToast) {
     showPreservedBranchToast(
       canDelete?.() === false
         ? { ...removalResult, preservedBranch: { ...preservedBranch, head: undefined } }
@@ -60,5 +61,5 @@ export async function completePreservedBranchCleanup({
         : undefined
     )
   }
-  return autoDeleted
+  return false
 }

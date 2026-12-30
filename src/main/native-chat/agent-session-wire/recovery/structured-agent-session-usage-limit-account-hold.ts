@@ -122,7 +122,8 @@ export class UsageLimitAccountHolds {
     const attributable = limited.signedOut || hit.route === 'managed' || hit.route === 'system'
     if (record && quota && attributable && !isUnnamedAgyLogin(record.provider, hitAccountId)) {
       const resetsAt = limited.signedOut ? limited.signedOut.resetsAt : limited.resetsAt
-      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now)
+      const at = limited.signedOut?.at ?? limited.turnEndedAt
+      this.savedAccounts.note(record.provider, hitAccountId, resetsAt, group, now, at)
     }
     try {
       // WSL readings never reach this host, so a WSL launch keeps the cut's own reset.
@@ -142,9 +143,10 @@ export class UsageLimitAccountHolds {
             ? undefined
             : auto?.legacyHitAccountId?.(record, hit.home ?? record.accountHome))
         selected = auto?.launchAccountId?.(record)
+        const hold = record.provider === 'antigravity' ? adapter?.targetHold : undefined
         savedMove = movedTo
           ? null
-          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group)
+          : this.savedAccounts.move(record.provider, hitAccount, selected, now, group, hold)
         const payer = hit.route === 'system' ? null : hitAccountId
         const renewed = !movedTo && !limited.signedOut && adapter?.isRenewed?.(payer, limited, now)
         savedMove ??= renewed ? { account: payer ?? '', renewed } : null
