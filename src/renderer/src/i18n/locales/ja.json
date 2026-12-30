@@ -15810,7 +15810,7 @@
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
           "history": "{{value0}} で変更を見る",
-          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が許可を求めます。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",

@@ -335,7 +335,10 @@ export class ChatAppConnectionKeeper implements LocalConnectorHostService {
 
   /** By the id that the bot's record has for it. */
   async disconnectListed(botId: string, id: string): Promise<void> {
-    await this.remove((row) => row.botId === botId && listedId(row) === id)
+    // Also a try with a new login for an account whose old one is lost.
+    const isIt = (row: ChatAppAccount): boolean =>
+      listedId(row) === id || this.lines.get(row.account)?.attempt?.listedAs === id
+    await this.remove((row) => row.botId === botId && isIt(row))
     await this.forgetLost(id)
   }
 
