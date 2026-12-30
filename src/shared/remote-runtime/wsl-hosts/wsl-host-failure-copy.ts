@@ -1,4 +1,7 @@
+import { wslSetVersion2Command } from './wsl-set-version-command'
 import { quotePowerShellLiteral } from '../../shell/launch/powershell-native-argument'
+
+export { wslSetVersion2Command }
 
 // One English table for WSL host refusals and status details: main builds the English wire text, the renderer translates by code.
 export const WSL_HOST_ADD_REFUSAL_COPY = {
@@ -99,10 +102,6 @@ export type WslHostCopyParams = Record<string, string | number>
 export type WslHostCodedText = { text: string; code: string; params?: WslHostCopyParams }
 
 export const WSL_LIST_DISTROS_COMMAND = 'wsl --list --verbose'
-
-export function wslSetVersion2Command(distro: string): string {
-  return `wsl --set-version ${/^[\w.-]+$/.test(distro) ? distro : `"${distro}"`} 2`
-}
 
 // One pass, so a distro name containing "{{detail}}" stays verbatim.
 function fillWslHostCopy(template: string, values: WslHostCopyParams): string {
