@@ -13,7 +13,7 @@ import type { RecordHandled, ThreadMuteOutcome } from './connector-thread-mute'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import type { ConnectorAccountTransport } from './connector-transport'
-import type { ConnectorWakeSocketFactory } from './connector-wake-socket'
+import type { ConnectorWakeSocketFactory } from './polling/connector-wake-socket'
 import type { RequestDelivery } from './connector-deliveries'
 
 export type ConnectorRuntimeKind = 'desktop' | 'serve'

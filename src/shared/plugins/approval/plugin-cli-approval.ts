@@ -118,6 +118,10 @@ const EXECUTION_DESCRIPTIONS: Record<PluginExecutionProfile, string> = {
     'Runs its own code in a separate Node.js process on the Orca host, with your user account’s access to that machine.'
 }
 
+// Why it names files and logins: a person reads this before a plugin gets their chat account.
+const CHAT_APP_DESCRIPTION =
+  'It can read your files, use your saved logins, SSH keys and the network, run other programs, and control Orca, including your terminals and agents. Can read and write in your chat app as you, and give your bots orders and approvals in your name.'
+
 /** Content-only plugins never need the flag; main decides this from the verified manifest. */
 export function pluginNeedsCliApproval(manifest: PluginManifest): boolean {
   return pluginExecutionProfile(manifest) !== 'data'
@@ -127,7 +131,9 @@ export function pluginApprovalGrants(manifest: PluginManifest): PluginApprovalGr
   const execution = pluginExecutionProfile(manifest)
   return {
     execution,
-    executionDescription: EXECUTION_DESCRIPTIONS[execution],
+    executionDescription: manifest.contributes.chatApps?.length
+      ? `${EXECUTION_DESCRIPTIONS[execution]} ${CHAT_APP_DESCRIPTION}`
+      : EXECUTION_DESCRIPTIONS[execution],
     capabilities: uniqueCapabilities(manifest.capabilities).map((capability) => ({
       kind: capability.kind,
       description: PLUGIN_CAPABILITY_DESCRIPTIONS[capability.kind]
