@@ -19,11 +19,11 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 
 /** Home chats by session; moving `home-b` waits for `releaseB`. */
-function heldHomeHost(modes: Record<string, string>) {
+function heldHomeHost(modes: Record<string, string>, agentCopy?: string) {
   const records = new Map(
     Object.entries(modes).map(([id, permissionMode]) => [
       id,
-      { provider: 'claude', permissionMode, lease: { runtimeFence: null } }
+      { provider: 'claude', agentCopy, permissionMode, lease: { runtimeFence: null } }
     ])
   )
   let releaseB = (): void => {}
@@ -137,6 +137,39 @@ describe("a bot's Permissions pick applies to its existing Home chat", () => {
       vi.restoreAllMocks()
       setStructuredAgentSessionHost(null)
       await cur.dispose()
+    }
+  })
+
+  it('follows the Home copy permission even when the default grants full access', async () => {
+    const { records } = heldHomeHost({ home: 'ask' }, 'claude.work')
+    const { permissionMode: _pin, ...bot } = makeTestBot({
+      agent: 'claude',
+      agentCopy: 'claude.work',
+      chatSessionId: 'home'
+    })
+    const copy = { id: 'claude.work', agent: 'claude', name: 'Work', permission: 'ask' }
+    const settings = { agentPermissionDefault: 'full-access', agentCopies: [copy] }
+    const runtime = {
+      parts: {
+        bots: { records: { list: () => [bot], setHomePermissionFollowed: async () => {} } },
+        orchestration: { getExistingOrchestrationDbForReceipts: () => null },
+        host: { requireStore: () => ({ getSettings: () => settings }) }
+      }
+    }
+    const pass = (copiesOnly = false) =>
+      syncDefaultBotHomePermissions(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the runtime subset the sync reads.
+        runtime as unknown as Parameters<typeof syncDefaultBotHomePermissions>[0],
+        copiesOnly
+      )
+    try {
+      await pass()
+      expect(records.get('home')?.permissionMode).toBe('ask')
+      copy.permission = 'own'
+      await pass(true)
+      expect(records.get('home')?.permissionMode).toBe('own')
+    } finally {
+      setStructuredAgentSessionHost(null)
     }
   })
 
