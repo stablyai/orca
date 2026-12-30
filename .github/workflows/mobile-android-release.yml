@@ -469,6 +469,4 @@ jobs:
     with:
       tag: ${{ needs.android-build.outputs.tag }}
       assets: app-release.apk
-    secrets:
-      R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
-      R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+    secrets: inherit

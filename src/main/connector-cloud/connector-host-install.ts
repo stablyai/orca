@@ -30,6 +30,7 @@ import { imessageConnectorOn } from '../imessage/imessage-switch'
 import { installLocalThreadMute } from '../local-connectors/admission'
 import { installTelegramHost } from '../telegram/telegram-host-install'
 import { installLarkHost } from '../lark/lark-host-install'
+import { installWecomHost } from '../wecom/wecom-host-install'
 import { localLinkThreadMute } from './connector-thread-mute-saves'
 import { splitBotsByOlderBuildSupport } from '../../shared/bots/sharing/bot-older-build-support'
 import { createPhoneAccountAccess } from '../phone-account-access/phone-account-access-install'
@@ -56,8 +57,8 @@ export type ConnectorHost = {
   refreshLinearLogins: () => void
   /** Phones signed in to this account may open this computer, once the network is ready. */
   startPhoneAccess: () => void
-  /** Stops the host work's timers, for a host that stops without exiting. */
-  stop: () => void
+  /** Stops the host work's timers, and settles its last state write, for a host that stops. */
+  stop: () => Promise<void>
 }
 
 /**
@@ -140,7 +141,7 @@ export function installConnectorHost({
       onHelloAnswered: () => avatars.changed()
     })
   )
-  const stops: (() => void)[] = []
+  const stops: (() => void | Promise<void>)[] = []
   // Only a host with Orca Cloud makes webhooks, as it alone hosts the connector.
   const connector = runtime.parts.bots.getConnectorCloud()
   const phoneAccess = createPhoneAccountAccess(runtime, kind, authConfig, userDataPath, account)
@@ -270,7 +271,7 @@ export function installConnectorHost({
   runtime.parts.bots.telegramHostLifecycle = telegramInstall
   stops.push(() => {
     runtime.parts.bots.telegramHostLifecycle = null
-    telegramInstall.stop()
+    return telegramInstall.stop()
   })
   const larkInstall = installLarkHost({
     deps: {
@@ -303,7 +304,25 @@ export function installConnectorHost({
   runtime.parts.bots.larkHostLifecycle = larkInstall
   stops.push(() => {
     runtime.parts.bots.larkHostLifecycle = null
-    larkInstall.stop()
+    return larkInstall.stop()
+  })
+  const wecomInstall = installWecomHost({
+    deps: {
+      userDataPath,
+      getBots: () => store.getBots(),
+      seam: () => runtime.parts.bots.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      updateBot: (id, updater) => runtime.parts.bots.records.update(id, updater),
+      onStateChanged: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
+    },
+    onInstance: (service) => {
+      runtime.parts.bots.wecomHost = service
+    }
+  })
+  runtime.parts.bots.wecomHostLifecycle = wecomInstall
+  stops.push(() => {
+    runtime.parts.bots.wecomHostLifecycle = null
+    return wecomInstall.stop()
   })
   // Connect Linear's login lasts a day: refresh it after startup's rush, and on wake where the host says.
   // Skip importing the Linear OAuth stack when no Linear workspace/token file exists on disk.
@@ -321,9 +340,9 @@ export function installConnectorHost({
     gitHubInstallations,
     refreshLinearLogins,
     startPhoneAccess: () => phoneAccess?.start(),
-    stop: () => {
+    stop: async () => {
       stopped = true
-      stops.splice(0).forEach((stop) => stop())
+      await Promise.all(stops.splice(0).map((stop) => Promise.resolve(stop())))
     }
   }
 }

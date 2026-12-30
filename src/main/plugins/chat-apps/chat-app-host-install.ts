@@ -74,9 +74,9 @@ export function installChatAppHost(options: {
   return {
     ...installed,
     forgetBot: (botId) => forget((keeper) => keeper.forgetBot(botId)),
-    stop: () => {
+    stop: async () => {
       stopRemoving()
-      installed.stop()
+      await installed.stop()
     }
   }
 }

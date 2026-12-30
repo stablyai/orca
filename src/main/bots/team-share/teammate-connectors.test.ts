@@ -553,7 +553,8 @@ const LINKS: { [Field in BotWakeConnectionField]-?: Bot[Field] } = {
     { companyId: TEAMS_COMPANY, state: 'installed', since: 1, ownerUserId: 'SECRET' }
   ],
   telegramBots: [{ telegramBotId: '7001', botUsername: 'scout_bot', ownerUserId: 'SECRET' }],
-  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }]
+  larkApps: [{ appId: 'cli_shared', region: 'lark', ownerUserId: 'SECRET' }],
+  wecomBots: [{ wecomBotId: 'wecom_cli_shared', ownerWeComUserId: 'SECRET' }]
 }
 const OTHER: Bot = makeTestBot({
   id: 'owners-other-agent',

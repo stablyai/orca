@@ -26,6 +26,7 @@ import { DISCORD_SNOWFLAKE_PATTERN } from '../../connector-bot-discord-contract'
 import { BOT_AGENTS, BotAgentSchema, type BuiltInBotAgent } from './bot-agents'
 import { TELEGRAM_NUMERIC_ID_PATTERN } from '../../connector-bot-telegram-contract'
 import { LarkRegionSchema } from '../../connector-bot-lark-contract'
+import { BotWeComBotSchema } from '../../connector-bot-wecom-contract'
 import { BOT_TEAMS_STATES, TeamsCompanyDomain, TeamsId } from '../../connector-bot-teams-contract'
 import { salvagingArray } from '../../validation/zod-salvage'
 
@@ -169,6 +170,7 @@ const BotDiscordLinkSchema = lazyZodSchema(() =>
 )
 const BotTelegramLinkSchema = lazyZodSchema(() => BotTelegramBotSchema.extend(createBotLinkOwner()))
 const BotLarkLinkSchema = lazyZodSchema(() => BotLarkAppSchema.extend(createBotLinkOwner()))
+const BotWeComLinkSchema = lazyZodSchema(() => BotWeComBotSchema.extend(createBotLinkOwner()))
 const BotTeamsLinkSchema = lazyZodSchema(() => BotTeamsCompanySchema.extend(createBotLinkOwner()))
 
 /** Its choices in order, as Settings offers them. */
@@ -250,6 +252,12 @@ export const BotSchema = lazyZodSchema(() =>
     /** Connected local Feishu/Lark apps; absent on older records, dropped cleanly if malformed. */
     larkApps: z
       .array(BotLarkLinkSchema)
+      .max(BOT_MAX_CONNECTOR_WORKSPACES)
+      .optional()
+      .catch(undefined),
+    /** Connected local WeCom bots; absent on older records, dropped cleanly if malformed. */
+    wecomBots: z
+      .array(BotWeComLinkSchema)
       .max(BOT_MAX_CONNECTOR_WORKSPACES)
       .optional()
       .catch(undefined),
@@ -354,3 +362,4 @@ export type BotDiscordLink = z.infer<typeof BotDiscordLinkSchema>
 export type BotTeamsLink = z.infer<typeof BotTeamsLinkSchema>
 export type BotTelegramLink = z.infer<typeof BotTelegramLinkSchema>
 export type BotLarkLink = z.infer<typeof BotLarkLinkSchema>
+export type BotWeComLink = z.infer<typeof BotWeComLinkSchema>

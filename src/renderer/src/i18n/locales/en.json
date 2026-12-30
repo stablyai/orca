@@ -37830,5 +37830,15 @@
     "menuItem": "Move to Workspace…",
     "title": "Move Tab to Workspace",
     "description": "Choose a workspace on the same host."
+  },
+  "wecom": {
+    "replies": {
+      "claimed": "You are now the owner of this bot in Orca.",
+      "notStarted": "That request could not be started. Please try again.",
+      "unsupported": "I cannot read that kind of message here yet. Please send text.",
+      "mediaFailed": "I could not read the attachment. Please send it again.",
+      "closing": "Still working. The answer follows in a new message.",
+      "working": "Working…"
+    }
   }
 }

@@ -33,6 +33,7 @@ import type { SlackMirror } from '../../external-conversations/slack-mirror'
 import type { IMessageHost } from '../../imessage/imessage-host'
 import type { InstalledChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../lark/lark-host-install'
+import type { InstalledWeComHost, WeComHostService } from '../../wecom/wecom-host-install'
 import type { AdmittedMessage } from '../../native-chat/agent-session-wire/host/structured-agent-session-host-types'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import type { PhoneAccountAccess } from '../../phone-account-access/phone-account-access'
@@ -75,6 +76,9 @@ export class RuntimeBotsPart implements RuntimeBots, BotMessagingHosts {
   /** Null until a bot has a Lark app or its setup starts. */
   larkHost: LarkHostService | null = null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null = null
+  /** Null until a bot has a WeCom bot or its setup starts. */
+  wecomHost: WeComHostService | null = null
+  wecomHostLifecycle: Omit<InstalledWeComHost, 'stop'> | null = null
   imessageHost: IMessageHost | null = null
   /** Accounts of chat app plugins; null where no connector is installed. */
   chatAppHostLifecycle: InstalledChatAppHost | null = null

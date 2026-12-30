@@ -5,6 +5,7 @@ import type { UnsettledBotSessions } from '../../../bots/chats/bot-unsettled-ses
 import type { BotLookAroundStore } from '../../../bots/look-around/bot-look-around-store'
 import type { InstalledChatAppHost } from '../../../plugins/chat-apps/chat-app-host-install'
 import type { InstalledLarkHost, LarkHostService } from '../../../lark/lark-host-install'
+import type { InstalledWeComHost, WeComHostService } from '../../../wecom/wecom-host-install'
 import type {
   InstalledTelegramHost,
   TelegramHostService
@@ -20,6 +21,8 @@ export type BotMessagingHosts = {
   telegramHostLifecycle: Omit<InstalledTelegramHost, 'stop'> | null
   larkHost: LarkHostService | null
   larkHostLifecycle: Omit<InstalledLarkHost, 'stop'> | null
+  wecomHost: WeComHostService | null
+  wecomHostLifecycle: Omit<InstalledWeComHost, 'stop'> | null
   chatAppHostLifecycle: InstalledChatAppHost | null
 }
 
@@ -60,6 +63,7 @@ export async function forgetDeletedBot(
   await revokeDeletedBotShareDevices(host.botShareDevices, botId)
   void forgetOnTelegram(messaging, botId)?.catch(() => undefined)
   void messaging.larkHost?.forgetBot(botId).catch(() => undefined)
+  void forgetOnWecom(messaging, botId)?.catch(() => undefined)
   void bots.slackIcons.forget(botId).catch(() => undefined)
 }
 
@@ -70,4 +74,17 @@ function forgetOnTelegram(
   return telegramHost
     ? telegramHost.forgetBot(botId)
     : telegramHostLifecycle?.startIfConfigured().then((started) => started?.forgetBot(botId))
+}
+
+/** The connector may be switched off, so its saved files are cleaned without starting a host. */
+function forgetOnWecom({ wecomHost, wecomHostLifecycle }: BotMessagingHosts, botId: string) {
+  if (wecomHost) {
+    return wecomHost.forgetBot(botId)
+  }
+  const credentialFilePath = wecomHostLifecycle?.credentialFilePath()
+  return credentialFilePath
+    ? import('../../../wecom/wecom-forget').then(({ forgetSavedWecomBot }) =>
+        forgetSavedWecomBot(credentialFilePath, botId)
+      )
+    : undefined
 }

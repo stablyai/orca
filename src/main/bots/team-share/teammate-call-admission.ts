@@ -19,6 +19,7 @@ import {
   botSlackApps,
   botTeamsCompanies,
   botTelegramBots,
+  botWeComBots,
   type Bot
 } from '#shared/bot-types'
 import {
@@ -77,11 +78,19 @@ const NamedAgent = lazyZodSchema(() =>
     guildId: z.string().optional().catch(undefined),
     companyId: z.string().optional().catch(undefined),
     telegramBotId: z.string().optional().catch(undefined),
-    appId: z.string().optional().catch(undefined)
+    appId: z.string().optional().catch(undefined),
+    wecomBotId: z.string().optional().catch(undefined)
   })
 )
 
-type LinkParam = 'workspaceId' | 'teamId' | 'guildId' | 'companyId' | 'telegramBotId' | 'appId'
+type LinkParam =
+  | 'workspaceId'
+  | 'teamId'
+  | 'guildId'
+  | 'companyId'
+  | 'telegramBotId'
+  | 'appId'
+  | 'wecomBotId'
 
 /** What each connector's calls name a link by, and the agent's own; null when they name none. A
  *  teammate's call names only the shared agent's. A new connector needs its row, or the build fails. */
@@ -107,6 +116,10 @@ const CONNECTOR_LINKS: Record<
     idsOf: (bot) => botTelegramBots(bot).map((link) => link.telegramBotId)
   },
   lark: { param: 'appId', idsOf: (bot) => botLarkApps(bot).map((app) => app.appId) },
+  wecom: {
+    param: 'wecomBotId',
+    idsOf: (bot) => botWeComBots(bot).map((link) => link.wecomBotId)
+  },
   github: null,
   imessage: null
 }
@@ -120,7 +133,8 @@ const KEPT_TO_AGENT_ITSELF: ReadonlySet<string> = new Set([
   'bots.slack.adoptApp',
   'bots.slack.remove',
   'bots.slack.setPostAs',
-  'bots.lark.connectManual'
+  'bots.lark.connectManual',
+  'bots.wecom.connect'
 ])
 
 /** Rule 1: an agent call names nothing but the shared agent; an agent's token is the agent's own,

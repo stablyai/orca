@@ -866,7 +866,6 @@ jobs:
             mobile/pnpm-lock.yaml
 
       # Playwright is ready before the workspace packages build.
-      # The retry action cannot stop a slow root apt and dies with EPERM, so `timeout` ends it first.
       - name: Install WebKit
         id: webkit-install
         background: true
@@ -875,9 +874,8 @@ jobs:
           timeout_minutes: 5
           max_attempts: 3
           command: >-
-            timeout 4m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh ${{ runner.environment == 'github-hosted' && '--prefer-hosted-mirror' || '' }} &&
-            pnpm exec playwright install --with-deps webkit" ||
-            { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
+            bash .github/scripts/prepare-ubuntu-apt.sh ${{ runner.environment == 'github-hosted' && '--prefer-hosted-mirror' || '' }} &&
+            pnpm exec playwright install --with-deps webkit
           on_retry_command: bash .github/scripts/prepare-ubuntu-apt.sh
 
       - name: Build internal packages

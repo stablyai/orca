@@ -18,7 +18,7 @@ export const localReplyJournal = (): DiscardableReplyJournal | null =>
 
 /** Per-host helper tracking active connection bindings and discarding outbox rows on disconnect. */
 export function createLocalReplyBinding(
-  prefix: 'lark' | 'telegram',
+  prefix: 'lark' | 'telegram' | 'wecom',
   getResolveJournal?: () => (() => DiscardableReplyJournal | null) | undefined
 ) {
   const owner = {}

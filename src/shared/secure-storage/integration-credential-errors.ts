@@ -7,6 +7,7 @@ export type IntegrationCredentialService =
   | 'Google'
   | 'Telegram'
   | 'Lark'
+  | 'WeCom'
   | 'chat app'
 
 export function credentialDecryptionMessage(service: IntegrationCredentialService): string {
@@ -23,6 +24,7 @@ export function isIntegrationCredentialDecryptionError(error: unknown): boolean 
     message.includes(credentialDecryptionMessage('Google')) ||
     message.includes(credentialDecryptionMessage('Telegram')) ||
     message.includes(credentialDecryptionMessage('Lark')) ||
+    message.includes(credentialDecryptionMessage('WeCom')) ||
     message.includes(credentialDecryptionMessage('chat app'))
   )
 }

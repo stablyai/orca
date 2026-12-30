@@ -57,16 +57,16 @@ type SenderHost = {
 
 const MB = 1024 * 1024
 const REFUSAL_DETAIL_MAX_CHARS = 200
-const LOCAL_FILE_OUT_LIMITS: Record<
-  LocalConnectorSource,
-  { maxBytes: number; maxImageBytes: number }
+const LOCAL_FILE_OUT_LIMITS: Partial<
+  Record<LocalConnectorSource, { maxBytes: number; maxImageBytes: number }>
 > = {
   lark: { maxBytes: 30 * MB, maxImageBytes: 10 * MB },
   telegram: { maxBytes: 50 * MB, maxImageBytes: 10 * MB },
+  wecom: { maxBytes: 20 * MB, maxImageBytes: 10 * MB },
   imessage: { maxBytes: 50 * MB, maxImageBytes: 50 * MB }
 }
 const isLocal = (s: ConnectorSource): s is LocalConnectorSource =>
-  s === 'lark' || s === 'telegram' || s === 'imessage'
+  s === 'lark' || s === 'telegram' || s === 'wecom' || s === 'imessage'
 
 async function sniffImageMime(filePath: string): Promise<ImageFileSignature['mimeType'] | null> {
   const fh = await open(filePath, 'r')
@@ -183,6 +183,8 @@ export async function sendLocalFiles(input: {
         larkHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
         telegramHost?: SenderHost | null
         telegramHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
+        wecomHost?: SenderHost | null
+        wecomHostLifecycle?: { startIfConfigured(): Promise<SenderHost | null> } | null
         imessageHost?: SenderHost | null
       }
     }
@@ -219,7 +221,9 @@ export async function sendLocalFiles(input: {
       ? [bots.larkHost, bots.larkHostLifecycle]
       : source === 'telegram'
         ? [bots.telegramHost, bots.telegramHostLifecycle]
-        : [bots.imessageHost, null]
+        : source === 'wecom'
+          ? [bots.wecomHost, bots.wecomHostLifecycle]
+          : [bots.imessageHost, null]
   const host = liveHost ?? (await lifecycle?.startIfConfigured().catch(() => null))
   if (!host) {
     throw refusalFor(source, prepared[0]!.name, 'unreachable', 'none', [])

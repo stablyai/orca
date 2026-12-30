@@ -6,7 +6,7 @@ import { threadMuteSaving } from '../connector-cloud/connector-thread-mute-saves
 import { LocalBotAsks } from './bot-asks'
 import { localGroupAllowed, localSenderRole, refusedText, type SenderRole } from './sender-role'
 
-export type LocalConnectorSource = 'lark' | 'telegram' | 'imessage'
+export type LocalConnectorSource = 'lark' | 'telegram' | 'wecom' | 'imessage'
 export type AdmissionNoticeKind = 'not_allowed' | 'bot_paused'
 export type ChatBot = Pick<Bot, 'name' | 'paused' | 'members'>
 export type ChatPlace = {

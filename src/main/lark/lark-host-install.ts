@@ -54,9 +54,9 @@ export function installLarkHost(options: InstallLarkHostOptions): InstalledLarkH
   })
   return {
     ...installed,
-    stop: () => {
+    stop: async () => {
       unregisterActions()
-      installed.stop()
+      await installed.stop()
     }
   }
 }

@@ -41,6 +41,7 @@ const ORIGINS = hostUnionArms<BotChatOrigin>({
   teams: true,
   telegram: true,
   lark: true,
+  wecom: true,
   imessage: true,
   automation: true,
   side: true

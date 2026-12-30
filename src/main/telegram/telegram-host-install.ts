@@ -56,9 +56,9 @@ export function installTelegramHost(options: InstallTelegramHostOptions): Instal
   })
   return {
     ...installed,
-    stop: () => {
+    stop: async () => {
       unregisterActions()
-      installed.stop()
+      await installed.stop()
     }
   }
 }

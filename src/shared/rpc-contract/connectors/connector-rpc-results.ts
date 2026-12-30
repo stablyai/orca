@@ -22,6 +22,11 @@ import type {
   ConnectorLarkState
 } from '#shared/connector-bot-lark-contract'
 import type {
+  ConnectorWeComConnectResult,
+  ConnectorWeComResult,
+  ConnectorWeComState
+} from '#shared/connector-bot-wecom-contract'
+import type {
   ConnectorLinearMembersResponse,
   ConnectorLinearState
 } from '#shared/connector-bot-linear-contract'
@@ -126,6 +131,10 @@ export type ConnectorRpcResults = {
   'bots.lark.pollQr': BotSlackResult<ConnectorLarkQrPollResult>
   'bots.lark.startQr': BotSlackResult<ConnectorLarkQrStartResult>
   'bots.lark.state': BotSlackResult<ConnectorLarkState>
+  'bots.wecom.state': ConnectorWeComResult<ConnectorWeComState>
+  'bots.wecom.connect': ConnectorWeComResult<ConnectorWeComConnectResult>
+  'bots.wecom.retry': ConnectorWeComResult<ConnectorWeComConnectResult>
+  'bots.wecom.disconnect': ConnectorWeComResult<undefined>
   'bots.linear.members': BotSlackResult<ConnectorLinearMembersResponse>
   'bots.linear.setDefaultBot': BotSlackResult<undefined>
   'bots.linear.state': BotSlackResult<ConnectorLinearState>
@@ -168,7 +177,7 @@ export type ConnectorRpcResults = {
   'connector.leaveThread': { ok: true; already?: true }
   'connector.postOwner': {
     status: 'queued'
-    source: 'lark' | 'telegram' | 'imessage'
+    source: 'lark' | 'telegram' | 'imessage' | 'wecom'
     place: string
   }
   'connector.react': { ok: true }
