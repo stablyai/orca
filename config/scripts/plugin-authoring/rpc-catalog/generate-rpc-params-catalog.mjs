@@ -162,6 +162,7 @@ async function loadRegistryAndSchemas(modules) {
       entryPoints: [entry],
       bundle: true,
       metafile: true,
+      absWorkingDir: REPO_ROOT,
       platform: 'node',
       format: 'cjs',
       outfile,
@@ -170,8 +171,17 @@ async function loadRegistryAndSchemas(modules) {
       define: { ORCA_SIDEBAR_INPUTS: JSON.stringify(SIDEBAR_INPUTS) },
       plugins: [EMPTY_CALLERS_OUTPUT]
     })
+    const realBuildDir = realpathSync(buildDir)
     for (const input of Object.keys(built.metafile?.inputs ?? {})) {
-      const tracked = toTrackedRepoPath(path.resolve(REPO_ROOT, input))
+      const resolvedInput = path.resolve(REPO_ROOT, input)
+      try {
+        if (realpathSync(resolvedInput).startsWith(`${realBuildDir}${path.sep}`)) {
+          continue
+        }
+      } catch {
+        continue
+      }
+      const tracked = toTrackedRepoPath(resolvedInput)
       if (tracked) {
         loadedRepoFiles.add(tracked)
       }
@@ -411,8 +421,6 @@ function readOptionalHash(file) {
 
 function cacheSignature() {
   const lockfile = path.join(REPO_ROOT, 'node_modules/.pnpm/lock.yaml')
-  const installState =
-    readOptionalHash(lockfile) ?? readOptionalHash(path.join(REPO_ROOT, 'package.json'))
   return hash(
     'sha256',
     JSON.stringify([
@@ -420,7 +428,8 @@ function cacheSignature() {
       readOptionalHash(path.join(REPO_ROOT, '.oxfmtrc.json')),
       readOptionalHash(path.join(REPO_ROOT, 'tsconfig.json')),
       readOptionalHash(path.join(REPO_ROOT, 'config', '.bun-version')),
-      installState
+      readOptionalHash(path.join(REPO_ROOT, 'package.json')),
+      readOptionalHash(lockfile)
     ])
   )
 }
