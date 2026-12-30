@@ -34,21 +34,6 @@ export type ManagedDataSwitchDeps = {
   now: () => number
 }
 
-export function profileSkipReason(
-  account: ManagedDataAccountSummary,
-  paused: Set<string>,
-  cooldowns: Record<string, number>,
-  now: number
-) {
-  return paused.has(account.id)
-    ? 'paused'
-    : account.signedOutAt !== undefined
-      ? 'notSignedIn'
-      : (cooldowns[account.id] ?? 0) > now
-        ? 'coolingDown'
-        : undefined
-}
-
 /** New chats move to the next usable profile; a limited chat keeps its own profile's store. */
 export function createManagedDataSwitchAdapter(
   provider: ManagedDataAccountProvider,
@@ -166,7 +151,13 @@ export function createManagedDataSwitchAdapter(
       // Every saved profile is a destination unless paused, known signed out or cooling down.
       const firstUsable = (accounts: readonly ManagedDataAccountSummary[]) =>
         accounts.find((account) => {
-          const verdict = profileSkipReason(account, paused, cooldowns, now)
+          const verdict = paused.has(account.id)
+            ? 'paused'
+            : account.signedOutAt !== undefined
+              ? 'notSignedIn'
+              : (cooldowns[account.id] ?? 0) > now
+                ? 'coolingDown'
+                : undefined
           if (verdict) {
             seen[verdict] = true
           }

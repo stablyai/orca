@@ -2,16 +2,12 @@ import { existsSync, lstatSync, mkdirSync, readFileSync, renameSync, rmSync } fr
 import { readdir } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { z } from 'zod'
-import { hasErrorCode } from '#shared/errors/errno-code'
 import { removeHostTree } from '../filesystem/host-tree-removal'
 import type {
   ManagedDataAccountProvider,
   ManagedDataAccountsState
 } from '../../shared/agent-accounts/managed-account-types'
 import { writeSecureFile } from '../../shared/secure-storage/secure-file'
-
-export const OPEN_CODE_FILES_IN_USE =
-  "Another program is still using this account's files. Close it, then try again."
 
 export class ManagedDataAccountProfileRemoval {
   constructor(
@@ -50,7 +46,7 @@ export class ManagedDataAccountProfileRemoval {
         throw new Error('Managed account not found.')
       }
       this.discardBackup(rollbackPath)
-      await this.cleanup(pendingDirectory, provider === 'opencode')
+      await this.cleanup(pendingDirectory)
       return state
     }
     if (existsSync(rollbackPath)) {
@@ -77,18 +73,12 @@ export class ManagedDataAccountProfileRemoval {
           { cause: error }
         )
       }
-      if (
-        provider === 'opencode' &&
-        (hasErrorCode(error, 'EPERM') || hasErrorCode(error, 'EBUSY'))
-      ) {
-        throw new Error(OPEN_CODE_FILES_IN_USE)
-      }
       throw error
     }
     this.discardBackup(rollbackPath)
     changed(next)
     // Partial filesystem cleanup cannot safely roll back a committed registry removal.
-    await this.cleanup(pendingDirectory, provider === 'opencode')
+    await this.cleanup(pendingDirectory)
     return next
   }
 
@@ -158,7 +148,7 @@ export class ManagedDataAccountProfileRemoval {
     }
   }
 
-  private async cleanup(directory: string, reportFailure = false): Promise<void> {
+  private async cleanup(directory: string): Promise<void> {
     if (!existsSync(directory)) {
       return
     }
@@ -167,11 +157,6 @@ export class ManagedDataAccountProfileRemoval {
       this.assertOwned(directory)
       await this.removeDirectory(directory)
     } catch {
-      if (reportFailure) {
-        throw new Error(
-          'OpenCode account removed. Some files could not be deleted yet. Orca will try again the next time it starts.'
-        )
-      }
       console.warn(
         '[managed-data-accounts] Account removed; private directory cleanup is deferred.'
       )

@@ -15,15 +15,8 @@ export type LegacyAgentSessionAccountHome = {
   zcodeSessionDbPath?: string
 }
 
-export function offersOpenCodeProviders(
-  available: readonly string[],
-  required?: readonly string[]
-): boolean {
-  return required?.every((key) => available.includes(key)) ?? false
-}
-
 export type OpenCodeAccountLocator =
-  | { kind: 'managed'; managedProfileId: string; requiredIntegrations?: string[] }
+  | { kind: 'managed'; managedProfileId: string }
   // The user's own environment, read at every launch.
   | { kind: 'unmanaged' }
 
@@ -40,8 +33,7 @@ export type AgentSessionAccountHome =
 export type SwitchAccountHomeResolver = (
   agent: StructuredAgentId,
   record: AgentSessionRecord,
-  permissionMode?: string,
-  model?: string
+  permissionMode?: string
 ) => Promise<AgentSessionAccountHome>
 
 export function isLegacyAgentSessionAccountHome(
@@ -213,11 +205,7 @@ export function isAgentSessionAccountHome(value: unknown): value is AgentSession
     return (
       'managedProfileId' in locator &&
       typeof locator.managedProfileId === 'string' &&
-      PROFILE_ID.test(locator.managedProfileId) &&
-      (!('requiredIntegrations' in locator) ||
-        (Array.isArray(locator.requiredIntegrations) &&
-          locator.requiredIntegrations.length <= 64 &&
-          locator.requiredIntegrations.every((id) => typeof id === 'string')))
+      PROFILE_ID.test(locator.managedProfileId)
     )
   }
   return locator.kind === 'unmanaged'

@@ -1,4 +1,3 @@
-import { openCodeContinuationStartFailed } from '../../../telemetry/native-chat-switch-outcome'
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { tuiAgentDisplayName } from '../../../../shared/agent-launch/catalog/tui-agent-display-names'
 import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
@@ -59,10 +58,7 @@ export async function resolveQueuedStructuredAgentSessionTarget(
   target: StructuredAgentSessionTargetSelection
 ): Promise<AgentSessionAccountHome | null> {
   const record = context.deps.store.getRecord(sessionId)
-  if (
-    !record ||
-    (target.agent === record.provider && context.deps.openCodeProfileStatus?.(record) !== 'removed')
-  ) {
+  if (!record || target.agent === record.provider) {
     return null
   }
   if (!hostSupportsTargetAgent(context.deps, record, target.agent)) {
@@ -79,7 +75,7 @@ export async function resolveQueuedStructuredAgentSessionTarget(
       record,
       context.deps.configuredPermissionMode
     )
-    return await resolveHome(target.agent, record, mode, target.options?.model)
+    return await resolveHome(target.agent, record, mode)
   } catch (error) {
     throw new QueuedSwitchFailure(switchLookupFailureCause(error))
   }
@@ -94,25 +90,17 @@ export async function failSwitch(
   toAgent: StructuredAgentId,
   cause?: AgentSessionAgentSwitchFailureCause
 ): Promise<'continue'> {
-  const recovering = record.provider === toAgent
-  if (recovering) {
-    openCodeContinuationStartFailed()
-  } else {
-    await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
-  }
+  await clearMatchingStagedTargetOnSwitchFailure(ctx, sessionId, record, toAgent)
   const fence = record.lease.runtimeFence
   const agentName = tuiAgentDisplayName(record.provider) ?? providerDisplayName(record.provider)
   const words = agentSessionFailureWords(
-    recovering
-      ? agentSessionFailureFact('startFailed', { neverReachedAgent: true })
-      : agentSessionFailureFact('agentSwitchFailed', {
-          ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
-          neverReachedAgent: true
-        }),
+    agentSessionFailureFact('agentSwitchFailed', {
+      ...(cause ? { agentSwitch: { toAgent, cause } } : {}),
+      neverReachedAgent: true
+    }),
     { agentName, surface: 'rejection' }
   )
   const reportRefusal = () =>
-    !recovering &&
     reportBotComposerSwitchRefusal(ctx.deps.onProviderSwitched, record, toAgent, {
       origin: submission.origin,
       exp: submission.targetSelection,
