@@ -1,0 +1,15 @@
+THE MACOS HALF AGAIN. Written before the run. The first counted run (52644822227) stays NOT MET.
+RUN: both only (21705260e08, package of run 52640521586), 1 job on macos-15-intel, 2 self-tests, 14 forced losses, 5 natural floods, the output 3.1 times slower, as before. More forced rounds than before (10) to get clearly more than 8 real losses. No limit is changed.
+LIMITS, from the earlier rule
+  at least 8 forced rounds with a real loss, among the rounds that count
+  0 repeated, missing, changed or evicted lines in every round that counts, at least 1,000 rows read, the end of the flood shown and the next command working
+  the same server at the start and the end; all rounds there; both self-tests find their made-up faults
+A CRASH on the Linux host voids its round only with all of this proof, for each crash:
+  the address is in no memory of its own process and in the executable code of a library of ANOTHER process
+  its own table of library functions is whole in memory, the call went through one of its entries, and that entry points into its own memory, to the same place in the library (or up to a page before it)
+  without that proof the crash fails the run
+WHICH PROCESS: main has shown this crash in the server process only.
+  a proven crash of the server voids its round, and the server may then be another one at the end. The coordinator's words name only the terminal process; this is my extension.
+  a proven crash of any other process, so of the terminal process too, voids its round, but the run is then HELD: the coordinator decides whether main's crash in the server counts as "main shows it as well"
+VOID, run again: a crash in a self-test or outside the rounds, more than 2 voided rounds, fewer than 8 real losses, a run that ends early without a wrong line. A wrong line in a counted round is NOT MET, also in a void run.
+Judge: judge_mac.py, once. It was tried on two diagnosis runs of before and on a made-up copy with a crash.

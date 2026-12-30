@@ -5,7 +5,19 @@ on:
     branches: [nwparker/scratch-bun-server-ui]
     paths: [lab/two/os-run.json]
 permissions: { contents: read, actions: read }
-env: { GH_TOKEN: '${{ github.token }}', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1', PW_TEST_SCREENSHOT_NO_FONTS_READY: '1', ORCA_BACKGROUND_LAUNCH: '1', MODE: node, SERVER: node, SECOND: none, ARM: both, HOSTPORT: '2222' }
+env:
+  {
+    GH_TOKEN: '${{ github.token }}',
+    ORCA_TELEMETRY_DISABLED: '1',
+    DO_NOT_TRACK: '1',
+    PW_TEST_SCREENSHOT_NO_FONTS_READY: '1',
+    ORCA_BACKGROUND_LAUNCH: '1',
+    MODE: node,
+    SERVER: node,
+    SECOND: none,
+    ARM: both,
+    HOSTPORT: '2222'
+  }
 jobs:
   plan:
     runs-on: ubuntu-slim
@@ -39,14 +51,19 @@ jobs:
         run: |
           set -euo pipefail
           C=~/app/Orca.app/Contents; export APPBIN=$C/MacOS/Orca TEMPLATE=$C/Resources/orcad-template VERSION=$(/usr/libexec/PlistBuddy -c 'Print CFBundleShortVersionString' $C/Info.plist) LABHOME=$HOME/lab OUT=$HOME/out SIZE=$(jq -c .size lab/two/os-run.json) STRETCH=$(jq -r '.macStretch // 1' lab/two/os-run.json)
-          limactl shell --workdir / h sudo bash -c 'lscpu; grep -m1 flags /proc/cpuinfo; uname -a' > ~/out/cpu.txt
+          (date +%s; limactl shell --workdir / h date +%s) > ~/out/clock.txt; limactl shell --workdir / h sudo bash -c 'lscpu; grep -m1 flags /proc/cpuinfo; uname -a' > ~/out/cpu.txt
           (while sleep 5; do limactl shell --workdir / h sh -c 'date +%s; free -m | sed -n 2p; uptime; ps -eo pid,rss,comm --sort=-rss | head -5' >> ~/out/memory.txt 2>/dev/null; done) & sampler=$!; trap 'kill $sampler' EXIT
           sysctl -a 2>/dev/null | grep -E 'machdep.cpu.(brand|features|leaf7)' > ~/out/cpu-mac.txt; cd lab/two; node two.mjs
       - if: always()
-        run: limactl shell --workdir / h sudo bash -c 'free -m; dmesg; cd /home/tester/.orca-remote && tail -n 400 orcad-*/orcad.log; ls -la orcad-*' > ~/out/host-end.txt 2>&1 || true; limactl shell --workdir / h sudo bash -s < lab/two/cores.sh > ~/out/cores.txt 2>&1 || true
+        run: limactl shell --workdir / h sudo bash -c 'free -m; dmesg; cd /home/tester/.orca-remote && tail -n 400 orcad-*/orcad.log; ls -la orcad-*' > ~/out/host-end.txt 2>&1 || true; (date +%s; limactl shell --workdir / h date +%s) >> ~/out/clock.txt; limactl shell --workdir / h sudo bash -s < lab/two/cores.sh > ~/out/cores.txt 2>&1 || true
       - if: always()
         uses: actions/upload-artifact@v7
-        with: { name: 'two-mac-${{ matrix.job.arm }}-${{ matrix.job.n }}', path: ~/out, retention-days: 14 }
+        with:
+          {
+            name: 'two-mac-${{ matrix.job.arm }}-${{ matrix.job.n }}',
+            path: ~/out,
+            retention-days: 14
+          }
   win:
     needs: plan
     if: contains(fromJSON(needs.plan.outputs.os), 'win')

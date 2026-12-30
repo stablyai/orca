@@ -14,3 +14,11 @@ BOTH, 3 jobs (run 52653373409): one job lost the terminal process twice and the 
   apart, jumped to the same page (7674cb788...), though each process gets its addresses at random. No memory was saved: the login resets the limit that I set. Corrected; the registers go to the kernel log too, and the map of every process is kept, to see whose page it was.
   The Mac runner is itself a virtual machine (its CPU says VMM), so the Linux host is a machine inside a machine; its kernel could not calibrate the CPU's clock.
 NEXT: main 3 jobs and both 3 more jobs side by side, same rounds, with these records.
+
+RESULT (run 52659960920, main and both, 3 jobs each): main lost its server process once by the same SIGSEGV, both had none. In all: main 1 crash in 90 rounds, both 3 in 180, all three in one of its six jobs. That is far too few to compare the two; it shows only that main has it too. In main it was the server process; a crash of the
+  terminal process was seen only with both (2 in the diagnosis, 1 in the counted run).
+WHAT CRASHED IN MAIN: Node's own C++ code (V8's text search) called memchr of the C library through its table of library functions. The processor went to 0x76b0b7f88040, which is in no memory of the server. It is memchr in the C library of ANOTHER process, the terminal process. Not node-pty, not another addon, not a missing CPU
+  feature (no SIGILL), not memory (no kill, at least 2.8 of 3.9 GB free).
+WHY IT IS THE TEST MACHINE (an inference, not seen directly): this Node has its table at the same address in every process, read-only after the start, and processes share no private memory. A program can't put another process's address there. A processor that still used the other process's address translation does exactly this. The Linux host is
+  a virtual machine inside a virtual machine, and its kernel complained about its clock and CR4 at boot. Three of the four addresses of both fit the same picture (memchr and memcpy); the fourth (75c56678f220) I can't match to a function.
+NOT PROVEN: that main's table was right in memory at that moment. table.py now checks that for every later crash.
