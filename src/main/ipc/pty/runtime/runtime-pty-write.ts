@@ -56,6 +56,9 @@ export function writePtyFromRuntimeController(
   inputKind: TerminalInputKind,
   options?: { waitForSettlement: true; policy?: 'typing' }
 ): boolean | WriteSettlement | Promise<WriteSettlement> {
+  if (deps.runtime?.parts.records.terminalRunFacts.refusesInput(ptyId, inputKind)) {
+    return options?.waitForSettlement ? writeRefused('provider_refused_write') : false
+  }
   const observeAcceptedInput = (): void => {
     if (isDrivingInputKind(inputKind) && ptyOwnership.get(ptyId) === LOCAL_EXECUTION_HOST_ID) {
       deps.runtime?.parts.output.observeClaudeTerminalEvidence(ptyId, { kind: 'input', data })

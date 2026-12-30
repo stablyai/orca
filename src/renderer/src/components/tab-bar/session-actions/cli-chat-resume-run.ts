@@ -246,7 +246,9 @@ export async function runCliChatResume(
           prepared: () => clearTimeout(timer),
           closing: () => {
             closing = true
-            stopSource()
+          },
+          reopened: () => {
+            closing = false
           },
           refused: () => {
             // A newer continuation of this terminal tab answers the merged confirmation itself.

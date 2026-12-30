@@ -1,4 +1,7 @@
-import type { RuntimeTerminalClose } from '#shared/terminal/runtime/runtime-terminal-contracts'
+import type {
+  RuntimeTerminalClose,
+  TerminalCloseClaim
+} from '#shared/terminal/runtime/runtime-terminal-contracts'
 import type { TerminalPaneCloseTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-surface-close-target'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { closeMainOwnedPaneByHandle } from '../../session-tabs/layout/main-handle-close'
@@ -166,6 +169,29 @@ export class TerminalHandleClose {
       .close(leaf.worktreeId, pane, stillCurrent)
       .catch(ptyId ? keepStopReceipt : undefined)
     return stops.describe(handle, leaf.tabId, ptyId ?? null, stop)
+  }
+
+  /** Stops a terminal whose close attempt still holds it, atomically with that check. The caller
+   *  takes the pane away once told. */
+  async stopClaimed(
+    handle: string,
+    claim: TerminalCloseClaim,
+    incarnationId?: string
+  ): Promise<RuntimeTerminalClose> {
+    const { records } = this.deps
+    const pty = records.getLivePtyForHandle(handle)?.pty
+    const { tabId, ptyId } = pty
+      ? { tabId: records.paneOfPty(pty).tabId ?? '', ptyId: pty.ptyId }
+      : records.getLiveLeafForHandle(handle).leaf
+    const running = ptyId && records.ptysById.get(ptyId)?.incarnationId
+    if (
+      !ptyId ||
+      (incarnationId && running && running !== incarnationId) ||
+      !records.terminalRunFacts.commitClose(ptyId, claim)
+    ) {
+      return { handle, tabId, ptyKilled: false, refused: true }
+    }
+    return this.stops.describe(handle, tabId, ptyId, await this.stops.stop([ptyId], ptyId))
   }
 
   async closeTab(handle: string): Promise<RuntimeTerminalClose> {
