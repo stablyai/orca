@@ -9,6 +9,7 @@ import type {
 } from '#shared/endpoint-profiles/endpoint-profile-types'
 import {
   bindEndpointProfileSession,
+  type EndpointProfileSessionBinding,
   noteEndpointProfileSessionLaunch,
   readEndpointProfileSessionBinding,
   terminalEndpointProfileBindingKey
@@ -179,12 +180,25 @@ export async function chatEndpointProfileEnv(
     ? settings?.activeEndpointProfileIds?.[agent]
     : undefined
   const unattendedNow = options.bot || isUnattendedLaunch()
-  const binding = options.sessionId
-    ? await bindEndpointProfileSession(options.sessionId, () => ({
-        profileId: selected ?? null,
-        unattended: unattendedNow
-      }))
-    : { profileId: selected ?? null, unattended: unattendedNow }
+  const withheld = (error: unknown): Record<string, string> => {
+    // Without its binding read and noted, nothing could later tell this process holds a key.
+    options.logger?.warn(`The chat launches without its endpoint profile: ${String(error)}`, {
+      scope: 'endpoint-profiles',
+      agent
+    })
+    return {}
+  }
+  let binding: EndpointProfileSessionBinding
+  try {
+    binding = options.sessionId
+      ? await bindEndpointProfileSession(options.sessionId, () => ({
+          profileId: selected ?? null,
+          unattended: unattendedNow
+        }))
+      : { profileId: selected ?? null, unattended: unattendedNow }
+  } catch (error) {
+    return withheld(error)
+  }
   if (binding.profileId === null) {
     return {}
   }
@@ -197,7 +211,11 @@ export async function chatEndpointProfileEnv(
     options.logger?.warn(notice, { scope: 'endpoint-profiles', agent })
   }
   if (options.sessionId) {
-    await noteEndpointProfileSessionLaunch(options.sessionId, Object.keys(env).length > 0)
+    try {
+      await noteEndpointProfileSessionLaunch(options.sessionId, Object.keys(env).length > 0)
+    } catch (error) {
+      return withheld(error)
+    }
   }
   return env
 }

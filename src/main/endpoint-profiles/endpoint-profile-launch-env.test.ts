@@ -401,6 +401,21 @@ describe('endpoint profile launch env', () => {
       await updateEndpointProfile({ id, allowAutomations: false }, selection)
       expect(await terminalHoldsProfileClosedToAutomations('pty-1')).toBe(true)
       expect(await terminalHoldsProfileClosedToAutomations('pty-2')).toBe(false)
+
+      // After a restart an unreadable store is not an empty one: no terminal reads as safe, a new
+      // launch gets no key, and nothing writes over the saved bindings.
+      const bindingsFile = join(userData, 'endpoint-profile-session-bindings.json')
+      writeFileSync(bindingsFile, '{not json')
+      resetEndpointProfileSessionBindingsForTests()
+      expect(await terminalHoldsProfileClosedToAutomations('pty-2')).toBe(true)
+      const env: Record<string, string> = {}
+      await applyEndpointProfileEnvironment(env, {
+        launchAgent: 'claude',
+        settings,
+        ptyId: 'pty-3'
+      })
+      expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined()
+      expect(readFileSync(bindingsFile, 'utf8')).toBe('{not json')
     })
   })
 
