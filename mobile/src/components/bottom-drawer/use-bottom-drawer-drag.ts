@@ -1,26 +1,25 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { Gesture } from 'react-native-gesture-handler'
 import {
-  Easing,
   ReduceMotion,
-  cancelAnimation,
   runOnJS,
   useAnimatedScrollHandler,
   useSharedValue,
-  withSpring,
   withTiming,
   type SharedValue
 } from 'react-native-reanimated'
 import {
-  BOTTOM_DRAWER_EASING,
   BOTTOM_DRAWER_HIDE_DURATION_MS,
-  BOTTOM_DRAWER_SHOW_DURATION_MS
+  BOTTOM_DRAWER_SHOW_DURATION_MS,
+  TOP_SCROLL_EPSILON
 } from './bottom-drawer-constants'
 import {
   REDUCED_MOTION_DISMISS_FADE_MS,
   REDUCED_MOTION_FADE_MS,
-  SETTLE_SPRING
+  SETTLE_SPRING,
+  SHEET_CURVE
 } from '../motion/sheet-motion-values'
+import { moveDrawerProgress, stopDrawerProgress } from './drawer-progress-motion'
 import {
   bottomDrawerDismissMotion,
   bottomDrawerDragProgress,
@@ -28,8 +27,6 @@ import {
   bottomDrawerTravel,
   shouldDismissBottomDrawer
 } from './bottom-drawer-drag-motion'
-
-const TOP_SCROLL_EPSILON = 1
 
 /** The drawer's motion state: `progress` is its position (1 open), `fade` its opacity. */
 export type DrawerMotion = {
@@ -46,9 +43,9 @@ export function useDrawerPosition(): DrawerPosition {
   return useMemo(() => ({ progress, fade }), [progress, fade])
 }
 
-/** What opening and closing touch: the two values, read and written whole. */
+/** What opening and closing touch: the position the motion runs on, and the fade it writes whole. */
 type DrawerValues = {
-  progress: { value: number }
+  progress: SharedValue<number>
   fade: { value: number }
   reducedMotion: boolean
 }
@@ -67,15 +64,14 @@ function fadeTo(fade: { value: number }, to: number, duration: number, onDone?: 
 export function showDrawer({ progress, fade, reducedMotion }: DrawerValues): void {
   'worklet'
   if (reducedMotion) {
+    // A page close still running (Reduce Motion turned on mid-close) would hold the sheet off its place.
+    stopDrawerProgress(progress)
     progress.value = 1
     fadeTo(fade, 1, REDUCED_MOTION_FADE_MS)
     return
   }
   fade.value = 1
-  progress.value = withTiming(1, {
-    duration: BOTTOM_DRAWER_SHOW_DURATION_MS,
-    easing: BOTTOM_DRAWER_EASING
-  })
+  moveDrawerProgress(progress, 1, { duration: BOTTOM_DRAWER_SHOW_DURATION_MS, curve: SHEET_CURVE })
 }
 
 /** Closes from wherever the drawer is, then reports it gone. */
@@ -85,17 +81,16 @@ export function hideDrawer(
 ): void {
   'worklet'
   if (reducedMotion) {
+    // A page open still running would keep the dim up while the sheet fades.
+    stopDrawerProgress(progress)
     fadeTo(fade, 0, REDUCED_MOTION_FADE_MS, onDone)
     return
   }
-  progress.value = withTiming(
+  moveDrawerProgress(
+    progress,
     0,
-    { duration: BOTTOM_DRAWER_HIDE_DURATION_MS, easing: BOTTOM_DRAWER_EASING },
-    (finished) => {
-      if (finished) {
-        runOnJS(onDone)()
-      }
-    }
+    { duration: BOTTOM_DRAWER_HIDE_DURATION_MS, curve: SHEET_CURVE },
+    onDone
   )
 }
 
@@ -165,8 +160,9 @@ export function useDrawerDrag(
     const follow = (translation: number) => {
       'worklet'
       const travel = bottomDrawerTravel(extent.value, screenExtent)
+      // Every move: a hide started mid-drag (Back) must yield to the finger, as a plain write does natively.
+      stopDrawerProgress(progress)
       if (!dragging.value) {
-        cancelAnimation(progress)
         // A second drag takes over a slide out. Under Reduce Motion the fade still finishes.
         if (!reducedMotion) {
           onDragDismissChange?.(false)
@@ -187,8 +183,8 @@ export function useDrawerDrag(
       // Back can start dismissal while a drag is already active.
       onDragDismissChange?.(false)
       const travel = bottomDrawerTravel(extent.value, screenExtent)
-      progress.value = withSpring(1, {
-        ...SETTLE_SPRING,
+      moveDrawerProgress(progress, 1, {
+        spring: SETTLE_SPRING,
         velocity: travel > 0 ? -velocity / travel : 0
       })
     }
@@ -216,14 +212,11 @@ export function useDrawerDrag(
         travel,
         BOTTOM_DRAWER_HIDE_DURATION_MS
       )
-      progress.value = withTiming(
+      moveDrawerProgress(
+        progress,
         0,
-        { duration: motion.duration, easing: Easing.bezier(motion.x1, motion.y1, 0.2, 1) },
-        (finished) => {
-          if (finished) {
-            runOnJS(onDismiss)()
-          }
-        }
+        { duration: motion.duration, curve: [motion.x1, motion.y1, 0.2, 1] },
+        onDismiss
       )
     }
 

@@ -12,7 +12,7 @@ export type HeavyWorkerHost = {
   /** Lifts a pause left by repeated crashes. */
   retry: () => void
   /** What a paused host says, or null while it runs. */
-  pauseMessage: () => string | null
+  pauseMessage: () => string | null | Promise<string | null>
 }
 
 let host: HeavyWorkerHost = {
@@ -40,6 +40,6 @@ export function retryHeavyWorkers(): void {
 }
 
 /** Lets a caller skip its own preparation (e.g. a `du` per worktree) for work a paused host refuses. */
-export function heavyWorkersPauseMessage(): string | null {
+export function heavyWorkersPauseMessage(): string | null | Promise<string | null> {
   return host.pauseMessage()
 }

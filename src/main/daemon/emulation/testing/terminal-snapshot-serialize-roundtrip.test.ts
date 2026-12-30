@@ -1,9 +1,9 @@
 // Pin SGR intensity-reset ordering and cursor restoration after wrap-pending replay.
-import '../xterm-env-polyfill'
 import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/headless'
 import { SerializeAddon } from '@xterm/addon-serialize'
 import { HeadlessEmulator } from '../headless-emulator'
+import { collectHeadlessOscLinkRanges } from '../headless-osc-link-ranges'
 import {
   readSavedCursorRegister,
   serializeWithAbsoluteCursor
@@ -79,6 +79,32 @@ describe('SGR intensity round-trip (addon patch)', () => {
   })
 })
 
+it('removes wrap filler after an erased row ends in a joiner', () => {
+  const source = new HeadlessEmulator({ cols: 10, rows: 4 })
+  const restored = new HeadlessEmulator({ cols: 10, rows: 4 })
+  try {
+    source.writeSync('1234567890abcde\x1b[Ha\u200d\x1b[K')
+    restored.writeSync(source.getSnapshot().snapshotAnsi)
+    expect(restored.getVisibleLines().slice(0, 2)).toEqual(['a\u200d', 'abcde'])
+  } finally {
+    source.dispose()
+    restored.dispose()
+  }
+})
+
+it('preserves the whole anonymous link at a pending wrap above a painted background', async () => {
+  const uri = 'https://example.org/open'
+  const restored = await roundTripStyles(
+    `\x1b[44m\x1b[2J01234\x1b]8;;${uri}\x0756789\x1b]8;;\x07\x1b[0m`
+  )
+  await write(restored, 'X')
+  expect(collectHeadlessOscLinkRanges(restored, undefined)).toEqual([
+    { row: 0, startCol: 5, endCol: 10, uri }
+  ])
+  expect(visibleText(restored).slice(0, 2)).toEqual(['0123456789', 'X'])
+  restored.dispose()
+})
+
 it('keeps the linked prompt when narrowing splits a line across the scrollback limit', async () => {
   const emulator = new HeadlessEmulator({ cols: 8, rows: 2, scrollback: 1 })
   const uri = 'https://example.org/open'
@@ -92,6 +118,46 @@ it('keeps the linked prompt when narrowing splits a line across the scrollback l
     restored.dispose()
   } finally {
     emulator.dispose()
+  }
+})
+
+it('keeps a printed space linked without linking the erased half of a wide glyph', async () => {
+  const emulator = new HeadlessEmulator({ cols: 10, rows: 5 })
+  const uri = 'https://example.org/keep'
+  try {
+    emulator.writeSync(
+      `\x1b[7m\x1b]8;;https://example.org/gone\x07漢\x1b]8;;\x07\x1b[m\x1b]8;;${uri}\x07 字\x1b]8;;\x07\x1b[1;2H\x1b[@`
+    )
+    const snapshot = emulator.getSnapshot()
+    const expected = [{ row: 0, startCol: 3, endCol: 6, uri }]
+    expect(snapshot.oscLinks).toEqual(expected)
+    const restored = await replay(snapshot.snapshotAnsi)
+    expect(collectHeadlessOscLinkRanges(restored, undefined)).toEqual(expected)
+    restored.dispose()
+  } finally {
+    emulator.dispose()
+  }
+})
+
+it('does not relink replacement text after narrowing clips an inverse wide glyph', () => {
+  const source = new HeadlessEmulator({ cols: 6, rows: 3 })
+  const restored = new HeadlessEmulator({ cols: 4, rows: 3 })
+  try {
+    source.writeSync(
+      '\x1b[?1049h\x1b[H\x1b[7m\x1b]8;;https://example.org/doc\x07abc漢\x1b]8;;\x07\x1b[m'
+    )
+    source.resize(4, 3)
+    const snapshot = source.getSnapshot()
+    expect(snapshot.oscLinks).toEqual([
+      { row: 0, startCol: 0, endCol: 3, uri: 'https://example.org/doc' }
+    ])
+    restored.writeSync(snapshot.rehydrateSequences + snapshot.snapshotAnsi)
+    restored.setRestoredOscLinks(snapshot.oscLinks)
+    restored.writeSync('\x1b[Hxxxx')
+    expect(restored.getSnapshot().oscLinks).toEqual([])
+  } finally {
+    source.dispose()
+    restored.dispose()
   }
 })
 

@@ -11,6 +11,7 @@ import {
   wslDistroHoldUserMessage
 } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-distro-stopped-hold'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { holdPaneForStoppedWslDistro } from '../../session-restore/wsl-distro/wsl-distro-stopped-hold-state'
 import { parseTerminalSpawnDeferral } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -199,6 +200,21 @@ export function clearOfflineStartFailure(
 ): void {
   if (!session.disposed && wslBridgeOfflineRefusal(reason)) {
     session.deps.onPtyErrorClearedRef?.current?.(session.pane.id, startFailureMessage(reason))
+  }
+}
+
+/** Says why the pane is empty while its start waits for a host stopped idle; nothing failed. */
+export function showPaneHostIdleStopped(session: PaneSessionBase, waiting: boolean): void {
+  if (session.disposed) {
+    return
+  }
+  const { onPtyErrorRef, onPtyErrorClearedRef } = session.deps
+  if (waiting) {
+    // The wait owns this pane's start now; a reattach refused before it must not be replayed too.
+    session.transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
+    onPtyErrorRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
+  } else {
+    onPtyErrorClearedRef?.current?.(session.pane.id, RUNTIME_IDLE_STOPPED_MESSAGE)
   }
 }
 

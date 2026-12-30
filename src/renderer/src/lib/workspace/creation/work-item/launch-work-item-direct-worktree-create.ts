@@ -1,4 +1,4 @@
-import { pickApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
+import { pickCheckedSetupApproval } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
 import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type {
@@ -18,7 +18,7 @@ export function createDirectWorkItemWorktree(args: {
   readonly displayName: string
   readonly resolvedBaseBranch?: string
   readonly setupDecision: SetupDecision
-  readonly confirmedSetup: Parameters<typeof pickApprovedSetupHashes>[0]
+  readonly confirmedSetup: Parameters<typeof pickCheckedSetupApproval>[0]
   readonly telemetrySource?: WorkspaceSource
   readonly item: LaunchableWorkItem
   readonly itemType: LaunchableWorkItem['type']
@@ -48,7 +48,7 @@ export function createDirectWorkItemWorktree(args: {
     options: {
       executionHostId: args.executionHostId,
       ...(args.agent ? { agentStartedLater: args.agent } : {}),
-      ...pickApprovedSetupHashes(args.confirmedSetup)
+      ...pickCheckedSetupApproval(args.confirmedSetup)
     }
   })
 }
