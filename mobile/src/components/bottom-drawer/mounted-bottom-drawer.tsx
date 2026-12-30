@@ -44,6 +44,7 @@ import {
   useDrawerPosition,
   type DrawerPosition
 } from './use-bottom-drawer-drag'
+import { useDrawerPageLayers } from './drawer-progress-motion'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { useThemedStyles } from '../../theme/themed-styles'
 
@@ -118,6 +119,13 @@ export function MountedBottomDrawer({
   const insideModalHost = useBottomDrawerModalHost() !== null
   const footerSpace = footer ? footerHeight : 0
   const stageHeight = Math.max(0, screenHeight - footerSpace)
+  // Registered before the open effect below runs, so the page's first open is on the compositor.
+  const pageLayers = useDrawerPageLayers({
+    progress,
+    fade,
+    sheetHeight,
+    screenHeight: stageHeight
+  })
   const fillHeight = fillAvailable
     ? resolveBottomDrawerFillHeight({
         screenHeight: stageHeight,
@@ -333,6 +341,7 @@ export function MountedBottomDrawer({
       <GestureHandlerRootView style={styles.root}>
         {/* A pinned-under sheet keeps its dim, so a sheet stacked over it deepens the dim instead of flashing it. */}
         <Animated.View
+          ref={pageLayers.backdropRef}
           style={[styles.backdrop, !dimsBackground && styles.backdropClear, backdropStyle]}
         >
           {/* Sheets carry no close button, so the dimmed backdrop is the screen reader's way out. */}
@@ -354,43 +363,46 @@ export function MountedBottomDrawer({
           pointerEvents="box-none"
         >
           <View
-            style={[
-              styles.anchor,
-              isWideLayout && styles.anchorWide,
-              footer ? styles.anchorClipped : null
-            ]}
+            style={[styles.anchor, footer ? styles.anchorClipped : null]}
             pointerEvents="box-none"
           >
-            <Animated.View
-              // Why: remount per window hand-back — see the windowEpoch effect.
-              key={windowEpoch}
-              // The sheet names itself so a check can find it without reading its styling.
-              testID="bottom-drawer-sheet"
-              style={[
-                styles.drawer,
-                fillAvailable ? styles.drawerFill : null,
-                {
-                  width: '100%',
-                  maxWidth: isWideLayout ? modalMaxWidth : undefined,
-                  maxHeight: sheetMaxHeight,
-                  // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
-                  height: fillHeight,
-                  marginBottom: fillAvailable ? keyboardInset : 0,
-                  paddingBottom: footer
-                    ? 0
-                    : fillAvailable && keyboardInset > 0
-                      ? spacing.sm
-                      : insets.bottom + spacing.lg
-                },
-                drawerStyle
-              ]}
-              onLayout={(event) => {
-                sheetHeight.value = event.nativeEvent.layout.height
-              }}
+            {/* The page moves this view, inside the clip, so the sheet still slides behind its footer. */}
+            <View
+              ref={pageLayers.sheetRef}
+              style={[styles.anchor, isWideLayout && styles.anchorWide]}
+              pointerEvents="box-none"
             >
-              {body}
-              <View style={styles.bottomExtension} />
-            </Animated.View>
+              <Animated.View
+                // Why: remount per window hand-back — see the windowEpoch effect.
+                key={windowEpoch}
+                // The sheet names itself so a check can find it without reading its styling.
+                testID="bottom-drawer-sheet"
+                style={[
+                  styles.drawer,
+                  fillAvailable ? styles.drawerFill : null,
+                  {
+                    width: '100%',
+                    maxWidth: isWideLayout ? modalMaxWidth : undefined,
+                    maxHeight: sheetMaxHeight,
+                    // Fill shrinks height and adds marginBottom to align bottom above keys; content-sized mode retains translateY shift.
+                    height: fillHeight,
+                    marginBottom: fillAvailable ? keyboardInset : 0,
+                    paddingBottom: footer
+                      ? 0
+                      : fillAvailable && keyboardInset > 0
+                        ? spacing.sm
+                        : insets.bottom + spacing.lg
+                  },
+                  drawerStyle
+                ]}
+                onLayout={(event) => {
+                  sheetHeight.value = event.nativeEvent.layout.height
+                }}
+              >
+                {body}
+                <View style={styles.bottomExtension} />
+              </Animated.View>
+            </View>
           </View>
           {footer ? (
             <View onLayout={(event) => setFooterHeight(event.nativeEvent.layout.height)}>
