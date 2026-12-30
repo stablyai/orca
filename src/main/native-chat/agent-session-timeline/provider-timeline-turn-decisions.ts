@@ -48,6 +48,7 @@ export function decideTurnOpen(
     turnId: turn.turnId,
     state: 'running',
     userItemId: pending?.userItemId ?? turn.itemId,
+    ...(event.originCallIds && { originCallIds: event.originCallIds }),
     startedAt: event.at,
     ...(pending ? { requestedAt: pending.requestedAt } : {})
   }

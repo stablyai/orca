@@ -403,7 +403,24 @@ it.each(['same', 'earlier'])(
     }
     expect(h.translator.usageLimitWork(500)).toBe('schedule-or-workflow')
     h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
+    const report = h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+      610
+    )
+    expect(report.find((event) => event.type === 'turn.open')).toMatchObject({
+      originCallIds: ['timer']
+    })
+    h.apply(h.translator.endAgentTurn(620), 620)
     expect(h.translator.usageLimitWork(700)).toBe('command')
+    h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'cmd', status: 'completed' }, 710)
+    const command = h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done.' } },
+      720
+    )
+    expect(command.find((event) => event.type === 'turn.open')).toMatchObject({
+      originCallIds: ['cmd']
+    })
+    h.apply(h.translator.endAgentTurn(730), 730)
     expect(h.translator.usageLimitWork(4_000_000)).toBeUndefined()
   }
 )

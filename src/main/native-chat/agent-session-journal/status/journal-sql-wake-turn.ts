@@ -3,13 +3,18 @@ import { isStructuredAgentSessionWakeTurn } from '#shared/agent-session/requests
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 
-/** A wake turn holding only its task's notices did no agent work, so the turn before it stays latest. */
-export function isJournalSqlNoWorkWakeTurn(
+/** Reports answer the task, but their prose still counts for the quiet-answer check. */
+export function isJournalSqlSkippedWakeTurn(
   { db, prefix }: { db: JournalSqlScope['db']; prefix: readonly [string, string] },
-  item: Pick<AgentJournalRenderItem, 'itemId' | 'body'>
+  item: Pick<AgentJournalRenderItem, 'itemId' | 'body'>,
+  emptyOnly = false
 ): boolean {
-  if (!isStructuredAgentSessionWakeTurn(item.itemId, readAgentJournalTurn(item.body))) {
+  const turn = readAgentJournalTurn(item.body)
+  if (!isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
     return false
+  }
+  if (!emptyOnly && turn?.originCallIds?.length) {
+    return true
   }
   // Same rule as isStructuredAgentSessionWakeNoticeRow, on the indexed columns.
   return !db

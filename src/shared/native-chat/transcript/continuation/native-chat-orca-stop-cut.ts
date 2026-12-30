@@ -138,8 +138,11 @@ export function latestNativeChatTurnSinceRequest(
     if (!turn) {
       continue
     }
-    // A wake turn holding only its task's notices answers nothing, as the host's cuts read it.
+    // A background report answers its task, leaving the person's request open.
     if (isStructuredAgentSessionWakeTurn(item.itemId, turn)) {
+      if (turn.originCallIds?.length) {
+        continue
+      }
       workedTurns ??= workedTurnsAfter(items)
       if (!workedTurns.has(item.itemId, index)) {
         continue
