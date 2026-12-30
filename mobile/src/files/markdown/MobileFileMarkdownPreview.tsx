@@ -22,6 +22,7 @@ import type { MobilePreviewMode } from '../preview/documents/MobilePreviewSource
 import { filePreviewStylesSheet } from '../preview/mobile-file-preview-styles'
 import { spacing } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useMarkdownPreviewPlace } from './use-markdown-preview-place'
 
 type Props = {
   mode: MobilePreviewMode
@@ -56,6 +57,12 @@ export function MobileFileMarkdownPreview({
   const pendingAnchor = useRef<PendingHeading | undefined>(
     initialAnchor ? { anchor: initialAnchor } : undefined
   )
+  const { headingViews, onContentSizeChange } = useMarkdownPreviewPlace({
+    scrollView: scrollRef,
+    content,
+    shown: mode === 'preview',
+    pendingAnchor
+  })
   const stopFollowing = () => {
     pendingAnchor.current = undefined
   }
@@ -77,6 +84,7 @@ export function MobileFileMarkdownPreview({
       onKeyDownCapture={initialAnchor ? stopFollowing : undefined}
       onScroll={initialAnchor ? onScroll : undefined}
       scrollEventThrottle={initialAnchor ? 16 : undefined}
+      onContentSizeChange={onContentSizeChange}
       ref={scrollRef}
       style={styles.scroll}
       contentContainerStyle={[
@@ -91,6 +99,7 @@ export function MobileFileMarkdownPreview({
         onOpenFile={onOpenFile}
         scrollView={scrollRef}
         initialAnchor={initialAnchor ? pendingAnchor : undefined}
+        headingViews={headingViews}
         documentImages={worktreeId !== undefined}
         renderImage={
           worktreeId

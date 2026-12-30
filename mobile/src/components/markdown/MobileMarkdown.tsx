@@ -22,6 +22,7 @@ import { MarkdownLinkHandlerContext } from './links/markdown-link-handler'
 import { useMobileMarkdownTree } from './parsing/use-mobile-markdown-tree'
 import {
   useMobileMarkdownHeadingAnchors,
+  type MarkdownHeadingViews,
   type PendingHeading
 } from './links/use-mobile-markdown-heading-anchors'
 import { useMobileMarkdownWordFade } from './parsing/mobile-markdown-word-fade'
@@ -82,6 +83,8 @@ type Props = {
   /** The scroll view the text is drawn in: in-page links (`#install`) scroll it to their heading. */
   scrollView?: RefObject<ScrollViewInstance | null>
   initialAnchor?: RefObject<PendingHeading | undefined>
+  /** Filled with the headings drawn, for a reader that tells its place by them; needs `scrollView`. */
+  headingViews?: RefObject<MarkdownHeadingViews>
 }
 
 /** Opt-in auto-loading for GitHub PR/issue text surfaces. */
@@ -137,7 +140,8 @@ function MobileMarkdownContent({
   tone: toneName = 'default',
   slackMentions = false,
   scrollView,
-  initialAnchor
+  initialAnchor,
+  headingViews
 }: Props) {
   const styles = useThemedStyles(ramp === 'chat' ? chatStylesSheet : stylesSheet)
   const tones = useThemedStyles(markdownTonesSheet)
@@ -176,7 +180,7 @@ function MobileMarkdownContent({
     documentImages
   )
   const fade = useMobileMarkdownWordFade(root, growing, fadeWords)
-  const anchors = useMobileMarkdownHeadingAnchors(root, scrollView, initialAnchor)
+  const anchors = useMobileMarkdownHeadingAnchors(root, scrollView, initialAnchor, headingViews)
   const renderRemoteImage = useMemo(() => remoteImageRender(imageUrls), [imageUrls])
   if (!text) {
     return fallback ? (

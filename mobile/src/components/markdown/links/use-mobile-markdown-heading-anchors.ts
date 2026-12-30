@@ -5,14 +5,17 @@ import type { MarkdownBlockContext } from '../blocks/mobile-markdown-blocks'
 import { headingForAnchor } from './markdown-heading-anchors'
 
 export type PendingHeading = { anchor: string; top?: number }
+export type MarkdownHeadingViews = Map<Heading, HostInstance>
 
 /** A heading link inside a document or arriving from another preview. */
 export function useMobileMarkdownHeadingAnchors(
   root: Root,
   scrollView: RefObject<ScrollViewInstance | null> | undefined,
-  initialAnchor?: RefObject<PendingHeading | undefined>
+  initialAnchor?: RefObject<PendingHeading | undefined>,
+  headingViews?: RefObject<MarkdownHeadingViews>
 ): Pick<MarkdownBlockContext, 'headingRef' | 'onOpenAnchor'> & { onLayout?: () => void } {
-  const drawn = useRef(new Map<Heading, HostInstance>())
+  const ownViews = useRef<MarkdownHeadingViews>(new Map())
+  const drawn = headingViews ?? ownViews
   if (!scrollView) {
     return {}
   }

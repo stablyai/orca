@@ -7,7 +7,7 @@ import {
   CLAUDE_INSIGHT_TITLE,
   takeClaudeInsightHeading
 } from '../../../../../src/shared/markdown/claude-insight-quotes'
-import { codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
+import { blockPosition, codeNode, type Token } from '../blocks/mobile-markdown-code-nodes'
 import { inlineTagNode, inlineTagPairs } from './mobile-markdown-inline-html'
 import { numberChatListItem, readTaskMarker } from './mobile-markdown-list-item-markers'
 import { pushText } from './mobile-markdown-plain-text'
@@ -168,6 +168,7 @@ function toTree(tokens: readonly Token[], source: string, env: MathEnv): Root {
         open({
           type: 'heading',
           depth: HEADING_DEPTHS.find((depth) => token.tag === `h${depth}`) ?? 6,
+          position: blockPosition(token),
           children: []
         })
         break
