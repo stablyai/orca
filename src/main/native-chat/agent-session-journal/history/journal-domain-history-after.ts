@@ -253,18 +253,31 @@ export function itemSubmissions(
     })
 }
 
-export function readJournalDomainHistorySnapshot(
-  db: Database.Database,
-  head: JournalDomainHistoryHead,
-  ids: ReadonlySet<string>,
-  sourceIds: readonly string[] = [],
-  present?: (send: AgentJournalSubmission) => AgentJournalSubmission,
-  forms?: Map<string, HistoryItemForm>,
-  states?: ReadonlyMap<string, unknown>,
-  ordinals?: Map<string, number>,
-  orderedIds?: readonly string[],
+type HistorySnapshotRead = {
+  db: Database.Database
+  head: JournalDomainHistoryHead
+  ids: ReadonlySet<string>
+  sourceIds?: readonly string[]
+  present?: (send: AgentJournalSubmission) => AgentJournalSubmission
+  forms?: Map<string, HistoryItemForm>
+  states?: ReadonlyMap<string, unknown>
+  ordinals?: Map<string, number>
+  orderedIds?: readonly string[]
+  ownAgent?: boolean
+}
+
+export function readJournalDomainHistorySnapshot({
+  db,
+  head,
+  ids,
+  sourceIds = [],
+  present,
+  forms,
+  states,
+  ordinals,
+  orderedIds,
   ownAgent = false
-): AgentJournalSnapshot {
+}: HistorySnapshotRead): AgentJournalSnapshot {
   const wanted = [...ids]
   return {
     sessionId: head.sessionId,
