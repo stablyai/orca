@@ -21,8 +21,8 @@ export class RestoredSnapshotBaseline {
   private baseline: Baseline | null = null
   // The end of an image the host pushed, until the next output comes.
   private pushedImage: { ptyId: string; seq: number } | null = null
-  // Older hosts push images without the unfinished escape they end in.
-  private omittedEscapeTailAt: number | null = null
+  // The unfinished escape that image ends in; older hosts push it without one.
+  private pushedImageEscape: { seq: number; tail: string; isRestored: boolean } | null = null
 
   set(
     ptyId: string,
@@ -64,7 +64,7 @@ export class RestoredSnapshotBaseline {
   clear(): void {
     this.baseline = null
     this.pushedImage = null
-    this.omittedEscapeTailAt = null
+    this.pushedImageEscape = null
   }
 
   belongsTo(ptyId: string): boolean {
@@ -83,13 +83,13 @@ export class RestoredSnapshotBaseline {
   }
 
   /** An image that the host pushed shows everything up to `seq`, or nothing without one; output goes on from there. */
-  continueAtPushedImage(
-    ptyId: string | null,
-    seq: number | undefined,
-    carriedEscapeTail: boolean
-  ): void {
+  continueAtPushedImage(ptyId: string | null, seq: number | undefined, escapeTail: string): void {
     this.pushedImage = ptyId === null || seq === undefined ? null : { ptyId, seq }
-    this.omittedEscapeTailAt = carriedEscapeTail ? null : (this.pushedImage?.seq ?? null)
+    this.pushedImageEscape = this.pushedImage && {
+      seq: this.pushedImage.seq,
+      tail: escapeTail,
+      isRestored: escapeTail !== ''
+    }
     if (seq !== undefined && this.baseline?.ptyId === ptyId) {
       this.advanceTo(seq)
     }
@@ -97,11 +97,17 @@ export class RestoredSnapshotBaseline {
 
   /** Once: whether the pushed image that ends at `seq` came without an escape tail. */
   takeOmittedEscapeTailAt(seq: number): boolean {
-    if (this.omittedEscapeTailAt !== seq) {
+    const escape = this.pushedImageEscape
+    if (escape?.seq !== seq || escape.isRestored) {
       return false
     }
-    this.omittedEscapeTailAt = null
+    escape.isRestored = true
     return true
+  }
+
+  /** The unfinished escape that came with the pushed image that ends at `seq`. */
+  pushedEscapeTailAt(seq: number): string {
+    return this.pushedImageEscape?.seq === seq ? this.pushedImageEscape.tail : ''
   }
 
   /** Older hosts can send a block across their own image: where that image ends inside the first output after it. */

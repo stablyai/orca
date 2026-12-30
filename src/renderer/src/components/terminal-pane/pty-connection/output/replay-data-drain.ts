@@ -212,7 +212,7 @@ export function bindReplayDataDrain(session: ReplayDataDrainSession): void {
       session.restoredSnapshot.continueAtPushedImage(
         payload.ptyId,
         shownSeq,
-        Boolean(pendingEscapeTailAnsi)
+        pendingEscapeTailAnsi ?? ''
       )
       appliedCurrentPayload = true
     }

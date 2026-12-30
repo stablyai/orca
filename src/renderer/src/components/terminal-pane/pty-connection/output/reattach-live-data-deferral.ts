@@ -168,11 +168,17 @@ export class ReattachLiveDataDeferral {
       session.restoredSnapshot.takePushedImageEndInside(ptyId, data, meta)
     const held = { data, ...meta, coveredThroughSeq }
     session.answerSnapshotCoveredQueries(held, coveredThroughSeq)
-    const uncovered = session.getLastCopyAfterSnapshot(held, undefined)
+    const { data: uncovered, delivered } = session.getLastCopyAfterSnapshot(held, undefined)
     if (!uncovered) {
       return
     }
-    const shown = uncovered === data ? meta : { seq: meta?.seq, rawLength: uncovered.length }
+    const { data: _data, ...cut } = delivered
+    const shown =
+      uncovered === data
+        ? meta
+        : delivered === held
+          ? { seq: meta?.seq, rawLength: uncovered.length }
+          : cut
     const { hiddenRestore } = session
     // After the PTY ended no repaint comes that this could wait for.
     const awaitsRepaint =

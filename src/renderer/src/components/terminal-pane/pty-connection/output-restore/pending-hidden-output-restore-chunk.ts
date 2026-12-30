@@ -9,4 +9,6 @@ export type PendingHiddenOutputRestoreChunk = {
   coveredThroughSeq?: number
   /** See PtyDataMeta. */
   unstrippedData?: string
+  /** For the rest of a cut chunk: the unfinished escape that the cut-off part ends in. */
+  cutEscapeTail?: string
 }

@@ -126,7 +126,8 @@ export class TerminalStreamPosition {
     }
     const releaseUnknown =
       delivery.boundaryUnknown && this.skippedUnknown >= MAX_SKIPPED_UNKNOWN_DELIVERIES
-    if (!delivery.startsAtGround && !releaseUnknown) {
+    const cutEscape = delivery.boundaryUnknown ? '' : (delivery.cutEscapeTail ?? '')
+    if (!delivery.startsAtGround && !releaseUnknown && !cutEscape) {
       if (delivery.boundaryUnknown) {
         this.skippedUnknown += 1
       }
@@ -140,7 +141,7 @@ export class TerminalStreamPosition {
       this.anchor(ptyId, endSeq)
     }
     // Ground whatever xterm holds, including escapes a mirror cannot see (C1 controls).
-    return wasGrounded ? data : `${CAN}${data}`
+    return `${wasGrounded ? '' : CAN}${cutEscape}${data}`
   }
 }
 
@@ -155,6 +156,7 @@ export function streamDeliveryOf(
     seq?: number
     rawLength?: number
     midEscape?: true | 'unknown'
+    cutEscapeTail?: string
   },
   options: { seqCountsChars: boolean }
 ): StreamDelivery {
@@ -174,7 +176,7 @@ export function streamDeliveryOf(
     // A suffix of a transformed chunk has no exact raw position; never fabricate one.
     return { startSeq: undefined, endSeq: undefined, startsAtGround: false, boundaryUnknown: true }
   }
-  const cutEscapeTail = whole ? '' : escapeTailBeforeCut(data, delivered)
+  const cutEscapeTail = whole ? delivered.cutEscapeTail : escapeTailBeforeCut(data, delivered)
   return {
     startSeq: endSeq - (whole ? rawLength : data.length),
     endSeq,

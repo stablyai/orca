@@ -466,6 +466,69 @@ it.each([
   )
 })
 
+const STATUS = '\x1b]9999;{"state":"working"}\x07'
+it.each([
+  ['a color', 'abc\x1b[', `31mred${STATUS}done`, '31mreddone', ''],
+  ['a status report', `abc${STATUS.slice(0, 20)}`, `${STATUS.slice(20)}done`, null, ''],
+  ['a status report split before it', 'abc', `${STATUS}done`, null, STATUS.slice(0, 20)]
+])(
+  'finishes %s that an image ends in when the shell ends while it paints',
+  async (_what, shown, rest, plainRest, splitAfter) => {
+    const output = shown + rest
+    const image = splitAfter ? shown.length + splitAfter.length + 2 : shown.length
+    const escape = output.slice(3, image)
+    for (const isOlderHost of [true, false]) {
+      const { session } = createRemotePane(async () => null)
+      const ptyId = session.transport.getPtyId()
+      let written = isOlderHost ? '' : escape
+      session.writePtyOutputToXterm = (data) => {
+        written += data
+      }
+      const processor = createPtyOutputProcessor({})
+      const split = splitAfter ? shown.length + splitAfter.length : 0
+      const print = (start: number, end: number): void =>
+        processor.processData(
+          output.slice(start, end),
+          { onData: session.dataCallback },
+          undefined,
+          { seq: end, rawLength: end - start }
+        )
+      if (split) {
+        print(0, split)
+        written = isOlderHost ? '' : escape
+      }
+      session.replayDataCallback('abc', {
+        snapshotSeq: image,
+        ...(isOlderHost ? {} : { pendingEscapeTailAnsi: escape })
+      })
+      print(split, output.length)
+      session.transport.getPtyId = () => null
+      session.handledExitPtyId = ptyId
+      await vi.advanceTimersByTimeAsync(100)
+      expect(written).toBe(escape + (plainRest ?? output.slice(image)))
+    }
+  }
+)
+
+it.each([['\x1b]8;;https://exa'], ['']])(
+  'keeps the rest of a link hidden after a clipboard write behind an image (%j)',
+  async (pendingEscapeTailAnsi) => {
+    const { session } = createRemotePane(async () => null)
+    let written = ''
+    session.writePtyOutputToXterm = (data) => {
+      written += data
+    }
+    const output = 'one\x1b]52;c;aGk=\x07\x1b]8;;https://exa'
+    session.replayDataCallback('', { snapshotSeq: 0 })
+    session.dataCallback(output, { seq: output.length, rawLength: output.length })
+    session.replayDataCallback('one', { snapshotSeq: output.length, pendingEscapeTailAnsi })
+    await vi.advanceTimersByTimeAsync(100)
+    expect(written).toBe(
+      `\x18\x1b^\x1b\\\x1b]52;c;aGk=\x07${pendingEscapeTailAnsi || '\x1b]x;\x1b]8;;https://exa'}`
+    )
+  }
+)
+
 it('finishes an escape that an older host left out of the image it pushed', async () => {
   const { session } = createRemotePane(async () => null)
   let written = ''

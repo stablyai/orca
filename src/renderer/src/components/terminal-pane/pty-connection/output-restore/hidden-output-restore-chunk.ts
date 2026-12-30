@@ -34,7 +34,7 @@ export type HiddenOutputRestoreChunk = {
   getLastCopyAfterSnapshot: (
     chunk: PendingHiddenOutputRestoreChunk,
     snapshotSeq: number | undefined
-  ) => string
+  ) => { data: string; delivered: PendingHiddenOutputRestoreChunk }
   reconcileChunkAgainstRestoredSnapshot: (
     data: string,
     meta: PtyDataMeta | undefined
@@ -80,19 +80,22 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
       return
     }
     writeSignalsBehindPushedImage(chunk, startSeq)
-    if (rawLength !== chunk.data.length && coveredLength < rawLength) {
-      return
-    }
-    const ptyId = session.transport.getPtyId()
+    const sent = chunk.unstrippedData ?? (rawLength === chunk.data.length ? chunk.data : null)
     if (
-      rawLength === chunk.data.length &&
+      sent !== null &&
+      startSeq + coveredLength === snapshotSeq &&
       session.restoredSnapshot.takeOmittedEscapeTailAt(snapshotSeq)
     ) {
-      const escapeTail = escapeTailBeforeCut(chunk.data.slice(coveredLength), chunk)
+      const rest = sent.slice(sent.length - (rawLength - coveredLength))
+      const escapeTail = escapeTailBeforeCut(rest, { data: sent, midEscape: chunk.midEscape })
       if (escapeTail) {
         session.writePtyOutputToXterm(escapeTail, true)
       }
     }
+    if (rawLength !== chunk.data.length && coveredLength < rawLength) {
+      return
+    }
+    const ptyId = session.transport.getPtyId()
     if (
       ptyId !== coveredQueryPtyId ||
       session.transportStreamGeneration !== coveredQueryGeneration ||
@@ -206,20 +209,33 @@ export function bindHiddenOutputRestoreChunk(session: HiddenOutputRestoreChunkSe
     return chunk.data.slice(offset)
   }
 
-  session.getLastCopyAfterSnapshot = function (chunk, snapshotSeq): string {
+  session.getLastCopyAfterSnapshot = function (chunk, snapshotSeq) {
     const uncovered = session.getChunkDataAfterSnapshot(chunk, snapshotSeq)
     if (uncovered !== null) {
-      return uncovered
+      return { data: uncovered, delivered: chunk }
     }
     const { unstrippedData, seq } = chunk
     if (unstrippedData === undefined || seq === undefined) {
-      return chunk.data
+      return { data: chunk.data, delivered: chunk }
     }
-    const cut =
-      Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0) - (seq - unstrippedData.length)
-    const stripStatusReports = createAgentStatusOscProcessor()
-    stripStatusReports(unstrippedData.slice(0, cut))
-    return stripStatusReports(unstrippedData.slice(cut)).cleanData
+    const rawLength = seq - Math.max(snapshotSeq ?? 0, chunk.coveredThroughSeq ?? 0)
+    const rest = unstrippedData.slice(-rawLength)
+    const cutEscapeTail = escapeTailBeforeCut(rest, {
+      data: unstrippedData,
+      midEscape: chunk.midEscape
+    })
+    // xterm holds the escape that the image ends in, so the rest of a status report must reach it.
+    const data = createAgentStatusOscProcessor()(rest).cleanData
+    return {
+      data,
+      delivered: {
+        data,
+        seq,
+        rawLength,
+        ...(cutEscapeTail ? { midEscape: true, cutEscapeTail } : {}),
+        ...(data === rest ? {} : { unstrippedData: rest })
+      }
+    }
   }
 
   // Why: same slicing as session.getChunkDataAfterSnapshot but for post-restore live chunks, which main's ACK backlog can still deliver at/before the snapshot seq (and can trim seq ranges silently).

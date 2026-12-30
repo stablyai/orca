@@ -4,6 +4,10 @@ import type { PendingHiddenOutputRestoreChunk } from './pending-hidden-output-re
 // Making room in steps keeps a flood of tiny chunks from shifting the whole queue for each one.
 const KEPT_CHARS_WHEN_FULL = HIDDEN_OUTPUT_RESTORE_PENDING_CHARS * 0.875
 
+function heldChars({ data, unstrippedData }: PendingHiddenOutputRestoreChunk): number {
+  return (unstrippedData ?? data).length
+}
+
 /** Live output held back while a restore repaints the pane, bounded by a character cap. */
 export class HiddenOutputRestoreQueue {
   private queued: PendingHiddenOutputRestoreChunk[] = []
@@ -37,13 +41,13 @@ export class HiddenOutputRestoreQueue {
   /** Past the cap the oldest output goes, as the coming image most likely shows it; returns what went. */
   push(chunk: PendingHiddenOutputRestoreChunk): PendingHiddenOutputRestoreChunk[] {
     this.queued.push(chunk)
-    this.chars += chunk.data.length
+    this.chars += heldChars(chunk)
     if (this.chars <= HIDDEN_OUTPUT_RESTORE_PENDING_CHARS) {
       return []
     }
     let count = 0
     while (this.chars > KEPT_CHARS_WHEN_FULL) {
-      this.chars -= this.queued[count].data.length
+      this.chars -= heldChars(this.queued[count])
       count += 1
     }
     const dropped = this.queued.splice(0, count)

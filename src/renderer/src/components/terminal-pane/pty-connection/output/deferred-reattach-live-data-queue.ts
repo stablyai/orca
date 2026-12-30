@@ -24,6 +24,10 @@ export type DeferredReattachLiveDataChunk = {
   ackCredit?: () => void
 }
 
+function heldChars({ data, meta }: DeferredReattachLiveDataChunk): number {
+  return (meta?.unstrippedData ?? data).length
+}
+
 export class DeferredReattachLiveDataQueue {
   private chunks: (DeferredReattachLiveDataChunk | undefined)[] = []
   private head = 0
@@ -51,7 +55,7 @@ export class DeferredReattachLiveDataQueue {
         }
       : chunk
     this.chunks.push(queuedChunk)
-    this.retainedChars += queuedChunk.data.length
+    this.retainedChars += heldChars(queuedChunk)
 
     let dropped = oversized
     while (
@@ -63,7 +67,7 @@ export class DeferredReattachLiveDataQueue {
       this.chunks[this.head] = undefined
       this.head += 1
       if (removed) {
-        this.retainedChars -= removed.data.length
+        this.retainedChars -= heldChars(removed)
         removed.ackCredit?.()
       }
       dropped = true
@@ -81,7 +85,7 @@ export class DeferredReattachLiveDataQueue {
   putFirst(chunks: DeferredReattachLiveDataChunk[]): void {
     this.chunks = [...chunks, ...this.chunks.slice(this.head)]
     this.head = 0
-    this.retainedChars += chunks.reduce((sum, { data }) => sum + data.length, 0)
+    this.retainedChars += chunks.reduce((sum, chunk) => sum + heldChars(chunk), 0)
   }
 
   /** The pane now shows image number `image`: what arrived before it, up to `seq`, must not be written over it. */

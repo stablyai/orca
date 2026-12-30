@@ -45,7 +45,10 @@ export type PtyDataMeta = {
   midEscape?: true | 'unknown'
   /** A host image that arrived after this held chunk already shows the output up to here. */
   coveredThroughSeq?: number
-  /** The bytes as they arrived, when this app took status reports out of them; places an image's end in the rest. */
+  /**
+   * The bytes as they arrived, when this app took status reports out of them; places an image's end in the rest.
+   * The unfinished escape that the output before them ended in comes first.
+   */
   unstrippedData?: string
 }
 

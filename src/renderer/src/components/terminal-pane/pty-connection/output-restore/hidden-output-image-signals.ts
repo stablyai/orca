@@ -10,7 +10,7 @@ const OSC_SEQUENCE = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
 
 /** The pane never writes output that a pushed image replaced, so the terminal still needs its clipboard writes and the like. */
 export function createPushedImageSignalWriter(
-  session: Pick<ConnectPanePtySession, 'transport' | 'writePtyOutputToXterm'>
+  session: Pick<ConnectPanePtySession, 'transport' | 'writePtyOutputToXterm' | 'restoredSnapshot'>
 ): (chunk: PendingHiddenOutputRestoreChunk, startSeq: number) => void {
   let pushedImage: {
     ptyId: string | null
@@ -27,7 +27,6 @@ export function createPushedImageSignalWriter(
 
   return (chunk, startSeq) => {
     const endSeq = chunk.coveredThroughSeq
-    const text = chunk.unstrippedData ?? chunk.data
     if (endSeq === undefined || chunk.seq === undefined) {
       return
     }
@@ -42,7 +41,9 @@ export function createPushedImageSignalWriter(
       return
     }
     pushedImage.readThrough = readTo
-    const mapsToSeq = chunk.seq - startSeq === text.length
+    const rawLength = chunk.seq - startSeq
+    const text = chunk.unstrippedData?.slice(-rawLength) ?? chunk.data
+    const mapsToSeq = rawLength === text.length
     const covered = mapsToSeq
       ? text.slice(readFrom - startSeq, readTo - startSeq)
       : readTo === chunk.seq
@@ -55,7 +56,8 @@ export function createPushedImageSignalWriter(
       pushedImage.isEscapeCancelled = true
     }
     if (readTo === endSeq && pushedImage.isEscapeCancelled) {
-      output += pushedImageSignals.openSequence
+      output +=
+        session.restoredSnapshot.pushedEscapeTailAt(endSeq) || pushedImageSignals.resumeSequence
     }
     if (output) {
       session.writePtyOutputToXterm(output, true)
