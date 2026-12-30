@@ -90,7 +90,7 @@ export function ConversationTab({
   onStateChange: (state: GitHubWorkItem['state']) => void
   projectOrigin: GitHubItemDialogProjectOrigin | undefined
   onMutated: () => void
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
   onBodyUpdated: (body: string, representation?: GitHubDescriptionSaved) => void
   onCommentAdded: (comment: PRComment) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
@@ -207,7 +207,7 @@ export function ConversationTab({
       className={cn(
         'grid min-w-0 gap-5 px-4 py-4',
         // Why: keep PR controls beside the conversation, not buried below long review threads on narrow windows.
-        item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_300px]'
+        item.type === 'pr' && 'grid-cols-[minmax(0,1fr)_clamp(240px,38%,300px)]'
       )}
     >
       <div className="flex min-w-0 flex-col gap-4">
