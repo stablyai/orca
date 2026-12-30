@@ -252,7 +252,13 @@ export default function EditorFileTab({
       }}
     >
       <TabLeadingIcon spec={leadingIcon} isActive={isActive} />
-      <span className="mr-1 flex min-w-0 flex-1 items-baseline gap-1">
+      <span
+        className={cn(
+          'mr-1 flex min-w-0 flex-1 items-baseline gap-1',
+          // In a crowded strip the file name keeps its room and the "deleted" note drops out of sight.
+          isMissingFileMutation && !isRenaming && 'h-4 flex-wrap overflow-hidden'
+        )}
+      >
         {isRenaming ? (
           <TabRenameInput
             ref={setRenameInputElement}
@@ -289,7 +295,6 @@ export default function EditorFileTab({
             className={cn(
               TAB_LABEL_WIDTH_CLASSES,
               isPreviewTab && 'italic',
-              // In a crowded strip the file name keeps its room and the "deleted" note gives way.
               isMissingFileMutation &&
                 'min-w-[calc-size(max-content,min(size,1.75rem))] line-through'
             )}
@@ -313,7 +318,7 @@ export default function EditorFileTab({
           </span>
         )}
         {isMissingFileMutation && !isRenaming && (
-          <span className="min-w-0 truncate text-[10px] leading-none font-semibold tracking-wide text-muted-foreground">
+          <span className="shrink-0 text-[10px] leading-none font-semibold tracking-wide text-muted-foreground">
             {file.externalMutation}
           </span>
         )}
