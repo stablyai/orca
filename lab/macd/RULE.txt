@@ -140,6 +140,8 @@ KILLED  Added before any run. Is a Bun service that the app itself ends counted 
           old service running, in both builds. Next run only records what decided that; the rule stays as it is.
           Row added before its run: "the app ends it, its terminal host ended first". Same rule as "the app ends it". The lab kills the old service's one
           orca-terminal-host (exact PID), waits 20 s, and needs service, chat and run file still there and no new host. That state is made by the lab.
+          Run 52682027599 (arm64, v1.4.327): the new row tested nothing. The script looked for the host only up to the first space of its path and found none, so none was
+          ended. Repaired, rules unchanged, rerun. "the app ends it" FAILED as in 52656841361: the service was kept because of its host. "it dies by itself" passed.
 
 NOTICE  Added before any run. Does Restart say so when it keeps an older service? v1.4.326 on Bun and on Node with one chat and one terminal, its address files
           removed; NEW is published v1.4.327 (today) or a signed adhoc build of the PR (FIX=1). The real button in Settings, Terminal, Manage Sessions; a button

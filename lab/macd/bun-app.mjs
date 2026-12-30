@@ -1431,6 +1431,9 @@ function scene(when, pid) {
   }
   say(`SCENE below: ${JSON.stringify(all.filter((l) => found.includes(l.split(/\s+/)[0]) || /orca-terminal-host/.test(l)).map((l) => l.slice(0, 220)))}`)
 }
+/** The program's path has spaces, so the whole line is searched. */
+const hostsBelow = (pid) =>
+  sh('/bin/ps axww -o pid=,ppid=,args=').split('\n').map((l) => /^\s*(\d+)\s+(\d+)\s+(.*)$/.exec(l)).filter((x) => x?.[2] === String(pid) && /orca-terminal-host/.test(x[3])).map((x) => Number(x[1]))
 /** RULE.txt KILLED. FIX=1: NEW carries the fix. */
 async function killed() {
   m.serveHelper('')
@@ -1464,12 +1467,14 @@ async function killed() {
     await delay(30_000)
     verdict(alive(old.pid) && record(), `${why}: without its address it still runs and keeps its run file`, record())
     if (how.includes('host ended first')) {
-      const below = (pid) => sh('/bin/ps axww -o pid=,ppid=,args=').split('\n').map((l) => l.trim().split(/\s+/)).filter((x) => x[1] === String(pid))
-      const hosts = below(old.pid).filter((x) => /orca-terminal-host/.test(x[2])).map((x) => Number(x[0]))
+      const hosts = hostsBelow(old.pid)
       verdict(hosts.length === 1, `${why}: the service has one terminal host`, JSON.stringify(hosts))
+      if (!hosts.length) {
+        continue
+      }
       hosts.forEach((h) => process.kill(exact(h), 'SIGKILL'))
       await delay(20_000)
-      const back = below(old.pid).filter((x) => /orca-terminal-host/.test(x[2])).length
+      const back = hostsBelow(old.pid).length
       verdict(alive(old.pid) && alive(c.pid) && record() && !back, `${why}: service, chat and run file outlive the host, and no new host comes`, `${alive(old.pid)} ${alive(c.pid)} ${back}`)
     }
     if (!byApp) {
@@ -1603,9 +1608,9 @@ async function notice() {
   const between = {
     ' ends before the answer': (old) => process.kill(exact(old), 'SIGKILL'),
     ' loses its host before the answer': (old) => {
-      const hosts = sh('/bin/ps axww -o pid=,ppid=,args=').split('\n').map((l) => l.trim().split(/\s+/)).filter((x) => x[1] === String(old) && /orca-terminal-host/.test(x[2]))
-      say(`NOTICE hosts ended: ${JSON.stringify(hosts)}`)
-      hosts.forEach((h) => process.kill(exact(Number(h[0])), 'SIGKILL'))
+      const hosts = hostsBelow(old)
+      verdict(hosts.length === 1, 'the older service has one terminal host', JSON.stringify(hosts))
+      hosts.forEach((h) => process.kill(exact(h), 'SIGKILL'))
     },
     ' gains its host before the answer': () => renameSync(`${HOST_FILE}.lab`, HOST_FILE)
   }
