@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { unloadedScreens } from './boot-route-preload'
 
 // As long as the longest slide, so nothing is still moving.
@@ -58,23 +58,24 @@ function readAhead(src: string): Promise<void> {
 // scrolled, been typed or changed on screen for a while. A terminal's canvas changes nothing this can see.
 async function runWhileQuiet(
   screens: readonly { scripts: readonly string[]; preload: () => Promise<unknown> }[],
+  isTouched: () => boolean,
   signal: AbortSignal
 ): Promise<void> {
   let lastActivity = performance.now()
-  let fingers = 0
   const note = () => {
     lastActivity = performance.now()
   }
-  const noteTouch = (event: TouchEvent) => {
-    fingers = event.touches.length
-    note()
-  }
-  const listen = { capture: true, passive: true, signal }
-  for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) {
-    document.addEventListener(type, noteTouch, listen)
-  }
-  for (const type of ['scroll', 'keydown', 'input'] as const) {
-    document.addEventListener(type, note, listen)
+  const activity = [
+    'touchstart',
+    'touchmove',
+    'touchend',
+    'touchcancel',
+    'scroll',
+    'keydown',
+    'input'
+  ]
+  for (const type of activity) {
+    document.addEventListener(type, note, { capture: true, passive: true, signal })
   }
   const observer = new MutationObserver(note)
   observer.observe(document.body, { childList: true, characterData: true, subtree: true })
@@ -85,7 +86,7 @@ async function runWhileQuiet(
     let wait = 0
     do {
       await sleep(wait)
-      wait = fingers > 0 ? QUIET_MS : lastActivity + QUIET_MS - performance.now()
+      wait = isTouched() ? QUIET_MS : lastActivity + QUIET_MS - performance.now()
     } while (wait > 0 && !signal.aborted)
   }
   await quiet()
@@ -108,6 +109,22 @@ async function runWhileQuiet(
 
 /** While the page rests on `routeName`, loads the code of the screens it leads to, so they open the moment they are tapped. */
 export function useNextScreenPreload(routeName: string | undefined): void {
+  const fingers = useRef(0)
+  // Counted for as long as the stack is up: a finger can stay down while a slide ends and the wait starts again.
+  useEffect(() => {
+    const count = (event: TouchEvent) => {
+      fingers.current = event.touches.length
+    }
+    const start = (event: TouchEvent) => {
+      count(event)
+      // A lift reaches only what was touched once that is gone, as a slide's tap shield is.
+      const touched = event.target as HTMLElement
+      touched.addEventListener('touchend', count, { passive: true })
+      touched.addEventListener('touchcancel', count, { passive: true })
+    }
+    document.addEventListener('touchstart', start, { capture: true, passive: true })
+    return () => document.removeEventListener('touchstart', start, { capture: true })
+  }, [])
   useEffect(() => {
     const next = unloadedScreens(NEXT_SCREENS[routeName ?? ''] ?? [])
     if (next.length === 0) {
@@ -119,7 +136,7 @@ export function useNextScreenPreload(routeName: string | undefined): void {
       scripts: (routes[pattern] ?? []).map((position) => `/assets/${names[position]}`)
     }))
     const stop = new AbortController()
-    void runWhileQuiet(screens, stop.signal).finally(() => stop.abort())
+    void runWhileQuiet(screens, () => fingers.current > 0, stop.signal).finally(() => stop.abort())
     return () => stop.abort()
   }, [routeName])
 }
