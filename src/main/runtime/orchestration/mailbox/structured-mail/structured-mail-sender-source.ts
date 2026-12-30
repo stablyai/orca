@@ -17,6 +17,7 @@ import { answersConversationAsk } from '../senders/conversation-ask-answer'
 import { exposeUtcTimestamp } from '../../db/utc-timestamp'
 import type { WorkerIdentity } from '../../workers/identity/worker-identity'
 import type { BotItemOwner } from '../../../../../shared/bots/items/bot-item-owner'
+import { mailNeedsNoReply } from './structured-mail-reply-expectation'
 import {
   createRunSenderCache,
   mailNoticeMessage,
@@ -263,12 +264,28 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
             mailbox: input.mailboxHandle,
             dispatchId: input.dispatchId,
             messages: [mailNoticeMessage(entry.message)],
-            ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
+            ...(input.itemOwner ? { itemOwner: input.itemOwner } : {}),
+            ...(!memberToConversation &&
+            mailNeedsNoReply(entry.message, input.sessionId, memberValue)
+              ? { replyExpected: false as const }
+              : {})
           }
         }
       }
     }
   }
+  const resolvedMembers: (StructuredMailSourceResult | undefined)[] = []
+  const memberSourceAt = (index: number): StructuredMailSourceResult => {
+    let resolved = resolvedMembers[index]
+    if (!resolved) {
+      resolved = memberResolvers[index]!()
+      resolvedMembers[index] = resolved
+    }
+    return resolved
+  }
+  const needsNoReply =
+    input.batch.length > 0 &&
+    input.batch.every((_, index) => memberSourceAt(index).orchestration.replyExpected === false)
   const senderIndexes = sharedAddressSenderIndexes([...groups.values()])
   const from: StructuredMailSourceResult = {
     kind: 'agent',
@@ -281,17 +298,9 @@ export function structuredMailBatchSource(input: StructuredMailSourceInput): {
         ...mailNoticeMessage(message),
         ...senderIndexes.get(batchIndex)
       })),
-      ...(input.itemOwner ? { itemOwner: input.itemOwner } : {})
+      ...(input.itemOwner ? { itemOwner: input.itemOwner } : {}),
+      ...(needsNoReply ? { replyExpected: false } : {})
     }
-  }
-  const resolvedMembers: (StructuredMailSourceResult | undefined)[] = []
-  const memberSourceAt = (index: number): StructuredMailSourceResult => {
-    let resolved = resolvedMembers[index]
-    if (!resolved) {
-      resolved = memberResolvers[index]!()
-      resolvedMembers[index] = resolved
-    }
-    return resolved
   }
   return {
     from,

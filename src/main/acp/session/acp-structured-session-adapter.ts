@@ -179,14 +179,14 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
           reportAcpModelOptionSwitch(session, this.deps.onEvent)
         }
         session.turns.dispatch(
-          {
+          msgOptions.acpTurnSend(input.body, {
             clientMessageId: input.clientMessageId,
             liveTurnId,
             prompt,
             requestedAt: input.requestedAt ?? this.now(),
             steerCommand: acpSteerCommand(session, input.body),
             ...msgOptions.acpTurnModelGuard(session, prepared.confirmedModel, input)
-          },
+          }),
           mail ? 'mail' : acpSteerMode(session, input.body)
         )
         if (fresh) {
