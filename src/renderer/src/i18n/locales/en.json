@@ -37019,8 +37019,7 @@
     "clearSearch": "Clear search",
     "filterByStatusActive": "Filter: {{status}}",
     "rowCount_one": "{{count}} item",
-    "rowCount_other": "{{count}} items",
-    "questionGoToAgent": "Go to {{agent}}"
+    "rowCount_other": "{{count}} items"
   },
   "orchestration": {
     "progressNote": {

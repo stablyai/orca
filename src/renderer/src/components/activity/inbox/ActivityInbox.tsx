@@ -162,7 +162,6 @@ export default function ActivityInbox({
             at: question.at,
             question,
             where: questionWhere(question.worktreeId),
-            thread: allThreads.find((thread) => thread.paneKey === question.paneKey) ?? null,
             read: false
           })
         }
@@ -170,7 +169,6 @@ export default function ActivityInbox({
       }),
     [
       questions,
-      allThreads,
       agentEntries,
       itemsByBot,
       countedBotsByKey,

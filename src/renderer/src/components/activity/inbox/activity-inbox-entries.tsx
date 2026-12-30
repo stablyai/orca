@@ -94,8 +94,6 @@ export type ActivityInboxEntry =
       question: AgentQuestion
       /** Project and workspace the asking pane belongs to. */
       where: string
-      /** The asking agent's pane while it has one; the card goes there. */
-      thread: AgentPaneThread | null
       /** Always false: a question stays news until cleared. */
       read: boolean
       todo?: true
@@ -152,12 +150,7 @@ function sameEntry(a: ActivityInboxEntry, b: ActivityInboxEntry): boolean {
     case 'access':
       return b.kind === 'access' && a.request === b.request && a.bot === b.bot
     case 'question':
-      return (
-        b.kind === 'question' &&
-        a.question === b.question &&
-        a.thread === b.thread &&
-        a.where === b.where
-      )
+      return b.kind === 'question' && a.question === b.question && a.where === b.where
   }
 }
 
@@ -216,16 +209,7 @@ export const ActivityInboxEntryRow = React.memo(function ActivityInboxEntryRow({
       )
     case 'question':
       return (
-        <QuestionEntryRow
-          entry={entry}
-          isFirst={isFirst}
-          selected={selected}
-          popoverOpen={popoverOpen}
-          onPopoverOpenChange={onPopoverOpenChange}
-          onOpened={onOpened}
-          onClosePopover={onClosePopover}
-          onOpenThread={onOpenThread}
-        />
+        <QuestionEntryRow entry={entry} isFirst={isFirst} selected={selected} onOpened={onOpened} />
       )
   }
 }, sameEntryRowProps)
