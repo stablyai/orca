@@ -23211,6 +23211,7 @@
         "close": "Schließen",
         "listLabel": "Agenten",
         "untitled": "Agent ohne Titel",
+        "dismiss": "Verwerfen",
         "dismissAll": "Alle verwerfen",
         "retry": "Wiederholen",
         "stateStopped": "Angehalten",
@@ -35435,6 +35436,12 @@
       "sessionRefused": "„{{automation}}“ konnte nicht starten.",
       "askedYou": "{{bot}} hat dich gefragt",
       "accessAsked": "{{person}} möchte {{bot}} nutzen",
+      "answerNotSent": "Die Antwort von {{bot}} ist nicht in {{app}} angekommen",
+      "answerRefused": "{{app}} hat sie abgelehnt. Die Antwort steht in Orca.",
+      "answerLate": "{{app}} nimmt sie noch nicht an. Orca versucht es einen Tag lang weiter.",
+      "answerTooOld": "{{app}} hat sie innerhalb eines Tages nicht angenommen. Die Antwort steht in Orca.",
+      "answerMayMiss": "In {{app}} fehlt möglicherweise ein Teil der Antwort von {{bot}}",
+      "answerUnsure": "{{app}} hat diesen Teil nicht bestätigt:",
       "webhookNeedsLook": "Der Webhook von {{bot}} braucht deine Aufmerksamkeit",
       "webhookRefusals": "„{{automation}}“ hat in den letzten 10 Minuten {{refused}} Aufrufe abgelehnt. Wenn du sie nicht erwartest, pausiere die Automatisierung.",
       "webhookHourlyCap": "„{{automation}}“ hat die Grenze von {{limit}} Ausführungen pro Stunde erreicht; weitere Aufrufe warten. Um sie zu stoppen, pausiere die Automatisierung.",
@@ -36385,7 +36392,11 @@
     "bots": "Bots",
     "models": "Modelle",
     "searchBotsAndModels": "Bots und Modelle suchen",
-    "countMore": "{{count}} weitere"
+    "countMore": "{{count}} weitere",
+    "showFewer": "Weniger anzeigen",
+    "jumpTo": "Springen zu",
+    "runsOn": "Läuft mit",
+    "botOwnSettings": "Modell und Denkprozess werden in den Einstellungen des jeweiligen Bots festgelegt."
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} steuert einen Browser-Tab",
