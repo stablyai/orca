@@ -10,12 +10,12 @@ import type {
 import type { PtyRendererDeliveryDebugSnapshot } from './delivery/debug'
 import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
 import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
-import type { HiddenRendererPtyReveal } from './delivery/pty-hidden-delivery-window-scope'
 import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
 import { activeRendererPtys } from './delivery/visibility-state'
 import {
   isHiddenPtyDeliveryGateEnabled,
-  shouldDropHiddenRendererPtyData
+  shouldDropHiddenRendererPtyData,
+  type HiddenRendererPtyReveal
 } from './delivery/pty-hidden-delivery-gate'
 import { tryGetProviderForPty } from '../../providers/pty/registry'
 import {
