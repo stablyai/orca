@@ -108,5 +108,6 @@ export type GitHistoryResult = {
 export type GitHistoryExecutor = (
   args: string[],
   cwd: string,
-  stdin?: string
+  stdin?: string,
+  signal?: AbortSignal
 ) => Promise<{ stdout: string; stderr?: string }>

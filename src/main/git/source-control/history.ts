@@ -16,10 +16,11 @@ export async function getHistory(
   options: GitHistoryOptions & GitRuntimeOptions = {}
 ): Promise<GitHistoryResult> {
   return loadGitHistoryFromExecutor(
-    (args, cwd, stdin) =>
+    (args, cwd, stdin, signal) =>
       gitExecFileAsync(args, {
         ...gitOptionsForWorktree(cwd, options),
-        ...(stdin !== undefined ? { stdin } : {})
+        ...(stdin !== undefined ? { stdin } : {}),
+        ...(signal ? { signal } : {})
       }),
     worktreePath,
     options,

@@ -86,6 +86,9 @@ async function resolveUpstreamRef(
   }
 }
 
+// Large merges can take many seconds to diff, and the page waits for these optional counts.
+const MERGE_STATISTICS_TIMEOUT_MS = 2_000
+
 async function addMergeStatistics(
   git: GitHistoryExecutor,
   cwd: string,
@@ -109,11 +112,12 @@ async function addMergeStatistics(
         ...GIT_COMMITTED_DIFF_OPTIONS
       ],
       cwd,
-      `${merges.map((item) => `${item.id} ${item.parentIds[0]}`).join('\n')}\n`
+      `${merges.map((item) => `${item.id} ${item.parentIds[0]}`).join('\n')}\n`,
+      AbortSignal.timeout(MERGE_STATISTICS_TIMEOUT_MS)
     )
     stdout = result.stdout
   } catch {
-    // Missing blobs can prevent a diff even when the history page is readable.
+    // Missing blobs or the time limit must not cost the readable history page.
     return
   }
 
