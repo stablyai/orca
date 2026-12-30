@@ -64,7 +64,7 @@ async function isRealpathContained(root: string, candidate: string): Promise<boo
   }
 }
 
-async function resolveLocalizedExtensionName(
+export async function resolveLocalizedExtensionName(
   rawName: string,
   profileDir: string,
   extensionPath: unknown,

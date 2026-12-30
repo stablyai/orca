@@ -114,7 +114,7 @@ function registerImportSourceHandlers(ipc: IpcHandleRegistrar): void {
       return previewImportBrowser(
         family,
         directory,
-        sender.id,
+        sender,
         mode === 'extensionNames' ? mode : 'preview'
       )
     }

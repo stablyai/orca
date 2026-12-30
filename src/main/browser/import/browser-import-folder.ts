@@ -307,12 +307,19 @@ async function prepareFolderProfile(
 ): Promise<BrowserImportFolderPreview> {
   const cached = selection.prepared.get(id)
   const recount = mode === 'counts' && cached?.history !== undefined
+  function failed(preview: BrowserImportFolderPreview): BrowserImportFolderPreview {
+    if (currentPreview()) {
+      selection.counts.delete(id)
+      selection.prepared.delete(id)
+    }
+    return preview
+  }
   if (cached?.preview.issue && !recount) {
     selection.prepared.delete(id)
   }
   try {
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
-      return expired
+      return failed(expired)
     }
     const [
       { history, historyCount = 0, issue: historyIssue },
@@ -332,7 +339,7 @@ async function prepareFolderProfile(
           }))
     ])
     if (!(await isCurrentFolderProfile(candidate)) || !currentPreview()) {
-      return expired
+      return failed(expired)
     }
     const extensionCount = extensions.length
     const issue =
@@ -361,7 +368,7 @@ async function prepareFolderProfile(
     selection.prepared.set(id, { preview, name: candidate.name, history, extensions })
     return preview
   } catch {
-    return { historyCount: 0, extensions: [], issue: 'unreadable' }
+    return failed({ historyCount: 0, extensions: [], issue: 'unreadable' })
   }
 }
 
