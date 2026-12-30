@@ -9,7 +9,7 @@ import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-metho
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 
-export type WebhookMethod = Exclude<
+type WebhookMethod = Exclude<
   Extract<TypedReplyMethod, `webhooks.${string}`>,
   'webhooks.call' | 'webhooks.check'
 >
