@@ -165,11 +165,6 @@ export const mobileTasksComposerActionStylesSheet = themedStyleSheet((colors) =>
     fontSize: typography.bodySize,
     fontWeight: '700'
   },
-  inlineDeleteText: {
-    color: colors.statusRed,
-    fontSize: 12,
-    fontWeight: '600'
-  },
   createButton: {
     marginTop: spacing.sm,
     backgroundColor: colors.textPrimary,

@@ -1,3 +1,5 @@
+import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
+import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
@@ -8,10 +10,13 @@ import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { CodexRuntimeAuthSync } from '../providers/accounts/agent-auth-restart-preservation'
 import type { StatsCollector } from '../stats/collector'
+import type { UsageTelemetryHost } from '../usage/usage-store-host'
+import type { OrcadProfileStateAuthoritySelection } from '../orcad/profile-state/orcad-profile-state-telemetry'
 import { activateBackendServices, type BackendServiceCleanup } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
+  orcaAccount: OrcaAccountService
   stats: StatsCollector
   automations: AutomationService
   getAdditionalCodexHomePaths: () => readonly string[]
@@ -26,6 +31,9 @@ export type BackendCoreHost = {
   startedByOrcaServe?: boolean
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
+  windowRestoresTerminals?: boolean
+  openBrowser?: OpenAccountBrowser
+  hasSavedTabWindows?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
@@ -34,9 +42,16 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): void
+  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
-  prepareFirstRunEducation?(store: Store): Promise<void> | void
+  prepareFirstRunEducation?(
+    store: Store,
+    startup: { teamCapabilitiesKnown: boolean },
+    authority?: OrcadProfileStateAuthoritySelection
+  ): Promise<void> | void
+  getUsageTelemetry?(): UsageTelemetryHost | undefined
+  getAutomationTelemetryTick?(): (() => unknown) | undefined
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void
