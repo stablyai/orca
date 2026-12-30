@@ -1,5 +1,5 @@
 import { lstat, open } from 'node:fs/promises'
-import { gitExecFileAsyncBuffer } from '../../git/command-runner/git-exec-file'
+import { gitExecFileAsyncBuffer } from '../../../git/command-runner/git-exec-file'
 import {
   buildCheckpointEnv,
   checkpointWslDistro,
@@ -7,7 +7,10 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { resolveContainedHostTarget } from './git-checkpoint-path-containment'
-import { MAX_LFS_POINTER_SCAN_BYTES, parseGitLfsPointer } from '../../git/objects/git-lfs-pointer'
+import {
+  MAX_LFS_POINTER_SCAN_BYTES,
+  parseGitLfsPointer
+} from '../../../git/objects/git-lfs-pointer'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const CAT_FILE_BATCH_CHECK_CHUNK_SIZE = 2000

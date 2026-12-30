@@ -3,8 +3,8 @@ import {
   toWindowsWslUncPath,
   wslUncPathSubject
 } from '#shared/file-access/wsl-paths'
-import { isWslDistroKnownUnregistered } from '../../wsl/discovery/wsl-distro-registration-check'
-import { blockedWslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
+import { isWslDistroKnownUnregistered } from '../../../wsl/discovery/wsl-distro-registration-check'
+import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 
 type CleanupFolder = { cwd: string; wslDistro: string | null; gitCommonDir: string | null }
 

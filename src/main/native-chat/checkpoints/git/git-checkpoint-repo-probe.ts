@@ -1,7 +1,7 @@
 import { readFile, stat } from 'node:fs/promises'
 import path from 'node:path'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { gitStreamStdout } from '../../../git/command-runner/git-stream-stdout'
 import {
   checkpointWslDistro,
   runCheckpointGit,

@@ -5,8 +5,8 @@ import path from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { hasErrorCode } from '#shared/errors/errno-code'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
-import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
-import { wslMappedDriveDistroForPath } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
+import { gitStreamStdout } from '../../../git/command-runner/git-stream-stdout'
+import { wslMappedDriveDistroForPath } from '../../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import { checkpointWslDistro, runCheckpointGit } from './git-checkpoint-env'
 export {
   isSafeWslHostPosixPath,

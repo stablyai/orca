@@ -4,7 +4,7 @@ import { mkdir, mkdtemp, readdir, realpath, rm, symlink, writeFile } from 'node:
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { WslSpec } from '../../wsl/execution/wsl-runner'
+import type { WslSpec } from '../../../wsl/execution/wsl-runner'
 import {
   createDistroLinks,
   readDistroLinks,
@@ -43,7 +43,7 @@ const run = async ({ script, args = [], input }: WslSpec) => {
   const code = await (lost ? Promise.race([lost, ended]) : ended)
   return { code, stdout, stderr: '', timedOut: code === null }
 }
-vi.mock('../../wsl/execution/wsl-runner', () => ({
+vi.mock('../../../wsl/execution/wsl-runner', () => ({
   runWslProcess: async (spec: WslSpec) => {
     const isProof = spec.script?.includes('/proc/')
     const { lateStart } = distro

@@ -1,6 +1,6 @@
 import { lstat } from 'node:fs/promises'
 import path from 'node:path'
-import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { gitStreamStdout } from '../../../git/command-runner/git-stream-stdout'
 import {
   CHECKPOINT_INDEX_CONFIG,
   NO_UNTRACKED_CACHE,

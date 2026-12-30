@@ -1,4 +1,4 @@
-import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
+import { gitStreamStdout } from '../../../git/command-runner/git-stream-stdout'
 import {
   buildCheckpointEnv,
   checkpointWslDistro,

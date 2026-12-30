@@ -11,7 +11,7 @@ import {
   writeFile
 } from 'node:fs/promises'
 import path from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import {
   CHECKPOINT_INDEX_CONFIG,
   runCheckpointGit,
