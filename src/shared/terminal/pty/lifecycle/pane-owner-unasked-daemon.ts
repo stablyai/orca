@@ -1,5 +1,5 @@
 /** Owner-unverified hold that every released client knows and matches by substring. */
-export const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
+const PANE_OWNER_UNVERIFIED_ERROR = 'terminal_pane_owner_unverified'
 
 /**
  * The same hold while a daemon this host never asked may still run the pane. Only this host's own

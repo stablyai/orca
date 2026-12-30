@@ -1,10 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { botAgentLabel } from '@/components/bots/core/bot-presentation'
 import { getAgentLabel } from './automation-draft-model'
-import type {
-  Automation,
-  AutomationBotTarget
-} from '../../../../../shared/automations/automation-definition'
+import type { Automation, AutomationBotTarget } from '#shared/automations/automation-definition'
 
 /** The chat a bot automation runs in when it names one, by the title saved with it. */
 export function botTargetChatTitle(chat: NonNullable<AutomationBotTarget['chat']>): string {

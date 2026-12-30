@@ -8,7 +8,7 @@ import {
   isProjectSectionGroupKey
 } from '../sections/group-keys'
 
-export function isHostLaneSectionKey(key: string): boolean {
+function isHostLaneSectionKey(key: string): boolean {
   return (
     key === PINNED_GROUP_KEY ||
     key === ALL_GROUP_KEY ||

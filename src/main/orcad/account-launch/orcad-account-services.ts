@@ -15,7 +15,10 @@ import type {
 } from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { ClaudeStatusLineRateLimits } from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { resolveTuiAgentLaunchEnv } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
+import {
+  createProviderAccountServices,
+  type ProviderAccountStatusBarVisibilitySource
+} from '../../providers/accounts/provider-account-services'
 import type { CodexRuntimeAuthSync } from '../../providers/accounts/agent-auth-restart-preservation'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
 import { createCodexSessionResumeLaunchPreparation } from '../../codex/history/resume/codex-session-resume-launch-preparation'
@@ -70,6 +73,7 @@ export function createOrcadAccountServices(args: {
     selectLaunchHome: GetSelectedCodexHomePath
     readLaunchHome: (launchEnv?: NodeJS.ProcessEnv) => string | null | Promise<string | null>
   }
+  statusBarVisibility?: ProviderAccountStatusBarVisibilitySource
   isWslHost?: () => boolean
 }): OrcadAccountServices | null {
   if ((args.isWslHost ?? isWslHostOrcadProcess)()) {
@@ -78,7 +82,8 @@ export function createOrcadAccountServices(args: {
   const { store, clientCodexHomes } = args
   const services = createProviderAccountServices(store, {
     resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
-    setClaudeStatusLineListener: args.setClaudeStatusLineListener
+    setClaudeStatusLineListener: args.setClaudeStatusLineListener,
+    statusBarVisibility: args.statusBarVisibility
   })
   args.registerCleanup(() => {
     services.rateLimits.stop()
