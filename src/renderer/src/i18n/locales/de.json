@@ -1074,6 +1074,18 @@
         "profilesIn_one": "{{count}} Profil in {{browser}}"
       },
       "files": {
+        "failed": "Die Datei konnte nicht importiert werden. Prüfe das Format und versuche es erneut.",
+        "invalid": "{{file}} enthält keine Passwörter oder Cookies.",
+        "large": "Dieser Export ist zu groß. Wähle eine kleinere Datei.",
+        "unavailable": "Diese Datei kann auf diesem Computer nicht importiert werden.",
+        "detail": "Passwörter als CSV oder Cookies als JSON",
+        "passwords": "Passwörter als CSV",
+        "cookies": "Cookies als JSON",
+        "label": "Exportierte Datei",
+        "deleteCsv": "Lösche {{file}} jetzt. Wer die Datei öffnet, kann deine Passwörter lesen.",
+        "warnCsv": "Wer {{file}} öffnet, kann deine Passwörter lesen. Lösche die Datei nach dem Import.",
+        "deleteJson": "Lösche {{file}} jetzt. Wer die Datei öffnet, kann deine Anmeldedaten lesen.",
+        "warnJson": "Wer {{file}} öffnet, kann deine Anmeldedaten lesen. Lösche die Datei nach dem Import.",
         "have": "Hast du eine Exportdatei?",
         "expired": "Wähle die exportierte Datei erneut aus, um fortzufahren."
       },
@@ -1094,6 +1106,7 @@
       "whichProfile": "Welches Profil „{{name}}“? Öffne",
       "profileMatch": "im gewünschten Profil. Der Eintrag „{{field}}“ endet auf {{folders}}.",
       "back": "Zurück",
+      "failed": "Diese Daten konnten nicht importiert werden. Versuche es erneut.",
       "profilesCount_other": "{{count}} Profile",
       "profilesCount_one": "{{count}} Profil"
     },
