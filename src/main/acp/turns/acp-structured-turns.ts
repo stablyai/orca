@@ -102,9 +102,9 @@ export class AcpStructuredTurns {
     }
   }
 
-  /** A kept agent confirms steering only once its output flows, after its turns began here. */
-  adoptSteering(steering: NonNullable<AcpStructuredTurnsDeps['steering']>): void {
-    this.deps.steering = steering
+  /** An agent that must be asked answers after its turns began here; undefined when it cannot steer. */
+  settleSteering(steering: AcpStructuredTurnsDeps['steering']): void {
+    this.steers.settleSteering(steering)
   }
 
   capturePendingSend(clientMessageId: string): () => boolean {
@@ -145,9 +145,17 @@ export class AcpStructuredTurns {
     return null
   }
 
+  get startsPromptNow(): boolean {
+    return !this.running && !this.steers.held && !this.steerCancel.is('recycling')
+  }
+
+  get activePrompt(): Send | undefined {
+    return this.flight.active?.send
+  }
+
   /** The running prompt is this command as the person sent it, whatever follows its name. */
   typed(command: string): boolean {
-    const block = this.flight.active?.send.prompt.find(({ type }) => type === 'text')
+    const block = this.activePrompt?.prompt.find(({ type }) => type === 'text')
     const text = block?.type === 'text' ? block.text.trimStart() : ''
     return text.startsWith(command) && !/^[\w-]/.test(text.slice(command.length))
   }
@@ -265,7 +273,7 @@ export class AcpStructuredTurns {
       return
     }
     this.steers.unsettled.add(send.clientMessageId)
-    if (!this.running && !this.steers.held && !this.steerCancel.is('recycling')) {
+    if (this.startsPromptNow) {
       this.flight.start(send)
       return
     }

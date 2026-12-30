@@ -7,6 +7,7 @@ import {
   hardenExistingSecureFile,
   writeSecureFile
 } from '../../../shared/secure-storage/secure-file'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { writeCredentialFileAtomic } from '../../credentials/integration-credential-file'
 import {
   getWorkspaceTokenDir,
@@ -129,11 +130,7 @@ export async function migratePlaintextCredentials(
       }
     } catch (error) {
       result.failed += 1
-      log(
-        `[secrets] could not seal ${target.path}; left unchanged: ${
-          error instanceof Error ? error.message : String(error)
-        }`
-      )
+      log(`[secrets] could not seal ${target.path}; left unchanged: ${errorMessage(error)}`)
     }
   }
   if (result.sealed > 0) {

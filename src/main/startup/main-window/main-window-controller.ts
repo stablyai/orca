@@ -14,7 +14,7 @@ import {
   noteWindowsInstallDirAclProbePending,
   startWindowsInstallDirAclRepairIfPoisoned
 } from '../windows-install-permissions/windows-install-dir-acl-recovery'
-import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
+import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
 import {
   notifyMainWindowBecameVisible,
   notifyMainWindowFocused,
@@ -54,8 +54,10 @@ import { trackBrowserExtensionMainWindowIfLoaded } from '../../browser/extension
 import { isResourceWindowVisible } from '../../window/visibility/resource-view-admission'
 import {
   applyBackgroundActivationPolicy,
-  applyServeDesktopWindowActivationPolicy
+  applyServeDesktopWindowActivationPolicy,
+  isWindowlessLaunch
 } from '../../window/activation/foreground-activation-policy'
+import { watchMainWindowLaunch } from './main-window-launch-watch'
 import { isDesktopCoreOwnerBackend } from '../../../shared/backend/desktop-core-owner-switch'
 import type { MainWindowOpenOptions } from '../../window/main-window/main-window-contracts'
 import { installedBundleRestart } from '../quit/installed-bundle-restart'
@@ -64,6 +66,11 @@ import { argvRequestsBackgroundOpen } from '../../../shared/app-lifecycle/launch
 
 const TRAY_CREATE_FALLBACK_MS = 12_000
 const AGENT_STATE_CRASH_BREADCRUMB_MIN_INTERVAL_MS = 30_000
+let backendMainWindowLoadedListener: (() => void) | null = null
+
+export function setBackendMainWindowLoadedListener(listener: (() => void) | null): void {
+  backendMainWindowLoadedListener = listener
+}
 
 export async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   logStartupMilestone('open-main-window-start')
@@ -153,8 +160,10 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
         reason: details.reason,
         expectedTeardown: getExpectedTeardownScope(webContentsId, false)
       }),
+    isRendererRecoveryHeld: installedBundleRestart.isReloadSuppressed,
     subscribeRendererRecoveryResume: installedBundleRestart.onReloadHoldReleased,
-    onRendererRecoveryExhausted: ({ details, recentRecoveryCount, cause, lowCommit, retry }) => {
+    onRendererRecoveryExhausted: (recovery) => {
+      const { details, recentRecoveryCount, cause, lowCommit } = recovery
       // Name non-breaker failures separately so diagnostics do not misreport an opened breaker.
       recordDurableCrashBreadcrumb(
         cause === 'reload-stalled'
@@ -171,20 +180,19 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
           ...lowCommit
         }
       )
-      void showRendererRecoveryPrompt(
-        recentRecoveryCount,
-        cause,
-        retry,
-        lowCommit?.availableCommitMB
-      )
+      void showRendererRecoveryPrompt(recovery)
     },
     deferLoad: true,
     ...(options.revealOnDidFinishLoad === true ? { revealOnDidFinishLoad: true } : {}),
     revealInBackground,
     title: state.devInstanceIdentity?.name ?? app.name,
-    getKeybindings: () => keybindings?.getOverrides() ?? {},
+    getKeybindings: () =>
+      (backendOwned ? state.core.keybindings : keybindings)?.getOverrides() ?? {},
     getFloatingWorkspaceShortcutsActive: () =>
-      keybindings?.committedFloatingWorkspaceShortcutsActive() ?? false,
+      (backendOwned
+        ? state.core.keybindings
+        : keybindings
+      )?.committedFloatingWorkspaceShortcutsActive() ?? false,
     onBeforeReload: ({ ignoreCache, webContentsId }) => {
       if (isFullTrustWindowSender({ id: webContentsId, isDestroyed: () => false })) {
         markExpectedRendererReload(webContentsId)
@@ -205,6 +213,9 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
   })
   recordCrashBreadcrumb('main_window_created')
   logStartupMilestone('window-created')
+  if (!state.hasOpenedMainWindow && !state.isServeMode && !isWindowlessLaunch()) {
+    watchMainWindowLaunch(window, { isQuitting: () => state.isQuitting })
+  }
   const createTray = createSystemTrayDeferred(window, () => logStartupMilestone('tray-created'))
   window.once('ready-to-show', () => {
     logStartupMilestone('ready-to-show')
@@ -230,6 +241,8 @@ export async function openMainWindow(options: MainWindowOpenOptions = {}): Promi
     const currentStore = state.store
     if (currentStore && resolveConsent(currentStore.getSettings()).effective === 'enabled') {
       trackAppOpenedOnce()
+    } else if (backendOwned) {
+      backendMainWindowLoadedListener?.()
     }
   }
   window.webContents.on('did-finish-load', onFirstWindowLoad)

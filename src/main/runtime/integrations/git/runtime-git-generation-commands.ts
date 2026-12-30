@@ -7,8 +7,9 @@ import { getCommitMessageModelDiscoveryHostKey } from '../../../../shared/source
 import type { HostedReviewProvider } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
 import { withLinkedIssueDraftContext } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
 import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { getStagedCommitContext } from '../../../git/source-control/mutations/staged-commit-context'
-import { SSH_HOST_NOT_SERVED_MESSAGE } from '../../../providers/ssh-host-not-served-error'
+import { sshHostNotServedMessage } from '../../../providers/ssh-host-not-served-error'
 import { loadPullRequestLinkedIssue } from '../../../source-control/pull-request-linked-issue'
 import { resolveHostedReviewBodyForGeneration } from '../../../source-control/pull-request-template'
 import { prepareLocalCommitMessageAgentEnv } from '../../../text-generation/execution/commit-message-agent-environment'
@@ -84,7 +85,7 @@ export class RuntimeGitGenerationCommands {
     }
 
     if (route.kind === 'ssh') {
-      return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+      return { success: false, error: sshHostNotServedMessage(route.connectionId) }
     }
 
     return runCancelableLocalGeneration<GenerateCommitMessageResult>(
@@ -184,7 +185,7 @@ export class RuntimeGitGenerationCommands {
     }
 
     if (route.kind === 'ssh') {
-      return { success: false, error: SSH_HOST_NOT_SERVED_MESSAGE }
+      return { success: false, error: sshHostNotServedMessage(route.connectionId) }
     }
     const issueMeta = linkedIssueMetaForTarget(this.host, target)
     const linkedIssueDetailsPromise = loadPullRequestLinkedIssue({
@@ -255,7 +256,8 @@ export class RuntimeGitGenerationCommands {
   async discoverRuntimeCommitMessageModels(
     worktreeSelector: string,
     agentId: string,
-    settingsOverride?: Pick<RuntimeCommitMessageSettingsOverride, 'agentCmdOverrides'>
+    settingsOverride?: Pick<RuntimeCommitMessageSettingsOverride, 'agentCmdOverrides'>,
+    forTextGeneration = false
   ): Promise<DiscoverCommitMessageModelsResult> {
     const target = await this.host.resolveRuntimeGitTarget(worktreeSelector)
     const typedAgentId = agentId as TuiAgent
@@ -275,7 +277,8 @@ export class RuntimeGitGenerationCommands {
       const fromCatalog = await discoverClaudeModelsFromHostCatalog(
         () => this.host.getStructuredAgentModelCatalog?.() ?? Promise.resolve(undefined),
         target.worktree.path,
-        runtimeSettings
+        runtimeSettings,
+        forTextGeneration
       )
       if (fromCatalog) {
         return fromCatalog
@@ -285,7 +288,7 @@ export class RuntimeGitGenerationCommands {
       try {
         await assertWslDistroRunningForExec(wslDistro)
       } catch (error) {
-        return { success: false, error: error instanceof Error ? error.message : String(error) }
+        return { success: false, error: errorMessage(error) }
       }
     }
     const localEnv = await prepareLocalCommitMessageAgentEnv(

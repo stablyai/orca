@@ -93,9 +93,13 @@ async function nothingToDo(
   eventPrefix: string
 ): Promise<boolean> {
   const catalogQuery = options.catalogQuery
-  if (!catalogQuery || !target) return false
+  if (!catalogQuery || !target) {
+    return false
+  }
   const presence = await catalogObjectPresence(catalogQuery, target)
-  if (presence.present !== (target.skipWhen === 'present')) return false
+  if (presence.present !== (target.skipWhen === 'present')) {
+    return false
+  }
   console.log(
     JSON.stringify({
       event: `${eventPrefix}_object_${target.skipWhen}`,
@@ -170,7 +174,10 @@ export async function applyPostgresSchema(
         }
         // Re-ask catalog after concurrent creation; retrying CREATE INDEX re-takes SHARE for an existing object.
         if (
-          concurrentCreateCollision((error as { code?: unknown; constraint?: unknown }) ?? {}, sql) &&
+          concurrentCreateCollision(
+            (error as { code?: unknown; constraint?: unknown }) ?? {},
+            sql
+          ) &&
           (await nothingToDo(target, options, eventPrefix))
         ) {
           summary.skipped += 1

@@ -1,12 +1,12 @@
-import type { LinearIssue } from '../../../shared/linear/issue-types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type {
   LinearCollectionResult,
   LinearConcreteWorkspaceId
-} from '../../../shared/linear/workspace-types'
+} from '#shared/linear/workspace-types'
 import {
   LINEAR_ISSUE_API_PAGE_SIZE_MAX,
   clampLinearIssueListLimit
-} from '../../../shared/linear/issue-read-limits'
+} from '#shared/linear/issue-read-limits'
 import type { LinearClientForWorkspace } from '../accounts/linear-account-client'
 import { PROJECT_ISSUES_QUERY } from './linear-project-graphql'
 import type {

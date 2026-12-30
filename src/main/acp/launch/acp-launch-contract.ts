@@ -3,7 +3,6 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
@@ -132,7 +131,15 @@ export type AcpLaunchAccount = {
 export type AcpKeptLaunch = 'running' | 'only'
 
 export type AcpLaunchSpec = AcpToolFreeStore & {
-  agent: TuiAgent
+  agent: string
+  /** Display name for dynamic/custom ACP agents not listed in TUI_AGENT_DISPLAY_NAMES. */
+  displayName?: string
+  /** Optional HTTPS URL or compact SVG data URL advertised for dynamic/custom ACP agents. */
+  iconUrl?: string
+  /** True when `iconUrl` is a monochrome dark-on-transparent mark that should invert in dark theme. */
+  iconMonochrome?: true
+  /** True for user- or plugin-defined custom ACP connectors. */
+  custom?: true
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
@@ -160,6 +167,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
+  /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
+  configuredModelNamesEffort?: true
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
@@ -172,11 +181,13 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string | undefined>>
   }): Promise<string> | string
   /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
-   *  Antigravity account type keeps the credentials it reads. */
+   *  Antigravity account type keeps the credentials it reads. `launchEnv` is what the user set for
+   *  this agent, already laid into `env`. */
   scrubEnvironment?(
     env: Record<string, string>,
     inherited: NodeJS.ProcessEnv,
-    antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityChatAuth?: AntigravityChatAuthConfig,
+    launchEnv?: Readonly<Record<string, string>>
   ): string[]
   dialect: AcpDialect
   /** Dialect override when a host-home launch runs under a saved auth method. */
@@ -213,6 +224,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   minimumVersions?: AgentCliMinimumVersionPolicy
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
+  /** Other tools use this command name too: a file that exits non-zero on `--version` is passed over. */
+  refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over

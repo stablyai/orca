@@ -2,8 +2,9 @@ import { useMemo } from 'react'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useAgentMenuObservation } from '../../../../agent/launch-menu/use-new-tab-agent-menu-rows'
-import type { AgentMenuRowsTarget } from '../../../../agent/launch-menu/new-tab-agent-menu-model'
+import type { AgentMenuRowsTarget } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { useAgentLaunchPickerInventory } from '../../../../agent/use-agent-launch-picker-inventory'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { agentMenuRowSupportsChat } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import type { AgentPickerEntry } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../../shared/workspace/identity/floating-workspace-id'
@@ -92,7 +93,7 @@ export function useHarnessSwitcherEntries(
     seen.add(harnessSwitch.activeAgent)
     const stubs: AgentPickerEntry[] = []
     for (const row of observation.model.rows) {
-      if (!agentMenuRowSupportsChat(row) || seen.has(row.agent)) {
+      if (!agentMenuRowSupportsChat(row) || seen.has(row.agent) || !isTuiAgent(row.agent)) {
         continue
       }
       seen.add(row.agent)

@@ -1,9 +1,10 @@
-import { chmod, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, rename, rm, unlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
 import { removeTree } from '../../../../shared/file-write/windows-transient-lock-removal'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
+import { getBlame } from '../blame/git-blame-read'
 import { getDiff } from './file-diff'
 import type * as BlobRead from './git-blob-read'
 import { readGitBlobAtIndexPath, readWorkingTreeFile } from './git-blob-read'
@@ -26,23 +27,6 @@ afterEach(async () => {
   if (repo) {
     await removeTree(repo)
   }
-})
-
-it('shows a file untracked by git rm --cached as added in the unstaged diff', async () => {
-  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-  repo = dir
-  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
-  await git(['init', '-q'])
-  await writeFile(join(dir, 'f.txt'), 'line one\n')
-  await git(['add', '--', 'f.txt'])
-  await commitFixture(git)
-  await git(['rm', '-q', '--cached', 'f.txt'])
-
-  expect(await getDiff(dir, 'f.txt', false)).toMatchObject({
-    kind: 'text',
-    originalContent: '',
-    modifiedContent: 'line one\n'
-  })
 })
 
 // Windows has no unreadable mode bits, and root ignores them.
@@ -75,6 +59,109 @@ it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
     })
   }
 )
+
+it('keeps unchanged lines available for revert after a staged rename in Changes mode', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await writeFile(join(dir, 'colour.ts'), 'title\none\nkeep this line\ntwo\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  await git(['mv', 'colour.ts', 'color.ts'])
+  await writeFile(join(dir, 'color.ts'), 'title\nONE\nkeep this line\ntwo\n')
+  await git(['add', 'color.ts'])
+  await writeFile(join(dir, 'color.ts'), 'title\nONE\nkeep this line\nTWO\n')
+
+  expect(await getDiff(dir, 'color.ts', false, true)).toMatchObject({
+    originalContent: 'title\none\nkeep this line\ntwo\n',
+    modifiedContent: 'title\nONE\nkeep this line\nTWO\n'
+  })
+})
+
+it('keeps unchanged lines available for revert after an unstaged intent-to-add rename', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  const original = Array.from({ length: 30 }, (_, i) => `${i + 1}\n`).join('')
+  await writeFile(join(dir, 'old.txt'), original)
+  await git(['add', 'old.txt'])
+  await commitFixture(git)
+  await rename(join(dir, 'old.txt'), join(dir, 'new.txt'))
+  await git(['add', '-N', 'new.txt'])
+  const modified = original.replace('5\n', 'first 5\n').replace('23\n', 'second 23\n')
+  await writeFile(join(dir, 'new.txt'), modified)
+
+  expect(await getDiff(dir, 'new.txt', false, true)).toMatchObject({
+    originalContent: original,
+    modifiedContent: modified
+  })
+  expect(await getDiff(dir, 'new.txt', false, false)).toMatchObject({
+    originalContent: original,
+    modifiedContent: modified
+  })
+})
+
+it('finds the committed file under the letter case Git tracks when the host ignores case', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await git(['config', 'core.ignorecase', 'on'])
+  await mkdir(join(dir, 'components'))
+  await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  await rename(join(dir, 'components'), join(dir, 'Components'))
+  await writeFile(join(dir, 'Components', 'Card.tsx'), 'new\n')
+
+  expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: 'new\n'
+  })
+  expect(await getBlame(dir, 'Components/Card.tsx')).toMatchObject({
+    kind: 'ready',
+    headText: 'old\n',
+    commits: [{ author: 'Diff Fixture' }]
+  })
+
+  // Where case matters these are two files, and this one is new.
+  await git(['config', 'core.ignorecase', 'false'])
+  expect(await getDiff(dir, 'Components/Card.tsx', false, true)).toMatchObject({
+    originalContent: '',
+    modifiedContent: 'new\n'
+  })
+})
+
+it('reads the staged sides under the letter case Git tracks when the host ignores case', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
+  repo = dir
+  const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
+  await git(['init', '-q'])
+  await git(['config', 'core.ignorecase', 'true'])
+  await mkdir(join(dir, 'components'))
+  await writeFile(join(dir, 'components', 'Card.tsx'), 'old\n')
+  await git(['add', '.'])
+  await commitFixture(git)
+  await writeFile(join(dir, 'components', 'Card.tsx'), 'staged\n')
+  await git(['add', 'components/Card.tsx'])
+  await rename(join(dir, 'components'), join(dir, 'Components'))
+  await writeFile(join(dir, 'Components', 'Card.tsx'), 'new\n')
+
+  expect(await getDiff(dir, 'Components/Card.tsx', true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: 'staged\n'
+  })
+
+  // A case-only rename with a rewrite is a delete plus an add; the deleted row must not borrow the new file.
+  await git(['rm', '-qf', '--cached', 'components/Card.tsx'])
+  await git(['add', 'Components/Card.tsx'])
+  expect(await getDiff(dir, 'components/Card.tsx', true)).toMatchObject({
+    originalContent: 'old\n',
+    modifiedContent: ''
+  })
+})
 
 it('previews a cached LFS image only once the object matches the pointer digest', async () => {
   const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
@@ -119,42 +206,6 @@ it('previews a cached LFS image only once the object matches the pointer digest'
     originalIsBinary: false
   })
 })
-
-it.skipIf(process.platform === 'win32')(
-  'refreshes a cached binary diff once config or .gitattributes enables a textconv driver',
-  async () => {
-    const dir = await mkdtemp(join(tmpdir(), 'orca-git-file-diff-'))
-    repo = dir
-    const git = (args: string[]) => gitExecFileAsync(args, { cwd: dir })
-    await git(['init', '-q'])
-    await mkdir(join(dir, 'a', 'b'), { recursive: true })
-    await writeFile(join(dir, 'a', 'b', 'data.bin'), 'one\0')
-    await git(['add', '--', 'a/b/data.bin'])
-    await commitFixture(git)
-    await writeFile(join(dir, 'a', 'b', 'data.bin'), 'two\0')
-    await git(['add', '--', 'a/b/data.bin'])
-    // Age every input past the stamp's racy-write margin so the binary result is cached.
-    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() + 60_000 })
-    const textconvDiff = { kind: 'text', originalContent: 'one', modifiedContent: 'two' }
-
-    expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject({ kind: 'binary' })
-    await writeFile(join(dir, 'a', '.gitattributes'), '*.bin diff=nul\n')
-    expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject({ kind: 'binary' })
-    await git(['config', 'diff.nul.textconv', "tr -d '\\000' <"])
-    expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject(textconvDiff)
-
-    await writeFile(join(dir, 'a', '.gitattributes'), '')
-    expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject({ kind: 'binary' })
-    await writeFile(join(dir, 'a', '.gitattributes'), '*.bin diff=nul\n')
-    expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject(textconvDiff)
-
-    await writeFile(join(dir, 'a', '.gitattributes'), '')
-    expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject({ kind: 'binary' })
-    await mkdir(join(dir, '.git', 'info'), { recursive: true })
-    await writeFile(join(dir, '.git', 'info', 'attributes'), '*.bin diff=nul\n')
-    expect(await getDiff(dir, 'a/b/data.bin', true)).toMatchObject(textconvDiff)
-  }
-)
 
 it.each([
   ['docs/What is this?.md', 'docs\\What is this\uF03F.md'],

@@ -1,6 +1,6 @@
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
-import { resolveBrowserPagePartition } from '../browser-page-partition'
+import { resolveBrowserPagePartition } from '@/lib/browser/profiles/browser-page-partition'
 
 export function useBrowserPageWebviewPartition({
   sessionProfileId,

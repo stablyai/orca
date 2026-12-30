@@ -1,24 +1,30 @@
 // @protected-copy
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
 import { resolveNotebookExecutionHost, type NotebookExecutionHost } from './ipynb-execution-host'
+import { registerPendingEditorFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import {
   clearIpynbOutputs,
   updateIpynbCellRuns,
   withIpynbCellIds
 } from '../document/ipynb-cell-mutations'
-import { toStoredOutputs } from './ipynb-kernel-outputs'
-import { forgetFinishedRuns, markRunCommitted } from './ipynb-kernel-runs'
+import { markRunCommitted, patchStoredDisplays } from '@/lib/editor/notebook/ipynb-display-updates'
+import { toStoredOutputs, type NotebookOutput } from '@/lib/editor/notebook/ipynb-kernel-outputs'
+import { forgetFinishedRuns } from '@/lib/editor/notebook/ipynb-kernel-runs'
 import { runCells, trustNotebook } from './ipynb-kernel-session'
 import {
-  getCellRun,
   getSession,
+  uncommittedRuns,
   useUncommittedRunKeys,
   type QueuedCell
-} from './ipynb-kernel-store'
-import { parseIpynb, type ParsedIpynb } from '../document/ipynb-parse'
+} from '@/lib/editor/notebook/ipynb-kernel-store'
+import {
+  parseIpynb,
+  parseIpynbWithRawCells,
+  type ParsedIpynb
+} from '@/lib/editor/notebook/ipynb-parse'
 import { getIpynbCellKey } from '../document/ipynb-source-drafts'
 
 function executionRefusal(host: NotebookExecutionHost, language: string): string | null {
@@ -44,6 +50,7 @@ function executionRefusal(host: NotebookExecutionHost, language: string): string
 }
 
 type UseIpynbCellExecutionArgs = {
+  fileId: string
   filePath: string
   worktreeId: string
   /** The workspace root, where the search for a project `.venv` stops. */
@@ -54,6 +61,7 @@ type UseIpynbCellExecutionArgs = {
 }
 
 export function useIpynbCellExecution({
+  fileId,
   filePath,
   worktreeId,
   rootPath,
@@ -64,49 +72,60 @@ export function useIpynbCellExecution({
   const uncommittedRunKeys = useUncommittedRunKeys(filePath)
   const [pendingRun, setPendingRun] = useState<QueuedCell[] | null>(null)
 
-  // Keep completed outputs in the kernel session until the notebook document mounts to consume them.
-  useEffect(() => {
+  const commitFinishedRuns = useCallback((): void => {
     // Another pane may have consumed the output, or a rerun may have replaced it since render.
-    const pendingKeys = uncommittedRunKeys.filter((key) => {
-      const run = getCellRun(filePath, key)
-      return run && run.finishedAt !== null && !run.committed
-    })
-    if (pendingKeys.length === 0) {
+    const pending = uncommittedRuns(getSession(filePath))
+    if (pending.length === 0) {
       return
     }
     const latestContent = flushSourceDrafts()
     let nextContent = latestContent
+    let updates: {
+      key: string
+      index: number
+      outputs: NotebookOutput[]
+      executionCount: number | null
+    }[] = []
     try {
-      const notebook = parseIpynb(latestContent)
+      const { notebook, rawCells } = parseIpynbWithRawCells(latestContent)
       const { cells } = notebook
-      const updates: {
-        index: number
-        outputs: Record<string, unknown>[]
-        executionCount: number | null
-      }[] = []
-      for (const key of pendingKeys) {
-        const run = getCellRun(filePath, key)
+      for (const [key, run] of pending) {
         const index = cells.findIndex((cell, cellIndex) => getIpynbCellKey(cell, cellIndex) === key)
         // Why: a cell converted to markdown/raw mid-run keeps its id but must not take code-only fields.
-        if (run && cells[index]?.kind === 'code') {
-          updates.push({
-            index,
-            outputs: toStoredOutputs(run.outputs),
-            executionCount: run.executionCount
-          })
+        if (cells[index]?.kind === 'code') {
+          const outputs = run.displays
+            ? patchStoredDisplays(rawCells[notebook.visibleIndices[index]], cells[index], run)
+            : toStoredOutputs(run.outputs)
+          if (outputs) {
+            updates.push({ key, index, outputs, executionCount: run.executionCount })
+          }
         }
       }
       nextContent = updateIpynbCellRuns(notebook, updates)
     } catch {
       // An unparseable document has no cells to take outputs; drop them.
+      updates = []
     }
-    for (const key of pendingKeys) {
-      markRunCommitted(filePath, key)
+    for (const [key] of pending) {
+      markRunCommitted(filePath, key, updates.find((update) => update.key === key)?.outputs)
     }
     if (nextContent !== latestContent) {
       applyContent(nextContent)
     }
-  }, [applyContent, filePath, flushSourceDrafts, uncommittedRunKeys])
+  }, [applyContent, filePath, flushSourceDrafts])
+
+  // Keep completed outputs in the kernel session until the notebook document mounts to consume them.
+  useEffect(() => {
+    if (uncommittedRunKeys.length > 0) {
+      commitFinishedRuns()
+    }
+  }, [commitFinishedRuns, uncommittedRunKeys])
+
+  // Save and close take waiting display updates; a kernel's update must not count as an unsaved edit.
+  useEffect(
+    () => registerPendingEditorFlush(fileId, commitFinishedRuns, () => false),
+    [commitFinishedRuns, fileId]
+  )
 
   const run = (indexes: number[]): void => {
     const drafted = flushSourceDrafts()

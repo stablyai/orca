@@ -22,7 +22,7 @@ import { selectDiffCommentView } from '../diff-comments/diff-comment-owner'
 import {
   diffCommentSendKey,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import {
   isMarkdownReviewNotesEnabled,
   withoutMarkdownReviewNotes
@@ -97,7 +97,11 @@ export function createUiAgentActions(
         targets.some((target) => target.status === 'eligible') &&
         (previousMode?.id !== args.id || previousMode.worktreeId !== args.worktreeId)
       ) {
-        get().revealWorktreeInSidebar(args.worktreeId, { behavior: 'auto', highlight: true })
+        get().revealWorktreeInSidebar(args.worktreeId, {
+          behavior: 'auto',
+          highlight: true,
+          unfoldSection: true
+        })
       }
     },
     diffNotesSendMenuOpenRequest: null,

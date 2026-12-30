@@ -59,7 +59,12 @@ export async function prepareAiVaultSessionResume(
       throw new Error('The session host is unavailable. Reconnect it and retry resume.')
     }
     const result = await options.prepareRuntimeSessionResume(executionHost.environmentId, args)
-    if (!('sourceChat' in args) && args.agent === 'antigravity' && !args.fork) {
+    if (
+      !('sourceChat' in args) &&
+      !('copyCommandOnly' in args) &&
+      args.agent === 'antigravity' &&
+      !args.fork
+    ) {
       options.invalidateMultiHostListCache?.()
     }
     return result
@@ -81,6 +86,9 @@ export async function prepareAiVaultSessionResume(
   // Why: the desktop process must never materialize transcript paths owned by an SSH host.
   if (executionHost?.kind === 'ssh') {
     return { useRealCodexHome: false }
+  }
+  if ('copyCommandOnly' in args) {
+    return withInstalledOpenCode2Command(args, { useRealCodexHome: false })
   }
   // Resuming a session is a user act: start its stopped distro before the gated transcript reads.
   await wakeNativeChatTranscriptDistro(wslDistroForPath(args.filePath))

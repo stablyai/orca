@@ -166,6 +166,7 @@ export function renderLinearItemDrawerSheet(
 
             {editState && (
               <LinearIssueEditSection
+                key={displayed.id}
                 issue={displayed}
                 editState={editState}
                 sourceContext={sourceContext}
@@ -236,6 +237,7 @@ export function renderLinearItemDrawerSheet(
             </div>
 
             <LinearIssueCommentFooter
+              key={displayed.id}
               issueId={displayed.id}
               workspaceId={displayed.workspaceId}
               onCommentAdded={handleCommentAdded}

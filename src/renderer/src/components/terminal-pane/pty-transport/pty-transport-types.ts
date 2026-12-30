@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '../../../../../shared/terminal/pty/pty-cell-size'
 import type { PaneResumeHint } from '../../../../../shared/agent-session/lifecycle/resume/pane-resume-hint'
 import type { TerminalColorState } from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
@@ -78,8 +79,7 @@ export type PtyReplayDataMeta = {
   pendingEscapeTailAnsi?: string
   /** Owner-proven Kitty flags at snapshotSeq; omission remains unknown rather than known zero. */
   kittyKeyboardFlags?: number
-  /** The boundary `kittyKeyboardFlags` describes, recorded as the renderer's
-   *  ordered high-water so a quiet pane can still publish a coherent snapshot. */
+  /** The output seq this image shows the terminal at; absent from hosts that do not number output. */
   snapshotSeq?: number
   alternateScreen?: boolean
   terminalOwner?: 'shell'
@@ -126,6 +126,8 @@ export type PtyConnectResult = TerminalLaunchResult & {
   snapshotKittyKeyboardFlags?: number
   snapshotTerminalOwner?: 'shell'
   snapshotSeq?: number
+  /** Replaces `snapshotSeq` when output beat the reply; absent when main could not place that output. */
+  earlyOutput?: EarlyAttachOutput
   isAlternateScreen?: boolean
   sessionExpired?: boolean
   coldRestore?: TerminalColdRestore
@@ -161,6 +163,8 @@ export type PtyCallbacks = {
   onOutputPauseChanged?: (paused: boolean, supported: boolean, dropsReported?: boolean) => void
   onPausedOutputDropped?: () => void
   onOutputGapRecovered?: () => void
+  /** The host already knows this program follows light/dark switches (mode 2031). */
+  onMode2031Subscribed?: () => void
   /** The host kept this restore asleep; no process started and the resume handle is intact. */
   onSpawnDeferred?: (reason: SpawnDeferralReason) => void
 }
@@ -173,6 +177,8 @@ export type PtyTransportRecoveryState = {
   cause?: PtyRecoveryCause
   /** A retry is parked for an outside trigger; nothing retries on its own until then. */
   waiting?: true
+  /** Why the user's last try failed, or the pairing was refused, once the pane stops retrying. */
+  failure?: string
   /** Why a parked pane waits, when the reason has its own copy: the host's terminal has no process. */
   waitReason?: 'no-pty'
   phase:
@@ -189,7 +195,8 @@ export type PtyTransportRecoveryState = {
 }
 
 /** True once the pane reopened, false when held again, or skipped because its agent session runs in another tab. */
-export type PaneOwnerRetryOutcome = boolean | 'running-elsewhere'
+/** `held`: main just refused the pane again. */
+export type PaneOwnerRetryOutcome = boolean | 'held' | 'running-elsewhere'
 
 export type PtyTransport = {
   getPendingEscapeTailAnsi?: () => string
@@ -267,27 +274,34 @@ export type PtyTransport = {
     }
   ) => boolean
   isConnected: () => boolean
+  /** False until the host's first word on who holds the grid; absent when no host reports it. */
+  isGridHoldKnown?: () => boolean
   getRecoveryState?: () => PtyTransportRecoveryState
   /** Starts a fresh connection epoch while preserving the authoritative remote PTY identity. */
-  retryRecovery?: () => boolean
+  retryRecovery?: (askedByUser?: boolean) => boolean
   /** A held pane's Retry; null when none is armed. */
   retryPaneOwner?: () => Promise<PaneOwnerRetryOutcome> | null
   /**
    * The host the pane met stopped is running again: reopen a pane whose connect or attach was
    * refused and left it idle (no retry armed), the way it opened. False when there is none to reopen.
+   * With `refusal`, only a pane that showed exactly that error.
    */
-  reopenAfterHostReturned?: () => boolean
-  /** The pane was shown: wake a terminal its host slept, as a key typed into it does. */
-  wakeForUse?: () => void
+  reopenAfterHostReturned?: (refusal?: string) => boolean
+  /** The pane was shown, or Reconnect clicked: wake a terminal its host slept, as a key typed into it does. */
+  wakeForUse?: (askedToReconnect?: boolean) => void
   /** True while the transport has a retry armed or parked; pane-level remounts must defer to it. */
   ownsRecovery?: () => boolean
   /** Typed input the host has not applied yet, which a remount would discard. */
   hasUndeliveredInput?: () => boolean
   /** Input sent now is held and delivered to this pane's terminal once it connects. */
   isHoldingInput?: () => boolean
-  /** The user dismissed the error surface; the next occurrence of the same message must surface again. */
-  notifyErrorSurfaceDismissed?: () => void
+  /** Input sent now goes out, even while a reattach still waits for its snapshot to be connected. */
+  takesInput?: () => boolean
+  /** The error surface (or only `message`) is gone; the next occurrence of the same message must surface again. */
+  notifyErrorSurfaceDismissed?: (message?: string) => void
   getPtyId: () => string | null
+  /** The process behind the PTY id, once its host named it; a reattach can change either one. */
+  getPtyIncarnationId?: () => string | null
   /** A connect (spawn or reattach) is still awaiting its PTY id. */
   isConnectPending?: () => boolean
   getConnectionId?: () => string | null | undefined
@@ -336,6 +350,8 @@ export type IpcPtyTransportOptions = {
   releasePreconnectInput?: () => boolean
   /** Keys typed before a remote pane bound its terminal were dropped for safety, unsent. */
   onTypingDiscardedBeforeBind?: () => void
+  /** A bound remote pane moved to another terminal, so keys held or never confirmed were dropped. */
+  onTypingDiscardedAtReplacement?: () => void
   /** A bound remote pane moved to another terminal; the start of the current line stayed behind. */
   onTerminalReplaced?: () => void
   /** Seed a fresh transport with input handed off from a remounted deferred split. */

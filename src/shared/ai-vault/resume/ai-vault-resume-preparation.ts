@@ -1,6 +1,9 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
 
+// Keep the clipboard write within the browser's user activation window.
+export const AI_VAULT_COPY_COMMAND_TIMEOUT_MS = 2_000
+
 export type AiVaultConversationCopy = {
   sessionId: string
   filePath?: string
@@ -31,9 +34,30 @@ export type AiVaultPrepareChatForkArgs = {
   fork: true
 }
 
+/** Omit codexHome so even older hosts that strip unknown fields reject this as a resume. */
+export type AiVaultCopyCommandRequest = Pick<
+  AiVaultSession,
+  'filePath' | 'executionHostId' | 'hostPairingRevision'
+> & {
+  agent: 'opencode2'
+  copyCommandOnly: true
+}
+
 export type AiVaultPrepareSessionResumeRequest =
   | AiVaultPrepareSessionResumeArgs
   | AiVaultPrepareChatForkArgs
+  | AiVaultCopyCommandRequest
+
+// The pairing revision belongs to the caller, not the remote host's resume contract.
+export function runtimeAiVaultResumeParams(
+  args: AiVaultPrepareSessionResumeRequest
+): AiVaultPrepareSessionResumeRequest {
+  if (!('copyCommandOnly' in args)) {
+    return args
+  }
+  const { agent, filePath, executionHostId, copyCommandOnly } = args
+  return { agent, filePath, executionHostId, copyCommandOnly }
+}
 
 export type AiVaultPrepareSessionResumeResult = {
   useRealCodexHome: boolean
@@ -49,19 +73,6 @@ export type AiVaultPrepareSessionResumeResult = {
 export type AiVaultSessionResumePreparation = (
   args: AiVaultPrepareSessionResumeArgs
 ) => Promise<AiVaultPrepareSessionResumeResult>
-
-const LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE =
-  "Method 'aiVault.prepareSessionResume' is not available to mobile clients"
-
-export function isAiVaultPrepareSessionResumeUnavailableError(error: {
-  code: string
-  message: string
-}): boolean {
-  return (
-    error.code === 'method_not_found' ||
-    (error.code === 'forbidden' && error.message === LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE)
-  )
-}
 
 export function isLegacySharedCodexHome(codexHome: string | null): boolean {
   if (!codexHome) {

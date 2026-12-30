@@ -1,8 +1,9 @@
 import { preserveFolderUpgradeWorktreePath } from '../../../workspaces/catalog/folder-upgrade-worktree-path'
 import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
-import { parseWorktreeId } from '../paths/worktree-logic'
-import { mergeWorktree } from '../metadata/worktree-metadata-merge'
+import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
+import { mergeWorktree } from '../../../workspaces/catalog/worktree-metadata-merge'
 import {
+  composeWorktreeId,
   getRepoIdFromWorktreeId,
   getWorktreePathBasenameFromId
 } from '../../../../shared/worktree/id'
@@ -31,7 +32,7 @@ import {
 } from '../../../../shared/worktree/visibility/visibility-sources'
 import { resolveConfiguredWorktreeBasePaths } from '../../../../shared/worktree/paths/configured-worktree-base-path'
 import { projectWorktreeLineageWithHostPeers } from '../../../workspaces/catalog/worktree-lineage-host-peers'
-import { countRepoOwners } from './worktree-host-ownership'
+import { countRepoOwners } from '../../../workspaces/catalog/worktree-host-ownership'
 import { loggedMalformedWorktreeMetaKeys, warnOnce } from './worktree-listing-diagnostics'
 import {
   getProjectHostSetupMetaUpdates,
@@ -196,17 +197,14 @@ export function buildDetectedCatalogWorktrees(
   const allMeta =
     adopted && allMetaOverride
       ? readAllWorktreeMetaForRepo(store, repo)
-      : (allMetaOverride ?? store.getAllWorktreeMeta?.())
+      : (allMetaOverride ?? store.getAllWorktreeMeta())
   const repoOwnerCount = countRepoOwners(store, repo.id)
   const readOwnedMeta = (worktreeId: string): WorktreeMeta | undefined => {
     const direct = readMeta(store, worktreeId, repo)
     if (direct !== undefined) {
       return direct
     }
-    // Locator-keyed metadata is only a compatibility fallback when no host snapshot exists.
-    const legacyMeta = allMeta === undefined ? store.getWorktreeMeta?.(worktreeId) : undefined
-    const metaById = allMeta ?? (legacyMeta ? { [worktreeId]: legacyMeta } : {})
-    return getRepoOwnedWorktreeMeta(repo, worktreeId, metaById, repoOwnerCount)
+    return getRepoOwnedWorktreeMeta(repo, worktreeId, allMeta, repoOwnerCount)
   }
   // Keep failed removals retryable; other prunable registrations stay hidden (#8389).
   const liveWorktrees = collapsePathEqualWorktreeRows(
@@ -224,7 +222,7 @@ export function buildDetectedCatalogWorktrees(
     resolveConfiguredWorktreeBasePaths(repo)
   )
   const detected = liveWorktrees.map((gitWorktree) => {
-    const worktreeId = `${repo.id}::${gitWorktree.path}`
+    const worktreeId = composeWorktreeId(repo.id, gitWorktree.path)
     const meta = readOwnedMeta(worktreeId)
     const worktree = mergeWorktree(repo.id, gitWorktree, meta, repo.displayName)
     const detected = toDetectedWorktree({

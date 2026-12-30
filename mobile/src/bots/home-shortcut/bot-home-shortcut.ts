@@ -12,9 +12,9 @@ import { formatBotDeepLink } from '../../../../src/shared/bot-deep-link'
 import {
   DEFAULT_BOT_AVATAR_COLOR,
   isDarkBotAvatarColor
-} from '../../../../src/shared/bots/bot-avatar-color'
-import { botFallback } from '../../../../src/shared/bots/bot-avatar-fallback'
-import { wornBotOutfit } from '../../../../src/shared/bots/bot-avatar-outfit'
+} from '../../../../src/shared/bots/avatars/bot-avatar-color'
+import { botFallback } from '../../../../src/shared/bots/avatars/bot-avatar-fallback'
+import { wornBotOutfit } from '../../../../src/shared/bots/avatars/bot-avatar-outfit'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId

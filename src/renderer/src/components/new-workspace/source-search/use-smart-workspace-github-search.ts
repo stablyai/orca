@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store'
 import { normalizeGitHubLinkQuery } from '../../../../../shared/new-workspace/github-links'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
+import {
+  findGitHubIssueOrPRLinkInText,
+  parseGitHubIssueOrPRLink
+} from '../../../../../shared/github/repositories/links'
 import {
   lookupGitHubWorkItemByOwnerRepoForSource,
   lookupGitHubWorkItemForSource
 } from '@/lib/work-items/github/github-work-item-source-lookup'
 import { lookupSmartGitHubSubmitItem } from '@/lib/work-items/github/smart-github-submit'
-import { RESULT_LIMIT } from '../name-field/smart-workspace-name-field-model'
+import { RESULT_LIMIT } from '@/lib/workspace/creation/smart-workspace-name-field-model'
 import { resolveSmartWorkspaceGithubDirectLink } from './smart-workspace-github-direct-link'
 import { useSourceSearchRecovery } from './use-source-search-recovery'
 import type { useWorkItemSourceFoundation } from './use-work-item-source-foundation'
@@ -45,7 +48,7 @@ export function useSmartWorkspaceGithubSearch({
     [debouncedQuery, sourceQueryWithinLimit]
   )
   const parsedGhLink = useMemo(
-    () => (sourceQueryWithinLimit ? parseGitHubIssueOrPRLink(debouncedQuery) : null),
+    () => (sourceQueryWithinLimit ? findGitHubIssueOrPRLinkInText(debouncedQuery) : null),
     [debouncedQuery, sourceQueryWithinLimit]
   )
 
@@ -74,7 +77,7 @@ export function useSmartWorkspaceGithubSearch({
   )
   const { failed, setFailed, retry, takeRetry } = useSourceSearchRecovery(searchScope)
 
-  // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes (E9).
+  // The shown link whose resolve settled, answered or refused: a background re-run of it never wakes.
   const settledLinkQueryRef = useRef<string | null>(null)
   useEffect(() => {
     setFailed(false)
@@ -94,7 +97,7 @@ export function useSmartWorkspaceGithubSearch({
       setGithubItems([])
     }
     const retrying = takeRetry()
-    const directNumber = normalizedGhQuery.directNumber
+    const directNumber = parsedGhLink?.number ?? normalizedGhQuery.directNumber
     const directLink = parsedGhLink
     if (directLink !== null && handledCrossRepoUrlRef.current !== debouncedQuery.trim()) {
       setGithubLoading(true)
@@ -109,6 +112,7 @@ export function useSmartWorkspaceGithubSearch({
         repoSlugCache: repoSlugCacheRef.current,
         handledCrossRepoUrlRef,
         query: linkQuery,
+        offerSwitch: parseGitHubIssueOrPRLink(linkQuery) !== null,
         wake: retrying || settledLinkQueryRef.current !== linkQuery
       })
         .then((result) => {

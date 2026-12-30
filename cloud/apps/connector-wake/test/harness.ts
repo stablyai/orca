@@ -22,7 +22,9 @@ export const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms))
 export async function waitFor(cond: () => boolean, ms: number): Promise<boolean> {
   const end = Date.now() + ms
   while (Date.now() < end) {
-    if (cond()) { return true }
+    if (cond()) {
+      return true
+    }
     await sleep(20)
   }
   return cond()
@@ -40,15 +42,27 @@ export function newHost(sub = `acct-${randomBytes(6).toString('hex')}`): Host {
   return { sub, mid, hostId: `${sub}:${mid}` }
 }
 
-export type MintOptions = { issuer?: string; audience?: string; purpose?: string; expiresIn?: string | number; kid?: string }
-export async function mintWake(key: SigningKey, host: Host, opts: MintOptions = {}): Promise<string> {
+export type MintOptions = {
+  issuer?: string
+  audience?: string
+  purpose?: string
+  expiresIn?: string | number
+  kid?: string
+}
+export async function mintWake(
+  key: SigningKey,
+  host: Host,
+  opts: MintOptions = {}
+): Promise<string> {
   const jwt = new SignJWT({ purpose: opts.purpose ?? CONNECTOR_WAKE_TOKEN_PURPOSE, mid: host.mid })
     .setProtectedHeader({ alg: 'ES256', kid: opts.kid ?? 'test' })
     .setSubject(host.sub)
     .setAudience(opts.audience ?? CONNECTOR_WAKE_TOKEN_AUDIENCE)
     .setIssuedAt()
     .setExpirationTime(opts.expiresIn ?? '5m')
-  if (opts.issuer) { jwt.setIssuer(opts.issuer) }
+  if (opts.issuer) {
+    jwt.setIssuer(opts.issuer)
+  }
   return jwt.sign(key)
 }
 
@@ -57,11 +71,23 @@ export async function adminWake(
   origin: string,
   hosts: string[],
   auth: { key: string; issuer: string },
-  tamper: { tokenBody?: string; op?: string; purpose?: string; audience?: string; kind?: string } = {}
+  tamper: {
+    tokenBody?: string
+    op?: string
+    purpose?: string
+    audience?: string
+    kind?: string
+  } = {}
 ): Promise<{ status: number; json: unknown }> {
   const body = JSON.stringify(tamper.kind === undefined ? { hosts } : { hosts, kind: tamper.kind })
-  const bodySha256 = createHash('sha256').update(tamper.tokenBody ?? body).digest('base64url')
-  const token = await new SignJWT({ purpose: tamper.purpose ?? CONNECTOR_WAKE_ADMIN_PURPOSE, op: tamper.op ?? CONNECTOR_WAKE_ADMIN_OP, bodySha256 })
+  const bodySha256 = createHash('sha256')
+    .update(tamper.tokenBody ?? body)
+    .digest('base64url')
+  const token = await new SignJWT({
+    purpose: tamper.purpose ?? CONNECTOR_WAKE_ADMIN_PURPOSE,
+    op: tamper.op ?? CONNECTOR_WAKE_ADMIN_OP,
+    bodySha256
+  })
     .setProtectedHeader({ alg: 'HS256' })
     .setAudience(tamper.audience ?? CONNECTOR_WAKE_ADMIN_AUDIENCE)
     .setIssuer(auth.issuer)
@@ -95,7 +121,9 @@ async function freePort(): Promise<number> {
 }
 
 // `wrangler dev` on a free port with the given vars, until /health answers.
-export async function startDev(vars: Record<string, string>): Promise<{ origin: string; stop: () => Promise<void>; log: () => string }> {
+export async function startDev(
+  vars: Record<string, string>
+): Promise<{ origin: string; stop: () => Promise<void>; log: () => string }> {
   const cwd = new URL('..', import.meta.url).pathname
   const port = await freePort()
   const devVars = join(cwd, '.dev.vars')
@@ -103,14 +131,33 @@ export async function startDev(vars: Record<string, string>): Promise<{ origin: 
   // Per run, in its own temp dir: a developer's .dev.vars is never read, written or removed.
   const stateDir = mkdtempSync(join(tmpdir(), 'connector-wake-dev-'))
   const envFile = join(stateDir, 'vars.env')
-  writeFileSync(envFile, Object.entries(vars).map(([k, v]) => `${k}=${v}`).join('\n'))
+  writeFileSync(
+    envFile,
+    Object.entries(vars)
+      .map(([k, v]) => `${k}=${v}`)
+      .join('\n')
+  )
   const wrangler = new URL('../node_modules/.bin/wrangler', import.meta.url).pathname
   // Its own process group, so stop() ends wrangler and workerd together.
-  const dev: ChildProcess = spawn(wrangler, ['dev', '--port', String(port), '--ip', '127.0.0.1', '--persist-to', join(stateDir, 'state'), '--env-file', envFile], {
-    cwd,
-    detached: true,
-    stdio: ['ignore', 'pipe', 'pipe']
-  })
+  const dev: ChildProcess = spawn(
+    wrangler,
+    [
+      'dev',
+      '--port',
+      String(port),
+      '--ip',
+      '127.0.0.1',
+      '--persist-to',
+      join(stateDir, 'state'),
+      '--env-file',
+      envFile
+    ],
+    {
+      cwd,
+      detached: true,
+      stdio: ['ignore', 'pipe', 'pipe']
+    }
+  )
   running.add(dev)
   let log = ''
   let exited = false
@@ -130,11 +177,15 @@ export async function startDev(vars: Record<string, string>): Promise<{ origin: 
     rmSync(stateDir, { recursive: true, force: true })
     // Guard: a run must leave a developer's .dev.vars exactly as it found it.
     const devVarsAfter = existsSync(devVars) ? readFileSync(devVars) : null
-    if (devVarsBefore === null ? devVarsAfter !== null : !devVarsAfter?.equals(devVarsBefore)) { throw new Error('startDev changed .dev.vars') }
+    if (devVarsBefore === null ? devVarsAfter !== null : !devVarsAfter?.equals(devVarsBefore)) {
+      throw new Error('startDev changed .dev.vars')
+    }
   }
   for (let i = 0; ; i++) {
     try {
-      if ((await fetch(`${origin}/health`)).ok) { break }
+      if ((await fetch(`${origin}/health`)).ok) {
+        break
+      }
     } catch {}
     if (exited || i > 120) {
       await stop()

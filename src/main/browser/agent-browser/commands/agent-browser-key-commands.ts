@@ -1,7 +1,7 @@
 import { BrowserError } from '../../browser-error'
 import { sendGuestCdpCommand } from '../../cdp/debugger/guest-cdp-command'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
-import { assertClipboardTextWriteWithinLimitWithYield } from '../../../../shared/clipboard/clipboard-text'
+import { assertClipboardTextWriteWithinLimitWithYield } from '#shared/clipboard/clipboard-text'
 import { acquireElectronDebugger } from '../../cdp/debugger/electron-debugger-lease'
 import { assertExpectedPageUrlForStep } from '../../cdp/input/browser-expected-page-url'
 import {
@@ -13,8 +13,9 @@ import {
 import type {
   BrowserKeypressResult,
   BrowserTypeResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { iterateBrowserTextInsertionChunks } from '../../../../shared/browser/automation/browser-text-insertion-chunks'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import { iterateBrowserTextInsertionChunks } from '#shared/browser/automation/browser-text-insertion-chunks'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   parseCdpKeyEvent,
   imeFallbackKeyEvent,
@@ -143,7 +144,7 @@ export class AgentBrowserKeyCommands {
       const send: GuestSessionCdpSender = (method, params, sessionId) =>
         sendGuestCdpCommand(wc, method, params, sessionId)
       const guardFocus = (): Promise<() => void> =>
-        this.executor.browserManager.guardUserFocusForAgentInput(target.webContentsId)
+        this.executor.browserManager.control.guardUserFocusForAgentInput(target.webContentsId)
       let run: Record<string, unknown>[] = []
       const flush = async (): Promise<void> => {
         if (run.length > 0) {
@@ -206,7 +207,7 @@ export class AgentBrowserKeyCommands {
       }
       throw new BrowserError(
         'browser_error',
-        `Failed to send keys to browser page ${target.browserPageId}: ${error instanceof Error ? error.message : String(error)}`
+        `Failed to send keys to browser page ${target.browserPageId}: ${errorMessage(error)}`
       )
     } finally {
       releaseDebugger()

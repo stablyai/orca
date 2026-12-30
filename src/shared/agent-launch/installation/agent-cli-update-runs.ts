@@ -65,6 +65,7 @@ export function sameAgentCliUpdates(
         other.command === update.command &&
         other.message === update.message &&
         other.runnable === update.runnable &&
+        other.automaticOnceChosen === update.automaticOnceChosen &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )
     }) &&

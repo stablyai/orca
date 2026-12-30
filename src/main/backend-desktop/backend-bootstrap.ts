@@ -1,3 +1,4 @@
+import type { BackendSupervisorOptions } from './backend-supervisor-state'
 import { randomUUID } from 'node:crypto'
 import { app, type MessagePortMain, type UtilityProcess } from 'electron'
 import {
@@ -20,6 +21,7 @@ import { resolvedWslHostsGate } from '../wsl/host-lifecycle/wsl-host-gate'
 export let capturedBootstrap: BackendBootstrap | undefined
 // Replacement children retry the same launch until the profile records it.
 const desktopLaunchId = randomUUID()
+let hasBootstrappedRuntime = false
 
 /** Capture at the same pre-name-change phase as the former usage path initializers. */
 export function captureBackendBootstrap(): void {
@@ -49,11 +51,17 @@ export function sendBackendBootstrap(
   child: UtilityProcess,
   port: MessagePortMain,
   isCurrent: () => boolean,
-  role?: BackendSupervisorRole
+  role: BackendSupervisorRole,
+  readWindowRestore: BackendSupervisorOptions['readWindowRestore'],
+  onError: (error: unknown) => void
 ): () => void {
+  const backendRestarted = role === 'runtime' && hasBootstrappedRuntime
+  if (role === 'runtime') {
+    hasBootstrappedRuntime = true
+  }
   let ownerWatch: DesktopOwnerWatchHandle | undefined
   let closed = false
-  void Promise.all([
+  const bootstrap = Promise.all([
     readDesktopOwnerIdentity(),
     role === 'runtime' ? createDesktopOwnerWatchServer() : Promise.resolve(undefined)
   ]).then(([desktopOwner, watchHandle]) => {
@@ -68,6 +76,10 @@ export function sendBackendBootstrap(
         ? { ...desktopOwner, socketPath: watchHandle.socketPath }
         : desktopOwner
     const req = role ? backendBootstrapRequirements(role) : undefined
+    const preferredSystemLanguages =
+      role === 'runtime' && typeof app.getPreferredSystemLanguages === 'function'
+        ? app.getPreferredSystemLanguages().slice(0, 32)
+        : undefined
     child.postMessage(
       {
         type: 'bootstrap',
@@ -75,13 +87,25 @@ export function sendBackendBootstrap(
           ...capturedBootstrap,
           ...req,
           desktopOwner: owner,
-          ...(role === 'runtime' ? { desktopLaunchId } : {}),
+          ...(role === 'runtime'
+            ? { desktopLaunchId, desktopPid: process.pid, windowRestore: readWindowRestore?.() }
+            : {}),
+          ...(role === 'runtime' && backendRestarted ? { backendRestarted: true } : {}),
+          ...(preferredSystemLanguages ? { preferredSystemLanguages } : {}),
           // Resolved by now: main awaits the gate before it starts any backend.
           ...(role === 'runtime' ? { wslHostsGate: resolvedWslHostsGate() } : {})
         }
       },
       [port]
     )
+  })
+  void bootstrap.catch((error) => {
+    ownerWatch?.close()
+    ownerWatch = undefined
+    port.close()
+    if (!closed && isCurrent()) {
+      onError(error)
+    }
   })
   return () => ((closed = true), ownerWatch?.close(), (ownerWatch = undefined))
 }

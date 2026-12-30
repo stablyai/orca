@@ -24,6 +24,8 @@ export const WORKTREE_HOST_UNRESOLVED_ERROR =
   "The host couldn't find this file's workspace. It may have been removed, or the host may not know about it yet. Retry, or close this tab from the tab strip."
 
 export type ReloadContentOptions = {
+  /** An edit tab's Changes view reads its diff separately from the file. */
+  retryChanges?: true
   wakeWslDistro?: boolean
   /** Skip a file that is no longer failed, such as one already reloaded when its host answered. */
   onlyIfFailed?: boolean
@@ -43,6 +45,8 @@ export type FileContent = {
   isImage?: boolean
   mimeType?: string
   fileIdentity?: string
+  /** Editor baseline of `content` as it was read, when the read already hashed it. */
+  diskSignature?: string
   /** The grant that served a host file outside every workspace, renewed or minted by the read. */
   terminalArtifactGrantId?: string
   /** This copy can't be saved where it was read from, such as a file larger than its grant saves. */
@@ -60,6 +64,10 @@ export type DiffContent = GitDiffResult & {
   encodingKey?: string
   /** Set when the diff read failed; the cache must not keep it. */
   loadError?: string
+  /** The failure was the offline WSL bridge; `loadError` is translated, so it can't tell. */
+  refusedOffline?: true
+  /** The stopped WSL distro (lower-cased) that refused it. */
+  refusedByStoppedDistro?: string
   /** Superseded by an external change; still rendered until the lazy reload lands. */
   isStale?: boolean
 }
@@ -83,6 +91,8 @@ export type UseEditorPanelFileContentLoaderParams = {
   fileLoadRetryAttemptsRef: MutableRefObject<Record<string, number>>
   fileReadGenerationCounterRef: MutableRefObject<number>
   fileReadGenerationRef: MutableRefObject<Record<string, number>>
+  /** The loader itself, for reading again. */
+  loadFileContentRef: MutableRefObject<EditorPanelFileContentLoader | null>
   openFilesRef: MutableRefObject<OpenFile[]>
   outstandingFileReadsRef: MutableRefObject<Record<string, number>>
   setFileContents: Dispatch<SetStateAction<Record<string, FileContent>>>

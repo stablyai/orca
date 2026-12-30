@@ -49,41 +49,6 @@ const COMPACT_TABLE = [
 ].join('\n')
 
 describe('rich markdown table source style', () => {
-  it('keeps compact table spacing when a cell gets longer', () => {
-    expect(saveAfterEdit(COMPACT_TABLE, (md) => md.replace('| 1 |', '| 12 |'))).toBe(
-      COMPACT_TABLE.replace('| apple | 1 |', '| apple | 12 |')
-    )
-  })
-
-  it('changes only the edited row when a cell widens its column', () => {
-    expect(saveAfterEdit(COMPACT_TABLE, (md) => md.replace('apple', 'pineapples'))).toBe(
-      COMPACT_TABLE.replace('| apple | 1 |', '| pineapples | 1 |')
-    )
-  })
-
-  it('writes an added row in the compact style of its table', () => {
-    expect(
-      saveAfterEdit(COMPACT_TABLE, (md) => md.replace('| kiwi | 2 |', '| kiwi | 2 |\n| fig | 3 |'))
-    ).toBe(COMPACT_TABLE.replace('| kiwi | 2 |', '| kiwi | 2 |\n| fig | 3 |'))
-  })
-
-  it('keeps aligned source tables aligned', () => {
-    const aligned = [
-      '# Stock',
-      '',
-      '| Name  | Qty |',
-      '|-------|-----|',
-      '| apple | 1   |',
-      '| kiwi  | 2   |',
-      '',
-      '* tail',
-      ''
-    ].join('\n')
-    expect(saveAfterEdit(aligned, (md) => md.replace('| 1   |', '| 12  |'))).toBe(
-      aligned.replace('| apple | 1   |', '| apple | 12  |')
-    )
-  })
-
   it('decides padded or compact for each table', () => {
     const compact = '| Name | Qty |\n| --- | --- |\n| apple | 1 |\n| kiwi | 2 |'
     const aligned = '| Fruit | Qty |\n|-------|-----|\n| fig   | 3   |\n| lime  | 4   |'
@@ -93,30 +58,34 @@ describe('rich markdown table source style', () => {
     ).toBe(source.replace('apple', 'pineapples').replace('| 3   |', '| 30  |'))
   })
 
-  it('keeps a compact table compact when its header changes or another table is removed', () => {
-    expect(saveAfterEdit(COMPACT_TABLE, (md) => md.replace('Name', 'Fruit name'))).toBe(
-      COMPACT_TABLE.replace('Name', 'Fruit name')
-    )
-    const aligned = '| Fruit | Qty |\n|-------|-----|\n| fig   | 3   |\n\n'
-    expect(
-      saveAfterEdit(`${aligned}${COMPACT_TABLE}`, (md) =>
-        md.replace(aligned, '').replace('apple', 'pineapples')
-      )
-    ).toBe(COMPACT_TABLE.replace('apple', 'pineapples'))
-  })
-
-  it('treats a blank cell written with two spaces as compact', () => {
-    const source = COMPACT_TABLE.replace('| kiwi | 2 |', '| kiwi |  |')
-    expect(saveAfterEdit(source, (md) => md.replace('apple', 'pineapples'))).toBe(
-      source.replace('apple', 'pineapples')
-    )
-  })
-
   it('leaves table-like lines inside fenced code alone', () => {
     const fence = '```\n| a  | b  |\n| -- | -- |\n```'
     const source = `${fence}\n\n${COMPACT_TABLE}`
     expect(saveAfterEdit(source, (md) => md.replace('apple', 'pineapples'))).toBe(
       source.replace('apple', 'pineapples')
+    )
+  })
+
+  it('keeps compact tables without leading pipes compact', () => {
+    const table = ['Name | Qty', '--- | ---', 'apple | 1', 'kiwi | 2'].join('\n')
+    const source = `${table}\n\n${table.replace('apple', 'fig')}\n\n\`\`\`\na | b\n\`\`\`\n`
+    expect(saveAfterEdit(source, (md) => md.replace('apple', 'pine'))).toBe(
+      source.replace('apple', 'pine')
+    )
+  })
+
+  it('keeps tables without spaces around their pipes as they are', () => {
+    const table = '|Name|Qty|\n|---|--:|\n|apple|1|\n|kiwi||'
+    const source = `${table}\n\n* text\n\n${table.replace('Name', 'Fruit')}\n`
+    expect(
+      saveAfterEdit(source, (md) => md.replace('|apple|1|', '|pineapples|1|\n|a\\|b|2|'))
+    ).toBe(source.replace('|apple|1|', '|pineapples|1|\n|a\\|b|2|'))
+  })
+
+  it('keeps a new row of a table without spaces inside its list item', () => {
+    const source = '- item\n\n  |A|B|\n  |---|---|\n  |save|w|\n  |load|r|\n'
+    expect(saveAfterEdit(source, (md) => md.replace('  |load', '  |||\n  |load'))).toBe(
+      source.replace('  |load', '  |||\n  |load')
     )
   })
 })

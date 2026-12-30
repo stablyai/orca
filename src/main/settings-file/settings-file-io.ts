@@ -12,14 +12,15 @@ import {
   stat
 } from 'node:fs/promises'
 import { dirname } from 'node:path'
-import { lock } from '../../shared/filesystem/file-lock'
+import { lock } from '#shared/filesystem/file-lock'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   durableWriteTempPath,
   writeFileDurableIfCurrent,
   writeTempFileDurable
 } from '../filesystem/durable-file-write'
 import { isHardLinkUnsupported } from '../filesystem/hard-link-unsupported-error'
-import { hasErrorCode, isFileMissing } from '../../shared/errors/errno-code'
+import { hasErrorCode, isFileMissing } from '#shared/errors/errno-code'
 
 export type SettingsFileRead =
   | { kind: 'ok'; text: string }
@@ -42,7 +43,7 @@ export async function readSettingsFile(path: string): Promise<SettingsFileRead> 
         ? { kind: 'unreadable', error: 'The file it links to does not exist' }
         : { kind: 'missing' }
     }
-    return { kind: 'unreadable', error: error instanceof Error ? error.message : String(error) }
+    return { kind: 'unreadable', error: errorMessage(error) }
   }
 }
 

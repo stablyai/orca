@@ -1,10 +1,10 @@
 // New bot from a reviewed link: New bot's picture, name, computer and agent, plus the permission (Ask, picked
 // for bots made from a link) and the review's tool ticks. Create writes the reviewed version whole.
-import { useState, type ReactElement, type ReactNode } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { View } from 'react-native'
 import { isBotMascotId, mascotAvatar, randomMascotAvatar } from '../../../../src/shared/bot-avatar'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../../src/shared/bot-types'
-import { freeBotName } from '../../../../src/shared/bots/bot-template-view'
+import { freeBotName } from '../../../../src/shared/bots/create/bot-template-view'
 import { TextField } from '../../components/composer-input/TextField'
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -16,6 +16,7 @@ import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { botCreate } from '../core/bot-sheet-operations'
+import { sendBotCreate } from '../core/send-bot-create'
 import type { ListedBot, PhoneBot } from '../core/host-bots-operations'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import { NewBotPicture } from '../create/MobileNewBotPickers'
@@ -36,8 +37,8 @@ export type ShareCreateDraft = {
   /** Shown and sent while the link has no picture or mascot to keep, so the host never picks one unseen. */
   blankMascot: string
   permission: SharedBotPermission
-  /** Create is out; kept here too, so a picker opened meanwhile can't send a second one. */
-  creating: boolean
+  /** Why Create failed; kept here, since a dropped connection can unmount the page before the answer. */
+  error: string | null
 }
 
 export function newShareCreateDraft(): ShareCreateDraft {
@@ -46,7 +47,7 @@ export function newShareCreateDraft(): ShareCreateDraft {
     avatar: null,
     blankMascot: randomMascotAvatar(null),
     permission: 'ask',
-    creating: false
+    error: null
   }
 }
 export function MobileBotShareCreate(props: {
@@ -55,6 +56,9 @@ export function MobileBotShareCreate(props: {
   setToolIds: (ids: string[]) => void
   draft: ShareCreateDraft
   setDraft: (update: (draft: ShareCreateDraft) => ShareCreateDraft) => void
+  /** New bot's own, so its pickers stay shut and the sheet stays open while Create is out. */
+  creating: boolean
+  setCreating: (creating: boolean) => void
   permissionsOpen: boolean
   setPermissionsOpen: (open: boolean) => void
   client: RpcClient | null
@@ -90,9 +94,9 @@ export function MobileBotShareCreate(props: {
   const chosen =
     avatar ?? (review.avatarDataUrl || sharedMascotAvatar ? null : props.draft.blankMascot)
   const keepsShared = !chosen || chosen === sharedMascotAvatar
-  const { creating } = props.draft
-  const setCreating = (next: boolean) => props.setDraft((draft) => ({ ...draft, creating: next }))
-  const [error, setError] = useState<string | null>(null)
+  const { creating, setCreating } = props
+  const { error } = props.draft
+  const setError = (next: string | null) => props.setDraft((draft) => ({ ...draft, error: next }))
   const trimmed = name.trim()
   const canCreate = trimmed.length > 0 && props.ready && props.client !== null && !creating
 
@@ -106,14 +110,18 @@ export function MobileBotShareCreate(props: {
     const picked = keepsShared ? (review.avatarDataUrl ? null : sharedMascotAvatar) : chosen
     try {
       const { bot } = botCreate.interpret(
-        await botCreate.request(props.client, {
-          name: trimmed,
-          agent: props.agent,
-          ...(permission === 'chats' ? {} : { permissionMode: permission }),
-          ...(picked ? { avatar: picked } : {}),
-          fromShare: { reviewId: review.reviewId, toolIds: props.toolIds }
-        })
+        await sendBotCreate(props.client, botCreate.operation.method, (host, clientWriteId) =>
+          botCreate.request(host, {
+            name: trimmed,
+            agent: props.agent,
+            ...(permission === 'chats' ? {} : { permissionMode: permission }),
+            ...(picked ? { avatar: picked } : {}),
+            fromShare: { reviewId: review.reviewId, toolIds: props.toolIds },
+            clientWriteId
+          })
+        )
       )
+      setCreating(false)
       triggerSuccess()
       props.onCreated(bot)
     } catch (cause) {
@@ -178,7 +186,11 @@ export function MobileBotShareCreate(props: {
             ? t('bots.share.receive.origin', 'From {{who}}’s link', { who: review.publisher })
             : t('bots.share.receive.originAnonymous', 'From a shared link')
         }
-        onBack={{ label: t('bots.share.receive.sharedBot', 'Shared bot'), onPress: props.onBack }}
+        onBack={{
+          label: t('bots.share.receive.sharedBot', 'Shared bot'),
+          onPress: props.onBack,
+          disabled: creating
+        }}
         trailing={{
           label: t('bots.new.create', 'Create'),
           onPress: () => void create(),
@@ -189,6 +201,7 @@ export function MobileBotShareCreate(props: {
       <View style={styles.picture}>
         <NewBotPicture
           avatar={picture}
+          disabled={creating}
           onShuffle={() => setAvatar(randomMascotAvatar(chosen ?? sharedMascotAvatar))}
         />
       </View>
@@ -197,6 +210,7 @@ export function MobileBotShareCreate(props: {
           key="name"
           value={name}
           onChangeText={setName}
+          editable={!creating}
           placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
           maxLength={BOT_NAME_MAX_LENGTH}
           autoCorrect={false}
@@ -209,6 +223,7 @@ export function MobileBotShareCreate(props: {
           key="permissions"
           label={t('bots.settings.permissions', 'Permissions')}
           value={options.find((option) => option.id === permission)?.label ?? ''}
+          disabled={creating}
           onPress={() => props.setPermissionsOpen(true)}
         />
       </ListGroup>
@@ -221,6 +236,7 @@ export function MobileBotShareCreate(props: {
             review={review}
             toolIds={props.toolIds}
             setToolIds={props.setToolIds}
+            disabled={creating}
             first
           />
         </>

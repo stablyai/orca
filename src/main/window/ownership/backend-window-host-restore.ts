@@ -2,6 +2,7 @@ import type { BrowserWindow } from 'electron'
 import {
   BackendWindowRestoreResultSchema,
   type BackendWindowHostCoreCall,
+  type BackendWindowRestore,
   type BackendWindowRestoreResult
 } from '../../../shared/backend/backend-window-host-contract'
 import type { PersistedOwnershipWindowRecord } from '../../../shared/window-ownership/window-claim-restore'
@@ -16,6 +17,7 @@ type StartupRestoreContext = {
 }
 
 export type BackendWindowHostRestoreController = {
+  readWindowRestore(): BackendWindowRestore | undefined
   restoredWindow(windowKey: string): DesktopRestoredWindowRecord | undefined
   restoreStartupWindows(
     primaryWindow: BrowserWindow,
@@ -46,6 +48,7 @@ const liveRegisteredWindowKeys = (): string[] =>
 
 /** Coordinates startup secondary-window restore and backend-restart claim reseed in backend mode. */
 export function createBackendWindowHostRestore(deps: {
+  readonly readOwners: () => Readonly<Record<string, string>>
   readonly invoke: (call: BackendWindowHostCoreCall) => Promise<unknown>
   readonly isQuitting: () => boolean
   readonly clearStaleReaderIfNeeded: () => void
@@ -56,74 +59,98 @@ export function createBackendWindowHostRestore(deps: {
   let connected = false
   let currentIncarnation: string | undefined
   let lastSyncedIncarnation: string | undefined
+  let sawBackendRestart = false
   let startupCtx: StartupRestoreContext | null = null
   let startupRestoreDone = false
   let startupRestoreInFlight = false
   let startupRestoreInterrupted = false
-  let reseedInFlight: Promise<void> | null = null
-  let reseedPending = false
-  let reseedDeferredForQuit = false
+  let finishing = false
+  let retry: ReturnType<typeof setTimeout> | undefined
+  let postedKeys: string[] = []
   let disposed = false
+
+  const currentRecords = () =>
+    startupRestoreDone
+      ? appWindowList.snapshot()
+      : [...appWindowList.pendingLaunchRecords(), ...appWindowList.snapshot()]
+
+  const readWindowRestore = (): BackendWindowRestore | undefined => {
+    postedKeys = []
+    if (!startupCtx || disposed) {
+      return undefined
+    }
+    const records = currentRecords()
+    if (!hasSecondaryRecord(records)) {
+      return undefined
+    }
+    postedKeys = records
+      .filter((record) => record.kind !== 'main')
+      .map((record) => record.windowKey)
+    const keys = new Set(postedKeys)
+    return {
+      records: toOwnershipRecords(records),
+      owners: Object.fromEntries(
+        Object.entries(deps.readOwners()).filter(([, key]) => keys.has(key))
+      )
+    }
+  }
+
+  const clearRetry = () => {
+    clearTimeout(retry)
+    retry = undefined
+  }
+
+  const scheduleRetry = () => {
+    if (retry || disposed || !connected || isQuitting()) {
+      return
+    }
+    retry = setTimeout(() => {
+      retry = undefined
+      void sync()
+    }, 5000)
+    retry.unref?.()
+  }
+
+  const finish = async (): Promise<void> => {
+    if (
+      disposed ||
+      !connected ||
+      finishing ||
+      isQuitting() ||
+      currentIncarnation === lastSyncedIncarnation
+    ) {
+      return
+    }
+    const target = currentIncarnation
+    finishing = true
+    try {
+      const keys = liveRegisteredWindowKeys()
+      const result = await invoke({ call: 'finishRestore', args: { registeredWindowKeys: keys } })
+      if (connected && !disposed && target === currentIncarnation && result !== false) {
+        lastSyncedIncarnation = target
+        clearRetry()
+        if (!hasSecondaryRecord(appWindowList.snapshot())) {
+          clearStaleReaderIfNeeded()
+        }
+        return
+      }
+    } catch (error) {
+      console.warn('[window-ownership] Backend finishRestore failed:', error)
+    } finally {
+      finishing = false
+    }
+    if (target !== currentIncarnation) {
+      void sync()
+    } else {
+      scheduleRetry()
+    }
+  }
 
   const invokeRestore = async (
     records: readonly PersistedWindowRecord[]
   ): Promise<BackendWindowRestoreResult['restorable']> => {
     const raw = await invoke({ call: 'restore', args: { records: toOwnershipRecords(records) } })
     return BackendWindowRestoreResultSchema.parse(raw).restorable
-  }
-
-  const reseedLiveWindows = async (): Promise<void> => {
-    if (disposed || !connected || startupRestoreInFlight || startupRestoreInterrupted) {
-      return
-    }
-    if (reseedInFlight) {
-      reseedPending = true
-      return reseedInFlight
-    }
-    const run = (async () => {
-      do {
-        reseedPending = false
-        if (disposed || !connected) {
-          return
-        }
-        if (isQuitting()) {
-          reseedDeferredForQuit = true
-          return
-        }
-        reseedDeferredForQuit = false
-        const targetIncarnation = currentIncarnation
-        const records = appWindowList.snapshot()
-        if (!hasSecondaryRecord(records)) {
-          lastSyncedIncarnation = targetIncarnation
-          clearStaleReaderIfNeeded()
-          continue
-        }
-        try {
-          const restorable = await invokeRestore(records)
-          if (disposed || !connected || currentIncarnation !== targetIncarnation) {
-            continue
-          }
-          await invoke({
-            call: 'finishRestore',
-            args: { registeredWindowKeys: liveRegisteredWindowKeys() }
-          })
-          lastSyncedIncarnation = targetIncarnation
-          if (restorable.length === 0) {
-            clearStaleReaderIfNeeded()
-          }
-        } catch (error) {
-          console.warn('[window-ownership] Backend restart reseed failed:', error)
-        }
-      } while (reseedPending && !disposed && connected)
-    })()
-    reseedInFlight = run
-    try {
-      await run
-    } finally {
-      if (reseedInFlight === run) {
-        reseedInFlight = null
-      }
-    }
   }
 
   const runStartupRestore = async (): Promise<void> => {
@@ -137,22 +164,27 @@ export function createBackendWindowHostRestore(deps: {
       return
     }
     const { primaryWindow, windowListReady } = startupCtx
+    const finishDestroyedPrimary = () => {
+      startupRestoreDone = true
+      return sawBackendRestart ? finish() : undefined
+    }
     if (primaryWindow.isDestroyed()) {
-      return
+      return finishDestroyedPrimary()
     }
     const records = await windowListReady.catch((): readonly PersistedWindowRecord[] => [])
-    if (
-      disposed ||
-      startupRestoreDone ||
-      startupRestoreInFlight ||
-      startupRestoreInterrupted ||
-      primaryWindow.isDestroyed()
-    ) {
+    if (disposed || startupRestoreDone || startupRestoreInFlight || startupRestoreInterrupted) {
       return
+    }
+    if (primaryWindow.isDestroyed()) {
+      return finishDestroyedPrimary()
     }
     if (!hasSecondaryRecord(records)) {
       startupRestoreDone = true
-      lastSyncedIncarnation = currentIncarnation
+      if (!sawBackendRestart) {
+        lastSyncedIncarnation = currentIncarnation
+      } else {
+        await finish()
+      }
       await appWindowList.restoreSecondaryWindowsAfterPrimary(primaryWindow).catch((error) => {
         console.warn('[window-list] Secondary window restore failed:', error)
       })
@@ -184,15 +216,12 @@ export function createBackendWindowHostRestore(deps: {
           } catch (error) {
             restoredByKey.clear()
             startupRestoreInterrupted = false
-            if (
-              !startupRestoreInFlight &&
-              !disposed &&
-              connected &&
-              !startupRestoreDone &&
-              !isQuitting() &&
-              currentIncarnation !== restoredIncarnation
-            ) {
-              void runStartupRestore()
+            if (!startupRestoreInFlight) {
+              if (currentIncarnation !== restoredIncarnation) {
+                void sync()
+              } else {
+                scheduleRetry()
+              }
             }
             throw error
           }
@@ -202,21 +231,7 @@ export function createBackendWindowHostRestore(deps: {
           startupRestoreInterrupted = false
           startupRestoreInFlight = false
           startupRestoreDone = true
-          if (disposed || !connected) {
-            return
-          }
-          if (currentIncarnation !== restoredIncarnation) {
-            await reseedLiveWindows()
-            return
-          }
-          lastSyncedIncarnation = currentIncarnation
-          await invoke({
-            call: 'finishRestore',
-            args: { registeredWindowKeys: liveRegisteredWindowKeys() }
-          }).catch((error) => {
-            lastSyncedIncarnation = undefined
-            console.warn('[window-ownership] finishRestore failed in backend mode:', error)
-          })
+          await finish()
         }
       })
       if (result.aborted) {
@@ -231,16 +246,24 @@ export function createBackendWindowHostRestore(deps: {
     } finally {
       startupRestoreInFlight = false
     }
-    if (!disposed && connected && !startupRestoreInterrupted) {
-      if (startupRestoreDone && currentIncarnation !== lastSyncedIncarnation) {
-        await reseedLiveWindows()
-      } else if (!startupRestoreDone && currentIncarnation !== restoredIncarnation) {
-        await runStartupRestore()
+    if (!startupRestoreDone && !startupRestoreInterrupted && connected && !disposed) {
+      if (currentIncarnation !== restoredIncarnation) {
+        void sync()
+      } else {
+        scheduleRetry()
       }
     }
   }
 
+  function sync(): Promise<void> {
+    if (disposed || !connected || isQuitting() || !startupCtx) {
+      return Promise.resolve()
+    }
+    return startupRestoreDone ? finish() : runStartupRestore()
+  }
+
   return {
+    readWindowRestore,
     restoredWindow: (windowKey) => restoredByKey.get(windowKey),
     restoreStartupWindows(primaryWindow, windowListReady) {
       startupCtx = { primaryWindow, windowListReady }
@@ -252,40 +275,38 @@ export function createBackendWindowHostRestore(deps: {
       }
       connected = nextConnected
       if (!nextConnected) {
+        clearRetry()
         return
       }
       const incarnation = rawIncarnation ?? undefined
       const changed = incarnation === undefined || incarnation !== currentIncarnation
+      if (currentIncarnation !== undefined && changed) {
+        sawBackendRestart = true
+      }
+      if (currentIncarnation === undefined && startupRestoreDone) {
+        lastSyncedIncarnation = incarnation
+      }
       currentIncarnation = incarnation
       onConnectedSync?.()
-      if (!startupRestoreDone && startupCtx) {
-        if (!startupRestoreInFlight && !startupRestoreInterrupted) {
-          void runStartupRestore()
+      if (postedKeys.length && !isQuitting()) {
+        const current = new Set(currentRecords().map((record) => record.windowKey))
+        for (const windowKey of postedKeys) {
+          if (!current.has(windowKey)) {
+            void invoke({ call: 'closing', args: { windowKey, bounds: null } }).catch((error) =>
+              console.warn('[window-ownership] Closing restored window failed:', error)
+            )
+          }
         }
-        return
       }
-      if (changed || currentIncarnation !== lastSyncedIncarnation) {
-        void reseedLiveWindows()
-      }
+      postedKeys = []
+      void sync()
     },
     resumeAfterQuitAborted() {
-      if (disposed || !connected || isQuitting()) {
-        return
-      }
-      if (!startupRestoreDone && startupCtx) {
-        if (!startupRestoreInFlight && !startupRestoreInterrupted) {
-          void runStartupRestore()
-        }
-        return
-      }
-      if (reseedDeferredForQuit || currentIncarnation !== lastSyncedIncarnation) {
-        reseedDeferredForQuit = false
-        void reseedLiveWindows()
-      }
+      void sync()
     },
     dispose() {
       disposed = true
-      reseedDeferredForQuit = false
+      clearRetry()
       restoredByKey.clear()
       startupCtx = null
     }

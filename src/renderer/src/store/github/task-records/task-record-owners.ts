@@ -1,5 +1,5 @@
-import { deleteConfirmedListSnapshot } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-registry'
-import { deleteLastConfirmedClientValue } from '@/components/task-page/github/mutations/task-page-github-confirmed-client-values'
+import { deleteConfirmedListSnapshot } from '@/store/github/task-records/task-page-github-work-item-mutation-registry'
+import { deleteLastConfirmedClientValue } from '@/store/github/task-records/task-page-github-confirmed-client-values'
 import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
 import type { Repo } from '../../../../../shared/repository/repo-types'
@@ -24,7 +24,6 @@ import { applyTaskChange } from './task-change'
 import { TaskRecordsByEnvironment } from './task-records-by-environment'
 import {
   bindingKey,
-  connection,
   contribute,
   facts,
   sameFacts,
@@ -38,7 +37,7 @@ import {
 export abstract class TaskRecordOwners {
   protected bindings = new Map<
     string,
-    { signature: string; incarnation: BindingIncarnation; id: number; unsupported?: string }
+    { signature: string; incarnation: BindingIncarnation; id: number }
   >()
   protected records = new TaskRecordsByEnvironment()
   protected listeners = new Set<() => void>()
@@ -159,10 +158,6 @@ export abstract class TaskRecordOwners {
     }
     this.records.delete(key)
     return false
-  }
-  protected unsupported(binding: TaskBinding) {
-    const { hostId, repoId, fence } = binding.observation
-    return this.bindings.get(`${hostId}\0${repoId}`)?.unsupported === connection(fence)
   }
   bindingIdentity(binding: TaskBinding) {
     const { hostId, repoId } = binding.observation

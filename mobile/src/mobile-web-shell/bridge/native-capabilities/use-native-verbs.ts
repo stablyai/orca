@@ -2,6 +2,10 @@ import { useMemo } from 'react'
 import * as z from 'zod'
 import { usePageBridgeClient } from '../../../transport/connection/client-context.web'
 import {
+  isRpcDeliveryUnknown,
+  markRpcDeliveryUnknown
+} from '../../../transport/rpc/rpc-delivery-ambiguity'
+import {
   mediaNameResultSchema,
   mediaPickResultSchema,
   mediaReadResultSchema,
@@ -38,6 +42,7 @@ import {
   type BridgePinBotParams
 } from './bridge-home-shortcut-verb'
 import { imageResultSchema, type BridgeImageRunParams } from './bridge-image-verbs'
+import { videoSaveResultSchema } from './bridge-video-save-verb'
 import {
   BRIDGE_SPEECH_VERB,
   speechCancelResultSchema,
@@ -81,6 +86,9 @@ export type NativeVerbs = {
   canShareFiles: boolean
   shareFile: (params: BridgeFileShareParams) => Promise<void>
   cancelFileShare: () => Promise<void>
+  canSaveVideos: boolean
+  saveVideo: (params: BridgeFileShareParams) => Promise<void>
+  cancelVideoSave: () => Promise<void>
   canActOnImages: boolean
   stageImage: (offset: number, base64: string) => Promise<void>
   runImageAction: (params: BridgeImageRunParams) => Promise<void>
@@ -177,12 +185,17 @@ export function useNativeVerbs(): NativeVerbs {
         const reply = await client.callNativeVerb(verb, params)
         return result.parse(reply.result)
       } catch (error) {
-        throw error instanceof NativeVerbError
-          ? error
-          : new NativeVerbError(
-              nativeVerbReason(error),
-              error instanceof Error ? error.message : `${verb} failed`
-            )
+        if (error instanceof NativeVerbError) {
+          throw error
+        }
+        const wrapped = new NativeVerbError(
+          nativeVerbReason(error),
+          error instanceof Error ? error.message : `${verb} failed`
+        )
+        // Only Save keeps the mark: on a phone file read, an upload would take it for a dropped connection.
+        throw verb === 'native.video.save' && isRpcDeliveryUnknown(error)
+          ? markRpcDeliveryUnknown(wrapped)
+          : wrapped
       }
     }
 
@@ -234,6 +247,13 @@ export function useNativeVerbs(): NativeVerbs {
       },
       cancelFileShare: async () => {
         await call('native.file.share', { action: 'cancel' }, fileShareResultSchema)
+      },
+      canSaveVideos: has('native.video.save'),
+      saveVideo: async (params) => {
+        await call('native.video.save', { action: 'open', ...params }, videoSaveResultSchema)
+      },
+      cancelVideoSave: async () => {
+        await call('native.video.save', { action: 'cancel' }, videoSaveResultSchema)
       },
       canActOnImages: has('native.image.act'),
       stageImage: async (offset, base64) => {

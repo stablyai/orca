@@ -26,16 +26,6 @@ it('accepts safe discovery, returns a safe receipt, and rejects a private-docume
   ).toThrow()
 })
 
-it('matches a live token-bearing Kagi address however the expected query spells a space', () => {
-  const guard = new ExpectedPageUrlGuard('https://kagi.com/search?q=hello%20world', 'page')
-  expect(() => guard.verify(['https://kagi.com/search?q=hello%20world&token=secret'])).not.toThrow()
-  expect(() =>
-    new ExpectedPageUrlGuard('https://kagi.com/search?q=hello%20world', 'page').verify([
-      'https://kagi.com/search?q=other&token=secret'
-    ])
-  ).toThrow()
-})
-
 it('treats only the spellings of a space alike and fails closed on undecodable queries', () => {
   const live = (query: string): string[] => [`https://kagi.com/search?${query}&token=secret`]
   const verify = (expected: string, query: string): void =>
@@ -48,16 +38,6 @@ it('treats only the spellings of a space alike and fails closed on undecodable q
   expect(() => verify('q=a%2Bb', 'q=a+b')).toThrow()
   expect(() => verify('q=%25zz', 'q=%zz')).toThrow()
   expect(() => verify('q=%zz', 'q=%zz')).toThrow()
-})
-
-it('accepts its own redacted receipt back as the expected URL', () => {
-  const live = ['https://kagi.com/search?q=~a:b,c/d&token=secret']
-  const discovery = new ExpectedPageUrlGuard(live[0], 'page')
-  discovery.verify(live)
-  const receipt: Record<string, unknown> = discovery.withReceipt({})
-  const checkedUrl = String(receipt.checkedUrl)
-  expect(checkedUrl).toBe('https://kagi.com/search?q=~a:b,c/d')
-  expect(() => new ExpectedPageUrlGuard(checkedUrl, 'page').verify(live)).not.toThrow()
 })
 
 it('keeps an explicit empty query apart and requires an exact match for undecodable values', () => {

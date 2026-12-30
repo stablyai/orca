@@ -1,5 +1,5 @@
-import type { WorkspaceHookOwner } from '../../shared/workspace-setup/hooks/workspace-hook-owner'
-import type { WorktreeAtRiskLocalFiles } from '../../shared/worktree/removal/at-risk-local-files'
+import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import { loadHooksAsync } from './archive-hook-config-lookup'
 import { getEffectiveHooksFromConfig } from './effective-hook-config'
 import { readHooksFileAsync } from './hooks'
@@ -8,13 +8,14 @@ import { readHooksFileAsync } from './hooks'
  *  absent (a bare repository), while the checkout's own names one. */
 export async function hasCheckoutOnlyArchiveHook(
   repo: WorkspaceHookOwner,
-  worktreePath: string
+  worktreePath: string,
+  root?: { exists: boolean }
 ): Promise<boolean> {
   if (getEffectiveHooksFromConfig(repo, null)?.scripts.archive) {
     return false
   }
   // An unreadable root file may name a script, so only a missing one counts.
-  if ((await readHooksFileAsync(repo.path)).exists) {
+  if ((root ?? (await readHooksFileAsync(repo.path))).exists) {
     return false
   }
   const checkoutHooks = await loadHooksAsync(worktreePath)

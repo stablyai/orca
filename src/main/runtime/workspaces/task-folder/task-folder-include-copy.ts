@@ -1,9 +1,13 @@
+import { constants as fsConstants } from 'node:fs'
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { hasErrorCode } from '#shared/errors/errno-code'
 import { parseOrcaYaml } from '../../../../shared/workspace-setup/orca-yaml'
 import { resolveWorktreeIncludePaths } from '../../../git/worktrees/content-paths/worktree-include-file'
-import { formatWorktreeIncludeCopyWarning } from '../../../ipc/worktrees/linked-paths/worktree-include-copy-budget'
-import { createWorktreeCopiedPaths } from '../../../ipc/worktrees/linked-paths/worktree-symlinks'
+import { formatWorktreeIncludeCopyWarning } from '../../../workspaces/linked-paths/worktree-include-copy-budget'
+import { createWorktreeCopiedPaths } from '../../../workspaces/linked-paths/worktree-symlinks'
+import { resolveContainedTargetParent } from '../../../workspaces/linked-paths/worktree-target-containment'
+import { realpathAcrossWslDriveMount } from '../../../wsl/filesystem/wsl-unc-drive-fs-path'
 
 export async function readWorktreeIncludeFromOrcaYaml(
   repoPath: string
@@ -31,8 +35,8 @@ export async function copyWorktreeIncludedFiles(
   if (!includePaths || includePaths.length === 0) {
     return []
   }
-  const resolvedSourceRoot = await fs.realpath(sourceRepoPath)
-  const resolvedCheckoutRoot = await fs.realpath(checkoutPath)
+  const resolvedSourceRoot = path.resolve(await realpathAcrossWslDriveMount(sourceRepoPath))
+  const resolvedCheckoutRoot = path.resolve(await realpathAcrossWslDriveMount(checkoutPath))
   const copied: string[] = []
 
   for (const rawRel of includePaths) {
@@ -77,6 +81,14 @@ export async function copyWorktreeIncludedFiles(
       continue
     }
 
+    if (
+      (await resolveContainedTargetParent(checkoutPath, resolvedCheckoutRoot, normalized, {
+        createMissing: true
+      })) === null
+    ) {
+      continue
+    }
+
     try {
       await fs.lstat(dstCandidate)
       // Never overwrite an already-tracked or existing file in the checkout.
@@ -85,17 +97,14 @@ export async function copyWorktreeIncludedFiles(
       // Destination does not exist yet — safe to copy.
     }
 
-    const dstParent = path.dirname(dstCandidate)
-    await fs.mkdir(dstParent, { recursive: true })
-    const realDstParent = await fs.realpath(dstParent)
-    if (
-      realDstParent !== resolvedCheckoutRoot &&
-      !isPathInsideRoot(resolvedCheckoutRoot, realDstParent)
-    ) {
-      continue
+    try {
+      await fs.copyFile(realSrc, dstCandidate, fsConstants.COPYFILE_EXCL)
+      copied.push(normalized)
+    } catch (error) {
+      if (!hasErrorCode(error, 'EEXIST')) {
+        throw error
+      }
     }
-    await fs.copyFile(realSrc, dstCandidate)
-    copied.push(normalized)
   }
 
   return copied

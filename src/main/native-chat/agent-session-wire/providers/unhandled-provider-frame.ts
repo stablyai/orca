@@ -21,10 +21,12 @@ import { readCodexAutoReviewDenial } from '../../../../shared/agent-session/requ
 import { classifyProviderFrame } from './provider-frame-disposition'
 import { hookOutcomeRowBody } from '../../../../shared/agent-session/journal/agent-session-hook-outcome'
 import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export type UnhandledProviderFrameJournalItem = {
   body: AgentJournalPlainStatusItem
   turnScope?: AgentJournalTurnScope
+  refusedPrompt?: true
   /** Failures/warnings/hook refusals bypass timeline row caps. */
   classification: 'timeline-substantive' | 'error-surface'
 }
@@ -39,7 +41,7 @@ function serializeProviderPayload(payload: unknown): string {
     const serialized = JSON.stringify(payload)
     return serialized === undefined ? String(payload) : serialized
   } catch (error) {
-    return `[unserializable payload: ${error instanceof Error ? error.message : String(error)}]`
+    return `[unserializable payload: ${errorMessage(error)}]`
   }
 }
 
@@ -118,6 +120,7 @@ export function unhandledProviderFrameJournalItem(
   if (hook) {
     return {
       body: hook,
+      refusedPrompt: true,
       classification: 'error-surface',
       // Refused Codex prompts are never echoed, so no message can anchor this row.
       turnScope: AGENT_JOURNAL_THREAD_SCOPE

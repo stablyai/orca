@@ -1,6 +1,6 @@
 // Every paired computer's bots, and its relayed servers', as one list: Home's Bots tab and Feed's section.
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../src/shared/execution-host/execution-host'
-import type { BotGroup } from '../../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../../src/shared/bots/groups/bot-group'
 import type { BotComputerAnswer } from '../../bots/links/bot-link-host-reads'
 import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { hostBotsKey } from '../../bots/core/host-bots-read'

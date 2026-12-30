@@ -16,3 +16,16 @@ export function pickApprovedSetupHashes(source: ApprovedSetupHashes): ApprovedSe
       : {})
   }
 }
+
+/** What a create's trust check found out, for the window that creates. */
+export type CheckedSetupApproval = ApprovedSetupHashes & {
+  /** Setup is skipped only because it could not be checked, or `orca.yaml` is broken. Never sent to the host. */
+  setupNotChecked?: true | 'unreadable'
+}
+
+export function pickCheckedSetupApproval(source: CheckedSetupApproval): CheckedSetupApproval {
+  return {
+    ...pickApprovedSetupHashes(source),
+    ...(source.setupNotChecked ? { setupNotChecked: source.setupNotChecked } : {})
+  }
+}

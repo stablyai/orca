@@ -69,6 +69,8 @@ export function useMobilePagePairedDevices({
     [setPairingDeviceBaseline, showStage]
   )
 
+  // The pairing screen polls, so an unreachable server logs once, not every round.
+  const loadFailingRef = useRef(false)
   const loadDevices = useCallback(
     async (
       opts: {
@@ -76,10 +78,15 @@ export function useMobilePagePairedDevices({
       } = {}
     ): Promise<readonly PairedMobileDevice[]> => {
       try {
-        return await refreshDevices(opts)
+        const loaded = await refreshDevices(opts)
+        loadFailingRef.current = false
+        return loaded
       } catch (err) {
-        console.error('mobile.listDevices failed', err)
-        return []
+        if (!loadFailingRef.current) {
+          console.error('mobile.listDevices failed', err)
+        }
+        loadFailingRef.current = true
+        return getPairedMobileDevicesSnapshot()
       }
     },
     [refreshDevices]
@@ -129,7 +136,7 @@ export function useMobilePagePairedDevices({
       revokingDeviceIdsRef.current.add(deviceId)
       setRevokingDeviceIds((prev) => [...prev, deviceId])
       try {
-        const { revoked, stillSignedIn } = await window.api.mobile.revokeDevice({ deviceId })
+        const { revoked, ...signOut } = await window.api.mobile.revokeDevice({ deviceId })
         // revoked=false is failure; do not refresh, announce success or route away.
         if (!revoked) {
           throw new Error('mobile.revokeDevice returned revoked=false')
@@ -144,7 +151,7 @@ export function useMobilePagePairedDevices({
           replacePairedMobileDevices(remaining)
         }
         if (mountedRef.current) {
-          toastPhoneRemoved(stillSignedIn)
+          toastPhoneRemoved(signOut)
         }
         if (remaining.length === 0 && mountedRef.current) {
           showStage('intro')

@@ -2,8 +2,8 @@ import {
   acquireElectronDebugger,
   type ElectronDebuggerLease
 } from '../../cdp/debugger/electron-debugger-lease'
-import type { BrowserSiteColorScheme } from '../../../../shared/browser/site-settings/browser-site-display'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { BrowserSiteColorScheme } from '#shared/browser/site-settings/browser-site-display'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type GuestColorSchemeLease = {
   lease: ElectronDebuggerLease
