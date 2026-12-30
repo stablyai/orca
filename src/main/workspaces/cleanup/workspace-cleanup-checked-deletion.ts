@@ -130,7 +130,7 @@ export async function deleteCheckedWorkspace(args: {
     }
     const readOrchestration = () =>
       readBotOrchestrationSnapshot({
-        getOrchestrationDb: () => runtime.getExistingOrchestrationDb(),
+        getOrchestrationDb: () => runtime.parts.orchestration.getExistingOrchestrationDb(),
         worktreeIds: [worktreeId],
         bots: [],
         records: null
@@ -145,7 +145,7 @@ export async function deleteCheckedWorkspace(args: {
       })
     const beforeItems = readOrchestration()
     assertNoOrchestrationHold(beforeItems, worktreeId)
-    const itemHost = runtime.botItems
+    const itemHost = runtime.parts.bots.botItems
     const itemProfile = itemHost ? getProfileUserDataPath() : undefined
     const itemWrites = itemHost?.itemWrites.value
     const checkedQuery = queryFor(beforeItems)
@@ -170,7 +170,7 @@ export async function deleteCheckedWorkspace(args: {
     assertNoOrchestrationHold(current, worktreeId)
     if (
       JSON.stringify(checkedQuery) !== JSON.stringify(queryFor(current)) ||
-      runtime.botItems !== itemHost ||
+      runtime.parts.bots.botItems !== itemHost ||
       itemHost?.itemWrites.value !== itemWrites ||
       (itemHost && itemProfile !== getProfileUserDataPath())
     ) {
@@ -228,7 +228,10 @@ export async function deleteCheckedWorkspace(args: {
       assertNoOrchestrationHold(readOrchestration(), worktreeId)
     }
     if (recheck.action === 'archive') {
-      const archived = await runtime.archiveManagedWorktree(selector, { hostId, beforePtyStop })
+      const archived = await runtime.parts.workspaces.archiveManagedWorktree(selector, {
+        hostId,
+        beforePtyStop
+      })
       return { outcome: 'archived', reason: recheck.reason, branchKept: archived.branch }
     }
     // Never forced: Git's dirty-checkout refusal, or removal's own clean recheck for submodule checkouts, stays the last guard.
@@ -236,7 +239,7 @@ export async function deleteCheckedWorkspace(args: {
     const verifiedMergedBranch = workspace.input.git.missingCheckout
       ? undefined
       : readVerifiedMergedBranchHead(workspace)
-    const result = await runtime.removeManagedWorktree(selector, {
+    const result = await runtime.parts.workspaces.removeManagedWorktree(selector, {
       hostId,
       waitForBackgroundRemoval: true,
       beforePtyStop,
@@ -262,7 +265,7 @@ export async function deleteCheckedWorkspace(args: {
   try {
     assertCleanupRunning(signal)
     return await runWorkspaceLifecycleCommand(
-      runtime.workspaceLifecycle,
+      runtime.parts.workspaces.workspaceLifecycle,
       workspaceLifecycleKey(hostId, worktreeId),
       {
         kind: 'delete',

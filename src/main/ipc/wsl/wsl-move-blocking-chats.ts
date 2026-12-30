@@ -3,18 +3,18 @@ import { readStructuredAgentSessionScheduledContinues } from '../../native-chat/
 import type { WslMoveDriverDeps } from '../../persistence/moving-wsl-projects/execution/wsl-move-driver-ports'
 import type { WslMoveChatFacts } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-terminal-gate'
 import { WSL_MOVE_UNREAD_CHATS_ID } from '#shared/wsl-move/wsl-move-driver-types'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
 
 /** Loads the chat host as the pause does, so a chat it would find is never missed here. */
 export async function readWslMoveBlockingChats(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  runtime: ChatHostRuntime,
   workspaceIds: readonly string[]
 ): Promise<readonly WslMoveChatFacts[]> {
   if (workspaceIds.length === 0) {
     return []
   }
   try {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
     const host = getStructuredAgentSessionHost()
     if (!host) {
       throw new Error('structured_agent_session_host_unavailable')

@@ -51,7 +51,9 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     sender: PeerMailSender.optional(),
     /** Whom the sending turn acts for, read by the receiver one by one so it drops a kind it doesn't
      *  know; an older Orca omits it. */
-    askers: z.array(z.unknown()).max(100).optional()
+    askers: z.array(z.unknown()).max(100).optional(),
+    /** Whom the sending turn is for, of `askers`, read the same way; an older Orca omits it. */
+    isFor: z.array(z.unknown()).max(100).optional()
   })
 )
 

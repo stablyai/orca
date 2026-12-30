@@ -1,3 +1,4 @@
+import { goesOnAfterAgent } from '../../../runtime/terminal/input/terminal-command-paint-record'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
 import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { admitRendererAgentLaunchAuthority } from '../pane/launch-authority'
@@ -54,6 +55,7 @@ export async function commitPtyIpcSpawn(ctx: PtyIpcSpawnState): Promise<PtySpawn
           incarnationId: ctx.result.incarnationId
         }),
         launchedAgent: freshSpawn ? resolveLaunchedAgent(args.command, args.launchAgent) : null,
+        launchHasMoreSteps: freshSpawn && !!args.command && goesOnAfterAgent(args.command),
         freshSpawn
       },
       preAllocatedHandle: ctx.preAllocatedHandle,
@@ -124,7 +126,7 @@ function ipcSpawnResponse(ctx: PtyIpcSpawnState) {
         : ctx.effectiveShellOverride
     : undefined
   return {
-    ...provenSpawnResponse(providerResult, ctx.provedSnapshotSeq),
+    ...provenSpawnResponse(providerResult, ctx.provedSnapshotSeq, ctx.earlyOutput),
     ...(effectiveShellOverride ? { effectiveShellOverride } : {}),
     ...(!ctx.result.isReattach && !resumeSpawnRefusal(ctx.resumeAdmission)
       ? {

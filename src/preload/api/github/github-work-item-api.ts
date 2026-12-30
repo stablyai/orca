@@ -60,6 +60,7 @@ export type GithubWorkItemApi = {
   issue: (args: {
     repoPath: string
     repoId?: string
+    repoOwnerExecutionHostId?: string
     sourceContext?: TaskSourceContext | null
     number: number
     ownerRepo?: GitHubOwnerRepo
@@ -126,6 +127,7 @@ export type GithubWorkItemApi = {
     limit?: number
     query?: string
     page?: number
+    skipExhausted?: boolean
     noCache?: boolean
     wakeWslDistro?: boolean
   }) => Promise<ListWorkItemsResult<Omit<GitHubWorkItem, 'repoId'>>>

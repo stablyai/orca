@@ -1,5 +1,4 @@
 import type { ReactNode } from 'react'
-import { AccountRowMoreMenu } from './account-row-more-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { useNativeChatClippedLine } from '../../native-chat/queue/use-native-chat-clipped-line'
@@ -114,11 +113,6 @@ export function AccountCard({
         pausedInUse,
         factsCut ? allFacts : null
       ])
-  const rowMenu =
-    menu ??
-    (active && onSelect && !selectDisabled ? (
-      <AccountRowMoreMenu accountLabel={identity} reapply={{ disabled: !!selecting, onSelect }} />
-    ) : null)
   const name = (
     <span className="flex min-w-0 max-w-full flex-wrap items-center gap-x-1.5 gap-y-0.5">
       <span
@@ -288,7 +282,7 @@ export function AccountCard({
             ACCOUNT_ROW_REVEAL_CLASS
           )}
         >
-          {rowMenu}
+          {menu}
         </div>
       </div>
     </div>

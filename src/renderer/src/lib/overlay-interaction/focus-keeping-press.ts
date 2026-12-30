@@ -51,6 +51,8 @@ export function isFocusKeepingPress(target: EventTarget | null, button?: number)
   return (
     target instanceof Element &&
     (isInFocusKeeper(target) ||
+      // Sonner draws this button, so it can't carry the attribute.
+      target.closest('[data-sonner-toast] [data-close-button]') !== null ||
       (button === 1 && target.closest('[data-closes-on-middle-click="true"]') !== null))
   )
 }
