@@ -1,4 +1,4 @@
-import { readHeadTags } from '../network/page-metadata/head-parser'
+import { readHeadTags } from './head-parser'
 
 const MAX_TITLE_CHARS = 200
 const MAX_DESCRIPTION_CHARS = 400
