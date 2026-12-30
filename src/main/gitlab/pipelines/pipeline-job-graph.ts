@@ -84,6 +84,11 @@ function mapBridgeAsJob(raw: GitLabRawBridge, pipelineId: number): GitLabPipelin
   }
 }
 
+/** GitLab returns jobs newest first; ascending ids follow the pipeline's stages. */
+function inCreationOrder<T extends { id?: number }>(jobs: T[]): T[] {
+  return jobs.sort((a, b) => (a.id ?? 0) - (b.id ?? 0))
+}
+
 async function fetchPipelineJobList(
   repoPath: string,
   projectRef: ProjectRef,
@@ -103,7 +108,7 @@ async function fetchPipelineJobList(
     signal
   )
   const jobProjectRef = isSameGitLabProjectRef(projectRef, mrProjectRef) ? undefined : projectRef
-  return jobs.map((job) => mapPipelineJob(job, pipelineId, jobProjectRef))
+  return inCreationOrder(jobs).map((job) => mapPipelineJob(job, pipelineId, jobProjectRef))
 }
 
 async function fetchPipelineBridges(
@@ -115,7 +120,7 @@ async function fetchPipelineBridges(
   localGitOptions: LocalGitExecOptions,
   signal: AbortSignal
 ): Promise<GitLabRawBridge[]> {
-  return fetchAllGitLabPages<GitLabRawBridge>(
+  const bridges = await fetchAllGitLabPages<GitLabRawBridge>(
     repoPath,
     mrProjectRef,
     `projects/${encodedProject(projectPath)}/pipelines/${pipelineId}/bridges`,
@@ -123,6 +128,7 @@ async function fetchPipelineBridges(
     localGitOptions,
     signal
   )
+  return inCreationOrder(bridges)
 }
 
 function childPipelineTarget(
