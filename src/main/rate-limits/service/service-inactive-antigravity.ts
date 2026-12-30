@@ -167,6 +167,11 @@ export function startInactiveAntigravityFetch(
   return run
 }
 
+const isSkippedOnHost = (id: string): boolean =>
+  AGY_HOST_SELECTION.hasTrackedProcess(id) ||
+  // A write-back in place keeps the keychain item's name, so only the mark tells.
+  (process.platform === 'darwin' && AGY_HOST_SELECTION.mayHaveDrifted(id))
+
 function eligibleAccounts(
   host: InactiveAntigravityQueueHost,
   snapshot: InactiveAntigravityCandidatesSnapshot,
@@ -191,7 +196,7 @@ function eligibleAccounts(
     ? Array.from(only, (id) => byId.get(id)).filter((a) => a !== undefined)
     : snapshot.accounts
   const eligible = ordered.filter((account) => {
-    if (account.id === skipActiveId || AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+    if (account.id === skipActiveId || isSkippedOnHost(account.id)) {
       return false
     }
     if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
@@ -295,7 +300,7 @@ async function runInactiveAntigravityPass(
       if (isCancelled() || check?.expired()) {
         break
       }
-      if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (isSkippedOnHost(account.id)) {
         reads.set([account.id], null)
         continue
       }
@@ -305,7 +310,7 @@ async function runInactiveAntigravityPass(
       if (isCancelled() || (await waitActiveIdle()) || check?.expired()) {
         break
       }
-      if (AGY_HOST_SELECTION.hasTrackedProcess(account.id)) {
+      if (isSkippedOnHost(account.id)) {
         reads.set([account.id], null)
         continue
       }

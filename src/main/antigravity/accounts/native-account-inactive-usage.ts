@@ -38,17 +38,6 @@ export type InactiveAntigravityUsageRecordInput = {
   now?: number
 }
 
-// Isolated switch checks must never consult the system credential store.
-function inactiveSelection(
-  deps: AntigravityUsageReadDeps,
-  vault: AntigravityAccountVault,
-  signal?: AbortSignal
-) {
-  return process.platform === 'darwin' || process.platform === 'win32'
-    ? { activeAccountId: vault.selectedAccountId, login: null }
-    : resolvePromptFreeLogin(deps, vault, false, signal)
-}
-
 export async function readInactiveAntigravityAccounts(
   deps: AntigravityUsageReadDeps,
   target: RateLimitRuntimeTarget,
@@ -62,12 +51,18 @@ export async function readInactiveAntigravityAccounts(
   if (!deps.savedAccounts.loaded) {
     return { activeAccountId: null, selectedAccountId: null, hasActiveLogin: false, accounts: [] }
   }
-  const { login, activeAccountId } = await inactiveSelection(deps, vault, signal)
+  const { login, activeAccountId } = await resolvePromptFreeLogin(deps, vault, false, signal)
+  // Off Linux only the switch check gets here; it can't move unless agy's login is the selected one.
+  const accounts =
+    process.platform === 'linux' ||
+    (activeAccountId !== null && activeAccountId === vault.selectedAccountId)
+      ? vault.accounts
+      : []
   return {
     activeAccountId,
     selectedAccountId: vault.selectedAccountId,
     hasActiveLogin: login !== null,
-    accounts: vault.accounts.map((a) => {
+    accounts: accounts.map((a) => {
       const storedReading = storedAntigravityReading(a, target)
       return {
         id: a.id,
@@ -93,7 +88,7 @@ export async function recordInactiveAntigravityUsageReadings(
   let activeAccountId: string | null = null
   const vault = await runWrite(async () => {
     const latest = await deps.store.read()
-    const resolved = await inactiveSelection(deps, latest)
+    const resolved = await resolvePromptFreeLogin(deps, latest, false)
     activeAccountId = resolved.activeAccountId
     const effectiveActiveId =
       activeAccountId ?? (resolved.login !== null ? latest.selectedAccountId : null)

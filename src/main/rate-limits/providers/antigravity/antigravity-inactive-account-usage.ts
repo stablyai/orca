@@ -162,14 +162,18 @@ async function readRefreshedTokenFile(tokenPath: string, original: string): Prom
   }
 }
 
-async function matchesUsageLogin(path: string, email: string): Promise<boolean> {
+async function matchesUsageLogin(
+  path: string,
+  email: string,
+  authMethod: string
+): Promise<boolean> {
   const log = await readBoundedFile(path, ANTIGRAVITY_USAGE_MAX_OUTPUT_BYTES)
   const records = log?.toString('utf8').split('applyAuthResult:').slice(1)
   return Boolean(
     records?.length &&
     records.every((record) => {
-      const address = /^ email=([^,\s@]+@[^,\s@]+), authMethod=/.exec(record)?.[1]
-      return address?.toLowerCase() === email.trim().toLowerCase()
+      const match = /^ email=([^,\s@]+@[^,\s@]+), authMethod=([^,\s]*)(?:,|\r?\n|$)/.exec(record)
+      return match?.[1].toLowerCase() === email.trim().toLowerCase() && match[2] === authMethod
     })
   )
 }
@@ -205,7 +209,8 @@ export async function fetchInactiveAntigravityAccountUsage(
   if (!isEligibleInactiveAntigravityCredential(account.credentials)) {
     return { kind: 'skipped' }
   }
-  const slot = antigravityCredentialSlotOf(parseAntigravityNativeCredential(account.credentials))
+  const credential = parseAntigravityNativeCredential(account.credentials)
+  const slot = antigravityCredentialSlotOf(credential)
   // An older agy reads only the legacy file, so it would find no login and may start a browser one.
   if (
     slot === 'unified' &&
@@ -265,7 +270,7 @@ export async function fetchInactiveAntigravityAccountUsage(
         })
         .finally(async () => {
           if (verifyLogin) {
-            verified = await matchesUsageLogin(log, account.email!)
+            verified = await matchesUsageLogin(log, account.email!, credential.authMethod)
           }
         })
 

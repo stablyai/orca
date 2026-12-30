@@ -1,3 +1,4 @@
+import { AGY_HOST_SELECTION } from '../../antigravity/accounts/agy-account-selection'
 import { harness as nativeHarness } from '../../antigravity/accounts/native-account-test-fixtures'
 import { storedAntigravityReading } from '../../antigravity/accounts/native-account-usage-schema'
 import { agyCooldownKey } from '../../antigravity/accounts/agy-quota-group'
@@ -492,19 +493,27 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
       const platform =
         mode === 'win32' ? 'win32' : mode === 'darwin' || mode === 'old-agy' ? 'darwin' : 'linux'
       const isolated = platform !== 'linux'
+      let native: ReturnType<typeof nativeHarness> | undefined
       if (isolated) {
         // The platform under test cannot use the fixture host's filesystem permissions.
-        const native = nativeHarness(SOURCE)
+        native = nativeHarness(mode === 'old-agy' ? SOURCE : DESTINATION, {
+          keychain: platform === 'darwin',
+          ...(platform === 'darwin' ? { cdat: '1' } : {})
+        })
         h.service['backend'].read = native.backend.read
         h.service['backend'].write = async (contents, expected, beforeWrite) => {
           beforeWrite?.()
-          await native.backend.write(contents, expected)
+          await native!.backend.write(contents, expected)
+        }
+        if (native.backend.readWithoutPrompt) {
+          h.service['backend'].readWithoutPrompt = native.backend.readWithoutPrompt
         }
         const arch = platform === 'win32' ? 'x64' : 'arm64'
         vi.stubGlobal(
           'process',
           Object.create(process, { platform: { value: platform }, arch: { value: arch } })
         )
+        await h.service.readCurrentAccount()
       }
       vi.mocked(prepareHostAntigravityRunner).mockResolvedValue({
         homePath: root,
@@ -561,6 +570,27 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
         await h.rateLimits!.fetchInactiveAntigravityAccountsOnOpen(true)
         expect(seen).toEqual([])
       }
+      if (mode === 'darwin' || mode === 'win32') {
+        vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+        vi.mocked(native!.backend.read).mockClear()
+        const drifted = await h.runSwitch([await h.makeCut('drifted', 'a', 'gemini-4-neon-high')])
+        await h.rateLimits!['parts'].antigravity.inactive.pass
+        expect(seen).toEqual([])
+        expect(drifted).toMatchObject({ reread: 'no_help', reasons: [expect.anything()] })
+        if (mode === 'darwin') {
+          expect(native!.backend.read).not.toHaveBeenCalled()
+        }
+        vi.setSystemTime(NOW + 5 * 60_000 + 1_000)
+        native!.setNative(SOURCE, '2')
+        await h.service.readCurrentAccount()
+        if (mode === 'darwin') {
+          const accounts = h.vault().accounts.map(({ id, email }) => ({ id, email }))
+          AGY_HOST_SELECTION.note({ selectedAccountId: 'c', accounts })
+          const stop = AGY_HOST_SELECTION.track('c')
+          AGY_HOST_SELECTION.note({ selectedAccountId: 'a', accounts })
+          stop()
+        }
+      }
       const chatCut = await h.makeCut('limit', 'a', 'gemini-4-neon-high')
       const cut =
         mode === 'terminal-menu'
@@ -597,13 +627,14 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
           expect(result).toMatchObject({ reread: 'no_help' })
           return
         }
-        expect(h.vault().selectedAccountId).toBe('c')
-        expect(seen).toEqual(['c'])
-        expect(result).toMatchObject({ reread: 'helped', movedTo: 'c@example.invalid' })
-        const c = h.vault().accounts.find((a) => a.id === 'c')!
-        const reading = c.usage![0]
+        const target = mode === 'darwin' ? 'b' : 'c'
+        expect(h.vault().selectedAccountId).toBe(target)
+        expect(seen).toEqual([target])
+        expect(result).toMatchObject({ reread: 'helped', movedTo: `${target}@example.invalid` })
+        const moved = h.vault().accounts.find((a) => a.id === target)!
+        const reading = moved.usage![0]
         expect(reading.source).toBe('active')
-        const old = { ...c, usage: [{ ...reading, source: 'inactive' as const }] }
+        const old = { ...moved, usage: [{ ...reading, source: 'inactive' as const }] }
         expect(storedAntigravityReading(old, reading.target, 'darwin')).toBeNull()
         return
       }
@@ -635,6 +666,7 @@ it.runIf(process.platform === 'linux').each(recheckCases)(
       expect(h.rateLimits!.readOtherAccounts('antigravity', new Set(['b']))).toBeUndefined()
     } finally {
       finish.resolve()
+      AGY_HOST_SELECTION.note({ selectedAccountId: null, accounts: [] })
       vi.unstubAllGlobals()
       vi.unstubAllEnvs()
       stopAgyHarnessRateLimits()

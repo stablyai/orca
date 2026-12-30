@@ -202,7 +202,17 @@ describe('antigravity-inactive-account-usage', () => {
     }
     vi.stubGlobal('process', Object.create(process, { arch: { value: 'arm64' } }))
     try {
-      for (const addresses of [[], [other], [email, other], [email]]) {
+      const entries: [string, string][][] = [
+        [],
+        [[other, 'consumer']],
+        [
+          [email, 'consumer'],
+          [other, 'consumer']
+        ],
+        [[email, 'business']],
+        [[email, 'consumer']]
+      ]
+      for (const records of entries) {
         const runner = makeRunner(async (args, _, opts) => {
           expect(args[0]).toBe('--log-file')
           expect(args[2]).toBe('usage')
@@ -210,10 +220,10 @@ describe('antigravity-inactive-account-usage', () => {
           expect(args[1]).toBe(join(home, 'usage.log'))
           await writeFile(
             args[1],
-            addresses
+            records
               .map(
-                (address) =>
-                  `I0101 server_oauth.go:314] applyAuthResult: email=${address}, authMethod=consumer, quotaProject=\n`
+                ([address, authMethod]) =>
+                  `I0101 server_oauth.go:314] applyAuthResult: email=${address}, authMethod=${authMethod}, quotaProject=\n`
               )
               .join('')
           )
@@ -228,7 +238,8 @@ describe('antigravity-inactive-account-usage', () => {
           { ...runner, platform: 'darwin', switchCheck: true },
           options
         )
-        const accepted = addresses.length === 1 && addresses[0] === email
+        const accepted =
+          records.length === 1 && records[0][0] === email && records[0][1] === 'consumer'
         expect(result.kind).toBe(accepted ? 'ok' : 'skipped')
         expect(saved).toEqual(accepted ? ['renewed'] : [])
       }
