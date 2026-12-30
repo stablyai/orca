@@ -17,7 +17,7 @@ function claimFirstView(): boolean {
   }
 }
 
-export type MarkupDrawHint = { hintOpen: boolean; dismissHint: () => void }
+type MarkupDrawHint = { hintOpen: boolean; dismissHint: () => void }
 
 export function useMarkupDrawHint(eligible: boolean): MarkupDrawHint {
   const persistedUIReady = useAppStoreKey('persistedUIReady')
