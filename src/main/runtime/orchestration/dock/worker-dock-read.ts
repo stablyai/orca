@@ -1,5 +1,5 @@
 export { workerDockSession } from './worker-dock-source'
-import { workerDockSession } from './worker-dock-source'
+import { workerDockSession, workerDockSourceSessions } from './worker-dock-source'
 export { acknowledgeWorkerDock } from './worker-dock-acknowledgment'
 export { readWorkerDockResult } from './worker-dock-result'
 import { readWorkerDockSnapshot } from './worker-dock-read-snapshot'
@@ -38,7 +38,7 @@ import {
   workerDockDelegationsBackfillStarted
 } from './worker-dock-delegations'
 import { workerDockDelegationWake } from './worker-dock-delegation-wake'
-import { readRemoteWorkerDockRows } from './worker-dock-remote'
+import { pairedWorkerDockRosterSql, projectPairedWorkerDockRow } from './worker-dock-remote'
 
 const stateSql = `CASE f.state
   WHEN 'ready' THEN 'unavailable' WHEN 'succeeded' THEN CASE WHEN f.result_lost_at IS NOT NULL THEN 'unavailable' ELSE 'saving' END
@@ -149,17 +149,27 @@ function readWorkerDockOnce(
             .all(source, now - WORKER_DOCK_UNKNOWN_MS)
             .map((row) => String(row.dispatch_id))
         : []
+    const remoteRows = new Map<string, WorkerDockEntry>()
     const identities: WorkerDockSnapshot['identities'] = db.db
       .prepare(`SELECT ${identitySql} AS id, f.dispatch_id AS dispatchId,
       ${stateSql} AS state, f.changed_at AS changedAt, f.settlement, (f.model IS NOT NULL AND length(trim(f.model)) > 0) AS hasModel,
       NOT EXISTS(SELECT 1 FROM federated_dispatches remote WHERE remote.dispatch_id = f.dispatch_id) AS ownerActionsAvailable,
-      f.state AS lifecycleState FROM ${candidates}`)
+      f.state AS lifecycleState, NULL AS environment_id, NULL AS agent, NULL AS last_failure,
+      NULL AS created_at, NULL AS updated_at, NULL AS progress_note, NULL AS progress_updated_at,
+      NULL AS name, NULL AS title FROM ${candidates}
+      UNION ALL ${pairedWorkerDockRosterSql}`)
       .all(
         ...(current
           ? [source, source, now - WORKER_DOCK_UNKNOWN_MS, source, now - WORKER_DOCK_FAILURE_MS]
-          : [source])
+          : [source]),
+        JSON.stringify(workerDockSourceSessions(source))
       )
       .flatMap((row) => {
+        if (row.lifecycleState === 'paired-server') {
+          const entry = projectPairedWorkerDockRow(row, source)
+          remoteRows.set(entry.id, entry)
+          return [Metadata.parse({ ...entry, hasModel: false })]
+        }
         const identity = Metadata.parse(row)
         const ready = row.lifecycleState === 'ready'
         const live = ready ? activity?.get(identity.dispatchId) : undefined
@@ -174,7 +184,7 @@ function readWorkerDockOnce(
                 ? WORKER_DOCK_FAILURE_MS
                 : undefined
           if (window !== undefined) {
-            const expires = (identity.changedAt ?? 0) + window
+            const expires = (live?.exitedAt ?? identity.changedAt ?? 0) + window
             if (expires <= now) {
               hasUnverifiedWorkers ||= unverified
               omitted.push(identity.dispatchId)
@@ -188,25 +198,6 @@ function readWorkerDockOnce(
     const providerFailures = current ? null : readProviderFailureIdentities(db, source)
     if (providerFailures?.length) {
       identities.push(...providerFailures)
-    }
-    const remoteRows = readRemoteWorkerDockRows(db, source)
-    for (const {
-      id,
-      dispatchId,
-      state,
-      changedAt,
-      ownerActionsAvailable,
-      settlement
-    } of remoteRows.values()) {
-      identities.push({
-        id,
-        dispatchId,
-        state,
-        changedAt,
-        ownerActionsAvailable,
-        settlement,
-        hasModel: false
-      })
     }
     identities.sort(compareWorkerDockEntries)
     const found = request.anchor ? identities.findIndex((row) => row.id === request.anchor) : 0
@@ -243,6 +234,8 @@ function readWorkerDockOnce(
       const launch = launchOptions(row.start_options)
       const agent = workerStartOptionsAgentValue(launch)
       const active = row.state === 'starting' || row.state === 'ready'
+      const live = row.state === 'ready' ? activity?.get(identity.dispatchId) : undefined
+      const paneKey = live?.paneKey
       return WorkerDockEntry.parse({
         ...identity,
         source,
@@ -251,7 +244,7 @@ function readWorkerDockOnce(
         ...(agent ? { agent } : {}),
         model: workerLaunchModel(launch.launch),
         changedAt: identity.changedAt,
-        startedAt: epoch(row.created_at),
+        startedAt: live?.startedAt ?? epoch(row.created_at),
         reason: row.reason ?? null,
         ...(active && typeof row.progress_note === 'string' && row.progress_note
           ? {
@@ -261,7 +254,8 @@ function readWorkerDockOnce(
           : {}),
         resultId: row.report_id ?? null,
         stoppable: row.state === 'ready' || row.state === 'start_unknown',
-        ownerActionsAvailable: row.remote !== 1
+        ownerActionsAvailable: row.remote !== 1,
+        ...(paneKey ? { paneKey } : {})
       })
     })
     if (workers.length < selected.length) {

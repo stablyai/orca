@@ -1,19 +1,12 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useMemo,
-  useState,
-  useSyncExternalStore,
-  type ReactNode
-} from 'react'
-import { StyleSheet, useWindowDimensions, View } from 'react-native'
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useWindowDimensions } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useReservedRegions } from './reserved-regions'
 import {
   currentSoftKeyboardHeight,
   subscribeSoftKeyboard
 } from '../platform/keyboard/keyboard-occlusion'
+import { createSideRailStore, SideRailOutlet, type SideRailStore } from './side-rail-outlet'
 import {
   getSideRailStrip,
   hasTerminalDirectionPadSpace,
@@ -21,46 +14,9 @@ import {
   type SideRailStrip
 } from './side-rail-strip'
 
-/** One screen's claim on the strip; each screen holds its own. */
-type SideRailOwner = symbol
-
-type RailContent = { owner: SideRailOwner; node: ReactNode }
-
-function createRailStore() {
-  let content: RailContent | null = null
-  const listeners = new Set<() => void>()
-  const notify = () => {
-    for (const listener of listeners) {
-      listener()
-    }
-  }
-  return {
-    read: () => content,
-    subscribe: (listener: () => void) => {
-      listeners.add(listener)
-      return () => {
-        listeners.delete(listener)
-      }
-    },
-    show: (owner: SideRailOwner, node: ReactNode) => {
-      content = { owner, node }
-      notify()
-    },
-    // Only the screen that showed it takes it down, so a screen leaving never hides its successor's.
-    hide: (owner: SideRailOwner) => {
-      if (content?.owner === owner) {
-        content = null
-        notify()
-      }
-    }
-  }
-}
-
-type RailStore = ReturnType<typeof createRailStore>
-
 const SideRailStoreContext = createContext<{
   directionPadAvailable: boolean
-  store: RailStore
+  store: SideRailStore
 } | null>(null)
 
 const SideRailStripContext = createContext<SideRailStrip | null>(null)
@@ -70,7 +26,7 @@ const SideRailStripContext = createContext<SideRailStrip | null>(null)
  * the iPhone Duo's status column. Sits outside `SideSafeArea`, which insets every screen out of it.
  */
 export function SideRailProvider({ children }: { children: ReactNode }) {
-  const [store] = useState(createRailStore)
+  const [store] = useState(createSideRailStore)
   const [keyboard, setKeyboard] = useState(0)
   const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
@@ -96,7 +52,7 @@ export function SideRailProvider({ children }: { children: ReactNode }) {
       <SideRailStripContext.Provider value={strip}>
         {unoccludedStrip !== null ? <SideRailKeyboardObserver onChange={setKeyboard} /> : null}
         {children}
-        <SideRailOutlet />
+        <SideRailOutlet store={store} strip={strip} />
       </SideRailStripContext.Provider>
     </SideRailStoreContext.Provider>
   )
@@ -116,29 +72,6 @@ function SideRailKeyboardObserver({ onChange }: { onChange: (height: number) => 
     }
   }, [onChange])
   return null
-}
-
-function SideRailOutlet() {
-  const store = useContext(SideRailStoreContext)?.store
-  const strip = useContext(SideRailStripContext)
-  const content = useSyncExternalStore(
-    store?.subscribe ?? (() => () => undefined),
-    () => store?.read() ?? null
-  )
-  if (!strip || !content) {
-    return null
-  }
-  return (
-    <View
-      style={[
-        styles.outlet,
-        { width: strip.width, top: strip.top, bottom: strip.bottom },
-        strip.side === 'right' ? { right: 0 } : { left: 0 }
-      ]}
-    >
-      {content.node}
-    </View>
-  )
 }
 
 /** The side strip this window has to draw in; null for a window without one. */
@@ -164,6 +97,8 @@ export function useSideRailContent(node: ReactNode | null): void {
   }, [store, owner, node])
 }
 
-const styles = StyleSheet.create({
-  outlet: { position: 'absolute' }
-})
+/** `useSideRailContent` for what a screen draws only sometimes. */
+export function SideRail({ children }: { children: ReactNode }): null {
+  useSideRailContent(children)
+  return null
+}

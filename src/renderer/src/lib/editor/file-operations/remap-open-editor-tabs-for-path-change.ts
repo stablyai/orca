@@ -11,6 +11,7 @@ import {
   resolveEditorFileIdForOwner
 } from '@/store/slices/editor/file-ids/editor-file-ids'
 import type {
+  EditorFilePlacement,
   OpenFilePathRekey,
   RekeyOpenFilesResult
 } from '@/store/slices/editor/types/open-file-path-rekey'
@@ -20,6 +21,7 @@ import {
   normalizeRuntimePathSeparators,
   relativePathInsideRoot
 } from '../../../../../shared/file-access/cross-platform-path'
+import { markdownPreviewFileId } from '../../../../../shared/workspace-layout/editor-tabs/markdown-preview-file-id'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 
@@ -193,7 +195,8 @@ export function remapOpenEditorTabsForPathChange({
   worktreePath,
   worktreeId,
   owner,
-  moveOperationId
+  moveOperationId,
+  renamedInOtherWindows
 }: {
   fromPath: string
   toPath: string
@@ -204,6 +207,7 @@ export function remapOpenEditorTabsForPathChange({
   /** Passed by the move coordinator so dirty destinations get a content-verify
    * gate + provenance installed atomically with the re-home. */
   moveOperationId?: string
+  renamedInOtherWindows?: readonly EditorFilePlacement[]
 }): RekeyOpenFilesResult {
   const state = useAppStore.getState()
   // Rename affects its own host only; same-path tabs on SSH/runtime/local twins are distinct files.
@@ -295,7 +299,11 @@ export function remapOpenEditorTabsForPathChange({
         : undefined) ?? reservedSourceId(file)
     rekeys.push({
       oldFileId: file.id,
-      newFileId: `markdown-preview::${newSourceFileId}`,
+      newFileId: markdownPreviewFileId({
+        ...file,
+        filePath: updatedPathOf(file),
+        relativePath: relativeOf(file)
+      }),
       oldFilePath: file.filePath,
       newFilePath: updatedPathOf(file),
       newRelativePath: relativeOf(file),
@@ -323,5 +331,9 @@ export function remapOpenEditorTabsForPathChange({
   if (rekeys.length === 0) {
     return { ok: true }
   }
-  return useAppStore.getState().rekeyOpenFilesForPathChange({ rekeys, moveOperationId })
+  return useAppStore.getState().rekeyOpenFilesForPathChange({
+    rekeys,
+    moveOperationId,
+    renamedInOtherWindows
+  })
 }

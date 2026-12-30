@@ -96,9 +96,11 @@ function PreservedBranchBatchToastCard({
     >
       <div className="flex min-w-0 items-center gap-2">
         <div className="flex min-w-0 flex-1 flex-col">
-          <span className="block text-sm leading-5 font-normal text-popover-foreground/80 [overflow-wrap:anywhere]">
-            {removedWorkspaces}
-          </span>
+          {workspaceCount > 0 && (
+            <span className="block text-sm leading-5 font-normal text-popover-foreground/80 [overflow-wrap:anywhere]">
+              {removedWorkspaces}
+            </span>
+          )}
           <span
             className={
               actionableCount > 0
@@ -202,6 +204,7 @@ export async function forceDeletePreservedBranchBatch(
             .getState()
             .forceDeletePreservedBranch(branch.worktreeId, branch.branchName, branch.expectedHead, {
               suppressToast: true,
+              confirmation: branch,
               ...(branch.hostId ? { hostId: branch.hostId } : {}),
               ...(branch.runtimeEnvironmentId
                 ? { runtimeEnvironmentId: branch.runtimeEnvironmentId }
@@ -212,7 +215,12 @@ export async function forceDeletePreservedBranchBatch(
       return results
     }
   )
-  const results = groupResults.flat()
+  // Recovered or missing branches have a dedicated warning and no remaining retry target.
+  const results = groupResults.flat().filter(({ result }) => result.ok || !result.recoveryReported)
+  if (!results.length) {
+    toast.dismiss(progressToastId)
+    return
+  }
   const failures = results.flatMap(({ branch, result }) =>
     result.ok ? [] : [{ branch, failure: result }]
   )
@@ -221,7 +229,7 @@ export async function forceDeletePreservedBranchBatch(
       translate(
         'auto.components.sidebar.preserved.branch.batch.toast.1e1a5f6763',
         'Local branches deleted: {{value0}}',
-        { value0: branches.length }
+        { value0: results.length }
       ),
       { id: progressToastId }
     )
@@ -246,7 +254,7 @@ export async function forceDeletePreservedBranchBatch(
   }
   toast.error(
     <PreservedBranchBatchFailureTitle
-      deletedCount={branches.length - failures.length}
+      deletedCount={results.length - failures.length}
       failedCount={failures.length}
     />,
     {

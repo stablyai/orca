@@ -1,4 +1,16 @@
+import {
+  MIN_PANE_SIZE,
+  capturePaneDragExtent,
+  resizeNestedPanes,
+  restoreNestedPanes,
+  type PaneDragExtent
+} from './pane-nested-drag-extent'
 import { holdPtyResizesForPaneSubtrees } from './pane-pty-resize-hold'
+import {
+  equalizePaneSplitSizes,
+  findSameAxisRunRoot,
+  getSplitDirection
+} from './pane-tree-equalization'
 
 export type DividerCallbacks = {
   refitPanesUnder: (el: HTMLElement) => void
@@ -14,7 +26,6 @@ type DividerFlexFrameScheduler = {
   cancel: () => void
 }
 
-const MIN_PANE_SIZE = 50
 const dividerDragCleanups = new WeakMap<HTMLElement, () => void>()
 
 export function createDividerFlexFrameScheduler({
@@ -74,8 +85,12 @@ export function attachDividerDrag(
   let startPos = 0
   let prevFlex = 0
   let totalSize = 0
+  let minPrev = 0
+  let maxPrev = 0
   let prevEl: HTMLElement | null = null
   let nextEl: HTMLElement | null = null
+  let prevExtent: PaneDragExtent | null = null
+  let nextExtent: PaneDragExtent | null = null
   let prevInitialFlex = ''
   let nextInitialFlex = ''
   let activePointerId: number | null = null
@@ -89,6 +104,8 @@ export function attachDividerDrag(
       }
       prevEl.style.flex = `${newPrev} 1 0%`
       nextEl.style.flex = `${newNext} 1 0%`
+      resizeNestedPanes(prevExtent, newPrev)
+      resizeNestedPanes(nextExtent, newNext)
     }
   })
 
@@ -151,6 +168,8 @@ export function attachDividerDrag(
       if (didMove && prevEl && nextEl) {
         prevEl.style.flex = prevInitialFlex
         nextEl.style.flex = nextInitialFlex
+        restoreNestedPanes(prevExtent)
+        restoreNestedPanes(nextExtent)
       }
     }
 
@@ -173,6 +192,8 @@ export function attachDividerDrag(
     releasePtyResizeHold = null
     prevEl = null
     nextEl = null
+    prevExtent = null
+    nextExtent = null
     prevInitialFlex = ''
     nextInitialFlex = ''
 
@@ -202,6 +223,21 @@ export function attachDividerDrag(
       return
     }
 
+    const direction = isVertical ? 'vertical' : 'horizontal'
+    const previousExtent = capturePaneDragExtent(previousPane, prevSize, direction)
+    const followingExtent = capturePaneDragExtent(nextPane, nextSize, direction)
+    const fitsMinimums = previousExtent.minimum + followingExtent.minimum <= measuredTotalSize
+    if (!fitsMinimums) {
+      // Without room for every nested pane, keep the divider free and leave nested ratios alone.
+      minPrev = Math.min(MIN_PANE_SIZE, measuredTotalSize / 2)
+      maxPrev = measuredTotalSize - minPrev
+    } else {
+      // A nested side already below its minimum must not jump when the drag starts.
+      minPrev = Math.max(MIN_PANE_SIZE, Math.min(previousExtent.minimum, prevSize))
+      maxPrev =
+        measuredTotalSize - Math.max(MIN_PANE_SIZE, Math.min(followingExtent.minimum, nextSize))
+    }
+
     divider.setPointerCapture(e.pointerId)
     activePointerId = e.pointerId
     activePointerType = e.pointerType
@@ -214,6 +250,8 @@ export function attachDividerDrag(
     startPos = isVertical ? e.clientX : e.clientY
     prevEl = previousPane
     nextEl = nextPane
+    prevExtent = fitsMinimums ? previousExtent : null
+    nextExtent = fitsMinimums ? followingExtent : null
     prevInitialFlex = prevEl.style.flex
     nextInitialFlex = nextEl.style.flex
 
@@ -238,10 +276,7 @@ export function attachDividerDrag(
     const currentPos = isVertical ? e.clientX : e.clientY
     const delta = currentPos - startPos
 
-    const effectiveMinPaneSize = Math.min(MIN_PANE_SIZE, totalSize / 2)
-    const maxPrev = totalSize - effectiveMinPaneSize
-    // Tiny restored/SSH layouts cannot fit two minima; avoid negative flex from blindly clamping each side.
-    const newPrev = Math.min(Math.max(prevFlex + delta, effectiveMinPaneSize), maxPrev)
+    const newPrev = Math.min(Math.max(prevFlex + delta, minPrev), maxPrev)
     const newNext = totalSize - newPrev
 
     // Coalesce flex writes to one reflow per frame when pointer motion outruns paint.
@@ -255,17 +290,13 @@ export function attachDividerDrag(
   }
 
   const onDoubleClick = (): void => {
-    const prev = divider.previousElementSibling as HTMLElement | null
-    const next = divider.nextElementSibling as HTMLElement | null
-    if (!prev || !next) {
+    const split = divider.parentElement
+    const runRoot = split && findSameAxisRunRoot(split)
+    if (!runRoot || !equalizePaneSplitSizes(runRoot, getSplitDirection(runRoot))) {
       return
     }
 
-    prev.style.flex = '1 1 0%'
-    next.style.flex = '1 1 0%'
-
-    callbacks.refitPanesUnder(prev)
-    callbacks.refitPanesUnder(next)
+    callbacks.refitPanesUnder(runRoot)
     callbacks.onLayoutChanged?.()
     callbacks.onDividerRatiosCommitted?.()
   }

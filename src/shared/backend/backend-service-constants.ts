@@ -1,7 +1,8 @@
-import type { RuntimeRpcResponse } from '../remote-runtime/rpc/runtime-rpc-envelope'
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
 
+export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
 export const BACKEND_PORT_DELIVERY = 'backend:port'
 export const BACKEND_CONNECTION_CHANGED = 'backend:connectionChanged'
@@ -11,12 +12,7 @@ export const BACKEND_PUBLIC_USAGE_METHOD = 'usage.public'
 
 export type BackendConnectionPurpose = 'demand' | 'recovery'
 export type BackendSupervisorRole = 'usage' | 'runtime'
-export type BackendConnectionPhase =
-  | 'stopped'
-  | 'starting'
-  | 'ready'
-  | 'reconnecting'
-  | 'unavailable'
+type BackendConnectionPhase = 'stopped' | 'starting' | 'ready' | 'reconnecting' | 'unavailable'
 export type BackendConnectionState = {
   connected: boolean
   unavailable: boolean
@@ -29,12 +25,23 @@ export type BackendStartupProgressMessage = {
   stage: string
 }
 export type BackendDocumentRole = 'main' | 'space' | 'popout'
+export type BackendDocumentWindowKind =
+  | 'main'
+  | 'project'
+  | 'bot'
+  | 'workspace'
+  | 'tab'
+  | 'dashboard'
+  | 'space'
 export type BackendDocumentAdmission = {
   type: 'client'
   incarnation: string
   document: {
     id: string
+    documentId?: string
     role: BackendDocumentRole
+    kind: BackendDocumentWindowKind
+    windowId: number
     webContentsId: number
     windowKey: string
     trust: 'full' | 'companion'
@@ -55,28 +62,18 @@ export type BackendPortDelivery = {
   fatal?: boolean
 }
 export type BackendConnectionStatus = { connected: boolean; unavailable?: boolean }
-export type BackendConnectionDetail = { initial?: boolean; unavailable?: boolean }
+type BackendConnectionDetail = { initial?: boolean; unavailable?: boolean }
 export type BackendConnectionListener = (
   connected: boolean,
   detail?: BackendConnectionDetail
 ) => void
 
 export type UsageProviderKey = 'claudeUsage' | 'codexUsage' | 'openCodeUsage' | 'museUsage'
-export type UsageAction =
-  | 'getScanState'
-  | 'setEnabled'
-  | 'refresh'
-  | 'getSnapshot'
-  | 'getSummary'
-  | 'getDaily'
-  | 'getBreakdown'
-  | 'getRecentSessions'
 export type UsageCall = {
   method: string
   params?: unknown
 }
-export type BackendResponse = RuntimeRpcResponse<unknown>
-export type BackendService = 'usage' | 'runtime'
+type BackendService = 'usage' | 'runtime'
 
 export type BackendDesktopOwner = {
   pid: number
@@ -95,8 +92,12 @@ export type BackendBootstrap = {
   }
   appPath: string
   isPackaged: boolean
+  desktopPid?: number
   agentHookEndpointNamespace?: string
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
+  backendRestarted?: boolean
+  preferredSystemLanguages?: string[]
   wslHostsGate?: {
     state: 'open' | 'serve-only' | 'closed'
     policy: 'allow' | 'block' | 'missing' | null
@@ -106,7 +107,7 @@ export type BackendBootstrap = {
   desktopOwner?: BackendDesktopOwner
 }
 
-export const BACKEND_USAGE_CAPABILITIES = [
+const BACKEND_USAGE_CAPABILITIES = [
   'usage',
   'usage.catalog',
   'usage.claudeProfileDirs',
@@ -141,8 +142,11 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
     'runtime-cleanup': 64,
     'runtime-terminal': 256,
     'runtime-ipc': 256,
+    'runtime-control': 256,
     secrets: 64
-  }
+  },
+  maxWaiting: 4_096,
+  neverWait: ['runtime-subscribe']
 }
 
 export type AutomationUsageInput = {

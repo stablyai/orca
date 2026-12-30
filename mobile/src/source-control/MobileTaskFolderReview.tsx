@@ -57,6 +57,9 @@ type Member = { kind: string; repoId?: string; checkoutPath: string }
 const reviewMembers = new WeakMap<QueryKey, Member[]>()
 
 const taskStatusRefreshKey = (worktreeId: string) => userOpenKey('task-folder-status', worktreeId)
+// Per opened file: a tap that joins that file's in-flight read leaves no open behind for a later one.
+const taskDiffOpenKey = (worktreeId: string, root = '', path = '') =>
+  userOpenKey('task-folder-diff', worktreeId, JSON.stringify([root, path]))
 
 const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   family: 'git.taskFolderStatus',
@@ -88,7 +91,7 @@ const taskStatus = defineHostQuery<Record<string, never>, TaskStatus>({
   gcTime: 0,
   fetch: async (client, target, _input, _previous, { queryKey }) => {
     const worktree = `id:${target.worktree}`
-    // Only the user's Refresh or Retry may start a member's stopped WSL distro (E9).
+    // Only the user's Refresh or Retry may start a member's stopped WSL distro.
     const wake = takeUserOpen(taskStatusRefreshKey(target.worktree ?? ''))
     const info = await client.sendRequest('worktree.show', { worktree })
     if (!info.ok) {
@@ -174,7 +177,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
   const change = selected?.changes.find((c) => c.path === open?.path)
   const queryClient = useQueryClient()
   const diffKey = [...key, 'diff', open, selected?.statusToken ?? query.dataUpdatedAt]
-  const diffOpenKey = userOpenKey('task-folder-diff', worktreeId)
+  const diffOpenKey = taskDiffOpenKey(worktreeId, open?.root, open?.path)
   const diffEnabled = !!client && state === 'connected' && !!change
   const diff = useQuery({
     queryKey: diffKey,
@@ -182,7 +185,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
     retry: false,
     gcTime: 0,
     queryFn: async () => {
-      // Only the tap that opened the diff, or Refresh/Retry, may start a stopped WSL distro (E9).
+      // Only the tap that opened the diff, or Refresh/Retry, may start a stopped WSL distro.
       const wake = takeUserOpen(diffOpenKey)
       if (!client || !selected || !change) {
         return ''
@@ -239,6 +242,8 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
       ) {
         noteUserOpen(diffOpenKey)
         void queryClient.refetchQueries({ queryKey: diffKey, exact: true, type: 'active' })
+        // A refetch that joined a read already out never ran the queryFn; end the open so a later read stays passive.
+        takeUserOpen(diffOpenKey)
       }
     })
   }
@@ -267,7 +272,7 @@ export function MobileTaskFolderReview(props: MobileSourceControlPanelProps) {
           }
           onPress={() => {
             if (!active) {
-              noteUserOpen(diffOpenKey)
+              noteUserOpen(taskDiffOpenKey(worktreeId, r.rootPath, c.path))
             }
             setOpen(active ? null : { root: r.rootPath, path: c.path })
           }}

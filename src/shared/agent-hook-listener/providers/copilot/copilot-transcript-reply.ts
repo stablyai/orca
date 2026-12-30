@@ -1,5 +1,5 @@
-import { isRecord } from '../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { extractAssistantContentText, parseTranscriptRecord } from '../../transcript-entry-text'
+import { isPlainRecord } from '../../../validation/plain-record'
 
 /** One per backward scan of a Copilot events.jsonl. It returns '' at the current turn's start, so
  *  the scan stops there instead of taking an earlier turn's reply while this one is unflushed. */
@@ -13,7 +13,7 @@ export class CopilotReplyLineReader {
     if (!record || record.agentId !== undefined) {
       return undefined
     }
-    const data = isRecord(record.data) ? record.data : undefined
+    const data = isPlainRecord(record.data) ? record.data : undefined
     switch (record.type) {
       // A Fusion repair turn starts at its handoff, which writes no user.message.
       case 'user.message':

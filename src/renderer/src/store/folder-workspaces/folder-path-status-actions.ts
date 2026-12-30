@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { RepoSlice } from '../repos/repo-state'
 import {
   getFolderWorkspaceStatusRequestSnapshot,
@@ -12,8 +11,8 @@ import {
 import { readFolderWorkspacePathStatus } from './folder-workspace-path-status-read'
 
 export function createFolderPathStatusActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   RepoSlice,
   | 'getFolderWorkspacePathStatusCacheKey'

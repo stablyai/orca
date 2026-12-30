@@ -15,6 +15,10 @@ export function withBackgroundNoFsmonitorArgs(
     return args
   }
   const subcommand = args[subcommandIndex]
+  // Config reads never refresh the index. Injecting an override here hides the configured monitor.
+  if (subcommand === 'config') {
+    return args
+  }
   const shouldSkip =
     admissionTier === 'background' || ALWAYS_SKIP_FSMONITOR_SUBCOMMANDS.has(subcommand)
   if (!shouldSkip || hasLeadingGitConfig(args, subcommandIndex, FSMONITOR_CONFIG_KEY)) {

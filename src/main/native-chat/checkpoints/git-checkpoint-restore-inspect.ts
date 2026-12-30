@@ -1,6 +1,6 @@
 import { stat } from 'node:fs/promises'
 import path from 'node:path'
-import { toWindowsWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
 import { gitStreamStdout } from '../../git/command-runner/git-stream-stdout'
 import {
   buildCheckpointEnv,
@@ -9,6 +9,10 @@ import {
   type CheckpointGitTarget
 } from './git-checkpoint-env'
 import { isSafeWslHostPosixPath } from './git-checkpoint-file-identity'
+import { listUnopenedFolders } from './git-checkpoint-unread-files'
+
+// Ref names cannot contain spaces but can contain parentheses, e.g. `(heads/fix(ui))`.
+const SUBMODULE_DESCRIBE_SUFFIX = / \([^ ]+\)$/
 
 export function isPathWithinCheckpointRoot(
   root: string,
@@ -58,7 +62,7 @@ export async function listPopulatedSubmodules(target: CheckpointGitTarget): Prom
       continue
     }
     const raw = match[1]
-    const stripped = raw.replace(/ \([^()]+\)$/, '')
+    const stripped = raw.replace(SUBMODULE_DESCRIBE_SUFFIX, '')
     let resolved = resolveSubPath(raw)
     if (stripped !== raw && !(await pathExistsOnHost(resolved))) {
       resolved = resolveSubPath(stripped)
@@ -192,13 +196,57 @@ export async function listCheckpointGitlinkPaths(
   return gitlinks
 }
 
+/** Where the checkpoint's `.gitmodules` puts its submodules, or null when that cannot be read. */
+export async function listCheckpointSubmodulePaths(
+  target: CheckpointGitTarget,
+  commitOid: string
+): Promise<Set<string> | null> {
+  const run = (args: string[]) => runCheckpointGit(target, args, { allowNonZeroExit: true })
+  const [prefix, file, config] = await Promise.all([
+    run(['rev-parse', '--show-prefix']),
+    run(['ls-tree', '-z', '--full-tree', commitOid, '--', '.gitmodules']),
+    run([
+      'config',
+      '--blob',
+      `${commitOid}:.gitmodules`,
+      '-z',
+      '--get-regexp',
+      '^submodule\\..*\\.path$'
+    ])
+  ])
+  if (prefix.exitCode !== 0 || file.exitCode !== 0) {
+    return null
+  }
+  const paths = new Set<string>()
+  if (!file.stdout) {
+    return paths
+  }
+  // Exit 1 is either no submodule with a path or a file Git cannot parse; only the latter prints why.
+  if (config.exitCode !== 0 && (config.exitCode !== 1 || config.stderr.trim())) {
+    return null
+  }
+  const wslDistro = checkpointWslDistro(target.cwd, target.wslDistro)
+  const isPosix = Boolean(wslDistro && target.cwd.startsWith('/'))
+  const baseRoot = isPosix ? path.posix.resolve(target.cwd) : path.resolve(target.cwd)
+  const cwdFromTop = `/${prefix.stdout.replace(/\r?\n$/, '')}`
+  for (const record of config.stdout.split('\0')) {
+    const valueStart = record.indexOf('\n') + 1
+    if (valueStart === 0) {
+      continue
+    }
+    const fromCwd = path.posix.relative(cwdFromTop, `/${record.slice(valueStart)}`)
+    paths.add(isPosix ? path.posix.resolve(baseRoot, fromCwd) : path.resolve(baseRoot, fromCwd))
+  }
+  return paths
+}
+
 export type DiffFileEntry = {
   relFromTop: string
   expectedBlobOid: string | undefined
   srcMode: string
 }
 
-export function parseDiffFilesRaw(stdout: string): DiffFileEntry[] {
+function parseDiffFilesRaw(stdout: string): DiffFileEntry[] {
   const entries: DiffFileEntry[] = []
   const parts = stdout.split('\0')
   for (let i = 0; i + 1 < parts.length; i += 2) {
@@ -218,4 +266,47 @@ export function parseDiffFilesRaw(stdout: string): DiffFileEntry[] {
     entries.push({ relFromTop, expectedBlobOid, srcMode })
   }
   return entries
+}
+
+/** Read the checkpoint into the scratch index and list its files that differ on disk. */
+export async function listFilesChangedSinceCheckpoint(input: {
+  target: CheckpointGitTarget
+  commitOid: string
+  env: NodeJS.ProcessEnv
+  sparseCheckout: boolean
+  indexGitArgs: readonly string[]
+  worktreeGitArgs: readonly string[]
+}): Promise<DiffFileEntry[]> {
+  const { target, commitOid, env, indexGitArgs, worktreeGitArgs } = input
+  const readTreeArgs = input.sparseCheckout
+    ? [
+        ...indexGitArgs,
+        '-c',
+        'index.sparse=true',
+        '-c',
+        'advice.sparseIndexExpanded=false',
+        'read-tree',
+        '--reset',
+        commitOid
+      ]
+    : [...indexGitArgs, 'read-tree', commitOid]
+  await runCheckpointGit(target, readTreeArgs, { env, terminationBarrier: true })
+  // Refresh scratch-index stat data without running LFS clean filters so .git/lfs/objects never grows.
+  await runCheckpointGit(target, [...worktreeGitArgs, 'update-index', '-q', '--refresh'], {
+    env,
+    allowNonZeroExit: true,
+    terminationBarrier: true
+  })
+  const diffRaw = await runCheckpointGit(
+    target,
+    [...worktreeGitArgs, 'diff-files', '--raw', '-z', '--', '.'],
+    { env, allowNonZeroExit: true }
+  )
+  if (diffRaw.exitCode !== 0) {
+    throw new Error(
+      diffRaw.stderr.trim() || 'Could not inspect the workspace for checkpoint restore.'
+    )
+  }
+  await listUnopenedFolders({ target, env, gitArgs: worktreeGitArgs, stderr: diffRaw.stderr })
+  return parseDiffFilesRaw(diffRaw.stdout)
 }

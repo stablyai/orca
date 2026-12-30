@@ -1,5 +1,6 @@
 import React from 'react'
-import { AlertTriangle, ChevronDown, Loader2, Server, ServerOff } from 'lucide-react'
+import { AlertTriangle, ChevronDown, Server, ServerOff } from 'lucide-react'
+import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -44,7 +45,11 @@ function HostHeaderHealthIcon({
 }): React.JSX.Element | null {
   // Why: only surface states needing attention; healthy is the silent default.
   if (health === 'connecting') {
-    return <Loader2 className="size-3 shrink-0 animate-spin text-muted-foreground" />
+    return (
+      <span className="inline-flex shrink-0 text-muted-foreground">
+        <LoadingSpinner className="size-3" />
+      </span>
+    )
   }
   if (health === 'blocked' || health === 'error') {
     return <AlertTriangle className="size-3 shrink-0 text-destructive" />
@@ -145,7 +150,7 @@ export function HostSectionHeader({
           {row.vmState ? (
             <VmHostIcon state={row.vmState} muted={isSuspended} />
           ) : isDisconnected ? (
-            <ServerOff className="size-3.5 shrink-0 text-muted-foreground/80" />
+            <ServerOff className="size-3.5 shrink-0 text-muted-foreground opacity-80 forced-colors:opacity-100" />
           ) : (
             <Server className="size-3.5 shrink-0 text-muted-foreground" />
           )}

@@ -5,7 +5,7 @@ import type { GitBranchCompareSummary } from '../../../../../../shared/git/diff/
 import { isStageableStatusEntry } from '../../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { resolveDropdownItems } from '../panel/source-control-dropdown-items'
 import type { SourceControlRebaseModel } from '../panel/base-rebase-state'
-import { resolveCommitAreaPrimaryAction } from './source-control-primary-action'
+import { resolveCommitAreaPrimaryAction } from '@/lib/source-control/actions/source-control-primary-action'
 import { resolveCreatePrHeaderAction } from './primary-create-pr-intent-action'
 import { resolveVisibleCreatePrHeaderAction } from './create-pr-intent-state'
 import type { SourceControlEntryGroups } from '../../../../../../shared/source-control/listing/source-control-section-order'
@@ -29,6 +29,7 @@ export function useSourceControlActionModel({
   hostedReviewCreation,
   branchSummary,
   branchName,
+  hasCommits,
   canUseHostedReviewPushTarget,
   isCreatePrIntentInFlight,
   remoteStatus,
@@ -40,7 +41,6 @@ export function useSourceControlActionModel({
   hostedReviewReviewLabel,
   hasSuppressedGitHubPRState,
   conflictOperation,
-  effectiveBaseRef,
   rebaseMenu,
   suppressPullAfterRebase,
   divergedTwinsNextStep
@@ -59,6 +59,7 @@ export function useSourceControlActionModel({
   hostedReviewCreation: PrimaryInput['hostedReviewCreation']
   branchSummary: GitBranchCompareSummary | null
   branchName: string
+  hasCommits: boolean
   canUseHostedReviewPushTarget: boolean
   isCreatePrIntentInFlight: boolean
   remoteStatus: HeaderInput['upstreamStatus']
@@ -70,10 +71,9 @@ export function useSourceControlActionModel({
   hostedReviewReviewLabel: string
   hasSuppressedGitHubPRState: boolean
   conflictOperation: DropdownInput['conflictOperation']
-  effectiveBaseRef: string | null
   rebaseMenu: Pick<
     SourceControlRebaseModel,
-    'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
+    'rebaseBaseRef' | 'rebaseBehindCount' | 'rebaseBlockedByDirtyTree' | 'rebaseContinueState'
   >
   suppressPullAfterRebase: boolean
   divergedTwinsNextStep: PrimaryInput['divergedTwinsNextStep']
@@ -119,6 +119,7 @@ export function useSourceControlActionModel({
         branchCommitsAhead:
           branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
         hasCurrentBranch: Boolean(branchName),
+        hasCommits,
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
         isPrIntentInFlight: isCreatePrIntentInFlight,
         suppressPullAfterRebase,
@@ -145,6 +146,7 @@ export function useSourceControlActionModel({
       branchSummary?.commitsAhead,
       branchSummary?.status,
       branchName,
+      hasCommits,
       remoteStatusForActions,
       unresolvedConflictCount
     ]
@@ -228,7 +230,8 @@ export function useSourceControlActionModel({
       ? createPrHeaderAction
       : null
   const visibleCreatePrHeaderAction = resolveVisibleCreatePrHeaderAction({ createPrHeaderAction })
-  const { rebaseBehindCount, rebaseBlockedByDirtyTree, rebaseContinueState } = rebaseMenu
+  const { rebaseBaseRef, rebaseBehindCount, rebaseBlockedByDirtyTree, rebaseContinueState } =
+    rebaseMenu
   const dropdownItems = useMemo(
     () =>
       resolveDropdownItems({
@@ -250,8 +253,9 @@ export function useSourceControlActionModel({
         branchCommitsAhead:
           branchSummary?.status === 'ready' ? (branchSummary.commitsAhead ?? 0) : undefined,
         hasCurrentBranch: Boolean(branchName),
+        hasCommits,
         canPushLinkedReviewWithoutUpstream: canUseHostedReviewPushTarget,
-        rebaseBaseRef: effectiveBaseRef,
+        rebaseBaseRef,
         rebaseBehindCount,
         rebaseBlockedByDirtyTree,
         rebaseContinueReady: rebaseContinueState === 'ready',
@@ -287,7 +291,8 @@ export function useSourceControlActionModel({
       branchSummary?.commitsAhead,
       branchSummary?.status,
       branchName,
-      effectiveBaseRef,
+      hasCommits,
+      rebaseBaseRef,
       remoteStatusForActions,
       unresolvedConflictCount
     ]

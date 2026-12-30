@@ -1,6 +1,12 @@
 import { z } from 'zod'
+import { LINEAR_ISSUE_LIST_MAX_TEAM_IDS } from '../../linear/issue-attribute-filter'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import { OptionalFiniteNumber, OptionalString, requiredString } from '../rpc-param-primitives'
+import {
+  OptionalFiniteNumber,
+  OptionalString,
+  ClientWriteId,
+  requiredString
+} from '../rpc-param-primitives'
 
 export const VALID_CUSTOM_VIEW_MODELS = ['issue', 'project'] as const
 
@@ -37,6 +43,8 @@ export const SelectWorkspace = lazyZodSchema(() =>
 export const SearchIssues = lazyZodSchema(() =>
   z.object({
     query: requiredString('Missing query'),
+    filter: z.enum(['open', 'completed']).optional(),
+    teamIds: z.array(z.uuid()).max(LINEAR_ISSUE_LIST_MAX_TEAM_IDS).optional(),
     limit: OptionalFiniteNumber,
     workspaceId: OptionalString
   })
@@ -53,7 +61,8 @@ export const CreateIssue = lazyZodSchema(() =>
     stateId: OptionalString,
     priority: LinearPriority,
     assigneeId: z.union([z.string(), z.null()]).optional(),
-    labelIds: LinearLabelIds
+    labelIds: LinearLabelIds,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -68,7 +77,8 @@ export const IssueComment = lazyZodSchema(() =>
   z.object({
     issueId: requiredString('Issue ID is required'),
     body: requiredString('Comment body is required'),
-    workspaceId: OptionalString
+    workspaceId: OptionalString,
+    clientWriteId: ClientWriteId.optional()
   })
 )
 
@@ -142,10 +152,14 @@ export const IssueUpdate = lazyZodSchema(() =>
       stateId: OptionalString,
       title: OptionalString,
       description: z.string().optional(),
+      baseDescription: z.string().optional(),
+      unconfirmedDescriptions: z.array(z.string()).optional(),
       assigneeId: z.union([z.string(), z.null()]).optional(),
       estimate: z.union([z.number().int().min(0), z.null()]).optional(),
       priority: z.number().int().min(0).max(4).optional(),
       labelIds: z.array(z.string()).optional(),
+      addedLabelIds: z.array(z.string()).optional(),
+      removedLabelIds: z.array(z.string()).optional(),
       projectId: z.union([z.string(), z.null()]).optional()
     })
   })

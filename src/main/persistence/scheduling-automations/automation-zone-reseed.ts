@@ -1,3 +1,4 @@
+import type { ProfileLoadFindings } from '../loading-store/profile-loading/profile-load-findings'
 import type { Automation } from '../../../shared/automations/automation-definition'
 import type { AutomationStorageAuthority } from './automation-owner-projection'
 import { automationScheduleZone } from './automation-schedule-operations'
@@ -6,10 +7,15 @@ import {
   nextAutomationOccurrenceAfter
 } from '../../../shared/automations/scheduling/automation-schedule-occurrences'
 
+const MINUTE_MS = 60_000
+const HOUR_MS = 60 * MINUTE_MS
+
 /**
  * An automation read in a saved zone (a server's, or one its owner named) whose next run an older
- * Orca saved on the host clock: that run is not one of its occurrences. Re-seed it on the zone
- * instead of letting catch-up read it as a miss or a late run; no run is recorded.
+ * Orca saved on the host clock, or one that follows this computer's clock, saved before the
+ * computer changed zones: that run is not one of its occurrences. Re-seed it on the zone instead
+ * of letting catch-up read it as a miss or a late run. On this computer's clock the run keeps its
+ * day, so one whose hour already passed here is catch-up's to run or report.
  */
 export function reseedOffZoneNextRuns(
   automations: readonly Automation[],
@@ -20,17 +26,39 @@ export function reseedOffZoneNextRuns(
   const next = automations.map((automation) => {
     const { rrule, dtstart, nextRunAt } = automation
     const timezone = automationScheduleZone(automation, authority)
-    // On the host's own clock (a desktop's default zone) nothing was saved on another clock.
-    if (timezone === undefined) {
+    // On the host's own clock (a desktop's default zone) only a run still ahead can be off: the
+    // computer was in another zone. Catch-up settles a past one; a wait keeps its exact time.
+    if (timezone === undefined && (automation.once || nextRunAt <= now)) {
       return automation
     }
     try {
-      if (latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone) === nextRunAt) {
+      const upcoming = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
+      // On this computer's clock it has to be the very next one: 3 PM fits a schedule for 9 AM and 3 PM, too.
+      const occurrence =
+        timezone === undefined
+          ? upcoming
+          : latestAutomationOccurrenceAtOrBefore(rrule, dtstart, nextRunAt, timezone)
+      if (occurrence === nextRunAt) {
         return automation
       }
-      const reseeded = nextAutomationOccurrenceAfter(rrule, dtstart, now, timezone)
+      // The saved slot on this clock: old zones from UTC-10 to UTC+13 all fit in this one day.
+      const sameSlot =
+        timezone === undefined
+          ? nextAutomationOccurrenceAfter(
+              rrule,
+              dtstart,
+              nextRunAt - 10 * HOUR_MS + new Date(nextRunAt).getTimezoneOffset() * MINUTE_MS - 1
+            )
+          : upcoming
+      // With several runs a day the saved one can't be told apart: it keeps its time.
+      const severalADay =
+        timezone === undefined &&
+        nextAutomationOccurrenceAfter(rrule, dtstart, sameSlot) - sameSlot < 20 * HOUR_MS
+      if (severalADay || sameSlot === nextRunAt) {
+        return automation
+      }
       changed = true
-      return { ...automation, nextRunAt: reseeded }
+      return { ...automation, nextRunAt: sameSlot }
     } catch {
       // A schedule with no readable next run is the dispatcher's to report, as before.
       return automation
@@ -42,12 +70,15 @@ export function reseedOffZoneNextRuns(
 /** A loaded state with its off-zone next runs re-seeded; a moved run marks the load for saving. */
 export function reseedLoadedAutomationZones<T extends { automations?: Automation[] }>(
   state: T,
-  runtime: { storageAuthority: AutomationStorageAuthority; loadNeedsSave: boolean }
+  runtime: {
+    storageAuthority: AutomationStorageAuthority
+    load: Pick<ProfileLoadFindings, 'requestSave'>
+  }
 ): T {
   const reseed = reseedOffZoneNextRuns(state.automations ?? [], runtime.storageAuthority)
   if (!reseed.changed) {
     return state
   }
-  runtime.loadNeedsSave = true
+  runtime.load.requestSave()
   return { ...state, automations: reseed.automations }
 }

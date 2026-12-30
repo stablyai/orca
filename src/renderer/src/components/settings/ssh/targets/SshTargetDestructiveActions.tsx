@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState, type ReactNode } from 'react'
 
 import { useMountedRef } from '@/hooks/useMountedRef'
+import { SshHostAutomationsNotice } from '../../../sidebar/host-lifecycle/SshHostAutomationsNotice'
 import { SshDestructiveActionDialog } from './SshDestructiveActionDialog'
 import type { SshTargetBusyAction } from './ssh-target-action-state'
 import { useTranslate } from '@/i18n/use-translate'
@@ -177,7 +178,9 @@ export function SshTargetDestructiveActions({
         onConfirm={() =>
           runConfirmedTargetAction(pendingRemove, 'remove', onRemove, () => setPendingRemove(null))
         }
-      />
+      >
+        {pendingRemove ? <SshHostAutomationsNotice targetIds={[pendingRemove.id]} /> : null}
+      </SshDestructiveActionDialog>
 
       <SshDestructiveActionDialog
         open={!!pendingBulk}
@@ -231,7 +234,11 @@ export function SshTargetDestructiveActions({
           }
         }}
         onConfirm={runBulkRemove}
-      />
+      >
+        {pendingBulk ? (
+          <SshHostAutomationsNotice targetIds={pendingBulk.targets.map((target) => target.id)} />
+        ) : null}
+      </SshDestructiveActionDialog>
     </>
   )
 }

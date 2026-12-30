@@ -2,8 +2,6 @@ import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { cn } from '@/lib/class-names'
 import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { TerminalAgent } from '../../../../../shared/agent-status/identity/terminal-agent'
-import '../../sidebar/workspace-card/activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../../sidebar/workspace-card/identity/worktree-card-glyphs'
 import { ShellIcon } from '../../terminal/shells/ShellIcon'
 import {
@@ -13,7 +11,7 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 
 type TerminalTabLeadingIconProps = {
-  agent: TerminalAgent | null
+  agent: string | null
   activityStatus: TerminalTabActivityStatus
   shell: TerminalTab['shellOverride']
   showUnreadActivity: boolean
@@ -25,7 +23,7 @@ type TerminalTabLeadingIconProps = {
 }
 
 type TerminalTabAgentIdentityIconProps = {
-  agent: TerminalAgent
+  agent: string
   isActive: boolean
   className?: string
 }
@@ -67,6 +65,7 @@ export function TerminalTabLeadingIcon({
     return (
       <span
         data-testid="tab-activity-bell"
+        data-tab-activity-mark=""
         aria-label={t(
           'auto.components.tab.bar.TerminalTabLeadingIcon.7ab2964bea',
           'Unread agent completion'
@@ -85,6 +84,7 @@ export function TerminalTabLeadingIcon({
     return (
       <span
         data-testid="tab-agent-activity-indicator"
+        data-tab-activity-mark=""
         data-agent-activity-status={activityStatus}
         className="mr-1 inline-flex shrink-0 items-center gap-1"
       >
