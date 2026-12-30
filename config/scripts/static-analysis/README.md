@@ -193,6 +193,7 @@ The layers are:
 
 - renderer `lib/`, `store/`, `hooks/` and `runtime/`, below `components/` (except `components/ui/`) and
   `app-shell/app-commands`, `ipc-events` and `window-ownership`;
+- renderer `store/`, below `components/ui/` as well: the store draws nothing;
 - `src/main` code outside `ipc/`, below `src/main/ipc`. Start-up files that register the handlers are exempt:
   `startup/`, `backend/*-ipc-registration.ts` and `window/attach-main-window-services.ts`;
 - the finished `src/main` folders the script lists, such as `git/`, `daemon/` and `sqlite/`, below `runtime/`, `startup/`,
