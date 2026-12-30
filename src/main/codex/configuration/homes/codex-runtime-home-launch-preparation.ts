@@ -19,6 +19,7 @@ import { grantCodexSandboxReadOnManagedHome } from './codex-windows-sandbox-read
 import type { CodexLaunchConfigPreparation } from '../../hooks/installation/codex-hook-launch-preparation'
 import type { CodexSettingsPromotionHomes } from '../settings/config-settings-promotion'
 import { syncSystemConfigIntoManagedCodexHome } from '../settings/codex-config-mirror'
+import { isRemovedCodexHome } from '../../trust/project-trust/codex-project-trust-worker-client'
 
 export function createCodexRuntimeHomeLaunchPreparation(deps: {
   getRuntimeHome: () =>
@@ -54,7 +55,7 @@ export function createCodexRuntimeHomeLaunchPreparation(deps: {
           return true
         }
         if (!configResult) {
-          if (targetAccount) {
+          if (targetAccount || isRemovedCodexHome(mirrorHomes.runtimeHomePath)) {
             throw launchAccountFencedError()
           }
           try {

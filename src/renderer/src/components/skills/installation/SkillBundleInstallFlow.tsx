@@ -181,6 +181,11 @@ export function SkillBundleInstallFlow(props: {
         checked = operation.value
         setDestinationPreview(checked)
         if (checked.skills.some((skill) => CONFLICT_STATES.has(skill.currentState))) {
+          setReplaceSkillIds(new Set())
+          if (result) {
+            setSelectedSkillIds(new Set(requestedIds))
+            setResult(null)
+          }
           return
         }
       }
@@ -203,7 +208,23 @@ export function SkillBundleInstallFlow(props: {
               : ('keep-local' as const)
           }))
       })
-      if (operation.status === 'unsupported') {
+      if (operation.status === 'cancelled') {
+        setResult({
+          operationId,
+          packageId: checked.packageId,
+          versionId: checked.versionId,
+          bundleDigest: checked.bundleDigest,
+          status: 'cancelled',
+          skills: selectedSkills.map(({ id, name, digest }) => ({
+            skillId: id,
+            name,
+            digest,
+            status: 'cancelled',
+            placements: [],
+            errorCategory: 'skill-install-cancelled'
+          }))
+        })
+      } else if (operation.status === 'unsupported') {
         setError(operation.message)
       } else if (operation.status !== 'ok') {
         setError(

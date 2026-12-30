@@ -15,8 +15,13 @@ export const RECOVERY_COOLDOWN_MS = 15_000
 // Expire unreported attempts so panes without settlement cannot wedge recovery forever.
 export const RECOVERY_SETTLEMENT_TIMEOUT_MS = 31_000
 
-/** Only automatic retries obey settled-failure refusal; user, external lifecycle or new host process is new evidence. Host evidence still obeys the window cap; a user click skips it for one remount. */
-export type TerminalRecoveryTrigger = 'automatic' | 'user' | 'external' | 'host-evidence'
+/** Host evidence respects the pane cap. Backend restarts use their own backoff and spend no pane attempts. */
+export type TerminalRecoveryTrigger =
+  | 'automatic'
+  | 'user'
+  | 'external'
+  | 'host-evidence'
+  | 'backend-restarted'
 
 export type TerminalRecoveryRemountRequest = {
   reason: TerminalPaneRecoveryReason
@@ -93,7 +98,7 @@ export function admitTerminalRecoveryRemount(
   ) {
     return { admitted: false, declinedBy: 'stale-generation' }
   }
-  if (request.trigger === 'external' || !ledger) {
+  if (request.trigger === 'external' || request.trigger === 'backend-restarted' || !ledger) {
     return ADMITTED
   }
   const recent = recentAttempts(ledger, request.now)
@@ -153,7 +158,8 @@ export function nextTerminalRecoveryLedger(
   // Carried across supersession on purpose — see the window-cap note above.
   const carriedAttempts = previous ? recentAttempts(previous, request.now) : []
   return {
-    attemptedAt: [...carriedAttempts, request.now],
+    attemptedAt:
+      request.trigger === 'backend-restarted' ? carriedAttempts : [...carriedAttempts, request.now],
     generation: captureTabRecoveryGeneration(tab) + 1,
     outcome: 'pending',
     startedAt: request.now,

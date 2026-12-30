@@ -3,6 +3,7 @@ import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import {
   BotAgentSchema,
+  botLinearWorkspaces,
   botMemberSource,
   botSlackApps,
   withoutBotMember,
@@ -20,6 +21,7 @@ import {
 } from '../bots/automations/bot-cancelled-waits'
 import { withUnrecordedBotHomeAgents } from '../bots/chats/bot-home-of'
 import { OptionalBoolean, OptionalString, requiredString } from './rpc-param-primitives'
+import { Identifier } from './structured-agent-session/structured-agent-session-identifiers'
 import type { BotCreate, BotDelete, BotUpdate } from './bots-lifecycle-params'
 
 export * from './bots-lifecycle-params'
@@ -163,6 +165,7 @@ export const BotRoster = lazyZodSchema(() =>
 export const BotSessionStart = lazyZodSchema(() =>
   BotChat.extend({
     agent: BotAgentSchema.optional(),
+    tabGroupId: Identifier('Invalid group id').optional(),
     newChatId: z.string().min(1).max(128).optional()
   })
 )
@@ -320,6 +323,18 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
   }
   // People go with their server, company or app, as Slack's go with their workspace.
+  if (rest.linearWorkspaces || rest.linear !== undefined) {
+    const workspaceIds = botLinearWorkspaces(next).map((workspace) => workspace.workspaceId)
+    next.members = membersStillIn(next.members, 'linear', workspaceIds)
+  }
+  if (rest.github !== undefined) {
+    const removedIds = rest.github?.removedInstallationIds ?? []
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'github' ||
+        (rest.github !== null && !removedIds.includes(member.workspaceId ?? ''))
+    )
+  }
   if (rest.discordServers) {
     const guildIds = rest.discordServers.map((server) => server.guildId)
     next.members = membersStillIn(next.members, 'discord', guildIds)

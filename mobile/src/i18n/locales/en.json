@@ -6203,12 +6203,7 @@
       "mergePullRequestTitle": "Merge Pull Request",
       "updateItemTitle": "Update Item"
     },
-    "prFileDiff": {
-      "noTextChanges": "No text changes found.",
-      "showingDiffLines": "Showing first {{limit}} of {{total}} diff lines.",
-      "commentPlaceholder": "Add review comment",
-      "commentOnLine": "Comment on line {{line}}"
-    },
+    "prFileDiff": {},
     "smartSourceModes": {
       "smart": "Smart",
       "branch": "Branch",
@@ -6314,34 +6309,14 @@
       "moreActions": "More actions",
       "addCommentFailed": "Failed to add comment",
       "addLinearCommentFailed": "Failed to add Linear comment",
-      "addReviewCommentFailed": "Failed to add review comment",
       "copyLinkFailed": "Failed to copy link",
       "copyTextFailed": "Failed to copy text",
-      "createLinearSubIssueFailed": "Failed to create Linear sub-issue",
-      "createSubIssueFailed": "Failed to create sub-issue",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
       "linearSubIssueNotFound": "Sub-issue not found",
-      "loadAssigneesFailed": "Failed to load assignees",
-      "loadFileContentsFailed": "Failed to load file contents",
-      "loadFileContentsUnavailable": "Unable to load file contents for this pull request.",
-      "loadLabelsFailed": "Failed to load labels",
       "loadLinearSubIssueFailed": "Failed to load Linear sub-issue",
       "mergeFailed": "Failed to merge",
-      "missingPrHeadSha": "Unable to comment without the PR head SHA.",
-      "refreshChecksFailed": "Failed to refresh checks",
-      "reopenThreadFailed": "Failed to reopen thread",
-      "replyFailed": "Failed to reply",
-      "requestReviewersFailed": "Failed to request reviewers",
-      "rerunChecksFailed": "Failed to rerun checks",
-      "resolveThreadFailed": "Failed to resolve thread",
-      "syncViewedStateFailed": "Failed to sync viewed state with GitHub.",
-      "syncViewedStateUnavailable": "Unable to sync viewed state for this pull request.",
-      "updateGitHubIssueFailed": "Failed to update GitHub issue",
-      "updateGitHubPullRequestFailed": "Failed to update GitHub pull request",
       "updateGitLabItemFailed": "Failed to update GitLab item",
       "updateLinearIssueFailed": "Failed to update Linear issue",
-      "updateReviewThreadFailed": "Failed to update review thread",
-      "updateViewedStateFailed": "Failed to update viewed state",
       "openWorkspace": "Open workspace"
     },
     "itemDetailContent": {
@@ -6361,39 +6336,10 @@
       "checksUnresolved": "Unresolved"
     },
     "itemFieldEditors": {
-      "title": "Title",
-      "saveTitle": "Save title",
-      "labels": "Labels",
-      "none": "None",
-      "loadingLabels": "Loading labels...",
-      "noLabels": "No labels in this repository.",
-      "addLabels": "Add labels, comma separated",
-      "removeLabels": "Remove labels, comma separated",
-      "updateLabels": "Update labels",
-      "assignees": "Assignees",
-      "loadingAssignees": "Loading assignees...",
-      "noAssignableUsers": "No assignable users found for this repository.",
-      "addUsernames": "Add usernames, comma separated",
-      "removeUsernames": "Remove usernames, comma separated",
-      "updateAssignees": "Update assignees"
+      "none": "None"
     },
     "itemReviewSections": {
-      "descriptionPlaceholder": "Description",
-      "saveDescription": "Save description",
-      "noDescription": "No description.",
-      "reviewersTitle": "Reviewers",
-      "noReviewersRequested": "No reviewers requested.",
-      "loadingReviewers": "Loading reviewers...",
-      "noReviewerSuggestions": "No reviewer suggestions found.",
-      "reviewersPlaceholder": "Request reviewers",
-      "requestReview": "Request review",
-      "changedFilesTitle": "Changed files",
-      "hideFile": "Hide",
-      "viewFile": "View",
-      "markUnviewed": "Mark unviewed",
-      "markViewed": "Mark viewed",
-      "binaryFile": "Binary file.",
-      "fileContentsUnavailable": "File contents unavailable."
+      "noDescription": "No description."
     },
     "linearList": {
       "changeStatusFrom": "Change status from {{status}}"
@@ -6434,11 +6380,7 @@
       "noComments": "No comments.",
       "resolvedThreadBy": "Resolved thread by {{author}}",
       "resolvedCommentBy": "Resolved comment by {{author}}",
-      "show": "Show",
-      "editComment": "Edit comment",
-      "reopenThread": "Reopen thread",
-      "resolveThread": "Resolve thread",
-      "reply": "Reply"
+      "show": "Show"
     },
     "projectDetailDrawer": {
       "repositoryNotInOrca": "Repository not in Orca",
@@ -6452,11 +6394,6 @@
       "draftIssue": "Draft issue",
       "projectItem": "Project item",
       "status": "Status",
-      "issueType": "Issue type",
-      "noType": "No type",
-      "loadingIssueTypes": "Loading issue types...",
-      "noIssueTypes": "No issue types configured for this repository.",
-      "clearType": "Clear type",
       "createWorkspace": "Create Workspace",
       "workspaceCreationRequirement": "Workspaces can only be created from GitHub issues and pull requests.",
       "copyGitHubLink": "Copy GitHub link",
@@ -6468,51 +6405,13 @@
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
     },
-    "projectFieldEditors": {
-      "projectFields": "Project fields",
-      "invalidNumber": "Enter a valid number.",
-      "invalidDate": "Enter a date as YYYY-MM-DD.",
-      "noIterations": "No iterations available.",
-      "completedIteration": "Completed · {{startDate}} · {{duration}}d",
-      "upcomingIteration": "Current & upcoming · {{startDate}} · {{duration}}d",
-      "datePlaceholder": "YYYY-MM-DD",
-      "numberPlaceholder": "Number",
-      "textPlaceholder": "Text",
-      "saveField": "Save field",
-      "clearField": "Clear field"
-    },
+    "projectFieldEditors": {},
     "projectMetadataEditors": {
-      "labels": "Labels",
-      "none": "None",
-      "loadingLabels": "Loading labels...",
-      "noLabels": "No labels in this repository.",
-      "assignees": "Assignees",
-      "loadingAssignees": "Loading assignees...",
-      "noAssignableUsers": "No assignable users found for this repository.",
       "title": "Title",
-      "saveTitle": "Save title",
       "description": "Description",
-      "saveDescription": "Save description",
       "noDescription": "No description."
     },
-    "projectReviewPanels": {
-      "reviewers": "Reviewers",
-      "noReviewers": "No reviewers requested.",
-      "loadingReviewers": "Loading reviewers...",
-      "noSuggestions": "No reviewer suggestions found.",
-      "requestReviewers": "Request reviewers",
-      "requestReview": "Request review",
-      "checks": "Checks",
-      "rerunAll": "Rerun all",
-      "noChecks": "No checks found.",
-      "changedFiles": "Changed files",
-      "hideFile": "Hide",
-      "viewFile": "View",
-      "markUnviewed": "Mark unviewed",
-      "markViewed": "Mark viewed",
-      "binaryFile": "Binary file.",
-      "fileUnavailable": "File contents unavailable."
-    },
+    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "All repositories",
       "upstreamSource": "Upstream · {{slug}}",
@@ -6581,9 +6480,6 @@
     "detailCommentRenderers": {
       "commentPlaceholder": "Add a comment",
       "sendComment": "Send comment",
-      "reopenThread": "Reopen thread",
-      "resolveThread": "Resolve thread",
-      "reply": "Reply",
       "comments_one": "{{count}} comment",
       "comments_other": "{{count}} comments",
       "resolvedThreadBy": "Resolved thread by {{author}}",
@@ -6716,7 +6612,6 @@
     "runtimeHydration": {
       "loadFailed": "Failed to load Tasks settings"
     },
-    "rerunUnsuccessful": "Retry checks",
     "searchControl": {
       "viewPlaceholder": "Search this view",
       "pullRequestsPlaceholder": "Search pull requests",
@@ -6794,28 +6689,21 @@
       "loadLinearContextFailed": "Failed to load Linear context",
       "loadMoreGitHubTasksFailed": "Failed to load more GitHub tasks",
       "loadTasksFailed": "Failed to load tasks",
-      "updateIssueSourceFailed": "Failed to update issue source"
+      "updateIssueSourceFailed": "Failed to update issue source",
+      "selectLinearTeam": "Select a Linear team first."
     },
     "projectBoard": {
       "addProjectFailed": "Failed to add project.",
       "addRepoBeforeCreateWorkspace": "Add the project item repository to Orca before creating a workspace.",
-      "commentNotDeletableOnMobile": "This project comment cannot be deleted from mobile.",
-      "commentNotEditableOnMobile": "This project comment cannot be edited from mobile.",
-      "deleteCommentFailed": "Failed to delete comment",
-      "editCommentFailed": "Failed to edit comment",
       "expectedProjectUrlOrOwnerNumber": "Expected a project URL or owner/number.",
-      "issueTypeNotEditableOnMobile": "This project issue type cannot be edited from mobile.",
       "itemNotEditableOnMobile": "This project item cannot be edited from mobile.",
-      "loadIssueTypesFailed": "Failed to load issue types",
       "loadProjectViewFailed": "Failed to load project view",
       "mergePullRequestFailed": "Failed to merge pull request",
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
       "updateGitHubItemFailed": "Failed to update GitHub item",
       "updateGitHubStatusFailed": "Failed to update GitHub status",
-      "updateIssueTypeFailed": "Failed to update issue type",
       "updateItemFailed": "Failed to update item",
-      "updateProjectFieldFailed": "Failed to update project field",
       "updateStatusFailed": "Failed to update status"
     },
     "workspaceCreationErrors": {
@@ -6825,7 +6713,6 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgent",
-      "noReviewers": "No reviewers",
       "closePullRequestTitle": "Close Pull Request",
       "closePrConfirm": "Close PR #{{number}}?",
       "closePrLabel": "Close PR",
@@ -9517,6 +9404,8 @@
       }
     },
     "failures": {
+      "agentDisabledWithAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. Available agents on this host: {{agents}}.",
+      "agentDisabledNoAlternatives": "Bot agent \"{{agent}}\" is turned off in Agent settings on this host. No runnable bot agents are currently available on this host.",
       "itemsReadOnly": "This Orca is older than the one that last changed your items. Update Orca to edit them.",
       "lookUnfinished": "The last look didn't finish.",
       "lookTimedOut": "The last look was stopped after {{minutes}} min.",
@@ -9954,6 +9843,7 @@
       "resultsToLinear": "A Linear issue",
       "resultsToNone": "Nowhere",
       "channelPlaceholder": "#channel or a Slack link",
+      "anyChannelPlaceholder": "Name of a channel or group",
       "channelLabel": "Channel",
       "linearIssuePlaceholder": "Issue key (e.g. ENG-123) or a Linear link",
       "linearIssueLabel": "Linear issue",
@@ -10843,7 +10733,8 @@
       "tryAgain": "Try again",
       "companyRule": "Can’t open {{name}}",
       "companyRuleDetail": "Your company doesn’t allow opening it from a phone.",
-      "online": "Online"
+      "online": "Online",
+      "updateNeeded": "Some computers need an Orca update to show up here."
     }
   },
   "github": {
