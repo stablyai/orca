@@ -8,7 +8,6 @@ import {
 } from '../../../../../shared/repository/repo-host-identity'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { isClipboardTextByteLengthOverLimit } from '../../../../../shared/clipboard/clipboard-text'
-import { pickProjectIconRepo } from '#shared/sidebar-list/sections/project-icon-rank'
 import type { ExecutionHostRegistryEntry } from '../../../../../shared/execution-host/execution-host-registry-entry'
 import {
   getExecutionHostLabel,
@@ -16,8 +15,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
+import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
+import { createProjectIconRepoLookup } from '#shared/sidebar-list/sections/project-icon-repo'
 import {
   buildProjectGroupingIndex,
+  getProjectGroupingForRepo,
   isCheckoutScopedProjectSetup
 } from '../../../../../shared/sidebar-list/sections/project-section-grouping'
 import {
@@ -43,6 +45,8 @@ export type NewWorkspaceProjectOption =
       displayName: string
       badgeColor: string
       repo?: Repo
+      /** The checkout whose icon the sidebar draws for this project; only for display. */
+      iconRepo?: Repo
       detail: string
       checkout?: NewWorkspaceProjectCheckout
     }
@@ -147,16 +151,18 @@ export function buildNewWorkspaceProjectOptions(
       (readySetupCountsByProjectId.get(setup.projectId) ?? 0) + 1
     )
     const existingRepresentative = representativeRepoByProjectId.get(setup.projectId)
-    const representative = pickProjectIconRepo(
-      existingRepresentative,
-      eligibleRepo,
-      setup.hostId === LOCAL_EXECUTION_HOST_ID
-    )
-    representativeRepoByProjectId.set(setup.projectId, representative)
+    if (!existingRepresentative || setup.hostId === LOCAL_EXECUTION_HOST_ID) {
+      representativeRepoByProjectId.set(setup.projectId, eligibleRepo)
+    }
     const directories = setupDirectoriesByProjectId.get(setup.projectId) ?? []
     directories.push({ path: setup.path, hostId: setup.hostId })
     setupDirectoriesByProjectId.set(setup.projectId, directories)
   }
+
+  const repoMap = getIndexedRepoMap(eligibleRepos)
+  const getProjectIconRepo = createProjectIconRepoLookup(eligibleRepos, repoMap, groupingIndex)
+  const iconRepoFor = (repo: Repo | undefined): Repo | undefined =>
+    repo && getProjectIconRepo(getProjectGroupingForRepo(repo.id, repoMap, groupingIndex).key)
 
   const options = projects
     .filter((project) => (readySetupCountsByProjectId.get(project.id) ?? 0) > 0)
@@ -167,6 +173,7 @@ export function buildNewWorkspaceProjectOptions(
       displayName: project.displayName,
       badgeColor: project.badgeColor,
       repo: representativeRepoByProjectId.get(project.id),
+      iconRepo: iconRepoFor(representativeRepoByProjectId.get(project.id)),
       detail: getProjectDetail(project, readySetupCountsByProjectId.get(project.id) ?? 0),
       detailSource: project.providerIdentity ? ('provider' as const) : ('generic' as const)
     }))

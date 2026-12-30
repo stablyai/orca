@@ -20,7 +20,6 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { getSelectedNewWorkspaceProjectOptionId } from '@/lib/workspace/creation/new-workspace-project-options'
-import { newWorkspaceManageProjectsRepoId } from '@/lib/workspace/creation/new-workspace-manage-projects'
 import { resolveComposerAddProjectDefaultHostId } from '../project-selection/composer-add-project-default-host'
 import type { EphemeralVmRecipeOption } from '../run-target/run-target-options'
 import type { NeedsSetupProjectHostOption } from '../../../lib/workspace/creation/project-host-setup-options'
@@ -53,7 +52,6 @@ type NewWorkspaceComposerProjectSectionProps = ComposerRunTargetProps &
     NewWorkspaceComposerCardProps,
     | 'projectOptions'
     | 'selectedProjectId'
-    | 'selectedRepo'
     | 'onProjectChange'
     | 'projectError'
     | 'showAddProjectButton'
@@ -89,7 +87,6 @@ export function NewWorkspaceComposerProjectSection(
     startPage,
     projectOptions = EMPTY_PROJECT_OPTIONS,
     selectedProjectId = null,
-    selectedRepo,
     onProjectChange,
     projectError,
     showAddProjectButton = true,
@@ -166,10 +163,7 @@ export function NewWorkspaceComposerProjectSection(
     onAddProject: comboboxAddProjectMenu ? undefined : onAddProject,
     onManageProjects: () =>
       onManageProjects(
-        newWorkspaceManageProjectsRepoId(
-          selectedRepo?.id,
-          selectedProjectOption?.kind === 'project' ? (selectedProjectOption.repo?.id ?? null) : null
-        )
+        selectedProjectOption?.kind === 'project' ? (selectedProjectOption.repo?.id ?? null) : null
       ),
     addProjectMenu: comboboxAddProjectMenu,
     invalid: Boolean(projectError),

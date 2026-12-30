@@ -2,7 +2,13 @@ import { isRepoHiddenFromProjects } from '../../project/catalog/hidden-projects'
 import type { Repo } from '../../repository/repo-types'
 import { getProjectGroupingForRepo, type ProjectGroupingIndex } from './project-section-grouping'
 
-import { projectIconRank } from './project-icon-rank'
+// Detection sets only images, and a picked favicon looks like a detected one; null is a Reset to letters.
+function iconRank({ repoIcon }: Repo): number {
+  if (repoIcon === undefined) {
+    return 0
+  }
+  return repoIcon?.type !== 'image' || repoIcon.source === 'upload' ? 2 : 1
+}
 
 /** The checkout whose icon a merged project header draws, filtered out or not (#47096); built in one pass on first call. */
 export function createProjectIconRepoLookup(
@@ -19,7 +25,7 @@ export function createProjectIconRepoLookup(
       }
       const { key } = getProjectGroupingForRepo(repo.id, repoMap, projectIndex)
       const current = built.get(key)
-      if (!current || projectIconRank(repo) > projectIconRank(current)) {
+      if (!current || iconRank(repo) > iconRank(current)) {
         built.set(key, repo)
       }
     }
