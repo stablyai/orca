@@ -414,8 +414,8 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
   [
     'PowerShell backticks at a line end inside quotes, which are text',
     'powershell',
-    ["echo 'keep `", "  literal' `", '  next', 'echo "a `', 'b"', 'dir'],
-    'echo \'keep `; literal\' next; echo "a `; b"; dir'
+    ["echo 'keep `", "  literal' `", '  next', 'echo "a `', 'b"', "echo 'user@'"],
+    "echo 'keep `; literal' next; echo \"a `; b\"; echo 'user@'"
   ],
   [
     'PowerShell curly quotes and text after `--%`',
