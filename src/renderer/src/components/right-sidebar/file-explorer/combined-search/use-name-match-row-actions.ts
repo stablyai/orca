@@ -12,6 +12,10 @@ import { getFileExplorerOperationExecutionHostId } from '@/lib/files/explorer/fi
 import { formatFileExplorerPathsForClipboard } from '../selection/file-explorer-selection'
 import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { appStoreActions } from '@/store/actions'
+import {
+  isRevealTargetHidden,
+  notifyHiddenInlineTarget
+} from '../navigation/file-explorer-reveal-exclusions'
 
 export type NameMatchRowActions = {
   open: (node: TreeNode, permanent: boolean) => void
@@ -38,6 +42,7 @@ function withoutTrailingSeparators(path: string): string {
 /** Tree actions for flat name rows; anything that edits inline first clears the query and reveals the row. */
 export function useNameMatchRowActions({
   activeWorktreeId,
+  worktreePath,
   searchActive,
   clearSearch,
   pathOwner,
@@ -53,6 +58,7 @@ export function useNameMatchRowActions({
   requestDelete
 }: {
   activeWorktreeId: string | null
+  worktreePath: string | null
   searchActive: boolean
   clearSearch: () => void
   pathOwner: LocalPathOpenOwner
@@ -87,10 +93,20 @@ export function useNameMatchRowActions({
       if (!activeWorktreeId) {
         return
       }
+      if (
+        isRevealTargetHidden(
+          path,
+          worktreePath,
+          useAppStore.getState().settings?.fileExplorerExcludePatterns
+        )
+      ) {
+        notifyHiddenInlineTarget()
+        return
+      }
       clearSearch()
       revealInExplorer(activeWorktreeId, path, { owner: actionOwner, run })
     },
-    [actionOwner, activeWorktreeId, clearSearch, revealInExplorer]
+    [actionOwner, activeWorktreeId, clearSearch, revealInExplorer, worktreePath]
   )
 
   const open = useCallback(

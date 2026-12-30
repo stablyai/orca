@@ -277,6 +277,7 @@ function FileExplorerFiles({ owner }: { owner: FileExplorerOperationOwner }): Re
 
   const nameRowActions = useNameMatchRowActions({
     activeWorktreeId,
+    worktreePath,
     searchActive,
     clearSearch,
     pathOwner: openInOwner,

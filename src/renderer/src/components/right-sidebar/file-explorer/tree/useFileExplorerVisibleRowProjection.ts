@@ -1,6 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isDotfileRelativePath } from '#shared/file-access/cross-platform-path'
+import {
+  createFileExplorerExclusionMatcher,
+  isFileExplorerPathExcluded,
+  type FileExplorerExclusionMatcher
+} from './file-explorer-exclusions'
 import type { DirCache, TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import {
   createFileExplorerRowProjectionFromParts,
@@ -25,6 +30,7 @@ type VisibleFileExplorerRowProjectionOptions = {
   compactFolders: boolean
   editingPath?: string
   ignoredSet: Set<string>
+  isExcluded?: FileExplorerExclusionMatcher
   showDotfiles: boolean
   showGitIgnoredFiles: boolean
 }
@@ -95,12 +101,16 @@ export function createVisibleFileExplorerRowProjection(
   const { dirCache, expanded, worktreePath, displayRootPath = worktreePath } = input
   const visibleFlatRows: VisibleExplorerRow[] = []
   const compactedLevels = new Map<string, number>()
+  const pageEnds = new Map<string, number>()
   const rowsByPath = new Map<string, TreeNode>()
   if (!worktreePath) {
     return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath)
   }
   const shouldHideRow = (row: TreeNode): boolean => {
     if (!options.showDotfiles && isDotfileRelativePath(row.relativePath, worktreePath)) {
+      return true
+    }
+    if (options.isExcluded?.(row)) {
       return true
     }
     return !options.showGitIgnoredFiles && isPathIgnored(options.ignoredSet, row.relativePath)
@@ -111,10 +121,14 @@ export function createVisibleFileExplorerRowProjection(
     if (!cached?.children) {
       return
     }
+    let lastChildIndex = -1
+    let pageHasVisibleRow = false
     for (const row of listedChildren(cached.children, options.showGitIgnoredFiles)) {
       if (shouldHideRow(row)) {
         continue
       }
+      lastChildIndex = visibleFlatRows.length
+      pageHasVisibleRow ||= !cached.lastPagePaths || cached.lastPagePaths.has(row.path)
       rowsByPath.set(row.path, row)
       if (!row.isDirectory) {
         visibleFlatRows.push(row)
@@ -166,12 +180,23 @@ export function createVisibleFileExplorerRowProjection(
         visitChildren(tail.path, hidden)
       }
     }
+    if (cached.more) {
+      pageEnds.set(parentPath, pageHasVisibleRow ? lastChildIndex : -1)
+    }
   }
-  if (displayRootPath) {
+  if (
+    displayRootPath &&
+    !isFileExplorerPathExcluded(displayRootPath, worktreePath, options.isExcluded)
+  ) {
     visitChildren(displayRootPath, 0)
   }
 
-  return createFileExplorerRowProjectionFromParts(visibleFlatRows, rowsByPath, compactedLevels)
+  return createFileExplorerRowProjectionFromParts(
+    visibleFlatRows,
+    rowsByPath,
+    compactedLevels,
+    pageEnds
+  )
 }
 
 /** Retain equal path-list identity across dirCache wave commits to avoid repeated uncancellable whole-tree ignore queries. */
@@ -207,6 +232,14 @@ export function useFileExplorerVisibleRowProjection(
   const showGitIgnoredFiles = useAppStoreKey(
     'settings',
     (settings) => settings?.showGitIgnoredFiles ?? true
+  )
+  const excludePatterns = useAppStoreKey(
+    'settings',
+    (settings) => settings?.fileExplorerExcludePatterns ?? ''
+  )
+  const isExcluded = useMemo(
+    () => createFileExplorerExclusionMatcher(excludePatterns, worktreePath),
+    [excludePatterns, worktreePath]
   )
   const updateSettings = appStoreActions.updateSettings
   const rebuiltRelativePaths = useMemo(
@@ -253,6 +286,7 @@ export function useFileExplorerVisibleRowProjection(
           compactFolders,
           editingPath,
           ignoredSet,
+          isExcluded,
           showDotfiles,
           showGitIgnoredFiles
         }
@@ -261,6 +295,7 @@ export function useFileExplorerVisibleRowProjection(
       dirCache,
       expanded,
       ignoredSet,
+      isExcluded,
       compactFolders,
       editingPath,
       showDotfiles,

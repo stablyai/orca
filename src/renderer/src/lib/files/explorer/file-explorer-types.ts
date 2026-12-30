@@ -48,6 +48,8 @@ export type DirCache = {
   operationOwner?: FileExplorerOperationOwner
   /** Present while the host holds entries not yet listed here. */
   more?: FileExplorerDirMore
+  /** Entries added by the last page, before sorting, so a fully hidden page can pause scrolling. */
+  lastPagePaths?: ReadonlySet<string>
   /** Listed in pages because it is too big for one remote reply; a refresh pages straight away. */
   paged?: true
   /** Listed through a project folder link that leads out of the project. */

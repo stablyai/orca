@@ -6,7 +6,7 @@ import {
   pathSegmentsMatch,
   toWildmatchBytes,
   type GlobSegment
-} from './gitignore-glob'
+} from '#shared/file-listing/gitignore-glob'
 
 export type NestedRepoDirectoryEntry = {
   name: string
