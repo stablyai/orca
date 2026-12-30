@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
+import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
 import {
   accountsSnapshotKey,
@@ -9,6 +9,7 @@ import { retainHostConnectionInvalidation } from '../query/host-connection-inval
 import { retainHostEventRouter } from '../query/host-event-router'
 import { keepNativeHostQueries } from '../query/native-query-persistence'
 import { connectivityHandoffs } from '../transport/connection/connectivity-handoff'
+import { useRpcClientContext } from '../transport/connection/client-context'
 import { usePrimeHosts } from '../transport/connection/host-client-hooks'
 import {
   createHomeAutoConnectStallState,
@@ -20,11 +21,6 @@ import {
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { HostCatalogEntry, HostProfile } from '../host-catalog/host-profile'
-import {
-  applyHostUserDisconnects,
-  getHostUserDisconnectRevision,
-  subscribeHostUserDisconnectRevision
-} from '../host-catalog/host-user-disconnect'
 import { recomputeOn } from '../hooks/recompute-on'
 import { useAllHostClients } from '../transport/connection/use-all-host-clients'
 import {
@@ -73,6 +69,40 @@ function wireMobileHomeHostSubscriptions(
   }
 }
 
+/** The loaded profiles learn of a Disconnect only at the next reload. */
+function useHostsWithUserDisconnects(hosts: HostProfile[]): HostProfile[] {
+  const context = useRpcClientContext()
+  const [disconnects, disconnectMissed] = useReducer((count: number) => count + 1, 0)
+  const effectiveHosts = useMemo(
+    () =>
+      recomputeOn([disconnects], () => {
+        const isMissing = (host: HostProfile): boolean =>
+          !host.userDisconnected && context.isUserDisconnected(host.id)
+        return hosts.some(isMissing)
+          ? hosts.map((host) => (isMissing(host) ? { ...host, userDisconnected: true } : host))
+          : hosts
+      }),
+    [context, disconnects, hosts]
+  )
+  useEffect(() => {
+    const wanted = effectiveHosts.filter((host) => !host.userDisconnected)
+    const stops = wanted.map(({ id }) => {
+      // A Connect must not count: shrinking Home's auto-connect set would close another live computer.
+      const check = (): void => {
+        if (context.isUserDisconnected(id)) {
+          disconnectMissed()
+        }
+      }
+      const stop = context.subscribeHostState(id, check)
+      // One may have landed between the render and this subscription.
+      check()
+      return stop
+    })
+    return () => stops.forEach((stop) => stop())
+  }, [context, effectiveHosts])
+  return effectiveHosts
+}
+
 export function useMobileHomeHostConnections(
   hosts: HostProfile[],
   hostCatalog: HostCatalogEntry[]
@@ -83,15 +113,7 @@ export function useMobileHomeHostConnections(
   const [hostLastConnected, setHostLastConnected] = useState<Record<string, number | null>>({})
   const [stallState, setStallState] = useState(createHomeAutoConnectStallState)
   const hostIds = useMemo(() => hosts.map((host) => host.id), [hosts])
-  const disconnectRevision = useSyncExternalStore(
-    subscribeHostUserDisconnectRevision,
-    getHostUserDisconnectRevision,
-    getHostUserDisconnectRevision
-  )
-  const effectiveHosts = useMemo(
-    () => recomputeOn([disconnectRevision], () => applyHostUserDisconnects(hosts)),
-    [hosts, disconnectRevision]
-  )
+  const effectiveHosts = useHostsWithUserDisconnects(hosts)
   // Keep identity stable when stall changes do not alter the admitted auto-connect set.
   const autoConnectHostKey = useMemo(
     () =>
