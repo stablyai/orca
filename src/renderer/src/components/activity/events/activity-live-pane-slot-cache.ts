@@ -70,7 +70,7 @@ export type CachedActivityEventsResult = {
   hasAliasedOrDuplicatePaneKey: boolean
 }
 
-export type LiveSlotIndexHost = {
+type LiveSlotIndexHost = {
   live: Map<string, LivePaneCacheSlot>
   liveByTabId: Map<string, Set<string>>
 }

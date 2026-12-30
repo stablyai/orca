@@ -26,7 +26,7 @@ export function mergePaneCwdFromOsc7(
 }
 
 /** Drops the pre-bind lookup metadata once a split either binds or definitively fails. */
-export function clearPaneCwdDeferredSpawn(
+function clearPaneCwdDeferredSpawn(
   existing: PaneCwdEntry | undefined,
   expectedPendingCwd?: Promise<string>
 ): PaneCwdEntry | undefined {

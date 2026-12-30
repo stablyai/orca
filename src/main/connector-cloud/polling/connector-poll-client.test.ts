@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { z } from 'zod'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import type { Delivery } from '../../external-conversations/external-conversation-types'
 import {
@@ -8,7 +9,8 @@ import {
   SERVER_NOW,
   settle
 } from './connector-poll-client.test-fixture'
-import { FAKE_BOT, fakeSeam } from '../fake-connector-seam.test-fixture'
+import { ConnectorCloud } from '../connector-cloud'
+import { FAKE_BOT, fakeMachine, fakeSeam } from '../fake-connector-seam.test-fixture'
 
 const h = pollClientHarness()
 const { startClient, poll } = h
@@ -98,6 +100,104 @@ describe('ConnectorPollClient', () => {
     await settle(6_000)
     await expect(late).resolves.toEqual([])
     client.stop()
+  })
+
+  describe('a call that moved a bot here', () => {
+    const MOVED = { status: 200, body: {}, headers: { 'x-orca-bot-moved': '1' } }
+    const slackOf = (bot: string) => `/v1/connector/bots/${bot}/slack`
+    const start = async (markHellos = false) => {
+      const seam = fakeSeam()
+      const state = { account: 'ada' }
+      h.fake.signedIn.add('grace')
+      const cloud = new ConnectorCloud({
+        userDataPath: h.userDataPath,
+        machine: fakeMachine(() => seam),
+        origin: h.fake.origin,
+        account: () => state.account,
+        isFenced: () => false,
+        mintFor: (account) => h.fake.mintFor(account),
+        fetchImpl: async (input, init) => {
+          const answer = await h.fake.fetch(input, init)
+          if (markHellos && String(input).endsWith(CONNECTOR_PATHS.hello)) {
+            answer.headers.set('x-orca-bot-moved', '1')
+          }
+          return answer
+        }
+      })
+      cloud.connect()
+      await settle(1_000)
+      expect(h.fake.hellos).toHaveLength(1)
+      const look = (bot: string) =>
+        cloud.call(slackOf(bot), undefined, z.unknown(), { method: 'GET' })
+      const switchAccount = async () => {
+        state.account = 'grace'
+        cloud.accountChanged()
+        await settle(200)
+        expect(h.fake.hellos).toHaveLength(2)
+      }
+      return { cloud, look, switchAccount }
+    }
+
+    it('says one hello for bots that moved together, with its poll held', async () => {
+      const { cloud, look } = await start()
+      // Already here, or an older cloud: nothing to say.
+      h.fake.forced.set(slackOf('bot-0'), { status: 200, body: {} })
+      await look('bot-0')
+      h.fake.forced.set(slackOf('bot-0'), { ...MOVED, headers: { 'x-orca-bot-moved': '0' } })
+      await look('bot-0')
+      await settle(5_000)
+      expect(h.fake.hellos).toHaveLength(1)
+
+      const moved = Array.from({ length: 10 }, (_, index) => `bot-${index + 1}`)
+      moved.forEach((bot) => h.fake.forced.set(slackOf(bot), MOVED))
+      const polls = h.fake.requestsTo(CONNECTOR_PATHS.poll).length
+      await Promise.all(moved.map(look))
+      await settle(2_000)
+      expect(h.fake.hellos).toHaveLength(2)
+      // Its poll was never let go.
+      expect(h.fake.requestsTo(CONNECTOR_PATHS.poll)).toHaveLength(polls)
+      cloud.signOutStarted()
+    })
+
+    it('makes no later connection say hello, answered before or after the switch', async () => {
+      const { cloud, look, switchAccount } = await start()
+      h.fake.forced.set(slackOf('b1'), MOVED)
+      h.fake.forced.set(slackOf('b2'), MOVED)
+      h.fake.holdAfter.add(slackOf('b2'))
+      await look('b1')
+      const late = look('b2')
+      await settle()
+      await switchAccount()
+      h.fake.release(slackOf('b2'))
+      await late
+      await settle(5_000)
+      expect(h.fake.hellos).toHaveLength(2)
+      cloud.signOutStarted()
+    })
+
+    it('never says hello because of a hello’s own answer', async () => {
+      const { cloud, look } = await start(true)
+      h.fake.forced.set(slackOf('b1'), MOVED)
+      await look('b1')
+      await settle(10_000)
+      expect(h.fake.hellos).toHaveLength(2)
+      cloud.signOutStarted()
+    })
+
+    it('leaves the wait after a refused poll as long as it is', async () => {
+      const random = vi.spyOn(Math, 'random').mockReturnValue(0.5)
+      const { cloud, look } = await start()
+      h.fake.forced.set(slackOf('b1'), MOVED)
+      h.fake.answerPoll({ status: 409, body: { error: 'hello_required' } })
+      await settle(100)
+      await look('b1')
+      await settle(25_000)
+      expect(h.fake.hellos).toHaveLength(1)
+      await settle(10_000)
+      expect(h.fake.hellos).toHaveLength(2)
+      cloud.signOutStarted()
+      random.mockRestore()
+    })
   })
 
   it('asks at once for a share pressed while it waits to retry, but not inside a Retry-After', async () => {

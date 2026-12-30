@@ -2,6 +2,7 @@
 // them to the owner's account, so no call of theirs may ever reach it.
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
+import { BotShareRoles } from '../bots/team-share/bot-share-roles'
 import type { RpcContext } from '../runtime/rpc/core'
 import { BOT_CONNECT_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-connect'
 import { BOT_SLACK_METHODS } from '../runtime/rpc/methods/bots/connectors/bots-slack'
@@ -25,6 +26,7 @@ let beforeSending: () => unknown
 let asked: string[]
 let sent: unknown[]
 let answers: Record<string, object>
+let shareRoles: Pick<BotShareRoles, 'endWithAccess'>
 
 afterEach(() => vi.unstubAllEnvs())
 beforeEach(() => {
@@ -35,6 +37,7 @@ beforeEach(() => {
   beforeSending = () => {}
   asked = []
   sent = []
+  shareRoles = { endWithAccess: () => {} }
   answers = {
     [`${CONNECTOR_PATHS.github}/connect`]: { ok: true, value: PAGE },
     [`${TEAMS}/setup`]: { ok: true, value: PAGE },
@@ -75,7 +78,7 @@ function call(name: string, params: object, callerScope: object | undefined): Pr
     assertEnabled: () => {},
     list: () => [],
     update: async () => null,
-    shareRoles: { endWithAccess: () => {} }
+    shareRoles
   }
   const bots = {
     getConnectorCloud: () => cloud,
@@ -181,6 +184,26 @@ it('ends a teammate’s sign-in only for the teammate who began it', async () =>
   await setUp(BO)
   await call('bots.teams.cancel', { botId: 'scout' }, BO)
   expect(await redeem(BO)).toEqual(expired)
+})
+
+it('leaves a teammate’s newest sign-in waiting however many they started before it', async () => {
+  const share = { kind: 'account', shareId: 'by-hand', accountId: 'bo', status: 'active' }
+  shareRoles = new BotShareRoles({
+    file: () => '/no-such-folder/bot-share-roles.json',
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the roles read only this much of a share.
+    bots: () => [{ id: 'scout', shares: [share] }] as never,
+    changed: () => {}
+  })
+  for (let started = 0; started < 30; started += 1) {
+    await setUp(BO)
+  }
+  await new Promise((settled) => setImmediate(settled))
+  const redeemPath = `${CONNECTOR_PATHS.teams}/connect/redeem`
+  answers[redeemPath] = { ok: false, error: 'reached_the_cloud' }
+  const result = 'r'.repeat(43)
+  await call('bots.teams.redeem', { botId: 'scout', result }, BO)
+  expect(asked).toContain(redeemPath)
+  await call('bots.teams.cancel', { botId: 'scout' }, BO)
 })
 
 it('sends a Slack sign-in held to one person only to a cloud that holds it to them', async () => {

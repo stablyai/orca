@@ -83,7 +83,7 @@ function buttonVariant(
   return variant ?? untonedDefault
 }
 
-export type PluginDeclarativeViewProps = {
+type PluginDeclarativeViewProps = {
   /** A tree that already passed `parsePluginDeclarativeTree`. */
   tree: PluginDeclarativeNode | null
   /** Fires a guest callback; the caller adds the revision the tree came from. */

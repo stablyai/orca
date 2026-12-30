@@ -17,12 +17,12 @@ type OpenPreedit = {
   editKind: 'compose' | 'erase'
 }
 
-export type TerminalIosHangulPreedit = IDisposable & {
+type TerminalIosHangulPreedit = IDisposable & {
   /** The text currently held back from the PTY, or '' when none is. */
   heldText: () => string
 }
 
-export type TerminalIosHangulPreeditOptions = {
+type TerminalIosHangulPreeditOptions = {
   terminalElement: HTMLElement | null | undefined
   /** Derive expiring session state: other scripts already use xterm composition, and a missing end must not latch input disabled. */
   isCompositionActive: () => boolean
