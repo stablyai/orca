@@ -19,6 +19,7 @@ export type HomeWorktreeSummary = {
   hasHostSidebarActivity?: boolean
   unread?: boolean
   isArchived?: boolean
+  idleCompanion?: true
   isActive?: boolean
   lastOutputAt?: number
   sidebarStatus?: string
@@ -186,7 +187,12 @@ export function listedWorkspaces(info: HostWorktreeInfo): Worktree[] {
   const botHomes = new Set(info.botHomeWorktreeIds)
   const listed: Worktree[] = []
   for (const row of info.rows ?? []) {
-    if (row.isArchived === true || row.botHome === true || botHomes.has(row.worktreeId)) {
+    if (
+      row.isArchived === true ||
+      row.idleCompanion ||
+      row.botHome === true ||
+      botHomes.has(row.worktreeId)
+    ) {
       continue
     }
     // Home accepts sparse catalog rows. The list searches and renders these fields as strings.

@@ -13,10 +13,7 @@ import { isThreadFolder } from '../../repositories/thread-home'
 import { runtimeHiddenHostIds, withoutHiddenHosts } from '../catalog/runtime-visible-catalog'
 import { buildWorktreeListingPage } from '../catalog/worktree-listing-host-scope'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import {
-  runtimeWorktreePsRowKey,
-  type RuntimeWorktreePsSummaryLookup
-} from './runtime-worktree-summary-paths'
+import type { RuntimeWorktreePsSummaryLookup } from './runtime-worktree-summary-paths'
 import type { WorkspaceOverview, WorkspaceOverviewDeps } from './workspace-overview-contract'
 import { worktreePsChatStatus } from './worktree-ps-chat-status'
 import { loadWorktreePsHelpers, worktreePsView } from './worktree-ps-viewer'
@@ -46,8 +43,8 @@ function isInUse(summary: RuntimeWorktreePsSummary): boolean {
 }
 
 /** A multi-repo workspace's row covers its checkouts, as in the desktop sidebar. */
-function dropIdleCompanionCheckouts(
-  { summaries, getSummary }: OverviewDraft,
+function markIdleCompanionCheckouts(
+  getSummary: RuntimeWorktreePsSummaryLookup,
   worktrees: readonly ResolvedWorktree[]
 ): void {
   const listed = new Set(withoutCompanionCheckouts(worktrees))
@@ -57,7 +54,7 @@ function dropIdleCompanionCheckouts(
   for (const worktree of worktrees) {
     const summary = listed.has(worktree) ? null : getSummary(worktree.id, worktree.hostId)
     if (summary && !isInUse(summary)) {
-      summaries.delete(runtimeWorktreePsRowKey(summary))
+      summary.idleCompanion = true
     }
   }
 }
@@ -91,8 +88,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       viewer = 'owner',
       agentInventory = false,
       hostReadMarks = false,
-      includeEmptyChats = false,
-      omitIdleCompanions = false
+      includeEmptyChats = false
     }: {
       /** Whose terminals it counts: the owner's, and for a teammate their own too, in its Home's row. */
       viewer?: TabPerson
@@ -101,7 +97,6 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
       /** Rows carry the host's own read state with no window: the owner's devices only (`ownsHostReadMarks`). */
       hostReadMarks?: boolean
       includeEmptyChats?: boolean
-      omitIdleCompanions?: boolean
     } = {}
   ): Promise<RuntimeWorktreePsResult> {
     if (!Number.isInteger(limit) || limit <= 0) {
@@ -151,9 +146,7 @@ export class WorkspaceOverviewPart implements WorkspaceOverview {
     })
     if (!agentInventory && worktreeId === undefined) {
       dropClosedThreadFolders(summaries)
-    }
-    if (omitIdleCompanions) {
-      dropIdleCompanionCheckouts(draft, resolvedWorktrees)
+      markIdleCompanionCheckouts(draft.getSummary, resolvedWorktrees)
     }
 
     // Apply per-host pagination so hosts sorting last cannot disappear behind a global cap (#18104).

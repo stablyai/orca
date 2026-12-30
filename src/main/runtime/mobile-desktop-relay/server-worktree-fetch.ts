@@ -70,8 +70,7 @@ export async function fetchServerWorktreeRows(
     'worktree.ps',
     {
       limit: SERVER_WORKTREE_LIMIT,
-      supportsWorktreeVisibilitySourceDefaults: true,
-      omitIdleCompanions: true
+      supportsWorktreeVisibilitySourceDefaults: true
     },
     () => {
       sentAt = performance.now()
@@ -124,7 +123,6 @@ export async function fetchServerWorktreeSnapshot(
     {
       limit: SERVER_WORKTREE_LIMIT,
       supportsWorktreeVisibilitySourceDefaults: true,
-      omitIdleCompanions: true,
       afterSnapshotId,
       acceptRowDelta: true
     },

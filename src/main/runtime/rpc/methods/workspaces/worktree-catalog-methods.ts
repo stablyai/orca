@@ -148,9 +148,7 @@ export const WORKTREE_CATALOG_METHODS = [
             {
               viewer: callerTabPerson(context.callerScope),
               includeEmptyChats: true,
-              hostReadMarks: ownsHostReadMarks(context.callerScope),
-              omitIdleCompanions:
-                context.clientKind === 'mobile' || params.omitIdleCompanions === true
+              hostReadMarks: ownsHostReadMarks(context.callerScope)
             }
           ),
           context,
