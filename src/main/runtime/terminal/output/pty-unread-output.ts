@@ -2,10 +2,9 @@ import { advanceWholeEscapeTail } from '#shared/terminal/protocol/escape/termina
 import { CoveredOutputSignals } from '#shared/terminal/output/terminal-covered-output-signals'
 import type { TerminalDataListener } from './runtime-terminal-stream-consumers'
 
-// More than a viewer queues, so wherever an image cuts the queue the text is still here.
-const MAX_TEXT_CHARS = 512 * 1024
-const MAX_SIGNAL_CHARS = 64 * 1024
-const ENTRY_CHARS = 32
+// Main loses all that a full queue drops; this is more than most floods, and short enough to read at once.
+const MAX_CHARS = 512 * 1024
+const BLOCK_CHARS = 32
 
 /** How far a viewer has the output, or at least its signals. */
 export type UnreadOutputReader = { settledSeq: number }
@@ -21,25 +20,21 @@ type Block = {
 
 /** The output of one PTY from where its slowest viewer is, for what an image does not show of it. */
 export class PtyUnreadOutput {
+  /** The first one starts outside of any escape. */
   private blocks: Block[] = []
-  private textChars = 0
-  /** All that is left of the text before `blocks`, once there was too much. */
-  private signals: { seq: number; text: string }[] = []
-  private signalChars = 0
-  /** Has read what came before `blocks`. */
-  private scan: CoveredOutputSignals
-  private endsInEscape: boolean
+  private chars = 0
+  private endsInEscape = false
   private numbering: number
   readonly readers = new Set<UnreadOutputReader>()
 
-  /** @param openEscape the unfinished escape that the output so far ends in */
+  /** @param openEscape the unfinished escape that the output up to `seq` ends in */
   constructor(
-    private openEscape: string,
+    openEscape: string,
+    seq: number,
     private readonly currentNumbering: () => number
   ) {
-    this.scan = new CoveredOutputSignals(openEscape)
-    this.endsInEscape = openEscape !== ''
     this.numbering = currentNumbering()
+    this.startIn(openEscape, seq)
   }
 
   append: TerminalDataListener = (data, meta, escapeTail) => {
@@ -50,7 +45,7 @@ export class PtyUnreadOutput {
     const startSeq = meta.seq - rawLength
     if (this.numbering !== this.currentNumbering()) {
       this.numbering = this.currentNumbering()
-      this.clear()
+      this.startIn('', startSeq)
       for (const reader of this.readers) {
         reader.settledSeq = startSeq
       }
@@ -60,13 +55,13 @@ export class PtyUnreadOutput {
       startSeq,
       seq: meta.seq,
       data,
-      startsInEscape: escapeTail?.before !== '',
+      startsInEscape: this.endsInEscape,
       isRewritten: meta.transformed === true || rawLength !== data.length
     })
     this.endsInEscape = escapeTail?.after !== ''
-    this.textChars += data.length
-    while (this.textChars > MAX_TEXT_CHARS) {
-      this.keepOnlySignalsOfFirstBlock()
+    this.chars += data.length + BLOCK_CHARS
+    if (this.chars > MAX_CHARS) {
+      this.trim()
     }
   }
 
@@ -79,7 +74,7 @@ export class PtyUnreadOutput {
 
   /** Reads what `reader` has yet to get. */
   readFor(reader: UnreadOutputReader): UnreadOutputScan {
-    const scan = new UnreadOutputScan(this.scan.fork(), this.openEscape, this.signals, this.blocks)
+    const scan = new UnreadOutputScan(this.blocks)
     scan.readTo(reader.settledSeq)
     return scan
   }
@@ -89,106 +84,62 @@ export class PtyUnreadOutput {
     this.trim()
   }
 
-  private clear(): void {
-    this.blocks = []
-    this.textChars = 0
-    this.signals = []
-    this.signalChars = 0
-    this.restartScan()
+  private startIn(openEscape: string, seq: number): void {
+    this.blocks = openEscape
+      ? [{ startSeq: seq, seq, data: openEscape, startsInEscape: false, isRewritten: true }]
+      : []
+    this.chars = openEscape.length
+    this.endsInEscape = openEscape !== ''
   }
 
   private trim(): void {
+    const { blocks } = this
+    const last = blocks.at(-1)
     let settledSeq = Infinity
     for (const reader of this.readers) {
       settledSeq = Math.min(settledSeq, reader.settledSeq)
     }
-    const { blocks } = this
-    if (!this.endsInEscape && settledSeq >= (blocks.at(-1)?.seq ?? 0)) {
-      if (blocks.length > 0 || this.signals.length > 0) {
-        this.clear()
-      }
+    if (!last || (settledSeq >= last.seq && !this.endsInEscape)) {
+      this.startIn('', 0)
       return
     }
     // A viewer can stop inside an escape, so the text stays from where that one began.
     let count = 0
-    for (
-      let index = 1;
-      index < blocks.length && blocks[index]!.startSeq <= settledSeq;
-      index += 1
-    ) {
-      count = blocks[index]!.startsInEscape ? count : index
-    }
-    if (count > 0) {
-      for (const block of blocks.splice(0, count)) {
-        this.textChars -= block.data.length
+    let chars = this.chars
+    for (let index = 0; index < blocks.length; index += 1) {
+      const { startSeq, startsInEscape, data } = blocks[index]!
+      if (startSeq > settledSeq && this.chars <= MAX_CHARS) {
+        break
       }
-      this.restartScan()
-    }
-    while (this.signals[0] && this.signals[0].seq <= settledSeq) {
-      this.dropFirstSignals()
-    }
-  }
-
-  private keepOnlySignalsOfFirstBlock(): void {
-    const block = this.blocks.shift()!
-    this.textChars -= block.data.length
-    this.openEscape = ''
-    const cuts = block.isRewritten
-      ? []
-      : [...this.readers]
-          .map(({ settledSeq }) => settledSeq - block.startSeq)
-          .filter((cut) => cut > 0 && cut < block.data.length)
-          .sort((a, b) => a - b)
-    let start = 0
-    for (const end of [...cuts, block.data.length]) {
-      const text = this.scan.read(block.data.slice(start, end))
-      if (text) {
-        this.signals.push({
-          seq: end === block.data.length ? block.seq : block.startSeq + end,
-          text
-        })
-        this.signalChars += text.length + ENTRY_CHARS
+      if (!startsInEscape) {
+        count = index
+        this.chars = chars
       }
-      start = end
+      chars -= data.length + BLOCK_CHARS
     }
-    if (this.blocks[0] && this.blocks[0].startSeq !== block.seq) {
-      this.restartScan()
+    blocks.splice(0, count)
+    if (this.chars > MAX_CHARS) {
+      // One endless escape: what follows it only needs to know that it is open.
+      const scan = new UnreadOutputScan(blocks)
+      scan.readTo(last.seq)
+      this.startIn(scan.openEscape, last.seq)
     }
-    while (this.signalChars > MAX_SIGNAL_CHARS) {
-      this.dropFirstSignals()
-    }
-  }
-
-  private restartScan(): void {
-    this.scan = new CoveredOutputSignals()
-    this.openEscape = ''
-  }
-
-  private dropFirstSignals(): void {
-    this.signalChars -= this.signals.shift()!.text.length + ENTRY_CHARS
   }
 }
 
 class UnreadOutputScan {
-  private blockIndex = 0
-  private signalIndex = 0
+  private scan = new CoveredOutputSignals()
+  private textTail = ''
+  private index = 0
   private readChars = 0
 
-  constructor(
-    private scan: CoveredOutputSignals,
-    private textTail: string,
-    private readonly signals: readonly { seq: number; text: string }[],
-    private readonly blocks: readonly Block[]
-  ) {}
+  constructor(private readonly blocks: readonly Block[]) {}
 
   /** The signals from where this stopped up to `seq`. */
   readTo(seq: number): string {
     let signals = ''
-    for (; (this.signals[this.signalIndex]?.seq ?? Infinity) <= seq; this.signalIndex += 1) {
-      signals += this.signals[this.signalIndex]!.text
-    }
-    for (; this.blockIndex < this.blocks.length; this.blockIndex += 1, this.readChars = 0) {
-      const { startSeq, data, isRewritten, seq: endSeq } = this.blocks[this.blockIndex]!
+    for (; this.index < this.blocks.length; this.index += 1, this.readChars = 0) {
+      const { startSeq, data, isRewritten, seq: endSeq } = this.blocks[this.index]!
       const isWhole = endSeq <= seq
       const end = isWhole ? data.length : isRewritten ? 0 : seq - startSeq
       if (this.readChars === 0 && end > 0 && this.isAfterGap()) {
@@ -214,13 +165,14 @@ class UnreadOutputScan {
   }
 
   private isAfterGap(): boolean {
-    const before = this.blocks[this.blockIndex - 1]
-    return before !== undefined && before.seq !== this.blocks[this.blockIndex]!.startSeq
+    const before = this.blocks[this.index - 1]
+    return before !== undefined && before.seq !== this.blocks[this.index]!.startSeq
   }
 }
 
 type UnreadOutputSource = {
   openEscape: string
+  seq: number
   numbering: () => number
   subscribe: (listener: TerminalDataListener) => () => void
 }
@@ -237,7 +189,7 @@ export class PtyUnreadOutputs {
   ): { output: PtyUnreadOutput; release: () => void } {
     let entry = this.outputs.get(ptyId)
     if (!entry) {
-      const output = new PtyUnreadOutput(source.openEscape, source.numbering)
+      const output = new PtyUnreadOutput(source.openEscape, source.seq, source.numbering)
       entry = { output, unsubscribe: source.subscribe(output.append) }
       this.outputs.set(ptyId, entry)
     }

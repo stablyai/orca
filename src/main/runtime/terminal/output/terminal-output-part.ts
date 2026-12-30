@@ -217,6 +217,7 @@ export class TerminalOutputPart implements TerminalOutput {
   ): ReturnType<PtyUnreadOutputs['retain']> {
     return this.unreadOutputs.retain(ptyId, reader, {
       openEscape: this.escapeTails.tailOf(ptyId),
+      seq: this.outputSequences.of(ptyId),
       numbering: () => this.outputSequences.numberingOf(ptyId),
       subscribe: (listener) => this.terminalStreamConsumers.subscribe(ptyId, listener)
     })

@@ -94,7 +94,7 @@ async function publishToPhone({
   const everything = beforeCut + afterCut
   let received = 0
   const reader = { settledSeq: 0 }
-  const unreadOutput = new PtyUnreadOutput('', () => 0)
+  const unreadOutput = new PtyUnreadOutput('', 0, () => 0)
   unreadOutput.readers.add(reader)
   const receive = (end: number): void => {
     if (end > received) {
