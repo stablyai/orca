@@ -112,12 +112,19 @@ function searchErrorOf(search: Search, service: BotWhoCanAskService): string | n
   return search.status === 'ready' && search.found.searchFailed ? service.errorMessage('') : null
 }
 
+/** For a button inside the list, which else takes its Enter for the highlighted person. */
+const keepEnter = (event: React.KeyboardEvent): void => {
+  if (event.key === 'Enter') {
+    event.stopPropagation()
+  }
+}
+
 function SearchFailedRow(p: { error: string; onRetry: () => void }): React.JSX.Element {
   const t = useTranslate()
   return (
     <div role="alert" className="flex items-center gap-2 p-3 text-sm">
       <span className="min-w-0 flex-1 text-destructive">{p.error}</span>
-      <Button size="xs" variant="outline" onClick={p.onRetry}>
+      <Button size="xs" variant="outline" onKeyDown={keepEnter} onClick={p.onRetry}>
         {t('bots.whoCanAsk.retry', 'Try again')}
       </Button>
     </div>
@@ -300,20 +307,20 @@ export function BotWhoCanAskPicker({
             <FoundNotes found={search.found} findColleaguesUrl={service.findColleaguesUrl} />
           ) : null}
         </div>
+        {changes.added.length + changes.removed.length > 0 ? (
+          <div className="flex shrink-0 justify-end border-t border-border p-2">
+            <Button
+              size="sm"
+              onKeyDown={keepEnter}
+              onClick={() =>
+                onSave({ ...changes, added: tellNamesakesApart(changes.added, everyone) })
+              }
+            >
+              {t('common.save', 'Save')}
+            </Button>
+          </div>
+        ) : null}
       </Command>
-      {/* Outside the list, which takes Enter for its highlighted row. */}
-      {changes.added.length + changes.removed.length > 0 ? (
-        <div className="flex shrink-0 justify-end border-t border-border p-2">
-          <Button
-            size="sm"
-            onClick={() =>
-              onSave({ ...changes, added: tellNamesakesApart(changes.added, everyone) })
-            }
-          >
-            {t('common.save', 'Save')}
-          </Button>
-        </div>
-      ) : null}
     </div>
   )
 }

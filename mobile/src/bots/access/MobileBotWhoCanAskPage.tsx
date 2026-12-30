@@ -188,12 +188,14 @@ export function MobileBotWhoCanAskPage(props: {
         }
       }
       const { added, removed } = picking.changes
-      const back = () => setPicking((open) => open && { ...open, asking: null })
+      // A question's Cancel also runs after its confirm, which may have asked the next one by then.
+      const backFrom = (asked: 'remove' | 'add') => () =>
+        setPicking((open) => (open?.asking === asked ? { ...open, asking: null } : open))
       return picking.asking === 'remove' ? (
         <RemoveConfirm
           names={removed.map(whoCanAskName)}
           botName={bot.name}
-          onCancel={back}
+          onCancel={backFrom('remove')}
           onConfirm={() => {
             if (added.length > 0) {
               setPicking({ ...picking, asking: 'add' })
@@ -216,8 +218,9 @@ export function MobileBotWhoCanAskPage(props: {
             ...(adding.service ? { service: adding.service } : {}),
             workspace: adding.workspace,
             invited:
-              adding.listed.some((member) => member.kind === undefined) ||
-              botSharedApproves(bot, adding.kind)
+              adding.listed.some(
+                (member) => member.kind === undefined && !removed.includes(member)
+              ) || botSharedApproves(bot, adding.kind)
           }}
           bot={bot}
           onGrant={() => {
@@ -225,7 +228,7 @@ export function MobileBotWhoCanAskPage(props: {
             void add(adding, picking.changes)
           }}
           // Also called after Give access, which has closed the picker by then.
-          onClose={back}
+          onClose={backFrom('add')}
         />
       ) : (
         <MobileBotWhoCanAskPicker
