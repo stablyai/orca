@@ -29,6 +29,8 @@ export type WslMovePreviewBodyProps = {
   distro: string
   rows: WslMoveProjectRow[]
   selected: readonly WslMoveRowRef[]
+  /** One move can't carry all the listed projects; the first ones that fit start checked. */
+  tooMuchForOneMove?: boolean
   /** From the selection's preview; null until it is ready. */
   counts: WslMoveCounts | null
   /** The selection's preview; null while it is being checked. */
@@ -132,6 +134,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 )
               })}
             </ul>
+            {props.tooMuchForOneMove ? (
+              <p className="text-xs text-muted-foreground" data-testid="wsl-move-in-parts">
+                {t(
+                  'wslMove.preview.inParts',
+                  'Together these projects hold too much for one move. Move the checked ones first, then the others.'
+                )}
+              </p>
+            ) : null}
             <Collapse open={Boolean(shownCounts)} className="-mt-1.5 flow-root">
               {shownCounts ? (
                 <div

@@ -121,6 +121,29 @@ const PreviewLeavingProjects = ({ preview }: { preview: WslMovePreview }): React
   />
 )
 
+export const tooMuchForOneMove = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={['billing', 'storefront', 'docs'].map((id) => ({ kind: 'repo', id, name: id }))}
+      selected={['billing', 'storefront'].map((id) => ({ kind: 'repo', id }))}
+      tooMuchForOneMove
+      counts={{ projects: 2, workspaces: 14, terminals: 9, chats: 3 }}
+      preview={{ ...PREVIEW_LEAVING_TWO, repoIds: ['billing', 'storefront'], refused: [] }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={[]}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
+    />
+  )
+})
+
 export const projectsLeftForSavedState = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
   store: LEFT_OUT_STORE,
