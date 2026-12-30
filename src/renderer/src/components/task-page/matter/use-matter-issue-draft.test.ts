@@ -47,25 +47,43 @@ it('reconciles only the saved section so unsaved drafts in other sections surviv
   expect(result.current.md).toBe('server body')
 })
 
-it('keeps a separate base revision per section so another section save cannot advance it', () => {
+it('rebases the sibling base when a save leaves the sibling server fields untouched', () => {
   const { result } = renderHook(() => useMatterIssueDraft(issue))
   expect(result.current.fieldsBaseRev).toBe(3)
   expect(result.current.statusBaseRev).toBe(3)
   expect(result.current.contentBaseRev).toBe(2)
 
-  // Saving fields advances only the fields base rev; content stays on the revision its draft came from.
+  // Own fields save with unchanged status: both fields and status rebase to rev 4.
   act(() => result.current.reconcileFields({ ...issue, rev: 4, contentRev: 3 }))
   expect(result.current.fieldsBaseRev).toBe(4)
-  expect(result.current.statusBaseRev).toBe(3)
+  expect(result.current.statusBaseRev).toBe(4)
+  // contentRev is independent and stays on the revision its draft came from.
   expect(result.current.contentBaseRev).toBe(2)
 
-  // Saving content advances only contentRev; fields base stays as opened.
+  // Own status save with unchanged fields: status and fields rebase to rev 5.
+  act(() => result.current.reconcileStatus({ ...issue, rev: 5, status: 'in_progress' }))
+  expect(result.current.statusBaseRev).toBe(5)
+  expect(result.current.fieldsBaseRev).toBe(5)
+  expect(result.current.contentBaseRev).toBe(2)
+
+  // Own content save advances only contentRev; fields/status bases stay put.
   act(() => result.current.reconcileContent({ ...issue, contentRev: 4 }))
   expect(result.current.contentBaseRev).toBe(4)
+  expect(result.current.fieldsBaseRev).toBe(5)
+  expect(result.current.statusBaseRev).toBe(5)
+})
+
+it('does not rebase the sibling when the server response shows a teammate changed it', () => {
+  const { result } = renderHook(() => useMatterIssueDraft(issue))
+  // Teammate changed status while our fields save landed: status base stays at 3 so a stale status
+  // draft conflicts instead of overwriting.
+  act(() => result.current.reconcileFields({ ...issue, rev: 4, status: 'in_review' }))
   expect(result.current.fieldsBaseRev).toBe(4)
   expect(result.current.statusBaseRev).toBe(3)
 
-  // Saving status advances the status base only.
-  act(() => result.current.reconcileStatus({ ...issue, rev: 5 }))
-  expect(result.current.statusBaseRev).toBe(5)
+  // Fresh editor: teammate changed title while our status save landed -> fields base stays.
+  const second = renderHook(() => useMatterIssueDraft({ ...issue, rev: 5 }))
+  act(() => second.result.current.reconcileStatus({ ...issue, rev: 6, title: 'Their title' }))
+  expect(second.result.current.statusBaseRev).toBe(6)
+  expect(second.result.current.fieldsBaseRev).toBe(5)
 })

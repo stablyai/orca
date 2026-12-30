@@ -20,6 +20,23 @@ export const splitMatterList = (value: string): string[] =>
 
 const joinMatterList = (values: readonly string[] | undefined): string => (values ?? []).join(', ')
 
+const sameList = (a: readonly string[] | undefined, b: readonly string[] | undefined): boolean => {
+  const left = a ?? []
+  const right = b ?? []
+  return left.length === right.length && left.every((value, index) => value === right[index])
+}
+
+// Fields and status share Matter's `rev` domain; a section may rebase on the saved rev only when
+// the sibling section's server values did not move in the same response.
+const sameFields = (a: MatterIssue, b: MatterIssue): boolean =>
+  a.title === b.title &&
+  a.issueType === b.issueType &&
+  (a.priority ?? null) === (b.priority ?? null) &&
+  sameList(a.areas, b.areas) &&
+  sameList(a.labels, b.labels) &&
+  (a.startDate ?? null) === (b.startDate ?? null) &&
+  (a.dueDate ?? null) === (b.dueDate ?? null)
+
 // Callers key the editor on issue.id only; each save reconciles just its own section so other drafts survive.
 export function useMatterIssueDraft(issue: MatterIssue) {
   const [title, setTitle] = useState(issue.title)
@@ -64,6 +81,9 @@ export function useMatterIssueDraft(issue: MatterIssue) {
     setStartDate(saved.startDate ?? '')
     setDueDate(saved.dueDate ?? '')
     setFieldsBaseRev(saved.rev)
+    if (saved.status === issue.status) {
+      setStatusBaseRev(saved.rev)
+    }
   }
 
   const reconcileContent = (saved: MatterIssue): void => {
@@ -74,6 +94,9 @@ export function useMatterIssueDraft(issue: MatterIssue) {
   const reconcileStatus = (saved: MatterIssue): void => {
     setStatus(saved.status)
     setStatusBaseRev(saved.rev)
+    if (sameFields(saved, issue)) {
+      setFieldsBaseRev(saved.rev)
+    }
   }
 
   const reconcileAssignees = (saved: MatterIssue): void => {
