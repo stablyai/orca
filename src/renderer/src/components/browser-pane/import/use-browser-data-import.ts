@@ -255,6 +255,7 @@ export function useBrowserDataImport(
     progress: progress?.preparing ? null : progress,
     approval,
     approve,
+    canStop: !cookiesOnlyRemote,
     stop,
     start,
     retry: (category: BrowserImportCategory) => {

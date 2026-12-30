@@ -167,12 +167,10 @@ function availableCategories(
 ): BrowserDataImportSelection {
   const { available, browserFamily } = source
   return {
-    history:
-      available.history &&
-      (browserFamily === 'folder' ? Boolean(preview.historyCount) : preview.historyCount !== 0),
-    extensions: available.extensions && Boolean(preview.extensions?.length),
-    passwords: (available.passwords && preview.passwordCount !== 0) || Boolean(files.passwords),
-    cookies: (available.cookies && preview.siteCount !== 0) || Boolean(files.cookies)
+    history: Boolean(preview.historyCount ?? (browserFamily !== 'folder' && available.history)),
+    extensions: Boolean(preview.extensions?.length),
+    passwords: Boolean(files.passwords || (preview.passwordCount ?? available.passwords)),
+    cookies: Boolean(files.cookies || (preview.siteCount ?? available.cookies))
   }
 }
 
@@ -213,7 +211,7 @@ function Progress({
           )
         }
       >
-        {busy && (
+        {busy && importer.canStop && (
           <Button
             type="button"
             size="sm"
@@ -242,16 +240,18 @@ function Progress({
 
 function AddExport({
   source,
+  enabled,
   files,
   disabled,
   onSelected
 }: Pick<ReviewProps, 'source' | 'files'> & {
+  enabled: BrowserDataImportSelection
   disabled: boolean
   onSelected: (file: BrowserImportFile) => void
 }) {
   const t = useTranslate()
   const { browserLabel, browserFamily } = source
-  const fileKinds = files.kinds.filter((kind) => !source.available[kind])
+  const fileKinds = files.kinds.filter((kind) => !source.available[kind] && !enabled[kind])
   if (browserFamily === 'file' || files.files.passwords || !fileKinds.length) {
     return null
   }
@@ -303,7 +303,6 @@ export function BrowserDataImportReview({
   const t = useTranslate()
   const { progress, approval, preparing } = importer
   const { browserFamily, browserLabel, profileName, profileDirectory } = source
-  const folder = browserFamily === 'folder'
   const { preview, pending, retry } = usePreview(source, sources.previewApi)
   const submit = useRef<HTMLButtonElement>(null)
   const focusAfterSelection = useRef(false)
@@ -335,7 +334,10 @@ export function BrowserDataImportReview({
     availableCategories(source, preview, files.files),
     sources.policy
   )
-  const selected = effectiveImportCategories(selection, enabled)
+  const selected = effectiveImportCategories(
+    { ...selection, extensions: selection.extensions && ids.length > 0 },
+    enabled
+  )
   const sites = siteScope.sites(selected.cookies && !files.files.cookies)
   const hasSelection = hasAnyCategorySelected(selected) && (sites === undefined || sites.length > 0)
   const name = source.duplicateName ? `${profileName} (${profileDirectory})` : profileName
@@ -362,7 +364,7 @@ export function BrowserDataImportReview({
     )
   }
   const issue = folderMessage(preview.issue, t)
-  const disabled = (pending && folder) || files.busy || preparing
+  const disabled = pending || files.busy || preparing
   const any = hasAnyCategorySelected(enabled)
   return (
     <>
@@ -438,6 +440,7 @@ export function BrowserDataImportReview({
         {sources.api && (
           <AddExport
             source={source}
+            enabled={enabled}
             files={files}
             disabled={disabled}
             onSelected={(file) => {
@@ -461,7 +464,7 @@ export function BrowserDataImportReview({
           data-import-focus
           className="min-w-19"
           ref={submit}
-          aria-busy={preparing}
+          aria-busy={pending || preparing}
           disabled={disabled || !any}
           onClick={() => {
             if (!hasSelection) {
