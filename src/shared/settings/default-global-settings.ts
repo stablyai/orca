@@ -57,6 +57,7 @@ export function buildDefaultSettings(args: {
     editorThemeLight: null,
     editorThemeDark: null,
     pluginIconTheme: null,
+    motionPresetByTarget: {},
     leftSidebarAppearanceMode: 'default',
     leftSidebarTintColor: DEFAULT_LEFT_SIDEBAR_TINT_COLOR,
     leftSidebarTintOpacity: DEFAULT_LEFT_SIDEBAR_TINT_OPACITY,

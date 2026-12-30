@@ -45,6 +45,8 @@ import {
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { usePluginIconThemeStore } from '@/store/plugins/appearance/plugin-icon-themes'
+import { usePluginMotionPresetStore } from '@/store/plugins/appearance/plugin-motion-presets'
+import { MOTION_PRESET_SELECTION_NONE } from '#shared/motion/motion-settings-types'
 import { useMcpServersAvailable } from './use-mcp-servers-available'
 import {
   getOptInOnlyExperimentVisibility,
@@ -93,6 +95,11 @@ export function useSettingsNavigationMetadata(
     }, shallow)
   const showWorkspaceCardLayout = !useAppStore(selectDrawsNewWorktreeCards)
   const showPluginIconTheme = usePluginIconThemeStore((state) => state.entries.length > 0)
+  const hasMotionPresets = usePluginMotionPresetStore((state) => state.entries.length > 0)
+  const hasMotionSelection = Object.values(settings?.motionPresetByTarget ?? {}).some(
+    (selection) => selection !== undefined && selection !== MOTION_PRESET_SELECTION_NONE
+  )
+  const showMotionPreset = hasMotionPresets || hasMotionSelection
   const worktreeCardStyleInSettings = isWorktreeCardStyleInSettings(settings)
   const sidebarAppearanceInSettings =
     sidebarAppearanceRow ?? settings?.leftSidebarAppearanceMode === 'tinted'
@@ -215,6 +222,7 @@ export function useSettingsNavigationMetadata(
               mobileEmulatorCreationEnabled,
               showWorkspaceCardLayout,
               showPluginIconTheme,
+              showMotionPreset,
               worktreeCardStyleInSettings,
               sidebarAppearanceInSettings,
               floatingWorkspaceInSettings,
@@ -261,6 +269,7 @@ export function useSettingsNavigationMetadata(
       mobileEmulatorCreationEnabled,
       showWorkspaceCardLayout,
       showPluginIconTheme,
+      showMotionPreset,
       worktreeCardStyleInSettings,
       sidebarAppearanceInSettings,
       floatingWorkspaceInSettings,

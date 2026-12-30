@@ -569,6 +569,7 @@
             "themes",
             "terminalThemes",
             "iconThemes",
+            "motionPresets",
             "fonts",
             "syntaxes",
             "customEditors",

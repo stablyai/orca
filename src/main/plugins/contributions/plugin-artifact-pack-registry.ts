@@ -16,6 +16,19 @@ type ArtifactPackLoadResult<Entry> =
   | { pluginKey: string; entries: Entry[] }
   | { pluginKey: string; error: string }
 
+type LoadedContributions<Entry> = Entry | readonly Entry[] | null
+
+function isLoadedEntryArray<Entry>(loaded: Entry | readonly Entry[]): loaded is readonly Entry[] {
+  return Array.isArray(loaded)
+}
+
+function loadedEntries<Entry>(loaded: LoadedContributions<Entry>): Entry[] {
+  if (loaded === null) {
+    return []
+  }
+  return isLoadedEntryArray(loaded) ? loaded.slice() : [loaded]
+}
+
 /** Reject all contributions from a plugin if any declared content fails verification or parsing. */
 export class PluginArtifactPackRegistry<Contribution, Entry> {
   private entries: Entry[] = []
@@ -25,8 +38,13 @@ export class PluginArtifactPackRegistry<Contribution, Entry> {
     private readonly options: {
       contentVerifier: PluginContentVerifier
       contributions: (plugin: ValidDiscoveredPlugin) => readonly Contribution[]
-      /** Resolve null to validate a contribution without publishing it. */
-      load: (plugin: ValidDiscoveredPlugin, contribution: Contribution) => Promise<Entry | null>
+      /** Resolve null to validate a contribution without publishing it; an array publishes several. */
+      load: (
+        plugin: ValidDiscoveredPlugin,
+        contribution: Contribution
+      ) => Promise<LoadedContributions<Entry>>
+      /** Reject a plugin whose loaded entries conflict, e.g. duplicate public ids. */
+      validateEntries?: (plugin: ValidDiscoveredPlugin, entries: readonly Entry[]) => void
       overlay?(entries: readonly Entry[]): readonly Entry[]
     }
   ) {}
@@ -56,7 +74,8 @@ export class PluginArtifactPackRegistry<Contribution, Entry> {
               .contributions(plugin)
               .map((contribution) => this.options.load(plugin, contribution))
           )
-          const entries = loaded.filter((entry): entry is Entry => entry !== null)
+          const entries = loaded.flatMap(loadedEntries<Entry>)
+          this.options.validateEntries?.(plugin, entries)
           return { pluginKey: plugin.pluginKey, entries }
         } catch (error) {
           return {

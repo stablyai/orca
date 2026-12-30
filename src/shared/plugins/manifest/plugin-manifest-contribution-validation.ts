@@ -28,6 +28,7 @@ type ContributionValidationManifest = {
     themes: IdentifiedContribution[]
     terminalThemes: IdentifiedContribution[]
     iconThemes: IdentifiedContribution[]
+    motionPresets: IdentifiedContribution[]
     fonts: { family: string }[]
     syntaxes: (IdentifiedContribution & PluginFileMatch & { scopeName: string })[]
     customEditors: (IdentifiedContribution & PluginFileMatch)[]
@@ -70,6 +71,7 @@ export function validatePluginManifestContributions(
     'themes',
     'terminalThemes',
     'iconThemes',
+    'motionPresets',
     'syntaxes',
     'customEditors',
     'newFiles'

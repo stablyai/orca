@@ -12,17 +12,17 @@ import type { Translate } from '@/i18n/use-translate'
 import { languageDisplayName } from '@/i18n/ui-intl-formatters'
 import { customEditorTakeover } from './plugin-custom-editor-takeover'
 import { fileList } from './plugin-contribution-file-list'
+import { nameFromContributionPath } from './plugin-contribution-path-name'
 import {
   fontContributionRows,
   mcpServerContributionRows,
+  motionPresetContributionRows,
   statusBarContributionRows,
   vmRecipeContributionRows,
   statusBarItemTitles,
   withMode
 } from './plugin-contribution-row-labels'
-
-/** The manifest points shown as named rows; commands, shortcuts, events and settings have their
- *  own lists, and hooks show as the trusted-worker access they need. */
+/** Named manifest points; commands, shortcuts, events, settings and hooks show elsewhere. */
 export type PluginContributionKind = Exclude<
   PluginContributionPoint,
   'commands' | 'keybindings' | 'events' | 'hooks' | 'settings'
@@ -36,12 +36,12 @@ export type PluginContribution = {
   detail: string
   tone: 'default' | 'warning' | 'destructive'
 }
-
 /** What a plugin adds, minus commands, from either its manifest or Orca's live registrations. */
 export type PluginContributionSource = {
   themes: readonly { id: string; label: string; base?: 'light' | 'dark' }[]
   terminalThemes: readonly { id: string; label: string; mode?: 'light' | 'dark' | 'unknown' }[]
   iconThemes: readonly { id: string; label: string }[]
+  motionPresets?: readonly { id: string; label: string }[]
   /** Family names as the manifest writes them. */
   fonts: readonly string[]
   syntaxes: readonly {
@@ -83,15 +83,7 @@ export const EMPTY_CONTRIBUTION_SOURCE: PluginContributionSource = {
   mcpServers: []
 }
 
-/** "recipes/ubuntu-dev.json" → "Ubuntu dev"; manifests name these files by path only. */
-export function nameFromContributionPath(path: string): string {
-  const file = path.split('/').pop() ?? path
-  const words = file
-    .replace(/\.json$/i, '')
-    .replace(/[-_.]+/g, ' ')
-    .trim()
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : path
-}
+export { nameFromContributionPath } from './plugin-contribution-path-name'
 
 export function manifestContributionSource(manifest: PluginManifest): PluginContributionSource {
   const { contributes } = manifest
@@ -104,6 +96,7 @@ export function manifestContributionSource(manifest: PluginManifest): PluginCont
     themes: contributes.themes.map(titled),
     terminalThemes: contributes.terminalThemes.map(titled),
     iconThemes: contributes.iconThemes.map(titled),
+    motionPresets: contributes.motionPresets.map(titled),
     fonts: contributes.fonts.map((font) => font.family),
     syntaxes: contributes.syntaxes.map(titled),
     languagePacks: contributes.languagePacks,
@@ -140,6 +133,7 @@ export function summaryContributionSource(
       mode: base(item.name)
     })),
     iconThemes: of('iconThemes').map((item) => ({ id: item.name, label: item.name })),
+    motionPresets: of('motionPresets').map((item) => ({ id: item.name, label: item.name })),
     fonts: of('fonts').map((item) => item.name),
     syntaxes: of('syntaxes').map((item) => ({
       id: item.name,
@@ -236,6 +230,7 @@ export function describePluginContributions(
       tone: 'default'
     })
   }
+  rows.push(...motionPresetContributionRows(source.motionPresets ?? [], t))
   rows.push(...fontContributionRows(source.fonts, t))
   for (const syntax of source.syntaxes) {
     const files = fileList(syntax.extensions, syntax.filenames)

@@ -1,0 +1,19 @@
+{
+  "$schema": "https://raw.githubusercontent.com/stablyai/orca/main/docs/schemas/plugins/orca-plugin.v2.schema.json",
+  "manifestVersion": 2,
+  "execution": "data",
+  "id": "magnetic-motion",
+  "name": "Magnetic Motion",
+  "version": "1.0.0",
+  "description": "Declarative slide-and-magnetic motion preset for the right sidebar activity bar and chat sidebar segments.",
+  "engines": { "orca": ">=1.4.292" },
+  "contributes": {
+    "motionPresets": [
+      {
+        "id": "magnetic-slide",
+        "title": "Magnetic slide",
+        "path": "motion/magnetic-slide.json"
+      }
+    ]
+  }
+}

@@ -1,4 +1,5 @@
 import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { MotionTargetId } from '../../../../../shared/motion/motion-presets'
 import type { PluginIconThemeMetadata } from '../../../../../shared/plugins/artifacts/plugin-icon-theme-artifact'
 import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import type { PluginTerminalThemeRegistration } from '../../../../../shared/plugins/artifacts/plugin-terminal-theme-artifact'
@@ -7,6 +8,7 @@ import { isUsablePluginLanguagePack } from '../../../../../shared/plugins/langua
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { isPluginAppThemeSelected } from './plugin-theme-apply'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
+import { usePluginMotionPresets } from '@/store/plugins/appearance/plugin-motion-presets'
 import { usePluginLanguagePacks } from '@/store/plugins/localization/plugin-language-packs'
 import { usePluginTerminalThemes, usePluginThemes } from '@/store/plugins/appearance/plugin-themes'
 
@@ -30,11 +32,17 @@ export function pluginInUse(
     | 'terminalThemeLight'
     | 'terminalUseSeparateLightTheme'
     | 'uiLanguage'
+    | 'motionPresetByTarget'
   >,
   registered: {
     appThemes: readonly PluginThemeRegistration[]
     terminalThemes: readonly PluginTerminalThemeRegistration[]
     iconThemes: readonly PluginIconThemeMetadata[]
+    motionPresets: readonly {
+      pluginKey: string
+      id: string
+      targets: readonly MotionTargetId[]
+    }[]
     languagePacks: readonly PluginLanguagePackRegistration[]
   }
 ): PluginInUse {
@@ -43,8 +51,9 @@ export function pluginInUse(
   const apps = ours(registered.appThemes)
   const terminals = ours(registered.terminalThemes)
   const icons = ours(registered.iconThemes)
+  const motions = ours(registered.motionPresets)
   const packs = ours(registered.languagePacks).filter(isUsablePluginLanguagePack)
-  if (apps.length + terminals.length + icons.length + packs.length === 0) {
+  if (apps.length + terminals.length + icons.length + motions.length + packs.length === 0) {
     return null
   }
   const slots = new Set<ThemeMode>()
@@ -64,9 +73,17 @@ export function pluginInUse(
   }
   const other =
     icons.some((theme) => settings.pluginIconTheme === theme.id) ||
+    motions.some((preset) =>
+      preset.targets.some((targetId) => settings.motionPresetByTarget?.[targetId] === preset.id)
+    ) ||
     packs.some((pack) => settings.uiLanguage === pack.id)
   if (slots.size > 0 || other) {
     return { kind: 'in-use', slot: slots.size === 1 && !other ? [...slots][0] : null }
+  }
+  // Why leave motions out: a "Use" click applies themes or a language pack, which a motion-only
+  // plugin has none of; its presets are picked in Use now or Settings instead.
+  if (apps.length + terminals.length + icons.length + packs.length === 0) {
+    return null
   }
   return {
     kind: 'available',
@@ -79,6 +96,7 @@ export function usePluginInUse(pluginKey: string | null): PluginInUse {
   const appThemes = usePluginThemes()
   const terminalThemes = usePluginTerminalThemes()
   const iconThemes = usePluginIconThemes()
+  const motionPresets = usePluginMotionPresets()
   const languagePacks = usePluginLanguagePacks()
   const settings = useAppStoreKey('settings')
   if (!pluginKey || !settings) {
@@ -88,6 +106,7 @@ export function usePluginInUse(pluginKey: string | null): PluginInUse {
     appThemes,
     terminalThemes,
     iconThemes,
+    motionPresets,
     languagePacks
   })
 }

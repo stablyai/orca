@@ -58,6 +58,21 @@ export const getThemeSlotSearchEntries = createLocalizedCatalog(
   }
 )
 
+export const getMotionPresetSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+  title: translate('auto.components.settings.PluginMotionPresetSetting.title', 'Button motion'),
+  description: translate(
+    'auto.components.settings.PluginMotionPresetSetting.description',
+    'Motion presets come from enabled plugins. If a plugin is disabled, removed, or its preset fails validation, Orca falls back to its default look.'
+  ),
+  keywords: searchKeywords([
+    ['auto.components.settings.claudeSubagentNavigation.search.plugin', 'plugin'],
+    ['settings.appearance.editorTheme.keyword.motion', 'motion'],
+    ['settings.appearance.editorTheme.keyword.animation', 'animation'],
+    ['settings.appearance.editorTheme.keyword.transition', 'transition'],
+    ['settings.appearance.editorTheme.keyword.indicator', 'indicator']
+  ])
+}))
+
 export const getPluginIconThemeSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.AppearanceInterfaceSection.pluginIconTheme.title',

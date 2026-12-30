@@ -15,6 +15,7 @@ import { getMenuBarIconEntries, getSystemTrayEntries } from './appearance-system
 import { getReduceVisualEffectsEntries } from './appearance-reduce-visual-effects-search'
 import { getAppIconEntries } from './appearance-app-icon-search'
 import {
+  getMotionPresetSearchEntry,
   getPluginIconThemeSearchEntry,
   getThemeEntries,
   getThemeSlotSearchEntries
@@ -241,6 +242,7 @@ type AppearancePaneSearchOptions = {
   showTilingWindowMode?: boolean
   showWorkspaceCardLayout?: boolean
   showPluginIconTheme?: boolean
+  showMotionPreset?: boolean
 }
 
 export function getAppearancePaneSearchEntries(
@@ -251,6 +253,7 @@ export function getAppearancePaneSearchEntries(
     ...getThemeEntries(),
     ...Object.values(getThemeSlotSearchEntries()),
     ...(options.showPluginIconTheme ? [getPluginIconThemeSearchEntry()] : []),
+    ...(options.showMotionPreset ? [getMotionPresetSearchEntry()] : []),
     ...getCodeEditorThemeEntries(),
     ...(SHOW_UI_LANGUAGE_SETTING ? getLanguageEntries() : []),
     ...getTypographyEntries(),

@@ -1,4 +1,5 @@
 import type { TerminalPluginPalette } from '../../terminal-themes/terminal-color-overrides'
+import type { MotionPresetByTarget } from '../../motion/motion-settings-types'
 
 /** A code editor theme: a plugin app theme of either base, or the built-in light or dark colors. */
 export type CodeEditorThemeChoice = 'light' | 'dark' | `plugin:${string}`
@@ -22,6 +23,8 @@ export type PluginAppearanceSettings = {
   themeBeforePlugin?: 'system' | 'dark' | 'light' | null
   /** A plugin icon theme's id for file and folder icons; null keeps the built-in icons. */
   pluginIconTheme?: `plugin:${string}` | null
+  /** Explicit plugin motion preset per target; absent or `none` keeps the official Orca behavior. */
+  motionPresetByTarget?: MotionPresetByTarget
   /** Palettes of the selected plugin terminal themes, so main, headless serve and relays
    *  resolve them without the plugin loaded. Only selected themes are kept. */
   terminalPluginPalettes?: TerminalPluginPalette[]

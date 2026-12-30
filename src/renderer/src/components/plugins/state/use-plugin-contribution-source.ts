@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react'
 import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
 import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
 import { usePluginIconThemes } from '@/store/plugins/appearance/plugin-icon-themes'
+import { usePluginMotionPresets } from '@/store/plugins/appearance/plugin-motion-presets'
 import {
   ensurePluginLanguagePacksLoaded,
   usePluginLanguagePackStore
@@ -26,6 +27,7 @@ function useInstalledPluginContributionSource(
   const appThemes = usePluginThemes()
   const terminalThemes = usePluginTerminalThemes()
   const iconThemes = usePluginIconThemes()
+  const motionPresets = usePluginMotionPresets()
   const syntaxes = usePluginSyntaxes()
   // Why the raw store: usable-only filtering would hide the incomplete packs this page explains.
   const languagePacks = usePluginLanguagePackStore((state) => state.entries)
@@ -42,6 +44,10 @@ function useInstalledPluginContributionSource(
       themes: ours(appThemes),
       terminalThemes: ours(terminalThemes),
       iconThemes: ours(iconThemes),
+      motionPresets: ours(motionPresets).map((preset) => ({
+        id: preset.id,
+        label: preset.label
+      })),
       fonts: plugin.fonts?.map((font) => font.family) ?? [],
       syntaxes: ours(syntaxes).map((syntax) => ({
         ...syntax,
@@ -55,7 +61,16 @@ function useInstalledPluginContributionSource(
       statusBarItems: statusBarItemTitles(plugin.statusBarItems),
       mcpServers: plugin.mcpServers ?? []
     }
-  }, [plugin, appThemes, terminalThemes, iconThemes, syntaxes, languagePacks, failures])
+  }, [
+    plugin,
+    appThemes,
+    terminalThemes,
+    iconThemes,
+    motionPresets,
+    syntaxes,
+    languagePacks,
+    failures
+  ])
 }
 
 /** An installed plugin's declared manifest, read when its page opens; undefined until read, null if
@@ -100,6 +115,7 @@ function hasLiveContent(source: PluginContributionSource): boolean {
     source.themes.length +
       source.terminalThemes.length +
       source.iconThemes.length +
+      (source.motionPresets?.length ?? 0) +
       source.syntaxes.length +
       source.languagePacks.length >
     0

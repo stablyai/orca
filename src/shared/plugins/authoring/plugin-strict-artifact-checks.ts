@@ -12,6 +12,10 @@ import {
 } from '../artifacts/plugin-syntax-artifact'
 import { parsePluginTerminalThemeArtifact } from '../artifacts/plugin-terminal-theme-artifact'
 import { parsePluginAppThemeArtifact } from '../artifacts/plugin-theme-artifact'
+import {
+  PLUGIN_MOTION_ARTIFACT_PRESET_LIMIT,
+  parsePluginMotionArtifact
+} from '../artifacts/plugin-motion-preset-artifact'
 import { PLUGIN_FILE_BYTE_ORDER_MARK_ERROR } from '../installation/plugin-file-validation'
 import type { PluginManifest } from '../manifest/plugin-manifest'
 import { formatPluginSchemaIssues } from '../manifest/plugin-schema-issues'
@@ -119,6 +123,47 @@ export function strictPluginArtifactErrors(
     })
     return error ? [`contributes.languagePacks "${pack.locale}" (${pack.path}): ${error}`] : []
   })
+  // Why collect across files: Orca combines a plugin's motion files under one 16-preset limit and
+  // refuses duplicate preset ids only when it reconciles the plugin, so authoring checks both too.
+  const motionPresetErrors: string[] = []
+  const motionPresetPaths = new Map<string, string[]>()
+  let motionPresetCount = 0
+  for (const contribution of c.motionPresets) {
+    const text = read(contribution.path)
+    if (text === null) {
+      motionPresetErrors.push(
+        `contributes.motionPresets "${contribution.id}" (${contribution.path}): file not found`
+      )
+      continue
+    }
+    let parsed: ReturnType<typeof parsePluginMotionArtifact>
+    try {
+      parsed = parsePluginMotionArtifact(text, 'strict')
+    } catch (error) {
+      motionPresetErrors.push(
+        `contributes.motionPresets "${contribution.id}" (${contribution.path}): ${detail(error, text)}`
+      )
+      continue
+    }
+    motionPresetCount += parsed.presets.length
+    for (const preset of parsed.presets) {
+      const paths = motionPresetPaths.get(preset.id) ?? []
+      paths.push(contribution.path)
+      motionPresetPaths.set(preset.id, paths)
+    }
+  }
+  for (const [id, paths] of motionPresetPaths) {
+    if (paths.length > 1) {
+      motionPresetErrors.push(
+        `contributes.motionPresets: duplicate preset id "${id}" in ${paths.join(', ')}`
+      )
+    }
+  }
+  if (motionPresetCount > PLUGIN_MOTION_ARTIFACT_PRESET_LIMIT) {
+    motionPresetErrors.push(
+      `contributes.motionPresets: a plugin may publish at most ${PLUGIN_MOTION_ARTIFACT_PRESET_LIMIT} motion presets (found ${motionPresetCount})`
+    )
+  }
   const syntaxErrors = c.syntaxes.flatMap((syntax) => {
     const grammar = check(read, syntax.path, (text) =>
       parsePluginGrammarArtifact(text, syntax.scopeName)
@@ -156,6 +201,7 @@ export function strictPluginArtifactErrors(
     ...themeErrors,
     ...svgErrors,
     ...backgroundErrors,
+    ...motionPresetErrors,
     ...packErrors,
     ...syntaxErrors,
     ...vmRecipeErrors

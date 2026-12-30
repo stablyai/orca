@@ -1,5 +1,6 @@
 import { pluginThemeSettingsAfterRemoval } from '../../../shared/plugins/appearance/plugin-theme-settings'
 import { pluginFontSettingsAfterRemoval } from '../../../shared/plugins/appearance/plugin-font-settings'
+import { pluginMotionPresetSettingsAfterRemoval } from '../../../shared/plugins/appearance/plugin-motion-settings'
 import { normalizePluginIdList } from '../../../shared/plugins/approval/plugin-consent-state'
 import type { Store } from '../../persistence/loading-store/store'
 
@@ -27,7 +28,8 @@ export function clearRemovedPluginSettings(
       disabledPlugins,
       pluginExternalHostGrants,
       ...pluginThemeSettingsAfterRemoval(settings, pluginKey),
-      ...pluginFontSettingsAfterRemoval(settings, pluginKey)
+      ...pluginFontSettingsAfterRemoval(settings, pluginKey),
+      ...pluginMotionPresetSettingsAfterRemoval(settings, pluginKey)
     },
     // Why no origin: the uninstalling window must also drop the plugin's theme and font choices.
     { notifyListeners: true }
