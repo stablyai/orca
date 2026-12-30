@@ -7,6 +7,9 @@ export type QuestionEdge =
   /** Whoever was to answer changed after the question was taken: the Run's coordinator, or a settled
    *  worker whose helper asked it. */
   | { kind: 'coordinator'; taker: string; messageId: string }
+  /** Mail's Enter is about to be typed for this terminal taker, whose turn can answer questions it
+   *  already holds; `startsTurn` false once that Enter was refused, left in the prompt or lost. */
+  | { kind: 'submit'; taker: string; startsTurn: boolean }
   /** These messages were read, delivered, or ended a handover. */
   | { kind: 'mail'; ids: readonly string[] }
   /** A delivery pass for this mailbox ended. */

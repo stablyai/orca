@@ -6,6 +6,11 @@ import { startRestingQuestionReconciler } from '../../../../orchestration/mailbo
 import { createOrchestrationRpcHarness } from '../rpc-test-harness'
 import { caller, DOCS_CHAT, RANGER_CHAT, WORKER } from './bot-recipient.test-fixture'
 import { workerAskNotices } from './worker-ask-notices'
+import { OrchestrationMailboxOwner } from '../../../../orchestration/mailbox/routing/mailbox-owner'
+import { OrchestrationMailboxPointerHolds } from '../../../../orchestration/mailbox/terminal-pointer/mailbox-pointer-holds'
+import { OrchestrationMailboxPointerState } from '../../../../orchestration/mailbox/terminal-pointer/mailbox-pointer-state'
+import { submitOrchestrationMailboxPointer } from '../../../../orchestration/mailbox/terminal-pointer/mailbox-pointer-submit'
+import { noteQuestionEdge } from '../../../../orchestration/db/messages/question-edges'
 import { importFederatedControlMessage } from '../../../../orchestration/legacy-remote/federation-control-message'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { QuestionPartyReads } from '../../../../orchestration/mailbox/questions/question-party-facts'
@@ -17,13 +22,18 @@ import {
 import { createQueuedMessageTestRig } from '../../../../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import {
+  WRITE_ACCEPTED,
+  writeRefused,
+  type WriteSettlement
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
 })
 
-function setupCoordinator() {
+function setupCoordinator(terminalReads: Partial<QuestionPartyReads> = {}) {
   vi.useFakeTimers({ toFake: ['Date', 'setTimeout', 'clearTimeout'] })
   const harness = createOrchestrationRpcHarness()
   const { db, runtime } = harness.setup(false)
@@ -39,7 +49,7 @@ function setupCoordinator() {
   const { reconciler, stop } = startRestingQuestionReconciler(
     db,
     async (taker) => workerAskNotices(runtime, taker),
-    { chatRunning: async () => turn }
+    { chatRunning: async () => turn, ...terminalReads }
   )
   onTestFinished(() => {
     stop()
@@ -366,8 +376,12 @@ it("asks the chat whose mail started a finished worker's turn once no one reads 
   await expect(answer).resolves.toMatchObject({ answer: 'Slot B' })
 })
 
-async function setupHeldHelper(from: string, parentAsks: boolean) {
-  const { db, run, reconciler, reply, endTurn } = setupCoordinator()
+async function setupHeldHelper(
+  from: string,
+  parentAsks: boolean,
+  terminalReads?: Partial<QuestionPartyReads>
+) {
+  const { db, run, reconciler, reply, endTurn } = setupCoordinator(terminalReads)
   await endTurn()
   const startWorker = (spec: string) =>
     createRootDispatch(
@@ -376,9 +390,11 @@ async function setupHeldHelper(from: string, parentAsks: boolean) {
       `structworker_${spec.toLowerCase()}`
     )
   const parent = startWorker('Parent')
-  db.db
-    .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
-    .run(caller(WORKER).orcaSessionId, parent.id)
+  if (!terminalReads) {
+    db.db
+      .prepare('UPDATE dispatch_contexts SET assignee_orca_session_id = ? WHERE id = ?')
+      .run(caller(WORKER).orcaSessionId, parent.id)
+  }
   const helper = startWorker('Helper')
   db.db
     .prepare('UPDATE dispatch_contexts SET creator_dispatch_id = ? WHERE id = ?')
@@ -406,7 +422,12 @@ async function setupHeldHelper(from: string, parentAsks: boolean) {
     threadId: message.id,
     runId: run.id
   })
-  db.inbox.markAsRead([message.id], { kind: 'session', sessionId: WORKER })
+  db.inbox.markAsRead(
+    [message.id],
+    terminalReads
+      ? { kind: 'terminal', handle: 'structworker_parent' }
+      : { kind: 'session', sessionId: WORKER }
+  )
   await Promise.resolve()
   await reconciler.settled()
   const helperQuestion = () => db.questions.getQuestion(message.id)
@@ -453,4 +474,137 @@ it("tells a held helper once its parent's own question is answered and it stops 
   reconciler.chatObserved(WORKER, false)
   await reconciler.settled()
   expect(helperQuestion()).toMatchObject({ status: 'pending', told: 'unanswered' })
+})
+
+async function setupTerminalParentAnswer() {
+  const terminal = {
+    ptyId: 'pty_parent',
+    handle: 'structworker_parent',
+    paneKeys: [],
+    lastAgentStatus: 'idle' as const,
+    lastAgentStatusObservedLive: true
+  }
+  const target = { terminal, processIncarnation: 'inc_parent' }
+  const party = `terminal:${terminal.handle}`
+  const state = new OrchestrationMailboxPointerState()
+  let working = false
+  const { db, reconciler, reply, parent, parentQuestion, helperQuestion } = await setupHeldHelper(
+    terminal.handle,
+    true,
+    {
+      terminal: () => ({
+        ptyId: terminal.ptyId,
+        paneKeys: terminal.paneKeys,
+        asking: false,
+        awaitsPerson: false,
+        takesInput: true,
+        working
+      }),
+      terminalHandingOver: (ptyId) => state.hasFlight(ptyId)
+    }
+  )
+  // Its working hook ended the wait for the turn that took the question.
+  const observe = async (phase: 'working' | 'rest') => {
+    working = phase === 'working'
+    reconciler.terminalChanged(party, working)
+    await reconciler.settled()
+  }
+  await observe('working')
+  await observe('rest')
+  expect(helperQuestion()?.told).toBeNull()
+
+  async function submitAnswer(
+    settlement: WriteSettlement,
+    checkSubmit: () => Promise<'submitted' | 'held in prompt'>
+  ) {
+    await reply(parentQuestion!.id)
+    const mailboxHandle = `dispatch:${parent.id}`
+    const messages = db.inbox.getUnreadMessages(mailboxHandle)
+    const ids = messages.map(({ id }) => id)
+    const newestSequence = Math.max(...messages.map(({ sequence }) => sequence))
+    const reservation = { ptyId: terminal.ptyId, processIncarnation: target.processIncarnation }
+    db.mailboxPointers.stageMailboxPointerEnter(ids, reservation)
+    db.mailboxPointers.markMailboxPointerWriteAttempted(ids, reservation)
+    const flight = state.beginFlight(terminal.ptyId)
+    state.setWatermark(mailboxHandle, newestSequence, terminal.ptyId, flight)
+    await new Promise<void>((resolve) => {
+      submitOrchestrationMailboxPointer(
+        {
+          mailboxOwner: new OrchestrationMailboxOwner({
+            getDb: () => db,
+            getTerminal: () => terminal,
+            getTerminalProcessIncarnation: () => target.processIncarnation,
+            onRoutedMessageTypes: () => undefined,
+            onForeignMailboxRouted: () => undefined
+          }),
+          state,
+          holds: new OrchestrationMailboxPointerHolds(
+            {
+              getDb: () => db,
+              getRunningTurnStart: () => null,
+              resolveSubmitTarget: () => target,
+              onTerminalInput: () => () => undefined
+            },
+            () => undefined
+          ),
+          getRunningTurnStart: () => null,
+          getDb: () => db,
+          resolveSubmitTarget: () => target,
+          isLeafPtyProvenAbsent: async () => false,
+          isPtyAwaitingUserInput: () => false,
+          writePty: () => settlement,
+          armSubmitCheck: () => async () => (await checkSubmit()) === 'held in prompt',
+          reportHeldNotice: () => undefined,
+          settle: (ptyId, settled) => {
+            state.settleFlight(ptyId, settled)
+            noteQuestionEdge({ kind: 'pane', ptyId })
+            resolve()
+          },
+          redrive: () => undefined
+        },
+        {
+          mailboxHandle,
+          messages,
+          newestSequence,
+          pointer: 'Mail waits',
+          ptyId: terminal.ptyId,
+          flight,
+          expectedTarget: target
+        }
+      )
+    })
+    await Promise.resolve()
+    await reconciler.settled()
+  }
+  return { observe, submitAnswer, helperQuestion }
+}
+
+it("holds a helper through its terminal parent's answered turn before that shows as working", async () => {
+  const { observe, submitAnswer, helperQuestion } = await setupTerminalParentAnswer()
+  await submitAnswer(WRITE_ACCEPTED, async () => 'submitted')
+  expect(helperQuestion()?.told).toBeNull()
+  await observe('working')
+  expect(helperQuestion()?.told).toBeNull()
+  await observe('rest')
+  expect(helperQuestion()?.told).toBe('unanswered')
+})
+
+it.each([
+  { end: 'refused', settlement: writeRefused('provider_unavailable') },
+  { end: 'left in the prompt', settlement: WRITE_ACCEPTED }
+])("tells a held helper when its terminal parent's answer is $end", async ({ settlement }) => {
+  const { submitAnswer, helperQuestion } = await setupTerminalParentAnswer()
+  await submitAnswer(settlement, async () => 'held in prompt')
+  expect(helperQuestion()?.told).toBe('unanswered')
+})
+
+it("tells a held helper when its terminal parent's turn ends before the submit check", async () => {
+  const { observe, submitAnswer, helperQuestion } = await setupTerminalParentAnswer()
+  await submitAnswer(WRITE_ACCEPTED, async () => {
+    await observe('working')
+    await observe('rest')
+    expect(helperQuestion()?.told).toBeNull()
+    return 'submitted'
+  })
+  expect(helperQuestion()?.told).toBe('unanswered')
 })

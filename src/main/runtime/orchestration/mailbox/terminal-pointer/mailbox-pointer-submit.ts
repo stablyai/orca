@@ -1,5 +1,7 @@
 import { AGENT_PROMPT_SUBMIT } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { mailTakerKey, type MailTaker } from '../../db/messages/mail-taker'
+import { noteQuestionEdge } from '../../db/messages/question-edges'
 import {
   MAILBOX_POINTER_ENTER_ATTEMPTED,
   MAILBOX_POINTER_WRITE_ATTEMPTED
@@ -85,7 +87,9 @@ export function submitOrchestrationMailboxPointer(
   let preserveAmbiguousDelivery = false
   let deferredUntilIdle = false
   let queuedInTurn: number | null = null
+  let enterTyped = false
   let expectedPhase = MAILBOX_POINTER_WRITE_ATTEMPTED
+  const taker: MailTaker = { kind: 'terminal', handle: input.expectedTarget.terminal.handle }
   const messageIds = input.messages.map((message) => message.id)
   const reservationTarget = {
     ptyId: input.ptyId,
@@ -208,6 +212,9 @@ export function submitOrchestrationMailboxPointer(
               input.expectedTarget.processIncarnation
         )
         queuedInTurn = deps.getRunningTurnStart(input.ptyId)
+        // Before the Enter: a short turn can end before its submit check does.
+        enterTyped = true
+        noteQuestionEdge({ kind: 'submit', taker: mailTakerKey(taker), startsTurn: true })
         const enterSettlement = await deps.writePty(input.ptyId, submitInput)
         submitted = enterSettlement.outcome === 'accepted'
         if (!deps.state.isCurrentFlight(input.ptyId, input.flight)) {
@@ -242,6 +249,11 @@ export function submitOrchestrationMailboxPointer(
       if (deferredUntilIdle) {
         return
       }
+      // A refused Enter, or one left in the prompt, starts no turn.
+      const startsTurn = submitted && !releaseWithoutRedrive
+      if (enterTyped && !(finalizeReservation && startsTurn)) {
+        noteQuestionEdge({ kind: 'submit', taker: mailTakerKey(taker), startsTurn: false })
+      }
       let released = false
       let rollbackPersisted = true
       if (finalizeReservation) {
@@ -265,17 +277,13 @@ export function submitOrchestrationMailboxPointer(
                 messageIds,
                 reservationTarget,
                 [expectedPhase],
-                {
-                  taker: { kind: 'terminal', handle: input.expectedTarget.terminal.handle },
-                  // A refused Enter, or one left in the prompt, starts no turn.
-                  inTurn: submitted && !releaseWithoutRedrive
-                }
+                { taker, inTurn: startsTurn }
               )
           } catch {
             // A surviving pending row is revalidated against live agent state after restart.
           }
         }
-        if (submitted && !releaseWithoutRedrive) {
+        if (startsTurn) {
           deps.holds.take(
             input.ptyId,
             input.mailboxHandle,

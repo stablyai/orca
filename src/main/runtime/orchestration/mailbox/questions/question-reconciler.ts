@@ -189,6 +189,18 @@ export class QuestionReconciler {
     this.terminalTakers.set(taker, { ptyId, paneKeys, awaitingTurn })
   }
 
+  /** Holds what a terminal took before for the turn mail starts there, until its working hook. */
+  private noteTerminalSubmit(taker: string, startsTurn: boolean): void {
+    if (!startsTurn) {
+      this.terminalTakers.get(taker)?.awaitingTurn.clear()
+    } else if (this.awaiting.has(taker) || this.chains.has(taker)) {
+      const held = this.heldBy(taker)
+      if (held.length > 0) {
+        this.noteTerminalTake(taker, held, true)
+      }
+    }
+  }
+
   private onEdge(edge: QuestionEdge): void {
     switch (edge.kind) {
       case 'take':
@@ -197,6 +209,9 @@ export class QuestionReconciler {
         }
         this.request(edge.taker)
         return
+      case 'submit':
+        // The pointer's `pane` edge decides once it settles.
+        return this.noteTerminalSubmit(edge.taker, edge.startsTurn)
       case 'coordinator':
         this.terminalTakers.get(edge.taker)?.awaitingTurn.delete(edge.messageId)
         this.request(edge.taker)
@@ -385,6 +400,10 @@ export class QuestionReconciler {
     } else if (this.unverified.delete(taker) && this.unverified.size === 0) {
       this.seenSinceUnverified.clear()
     }
+    return this.heldBy(taker)
+  }
+
+  private heldBy(taker: string): string[] {
     return awaitingQuestions(this.db, taker).map((question) => question.messageId)
   }
 
