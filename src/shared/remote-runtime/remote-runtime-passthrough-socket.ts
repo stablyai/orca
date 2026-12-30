@@ -47,21 +47,24 @@ export async function openRemoteRuntimePassthroughSocket(
   const deadline = performance.now() + options.timeoutMs
   for (let retried = false; ; retried = true) {
     const attempt: { handshake: RemoteRuntimeClientHandshake | null } = { handshake: null }
-    const attemptTimeoutMs = retried ? Math.ceil(deadline - performance.now()) : options.timeoutMs
+    const timeoutMs = retried ? Math.ceil(deadline - performance.now()) : options.timeoutMs
+    if (retried && timeoutMs <= 0) {
+      throw new RemoteRuntimeClientError(
+        'runtime_timeout',
+        'Timed out connecting to the remote Orca runtime.',
+        { data: { requestSent: false } }
+      )
+    }
     try {
       return await dialRemoteRuntimePassthroughSocket(
         connection,
         clientCapabilities,
         callbacks,
-        { ...options, timeoutMs: attemptTimeoutMs },
+        { ...options, timeoutMs },
         (current) => (attempt.handshake = current)
       )
     } catch (error) {
-      if (
-        retried ||
-        attempt.handshake?.v2Refusal(error) !== 'v2-latched' ||
-        deadline - performance.now() <= 0
-      ) {
+      if (retried || attempt.handshake?.v2Refusal(error) !== 'v2-latched') {
         throw error
       }
     }

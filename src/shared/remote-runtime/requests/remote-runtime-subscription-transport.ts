@@ -7,7 +7,10 @@ import {
 import { createRemoteRuntimeClientHandshake } from '../remote-runtime-client-framing'
 import { serializeRemoteRuntimeRpcRequest } from '../remote-runtime-memory-limits'
 import { remoteRuntimeClientCapabilities } from '../remote-runtime-client-capabilities'
-import { dialRemoteRuntimeSubscription } from './remote-runtime-subscription-dial'
+import {
+  dialRemoteRuntimeSubscription,
+  subscriptionStartTimeoutError
+} from './remote-runtime-subscription-dial'
 import type {
   RemoteRuntimeSubscriptionOptions,
   RemoteRuntimeTransportSubscription,
@@ -47,7 +50,12 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
     const handshake = createRemoteRuntimeClientHandshake(connection.hostPublicKeyB64, {
       probeV2: true
     })
-    const attemptTimeoutMs = attempt === 0 ? timeoutMs : Math.ceil(deadline - performance.now())
+    const retryDeadlineMs = attempt > 0 ? deadline : undefined
+    const attemptTimeoutMs =
+      retryDeadlineMs !== undefined ? Math.ceil(retryDeadlineMs - performance.now()) : timeoutMs
+    if (retryDeadlineMs !== undefined && attemptTimeoutMs <= 0) {
+      throw subscriptionStartTimeoutError()
+    }
     try {
       return await dialRemoteRuntimeSubscription({
         connection,
@@ -56,18 +64,17 @@ export async function subscribeRemoteRuntimeTransport<TResult>(
         requestId,
         serializedRequest,
         timeoutMs: attemptTimeoutMs,
+        retryDeadlineMs,
         callbacks,
         options
       })
     } catch (error) {
       const refusal = options?.signal?.aborted ? null : handshake.v2Refusal(error)
-      if (
-        !refusal ||
-        refusal === 'latched-host' ||
-        seenRefusals.has(refusal) ||
-        deadline - performance.now() <= 0
-      ) {
+      if (!refusal || refusal === 'latched-host' || seenRefusals.has(refusal)) {
         throw error
+      }
+      if (deadline - performance.now() <= 0) {
+        throw subscriptionStartTimeoutError()
       }
       seenRefusals.add(refusal)
       if (refusal === 'v2-latched') {

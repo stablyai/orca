@@ -85,9 +85,11 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
   const dialDeadline = performance.now() + timeoutMs
   let attemptCount = 0
   const attempt = (handshake: RemoteRuntimeClientHandshake) => {
-    const remainingTimeoutMs =
-      attemptCount++ === 0 ? timeoutMs : Math.ceil(dialDeadline - performance.now())
-    if (attemptCount > 1 && remainingTimeoutMs <= 0) {
+    const isRetryAttempt = attemptCount++ > 0
+    const remainingTimeoutMs = isRetryAttempt
+      ? Math.ceil(dialDeadline - performance.now())
+      : timeoutMs
+    if ((isRetryAttempt || latchedHostCheck) && remainingTimeoutMs <= 0) {
       return Promise.reject(dialAttemptExpiredError())
     }
     return new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
@@ -264,6 +266,9 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         if (settled || signal?.aborted) {
           return
         }
+        if ((isRetryAttempt || latchedHostCheck) && dialDeadline - performance.now() <= 0) {
+          return finishError(dialAttemptExpiredError())
+        }
         try {
           ws = new WebSocket(
             connection.endpoint,
@@ -335,21 +340,34 @@ export async function sendRemoteRuntimeRequestOnOwnSocket<TResult>(
         attempt,
         signal,
         readStatus: (handshake) =>
-          sendRemoteRuntimeRequestOnOwnSocket<RuntimeStatus>(
-            connection,
-            'status.get',
-            undefined,
-            Math.max(0, Math.ceil(dialDeadline - performance.now())),
-            undefined,
-            undefined,
-            signal,
-            clientCapabilities,
-            undefined,
-            undefined,
-            handshake
-          )
+          readLatchedHostStatus(connection, dialDeadline, signal, clientCapabilities, handshake)
       })
   return await dialed.finally(() => releaseRemoteRuntimePreparedRequest(pendingRequest))
+}
+
+function readLatchedHostStatus(
+  conn: PairedRuntimeConnection,
+  deadline: number,
+  signal: AbortSignal | undefined,
+  caps: readonly RuntimeCapability[],
+  handshake: RemoteRuntimeClientHandshake
+): Promise<RuntimeRpcResponse<RuntimeStatus>> {
+  const remainingMs = Math.ceil(deadline - performance.now())
+  return remainingMs <= 0
+    ? Promise.reject(dialAttemptExpiredError())
+    : sendRemoteRuntimeRequestOnOwnSocket<RuntimeStatus>(
+        conn,
+        'status.get',
+        undefined,
+        remainingMs,
+        undefined,
+        undefined,
+        signal,
+        caps,
+        undefined,
+        undefined,
+        handshake
+      )
 }
 
 function dialAttemptExpiredError(): RemoteRuntimeClientError {

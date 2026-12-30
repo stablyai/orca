@@ -1,7 +1,10 @@
+import { execFile } from 'node:child_process'
 import { createServer } from 'node:http'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
 import nacl from 'tweetnacl'
 import { WebSocketServer, type WebSocket } from 'ws'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -16,9 +19,15 @@ import { openRemoteRuntimePassthroughSocket } from '#shared/remote-runtime/remot
 import { createRemoteRuntimeClientHandshake } from '../../../../../shared/remote-runtime/remote-runtime-client-framing'
 import { remoteRuntimeReadyError } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import { isRecord } from '#shared/validation/record'
+import * as appEnv from '#shared/app-lifecycle/app-environment'
+import * as boundedFileReader from '#shared/file-content/node-bounded-file-reader'
+import { activateBackendRuntime } from '../../../../backend/core-runtime-activation'
+import { BackendCoreProfileShutdown } from '../../../../backend/core-profile-shutdown'
 import {
-  configureRemoteRuntimeE2EEV2HostLatch,
-  remoteRuntimeE2EEV2HostLatchStore
+  configureRemoteRuntimeE2EEV2HostLatch as configureLatch,
+  createNodeE2EEV2HostLatchStore,
+  REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME,
+  remoteRuntimeE2EEV2HostLatchStore as latchStore
 } from '../../../../../shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
 import type * as AuthValidation from './mobile-e2ee-auth-validation'
@@ -26,6 +35,10 @@ import {
   E2EE_V2_AES256GCM_RUNTIME_CAPABILITY,
   E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY
 } from '../../../../../shared/remote-runtime/pairing/device-key-capability'
+
+vi.mock('../../../../backend/core-daemon-startup', () => ({
+  prepareBackendDaemon: async () => ({ ready: Promise.resolve() })
+}))
 
 // Hosts released between v2 and capability-carrying v2 token auth refused the extra field.
 const TOKEN_FOR_HOST_WITHOUT_V2_TOKEN_CAPABILITIES = 'device-token-v2-exact'
@@ -45,39 +58,48 @@ vi.mock('./mobile-e2ee-auth-validation', async (importOriginal) => {
 })
 
 type HostKind = 'current' | 'v2-without-aes-gcm' | 'v2-without-token-capabilities' | 'pre-v2'
-type Barrier = { promise: Promise<void>; release: () => void }
-type HostHooks = {
-  holdUpgrade?: (connIndex: number) => Promise<void> | void
-  beforeReply?: (connIndex: number, outboundIndex: number) => Promise<void> | void
-  onHello?: (args: {
-    connIndex: number
-    hello: Record<string, unknown>
-    ws: WebSocket
-  }) => boolean | void
-}
 type TestHost = {
   connection: PairedRuntimeConnection
   authFramings: ('legacy' | 'v2')[]
   capabilities: unknown[]
   requests: string[]
-  rawMessagesByConn: Map<number, string[]>
+  conn1Messages: () => number
   connectionCount: () => number
   openClients: () => number
   rejectedCiphersHellos: () => number
   close: () => Promise<void>
 }
 
-function createBarrier(): Barrier {
+const noop = () => {}
+const latchHost = (h: TestHost) => latchStore().latch(h.connection.hostPublicKeyB64)
+const subHost = (
+  h: TestHost,
+  cb: { onResponse: () => void; onError: (e: Error) => void; onClose?: () => void } = {
+    onResponse: noop,
+    onError: noop
+  },
+  ms = 5e3
+) => subscribeRemoteRuntimeTransport(h.connection, 'test.subscribe', undefined, ms, cb)
+const ownReq = (h: TestHost, ms = 5e3) =>
+  sendRemoteRuntimeRequestOnOwnSocket(h.connection, 'status.ping', undefined, ms)
+const barrier = () => {
   let release!: () => void
-  const promise = new Promise<void>((resolve) => {
-    release = resolve
-  })
-  return { promise, release }
+  return { promise: new Promise<void>((r) => (release = r)), release }
 }
 
 const openHosts: TestHost[] = []
 let userDataPath = ''
 
+type HostHooks = {
+  holdUpgrade?: (c: number) => unknown
+  beforeReply?: (c: number, out: number) => unknown
+  onHello?: (a: {
+    connIndex: number
+    hello: Record<string, unknown>
+    ws: WebSocket
+  }) => boolean | void
+  onClose?: (c: number) => void
+}
 async function startHost(
   kind: HostKind,
   keyPair = nacl.box.keyPair(),
@@ -91,9 +113,7 @@ async function startHost(
   const authFramings: TestHost['authFramings'] = []
   const capabilities: unknown[] = []
   const requests: string[] = []
-  const rawMessagesByConn = new Map<number, string[]>()
-  let connectionCount = 0
-  let rejectedCiphersHellos = 0
+  let [conn1Messages, connectionCount, rejectedCiphersHellos] = [0, 0, 0]
   const hostCapabilities =
     kind === 'current'
       ? [E2EE_V2_TOKEN_CAPABILITIES_RUNTIME_CAPABILITY, E2EE_V2_AES256GCM_RUNTIME_CAPABILITY]
@@ -102,31 +122,25 @@ async function startHost(
         : []
   const httpServer = createServer()
   const server = new WebSocketServer({ noServer: true })
-  httpServer.on('upgrade', (req, socket, head) => {
-    const connIndex = ++connectionCount
-    void Promise.resolve(hooks?.holdUpgrade?.(connIndex)).then(() => {
-      if (socket.destroyed) {
-        return
+  httpServer.on('upgrade', (req, sock, head) => {
+    const idx = ++connectionCount
+    void Promise.resolve(hooks?.holdUpgrade?.(idx)).then(() => {
+      if (!sock.destroyed) {
+        server.handleUpgrade(req, sock, head, (ws) => server.emit('connection', ws, req, idx))
       }
-      server.handleUpgrade(req, socket, head, (ws) => {
-        server.emit('connection', ws, req, connIndex)
-      })
     })
   })
   server.on('connection', (ws: WebSocket, _req: unknown, connIndex: number) => {
-    const rawMessages: string[] = []
-    rawMessagesByConn.set(connIndex, rawMessages)
     if (hooks?.beforeReply) {
-      let outboundIndex = 0
-      let sendChain = Promise.resolve()
-      const origSend = ws.send.bind(ws)
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wraps ws.send preserving its overload signature for test barrier pausing.
+      let [out, chain] = [0, Promise.resolve()]
+      const orig = ws.send.bind(ws)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: wraps ws.send preserving overload signature for test barriers.
       ws.send = ((...args: unknown[]) => {
-        const idx = outboundIndex++
-        sendChain = sendChain.then(async () => {
-          await hooks.beforeReply?.(connIndex, idx)
+        const i = out++
+        chain = chain.then(async () => {
+          await hooks.beforeReply?.(connIndex, i)
           if (ws.readyState === ws.OPEN) {
-            Reflect.apply(origSend, ws, args)
+            Reflect.apply(orig, ws, args)
           }
         })
       }) as WebSocket['send']
@@ -158,9 +172,13 @@ async function startHost(
         method === 'status.get' ? { runtimeId: 'r', capabilities: hostCapabilities } : 'pong'
       reply(JSON.stringify({ id, ok: true, result, _meta: { runtimeId: 'r' } }))
     })
+    ws.on('close', () => {
+      server.clients.delete(ws)
+      hooks?.onClose?.(connIndex)
+    })
     ws.on('message', (data: Buffer) => {
       const text = data.toString()
-      rawMessages.push(text)
+      conn1Messages += connIndex === 1 ? 1 : 0
       if (!sawHello) {
         sawHello = true
         const parsedHello: unknown = JSON.parse(text)
@@ -198,7 +216,7 @@ async function startHost(
     authFramings,
     capabilities,
     requests,
-    rawMessagesByConn,
+    conn1Messages: () => conn1Messages,
     connectionCount: () => connectionCount,
     openClients: () => server.clients.size,
     rejectedCiphersHellos: () => rejectedCiphersHellos,
@@ -212,6 +230,19 @@ async function startHost(
   }
   openHosts.push(host)
   return host
+}
+
+function startStagedHost(stage: 'hello' | 'ready' | 'auth-reply', extra?: HostHooks) {
+  const [paused, release] = [barrier(), barrier()]
+  const pause = () => (paused.release(), release.promise)
+  return startHost('current', nacl.box.keyPair(), {
+    ...extra,
+    holdUpgrade: stage === 'hello' ? (c) => (c === 1 ? pause() : undefined) : extra?.holdUpgrade,
+    beforeReply:
+      stage === 'hello'
+        ? undefined
+        : (c, o) => (c === 1 && o === (stage === 'ready' ? 0 : 1) ? pause() : undefined)
+  }).then((host) => ({ host, paused, release }))
 }
 
 function ping(host: TestHost): Promise<unknown> {
@@ -231,12 +262,12 @@ function ping(host: TestHost): Promise<unknown> {
 
 beforeEach(() => {
   userDataPath = mkdtempSync(join(tmpdir(), 'orca-e2ee-v2-latch-'))
-  configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
+  configureLatch(userDataPath)
 })
 
 afterEach(async () => {
   await Promise.all(openHosts.splice(0).map((host) => host.close()))
-  configureRemoteRuntimeE2EEV2HostLatch(null)
+  configureLatch(null)
   rmSync(userDataPath, { recursive: true, force: true })
 })
 
@@ -288,386 +319,259 @@ describe('remote runtime client E2EE framing', () => {
   it('probes v2 on first-contact subscriptions and falls back cleanly for older hosts', async () => {
     for (const kind of ['current', 'pre-v2', 'v2-without-token-capabilities'] as const) {
       const host = await startHost(kind)
-      const received: unknown[] = []
-      const done = createBarrier()
-      const sub = await subscribeRemoteRuntimeTransport(
-        host.connection,
-        'test.subscribe',
-        undefined,
-        5_000,
-        {
-          onResponse: (r) => {
-            received.push(r)
-            done.release()
-          },
-          onError: (err) => {
-            throw err
-          }
-        }
-      )
+      const done = barrier()
+      const sub = await subHost(host, { onResponse: done.release, onError: noop })
       await done.promise
       sub.close()
       expect(host.authFramings).toEqual([kind === 'current' ? 'v2' : 'legacy'])
-      expect(received).toHaveLength(1)
     }
   })
 
   it.each(['hello', 'ready', 'auth-reply'] as const)(
-    'replaces superseded legacy RemoteRuntimeSharedControlConnection with v2 at %s stage',
+    'replaces superseded legacy shared-control, request-connection, and passthrough sockets at %s stage',
     async (stage) => {
-      const paused = createBarrier()
-      const release = createBarrier()
-      const host = await startHost('current', nacl.box.keyPair(), {
-        holdUpgrade:
-          stage === 'hello'
-            ? (conn) => {
-                if (conn === 1) {
-                  paused.release()
-                  return release.promise
-                }
-                return undefined
-              }
-            : undefined,
-        beforeReply:
-          stage === 'ready' || stage === 'auth-reply'
-            ? (conn, outbound) => {
-                const target = stage === 'ready' ? 0 : 1
-                if (conn === 1 && outbound === target) {
-                  paused.release()
-                  return release.promise
-                }
-                return undefined
-              }
-            : undefined
-      })
-      const shared = new RemoteRuntimeSharedControlConnection(host.connection)
-      const reqPromise = shared.request('status.ping', undefined, 5_000)
-      await paused.promise
-      await expect(ping(host)).resolves.toBe('pong')
-      release.release()
-
-      const res = await reqPromise
-      shared.close()
-      expect(res.ok).toBe(true)
-      expect(host.requests.filter((r) => r.startsWith('status.ping'))).toEqual([
-        'status.ping over v2',
-        'status.ping over v2'
-      ])
-      if (stage !== 'auth-reply') {
-        expect(host.rawMessagesByConn.get(1)?.length ?? 0).toBeLessThanOrEqual(
-          stage === 'hello' ? 0 : 1
-        )
+      const promote = async (s: Awaited<ReturnType<typeof startStagedHost>>) => {
+        await s.paused.promise
+        await expect(ping(s.host)).resolves.toBe('pong')
+        s.release.release()
       }
+      for (const Ctor of [RemoteRuntimeSharedControlConnection, RemoteRuntimeRequestConnection]) {
+        const s = await startStagedHost(stage)
+        const c = new Ctor(s.host.connection)
+        const r = c.request('status.ping', undefined, 5e3)
+        await promote(s)
+        expect([(await r).ok, s.host.requests]).toEqual([
+          true,
+          ['status.ping over v2', 'status.ping over v2']
+        ])
+        c.close()
+        if (stage !== 'auth-reply') {
+          expect(s.host.conn1Messages()).toBeLessThanOrEqual(stage === 'hello' ? 0 : 1)
+        }
+      }
+      const s = await startStagedHost(stage)
+      const closes: unknown[] = []
+      const got = barrier()
+      const p = openRemoteRuntimePassthroughSocket(
+        s.host.connection,
+        [],
+        { onText: got.release, onBinary: noop, onClose: (e) => closes.push(e) },
+        { timeoutMs: 5e3 }
+      )
+      await promote(s)
+      const pass = await p
+      expect(pass.send('{"id":"p1","deviceToken":"device-token","method":"status.ping"}')).toBe(
+        true
+      )
+      await got.promise
+      pass.close()
+      expect([closes.length, s.host.requests.every((r) => r.endsWith('over v2'))]).toEqual([
+        0,
+        true
+      ])
     }
   )
 
-  it('replaces superseded legacy direct channel at sealAuth without duplicate open or close callbacks', async () => {
-    const host = await startHost('current')
-    let opens = 0
-    let closes = 0
-    const authed = createBarrier()
-    let latchedOnce = false
-    const opener = directRuntimeChannelOpener(host.connection, { clientCapabilities: [] })
-    const opened = opener({
-      onTransportOpen: () => {
-        opens += 1
-      },
-      onAuthenticating: () => {
-        if (!latchedOnce) {
-          latchedOnce = true
-          remoteRuntimeE2EEV2HostLatchStore().latch(host.connection.hostPublicKeyB64)
-        }
-      },
-      onAuthenticated: () => authed.release(),
-      onText: () => {},
-      onBinary: () => {},
-      onAnswer: () => {},
-      onClosed: () => {
-        closes += 1
-      }
+  it('replaces direct channel at sealAuth and handles cached request abort/timeout races', async () => {
+    const h = await startHost('current')
+    const [opens, closes, authed] = [{ n: 0 }, { n: 0 }, barrier()]
+    const opened = directRuntimeChannelOpener(h.connection, { clientCapabilities: [] })({
+      onTransportOpen: () => (opens.n += 1),
+      onAuthenticating: () => latchHost(h),
+      onAuthenticated: authed.release,
+      onText: noop,
+      onBinary: noop,
+      onAnswer: noop,
+      onClosed: () => (closes.n += 1)
     })
     expect(opened.ok).toBe(true)
     await authed.promise
     if (opened.ok) {
       opened.channel.close()
     }
-    expect(opens).toBe(1)
-    expect(closes).toBe(0)
-    expect(host.rawMessagesByConn.get(1)).toHaveLength(1)
-    expect(host.authFramings).toEqual(['v2'])
-  })
+    expect([opens.n, closes.n, h.conn1Messages(), h.authFramings]).toEqual([1, 0, 1, ['v2']])
 
-  it.each(['hello', 'ready', 'auth-reply'] as const)(
-    'replaces superseded legacy RemoteRuntimeRequestConnection at %s stage while retaining surviving waiter',
-    async (stage) => {
-      const paused = createBarrier()
-      const release = createBarrier()
-      const host = await startHost('current', nacl.box.keyPair(), {
-        holdUpgrade:
-          stage === 'hello'
-            ? (conn) => {
-                if (conn === 1) {
-                  paused.release()
-                  return release.promise
-                }
-                return undefined
-              }
-            : undefined,
-        beforeReply:
-          stage === 'ready' || stage === 'auth-reply'
-            ? (conn, outbound) => {
-                const target = stage === 'ready' ? 0 : 1
-                if (conn === 1 && outbound === target) {
-                  paused.release()
-                  return release.promise
-                }
-                return undefined
-              }
-            : undefined
-      })
-      const conn = new RemoteRuntimeRequestConnection(host.connection)
-      const abortFirst = new AbortController()
-      const first = conn.request('status.ping', undefined, 5_000, abortFirst.signal)
-      const second = conn.request('status.ping', undefined, 5_000)
-      await paused.promise
-      abortFirst.abort(new Error('caller cancelled'))
-      await expect(first).rejects.toThrow('caller cancelled')
-      await expect(ping(host)).resolves.toBe('pong')
-      release.release()
-
-      const res = await second
-      conn.close()
-      expect(res.ok).toBe(true)
-      expect(host.requests.every((r) => r.endsWith('over v2'))).toBe(true)
-    }
-  )
-
-  it('does not open a replacement v2 socket when the last request-connection waiter aborts', async () => {
-    const paused = createBarrier()
-    const release = createBarrier()
-    const host = await startHost('current', nacl.box.keyPair(), {
-      beforeReply: (conn, outbound) => {
-        if (conn === 1 && outbound === 0) {
-          paused.release()
-          return release.promise
-        }
-        return undefined
-      }
+    let closedConns = 0
+    const allClosed = barrier()
+    const ab = await startStagedHost('ready', {
+      onClose: () => (++closedConns >= 2 ? allClosed.release() : undefined)
     })
-    const conn = new RemoteRuntimeRequestConnection(host.connection)
-    const abort = new AbortController()
-    const req = conn.request('status.ping', undefined, 5_000, abort.signal)
-    await paused.promise
-    abort.abort(new Error('all cancelled'))
+    const abortConn = new RemoteRuntimeRequestConnection(ab.host.connection)
+    const ac = new AbortController()
+    const req = abortConn.request('status.ping', undefined, 5_000, ac.signal)
+    await ab.paused.promise
+    ac.abort(new Error('all cancelled'))
     await expect(req).rejects.toThrow('all cancelled')
-    await expect(ping(host)).resolves.toBe('pong')
-    release.release()
-    await new Promise((r) => setImmediate(r))
-    expect(host.connectionCount()).toBe(2)
-    conn.close()
+    await expect(ping(ab.host)).resolves.toBe('pong')
+    ab.release.release()
+    await allClosed.promise
+    expect([ab.host.openClients(), ab.host.connectionCount()]).toEqual([0, 2])
+    abortConn.close()
+
+    const [c2P, c2R] = [barrier(), barrier()]
+    const mix = await startStagedHost('ready', {
+      holdUpgrade: (c) => (c === 2 ? (c2P.release(), c2R.promise) : undefined)
+    })
+    const [mixConn, ab2] = [
+      new RemoteRuntimeRequestConnection(mix.host.connection),
+      new AbortController()
+    ]
+    const shortReq = mixConn.request('status.ping', undefined, 80)
+    const longReq = mixConn.request('status.ping', undefined, 5e3)
+    const abReq = mixConn.request('status.ping', undefined, 5e3, ab2.signal)
+    await mix.paused.promise
+    ab2.abort(new Error('cancelled'))
+    await expect(abReq).rejects.toThrow('cancelled')
+    latchHost(mix.host)
+    mix.release.release()
+    await c2P.promise
+    await expect(shortReq).rejects.toThrow(/Timed out/)
+    c2R.release()
+    expect([(await longReq).ok, mix.host.requests]).toEqual([true, ['status.ping over v2']])
+    mixConn.close()
   })
 
-  it.each(['hello', 'ready', 'auth-reply'] as const)(
-    'replaces superseded legacy passthrough socket with v2 at %s stage without close callbacks',
-    async (stage) => {
-      const paused = createBarrier()
-      const release = createBarrier()
+  it('replaces superseded fallback dials once and stops retries/status checks once deadline expires', async () => {
+    for (const mode of ['own', 'sub'] as const) {
+      const [paused, release] = [barrier(), barrier()]
+      let refuseV2 = true
       const host = await startHost('current', nacl.box.keyPair(), {
-        holdUpgrade:
-          stage === 'hello'
-            ? (conn) => {
-                if (conn === 1) {
-                  paused.release()
-                  return release.promise
-                }
-                return undefined
-              }
-            : undefined,
-        beforeReply:
-          stage === 'ready' || stage === 'auth-reply'
-            ? (conn, outbound) => {
-                const target = stage === 'ready' ? 0 : 1
-                if (conn === 1 && outbound === target) {
-                  paused.release()
-                  return release.promise
-                }
-                return undefined
-              }
-            : undefined
+        onHello: ({ connIndex, hello, ws }) =>
+          connIndex === 1 && refuseV2 && !hello.publicKeyB64
+            ? ((refuseV2 = false), ws.close(4001, 'pre-v2'), true)
+            : false,
+        beforeReply: (c, o) =>
+          c === 2 && o === 0 ? (paused.release(), release.promise) : undefined
       })
-      const closes: unknown[] = []
-      const texts: string[] = []
-      const gotText = createBarrier()
-      const passPromise = openRemoteRuntimePassthroughSocket(
-        host.connection,
-        [],
-        {
-          onText: (t) => {
-            texts.push(t)
-            gotText.release()
-          },
-          onBinary: () => {},
-          onClose: (e) => closes.push(e)
-        },
-        { timeoutMs: 5_000 }
-      )
+      const events: unknown[] = []
+      const push = (e: unknown) => events.push(e)
+      const pending =
+        mode === 'own'
+          ? ownReq(host)
+          : subHost(host, { onResponse: noop, onError: push, onClose: () => push('c') })
       await paused.promise
-      await expect(ping(host)).resolves.toBe('pong')
+      latchHost(host)
       release.release()
-
-      const pass = await passPromise
-      expect(
-        pass.send(JSON.stringify({ id: 'p1', deviceToken: 'device-token', method: 'status.ping' }))
-      ).toBe(true)
-      await gotText.promise
-      pass.close()
-      expect(closes).toEqual([])
-      expect(texts).toHaveLength(1)
-      expect(host.requests.every((r) => r.endsWith('over v2'))).toBe(true)
+      const res = await pending
+      if ('close' in res) {
+        res.close()
+      }
+      expect([events, host.authFramings]).toEqual([[], ['v2']])
     }
-  )
-
-  it('replaces a superseded legacy fallback attempt on own-socket and subscription dials once with v2', async () => {
-    const paused = createBarrier()
-    const release = createBarrier()
-    let refuseFirstV2 = true
-    const host = await startHost('current', nacl.box.keyPair(), {
-      onHello: ({ connIndex, hello, ws }) => {
-        if (connIndex === 1 && refuseFirstV2 && !hello.publicKeyB64) {
-          refuseFirstV2 = false
-          ws.close(4001, 'simulated older-host refusal')
-          return true
-        }
-        return false
-      },
-      beforeReply: (conn, outbound) => {
-        // conn 2 is the legacy fallback attempt; pause its e2ee_ready while conn 3 latches v2.
-        if (conn === 2 && outbound === 0) {
-          paused.release()
-          return release.promise
-        }
-        return undefined
+    let now = 1e3
+    const nowSpy = vi.spyOn(performance, 'now').mockImplementation(() => now)
+    try {
+      const expire = {
+        onHello: ({ ws }: { ws: WebSocket }) => ((now += 60), ws.close(4001, 'refused'), true)
       }
-    })
-    const reqPromise = sendRemoteRuntimeRequestOnOwnSocket(
-      host.connection,
-      'status.ping',
-      undefined,
-      5_000
-    )
-    await paused.promise
-    // Latch via a concurrent v2 dial on conn 3, then release conn 2's legacy ready.
-    remoteRuntimeE2EEV2HostLatchStore().latch(host.connection.hostPublicKeyB64)
-    release.release()
-
-    const res = await reqPromise
-    expect(res.ok).toBe(true)
-    expect(host.requests).toEqual(['status.ping over v2'])
-
-    // Now test subscription mid-dial replacement when policy starts on legacy (via fresh host).
-    const subPaused = createBarrier()
-    const subRelease = createBarrier()
-    let subRefuseFirst = true
-    const subHost = await startHost('current', nacl.box.keyPair(), {
-      onHello: ({ connIndex, hello, ws }) => {
-        if (connIndex === 1 && subRefuseFirst && !hello.publicKeyB64) {
-          subRefuseFirst = false
-          ws.close(4001, 'simulated older-host refusal')
-          return true
+      const err = { code: 'runtime_timeout', data: { requestSent: false } }
+      for (const kind of ['pre-v2', 'current'] as const) {
+        const h = await startHost(kind, nacl.box.keyPair(), expire)
+        if (kind === 'current') {
+          latchHost(h)
         }
-        return false
-      },
-      beforeReply: (conn, outbound) => {
-        if (conn === 2 && outbound === 0) {
-          subPaused.release()
-          return subRelease.promise
-        }
-        return undefined
+        await expect(
+          kind === 'pre-v2' ? subHost(h, undefined, 50) : ownReq(h, 50)
+        ).rejects.toMatchObject(err)
+        expect(h.connectionCount()).toBe(1)
       }
-    })
-    const subErrors: unknown[] = []
-    const subCloses: unknown[] = []
-    const subPromise = subscribeRemoteRuntimeTransport(
-      subHost.connection,
-      'test.subscribe',
-      undefined,
-      5_000,
-      {
-        onResponse: () => {},
-        onError: (e) => subErrors.push(e),
-        onClose: () => subCloses.push('closed')
-      }
-    )
-    await subPaused.promise
-    remoteRuntimeE2EEV2HostLatchStore().latch(subHost.connection.hostPublicKeyB64)
-    subRelease.release()
-    const sub = await subPromise
-    sub.close()
-    expect(subErrors).toEqual([])
-    expect(subCloses).toEqual([])
-    expect(subHost.authFramings).toEqual(['v2'])
+    } finally {
+      nowSpy.mockRestore()
+    }
   })
 
-  it('keeps genuine downgrade attacks strictly blocked and persists host latch across restarts', async () => {
-    const keyPair = nacl.box.keyPair()
-    const host = await startHost('current', keyPair)
-    await expect(ping(host)).resolves.toBe('pong')
-    await host.close()
-
-    // Simulate backend/orcad restart: drop in-memory latch, reconfigure from persisted userDataPath.
-    configureRemoteRuntimeE2EEV2HostLatch(null)
-    configureRemoteRuntimeE2EEV2HostLatch(userDataPath)
-    expect(createRemoteRuntimeClientHandshake(host.connection.hostPublicKeyB64).framing).toBe('v2')
-
-    // Latched host returning legacy e2ee_ready to v2 hello must fail immediately with 0 legacy dials.
-    const downgradeHost = await startHost('current', keyPair, {
-      onHello: ({ ws }) => {
-        ws.send(JSON.stringify({ type: 'e2ee_ready' }))
-        return true
-      }
-    })
-    await expect(ping(downgradeHost)).rejects.toThrow()
-    expect(downgradeHost.connectionCount()).toBe(1)
-    expect(downgradeHost.requests).toEqual([])
-    await downgradeHost.close()
-
-    // Latched host refusing v2 with 4001 while still advertising v2 token capabilities fails closed.
-    const refusalHost = await startHost('current', keyPair, {
-      onHello: ({ hello, ws }) => {
-        if (!hello.publicKeyB64) {
-          ws.close(4001, 'Fake v2 refusal')
-          return true
-        }
-        return false
-      }
-    })
-    await expect(ping(refusalHost)).rejects.toThrow(/E2EE v2/)
-    await expect(
-      subscribeRemoteRuntimeTransport(refusalHost.connection, 'test.subscribe', undefined, 5_000, {
-        onResponse: () => {},
-        onError: () => {}
-      })
-    ).rejects.toThrow()
-    expect(refusalHost.requests.filter((r) => r.startsWith('test.subscribe'))).toEqual([])
-
-    // latchedHostCheck handshakes must never trigger v2-latched replacement.
-    const downgradeError = remoteRuntimeReadyError('downgrade_refused')!
-    const checkHandshake = createRemoteRuntimeClientHandshake(host.connection.hostPublicKeyB64, {
-      latchedHostCheck: true
-    })
-    expect(checkHandshake.v2Refusal(downgradeError)).toBeNull()
-
-    // Unknown latch hydration (isLatched === null) fails closed and never triggers v2-latched.
-    const unknownStore = remoteRuntimeE2EEV2HostLatchStore()
-    const freshKey = Buffer.from(nacl.box.keyPair().publicKey).toString('base64')
-    const unknownSpy = vi.spyOn(unknownStore, 'isLatched').mockReturnValue(null)
+  it('serializes cross-process latch writes, caches unchanged reads, and wires activateBackendRuntime', async () => {
+    const url = pathToFileURL(
+      resolve('src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts')
+    ).href
+    const script = (p: string) =>
+      `import { configureRemoteRuntimeE2EEV2HostLatch as c, remoteRuntimeE2EEV2HostLatchStore as g } from ${JSON.stringify(url)};c(${JSON.stringify(userDataPath)});const s=g();for(let i=0;i<15;i++)s.latch(${JSON.stringify(p)}+i);`
+    const run = promisify(execFile)
+    await Promise.all(
+      ['procA-', 'procB-'].map((p) => run(process.execPath, ['--import', 'tsx', '-e', script(p)]))
+    )
+    const file = join(userDataPath, REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME)
+    const fresh = createNodeE2EEV2HostLatchStore(file)
+    const ok = [...Array(15).keys()].every(
+      (i) => fresh.isLatched(`procA-${i}`) && fresh.isLatched(`procB-${i}`)
+    )
+    expect(ok).toBe(true)
+    const readSpy = vi.spyOn(boundedFileReader, 'readNodeFileSyncWithinLimit')
     try {
-      const h = createRemoteRuntimeClientHandshake(freshKey)
-      expect(() => h.helloText()).toThrow(/latched to E2EE v2/)
-      expect(h.acceptReadyText(JSON.stringify({ type: 'e2ee_ready' }))).toBe('downgrade_refused')
-      expect(h.v2Refusal(downgradeError)).toBeNull()
+      await fresh.hydrate()
+      expect(readSpy).toHaveBeenCalledTimes(0)
+      createNodeE2EEV2HostLatchStore(file).latch('procC-0')
+      readSpy.mockClear()
+      await fresh.hydrate()
+      expect([readSpy.mock.calls.length, fresh.isLatched('procC-0')]).toEqual([1, true])
     } finally {
-      unknownSpy.mockRestore()
+      readSpy.mockRestore()
+    }
+    const key = Buffer.from(nacl.box.keyPair().publicKey).toString('base64')
+    writeFileSync(file, JSON.stringify({ version: 1, hosts: [key] }))
+    configureLatch(null)
+    const prev = appEnv.hasAppEnvironment() ? appEnv.getAppEnvironment() : null
+    let closeObs = async () => {}
+    appEnv.setAppEnvironment({
+      getPath: (n) => (n === 'userData' ? userDataPath : tmpdir()),
+      getAppPath: () => process.cwd(),
+      getVersion: () => '0.0.0-test',
+      isPackaged: () => false,
+      onWillQuit: noop,
+      exit: noop,
+      getAppMetrics: () => []
+    })
+    const host = {
+      userDataPath,
+      supervised: false,
+      options: {},
+      prepareCliLauncher: async () => {},
+      prepareSecrets: () => Promise.reject(new Error('stop-after-latch')),
+      runQuitHandlers: noop
+    }
+    try {
+      await expect(
+        activateBackendRuntime(host, noop, new BackendCoreProfileShutdown(), (c) => (closeObs = c))
+      ).rejects.toThrow('stop-after-latch')
+      const frame = createRemoteRuntimeClientHandshake(key).framing
+      expect([latchStore().isLatched(key), frame]).toEqual([true, 'v2'])
+    } finally {
+      await closeObs()
+      if (prev) {
+        appEnv.setAppEnvironment(prev)
+      }
+    }
+  })
+
+  it('keeps genuine downgrade attacks strictly blocked', async () => {
+    const kp = nacl.box.keyPair()
+    const pub = Buffer.from(kp.publicKey).toString('base64')
+    latchStore().latch(pub)
+    const down = await startHost('current', kp, {
+      onHello: ({ ws }) => (ws.send(JSON.stringify({ type: 'e2ee_ready' })), true)
+    })
+    await expect(ping(down)).rejects.toThrow()
+    expect([down.connectionCount(), down.requests]).toEqual([1, []])
+    const ref = await startHost('current', kp, {
+      onHello: ({ hello, ws }) => (!hello.publicKeyB64 ? (ws.close(4001, 'Fake'), true) : false)
+    })
+    await expect(ping(ref)).rejects.toThrow(/E2EE v2/)
+    await expect(subHost(ref)).rejects.toThrow()
+    expect(ref.requests.filter((r) => r.startsWith('test.subscribe'))).toEqual([])
+    const err = remoteRuntimeReadyError('downgrade_refused')!
+    const spy = vi.spyOn(latchStore(), 'isLatched').mockReturnValue(null)
+    try {
+      const rnd = Buffer.from(nacl.box.keyPair().publicKey).toString('base64')
+      const h = createRemoteRuntimeClientHandshake(rnd)
+      expect(() => h.helloText()).toThrow(/latched to E2EE v2/)
+      const chk = createRemoteRuntimeClientHandshake(pub, { latchedHostCheck: true })
+      expect([
+        chk.v2Refusal(err),
+        h.acceptReadyText('{"type":"e2ee_ready"}'),
+        h.v2Refusal(err)
+      ]).toEqual([null, 'downgrade_refused', null])
+    } finally {
+      spy.mockRestore()
     }
   })
 })

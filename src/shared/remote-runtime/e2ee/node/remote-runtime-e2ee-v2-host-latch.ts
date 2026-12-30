@@ -1,7 +1,12 @@
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { closeSync, mkdirSync, openSync, unlinkSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { readNodeFileSyncWithinLimit } from '../../../file-content/node-bounded-file-reader'
 import { writeSecureJsonFile } from '../../../secure-storage/secure-file'
+import {
+  getHardenedPathCacheEntry,
+  hardenedPathCacheEntriesMatch,
+  type HardenedPathCacheEntry
+} from '../../../secure-storage/secure-path-metadata-snapshot'
 import type { PairedE2EEV2LatchStore } from '../paired-e2ee-framing-policy'
 
 export type NodeE2EEV2HostLatchStore = PairedE2EEV2LatchStore & {
@@ -13,6 +18,7 @@ export const REMOTE_RUNTIME_E2EE_V2_HOSTS_FILENAME = 'remote-runtime-e2ee-v2-hos
 const MAX_LATCHED_HOSTS = 512
 const MAX_FILE_BYTES = 64 * 1024
 const MAX_HOST_KEY_LENGTH = 128
+const LOCK_SLEEP = new Int32Array(new SharedArrayBuffer(4))
 
 let configured: { userDataPath: string | null; store: NodeE2EEV2HostLatchStore } | null = null
 
@@ -41,10 +47,21 @@ export function remoteRuntimeE2EEV2HostLatchStore(): NodeE2EEV2HostLatchStore {
  */
 export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2EEV2HostLatchStore {
   let latched: Set<string> | null = null
-  const load = (): Set<string> => {
+  let cachedMeta: HardenedPathCacheEntry | 'missing' | null = null
+  const load = (force = false): Set<string> => {
     const current = latched ?? new Set<string>()
-    for (const key of readLatchedHosts(filePath)) {
-      current.add(key)
+    const meta = filePath ? getHardenedPathCacheEntry(filePath, false) : null
+    const same =
+      meta === null
+        ? cachedMeta === 'missing'
+        : cachedMeta !== null &&
+          cachedMeta !== 'missing' &&
+          hardenedPathCacheEntriesMatch(meta, cachedMeta)
+    if (filePath && (force || latched === null || !same)) {
+      if (meta) {
+        readLatchedHosts(filePath).forEach((key) => current.add(key))
+      }
+      cachedMeta = meta ?? 'missing'
     }
     latched = current
     return current
@@ -62,33 +79,85 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
         return
       }
       current.add(hostPublicKeyB64)
-      persist(filePath, load())
+      cachedMeta = persist(filePath, 'latch', hostPublicKeyB64, latched) ?? cachedMeta
     },
     unlatch: (hostPublicKeyB64) => {
-      const current = load()
+      const current = load(true)
       if (current.delete(hostPublicKeyB64)) {
-        persist(filePath, current)
+        cachedMeta = persist(filePath, 'unlatch', hostPublicKeyB64, latched) ?? cachedMeta
       }
     }
   }
 }
 
-function persist(filePath: string | null, hosts: Set<string>): void {
+function persist(
+  filePath: string | null,
+  kind: 'latch' | 'unlatch',
+  key: string,
+  inMemory: Set<string> | null
+): HardenedPathCacheEntry | 'missing' | null {
   if (!filePath) {
-    return
+    return null
   }
   try {
-    writeSecureJsonFile(filePath, { version: 1, hosts: [...hosts].slice(-MAX_LATCHED_HOSTS) })
+    return withLatchFileLock(filePath, () => {
+      const disk = new Set(readLatchedHosts(filePath))
+      disk.forEach(
+        (existing) => (kind !== 'unlatch' || existing !== key) && inMemory?.add(existing)
+      )
+      if (kind === 'latch' ? !disk.has(key) && Boolean(disk.add(key)) : disk.delete(key)) {
+        writeSecureJsonFile(filePath, { version: 1, hosts: [...disk].slice(-MAX_LATCHED_HOSTS) })
+      }
+      return getHardenedPathCacheEntry(filePath, false) ?? 'missing'
+    })
   } catch (error) {
     // The in-memory latch still applies for this process.
     console.warn('[remote-runtime] Could not save the E2EE v2 host list:', error)
+    return null
   }
 }
 
-function readLatchedHosts(filePath: string | null): string[] {
-  if (!filePath || !existsSync(filePath)) {
-    return []
+function withLatchFileLock<T>(filePath: string, run: () => T): T {
+  const lockPath = `${filePath}.lock`
+  let createdDir = false
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    try {
+      closeSync(openSync(lockPath, 'wx', 0o600))
+      try {
+        return run()
+      } finally {
+        tryUnlink(lockPath)
+      }
+    } catch (error) {
+      const code =
+        typeof error === 'object' && error !== null && 'code' in error ? error.code : null
+      if (code === 'ENOENT' && !createdDir) {
+        createdDir = true
+        mkdirSync(dirname(filePath), { recursive: true, mode: 0o700 })
+      } else if (code !== 'EEXIST') {
+        throw error
+      } else {
+        const meta = getHardenedPathCacheEntry(lockPath, false)
+        if (meta && Date.now() - meta.mtimeMs > 10_000) {
+          tryUnlink(lockPath)
+        } else {
+          Atomics.wait(LOCK_SLEEP, 0, 0, 10)
+        }
+      }
+    }
   }
+  throw new Error(`Timed out waiting for E2EE v2 host latch lock: ${lockPath}`)
+}
+
+function tryUnlink(filePath: string): void {
+  try {
+    unlinkSync(filePath)
+  } catch {
+    // ENOENT means another waiter already reclaimed a stale lock.
+  }
+}
+
+function readLatchedHosts(filePath: string): string[] {
   try {
     const parsed: unknown = JSON.parse(
       readNodeFileSyncWithinLimit(filePath, MAX_FILE_BYTES).buffer.toString('utf8')

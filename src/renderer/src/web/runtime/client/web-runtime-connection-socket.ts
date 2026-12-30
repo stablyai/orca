@@ -18,6 +18,7 @@ export function installWebRuntimeSocket({
   auth,
   timers,
   owner,
+  now,
   noteInboundFrame,
   rejectUnavailable,
   assertCurrent
@@ -26,25 +27,25 @@ export function installWebRuntimeSocket({
   plan: WebRuntimeAuthPlan
   auth: WebRuntimeConnectionAuth
   timers: WebRuntimeConnectionTimers
-  owner: Pick<
-    WebRuntimeConnectionTransport,
-    | 'ws'
-    | 'state'
-    | 'handshake'
-    | 'setState'
-    | 'handleSocketClosed'
-    | 'handleSocketMessage'
-    | 'replaceForV2Latch'
-  >
+  owner: WebRuntimeConnectionTransport
+  now: () => number
   noteInboundFrame: () => void
   rejectUnavailable: () => void
   assertCurrent?: () => void
 }): void {
+  const failSocket = (): void => {
+    socket.close()
+    owner.handleSocketClosed(socket)
+  }
+  const replacementDeadlineMs = owner.handshakeDeadlineMs
   owner.setState('connecting')
-  timers.arm('connect', 12_000, () => {
+  const connectTimeoutMs =
+    replacementDeadlineMs !== null
+      ? Math.min(12_000, Math.max(0, replacementDeadlineMs - now()))
+      : 12_000
+  timers.arm('connect', connectTimeoutMs, () => {
     if (owner.ws === socket && socket.readyState === WebSocket.CONNECTING) {
-      socket.close()
-      owner.handleSocketClosed(socket)
+      failSocket()
     }
   })
   socket.onopen = () => {
@@ -53,6 +54,11 @@ export function installWebRuntimeSocket({
     }
     assertCurrent?.()
     timers.clear('connect')
+    const effectiveDeadlineMs = replacementDeadlineMs ?? now() + 10_000
+    owner.handshakeDeadlineMs = effectiveDeadlineMs
+    if (effectiveDeadlineMs - now() <= 0) {
+      return failSocket()
+    }
     owner.setState('handshaking')
     const handshake = auth.createHandshake(plan)
     owner.handshake = handshake
@@ -62,14 +68,15 @@ export function installWebRuntimeSocket({
       if (error instanceof PairedE2EEDowngradeError && owner.replaceForV2Latch(socket, handshake)) {
         return
       }
-      socket.close()
-      owner.handleSocketClosed(socket)
-      return
+      return failSocket()
     }
-    timers.arm('handshake', 10_000, () => {
+    const handshakeTimeoutMs = Math.min(10_000, effectiveDeadlineMs - now())
+    if (handshakeTimeoutMs <= 0) {
+      return failSocket()
+    }
+    timers.arm('handshake', handshakeTimeoutMs, () => {
       if (owner.ws === socket && (owner.state === 'handshaking' || owner.state === 'migrating')) {
-        socket.close()
-        owner.handleSocketClosed(socket)
+        failSocket()
       }
     })
   }
@@ -96,7 +103,7 @@ export function sendWebRuntimeSocketAuth(
     authOwner,
     lifecycle
   }: {
-    owner: Pick<WebRuntimeConnectionTransport, 'ws' | 'handshake' | 'state' | 'replaceForV2Latch'>
+    owner: WebRuntimeConnectionTransport
     connection: PairedRuntimeConnection
     authOwner: WebRuntimeConnectionAuth
     lifecycle: WebRuntimeConnectionLifecycle
@@ -125,6 +132,9 @@ export function sendWebRuntimeSocketAuth(
         return
       }
       socket?.close()
+      if (socket) {
+        owner.handleSocketClosed(socket)
+      }
     }
   })
 }

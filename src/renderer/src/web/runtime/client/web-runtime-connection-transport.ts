@@ -39,7 +39,9 @@ const RESUME_BURST_MS = 1_000
 export class WebRuntimeConnectionTransport {
   ws: WebSocket | null = null
   handshake: PairedE2EEClientHandshake | null = null
+  handshakeDeadlineMs: number | null = null
   private readonly auth: WebRuntimeConnectionAuth
+  private readonly now: () => number
   state: WebRuntimeConnectionState = 'disconnected'
   readonly subscriptions: Map<string, WebRuntimeTransportSubscription>
   readonly heartbeat: WebRuntimeConnectionHeartbeat
@@ -59,6 +61,7 @@ export class WebRuntimeConnectionTransport {
     clock: { now: () => number; isDocumentVisible: () => boolean },
     private readonly lifecycle: WebRuntimeConnectionLifecycle = {}
   ) {
+    this.now = clock.now
     this.auth = new WebRuntimeConnectionAuth(connection, {
       ...lifecycle,
       retryLater: () => this.scheduleReconnect(),
@@ -107,6 +110,7 @@ export class WebRuntimeConnectionTransport {
   close(options: { notifySubscriptions?: boolean } = {}): void {
     this.intentionallyClosed = true
     this.retriedForV2Latch = false
+    this.handshakeDeadlineMs = null
     this.clearTimers()
     this.requestRegistry.rejectAll(
       createWebRuntimeTransportError(
@@ -132,6 +136,9 @@ export class WebRuntimeConnectionTransport {
       downgradeRefused: (socket, handshake) => {
         if (!socket || !this.replaceForV2Latch(socket, handshake)) {
           socket?.close()
+          if (socket) {
+            this.handleSocketClosed(socket)
+          }
         }
       }
     })
@@ -149,17 +156,17 @@ export class WebRuntimeConnectionTransport {
     ) {
       return false
     }
+    const deadlineMs = this.handshakeDeadlineMs ?? this.now() + 10_000
+    if (deadlineMs - this.now() <= 0) {
+      return false
+    }
     this.retriedForV2Latch = true
-    this.ws = null
-    this.handshake = null
+    this.ws = this.handshake = null
     this.timers.clear('connect')
     this.timers.clear('handshake')
-    staleSocket.onopen = null
-    staleSocket.onmessage = null
-    staleSocket.onclose = null
-    staleSocket.onerror = null
+    staleSocket.onopen = staleSocket.onmessage = staleSocket.onclose = staleSocket.onerror = null
     staleSocket.close()
-    this.openConnection()
+    this.openConnection(deadlineMs)
     return true
   }
 
@@ -193,6 +200,7 @@ export class WebRuntimeConnectionTransport {
     this.timers.clear('handshake')
     this.reconnectAttempt = 0
     this.retriedForV2Latch = false
+    this.handshakeDeadlineMs = null
     this.setState('connected')
   }
 
@@ -219,8 +227,11 @@ export class WebRuntimeConnectionTransport {
       return
     }
     this.auth.socketClosed(closeCode)
-    this.ws = null
-    this.handshake = null
+    this.interruptAndReconnect()
+  }
+
+  private interruptAndReconnect(): void {
+    this.ws = this.handshake = this.handshakeDeadlineMs = null
     this.retriedForV2Latch = false
     this.timers.clear('connect')
     this.timers.clear('handshake')
@@ -255,14 +266,20 @@ export class WebRuntimeConnectionTransport {
     this.lifecycle.onStateChanged?.(next)
   }
 
-  private openConnection(): void {
+  private openConnection(replacementDeadlineMs?: number): void {
     if (this.intentionallyClosed) {
       return
     }
+    this.handshakeDeadlineMs = replacementDeadlineMs ?? null
     this.auth.open((plan) => {
-      if (!this.intentionallyClosed && !this.ws) {
-        this.openSocket(plan)
+      if (this.intentionallyClosed || this.ws) {
+        return
       }
+      if (replacementDeadlineMs !== undefined && replacementDeadlineMs - this.now() <= 0) {
+        this.interruptAndReconnect()
+        return
+      }
+      this.openSocket(plan)
     })
   }
 
@@ -285,6 +302,7 @@ export class WebRuntimeConnectionTransport {
       auth: this.auth,
       timers: this.timers,
       owner: this,
+      now: this.now,
       noteInboundFrame: () => this.heartbeat.noteInboundFrame(),
       rejectUnavailable: () => this.connectionWaiters.rejectUnavailable(),
       assertCurrent: this.lifecycle.assertCurrent

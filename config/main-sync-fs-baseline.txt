@@ -494,7 +494,7 @@
 7 src/shared/file-write/windows-transient-lock-removal.ts # Windows deletes entry by entry, because Electron's rmSync follows junctions; the callers dropped 8 rmSync calls
 2 src/shared/open-directory.ts # opendirSync/readdirSync moved from history-reader.ts and agent-hook-endpoint-temp-cleanup.ts (each dropped by 1); Windows lists with readdir (#50997)
 1 src/shared/plugins/declarative/testing/orca-testing.ts
-1 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts
+4 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts # cross-process lockfile around rare first-latch/unlatch write; reads use cached stat
 4 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-doctor.ts
 1 src/shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-runner.ts
 1 src/shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-feature-store.ts

@@ -262,53 +262,39 @@ describe('direct E2EE v2 handshake error routing', () => {
 
   it('refuses legacy auth completion when the host latches v2 while e2ee_auth is in flight', async () => {
     const socket = new WebSocket('ws://desktop.invalid')
-    const mockSocket = sockets.at(-1)!
-    let allowLegacy = true
-    let authenticated = false
-    const protocolErrors: Error[] = []
+    const [mockSocket, noop] = [sockets.at(-1)!, () => {}]
+    const errors: Error[] = []
+    let [allowLegacy, authed] = [true, false]
     const framing = createDirectSocketFraming({
       framing: 'legacy',
       mayUseLegacy: () => allowLegacy,
       socket,
       serverPublicKeyB64: desktopPublicKeyB64,
       deviceToken: 'device-token',
-      emitLog: () => {},
+      emitLog: noop,
       events: {
-        onReadyAccepted: () => {},
-        onAuthenticated: () => {
-          authenticated = true
-        },
-        onText: () => {},
-        onBinary: () => {},
-        onAuthRejected: () => {
-          throw new Error('unexpected auth rejection')
-        },
-        onProtocolError: (error) => {
-          protocolErrors.push(error)
-        }
+        onReadyAccepted: noop,
+        onAuthenticated: () => (authed = true),
+        onText: noop,
+        onBinary: noop,
+        onAuthRejected: () => expect.unreachable(),
+        onProtocolError: (e) => errors.push(e)
       }
     })
-
     framing.start()
-    const parsedHello: unknown = JSON.parse(String(mockSocket.sent[0]))
-    const publicKeyB64 =
-      typeof parsedHello === 'object' &&
-      parsedHello !== null &&
-      'publicKeyB64' in parsedHello &&
-      typeof parsedHello.publicKeyB64 === 'string'
-        ? parsedHello.publicKeyB64
-        : ''
-    expect(publicKeyB64.length).toBeGreaterThan(0)
-    const sharedKey = deriveSharedKey(desktopKeys.secretKey, Buffer.from(publicKeyB64, 'base64'))
+    const key = deriveSharedKey(
+      desktopKeys.secretKey,
+      Buffer.from(String(JSON.parse(String(mockSocket.sent[0])).publicKeyB64), 'base64')
+    )
     framing.handleInbound(JSON.stringify({ type: 'e2ee_ready' }))
     await flush()
     allowLegacy = false
-    framing.handleInbound(encrypt(JSON.stringify({ type: 'e2ee_authenticated' }), sharedKey))
+    framing.handleInbound(encrypt(JSON.stringify({ type: 'e2ee_authenticated' }), key))
     await flush()
-
-    expect(authenticated).toBe(false)
-    expect(protocolErrors).toHaveLength(1)
-    expect(protocolErrors[0]?.message).toContain('latched to E2EE v2')
+    expect([authed, errors[0]?.message]).toEqual([
+      false,
+      expect.stringContaining('latched to E2EE v2')
+    ])
     framing.dispose()
   })
 })

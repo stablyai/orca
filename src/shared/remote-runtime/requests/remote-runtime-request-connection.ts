@@ -82,9 +82,8 @@ export class RemoteRuntimeRequestConnection {
     }
     this.clearIdleCloseTimer()
     return new Promise<RuntimeRpcResponse<TResult>>((resolve, reject) => {
-      const onAbort = (): void => {
-        const error = abortSignalReason(signal!)
-        this.rejectPendingRequest(requestId, error)
+      const readyAbort = this.isReady() ? null : new AbortController()
+      const retireIfOrphaned = (error: Error): void => {
         scheduleOrphanedRemoteRuntimeSocketClose(
           () =>
             this.pendingRequests.size === 0 &&
@@ -93,15 +92,23 @@ export class RemoteRuntimeRequestConnection {
           () => this.close(error)
         )
       }
+      const onAbort = (): void => {
+        const error = abortSignalReason(signal!)
+        readyAbort?.abort(error)
+        this.rejectPendingRequest(requestId, error)
+        retireIfOrphaned(error)
+      }
       const timeout = setTimeout(() => {
-        const pending = this.pendingRequests.get(requestId)
-        if (!pending) {
+        if (!this.pendingRequests.has(requestId)) {
           return
         }
-        this.pendingRequests.delete(requestId)
-        releaseRemoteRuntimePreparedRequest(pending)
         const error = remoteRuntimeTimeoutError()
-        pending.reject(error)
+        readyAbort?.abort(error)
+        this.rejectPendingRequest(requestId, error)
+        if (this.state !== 'ready') {
+          retireIfOrphaned(error)
+          return
+        }
         this.close(error)
       }, timeoutMs)
       this.pendingRequests.set(requestId, {
@@ -122,7 +129,7 @@ export class RemoteRuntimeRequestConnection {
         return
       }
 
-      void this.ensureReady(signal).then(
+      void this.ensureReady(readyAbort?.signal ?? signal).then(
         () => this.sendRequest(requestId),
         (error) => this.rejectPendingRequest(requestId, toRemoteRuntimeRequestError(error))
       )

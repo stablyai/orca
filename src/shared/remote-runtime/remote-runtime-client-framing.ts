@@ -236,7 +236,7 @@ async function latchedHostPredatesV2Token(
     )
   } catch (error) {
     // A sealed refusal of this device's credential proves the pinned host answered: it was revoked.
-    if (isCredentialRefusal(error)) {
+    if (isCredentialRefusal(error) || isTimeoutError(error)) {
       throw error
     }
     return false
@@ -272,4 +272,8 @@ function isCredentialRefusal(error: unknown): boolean {
     error.code === 'unauthorized' &&
     error.pairingStage === 'access-grant'
   )
+}
+
+function isTimeoutError(error: unknown): boolean {
+  return error instanceof RemoteRuntimeClientError && error.code === 'runtime_timeout'
 }

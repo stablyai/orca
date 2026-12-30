@@ -4,3 +4,4 @@
 1 src/main/startup/linux-display/ensure-virtual-display.ts
 1 src/shared/file-write/windows-retry-file-operations.ts
 1 src/shared/file-write/windows-transient-lock-removal.ts
+1 src/shared/remote-runtime/e2ee/node/remote-runtime-e2ee-v2-host-latch.ts # bounded lockfile retry backoff on rare cross-process latch write contention
