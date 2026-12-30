@@ -30,6 +30,7 @@ import { resolvePinnedFederatedServer } from '../../../../../orchestration/legac
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
 import { archiveWorkerOutputBeforeStop } from './worker-stop-archive'
 import { isStopUnknownProcessGone } from '../../../../../orchestration/db/worker-terminal/worker-terminal-auto-release'
+import { archiveFinishedCodexWorker } from '../codex-worker-thread'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { errorMessage } from '../../../../../../../shared/errors/error-message'
@@ -233,9 +234,12 @@ async function stopLocalWorker(
   if (unclosable) {
     return unclosable
   }
-  return withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+  const receipt = await withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
     closeWorkerTerminal(runtime, dispatchId, liveHandle, begun.worker.created_at, turn)
   )
+  archiveFinishedCodexWorker(db, resource)
+  return receipt
 }
 
 async function closeWorkerTerminal(

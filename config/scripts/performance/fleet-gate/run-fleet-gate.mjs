@@ -363,14 +363,10 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
       result.incomplete.push('main probe could not count invoke(): R→M would miss requests')
     }
     const renderer = await installRendererProbe(page)
-    result.storeBreakpoints = renderer.breakpoints
-    result.storeMeasured = renderer.storeMeasured
-    if (!result.storeMeasured) {
-      result.notes.push(`${arm} store pubs/wakeups: not measured (probe could not attach)`)
+    if (renderer.storeError) {
+      result.incomplete.push(`store probe could not attach: ${renderer.storeError}`)
     }
-    const storeStatus = result.storeMeasured
-      ? `${renderer.breakpoints} store breakpoint(s)`
-      : 'store probe unavailable'
+    const storeStatus = renderer.storeError ? 'store probe unavailable' : 'store probe attached'
     console.log(`[fleet-gate] ${label} up; ${storeStatus}; settling ${options.settleMs / 1000}s`)
     // Pinned twice: UI state may still be loading the first time, so only the post-settle result counts.
     await pinClassicWorktreeCards(page)
@@ -408,7 +404,6 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
         runDir,
         stub,
         renderer,
-        storeMeasured: result.storeMeasured,
         resetMainProbe,
         snapshotMainProbe
       })

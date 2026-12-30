@@ -1,5 +1,5 @@
 import { cn } from '@/lib/class-names'
-import type { WorkflowRunView } from '../../../../../../../shared/agent-status/presentation/workflow-run-view'
+import type { WorkflowRunView } from '#shared/agent-status/presentation/workflow-run-view'
 
 /** A row's one line: its title, then what it does now, which gives way first, then its counts. */
 export function WorkerDockRowLine({
