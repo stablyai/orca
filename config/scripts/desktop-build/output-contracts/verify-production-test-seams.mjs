@@ -120,8 +120,8 @@ export function verifyProductionTestSeamsInTarget(
       .join('\n')
     throw new Error(
       `[production-test-seams] ${label}: found ${violations.length} test-only seam(s) in shipped production JS:\n${details}\n` +
-        "Put test-only code behind `(import.meta.env.MODE === 'e2e' || import.meta.env.MODE === 'test')`: " +
-        'inside an `if` block, or with `&&` for a value. ' +
+        'Keep the code inside a check for the modes that need it, such as ' +
+        "`if (import.meta.env.MODE === 'test') { ... }`, or use `&&` for a value. " +
         'Code after an early return can still ship, with its imports.'
     )
   }
