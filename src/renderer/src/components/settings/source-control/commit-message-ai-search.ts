@@ -4,7 +4,6 @@ import type { SettingsSearchEntry } from '../search/settings-search'
 import { searchKeywords } from '../search/settings-search-keywords'
 import { SOURCE_CONTROL_ACTION_IDS } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import { getSourceControlActionLabel } from './source-control-action-recipe-options'
-import { getSourceControlAiActionRecipeSectionId } from './source-control-ai-settings-targets'
 
 export const PR_CREATION_DEFAULTS_SETTING_ID = 'source-control-pr-creation-defaults'
 
@@ -56,17 +55,10 @@ export const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSe
     ['auto.components.settings.commit.message.ai.search.d22a6459e4', 'conflicts'],
     ['auto.components.settings.commit.message.ai.search.127d512e75', 'commit'],
     ['auto.components.settings.commit.message.ai.search.110be48b81', 'pull request'],
-    ['auto.components.settings.commit.message.ai.search.d32936bb2a', 'branch']
+    ['auto.components.settings.commit.message.ai.search.d32936bb2a', 'branch'],
+    ...SOURCE_CONTROL_ACTION_IDS.map((actionId) => getSourceControlActionLabel(actionId))
   ])
 }))
-
-/** One entry per recipe, so its name opens its own row in the long list. */
-const getActionRecipeRowSearchEntries = createLocalizedCatalog((): SettingsSearchEntry[] =>
-  SOURCE_CONTROL_ACTION_IDS.map((actionId) => ({
-    title: getSourceControlActionLabel(actionId),
-    targetSectionId: getSourceControlAiActionRecipeSectionId(actionId)
-  }))
-)
 
 export const getHostedReviewCreationDefaultsSearchEntry = createLocalizedCatalog(
   (): SettingsSearchEntry => ({
@@ -113,7 +105,6 @@ export const getCommitMessageAiPaneSearchEntries = createLocalizedCatalog(
   (): SettingsSearchEntry[] => [
     getShowSourceControlAiActionsSearchEntry(),
     getActionRecipesSearchEntry(),
-    ...getActionRecipeRowSearchEntries(),
     getHostedReviewCreationDefaultsSearchEntry()
   ]
 )
