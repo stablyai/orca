@@ -7,7 +7,13 @@ import {
   skipMarkdownBacktickRun
 } from '../../../../../../shared/markdown/markdown-code-span-scanner'
 
+import {
+  ensureSpaceAfterLeadingCellCheckbox,
+  parseTableCellInline
+} from './rich-markdown-cell-checkbox'
+
 const tokenizer = Table.config.markdownTokenizer
+const baseParseMarkdown = Table.config.parseMarkdown
 
 // Tiptap's own check of the delimiter row.
 const TABLE_START = /^[^\n]*\n(?=[^\n]*\|)[ \t|:]*-[ \t|:-]*(?:\n|$)/
@@ -124,13 +130,39 @@ export const richMarkdownTableCells = [TableHeader, TableCell].map((cell) =>
 )
 
 const RichMarkdownTable = Table.extend({
+  parseMarkdown(token, helpers) {
+    if (!baseParseMarkdown) {
+      return helpers.createNode('table')
+    }
+    return baseParseMarkdown.call(this, token, {
+      ...helpers,
+      parseInline: (tokens) => parseTableCellInline(tokens, helpers)
+    })
+  },
   markdownTokenizer:
     tokenizer && typeof tokenizer !== 'function'
       ? {
           ...tokenizer,
           // Tiptap splits the rest of the document into lines here, so rule out a table first.
           tokenize(source, tokens, lexer) {
-            return TABLE_START.test(source) ? tokenizer.tokenize(source, tokens, lexer) : undefined
+            if (!TABLE_START.test(source)) {
+              return undefined
+            }
+            const token = tokenizer.tokenize(source, tokens, lexer)
+            if (!token || token.type !== 'table' || !token.raw || !Array.isArray(token.rows)) {
+              return token
+            }
+
+            // Tiptap can count the trailing newline as an extra row and swallow the next block.
+            let end = 0
+            for (let line = 0; line < token.rows.length + 2; line++) {
+              const newline = token.raw.indexOf('\n', end)
+              if (newline === -1) {
+                return token
+              }
+              end = newline + 1
+            }
+            return end < token.raw.length ? { ...token, raw: token.raw.slice(0, end) } : token
           },
           start(source) {
             const firstEnd = source.indexOf('\n')
@@ -159,7 +191,10 @@ export function createRichMarkdownTable(htmlSuperscriptLinks: boolean) {
       const table = renderTableToMarkdown(splitMergedCells(node), {
         ...h,
         renderChildren: (nodes, separator) => {
-          const markdown = h.renderChildren(nodes, separator)
+          const markdown = ensureSpaceAfterLeadingCellCheckbox(
+            nodes,
+            h.renderChildren(nodes, separator)
+          )
           return markdown.includes('|') ||
             (markdown.includes('`') && /  |[^\S \r\n]/.test(markdown))
             ? renderCell(markdown, htmlSuperscriptLinks, save)

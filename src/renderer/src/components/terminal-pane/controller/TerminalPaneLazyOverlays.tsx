@@ -1,7 +1,11 @@
 import { Suspense, useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { isPaneOwnerRecoveryError, isWslLoginCheckTimeout } from '../errors/terminal-error-display'
+import {
+  isHostIdleStoppedText,
+  isPaneOwnerRecoveryError,
+  isWslLoginCheckTimeout
+} from '../errors/terminal-error-display'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
@@ -17,6 +21,7 @@ import { startWslHostAndReloadProjects } from '@/runtime/hosts/wsl/wsl-host-user
 import { useErrorBesideWslBridgeOfflineStrip } from '@/components/wsl-move/wsl-bridge-offline-strip-shown'
 import { paneHostConnectTarget } from './pane-host-connect-target'
 import { findWorktreeById } from '@/store/github/refresh/worktree-refresh'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 
 const TerminalSearch = lazy(() => import('@/components/terminal-pane/search/TerminalSearch'))
@@ -103,7 +108,7 @@ export function TerminalPaneLazyOverlays({
     setQuickCommandEditorOpen
   } = dialogs
   const { sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage } = errors
-  const { dismissTerminalError } = ptyCallbacks
+  const { dismissTerminalError, onPtyErrorClearedRef } = ptyCallbacks
   const { saveQuickCommand } = quickCommands
   const { openDiskSpaceAnalyzer } = startupActions
   const { handleRequestClosePane } = closeActions
@@ -131,6 +136,7 @@ export function TerminalPaneLazyOverlays({
     tabSurface.worktreeId,
     visibleTerminalError?.error ?? null
   )
+  const hostStoppedIdle = isHostIdleStoppedText(paneError ?? '')
   // Why an effect: the pane's server lives on its transport, a ref render can't read.
   const [connectTarget, setConnectTarget] = useState<string | null>(null)
   const activePaneId = activePane?.id
@@ -138,12 +144,20 @@ export function TerminalPaneLazyOverlays({
     setConnectTarget(
       paneHostConnectTarget({
         awaitingConnect,
+        hostStoppedIdle,
         ownerEnvironmentId,
         transport:
           activePaneId === undefined ? undefined : paneTransportsRef.current.get(activePaneId)
       })
     )
-  }, [awaitingConnect, ownerEnvironmentId, activePaneId, visibleTerminalError, paneTransportsRef])
+  }, [
+    awaitingConnect,
+    hostStoppedIdle,
+    ownerEnvironmentId,
+    activePaneId,
+    visibleTerminalError,
+    paneTransportsRef
+  ])
   // Its remount rebuilds every split, and a tab in chat view refuses one.
   const offersStartRetry =
     useStartRetryOffered(tabId) &&
@@ -153,6 +167,20 @@ export function TerminalPaneLazyOverlays({
   const connectHost =
     connectTarget !== null
       ? async (): Promise<boolean> => {
+          if (hostStoppedIdle) {
+            activePane?.terminal.focus()
+            const started = await startWslHostAndReloadProjects(connectTarget)
+            if (started) {
+              // A pane waiting to start goes on by itself; only one refused as it attached needs this.
+              for (const [paneId, transport] of paneTransportsRef.current) {
+                if (transport.reopenAfterHostReturned?.(RUNTIME_IDLE_STOPPED_MESSAGE)) {
+                  transport.notifyErrorSurfaceDismissed?.(RUNTIME_IDLE_STOPPED_MESSAGE)
+                  onPtyErrorClearedRef.current(paneId, RUNTIME_IDLE_STOPPED_MESSAGE)
+                }
+              }
+            }
+            return started
+          }
           // A connected host's panes retry by themselves (useRetryPanesWhenWslHostReturns).
           const connected = await startWslHostAndReloadProjects(connectTarget)
           if (connected) {
