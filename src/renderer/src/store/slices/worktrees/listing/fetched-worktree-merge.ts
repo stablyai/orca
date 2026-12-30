@@ -241,7 +241,7 @@ export function mergeFetchedWorktrees(
     // Why: applied outside the updater so a repeated updater call cannot double-apply the removal memory.
     forgetAuthoritativelyRemovedWorktrees(args.hostId, authoritativelySeenIds)
     rememberAuthoritativelyRemovedWorktrees(args.hostId, authoritativelyRemovedIds)
-    // Retire metadata only on real scans; legacy session-fallback claims authority but truncates/filter rows, so omissions prove no deletion.
+    // Retire metadata only on real scans: a fallback's omissions prove no deletion.
     forgetPersistedWorktreeMetaForRemovals(
       args.repoId,
       args.hostId,

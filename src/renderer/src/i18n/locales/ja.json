@@ -3975,8 +3975,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。",
-        "managementUnsupported": "接続されているランタイムは、ワークスペースのポート管理にまだ対応していません。"
+        "targetUnavailable": "この実行ホストではワークスペースポートを使用できません。"
       }
     },
     "hooks": {
@@ -7961,9 +7960,7 @@
           "confirmHost": "対象ホスト: {{host}}。",
           "confirmPermanent": "これを元に戻すことはできません。",
           "failed": "スキルを削除できませんでした",
-          "hostUnavailable": "選択したマシンに到達できませんでした。更新して再試行してください。",
           "hostUnresolved": "これらのスキルを所有するマシンを特定しています。",
-          "hostUpdateRequired": "スキルを削除するには、選択したマシンの Orca を更新してください。",
           "nothingOne": "そのスキルはここから削除できません。",
           "placementSummaryParts": "{{roots}} にある {{parts}} を削除します。",
           "placementJoin": " と ",
@@ -8986,7 +8983,7 @@
                 "unverified": "古いホストランタイムでは、ターミナルの終了を確認できませんでした。ワークスペースは開いたままです。ホストを更新してから、もう一度お試しください。"
               },
               "output": {
-                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクの空き容量を確認してから、もう一度お試しください。"
+                "unsaved": "ターミナル出力の一部をディスクに保存できなかったため、ワークスペースは開いたままです。ディスクに空き容量があること、Orca がデータフォルダーにアクセスできることを確認してから、もう一度お試しください。"
               },
               "twin": {
                 "unattributed": "Orca は、どのホストがこのワークスペースのターミナルを実行しているかを認識できなかったため、ワークスペースは開いたままになりました。ホストを再接続して、再試行してください。"
@@ -10999,12 +10996,6 @@
           "ed3e3f069d": "保存済みサーバーを Orca から削除します。新規プロジェクトの既定ホストは変わりません。",
           "d25f0688b1": "削除",
           "4b5c6d7e8f": "報告された機能はありません",
-          "hostModelCapabilityUnknown": "ホストモデル対応: サーバー機能を確認中",
-          "hostModelCapabilitySupported": "ホストモデル対応: 準備完了",
-          "hostModelCapabilityMissing": "ホストモデル対応: {{value0}} にはサーバーの更新が必要です",
-          "hostModelCapabilityProjectSetup": "プロジェクト設定",
-          "hostModelCapabilityTaskSourceContext": "タスクソースコンテキスト",
-          "hostModelCapabilityWorkspaceRunContext": "ワークスペース実行コンテキスト",
           "serverConnected": "接続済み",
           "serverChecking": "確認中…",
           "serverDisconnected": "切断済み",
@@ -13410,7 +13401,6 @@
             "0acdc17891": "新規ペインとライブアップデート用のデフォルトのターミナルフォントファミリー。",
             "33031c1465": "文字サイズ",
             "0fe0073f0c": "新規ペインとライブアップデートのデフォルトのターミナルフォントサイズ。",
-            "ask_before_closing_running_terminals_description": "コマンドや Agent が動作中のターミナルを閉じる前に確認します。",
             "scrollSpeed": {
               "description": "通常、高速、全画面のターミナルスクロールを調整します。",
               "dd481aaad2": "スクロール速度"
@@ -13427,11 +13417,6 @@
             "wheel": "ホイール",
             "trackpad": "トラックパッド",
             "tui": "TUI",
-            "a0c44061ee": "確認",
-            "close_terminal": "閉じる",
-            "running": "実行中",
-            "command": "コマンド",
-            "agent": "Agent",
             "process": "プロセス",
             "prompt": "プロンプト",
             "stop": "停止",
@@ -15825,7 +15810,7 @@
           "newInVersion": "このバージョンの新機能:",
           "titleMany": "{{value0}} 件の更新を確認",
           "history": "{{value0}} で変更を見る",
-          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が確認します。"
+          "chatApp": "新しい要求はありません。チャットアプリに接続するプラグインは、更新のたびに Orca が許可を求めます。"
         },
         "PluginNotOfficialWarning": {
           "unknownPublisher": "公開元",
@@ -17681,6 +17666,13 @@
             "createInProgress": "PR を作成中…",
             "workspaceHostUnresolved": "ワークスペースのホストを特定できません。ワークスペースを更新して再試行してください。",
             "branchDiscoveryFailed": "ブランチの検出に失敗しました。"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "ベースブランチ、{{value0}}",
+            "pushAndCreateDraft": "プッシュして下書きの {{value0}} を作成",
+            "createDraft": "下書きの {{value0}} を作成",
+            "generate": "タイトルと説明を生成",
+            "stop": "タイトルと説明の生成を停止"
           }
         }
       },
@@ -19666,6 +19658,7 @@
           "stagedDiff": "{{name}}（ステージ済みの差分）",
           "branchDiff": "{{name}}（ブランチの差分）",
           "commitDiff": "{{name}}（コミットの差分）",
+          "pullRequestDiff": "{{name}}（PR #{{number}}）",
           "diff": "{{name}}（差分）",
           "preview": "{{name}}（プレビュー）",
           "allChanges": "すべての変更",
@@ -21261,7 +21254,6 @@
         "selectedProjectCount_other": "選択したプロジェクト {{count}} 件",
         "currentAccount": "現在のアカウント",
         "statusCheckingCapabilities": "サーバーの機能を確認中",
-        "statusServerUpdateForTaskSources": "タスクソースの利用にはサーバーの更新が必要",
         "statusProviderAuthNeeded": "プロバイダー認証が必要",
         "statusSourceToolUnavailable": "ソースツールが利用不可",
         "statusProviderUnsupported": "このホストではプロバイダー未対応",
@@ -22052,8 +22044,7 @@
       },
       "errors": {
         "hostChangedInFlight": "{{method}} の実行中にホストが変更されました。実行されたか確認するため更新してください。",
-        "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。",
-        "remoteDownloadUpdateRequired": "リモートファイルのダウンロードには新しいバージョンの Orca サーバーが必要です。ヘッドレスサーバーを更新して再試行してください。"
+        "linearFilterUpdateRequired": "Linear Issue を絞り込むには、このリモートランタイムを更新する必要があります。"
       },
       "repoHooks": {
         "candidateProvenanceMore": "{{first}} 他 {{count}} 件",
@@ -23094,6 +23085,7 @@
       },
       "notices": {
         "contextCleared": "コンテキストをクリアしました",
+        "hook": "フック: {{reason}}",
         "compaction": "コンテキストを圧縮しました",
         "configurationWarning": "{{agent}} の設定に関する警告。詳細を表示。",
         "deprecationNotice": "{{agent}} からの非推奨のお知らせ。詳細を表示。",
@@ -23159,7 +23151,11 @@
         "automaticSwitchOnwardMoved": "{{from}} はサインアウトしています。{{to}} に切り替えました",
         "permissionNextMessage": "{{mode}} は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
         "permissionOwnNextMessage": "{{agent}} の設定は次のメッセージから適用されます。今すぐ適用するにはこの応答を停止してください。",
-        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。"
+        "codexModelRerouted": "Codex がモデルを切り替えました: {{from}} → {{to}}。",
+        "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
+        "modelRequiresNewerCli": "{{model}} には新しい {{cli}} が必要です。",
+        "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
+        "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使うには新規チャットを開始してください。"
       },
       "providerFrame": {
         "byteCount_other": "{{count}} バイト",
@@ -26261,6 +26257,7 @@
       "redoDeleteKeptChanges": "元に戻して復元した後に「{{name}}」が変更されたため、やり直しでも保持されました。"
     },
     "agentNotes": {
+      "customCliUnavailable": "メモは引き続き編集できます。可能であれば組み込みの Agent を選択してください。",
       "targetSelected": "選択中",
       "targetActive": "アクティブな",
       "empty": "送信するメモはありません。",
@@ -26418,6 +26415,10 @@
         "close": "閉じる",
         "closeAgent": "Agent を閉じる"
       }
+    },
+    "paneHeader": {
+      "split": "分割",
+      "buttons": "ヘッダーのボタン"
     }
   },
   "dashboardPopout": {
@@ -27135,6 +27136,7 @@
         "needJson": "{{browser}} の Cookie には JSON ファイルが必要です。",
         "another": "別のファイルを選択",
         "add": "エクスポートしたファイルを追加",
+        "cookiesExpired": "Cookie の有効期限が切れました。新しいファイルをエクスポートして、もう一度お試しください。",
         "expired": "続行するには、エクスポートしたファイルをもう一度選択してください。"
       },
       "historyShared": "Orca のすべてのブラウザプロファイルで共有されます",
@@ -27440,7 +27442,9 @@
         "setAsideContainer": "Orca は {{distro}} を確認できませんでした: Orca がコンテナ内でも実行されています。何も変更されていません。コンテナ内の Orca を閉じてから、もう一度お試しください。",
         "setAsideUnanswered": "Orca は {{distro}} を確認できませんでした: 以前のサーバーから明確な応答がありませんでした。何も変更されていません。{{distro}} に接続している他の Orca をすべて閉じてから、もう一度お試しください。それでも解決しない場合は、Windows で `wsl --shutdown` を実行してから、もう一度接続してください。他のすべてのディストリビューションと Docker Desktop も停止します。",
         "setAsideMoveFailed": "Orca は {{distro}} を確認できませんでした: 古いファイルを移動できませんでした。何も変更されていません。ディスクに空きがあり、読み取り専用でないことを確認してから、もう一度お試しください。",
-        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。"
+        "setAsideUnfinished": "Orca は {{distro}} を確認できませんでした: 確認中に変化がありました。何も変更されていません。もう一度お試しください。",
+        "unrecordedServer": "{{distro}} で別の Orca サーバーが実行中ですが、安全に使用できるかどうかを Orca が確認できません。別の場所から Orca が {{distro}} に接続している場合は、そちらの Orca を閉じてから、もう一度お試しください。それでも解決しない場合は、{{distro}} での作業を保存し、PowerShell で `{{command}}` を実行してから、もう一度お試しください。これにより、{{distro}} で実行中のものはすべて終了します。",
+        "unrecordedServerBusy": "Orca が接続しようとしている間に、{{distro}} の Orca サーバーの状態が変化していました。少し待ってから、もう一度お試しください。"
       },
       "setAside": {
         "button": "古いサーバーファイルを退避…",
@@ -29060,6 +29064,9 @@
     },
     "switchSessions": {
       "notChecked": "実行中の {{agent}} セッションを確認できませんでした。まだ実行中のセッションは、再起動するまで以前のアカウントのままになります。"
+    },
+    "usage": {
+      "otherAccount": "別のアカウント"
     }
   },
   "osDocumentOpen": {
@@ -30675,7 +30682,8 @@
     "compat": {
       "compatible": "ランタイムのクライアントとサーバーは互換性があります。",
       "clientTooOld": "この Orca クライアントは古すぎるため、選択したサーバーに接続できません。このマシンの Orca を更新してください。クライアントのプロトコルは {{clientProtocol}}、サーバーが要求するクライアントのプロトコルは {{requiredProtocol}} です。",
-      "serverTooOld": "このアプリには、{{host}} に新しいバージョンの Orca が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールしてください。それまで、そこで実行中のものはそのまま動き続けます。"
+      "serverTooOld": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。そのコンピューターで orca.dev/download を開き、古いバージョンに上書きして Orca をインストールし、再起動してください。それまで、そこで実行中のものはそのまま動き続けます。",
+      "serverTooOldOpenUpdates": "このアプリには、{{host}} に Orca {{version}} 以降が必要です。ステータスバーの「アップデート」を開くと、更新するか、更新方法を確認できます。それまで、そこで実行中のものはそのまま動き続けます。"
     },
     "remoteServerPairingErrors": {
       "invalidPairingCode": "ペアリングコードが無効です。orca://pair?... 形式の URL または生のペアリングデータが必要です。",
@@ -31253,8 +31261,10 @@
       "titleOne": "{{distro}} の 1 件のプロジェクトを Windows から開いています",
       "titleMany": "{{distro}} の {{n}} 件のプロジェクトを Windows から開いています",
       "why": "今後のアップデートで、WSL プロジェクトを Windows から開く方法は使えなくなります。ファイルはそのまま残ります。",
-      "switchOff": "WSL ホストをオンにしてから、{{distro}} ホストに移動してください。",
-      "declined": "Orca で引き続き使うには、{{distro}} ホストに移動してください。",
+      "turnOnThenMoveOne": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "turnOnThenMoveMany": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveOne": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveMany": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
       "copyCommand": "コマンドをコピー",
       "copied": "コマンドをコピーしました",
       "turnOn": "WSL ホストをオンにする",
@@ -31423,6 +31433,7 @@
       "botPaused": "{{bot}} は一時停止中のため、Orca はこの実行をスキップしました。",
       "earlierRunQueued": "以前のスケジュール実行がまだ開始待ちだったため、Orca はこの実行をスキップしました。",
       "mailSenderNotConfirmed": "新着メールがこのルールに一致しましたが、Orca は Gmail の確認結果から送信者を確認できなかったため、スキップしました。",
+      "chatMoveInProgress": "このチャットは移動中です。メッセージは送信されませんでした。",
       "sessionBusy": "セッションが使用中",
       "precheckDidNotExit": "事前チェックが {{seconds}} 秒以内に終了しませんでした。",
       "newWorkspaceDidNotStart": "新しいワークスペースとその Agent が {{seconds}} 秒以内に開始しませんでした。",
@@ -31652,8 +31663,7 @@
         "jobProjectNotFound": "このジョブの GitLab プロジェクトが見つかりませんでした。",
         "jobLogFailed": "ジョブログを読み込めませんでした: {{detail}}",
         "issueSearchUpdateRequired": "Issue を検索するには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。",
-        "readyForReviewUpdateRequired": "MR をレビュー準備完了にするには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
+        "mrInvolvementUpdateRequired": "自分が関わる MR で絞り込むには、新しいバージョンの Orca サーバーが必要です。サーバーを更新して、もう一度お試しください。"
       }
     },
     "startPoint": {
@@ -35633,6 +35643,8 @@
       "answerTooOld": "{{app}} が 1 日以内に受け付けませんでした。回答は Orca にあります。",
       "answerMayMiss": "{{app}} で {{bot}} の回答の一部が欠けている可能性があります",
       "answerUnsure": "{{app}} が次の部分の受信を確認しませんでした:",
+      "chatClosed": "ほかの人が参加したため、ボットはそこでの読み書きをやめました。一緒に続けるには、ボットを入れた新しいグループを作成してください。",
+      "chatStopped": "{{bot}} は {{app}} のダイレクトチャットで停止しました",
       "webhookNeedsLook": "{{bot}} の Webhook を確認してください",
       "webhookRefusals": "「{{automation}}」は直近 10 分間に {{refused}} 件の呼び出しを拒否しました。想定外であれば一時停止してください。",
       "webhookHourlyCap": "「{{automation}}」は 1 時間あたり {{limit}} 回の実行上限に達しました。以降の呼び出しは待機します。止めるには一時停止してください。",
@@ -35967,7 +35979,8 @@
       "loginLost": "保存されたログイン情報がありません。続けるには再接続してください。",
       "credentialsUnreadable": "{{host}} に保存されたプラグインのチャットアプリのログイン情報を読み取れませんでした。別の Orca が保存した可能性があります。もう一度設定すると、このコンピューターのすべての Agent について、すべてのログイン情報を入力し直す必要があります。",
       "howToAsk": "<code>{{handle}}</code> にダイレクトメッセージを送るか、グループでメンションしてください。メッセージに返信して続けられます。",
-      "says": "{{app}} からのメッセージ: {{text}}"
+      "says": "{{app}} からのメッセージ: {{text}}",
+      "codeExpired": "コードの有効期限が切れました。"
     },
     "lark": {
       "setup": {
@@ -36984,6 +36997,8 @@
     "usage": {
       "blockedUntilReset": "{{window}} の上限が {{duration}} 後にリセットされるまでブロック中",
       "blockedUntilResetUnknown": "{{window}} の上限がリセットされるまでブロック中",
+      "limitReached": "上限（{{limit}}）に到達 · {{usage}}",
+      "modelWeekly": "{{model}} 週間",
       "cursorModelsPool": "Cursor モデル"
     }
   },
@@ -37541,6 +37556,11 @@
     "undo": "元に戻す"
   },
   "wslDriveWorktreeMove": {
+    "offlineGit": {
+      "where": "このワークスペースはオフラインのため、{{distro}} のターミナル（このプロジェクトのメインワークスペースのターミナルなど）で Git を実行してください。フォルダーへは次のコマンドで移動します:",
+      "keepWorking": "{{distro}} ホストで作業を続けられます。このワークスペースを開き、「{{button}}」を選択してください。何も削除されません。タブとチャットは元の項目に残ります。",
+      "removeToGoOn": "続行するにはこのワークスペースを削除してください。"
+    },
     "filesAndMore": "{{names}} ほか {{more}} 件",
     "card": {
       "text": "このプロジェクトの {{count}} 個のワークスペースは {{distro}} 内にあり、Git for Windows では使用できません。Orca はそれらを Windows ドライブ上に再作成し、このプロジェクトを Git for Windows に切り替えられます。古いフォルダーはディスク上に残り、Orca はその中の何も削除しません。",
@@ -37602,15 +37622,15 @@
       "unsavedCommits": "最新のコミットはどのブランチにもありません。先にブランチを作成してください。",
       "noCommit": "まだコミットがありません。",
       "locked": "git worktree lock でロックされています。先にロックを解除してください。",
-      "worktreeInside": "別のワークスペースがそのフォルダー内にあります: {{path}}。",
+      "worktreeInside": "別のワークスペースがそのフォルダー内にあります: {{path}}。先に git worktree move で外に移動してください。",
       "folderMissing": "フォルダーが見つかりません。",
       "folderUnreadable": "Orca はそのフォルダーを読み取れませんでした。",
       "otherRepo": "そのフォルダーは別のリポジトリに属しています。",
-      "submodules": "Orca がまだ移動できないサブモジュールを使用しています。続行するにはこのワークスペースを削除してください。",
-      "lfs": "Orca がまだ移動できない Git LFS を使用しています。続行するにはこのワークスペースを削除してください。",
-      "contentFilter": "Orca がまだ移動できない Git コンテンツフィルターを使用しています。続行するにはこのワークスペースを削除してください。",
-      "sparseCheckout": "Orca がまだ移動できないスパースチェックアウトを使用しています。続行するにはこのワークスペースを削除してください。",
-      "worktreeConfig": "Orca がまだ移動できない独自の Git 設定があります。続行するにはこのワークスペースを削除してください。",
+      "submodules": "Orca がまだ移動できないサブモジュールを使用しています。{{next}}",
+      "lfs": "Orca がまだ移動できない Git LFS を使用しています。{{next}}",
+      "contentFilter": "Orca がまだ移動できない Git コンテンツフィルターを使用しています。{{next}}",
+      "sparseCheckout": "Orca がまだ移動できないスパースチェックアウトを使用しています。{{next}}",
+      "worktreeConfig": "Orca がまだ移動できない独自の Git 設定があります。{{next}}",
       "nameNotAllowed": "Windows ではこのファイル名を使用できません: {{path}}。",
       "namesDifferByCase": "Windows は {{first}} と {{second}} の両方を保持できません。大文字と小文字だけが異なります。",
       "symlinks": "Git for Windows はこのコンピューターでシンボリックリンクを作成できません: {{path}}。",
@@ -37798,5 +37818,12 @@
     "menuItem": "ワークスペースへ移動…",
     "title": "タブをワークスペースへ移動",
     "description": "同じホスト上のワークスペースを選択してください。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChecks": "チェックを読み込み中",
+    "noChecksYet": "チェックはまだありません",
+    "openOnProvider": "{{provider}} で開く"
   }
 }

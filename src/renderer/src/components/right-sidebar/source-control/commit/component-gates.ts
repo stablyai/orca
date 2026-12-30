@@ -1,4 +1,4 @@
-import type { GitConflictOperation } from '../../../../../../shared/git/status/git-status-types'
+import type { GitConflictOperation } from '#shared/git/status/git-status-types'
 
 export function shouldRenderCommitArea(
   unresolvedConflictCount: number,

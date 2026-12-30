@@ -23,6 +23,7 @@ import {
 } from '../install/orcad-remote-process-control'
 import {
   execOrcadRemote,
+  readOrcadRemote,
   type OrcadRemoteExecTarget
 } from '../install/orcad-remote-runtime-control'
 import { stopInterruptedBunSlot, stopOrcadSlot } from './orcad-slot-stop'
@@ -96,7 +97,7 @@ export async function ensureOrcadSlotServing(
   identity: OrcadSlotIdentity
 ): Promise<ServeReadiness> {
   const liveness = parseOrcadLiveness(
-    await execOrcadRemote(options, orcadLivenessProbeCommand(options.host, identity.remoteDir))
+    await readOrcadRemote(options, orcadLivenessProbeCommand(options.host, identity.remoteDir))
   )
   if (liveness === 'LIVE') {
     return probeActiveOrcadReadiness(
@@ -273,6 +274,6 @@ export async function slotLiveness(
   remoteDir: string
 ): Promise<OrcadLiveness> {
   return parseOrcadLiveness(
-    await execOrcadRemote(options, orcadLivenessProbeCommand(options.host, remoteDir))
+    await readOrcadRemote(options, orcadLivenessProbeCommand(options.host, remoteDir))
   )
 }

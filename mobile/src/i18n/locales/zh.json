@@ -178,7 +178,6 @@
       "missingCode": "缺少配对码"
     },
     "pairConfirm": {
-      "backToHome": "返回首页",
       "pairThisComputer": "要与这台电脑配对吗？",
       "onlyYourOwn": "只与你信任的电脑配对",
       "pairNamedServer": "要与 {{server}} 配对吗？",
@@ -626,6 +625,10 @@
       "contextCleared": "上下文已清除",
       "plan": "计划",
       "botCreated": "Bot 已创建",
+      "modelRequiresCliVersion": "{{model}} 需要 {{cli}} {{minVersion}} 或更高版本",
+      "modelRequiresNewerCli": "{{model}} 需要更高版本的 {{cli}}",
+      "cliUpdatedSendAgain": "{{cli}} 已更新。请重新发送。",
+      "cliUpdatedNewChat": "{{cli}} 已更新。请开始新聊天以使用新版本。",
       "stoppedManually": "已手动停止",
       "permissionDenied": "{{agent}} 拒绝了权限。查看详情",
       "safetyReviewApproved": "{{agent}} 已批准此操作。查看详情",
@@ -640,6 +643,7 @@
       "accountSwitchBothUnknown": "本轮将使用之前的账户完成，你的下一条消息将使用所选账户",
       "accountNotMovedToUnknown": "无法将此聊天切换到所选账户：{{reason}}",
       "modelFallback": "Claude 已切换模型：{{from}} → {{to}}",
+      "hook": "钩子：{{reason}}",
       "signIn": "登录",
       "signInHint": "在运行此聊天的电脑上打开终端",
       "forkedFrom": "分支来源",
@@ -3459,6 +3463,10 @@
       "failedPolicy": "你的更新策略不允许此更新。",
       "failedVersionMismatch": "下载的更新在安装前发生了变化。请重新检查后再重试。",
       "failedRuntimeChanged": "Orca 自上次检查以来已重启。请重新检查后再重试。",
+      "requiresVersion": "需要 {{product}} {{version}}+",
+      "switchTo": "切换到 {{target}}",
+      "channelLag": "需要 {{product}} {{version}}+（通道 v{{latest}}）",
+      "runItOn": "在 {{host}} 上运行",
       "updateInstructions": "更新说明：",
       "failure": {
         "restartToInstallFailedMac": "无法重启以安装更新。请退出并重新打开 Orca，然后再试一次。",
@@ -3675,7 +3683,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "已就绪",
-      "unconfirmed": "无法确认工作区是否已创建"
+      "unconfirmed": "无法确认工作区是否已创建",
+      "title": "新建的工作区",
+      "creatingSeveral_one": "正在创建 {{count}} 个工作区…",
+      "creatingSeveral_other": "正在创建 {{count}} 个工作区…",
+      "someReady": "{{total}} 个工作区中有 {{ready}} 个已就绪",
+      "allReady_one": "{{count}} 个工作区已就绪",
+      "allReady_other": "{{count}} 个工作区已就绪",
+      "needAttention_one": "{{count}} 个工作区需要处理",
+      "needAttention_other": "{{count}} 个工作区需要处理"
     },
     "loadingDrawer": {
       "downloadProgress": "正在下载… {{progress}}",
@@ -4527,7 +4543,6 @@
       "requestFailed": "请求失败：{{method}}"
     },
     "header": {
-      "backToWorktrees": "返回工作树",
       "backToChat": "返回对话",
       "moreActions": "更多会话操作",
       "reconnectToDesktop": "重新连接到桌面",
@@ -5845,7 +5860,7 @@
       "pushMayNeedSync": "推送本地提交；git 可能要求先同步",
       "pushToLinkedReview": "将更新推送到已关联的评审分支",
       "rebaseChooseRemoteBase": "选择要从中变基的远程基准分支",
-      "rebaseDirtyHint": "尝试变基；git 可能要求先提交或暂存本地更改",
+      "rebaseDirtyHint": "尝试变基；git 可能要求先提交或储藏（stash）本地更改",
       "rebaseFromBase": "从基准分支变基",
       "rebaseFromNamedBase": "从 {{baseRef}} 变基",
       "rebaseWithLatestFrom": "使用 {{baseRef}} 的最新提交变基当前分支",
@@ -7041,6 +7056,7 @@
       "botPaused": "{{bot}} 已暂停，因此 Orca 跳过了这次运行",
       "earlierRunQueued": "之前的计划运行仍在等待启动，因此 Orca 跳过了这次运行。",
       "mailSenderNotConfirmed": "有新邮件符合此规则，但 Orca 无法根据 Gmail 的检查结果确认发件人，因此已跳过。",
+      "chatMoveInProgress": "此聊天正在转移中。未发送消息。",
       "sessionBusy": "会话繁忙",
       "precheckDidNotExit": "预检未在 {{seconds}} 秒内退出。",
       "newWorkspaceDidNotStart": "新工作区及其智能体未在 {{seconds}} 秒内启动。",
@@ -9420,7 +9436,7 @@
       "toolValuesUnmoved": "有个工具仍保存着它的值。请重新打开机器人的工具以迁移这些值",
       "googleAccountsChanged": "这个 bot 的 Google 账户在你打开后有变化，请重新检查并保存",
       "toolCodexCheckFailed": "Codex 无法检查或连接这些工具。请检查它的设置后重试",
-      "toolCodexNoThread": "Codex 没有启动用于检查工具的线程",
+      "toolCodexNoThread": "Codex 没有启动用于检查工具的对话",
       "toolSignInFolderFailed": "无法准备登录文件夹：{{detail}}",
       "toolClaudePrepareFailed": "无法在 Claude Code 中准备 {{name}}。请检查工具配置",
       "toolNameTaken": "这个机器人已经有名为 {{name}} 的工具",
@@ -10509,6 +10525,7 @@
     "antigravityMultipleSignInRequests": "Antigravity 发起了多个 Google 登录请求。",
     "orcaAccountOrgPolicyInvalid": "此设备的组织策略无效（{{error}}）。请联系你的 IT 管理员。",
     "orcaAccountOrgNotApproved": "此设备由你的组织管理。请使用属于已批准组织的账号登录。",
+    "folderInaccessible": "无法访问文件夹：{{path}}。请检查权限后重试",
     "claudeLoginAlreadyUsed": "你登录的是 {{login}}，但另一个 Claude 账户已在使用它。请使用 {{account}} 重新登录。",
     "claudeLoginMismatch": "你登录的是 {{login}}，而不是 {{account}}。请使用 {{account}} 重新登录，或将其添加为新账户。",
     "claudeAccountAlreadyAdded": "此 Claude 账户已添加。",

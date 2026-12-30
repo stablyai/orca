@@ -38,7 +38,7 @@ export type AppRailPreferences = Partial<
 
 export type AppRailPreview = Pick<UISliceCore, 'activeView' | 'sidebarOpen'> &
   Pick<UISlicePreferences, 'sidebarBody'> & {
-    workspaceIdAtCursor: string | null
+    workspaceEntryAtCursor: string | null
     workspaceHistory?: Pick<
       WorktreeNavHistorySlice,
       'worktreeNavHistory' | 'worktreeNavHistoryIndex'
