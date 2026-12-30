@@ -79,7 +79,7 @@ const UPDATE_NOTICE_MESSAGE: Record<MobileWebShellUpdateNotice, string> = {
     "Couldn't download the latest app from this host. Showing the last version that worked."
 }
 
-export type MobileWebShellScreenProps = {
+type MobileWebShellScreenProps = {
   hostId: string
   // Overlay callers draw waiting/exits; stay transparent until the page paints its drawer.
   onOverlayLoad?: (load: ShellOverlayLoad) => void

@@ -47,7 +47,7 @@ import {
 
 type StreamProps = { client: RpcClient | null; disabled: boolean }
 
-export type WorkerApprovalPrompt = {
+type WorkerApprovalPrompt = {
   approvals: CoordinatorApprovals
   entry: MobileWorkerApproval
   summaryLine: string
@@ -95,7 +95,7 @@ export function HeldWorkerApprovalStreams({
   ))
 }
 
-export function CoordinatorApprovalStream({
+function CoordinatorApprovalStream({
   sessionId,
   client,
   disabled
