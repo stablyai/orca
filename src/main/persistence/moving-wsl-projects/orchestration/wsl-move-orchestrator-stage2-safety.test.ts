@@ -136,6 +136,18 @@ describe("Stage 2's own moves", () => {
     expect(ports.start).toHaveBeenCalledTimes(3)
   })
 
+  it('wait only the time left when the timer of a due try fires early', async () => {
+    away = true
+    const { schedule } = ports
+    ports.schedule = (ms, run) => schedule(ms - 1, run)
+    vi.mocked(ports.start).mockResolvedValue(pauseFailed)
+    await orchestrator.trigger('Ubuntu', 'connect')
+    await ports.advance(2 * 60_000 - 1)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+    await ports.advance(1)
+    expect(ports.start).toHaveBeenCalledTimes(2)
+  })
+
   it('wait half an hour after a run that threw once it had paused: nothing proves it undone', async () => {
     away = true
     vi.mocked(ports.start).mockResolvedValue({ ...pauseFailed, detail: 'threw-after-pause' })
