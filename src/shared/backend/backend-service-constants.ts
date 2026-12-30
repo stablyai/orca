@@ -1,3 +1,4 @@
+import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import {
   DEFAULT_CHANNEL_BUCKET,
@@ -97,6 +98,7 @@ export type BackendBootstrap = {
   isPackaged: boolean
   desktopPid?: number
   agentHookEndpointNamespace?: string
+  windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
   backendRestarted?: boolean
   preferredSystemLanguages?: string[]
