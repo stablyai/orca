@@ -27,7 +27,6 @@ import { ScreenCoveredContext, useRouteShown } from '../navigation/route-shown'
 import { botLinkUnreachableLine } from '../bots/links/bot-link-copy'
 import { translate } from '../i18n/mobile-i18n'
 import { getUiIntlLocale } from '../i18n/ui-intl-locale'
-import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { useSessionRouteRequest } from './use-session-route-request'
 import { SessionShellRequestScope } from './session-shell-request'
@@ -220,26 +219,28 @@ function RetryBotHomeRead({ attempt, recheck }: { attempt: number; recheck: () =
 }
 
 function MobileSessionRouteContent() {
-  const t = useMobileTranslation()
   const controller = useMobileSessionController()
-  const openingItem = t('session.routeScreen.openingItem', 'Opening item')
   // Readiness stays true on refocus so returning from Settings preserves mounted panes.
   if (
     !controller.preferenceFocus.terminalPreferencesReady ||
     !controller.lifecycle.accessoryPreferencesReady ||
     !controller.nativeChat.nativeChatController.sessionViewReady
   ) {
-    return <MobileSessionOpening title={controller.route.itemOnly ? openingItem : undefined} />
+    return (
+      <MobileSessionOpening
+        title={controller.route.itemOnly ? controller.bot.coverTitle : undefined}
+      />
+    )
   }
   return (
     <>
       <ScreenCoveredContext value={controller.bot.coverBot}>
         <MobileSessionSurface controller={controller} />
       </ScreenCoveredContext>
-      {/* Opened only for an item, the bot's chat stays under a loading screen until the item covers it. */}
+      {/* Opened only for an item or Settings, the bot's chat stays under a loading screen until that covers it. */}
       {controller.bot.coverBot ? (
         <View style={StyleSheet.absoluteFill}>
-          <MobileSessionOpening title={openingItem} />
+          <MobileSessionOpening title={controller.bot.coverTitle} />
         </View>
       ) : null}
     </>

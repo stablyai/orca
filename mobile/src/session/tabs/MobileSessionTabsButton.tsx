@@ -57,7 +57,9 @@ export function MobileSessionTabsButton({
   const needYou = countMobileSessionDesktopTabs(
     tabs.filter((row) => row.tab.id !== activeTabId && row.group === 'needs-you')
   )
-  const countLabel = mobileTabCountLabel(t, count)
+  const countLabel = loaded
+    ? mobileTabCountLabel(t, count)
+    : t('session.presentation.loadingTabs', 'Loading tabs')
   const needYouLabel =
     needYou === 1
       ? t('session.tabBar.needYou_one', '{{count}} needs you', { count: needYou })
