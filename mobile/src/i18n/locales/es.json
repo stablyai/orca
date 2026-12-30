@@ -10948,7 +10948,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "No se pudo comprobar el uso compartido de artefactos. Inténtalo de nuevo para comprobar este equipo.",
     "openError": "No se pudo abrir el enlace",
     "back": "Volver a los artefactos",
     "phone": "Usar diseño para teléfono",
