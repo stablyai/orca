@@ -10805,5 +10805,9 @@
       "update": "Update erforderlich",
       "waking": "Wird aufgeweckt"
     }
+  },
+  "whatsNew": {
+    "title": "Neuigkeiten",
+    "page": "Seite {{number}} von {{count}}"
   }
 }

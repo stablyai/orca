@@ -10805,5 +10805,9 @@
       "update": "Güncelleme gerekiyor",
       "waking": "Uyandırılıyor"
     }
+  },
+  "whatsNew": {
+    "title": "Yenilikler",
+    "page": "Sayfa {{number}}/{{count}}"
   }
 }
