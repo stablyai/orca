@@ -128,6 +128,18 @@ describe('the host list in an agent terminal', () => {
     expect(JSON.stringify(input.env)).not.toContain('hunter2')
   })
 
+  it('reaches Claude inside the PowerShell try block that sets env for one launch', async () => {
+    const wrap = (claude: string): string =>
+      `try { $env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG='1'; ${claude} } finally { Remove-Item Env:CLAUDE_CODE_DISABLE_ACCOUNT_DIALOG -ErrorAction SilentlyContinue }`
+    const { command } = await withTerminalMcpServers(
+      { ...launch('claude', wrap("claude '--resume' 's-1'")), shell: 'powershell' },
+      { relay, hostFolder: await hostList() }
+    )
+    const args = /; claude (.*--mcp-config=.*) \} finally \{ /.exec(command ?? '')?.[1]
+    expect(args).toContain("'--resume' 's-1'")
+    expect(command).toBe(wrap(`claude ${args}`))
+  })
+
   it('gives a Codex terminal the secret-env server through orca mcp exec, never its value', async () => {
     const folder = tempDir('mcp-host-list-')
     await changeBotToolEntries(folder, () => [

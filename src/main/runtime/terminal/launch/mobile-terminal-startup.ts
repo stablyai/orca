@@ -87,7 +87,10 @@ export class RuntimeMobileTerminalCommands {
   /** The `--resume` launch for a pane's recorded agent session, as the host window's cold restore builds it. */
   resolveResume(
     workspace: TerminalWorkspaceLaunchScope,
-    record: ResumableAgentSessionSource & { claudeResumeFolder?: ClaudeResumeFolder }
+    record: ResumableAgentSessionSource & {
+      claudeResumeFolder?: ClaudeResumeFolder
+      claudeAllowAccountSwitch?: boolean
+    }
   ): MobileTerminalResumeCommand | null {
     const store = this.host.getStore()
     const providerSession = normalizeAgentProviderSession(record.providerSession)
@@ -130,8 +133,9 @@ export class RuntimeMobileTerminalCommands {
       shell: agentLaunchQuotingShell(launchRuntime),
       isRemote: Boolean(workspace.connectionId),
       launchCwd: workspace.path,
-      ...(record.claudeResumeFolder && {
-        claudeResumeFolder: record.claudeResumeFolder,
+      ...(record.claudeAllowAccountSwitch && { claudeAllowAccountSwitch: true }),
+      ...(record.claudeResumeFolder && { claudeResumeFolder: record.claudeResumeFolder }),
+      ...((record.claudeResumeFolder || record.claudeAllowAccountSwitch) && {
         typedLineShell: nameLocalTypedLineShell({
           isRemote: Boolean(workspace.connectionId),
           shellOverride: launchRuntime.pty.shellOverride

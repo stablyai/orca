@@ -12,6 +12,10 @@ const POSIX_DRAFT_CLEANUP_SUFFIX =
   /; command test -n "\$fish_pid" && set --erase -g ([A-Za-z_][A-Za-z0-9_]*(?: [A-Za-z_][A-Za-z0-9_]*)*); command test -z "\$fish_pid" && unset \1; true$/
 const POWERSHELL_DRAFT_CLEANUP_SUFFIX =
   /(?:; Remove-Item Env:[A-Za-z_][A-Za-z0-9_]* -ErrorAction SilentlyContinue)+$/
+// `try { $env:NAME='1'; <launch> } finally { Remove-Item Env:NAME ... }`: env for one launch only.
+const POWERSHELL_TRY_PREFIX = /^try \{ /
+const POWERSHELL_FINALLY_SUFFIX =
+  / \} finally \{ Remove-Item Env:[A-Za-z_][A-Za-z0-9_]* -ErrorAction SilentlyContinue \}$/
 const CMD_DRAFT_CLEANUP_SUFFIX = /(?: & set "[A-Za-z_][A-Za-z0-9_]*=")+$/
 
 const DRAFT_CLEANUP_SUFFIX: Record<AgentStartupShell, RegExp> = {
@@ -194,13 +198,22 @@ export function unwrapAgentCommandSlice(
   command: string,
   shell: AgentStartupShell
 ): UnwrappedAgentCommandSlice {
-  const suffix = DRAFT_CLEANUP_SUFFIX[shell].exec(command)
+  const finallySuffix = shell === 'powershell' ? POWERSHELL_FINALLY_SUFFIX.exec(command) : null
+  const suffix = finallySuffix ?? DRAFT_CLEANUP_SUFFIX[shell].exec(command)
   const end = suffix ? suffix.index : command.length
   const head = command.slice(0, end)
   const setupDirs: string[] = []
   let unsafeSetupDir = false
+  let insideTry = false
   let start = 0
   while (start < end) {
+    const tryPrefix =
+      finallySuffix && !insideTry ? POWERSHELL_TRY_PREFIX.exec(head.slice(start)) : null
+    if (tryPrefix) {
+      insideTry = true
+      start += tryPrefix[0].length
+      continue
+    }
     const next = nextSetupPrefix(head, start, shell)
     if (!next || next.end <= start) {
       break
@@ -214,7 +227,7 @@ export function unwrapAgentCommandSlice(
     }
     start = next.end
   }
-  return start < end
+  return start < end && insideTry === Boolean(finallySuffix)
     ? { start, end, setupDirs, unsafeSetupDir }
     : { start: 0, end: command.length, setupDirs: [], unsafeSetupDir: false }
 }
