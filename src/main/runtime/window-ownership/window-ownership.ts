@@ -233,9 +233,9 @@ export class WindowOwnershipService {
   getRestoredWindowRecord = (windowKey: string): RestoredWindowClaimRecord | undefined =>
     this.state.restoredRecordsByKey.get(windowKey)
 
-  finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<void> => {
+  finishRestore = async (registeredWindowKeys?: ReadonlySet<string>): Promise<boolean> => {
     await this.readyPromise
-    await this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
+    return this.enqueueMutation(() => runFinishRestore({ ...this.baseCtx(), registeredWindowKeys }))
   }
 
   settleOwners = (): void => {
