@@ -35,6 +35,7 @@ import {
   countLaunches,
   countOwnershipRefusals,
   createChatBurst,
+  ownershipRefusalGaps,
   startCpuLoad,
   pointClaudeAtStub,
   waitForLaunches,
@@ -232,7 +233,7 @@ async function burstOnce({ arm, sha, buildDir, seedDir, runDir, outDir, repoRoot
   const label = `burst-${arm}-${sha.slice(0, 11)}`
   const copy = (suffix) =>
     launchCopy({ buildDir, runDir, userDataDir, label: `${label}-${suffix}`, outDir, extraEnv })
-  const result = { arm, sha, incomplete: [] }
+  const result = { arm, sha, incomplete: ownershipRefusalGaps(buildDir) }
   let stderrOwnership = ''
   const first = await copy('mid-turn')
   try {
@@ -391,6 +392,10 @@ async function measureOnce({ arm, sha, buildDir, seedDir, options, runDir, outDi
           `fleet loaded ${String(result.census[field])} of ${String(expected)} ${field}`
         )
       }
+    }
+    // Only backend mode always has this process; in main mode none is normal.
+    if (mode === 'backend' && (await snapshotMainProbe(app)).backendProcesses === 0) {
+      result.incomplete.push('backend process not found: its CPU would be missing')
     }
     await page.screenshot({ path: path.join(outDir, `${label}-${Date.now()}.png`) }).catch(() => {})
     for (const name of options.scenarios) {

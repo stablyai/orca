@@ -2,10 +2,10 @@ import { readRuntimeHostStatusEntry } from '@/store/slices/runtime-status/views/
 import {
   isRemoteRuntimePtyId,
   parseRemoteRuntimePtyId
-} from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
-import { lastVerifiedRuntimeStatus } from '../../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { AGENT_STATUS_TURN_END_RUNTIME_CAPABILITY } from '../../../../../../shared/terminal/runtime-policy/terminal-runtime-capabilities'
-import type { HostTurnEndFacts } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { AGENT_STATUS_TURN_END_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
+import type { HostTurnEndFacts } from '#shared/agent-status/contracts/agent-status-types'
 
 // Older paired hosts lack turn-end stamps; local/WSL relay uses this build, while unbound PTYs remain unknown.
 function ptyHostStampsTurnEnds(ptyId: string | null | undefined): boolean {
