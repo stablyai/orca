@@ -25,18 +25,38 @@ export async function refuseCommandLaunchInMissingFolder(
   ) {
     return
   }
-  const scope = await launchScope(context.runtime, target.worktree)
-  if (scope.connectionId) {
+  // A workspace that cannot be found is the launch's to report, after a recorded one replays.
+  const scope = await launchScope(context.runtime, target.worktree).catch(() => null)
+  if (!scope || scope.connectionId) {
     return
   }
-  const timeout = AbortSignal.timeout(FOLDER_CHECK_TIMEOUT_MS)
-  const signal = context.signal ? AbortSignal.any([context.signal, timeout]) : timeout
-  await validateWorkingDirectoryAsync(scope.path, { signal }).catch((error: unknown) => {
-    // Any other failure, a stalled disk included, is the launch's own to report.
-    if (error instanceof Error && isMissingWorkingDirectoryError(error)) {
-      throw new OrchestrationError('runtime_error', `${error.message} No effects were applied.`, {
-        effectsApplied: false
-      })
+  const missing = await missingFolderMessage(scope.path, context.signal)
+  if (missing === null) {
+    return
+  }
+  if (params.operationId) {
+    // After a restart the record can still be opening, and what ran before replays its answer.
+    await context.runtime.parts.host.openAgentSessionRecordStore()
+    if (isRecordedOperation(params, context)) {
+      return
     }
+  }
+  throw new OrchestrationError('runtime_error', `${missing} No effects were applied.`, {
+    effectsApplied: false
   })
+}
+
+/** Null also for a disk that does not answer: the launch reports that itself, as before. */
+async function missingFolderMessage(
+  path: string,
+  callerSignal: AbortSignal | undefined
+): Promise<string | null> {
+  const timeout = AbortSignal.timeout(FOLDER_CHECK_TIMEOUT_MS)
+  const signal = callerSignal ? AbortSignal.any([callerSignal, timeout]) : timeout
+  try {
+    await validateWorkingDirectoryAsync(path, { signal })
+    return null
+  } catch (error) {
+    return error instanceof Error && isMissingWorkingDirectoryError(error) ? error.message : null
+  }
 }
