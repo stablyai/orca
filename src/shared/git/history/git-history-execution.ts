@@ -10,6 +10,7 @@ import {
   GIT_HISTORY_DEFAULT_LIMIT,
   GIT_HISTORY_MAX_LIMIT,
   type GitHistoryExecutor,
+  type GitHistoryItem,
   type GitHistoryItemRef,
   type GitHistoryOptions,
   type GitHistoryResult
@@ -82,6 +83,52 @@ async function resolveUpstreamRef(
     return oid ? gitHistoryRefFromFullName(upstreamRef, upstreamShortName, oid) : undefined
   } catch {
     return undefined
+  }
+}
+
+// Large merges can take many seconds to diff, and the page waits for these optional counts.
+const MERGE_STATISTICS_TIMEOUT_MS = 500
+
+async function addMergeStatistics(
+  git: GitHistoryExecutor,
+  cwd: string,
+  items: GitHistoryItem[]
+): Promise<void> {
+  const merges = items.filter((item) => item.parentIds.length > 1 && !item.statistics)
+  if (!merges.length) {
+    return
+  }
+
+  let stdout: string
+  try {
+    const result = await git(
+      [
+        'diff-tree',
+        '--stdin',
+        '--format=%H',
+        '-r',
+        '-z',
+        '--shortstat',
+        ...GIT_COMMITTED_DIFF_OPTIONS
+      ],
+      cwd,
+      `${merges.map((item) => `${item.id} ${item.parentIds[0]}`).join('\n')}\n`,
+      { signal: AbortSignal.timeout(MERGE_STATISTICS_TIMEOUT_MS) }
+    )
+    stdout = result.stdout
+  } catch {
+    // Offline and time-limited: without the blobs or the time, the page shows no merge counts.
+    return
+  }
+
+  const statisticsById = new Map(
+    parseGitHistoryLog(stdout).map((item) => [item.id, item.statistics])
+  )
+  for (const merge of merges) {
+    const statistics = statisticsById.get(merge.id)
+    if (statistics) {
+      merge.statistics = statistics
+    }
   }
 }
 
@@ -232,6 +279,7 @@ export async function loadGitHistoryFromExecutor(
   const parsed = parseGitHistoryLog(stdout)
   const items = parsed.slice(0, limit)
   if (branchBase && !options.branchListOnly) {
+    await addMergeStatistics(git, cwd, items)
     for (const item of items) {
       item.pushed = branchBase.unpushedIds ? !branchBase.unpushedIds.has(item.id) : false
     }
