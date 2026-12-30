@@ -17,7 +17,7 @@ function profileLabel(profile: BrowserImportSourceOption): string {
     : (profile.dropdownName ?? profile.profileName)
 }
 
-type BrowserDataImportSourceSelectProps = {
+type BrowserDataImportDropdownProps = {
   options: readonly BrowserImportSourceOption[]
   selectedOption: BrowserImportSourceOption | null
   detectedBrowsersLoaded: boolean
@@ -27,7 +27,7 @@ type BrowserDataImportSourceSelectProps = {
   onSelectKey: (key: string) => void
 }
 
-export function BrowserDataImportSourceSelect({
+export function BrowserDataImportDropdown({
   options,
   selectedOption,
   detectedBrowsersLoaded,
@@ -35,7 +35,7 @@ export function BrowserDataImportSourceSelect({
   onRetrySearch,
   disabled,
   onSelectKey
-}: BrowserDataImportSourceSelectProps): React.JSX.Element {
+}: BrowserDataImportDropdownProps): React.JSX.Element {
   const t = useTranslate()
   const fromLabelId = useId()
   if (options.length === 0 || !selectedOption) {

@@ -953,14 +953,26 @@
       "importing": "Wird importiert…",
       "submit": "Importieren",
       "result": {
-        "passwordsCount_one": "{{count}} Passwort hinzugefügt",
-        "passwordsCount_other": "{{count}} Passwörter hinzugefügt",
         "cookiesCount_one": "{{count}} Cookie importiert",
         "cookiesCount_other": "{{count}} Cookies importiert",
         "historyCount_one": "{{count}} Seite importiert",
         "historyCount_other": "{{count}} Seiten importiert",
         "extensionsCount": "{{count}} installiert",
-        "extensionsAlready": "{{count}} bereits installiert"
+        "extensionsAlready": "{{count}} bereits installiert",
+        "sitesAdded_one": "{{count, number}} Website hinzugefügt",
+        "sitesAdded_other": "{{count, number}} Websites hinzugefügt",
+        "pagesAdded_one": "{{count, number}} Seite hinzugefügt",
+        "pagesAdded_other": "{{count, number}} Seiten hinzugefügt",
+        "cookiesFailed": "Cookies wurden nicht importiert",
+        "passwordsFailed": "Passwörter wurden nicht importiert",
+        "historyFailed": "Verlauf wurde nicht importiert",
+        "extensionsFailed": "Erweiterungen wurden nicht installiert",
+        "partial": "Einige Elemente wurden nicht importiert",
+        "notImported": "Nicht importiert",
+        "retryLabel": "Erneut versuchen · {{category}}",
+        "again": "Erneut versuchen",
+        "added_other": "{{count, number}} hinzugefügt",
+        "added_one": "{{count, number}} hinzugefügt"
       },
       "cookieWarning": {
         "undecryptable": "Cookies, die nicht entschlüsselt werden konnten: {{count}}. Den Browser schließen oder eine Cookie-Datei importieren.",
@@ -1096,6 +1108,8 @@
       "historyShared": "Wird von allen deinen Browserprofilen in Orca genutzt",
       "cookieDescription": "Anmeldungen und Website-Einstellungen",
       "another": "Anderer Browser",
+      "running": "Import aus {{browser}} läuft",
+      "stopped": "Import gestoppt",
       "kinds": {
         "passwords": "Passwörter",
         "cookies": "Cookies",
@@ -29843,7 +29857,6 @@
       "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
     },
     "automatic": {
-      "downloading": "Orca {{version}} wird heruntergeladen…",
       "installing": "Orca {{version}} wird installiert…",
       "restarting": "Orca wird automatisch neu gestartet."
     },
