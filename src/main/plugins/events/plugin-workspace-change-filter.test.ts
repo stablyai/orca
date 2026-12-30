@@ -152,3 +152,34 @@ it('takes the first read of a subscriber it told nothing as what it holds', () =
   expect(filter.admit('worker', contextA)).toBe(false)
   expect(filter.admit('worker', contextB)).toBe(true)
 })
+
+it('puts back what a subscriber held when a send to it fails', () => {
+  const filter = new PluginWorkspaceChangeFilter()
+  filter.sent('worker', contextA)
+  expect(filter.admit('worker', contextB, contextA)).toBe(true)
+  filter.undelivered('worker', contextB)
+
+  // The watcher reads B again: the worker still holds A, so it must hear B.
+  expect(filter.admit('worker', contextB, contextB)).toBe(true)
+})
+
+it('keeps a newer record when an older send fails', () => {
+  const filter = new PluginWorkspaceChangeFilter()
+  const contextC = { context: { branch: 'main', displayName: 'c', terminals: [] } }
+  filter.sent('worker', contextA)
+  filter.admit('worker', contextB, contextA)
+  filter.admit('worker', contextC, contextB)
+  filter.undelivered('worker', contextB)
+
+  expect(filter.admit('worker', contextC, contextC)).toBe(false)
+})
+
+it('holds nothing for a subscriber that failed its first send', () => {
+  const filter = new PluginWorkspaceChangeFilter()
+  expect(filter.admit('worker', contextA, contextB)).toBe(true)
+  filter.undelivered('worker', contextA)
+
+  // Like a worker that never ran: only a visible change wakes it.
+  expect(filter.admit('worker', contextA, contextA)).toBe(false)
+  expect(filter.admit('worker', contextB, contextA)).toBe(true)
+})

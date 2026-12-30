@@ -9,7 +9,7 @@ import {
   type ValidDiscoveredPlugin
 } from '../discovery/plugin-discovery'
 import type { PluginWorkerHandle } from '../workers/parent-process/plugin-host-process-types'
-import { pluginGrantedEventPayload } from '../workers/host-api/plugin-workspace-projection'
+import { pluginGrantedEventPayload } from '#shared/plugins/events/plugin-granted-event-payload'
 import type { PluginWorkspaceChangeFilter } from './plugin-workspace-change-filter'
 
 /** Whether an approved worker subscribes to `event` (open panels are asked separately). */
@@ -34,7 +34,7 @@ export type PluginEventDeliveryContext = {
   grantedCapabilities: (pluginKey: string) => readonly PluginCapabilityKind[] | null
   logWarning: (pluginKey: string) => (line: string) => void
   /** Which workspace context each worker holds, so it hears only changes it can see. */
-  workspaceChanges?: Pick<PluginWorkspaceChangeFilter, 'admit' | 'sent'>
+  workspaceChanges?: Pick<PluginWorkspaceChangeFilter, 'admit' | 'sent' | 'undelivered'>
 }
 
 /** Why a plugin does not receive an event; the dev emit command reports it instead of skipping. */
@@ -103,6 +103,7 @@ export function deliverPluginEvent(
       continue
     }
     // Why: checked before the worker starts, so an unchanged context never wakes one.
+    let admitted: unknown
     if (options.event === 'workspace.changed' && options.workspaceChanges) {
       const granted = options.grantedCapabilities(plugin.pluginKey)
       const previous =
@@ -113,10 +114,14 @@ export function deliverPluginEvent(
       if (!options.workspaceChanges.admit(plugin.pluginKey, seen, previous)) {
         continue
       }
+      admitted = seen
     }
     const logWarning = options.logWarning(plugin.pluginKey)
     void deliverPluginEventToWorker(plugin, options.event, projected.data, options).catch(
       (error) => {
+        if (admitted !== undefined) {
+          options.workspaceChanges?.undelivered(plugin.pluginKey, admitted)
+        }
         logWarning(`event ${options.event} dropped: ${errorMessage(error)}`)
       }
     )

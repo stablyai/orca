@@ -27,6 +27,8 @@ export type AgentHookStatusRowIdentity = {
   paneKey: string
   worktreeId?: string
   terminalHandle?: string
+  /** The row only keeps a dismissed agent's resume identity; readers that list agents skip it. */
+  providerSessionOnly?: boolean
 }
 
 export type AgentHookStatusRowMutation = {

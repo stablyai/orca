@@ -84,6 +84,7 @@ async function serviceWithWorker() {
   })
   return {
     service,
+    pluginKey: plugin.pluginKey,
     heard,
     starts: () => starts,
     contextOf,
@@ -155,4 +156,16 @@ it('starts no worker on the first check, then starts it for the next visible cha
   await service.dispose()
 
   expect(starts()).toBe(1)
+})
+
+it('forgets what a stopped worker held, so a switch back to it starts the worker again', async () => {
+  const { service, pluginKey, starts, emit, heardExactly } = await serviceWithWorker()
+  emit('wt-a', 'wt-0')
+  await heardExactly(['wt-a'])
+  await service.deactivatePlugin(pluginKey)
+  emit('wt-a', 'wt-b')
+  await heardExactly(['wt-a', 'wt-a'])
+  await service.dispose()
+
+  expect(starts()).toBe(2)
 })

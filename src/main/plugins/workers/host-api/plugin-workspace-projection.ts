@@ -23,7 +23,6 @@ import {
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 import type { AgentStatusState } from '../../../../shared/agent-status/contracts/agent-status-types'
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import type { PluginCapabilityKind } from '#shared/plugins/capabilities/plugin-capabilities'
 import type { RuntimeTerminalSummary } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
 
 /** One terminal of a workspace, as main's runtime lists it. */
@@ -83,9 +82,6 @@ export type PluginActiveTabInput = {
   agentStatuses: readonly PluginAgentStatusRow[]
 }
 
-/** The capability `activeSessionId` needs: `agents.list` gives session ids only with it. */
-const ACTIVE_SESSION_CAPABILITY: PluginCapabilityKind = 'agent:read'
-
 type Context = { worktreeId: string; identityKey?: string; branch: string; displayName: string }
 
 /** The session id a plugin may see: what `agent.resume` accepts, else none. */
@@ -134,30 +130,6 @@ export function pluginFrameEventPayload(event: PluginEventName, payload: unknown
   const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
   return changed && changed.success
     ? { context: pluginFrameWorkspaceContext(changed.data.context) }
-    : payload
-}
-
-/** What a plugin with these grants may see of a context: the session id only with `agent:read`. */
-export function pluginGrantedWorkspaceContext(
-  context: PluginWorkspaceContext,
-  granted: readonly PluginCapabilityKind[] | null | undefined
-): PluginWorkspaceContext {
-  if (!context?.activeSessionId || granted?.includes(ACTIVE_SESSION_CAPABILITY)) {
-    return context
-  }
-  const { activeSessionId: _gated, ...visible } = context
-  return visible
-}
-
-/** An event payload as a plugin with these grants gets it. */
-export function pluginGrantedEventPayload(
-  event: PluginEventName,
-  payload: unknown,
-  granted: readonly PluginCapabilityKind[] | null | undefined
-): unknown {
-  const changed = event === 'workspace.changed' && workspaceChangedPayloadSchema.safeParse(payload)
-  return changed && changed.success
-    ? { context: pluginGrantedWorkspaceContext(changed.data.context, granted) }
     : payload
 }
 

@@ -216,6 +216,73 @@ it('compares the next real context with what a development emit sent a worker', 
   expect(heard).toEqual(['repo', 'dev', 'repo'])
 })
 
+/** One worker of the workspace reader whose next start can be made to fail. */
+function failingWorker() {
+  const filter = new PluginWorkspaceChangeFilter()
+  const heard: (string | undefined)[] = []
+  const failures = { next: false }
+  const plugin = { ...testPlugin(WORKSPACE_READER), isDev: true }
+  const eventDelivery = {
+    plugins: () => [plugin],
+    ensureWorker: async () => {
+      if (failures.next) {
+        failures.next = false
+        throw new Error('the entry file is missing')
+      }
+      return testWorker((payload) => {
+        heard.push(workspaceChangedPayloadSchema.parse(payload).context?.displayName)
+      })
+    },
+    isRuntimeApproved: () => true,
+    grantedCapabilities: (pluginKey: string) => GRANTS[pluginKey] ?? null,
+    logWarning: () => () => {},
+    workspaceChanges: filter
+  }
+  const check = async (next: Context, previous: Context): Promise<void> => {
+    deliverPluginEvent({
+      event: 'workspace.changed',
+      payload: { context: next },
+      previous: { context: previous },
+      ...eventDelivery
+    })
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+  const devEmit = (next: Context): Promise<unknown> =>
+    emitPluginDevEvent({
+      service: {
+        options: { isPluginSystemEnabled: () => true, getDevPluginPaths: () => [plugin.rootDir] },
+        getDiscovered: () => [plugin],
+        eventDelivery,
+        panelBridge: { publishEvent: () => 0 }
+      },
+      target: { pluginKey: WORKSPACE_READER },
+      event: 'workspace.changed',
+      payload: { context: next }
+    })
+  return { heard, failures, check, devEmit }
+}
+
+it('tells a worker again of a context whose delivery failed', async () => {
+  const { heard, failures, check } = failingWorker()
+  await check(context(), before)
+  failures.next = true
+  await check(context({ displayName: 'b' }), context())
+  // The watcher reads B again; the worker still holds the first context.
+  await check(context({ displayName: 'b' }), context({ displayName: 'b' }))
+
+  expect(heard).toEqual(['repo', 'b'])
+})
+
+it('leaves what a worker holds as it was when a development emit fails to start it', async () => {
+  const { heard, failures, check, devEmit } = failingWorker()
+  await check(context(), before)
+  failures.next = true
+  await expect(devEmit(context({ displayName: 'dev' }))).rejects.toThrow('did not start')
+  await check(context({ displayName: 'dev' }), context())
+
+  expect(heard).toEqual(['repo', 'dev'])
+})
+
 /** Panels of the two plugins over one workspace whose tab in front and session the test moves. */
 function panels() {
   const state: {

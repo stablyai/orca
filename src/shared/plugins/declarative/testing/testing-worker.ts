@@ -1,5 +1,6 @@
 import { PLUGIN_V1_EVENT_ALIASES } from '../../contributions/plugin-event-contribution'
 import { PLUGIN_EVENT_PAYLOAD_SCHEMAS } from '../../events/plugin-events'
+import { pluginGrantedEventPayload } from '../../events/plugin-granted-event-payload'
 import { isPluginHookName } from '../../contributions/plugin-hook-contribution'
 import { PLUGIN_HOOK_SPECS } from '../../events/plugin-hook-payloads'
 import { runPluginHookChain } from '../../workers/plugin-hook-chain'
@@ -117,8 +118,9 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
     get refusals() {
       return host.refusals
     },
-    /** Delivers an event as Orca would, and resolves once every handler has finished. A
-     *  `workspace.changed` handler skips a context it already holds. */
+    /** Delivers an event as Orca would, and resolves once every handler has finished. The
+     *  worker's grants apply, so a `workspace.changed` without `agent:read` loses
+     *  `activeSessionId`. A `workspace.changed` handler skips a context it already holds. */
     async emit(event: string, payload: unknown): Promise<void> {
       if (!isEventName(event)) {
         throw new Error(`emit: "${event}" is not an event Orca sends to workers`)
@@ -132,8 +134,9 @@ export async function mountWorker(module: WorkerModule, options: MountWorkerOpti
           `emit: that ${event} payload is not one Orca sends: ${parsed.error.issues[0]?.message ?? ''}`
         )
       }
+      const delivered = pluginGrantedEventPayload(event, parsed.data, host.capabilities)
       const handlers = tables.events.get(PLUGIN_V1_EVENT_ALIASES.get(event) ?? event) ?? []
-      await Promise.all([...handlers].map(async (handler) => handler(parsed.data)))
+      await Promise.all([...handlers].map(async (handler) => handler(delivered)))
       await host.idle()
     },
     hooks: {

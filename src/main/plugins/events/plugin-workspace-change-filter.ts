@@ -14,6 +14,8 @@ export class PluginWorkspaceChangeFilter {
   // The signature of the context every handler of a subscriber holds, or null when its handlers
   // may hold different ones. No entry: Orca has told it nothing and it has read nothing.
   private readonly held = new Map<string, string | null>()
+  // What each subscriber held before its last send, put back when that send fails.
+  private readonly heldBeforeSend = new Map<string, string | null | undefined>()
 
   /**
    * Whether to send `payload` to `subscriber`; if so, every handler of it then holds `payload`.
@@ -32,13 +34,13 @@ export class PluginWorkspaceChangeFilter {
     if (held === undefined && (previous === undefined || canonicalJson(previous) === signature)) {
       return false
     }
-    this.held.set(subscriber, signature)
+    this.record(subscriber, signature)
     return true
   }
 
   /** Every handler of `subscriber` got `payload` outside a checked event: a replay or a dev emit. */
   sent(subscriber: string, payload: unknown): void {
-    this.held.set(subscriber, canonicalJson(payload))
+    this.record(subscriber, canonicalJson(payload))
   }
 
   /** `subscriber` read `payload` itself; one of its handlers may start from it. */
@@ -52,8 +54,32 @@ export class PluginWorkspaceChangeFilter {
     }
   }
 
+  /**
+   * Delivery of `payload` to `subscriber` failed, so it still holds what it held before.
+   * Why only on a match: a newer record means a later delivery or read already overtook this one.
+   */
+  undelivered(subscriber: string, payload: unknown): void {
+    if (this.held.get(subscriber) !== canonicalJson(payload)) {
+      return
+    }
+    const before = this.heldBeforeSend.get(subscriber)
+    if (before === undefined) {
+      this.held.delete(subscriber)
+    } else {
+      this.held.set(subscriber, before)
+    }
+    this.heldBeforeSend.delete(subscriber)
+  }
+
+  /** `subscriber` holds nothing now, such as a worker that stopped. */
   forget(subscriber: string): void {
     this.held.delete(subscriber)
+    this.heldBeforeSend.delete(subscriber)
+  }
+
+  private record(subscriber: string, signature: string): void {
+    this.heldBeforeSend.set(subscriber, this.held.get(subscriber))
+    this.held.set(subscriber, signature)
   }
 }
 

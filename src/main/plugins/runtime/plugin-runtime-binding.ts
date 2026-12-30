@@ -267,10 +267,19 @@ export async function readPluginWorkspaceChange(delegate: PluginRuntimeDelegate)
   }
 }
 
-/** The parts of an agent row that `activeSessionId` reads: where the row is, and its session. */
+/**
+ * The parts of an agent row that `activeSessionId` reads: where the row is, its session, and
+ * whether it only keeps a dismissed agent's resume identity, which the context skips.
+ */
 function agentRowKey(row: AgentHookStatusRowIdentity | null): string {
   return row
-    ? JSON.stringify([row.paneKey, row.worktreeId, row.terminalHandle, row.providerSession?.id])
+    ? JSON.stringify([
+        row.paneKey,
+        row.worktreeId,
+        row.terminalHandle,
+        row.providerSession?.id,
+        row.providerSessionOnly === true
+      ])
     : ''
 }
 

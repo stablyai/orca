@@ -37,10 +37,12 @@ import type { PluginRuntimeDelegate } from '../workers/host-api/plugin-host-serv
 import { readPluginWorkspaceChange } from '../runtime/plugin-runtime-binding'
 import {
   pluginFrameEventPayload,
-  pluginFrameWorkspaceContext,
+  pluginFrameWorkspaceContext
+} from '../workers/host-api/plugin-workspace-projection'
+import {
   pluginGrantedEventPayload,
   pluginGrantedWorkspaceContext
-} from '../workers/host-api/plugin-workspace-projection'
+} from '#shared/plugins/events/plugin-granted-event-payload'
 import { PluginWorkspaceChangeFilter } from '../events/plugin-workspace-change-filter'
 
 type PushChannel = {

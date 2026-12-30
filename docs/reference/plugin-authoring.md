@@ -345,11 +345,11 @@ native chat has no terminal, so its `terminalId` is `null` in the list and missi
 Otherwise `terminalId` is the id `workspace.readContext` lists (with each terminal's `title`) and
 `terminal.sendText` takes; an event's `paneKey` is Orca's own pane id. `workspace.changed`
 (`workspace:read`) carries the new `workspace.readContext` answer whenever focus moves to another
-workspace, its terminals open, close or are renamed, or another tab or pane comes to the front,
-and once right when a panel or worker subscribes, so a panel never polls and never starts out
-stale. It fires only when the answer the plugin gets changes, so a tab or pane switch that leaves
-it the same sends nothing; a move to another workspace always fires, even when the answer looks the
-same. A worker that is not running is started by `workspace.changed` only when the answer it gets
+workspace, its terminals open, close or are renamed, another tab or pane comes to the front, or the
+agent in front gets or changes a session, and once right when a panel or worker subscribes, so a
+panel never polls and never starts out stale. It fires only when the answer the plugin gets
+changes, so a tab or pane switch that leaves it the same sends nothing; a move to another
+workspace can fire even when the answer looks the same. A worker that is not running is started by `workspace.changed` only when the answer it gets
 changes from Orca's previous check, so the first check after Orca starts starts none. In that
 answer, `activeTerminalId` is the terminal of the focused pane in the tab in front.
 `activeSessionId` is the session the tab in front shows, a native chat's too, as `agents.list`

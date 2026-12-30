@@ -144,7 +144,10 @@ export class PluginService {
       ),
       onPanelPost: (pluginKey, post) => this.panelBridge.onWorkerPost(pluginKey, post),
       log: (pluginKey) => this.installed.logs.capture(pluginKey),
-      onStateChanged: () => this.notifyChanged(false)
+      onStateChanged: () => this.notifyChanged(false),
+      // Why: a stopped worker's next start holds no context, so a stale record must not hide a
+      // later switch back to it.
+      onWorkerStopped: (pluginKey) => this.workerWorkspaceChanges.forget(pluginKey)
     })
   }
 

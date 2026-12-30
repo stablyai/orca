@@ -6,10 +6,10 @@ import {
   type PluginHostMethodName,
   type PluginJsonValue
 } from '../../../../shared/plugins/workers/plugin-host-api'
+import { pluginGrantedWorkspaceContext } from '#shared/plugins/events/plugin-granted-event-payload'
 import {
   projectPluginWorkspaceAgents,
   pluginFrameWorkspaceContext,
-  pluginGrantedWorkspaceContext,
   projectPluginWorkspaceContext,
   type PluginActiveTab,
   type PluginAgentStatusRow,

@@ -3,6 +3,10 @@ import { PluginWorkerManager } from './plugin-worker-manager'
 import { PluginWorkerRefusedError } from './worker-supervision/plugin-worker-refused-error'
 import type { PluginWorkerSpawnSpec } from './worker-supervision/plugin-worker-startup'
 import { PLUGIN_CHAT_APPS_SINCE } from '#shared/plugins/manifest/plugin-schema-field-docs'
+import {
+  PLUGIN_WORKER_IDLE_REAP_MS,
+  PLUGIN_WORKER_REAP_INTERVAL_MS
+} from '#shared/plugins/workers/plugin-host-protocol'
 
 type FakeWorker = {
   closeLimits: (number | undefined)[]
@@ -20,11 +24,13 @@ const CONNECTION: PluginWorkerSpawnSpec = { ...ORDINARY, keepWarm: true, holdsCo
 
 function createManager(onStart: (worker: FakeWorker) => void = () => undefined) {
   const started: FakeWorker[] = []
+  const stopped: string[] = []
   const manager = new PluginWorkerManager({
     entryPath: '',
     executeHostCall: async () => ({ ok: true, value: null }),
     log: () => () => undefined,
     onWorkerStateChange: () => undefined,
+    onWorkerStopped: (pluginKey) => void stopped.push(pluginKey),
     workerFactory: async () => {
       const exits: ((code: number | null) => void)[] = []
       const closed = Promise.withResolvers<void>()
@@ -53,7 +59,7 @@ function createManager(onStart: (worker: FakeWorker) => void = () => undefined) 
       }
     }
   })
-  return { manager, started }
+  return { manager, started, stopped }
 }
 
 const crashSoonAfterStart = (worker: FakeWorker): void => void setTimeout(worker.crash, 100)
@@ -86,6 +92,28 @@ describe('PluginWorkerManager', () => {
     expect(manager.runState(CONNECTION.pluginKey)).toBe('restarting')
     await expect(manager.ensureActive(CONNECTION)).rejects.toThrow('is restarting')
     expect(started).toHaveLength(16)
+  })
+
+  // A stopped worker holds nothing it was sent, so its listeners must hear of every stop.
+  it('reports a worker that crashed, was reaped after idling, or was stopped', async () => {
+    const { manager, started, stopped } = createManager()
+    await manager.ensureActive(ORDINARY)
+    started[0]!.crash()
+    expect(stopped).toEqual([ORDINARY.pluginKey])
+
+    await vi.advanceTimersByTimeAsync(60_000)
+    expect(started).toHaveLength(2)
+    // Sweeps at the reaper's own interval: a longer gap counts as sleep, not idleness.
+    for (let at = Date.now(); at <= Date.now() + 2 * PLUGIN_WORKER_IDLE_REAP_MS;) {
+      at += PLUGIN_WORKER_REAP_INTERVAL_MS
+      manager.reapIdle(at)
+    }
+    expect(stopped).toEqual([ORDINARY.pluginKey, ORDINARY.pluginKey])
+
+    await manager.ensureActive(ORDINARY)
+    started[2]!.finishClosing()
+    await manager.deactivate(ORDINARY.pluginKey)
+    expect(stopped).toEqual([ORDINARY.pluginKey, ORDINARY.pluginKey, ORDINARY.pluginKey])
   })
 
   // Two connected workers of one plugin would answer every message twice.

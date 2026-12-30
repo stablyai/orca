@@ -201,6 +201,11 @@ it.each<[string, AgentHookStatusRowMutation, boolean]>([
     { before: row, after: { ...row, terminalHandle: 'term-2' } },
     true
   ],
+  [
+    'a dismissed row keeps only its resume identity, which the context skips',
+    { before: row, after: { ...row, providerSessionOnly: true } },
+    true
+  ],
   ['a row only changes state or is republished', { before: row, after: row }, false],
   ['a row only changes agent', { before: row, after: { ...row, agentType: 'codex' } }, false],
   [

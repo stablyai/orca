@@ -38,6 +38,8 @@ export type PluginWorkerControllerOptions = {
   onPanelPost?: (pluginKey: string, post: PluginWorkerPanelPost) => void
   log: (pluginKey: string) => (level: 'info' | 'warn' | 'error', line: string) => void
   onStateChanged: (pluginKey: string) => void
+  /** A worker exited, was reaped or was stopped, so it holds nothing it was sent. */
+  onWorkerStopped?: (pluginKey: string) => void
 }
 
 export class PluginWorkerController {
@@ -56,7 +58,8 @@ export class PluginWorkerController {
       executeHostCall: options.executeHostCall,
       onPanelPost: options.onPanelPost,
       log: options.log,
-      onWorkerStateChange: options.onStateChanged
+      onWorkerStateChange: options.onStateChanged,
+      onWorkerStopped: options.onWorkerStopped
     })
   }
 
