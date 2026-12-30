@@ -23650,7 +23650,7 @@
         "historyInOtherAccount": "This chat's history is in another Claude account. Switch back to that account to continue it.",
         "claudeAccountFolderMissing": "The selected Claude account's folder is missing. Sign in to it again or choose another account.",
         "claudeAccountSetupFailed": "The selected Claude account could not be set up. Try again or choose another account.",
-        "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+        "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "agentCommandNotRunnable": "{{agent}}'s Command in Settings → Agents must start with a program Orca can find. Variables, pipes and other shell syntax aren't supported; use the Environment setting for variables. Change it or reset it.",
         "agentCommandFailed": "{{agent}}'s Command in Settings → Agents didn't start {{agent}}: {{detail}}. Change it or reset it.",
         "runtimeNotInstalled": "{{agent}} isn't installed on the computer running this chat. Install it from the chat in a current version of Orca.",
@@ -28972,8 +28972,7 @@
       "googleCode": "Enter the code from Google"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} is out of usage. You only have one {{agent}} account saved, so there's nothing to switch to.",
-      "noOtherCodexAccount": "{{agent}} is out of usage, and there's no other saved {{agent}} account to switch to. Automatic switching only moves to accounts saved in Orca, not System default.",
+      "noOtherAccount": "{{agent}} is out of usage. Orca couldn't find another saved {{agent}} account to switch to.",
       "allCoolingDown": "All saved {{agent}} accounts are out of usage. This chat will continue once one resets.",
       "allCoolingDownModel": "All saved {{agent}} accounts are out of {{model}} usage. This chat will continue once one resets.",
       "allCoolingDownUnnamedModel": "All saved {{agent}} accounts are out of this model's usage. This chat will continue once one resets.",
@@ -29358,7 +29357,8 @@
     },
     "cliLogin": {
       "add": "Add to Orca",
-      "addHint": "Sign in once more so automatic switching can use this account."
+      "addHint": "Sign in once more so automatic switching can use this account.",
+      "name": "{{agent}} CLI login"
     }
   },
   "fileSearch": {

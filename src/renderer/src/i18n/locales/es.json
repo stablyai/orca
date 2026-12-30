@@ -22660,7 +22660,7 @@
         "startServiceRestarted": "El servicio en segundo plano de Orca se reinició mientras se iniciaba este chat.",
         "startServerLog": "El registro del servidor tiene más información: logs/orcad.trace.ndjson en la carpeta de datos de Orca de ese equipo.",
         "mcpServerFailed": "El servidor MCP {{server}} no pudo conectarse. Vuelve a conectarlo o quítalo.",
-        "codexSystemHomeMissing": "Faltaba la carpeta predeterminada del sistema de Codex cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
+        "codexSystemHomeMissing": "Faltaba la carpeta del inicio de sesión de Codex CLI cuando este chat intentó iniciarse. En el equipo donde se ejecuta este chat, usa una terminal con el mismo HOME que este chat y ejecuta `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` con la misma instalación compatible de Codex. Cuando Codex haya creado ~/.codex, detén ese comando y reintenta el chat.",
         "autoPermissionUnavailable": "{{agent}} no ofrece Aprobar por mí en este equipo o con esta cuenta. Elige otro permiso y vuelve a enviar tu mensaje.",
         "conversationOpenElsewhere": "Otra ventana, terminal o chat de Codex tiene abierta esta conversación. Ciérrala allí e inténtalo de nuevo.",
         "conversationHeldByOrcaServer": "El servidor de Codex propio de Orca aún tiene abierta esta conversación. Cierra tus otros chats de Codex, espera unos dos minutos e inténtalo de nuevo.",
@@ -28501,8 +28501,7 @@
       "drag": "Arrastra para definir la prioridad"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} alcanzó su límite de uso. Solo tienes una cuenta de {{agent}} guardada, así que no hay otra a la que cambiar.",
-      "noOtherCodexAccount": "{{agent}} alcanzó su límite de uso y no hay otra cuenta de {{agent}} guardada a la que cambiar. El cambio automático solo pasa a cuentas guardadas en Orca, no a «Predeterminado del sistema».",
+      "noOtherAccount": "{{agent}} alcanzó su límite de uso. Orca no encontró otra cuenta de {{agent}} guardada a la que cambiar.",
       "allCoolingDown": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de {{model}}. Este chat continuará cuando se reinicie el límite de una de ellas.",
       "allCoolingDownUnnamedModel": "Todas las cuentas guardadas de {{agent}} alcanzaron su límite de uso de este modelo. Este chat continuará cuando se reinicie el límite de una de ellas.",
@@ -28601,7 +28600,8 @@
     },
     "cliLogin": {
       "add": "Añadir a Orca",
-      "addHint": "Inicia sesión una vez más para que el cambio automático pueda usar esta cuenta."
+      "addHint": "Inicia sesión una vez más para que el cambio automático pueda usar esta cuenta.",
+      "name": "Inicio de sesión de {{agent}} CLI"
     }
   },
   "osDocumentOpen": {

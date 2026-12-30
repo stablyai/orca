@@ -22310,7 +22310,7 @@
         "startServiceRestarted": "此聊天启动时，Orca 的后台服务重启了。",
         "startServerLog": "更多信息请查看该计算机上 Orca 数据文件夹中的服务器日志 logs/orcad.trace.ndjson。",
         "mcpServerFailed": "无法连接到 {{server}} MCP 服务器。请重新连接或将其移除。",
-        "codexSystemHomeMissing": "启动此聊天时，找不到 Codex 的系统默认文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
+        "codexSystemHomeMissing": "启动此聊天时，找不到 “Codex CLI 登录”的文件夹。请在运行此聊天的电脑上打开终端，确保 HOME 与此聊天一致，并使用同一个受支持的 Codex 安装运行 `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server`。等 Codex 创建 ~/.codex 后，停止该命令并重试聊天。",
         "autoPermissionUnavailable": "{{agent}} 在这台电脑或此账户上不提供“替我批准”。请选择其他权限，然后重新发送消息。",
         "conversationOpenElsewhere": "另一个 Codex 窗口、终端或聊天正在打开此对话。请先在那里关闭后再重试。",
         "conversationHeldByOrcaServer": "Orca 内置的 Codex 服务器仍占用着此对话。请关闭其他 Codex 聊天，等待约两分钟后重试",
@@ -28963,8 +28963,7 @@
       "offForMany": "已对 {{value0}} 个提供商关闭"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} 用量已用尽。你只保存了一个 {{agent}} 账户，因此没有可切换的其他账户",
-      "noOtherCodexAccount": "{{agent}} 用量已用尽，且没有其他已保存的 {{agent}} 账户可切换。自动切换只会切换到保存在 Orca 中的账户，不会切换到“系统默认”。",
+      "noOtherAccount": "{{agent}} 用量已用尽。Orca 找不到其他已保存的 {{agent}} 账户可切换。",
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
       "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
       "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
@@ -29069,7 +29068,8 @@
     },
     "cliLogin": {
       "add": "添加到 Orca",
-      "addHint": "再登录一次，自动切换即可使用此账户。"
+      "addHint": "再登录一次，自动切换即可使用此账户。",
+      "name": "{{agent}} CLI 登录"
     }
   },
   "osDocumentOpen": {

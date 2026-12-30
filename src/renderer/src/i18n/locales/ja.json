@@ -22427,7 +22427,7 @@
         "startServiceRestarted": "このチャットの起動中に Orca のバックグラウンドサービスが再起動しました。",
         "startServerLog": "詳細は、そのコンピュータの Orca データフォルダーにあるサーバーログ logs/orcad.trace.ndjson で確認できます。",
         "mcpServerFailed": "MCP サーバー「{{server}}」に接続できませんでした。再接続するか削除してください。",
-        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex の「システムのデフォルト」フォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
+        "codexSystemHomeMissing": "このチャットを開始しようとしたときに Codex CLI ログインのフォルダーが見つかりませんでした。このチャットを実行しているコンピューターで、同じ HOME を持つターミナルを開き、対応している同じ Codex インストールで `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` を実行してください。Codex が ~/.codex を作成したら、そのコマンドを停止してチャットを再試行してください。",
         "autoPermissionUnavailable": "このコンピュータまたはアカウントでは、{{agent}} は「代わりに承認」を提供していません。別の権限を選択してから、メッセージをもう一度送信してください。",
         "conversationOpenElsewhere": "別の Codex ウィンドウ、ターミナル、またはチャットでこの会話が開かれています。そちらを閉じてから、もう一度お試しください。",
         "conversationHeldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。他の Codex チャットを閉じて 2 分ほど待ってから、もう一度お試しください。",
@@ -28951,8 +28951,7 @@
       "drag": "ドラッグして優先順位を設定"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} の使用量が上限に達しました。保存されている {{agent}} アカウントは 1 つだけのため、切り替え先がありません。",
-      "noOtherCodexAccount": "{{agent}} の使用量が上限に達しましたが、切り替え先となる保存済みの {{agent}} アカウントが他にありません。自動切り替えの対象は Orca に保存されたアカウントのみで、「システムのデフォルト」には切り替わりません。",
+      "noOtherAccount": "{{agent}} の使用量が上限に達しました。切り替え先となる保存済みの {{agent}} アカウントは他に見つかりませんでした。",
       "allCoolingDown": "保存されているすべての {{agent}} アカウントが使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownModel": "保存されているすべての {{agent}} アカウントが {{model}} の使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownUnnamedModel": "保存されているすべての {{agent}} アカウントがこのモデルの使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
@@ -29051,7 +29050,8 @@
     },
     "cliLogin": {
       "add": "Orca に追加",
-      "addHint": "もう一度サインインすると、自動切り替えでこのアカウントを使えるようになります。"
+      "addHint": "もう一度サインインすると、自動切り替えでこのアカウントを使えるようになります。",
+      "name": "{{agent}} CLI ログイン"
     }
   },
   "osDocumentOpen": {

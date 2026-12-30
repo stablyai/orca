@@ -46,6 +46,7 @@ import { accountPlace, accountPlaceNames, systemDefaultPlace } from './account-p
 import { useMobileAccountsSnapshot } from './use-mobile-accounts-snapshot'
 import { ProviderAccountSections } from './provider-account-sections'
 import { requestProviderAccountSelect } from './provider-account-select'
+import { cliLoginLabel } from '../../../src/shared/agent-accounts/cli-login-label'
 import {
   getManagedAccountInlineLabel,
   getManagedAccountPrimaryLabel
@@ -229,7 +230,7 @@ export function MobileAccountsScreen() {
           {/* A blocked row drops its press instead of dimming, so the picked one keeps full contrast. */}
           <ListRow
             key="default"
-            title={t('accounts.screen.default', 'System default')}
+            title={cliLoginLabel(provider, t)}
             subtitle={[
               t('accounts.screen.agentLogin', "Use the agent's own login"),
               defaultPlace && placeName(defaultPlace)
