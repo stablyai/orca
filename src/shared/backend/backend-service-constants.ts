@@ -1,3 +1,4 @@
+import type { OrcaRootTrace } from '../agent-hook-listener/configuration/orca-root-trace-read'
 import type { BackendWindowRestore } from './backend-window-host-contract'
 import type { AutomationRunUsage } from '../automations/history/automation-run'
 import { defaultBackendRpcChannel, type BackendChannelLimits } from './backend-port-rpc-limits'
@@ -99,6 +100,7 @@ export type BackendBootstrap = {
   isPackaged: boolean
   desktopPid?: number
   agentHookEndpointNamespace?: string
+  orcaRootTrace?: OrcaRootTrace
   windowRestore?: BackendWindowRestore
   desktopLaunchId?: string
   backendRestarted?: boolean
@@ -141,6 +143,8 @@ export const BACKEND_DOCUMENT_RPC_LIMITS: BackendChannelLimits = {
 /** Isolated per-channel concurrency budgets for the runtime control port so streams never starve unary calls or secrets. */
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
+    'runtime-browser': 128,
+    'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
     'runtime-stream': 256,

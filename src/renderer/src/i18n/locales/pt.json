@@ -17344,8 +17344,6 @@
           "d34a2021c8": "Título 2",
           "abb5100a3d": "Título 1",
           "b462641ed2": "Texto do corpo",
-          "91a843fb43": "Mais blocos",
-          "2cd9e0bbb3": "Títulos",
           "b05e14620d": "Título 4",
           "6bbf827ef5": "Título 5",
           "d1bbf9a835": "Seção recolhível"
@@ -29636,6 +29634,7 @@
       "removeTitle": "Remover conta gerenciada?",
       "removeFilesInUse": "Outro programa ainda está usando os arquivos desta conta. Feche-o e tente novamente.",
       "removeOpenCode": "Os chats do OpenCode em andamento nesta conta serão interrompidos. Seus chats serão mantidos e continuarão com outro login.",
+      "removeOpenCodeTerminalHistory": "As conversas dos terminais do OpenCode desta conta serão excluídas.",
       "systemHistory": "O OpenCode então os salvará no histórico deste computador.",
       "removeDescription": "Primeiro, pare os agentes que usam este perfil. A remoção exclui as credenciais salvas e os dados de conversas. Seu login do sistema permanece igual.",
       "cancel": "Cancelar"
