@@ -5,7 +5,7 @@ import type {
   SettingsNavSection
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { CmdJQuickAction } from './quick-actions'
-import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   cmdJPaletteTokenScore,
   isCmdJPaletteQueryLongEnough,
@@ -19,7 +19,7 @@ import {
 import {
   paletteResultQualityClassRank,
   type PaletteResultQualityClass
-} from '../../../../shared/palette-match/match-quality'
+} from '#shared/palette-match/match-quality'
 
 export type CmdJSettingsResult = {
   id: string

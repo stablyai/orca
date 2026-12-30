@@ -1,8 +1,5 @@
 import { useImperativeHandle, type ReactNode, type Ref, type RefObject } from 'react'
-import type {
-  AiVaultAgent,
-  AiVaultScope
-} from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent, AiVaultScope } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultPanelWorkspace } from './ai-vault-panel-workspace'
 import type { AiVaultResumeHere } from '../session-actions/ai-vault-session-resume-here'
 

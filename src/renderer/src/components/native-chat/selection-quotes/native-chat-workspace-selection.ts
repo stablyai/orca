@@ -1,10 +1,7 @@
 // "Add to chat" from a file, preview or terminal: the selection goes, unsent, to the agent the user picks.
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { isStructuredTab } from '../../../../../shared/agent-session/view/structured-agent-session-tab'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store'
 import type { AgentMessageTarget } from '@/lib/agent-session/messaging/agent-message-target'

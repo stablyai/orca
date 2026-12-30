@@ -3,7 +3,7 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   MAX_MANAGED_OFFLINE_GRACE_HOURS,
   type OrcaManagedAuthGateState
-} from '../../../../shared/orca-profiles/orca-managed-policy'
+} from '#shared/orca-profiles/orca-managed-policy'
 
 /** The policy error in the UI language; read failures carry no code and keep the English. */
 export function managedPolicyErrorText(

@@ -5,12 +5,12 @@ import {
   DropdownMenuContent,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { MINUTE, makeWorktree, seedWorkspaces } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from './WorktreeCard'
 import { WorktreeCardDisplayMenuItem } from './worktree-card-display-menu'
 import { setRendererUiLanguage } from '@/i18n/i18n'
-import type { UiLanguage } from '../../../../../../shared/i18n/ui-language'
+import type { UiLanguage } from '#shared/i18n/ui-language'
 
 const NOW = 1_796_900_000_000
 const ZH_REPOS: Repo[] = [

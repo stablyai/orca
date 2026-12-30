@@ -38,7 +38,10 @@ import {
 } from '../../ssh/targets/ssh-target-lifecycle-queue'
 import { fingerprintRuntimeSshTarget } from '../../ssh/runtime-access/runtime-ssh-target-fingerprint'
 import { removeRegisteredSshTarget } from '../../ssh/application/ssh-session-teardown'
-import { prepareSshProjectRemoval, type ConfirmedSshProjects } from './ssh-target-project-removal'
+import {
+  prepareSshProjectRemoval,
+  type ConfirmedSshProjects
+} from '../../workspaces/removal/ssh-target-project-removal'
 import {
   requestDesktopBrowserBridgeReconcile,
   setDesktopBrowserBridgeHostStopped

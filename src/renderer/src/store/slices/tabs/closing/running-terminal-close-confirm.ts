@@ -1,6 +1,6 @@
 import { create } from 'zustand'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 
 /** What the confirmation says is still running. */
 export type CloseTerminalDialogCopyKind = 'command' | 'agent' | 'chat-agent'

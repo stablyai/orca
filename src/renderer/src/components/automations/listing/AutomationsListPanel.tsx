@@ -1,21 +1,21 @@
-import type { SetupTrustMismatch } from '../../../../../shared/worktree/create-types'
+import type { SetupTrustMismatch } from '#shared/worktree/create-types'
 import type { RuntimeEnvironmentSshBucket } from '../../../store/slices/ssh/runtime-environment-ssh'
 import React, { useRef } from 'react'
 import { CollapsePresence } from '@/components/ui/collapse'
 import { RailPageBody, RAIL_PAGE_GUTTER_X, RailPageScroll } from '@/components/rail-page/RailPage'
 import { RailPageToolbar } from '@/components/rail-page/RailPageToolbar'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
+} from '#shared/automations/external/external-automation'
 
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AutomationRowAction } from '../hosts/automation-captured-owner'
 import type { AutomationHostTarget } from '../hosts/automation-host-client'
 import {
@@ -36,7 +36,7 @@ import {
 import {
   type AutomationHostFilter,
   automationHostFilterStableKey
-} from '../../../../../shared/automations/ownership/automation-host-filter'
+} from '#shared/automations/ownership/automation-host-filter'
 import type { AutomationTemplate } from '../authoring/automation-templates'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
 import { AutomationListLocalRow } from './AutomationListLocalRow'
