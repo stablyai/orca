@@ -20,6 +20,10 @@ export function mergeShippedHookSettings<T extends WorkspaceHookOwner>(
   }
   const defaults = getDefaultRepoHookSettings()
   const shippedSetup = shipped.scripts?.setup?.trim() ? shipped.scripts : undefined
+  // A shipped policy only orders the shipped script; alone it would hide this host's orca.yaml setup.
+  const commandSourcePolicy =
+    repo.hookSettings?.commandSourcePolicy ??
+    (shippedSetup ? shipped.commandSourcePolicy : undefined)
   return {
     ...repo,
     hookSettings: {
@@ -35,9 +39,7 @@ export function mergeShippedHookSettings<T extends WorkspaceHookOwner>(
           : (repo.hookSettings?.scripts.archive ?? defaults.scripts.archive)
       },
       setupRunPolicy: repo.hookSettings?.setupRunPolicy ?? defaults.setupRunPolicy,
-      ...(repo.hookSettings?.commandSourcePolicy
-        ? { commandSourcePolicy: repo.hookSettings.commandSourcePolicy }
-        : {})
+      ...(commandSourcePolicy ? { commandSourcePolicy } : {})
     }
   }
 }

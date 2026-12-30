@@ -68,4 +68,31 @@ describe('withClientSetupSettings', () => {
     expect(merged?.hookSettings?.setupRunPolicy).toBe('skip-by-default')
     expect(merged?.hookSettings?.commandSourcePolicy).toBe('shared-only')
   })
+
+  it.each([
+    { shipped: 'run-both', host: undefined, setup: 'pnpm i', merged: 'run-both' },
+    { shipped: 'shared-only', host: undefined, setup: 'pnpm i', merged: 'shared-only' },
+    { shipped: 'run-both', host: 'local-only', setup: 'pnpm i', merged: 'local-only' },
+    // Without a setup script to order, the desktop policy must not hide the host's orca.yaml.
+    { shipped: 'local-only', host: undefined, setup: '', merged: undefined }
+  ] as const)(
+    'merges shipped $shipped over host $host with script "$setup" as $merged',
+    ({ shipped, host, setup, merged }) => {
+      const desktop = repo(undefined, setup, undefined, shipped)
+      const archiveOnly = {
+        ...desktop,
+        hookSettings: {
+          ...getDefaultRepoHookSettings(),
+          commandSourcePolicy: shipped,
+          scripts: { setup, archive: 'make clean' }
+        }
+      }
+      const runtimeRow = repo('runtime:env-1', '', undefined, host)
+      for (const row of [desktop, archiveOnly]) {
+        expect(
+          withClientSetupSettings(runtimeRow, [row, runtimeRow])?.hookSettings?.commandSourcePolicy
+        ).toBe(merged)
+      }
+    }
+  )
 })

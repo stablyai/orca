@@ -1,16 +1,18 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getDefaultRepoHookSettings } from '#shared/workspace-setup/repo-hook-settings-defaults'
+import { hashOrcaHookTrustContent } from '../../../workspace-hooks/created-worktree-setup-trust'
 
 const { loadHooksMock, runHookMock, createSetupRunnerScriptMock } = vi.hoisted(() => ({
-  loadHooksMock: vi.fn(() => null),
+  loadHooksMock: vi.fn((): OrcaHooks | null => null),
   runHookMock: vi.fn(
     async (): Promise<{ success: boolean; output: string; exitCode?: number }> => ({
       success: true,
       output: ''
     })
   ),
-  createSetupRunnerScriptMock: vi.fn(async () => ({
+  createSetupRunnerScriptMock: vi.fn(async (..._args: unknown[]) => ({
     runnerScriptPath: '/tmp/fake-wt/setup-runner.sh',
     command: '/tmp/fake-wt/setup-runner.sh',
     shell: { family: 'posix' as const },
@@ -149,6 +151,37 @@ describe('prepareRuntimeLocalWorktreeSetup', () => {
       undefined
     )
   })
+
+  it.each([
+    { policy: 'run-both', approved: 'pnpm install', script: 'pnpm install\nmake desktop' },
+    { policy: 'shared-only', approved: 'pnpm install', script: 'pnpm install' },
+    { policy: 'run-both', approved: 'something else', script: undefined },
+    { policy: 'shared-only', approved: 'something else', script: undefined }
+  ] as const)(
+    'runs $script for a shipped $policy when "$approved" was approved',
+    async ({ policy, approved, script }) => {
+      loadHooksMock.mockReturnValue({ scripts: { setup: 'pnpm install' } })
+      createSetupRunnerScriptMock.mockClear()
+
+      const prepared = await prepareRuntimeLocalWorktreeSetup({
+        request: {
+          setupDecision: 'run',
+          approvedSetupHash: hashOrcaHookTrustContent(approved),
+          hookSettings: { scripts: { setup: 'make desktop' }, commandSourcePolicy: policy }
+        },
+        repo: makeRepo(),
+        worktreePath,
+        settings,
+        runtimeTarget: undefined,
+        shouldUseSetupRunner: true
+      })
+
+      expect(createSetupRunnerScriptMock.mock.calls.map((call) => call[2])).toEqual(
+        script ? [script] : []
+      )
+      expect(prepared.setupTrustMismatch?.scriptContent).toBe(script ? undefined : 'pnpm install')
+    }
+  )
 
   it('never overwrites this host local setup script with a client-shipped one', async () => {
     loadHooksMock.mockReturnValue(null)

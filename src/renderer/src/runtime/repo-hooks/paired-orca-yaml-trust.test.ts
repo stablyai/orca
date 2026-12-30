@@ -187,6 +187,44 @@ describe('paired host orca.yaml hook trust isolation and persistence (#72334)', 
     })
   })
 
+  it.each(['run-both', 'shared-only'] as const)(
+    "reviews the host's orca.yaml when this desktop ships its script as %s",
+    async (commandSourcePolicy) => {
+      const shared = 'pnpm install'
+      callRuntimeRpcMock.mockImplementation(async (_target: unknown, method: string) =>
+        method === 'ui.get'
+          ? { ui: { trustedOrcaHooks: {} } }
+          : { status: 'ok', hasHooks: true, hooks: { scripts: { setup: shared } } }
+      )
+      const reviewed: unknown[] = []
+      const store = createTestStore()
+      seedStore(store, {
+        repos: [
+          {
+            ...TEST_REPO,
+            hookSettings: {
+              mode: 'auto',
+              commandSourcePolicy,
+              scripts: { setup: 'make desktop', archive: '' }
+            }
+          },
+          { ...TEST_REPO, executionHostId: 'runtime:srv-1' }
+        ],
+        openModal: (_modal, data) => {
+          reviewed.push(data?.scriptContent)
+          resolveModal(data, 'run')
+        },
+        closeModal: vi.fn()
+      })
+
+      // No needsClientScript: an older host would run only this reviewed orca.yaml.
+      expect(
+        await ensureHooksApproved(store.getState, TEST_REPO.id, 'setup', 'runtime:srv-1')
+      ).toEqual({ decision: 'run', approvedContentHash: await hashOrcaHookScript(shared) })
+      expect(reviewed).toEqual([shared])
+    }
+  )
+
   it('requires repo-wide Always trust in Settings even if an archive-only hash exists on the paired server', async () => {
     const pairedHost = 'runtime:srv-archive-only' as const
     const repoId = 'repo-archive-only'
