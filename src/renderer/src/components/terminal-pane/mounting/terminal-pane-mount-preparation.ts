@@ -32,7 +32,7 @@ import { resolveQueuedInitialCwd } from './queued-initial-cwd'
 import { resolveTerminalHomePathFromEnv } from './terminal-home-path'
 import { extractUncHost } from '../host-files/unc-host'
 
-export type TerminalPaneMountPreparation = {
+type TerminalPaneMountPreparation = {
   container: HTMLDivElement
   expandedStyleSnapshots: Map<HTMLElement, { display: string; flex: string }>
   paneTransports: UseTerminalPaneLifecycleDeps['paneTransportsRef']['current']
