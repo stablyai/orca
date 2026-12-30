@@ -38,6 +38,7 @@ import { createWorkspaceNotesSendRouter } from './workspace-notes-send-router'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isOrcaChatLinkMessageId } from '#shared/native-chat/links/orca-chat-link'
 
 const FOLLOW_UP_RELEASE_TTL_MS = 10_000
 
@@ -271,6 +272,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       options?: {
         focus?: boolean
         tabId?: string
+        mailId?: string
         portUrl?: string
         revealFolderPath?: string
         providesInitialSurface?: boolean
@@ -305,12 +307,17 @@ export function installDesktopWindowOwnershipIpc(deps: {
       const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
+      const mailId = options?.mailId
+      if (mailId !== undefined && (!tabId || !isOrcaChatLinkMessageId(mailId))) {
+        return { ok: false }
+      }
       // Use the gated main-window opener registered by main-window-actions.
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,
         ...(portUrl ? { portUrl } : {}),
         ...(path ? { revealFolderPath: path } : {}),
         ...(tabId ? { tabId } : {}),
+        ...(mailId ? { mailId } : {}),
         ...(options?.providesInitialSurface === true ? { providesInitialSurface: true } : {})
       })
       return { ok }

@@ -11,7 +11,7 @@ import { defaultDeps } from './open-existing-structured-session'
 import { focusTerminal, showLookupFailure } from './open-located-agent-message-sender'
 import { targetChatMail } from './bot-link-item-target'
 import { watchChatOpenIntent } from './chat-open-intent'
-import { orcaChatLinkHost } from './orca-chat-link-host'
+import { orcaChatLinkEnvironment, orcaChatLinkHost } from './orca-chat-link-host'
 import { pairedServerTerminalFeedback, terminalEnvironmentId } from './paired-server-open'
 
 // Repeated clicks replace the notice.
@@ -25,12 +25,18 @@ export async function openOrcaChatLink(text: string, host: RuntimeClientTarget):
   if (!link) {
     return
   }
-  if (!link.host) {
+  const linkHost = link.host
+  const resolveHost = linkHost
+    ? () => orcaChatLinkHost(linkHost)
+    : host.kind === 'environment'
+      ? () => orcaChatLinkEnvironment(host.environmentId)
+      : undefined
+  if (!resolveHost) {
     return openOn(link, host, () => openOrcaChatLink(text, host))
   }
   // The host may still be connecting: a later open, or a move to another workspace, wins.
   const intent = watchChatOpenIntent()
-  const owner = await orcaChatLinkHost(link.host)
+  const owner = await resolveHost()
   const moved = intent.moved()
   intent.stop()
   if (moved) {
@@ -68,7 +74,12 @@ async function openOn(
       },
       {
         target: host,
-        deps: { ...defaultDeps, ...structuredSessionOpenFeedback, navigateOnly: true },
+        deps: {
+          ...defaultDeps,
+          ...structuredSessionOpenFeedback,
+          navigateOnly: true,
+          ...(link.message ? { mailId: link.message } : {})
+        },
         retry
       }
     )
@@ -79,7 +90,7 @@ async function openOn(
           translate('nativeChat.linkedMessageMissing', "Couldn't find that message."),
           NOTICE
         )
-      } else {
+      } else if (!result.tab.inOwnerWindow) {
         targetChatMail(result.target.sessionId, link.message)
       }
     }

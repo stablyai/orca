@@ -40,6 +40,7 @@ export function activateStructuredAgentSessionTab(args: {
   target?: RuntimeClientTarget
   /** Rim-flash the chat's pane, as locating a terminal pane flashes it. */
   flashPane?: boolean
+  noWake?: boolean
 }): boolean {
   const state = useAppStore.getState()
   const tab = (state.unifiedTabsByWorktree[args.worktreeId] ?? []).find(
@@ -59,7 +60,8 @@ export function activateStructuredAgentSessionTab(args: {
   state.setActiveTabType('agent-session', args.worktreeId)
   requestNativeChatComposerFocus(tab.id)
   void activateStructuredAgentSessionTabOnOwner(args.worktreeId, tab.entityId, args.target, {
-    shownHere: true
+    shownHere: true,
+    ...(args.noWake ? { noWake: true } : {})
   }).catch(() => undefined)
   if (args.flashPane) {
     flashChatPaneRim(tab.id)
@@ -73,7 +75,7 @@ export function activateStructuredAgentSessionTabOnOwner(
   worktreeId: string,
   sessionId: string,
   target?: RuntimeClientTarget,
-  options?: StructuredChatTabActivationOptions
+  options?: StructuredChatTabActivationOptions & { noWake?: boolean }
 ): Promise<void> {
   const environmentId = runtimeEnvironmentIdOrLocalUnlessTwin(useAppStore.getState(), worktreeId)
   const owner = target ?? runtimeTargetForOwnerEnvironment(environmentId)
@@ -85,7 +87,8 @@ export function activateStructuredAgentSessionTabOnOwner(
       sessionId,
       owner,
       options
-    )
+    ),
+    options?.noWake ? { wake: false, personAsked: false } : undefined
   ).then(() => undefined)
 }
 
@@ -93,6 +96,7 @@ export function activateStructuredAgentSessionById(args: {
   worktreeId: string
   sessionId: string
   target?: RuntimeClientTarget
+  noWake?: boolean
 }): boolean {
   const tab = findStructuredAgentSessionTab(useAppStore.getState().unifiedTabsByWorktree, {
     workspaceId: args.worktreeId,
@@ -103,7 +107,8 @@ export function activateStructuredAgentSessionById(args: {
     ? activateStructuredAgentSessionTab({
         worktreeId: args.worktreeId,
         tabId: tab.id,
-        target: args.target
+        target: args.target,
+        noWake: args.noWake
       })
     : false
 }

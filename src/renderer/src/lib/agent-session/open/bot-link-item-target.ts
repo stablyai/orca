@@ -1,4 +1,6 @@
 import { create } from 'zustand'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
+import { openNativeChatSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 /** Without an item or mail: the chat's newest output. */
 export type BotLinkTarget = { sessionId: string; itemId?: string; mailId?: string }
@@ -23,6 +25,8 @@ export function selectBotLinkPrompt(sessionId: string, itemId?: string): void {
 /** The message that delivered an orchestration message, by that message's own id, keeping any
  *  selected prompt. */
 export function targetChatMail(sessionId: string, mailId: string): void {
+  // Close any open subagent sheet so the main transcript reveals the linked message now.
+  openNativeChatSubagent(chatPaneKey(sessionId), null)
   useBotLinkItemTarget.setState({ target: { sessionId, mailId } })
 }
 

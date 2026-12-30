@@ -8,7 +8,14 @@ import { openOrcaChatLink } from './open-orca-chat-link'
 import { orcaChatLinkHost } from './orca-chat-link-host'
 
 const callRuntimeRpc = vi.hoisted(() =>
-  vi.fn<(target: RuntimeClientTarget, method: string, params?: unknown) => Promise<unknown>>()
+  vi.fn<
+    (
+      target: RuntimeClientTarget,
+      method: string,
+      params?: unknown,
+      options?: { wake?: boolean; personAsked?: boolean; signal?: AbortSignal }
+    ) => Promise<unknown>
+  >()
 )
 
 vi.mock('sonner', () => ({ toast: { error: vi.fn(), info: vi.fn() } }))
@@ -74,12 +81,39 @@ const lookups = () =>
     .filter(([, method]) => method !== 'status.get')
     .map(([target, method]) => [target, method])
 
-it('only looks a worker up, on the paired server it is sent on to as well', async () => {
+it('only looks a worker up without waking, on the paired server it is sent on to as well', async () => {
+  contact('env_b', live)
+  contact('env_c', live)
   await openOrcaChatLink('orca://dispatch/ctx_0123456789ab', server('env_b'))
   expect(lookups()).toEqual([
     [server('env_b'), 'orchestration.partyLocation'],
     [server('env_c'), 'orchestration.partyLocation']
   ])
+  const rpcOptions = callRuntimeRpc.mock.calls
+    .filter(([, method]) => method !== 'status.get')
+    .map(([, , , options]) => ({ wake: options?.wake, personAsked: options?.personAsked }))
+  expect(rpcOptions).toEqual([
+    { wake: false, personAsked: false },
+    { wake: false, personAsked: false }
+  ])
+})
+
+it('asks no host for a hostless link on an offline paired host, nor redirects onto an offline host', async () => {
+  contact('env_b', down)
+  await openOrcaChatLink('orca://dispatch/ctx_0123456789ab', server('env_b'))
+  expect(lookups()).toEqual([])
+  expect(vi.mocked(toast.error).mock.calls).toEqual([
+    [
+      "This chat is on Host B, which isn't connected. Connect it, then open the link again.",
+      { id: 'orca-chat-link' }
+    ]
+  ])
+
+  vi.mocked(toast.error).mockReset()
+  contact('env_b', live)
+  contact('env_c', down)
+  await openOrcaChatLink('orca://dispatch/ctx_0123456789ab', server('env_b'))
+  expect(lookups()).toEqual([[server('env_b'), 'orchestration.partyLocation']])
 })
 
 it('asks the host the link names, never the one that shows it', async () => {
@@ -135,4 +169,10 @@ it('waits for a connection Orca is still making, but not past its limit', async 
   expect(await orcaChatLinkHost(HOST_B, 5)).toEqual({ kind: 'offline', name: 'Host B' })
   useAppStore.setState({ runtimeEnvironmentCatalogHydrated: false })
   expect(await orcaChatLinkHost(HOST_D, 5)).toEqual({ kind: 'unpaired' })
+
+  // A stalled local identity read still settles within the overall timeout.
+  useAppStore.setState({ runtimeEnvironmentCatalogHydrated: true })
+  contact('env_b', live)
+  callRuntimeRpc.mockImplementation(() => new Promise(() => undefined))
+  expect(await orcaChatLinkHost(HOST_B, 5)).toEqual({ kind: 'host', target: server('env_b') })
 })

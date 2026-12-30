@@ -115,7 +115,6 @@ export function useNativeChatNavigation({
       if (target.kind === 'item') {
         const id = target.mail ? nativeChatMailItemId(journalItems, target.id) : target.id
         if (id === null) {
-          holdHistory()
           return 'page'
         }
         if (target.unfold && expandFoldedItem?.(id)) {

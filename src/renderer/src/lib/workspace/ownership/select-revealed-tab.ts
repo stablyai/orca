@@ -1,4 +1,5 @@
 import { activateStructuredAgentSessionTab } from '@/lib/agent-session/structured-agent-session-tab-activation'
+import { targetChatMail } from '@/lib/agent-session/open/bot-link-item-target'
 import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { selectWorkspaceShown } from '@/lib/workspace/creation/worktree-creation-surface'
 import { useAppStore } from '@/store/index'
@@ -29,7 +30,8 @@ function trySelectRevealedTab(
   worktreeId: string,
   tabId: string,
   leafId: string | undefined,
-  shouldFocus?: () => boolean
+  shouldFocus?: () => boolean,
+  mailId?: string
 ): boolean {
   const state = useAppStore.getState()
   const tab = findTabByIdOrChatAlias(state.unifiedTabsByWorktree[worktreeId], tabId)
@@ -41,7 +43,11 @@ function trySelectRevealedTab(
     if (shouldFocus && state.activeWorktreeId !== worktreeId) {
       return false
     }
-    return activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id })
+    const activated = activateStructuredAgentSessionTab({ worktreeId, tabId: tab.id })
+    if (activated && mailId) {
+      targetChatMail(tab.entityId, mailId)
+    }
+    return activated
   }
   state.focusGroup(worktreeId, tab.groupId)
   state.activateTab(tab.id, { worktreeId })
@@ -62,7 +68,8 @@ export function selectRevealedTabInWorktree(
   worktreeId: string,
   tabId: string,
   leafId?: string,
-  executionHostId?: ExecutionHostId
+  executionHostId?: ExecutionHostId,
+  mailId?: string
 ): boolean {
   cancelPendingReveal?.()
   cancelPendingReveal = null
@@ -91,7 +98,7 @@ export function selectRevealedTabInWorktree(
       return false
     }
   }
-  if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus)) {
+  if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus, mailId)) {
     return true
   }
   if (!selected) {
@@ -102,7 +109,7 @@ export function selectRevealedTabInWorktree(
       cleanup()
       return
     }
-    if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus)) {
+    if (trySelectRevealedTab(worktreeId, tabId, leafId, shouldFocus, mailId)) {
       cleanup()
     }
   })

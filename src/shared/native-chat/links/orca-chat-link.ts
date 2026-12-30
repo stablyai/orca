@@ -57,6 +57,10 @@ export function parseOrcaChatLink(target: string | null | undefined): OrcaChatLi
   }
 }
 
+export function isOrcaChatLinkMessageId(value: string | null | undefined): boolean {
+  return typeof value === 'string' && MESSAGE.test(value)
+}
+
 /** Written as a chat link, well formed or not: a malformed one shows as its words, never a dead link. */
 export function isOrcaChatLinkLike(target: string | null | undefined): boolean {
   return CHAT_LINK_LIKE.test(target ?? '')

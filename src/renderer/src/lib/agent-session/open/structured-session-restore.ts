@@ -44,6 +44,7 @@ export type StructuredSessionInventoryReadOptions = {
   minimumReceivedFrame?: number
   signal?: AbortSignal
   current?: () => boolean
+  noWake?: boolean
 }
 
 /** Keep distinct remedies: retry unreachable hosts, stop on a confirmed missing record, or update incompatible hosts/adapters. Failure to answer never proves a chat is gone. */
@@ -71,7 +72,12 @@ export function callStructuredSessionParty(
   method: 'orchestration.partyLocation' | 'orchestration.partyOpen',
   address: string,
   messageIds: readonly string[],
-  options?: { beforeSend?: () => void; admissionSignal?: AbortSignal }
+  options?: {
+    beforeSend?: () => void
+    admissionSignal?: AbortSignal
+    wake?: boolean
+    personAsked?: boolean
+  }
 ): Promise<OrchestrationPartyLocationResult> {
   return callRuntimeRpc<RpcResultByMethod[typeof method]>(
     owner,
@@ -90,6 +96,7 @@ export async function revealStructuredSession(target: {
   signal?: AbortSignal
   admissionSignal?: AbortSignal
   beforeSend?: () => void
+  noWake?: boolean
 }): Promise<StructuredSessionRevealOutcome> {
   const closeIntentCutoff = captureWebSessionCloseIntentSequence()
   const host =
@@ -108,7 +115,8 @@ export async function revealStructuredSession(target: {
           host.environmentId,
           STRUCTURED_AGENT_SESSION_REVEAL_RUNTIME_CAPABILITY,
           STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
-          target.admissionSignal
+          target.admissionSignal,
+          target.noWake
         ),
         { signal: target.admissionSignal ?? target.signal }
       )
@@ -137,6 +145,7 @@ export async function revealStructuredSession(target: {
       {
         timeoutMs: STRUCTURED_SESSION_RESTORE_TIMEOUT_MS,
         admissionSignal: target.admissionSignal,
+        ...(target.noWake ? { wake: false, personAsked: false } : {}),
         beforeSend:
           target.beforeSend ??
           (target.signal ? () => throwIfSignalAborted(target.signal) : undefined)
@@ -214,7 +223,8 @@ export async function refreshPairedStructuredSessionTab(
           signal: options.signal
             ? AbortSignal.any([options.signal, timeout.signal])
             : timeout.signal,
-          current: options.current ?? (() => true)
+          current: options.current ?? (() => true),
+          noWake: options.noWake
         })
     ),
     { onTimeout: () => timeout.abort() }
