@@ -9,8 +9,7 @@ import { isSameBot } from '@/lib/bot-hosts'
 import { type BotLinearView, useBotLinear } from '@/lib/bot-linear-state'
 import {
   botLinearWorkspaces,
-  botMemberKey,
-  linearMembersOf,
+  botMemberSource,
   type Bot,
   type BotLinear
 } from '../../../../../shared/bot-types'
@@ -84,7 +83,12 @@ export function BotLinearCard({
           (entry) => entry.workspaceId !== linear.workspaceId
         ),
         // Only who leaves: the whole list would let back in people taken off elsewhere meanwhile.
-        removeMembers: linearMembersOf(current.members, linear.workspaceId).map(botMemberKey)
+        removeMembers: current.members
+          .filter(
+            (member) =>
+              botMemberSource(member) === 'linear' && member.workspaceId === linear.workspaceId
+          )
+          .map(({ id, workspaceId }) => ({ id, source: 'linear', workspaceId }))
       }).catch((error: unknown) => toast.error(botErrorMessage(error)))
     }
   }
