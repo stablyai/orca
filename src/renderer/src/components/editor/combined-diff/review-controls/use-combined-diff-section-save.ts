@@ -315,10 +315,10 @@ export function useCombinedDiffSectionSave({
     if (!isVisible) {
       return
     }
+    // A save still under way can write text that was undone since, so its section counts as unsaved.
+    const isUnsaved = (s: DiffSection): boolean =>
+      s.dirty || sectionSaveChainsRef.current.has(s.key)
     const saveSections = async (paths: ReadonlySet<string>): Promise<void> => {
-      // A save still under way can write text that was undone since, so its section counts as unsaved.
-      const isUnsaved = (s: DiffSection): boolean =>
-        s.dirty || sectionSaveChainsRef.current.has(s.key)
       const unsaved = sectionsRef.current.filter((s) => paths.has(s.path) && isUnsaved(s))
       for (const { key } of unsaved) {
         const index = sectionsRef.current.findIndex((s) => s.key === key && isUnsaved(s))
@@ -328,30 +328,23 @@ export function useCombinedDiffSectionSave({
         }
       }
     }
-    shownCombinedDiffSaves.set(saveSections, file)
-    return () => {
-      shownCombinedDiffSaves.delete(saveSections)
-    }
-  }, [file, isVisible, saveSection, sectionsRef])
-
-  // Why: Revert Block leaves the focus outside the file, so the save shortcut reaches the tab instead of a section.
-  useEffect(() => {
-    if (!isVisible) {
-      return
-    }
-    const saveUnsavedSections = (event: Event): void => {
-      if (!(event instanceof CustomEvent) || event.detail?.fileId !== file.id) {
-        return
-      }
-      for (const [index, section] of sectionsRef.current.entries()) {
-        if (section.dirty) {
-          void saveSection(index)
+    // Why: Revert Block leaves the focus outside the file, so the save shortcut reaches the tab instead of a section.
+    const saveOnShortcut = (event: Event): void => {
+      if (event instanceof CustomEvent && event.detail?.fileId === file.id) {
+        for (const [index, section] of sectionsRef.current.entries()) {
+          if (isUnsaved(section)) {
+            void saveSection(index)
+          }
         }
       }
     }
-    window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveUnsavedSections)
-    return () => window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveUnsavedSections)
-  }, [file.id, isVisible, saveSection, sectionsRef])
+    shownCombinedDiffSaves.set(saveSections, file)
+    window.addEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
+    return () => {
+      shownCombinedDiffSaves.delete(saveSections)
+      window.removeEventListener(ORCA_EDITOR_REQUEST_CMD_SAVE_EVENT, saveOnShortcut)
+    }
+  }, [file, isVisible, saveSection, sectionsRef])
 
   useCombinedDiffAutoSave({ saveSection, sections, sectionsRef })
 
