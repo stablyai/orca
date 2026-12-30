@@ -6,7 +6,6 @@ import {
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
-import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
   HOST_TEST_LOCATION,
@@ -46,9 +45,7 @@ export const SESSIONS = [
   testOrcaSessionId('2a2b3c4d-2222-4222-8222-222222222222'),
   testOrcaSessionId('3a2b3c4d-3333-4333-8333-333333333333')
 ] as const
-export const BOT_FOLDER_ID = 'folder-backup-refusal-receiver'
-const BOT_WORKSPACE_ID = folderWorkspaceKey(BOT_FOLDER_ID)
-export type AccountId = 'a' | 'b' | 'c' | 'd'
+export type AccountId = 'a' | 'b' | 'c'
 
 let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
@@ -64,19 +61,18 @@ export async function cleanupBackupRefusalRig() {
   rig = db = undefined
 }
 
-export function assertRefusalWording(body: string, continues: boolean) {
+export function assertRefusalWording(body: string) {
   expect(body).toContain(
-    'The worker reached its usage limit, and the account Orca moved it to refused it:'
+    'The worker reached its usage limit, and the account it moved to refused it:'
   )
-  if (continues) {
-    expect(body).toContain('Orca continues this worker by itself once another account is ready.')
-  } else {
-    expect(body).toContain('Orca has not scheduled a continue for this worker.')
-    expect(body).toContain('or switch to an account that works.')
-  }
+  expect(body).toContain(
+    'Orca may still continue this worker by itself on another account. If it stays stopped,'
+  )
+  expect(body).not.toContain('Orca moved it to')
   expect(body).not.toContain('has room again')
   expect(body).not.toContain('out of usage')
   expect(body).not.toContain('wait until the limit resets')
+  expect(body).not.toContain('reported a reset at')
 }
 
 export async function startBackupRefusalRig(
@@ -84,8 +80,9 @@ export async function startBackupRefusalRig(
     paired?: boolean
     workerCount?: 1 | 2 | 3
     accounts?: readonly AccountId[]
-    holdOnwardSwitch?: () => Promise<void> | undefined
-    botWorkspace?: boolean
+    switchingOn?: boolean
+    autoContinueOn?: boolean
+    after?: number
     onRequestFailure?: (
       f: StructuredAgentSessionRequestFailure,
       d: OrchestrationDb
@@ -95,9 +92,6 @@ export async function startBackupRefusalRig(
   const paired = options.paired ?? false
   const workerCount = options.workerCount ?? 1
   const accounts = options.accounts ?? (['a', 'b', 'c'] as const)
-  const location = options.botWorkspace
-    ? { ...HOST_TEST_LOCATION, workspaceId: BOT_WORKSPACE_ID }
-    : HOST_TEST_LOCATION
   const d = (db = new OrchestrationDb(':memory:'))
   const run = d.runs.createRun({
     objective: 'review',
@@ -123,7 +117,7 @@ export async function startBackupRefusalRig(
       dispatchId,
       paneKey,
       processIncarnation: inc,
-      worktreeId: location.workspaceId,
+      worktreeId: HOST_TEST_LOCATION.workspaceId,
       effects: [],
       setupState: 'not_applicable' as const
     }
@@ -156,7 +150,7 @@ export async function startBackupRefusalRig(
         worktreeId: auth.worktreeId,
         hostScope: HOST
       })
-    } else if (!options.botWorkspace) {
+    } else {
       d.workerAuthority.prepareStartingWorkerAuthority({
         ...auth,
         handle,
@@ -169,12 +163,11 @@ export async function startBackupRefusalRig(
   })
 
   let clock = NOW + 1_000
-  let switchingOn = true
-  let autoContinueOn = true
-  let adapterAfter = 0
-  let targetHoldFn: AutomaticSwitchAdapter['targetHold']
+  let switchingOn = options.switchingOn ?? true
+  let autoContinueOn = options.autoContinueOn ?? true
+  let adapterAfter = options.after ?? (switchingOn ? 0 : Infinity)
   const settings = getDefaultSettings('/homes')
-  settings.automaticAccountSwitching = true
+  settings.automaticAccountSwitching = switchingOn
   settings.activeClaudeManagedAccountId = 'a'
   settings.claudeManagedAccounts = accounts.map((id) => ({
     id,
@@ -198,7 +191,6 @@ export async function startBackupRefusalRig(
     idle: () => true,
     stateKey: () => `${selected()}:${handledCuts.length}`,
     hasOtherAccount: () => accounts.length > 1,
-    targetHold: (accountId, group, now) => targetHoldFn?.(accountId, group, now),
     ...onwardAdapterMethods('claude', () => settings),
     switch: async ({ cuts, isCurrent, commitAtCut }) => {
       const current = selected()
@@ -210,9 +202,6 @@ export async function startBackupRefusalRig(
       }
       const onward = matching.some((c) => c.onward !== undefined)
       switchCalls.push({ onward, ids: matching.map((c) => c.id) })
-      if (onward) {
-        await options.holdOnwardSwitch?.()
-      }
       const handled = matching.filter(isCurrent)
       if (!handled.length) {
         return undefined
@@ -245,7 +234,7 @@ export async function startBackupRefusalRig(
     now: () => clock,
     accountKey: selected,
     acquiredAccountHome: () => home(selected()),
-    attach: { location, accountHome: home('a') },
+    attach: { location: HOST_TEST_LOCATION, accountHome: home('a') },
     usageLimitAutoContinue: {
       accountWitness: selected,
       launchAccountId: () => selected(),
@@ -272,7 +261,7 @@ export async function startBackupRefusalRig(
     const attach = hostTestAttachParams(null, {
       provider: 'claude',
       agent: 'claude',
-      location,
+      location: HOST_TEST_LOCATION,
       providerHandle: { kind: 'claude', sessionId: `thread-${worker.sessionId}`, leafUuid: null },
       accountHome: home('a'),
       envelope: {
@@ -316,17 +305,14 @@ export async function startBackupRefusalRig(
     await Promise.all(reports)
     reports.length = 0
   }
-  const moveAllToBackupB = async (openerFor?: (workerIndex: number) => string | undefined) => {
+  const moveAllToBackupB = async () => {
     const resetsAt = NOW + 60 * 60_000
-    for (let i = 0; i < workers.length; i++) {
-      const worker = workers[i]!
-      const userItemId = openerFor?.(i)
+    for (const worker of workers) {
       await appendUsageLimitedTurn(rig!.journal(worker.sessionId), {
         fence: store.getRecord(worker.sessionId)!.lease.runtimeFence,
         resetsAt,
         name: `limit-a-${worker.dispatchId}`,
-        at: clock,
-        ...(userItemId ? { userItemId } : {})
+        at: clock
       })
       await publish(worker.sessionId)
     }
@@ -386,20 +372,6 @@ export async function startBackupRefusalRig(
     return agentJournalItemKey({ provider: 'orca', clientMessageId: name })
   }
 
-  const moveLeadToAccount = async (
-    mode: 'noSubscription' | 'notSignedIn',
-    target: AccountId,
-    expectedSends: number
-  ) => {
-    await failBackupTurn(0, mode)
-    await eventually(async () => {
-      await host.usageLimitContinue.tick()
-      expect(selected()).toBe(target)
-      expect(dispatchCountFor(workers[0]!.sessionId)).toBe(expectedSends)
-    })
-    await settleReports()
-  }
-
   const unreadMailboxMessages = () =>
     d.runDeliveries.getUnreadRunMailbox(run.id, 50, ['escalation'])
   const relayedFor = (workerIndex = 0) =>
@@ -426,23 +398,25 @@ export async function startBackupRefusalRig(
       expect(d.tasks.getTask(workers[workerIndex]!.taskId)?.status).toBe('dispatched')
     }
   }
-  const expectSingleRefusalNotice = (workerIndex: number, continues: boolean) => {
+  const expectSingleRefusalNotice = (workerIndex: number) => {
     if (!paired) {
       const msgs = unreadMailboxMessages()
       expect(msgs).toHaveLength(1)
       expect(msgs[0]!.subject).toBe('Worker hit its usage limit')
-      assertRefusalWording(msgs[0]!.body, continues)
+      assertRefusalWording(msgs[0]!.body)
       const payload = JSON.parse(msgs[0]!.payload ?? 'null')
       expect(payload).toMatchObject({ failureKind: 'usageLimitReached' })
-      expect(payload.orcaContinues).toBe(continues ? true : undefined)
+      expect(payload.resetsAt).toBeUndefined()
+      expect(payload.orcaContinues).toBeUndefined()
     } else {
       const relayed = relayedMessages(workerIndex)
       expect(relayed).toHaveLength(1)
       expect(relayed[0]!.kind).toBe('escalation')
       expect(relayed[0]!.subject).toBe('Worker hit its usage limit')
-      assertRefusalWording(relayed[0]!.body, continues)
+      assertRefusalWording(relayed[0]!.body)
       expect(relayed[0]!.payload).toMatchObject({ failureKind: 'usageLimitReached' })
-      expect(relayed[0]!.payload.orcaContinues).toBe(continues ? true : undefined)
+      expect(relayed[0]!.payload.resetsAt).toBeUndefined()
+      expect(relayed[0]!.payload.orcaContinues).toBeUndefined()
     }
     expectOpen(workerIndex)
   }
@@ -469,21 +443,16 @@ export async function startBackupRefusalRig(
         adapterAfter = next.after
       }
     },
-    setTargetHold: (fn: AutomaticSwitchAdapter['targetHold']) => (targetHoldFn = fn),
+    publish,
     settleContinue,
     settleReports,
     moveAllToBackupB,
-    moveLeadToAccount,
     failBackupTurn,
     unreadMailboxMessages,
     relayedFor,
     relayedMessages,
     dispatchCountFor,
     expectOpen,
-    expectSingleRefusalNotice,
-    flushRead: async (workerIndex: number) => {
-      await rig!.journal(workers[workerIndex]!.sessionId).reads.usageLimitSweepCut()
-      await new Promise<void>((r) => setImmediate(r))
-    }
+    expectSingleRefusalNotice
   }
 }

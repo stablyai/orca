@@ -4,7 +4,6 @@ import type {
   SwitchReset
 } from './structured-agent-session-usage-limit-chain'
 import {
-  attemptIdentity,
   isEligibleSwitchChain,
   switchFreeIdentity,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT
@@ -168,7 +167,7 @@ export function usageLimitCutDisposition(facts: {
   const { cut, attempt } = facts
   if (
     !cut ||
-    (cut.signedOut ? cut.signedOut.turnItemId : cut.turnItemId) !== facts.turnItemId ||
+    cut.turnItemId !== facts.turnItemId ||
     !facts.continuable ||
     cut.chain >= USAGE_LIMIT_CONTINUE_CHAIN_LIMIT ||
     cancelsCut(facts.cancel, cut) ||
@@ -251,13 +250,12 @@ export function readUsageLimitCutDispositionForController(
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
   attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
-  isEnabled: () => boolean,
-  allowed?: (cut: HostUsageLimitCut) => boolean
+  isEnabled: () => boolean
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
-    const cut = active && (allowed ? allowed(active) : !active.signedOut) ? active : null
+    const cut = active && !active.signedOut ? active : null
     const attempt = attempts.get(id)
     return usageLimitCutDisposition({
       cut,
@@ -271,7 +269,7 @@ export function readUsageLimitCutDispositionForController(
         deps.host.usageLimitAutoContinue?.isSupersededRun?.(id, cut.turnEndedAt) !== true &&
         isUsageLimitChatOpen(deps.host.store, id),
       cancel: record?.usageLimitContinueCancel,
-      attempt: cut && attempt?.identity === attemptIdentity(cut) ? attempt : undefined
+      attempt: cut && attempt?.identity === switchFreeIdentity(cut) ? attempt : undefined
     })
   })
 }

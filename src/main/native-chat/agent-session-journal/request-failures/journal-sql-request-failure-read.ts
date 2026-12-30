@@ -13,10 +13,7 @@ import { nativeChatUsageLimitOfRow } from '#shared/native-chat/transcript/contin
 import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { readUsageLimitChain } from '../journal-sql-status-cuts'
 import { readJournalSqlSignedOutContinue } from '../continuation/journal-sql-signed-out-continue'
-import {
-  failureRefusesLogin,
-  readAgentSessionFailureFact
-} from '#shared/agent-session/failures/agent-session-failure'
+import * as failures from '#shared/agent-session/failures/agent-session-failure'
 
 export type JournalRequestFailureSnapshot = AgentJournalSnapshot & {
   quotaStop?: { resetsAt?: number; retries: string[]; refused?: true }
@@ -114,81 +111,81 @@ export function readJournalSqlRequestFailure(
         const row = scope.decode<AgentJournalRenderItem>(scope.examined(last).payload_json)
         items.push(row)
         const limit = last === scoped ? nativeChatUsageLimitOfRow(row) : null
-        const lifecycle = readAgentJournalTurn(items[0]?.body)
-        if (
-          !limit &&
-          last === scoped &&
-          lifecycle?.outcome === 'failure' &&
-          row.body.kind === 'status' &&
-          failureRefusesLogin(readAgentSessionFailureFact(row.body.failure))
-        ) {
+        const lifecycle = last === scoped ? readAgentJournalTurn(items[0]?.body) : null
+        if (lifecycle?.outcome === 'failure') {
           const position = {
             sequence: Number(turn.sequence),
             sequenceIndex: Number(turn.sequence_index),
             ordinal: Number(turn.ordinal)
           }
-          // Walk back from this turn, not the latest boundary: its continue may already be accepted.
-          const boundary = {
-            kind: 'turn',
-            verdict: 'failure',
-            item: items[0]!,
-            position,
-            lifecycle
-          } as const
-          const state = new JournalSqlStatusContext(scope)
-          const cut = readJournalSqlSignedOutContinue(state, 0, boundary, null)
-          if (cut && !cut.switchOnly) {
+          if (limit) {
             const retries: string[] = []
-            for (const { item } of state.select({
-              kind: 'turns',
-              root: true,
-              beforePosition: position
-            })) {
-              if (item.itemId === cut.turnItemId || retries.push(item.itemId) >= 5) {
-                break
+            quotaStop = { resetsAt: limit.resetsAt, retries }
+            if (limit.resetsAt !== undefined) {
+              const state = new JournalSqlStatusContext(scope)
+              const payerKey = (id: string) => {
+                const payer = state.itemLaunchAccount(id)
+                const account =
+                  payer?.accountId ?? (payer?.route === 'system' ? payer.fence : undefined)
+                return account === undefined
+                  ? null
+                  : JSON.stringify([payer?.route, payer?.accountHome, account])
               }
-            }
-            quotaStop = { resetsAt: cut.resetsAt, retries, refused: true }
-          }
-        }
-        if (limit && lifecycle?.outcome === 'failure') {
-          const position = {
-            sequence: Number(turn.sequence),
-            sequenceIndex: Number(turn.sequence_index),
-            ordinal: Number(turn.ordinal)
-          }
-          const retries: string[] = []
-          quotaStop = { resetsAt: limit.resetsAt, retries }
-          if (limit.resetsAt !== undefined) {
-            const state = new JournalSqlStatusContext(scope)
-            const payerKey = (id: string) => {
-              const payer = state.itemLaunchAccount(id)
-              const account =
-                payer?.accountId ?? (payer?.route === 'system' ? payer.fence : undefined)
-              return account === undefined
-                ? null
-                : JSON.stringify([payer?.route, payer?.accountHome, account])
-            }
-            readUsageLimitChain(
-              state,
-              operation.id,
-              position,
-              { budget: { remaining: 64 } },
-              (id, previous, prior) => {
-                const payer = payerKey(id)
-                if (
-                  readAgentJournalTurn(previous.item.body)?.outcome !== 'failure' ||
-                  !payer ||
-                  payer !== payerKey(previous.item.itemId) ||
-                  prior.resetsAt !== limit.resetsAt ||
-                  prior.window !== limit.window
-                ) {
-                  return false
+              readUsageLimitChain(
+                state,
+                operation.id,
+                position,
+                { budget: { remaining: 64 } },
+                (id, previous, prior) => {
+                  const payer = payerKey(id)
+                  if (
+                    readAgentJournalTurn(previous.item.body)?.outcome !== 'failure' ||
+                    !payer ||
+                    payer !== payerKey(previous.item.itemId) ||
+                    prior.resetsAt !== limit.resetsAt ||
+                    prior.window !== limit.window
+                  ) {
+                    return false
+                  }
+                  retries.push(previous.item.itemId)
+                  return true
                 }
-                retries.push(previous.item.itemId)
-                return true
-              }
+              )
+            }
+          } else if (
+            row.body.kind === 'status' &&
+            failures.failureRefusesLogin(failures.readAgentSessionFailureFact(row.body.failure))
+          ) {
+            const state = new JournalSqlStatusContext(scope)
+            const cut = readJournalSqlSignedOutContinue(
+              state,
+              0,
+              { kind: 'turn', verdict: 'failure', item: items[0]!, position, lifecycle },
+              null
             )
+            const accountOf = (id: string) => {
+              const a = state.itemLaunchAccount(id)
+              return a &&
+                a.route !== 'unknown' &&
+                (a.accountId !== undefined || a.route === 'system')
+                ? JSON.stringify([a.route ?? null, a.accountHome, a.accountId ?? 'system'])
+                : null
+            }
+            const from = cut && !cut.switchOnly ? accountOf(cut.turnItemId) : null
+            const here = from ? accountOf(operation.id) : null
+            if (cut && from && here && from !== here) {
+              const retries: string[] = []
+              for (const prev of state.select({
+                kind: 'turns',
+                root: true,
+                beforePosition: position
+              })) {
+                if (retries.push(prev.item.itemId) >= 6 || prev.item.itemId === cut.turnItemId) {
+                  break
+                }
+              }
+              quotaStop = { retries, refused: true }
+            }
           }
         }
       }

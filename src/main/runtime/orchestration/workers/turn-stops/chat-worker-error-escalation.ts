@@ -129,20 +129,19 @@ export async function escalateChatWorkerError(
     if (!error || isSenderOwnRejection(error)) {
       return
     }
-    // Refused by the account a usage limit moved it to: still that limit's stop, which Orca may continue.
     const refused = failure?.quotaStop?.refused
     const kind = refused ? 'usageLimitReached' : error.kind
     const quotaTurn =
       kind === 'usageLimitReached' && request.kind === 'turn' && request.outcome === 'failure'
     const text = refused
-      ? `The worker reached its usage limit, and the account Orca moved it to refused it: ${redactFailure(error.text)}`
+      ? `The worker reached its usage limit, and the account it moved to refused it: ${redactFailure(error.text)}`
       : quotaTurn
         ? 'The worker reached its usage limit.'
         : redactFailure(error.text)
     const detail = (!quotaTurn || refused) && error.detail ? redactFailure(error.detail) : undefined
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
     let limit =
-      kind === 'usageLimitReached' && request.kind === 'turn'
+      !refused && kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
         : null
     if (limit === 'moved') {
@@ -155,11 +154,11 @@ export async function escalateChatWorkerError(
     const baseRequestError = buildChatWorkerRequestError(
       request,
       { ...error, kind, text, detail },
-      limit || refused ? { continues: false, ...limit, ...(refused && { refused }) } : null
+      refused ? { continues: false, mayContinue: true, unconfirmed: true } : limit
     )
     const retries = failure?.quotaStop?.retries
     const retry =
-      quotaTurn && limit?.continues && retries?.length
+      quotaTurn && (refused || limit?.continues) && retries?.length
         ? { sessionId: request.sessionId, ids: retries }
         : undefined
     const turnFailure =
