@@ -204,7 +204,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
           })
         : { changed: false, updates: new Map<string, { manualOrder: number }>() }
       const updatesByKey = new Map<string, WorktreeMetaBatchUpdate>()
-      const statusEntries: { hostKey: string; entry: WorktreeMetaBatchUpdate }[] = []
+      const statusEntries: StatusMoveEntry[] = []
       for (const current of rows) {
         const hostKey = getWorktreeHostIdentity(current)
         const next: Partial<WorktreeMeta> = {}
