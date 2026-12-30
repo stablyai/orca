@@ -1,51 +1,45 @@
-import { createContext, use, type ComponentProps } from 'react'
+import { useContext, useEffectEvent, useLayoutEffect, useRef, type ComponentProps } from 'react'
+import type { ExtraProps } from 'react-markdown'
 import {
   markdownPreviewDetailsOpenCache,
   setWithLRU
 } from '@/lib/editor/view-state/editor-view-state-cache'
-import type { MarkdownPreviewPositionNode } from './markdown-preview-types'
+import { MarkdownPreviewImageContext } from './MarkdownPreviewImage'
 
-// How: block keys also carry the preview's scroll cache key so two files keep separate state.
-export const MarkdownPreviewDetailsContext = createContext<string | null>(null)
+const MAX_TOGGLED_DETAILS = 512
 
-// Bounded like other view-state caches; toggling many hints cannot grow this for the renderer session.
-const MARKDOWN_PREVIEW_DETAILS_MAX_ENTRIES = 512
-
-type MarkdownPreviewDetailsProps = ComponentProps<'details'> & {
-  node?: MarkdownPreviewPositionNode
-}
-
-export function MarkdownPreviewDetails({
-  node,
-  children,
-  ...props
-}: MarkdownPreviewDetailsProps) {
-  const scrollCacheKey = use(MarkdownPreviewDetailsContext)
-  const start = node?.position?.start
+export function MarkdownPreviewDetails({ node, ...props }: ComponentProps<'details'> & ExtraProps) {
+  const { scrollCacheKey } = useContext(MarkdownPreviewImageContext)
+  const sourceOffset = node?.position?.start.offset
   const blockKey =
-    scrollCacheKey !== null && start?.line !== undefined
-      ? `${scrollCacheKey}:${start.line}:${start.column ?? 0}:${start.offset ?? 0}`
-      : null
-  const authoredOpen = props.open !== undefined && props.open !== false
-  const open =
-    blockKey !== null ? (markdownPreviewDetailsOpenCache.get(blockKey) ?? authoredOpen) : props.open
-  return (
-    <details
-      {...props}
-      open={open}
-      onToggle={(event) => {
-        if (blockKey !== null) {
-          setWithLRU(
-            markdownPreviewDetailsOpenCache,
-            blockKey,
-            event.currentTarget.open,
-            MARKDOWN_PREVIEW_DETAILS_MAX_ENTRIES
-          )
-        }
-        props.onToggle?.(event)
-      }}
-    >
-      {children}
-    </details>
-  )
+    scrollCacheKey && sourceOffset !== undefined ? `${scrollCacheKey}\0${sourceOffset}` : undefined
+  const element = useRef<HTMLDetailsElement>(null)
+
+  const restoreOpen = useEffectEvent((details: HTMLDetailsElement) => {
+    const saved = blockKey ? markdownPreviewDetailsOpenCache.get(blockKey) : undefined
+    if (saved !== undefined) {
+      details.open = saved
+    }
+  })
+  const saveOpen = useEffectEvent((details: HTMLDetailsElement) => {
+    if (!blockKey) {
+      return
+    }
+    if (details.open === Boolean(props.open)) {
+      markdownPreviewDetailsOpenCache.delete(blockKey)
+    } else {
+      setWithLRU(markdownPreviewDetailsOpenCache, blockKey, details.open, MAX_TOGGLED_DETAILS)
+    }
+  })
+  // Edits move blocks while the preview is open, so only the offset at unmount matches the next mount.
+  useLayoutEffect(() => {
+    const details = element.current
+    if (!details) {
+      return
+    }
+    restoreOpen(details)
+    return () => saveOpen(details)
+  }, [])
+
+  return <details {...props} ref={element} />
 }

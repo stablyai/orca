@@ -29,8 +29,8 @@ export type MarkdownPreviewProps = {
 export type MarkdownPreviewPositionNode = {
   tagName?: string
   position?: {
-    start?: { line?: number; column?: number; offset?: number }
-    end?: { line?: number; column?: number; offset?: number }
+    start?: { line?: number }
+    end?: { line?: number }
   }
   children?: MarkdownPreviewPositionNode[]
 }

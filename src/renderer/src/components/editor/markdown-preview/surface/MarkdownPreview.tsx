@@ -10,7 +10,6 @@ import {
   MarkdownPreviewDocIndexContext,
   useMarkdownPreviewComponents
 } from '../render-tree/use-markdown-preview-components'
-import { MarkdownPreviewDetailsContext } from '../render-tree/MarkdownPreviewDetails'
 import { MarkdownPreviewImageContext } from '../render-tree/MarkdownPreviewImage'
 import { useMarkdownPreviewFoundation } from './use-markdown-preview-foundation'
 import { useMarkdownPreviewOpenNote } from '../review/use-markdown-preview-open-note'
@@ -113,22 +112,20 @@ export default function MarkdownPreview({
     <MarkdownPreviewAnnotationContext value={annotationRenderers}>
       <MarkdownPreviewImageContext value={previewImageContext}>
         <MarkdownPreviewDocIndexContext value={foundation.markdownDocumentIndex}>
-          <MarkdownPreviewDetailsContext value={scrollCacheKey}>
-            <MarkdownPreviewSurface
-              largePreview={largePreview}
-              documentState={documentState}
-              documentSearch={documentSearch}
-              largeNavigationRef={largeNavigationRef}
-              scrollCacheKey={scrollCacheKey}
-              foundation={foundation}
-              viewport={viewport}
-              reviewActions={reviewActions}
-              components={components}
-              filePath={filePath}
-              showTableOfContents={showTableOfContents}
-              onCloseTableOfContents={onCloseTableOfContents}
-            />
-          </MarkdownPreviewDetailsContext>
+          <MarkdownPreviewSurface
+            largePreview={largePreview}
+            documentState={documentState}
+            documentSearch={documentSearch}
+            largeNavigationRef={largeNavigationRef}
+            scrollCacheKey={scrollCacheKey}
+            foundation={foundation}
+            viewport={viewport}
+            reviewActions={reviewActions}
+            components={components}
+            filePath={filePath}
+            showTableOfContents={showTableOfContents}
+            onCloseTableOfContents={onCloseTableOfContents}
+          />
         </MarkdownPreviewDocIndexContext>
       </MarkdownPreviewImageContext>
       <SelectionAddToChatPopover
