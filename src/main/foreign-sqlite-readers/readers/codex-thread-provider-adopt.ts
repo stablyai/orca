@@ -7,6 +7,7 @@ import {
   findNewestCodexStateDbPath,
   resolveCodexSqliteHome
 } from '../../codex/history/index/codex-state-db'
+import { isRecord } from '#shared/validation/record'
 
 const CODEX_DEFAULT_PROVIDER = 'openai'
 // A Codex writing the shared index meanwhile holds the lock only briefly.
@@ -75,14 +76,14 @@ function lineWithProvider(line: string, provider: string): string {
   }
   try {
     const record: unknown = JSON.parse(line)
-    if (!isObject(record) || record.type !== 'event_msg' || !isObject(record.payload)) {
+    if (!isRecord(record) || record.type !== 'event_msg' || !isRecord(record.payload)) {
       return line
     }
     const { payload } = record
     const settings = payload.thread_settings
     if (
       payload.type !== 'thread_settings_applied' ||
-      !isObject(settings) ||
+      !isRecord(settings) ||
       typeof settings.model_provider_id !== 'string' ||
       settings.model_provider_id === provider
     ) {
@@ -95,8 +96,4 @@ function lineWithProvider(line: string, provider: string): string {
   } catch {
     return line
   }
-}
-
-function isObject(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }

@@ -3,6 +3,7 @@ import { gatewayGitCheckoutFor } from './gateway-git-mapping'
 import { onHostJobEnded } from '../host-job-watch'
 import { callGatewayClient } from './gateway-host-call'
 import { CREDENTIAL_GATEWAY_TOKEN_ENV } from '../../../../credential-gateway/credential-gateway-env'
+import { isRecord } from '#shared/validation/record'
 
 /** Fetch-only gateway tokens for command jobs, from the credential gateway's owner (accounts). */
 export type JobGatewayTokens = {
@@ -22,10 +23,6 @@ let tokens: JobGatewayTokens | null = null
 export function installJobGatewayTokens(next: JobGatewayTokens | null): void {
   tokens = next
   onHostJobEnded(next ? (jobId) => next.revoke(jobId) : null)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 // The host's loopback forwarder: the only place a job's Authorization header may go.

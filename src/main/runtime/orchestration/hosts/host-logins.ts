@@ -1,11 +1,8 @@
 import type { HostLogin } from '#shared/orchestration/hosts/host-registry-contract'
 import type { HostFactsRuntime } from './host-facts'
+import { isRecord } from '#shared/validation/record'
 
 const LOGINS_TIMEOUT_MS = 5_000
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 /** The logins in an `accounts.identities` answer: agent and comparable key, nothing else. */
 export function parseHostLogins(answer: unknown): HostLogin[] | null {

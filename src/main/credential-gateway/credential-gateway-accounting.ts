@@ -1,3 +1,5 @@
+import { isPlainRecord } from '#shared/validation/plain-record'
+
 /** What the credential gateway counted for one account on one host; usage meters stay the provider's own. */
 export type CredentialGatewayUsage = {
   agent: string
@@ -27,18 +29,14 @@ export type GatewayCountedRequest = {
   at: number
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function numberAt(record: unknown, key: string): number {
-  const value = isRecord(record) ? record[key] : undefined
+  const value = isPlainRecord(record) ? record[key] : undefined
   return typeof value === 'number' && Number.isFinite(value) ? value : 0
 }
 
 /** Token counts in one usage object, Anthropic's or OpenAI's spelling. */
 function countsOf(usage: unknown): TokenCounts {
-  const details = isRecord(usage) ? usage.input_tokens_details : undefined
+  const details = isPlainRecord(usage) ? usage.input_tokens_details : undefined
   return {
     inputTokens: numberAt(usage, 'input_tokens'),
     outputTokens: numberAt(usage, 'output_tokens'),
@@ -50,12 +48,12 @@ function countsOf(usage: unknown): TokenCounts {
 }
 
 function usageIn(event: unknown): unknown {
-  if (!isRecord(event)) {
+  if (!isPlainRecord(event)) {
     return undefined
   }
   const nested = (key: string): unknown => {
     const inner = event[key]
-    return isRecord(inner) ? inner.usage : undefined
+    return isPlainRecord(inner) ? inner.usage : undefined
   }
   // message_start carries message.usage, response.completed response.usage, the rest usage itself.
   return event.usage ?? nested('message') ?? nested('response')

@@ -1,6 +1,7 @@
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-contract'
 import { readHostIncarnation } from '../../hosts/host-incarnation'
+import { isRecord } from '#shared/validation/record'
 
 /** Where a job runs, as placed: every call there is fenced to this pairing. */
 export type JobTarget = {
@@ -35,10 +36,6 @@ const CALL_MARGIN_MS = 10_000
 const CREATE_TIMEOUT_MS = 60_000
 // The client identity local job terminals are deduplicated under.
 const LOCAL_JOB_CLIENT = 'orchestration-jobs'
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function field(value: unknown, key: string): unknown {
   return isRecord(value) ? value[key] : undefined

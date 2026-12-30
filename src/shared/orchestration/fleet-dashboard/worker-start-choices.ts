@@ -2,6 +2,7 @@ import { TUI_AGENT_DISPLAY_NAMES } from '../../agent-launch/catalog/tui-agent-di
 import { formatMib } from '../hosts/host-resources-contract'
 import type { FleetTranslate } from './fleet-dashboard-text'
 import type { WorkerMoveTarget, WorkerStartPlaces } from './worker-move-targets'
+import { isRecord } from '../../validation/record'
 
 /** One "Runs on" row of New worker, on the desktop and the phone. */
 export type WorkerStartChoice = {
@@ -183,10 +184,6 @@ export function workerAgentLabel(agent: string): string {
 export type WorkerStartMemory = Record<string, { place: string; agent: string | null }>
 
 const MEMORY_LIMIT = 50
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 export function readWorkerStartMemory(raw: unknown): WorkerStartMemory {
   if (typeof raw !== 'object' || raw === null) {

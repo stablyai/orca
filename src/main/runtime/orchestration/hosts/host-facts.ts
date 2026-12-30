@@ -4,6 +4,7 @@ import {
   COMPUTER_USE_STATES,
   type HostComputerUse
 } from '#shared/orchestration/hosts/host-fleet-role-contract'
+import { isRecord } from '#shared/validation/record'
 
 export type HostFactsRuntime = {
   readonly parts: {
@@ -22,10 +23,6 @@ export type HostFactsRuntime = {
 const FACTS_TIMEOUT_MS = 5_000
 /** Facts older than this are asked again before a placement reads them. */
 export const HOST_FACTS_MAX_AGE_MS = 10 * 60_000
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 function stringOrNull(value: unknown): string | null {
   return typeof value === 'string' && value.length > 0 ? value : null

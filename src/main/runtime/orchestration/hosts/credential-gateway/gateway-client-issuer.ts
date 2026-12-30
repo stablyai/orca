@@ -13,6 +13,7 @@ import { readHostLeaseStates } from '../host-lease-states'
 import { gatewayUrlFor } from './gateway-host-address'
 import { callGatewayClient } from './gateway-host-call'
 import { credentialGatewayEnv } from '../../../../credential-gateway/credential-gateway-env'
+import { isRecord } from '#shared/validation/record'
 
 type IssuerRuntime = {
   parts: {
@@ -79,10 +80,6 @@ async function signWithHelper(environmentId: string, csrPem: string): Promise<st
     .slice(0, 160)
   const why = result.timedOut ? 'timed out' : line || 'no output'
   throw new Error(`The credential gateway CA helper refused (exit ${result.code}): ${why}`)
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 /** Due when there is none for this pairing, or under a third of its lifetime is left. */

@@ -7,12 +7,9 @@ import { COORDINATOR_HOST_ID } from '#shared/orchestration/hosts/host-registry-c
 import { parentWorktreeId } from '../workers/attach/attached-start'
 import { attachedJobCommand } from '../workers/attach/attached-git-guard'
 import { parentHost } from './host-attach-placement'
+import { isRecord } from '#shared/validation/record'
 
 const SHOW_TIMEOUT_MS = 10_000
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
-}
 
 /** The worktree a remote worker runs in, as its own server says (this Orca does not keep it). */
 async function remoteWorktreeId(runtime: OrcaRuntimeService, dispatchId: string): Promise<string> {
