@@ -24,9 +24,20 @@ export function normalizeRepoRow(repo: Repo): Repo {
   const displayName = hydrateRepoDisplayName(repo)
   const path = typeof repo.path === 'string' ? repo.path : ''
   const { upstream, ...rest } = repo
-  const dropsUpstream = upstream !== undefined && sanitizeRepoUpstream(upstream) === undefined
-  if (displayName === repo.displayName && path === repo.path && !dropsUpstream) {
+  const cleanUpstream = sanitizeRepoUpstream(upstream)
+  const upstreamIsClean =
+    cleanUpstream === upstream ||
+    (!!cleanUpstream &&
+      cleanUpstream.owner === upstream?.owner &&
+      cleanUpstream.repo === upstream.repo &&
+      cleanUpstream.host === upstream.host)
+  if (displayName === repo.displayName && path === repo.path && upstreamIsClean) {
     return repo
   }
-  return { ...(dropsUpstream ? rest : repo), displayName, path }
+  return {
+    ...rest,
+    ...(cleanUpstream === undefined ? {} : { upstream: cleanUpstream }),
+    displayName,
+    path
+  }
 }
