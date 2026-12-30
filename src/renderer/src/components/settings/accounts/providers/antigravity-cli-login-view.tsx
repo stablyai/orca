@@ -8,6 +8,7 @@ import {
 import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { Translate } from '@/i18n/use-translate'
+import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
 import { antigravityUnreadReason } from '@/components/status-bar/accounts/AntigravityUnreadUsage'
 import { SignInAgainButton, type AccountProblem } from '../account-problem'
 import { cliLoginHintText } from '../cli-login-hint'
@@ -31,7 +32,7 @@ export function agyTooOldForSavedAccounts(
 }
 
 /** Null where the computer's login isn't a choice of its own, or while a search leaves it out. */
-export function antigravityCliLoginView({
+function antigravityCliLoginView({
   state,
   view,
   live,
@@ -75,7 +76,7 @@ export function antigravityCliLoginView({
 }
 
 /** What the closed provider says about the login in use, and its button when that login needs one. */
-export function antigravityClosedRow({
+function antigravityClosedRow({
   state,
   view,
   cli,
@@ -142,4 +143,44 @@ export function antigravityClosedRow({
     ),
     short: false
   }
+}
+
+type LoginArgs = Omit<Parameters<typeof antigravityCliLoginView>[0], 'here'>
+type ClosedArgs = Omit<
+  Parameters<typeof antigravityClosedRow>[0],
+  'cli' | 'updateAgy' | 'problem' | 'state' | 'view' | 't'
+>
+
+/** The computer's own login, the update saved accounts may need, and what the closed provider shows. */
+export function antigravityLoginRows({
+  environmentId,
+  expired,
+  current,
+  name,
+  signInAgain,
+  ...login
+}: LoginArgs & ClosedArgs & { environmentId: string | null; expired: boolean }) {
+  const { state, view, tooOld, locale, t } = login
+  const cli = antigravityCliLoginView({ ...login, here: environmentId === null })
+  const updateAgy = tooOld ? (
+    <AgentCliUpdateButton
+      detectionTarget={environmentId ? { kind: 'runtime', environmentId } : { kind: 'local' }}
+      agent="antigravity"
+      label={t('accounts.antigravity.updateAgy', 'Update agy')}
+      size="toolbar"
+    />
+  ) : null
+  const problem = expired ? agyExpiredOn(view.currentExpiredAt, locale, t) : null
+  const closed = antigravityClosedRow({
+    state,
+    view,
+    cli,
+    updateAgy,
+    current,
+    name,
+    problem,
+    signInAgain,
+    t
+  })
+  return { cli, updateAgy, closed }
 }

@@ -1,6 +1,5 @@
 import { hostRpcErrorText } from '@/lib/host-copy/host-copy-text'
 import { ANTIGRAVITY_CLI_LOGIN_ID } from '#shared/agent-accounts/antigravity/antigravity-cli-login'
-import { AgentCliUpdateButton } from '@/components/agent-cli-update/AgentCliUpdateButton'
 import { useAgentCliUpdate } from '@/components/agent-cli-update/use-agent-cli-update'
 import { toast } from 'sonner'
 import { runWithFinally } from '@/lib/run-with-finally'
@@ -46,22 +45,13 @@ import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { AccountRowActionButton } from '../provider-account-list'
 import { runAntigravityAccountRename } from './antigravity-account-rename-runner'
-import {
-  agyExpiredOn,
-  agyAccountSearchText,
-  agyAccountView,
-  agyCurrentLabel
-} from './antigravity-account-view'
+import { agyAccountSearchText, agyAccountView, agyCurrentLabel } from './antigravity-account-view'
 import {
   AntigravityAgyAccountRows,
   type AntigravityAccountAction,
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
-import {
-  agyTooOldForSavedAccounts,
-  antigravityCliLoginView,
-  antigravityClosedRow
-} from './antigravity-cli-login-view'
+import { agyTooOldForSavedAccounts, antigravityLoginRows } from './antigravity-cli-login-view'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
 
 export function AntigravityAccountsSection({
@@ -293,35 +283,19 @@ export function AntigravityAccountsSection({
     directory?.revealAddition(ACCOUNTS_SECTION_IDS.antigravity)
     signIn.startForAccount({ changeAccount: Boolean(state?.currentAccount) })
   }
-  const cli = antigravityCliLoginView({
+  const { cli, updateAgy, closed } = antigravityLoginRows({
     state,
     view,
     live: limits,
     lastRead: cliLoginUsage,
-    here: owner.kind === 'local',
+    environmentId,
     host: label,
     tooOld: oldAgy,
     signIn: { start: startAdd, disabled: Boolean(addBlocked) },
     matches: (...values) => showSetup || match(...values),
-    locale,
-    t
-  })
-  const updateAgy = oldAgy ? (
-    <AgentCliUpdateButton
-      detectionTarget={environmentId ? { kind: 'runtime', environmentId } : { kind: 'local' }}
-      agent="antigravity"
-      label={t('accounts.antigravity.updateAgy', 'Update agy')}
-      size="toolbar"
-    />
-  ) : null
-  const closed = antigravityClosedRow({
-    state,
-    view,
-    cli,
-    updateAgy,
     current,
     name,
-    problem: expired ? agyExpiredOn(view.currentExpiredAt, locale, t) : null,
+    expired,
     signInAgain: signInControls && {
       disabled: busy || signIn.signInDisabled,
       start: (accountId) => {
@@ -330,6 +304,7 @@ export function AntigravityAccountsSection({
         signIn.addAccount(accountId)
       }
     },
+    locale,
     t
   })
   const reorder =
