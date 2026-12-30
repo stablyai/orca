@@ -259,15 +259,11 @@ describe('direct E2EE v2 handshake error routing', () => {
     expect(delivered).toEqual(['binary:pack-frame', 'text:{"type":"end"}'])
     framing.dispose()
   })
-
   it('refuses legacy auth completion when host latches v2 in flight', async () => {
     const [socket, mock, noop] = [new WebSocket('ws://x'), sockets.at(-1)!, () => {}]
     let [allow, authed, errs] = [true, false, Array<Error>()]
     const ev1 = { onReadyAccepted: noop, onText: noop, onBinary: noop }
-    const ev2 = {
-      onAuthenticated: () => (authed = true),
-      onAuthRejected: () => expect.unreachable()
-    }
+    const ev2 = { onAuthenticated: () => (authed = true), onAuthRejected: expect.unreachable }
     const base = { framing: 'legacy' as const, mayUseLegacy: () => allow, socket, emitLog: noop }
     const opts = { ...base, serverPublicKeyB64: desktopPublicKeyB64, deviceToken: 'device-token' }
     const events = { ...ev1, ...ev2, onProtocolError: (e: Error) => errs.push(e) }

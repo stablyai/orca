@@ -17,6 +17,7 @@ const MAX_HOST_KEY_LENGTH = 128
 const [MAX_MRK, RETRY_MS, BASE32] = [4096, [100, 300, 1000], 'abcdefghijklmnopqrstuvwxyz234567']
 type Err = { error: unknown }
 type Op = 'latch' | 'unlatch'
+type OpE = { p: Promise<void>; op: Op; f: string }
 type Src<T> = { fp: string | null; v: T }
 type Leg = Src<Set<string>>
 type Tmr = ReturnType<typeof setTimeout> | null
@@ -56,7 +57,7 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
   let [cnt, timer, trimP]: [number | null, Tmr, Promise<void> | null] = [null, null, null]
   const [leg, uLeg] = Array.from({ length: 2 }, (): Leg => ({ fp: null, v: new Set() }))
   const mrk: Src<ReturnType<typeof empM>> = { fp: null, v: empM() }
-  const [ops, fail] = [new Map<string, { p: Promise<void>; op: Op }>(), new Map<string, Op>()]
+  const [ops, fail] = [new Map<string, OpE>(), new Map<string, Op>()]
   const [retryQ, keepT] = [new Map<string, number>(), new Map<string, string>()]
   const stopT = () => void (timer && (clearTimeout(timer), (timer = null)))
   const dropR = (k: string) => void (retryQ.delete(k) && !retryQ.size && stopT())
@@ -93,13 +94,14 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     const arm = () => void (!timer && (timer = setTimeout(fn, RETRY_MS[3 - left])).unref?.())
     void (!disposed && left > 0 && (retryQ.set(k, left), arm()))
   }
-  const trim = (key?: string, file = '') => {
-    if (!dir || (key && file && keepCap(keepT, key, file), trimP)) {
+  const trim = () => {
+    if (!dir || trimP) {
       return void (trimP && (trimAgain = true))
     }
     const step = async (): Promise<void> => {
-      const [s, f] = [new Map(keepT), (k: string) => keepT.get(k) ?? s.get(k) ?? '']
-      const b = (k: string) => !!f(k) || ops.get(k)?.op === 'latch' || fail.get(k) === 'latch'
+      const [s, g] = [new Map(keepT), (k: string) => keepT.get(k) || s.get(k) || '']
+      const f = (k: string, o = ops.get(k)) => (o?.op === 'unlatch' ? '' : o?.f || g(k))
+      const b = (k: string) => !!f(k) || fail.get(k) === 'latch'
       const [del, n] = await ((trimAgain = (keepT.clear(), false)), trimExcess(dir, b, f))
       const rm = (k: string) => !b(k) && (!leg.v.has(k) || mrk.v[1].has(k)) && latched?.delete(k)
       del.forEach((k) => void (mrk.v[0].delete(k), rm(k)))
@@ -109,21 +111,22 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
     trimP = step().then(() => done(), done)
   }
   const enqueue = (k: string, op: Op, left = RETRY_MS.length): void => {
-    let p!: Promise<void>
+    let [nm, p] = [op === 'latch' ? `${b32Enc(k)}.${gen()}.v2` : '', Promise.resolve()]
     const ok = (r: string | boolean) => {
-      const [add, v2, t] = [(void (ops.get(k)?.p === p && clearF(k)), op === 'latch'), ...mrk.v]
+      const [cur, add, v2, t] = [ops.get(k)?.p === p, op === 'latch', ...mrk.v]
       const [had, f] = [add ? v2.has(k) : v2.delete(k), typeof r === 'string' ? r : '']
+      void (cur && (clearF(k), f && keepCap(keepT, k, f)))
       void (add ? (v2.add(k), t.delete(k)) : (keepT.delete(k), r && t.add(k)))
       void (cnt !== null && (cnt = Math.max(0, cnt + (add ? +!had : -+had))))
-      void (f && (trimP || (cnt ?? 512) >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim(k, f))
+      void (f && (trimP || (cnt ?? 512) >= MAX_LATCHED_HOSTS || ++writes >= 32) && trim())
     }
     const err = (e: unknown) =>
       void (warn('save', e), ops.get(k)?.p === p && (fail.set(k, op), retry(k, left)))
     p = (dropR(k), ops.get(k)?.p ?? Promise.resolve())
-      .then(() => (filePath && dir ? persistKey(dir, filePath, k, op, leg, uLeg) : false))
+      .then(() => (filePath && dir ? persistKey(dir, filePath, k, nm, leg, uLeg) : false))
       .then(ok, err)
       .finally(() => void (ops.get(k)?.p === p && ops.delete(k)))
-    ops.set(k, { p, op })
+    ops.set(k, { p, op, f: nm })
   }
   const mutate = (raw: string, op: Op) => {
     const [k, add, mem] = [norm(raw), op === 'latch', filePath ? latched : (latched ??= new Set())]
@@ -146,15 +149,15 @@ export function createNodeE2EEV2HostLatchStore(filePath: string | null): NodeE2E
       for (void (stop && ((disposed = true), stopT(), retryQ.clear())); ops.size || trimP;) {
         await Promise.allSettled([...Array.from(ops.values(), (e) => e.p), trimP])
       }
+      void (stop && keepT.clear())
     }
   }
 }
-async function persistKey(dir: string, file: string, k: string, op: Op, leg: Leg, uLeg: Leg) {
-  const [fsp, enc, add] = [fs.promises, b32Enc(k), op === 'latch']
-  const [off, nm] = [`${enc}.off`, add ? `${enc}.${gen()}.v2` : '']
+async function persistKey(dir: string, file: string, k: string, nm: string, leg: Leg, uLeg: Leg) {
+  const [fsp, enc, add] = [fs.promises, nm ? nm.slice(0, nm.indexOf('.')) : b32Enc(k), Boolean(nm)]
   const rm = (n: string) => n.startsWith(`${enc}.`) && v2Split(n)?.[0] === k
-  const ms = add ? [off] : ((await fsp.readdir(dir).catch(noEnt)) ?? []).filter(rm)
-  const p = (await ul(dir, ms), join(dir, nm || off))
+  const ms = add ? [`${enc}.off`] : ((await fsp.readdir(dir).catch(noEnt)) ?? []).filter(rm)
+  const p = (await ul(dir, ms), join(dir, nm || `${enc}.off`))
   const inLeg = add ? false : leg.v.has(k) || (await readLegacyAsync(file, k, leg, uLeg))
   const open = () => fsp.open(p, 'wx', 0o600).then((h) => h.close(), add ? undefined : noEx)
   const mk = () => fsp.mkdir(dir, { recursive: true, mode: 0o700 }).then(open)

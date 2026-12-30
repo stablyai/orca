@@ -81,11 +81,8 @@ it('delivers surviving terminal output after another terminal ends on the same s
     }
   ])
 })
-
 afterEach(() => (vi.unstubAllGlobals(), vi.useRealTimers()))
-
 it('replaces superseded legacy web sockets once with v2 and bounds deadline/async plans', async () => {
-  type Cred = WebCred.WebRuntimeCredentialSource
   type Plan = WebCred.WebRuntimeAuthPlan
   const [ready, noop, store] = ['{"type":"e2ee_ready"}', () => {}, new Map<string, string>()]
   const tok: Plan = { kind: 'legacy-token', deviceToken: 'device-token' }
@@ -96,31 +93,28 @@ it('replaces superseded legacy web sockets once with v2 and bounds deadline/asyn
   const setItem = (k: string, v: string) => void store.set(k, v)
   let [sockets, states, now] = [Array<MockWS>(), Array<string>(), 1e3]
   class MockWS {
-    static OPEN = 1
-    static CONNECTING = 0
     readyState = 0
     onopen: (() => void) | null = null
     onmessage: ((e: { data: unknown }) => void) | null = null
     sent: unknown[] = []
-    closed = false
-    id = sockets.push(this)
+    closed = (sockets.push(this), false)
     send = (d: unknown) => this.sent.push(d)
     close = () => ((this.closed = true), (this.readyState = 3))
     open = () => ((this.readyState = 1), this.onopen?.())
   }
-  const st = (vi.useFakeTimers(), (k: string, v: unknown) => vi.stubGlobal(k, v))
+  const st = (vi.useFakeTimers(), Object.assign(MockWS, { OPEN: 1, CONNECTING: 0 }), vi.stubGlobal)
   const win = { localStorage: { getItem, setItem }, setTimeout, clearTimeout, btoa, atob, ...ev }
   void (st('WebSocket', MockWS), st('navigator', { onLine: true }))
   void (st('document', { visibilityState: 'visible', ...ev }), st('window', win))
   const [P, clk] = [NODE_PAIRED_E2EE_PRIMITIVES, { now: () => now, isDocumentVisible: () => true }]
   const step = async (ms: number) => ((now += ms), await vi.advanceTimersByTimeAsync(ms))
-  const run = async (rc: boolean, ms: number, n: number, cred?: Cred) => {
+  const run = async (r: boolean, m: number, n: number, c?: WebCred.WebRuntimeCredentialSource) => {
     const hk = (([sockets, states] = [[], []]), P.publicKeyToBase64(P.generateKeyPair().publicKey))
     const credential = { kind: 'token' as const, deviceToken: 'device-token' }
     const conn = { endpoint: 'ws://127.0.0.1:9999', hostPublicKeyB64: hk, credential }
-    const opt = { reconnect: rc, credential: cred, onStateChanged: (s: string) => states.push(s) }
+    const opt = { reconnect: r, credential: c, onStateChanged: (s: string) => states.push(s) }
     const t = new WebRuntimeConnectionTransport(conn, clk, opt)
-    const s0 = (await (sockets[0]!.open(), ms ? step(ms) : Promise.resolve()), sockets[0]!)
+    const s0 = (await (sockets[0]!.open(), m ? step(m) : Promise.resolve()), sockets[0]!)
     await (webE2EEFramingPolicy(hk).noteV2Authenticated(), s0.onmessage?.({ data: ready }))
     return (eq(sockets.length, n), { s: sockets, t })
   }
@@ -133,9 +127,8 @@ it('replaces superseded legacy web sockets once with v2 and bounds deadline/asyn
     const { s, t } = await run(rc, 9_900, 2)
     eq([(await step(100), s[1]!.closed), t.state], [true, 'disconnected'])
     const n1 = (await step(rc ? 1_500 : 30_000), s.length)
-    eq([n1, rc && (await step(1e3), s[2]!.closed)], [rc ? 3 : 2, false])
-    const exp = (t.close(), await run(rc, 10_000, 1))
-    eq([exp.t.state, exp.t.close()], ['disconnected', undefined])
+    eq([n1, rc && (await step(1e3), s[2]!.closed), t.close()], [rc ? 3 : 2, false, undefined])
+    await run(rc, 10_000, 1).then((x) => eq([x.t.state, x.t.close()], ['disconnected', undefined]))
     let [calls, res, rej] = [0, (_p: Plan) => {}, (_e: unknown) => {}]
     const mkP = () => new Promise<Plan>((r, j) => ((res = r), (rej = j)))
     const cred = { ...noMig, nextPlan: () => (++calls === 2 ? mkP() : tok) }
