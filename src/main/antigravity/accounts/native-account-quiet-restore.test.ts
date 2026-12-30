@@ -1,3 +1,4 @@
+import type { TelemetrySettings } from '#shared/telemetry/telemetry-settings-types'
 import { mkdir, mkdtemp, readFile, rename, rm, symlink, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -343,3 +344,49 @@ privateTest('finishes an automatic switch when a read queues during preparation'
   await queued
   expect(state.activeAccountId).toBe(b)
 })
+
+privateTest(
+  'counts prepared and refused starts once, including unanswered keychain requests',
+  async () => {
+    const { bindAgyAccountResults } = await import('../../telemetry/agy-account-result')
+    const { requireSavedAgyVersion } = await import('../antigravity-cli-version')
+    const { a, b, reopen } = await privateAccounts()
+    let telemetry: TelemetrySettings = {
+      installId: 'test',
+      existedBeforeTelemetryRelease: false
+    }
+    const store = {
+      getSettings: () => ({ telemetry }),
+      updateSettings: (next: { telemetry: typeof telemetry }) => {
+        telemetry = next.telemetry
+      }
+    }
+    bindAgyAccountResults(
+      store,
+      () => true,
+      () => {}
+    )
+    onTestFinished(() =>
+      bindAgyAccountResults(
+        store,
+        () => false,
+        () => {}
+      )
+    )
+    await reopen().prepareProfile(a, 'chat')
+    for (const code of ['antigravityKeychainDenied', 'antigravityKeychainUnanswered'] as const) {
+      await expect(
+        reopen(async () => {
+          throw new AntigravityKeychainAccessError(code)
+        }).prepareProfile(b)
+      ).rejects.toBeInstanceOf(AntigravityKeychainAccessError)
+    }
+    expect(() => requireSavedAgyVersion(null)).toThrow()
+    expect(telemetry.agyAccounts?.counts).toEqual({
+      prepared: 1,
+      failed: 2,
+      keychain: 2,
+      unreadable_version: 1
+    })
+  }
+)

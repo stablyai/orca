@@ -194,7 +194,7 @@ export function agyUsageLimitAccounts(
       }
       if (AGY_HOST_SELECTION.current() === null) {
         // Nothing read the saved accounts since Orca started; the next sweep pass has them.
-        void AGY_HOST_SELECTION.atLaunch()
+        void AGY_HOST_SELECTION.atLaunch().catch(() => {})
       }
       // None while a launch is known to fail to move there: releasing would hit the same limit.
       return antigravityBillingAccountId(
