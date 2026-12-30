@@ -17,6 +17,8 @@ type Props = {
   insets?: MobilePanZoomInsets
   /** In a set of images: a sideways swipe at fit steps through it. */
   swipe?: MobilePanZoomSwipe | null
+  /** False once another image takes its place. */
+  active?: boolean
   onLoad?: () => void
   onError?: () => void
 }
@@ -29,12 +31,13 @@ export function MobilePanZoomImage({
   upscale = false,
   insets,
   swipe,
+  active,
   onLoad: onLoaded,
   onError
 }: Props) {
   const [loaded, setLoaded] = useState<{ uri: string; size: PanZoomSize } | null>(null)
   const content = size ?? (loaded?.uri === uri ? loaded.size : null)
-  const panZoom = useMobilePanZoom(content, upscale, insets, swipe)
+  const panZoom = useMobilePanZoom(content, upscale, insets, swipe, active)
 
   const onLoad = (event: SyntheticEvent<HTMLImageElement>): void => {
     const { naturalWidth: width, naturalHeight: height } = event.currentTarget

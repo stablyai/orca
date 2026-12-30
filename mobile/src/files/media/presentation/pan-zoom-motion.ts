@@ -51,10 +51,8 @@ export function glideAxis(from: number, velocity: number, min: number, max: numb
   }
 }
 
-/** Keyframes for a motion of `ms`. A long glide is slow enough to be drawn from fewer. */
-export function motionFrames(ms: number, transformAt: (ms: number) => string): Keyframe[] {
+/** When to sample a motion of `ms` for its keyframes. A long glide is slow enough for fewer. */
+export function sampleTimes(ms: number): number[] {
   const last = Math.min(90, Math.ceil(ms / 16))
-  return Array.from({ length: last + 1 }, (_, index) => ({
-    transform: transformAt((index / last) * ms)
-  }))
+  return Array.from({ length: last + 1 }, (_, index) => (index / last) * ms)
 }

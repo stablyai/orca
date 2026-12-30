@@ -6,7 +6,7 @@ import type {
 } from '../../../../../src/shared/document-preview/pan-zoom-view'
 import { EASE_OUT_CSS } from '../../../components/motion/sheet-motion-values'
 import { useReduceMotion } from '../../../platform/accessibility/use-reduced-motion'
-import { type AxisMotion, glideAxis, motionFrames, springAxis } from './pan-zoom-motion'
+import { type AxisMotion, glideAxis, sampleTimes, springAxis } from './pan-zoom-motion'
 import {
   AT_REST,
   FITTED,
@@ -72,12 +72,24 @@ export function usePanZoomMotion(content: PanZoomSize | null, geometry: PanZoomG
       if (!node || ms === 0) {
         return
       }
-      const at = (time: number): PanZoomPlace => ({
+      const places = sampleTimes(ms).map((time) => ({
         x: axes.x.at(time),
         y: axes.y.at(time),
         zoom: axes.zoom.at(time)
-      })
-      const frames = motionFrames(ms, (time) => transformOf(at(time)))
+      }))
+      const frames = places.map((place) => ({ transform: transformOf(place) }))
+      // As the browser draws it between two keyframes, so a catch never moves the image.
+      const at = (time: number): PanZoomPlace => {
+        const step = Math.min(1, time / ms) * (places.length - 1)
+        const index = Math.min(Math.floor(step), places.length - 2)
+        const [from, to] = [places[index], places[index + 1]]
+        const share = step - index
+        return {
+          x: from.x + (to.x - from.x) * share,
+          y: from.y + (to.y - from.y) * share,
+          zoom: from.zoom + (to.zoom - from.zoom) * share
+        }
+      }
       moving.current = { animation: node.animate(frames, ms), at }
     }
     /** Every axis on one curve, so the point under the finger stays under it. */

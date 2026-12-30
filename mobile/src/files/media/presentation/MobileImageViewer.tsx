@@ -63,8 +63,8 @@ export function MobileImageViewer({
   label: string
   /** The image will not arrive; one that fails to decode is noticed here. */
   failed?: boolean
-  /** Distinguishes separate thumbnails of the same image. */
-  occurrence?: object
+  /** Which image of a set this is: its source can still be on its way, or be shared with another. */
+  occurrence?: object | number
   /** A drawing's own size; raster images measure themselves. */
   size?: PanZoomSize | null
   /** Let fit enlarge a vector past its natural size. */
@@ -108,7 +108,7 @@ export function MobileImageViewer({
   const state = failed || loaded === false ? 'failed' : loaded ? 'loaded' : 'loading'
   const shownUri = state === 'failed' ? null : uri
   const picture = { uri: shownUri, label, size, upscale }
-  const { leaving, pane, leavingPane, step } = useViewerStep(attempt.count, picture)
+  const { leaving, pane, leavingPane, step, takeArrival } = useViewerStep(attempt.count, picture)
   const stepPrevious = onPrevious ? step('previous', onPrevious) : null
   const stepNext = onNext ? step('next', onNext) : null
   // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the sheet underneath.
@@ -122,14 +122,14 @@ export function MobileImageViewer({
         <Animated.View style={[styles.stage, stageStyle]}>
           {leaving ? (
             <div key={leaving.of} ref={leavingPane} style={LEAVING_PANE_STYLE} aria-hidden>
-              <MobilePanZoomImage {...leaving.picture} insets={contentInsets} />
+              <MobilePanZoomImage {...leaving.picture} insets={contentInsets} active={false} />
             </div>
           ) : null}
           <div key={attempt.count} ref={pane} style={PANE_STYLE}>
             <MobilePanZoomImage
               {...picture}
               insets={contentInsets}
-              swipe={stepping ? { onPrevious: stepPrevious, onNext: stepNext } : null}
+              swipe={stepping ? { onPrevious: stepPrevious, onNext: stepNext, takeArrival } : null}
               onLoad={() => {
                 if (shownUri) {
                   setSettled({ uri: shownUri, loaded: true })
