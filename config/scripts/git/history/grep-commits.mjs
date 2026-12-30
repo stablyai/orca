@@ -71,6 +71,8 @@ async function search(pattern, ...paths) {
       const matches = pathsFromGit(
         'grep',
         '-Elaz',
+        // diff-tree reports the submodule root, so keep matches in this repository.
+        '--no-recurse-submodules',
         '--no-color',
         '--no-textconv',
         '--full-name',
