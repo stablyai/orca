@@ -127,10 +127,15 @@ export function useChangesBaseRefs({
     saved !== undefined &&
     !branchUnread &&
     readSettlesCompare(saved, need, defaultRead, status.readError !== undefined)
+  // A failed status read loses the upstream, but the review is read apart from it.
+  const knownUpstream = useLastShownData(
+    status && status.readError === undefined ? (upstreamName ?? '') : undefined,
+    compareBranchScope
+  )
   const baseInputs = useLastShownData(
-    status && status.readError === undefined
-      ? [review?.state, review?.baseRefName, upstreamName].join('\0')
-      : undefined,
+    branchUnread
+      ? undefined
+      : [review?.state, review?.baseRefName, compareAgainstUpstream && knownUpstream].join('\0'),
     compareBranchScope
   )
   const knownBases = useLastShownData(
@@ -139,7 +144,10 @@ export function useChangesBaseRefs({
   )
   // A partial read that settles nothing cannot say the base moved; a new review, upstream or setting can.
   const compareBases = refs.compareBases && (knownBases ?? refs.compareBases)
-  const shownBases = useLastShownData(compareBases ?? undefined, compareBranchScope)
+  const shownBases = useLastShownData(
+    compareBases ?? undefined,
+    [compareBranchScope, compareAgainstUpstream].join('\0')
+  )
   return {
     ...refs,
     compareBases,
