@@ -195,80 +195,32 @@ it('closes only the source leaf when a sibling split is added during confirmatio
 
 it('rolls back only when the exact incarnation is confirmed live and keeps the replacement otherwise', async () => {
   type StopFault = 'live' | 'unverifiable' | 'missing' | 'throw'
-  type ProbeState = 'live' | 'gone' | 'replaced' | 'unreachable'
-  const cases: {
-    fault: StopFault
-    probe: ProbeState
-    expectRollback: boolean
-    expectClosed: boolean
-    expectSurfaceClose: boolean
-  }[] = [
-    {
-      fault: 'live',
-      probe: 'live',
-      expectRollback: true,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'live',
-      expectRollback: true,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'throw',
-      probe: 'live',
-      expectRollback: true,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'gone',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: true
-    },
-    {
-      fault: 'missing',
-      probe: 'gone',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: true
-    },
-    {
-      fault: 'throw',
-      probe: 'gone',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: true
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'replaced',
-      expectRollback: false,
-      expectClosed: true,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'unverifiable',
-      probe: 'unreachable',
-      expectRollback: false,
-      expectClosed: false,
-      expectSurfaceClose: false
-    },
-    {
-      fault: 'throw',
-      probe: 'unreachable',
-      expectRollback: false,
-      expectClosed: false,
-      expectSurfaceClose: false
-    }
+  type ProbeState =
+    | 'live'
+    | 'gone'
+    | 'replaced'
+    | 'unreachable'
+    | 'disconnected'
+    | 'disconnected-absent'
+    | 'missing-incarnation'
+    | 'no-connected-pty'
+  const cases: readonly [StopFault, ProbeState, boolean, boolean, boolean][] = [
+    ['live', 'live', true, false, false],
+    ['unverifiable', 'live', true, false, false],
+    ['throw', 'live', true, false, false],
+    ['unverifiable', 'gone', false, true, true],
+    ['missing', 'gone', false, true, true],
+    ['throw', 'gone', false, true, true],
+    ['unverifiable', 'replaced', false, true, false],
+    ['unverifiable', 'unreachable', false, false, false],
+    ['throw', 'unreachable', false, false, false],
+    ['unverifiable', 'disconnected', false, false, false],
+    ['unverifiable', 'disconnected-absent', false, false, false],
+    ['unverifiable', 'missing-incarnation', false, false, false],
+    ['throw', 'no-connected-pty', false, false, false]
   ]
 
-  for (const { fault, probe, expectRollback, expectClosed, expectSurfaceClose } of cases) {
+  for (const [fault, probe, expectRollback, expectClosed, expectSurfaceClose] of cases) {
     seedSinglePane()
     const steps: string[] = []
     const step = (name: string) => () => void steps.push(name)
@@ -298,6 +250,24 @@ it('rolls back only when the exact incarnation is confirmed live and keeps the r
             terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run-2', connected: true }
           } as never
         }
+        if (probe === 'disconnected') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates lost contact for the matching incarnation.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', connected: false }
+          } as never
+        }
+        if (probe === 'disconnected-absent') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates disconnected absent PTY.
+          return {
+            terminal: { handle: 'term', ptyId: null, connected: false }
+          } as never
+        }
+        if (probe === 'missing-incarnation') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates missing incarnation identity.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: null, connected: true }
+          } as never
+        }
       }
       if (method === 'terminal.inspectProcess') {
         if (probe === 'gone') {
@@ -305,6 +275,9 @@ it('rolls back only when the exact incarnation is confirmed live and keeps the r
         }
         if (probe === 'unreachable') {
           throw new Error('connection lost')
+        }
+        if (probe === 'no-connected-pty') {
+          throw new Error('no_connected_pty')
         }
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields reconciliation reads.
         return {
@@ -376,14 +349,15 @@ it('rolls back only when the exact incarnation is confirmed live and keeps the r
 
 it('keeps the replacement chat in runCliChatResume after uncertain stop unless source is confirmed live', async () => {
   const cases = [
-    { fault: 'unverifiable' as const, probe: 'gone' as const, keepChat: true },
-    { fault: 'unverifiable' as const, probe: 'unreachable' as const, keepChat: true },
-    { fault: 'throw' as const, probe: 'gone' as const, keepChat: true },
-    { fault: 'throw' as const, probe: 'unreachable' as const, keepChat: true },
-    { fault: 'live' as const, probe: 'live' as const, keepChat: false }
-  ]
+    ['unverifiable', 'gone', true, true],
+    ['unverifiable', 'unreachable', true, false],
+    ['unverifiable', 'disconnected', true, false],
+    ['throw', 'gone', true, true],
+    ['throw', 'unreachable', true, false],
+    ['live', 'live', false, false]
+  ] as const
 
-  for (const { fault, probe, keepChat } of cases) {
+  for (const [fault, probe, keepChat, closeSource] of cases) {
     seedSinglePane()
     const dropped: string[] = []
     useAppStore.setState({
@@ -456,6 +430,12 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
         if (probe === 'unreachable') {
           throw new Error('connection lost')
         }
+        if (probe === 'disconnected') {
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: simulates lost contact for the matching incarnation.
+          return {
+            terminal: { handle: 'term', ptyId: 'pty', incarnationId: 'run', connected: false }
+          } as never
+        }
       }
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: answers only the fields the close reads.
       return {
@@ -468,8 +448,11 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
         }
       } as never
     })
+    let closedSourceSurface = false
     vi.spyOn(tabActions, 'closeTerminalTab').mockImplementation((_, options) => {
-      if (options.beforeClose && !options.beforeClose()) {
+      if (!options.beforeClose) {
+        closedSourceSurface = true
+      } else if (!options.beforeClose()) {
         options.onCancel?.()
       }
     })
@@ -478,6 +461,7 @@ it('keeps the replacement chat in runCliChatResume after uncertain stop unless s
 
     expect(await gatePromise, `${fault}/${probe}`).toBe(keepChat)
     expect(dropped, `${fault}/${probe}`).toEqual(keepChat ? [] : ['chat-tab-1'])
+    expect(closedSourceSurface, `${fault}/${probe}`).toBe(closeSource)
     vi.restoreAllMocks()
   }
 })

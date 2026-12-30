@@ -137,6 +137,10 @@ const RECONCILE_PROBE_TIMEOUT_MS = 5_000
 function isTerminalGoneError(error: unknown): boolean {
   const message = errorMessage(error)
   const code = error && typeof error === 'object' && 'code' in error ? String(error.code ?? '') : ''
+  // Lost contact / disconnected PTY cannot prove the process exited.
+  if (code === 'no_connected_pty' || message.includes('no_connected_pty')) {
+    return false
+  }
   return (
     code === 'terminal_not_found' ||
     message.includes('terminal_not_found') ||
@@ -218,11 +222,12 @@ async function reconcileUncertainTerminalStop(
       },
       { timeoutMs: RECONCILE_PROBE_TIMEOUT_MS }
     )
-    if (!terminal.ptyId || terminal.connected === false) {
-      return 'gone'
+    // Lost contact, absent PTY, or missing incarnation cannot prove exit; keep both surfaces.
+    if (terminal.connected !== true || !terminal.ptyId || !terminal.incarnationId) {
+      return 'unknown'
     }
     if (terminal.ptyId !== expected.ptyId || terminal.incarnationId !== expected.incarnationId) {
-      return terminal.incarnationId ? 'replaced' : 'gone'
+      return 'replaced'
     }
   } catch (error) {
     return isTerminalGoneError(error) ? 'gone' : 'unknown'
