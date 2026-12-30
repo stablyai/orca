@@ -130,6 +130,11 @@ export default function PairScanScreen() {
     pairing.retry()
   }
 
+  function leave() {
+    pairing.stop()
+    router.back()
+  }
+
   // The sheet opens over whatever is showing; only submitting a code moves on.
   const openPaste = () => setPasteVisible(true)
   const failed = state.at === 'failed'
@@ -146,7 +151,7 @@ export default function PairScanScreen() {
           <NavBarButton
             icon={ChevronLeft}
             accessibilityLabel={t('common.back', 'Back')}
-            onPress={() => router.back()}
+            onPress={leave}
           />
         }
         title={covered ? undefined : t('app.pairScan.scanCode', 'Scan code')}
@@ -192,7 +197,7 @@ export default function PairScanScreen() {
               onLayout={measureCamera}
               onScanned={handleBarCodeScanned}
               onPaste={openPaste}
-              onCancel={() => router.back()}
+              onCancel={leave}
               bottomInset={insets.bottom}
             />
           )}
@@ -211,7 +216,7 @@ export default function PairScanScreen() {
             ) : (
               <PairingConnectingView
                 paired={state.at === 'paired'}
-                onCancel={() => router.back()}
+                onCancel={leave}
                 bottomInset={insets.bottom}
               />
             )}
