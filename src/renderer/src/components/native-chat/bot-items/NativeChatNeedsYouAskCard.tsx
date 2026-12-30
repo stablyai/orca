@@ -1,7 +1,7 @@
 // The Needs you ask waiting in this chat: its question and quick replies drawn at the end of the
 // transcript, answered through the item page's own send path. The list read finds the chat's asks;
 // each card follows its item view so an answer here or elsewhere removes it.
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
@@ -11,6 +11,7 @@ import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/nativ
 import { openBotItemInHome } from '@/components/bots/items/opening/bot-item-open'
 import { useBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
 import { BotItemMarkdown } from '@/components/bots/items/BotItemMarkdown'
+import { BotItemCommentImages } from '@/components/bots/items/comments/BotItemCommentImages'
 import {
   BotItemAnswerLine,
   BotItemQuestionStep
@@ -36,14 +37,18 @@ import type { BotItem } from '#shared/bots/items/bot-items'
 import {
   botItemQuestionShape,
   botItemQuickReplyText,
+  botItemSplitMultiAnswer,
   type BotItemDecision,
   type BotItemQuestionShape
 } from '#shared/bots/items/bot-item-ask'
 import {
+  botItemChatAskHistory,
+  botItemChatAskNeedsEarlier,
   botItemChatQuestions,
   botItemQuestionEvent,
   type BotItemQuestion
 } from '#shared/bots/items/bot-item-question-view'
+import { botItemAnswerDraftShape } from '#shared/bots/items/bot-item-question-line-records'
 import {
   botItemHostWaitingAsk,
   botItemWaitingAsk
@@ -154,7 +159,15 @@ function SingleDecision({
             }
             return accepted
           }}
-          onAnswerInBox={(words) => typed.setDraft(0, words)}
+          onAnswerInBox={(words) => {
+            if (!decision.multi) {
+              typed.setDraft(0, words)
+              return
+            }
+            const split = botItemSplitMultiAnswer(decision.replies, words)
+            typed.setChecks(0, () => (split.labels.size > 0 ? split.labels : undefined))
+            typed.setDraft(0, split.other)
+          }}
           current={sentAnswer}
           checked={typed.checks[0] ?? NO_CHECKS}
           onCheckedChange={(update) =>
@@ -199,15 +212,30 @@ function NeedsYouAskBody({
   const live = view.item ?? item
   const event = useMemo(() => botItemQuestionEvent(item, question), [item, question])
   const shape = useMemo(() => botItemQuestionShape(event.data), [event])
-  const events = useMemo(
-    () => (view.events.length > 0 ? view.events : [event]),
-    [view.events, event]
+  const loadedEvents = view.events
+  const history = useMemo(
+    () => botItemChatAskHistory(loadedEvents, question, event),
+    [loadedEvents, question, event]
   )
+  const events = history.events
+  const canLoadEarlier = view.hasEarlier && !view.earlierFailed
+  const needsEarlier = botItemChatAskNeedsEarlier(
+    loadedEvents,
+    question,
+    view.eventsRead,
+    canLoadEarlier
+  )
+  const loadEarlier = view.loadEarlier
+  useEffect(() => {
+    if (needsEarlier) {
+      loadEarlier()
+    }
+  }, [needsEarlier, loadEarlier, loadedEvents])
   const pending = useBotItemPendingComments(bot, item.uid, events)
   const sendLatest = useLatestHandler(((text, paths = [], ...rest) => {
     pending.send(text, paths, live.lastEventId, ...rest)
   }) satisfies Parameters<typeof useBotItemQuestionSteps>[3])
-  const { steps, sent, quick } = useBotItemQuestionSteps(
+  const { steps, sent, quick, fromBox } = useBotItemQuestionSteps(
     bot,
     live,
     events,
@@ -215,9 +243,10 @@ function NeedsYouAskBody({
     pending.shown,
     view.eventsRead
   )
+  const draftShape = useMemo(() => botItemAnswerDraftShape(shape), [shape])
   const typed = useBotItemLineDrafts(
     botItemOtherDraftsScope(bot, item.uid, question.eventId),
-    shape
+    draftShape
   )
   const askEntries = pending.shown.filter(
     (entry) => entry.intent?.askId === question.eventId || entry.origin === question.eventId
@@ -271,9 +300,17 @@ function NeedsYouAskBody({
   }
   const sendFreeAnswer = (): void => {
     const words = (typed.drafts[0] ?? '').trim()
-    if (words && sendQuick(words)) {
-      typed.dropLine(0)
+    if (!words || blocked) {
+      return
     }
+    const over = fromBox(words, [], null)
+    if (over) {
+      if ('kind' in over) {
+        toast.error(botItemHeldAnswersLimitNotice(t, over))
+      }
+      return
+    }
+    typed.dropLine(0)
   }
   return (
     <NativeChatCardFrame
@@ -300,7 +337,25 @@ function NeedsYouAskBody({
     >
       <div className="mt-2 flex flex-col gap-2">
         {shape.body.trim() ? <BotItemMarkdown text={shape.body} /> : null}
-        {decisions.length === 0 ? (
+        {question.images?.length ? <BotItemCommentImages images={question.images} inChat /> : null}
+        {history.state === 'waiting' ? (
+          view.eventsRead && !canLoadEarlier ? (
+            <button
+              type="button"
+              className="self-start rounded-sm text-left text-xs text-muted-foreground underline outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              onClick={() => openBotItemInHome(item.uid, item.owner.botId)}
+            >
+              {t('components.native-chat.needsYou.openToAnswer', 'Open the item to answer')}
+            </button>
+          ) : (
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'components.native-chat.needsYou.loadingQuestion',
+                'Loading the rest of the question…'
+              )}
+            </p>
+          )
+        ) : decisions.length === 0 ? (
           <FreeAnswerBlock
             value={typed.drafts[0] ?? ''}
             onChange={(words) => typed.setDraft(0, words)}

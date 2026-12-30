@@ -126,6 +126,36 @@ export function botItemChatQuestions(
   })
 }
 
+export type BotItemChatAskHistory =
+  | { state: 'ready'; events: readonly BotItemEvent[]; synthetic: boolean }
+  | { state: 'waiting'; events: readonly BotItemEvent[] }
+
+/** The events a chat card answers from: the loaded history once it holds the ask, a rebuilt
+ *  question event before any history lands, or waiting for older history on a partially answered ask. */
+export function botItemChatAskHistory(
+  events: readonly BotItemEvent[],
+  question: BotItemQuestion,
+  fallback: BotItemEvent
+): BotItemChatAskHistory {
+  if (events.some((event) => event.id === question.eventId)) {
+    return { state: 'ready', events, synthetic: false }
+  }
+  if (!question.partiallyAnswered) {
+    return { state: 'ready', events: [fallback], synthetic: true }
+  }
+  return { state: 'waiting', events }
+}
+
+/** Whether older activity should load before answering: the ask is not in the newest page yet. */
+export function botItemChatAskNeedsEarlier(
+  events: readonly BotItemEvent[],
+  question: BotItemQuestion,
+  eventsRead: boolean,
+  hasEarlier: boolean
+): boolean {
+  return eventsRead && hasEarlier && !events.some((event) => event.id === question.eventId)
+}
+
 function askOfDecisions(decisions: readonly BotItemDecision[]): BotItemAsk {
   return {
     questions: decisions.map((decision) => {

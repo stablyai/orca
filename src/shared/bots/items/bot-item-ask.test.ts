@@ -43,6 +43,15 @@ describe('multi-select label codec', () => {
     expect(mixed.other).toBe('extra note')
   })
 
+  it('round-trips a moved multi-select answer without duplicating its checked picks', () => {
+    const combined = botItemPicksText(replies, new Set(['A', 'B']), 'extra note')
+    expect(combined).toBe('A, B, extra note')
+    const split = botItemSplitMultiAnswer(replies, combined)
+    expect([...split.labels]).toEqual(['A', 'B'])
+    expect(split.other).toBe('extra note')
+    expect(botItemPicksText(replies, split.labels, split.other)).toBe(combined)
+  })
+
   it('handles exact comma labels, prefix backtracking, and duplicates', () => {
     const odd = [
       { label: 'A', recommended: false },

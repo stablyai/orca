@@ -25859,7 +25859,9 @@
         "count": "Needs you · {{count}}",
         "sendFailed": "Could not send your answer.",
         "retry": "Retry",
-        "discard": "Discard"
+        "discard": "Discard",
+        "loadingQuestion": "Loading the rest of the question…",
+        "openToAnswer": "Open the item to answer"
       },
       "botFold": {
         "count": "{{count}} updates",

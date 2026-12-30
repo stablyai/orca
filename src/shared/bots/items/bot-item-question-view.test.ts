@@ -1,6 +1,8 @@
 import { expect, it } from 'vitest'
 import { botItemAskText, botItemQuestionShape, type BotItemAsk } from './bot-item-ask'
 import {
+  botItemChatAskHistory,
+  botItemChatAskNeedsEarlier,
   botItemChatQuestions,
   botItemEarlyQuestion,
   botItemQuestionEvent,
@@ -58,10 +60,11 @@ it('lists the waiting asks of one chat, including an automation run chat', () =>
     status: 'needs_you',
     question: ask('e5', 'Send it?')
   })
+  const images = [{ path: '/tmp/inbox.png', name: 'inbox.png', bytes: 12 }]
   const run = makeTestBotItem(2, {
     status: 'needs_you',
     chat: { id: 'run-chat', kind: 'automation', title: 'Daily run 1' },
-    question: ask('e7', 'Which inbox?')
+    question: { ...ask('e7', 'Which inbox?'), images }
   })
   const items = [
     home,
@@ -82,6 +85,43 @@ it('lists the waiting asks of one chat, including an automation run chat', () =>
   expect(botItemChatQuestions(items, 'run-chat')).toEqual([
     { item: run, question: run.question, askId: 'e7' }
   ])
+  expect(botItemChatQuestions(items, 'run-chat')[0]?.question.images).toEqual(images)
   expect(botItemChatQuestions(items, 'chat-home').map(({ item }) => item.number)).toEqual([1])
   expect(botItemChatQuestions(items, null)).toEqual([])
+})
+
+it('waits for older history before rebuilding a partially answered ask', () => {
+  const asked = { actor: { kind: 'orca' as const, why: 'test' }, at: 500 }
+  const partial = botItemQuestionView('e5', { text: 'Which hall?' }, true, asked)
+  const fresh = botItemQuestionView('e5', { text: 'Send it?' }, false, asked)
+  const fallback = botItemQuestionEvent(
+    makeTestBotItem(1, { status: 'needs_you', question: partial }),
+    partial
+  )
+  const newer = {
+    id: 'e9',
+    kind: 'commented' as const,
+    actor: { kind: 'owner' as const },
+    data: {},
+    at: 9
+  }
+  expect(botItemChatAskHistory([newer], partial, fallback)).toEqual({
+    state: 'waiting',
+    events: [newer]
+  })
+  expect(botItemChatAskHistory([fallback, newer], partial, fallback)).toEqual({
+    state: 'ready',
+    events: [fallback, newer],
+    synthetic: false
+  })
+  expect(botItemChatAskHistory([newer], fresh, fallback)).toEqual({
+    state: 'ready',
+    events: [fallback],
+    synthetic: true
+  })
+  expect(botItemChatAskNeedsEarlier([], partial, true, true)).toBe(true)
+  expect(botItemChatAskNeedsEarlier([newer], partial, true, true)).toBe(true)
+  expect(botItemChatAskNeedsEarlier([fallback], partial, true, true)).toBe(false)
+  expect(botItemChatAskNeedsEarlier([], partial, false, true)).toBe(false)
+  expect(botItemChatAskNeedsEarlier([], partial, true, false)).toBe(false)
 })
