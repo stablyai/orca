@@ -126,6 +126,9 @@ export function MobileSourceControlChangesHeader({
             )
   return (
     <View>
+      <View aria-live="polite" pointerEvents="none" style={styles.workLiveRegion}>
+        {work ? <Text>{work.text}</Text> : null}
+      </View>
       <View style={styles.statusLine}>
         <Pressable
           style={({ pressed }) => [styles.branchButton, pressed && styles.sectionActionPressed]}
