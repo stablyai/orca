@@ -9,7 +9,9 @@ import { translate } from '@/i18n/i18n'
 import { getOwnerChangedMessage } from '@/lib/editor/file-operations/editor-file-operation-provenance'
 import { joinGitFilePath } from '@/lib/path'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { diffFileText } from '../../diff/monaco-view/diff-model-file-text'
+import { diffFileText, diffModelText } from '../../diff/monaco-view/diff-model-file-text'
+import { syncContentUpdate } from '../../model-lifetime/buffer-text/monaco-content-sync'
+import { formatTextOnSave } from '../../save/transforms/editor-format-on-save'
 import { diffSectionHasBom, type DiffSection } from '../../diff/sections/diff-section-types'
 import type { GitDiffResult } from '#shared/git/diff/git-diff-compare-types'
 import { getLargeDiffRenderLimit } from '../../../../../../shared/source-control/diff/large-diff-render-limit'
@@ -100,13 +102,15 @@ export function useCombinedDiffSectionSave({
           ? section.diffResult
           : undefined
       const loaded = writtenContent ?? loadedResult?.modifiedContent
-      const content = modifiedEditor
-        ? diffFileText(
-            loaded ?? section.modifiedContent,
-            modifiedEditor.getValue(),
-            diffSectionHasBom(section)
-          )
-        : section.modifiedContent
+      const editorText = (): string | undefined =>
+        modifiedEditor?.getModel()
+          ? diffFileText(
+              loaded ?? section.modifiedContent,
+              modifiedEditor.getValue(),
+              diffSectionHasBom(section)
+            )
+          : undefined
+      let content = editorText() ?? section.modifiedContent
       const clearsBom = content === '' && diffSectionHasBom(section)
       const model = clearsBom ? modifiedEditor?.getModel() : undefined
       const emptyVersion = model
@@ -133,6 +137,34 @@ export function useCombinedDiffSectionSave({
         const fileKey = editorPhysicalFileKey(useAppStore.getState(), writer.file, absolutePath)
         const writeResult = await withEditorFileWriteLock(fileKey, async () => {
           writer.assertCurrent()
+          const typed = content
+          content =
+            (await formatTextOnSave(
+              useAppStore.getState,
+              {
+                id: `${file.id}:${section.path}`,
+                filePath: absolutePath,
+                relativePath: section.path
+              },
+              writer.mutationContext(),
+              trigger,
+              typed,
+              writer.assertCurrent
+            )) ?? typed
+          const shown = editorText()
+          if (content !== typed && shown === undefined) {
+            const formatted = content
+            setSections((prev) =>
+              prev.map((s) =>
+                s.key === sectionKey && s.operation === operation && s.modifiedContent === typed
+                  ? { ...s, modifiedContent: formatted }
+                  : s
+              )
+            )
+          } else if (content !== typed && modifiedEditor && shown === typed) {
+            // Text typed while the formatter ran is newer, so only the text it was given is replaced.
+            syncContentUpdate(modifiedEditor, diffModelText(content, diffSectionHasBom(section)))
+          }
           if (
             trigger === 'autosave' &&
             (isPhysicalFileHeld(fileKey) ||

@@ -25,20 +25,34 @@ export function editorFormatOnSave(
   text: string,
   assertCurrent: () => void
 ): Promise<string> | null {
+  if (hasEditorBytesDraft(file.id)) {
+    return null
+  }
+  const recordId = editorBufferIdOfView(store.getState(), file.id)
+  const formatted = formatTextOnSave(store.getState, file, context, trigger, text, assertCurrent)
+  return (
+    formatted?.then((after) => adoptEditorSaveText(store, recordId, text, after, assertCurrent)) ??
+    null
+  )
+}
+
+/** The text to write for a save, or null when this save is not formatted. A failure is reported and keeps the text. */
+export function formatTextOnSave(
+  getState: AppStoreApi['getState'],
+  file: Pick<OpenFile, 'id' | 'filePath' | 'relativePath'>,
+  context: RuntimeFileOperationArgs,
+  trigger: EditorSaveTrigger,
+  text: string,
+  assertCurrent: () => void
+): Promise<string> | null {
   const worktreeId = context.worktreeId
-  if (
-    store.getState().settings?.editorFormatOnSave !== true ||
-    trigger === 'restart' ||
-    hasEditorBytesDraft(file.id) ||
-    !worktreeId
-  ) {
+  if (getState().settings?.editorFormatOnSave !== true || trigger === 'restart' || !worktreeId) {
     return null
   }
   const relativePath = getRelativePathInsideWorktree(context.worktreePath, file.filePath)
   if (relativePath === null) {
     return null
   }
-  const recordId = editorBufferIdOfView(store.getState(), file.id)
   return (async () => {
     let result: EditorFormatResult
     try {
@@ -75,8 +89,6 @@ export function editorFormatOnSave(
       return text
     }
     assertCurrent()
-    return result.kind === 'formatted'
-      ? adoptEditorSaveText(store, recordId, text, result.text, assertCurrent)
-      : text
+    return result.kind === 'formatted' ? result.text : text
   })()
 }
