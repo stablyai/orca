@@ -8,6 +8,7 @@ import { buildTrayMenu, safeMenuAction } from './system-tray-menu'
 import { composeTrayAttentionIcon, tintTrayTemplateForAttention } from './tray-attention-icon'
 import { createMacMenuBarImage, stampMacDevBadge } from './mac-menu-bar-image'
 import { MacMenuBarTray, waitForMacMenuBarRetirement } from './mac-menu-bar-tray'
+import { isWindowlessLaunch } from '../window/activation/foreground-activation-policy'
 
 import type { MenuBarQACommand } from './mac-menu-bar-protocol'
 import {
@@ -151,8 +152,20 @@ function stopWatchingMacAppearance(): void {
   nativeThemeUpdatedListener = null
 }
 
+/** A hidden launch on the user's own profile keeps its icon: Open there is a way back to its window (#31409). */
+function isHiddenAutomationLaunch(opts: SystemTrayOptions): boolean {
+  return (
+    isWindowlessLaunch() &&
+    (opts.isDevInstance || Boolean(process.env.ORCA_E2E_USER_DATA_DIR)) &&
+    process.env.ORCA_E2E_MENU_BAR !== '1'
+  )
+}
+
 /** Create at most one tray per desktop process. */
 export function createSystemTray(opts: SystemTrayOptions): SystemTray | null {
+  if (isHiddenAutomationLaunch(opts)) {
+    return null
+  }
   try {
     return createSystemTrayForPlatform(opts)
   } catch (error) {
@@ -302,6 +315,13 @@ export function setTrayAttention(active: boolean): void {
   // Set dedup state synchronously; defer only native scene writes or rapid show/hide races mis-dedupe.
   attentionActive = active
   scheduleTrayImage()
+}
+
+/** Linux only: elsewhere the dot means the main window is hidden, which focusing another window leaves true. */
+export function clearTrayAttentionOnFocus(): void {
+  if (process.platform === 'linux') {
+    setTrayAttention(false)
+  }
 }
 
 export function destroySystemTray(): Promise<void> {

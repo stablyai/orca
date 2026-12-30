@@ -1,12 +1,12 @@
-import type { StructuredTab } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type {
   AgentStatusEntry,
   AgentStatusOrchestrationContext
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import { tabHasLivePty } from '../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type {
   ActivityEvent,
   ActivityLiveAgentSnapshot,

@@ -1,3 +1,4 @@
+import { redactProviderTokens } from '../../observability/redactor'
 import { redactEphemeralVmRecipeDiagnosticText } from '../../remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
 import { ellipsizeCodeUnits, sliceTailAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
@@ -15,8 +16,13 @@ const MAX_ERROR_CHARS = 500
 const SAFE_RECIPE_ID = /^[A-Za-z0-9._-]{1,128}$/
 // Unquoted secrets common in provisioning output; the shared redactor covers URLs and JSON fields.
 const BEARER_TOKEN = /\b(authorization\s*:\s*(?:bearer|token|basic)\s+)\S+/gi
-const SECRET_ASSIGNMENT =
-  /\b([A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|ACCESS_KEY)[A-Z0-9_]*\s*[=:]\s*)("[^"]*"|'[^']*'|\S+)/gi
+// `api-key:` with nothing after it is an unset key; the next line can name another secret.
+const SECRET_NAME = String.raw`[A-Z0-9_]*(?:TOKEN|SECRET|PASSWORD|API_KEY|API-KEY(?=[A-Z0-9_]*[^\S\r\n]*[=:][^\S\r\n]*\S)|ACCESS_KEY)[A-Z0-9_]*\s*[=:]`
+// A Bearer value stops short of a word that names the next secret, so that one is matched too.
+const SECRET_ASSIGNMENT = new RegExp(
+  String.raw`\b(${SECRET_NAME}\s*)("[^"]*"|'[^']*'|-----BEGIN [A-Z ]+-----[\s\S]*?(?:-----END [A-Z ]+-----|$)|bearer[^\S\r\n]+(?!\S*?\b${SECRET_NAME})\S+|\S+)`,
+  'gi'
+)
 
 /** The agent loads the guide through the CLI, so the skill does not have to be installed first. */
 export function buildEnvironmentSetupAgentPrompt(args: {
@@ -67,8 +73,10 @@ function oneLine(text: string): string {
 
 function redact(text: string): string {
   // A fence inside the log would close ours and let log text read as instructions.
-  return redactEphemeralVmRecipeDiagnosticText(text)
-    .replace(BEARER_TOKEN, '$1[redacted]')
-    .replace(SECRET_ASSIGNMENT, '$1[redacted]')
-    .replace(/```/g, "'''")
+  // Assignments go before provider tokens, whose Bearer pattern would swallow the next secret's name.
+  return redactProviderTokens(
+    redactEphemeralVmRecipeDiagnosticText(text)
+      .replace(BEARER_TOKEN, '$1[redacted]')
+      .replace(SECRET_ASSIGNMENT, '$1[redacted]')
+  ).replace(/```/g, "'''")
 }

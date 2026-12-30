@@ -1,9 +1,9 @@
-// A Needs you row's answers, as chips under it (MobileBotNeedsYouChips). Each goes through the call its
+// A Needs you card's answers (MobileBotNeedsYouChoices). Each goes through the call its
 // own card makes: an item's quick reply, a chat's approval or question response, an access decline, a
 // worker's approval answer (MobileBotWorkerApprovalAnswers).
 import { useRef } from 'react'
 import { Text, View } from 'react-native'
-import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/bot-items'
+import { isOpenBotItemStatus, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY,
   BOTS_ITEM_COMMENT_REQUEST_ID_RUNTIME_CAPABILITY
@@ -16,10 +16,11 @@ import {
   isPlanApprovalSubject,
   isUrlApprovalSubject
 } from '../../../../src/shared/agent-session/requests/prompts/agent-session-approval-subject'
+import { isCommandToolName } from '../../../../src/shared/native-chat/tools/native-chat-tool-activity'
 import type { ConnectorAccessRequest } from '../../../../src/shared/connector-bot-access-contract'
 import { useOptionalHostProtocolGates } from '../../components/host-connection/host-protocol-gates-context'
 import type { ToastContent } from '../../components/feedback/toast-content'
-import { LIST_LEADING_INSET, LIST_ROW_PADDING } from '../../components/list/ListGroup'
+import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
@@ -28,7 +29,12 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { useOptionalRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { structuredAgentSessionHostSupport } from '../../session/native-chat/agent-session/mobile-structured-agent-session-host-support'
 import { useMobileStructuredAgentMutate } from '../../session/native-chat/agent-session/use-mobile-structured-agent-mutation'
-import type { MobileChatPermission } from '../../session/native-chat/input/prompts/mobile-native-chat-permission'
+import {
+  isApprovalStopOption,
+  splitTwoButtonApproval,
+  type MobileChatPermission,
+  type PermissionOption
+} from '../../session/native-chat/input/prompts/mobile-native-chat-permission'
 import type { MobileChatQuestion } from '../../session/native-chat/input/prompts/mobile-native-chat-question'
 import {
   projectStructuredPermission,
@@ -48,13 +54,15 @@ import {
   type NeedsYouSend
 } from './needs-you-held-answers'
 import {
+  NeedsYouAnswerRows,
   NeedsYouApprovalContext,
-  NeedsYouChips,
+  NeedsYouDecisionButtons,
   sent,
   somethingWrong,
   type Choice,
+  type Decision,
   type RowAnswers
-} from './MobileBotNeedsYouChips'
+} from './MobileBotNeedsYouChoices'
 import {
   readWaitingChatRequest,
   useWaitingChatRequest,
@@ -65,10 +73,12 @@ type AskProps = RowAnswers & { client: RpcClient | null; onOpen: () => void }
 type ItemProps = Omit<AskProps, 'title'> & { item: BotItem; hostName: string }
 type ChatProps = AskProps & {
   sessionId: string
-  /** Pre-read live request from the enclosing row, so row copy and chips share one bound prompt. */
+  /** Pre-read live request from the enclosing row, so the card's lead and answers share one bound prompt. */
   request?: WaitingChatRequest | null
   summaryShownInRow?: boolean
 }
+
+type ChatPick = { label: string; detail?: string; token: string }
 
 export type ResolvedChatAsk =
   | {
@@ -84,7 +94,7 @@ export type ResolvedChatAsk =
       prompt: StructuredQuestionItem
       line: string
       question: MobileChatQuestion
-      picks: [label: string, token: string][]
+      picks: ChatPick[]
     }
 
 const isApproval = (
@@ -128,16 +138,23 @@ export function resolveChatAsk(
       ? only.question
       : t('bots.needs.questions', '{{count}} questions', { count: question.questions.length })
   // A group of one, as Claude asks even a single question, answers as the card answers a group.
-  const picks: [label: string, token: string][] =
+  const picks: ChatPick[] =
     only && more.length === 0 && !only.multiSelect
-      ? only.options.map(({ label }, index) => [
+      ? only.options.map(({ label, description }, index) => ({
           label,
-          encodeAgentSessionQuestionAnswers(
+          ...(description ? { detail: description } : {}),
+          token: encodeAgentSessionQuestionAnswers(
             structuredQuestionAnswers([only], [{ indices: [index] }]) ?? []
           )
-        ])
+        }))
       : []
   return { kind: 'question', fence: request.fence, prompt, line, question, picks }
+}
+
+/** Whether `ItemAskAnswers` has anything to draw for the item on this host. */
+export function useItemTakesAnswers(): (item: BotItem) => boolean {
+  const questionIds = useOptionalRouteCapability(BOTS_ITEM_COMMENT_QUESTION_ID_RUNTIME_CAPABILITY)
+  return (item) => questionIds && botItemOpenAsk(item, []) !== null
 }
 
 /** One question with single picks answers as the item's quick reply when the host fences replies by
@@ -182,12 +199,16 @@ export function ItemAskAnswers({ item, hostName, client, disabled, answer, onOpe
             t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
           : botItemWriteFailure(outcome, hostName, t)
     }
-  const choices = replies.map(({ label }, index) => ({
+  const choices = replies.map(({ label, detail, recommended }, index) => ({
     key: `${ask.askId}:${index}`,
     label,
+    ...(detail ? { detail } : {}),
+    recommended,
     onPress: () => answer(sent(t, label), send(label, index))
   }))
-  return <NeedsYouChips choices={choices} onOpen={onOpen} title={item.title} disabled={disabled} />
+  return (
+    <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={item.title} disabled={disabled} />
+  )
 }
 
 /** A chat's own approval or question, answered through its card's response code once a fresh read
@@ -235,15 +256,9 @@ export function ChatAskAnswers({
   if (!resolved) {
     return null
   }
-  const choice = (
-    key: string,
-    label: string,
-    respond: () => Promise<boolean>,
-    quiet = false
-  ): Choice => ({
+  const choice = (key: string, label: string, respond: () => Promise<boolean>): Choice => ({
     key,
     label,
-    quiet,
     onPress: () =>
       answer(sent(t, label), async () => {
         const now = client
@@ -269,14 +284,21 @@ export function ChatAskAnswers({
       })
   })
   if (resolved.kind === 'approval') {
-    const choices = resolved.permission.options.map((option, index) =>
-      choice(
-        `${resolved.prompt.itemId}:${index}:${option.send}`,
-        option.label,
-        () => respondPermission(option.send),
-        option.declines === true
-      )
-    )
+    const { permission } = resolved
+    const roleOf = approvalRoles(permission)
+    const choices = permission.options.map((option, index) => {
+      const role = roleOf(option)
+      // As chat's own menu names it.
+      const label = role.destructive
+        ? t('chat.permission.denyAndStop', 'Deny and stop')
+        : option.label
+      return {
+        ...choice(`${resolved.prompt.itemId}:${index}:${option.send}`, label, () =>
+          respondPermission(option.send)
+        ),
+        ...role
+      }
+    })
     return (
       <View>
         {!summaryShownInRow && resolved.line ? (
@@ -284,16 +306,23 @@ export function ChatAskAnswers({
             {resolved.line}
           </Text>
         ) : null}
-        <NeedsYouApprovalContext consent={resolved.permission} />
-        <NeedsYouChips choices={choices} title={title} disabled={disabled} />
+        <NeedsYouApprovalContext consent={permission} />
+        {/* Keyed, or a menu left open would act on the next prompt. */}
+        <NeedsYouDecisionButtons
+          key={`${resolved.prompt.itemId}:${resolved.prompt.revision}`}
+          choices={choices}
+          title={title}
+          disabled={disabled}
+        />
       </View>
     )
   }
-  const choices = resolved.picks.map(([label, token], index) =>
-    choice(`${resolved.prompt.itemId}:${index}`, label, () =>
+  const choices = resolved.picks.map(({ label, detail, token }, index) => ({
+    ...choice(`${resolved.prompt.itemId}:${index}`, label, () =>
       respondQuestion(token, resolved.question.prompt)
-    )
-  )
+    ),
+    ...(detail ? { detail } : {})
+  }))
   return (
     <View>
       {!summaryShownInRow && resolved.line ? (
@@ -301,9 +330,45 @@ export function ChatAskAnswers({
           {resolved.line}
         </Text>
       ) : null}
-      <NeedsYouChips choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
+      <NeedsYouAnswerRows choices={choices} onOpen={onOpen} title={title} disabled={disabled} />
     </View>
   )
+}
+
+/** A named command tool's own command asks for itself; a title over it only takes a line. */
+export function approvalNeedsLead(ask: ResolvedChatAsk): boolean {
+  return !(
+    ask.kind === 'approval' &&
+    ask.permission.detail &&
+    ask.permission.toolName !== undefined &&
+    isCommandToolName(ask.permission.toolName)
+  )
+}
+
+/** Chat's own split: Deny beside Allow, the session grant and the stop under ⋯. Other options
+ *  stack, the first one filled unless the agent offers them as equals. */
+function approvalRoles(
+  permission: MobileChatPermission
+): (option: PermissionOption) => Pick<Decision, 'role' | 'destructive'> {
+  const split = splitTwoButtonApproval(permission)
+  const [first] = permission.options
+  const declinable = permission.options.some((option) => option.declines)
+  return (option) => {
+    if (option === split?.session) {
+      return { role: 'more' }
+    }
+    // Stop stays in view when it is the only way to refuse.
+    if (isApprovalStopOption(option)) {
+      return declinable ? { role: 'more', destructive: true } : {}
+    }
+    if (option.declines) {
+      return { role: 'decline' }
+    }
+    if (option === split?.allow) {
+      return { role: 'primary' }
+    }
+    return option === first && !permission.neutralOptions ? { role: 'primary' } : {}
+  }
 }
 
 /** Give access opens its confirm, which says who gets what; Decline answers here. */
@@ -321,21 +386,26 @@ export function AccessAnswers({
   decline: ((request: ConnectorAccessRequest) => Promise<boolean>) | undefined
 }) {
   const t = useMobileTranslation()
-  const choices: Choice[] = [
-    { key: 'confirm', label: t('bots.access.confirm', 'Give access'), onPress: onReview }
+  const choices: Decision[] = [
+    {
+      key: 'confirm',
+      label: t('bots.access.confirm', 'Give access'),
+      role: 'primary',
+      onPress: onReview
+    }
   ]
   if (decline) {
     choices.push({
       key: 'decline',
       label: t('bots.access.decline', 'Decline'),
-      quiet: true,
+      role: 'decline',
       onPress: () =>
         answer(t('chat.botCards.request.declined', 'Declined'), async () =>
           (await decline(request)) ? null : ''
         )
     })
   }
-  return <NeedsYouChips choices={choices} title={title} disabled={disabled} />
+  return <NeedsYouDecisionButtons choices={choices} title={title} disabled={disabled} />
 }
 
 /** Holds a row's answer, `key` naming its ask, behind a toast with Undo. */
@@ -358,8 +428,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   summary: {
     ...type.rowSubtitle,
     color: colors.textSecondary,
-    paddingLeft: LIST_LEADING_INSET,
-    paddingRight: LIST_ROW_PADDING,
-    paddingBottom: spacing.xs
+    paddingHorizontal: LIST_ROW_PADDING,
+    paddingBottom: spacing.sm
   }
 }))

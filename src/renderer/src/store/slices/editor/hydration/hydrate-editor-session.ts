@@ -1,4 +1,3 @@
-import type { EditorGet, EditorSet } from '../types/editor-set-get'
 import type { EditorSlice } from '../types/editor-slice'
 import { withoutRecoveredStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
@@ -8,10 +7,11 @@ import { buildValidWorktreeIdsForSessionHydration } from '../../../../../../shar
 import { migrateHydratedEditorTabsAndGroups } from '../file-ids/hydrated-editor-file-ids'
 import { buildHydratedEditorSessionState } from './hydrated-editor-session-state'
 import { selectFolderWorkspaces } from '../../../workspaces/catalog/workspace-record-fields'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createHydrateEditorSession(
-  set: EditorSet,
-  _get: EditorGet
+  set: AppStoreSet,
+  _get: AppStoreGet
 ): Pick<
   EditorSlice,
   'hydrateEditorSession' | 'strandedEditorDrafts' | 'settleRecoveredStrandedEditorDrafts'

@@ -1,6 +1,6 @@
 // A device's `agentSession.create` of a new codex chat, signed as the client signs it.
 import { randomUUID } from 'node:crypto'
-import { structuredAgentSessionCreateFingerprint } from '../../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { structuredAgentSessionCreateFingerprint } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 
 export async function createChatAs(
   call: (deviceId: string, method: string, params: unknown) => Promise<unknown>,

@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import * as path from 'node:path'
 import { afterEach, expect, it, onTestFinished } from 'vitest'
@@ -63,6 +63,22 @@ it('keeps an untracked file that replaced a parent folder of a tracked file', as
   expect(await readFile(path.join(repo, 'a', 'b'), 'utf8')).toBe('original file\n')
 })
 
+it('keeps an untracked file that replaced the parent folder of a submodule', async () => {
+  const repo = await createRepoWithTrackedFile('a/b')
+  const git = (...args: string[]) => execFileSync('git', args, { cwd: repo, encoding: 'utf8' })
+  const commit = git('rev-parse', 'HEAD').trim()
+  git('update-index', '--add', '--cacheinfo', `160000,${commit},libs/sub`)
+  const replacement = path.join(repo, 'libs')
+  await writeFile(replacement, 'untracked file\n')
+
+  await expect(discardChanges(repo, 'libs/sub')).rejects.toThrow('"libs" is in the way')
+  await expect(bulkDiscardChanges(repo, ['libs/sub'])).rejects.toThrow('"libs" is in the way')
+  expect(await readFile(replacement, 'utf8')).toBe('untracked file\n')
+
+  await bulkDiscardChanges(repo, ['libs/sub', 'libs'])
+  expect((await stat(path.join(repo, 'libs', 'sub'))).isDirectory()).toBe(true)
+})
+
 it('restores over a replacement directory whose untracked files are all being discarded', async () => {
   const repo = await createRepoWithTrackedFile('docs')
   const docs = path.join(repo, 'docs')
@@ -90,6 +106,7 @@ it('matches backslash-separated Windows request paths against what is in the way
   const discardAll = guardTrackedRestore(
     repo,
     ['docs'],
+    new Set(['docs']),
     {
       requestedPaths: ['docs', 'docs\\draft.md', 'docs\\nested\\'],
       untrackedPaths: ['docs\\nested\\']
@@ -101,6 +118,7 @@ it('matches backslash-separated Windows request paths against what is in the way
   const keepDraft = guardTrackedRestore(
     repo,
     ['docs'],
+    new Set(['docs']),
     { requestedPaths: ['docs', 'docs\\nested\\'], untrackedPaths: ['docs\\nested\\'] },
     {}
   )

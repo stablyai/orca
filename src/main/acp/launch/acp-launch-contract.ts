@@ -3,16 +3,12 @@ import type { GlobalSettings } from '../../../shared/settings/global-settings-ty
 import type { AcpHistoryTurnIdentity } from '../history/acp-history-replay'
 import type { AcpDialect } from '../acp-dialects/acp-dialect'
 import type { AcpAccountBinding } from './acp-account-binding'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { AgentChatPermissionMode } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
 import type { ManagedRuntime } from '../../node-runtime/managed-runtime-release'
 import type { AgentCliMinimumVersionPolicy } from '../../agent-launch/preflight/agent-cli-minimum-version'
 import type { AcpSkillRootsLoader } from './acp-skill-roots'
 import type { AcpInstructionsDelivery } from './acp-instructions'
-import type {
-  StructuredAgentSessionHistory,
-  StructuredAgentTranscriptImport
-} from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
+import type * as cliConversations from '../../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AcpSignInWatch } from '../process/acp-agent-connection'
@@ -22,6 +18,10 @@ import type { AgentSessionAccountHome } from '../../../shared/agent-session/life
 import type * as discoveryPolicy from '../discovery/acp-model-discovery-policy'
 import type { AcpStructuredLaunch, AcpToolFreeStore } from './acp-structured-launch-resolution'
 import type * as acpProtocol from '../generated/acp-protocol.generated'
+import type {
+  AcpChildSessionObserverFactory,
+  AcpTurnRetryObserverFactory
+} from './acp-launch-observers'
 import type { AcpAuthErrorClassifier } from './acp-auth-error-classifier'
 import type { AcpConversationBackend } from './acp-conversation-backend-contract'
 
@@ -131,10 +131,20 @@ export type AcpLaunchAccount = {
 export type AcpKeptLaunch = 'running' | 'only'
 
 export type AcpLaunchSpec = AcpToolFreeStore & {
-  agent: TuiAgent
+  agent: string
+  /** Display name for dynamic/custom ACP agents not listed in TUI_AGENT_DISPLAY_NAMES. */
+  displayName?: string
+  /** Optional HTTPS URL or compact SVG data URL advertised for dynamic/custom ACP agents. */
+  iconUrl?: string
+  /** True when `iconUrl` is a monochrome dark-on-transparent mark that should invert in dark theme. */
+  iconMonochrome?: true
+  /** True for user- or plugin-defined custom ACP connectors. */
+  custom?: true
   command: string
   /** The terminal agent's Command setting may name a different program than this chat server. */
   ignoreAgentCommandSetting?: true
+  /** Drops Command setting arguments only the terminal agent takes. */
+  commandSettingArgs?(prefixArgs: readonly string[]): string[]
   /** `model` is the chat's saved model, passed only to specs that launch with it; `additionalDirs`
    *  are per-chat directories (such as the visuals scratch folder) granted on per-chat processes. */
   args(input: {
@@ -157,21 +167,27 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
     env: Readonly<Record<string, string>>,
     antigravityChatAuth?: AntigravityChatAuthConfig
   ): Promise<string | undefined>
+  /** `configuredModel` can include an effort, which a chat that picked only that model inherits. */
+  configuredModelNamesEffort?: true
   /** The ACP model option cannot name every selection the CLI resolves, so the launch line carries it. */
   launchesWithModel?: true
   /** Applied after the account and user environment. */
   env: Readonly<Record<string, string>>
+  /** Applied after scrubbing, only when `fullAccess` is granted at launch. Never set on a spec with `sharedServer` or `sharedToolProcess`. */
+  fullAccessEnv?: Readonly<Record<string, string>>
   /** Process spawn working directory when the agent process must not start in the session's `cwd`. */
   processCwd?(input: {
     cwd: string
     env: Readonly<Record<string, string | undefined>>
   }): Promise<string> | string
   /** Scrubs inherited Orca plumbing and returns keys to omit entirely; the chat's saved
-   *  Antigravity account type keeps the credentials it reads. */
+   *  Antigravity account type keeps the credentials it reads. `launchEnv` is what the user set for
+   *  this agent, already laid into `env`. */
   scrubEnvironment?(
     env: Record<string, string>,
     inherited: NodeJS.ProcessEnv,
-    antigravityChatAuth?: AntigravityChatAuthConfig
+    antigravityChatAuth?: AntigravityChatAuthConfig,
+    launchEnv?: Readonly<Record<string, string>>
   ): string[]
   dialect: AcpDialect
   /** Dialect override when a host-home launch runs under a saved auth method. */
@@ -208,6 +224,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   minimumVersions?: AgentCliMinimumVersionPolicy
   /** Arguments before `--version` when the bare flag is slow or not the chat server's version. */
   versionArgs?: readonly string[]
+  /** Other tools use this command name too: a file that exits non-zero on `--version` is passed over. */
+  refusedVersionIsAnotherProgram?: true
   /** Searched after PATH. */
   installDirectories(input: { env: Readonly<Record<string, string>>; homePath: string }): string[]
   /** Installed only on request, then kept at its pin when it `updatesToPin`; takes precedence over
@@ -265,8 +283,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   instructions?: AcpInstructionsDelivery
   /** `instructions` leaves a file in the chat's own folder, so Orca never adds any just for visuals. */
   instructionsInWorkspace?: true
-  transcriptImport: StructuredAgentTranscriptImport | null
-  sessionHistory: StructuredAgentSessionHistory
+  transcriptImport: cliConversations.StructuredAgentTranscriptImport | null
+  sessionHistory: cliConversations.StructuredAgentSessionHistory
   /** Multiplexes concurrent chats onto one ACP server process per launch key instead of spawning
    *  overlapping processes against the same conversation store. */
   sharedServer?:
@@ -312,6 +330,8 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   /** Observes out-of-band child-session state (such as local transcripts or swarm metadata) and
    *  emits extension notifications into the session lane; absent for protocol-only agents. */
   observeChildSessions?: AcpChildSessionObserverFactory
+  /** Optional live retry observer for agents that retry internally without ACP status updates. */
+  observeTurnRetries?: AcpTurnRetryObserverFactory
   /** Prepares a per-chat session store (such as a derived `--app-data-dir` slot and lazy migration).
    *  Runs during launch preparation and again right before spawn if the account or direct login changed. */
   prepareSessionStore?(input: {
@@ -347,26 +367,12 @@ export type AcpLaunchSpec = AcpToolFreeStore & {
   }>
 }
 
-export type AcpChildSessionObserver = {
-  /** Signals a live root session update that may have created or changed child sessions. */
-  observeUpdate(update: unknown): void
-  /** Begins polling and emission after a deferred attach load completes. */
-  start?(): void
-  /** Suspends transcript polling and emission while downstream journal writes are backpressured. */
-  pause?(): void
-  /** Resumes transcript polling and triggers a catch-up pass once backpressure clears. */
-  resume?(): void
-  dispose(): void
-}
-
-export type AcpChildSessionObserverFactory = (input: {
-  launch: Pick<AcpStructuredLaunch, 'args' | 'env'>
-  providerSessionId: string
-  emit: (method: string, params: unknown) => void
-  now: () => number
-  /** Seed initial cursors at attach start, deferring polling/emission until `start()`. */
-  deferred?: boolean
-}) => AcpChildSessionObserver | null
+export type {
+  AcpChildSessionObserver,
+  AcpChildSessionObserverFactory,
+  AcpTurnRetryObserver,
+  AcpTurnRetryObserverFactory
+} from './acp-launch-observers'
 
 /** Reads on the host the agent runs on; a missing or unreadable file contributes none. */
 export type AcpOwnMcpServersLoader = (input: {

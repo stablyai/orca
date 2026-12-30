@@ -21,6 +21,7 @@ import {
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { isWordlessProviderFrame } from '../../../../shared/native-chat/transcript/notices/native-chat-provider-frame-summary'
 import type { CodexRowAttribution } from '../background-work/codex-subagent-linkage'
+import type { CodexJournalTurnBoundaries } from './codex-structured-journal-translation-turn-boundaries'
 import { CodexTurnFailures } from './codex-turn-failures'
 import {
   defaultCodexFrameSchedule,
@@ -58,19 +59,33 @@ export class CodexJournalGenericFrames {
   constructor(
     private readonly deps: Pick<
       CodexJournalTranslatorDeps,
-      'sink' | 'schedule' | 'coalesceMs' | 'acquisitionId' | 'account' | 'localClock' | 'now'
+      | 'sink'
+      | 'schedule'
+      | 'coalesceMs'
+      | 'acquisitionId'
+      | 'account'
+      | 'ownCliVersion'
+      | 'localClock'
+      | 'now'
+      | 'onAuthFailure'
     > & {
       attributionFor: CodexRowAttribution
+      model?: (threadId: string) => string | undefined
+      compactionFailed?: (threadId: string) => boolean
       stopTurnId?: (threadId: string, providerTurnId: string) => string
     },
     private readonly activeTurn: (threadId: string) => string | null
   ) {
     this.failures = new CodexTurnFailures({
       account: deps.account,
+      model: deps.model,
+      ownCliVersion: deps.ownCliVersion,
+      compactionFailed: deps.compactionFailed,
       localClock: deps.localClock === true,
       activeTurn,
       receivedAt: () => this.receiptTime(),
-      append: (threadId, payload, frame) => this.appendFrameRow(threadId, payload, frame)
+      append: (threadId, payload, frame) => this.appendFrameRow(threadId, payload, frame),
+      ...(deps.onAuthFailure ? { onAuthFailure: deps.onAuthFailure } : {})
     })
     this.schedule = deps.schedule ?? defaultCodexFrameSchedule
     this.suppressionCoalesceMs = deps.coalesceMs ?? 60
@@ -79,7 +94,8 @@ export class CodexJournalGenericFrames {
   appendUnhandled(
     kind: string,
     payload: unknown,
-    threadId: string
+    threadId: string,
+    turns?: Pick<CodexJournalTurnBoundaries, 'refusedOpener'>
   ): CodexJournalTranslationAdmission {
     if (this.failures.observe(kind, payload)) {
       return CODEX_JOURNAL_ADMITTED
@@ -91,8 +107,21 @@ export class CodexJournalGenericFrames {
     if (!translated) {
       return CODEX_JOURNAL_ADMITTED
     }
+    const turnId = readCodexTurnId(payload)
+    const refusal =
+      translated.refusedPrompt && turnId ? turns?.refusedOpener(threadId, turnId) : null
+    if (refusal) {
+      const admission = this.appendFrameRow(threadId, payload, {
+        ...translated,
+        identity: refusal.identity
+      })
+      if (admission.accepted) {
+        refusal.admitted()
+      }
+      return admission
+    }
     const append = () => this.appendFrameRow(threadId, payload, translated)
-    return (readCodexTurnId(payload) ?? this.activeTurn(threadId))
+    return (turnId ?? this.activeTurn(threadId))
       ? append()
       : this.startupWarnings.append(kind, threadId, translated.body.text, append)
   }
@@ -112,6 +141,10 @@ export class CodexJournalGenericFrames {
 
   private receiptTime(): number {
     return this.receivedAt ?? this.deps.now?.() ?? Date.now()
+  }
+
+  observeOutput(threadId: string, turnId: string | null): void {
+    this.failures.observeOutput(threadId, turnId)
   }
 
   forgetTurnFailure(threadId: string, turnId: string): void {

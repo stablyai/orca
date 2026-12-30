@@ -183,9 +183,7 @@ function mountTerminalPane(
     terminalHomePath: preparation.terminalHomePath,
     wslDistro: preparation.wslDistro,
     linkDeps: preparation.linkDeps,
-    fileOpenLinkHint: preparation.fileOpenLinkHint,
     getPaneLinkCwd: preparation.getPaneLinkCwd,
-    getUrlOpenLinkHint: preparation.getUrlOpenLinkHint,
     getHttpLinkSourceOwnerForPane: preparation.getHttpLinkSourceOwnerForPane,
     getHttpLinkActionDestinations: preparation.getHttpLinkActionDestinations,
     getLinkActionContext: preparation.getLinkActionContext,
@@ -197,7 +195,7 @@ function mountTerminalPane(
     applyAppearance: preparation.applyAppearance,
     requestOpenLinksInAppPreference: deps.requestOpenLinksInAppPreference,
     onShowSessionRestoredBanner: deps.onShowSessionRestoredBanner,
-    releaseWebviewDragPassthrough: releaseWebviewDragPassthrough,
+    releaseWebviewDragPassthrough,
     shouldPersistLayout: () => shouldPersistLayout && !deps.suppressLayoutPersistRef?.current,
     osc7UncHost: preparation.osc7UncHost
   }
@@ -229,7 +227,7 @@ function mountTerminalPane(
   preparation.syncCanExpandState()
   preparation.syncPaneCount()
   preparation.applyAppearance(manager)
-  queueResizeAll(deps.isActive)
+  queueResizeAll()
   deps.persistLayoutSnapshot()
   scheduleRuntimeGraphSync()
   const removeMountEvents = installTerminalPaneMountEvents({
@@ -237,7 +235,6 @@ function mountTerminalPane(
     deps: {
       tabId: deps.tabId,
       worktreeId: deps.worktreeId,
-      isActive: deps.isActive,
       managerRef: deps.managerRef,
       showPaneTitle: deps.showPaneTitle,
       persistLayoutSnapshot: deps.persistLayoutSnapshot,

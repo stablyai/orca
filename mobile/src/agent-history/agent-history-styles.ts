@@ -43,7 +43,7 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     gap: 2
   },
-  titleRow: {
+  line: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.sm
@@ -61,11 +61,15 @@ export const stylesSheet = themedStyleSheet((colors) => ({
     color: colors.textMuted,
     fontVariant: ['tabular-nums']
   },
+  source: {
+    ...type.meta,
+    maxWidth: '44%',
+    color: colors.textMuted
+  },
   detail: {
     ...type.rowSubtitle,
+    flex: 1,
+    minWidth: 0,
     color: colors.textSecondary
-  },
-  here: {
-    fontWeight: '500'
   }
 }))

@@ -1,4 +1,4 @@
-import { flattenRetainedSlice } from '../../../lib/terminal/output/flatten-retained-slice'
+import { flattenRetainedSlice } from '../../../../../shared/text/flatten-retained-slice'
 import { isTerminalResourceLimitError } from '../../../../../shared/terminal/pty/lifecycle/terminal-spawn-resource-error'
 import { withoutTerminalHostCapCounts } from '../../../../../shared/terminal/pty/lifecycle/terminal-host-cap-refusal'
 import {

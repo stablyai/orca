@@ -15,6 +15,7 @@ import type { FloatingTerminalCwdRequest } from '../../shared/ui-chrome/ui-chrom
 import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
 import type { KeyboardLayoutSnapshot } from '../../shared/keybindings/keyboard-layout-snapshot'
 import type { KeyboardLayoutChangeEvent } from '../../shared/keybindings/keyboard-layout-events'
+import type { DesktopCoreOwnerStatus } from '../../shared/backend/desktop-core-owner-contract'
 import type { BunAotRuntimeStatus } from '../../shared/runtime/bun-aot-runtime-contract'
 
 export type AppApi = {
@@ -31,7 +32,6 @@ export type AppApi = {
   /** Restarts the installed Windows desktop with administrator approval and replaces its local terminal host. */
   restartAsAdministrator: () => Promise<void>
   /** Append filenames to this base: Vite /@fs in dev, file:// resources when packaged. */
-  getFeatureWallAssetBaseUrl: () => Promise<string>
   /** Read per call: the OS may rename this machine while Orca runs. Empty in the web client. */
   getLocalHostname: () => Promise<string>
   /** Drops macOS vibrancy while an opaque theme image covers it; no-op otherwise. */
@@ -40,6 +40,11 @@ export type AppApi = {
   relaunch: () => Promise<void>
   /** Uses normal quit handling so daemon terminals survive for reattachment. */
   restart: () => Promise<void>
+  /** Experimental desktop core process owner switch (desktop only; optional for web clients). */
+  desktopCoreOwner?: {
+    getStatus: () => Promise<DesktopCoreOwnerStatus>
+    setEnabled: (enabled: boolean) => Promise<DesktopCoreOwnerStatus>
+  }
   /** On-demand Bun AOT helper runtime manager (desktop only; optional for web clients). */
   bunAotRuntime?: {
     /** True when this desktop session booted with the Bun AOT helper runtime active. */
@@ -64,6 +69,8 @@ export type AppApi = {
   }) => void
   /** Waits for durable persistence; rejection lets reload/restart abort without losing state. */
   awaitBeforeUnloadCheckpoint: () => Promise<void>
+  /** Awaited before an automatic reload or update install; resolving false stops it. */
+  onAutomaticUnload: (save: () => Promise<boolean>) => () => void
   /** Waits for daemon PTY and hook startup to succeed or fail open. */
   awaitFirstWindowStartupServices: () => Promise<void>
   /** Waits for shell PATH and managed WSL CLI registration, independently of PTY startup. */

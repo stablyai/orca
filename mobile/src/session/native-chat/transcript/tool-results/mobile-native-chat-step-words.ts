@@ -1,27 +1,57 @@
 // The words a phone row says for one step: what it was for, never a wall of shell.
-import { nativeChatToolInputText } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-input-text'
+import { foldSearchText } from '../../../../../../src/shared/locale-lowercase-index'
 import type { NativeChatToolLineLabel } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-line-label'
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import { nativeChatLooksLikeCommand } from '../../../../../../src/shared/native-chat/tools/native-chat-tidy-command'
 
-/** The agent's own short description of a shell call (Claude's Bash sends one); null when it has none
- *  or the "description" is the command itself. */
-export function mobileNativeChatStepDescription(input: unknown): string | null {
-  const description = nativeChatToolInputText(input, 'description')?.trim()
-  return description && !nativeChatLooksLikeCommand(description) ? description : null
+/** The skill a Skill step loaded ("orchestration"), or null for any other step. */
+export function mobileNativeChatLoadedSkill(name: string, input: unknown): string | null {
+  if (name !== 'Skill' || typeof input !== 'object' || input === null || !('skill' in input)) {
+    return null
+  }
+  return typeof input.skill === 'string' && input.skill.trim() ? input.skill.trim() : null
+}
+
+const CHINESE_OR_JAPANESE = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}ー]/u
+// An English or Korean sentence whose first Chinese or Japanese words are a quoted label.
+const OPENS_WITH_QUOTED_LABEL = /\p{L}[^\p{L}]*(?![(（])[\p{Ps}\p{Pi}"']$/u
+const BRACKET_OR_SENTENCE_END = /[(（)）]|[\u3002\uFF01\uFF1F](?![.!?\uFF01\uFF1F\p{Pe}\p{Pf}"'])/gu
+
+/** Where the first sentence stops if it is Chinese or Japanese, which put no space after `。`; else -1. */
+function fullWidthSentenceEnd(report: string): number {
+  let depth = 0
+  let end = -1
+  for (const { 0: mark, index } of report.matchAll(BRACKET_OR_SENTENCE_END)) {
+    if (mark === '(' || mark === '（') {
+      depth += 1
+    } else if (mark === ')' || mark === '）') {
+      depth = Math.max(0, depth - 1)
+    } else if (depth === 0) {
+      end = index
+      break
+    }
+  }
+  const sentence = report.slice(0, Math.max(end, 0))
+  if (OPENS_WITH_QUOTED_LABEL.test(sentence.slice(0, sentence.search(CHINESE_OR_JAPANESE)))) {
+    return -1
+  }
+  const letters = sentence.match(/\p{L}/gu) ?? []
+  const own = letters.filter((letter) => CHINESE_OR_JAPANESE.test(letter))
+  return own.length * 2 > letters.length ? end : -1
 }
 
 /** The first sentence of a result, on one line. */
 export function mobileNativeChatFirstSentence(text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim()
-  const end = line.search(/[.!?](?:\s|$)/)
-  return end > 0 ? line.slice(0, end + 1) : line
+  const report = text.trim()
+  // The period of a list number ("1. ") opening a line does not end a sentence.
+  const spaced = report.search(/[.!?](?=\s|$)(?<!^[ \t]*\d+\.)/m)
+  const ends = [spaced, fullWidthSentenceEnd(report)].filter((end) => end > 0)
+  return (ends.length > 0 ? report.slice(0, Math.min(...ends) + 1) : report).replace(/\s+/g, ' ')
 }
 
 /** A preview with its sender's name dropped from the front, as mail often opens with its own title. */
 export function mobileNativeChatWithoutLeadingName(preview: string, name: string): string {
   const trimmed = name.trim()
-  if (!trimmed || !preview.toLocaleLowerCase().startsWith(trimmed.toLocaleLowerCase())) {
+  if (!trimmed || foldSearchText(preview.slice(0, trimmed.length)) !== foldSearchText(trimmed)) {
     return preview
   }
   const after = preview.slice(trimmed.length)
@@ -31,20 +61,6 @@ export function mobileNativeChatWithoutLeadingName(preview: string, name: string
   }
   const rest = after.replace(/^[\s:,·—-]+/, '')
   return rest.length > 0 ? rest : preview
-}
-
-/** A subagent's answer from the result its spawn call returned: Claude frames it with a column-zero
- *  `[Subagent hand-back]` line (a note for the model), then indents every report line two spaces. */
-export function mobileNativeChatSubagentReport(output: string): string {
-  const lines = output.split('\n')
-  const frame = lines.findLastIndex((line) => line.startsWith('[Subagent hand-back]'))
-  return frame === -1
-    ? output.trim()
-    : lines
-        .slice(frame + 1)
-        .map((line) => line.replace(/^ {2}/, ''))
-        .join('\n')
-        .trim()
 }
 
 /** A step's run time for its row and sheet; null under a second, which is not worth a word. */
@@ -83,7 +99,8 @@ export function mobileNativeChatStepCommandDetail(
   > | null
 ): string | null {
   if (!label?.command) {
-    return null
+    // A generic row (e.g. an ACP title) that carries a command opens to it, as desktop's does.
+    return label?.commandDetail ?? null
   }
   const command = label.commandDetail ?? label.fullCommand ?? (label.target || null)
   return command && command.trim().length > 0 ? command : null

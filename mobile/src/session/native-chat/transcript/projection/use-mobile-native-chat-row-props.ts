@@ -6,16 +6,21 @@ import type { NativeChatTaskListPredecessors } from '../../../../../../src/share
 import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
 import { isActionableStructuredAgentSessionPrompt } from '../../../../../../src/shared/agent-session/view/structured-agent-session-live-turn'
 import { nativeChatRowOffersRewind } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-rewind-eligibility'
+import type { MobileNativeChatEffectPlace } from './mobile-native-chat-turn-effects'
 import type { MobileNativeChatTurnSummary } from '../turn-state/mobile-native-chat-turn-summary'
 import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
 import type { NativeChatTurnDiff } from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
 
 export type MobileNativeChatTurnRow = {
   turnDiff?: NativeChatTurnDiff
+  turnEffects?: readonly NativeChatMessage[]
+  effectPlace?: MobileNativeChatEffectPlace
   turnStatus: NativeChatTurnStatus | null
   /** What the turn did, for its settled line. */
   turnSummary?: MobileNativeChatTurnSummary
   turnStatusAbove?: boolean
+  /** Between the row's words and its steps. */
+  turnStatusWithin?: boolean
   /** The live turn's line stands in for a bare "Working…" or "Waiting for <agent>…" live line under it, which is not drawn. */
   turnStatusLive?: true
   turnExpanded: boolean

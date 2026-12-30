@@ -1,13 +1,13 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { HostInstance } from 'react-native'
 import { BOTS_GROUPS_RUNTIME_CAPABILITY } from '../../../src/shared/bot-runtime-capabilities'
-import type { BotGroup } from '../../../src/shared/bots/bot-group'
+import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
 import { ActionSheetModal } from '../components/sheets/ActionSheetModal'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import type { HostScreenController } from '../host-screen/use-host-screen-controller'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { hostBotsKey, readHostBots } from './host-bots-read'
-import type { PhoneBot } from './host-bots-operations'
+import { hostBotsKey, readHostBots } from './core/host-bots-read'
+import type { PhoneBot } from './core/host-bots-operations'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { MobileBotGroupMembers } from './MobileBotGroupMembers'
 import { MobileBotsReorderSheet } from './MobileBotsReorderSheet'
@@ -189,6 +189,10 @@ export function useMobileBotGroupEditor(controller: HostScreenController): Mobil
       ) : null}
       {currentEditing && editClient ? (
         <MobileBotGroupMembers
+          place={{
+            pairedHostId: currentEditing.pairedHostId,
+            executionHost: currentEditing.hostId
+          }}
           key={
             currentEditing.group === 'new'
               ? 'new'

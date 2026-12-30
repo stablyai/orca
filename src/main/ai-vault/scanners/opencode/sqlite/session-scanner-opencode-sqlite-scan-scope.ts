@@ -1,5 +1,5 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { WorkerThreadRequestOwner } from '../../../../worker-threads/worker-thread-request-queue'
 import type { SqliteReaderAgent } from '../reader-transport/session-scanner-opencode-sqlite-worker-protocol'
 

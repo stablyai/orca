@@ -1,9 +1,9 @@
-import { agentEntryCompletionAt } from '../../../../../shared/agent-status/lifecycle/agent-completion-time'
+import { agentEntryCompletionAt } from '#shared/agent-status/lifecycle/agent-completion-time'
 import {
   agentTurnEndedOnPurpose,
   agentVerdictDisplayMark
-} from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
-import type { DashboardAgentRow } from './dashboard-agent-row'
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 
 /** Share completion age across sidebar and dashboard, including stopped/failed main turns and host-settled child rows. */
 export function lastEnteredDoneAt(

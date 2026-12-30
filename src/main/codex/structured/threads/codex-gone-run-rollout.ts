@@ -151,7 +151,8 @@ export async function readCodexGoneRunRolloutTail(
       if (!info.isFile()) {
         throw new UnsupportedCodexGoneRunPath()
       }
-      const length = Math.min(info.size, MAX_TAIL_BYTES)
+      // Read one preceding byte to distinguish a complete first line from a clipped one.
+      const length = Math.min(info.size, MAX_TAIL_BYTES + 1)
       const offset = info.size - length
       const buffer = Buffer.allocUnsafe(length)
       throwIfSignalAborted(signal)
@@ -159,12 +160,11 @@ export async function readCodexGoneRunRolloutTail(
       if (bytesRead !== length) {
         throw new Error('Codex rollout changed during recovery')
       }
-      const raw = buffer.toString('utf8')
-      if (offset === 0) {
-        return raw
+      if (length <= MAX_TAIL_BYTES) {
+        return buffer.toString('utf8')
       }
-      const firstNewline = raw.indexOf('\n')
-      return firstNewline === -1 ? '' : raw.slice(firstNewline + 1)
+      const firstNewline = buffer.indexOf(0x0a)
+      return firstNewline === -1 ? '' : buffer.toString('utf8', firstNewline + 1)
     } finally {
       await handle.close()
     }

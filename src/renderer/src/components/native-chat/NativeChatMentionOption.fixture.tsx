@@ -1,6 +1,6 @@
 import { defineFixture } from '../../component-fixtures/component-fixture'
 import { WorktreeHostContextBadge } from '@/components/sidebar/workspace-card/host/WorktreeHostContextBadge'
-import { BotAvatarTile } from '../bots/BotAvatar'
+import { BotAvatarTile } from '../bots/avatars/BotAvatar'
 import type { NativeChatRoomMention } from './composer/native-chat-composer-types'
 import { NativeChatMentionOption } from './NativeChatMentionOption'
 

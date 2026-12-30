@@ -18,10 +18,14 @@ function main(): void {
       return
     }
     shuttingDown = true
+    // The parent may wait for our exit before closing its end of the pipe.
+    process.stdin.destroy()
     decoder.close()
     writer.close()
     session.close()
     process.exitCode = 0
+    // Allow the last write to drain, but don't wait forever for a reader that has left.
+    setTimeout(() => process.exit(0), 1_000).unref()
   }
   const writer = new BrowserNetworkTunnelStreamFrameWriter(
     (bytes, callback) => process.stdout.write(bytes, callback),

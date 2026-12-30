@@ -1,7 +1,7 @@
 import { TerminalShellCleanExitConfirmation } from './terminal-shell-clean-exit-confirmation'
 import { TerminalShellLifecycleScanner } from './terminal-shell-lifecycle-scanner'
-import type { PtyIngressEmission } from '../../../shared/terminal/pty/ingress/pty-startup-ingress-contract'
-import type { TerminalOwner } from '../../../shared/terminal/pty/lifecycle/terminal-owner'
+import type { PtyIngressEmission } from '#shared/terminal/pty/ingress/pty-startup-ingress-contract'
+import type { TerminalOwner } from '#shared/terminal/pty/lifecycle/terminal-owner'
 
 // Bound proof latency and queued output; timeout or overflow releases the original stream.
 const MAX_QUEUED_BYTES = 262_144
@@ -15,13 +15,14 @@ export type TerminalShellRecoveryBarrierOptions = {
   /** Ordered downstream sink (emulator write + record + client broadcast). */
   release: (emission: PtyIngressEmission) => void
   isAlive: () => boolean
+  shellMarkHistoryUnknown?: boolean
   maxQueuedBytes?: number
   maxPendingMs?: number
 }
 
 /** Hold suspected-death output for foreground proof; attach resets to a raw marker so relay credit and snapshot dedup retain them. */
 export class TerminalShellRecoveryBarrier {
-  private readonly scanner = new TerminalShellLifecycleScanner()
+  private readonly scanner: TerminalShellLifecycleScanner
   private readonly confirmShellForeground: () => Promise<boolean>
   private readonly releaseDownstream: (emission: PtyIngressEmission) => void
   private readonly isAlive: () => boolean
@@ -39,6 +40,7 @@ export class TerminalShellRecoveryBarrier {
   private disposed = false
 
   constructor(opts: TerminalShellRecoveryBarrierOptions) {
+    this.scanner = new TerminalShellLifecycleScanner(opts.shellMarkHistoryUnknown)
     this.confirmShellForeground = opts.confirmShellForeground
     this.releaseDownstream = opts.release
     this.isAlive = opts.isAlive
@@ -64,6 +66,10 @@ export class TerminalShellRecoveryBarrier {
     this.scanAndRelease(emission)
   }
 
+  get hasHeldOutput(): boolean {
+    return this.pending
+  }
+
   /** The barrier scans every byte before any consumer, so this is the host's view of ?1004. */
   get focusReportingArming(): number | null {
     return this.scanner.focusReportingArming
@@ -71,6 +77,10 @@ export class TerminalShellRecoveryBarrier {
 
   getOwner(): TerminalOwner | undefined {
     return this.scanner.owner
+  }
+
+  get shellMarksSeen(): boolean {
+    return this.scanner.shellMarksSeen
   }
 
   get commandActivity(): TerminalShellLifecycleScanner['commandActivity'] {

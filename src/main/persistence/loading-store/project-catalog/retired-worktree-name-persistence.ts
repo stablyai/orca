@@ -7,36 +7,24 @@ import {
 } from '../../../../shared/worktree/naming/retired-name-registry'
 import type { StoreRuntimeState } from '../store-runtime-state'
 import type { WriteSchedulingOperations } from '../profile-writing/write-scheduling'
-import { scheduleSave } from '../profile-writing/write-scheduling'
 
 type RetiredWorktreeNameRuntime = Pick<StoreRuntimeState, 'state'>
 
-const retiredWorktreeNamePersistenceContext = Symbol('RetiredWorktreeNamePersistence')
-type RetiredWorktreeNamePersistenceContext = {
-  runtime: RetiredWorktreeNameRuntime
-  scheduling: WriteSchedulingOperations
-}
-
 export class RetiredWorktreeNamePersistence {
-  readonly [retiredWorktreeNamePersistenceContext]: RetiredWorktreeNamePersistenceContext
-
-  constructor(runtime: RetiredWorktreeNameRuntime, scheduling: WriteSchedulingOperations) {
-    this[retiredWorktreeNamePersistenceContext] = { runtime, scheduling }
-  }
+  constructor(
+    private readonly runtime: RetiredWorktreeNameRuntime,
+    private readonly scheduling: WriteSchedulingOperations
+  ) {}
 
   getRetiredWorktreeNameRegistry(repoId: string): RetiredNameRegistry {
-    const stored =
-      this[retiredWorktreeNamePersistenceContext].runtime.state.retiredWorktreeNamesByRepo?.[repoId]
+    const stored = this.runtime.state.retiredWorktreeNamesByRepo?.[repoId]
     return stored
       ? { exhaustedTiers: stored.exhaustedTiers, names: [...stored.names] }
       : EMPTY_RETIRED_NAME_REGISTRY
   }
 
   getRetiredWorktreeNameRegistryForNamespace(namespaceKey: string): RetiredNameRegistry {
-    const stored =
-      this[retiredWorktreeNamePersistenceContext].runtime.state.retiredWorktreeNamesByNamespace?.[
-        namespaceKey
-      ]
+    const stored = this.runtime.state.retiredWorktreeNamesByNamespace?.[namespaceKey]
     return stored
       ? { exhaustedTiers: stored.exhaustedTiers, names: [...stored.names] }
       : EMPTY_RETIRED_NAME_REGISTRY
@@ -47,7 +35,7 @@ export class RetiredWorktreeNamePersistence {
     if (!repoId || !normalized) {
       return
     }
-    applyRetiredWorktreeNames(this, repoId, [normalized])
+    this.applyRetiredWorktreeNames(repoId, [normalized])
   }
 
   mergeRetiredWorktreeNames(repoId: string, names: Iterable<string>): boolean {
@@ -61,7 +49,7 @@ export class RetiredWorktreeNamePersistence {
         incoming.add(normalized)
       }
     }
-    return incoming.size > 0 && applyRetiredWorktreeNames(this, repoId, incoming)
+    return incoming.size > 0 && this.applyRetiredWorktreeNames(repoId, incoming)
   }
 
   mergeRetiredWorktreeNamesForNamespace(namespaceKey: string, names: Iterable<string>): boolean {
@@ -82,33 +70,24 @@ export class RetiredWorktreeNamePersistence {
     if (!next) {
       return false
     }
-    this[retiredWorktreeNamePersistenceContext].runtime.state.retiredWorktreeNamesByNamespace ??= {}
+    this.runtime.state.retiredWorktreeNamesByNamespace ??= {}
     recordRetirementNamespaceRegistry(
-      this[retiredWorktreeNamePersistenceContext].runtime.state.retiredWorktreeNamesByNamespace,
+      this.runtime.state.retiredWorktreeNamesByNamespace,
       namespaceKey,
       next
     )
-    scheduleSave(this[retiredWorktreeNamePersistenceContext].scheduling, [
-      'retiredWorktreeNamesByNamespace'
-    ])
+    this.scheduling.scheduleSave(['retiredWorktreeNamesByNamespace'])
     return true
   }
-}
 
-export function applyRetiredWorktreeNames(
-  owner: RetiredWorktreeNamePersistence,
-  repoId: string,
-  names: Iterable<string>
-): boolean {
-  const next = addRetiredNames(owner.getRetiredWorktreeNameRegistry(repoId), names)
-  if (!next) {
-    return false
+  private applyRetiredWorktreeNames(repoId: string, names: Iterable<string>): boolean {
+    const next = addRetiredNames(this.getRetiredWorktreeNameRegistry(repoId), names)
+    if (!next) {
+      return false
+    }
+    this.runtime.state.retiredWorktreeNamesByRepo ??= {}
+    this.runtime.state.retiredWorktreeNamesByRepo[repoId] = next
+    this.scheduling.scheduleSave(['retiredWorktreeNamesByRepo'])
+    return true
   }
-  owner[retiredWorktreeNamePersistenceContext].runtime.state.retiredWorktreeNamesByRepo ??= {}
-  owner[retiredWorktreeNamePersistenceContext].runtime.state.retiredWorktreeNamesByRepo[repoId] =
-    next
-  scheduleSave(owner[retiredWorktreeNamePersistenceContext].scheduling, [
-    'retiredWorktreeNamesByRepo'
-  ])
-  return true
 }

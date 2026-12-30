@@ -25,11 +25,10 @@ export function useMobileNativeChatReplyReveals(
     const keys = folded.map((message) => message.id)
     return streaming ? [...keys, NATIVE_CHAT_STREAMING_ID] : keys
   }, [folded, streaming])
-  const loaded = useMemo(() => new Set(rowKeys), [rowKeys])
   const reveals = trackNativeChatReplyRows(
     nativeChatReplyRevealTrackerFor(held, scopeKey),
     rowKeys,
-    loaded
+    null
   )
   // Default to reduced motion until the OS preference is known.
   const reducedMotion = useReduceMotion()

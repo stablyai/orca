@@ -151,12 +151,17 @@ export function observeWebglCanvasGeometry(
   // Why: a resize while hidden regrows the backing without a box change, so no resize entry follows.
   const mutation = new view.MutationObserver(() => {
     if (canvas.width > 0 && canvas.height > 0) {
-      target.lastDevicePixelSize = { width: canvas.width, height: canvas.height }
       reconcileVisibleCanvasBox(canvas, target)
     }
     target.syncHiddenState()
   })
-  resize.observe(canvas)
+  try {
+    // A sub-pixel move changes the device-pixel box without changing the CSS box.
+    resize.observe(canvas, { box: 'device-pixel-content-box' })
+  } catch {
+    // Safari lacks that box; restore then uses xterm's cell-grid size.
+    resize.observe(canvas)
+  }
   mutation.observe(canvas, { attributeFilter: ['width', 'height'] })
   return () => {
     resize.disconnect()

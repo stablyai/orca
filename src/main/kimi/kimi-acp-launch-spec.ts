@@ -41,6 +41,11 @@ export const KIMI_LAUNCH_SPEC: AcpLaunchSpec = {
   },
   // Session discovery deletes its listing session.
   modelDiscovery: { kind: 'session', listingNamesConfiguredModel: false },
+  // Kimi reads providers and models from config.toml; the account binding always sets KIMI_CODE_HOME.
+  modelConfigFiles: ({ env }) => {
+    const home = env.KIMI_CODE_HOME?.trim()
+    return home ? [join(home, 'config.toml')] : []
+  },
   instructions: deliverKimiInstructions,
   instructionsInWorkspace: true,
   compaction: true,

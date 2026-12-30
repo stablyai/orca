@@ -46,7 +46,7 @@ export type ActiveOrcaProfileState = {
   profileDirectory: string
 }
 
-function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
+export function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
     const index = normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
     return index
@@ -247,10 +247,6 @@ export function ensureActiveOrcaProfile(
   return buildActiveOrcaProfileState(index, activeProfile, userDataPath)
 }
 
-export function isDefaultLocalOrcaProfileId(profileId: string): boolean {
-  return profileId === DEFAULT_LOCAL_ORCA_PROFILE_ID
-}
-
 export function getOrcaProfileListState(
   userDataPath = getProfileUserDataPath()
 ): OrcaProfileListState {
@@ -261,15 +257,19 @@ export function getOrcaProfileListState(
   }
 }
 
-export function createLocalOrcaProfile(
+export async function createLocalOrcaProfile(
   args: CreateLocalOrcaProfileArgs = {},
-  userDataPath = getProfileUserDataPath()
-): CreateLocalOrcaProfileResult {
+  userDataPath = getProfileUserDataPath(),
+  initialize?: (profileId: string) => void | Promise<void>
+): Promise<CreateLocalOrcaProfileResult> {
+  const id = `local-${randomUUID()}`
+  // Publish only initialized profiles, and read the latest index after the await.
+  await initialize?.(id)
   const index = loadOrCreateProfileIndex(userDataPath)
   const now = Date.now()
   const name = sanitizeProfileName(args.name)
   const profile: OrcaProfileSummary = {
-    id: `local-${randomUUID()}`,
+    id,
     name,
     avatar: {
       kind: 'initials',
@@ -283,17 +283,10 @@ export function createLocalOrcaProfile(
     updatedAt: now,
     lastOpenedAt: now
   }
-  const nextIndex: OrcaProfileIndex = {
-    ...index,
-    profiles: [...index.profiles, profile]
-  }
-  mkdirSync(getOrcaProfileDirectory(profile.id, userDataPath), { recursive: true })
-  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), nextIndex)
-  return {
-    activeProfileId: nextIndex.activeProfileId,
-    profiles: nextIndex.profiles,
-    profile
-  }
+  const profiles = [...index.profiles, profile]
+  mkdirSync(getOrcaProfileDirectory(id, userDataPath), { recursive: true })
+  writeProfileIndex(getOrcaProfileIndexPath(userDataPath), { ...index, profiles })
+  return { activeProfileId: index.activeProfileId, profiles, profile }
 }
 
 export function setActiveOrcaProfile(

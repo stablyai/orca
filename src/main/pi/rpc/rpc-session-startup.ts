@@ -7,7 +7,6 @@ import {
 } from '../../../shared/agent-session/failures/agent-session-failure'
 import type { AgentSessionOptionsResult } from '../../../shared/agent-session/options/protocol/agent-session-options-result'
 import type { AgentSessionSlashCommand } from '../../../shared/agent-session/agent-session-wire'
-import '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import { AgentSessionAcquisitionRefusal } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { StructuredAgentSessionAcquireInput } from '../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { StructuredAgentSessionProviderOpenResult } from '../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
@@ -175,7 +174,7 @@ export class PiRpcSessionStartup {
     }
   }
 
-  private async readCommands(): Promise<void> {
+  async readCommands(): Promise<void> {
     try {
       const result = await readPiRpcCommands(this.connection)
       if (this.failedCause() || this.connection.closed || !this.isCurrent()) {

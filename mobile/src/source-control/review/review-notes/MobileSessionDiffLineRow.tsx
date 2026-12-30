@@ -47,6 +47,10 @@ export function DiffLineRow({
   const canComment = commentLine !== undefined
   // Why: review notes anchor to the modified side, so show that line number in the single mobile gutter.
   const gutterLineNumber = line.newLineNumber ?? line.oldLineNumber ?? ''
+  const note =
+    line.kind === 'no-final-newline'
+      ? t('sourceControl.diff.noFinalNewline', 'No newline at end of file')
+      : null
   return (
     <View style={styles.diffLineBlock}>
       <View
@@ -59,26 +63,29 @@ export function DiffLineRow({
         <Text style={styles.diffGutter}>{gutterLineNumber}</Text>
         <Text
           selectable
-          style={styles.diffText}
-          accessibilityLabel={t(
-            'session.diffLineRow.diffLineLabel',
-            '{{title}} diff line {{line}}',
-            {
+          style={[styles.diffText, note !== null && styles.diffNoteText]}
+          accessibilityLabel={
+            note ??
+            t('session.diffLineRow.diffLineLabel', '{{title}} diff line {{line}}', {
               title,
               line: index + 1
-            }
-          )}
+            })
+          }
         >
-          <Text
-            style={[
-              styles.diffPrefix,
-              line.kind === 'add' && styles.diffPrefixAdded,
-              line.kind === 'delete' && styles.diffPrefixDeleted
-            ]}
-          >
-            {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
-          </Text>
-          <MobileSyntaxSegments segments={line.segments} />
+          {note ?? (
+            <>
+              <Text
+                style={[
+                  styles.diffPrefix,
+                  line.kind === 'add' && styles.diffPrefixAdded,
+                  line.kind === 'delete' && styles.diffPrefixDeleted
+                ]}
+              >
+                {line.kind === 'add' ? '+ ' : line.kind === 'delete' ? '- ' : '  '}
+              </Text>
+              <MobileSyntaxSegments segments={line.segments} />
+            </>
+          )}
         </Text>
         {canComment ? (
           <Pressable

@@ -9,8 +9,29 @@ export function speechModelDownload(modelId: string): SpeechModelDownload | unde
   return modelId === SILERO_VAD_MODEL.id ? SILERO_VAD_MODEL : getCatalogModel(modelId)
 }
 
+export function requireSpeechModelDownload(modelId: string): SpeechModelDownload {
+  const manifest = speechModelDownload(modelId)
+  if (!manifest) {
+    throw new Error(`Unknown model: ${modelId}`)
+  }
+  if (manifest.provider !== 'local') {
+    throw new Error(`Model does not support downloads: ${modelId}`)
+  }
+  if (!manifest.downloadFiles?.length || !manifest.sizeBytes) {
+    throw new Error(`Model download metadata missing: ${modelId}`)
+  }
+
+  return manifest
+}
+
 /** Fetch the VAD for later dictations; until it lands, offline text arrives at stop as before. */
-export function downloadSileroVadInBackground(models: Pick<ModelManager, 'downloadModel'>): void {
+export function downloadSileroVadInBackground(
+  models: Pick<ModelManager, 'downloadModel'>,
+  forModelId?: string
+): void {
+  if (forModelId && !getCatalogModel(forModelId)?.files?.some((file) => file.endsWith('.gguf'))) {
+    return
+  }
   models.downloadModel(SILERO_VAD_MODEL.id).catch((error: unknown) => {
     console.warn('[speech] Silero VAD download failed:', error)
   })

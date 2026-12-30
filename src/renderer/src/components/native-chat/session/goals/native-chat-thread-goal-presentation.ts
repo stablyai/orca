@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { AgentJournalThreadGoalStatus } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionThreadGoalStatusLabel } from '../../../../../../shared/agent-session/view/agent-session-thread-goal-presentation'
+import type { AgentJournalThreadGoalStatus } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionThreadGoalStatusLabel } from '#shared/agent-session/view/agent-session-thread-goal-presentation'
 
 export function nativeChatThreadGoalStatusLabel(
   status: AgentJournalThreadGoalStatus,
@@ -10,11 +10,11 @@ export function nativeChatThreadGoalStatusLabel(
 ): string | null {
   switch (agentSessionThreadGoalStatusLabel(status, working)) {
     case 'pursuing':
-      return t('components.native-chat.goal.pursuing', 'Pursuing goal')
+      return t('components.native-chat.goal.pursuing', 'Goal')
     case 'set':
-      return t('components.native-chat.goal.set', 'Goal set')
+      return t('components.native-chat.goal.set', 'Goal')
     case 'paused':
-      return t('components.native-chat.goal.paused', 'Paused goal')
+      return t('components.native-chat.goal.paused', 'Goal paused')
     case 'blocked':
       return t('components.native-chat.goal.blocked', 'Goal blocked')
     case 'limited':

@@ -19,7 +19,7 @@ function detachGrantOwner(grantId: string): void {
   }
 }
 
-/** Track which host WebContents minted a doc-preview grant so reload/destroy revokes only its grants (F10). */
+/** Track which host WebContents minted a doc-preview grant so reload/destroy revokes only its grants. */
 export function trackDocPreviewGrantOwner(grantId: string, webContentsId: number): void {
   if (!revocationCleanupRegistered) {
     revocationCleanupRegistered = true
@@ -33,6 +33,11 @@ export function trackDocPreviewGrantOwner(grantId: string, webContentsId: number
     grantIdsByWebContentsId.set(webContentsId, owned)
   }
   owned.add(grantId)
+}
+
+/** The host WebContents that minted a live grant; undefined once it is revoked. */
+export function getDocPreviewGrantOwnerWebContentsId(grantId: string): number | undefined {
+  return ownerWebContentsByGrantId.get(grantId)
 }
 
 /** Revoke every doc-preview grant minted by `webContentsId`, leaving other full windows intact. */

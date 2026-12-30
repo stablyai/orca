@@ -1,6 +1,6 @@
 // Activity's marks are written whole, so an echo of an older write would put back marks a newer write changed.
-import type { BotItemActivityMark } from '../../../../../shared/bots/bot-item-activity-marks'
-import { normalizeBotItemActivityMarks } from '../../../../../shared/bots/bot-item-activity-marks'
+import type { BotItemActivityMark } from '../../../../../shared/bots/items/bot-item-activity-marks'
+import { normalizeBotItemActivityMarks } from '../../../../../shared/bots/items/bot-item-activity-marks'
 
 type Marks = Record<string, BotItemActivityMark>
 

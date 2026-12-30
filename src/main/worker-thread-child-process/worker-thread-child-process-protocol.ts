@@ -11,6 +11,10 @@ export type DiscoveryResult =
   | { kind: 'shell'; shell: string; gitBashPath: string | null; fallback: string | null }
   | { kind: 'registry'; reads: RegistryPathRead[] }
 
+// Types only: a constant shared at runtime would pull a server chunk into the worker.
+export type HelperPing = 'helper-ping'
+export type HelperPong = 'helper-pong'
+
 export type WorkerThreadGitEnvRecipe = {
   optionalLocksDisabled?: true
   nonInteractive?: true
@@ -27,6 +31,9 @@ export type WorkerThreadChildSpec = {
   gitEnvRecipe?: WorkerThreadGitEnvRecipe
   terminationBarrier?: true
   boundOutputAfterExit?: true
+  overlappedStderr?: true
+  /** Kills a child still running this long after its creation; time spent queued does not count. */
+  runTimeoutMs?: number
   treeRoot?: { id?: number; pid: number; creationTimeMs?: number | null; createdBefore?: number }
 }
 
@@ -119,7 +126,7 @@ export function discoveryQueue(port: WorkerThreadChildPort) {
       }
       if (query.kind === 'shell') {
         const { selectWindowsShell } =
-          await import('../startup/shell-environment/windows-shell-path-hydration.js')
+          await import('../shell-environment/windows-shell-path-hydration.js')
         return active() ? selectWindowsShell(query) : undefined
       }
       const { readRegistryHives } = await import('../pty/environment/windows-environment-path.js')

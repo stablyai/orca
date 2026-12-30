@@ -1,10 +1,10 @@
-import type { FsChangeEvent } from '../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { isWatcherProcessFailure } from '../../../ipc/filesystem/watcher-process/parcel-watcher-process-failure'
+} from '#shared/concurrency/abort-signal-reason'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isWatcherProcessFailure } from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import { watchWindowsRuntimeFileExplorer } from './windows-file-watch'
 
 type Subscriber = {

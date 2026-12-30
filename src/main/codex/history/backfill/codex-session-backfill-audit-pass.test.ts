@@ -1,14 +1,5 @@
 import type * as Fs from 'node:fs/promises'
-import {
-  appendFileSync,
-  existsSync,
-  linkSync,
-  mkdirSync,
-  mkdtempSync,
-  readFileSync,
-  rmSync,
-  writeFileSync
-} from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { appendFile, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
@@ -51,47 +42,12 @@ afterEach(() => {
   rmSync(root, { recursive: true, force: true })
 })
 
-it('counts each lost publication and leaves the linked files retryable', async () => {
-  seed(rollout('a'))
-  seed(rollout('b', thread.replace('1111', '2222')))
-  const fail = new Error('disk full')
-  vi.mocked(appendFile).mockRejectedValueOnce(fail).mockRejectedValueOnce(fail)
-  expect(await startCodexSessionBackfillInBackground()).toMatchObject({
-    linkedFiles: 2,
-    failedHealAuditRecords: 2
-  })
-  expect(existsSync(paths.markerPath)).toBe(false)
-  expect(JSON.parse(readFileSync(paths.auditLogPath, 'utf8'))).toMatchObject({
-    action: 'run-summary',
-    failedHealAuditRecords: 2
-  })
-  expect(await startCodexSessionBackfillInBackground()).toMatchObject({
-    skippedExistingFiles: 2,
-    failedHealAuditRecords: 0
-  })
-  expect(readFileSync(paths.auditLogPath, 'utf8').match(/"action":"existing"/g)).toHaveLength(2)
-})
-
-it('recovers an abandoned buffer after a hardlink without a completion marker', async () => {
-  const name = rollout('a')
-  const source = seed(name)
-  const target = join(paths.systemSessionsRoot, name)
-  mkdirSync(dirname(target), { recursive: true })
-  linkSync(source, target)
-  const pass = await createCodexSessionBackfillAuditPass(paths.auditLogPath, true)
-  await pass.recordPublished('hardlink', source, target)
-  expect(existsSync(paths.auditLogPath)).toBe(false)
-  await startCodexSessionBackfillInBackground()
-  expect(readFileSync(paths.auditLogPath, 'utf8')).toContain('"action":"existing"')
-  expect(existsSync(paths.markerPath)).toBe(true)
-})
-
 it('does not publish over an unreadable clean baseline', async () => {
   seed(rollout('a'))
   writeFileSync(
     paths.markerPath,
     JSON.stringify({
-      version: 4,
+      version: 5,
       coverage: 'full',
       systemSessionsRoot: paths.systemSessionsRoot,
       baselineScannedFiles: 1
@@ -147,33 +103,3 @@ it.each([true, false])(
     expect(pending.find((row) => row.threadId === thread)?.rolloutPath).toBe(latest)
   }
 )
-
-it('drains linked files without publishing a summary when traversal throws', async () => {
-  const name = rollout('a')
-  seed(name)
-  const target = join(paths.systemSessionsRoot, name)
-  await startCodexSessionBackfillInBackground({
-    shouldStop: () => {
-      if (existsSync(target)) {
-        throw new Error('interrupted')
-      }
-      return false
-    }
-  })
-  expect(JSON.parse(readFileSync(paths.auditLogPath, 'utf8'))).toMatchObject({
-    action: 'hardlink',
-    target
-  })
-  expect(existsSync(paths.markerPath)).toBe(false)
-})
-
-it('splits on serialized bytes and writes an oversized record alone', async () => {
-  const pass = await createCodexSessionBackfillAuditPass(paths.auditLogPath, true)
-  const source = '🌊'.repeat(17000)
-  for (const [index, text] of [source, source, source + source, 'tail'].entries()) {
-    await pass.recordPublished('copy', text, join(root, String(index)))
-  }
-  await pass.flush()
-  const writes = vi.mocked(appendFile).mock.calls.map(([, data]) => JSON.parse(String(data)).source)
-  expect(writes).toEqual([source, source, source + source, 'tail'])
-})

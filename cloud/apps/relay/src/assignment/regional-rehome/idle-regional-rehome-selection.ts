@@ -92,8 +92,10 @@ export async function selectIdleRegionalRehomes(
      ORDER BY user_id, relay_host_id LIMIT ?`,
     [...decisionParams, ...after, IDLE_REHOME_DECISION_WINDOW]
   )
-  if (!window.length) return { candidates: [], cursor: null, skippedOffRegionSourceCells }
-  const windowEnd = window[window.length - 1]!
+  if (!window.length) {
+    return { candidates: [], cursor: null, skippedOffRegionSourceCells }
+  }
+  const windowEnd = window.at(-1)!
   const windowWasFull = window.length === IDLE_REHOME_DECISION_WINDOW
 
   const sourceList = [...cells.sources.values()]
@@ -137,13 +139,20 @@ export async function selectIdleRegionalRehomes(
       ...decisionParams,
       ...window.flatMap((row) => [row.user_id, row.relay_host_id]),
       IDLE_REHOME_DECISION_WINDOW,
-      ...sourceList.flatMap((cell) => [cell.cellId, cell.region, cell.cellIncarnation, cell.startedAt]),
+      ...sourceList.flatMap((cell) => [
+        cell.cellId,
+        cell.region,
+        cell.cellIncarnation,
+        cell.startedAt
+      ]),
       input.now,
       input.now - input.hostCooldownMs,
       IDLE_REHOME_PAGE_SIZE
     ]
   )
-  const units = rows.length ? await sourceRequestUnits(input.database, rows) : new Map<string, number>()
+  const units = rows.length
+    ? await sourceRequestUnits(input.database, rows)
+    : new Map<string, number>()
 
   const candidates: IdleRegionalRehomeCandidate[] = []
   let stoppedAt: IdleRehomeHostCursor = null
@@ -156,7 +165,9 @@ export async function selectIdleRegionalRehomes(
     const source = cells.sources.get(String(row.source_cell_id))!
     const sourceUnits = units.get(hostKey(row)) ?? 0
     for (const target of cells.targetsByRegion.get(String(row.preferred_region)) ?? []) {
-      if (target.reservedRequests + 1 + sourceUnits > target.capacityRequests) continue
+      if (target.reservedRequests + 1 + sourceUnits > target.capacityRequests) {
+        continue
+      }
       candidates.push(idleRehomeCandidate(row, source, target.cellId))
     }
     stoppedAt = { userId: String(row.user_id), relayHostId: String(row.relay_host_id) }
@@ -176,9 +187,7 @@ export async function selectIdleRegionalRehomes(
 }
 
 // Resolve small inventory predicates once per poll instead of per tens-of-thousands of host/cell pairs.
-async function readCellInventory(
-  input: SelectionInput
-): Promise<{
+async function readCellInventory(input: SelectionInput): Promise<{
   sources: Map<string, SourceCell>
   targetsByRegion: Map<string, TargetCell[]>
   skippedOffRegionSourceCells: number
@@ -198,7 +207,9 @@ async function readCellInventory(
   for (const cell of inventory) {
     const cellId = String(cell.cell_id)
     const runtime = runtimes.get(cellId)
-    if (!runtime || !input.cellIsClean(safety.get(cellId), runtime, now)) continue
+    if (!runtime || !input.cellIsClean(safety.get(cellId), runtime, now)) {
+      continue
+    }
     if (
       Number(cell.enabled) !== 1 ||
       cell.admission_state !== 'general' ||
@@ -225,7 +236,9 @@ async function readCellInventory(
     } else {
       skippedOffRegionSourceCells += 1
     }
-    if (input.connectionHeadroom.get(cellId) === false) continue
+    if (input.connectionHeadroom.get(cellId) === false) {
+      continue
+    }
     const capacityRequests = Number(cell.capacity_requests)
     const reservedRequests = Number(cell.reserved_requests)
     const targets = targetsByRegion.get(region) ?? []
@@ -250,7 +263,9 @@ async function sourceRequestUnits(
   const seen = new Set<string>()
   const params: unknown[] = []
   for (const row of rows) {
-    if (seen.has(hostKey(row))) continue
+    if (seen.has(hostKey(row))) {
+      continue
+    }
     seen.add(hostKey(row))
     params.push(row.user_id, row.relay_host_id, row.source_cell_id)
   }
@@ -276,9 +291,12 @@ function placeholders(count: number): string {
 }
 
 // Derived UNION table is hashable on PostgreSQL and SQLite (unlike aliased VALUES/LATERAL); first branch sets both engines’ types.
-function inlineRows(columns: ReadonlyArray<readonly [string, string]>, rows: number): string {
+function inlineRows(columns: readonly (readonly [string, string])[], rows: number): string {
   const first = columns.map(([name, type]) => `CAST(? AS ${type}) AS ${name}`)
-  const rest = Array.from({ length: rows - 1 }, () => `UNION ALL SELECT ${placeholders(columns.length)}`)
+  const rest = Array.from(
+    { length: rows - 1 },
+    () => `UNION ALL SELECT ${placeholders(columns.length)}`
+  )
   return `SELECT ${first.join(', ')} ${rest.join(' ')}`
 }
 

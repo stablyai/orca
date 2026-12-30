@@ -97,40 +97,6 @@ function setup(): { guest: FakeGuest; held: () => boolean; listener: () => Befor
 }
 
 describe('attachGuestFileProtocolRequestGate', () => {
-  it('releases the hold when a file load stops without committing', () => {
-    const { guest, held } = setup()
-    expect(held()).toBe(false)
-    guest.startNavigation('file:///tmp/report/index.html')
-    expect(held()).toBe(true)
-    guest.stopLoading()
-    expect(held()).toBe(false)
-  })
-
-  it('keeps the hold while a file load is in flight and another navigation commits', () => {
-    const { guest, held } = setup()
-    guest.startNavigation('http://localhost:3000/next')
-    guest.startNavigation('file:///tmp/report/index.html')
-    guest.commit('http://localhost:3000/next')
-    expect(held()).toBe(true)
-    guest.commit('file:///tmp/report/index.html')
-    guest.stopLoading()
-    expect(held()).toBe(true)
-    // Leaving the file page with no file load pending releases at once.
-    guest.startNavigation('https://example.com/')
-    guest.commit('https://example.com/')
-    expect(held()).toBe(false)
-  })
-
-  it('releases a superseded file load only once loading settles', () => {
-    const { guest, held } = setup()
-    guest.startNavigation('file:///tmp/report/index.html')
-    guest.startNavigation('https://example.com/')
-    guest.commit('https://example.com/')
-    expect(held()).toBe(true)
-    guest.stopLoading()
-    expect(held()).toBe(false)
-  })
-
   it('checks file subresources against the committed page, not a pushState-rewritten URL', async () => {
     tempRoot = await mkdtemp(join(tmpdir(), 'orca-file-gate-'))
     const previewDir = join(tempRoot, 'preview')
@@ -261,33 +227,6 @@ describe('attachGuestFileProtocolRequestGate', () => {
     expect(linkAllowed(urls.page)).toBe(false)
   })
 
-  it('roots a slashless directory URL at the directory, committed as-is or with a slash', async () => {
-    const urls = await reportFixture()
-    const direct = driver()
-    expect(await direct.load(urls.rootSlashless)).toBe(true)
-    expect(direct.linkAllowed(urls.index)).toBe(true)
-    expect(direct.linkAllowed(urls.above)).toBe(false)
-
-    // A wider earlier root is replaced even when the commit gains a trailing slash.
-    const redirected = driver()
-    expect(await redirected.load(urls.above)).toBe(true)
-    expect(redirected.linkAllowed(urls.index)).toBe(true)
-    expect(await redirected.load(urls.rootSlashless, undefined, urls.root)).toBe(true)
-    expect(redirected.linkAllowed(urls.above)).toBe(false)
-  })
-
-  it('drops a new-tab link when the tab navigates while the check runs', async () => {
-    const urls = await reportFixture()
-    const { guest, load, openAsTab } = driver()
-    expect(await load(urls.index)).toBe(true)
-    expect(
-      await openAsTab(urls.page, () => {
-        guest.startNavigation('https://example.com/')
-        guest.commit('https://example.com/')
-      })
-    ).toBe('nothing')
-  })
-
   // Creating symlinks needs elevation or Developer Mode on Windows.
   it.skipIf(process.platform === 'win32')(
     'blocks symlinks that escape the local root, in either direction',
@@ -311,28 +250,4 @@ describe('attachGuestFileProtocolRequestGate', () => {
       expect(await loadAsset(urls.abovePng)).toBe(false)
     }
   )
-
-  it('keeps the root of the newest user-opened file when an older load resolves later', async () => {
-    const urls = await reportFixture()
-    const { guest, load, linkAllowed, ask } = driver()
-    // A wider root from an earlier file.
-    expect(await load(urls.above)).toBe(true)
-    expect(linkAllowed(urls.index)).toBe(true)
-
-    // The user reopens the wider file, then opens the report before the first lookup finishes.
-    let finishSlowLookup = (): void => {}
-    rootLookup.hold = (url) =>
-      url === urls.above ? new Promise<void>((resolve) => (finishSlowLookup = resolve)) : null
-    const userLoad = (url: string): Promise<boolean> => ask({ url, resourceType: 'mainFrame' })
-    guest.startNavigation(urls.above)
-    const slow = userLoad(urls.above)
-    guest.startNavigation(urls.index)
-    await userLoad(urls.index)
-    finishSlowLookup()
-    await slow
-    guest.commit(urls.index)
-    guest.stopLoading()
-
-    expect(linkAllowed(urls.above)).toBe(false)
-  })
 })

@@ -1,12 +1,4 @@
-function getGitErrorText(error: unknown): string {
-  if (typeof error !== 'object' || error === null) {
-    return error instanceof Error ? error.message : String(error)
-  }
-  const values = ['message', 'stderr', 'stdout']
-    .map((key) => (error as Record<string, unknown>)[key])
-    .filter((value): value is string => typeof value === 'string')
-  return values.join('\n')
-}
+import { getGitErrorText } from '../commands/git-error-text'
 
 export function isUnsupportedMergeTreeWriteTreeError(error: unknown): boolean {
   const output = getGitErrorText(error)

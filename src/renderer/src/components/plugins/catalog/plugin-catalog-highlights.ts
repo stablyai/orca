@@ -1,6 +1,6 @@
 import { needsNewerOrca, type PluginListEntry } from '../list/plugin-list-entries'
 import { pluginFilterKinds } from '../list/plugin-list-filter'
-import { pluginAddedAgeMs } from '../../../../../shared/plugins/catalog/plugin-added-at'
+import { pluginAddedAgeMs } from '#shared/plugins/catalog/plugin-added-at'
 import { pluginListedAt } from '../list/plugin-listed-at'
 
 /** Rows the Popular chart ranks: four rows of the widest (three-column) grid. */
@@ -20,6 +20,10 @@ const LOOK_KINDS = new Set(['themes', 'icons', 'languages', 'translations'])
 export const THEME_KINDS: ReadonlySet<string> = new Set(['themes', 'icons'])
 
 export type PluginCatalogSort = 'popular' | 'newest' | 'name'
+
+export type PluginHighlightView =
+  | { highlight: 'new' }
+  | { highlight: 'popular'; popularKeys: ReadonlySet<string> }
 
 /** A plugin someone could install from a highlight row right now. */
 function isOfferable(entry: PluginListEntry, orcaVersion: string | null): boolean {
@@ -62,6 +66,24 @@ function mostInstalled(
     .map(({ entry }) => entry)
 }
 
+function isOfferableTool(entry: PluginListEntry, orcaVersion: string | null): boolean {
+  return isOfferable(entry, orcaVersion) && !isLook(entry)
+}
+
+export function collectPopularKeys(
+  entries: readonly PluginListEntry[],
+  installCounts: Readonly<Record<string, number>>,
+  orcaVersion: string | null
+): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const entry of entries) {
+    if (isOfferableTool(entry, orcaVersion) && installCountOf(entry, installCounts) > 0) {
+      keys.add(entry.pluginKey)
+    }
+  }
+  return keys
+}
+
 /** The most installed tools: everything but themes, icons and language packs, which rank apart. */
 export function pickPopularPlugins(
   entries: readonly PluginListEntry[],
@@ -69,7 +91,7 @@ export function pickPopularPlugins(
   orcaVersion: string | null
 ): PluginListEntry[] {
   return mostInstalled(
-    entries.filter((entry) => isOfferable(entry, orcaVersion) && !isLook(entry)),
+    entries.filter((entry) => isOfferableTool(entry, orcaVersion)),
     installCounts,
     PLUGIN_POPULAR_LIMIT
   )

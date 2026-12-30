@@ -5,6 +5,8 @@ import { getRepoExecutionHostId } from '../../../../../shared/execution-host/exe
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'
 import { userManagedRepos } from '../../../../../shared/project/catalog/hidden-projects'
+import { revealHostInHostFilter } from '../worktree-list/controls/host-filter-reveal'
+import { revealRepoInProjectFilter } from '@/lib/workspace/sidebar-visibility/project-filter-reveal'
 
 type HiddenTarget = Pick<Repo, 'id' | 'connectionId' | 'executionHostId'>
 
@@ -81,7 +83,7 @@ export async function setProjectHidden(
     toast.success(translate('sidebar.hiddenProjects.hidden', '{{name}} hidden', { name }), {
       description: translate(
         'sidebar.hiddenProjects.hiddenDescription',
-        'Its terminals and agents keep running. Show it again from Hidden projects below the list.'
+        'Its terminals and agents keep running. Show it again at the bottom of the project list.'
       ),
       action: {
         label: translate('sidebar.hiddenProjects.undo', 'Undo'),
@@ -90,4 +92,17 @@ export async function setProjectHidden(
     })
   }
   return written.length === managed.length
+}
+
+/**
+ * Show in Hidden projects: also adds the project and its whole host to active filters excluding them.
+ * The Settings toggle and Undo leave filters alone; other row filters can still hide the project.
+ */
+export async function showHiddenProjectInSidebar(repo: Repo): Promise<void> {
+  if (!(await setProjectHidden([repo], false, repo.displayName))) {
+    return
+  }
+  const state = useAppStore.getState()
+  revealRepoInProjectFilter(state, repo.id)
+  revealHostInHostFilter(state, getRepoExecutionHostId(repo))
 }

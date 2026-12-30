@@ -1,10 +1,10 @@
 import { lstat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
-import { readGitAdminFile } from '../../../../shared/git/metadata/git-common-directory'
-import { GUEST_ROOTED_PATH } from '../../../../shared/git/metadata/git-metadata-path'
-import { stripWin32LongPathPrefix } from '../../../../shared/file-access/windows-path-access'
-import { toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { readGitAdminFile } from '#shared/git/metadata/git-common-directory'
+import { GUEST_ROOTED_PATH } from '#shared/git/metadata/git-metadata-path'
+import { stripWin32LongPathPrefix } from '#shared/file-access/windows-path-access'
+import { toLinuxPath } from '#shared/file-access/wsl-paths'
 import { toHostFilesystemPath } from '../../../filesystem/host-tree-removal'
 
 /** Git refuses to remove a checkout without its gitlink; restore one naming its verified admin dir. */

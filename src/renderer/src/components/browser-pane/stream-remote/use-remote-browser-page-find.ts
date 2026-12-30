@@ -1,17 +1,18 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY } from '../../../../../shared/browser/runtime/browser-runtime-capabilities'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { BrowserFindInPageResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+import { BROWSER_FIND_IN_PAGE_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
+import type { BrowserFindInPageResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type {
   BrowserFindResultEvent,
   BrowserFindTarget
 } from '../assemble-chrome/find/browser-find-target'
 import { requestBrowserFindFocus } from '../assemble-chrome/find/browser-find-focus-request'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
@@ -41,7 +42,8 @@ export function createRemoteBrowserFindTarget(send: RemoteFindSend): BrowserFind
           await send('browser.stopFindInPage', {})
           continue
         }
-        const { requestId, text, forward, findNext } = step
+        // Hosts hand an omitted `forward` to Electron as undefined, which searches backward from the last match.
+        const { requestId, text, forward = true, findNext } = step
         const result = await send('browser.findInPage', { text, forward, findNext })
         if (result) {
           for (const listener of listeners) {
@@ -131,7 +133,7 @@ export function useRemoteBrowserPageFind({
         return null
       }
       try {
-        const result = await callRuntimeRpc<BrowserFindInPageResult>(
+        const result = await callRuntimeRpc<RpcResultByMethod['browser.findInPage']>(
           target,
           method,
           { worktree: runtimeWorktree, page: pageId, ...params },

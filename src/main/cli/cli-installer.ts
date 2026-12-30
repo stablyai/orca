@@ -1,41 +1,63 @@
-import { mkdir, unlink } from 'node:fs/promises'
+import { mkdir, unlink, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { CliInstallStatus } from '../../shared/cli/cli-install-types'
-import {
-  pruneAppImageExtractedRoots,
-  removeAppImageInstalledPayloads
-} from './appimage/appimage-extraction-pruning'
-import { withAppImageRegistrationLock } from './appimage/appimage-registration-lock'
-import {
-  isAppImageInstalledLauncherCurrent,
-  isAppImageInstalledLauncherOwnedBySibling,
-  resolveAppImageNamespacePath,
-  resolveLegacyAppImageNamespacePath
-} from './appimage/appimage-extracted-root'
-import { isAppImageStableLauncherReady } from './appimage/appimage-stable-launcher'
+import { errorMessage } from '../../shared/errors/error-message'
+import { CliAppImage } from './appimage/cli-appimage'
 import { CliPathRegistration } from './command-paths/cli-path-registration'
+import { CliCommandInspection } from './installation/cli-command-inspection'
+import {
+  isWindowsPackagedBundledCommand,
+  resolveCliInstallEnvironment,
+  type CliInstallEnvironment
+} from './installation/cli-install-environment'
+import { CliInstallLocation } from './installation/cli-install-location'
+import type { CliInstallerOptions } from './installation/cli-installer-contracts'
+import { runMacPrivilegedCommand } from './installation/cli-privileged-processes'
+import { CliSymlinkRegistration } from './installation/cli-symlink-registration'
+import { LegacyLinuxCommand } from './installation/legacy-linux-command'
+import { buildWindowsForwarder } from './launchers/cli-dev-launcher'
+import { resolveCliLauncherPath } from './launchers/cli-launcher-path'
 import { removeLinuxBareOrcaDispatcher } from './launchers/linux-bare-orca-dispatcher'
 
-export class CliInstaller extends CliPathRegistration {
+/** Registers the terminal command for this Orca, reports its state, and removes it. */
+export class CliInstaller {
+  private readonly environment: CliInstallEnvironment
+  private readonly appImage: CliAppImage
+  private readonly inspection: CliCommandInspection
+  private readonly location: CliInstallLocation
+  private readonly symlinkCommand: CliSymlinkRegistration
+  private readonly legacyLinuxCommand: LegacyLinuxCommand
+  private readonly pathRegistration: CliPathRegistration
+
+  constructor(options: CliInstallerOptions = {}) {
+    const environment = resolveCliInstallEnvironment(options)
+    this.environment = environment
+    this.appImage = new CliAppImage(environment, options)
+    this.inspection = new CliCommandInspection(environment, this.appImage)
+    this.location = new CliInstallLocation(environment, this.inspection)
+    this.symlinkCommand = new CliSymlinkRegistration({
+      platform: environment.platform,
+      inspection: this.inspection,
+      resolveLauncherPath: () => this.resolveLauncherPath(),
+      runPrivileged: options.privilegedRunner ?? runMacPrivilegedCommand
+    })
+    this.legacyLinuxCommand = new LegacyLinuxCommand(environment, this.appImage, this.inspection)
+    this.pathRegistration = new CliPathRegistration(environment, options)
+  }
+
   isAppImageRegistrationOwnedBySibling(status: CliInstallStatus): boolean {
-    if (
-      status.currentTarget !== status.launcherPath ||
-      !isAppImageStableLauncherReady(this.appImageCacheRootPath)
-    ) {
-      return false
-    }
-    const extractionOptions = this.appImageExtractionOptions()
-    return Boolean(
-      extractionOptions && isAppImageInstalledLauncherOwnedBySibling(extractionOptions)
+    return (
+      status.currentTarget === status.launcherPath &&
+      this.appImage.isInstalledLauncherOwnedBySibling()
     )
   }
 
   async getStatus(): Promise<CliInstallStatus> {
-    const defaultSpec = this.resolveInstallSpec()
+    const defaultSpec = this.location.resolveInstallSpec()
     if (!defaultSpec) {
       return {
-        platform: this.platform,
-        commandName: this.commandName,
+        platform: this.environment.platform,
+        commandName: this.environment.commandName,
         commandPath: null,
         pathDirectory: null,
         pathConfigured: false,
@@ -51,16 +73,16 @@ export class CliInstaller extends CliPathRegistration {
 
     const launcherPath = await this.resolveLauncherPath()
     if (!launcherPath) {
-      const detail = this.hasUnverifiedAppImageRuntime
+      const detail = this.appImage.hasUnverifiedRuntime
         ? 'Orca could not verify the inherited AppImage runtime identity, so CLI registration is unavailable.'
-        : this.isLinuxAppImage() && this.appImagePath
-          ? `The AppImage file at ${this.appImagePath} is missing. Move it back or re-run CLI registration from the current AppImage location.`
-          : this.isPackaged
+        : this.appImage.isInUse
+          ? `The AppImage file at ${this.appImage.path} is missing. Move it back or re-run CLI registration from the current AppImage location.`
+          : this.environment.isPackaged
             ? 'The bundled CLI launcher is missing from this Orca build.'
             : 'Development mode uses a generated launcher for validation only.'
       return {
-        platform: this.platform,
-        commandName: this.commandName,
+        platform: this.environment.platform,
+        commandName: this.environment.commandName,
         commandPath: defaultSpec.commandPath,
         pathDirectory: dirname(defaultSpec.commandPath),
         pathConfigured: false,
@@ -69,7 +91,9 @@ export class CliInstaller extends CliPathRegistration {
         supported: false,
         state: 'unsupported',
         currentTarget: null,
-        unsupportedReason: this.isPackaged ? 'launcher_missing' : 'launch_mode_unavailable',
+        unsupportedReason: this.environment.isPackaged
+          ? 'launcher_missing'
+          : 'launch_mode_unavailable',
         detail
       }
     }
@@ -78,20 +102,17 @@ export class CliInstaller extends CliPathRegistration {
   }
 
   private async getStatusForLauncher(launcherPath: string): Promise<CliInstallStatus> {
-    const defaultSpec = this.resolveInstallSpec()
+    const defaultSpec = this.location.resolveInstallSpec()
     if (!defaultSpec) {
       throw new Error('CLI registration is not implemented on this platform.')
     }
-    const spec = await this.resolveActiveInstallSpec(defaultSpec, launcherPath)
+    const spec = await this.location.resolveActiveInstallSpec(defaultSpec, launcherPath)
     const inspectedStatus =
       spec.installMethod === 'symlink'
-        ? await this.inspectSymlink(spec.commandPath, launcherPath)
-        : await this.inspectWindowsWrapper(spec.commandPath, launcherPath)
-    const extractionOptions = this.appImageExtractionOptions()
+        ? await this.inspection.inspectSymlink(spec.commandPath, launcherPath)
+        : await this.inspection.inspectWindowsWrapper(spec.commandPath, launcherPath)
     const baseStatus =
-      inspectedStatus.state === 'installed' &&
-      extractionOptions &&
-      !isAppImageInstalledLauncherCurrent(extractionOptions)
+      inspectedStatus.state === 'installed' && this.appImage.isInstalledLauncherOutdated()
         ? {
             ...inspectedStatus,
             state: 'stale' as const,
@@ -99,12 +120,12 @@ export class CliInstaller extends CliPathRegistration {
           }
         : inspectedStatus
     const pathDirectory = dirname(spec.commandPath)
-    const pathProbe = await this.probePathConfiguration(pathDirectory)
-    return this.withPathInfo(baseStatus, pathDirectory, pathProbe)
+    const pathProbe = await this.pathRegistration.probePathConfiguration(pathDirectory)
+    return this.pathRegistration.withPathInfo(baseStatus, pathDirectory, pathProbe)
   }
 
   async install(): Promise<CliInstallStatus> {
-    return this.runAppImageRegistrationOperation(() => this.installUnlocked())
+    return this.appImage.runExclusive(() => this.installUnlocked())
   }
 
   private async installUnlocked(): Promise<CliInstallStatus> {
@@ -122,7 +143,7 @@ export class CliInstaller extends CliPathRegistration {
         `Refusing to replace non-Orca command at ${initialStatus.commandPath}. Remove it and register again if it is no longer needed.`
       )
     }
-    const extractedRoot = await this.ensureLinuxAppImagePayload()
+    const extractedRoot = await this.appImage.ensurePayload()
     const status = extractedRoot
       ? await this.getStatusForLauncher(extractedRoot.stableLauncherPath)
       : initialStatus
@@ -136,23 +157,22 @@ export class CliInstaller extends CliPathRegistration {
     }
 
     if (status.installMethod === 'symlink') {
-      await this.installSymlink(status)
-      await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
-    } else if (this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath)) {
+      await this.symlinkCommand.install(status)
+      await this.legacyLinuxCommand.removeIfManaged(status.launcherPath)
+    } else if (
+      isWindowsPackagedBundledCommand(this.environment, status.commandPath, status.launcherPath)
+    ) {
       // Why: packaged Windows already ships resources/bin/orca.exe; registration only owns the PATH entry.
     } else {
       await mkdir(dirname(status.commandPath), { recursive: true })
-      await this.installWindowsWrapper(status.commandPath, status.launcherPath)
+      await writeFile(status.commandPath, buildWindowsForwarder(status.launcherPath), 'utf8')
     }
 
-    if (this.platform === 'win32') {
-      await this.ensureWindowsPathEntry(dirname(status.commandPath))
+    if (this.environment.platform === 'win32') {
+      await this.pathRegistration.ensureWindowsPathEntry(dirname(status.commandPath))
     }
     if (extractedRoot) {
-      await pruneAppImageExtractedRoots(
-        extractedRoot.rootPath,
-        this.legacyAppImageNamespacePath() ?? undefined
-      )
+      await this.appImage.pruneOtherPayloads(extractedRoot)
     }
 
     return extractedRoot
@@ -161,23 +181,23 @@ export class CliInstaller extends CliPathRegistration {
   }
 
   async remove(): Promise<CliInstallStatus> {
-    return this.runAppImageRegistrationOperation(() => this.removeUnlocked())
+    return this.appImage.runExclusive(() => this.removeUnlocked())
   }
 
   private async removeUnlocked(): Promise<CliInstallStatus> {
     await this.removeLinuxBareOrcaDispatcher()
     const status = await this.getStatus()
     if (!status.supported || !status.commandPath || !status.launcherPath || !status.installMethod) {
-      await this.removeLinuxAppImagePayloads()
+      await this.appImage.removePayloads()
       return status
     }
     if (status.state === 'not_installed') {
-      await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
-      if (this.platform === 'win32') {
-        await this.removeWindowsPathEntry(dirname(status.commandPath))
+      await this.legacyLinuxCommand.removeIfManaged(status.launcherPath)
+      if (this.environment.platform === 'win32') {
+        await this.pathRegistration.removeWindowsPathEntry(dirname(status.commandPath))
         return this.getStatus()
       }
-      await this.removeLinuxAppImagePayloads()
+      await this.appImage.removePayloads()
       return status
     }
     if (status.state === 'conflict') {
@@ -188,57 +208,39 @@ export class CliInstaller extends CliPathRegistration {
     }
 
     if (status.state === 'stale' && this.isAppImageRegistrationOwnedBySibling(status)) {
-      await this.removeLinuxAppImagePayloads()
+      await this.appImage.removePayloads()
       return this.getStatus()
     }
 
     if (status.installMethod === 'symlink') {
-      await this.removeSymlink(status.commandPath)
-      await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
-    } else if (this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath)) {
-      await this.removeWindowsPathEntry(dirname(status.commandPath))
+      await this.symlinkCommand.remove(status.commandPath)
+      await this.legacyLinuxCommand.removeIfManaged(status.launcherPath)
+    } else if (
+      isWindowsPackagedBundledCommand(this.environment, status.commandPath, status.launcherPath)
+    ) {
+      await this.pathRegistration.removeWindowsPathEntry(dirname(status.commandPath))
     } else {
       await unlink(status.commandPath)
-      await this.removeWindowsPathEntry(dirname(status.commandPath))
+      await this.pathRegistration.removeWindowsPathEntry(dirname(status.commandPath))
     }
 
-    await this.removeLinuxAppImagePayloads()
+    await this.appImage.removePayloads()
     return this.getStatus()
+  }
+
+  private resolveLauncherPath(): Promise<string | null> {
+    return resolveCliLauncherPath(this.environment, this.appImage)
   }
 
   // Removing the `orca` command also retires the bare-name dispatcher headless serve installed.
   private async removeLinuxBareOrcaDispatcher(): Promise<void> {
-    if (this.platform !== 'linux' || this.commandPathOverride) {
+    if (this.environment.platform !== 'linux' || this.environment.commandPathOverride) {
       return
     }
     try {
-      await removeLinuxBareOrcaDispatcher(this.homePath)
+      await removeLinuxBareOrcaDispatcher(this.environment.homePath)
     } catch (error) {
-      console.warn(
-        '[cli] Could not remove the bare orca dispatcher:',
-        error instanceof Error ? error.message : String(error)
-      )
+      console.warn('[cli] Could not remove the bare orca dispatcher:', errorMessage(error))
     }
-  }
-
-  private async removeLinuxAppImagePayloads(): Promise<void> {
-    const extractionOptions = this.appImageExtractionOptions()
-    if (this.isLinuxAppImage() && extractionOptions) {
-      await removeAppImageInstalledPayloads(resolveAppImageNamespacePath(extractionOptions))
-      await removeAppImageInstalledPayloads(resolveLegacyAppImageNamespacePath(extractionOptions))
-    }
-  }
-
-  private legacyAppImageNamespacePath(): string | null {
-    const extractionOptions = this.appImageExtractionOptions()
-    return extractionOptions ? resolveLegacyAppImageNamespacePath(extractionOptions) : null
-  }
-
-  private runAppImageRegistrationOperation<T>(operation: () => Promise<T>): Promise<T> {
-    return this.isLinuxAppImage()
-      ? withAppImageRegistrationLock(this.appImageCacheRootPath, operation, {
-          deadlineAt: this.appImageDeadlineAt
-        })
-      : operation()
   }
 }

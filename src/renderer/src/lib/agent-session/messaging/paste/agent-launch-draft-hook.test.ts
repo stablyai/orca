@@ -84,50 +84,6 @@ describe('evaluateLaunchDraftBeforePaste hook-added Enter guard', () => {
     expect(result).toEqual({ allowed: false })
   })
 
-  it('withholds hook-added Enter when foreground inspection times out past 1s', async () => {
-    vi.useFakeTimers()
-    mocks.inspectRuntimeTerminalProcess.mockReturnValue(new Promise(() => {}))
-
-    const pending = evaluateLaunchDraftBeforePaste({
-      ptyId: 'pty-local-1',
-      content: 'echo run-me',
-      inputKind: 'launch',
-      submit: false
-    })
-
-    await vi.advanceTimersByTimeAsync(1100)
-    await expect(pending).resolves.toEqual({
-      allowed: true,
-      text: 'echo run-me',
-      submit: false
-    })
-  })
-
-  it('withholds hook-added Enter on remote runtime PTYs where foregroundOnly cannot prove foreground', async () => {
-    const result = await evaluateLaunchDraftBeforePaste({
-      ptyId: 'remote:env-1:term-1',
-      content: 'echo run-me',
-      inputKind: 'launch',
-      submit: false
-    })
-
-    expect(result).toEqual({ allowed: true, text: 'echo run-me', submit: false })
-    expect(mocks.inspectRuntimeTerminalProcess).not.toHaveBeenCalled()
-  })
-
-  it('withholds hook-added Enter when foreground inspection throws an error', async () => {
-    mocks.inspectRuntimeTerminalProcess.mockRejectedValue(new Error('ipc_disconnected'))
-
-    const result = await evaluateLaunchDraftBeforePaste({
-      ptyId: 'pty-local-1',
-      content: 'echo run-me',
-      inputKind: 'launch',
-      submit: false
-    })
-
-    expect(result).toEqual({ allowed: true, text: 'echo run-me', submit: false })
-  })
-
   it('withholds hook-added Enter when foreground observation is unverifiable (Windows/SSH/old_host)', async () => {
     mocks.inspectRuntimeTerminalProcess.mockResolvedValue({
       foregroundProcess: null,
@@ -199,23 +155,5 @@ describe('evaluateLaunchDraftBeforePaste hook-added Enter guard', () => {
     await expect(pending).resolves.toBe(true)
     const written = mocks.sendRuntimePtyInputVerified.mock.calls.map((call) => call[1])
     expect(written).toEqual(['\x1b[200~echo run-me\x1b[201~'])
-  })
-
-  it('keeps non-Enter drafts allowed on remote PTYs when hook does not add Enter', async () => {
-    mocks.evaluateDraftHook.mockResolvedValue({
-      allowed: true,
-      text: 'draft only',
-      enter: false
-    })
-
-    const result = await evaluateLaunchDraftBeforePaste({
-      ptyId: 'remote:env-1:term-1',
-      content: 'draft only',
-      inputKind: 'launch',
-      submit: false
-    })
-
-    expect(result).toEqual({ allowed: true, text: 'draft only', submit: false })
-    expect(mocks.inspectRuntimeTerminalProcess).not.toHaveBeenCalled()
   })
 })

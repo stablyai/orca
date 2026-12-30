@@ -153,7 +153,7 @@ export function ManageOnDesktopHint() {
 }
 
 /** Claude's saved folder holds no login, or Codex reported its sign-in out of date. */
-function accountSignedOut(
+export function accountSignedOut(
   provider: ProviderKey,
   account: {
     id: string
@@ -168,6 +168,7 @@ function accountSignedOut(
     return account.needsSignIn === true
   }
   const limits = snapshot.rateLimits.codex
+  const failureKind = limits?.usageMetadata?.failureKind
   return (
     getCodexAccountAuthWarning({
       limits: limits
@@ -176,14 +177,18 @@ function accountSignedOut(
             error: limits.error,
             usageMetadata: {
               attemptedAccount: limits.usageMetadata?.attemptedAccount,
-              authFailureAccount: limits.usageMetadata?.authFailureAccount
+              authFailureAccount: limits.usageMetadata?.authFailureAccount,
+              failureKind: typeof failureKind === 'string' ? failureKind : undefined,
+              unverifiableOwner: limits.usageMetadata?.unverifiableOwner
             }
           }
         : null,
       target: snapshot.rateLimits.codexTarget,
       runtime: { runtime: account.managedHomeRuntime ?? 'host', wslDistro: account.wslDistro },
       activeAccountId,
-      accountId: account.id
+      accountId: account.id,
+      // An inactive account's old rejection must not block switching back to it.
+      includeUsageRejection: account.id === activeAccountId
     }) !== null
   )
 }

@@ -53,6 +53,7 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
               key={state.id}
               title={state.name}
               subtitle={state.type}
+              accessibilityLabel={state.name}
               leading={
                 <View
                   style={[
@@ -70,9 +71,9 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
                 if (!linearStatusPickerItem) {
                   return
                 }
-                void setLinearStatus(linearStatusPickerItem, state, {
-                  closeDetail: false
-                }).then(() => setLinearStatusPickerItem(null))
+                void setLinearStatus(linearStatusPickerItem, state).then(() =>
+                  setLinearStatusPickerItem(null)
+                )
               }}
             />
           ))

@@ -74,7 +74,7 @@ export function relayedWslHostUnavailable(
     return withheld(reason, 'reconnectServer')
   }
   // Before relay: its machine lists a host it stopped idle as unrelayable, yet it only sleeps.
-  // Still withheld, so nothing automatic reaches it (E9); a person's act wakes it first.
+  // Still withheld, so nothing automatic reaches it; a person's act wakes it first.
   if (view?.idle) {
     return {
       ...withheld(relayedWslHostAsleepMessage(view), 'wakeHost'),

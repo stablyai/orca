@@ -1,4 +1,4 @@
-import type { ProcessedAgentStatusChunk } from '../../../../shared/agent-status/transport/agent-status-osc'
+import type { ProcessedAgentStatusChunk } from '#shared/agent-status/transport/agent-status-osc'
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 
 /** Retain a chunk's latest first-party status on the PTY record, including the program's sign-in block. */

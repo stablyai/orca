@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { useMemo, useState } from 'react'
 import type { PRCheckContract } from '@/lib/source-control/checks/pr-check-observation-contract'
 import { recomputeOn } from '@/lib/recompute-on'
@@ -10,7 +11,6 @@ import {
 import type { PRCheckDetail } from '../../../../../../shared/github/checks/check-types'
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
-import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-task-page-jira-creation-metadata'
 
 type PRCheckReplay = {
   contract: PRCheckContract
@@ -30,16 +30,13 @@ function readCachedPRChecksObservedAt(
   const { checksCache } = useAppStore.getState()
   // A GitHub task source scopes the key by itself, so fetchPRChecks' repo-owner inputs do not apply.
   const key = (sha?: string) =>
-    sourceScopedRepoCacheKey(
+    sourceScopedRepoCacheKey({
       repoPath,
       repoId,
-      prChecksCacheSuffix(item.number, item.prRepo, sha),
-      undefined,
-      undefined,
-      undefined,
+      suffix: prChecksCacheSuffix(item.number, item.prRepo, sha),
       sourceContext,
-      true
-    )
+      hasRepoOwner: true
+    })
   const cached = checksCache[key(item.headSha)] ?? (item.headSha ? checksCache[key()] : undefined)
   return cached && (!item.headSha || cached.headSha === item.headSha) ? cached.fetchedAt : undefined
 }
@@ -57,22 +54,27 @@ function useSameQueryRefreshGeneration(refreshNonce: number, appliedSearch: stri
 
 /** A PR head's checks do not depend on the filter that listed it, so fresh reads outlive filter changes. */
 export function useTaskPRCheckReplays(
-  model: Pick<
-    TaskPageJiraCreationMetadataModel,
-    'selectedReposKey' | 'workItemsInvalidationNonce' | 'taskRefreshNonce' | 'appliedTaskSearch'
-  >
+  groups: Pick<TaskPageGroups, 'repoCatalog' | 'githubSearch' | 'githubLoad'>
 ): PRCheckReplays {
   const refreshGeneration = useSameQueryRefreshGeneration(
-    model.taskRefreshNonce,
-    model.appliedTaskSearch
+    groups.githubLoad.taskRefreshNonce,
+    groups.githubSearch.appliedTaskSearch
   )
   return useMemo(
     () =>
       recomputeOn(
-        [model.selectedReposKey, model.workItemsInvalidationNonce, refreshGeneration],
+        [
+          groups.githubLoad.selectedReposKey,
+          groups.repoCatalog.workItemsInvalidationNonce,
+          refreshGeneration
+        ],
         () => new Map<string, PRCheckReplay>()
       ),
-    [model.selectedReposKey, model.workItemsInvalidationNonce, refreshGeneration]
+    [
+      groups.githubLoad.selectedReposKey,
+      groups.repoCatalog.workItemsInvalidationNonce,
+      refreshGeneration
+    ]
   )
 }
 

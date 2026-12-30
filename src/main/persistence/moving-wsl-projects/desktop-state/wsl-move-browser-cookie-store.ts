@@ -1,5 +1,5 @@
 /** Registers the `browser-cookies` rewrite store; the app's real sessions come from the caller. */
-import { WSL_MOVE_BROWSER_COOKIES_STORE_ID } from '../../../../shared/wsl-move/wsl-move-browser-cookie-copy'
+import { WSL_MOVE_BROWSER_COOKIES_STORE_ID } from '#shared/wsl-move/wsl-move-browser-cookie-copy'
 import {
   runWslMoveBrowserCookieCopy,
   type WslMoveBrowserCookieCopyDependencies

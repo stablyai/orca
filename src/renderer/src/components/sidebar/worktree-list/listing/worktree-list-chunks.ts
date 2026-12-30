@@ -1,5 +1,8 @@
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
-import { isBotWindow } from '@/lib/workspace/ownership/window-ownership-identity'
+import {
+  currentWindowWorkspaceClaims,
+  isBotWindow
+} from '@/lib/workspace/ownership/window-ownership-client'
 
 export const WorktreeListChunk = lazyWithPreload(() => import('./WorktreeList'), {
   reloadKey: 'sidebar-worktree-list'
@@ -15,7 +18,7 @@ export const WorktreeViewportChunk = lazyWithPreload(
 
 /** Warms the list and its rows together once a project is known. */
 export function preloadWorktreeList(): void {
-  if (isBotWindow()) {
+  if (isBotWindow() && currentWindowWorkspaceClaims().length === 0) {
     return
   }
   WorktreeListChunk.preload()

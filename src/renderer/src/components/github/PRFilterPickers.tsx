@@ -12,12 +12,24 @@ import { Trans } from 'react-i18next'
 import { i18n, translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { isClipboardTextByteLengthOverLimit } from '../../../../shared/clipboard/clipboard-text'
+import { getGitHubLabelColor } from '../../../../shared/github/work-items/label-colors'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '../../../../shared/quick-open/quick-open-path-search'
 
-export type PickerOption = { key: string; primary: string; secondary?: string }
+export type PickerOption = { key: string; primary: string; secondary?: string; color?: string }
+
+export function buildLabelPickerOptions(
+  names: readonly string[],
+  colors: Readonly<Record<string, string>>
+): PickerOption[] {
+  return names.map((name) => ({
+    key: name,
+    primary: name,
+    color: getGitHubLabelColor(colors, name)
+  }))
+}
 
 export const PULL_REQUEST_PICKER_QUERY_MAX_BYTES = 2 * 1024
 

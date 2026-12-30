@@ -31,10 +31,14 @@ export function readCapturedGitString(stdout: string, resolved: ResolvedCommand)
 
 /** Callers parse stdout of non-zero exits (check-ignore exit 1), so strip the fence there too. */
 export function withCapturedErrorStdout(error: unknown, command: ResolvedCommand): unknown {
-  if (command.captured && error && typeof error === 'object' && 'stdout' in error) {
-    if (typeof error.stdout === 'string') {
-      error.stdout = readCapturedGitString(error.stdout, command)
-    }
+  if (
+    command.captured &&
+    error &&
+    typeof error === 'object' &&
+    'stdout' in error &&
+    typeof error.stdout === 'string'
+  ) {
+    error.stdout = readCapturedGitString(error.stdout, command)
   }
   return error
 }

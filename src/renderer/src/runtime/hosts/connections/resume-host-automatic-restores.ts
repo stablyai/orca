@@ -1,7 +1,6 @@
-import type {
-  AutomaticWorkStatus,
-  AutomaticWorkResumePreview
-} from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
+import type { AutomaticWorkResumePreview } from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
 import { RUNTIME_AUTOMATIC_WORK_RUNTIME_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/host-runtime-capabilities'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { runtimeEnvironmentSupportsCapability } from '../../rpc/compatibility/runtime-capability-proof'
@@ -35,7 +34,7 @@ async function readPausedHost(environmentId: string | null): Promise<HostResumeP
     ) {
       return null
     }
-    const { automaticWork } = await callRuntimeRpc<{ automaticWork: AutomaticWorkStatus | null }>(
+    const { automaticWork } = await callRuntimeRpc(
       runtimeTargetForOwnerEnvironment(environmentId),
       'runtime.automaticWork.status'
     )
@@ -60,9 +59,14 @@ export async function resumeHostAutomaticRestores(
   environmentId: string | null,
   preview: HostResumePreview
 ): Promise<void> {
-  await callRuntimeRpc(
+  await callRuntimeRpc<RpcResultByMethod['runtime.automaticWork.resume']>(
     runtimeTargetForOwnerEnvironment(environmentId),
     'runtime.automaticWork.resume',
-    preview === 'legacy' ? undefined : preview
+    preview === 'legacy'
+      ? undefined
+      : (preview satisfies RpcSendParamsExcept<
+          'runtime.automaticWork.resume',
+          'legacyDaemonNonces'
+        >)
   )
 }

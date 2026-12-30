@@ -15,8 +15,13 @@ export const RECOVERY_COOLDOWN_MS = 15_000
 // Expire unreported attempts so panes without settlement cannot wedge recovery forever.
 export const RECOVERY_SETTLEMENT_TIMEOUT_MS = 31_000
 
-/** Only automatic retries obey settled-failure refusal; user, external lifecycle or new host process is new evidence. Host evidence still counts against the window cap. */
-export type TerminalRecoveryTrigger = 'automatic' | 'user' | 'external' | 'host-evidence'
+/** Host evidence respects the pane cap. Backend restarts use their own backoff and spend no pane attempts. */
+export type TerminalRecoveryTrigger =
+  | 'automatic'
+  | 'user'
+  | 'external'
+  | 'host-evidence'
+  | 'backend-restarted'
 
 export type TerminalRecoveryRemountRequest = {
   reason: TerminalPaneRecoveryReason
@@ -93,10 +98,20 @@ export function admitTerminalRecoveryRemount(
   ) {
     return { admitted: false, declinedBy: 'stale-generation' }
   }
-  if (request.trigger === 'external' || !ledger) {
+  if (request.trigger === 'external' || request.trigger === 'backend-restarted' || !ledger) {
     return ADMITTED
   }
   const recent = recentAttempts(ledger, request.now)
+  const outcome = readTerminalRecoveryOutcome(tab, request.now)
+  // Freshly captured epochs cannot stop repeated failure from an unsettled remount; wait for an observed outcome.
+  const unsettled: TerminalRecoveryAdmission = {
+    admitted: false,
+    declinedBy: 'unsettled',
+    retryInMs: ledger.startedAt + RECOVERY_SETTLEMENT_TIMEOUT_MS - request.now
+  }
+  if (request.trigger === 'user') {
+    return outcome === 'pending' ? unsettled : ADMITTED
+  }
   if (recent.length >= MAX_RECOVERIES_PER_WINDOW) {
     // Keep the cap across supersession or generation bumps would lift the ceiling each cycle.
     return {
@@ -105,20 +120,13 @@ export function admitTerminalRecoveryRemount(
       retryInMs: recent[0] + RECOVERY_WINDOW_MS - request.now
     }
   }
-  if (request.trigger === 'user' || request.trigger === 'host-evidence') {
-    // User retry is new evidence; only the window backstop survives it.
+  if (request.trigger === 'host-evidence') {
     return ADMITTED
   }
-  const outcome = readTerminalRecoveryOutcome(tab, request.now)
   if (outcome !== 'superseded') {
     if (ledger.outcome === 'pending') {
       if (outcome === 'pending') {
-        // Freshly captured epochs cannot stop repeated failure from an unsettled remount; wait for an observed outcome.
-        return {
-          admitted: false,
-          declinedBy: 'unsettled',
-          retryInMs: ledger.startedAt + RECOVERY_SETTLEMENT_TIMEOUT_MS - request.now
-        }
+        return unsettled
       }
       // Unreported expiry is not observed failure; panes lacking settlement remain retryable under cooldown/window limits.
     } else if (
@@ -150,7 +158,8 @@ export function nextTerminalRecoveryLedger(
   // Carried across supersession on purpose — see the window-cap note above.
   const carriedAttempts = previous ? recentAttempts(previous, request.now) : []
   return {
-    attemptedAt: [...carriedAttempts, request.now],
+    attemptedAt:
+      request.trigger === 'backend-restarted' ? carriedAttempts : [...carriedAttempts, request.now],
     generation: captureTabRecoveryGeneration(tab) + 1,
     outcome: 'pending',
     startedAt: request.now,
@@ -159,20 +168,32 @@ export function nextTerminalRecoveryLedger(
   }
 }
 
+/** Split panes share one ledger, so a settlement names its pane. */
+export type TerminalRecoverySettlement = {
+  paneKey: string
+  /** The pane's owner Retry reopened it, so it may clear that pane's own failure. */
+  ownerRetryConfirmed?: true
+}
+
 /** Return null for stale settlement so callers leave the store untouched. */
 export function settledTerminalRecoveryLedger(
   tab: TerminalTab,
   generation: number,
-  outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>
+  outcome: Exclude<TerminalPaneRecoveryOutcome, 'pending'>,
+  settlement?: TerminalRecoverySettlement
 ): TerminalTabRecoveryLedger | null {
   const ledger = tab.recovery
-  if (
-    !ledger ||
-    ledger.generation !== generation ||
-    ledger.outcome !== 'pending' ||
-    isSupersededLedger(tab, ledger)
-  ) {
+  if (!ledger || ledger.generation !== generation || isSupersededLedger(tab, ledger)) {
     return null
   }
-  return { ...ledger, outcome }
+  const clearsOwnFailure =
+    ledger.outcome === 'failed' &&
+    outcome === 'success' &&
+    settlement?.ownerRetryConfirmed === true &&
+    settlement.paneKey === ledger.failedPaneKey
+  if (ledger.outcome !== 'pending' && !clearsOwnFailure) {
+    return null
+  }
+  const failedPaneKey = outcome === 'failed' ? settlement?.paneKey : undefined
+  return { ...ledger, outcome, failedPaneKey }
 }

@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from 'react'
 import { readBots } from '@/lib/bot-catalog-snapshot'
 import type { Bot } from '../../../../../shared/bot-types'
-import { resolveTabSourceHostId } from '../../../../../shared/bots/workspace-agent-resolution'
+import { resolveTabSourceHostId } from '../../../../../shared/bots/work/workspace-agent-resolution'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
@@ -128,7 +128,7 @@ export function getProjectMarkerWindowKey(
   return markerWindowKeyForProject(lookup, hostId, repoId, thisWindowKey)
 }
 
-/** O(1): whether the current window owns the global floating terminal workspace (W11). */
+/** O(1): whether the current window owns the global floating terminal workspace. */
 export function isFloatingTerminalOwnedByThisWindow(
   lookup: WindowOwnershipLookup = getWindowOwnershipIndex(),
   thisWindowKey: string = currentWindowKey()
@@ -137,8 +137,8 @@ export function isFloatingTerminalOwnedByThisWindow(
 }
 
 /**
- * Transfer ownership of the floating terminal workspace to this window through O1's single
- * ownership service (W11): secondary windows claim it as an extra claim without altering their
+ * Transfer ownership of the floating terminal workspace to this window through main's single
+ * ownership service: secondary windows claim it as an extra claim without altering their
  * active workspace view; the main window releases it from whichever window currently holds it.
  */
 export async function claimFloatingTerminalForThisWindow(): Promise<boolean> {
@@ -150,7 +150,7 @@ export async function claimFloatingTerminalForThisWindow(): Promise<boolean> {
     return true
   }
   if (thisWindowKey === MAIN_WINDOW_KEY) {
-    return await releaseWindowItem(currentOwner, FLOATING_TERMINAL_CLAIM)
+    return await releaseWindowItem(currentOwner, FLOATING_TERMINAL_CLAIM, { select: false })
   }
   const result = await claimWindowItem(
     FLOATING_TERMINAL_CLAIM,

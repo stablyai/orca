@@ -1,6 +1,6 @@
 import { parse as parseToml } from 'smol-toml'
-import { isRecord } from '../../../../shared/agent-status/child-work/agent-status-child-work-value-guards'
 import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 // Codex's built-in non-OpenAI providers; config cannot opt them into OpenAI auth.
 const BUILT_IN_PROVIDERS_WITHOUT_OPENAI_AUTH = new Set([
@@ -23,8 +23,8 @@ export function codexModelProviderSkipsOpenAiAuth(config: string): boolean {
   // Codex defaults requires_openai_auth to false for [model_providers.<id>] tables.
   try {
     const providers = parseToml(config).model_providers
-    const table = isRecord(providers) ? providers[provider] : undefined
-    return isRecord(table) && table.requires_openai_auth !== true
+    const table = isPlainRecord(providers) ? providers[provider] : undefined
+    return isPlainRecord(table) && table.requires_openai_auth !== true
   } catch {
     return false
   }

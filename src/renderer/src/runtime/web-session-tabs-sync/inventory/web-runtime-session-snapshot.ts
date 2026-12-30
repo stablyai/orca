@@ -2,6 +2,7 @@ import type { WebSessionTabsSnapshotApplyOptions } from '../state'
 import { recordBrowserInitializationReceipt } from '../tab-projection/browser-initialization-presentation'
 import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import { canMoveWebChatReadMarks } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
 import { useAppStore } from '../../../store/index'
@@ -58,6 +59,8 @@ type SnapshotRefreshOptions = {
   reconcileBrowserPage?: WebSessionTabsSnapshotApplyOptions['reconcileBrowserPage']
   errorMode?: 'warn' | 'throw'
   isCurrent?(): boolean
+  /** Part of an automatic resend: it must not start a WSL host again. */
+  background?: boolean
 }
 
 export async function refreshWebRuntimeSessionTabsSnapshot(
@@ -103,7 +106,8 @@ async function reconcileWebRuntimeSessionTabs(
     trackingLifecycle.getWebSessionTabsTrackingGeneration(environmentId)
   const callEnvironment = captureRuntimeEnvironmentCall(
     environmentId,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    { background: options.background }
   )
   try {
     if (options.acceptCurrentSnapshot) {
@@ -245,7 +249,7 @@ async function reconcileWebRuntimeSessionTabs(
     // Creation succeeded; the long-lived subscription catches up after eager-refresh failure.
     console.warn(
       '[web-runtime-session] failed to refresh session-tabs snapshot:',
-      error instanceof Error ? error.message : String(error)
+      errorMessage(error)
     )
     return false
   }

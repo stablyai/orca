@@ -1,5 +1,6 @@
 import type { AgentStatusProjectionState } from './agent-status-projection-state'
 import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import { readRecordChanges } from '../../../record-transitions/keyed-record-change-reads'
 
 export const EMPTY_STRING_SET: ReadonlySet<string> = new Set()
 
@@ -23,6 +24,19 @@ export function collectOwnKeys(
     }
   }
   return keys
+}
+
+/** Keys whose value differs between two versions of a record; every key when there is no earlier one. */
+export function changedRecordKeys(
+  next: Record<string, unknown>,
+  previous: Record<string, unknown> | undefined
+): string[] {
+  if (next === previous) {
+    return []
+  }
+  const diff = previous ? readRecordChanges(next, previous) : null
+  const keys = diff?.kind === 'addressed' ? diff.keys : collectOwnKeys(previous, next)
+  return [...keys].filter((key) => next[key] !== previous?.[key])
 }
 
 /**

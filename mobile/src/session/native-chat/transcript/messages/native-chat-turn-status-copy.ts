@@ -33,8 +33,17 @@ export function formatMobileNativeChatTurnStatusLabel(
   t: Translate
 ): string {
   const { key } = describeNativeChatTurnStatus(input)
-  const duration = formatMobileNativeChatDuration(input.workedSeconds ?? input.elapsedSeconds, t)
-  return nativeChatTurnStatusCopy(t, duration)[key]
+  const value0 = formatMobileNativeChatDuration(input.workedSeconds ?? input.elapsedSeconds, t)
+  switch (key) {
+    case 'workingFor':
+      return t('chat.turnStatus.workingFor', 'Working for {{value0}}', { value0 })
+    case 'workedFor':
+      return t('chat.turnStatus.workedFor', 'Worked for {{value0}}', { value0 })
+    case 'interruptedAfter':
+      return t('chat.turnStatus.interruptedAfter', 'Interrupted after {{value0}}', { value0 })
+    case 'failedAfter':
+      return t('chat.turnStatus.failedAfter', 'Failed after {{value0}}', { value0 })
+  }
 }
 
 function formatMobileRetryStatusLabel(
@@ -42,15 +51,24 @@ function formatMobileRetryStatusLabel(
   remainingSeconds: number,
   t: Translate
 ): string {
-  const described = describeNativeChatRetryStatus(retry, remainingSeconds)
-  const duration =
-    remainingSeconds > 0 ? formatMobileNativeChatDuration(remainingSeconds, t) : undefined
-  const params = {
-    ...(duration !== undefined ? { duration } : {}),
-    ...(described.attempt !== undefined ? { attempt: described.attempt } : {}),
-    ...(described.maxAttempts !== undefined ? { maxAttempts: described.maxAttempts } : {})
-  }
-  switch (described.key) {
+  const label = localizedMobileRetryStatus(retry, remainingSeconds, t)
+  return typeof retry.attempt === 'number' && retry.attempt > 0 && retry.maxAttempts === undefined
+    ? t('chat.turnStatus.retryWithAttemptNumber', '{{label}} (#{{attempt}})', {
+        label,
+        attempt: retry.attempt
+      })
+    : label
+}
+
+function localizedMobileRetryStatus(
+  retry: AgentSessionTurnRetryActivity,
+  remainingSeconds: number,
+  t: Translate
+): string {
+  const { key, params } = describeNativeChatRetryStatus(retry, remainingSeconds, (seconds) =>
+    formatMobileNativeChatDuration(seconds, t)
+  )
+  switch (key) {
     case 'rateLimitedRetryingInAttempts':
       return t(
         'chat.turnStatus.rateLimitedRetryingInAttempts',
@@ -91,6 +109,70 @@ function formatMobileRetryStatusLabel(
       )
     case 'serverBusyRetrying':
       return t('chat.turnStatus.serverBusyRetrying', 'Server busy · retrying')
+    case 'connectionProblemRetryingInAttempts':
+      return t(
+        'chat.turnStatus.connectionProblemRetryingInAttempts',
+        'Connection problem · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'connectionProblemRetryingIn':
+      return t(
+        'chat.turnStatus.connectionProblemRetryingIn',
+        'Connection problem · retrying in {{duration}}',
+        params
+      )
+    case 'connectionProblemRetryingAttempts':
+      return t(
+        'chat.turnStatus.connectionProblemRetryingAttempts',
+        'Connection problem · retrying ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'connectionProblemRetrying':
+      return t('chat.turnStatus.connectionProblemRetrying', 'Connection problem · retrying')
+    case 'temporaryErrorRetryingInAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorRetryingInAttempts',
+        'Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorRetryingIn':
+      return t(
+        'chat.turnStatus.temporaryErrorRetryingIn',
+        'Temporary error · retrying in {{duration}}',
+        params
+      )
+    case 'temporaryErrorRetryingAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorRetryingAttempts',
+        'Temporary error · retrying ({{attempt}}/{{maxAttempts}})',
+        params
+      )
+    case 'temporaryErrorRetrying':
+      return t('chat.turnStatus.temporaryErrorRetrying', 'Temporary error · retrying')
+    case 'temporaryErrorWithHttpStatusRetryingInAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorWithHttpStatusRetryingInAttempts',
+        'Temporary error · retrying in {{duration}} ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})',
+        params
+      )
+    case 'temporaryErrorWithHttpStatusRetryingIn':
+      return t(
+        'chat.turnStatus.temporaryErrorWithHttpStatusRetryingIn',
+        'Temporary error · retrying in {{duration}} (HTTP {{httpStatus}})',
+        params
+      )
+    case 'temporaryErrorWithHttpStatusRetryingAttempts':
+      return t(
+        'chat.turnStatus.temporaryErrorWithHttpStatusRetryingAttempts',
+        'Temporary error · retrying ({{attempt}}/{{maxAttempts}}) (HTTP {{httpStatus}})',
+        params
+      )
+    case 'temporaryErrorWithHttpStatusRetrying':
+      return t(
+        'chat.turnStatus.temporaryErrorWithHttpStatusRetrying',
+        'Temporary error · retrying (HTTP {{httpStatus}})',
+        params
+      )
   }
 }
 
@@ -112,19 +194,13 @@ export function formatMobileNativeChatActiveTurnLabel(
   return label.source === 'activity' ? label.text : nativeChatTurnStatusCopy(t)[label.key]
 }
 
-export function nativeChatTurnStatusCopy(t: Translate, value0?: string) {
+export function nativeChatTurnStatusCopy(t: Translate) {
   return {
     thinking: t('chat.turnStatus.thinking', 'Thinking'),
     working: t('chat.turnStatus.working', 'Working…'),
     stopping: t('chat.turnStatus.stopping', 'Stopping…'),
     queueAfterStop: t('chat.turnStatus.queueAfterStop', 'Queue a message to run after the stop'),
     sendAfterStop: t('chat.turnStatus.sendAfterStop', 'Send a message to run after the stop'),
-    workingFor: t('chat.turnStatus.workingFor', 'Working for {{value0}}', { value0 }),
-    workedFor: t('chat.turnStatus.workedFor', 'Worked for {{value0}}', { value0 }),
-    interruptedAfter: t('chat.turnStatus.interruptedAfter', 'Interrupted after {{value0}}', {
-      value0
-    }),
-    failedAfter: t('chat.turnStatus.failedAfter', 'Failed after {{value0}}', { value0 }),
     toggleDetails: t('chat.turnStatus.toggleDetails', 'Toggle turn details'),
     responding: t('chat.turnStatus.responding', 'Agent is responding')
   }

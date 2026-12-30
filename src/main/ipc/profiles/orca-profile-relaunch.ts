@@ -2,9 +2,9 @@ import { BrowserWindow, dialog, type WebContents } from 'electron'
 import { relaunchApp, type AppRelaunchReason } from '../../startup/quit/app-relaunch'
 import { quitProcess } from '../../startup/quit/process-quit-request'
 import { translateMain } from '../../i18n/main-i18n'
-import type { OrcaProfileAppExit } from '../../../shared/orca-profiles/orca-profiles'
+import type { OrcaProfileAppExit } from '#shared/orca-profiles/orca-profiles'
 
-type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
+export type ProfileRelaunchReason = Extract<AppRelaunchReason, `profile-${string}`>
 
 export type ProfileReopenNotice = 'profile-switched' | 'project-moved'
 
@@ -34,10 +34,11 @@ async function showReopenOrcaNotice(
 /** Pass reopenNotice only when the change committed; a failed relaunch then tells the user to reopen Orca. */
 export function scheduleProfileRelaunch(
   reason: ProfileRelaunchReason,
-  sender: WebContents,
-  reopenNotice?: ProfileReopenNotice
+  sender: WebContents | null,
+  reopenNotice?: ProfileReopenNotice,
+  register: (reason: ProfileRelaunchReason) => void = relaunchApp
 ): OrcaProfileAppExit {
-  if (!sender.isDestroyed()) {
+  if (sender && !sender.isDestroyed()) {
     sender.send('app:restart-committed')
   }
   // Normal quit preserves renderer scrollback, PTY teardown, stats flush and final daemon checkpoints.
@@ -45,10 +46,10 @@ export function scheduleProfileRelaunch(
     setTimeout(quitProcess, 150)
   }
   try {
-    relaunchApp(reason)
+    register(reason)
   } catch {
     // The profile change cannot be undone, so Orca still quits; relaunchApp recorded the failure.
-    if (reopenNotice) {
+    if (sender && reopenNotice) {
       void showReopenOrcaNotice(sender, reopenNotice)
         .catch(() => {})
         .then(scheduleQuit)

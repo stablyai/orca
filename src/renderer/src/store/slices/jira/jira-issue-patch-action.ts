@@ -1,8 +1,9 @@
-import type { JiraSlice, JiraSliceSet } from './jira-slice-contract'
+import type { JiraSlice } from './jira-slice-contract'
 import type { JiraIssue } from '../../../../../shared/jira/jira-types'
 import { getJiraReadIdentity } from './jira-read-coordination'
+import type { AppStoreSet } from '../../types'
 
-export function createJiraIssuePatchAction(set: JiraSliceSet): Pick<JiraSlice, 'patchJiraIssue'> {
+export function createJiraIssuePatchAction(set: AppStoreSet): Pick<JiraSlice, 'patchJiraIssue'> {
   return {
     patchJiraIssue: (issueKey, patch, options) => {
       const siteId = options?.siteId ?? patch.siteId

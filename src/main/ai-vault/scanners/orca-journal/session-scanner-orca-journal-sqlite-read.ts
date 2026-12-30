@@ -5,9 +5,9 @@ import {
 } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import { buildOrcaJournalSessionPath } from '../../../../shared/ai-vault/session-display/orca-journal-session-path'
 import { extractString } from '../../../../shared/text/trimmed-string'
-import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/journal-read-snapshot-span'
+import { timedSqliteStatement } from '../../../native-chat/agent-session-journal/sql-reader/journal-read-snapshot-span'
 import type SyncDatabase from '../../../sqlite/sync-database'
-import { tableExists } from '../../../opencode-usage/schema-helpers'
+import { tableExists } from '../../../sqlite/sqlite-schema-probes'
 import { asRecord } from '../../parsing/session-record-fields'
 import {
   createAccumulator,
@@ -15,7 +15,10 @@ import {
   timestampIso,
   updateTimeline
 } from '../../parsing/session-scanner-accumulator'
-import { addDecodedSessionMessage } from '../../parsing/session-scanner-messages'
+import {
+  addDecodedSessionMessage,
+  recordSessionOpening
+} from '../../parsing/session-scanner-messages'
 import { normalizeTitleText } from '../../parsing/session-scanner-text-normalization'
 import { extractFullFirstUserPromptText } from '../../prompts/session-scanner-first-user-prompt'
 import { readOpenCodeDatabase } from '../opencode/sqlite/session-scanner-opencode-sqlite-open'
@@ -36,6 +39,7 @@ export type OrcaJournalReadArgs = {
   platform: NodeJS.Platform
   fullFirstUserPrompt?: boolean
   folderWorkspacePathsById?: Readonly<Record<string, string>>
+  taskFolderRootsByWorkspaceId?: Readonly<Record<string, string>>
   onSnapshot?: (durationMs: number) => void
 }
 
@@ -66,7 +70,7 @@ function decodedTextParts(message: DecodedSessionMessage): string[] {
 
 function readOrcaJournalHeader(
   db: SyncDatabase,
-  args: Pick<OrcaJournalReadArgs, 'orcaSessionId' | 'folderWorkspacePathsById' | 'onSnapshot'>
+  args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalHeader | null {
   if (
     !tableExists(db, 'agent_session_records') ||
@@ -124,7 +128,8 @@ function readOrcaJournalHeader(
       extractString(parsedRecord.launchDirectory),
       location ? extractString(location.workspaceId) : null,
       location ? extractString(location.workspaceKind) : null,
-      args.folderWorkspacePathsById
+      args.folderWorkspacePathsById,
+      args.taskFolderRootsByWorkspaceId
     ),
     model: options ? extractString(options.model) : null,
     conversationName: extractString(parsedRecord.conversationName),
@@ -145,7 +150,7 @@ export type OrcaJournalVisibleMessages = {
 /** Visible messages after the latest /clear; null when the chat has none. */
 export function readOrcaJournalVisibleMessages(
   db: SyncDatabase,
-  args: Pick<OrcaJournalReadArgs, 'orcaSessionId' | 'folderWorkspacePathsById' | 'onSnapshot'>
+  args: Omit<OrcaJournalReadArgs, 'dbPath' | 'platform' | 'fullFirstUserPrompt'>
 ): OrcaJournalVisibleMessages | null {
   const header = readOrcaJournalHeader(db, args)
   if (!header) {
@@ -196,7 +201,7 @@ export function buildRowDecoder(
   }
 }
 
-export function populatePreviewMetadata(args: {
+type PreviewMetadataArgs = {
   db: SyncDatabase
   orcaSessionId: string
   visible: OrcaJournalVisibleMessages
@@ -205,34 +210,52 @@ export function populatePreviewMetadata(args: {
   accumulator: ReturnType<typeof createAccumulator>
   decodeRow: (row: Record<string, unknown> | null) => DecodedSessionMessage | null
   onSnapshot?: (durationMs: number) => void
-}): void {
+}
+
+function* openingUserPrompts(args: PreviewMetadataArgs, clause: string): Generator<string[]> {
+  const { header, floorParams } = args.visible
+  const rows = timedSqliteStatement(args.onSnapshot, () =>
+    args.db
+      .prepare(
+        `SELECT payload_json FROM journal_items
+         WHERE session_id = ? AND epoch = ? AND hidden = 0 AND root = 1
+           AND kind = 'message' AND message_role = 'user'${clause}
+         ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 5`
+      )
+      .all(args.orcaSessionId, header.epoch, ...floorParams)
+  )
+  for (const row of rows) {
+    const decoded = args.decodeRow(asRecord(row))
+    const parts = decoded ? decodedTextParts(decoded) : []
+    if (parts.some((part) => part.trim())) {
+      yield parts
+    }
+  }
+}
+
+export function populatePreviewMetadata(args: PreviewMetadataArgs): void {
   const { accumulator, decodeRow } = args
-  const { header, floorClause, floorParams, messageCount } = args.visible
-  if (!accumulator.title || args.fullFirstUserPrompt) {
-    const userRows = timedSqliteStatement(args.onSnapshot, () =>
-      args.db
-        .prepare(
-          `SELECT payload_json FROM journal_items
-           WHERE session_id = ? AND epoch = ? AND hidden = 0 AND root = 1
-             AND kind = 'message' AND message_role = 'user'${floorClause}
-           ORDER BY sequence ASC, sequence_index ASC, ordinal ASC LIMIT 5`
-        )
-        .all(args.orcaSessionId, header.epoch, ...floorParams)
-    )
-    let promptCaptured = !args.fullFirstUserPrompt
-    for (const row of userRows) {
-      const decoded = decodeRow(asRecord(row))
-      const joined = decoded ? decodedTextParts(decoded).join('\n') : ''
-      if (!joined.trim()) {
-        continue
+  const { header, contextFloor, floorClause, floorParams, messageCount } = args.visible
+  if (messageCount > 0) {
+    // /clear resets the visible conversation, but the original dispatch still owns the session.
+    if (contextFloor !== null) {
+      const [opening] = openingUserPrompts(args, ' AND sequence <= ?')
+      if (opening) {
+        recordSessionOpening(accumulator, opening.join('\n'))
       }
+    }
+    let promptCaptured = !args.fullFirstUserPrompt
+    for (const parts of openingUserPrompts(args, floorClause)) {
+      const joined = parts.join('\n')
       if (!promptCaptured) {
-        accumulator.firstUserPrompt = extractFullFirstUserPromptText(joined)
-        promptCaptured = true
+        const content = accumulator.agent === 'claude' ? parts : joined
+        accumulator.firstUserPrompt = extractFullFirstUserPromptText(content, accumulator.agent)
+        promptCaptured = accumulator.agent !== 'claude' || accumulator.firstUserPrompt != null
       }
       // A prompt whose text normalizes away (harness markup) must not end the title search.
-      accumulator.title ??= normalizeTitleText(joined)
-      if (accumulator.title) {
+      const task = recordSessionOpening(accumulator, joined)
+      accumulator.title ??= task ?? normalizeTitleText(joined)
+      if (accumulator.title && promptCaptured) {
         break
       }
     }

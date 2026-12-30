@@ -1,6 +1,3 @@
-import type { ClaudeRateLimitResetOutcome, ClaudeResetGrantsState } from './claude-reset-grants'
-export type * from './claude-reset-grants'
-
 export type RateLimitWindow = {
   /** Percentage of the window consumed (0–100). */
   usedPercent: number
@@ -80,6 +77,8 @@ export type UsageRateLimitFailureKind =
   | 'rate-limited'
   | 'cli-unavailable'
   | 'usage-unavailable'
+  /** Muse: signed in, but nothing was used in the current window, so there is no reading. */
+  | 'usage-not-reported'
   | 'unknown'
 
 /** Renderer-only: why a provider set up on this device shows no usage under the owning host. */
@@ -99,8 +98,12 @@ export type UsageRateLimitMetadata = {
   source?: UsageRateLimitSource
   attemptedSources?: UsageRateLimitSource[]
   failureKind?: UsageRateLimitFailureKind
+  /** Copilot: an ok CLI-cache reading that refreshes only once `gh` is set up; not a failure. Older hosts omit it. */
+  refreshNeedsGhSetup?: boolean
   credentialSource?: string
   authProvenance?: string
+  /** Grok: the login behind a reading or an expired sign-in, only compared and never shown. Older hosts omit it. */
+  loginIdentity?: string
   lastSuccessfulSource?: UsageRateLimitSource
   /** Unix ms timestamp before which usage refetches should not be attempted (from HTTP Retry-After). */
   retryAtMs?: number
@@ -120,6 +123,8 @@ export type UsageRateLimitMetadata = {
   unsupportedUsage?: boolean
   /** When this login was last seen signed out, kept through later non-sign-in failures; not shown. */
   signedOutAt?: number
+  /** Claude: when the plan was refused, on a reading that only repeats that answer; not shown. */
+  planRefusedAt?: number
   /** Claude/Codex/Muse: this login bills an API key or custom endpoint, so it has no plan windows. */
   apiKeyBilling?: true
   /** Antigravity: chats on this host sign in with this, so they bill Google Cloud per use; the
@@ -156,6 +161,7 @@ export type ProviderRateLimits = {
     | 'zcode'
     | 'muse'
     | 'deepseek'
+    | 'mistral-vibe'
   /** 5-hour session window, null if not available. */
   session: RateLimitWindow | null
   /** 7-day weekly window, null if not available. */
@@ -170,7 +176,7 @@ export type ProviderRateLimits = {
   prepaidBalance?: PrepaidAccountBalance | null
   /** Named per-model buckets (Gemini models, Cursor plan pools). */
   buckets?: RateLimitBucket[]
-  /** Available earned rate-limit reset credits (Codex) or summary of usable Claude grants. */
+  /** Available earned rate-limit reset credits (Codex). */
   rateLimitResetCredits?: {
     availableCount: number
     /** Total earned reset credits, including spent or expired credits, if reported. */
@@ -183,13 +189,11 @@ export type ProviderRateLimits = {
       grantedAt: number | null
     }[]
   } | null
-  /** Active-account Claude reset grants read while a usage window is at 100%. */
-  claudeResetGrants?: ClaudeResetGrantsState | null
   /** Subscription plan tier for the active account (Codex `plan_type`, e.g. "plus"). */
   planType?: string | null
   /** Unix ms timestamp of the last successful data update. */
   updatedAt: number
-  /** Human-readable error message, null when status is 'ok'. */
+  /** Human-readable error message; an 'ok' reading sets it only when it is a cached copy that could not refresh. */
   error: string | null
   status: ProviderRateLimitStatus
   usageMetadata?: UsageRateLimitMetadata
@@ -202,11 +206,6 @@ export type CodexRateLimitResetOutcome = 'reset' | 'nothingToReset' | 'noCredit'
 export type CodexRateLimitResetResult = {
   outcome: CodexRateLimitResetOutcome
   state: RateLimitState
-}
-
-export type ClaudeRateLimitResetResult = {
-  outcome: ClaudeRateLimitResetOutcome
-  state?: RateLimitState
 }
 
 export type RateLimitRuntimeTarget = {
@@ -295,6 +294,7 @@ export type RateLimitState = {
   zcode: ProviderRateLimits | null
   muse: ProviderRateLimits | null
   deepseek: ProviderRateLimits | null
+  mistralVibe: ProviderRateLimits | null
   /** Cookie is stored outside GlobalSettings; this durable flag keeps MiniMax visible across reloads/snapshot refreshes. */
   minimaxCookieConfigured: boolean
   /** Expose API-key presence only; main retains the secret. Combined with cookie presence, keeps MiniMax visible across reloads. */
@@ -305,6 +305,8 @@ export type RateLimitState = {
   grokAuthConfigured: boolean
   /** Presence of Cursor Keychain/legacy auth/IDE login only; tokens never leave main. */
   cursorAuthConfigured: boolean
+  /** Explicit checks can change sign-in status while stale usage keeps its timestamp. */
+  cursorStatusRevision?: number
   /** Presence of GitHub Copilot CLI login or verified allowance only; no OAuth tokens are used. */
   copilotAuthConfigured: boolean
   /** Expose GLM Coding Plan key presence only; retain secret in main and keep ZCode visible across reloads/refreshes. */
@@ -328,10 +330,23 @@ export type RuntimeTargetUsageProvider = 'claude' | 'codex'
 export type AttributedProviderUsage = {
   accountId: string | null
   reading: ProviderRateLimits | null
+  /** Automatic usage was off when this read began, so only an explicit read could have fetched. */
+  automaticUsageOff?: true
+  /** Opaque login behind an explicit reading taken while automatic usage was off, or the target's
+   *  current one when the caller's kept reading has none yet. */
+  login?: string
+  /** The target no longer holds the login the caller's kept reading was taken for. */
+  heldLoginChanged?: true
 }
 
-/** Providers a runtime-target read covers; Copilot has no Orca-selected account, so it is always the System default. */
-export type TargetUsageReadProvider = RuntimeTargetUsageProvider | 'copilot'
+/** The `login` of each reading the caller keeps while automatic usage is off; null when unknown. */
+export type HeldTargetUsageLogins = Partial<Record<RuntimeTargetUsageProvider, string | null>>
+
+/** Providers with no Orca-selected account, so a target's reading is always its System default. */
+export type SystemDefaultUsageProvider = 'copilot' | 'grok'
+
+/** Providers a runtime-target read covers. */
+export type TargetUsageReadProvider = RuntimeTargetUsageProvider | SystemDefaultUsageProvider
 
 /** One runtime target's selected-account usage; a provider is absent when its account is unknown. */
 export type RuntimeTargetUsageRead = Partial<

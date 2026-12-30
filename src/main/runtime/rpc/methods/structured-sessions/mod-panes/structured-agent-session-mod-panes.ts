@@ -15,6 +15,11 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
     name: 'agentSession.subscribeModPanes',
     permission: 'workspace',
     share: 'not-shared',
+    // A pane press runs the mod's own code, so a team Member neither presses nor sees panes.
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: AgentSessionModPanesSubscribeParams,
     handler: async ({ sessionId }, ctx, emit) => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)
@@ -44,6 +49,10 @@ export const STRUCTURED_AGENT_SESSION_MOD_PANE_METHODS = [
     name: 'agentSession.modPane',
     permission: 'workspace',
     share: 'not-shared',
+    callers: {
+      phone: 'refused',
+      teammate: { class: 'scoped', hostWindow: 'none', member: false }
+    },
     params: AgentSessionModPaneParams,
     handler: async ({ sessionId, operation }, ctx): Promise<AgentSessionModPaneResult> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

@@ -22,7 +22,8 @@ export function extractClaudeToolFields(
   } else if (
     eventName === 'PreToolUse' ||
     eventName === 'PostToolUse' ||
-    eventName === 'PermissionRequest'
+    eventName === 'PermissionRequest' ||
+    (eventName === 'UserPromptSubmit' && readString(hookPayload, 'tool_name') !== undefined)
   ) {
     const toolName = readString(hookPayload, 'tool_name')
     Object.assign(
@@ -72,6 +73,16 @@ export function extractClaudeToolFields(
       if (lastFromTranscript) {
         update.lastAssistantMessage = lastFromTranscript
       }
+    }
+  }
+  if (eventName === 'StopFailure') {
+    const errorText =
+      readString(hookPayload, 'last_assistant_message') ??
+      readString(hookPayload, 'error_details') ??
+      readString(hookPayload, 'error')
+    if (errorText) {
+      update.lastAssistantMessage = errorText
+      update.lastAssistantMessageIsToolOutput = true
     }
   }
   return update

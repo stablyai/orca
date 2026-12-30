@@ -3,8 +3,9 @@ import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/cre
 import { createTestStore, seedStore } from '../../../testing/app-store-test-fixture'
 import { makeTab } from '../../../terminals/testing/terminal-tab.test-fixture'
 import {
-  loadSessionCommitDrafts,
-  saveSessionCommitDrafts
+  clearCommitDraft,
+  readCommitDraft,
+  saveCommitDraft
 } from '@/lib/source-control/drafts/source-control-commit-draft-session'
 
 const REPO_ID = 'repo-1'
@@ -76,7 +77,7 @@ function setupWorktreeRemovalStore(removeImpl: () => Promise<RemoveWorktreeResul
     shutdownWorktreeBrowsers,
     shutdownWorktreeTerminals
   })
-  saveSessionCommitDrafts({ [WORKTREE_ID]: 'wip commit draft' })
+  saveCommitDraft(WORKTREE_ID, 'wip commit draft')
 
   return {
     store,
@@ -89,7 +90,7 @@ function setupWorktreeRemovalStore(removeImpl: () => Promise<RemoveWorktreeResul
 
 describe('removeWorktree replacement checkout outcome', () => {
   beforeEach(() => {
-    saveSessionCommitDrafts({})
+    clearCommitDraft(WORKTREE_ID)
     vi.clearAllMocks()
   })
 
@@ -104,7 +105,7 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(replacement.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(1)
     expect(replacement.store.getState().tabsByWorktree[WORKTREE_ID]).toHaveLength(1)
     expect(replacement.store.getState().deleteStateByWorktreeId).toEqual({})
-    expect(loadSessionCommitDrafts()[WORKTREE_ID]).toBe('wip commit draft')
+    expect(readCommitDraft(WORKTREE_ID)).toBe('wip commit draft')
     expect(replacement.deleteManagedBrowserSessionProfile).not.toHaveBeenCalled()
     expect(replacement.shutdownWorktreeBrowsers).not.toHaveBeenCalled()
     expect(replacement.shutdownWorktreeTerminals).not.toHaveBeenCalled()
@@ -119,7 +120,7 @@ describe('removeWorktree replacement checkout outcome', () => {
     expect(normalResult).toEqual({ ok: true })
     expect(normal.store.getState().worktreesByRepo[REPO_ID]).toHaveLength(0)
     expect(normal.store.getState().tabsByWorktree[WORKTREE_ID]).toBeUndefined()
-    expect(loadSessionCommitDrafts()[WORKTREE_ID]).toBeUndefined()
+    expect(readCommitDraft(WORKTREE_ID)).toBe('')
     expect(normal.deleteManagedBrowserSessionProfile).toHaveBeenCalledWith({
       kind: 'worktree',
       id: WORKTREE_ID

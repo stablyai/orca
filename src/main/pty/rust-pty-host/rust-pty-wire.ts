@@ -1,4 +1,5 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
+import { isRecord } from '#shared/validation/record'
 export { resolveBundledConptyDllPath } from './rust-pty-conpty-path'
 
 export const MAX_FRAME_PAYLOAD_BYTES = 16 * 1024 * 1024
@@ -21,10 +22,6 @@ export type RustPtyInspectResult = {
   hasChildren?: boolean | null
   tty?: string | null
   jobPids?: number[] | null
-}
-
-export function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function invokeListenerSafely<T>(listeners: Iterable<(arg: T) => void>, arg: T): void {

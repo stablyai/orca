@@ -4,6 +4,7 @@ import {
   isWebviewGuestWebContents,
   markBrowserSessionGuestPartitionPoisoned
 } from '../browser-guest-shared-worker-guard'
+import { resolveBrowserPopupHttpReferrer } from '../browser-page-initial-referrer'
 import { parseBrowserPopupWindowFeatures } from './browser-popup-window-features'
 import type { PopupChildWindowOptions } from './presentation/browser-popup-window-contract'
 import { discardPopupChildWindow, popupChildOpener } from './presentation/popup-origin-bar-window'
@@ -14,8 +15,11 @@ import {
 import { SAFE_POPUP_WINDOW_OPTIONS } from './presentation/browser-popup-window-policy'
 
 type NavFields = { url: string; frameName?: string; features?: string }
-type ResolveReq = NavFields & { source: WebContents; gesture: BrowserGuestInputGesture } & {
+type ResolveReq = NavFields & {
+  source: WebContents
+  gesture: BrowserGuestInputGesture
   postBody?: Electron.PostBody | null
+  referrer?: Electron.Referrer
 }
 export function resolveGuestNoOpenerPopup(input: ResolveReq) {
   const { source, gesture, postBody } = input
@@ -24,11 +28,13 @@ export function resolveGuestNoOpenerPopup(input: ResolveReq) {
   const noOpener = !postBody && isWebviewGuestWebContents(source) && (pf.noopener || nav !== null)
   const restricted = nav?.sandboxed || gesture.hasRestrictedSandbox(source.mainFrame, nav?.frame)
   const preserveSandbox = noOpener && restricted
+  const suppressReferrer = pf.noreferrer || nav?.suppressReferrer === true
   return {
     // Exclude POST (drops body and Lax/Strict CSRF checks); Electron loadURL has no initiator option for GET.
     isGuestNoOpener: noOpener && !preserveSandbox,
     preserveSandbox,
-    suppressReferrer: pf.noreferrer || nav?.suppressReferrer === true,
+    suppressReferrer,
+    httpReferrer: resolveBrowserPopupHttpReferrer(input.referrer, suppressReferrer),
     parsedFeatures: pf
   }
 }
@@ -63,10 +69,11 @@ export function buildManagedGuestChildPopupResponse(
     input.onDirectStart?.()
     const { noopener: _n, noreferrer: _r, ...bounds } = noOpener.parsedFeatures
     const webPreferences = { ...SAFE_POPUP_WINDOW_OPTIONS.webPreferences, session: guest.session }
-    const httpReferrer = !noOpener.suppressReferrer && input.referrer?.url ? input.referrer : null
+    const { httpReferrer } = noOpener
     const base = input.baseOptions ?? { ...safe, webPreferences }
     const init = httpReferrer ? { initialLoadOptions: { httpReferrer } } : {}
-    const opts: Opts = { ...base, ...bounds, showWhenAppActive, loadInitialUrl: true, ...init }
+    const placed = { ...base, ...bounds, openerPage: guest }
+    const opts: Opts = { ...placed, showWhenAppActive, loadInitialUrl: true, ...init }
     const open = input.openDirect ?? ((o) => void (input.hasOwner() && input.createChildWindow(o)))
     setImmediate(() => {
       try {
@@ -104,7 +111,8 @@ export function buildManagedGuestChildPopupResponse(
   // Restrict page-requested chrome so native popups remain verifiable and escapable.
   const childOpts = (o: PopupChildWindowOptions): PopupChildWindowOptions => {
     const webPreferences = { ...o.webPreferences, session: guest.session }
-    return input.baseOptions ? o : { ...o, ...hidden, showWhenAppActive, webPreferences }
+    const placed = { ...o, openerPage: guest }
+    return input.baseOptions ? placed : { ...placed, ...hidden, showWhenAppActive, webPreferences }
   }
   return {
     action: 'allow',

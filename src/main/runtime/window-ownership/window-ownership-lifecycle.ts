@@ -1,30 +1,35 @@
+import { splitWorktreeId } from '#shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import {
-  EMPTY_WORKSPACE_MEMBERSHIP_ROOTS,
-  resolveWindowClaimMembershipRoots
-} from '../../../shared/window-ownership/project-membership-roots'
+  getExecutionHostIdFromWorktreeHostIdentity,
+  getWorktreeIdFromHostIdentity,
+  parseWorktreeHostIdentity
+} from '#shared/worktree/host-qualified-identity'
 import {
   dropAllBotClaims,
   dropClaimsForItemGone,
   pruneStaleClaimsForRows,
   releaseWindowClaims,
   type ItemGoneEvent
-} from '../../../shared/window-ownership/window-claim-mutations'
-import type { RestoredWindowClaimRecord } from '../../../shared/window-ownership/window-claim-restore'
+} from '#shared/window-ownership/window-claim-mutations'
+import {
+  isWindowClaimRestorable,
+  type RestoreCatalogSnapshot,
+  type RestoredWindowClaimRecord
+} from '#shared/window-ownership/window-claim-restore'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   cloneWindowClaim,
-  hasMembershipClaim,
+  workspaceIdentityOf,
   type WindowClaims,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import {
-  desiredOwners,
-  diffWorkspaceOwners
-} from '../../../shared/window-ownership/window-owner-resolution'
+} from '#shared/window-ownership/window-claims'
+import { diffWorkspaceOwners } from '#shared/window-ownership/window-owner-resolution'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
+import { planWindowMembership } from './window-ownership-membership'
 import { normalizeMembershipInput } from './window-ownership-validation'
 import { groupOwnersOfClaims } from './window-group-ownership'
 import type { WindowGroupOwnership } from './window-group-service'
@@ -32,16 +37,21 @@ import type { WindowGroupOwnership } from './window-group-service'
 export function applyRestoreReserveToState(
   state: WindowOwnershipState,
   ports: WindowOwnershipPorts,
-  restorable: readonly RestoredWindowClaimRecord[]
+  restorable: readonly RestoredWindowClaimRecord[],
+  catalog: RestoreCatalogSnapshot,
+  owners?: Readonly<Record<string, string>>
 ): void {
   const windowClaims: WindowClaims[] = []
   state.claimsByWindow.clear()
   state.claimByItem.clear()
   state.viewsByWindow.clear()
   state.applied.clear()
+  state.reservedOwners.clear()
+  state.claimByWorkspace.clear()
   state.appliedGroups.clear()
   state.windowNumberByKey.clear()
   state.parentWindowKeyByWindow.clear()
+  state.nesting = {}
   for (const record of restorable) {
     const claims = record.payload.claims.map(cloneWindowClaim)
     state.claimsByWindow.set(record.windowKey, claims)
@@ -53,18 +63,47 @@ export function applyRestoreReserveToState(
     windowClaims.push({ windowKey: record.windowKey, claims })
   }
   if (windowClaims.length === 0) {
-    state.syncHasClaims()
+    if (owners) {
+      state.publishStateChanged(ports)
+    } else {
+      state.syncHasClaims()
+    }
     return
   }
-  const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
-  const roots = hasMembershipClaim(windowClaims)
-    ? resolveWindowClaimMembershipRoots(membershipInput, windowClaims)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  state.syncParentWindowKeys(roots)
-  state.applied = desiredOwners(windowClaims, rows, roots)
-  // §8 step 2: reserve claimed groups too, so the owner never draws or attaches a claimed tab.
+  for (const [raw, key] of Object.entries(owners ?? {})) {
+    const identity = parseWorktreeHostIdentity(raw)
+    const hostId = getExecutionHostIdFromWorktreeHostIdentity(raw)
+    if (
+      identity &&
+      hostId &&
+      state.claimsByWindow.has(key) &&
+      isWindowClaimRestorable(
+        { kind: 'workspace', hostId, workspaceKey: getWorktreeIdFromHostIdentity(raw) },
+        catalog
+      )
+    ) {
+      state.reservedOwners.set(identity, key)
+    }
+  }
+  const { membershipInput } = normalizeMembershipInput(ports.catalog.getMembershipInput())
+  const plan = planWindowMembership(windowClaims, membershipInput, state)
+  state.applied = plan.desired
+  state.rememberAppliedClaims(plan)
+  state.syncParentWindowKeys(plan.roots)
+  // Reserve claimed groups too, so the owner never draws or attaches a claimed tab.
   state.appliedGroups = groupOwnersOfClaims(windowClaims)
+  // A server's first list after a start can lack the workspace.
+  state.awaitingHostLayout.clear()
+  for (const ws of state.appliedGroups.keys()) {
+    if (parseExecutionHostId(getExecutionHostIdFromWorktreeHostIdentity(ws))?.kind === 'runtime') {
+      state.awaitingHostLayout.add(ws)
+    }
+  }
   state.publishStateChanged(ports)
+  // A backend may already have subscribers when saved windows arrive from the desktop.
+  if (state.appliedGroups.size) {
+    ports.layout.publishOwnerChange([...state.appliedGroups.keys()])
+  }
 }
 
 function commitImmediateNewProjectWorkspaces(
@@ -102,7 +141,7 @@ function commitImmediateNewProjectWorkspaces(
 }
 
 /**
- * Synchronous fast-path (F8): newly created workspaces in a live popped-out project that have no
+ * Synchronous fast-path: newly created workspaces in a live popped-out project that have no
  * prior `applied` owner and no bound PTYs commit immediately without a main-window quiesce await.
  * Returns true if any non-immediate changes or stale claims still need async reconciliation.
  */
@@ -115,11 +154,10 @@ export function reconcileNewProjectWorkspacesSync(
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const roots = hasMembershipClaim(pruned.windows)
-    ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
+  const plan = planWindowMembership(pruned.windows, membershipInput, state)
+  const diff = diffWorkspaceOwners(state.applied, plan.desired)
   const committedCount = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
+  state.rememberAppliedClaims(plan, diff)
   const hasRemainingLiveChange =
     diff.changes.length > committedCount &&
     diff.changes.some(
@@ -137,11 +175,14 @@ export async function runFinishRestore(params: {
   readonly quiesceTimeoutMs: number
   readonly registeredWindowKeys?: ReadonlySet<string>
   readonly groups?: WindowGroupOwnership
-}): Promise<void> {
+}): Promise<boolean> {
   const { state, ports, quiesceTimeoutMs, registeredWindowKeys } = params
-  state.restoredRecordsByKey.clear()
+  // Only the backend gets another finish request with the desktop's live window list.
+  if (!state.frozenForQuit || !registeredWindowKeys) {
+    state.restoredRecordsByKey.clear()
+  }
   if (state.frozenForQuit) {
-    return
+    return false
   }
   const registered = registeredWindowKeys ?? new Set(ports.windows.listRegisteredWindowKeys())
   const missingKeys: string[] = []
@@ -177,10 +218,11 @@ export async function runFinishRestore(params: {
       skipCloseWindows: true
     })
   }
-  // Reconcile restored project windows whose rows arrived before they opened (F2).
+  // Reconcile restored project windows whose rows arrived before they opened.
   await runMembershipReconcile({ state, ports, quiesceTimeoutMs })
-  // §8 step 3: claims on groups the read layout no longer has drop.
+  // Claims on groups the read layout no longer has drop.
   params.groups?.noteLayoutCommitted()
+  return true
 }
 
 export async function runItemGoneMutation(params: {
@@ -190,6 +232,18 @@ export async function runItemGoneMutation(params: {
   readonly quiesceTimeoutMs: number
 }): Promise<void> {
   const { state, ports, item, quiesceTimeoutMs } = params
+  if (item.kind === 'workspace') {
+    state.reservedOwners.delete(workspaceIdentityOf(item.hostId, item.workspaceKey))
+  } else if (item.kind === 'project') {
+    for (const ws of state.reservedOwners.keys()) {
+      if (
+        getExecutionHostIdFromWorktreeHostIdentity(ws) === item.hostId &&
+        splitWorktreeId(getWorktreeIdFromHostIdentity(ws))?.repoId === item.repoId
+      ) {
+        state.reservedOwners.delete(ws)
+      }
+    }
+  }
   if (state.claimsByWindow.size === 0) {
     return
   }
@@ -250,13 +304,12 @@ export async function runMembershipReconcile(params: {
   }
   const { membershipInput, rows } = normalizeMembershipInput(ports.catalog.getMembershipInput())
   const pruned = pruneStaleClaimsForRows(state.currentWindowClaims(), rows)
-  const roots = hasMembershipClaim(pruned.windows)
-    ? resolveWindowClaimMembershipRoots(membershipInput, pruned.windows)
-    : EMPTY_WORKSPACE_MEMBERSHIP_ROOTS
-  const parentChanged = state.syncParentWindowKeys(roots)
-  const diff = diffWorkspaceOwners(state.applied, desiredOwners(pruned.windows, rows, roots))
-  // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce (F8/R3).
+  const plan = planWindowMembership(pruned.windows, membershipInput, state)
+  const parentChanged = state.syncParentWindowKeys(plan.roots)
+  const diff = diffWorkspaceOwners(state.applied, plan.desired)
+  // Commit brand-new PTY-less workspaces in a live popped-out project synchronously without quiesce.
   const committedImmediate = commitImmediateNewProjectWorkspaces(state, ports, diff.changes)
+  state.rememberAppliedClaims(plan, diff)
   const hasRemainingLiveChange =
     diff.changes.length > committedImmediate &&
     diff.changes.some(
@@ -271,7 +324,7 @@ export async function runMembershipReconcile(params: {
     }
     return
   }
-  await executeClaimMutationReconcile({
+  const committed = await executeClaimMutationReconcile({
     state,
     ports,
     mutate: (current) => {
@@ -281,4 +334,7 @@ export async function runMembershipReconcile(params: {
     reason: 'reparent',
     quiesceTimeoutMs
   })
+  if (!committed.ok && parentChanged) {
+    state.publishStateChanged(ports)
+  }
 }

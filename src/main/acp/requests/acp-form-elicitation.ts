@@ -12,38 +12,21 @@ import {
 } from '../../native-chat/agent-session-journal/item-lifecycle/journal-prompt-body-bounds'
 import { pendingAcpResolution, type AcpRequestPresentation } from '../acp-dialects/acp-dialect'
 import { AcpRpcError } from '../transport/acp-errors'
+import {
+  OTHER_CHOICE,
+  choiceList,
+  fieldChoices,
+  listedChoiceCount,
+  propertySchema,
+  unsupportedForm,
+  type Choice,
+  type Property
+} from './acp-form-field-choices'
 
 export const ACP_FORM_ELICITATION_METHOD = 'elicitation/create'
 const OTHER_SUFFIXES = ['__other', '_custom', '_other'] as const
-// A choice field listing this value takes its text from `<key>_other` (Droid's AskUser).
-const OTHER_CHOICE = 'other'
 const NOT_SHOWN_ANSWER = `Not shown to the user: Orca shows at most ${MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS} questions at once. Ask again.`
 
-const choiceSchema = lazyZodSchema(() =>
-  z.looseObject({
-    const: z.string(),
-    title: z.string().optional(),
-    description: z.string().optional()
-  })
-)
-const propertySchema = lazyZodSchema(() =>
-  z.looseObject({
-    type: z.enum(['string', 'boolean', 'array', 'number', 'integer']),
-    title: z.string().optional(),
-    description: z.string().optional(),
-    format: z.string().optional(),
-    default: z.unknown().optional(),
-    minLength: z.number().optional(),
-    enum: z.array(z.string()).optional(),
-    oneOf: z.array(choiceSchema).optional(),
-    items: z
-      .looseObject({
-        enum: z.array(z.string()).optional(),
-        anyOf: z.array(choiceSchema).optional()
-      })
-      .optional()
-  })
-)
 const formSchema = lazyZodSchema(() =>
   z.object({
     mode: z.literal('form'),
@@ -55,8 +38,6 @@ const formSchema = lazyZodSchema(() =>
   })
 )
 
-type Choice = { value: string; label: string; description?: string }
-type Property = z.infer<typeof propertySchema>
 type Field = {
   key: string
   otherKey?: string
@@ -65,50 +46,54 @@ type Field = {
   question: AgentJournalQuestion
 }
 
-const unsupportedForm = () => new AcpRpcError(-32602, 'Unsupported ACP elicitation form')
-
-// A form field with no choices becomes a text answer; enums and arrays become pickable options.
-function fieldChoices(
-  property: Property,
-  hasOther: boolean,
-  otherChoice: boolean
-): Choice[] | undefined {
-  if (property.type === 'boolean') {
-    return [
-      { value: 'true', label: 'Yes' },
-      { value: 'false', label: 'No' }
-    ]
-  }
-  const listed = choiceList(property)
-  const oneOf = otherChoice ? listed?.filter((choice) => choice.const !== OTHER_CHOICE) : listed
-  const values = property.type === 'array' ? property.items?.enum : property.enum
-  const choices =
-    oneOf?.map((choice) => ({
-      value: choice.const,
-      label: choice.title || choice.const,
-      ...(choice.description ? { description: choice.description } : {})
-    })) ?? values?.map((value) => ({ value, label: value }))
-  if ((choices?.length === 0 && !hasOther) || (property.type === 'array' && !choices)) {
-    throw unsupportedForm()
-  }
-  return choices
-}
-
 function isNumberField(property: Property): boolean {
   return property.type === 'number' || property.type === 'integer'
 }
 
-function fitsNumberField(property: Property, value: number): boolean {
-  return property.type === 'integer' ? Number.isInteger(value) : Number.isFinite(value)
+// Number() also accepts hexadecimal, binary and octal literals. Only decimal answers belong here.
+const DECIMAL = /^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i
+
+// Conversion can round a fractional answer to an integer, including underflow to zero.
+function hasFractionalDigits(text: string): boolean {
+  const [coefficient = '', exponent = '0'] = text.split(/e/i)
+  const places = (coefficient.split('.')[1]?.length ?? 0) - Number(exponent)
+  return places > 0 && /[1-9]/.test(coefficient.replace('.', '').slice(-places))
 }
 
-// A number field sends its text as a number when it reads as one, otherwise as typed.
+function parseNumberField(property: Property, input: string): number | undefined {
+  const text = input.trim()
+  if (!DECIMAL.test(text)) {
+    return undefined
+  }
+  const value = Number(text)
+  if (
+    (property.type === 'integer' ? !Number.isSafeInteger(value) : !Number.isFinite(value)) ||
+    ((property.type === 'integer' || value === 0) && hasFractionalDigits(text)) ||
+    (typeof property.minimum === 'number' && value < property.minimum) ||
+    (typeof property.maximum === 'number' && value > property.maximum)
+  ) {
+    return undefined
+  }
+  return value
+}
+
+function hasNumberAnswer({ type, minimum, maximum }: Property): boolean {
+  const integer = type === 'integer'
+  const limit = integer ? Number.MAX_SAFE_INTEGER : Number.MAX_VALUE
+  const low = Math.max(typeof minimum === 'number' ? minimum : -limit, -limit)
+  const high = Math.min(typeof maximum === 'number' ? maximum : limit, limit)
+  return integer ? Math.ceil(low) <= Math.floor(high) : low <= high
+}
+
 function textFieldValue(property: Property, text: string): number | string {
   if (!isNumberField(property)) {
     return text
   }
-  const value = Number(text)
-  return fitsNumberField(property, value) ? value : text
+  const value = parseNumberField(property, text)
+  if (value === undefined) {
+    throw new AcpRpcError(-32602, `Expected a valid ${property.type} within the requested bounds`)
+  }
+  return value
 }
 
 // A boolean default names its Yes/No choice and an array default every choice it lists.
@@ -120,16 +105,11 @@ function defaultChoiceValues(property: Property): Set<unknown> {
 
 function defaultText(property: Property): { multiline?: true; initialValue?: string } {
   const value = property.default
-  if (typeof value === 'string') {
-    return { multiline: true, initialValue: value }
+  if (isNumberField(property) && (typeof value === 'number' || typeof value === 'string')) {
+    const initialValue = String(value)
+    return parseNumberField(property, initialValue) === undefined ? {} : { initialValue }
   }
-  return isNumberField(property) && typeof value === 'number' && fitsNumberField(property, value)
-    ? { initialValue: String(value) }
-    : {}
-}
-
-function choiceList(p: Property): z.infer<typeof choiceSchema>[] | undefined {
-  return p.type === 'boolean' ? undefined : p.type === 'array' ? p.items?.anyOf : p.oneOf
+  return typeof value === 'string' ? { multiline: true, initialValue: value } : {}
 }
 
 /** The card shows a few fields. An MCP server reads the answer as data, so a form with a field
@@ -215,10 +195,21 @@ export function acpFormElicitationPresentation(
   if (keys.length === 0) {
     throw unsupportedForm()
   }
+  // A choice the card cuts off can't be picked, or typed without a text box. A hidden optional field is left out.
+  const cutsOffChoices = (key: string, index: number): boolean =>
+    (index < MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS || required.has(key)) &&
+    !otherKeys.has(key) &&
+    listedChoiceCount(properties[key]!) > MAX_JOURNAL_PROMPT_OPTIONS
+  if (!writeIns && keys.some(cutsOffChoices)) {
+    throw unsupportedForm()
+  }
   const fields: Field[] = keys.slice(0, MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS).map((key, index) => {
     const property = properties[key]!
     const otherKey = otherKeys.get(key)
     const choices = fieldChoices(property, otherKey !== undefined, otherChoiceKeys.has(key))
+    if (required.has(key) && !choices && isNumberField(property) && !hasNumberAnswer(property)) {
+      throw unsupportedForm()
+    }
     // A text companion already carries typed text, which the choice field's schema would reject.
     const writeIn = writeIns && !otherKey && property.type !== 'boolean'
     const id = `q${index + 1}`

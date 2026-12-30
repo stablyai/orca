@@ -1,4 +1,4 @@
-import type { PtyIpcSurface } from '../pty-host-bindings'
+import type { PtyIpcSurface } from '../../../runtime/terminal/pty/pty-host-bindings'
 
 const PTY_IPC_HANDLE_CHANNELS = [
   'pty:spawn',
@@ -13,6 +13,7 @@ const PTY_IPC_HANDLE_CHANNELS = [
   'pty:getForegroundProcess',
   'pty:inspectProcess',
   'pty:confirmForegroundProcess',
+  'pty:confirmMouseTrackingStale',
   'pty:isCodexOnSharedServer',
   'pty:disableCodexSharedServerAutoStart',
   'pty:stopCodexSharedServer',
@@ -28,6 +29,7 @@ const PTY_IPC_HANDLE_CHANNELS = [
   'pty:clearPendingPaneSerializer',
   'pty:reportRendererSerializerReady',
   'pty:getMainBufferSnapshot',
+  'pty:getPlaceholderImages',
   'pty:sideEffectSnapshot',
   'pty:getRendererDeliveryDebugSnapshot',
   'pty:resetRendererDeliveryDebug',

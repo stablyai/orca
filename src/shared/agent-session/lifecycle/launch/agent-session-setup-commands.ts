@@ -5,6 +5,7 @@ import {
   type AgentStartupShell
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import {
+  isSafeSignInWord,
   isStockSignInProgramOnly,
   renderSignInArgv,
   resolveSignInOverrideHead
@@ -94,6 +95,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://mimo.xiaomi.com/install | bash',
     windowsInstallScript: 'https://mimo.xiaomi.com/install.ps1'
   },
+  {
+    agent: 'minimax-code',
+    loginCommand: ['mcode', 'login'],
+    installCommand:
+      'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
+  },
+  { agent: 'muse', loginCommand: ['muse', 'login'] },
   { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
   {
     agent: 'droid',
@@ -147,6 +155,11 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginEnv: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
     installCommand: 'curl -fsSL https://antigravity.google/cli/install.sh | bash',
     windowsInstallScript: 'https://antigravity.google/cli/install.ps1'
+  },
+  {
+    agent: 'zcode',
+    loginCommand: ['zcode', 'login'],
+    installCommand: 'npm install -g zcode-app-cli'
   }
 ] as const
 
@@ -185,6 +198,39 @@ export function agentSessionSignInCommand(
   return effectiveHead
     ? renderSignInArgv([...effectiveHead, ...argv.slice(1)], options.shell, 'line')
     : renderSignInArgv(argv, options.shell)
+}
+
+const LEADING_ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+/** Formats a custom ACP agent's configured sign-in argv for `shell`; `shell: null` is an unknown Windows shell. */
+export function customAgentSignInCommand(
+  tokens: readonly string[] | null,
+  shell: AgentStartupShell | null
+): string | null {
+  if (!tokens?.length) {
+    return null
+  }
+  const programIndex =
+    shell === 'posix' ? tokens.findIndex((token) => !LEADING_ENV_ASSIGNMENT.test(token)) : 0
+  const program = tokens[programIndex]
+  if (!program || program.startsWith('-')) {
+    return null
+  }
+  if (shell === null) {
+    return renderSignInArgv(tokens, null)
+  }
+  const quoteWord = (word: string): string =>
+    isSafeSignInWord(word, shell) ? word : quoteStartupArg(word, shell)
+  const assignments = tokens.slice(0, programIndex).map((token) => {
+    const valueStart = token.indexOf('=') + 1
+    return token.slice(0, valueStart) + quoteWord(token.slice(valueStart))
+  })
+  // Why: only the program's `~/` is this host's home; in `ssh host ~/bin/x` it is the remote one.
+  return [
+    ...assignments,
+    renderSignInArgv([program], shell, shell === 'posix' ? undefined : 'line'),
+    ...tokens.slice(programIndex + 1).map(quoteWord)
+  ].join(' ')
 }
 
 /** Human-readable command label for the sign-in hint, omitting shell-dispatch wrappers. */

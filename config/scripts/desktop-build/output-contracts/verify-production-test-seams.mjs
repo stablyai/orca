@@ -63,8 +63,13 @@ function formatExcerpt(source, index, symbolLength) {
 
 export function scanFilesForTestSeams(filePaths, symbols = PRODUCTION_TEST_SEAM_SYMBOLS) {
   const violations = []
+  const candidate = new RegExp(symbols.map(RegExp.escape).join('|'))
   for (const file of filePaths) {
     const source = readFileSync(file, 'utf8')
+    if (!candidate.test(source)) {
+      continue
+    }
+    // Report every symbol in declaration order, including overlapping names.
     for (const symbol of symbols) {
       const index = source.indexOf(symbol)
       if (index !== -1) {
@@ -114,7 +119,10 @@ export function verifyProductionTestSeamsInTarget(
       )
       .join('\n')
     throw new Error(
-      `[production-test-seams] ${label}: found ${violations.length} test-only seam(s) in shipped production JS:\n${details}`
+      `[production-test-seams] ${label}: found ${violations.length} test-only seam(s) in shipped production JS:\n${details}\n` +
+        'Keep the code inside a check for the modes that need it, such as ' +
+        "`if (import.meta.env.MODE === 'test') { ... }`, or use `&&` for a value. " +
+        'Code after an early return can still ship, with its imports.'
     )
   }
   console.log(

@@ -26,7 +26,7 @@ export function startOutcomeReportIdFor(
   ) {
     return undefined
   }
-  const dispatch = db.getDispatchContextById(target.dispatch.id)
+  const dispatch = db.dispatches.getDispatchContextById(target.dispatch.id)
   // Start outcomes are always escalations, the type delivery judges them as.
   return dispatch && sendsAsDispatchWorker(db, dispatch, senderParty(stop.from, db), 'escalation')
     ? startOutcomeReportId(dispatch.id)

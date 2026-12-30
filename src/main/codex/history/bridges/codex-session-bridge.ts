@@ -1,24 +1,16 @@
-import {
-  existsSync,
-  lstatSync,
-  mkdirSync,
-  readFileSync,
-  readlinkSync,
-  renameSync,
-  rmSync
-} from 'node:fs'
-import { dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
+import { lstatSync, readFileSync } from 'node:fs'
+import { stat } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, normalize, relative, sep } from 'node:path'
 import {
   getOrcaManagedCodexHomePath,
-  getSystemCodexHomePath
+  getSystemCodexHomePath,
+  resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
-import { listCodexSessionJsonlFilesIncrementally } from '../rollouts/codex-session-file-listing'
-import { linkCodexSessionFile, tryHardlinkCodexSessionFile } from '../rollouts/codex-session-link'
+import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import type { CodexSessionBridgeIncrementalOptions } from '../rollouts/codex-session-file-listing'
 import { legacyCopyLocks } from './codex-legacy-session-copy-lock-holder'
 import {
   protectLegacySessionCopy,
-  settleLegacySessionCopyName,
   swapLegacySessionCopy,
   type LegacySessionCopyReadBudget
 } from './codex-legacy-session-copy'
@@ -27,6 +19,12 @@ import {
   parseLegacyCopiedSessionMarker,
   type LegacyCopiedSessionMarker
 } from './codex-legacy-session-copy-marker'
+import {
+  bridgeSystemCodexSessionFile,
+  normalizeMarkerName,
+  readManagedDirectorySnapshot,
+  type ManagedDirectorySnapshot
+} from './codex-session-bridge-target'
 
 // Legacy copies a background pass may read to check them against their sources.
 const LEGACY_COPY_READ_BUDGET_BYTES = 64 * 1024 * 1024
@@ -70,62 +68,63 @@ export async function syncSystemCodexSessionsIntoManagedHomeIncrementally(
   sourceCodexHomePath?: string
 ): Promise<CodexSessionBridgeSummary> {
   const systemSessionsRoot = join(sourceCodexHomePath || getSystemCodexHomePath(), 'sessions')
-  if (!existsSync(systemSessionsRoot)) {
+  if (!(await pathExists(systemSessionsRoot))) {
     return { scannedFiles: 0, linkedFiles: 0 }
   }
 
-  const managedHome = getOrcaManagedCodexHomePath()
+  const managedHome = resolveOrcaManagedCodexHomePath()
   const managedSessionsRoot = join(managedHome, 'sessions')
   const summary: CodexSessionBridgeSummary = { scannedFiles: 0, linkedFiles: 0 }
   const readBudget: LegacySessionCopyReadBudget = {
     bytes: LEGACY_COPY_READ_BUDGET_BYTES,
     limit: LEGACY_COPY_READ_BUDGET_BYTES
   }
-  const hasLegacyCopies = existsSync(join(managedHome, '.orca-session-copies'))
+  const hasLegacyCopies = await pathExists(join(managedHome, '.orca-session-copies'))
+  let currentDir: ManagedDirectorySnapshot | null = null
   try {
-    for await (const systemSessionFilePath of listCodexSessionJsonlFilesIncrementally(
+    for await (const sourcePath of listCodexSessionRolloutFilesIncrementally(
       systemSessionsRoot,
       options
     )) {
       summary.scannedFiles += 1
-      const relativePath = relative(systemSessionsRoot, systemSessionFilePath)
-      const managedSessionFilePath = join(managedSessionsRoot, relativePath)
-      let bridged: boolean | 'existing' | 'missing'
-      let mayBeMovedAside = hasLegacyCopies
-      do {
-        bridged = bridgeSystemCodexSessionFile(
-          systemSessionFilePath,
-          managedSessionFilePath,
-          relativePath,
-          mayBeMovedAside
+      const relativePath = relative(systemSessionsRoot, sourcePath)
+      const targetPath = join(managedSessionsRoot, relativePath)
+      const managedDir = dirname(targetPath)
+      if (currentDir?.dirPath !== managedDir) {
+        currentDir = await readManagedDirectorySnapshot(
+          managedHome,
+          managedDir,
+          dirname(relativePath),
+          hasLegacyCopies
         )
-        if (bridged === 'missing') {
-          mayBeMovedAside = false
-          const restored = await settleLegacySessionCopyName({ managedHome, relativePath }).then(
-            () => true,
-            (error: unknown) => {
-              console.warn(
-                '[codex-session-bridge] Could not restore a legacy copy moved aside:',
-                error
-              )
-              return false
-            }
-          )
-          // Left for a later pass rather than linking the source over a copy that may be aside.
-          if (!restored) {
-            bridged = false
-          }
-        }
-      } while (bridged === 'missing')
+      }
+      const fileName = basename(targetPath)
+      const hasMarker =
+        hasLegacyCopies &&
+        (currentDir.markerNames === null ||
+          currentDir.markerNames.has(normalizeMarkerName(fileName)))
+      const bridged = await bridgeSystemCodexSessionFile({
+        managedHome,
+        sourcePath,
+        targetPath,
+        relativePath,
+        fileName,
+        currentDir,
+        hasMarker
+      })
       if (bridged === 'existing') {
-        if (hasLegacyCopies && existsSync(legacySessionCopyMarkerPath(managedHome, relativePath))) {
+        if (
+          hasMarker &&
+          (currentDir.markerNames !== null ||
+            (await pathExists(legacySessionCopyMarkerPath(managedHome, relativePath))))
+        ) {
           // Past the read budget a copy waits for a later pass; only its marker is hidden from older builds.
           await (readBudget.exhausted
             ? protectLegacySessionCopy({ managedHome, relativePath })
             : swapLegacySessionCopy({
                 managedHome,
                 relativePath,
-                expectedSourcePath: systemSessionFilePath,
+                expectedSourcePath: sourcePath,
                 readBudget
               }))
         }
@@ -140,80 +139,11 @@ export async function syncSystemCodexSessionsIntoManagedHomeIncrementally(
   return summary
 }
 
-function bridgeSystemCodexSessionFile(
-  systemSessionFilePath: string,
-  managedSessionFilePath: string,
-  relativePath: string,
-  mayBeMovedAside = false
-): boolean | 'existing' | 'missing' {
-  if (existsSync(managedSessionFilePath)) {
-    return (
-      replaceSymlinkSessionBridgeWithHardlink(
-        systemSessionFilePath,
-        managedSessionFilePath,
-        relativePath
-      ) || 'existing'
-    )
-  }
-  // A swap may have stopped with the copy moved aside: linking the source here would hide its bytes.
-  if (mayBeMovedAside) {
-    return 'missing'
-  }
-  mkdirSync(dirname(managedSessionFilePath), { recursive: true })
-  return linkSystemCodexSessionFile(systemSessionFilePath, managedSessionFilePath, relativePath)
-}
-
-function linkSystemCodexSessionFile(
-  sourcePath: string,
-  targetPath: string,
-  relativePath: string
-): boolean {
-  const linked = linkCodexSessionFile(sourcePath, targetPath)
-  if (linked) {
-    clearLegacyCopiedSessionMarker(relativePath)
-  }
-  return linked
-}
-
-function replaceSymlinkSessionBridgeWithHardlink(
-  sourcePath: string,
-  targetPath: string,
-  relativePath: string
-): boolean {
-  let replacementPath: string | null = null
-  try {
-    const targetStat = lstatSync(targetPath)
-    if (!targetStat.isSymbolicLink()) {
-      return false
-    }
-    const linkTarget = readlinkSync(targetPath)
-    const absoluteLinkTarget = isAbsolute(linkTarget)
-      ? linkTarget
-      : join(dirname(targetPath), linkTarget)
-    if (absoluteLinkTarget !== sourcePath) {
-      return false
-    }
-
-    replacementPath = `${targetPath}.orca-link-${process.pid}-${Date.now()}`
-    if (!tryHardlinkCodexSessionFile(sourcePath, replacementPath)) {
-      return false
-    }
-    rmSync(targetPath, { force: true })
-    renameSync(replacementPath, targetPath)
-    clearLegacyCopiedSessionMarker(relativePath)
-    return true
-  } catch (error) {
-    console.warn(
-      '[codex-session-bridge] Failed to replace symlinked Codex session bridge:',
-      sourcePath,
-      error
-    )
-    if (replacementPath) {
-      rmSync(replacementPath, { force: true })
-    }
-  }
-  return false
-}
+const pathExists = (filePath: string): Promise<boolean> =>
+  stat(filePath).then(
+    () => true,
+    () => false
+  )
 
 /** Keep resume scans coherent until legacy copies can be replaced with links. */
 export function getLegacyCopiedCodexSessionBridgeScanPreference(
@@ -273,8 +203,4 @@ function fileStatsMatchMarker(
   const expectedSize = kind === 'source' ? marker.sourceSize : marker.targetSize
   const expectedMtimeMs = kind === 'source' ? marker.sourceMtimeMs : marker.targetMtimeMs
   return stat.size === expectedSize && stat.mtimeMs === expectedMtimeMs
-}
-
-function clearLegacyCopiedSessionMarker(relativePath: string): void {
-  rmSync(legacySessionCopyMarkerPath(getOrcaManagedCodexHomePath(), relativePath), { force: true })
 }

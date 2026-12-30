@@ -27,7 +27,7 @@ export type PendingRuntimePaneCreate = {
   count: number
   promise: Promise<PaneSpawnReservationResult | undefined>
   resolve: () => void
-  /** The terminal the create started, for a view that waited on it (layout-owner build). */
+  /** The terminal the create started, for a view that waited on it. */
   result?: PaneSpawnReservationResult
   operation?: PaneSpawnOperation
 }

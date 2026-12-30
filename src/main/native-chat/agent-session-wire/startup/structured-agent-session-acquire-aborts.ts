@@ -19,12 +19,20 @@ export class StructuredAgentSessionAcquireAborts {
   has(sessionId: string): boolean {
     return (this.inFlight.get(sessionId)?.size ?? 0) > 0
   }
+
+  activeSessionIds(): string[] {
+    return [...this.inFlight].flatMap(([id, waits]) => (waits.size > 0 ? [id] : []))
+  }
   private readonly inFlight = new Map<
     string,
     Set<{ controller: AbortController; handover: boolean; goal: boolean; bound?: () => boolean }>
   >()
   /** Starts admitted after quit must begin aborted. */
   private quitReason: Error | null = null
+
+  get quitting(): boolean {
+    return this.quitReason !== null
+  }
 
   /** End each handle when its own wait settles. */
   begin(

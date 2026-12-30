@@ -10,6 +10,9 @@ const FULL_DIFF_TEXT_LIMIT = 256 * 1024
 const FULL_DIFF_EDIT_LIMIT = 1024
 const SPAN_TEXT_LIMIT = 64 * 1024
 const SPAN_EDIT_LIMIT = 256
+// A few distant edits can span most of a large file. Bound the search more tightly for those spans.
+const WIDE_SPAN_TEXT_LIMIT = 512 * 1024
+const WIDE_SPAN_EDIT_LIMIT = 64
 const DIFF_TIMEOUT_MS = 25
 const SCAN_CHUNK = 4096
 
@@ -44,17 +47,29 @@ function linesBefore(text: string, index: number): number {
   return count
 }
 
+type PatchBudget = { fullDiffTextLimit: number; timeoutMs: number }
+
+const TIMELINE_PATCH_BUDGET: PatchBudget = {
+  fullDiffTextLimit: FULL_DIFF_TEXT_LIMIT,
+  timeoutMs: DIFF_TIMEOUT_MS
+}
+
 /** Patch for an edit: the full diff of small texts, otherwise only the lines between shared ends.
  *  A null oldText is a new file, a `/dev/null` old side over one whole-file hunk. */
-export function boundedPatch(path: string, oldText: string | null, newText: string): string {
+export function boundedPatch(
+  path: string,
+  oldText: string | null,
+  newText: string,
+  { fullDiffTextLimit, timeoutMs }: PatchBudget = TIMELINE_PATCH_BUDGET
+): string {
   if (oldText === null) {
     return `--- /dev/null\n+++ ${path}\n${replacementHunk('', newText)}`
   }
-  if (oldText.length + newText.length <= FULL_DIFF_TEXT_LIMIT) {
+  if (oldText.length + newText.length <= fullDiffTextLimit) {
     return (
       createPatch(path, oldText, newText, undefined, undefined, {
         maxEditLength: FULL_DIFF_EDIT_LIMIT,
-        timeout: DIFF_TIMEOUT_MS
+        timeout: timeoutMs
       }) ?? replacementPatch(path, oldText, newText)
     )
   }
@@ -85,8 +100,9 @@ export function boundedPatch(path: string, oldText: string | null, newText: stri
     end = lineEnd(oldText, end)
   }
   const newEnd = newIndex(end)
+  const spanLength = end - start + (newEnd - start)
   const patch =
-    end - start + (newEnd - start) <= SPAN_TEXT_LIMIT
+    timeoutMs > 0 && spanLength <= WIDE_SPAN_TEXT_LIMIT
       ? structuredPatch(
           path,
           path,
@@ -96,8 +112,8 @@ export function boundedPatch(path: string, oldText: string | null, newText: stri
           undefined,
           {
             context: PATCH_CONTEXT_LINES,
-            maxEditLength: SPAN_EDIT_LIMIT,
-            timeout: DIFF_TIMEOUT_MS
+            maxEditLength: spanLength <= SPAN_TEXT_LIMIT ? SPAN_EDIT_LIMIT : WIDE_SPAN_EDIT_LIMIT,
+            timeout: timeoutMs
           }
         )
       : undefined

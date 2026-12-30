@@ -13,7 +13,7 @@ import type { PersistedUIWriteBaseline } from '../../store/slices/ui/persisted-u
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { livePaneKeysToRetain } from '@/store/slices/ui/hydrate-chat-read-marks'
-import { getStructuredAgentSessionTabsByPaneKey } from '@/components/native-chat/session/status/structured-agent-session-tabs'
+import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
 import { noteActivityMarkPatchInFlight } from '@/store/slices/ui/activity-mark-write-rebase'
 import { getActiveWebEnvironmentOrNull } from '@/web/runtime/client/web-active-environment-ref'

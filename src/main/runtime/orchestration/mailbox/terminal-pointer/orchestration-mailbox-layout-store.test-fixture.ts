@@ -1,6 +1,6 @@
 import { vi } from 'vitest'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
-import { announceSessionWrites } from '../../../terminal/layout/profile-session-store.test-fixture'
+import { partialRuntimeStore } from '../../../construction/test-context/runtime-store-partial-fixture'
 
 export const MAILBOX_REPO = {
   id: 'repo-mailbox',
@@ -12,7 +12,8 @@ export const MAILBOX_REPO = {
 
 /** Keep main-owned pane bindings in the fixture's session layout. */
 export function mailboxLayoutStore(): RuntimeStore {
-  const store: RuntimeStore = {
+  return partialRuntimeStore({
+    getProjects: () => [],
     getRepos: () => [MAILBOX_REPO],
     getRepo: (id) => (id === MAILBOX_REPO.id ? MAILBOX_REPO : undefined),
     addRepo: vi.fn<RuntimeStore['addRepo']>(),
@@ -30,8 +31,5 @@ export function mailboxLayoutStore(): RuntimeStore {
       branchPrefix: 'none',
       branchPrefixCustom: ''
     })
-  }
-  // Session writes notify main, as the profile store does, so saved sleep records reach it.
-  announceSessionWrites(store)
-  return store
+  })
 }

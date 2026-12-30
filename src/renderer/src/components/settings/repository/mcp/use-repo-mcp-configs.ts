@@ -1,21 +1,21 @@
 // A repo's MCP config files on its host: read, opened in the editor, or a starter created. The
 // Repository settings sections that list them (MCP configs, MCP servers) share it.
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
-import { composeWorktreeId, getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { composeWorktreeId, getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   getWorktreeExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   canInspectLocalMcpConfigRoot,
   inspectMcpConfigContent,
   MCP_CONFIG_CANDIDATES,
   MCP_STARTER_CONFIG
-} from '../../../../../../shared/mcp/configuration/mcp-config'
+} from '#shared/mcp/configuration/mcp-config'
 import { useAppStore } from '../../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useAppStoreWithHostStatuses } from '../../../../store/slices/runtime-status/views/use-runtime-status-view'
@@ -36,11 +36,11 @@ import { writeRuntimeFile } from '@/runtime/files/mutations/runtime-file-mutatio
 import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
-} from '../../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
 import { appStoreActions } from '@/store/actions'
 
@@ -213,16 +213,16 @@ export function useRepoMcpConfigs(repo: Repo) {
   ])
 
   const clearCreateConfirmResetTimer = useCallback((): void => {
-    if (createConfirmResetTimerRef.current !== null) {
-      window.clearTimeout(createConfirmResetTimerRef.current)
-      createConfirmResetTimerRef.current = null
-    }
+    window.clearTimeout(createConfirmResetTimerRef.current ?? undefined)
+    createConfirmResetTimerRef.current = null
   }, [])
 
-  useEffect(() => {
-    void loadConfigs()
+  useEffect(() => void loadConfigs(), [loadConfigs])
+
+  useLayoutEffect(() => {
+    setCreateConfirm(false)
     return clearCreateConfirmResetTimer
-  }, [clearCreateConfirmResetTimer, loadConfigs])
+  }, [clearCreateConfirmResetTimer, targetHostId, targetWorktreeId, targetRootPath])
 
   const openConfigFile = (filePath: string, relativePath: string): void => {
     setActiveWorktree(targetWorktreeId, targetHostId)
@@ -315,5 +315,3 @@ export function useRepoMcpConfigs(repo: Repo) {
     handleCreateStarter
   }
 }
-
-export type RepoMcpConfigs = ReturnType<typeof useRepoMcpConfigs>

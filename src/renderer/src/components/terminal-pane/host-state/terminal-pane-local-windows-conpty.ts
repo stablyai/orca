@@ -94,6 +94,19 @@ export function isTerminalPaneLocalWindowsConpty({
   })
 }
 
+/** A running agent, not a shell prompt, reads what this pane is sent. */
+export function isTerminalPaneInputReadByAgent(
+  state: Pick<TerminalTabShellState, 'paneForegroundAgentByPaneKey' | 'agentStatusByPaneKey'>,
+  paneKey: string
+): boolean {
+  const foreground = state.paneForegroundAgentByPaneKey?.[paneKey]
+  if (foreground?.agent && !foreground.shellForeground) {
+    return true
+  }
+  const hookRow = state.agentStatusByPaneKey?.get(paneKey)
+  return hookRow !== undefined && hookRow.state !== 'done'
+}
+
 export function isTerminalPaneWindowsCmdPrompt(
   args: TerminalPaneConptyArgs & {
     paneKey: string
@@ -101,15 +114,7 @@ export function isTerminalPaneWindowsCmdPrompt(
     isWindowsTerminalHost?: boolean
   }
 ): boolean {
-  if (args.isAlternateBuffer) {
-    return false
-  }
-  const foreground = args.state.paneForegroundAgentByPaneKey?.[args.paneKey]
-  if (foreground?.agent && !foreground.shellForeground) {
-    return false
-  }
-  const hookRow = args.state.agentStatusByPaneKey?.get(args.paneKey)
-  if (hookRow && hookRow.state !== 'done') {
+  if (args.isAlternateBuffer || isTerminalPaneInputReadByAgent(args.state, args.paneKey)) {
     return false
   }
   const tabShellOverride = args.state.tabsByWorktree[args.worktreeId]?.find(
