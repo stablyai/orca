@@ -1,5 +1,6 @@
 // Drains a Telegram bot's owed replies: every page, one post per answer, resumable after a failure.
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import type { Bot } from '../../shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { dropStaleBindingReplies } from '../local-connectors/disconnect-replies'
@@ -230,8 +231,10 @@ async function drainAnswer(
       group.map((r) => r.deliveryId),
       refusal
     )
-  const ack = () =>
-    p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
+  const ack = async () => {
+    await p.journal.sent(group.map((r) => ({ account: r.account, deliveryId: r.deliveryId })))
+    localItemCards()?.replySent(first.account, externalId)
+  }
   try {
     const botName = p.getBot()?.name ?? 'Orca'
     const sentence =

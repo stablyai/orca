@@ -31,6 +31,7 @@ const OP_MARK_REACH: Record<BotItemsOp, BotItemMarkReach> = {
   slackIntentsOpen: 'none',
   slackIntentsForItem: 'none',
   ackSlackIntent: 'none',
+  setSlackIntentCard: 'none',
   retireSlackIntents: 'none',
   reconcileSlackIntents: 'none',
   linkedDispatchRefs: 'none',
