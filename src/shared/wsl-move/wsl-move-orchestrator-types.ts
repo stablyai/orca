@@ -130,6 +130,11 @@ export type WslMoveOrchestratorRecord = {
    * move starts.
    */
   oneMoreTryUsed?: true | 'cut-off'
+  /**
+   * Orca's own move that lost its host after pausing terminals: a failed try once the host says it
+   * committed nothing, whatever states lay between.
+   */
+  lostMove?: string
   /** Failures that paused nothing since the last finished move, whatever states lay between. */
   /** `hostSetup`: every one of them was a host that could not be set up. */
   failing?: { tries: number; since: number; last: number; hostSetup?: true }
