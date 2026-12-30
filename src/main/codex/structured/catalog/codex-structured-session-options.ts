@@ -31,11 +31,13 @@ export function reportedCodexSessionOptions(
     session.options.get('effort') ??
     (model === session.reportedOptions.model ? session.reportedOptions.effort : undefined)
   const serviceTier = session.options.get('serviceTier')
+  const cyberAccessProgram = session.options.get('cyberAccessProgram')
   return {
     model,
     reportedPermissionMode: session.reportedOptions.reportedPermissionMode,
     ...(effort ? { effort } : {}),
-    ...(serviceTier ? { serviceTier } : {})
+    ...(serviceTier ? { serviceTier } : {}),
+    ...(cyberAccessProgram ? { cyberAccessProgram } : {})
   }
 }
 
@@ -57,13 +59,19 @@ function composeLiveCodexCatalog(
   session: CodexSession,
   listing: ReturnType<typeof codexSessionCapabilities>
 ): CodexSessionOptionCatalog {
-  const { model, effort: applied, serviceTier } = session.appliedTurnOptions ?? {}
+  const {
+    model,
+    effort: applied,
+    serviceTier,
+    cyberAccessProgram
+  } = session.appliedTurnOptions ?? {}
   const effort = inheritedCodexEffort(session.catalogAccess, model, applied)
   const catalog = composeCodexSessionOptionCatalog(listing, {
     current: {
       ...(model ? { model } : {}),
       ...(effort ? { effort } : {}),
-      ...(serviceTier ? { serviceTier } : {})
+      ...(serviceTier ? { serviceTier } : {}),
+      ...(cyberAccessProgram ? { cyberAccessProgram } : {})
     },
     ...(serviceTier ? { reportedServiceTier: serviceTier, reportedServiceTierKnown: true } : {})
   })

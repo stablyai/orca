@@ -31,6 +31,7 @@ const PLAIN_FIELDS = [
   'ultracode',
   'fastMode',
   'serviceTier',
+  'cyberAccessProgram',
   'interactionMode',
   'toolName',
   'toolInput',

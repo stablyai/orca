@@ -14,6 +14,16 @@ const PIECES: Record<NativeChatSessionOptionCopyId, (values?: { value0: string }
   effort: () => translate('components.native-chat.composer.effort', 'Effort'),
   fastMode: () => translate('components.native-chat.composer.fastMode', 'Fast mode'),
   speed: () => translate('components.native-chat.composer.speed', 'Speed'),
+  cyberAccessProgram: () =>
+    translate('components.native-chat.composer.cyberAccessProgram', 'Daybreak'),
+  daybreakBlue: () =>
+    translate('components.native-chat.composer.optionValue.daybreakBlue', 'Daybreak Blue'),
+  daybreakRed: () =>
+    translate('components.native-chat.composer.optionValue.daybreakRed', 'Daybreak Red'),
+  daybreakBlueShort: () =>
+    translate('components.native-chat.composer.optionValueShort.daybreakBlue', 'Blue'),
+  daybreakRedShort: () =>
+    translate('components.native-chat.composer.optionValueShort.daybreakRed', 'Red'),
   thinking: () => translate('components.native-chat.composer.thinking', 'Thinking'),
   standard: () => translate('components.native-chat.composer.optionValue.standard', 'Standard'),
   none: () => translate('components.native-chat.composer.optionValue.none', 'None'),

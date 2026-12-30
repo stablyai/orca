@@ -1,6 +1,12 @@
 import type { AgentSessionUnavailable } from './failures/agent-session-availability'
 import type { AgentSessionModelOption } from './options/model-catalog/agent-session-model-option'
 
+export type AgentSessionOptionChoice = {
+  value: string
+  label: string
+  description?: string
+}
+
 export type AgentSessionFastModeState = 'off' | 'cooldown' | 'on'
 
 export type AgentSessionFastModeSupport = {

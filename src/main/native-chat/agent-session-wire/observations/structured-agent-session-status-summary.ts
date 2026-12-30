@@ -81,6 +81,7 @@ export function structuredAgentSessionStatusSummary({
   const ultracode = record?.options?.ultracode
   const fastMode = record?.options?.fastMode
   const serviceTier = record?.options?.serviceTier
+  const cyberAccessProgram = record?.options?.cyberAccessProgram
   const interactionMode = record?.options?.interactionMode
   const fallbackModel = session.child
     ? structuredAgentSessionRuntimeFallbackModel(session.child)
@@ -142,6 +143,7 @@ export function structuredAgentSessionStatusSummary({
     ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
+    ...(cyberAccessProgram ? { cyberAccessProgram } : {}),
     ...(isAgentSessionInteractionMode(interactionMode) ? { interactionMode } : {}),
     ...(record?.stagedTargetSelection
       ? { stagedTargetSelection: record.stagedTargetSelection }
@@ -258,6 +260,7 @@ export function renamedStructuredStatusSummary(
     ultracode: prevUltracode,
     fastMode: prevFastMode,
     serviceTier: prevServiceTier,
+    cyberAccessProgram: prevCyberAccessProgram,
     interactionMode: prevInteractionMode,
     stagedTargetSelection: prevStagedTargetSelection,
     ...rest
@@ -269,6 +272,7 @@ export function renamedStructuredStatusSummary(
   const ultracode = record ? record.options?.ultracode : prevUltracode
   const fastMode = record ? record.options?.fastMode : prevFastMode
   const serviceTier = record ? record.options?.serviceTier : prevServiceTier
+  const cyberAccessProgram = record ? record.options?.cyberAccessProgram : prevCyberAccessProgram
   const interactionMode = record
     ? isAgentSessionInteractionMode(record.options?.interactionMode)
       ? record.options.interactionMode
@@ -284,6 +288,7 @@ export function renamedStructuredStatusSummary(
     ...(ultracode ? { ultracode } : {}),
     ...(fastMode ? { fastMode } : {}),
     ...(serviceTier ? { serviceTier } : {}),
+    ...(cyberAccessProgram ? { cyberAccessProgram } : {}),
     ...(interactionMode ? { interactionMode } : {}),
     ...(stagedTargetSelection ? { stagedTargetSelection } : {})
   }

@@ -90,7 +90,8 @@ export function confirmedCurrentOptions(
     key === 'effort' ||
     key === 'ultracode' ||
     key === 'fastMode' ||
-    key === 'serviceTier'
+    key === 'serviceTier' ||
+    key === 'cyberAccessProgram'
       ? current[key] === reported[key]
       : false
   )

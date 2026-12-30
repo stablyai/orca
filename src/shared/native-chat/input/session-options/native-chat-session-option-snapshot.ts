@@ -94,9 +94,9 @@ function optionDescriptor(args: {
   const showDefault = !tracked && (cliStatesDefault || (mode === 'draft' && !modelIsCliDefault))
   const valueSource = tracked?.source ?? (showDefault ? 'default' : 'unknown')
   if (option.kind.type === 'select') {
-    // Speed offers only the tiers the model lists, as Codex does; a config-only tier still runs.
+    // Speed and Daybreak offer only the choices the model lists.
     const choices =
-      option.id === 'serviceTier'
+      option.id === 'serviceTier' || option.id === 'cyberAccessProgram'
         ? [...option.kind.choices]
         : choiceWithCurrent(option.kind.choices, tracked)
     if (choices.length <= 1) {

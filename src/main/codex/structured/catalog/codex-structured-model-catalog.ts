@@ -2,6 +2,7 @@ import type { AgentSessionOptionChoice } from '../../../../shared/agent-session/
 import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
 import { effectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
+import { effectiveCyberAccessProgram } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-cyber-access-program'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import {
   assertStructuredAgentResolutionCurrent,
@@ -13,6 +14,7 @@ import {
   codexFastModeOfServiceTier,
   codexFastModeSupport,
   codexFastServiceTier,
+  readCodexCyberAccessPrograms,
   readCodexServiceTiers
 } from './codex-structured-service-tier'
 import {
@@ -74,6 +76,7 @@ function modelOption(value: unknown): AgentSessionModelOption | null {
         .filter((choice): choice is AgentSessionOptionChoice => choice !== null)
     : []
   const serviceTiers = readCodexServiceTiers(row)
+  const cyberAccessPrograms = readCodexCyberAccessPrograms(row)
   return {
     id,
     label,
@@ -88,7 +91,8 @@ function modelOption(value: unknown): AgentSessionModelOption | null {
       : {}),
     ...(serviceTiers
       ? { serviceTiers, supportsFastMode: codexFastServiceTier({ serviceTiers }) !== undefined }
-      : {})
+      : {}),
+    ...(cyberAccessPrograms !== undefined ? { cyberAccessPrograms } : {})
   }
 }
 
@@ -250,7 +254,7 @@ export async function fetchCodexModelCatalogListing(input: {
 export function composeCodexSessionOptionCatalog(
   listing: CodexModelCatalogListing,
   input: {
-    current: { model?: string; effort?: string; serviceTier?: string }
+    current: { model?: string; effort?: string; serviceTier?: string; cyberAccessProgram?: string }
     reportedServiceTier?: string | null
     reportedServiceTierKnown?: boolean
   }
@@ -277,7 +281,8 @@ export function composeCodexSessionOptionCatalog(
     ? (input.reportedServiceTier ?? CODEX_DEFAULT_SERVICE_TIER)
     : undefined
   const selectedTier = input.current.serviceTier ?? reportedTier
-  const modelTiers = models.find((row) => row.id === model)?.serviceTiers
+  const activeModel = models.find((row) => row.id === model)
+  const modelTiers = activeModel?.serviceTiers
   const serviceTier =
     selectedTier && modelTiers
       ? effectiveServiceTier({
@@ -289,11 +294,15 @@ export function composeCodexSessionOptionCatalog(
           reported: selectedTier === reportedTier
         })
       : selectedTier
+  const cyberAccessProgram =
+    input.current.cyberAccessProgram && activeModel?.cyberAccessPrograms !== undefined
+      ? effectiveCyberAccessProgram({
+          program: input.current.cyberAccessProgram,
+          modelPrograms: activeModel.cyberAccessPrograms.map((row) => row.value)
+        })
+      : input.current.cyberAccessProgram
   // Older clients only read Fast; any other tier leaves their toggle unset.
-  const fastMode = codexFastModeOfServiceTier(
-    serviceTier,
-    models.find((entry) => entry.id === model)
-  )
+  const fastMode = codexFastModeOfServiceTier(serviceTier, activeModel)
   const support = codexFastModeSupport(models)
   return {
     models,
@@ -302,6 +311,7 @@ export function composeCodexSessionOptionCatalog(
       ...(model ? { model } : {}),
       ...(input.current.effort ? { effort: input.current.effort } : {}),
       ...(serviceTier ? { serviceTier } : {}),
+      ...(cyberAccessProgram ? { cyberAccessProgram } : {}),
       ...(fastMode !== undefined ? { fastMode } : {}),
       ...(reportedTier !== undefined && input.current.serviceTier === undefined
         ? { confirmed: fastMode === undefined ? ['serviceTier'] : ['serviceTier', 'fastMode'] }

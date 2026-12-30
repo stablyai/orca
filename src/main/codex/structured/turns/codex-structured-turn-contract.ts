@@ -28,6 +28,7 @@ export type CodexTurnHost = {
   appliedTurnInputOptions?: Readonly<Record<string, string>>
   appliedSettings?: CodexSession['appliedSettings']
   reportedOptions?: CodexSession['reportedOptions']
+  nativeDefaults?: CodexSession['nativeDefaults']
   catalogAccess?: CodexSession['catalogAccess']
   dispatchEchoes: CodexDispatchEchoes
   ended?: boolean

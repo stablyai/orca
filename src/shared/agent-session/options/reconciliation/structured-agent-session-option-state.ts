@@ -15,6 +15,7 @@ const ANSWERED_VALUE_IDS = [
   'ultracode',
   'fastMode',
   'serviceTier',
+  'cyberAccessProgram',
   'interactionMode'
 ] as const
 
@@ -88,6 +89,7 @@ export function structuredAgentSessionOptionStamp(
         | 'ultracode'
         | 'fastMode'
         | 'serviceTier'
+        | 'cyberAccessProgram'
         | 'interactionMode'
       >
     | undefined
@@ -101,6 +103,7 @@ export function structuredAgentSessionOptionStamp(
     summary?.ultracode,
     summary?.fastMode,
     summary?.serviceTier,
+    summary?.cyberAccessProgram,
     summary?.interactionMode
   ]
     .map((value) => value ?? '')

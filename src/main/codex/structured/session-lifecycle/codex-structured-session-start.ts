@@ -38,7 +38,7 @@ import { codexMessageInputOptions } from '../../../../shared/agent-session/optio
 import { codexAcquireCatalogAccess } from '../catalog/codex-structured-acquire-catalog'
 import {
   CODEX_DEFAULT_SERVICE_TIER,
-  openedCodexServiceTier,
+  openedCodexNativeDefaults,
   reportedCodexThreadOptions
 } from '../catalog/codex-structured-service-tier'
 import { readCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
@@ -191,9 +191,9 @@ export async function openCodexStructuredSession(
   current()
   const keptTurns = kept.turns
   const model = opened.model && codexChatModelId(opened.model, opened.selectedModelProvider)
-  const [serviceTier, launchedCli] = await wait(
+  const [nativeDefaults, launchedCli] = await wait(
     Promise.all([
-      openedCodexServiceTier(
+      openedCodexNativeDefaults(
         opened,
         async () =>
           start.named?.configured ??
@@ -238,14 +238,14 @@ export async function openCodexStructuredSession(
     prompts: attempt.window.prompts,
     options: codexSessionOptions.restoredCodexSessionOptions(input.options),
     reportedOptions: reportedCodexThreadOptions({ ...opened, model }),
-    nativeDefaults: serviceTier ? { serviceTier } : {},
+    nativeDefaults,
     appliedTurnOptions: {
       ...(model ? { model } : {}),
       ...(opened.effort ? { effort: opened.effort } : {}),
-      ...(serviceTier ? { serviceTier } : {})
+      ...(nativeDefaults.serviceTier ? { serviceTier: nativeDefaults.serviceTier } : {})
     },
     appliedTurnInputOptions: codexMessageInputOptions(input.options ?? {}, {
-      serviceTier: serviceTier ?? CODEX_DEFAULT_SERVICE_TIER,
+      serviceTier: nativeDefaults.serviceTier ?? CODEX_DEFAULT_SERVICE_TIER,
       interactionMode: 'default'
     }),
     appliedSettings: attempt.window.appliedSettings,

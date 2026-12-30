@@ -34,6 +34,7 @@ export type NativeChatComposerPickedSwitch = {
   ultracode?: string
   fastMode?: string
   serviceTier?: string
+  cyberAccessProgram?: string
 }
 
 export function switchOptionsFromChoices(
@@ -59,7 +60,14 @@ export function switchModelLabel(
 }
 
 // What a pick carries; other live rows (permission, mode) keep their own controls.
-export const PICKED_IDS = new Set(['model', 'effort', 'ultracode', 'fastMode', 'serviceTier'])
+export const PICKED_IDS = new Set([
+  'model',
+  'effort',
+  'ultracode',
+  'fastMode',
+  'serviceTier',
+  'cyberAccessProgram'
+])
 
 const descriptorValue = (row: SessionOptionDescriptor): string | undefined =>
   row.kind.type === 'boolean'
@@ -160,16 +168,17 @@ export function mergeLiveActiveCatalog<
   // Its own listing may lack the running model; hidden aliases lack what would fold them.
   const own = hasCatalog && independentAgentModelCatalog(entry.agent)
   const live = liveModel.kind.choices.filter((c) => c.value === currentValue || (!own && !c.hidden))
-  const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) => ({
-    value,
-    label,
-    ...(description ? { description } : {})
-  })
+  const toChoice = ({ value, label, description }: (typeof liveModel.kind.choices)[number]) =>
+    description ? { value, label, description } : { value, label }
+  const liveSelectChoices = (id: string, exclude?: string) => {
+    const row = liveOptions?.find((option) => option.id === id)
+    return row?.kind.type === 'select'
+      ? row.kind.choices.filter((choice) => choice.value !== exclude).map(toChoice)
+      : []
+  }
   const liveEffortOption = liveOptions?.find((row) => row.id === 'effort')
   const liveFastOption = liveOptions?.find((row) => row.id === 'fastMode')
-  const liveServiceTierOption = liveOptions?.find((row) => row.id === 'serviceTier')
-  const liveEfforts =
-    liveEffortOption?.kind.type === 'select' ? liveEffortOption.kind.choices.map(toChoice) : []
+  const liveEfforts = liveSelectChoices('effort')
   const defaultEffort =
     liveEffortOption?.kind.type === 'select' && liveEffortOption.valueSource !== 'unknown'
       ? liveEffortOption.kind.currentValue
@@ -179,12 +188,8 @@ export function mergeLiveActiveCatalog<
     liveFastOption?.kind.type === 'boolean' && liveFastOption.valueSource !== 'unknown'
       ? liveFastOption.kind.currentValue
       : undefined
-  const serviceTiers =
-    liveServiceTierOption?.kind.type === 'select'
-      ? liveServiceTierOption.kind.choices
-          .filter((choice) => choice.value !== 'default')
-          .map(toChoice)
-      : []
+  const serviceTiers = liveSelectChoices('serviceTier', 'default')
+  const cyberAccessPrograms = liveSelectChoices('cyberAccessProgram', 'standard')
   const buildLiveOption = (
     choice: (typeof liveModel.kind.choices)[number]
   ): AgentSessionModelOption => {
@@ -205,7 +210,8 @@ export function mergeLiveActiveCatalog<
         : {}),
       ...(isCurrent && supportsFastMode ? { supportsFastMode } : {}),
       ...(isCurrent && defaultFastMode !== undefined ? { defaultFastMode } : {}),
-      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {})
+      ...(isCurrent && serviceTiers.length > 0 ? { serviceTiers } : {}),
+      ...(isCurrent && cyberAccessPrograms.length > 0 ? { cyberAccessPrograms } : {})
     }
   }
   if (entry.catalog.origin !== 'unknown') {

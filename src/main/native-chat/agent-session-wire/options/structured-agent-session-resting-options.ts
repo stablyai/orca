@@ -5,6 +5,7 @@ import { decodeStructuredAgentSessionOptionValue } from '../../../../shared/agen
 import { finishedListingIds } from '../../../../shared/agent-session/options/model-catalog/structured-agent-session-listing-verified-ids'
 import { savedEffectiveEffort } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-effort'
 import { savedEffectiveServiceTier } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-tier'
+import { savedEffectiveCyberAccessProgram } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-cyber-access-program'
 import {
   independentAgentModelCatalog,
   unpickedFastModeIsOff
@@ -170,6 +171,7 @@ export async function readStructuredAgentSessionOptionsAtRest(
   )
   // The tier the chat's own model runs; the record keeps the saved one for a model that offers it.
   const serviceTier = savedEffectiveServiceTier(saved, models)
+  const cyberAccessProgram = savedEffectiveCyberAccessProgram(saved, models)
   return {
     inventory: catalog,
     fallback: catalog.origin === 'unknown' ? models : [],
@@ -186,6 +188,7 @@ export async function readStructuredAgentSessionOptionsAtRest(
       ...(typeof ultracode === 'boolean' ? { ultracode } : {}),
       ...(typeof fastMode === 'boolean' ? { fastMode } : {}),
       ...(serviceTier ? { serviceTier } : {}),
+      ...(cyberAccessProgram ? { cyberAccessProgram } : {}),
       defaulted
     }
   }

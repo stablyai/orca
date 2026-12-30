@@ -202,6 +202,7 @@ export function applyStructuredAgentSessionOptions(
       ...(current.ultracode !== undefined ? { ultracode: current.ultracode } : {}),
       ...(current.fastMode !== undefined ? { fastMode: current.fastMode } : {}),
       ...(current.serviceTier ? { serviceTier: current.serviceTier } : {}),
+      ...(current.cyberAccessProgram ? { cyberAccessProgram: current.cyberAccessProgram } : {}),
       ...(current.interactionMode ? { interactionMode: current.interactionMode } : {})
     },
     (id) =>
@@ -209,7 +210,7 @@ export function applyStructuredAgentSessionOptions(
         ? 'default'
         : current.confirmed?.includes(id)
           ? 'reported'
-          : id === 'serviceTier' && current.defaulted !== undefined
+          : (id === 'serviceTier' || id === 'cyberAccessProgram') && current.defaulted !== undefined
             ? 'applied'
             : 'dispatched',
     state.record.agent === 'codex' && current.defaulted !== undefined
