@@ -2,6 +2,13 @@ import { isDeepStrictEqual } from 'node:util'
 import { isBotHandoverSuppressed } from '../../bots/runs/bot-side-chat-handover'
 import { botPluginAccounts } from '#shared/bot-types'
 import { persistBotStore } from '../../bots/core/bot-controller-store'
+import { runtimeConversationHost } from '../../external-conversations/external-conversation-runtime-host'
+import { localReplyJournal } from '../../local-connectors/disconnect-replies'
+import { runtimeBotOwnerNotice } from '../../bots/automations/bot-could-not-finish'
+import { botOwnerNoticeText, type BotOwnerNoticeCode } from '../../bots/core/bot-owner-notice-copy'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { ChatAppOwnerNotice } from '../../plugins/chat-apps/chat-app-answer-rows'
 import type { Store } from '../../persistence/loading-store/store'
 import { installChatAppHost } from '../../plugins/chat-apps/chat-app-host-install'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
@@ -33,11 +40,39 @@ export function installChatAppAccounts(
         // On the disk before the login goes, which nobody could match with the list afterwards.
         await persistBotStore(store)
       },
-      // Refused, not dropped: the chat app keeps a message that nobody confirmed.
-      received: async () => {
-        throw new Error('this Orca cannot answer in chat app plugins yet')
+      bot: (botId) => store.getBots().find((bot) => bot.id === botId),
+      seam: () => runtime.parts.bots.getExternalConversationSeam(),
+      host: () => runtimeConversationHost(runtime),
+      journal: async () => {
+        await runtimeConversationHost(runtime).chat?.ensure()
+        return localReplyJournal()
       },
+      tellOwner: (notice) => tellOwner(runtime, store, notice),
       onStateChanged: () => runtime.parts.bots.notifyBotsChanged({ kinds: ['settings'] })
     }
   })
+}
+
+const TITLES: Partial<Record<ChatAppOwnerNotice['code'], BotOwnerNoticeCode>> = {
+  answerUnsure: 'answerMayMiss',
+  chatClosed: 'chatStopped'
+}
+
+function tellOwner(
+  runtime: OrcaRuntimeService,
+  store: Store,
+  { botId, about, code, appName, detail, sessionId }: ChatAppOwnerNotice
+): void {
+  const bot = store.getBots().find(({ id }) => id === botId)
+  if (bot?.notifications.couldNotFinish) {
+    const body = botOwnerNoticeText(code, { app: appName })
+    runtimeBotOwnerNotice(runtime).notify({
+      id: `chat-app-answer:${about}`,
+      title: botOwnerNoticeText(TITLES[code] ?? 'answerNotSent', { bot: bot.name, app: appName }),
+      body: detail ? `${body} “${detail}”` : body,
+      worktreeId: folderWorkspaceKey(bot.folderWorkspaceId),
+      botId,
+      ...(sessionId ? { paneKey: chatPaneKey(sessionId) } : {})
+    })
+  }
 }

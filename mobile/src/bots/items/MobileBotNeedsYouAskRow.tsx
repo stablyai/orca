@@ -55,7 +55,7 @@ type AskRowInputs = {
   onSkipFailed: (message: string) => void
 }
 
-export type AskRowProps = AskRowInputs & {
+type AskRowProps = AskRowInputs & {
   owner: PhoneAskOwner | undefined
   onOpen: () => void
   answer: NeedsYouAnswer

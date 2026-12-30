@@ -19,14 +19,13 @@ import { forgetHostBots } from '../core/host-bot-store'
 import { phoneBotSchema } from '../core/host-bots-operations'
 import type { ListedHostBots } from '../host-bot-listing'
 import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import { isRecord } from '../../../../src/shared/validation/record'
 
 const KEEP_SERVER_BOTS_AFTER_MS = 2_000
 // How long a record whose content is already on the device waits before its newer times are written.
 const KEEP_TIMES_AFTER_MS = 60_000
 
 const KEY_PREFIX = 'bots.serverListing.v1|'
-
-const someObject = (value: unknown): boolean => typeof value === 'object' && value !== null
 
 // Pictures stay out: they are large, and a dimmed row shows the bot's face without them.
 const keptListingSchema = z.object({
@@ -37,10 +36,10 @@ const keptListingSchema = z.object({
   bots: z.array(phoneBotSchema),
   hideBotCreated: z.boolean(),
   view: z.unknown().transform(normalizeBotSidebarView),
-  workspaceLineage: z.record(z.string(), z.custom<WorkspaceLineage>(someObject)),
-  worktreeLineage: z.record(z.string(), z.custom<WorktreeLineage>(someObject)),
+  workspaceLineage: z.record(z.string(), z.custom<WorkspaceLineage>(isRecord)),
+  worktreeLineage: z.record(z.string(), z.custom<WorktreeLineage>(isRecord)),
   createRefusal: z.enum(['bots-off', 'update', 'update-desktop']).optional(),
-  groups: z.array(z.custom<BotGroup>(someObject)).optional()
+  groups: z.array(z.custom<BotGroup>(isRecord)).optional()
 })
 
 function storeKey(hostId: ExecutionHostId): string {

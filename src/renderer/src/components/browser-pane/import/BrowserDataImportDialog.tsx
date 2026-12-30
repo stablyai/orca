@@ -16,12 +16,12 @@ import { browserCookieImportFailureText } from '@/lib/browser/cookies/browser-co
 import { emitBrowserCookieImportToast } from '@/lib/browser/cookies/browser-cookie-import-toast'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
-import { useBrowserImportSources } from './use-browser-import-sources'
+import { browserImportTargetKey, useBrowserImportSources } from './use-browser-import-sources'
 import type { BrowserPageCookieImportRoute } from '@/store/slices/browser/browser-slice-contract'
 import type {
   BrowserDataImportCategoryResults,
   BrowserDataImportSelection
-} from '../../../../../shared/browser/import/browser-data-import-types'
+} from '#shared/browser/import/browser-data-import-types'
 import { useBrowserCookieImportSiteScope } from './browser-cookie-import-site-scope'
 import { BrowserDataImportCategoryList } from './BrowserDataImportCategoryList'
 import { BrowserDataImportResultsCard } from './BrowserDataImportResultsCard'
@@ -65,7 +65,9 @@ type DialogPhase = 'configure' | 'importing' | 'complete'
 export function BrowserDataImportDialog(
   props: BrowserDataImportDialogProps
 ): React.JSX.Element | null {
-  return props.open ? <BrowserDataImportDialogOpen {...props} /> : null
+  return props.open ? (
+    <BrowserDataImportDialogOpen key={browserImportTargetKey(props)} {...props} />
+  ) : null
 }
 
 function BrowserDataImportDialogOpen(props: BrowserDataImportDialogProps): React.JSX.Element {

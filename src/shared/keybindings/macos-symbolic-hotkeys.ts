@@ -3,7 +3,7 @@ import { getKeybindingConflictIdentity } from './matching-key'
 import { isDigitIndexActionId } from './definitions'
 import type { KeybindingActionId, KeybindingDefinition, KeybindingOverrides } from './types'
 
-export type MacDigitRowCode =
+type MacDigitRowCode =
   | 'Digit1'
   | 'Digit2'
   | 'Digit3'
@@ -29,7 +29,7 @@ export type MacCapturedDigitChord = MacCapturedChordModifiers & {
   digit: number
 }
 
-export type MacSystemHotkeyConflict = {
+type MacSystemHotkeyConflict = {
   actionId: KeybindingActionId
   binding: string
   capturedBindings: string[]

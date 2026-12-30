@@ -1,5 +1,5 @@
 import { FileUp, FolderOpen, Loader2 } from 'lucide-react'
-import type { WarpThemeImportPreviewTheme } from '../../../../../../shared/terminal-themes/terminal-custom-themes'
+import type { WarpThemeImportPreviewTheme } from '#shared/terminal-themes/terminal-custom-themes'
 import { Button } from '../../../ui/button'
 import {
   Dialog,
@@ -15,7 +15,7 @@ import type { UseWarpThemeImportReturn } from './useWarpThemeImport'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
-import { visibleWithOverflow } from '../../../../../../shared/list-overflow'
+import { visibleWithOverflow } from '#shared/list-overflow'
 
 const SKIPPED_FILES_SHOWN = 8
 

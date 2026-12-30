@@ -8,6 +8,8 @@ import { AgentAgedPressable, AgentRelativeTime } from './presentation/AgentRelat
 import { AgentSpinner } from './presentation/AgentSpinner'
 import { agentRowSwipeActions, type AgentListRowHandlers } from './agent-row-swipe-actions'
 import { agentRowGlyph } from './agent-row-glyph'
+import { agentRowSlot, agentRowSlotWord } from './agent-row-slot'
+import { spokenPullRequest } from '../source-control/review/pull-request/checks/pr-checks-presentation'
 import { MobileAgentIcon } from '../components/icons/MobileAgentIcon'
 import { MobileBotAvatar } from '../bots/avatars/MobileBotAvatar'
 import { mobileBotAvatarSource } from '../bots/host-bot-row-facts'
@@ -121,7 +123,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   workersOpen?: boolean
   onToggleWorkers: (key: string) => void
   staleStateEmpty?: boolean
-  /** Matches the enclosing FlatList keyExtractor so off-screen working rings pause. */
+  /** Matches the enclosing FlatList keyExtractor so off-screen working indicators pause. */
   visibilityKey?: string
   /** The one-line rows Sessions shares with Workspaces. */
   simple?: boolean
@@ -143,12 +145,14 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   // A waiting agent's icon already says it needs you, so the line shows its ask; the word only fills an empty line.
   const stateWord =
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
+  const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
+  const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
   const spokenState =
-    row.dotState === 'monitoring'
+    row.dotState === 'monitoring' || slot === 'working'
       ? agentStateLabel(row.dotState, t)
       : needsYou
         ? needsYouWord
-        : stateWord
+        : (slotWord?.text ?? stateWord)
   const place = [
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     row.entry.executionHost?.label,
@@ -211,10 +215,9 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
             >
               <AgentSpinner
                 status={
-                  row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple)
+                  row.stale && props.staleStateEmpty ? null : agentRowGlyph(row, props.simple, slot)
                 }
                 visibilityKey={props.visibilityKey}
-                inStep={props.feedLead !== undefined}
                 largeQuestion
               />
             </View>
@@ -226,6 +229,7 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
                 onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
                 computer={computer}
                 feedLead={props.feedLead}
+                slot={slot}
               />
             ) : (
               <View style={[styles.text, row.stale && homeListStyles.rowDisabled]}>
@@ -305,11 +309,14 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
         return (
           <AgentAgedPressable
             accessibilityRole="button"
-            at={row.timeAt}
+            at={slot === 'working' ? 0 : row.timeAt}
             spokenLabel={(age) =>
               [
                 row.forked ? mobileForkAccessibleName(title, t) : title,
                 unread ? t('agents.list.unread', 'Unread') : null,
+                slot && row.depth === 0 && row.entry.pullRequest
+                  ? spokenPullRequest(row.entry.pullRequest, t)
+                  : null,
                 spokenState || null,
                 preview || null,
                 place,

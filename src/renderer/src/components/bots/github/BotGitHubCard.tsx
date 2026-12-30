@@ -7,7 +7,7 @@ import { readBots, setBotConnection, updateBot } from '@/lib/bot-catalog'
 import { type BotGitHubView, readBotGitHub, useBotGitHub } from '@/lib/bot-github-state'
 import { useMaySetBotConnection } from '@/lib/bot-host-status'
 import { isSameBot } from '@/lib/bot-hosts'
-import { botMemberKey, botMembersFrom, type Bot } from '../../../../../shared/bot-types'
+import { botMemberKey, botMembersFrom, type Bot } from '#shared/bot-types'
 import { botErrorMessage } from '../core/bot-presentation'
 import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { BotConnectorRow } from '../connectors/BotConnectorRow'
@@ -16,7 +16,7 @@ import { gitHubHowToAsk } from './bot-github-copy'
 import {
   type ConnectorGitHubInstallation,
   gitHubUserFor
-} from '../../../../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import { connectorAddAccessLabel } from '../connectors/bot-connectors'
 import { useConnectorSetup } from '../connectors/ConnectorSetupDialogs'
 import { addGitHubAccount, openGitHubInstall } from '@/lib/bot-github-install-record'
@@ -48,7 +48,7 @@ export function useGitHubCard(
     installation && login
       ? gitHubInstallationFace(installation, login)
       : gitHubCardFace(view, hostName)
-  const people = useGitHubWhoCanAsk(bot.hostId, face.ready, installation?.installationId)
+  const people = useGitHubWhoCanAsk(bot, face.ready, installation?.installationId)
   const ghHost = useGhSignedOutHost(bot.hostId, view)
   return { view, face, people, ghHost }
 }

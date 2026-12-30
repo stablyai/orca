@@ -81,7 +81,7 @@ export function unwrapBracketedScpHost(host: string): string {
   }
 }
 
-export type ParsedScpRemote = {
+type ParsedScpRemote = {
   user: string | null
   host: string
   port?: number
@@ -276,15 +276,16 @@ function networkRemotesInPrimaryOrder(stdout: string) {
     })
 }
 
+export function deriveGitRemoteIdentities(stdout: string): GitRemoteIdentity[] {
+  return networkRemotesInPrimaryOrder(stdout).map(({ canonicalKey, name, url }) => ({
+    canonicalKey,
+    remoteName: name,
+    remoteUrl: url
+  }))
+}
+
 export function deriveGitRemoteIdentity(stdout: string): GitRemoteIdentity | null {
-  const selected = networkRemotesInPrimaryOrder(stdout)[0]
-  return selected
-    ? {
-        canonicalKey: selected.canonicalKey,
-        remoteName: selected.name,
-        remoteUrl: selected.url
-      }
-    : null
+  return deriveGitRemoteIdentities(stdout)[0] ?? null
 }
 
 /** The remote that plays origin's role when origin is missing or a local path, picked as project identity picks it. */

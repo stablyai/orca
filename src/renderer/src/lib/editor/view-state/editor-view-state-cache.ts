@@ -1,5 +1,5 @@
 import type { editor, ISelection } from 'monaco-editor'
-import type { PanZoomSize, PanZoomView } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize, PanZoomView } from '#shared/document-preview/pan-zoom-view'
 
 // Pinned views do not count against the unpinned entry limit.
 const CACHE_MAX_ENTRIES = 64
@@ -152,6 +152,9 @@ export const editorSelectionCache = new EditorViewStateCache<readonly ISelection
 // ProseMirror document offsets, which Monaco's line-and-column selections cannot hold.
 export type RichMarkdownSelection = { anchor: number; head: number; text: string }
 export const richMarkdownSelectionCache = new EditorViewStateCache<RichMarkdownSelection>()
+
+// <details> blocks the reader toggled, kept across Markdown preview remounts.
+export const markdownPreviewDetailsOpenCache = new EditorViewStateCache<boolean>()
 
 // Store pdf.js user-space locations; pixel offsets drift when pane width/zoom rebuilds page layout.
 export type PdfViewPosition = { pageNumber: number; top: number; left: number }

@@ -15,6 +15,7 @@ export type AutomationRowMark =
   | 'lark'
   | 'telegram'
   | 'teams'
+  | 'imessage'
   | 'google'
   | 'webhook'
   | 'schedule'
@@ -46,7 +47,7 @@ export function automationRowMark(
   return automation.once ? 'deadline' : 'schedule'
 }
 
-const APP_MARKS = ['slack', 'telegram', 'lark'] as const
+const APP_MARKS = ['slack', 'telegram', 'lark', 'imessage'] as const
 /** A result note's mark where its automation isn't known; a post sent here has its app's. */
 export function automationResultMark(note: AutomationResultNote): AutomationRowMark {
   const app = APP_MARKS.find((mark) => note.outcome === 'sentHere' && mark === note.automationId)

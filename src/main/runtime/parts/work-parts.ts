@@ -214,7 +214,10 @@ export function createWorkParts(
     events,
     agents,
     bots,
-    mail
+    mail,
+    queries,
+    tabClose,
+    ptyHost
   })
   const overview = new WorkspaceOverviewPart({
     input,
@@ -227,6 +230,7 @@ export function createWorkParts(
     agents,
     bots,
     mail,
+    tabs,
     threads,
     registry: later.registry
   })

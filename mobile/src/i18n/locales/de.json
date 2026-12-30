@@ -68,7 +68,7 @@
       "companyRule": "{{name}} lässt sich nicht öffnen",
       "companyRuleDetail": "Deine Firma erlaubt nicht, ihn von einem Telefon aus zu öffnen.",
       "online": "Online",
-      "updateNeeded": "Einige Computer brauchen ein Orca-Update, um hier zu erscheinen."
+      "updateNeeded": "Computer fehlt? \nOrca dort aktualisieren."
     }
   },
   "accounts": {
@@ -140,6 +140,9 @@
       "enterCodeStep": "Diesen Code eingeben",
       "waitingForPage": "Warten, bis du auf der Seite fertig bist",
       "signedInAs": "Angemeldet als {{email}}"
+    },
+    "cliLogin": {
+      "name": "{{agent}}-CLI-Anmeldung"
     }
   },
   "agentHistory": {
@@ -250,7 +253,6 @@
       "missingCode": "Kopplungscode fehlt"
     },
     "pairConfirm": {
-      "backToHome": "Zurück zur Startseite",
       "pairThisComputer": "Mit diesem Computer koppeln?",
       "onlyYourOwn": "Nur mit einem vertrauenswürdigen Computer koppeln.",
       "pairNamedServer": "{{server}} koppeln?",
@@ -698,6 +700,10 @@
       "contextCleared": "Kontext geleert",
       "plan": "Plan",
       "botCreated": "Bot erstellt",
+      "modelRequiresCliVersion": "{{model}} erfordert {{cli}} {{minVersion}} oder neuer.",
+      "modelRequiresNewerCli": "{{model}} erfordert eine neuere Version von {{cli}}.",
+      "cliUpdatedSendAgain": "{{cli}} wurde aktualisiert. Sende die Nachricht erneut.",
+      "cliUpdatedNewChat": "{{cli}} wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
       "stoppedManually": "Manuell gestoppt",
       "permissionDenied": "{{agent}} hat die Berechtigung verweigert. Details anzeigen.",
       "safetyReviewApproved": "{{agent}} hat diese Aktion genehmigt. Details anzeigen.",
@@ -712,6 +718,7 @@
       "accountSwitchBothUnknown": "Dieser Durchgang wird mit dem bisherigen Konto abgeschlossen. Deine nächste Nachricht verwendet das ausgewählte Konto.",
       "accountNotMovedToUnknown": "Dieser Chat konnte nicht zum ausgewählten Konto wechseln: {{reason}}",
       "modelFallback": "Claude hat das Modell gewechselt: {{from}} → {{to}}.",
+      "hook": "Hook: {{reason}}",
       "signIn": "Anmelden",
       "signInHint": "Öffnet ein Terminal auf dem Computer, auf dem dieser Chat läuft",
       "forkedFrom": "Abgezweigt von",
@@ -3535,6 +3542,10 @@
       "updateAnywayCounted": "Auf diesem Host laufen Terminals. Sie laufen während des Updates weiter, und ihre Bereiche verbinden sich erneut, wenn der Orca-Server neu startet.",
       "serverUpdatedTo": "{{server}} auf {{version}} aktualisiert",
       "updateComputerFirst": "Zuerst {{computer}} aktualisieren",
+      "requiresVersion": "Erfordert {{product}} {{version}}+",
+      "switchTo": "Zu {{target}} wechseln",
+      "channelLag": "Erfordert {{product}} {{version}}+ (Kanal v{{latest}})",
+      "runItOn": "Auf {{host}} ausführen",
       "updateInstructions": "Update-Anleitung:",
       "failure": {
         "restartToInstallFailedMac": "Neustart zur Installation des Updates fehlgeschlagen. Beende Orca, öffne es erneut und versuche es noch einmal.",
@@ -3542,7 +3553,9 @@
         "runningInstancesCheckFailed": "Es konnte nicht geprüft werden, ob weitere Orca-Instanzen laufen. Orca bleibt geöffnet. Versuche es erneut. Wenn die Prüfung weiterhin fehlschlägt, schließe alle anderen Orca-Instanzen und im Hintergrund laufende orca serve-Server und beende Orca anschließend, damit das Update beim Beenden installiert wird. Öffne Orca danach wieder.",
         "serveRestartPrepareFailed": "Der überwachte Server-Neustart konnte nicht vorbereitet werden. Orca läuft weiter.",
         "serveNotSupervised": "Dieser orca serve-Prozess wurde nicht von einem updatefähigen Supervisor gestartet. Lass ihn weiterlaufen und aktualisiere Orca über dessen Dienstverwaltung.",
-        "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}"
+        "serveUpdateIncomplete": "Das Server-Update wurde nicht abgeschlossen: {{reason}}",
+        "updateServerUnreachable": "Der Update-Server konnte nicht erreicht werden. In einigen Minuten erneut versuchen.",
+        "releaseNotReady": "Für dieses Gerät ist noch keine neuere Version verfügbar. Später erneut prüfen."
       }
     },
     "updateNotice": {
@@ -3751,7 +3764,15 @@
   "newWorkspace": {
     "sent": {
       "ready": "Bereit",
-      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden"
+      "unconfirmed": "Arbeitsbereich konnte nicht bestätigt werden",
+      "title": "Neue Arbeitsbereiche",
+      "creatingSeveral_one": "{{count}} Arbeitsbereich wird erstellt…",
+      "creatingSeveral_other": "{{count}} Arbeitsbereiche werden erstellt…",
+      "someReady": "{{ready}} von {{total}} Arbeitsbereichen bereit",
+      "allReady_one": "{{count}} Arbeitsbereich bereit",
+      "allReady_other": "{{count}} Arbeitsbereiche bereit",
+      "needAttention_one": "{{count}} Arbeitsbereich braucht Aufmerksamkeit",
+      "needAttention_other": "{{count}} Arbeitsbereiche brauchen Aufmerksamkeit"
     },
     "loadingDrawer": {
       "downloadProgress": "Wird heruntergeladen… {{progress}}",
@@ -4190,7 +4211,10 @@
       "noConflicts": "Keine Konflikte"
     },
     "checkStatus": {
-      "cancelled": "Abgebrochen"
+      "cancelled": "Abgebrochen",
+      "actionRequired": "Aktion erforderlich",
+      "checksNeedAction_one": "{{count}} Check erfordert eine Aktion",
+      "checksNeedAction_other": "{{count}} Checks erfordern eine Aktion"
     },
     "prSidebarCreateEmptyState": {
       "branchRequired": "Vor dem Erstellen eines Pull Requests einen Branch auschecken.",
@@ -4571,7 +4595,7 @@
       "startServiceRestarted": "Der Hintergrunddienst von Orca wurde neu gestartet, während dieser Chat startete.",
       "startServerLog": "Mehr steht im Serverprotokoll logs/orcad.trace.ndjson im Datenordner von Orca auf diesem Computer.",
       "mcpServerFailed": "Der MCP-Server {{server}} konnte nicht verbunden werden. Verbinde ihn erneut oder entferne ihn.",
-      "codexSystemHomeMissing": "Der System-Standardordner von Codex fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
+      "codexSystemHomeMissing": "Der Ordner der Codex-CLI-Anmeldung fehlte, als dieser Chat gestartet werden sollte. Öffne auf dem Computer, auf dem dieser Chat läuft, ein Terminal mit demselben HOME wie dieser Chat und führe `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` mit derselben unterstützten Codex-Installation aus. Sobald Codex ~/.codex erstellt hat, beende diesen Befehl und versuche den Chat erneut.",
       "conversationOpenElsewhere": "Ein anderes Codex-Fenster, ein Terminal oder ein Chat hält diese Unterhaltung geöffnet. Schließe sie dort und versuche es erneut.",
       "conversationHeldByOrcaServer": "Orcas eigener Codex-Server hält diese Unterhaltung noch geöffnet. Schließe deine anderen Codex-Chats, warte etwa zwei Minuten und versuche es dann erneut.",
       "permissionCheckUnavailable": "{{agent}} konnte die Tool-Berechtigungen nicht prüfen. Einige Aktionen wurden nicht ausgeführt. Du kannst in diesem Chat fortfahren.",
@@ -4600,7 +4624,6 @@
       "requestFailed": "Anfrage fehlgeschlagen: {{method}}"
     },
     "header": {
-      "backToWorktrees": "Zurück zu den Worktrees",
       "backToChat": "Zurück zum Chat",
       "moreActions": "Weitere Sitzungsaktionen",
       "reconnectToDesktop": "Erneut mit dem Desktop verbinden",
@@ -6915,6 +6938,7 @@
       "schedule": "Zeitplan",
       "project": "Projekt",
       "unavailable": "Nicht verfügbar",
+      "updateNeeded": "Update erforderlich",
       "workspace": "Arbeitsbereich",
       "edit": "Bearbeiten",
       "deleteAutomation": "Automatisierung löschen",
@@ -7113,6 +7137,7 @@
       "botPaused": "{{bot}} ist pausiert, daher hat Orca diese Ausführung übersprungen.",
       "earlierRunQueued": "Eine frühere geplante Ausführung wartete noch auf ihren Start. Deshalb hat Orca die aktuelle Ausführung übersprungen.",
       "mailSenderNotConfirmed": "Eine neue E-Mail passte zu dieser Regel, aber Orca konnte den Absender anhand der Prüfungen von Gmail nicht bestätigen. Sie wurde deshalb übersprungen.",
+      "chatMoveInProgress": "Dieser Chat wird gerade verschoben. Es wurde keine Nachricht gesendet.",
       "sessionBusy": "Sitzung beschäftigt",
       "precheckDidNotExit": "Die Vorprüfung wurde nicht innerhalb von {{seconds}} s beendet.",
       "newWorkspaceDidNotStart": "Der neue Arbeitsbereich und sein Agent sind nicht innerhalb von {{seconds}} s gestartet.",
@@ -7526,7 +7551,9 @@
       "workspace": "Arbeitsbereich",
       "project": "Projekt",
       "agent": "Agent",
-      "computer": "Computer"
+      "computer": "Computer",
+      "none": "Keine",
+      "pullRequest": "Pull Request"
     },
     "options": {
       "groupBy": "Gruppieren nach",
@@ -7550,7 +7577,11 @@
       "idle": "Inaktiv",
       "results": "Ergebnisse",
       "needYouCount_one": "{{count}} braucht dich",
-      "needYouCount_other": "{{count}} brauchen dich"
+      "needYouCount_other": "{{count}} brauchen dich",
+      "recent": "Zuletzt aktiv",
+      "noPullRequest": "Kein Pull Request",
+      "limited": "Begrenzt",
+      "stopped": "Gestoppt"
     },
     "swipe": {
       "read": "Gelesen",
@@ -7569,7 +7600,10 @@
       "computer": "Computer",
       "allComputers": "Alle Computer",
       "show": "Anzeigen",
-      "workers": "Worker"
+      "workers": "Worker",
+      "projects": "Projekte",
+      "all": "Alle",
+      "backToFilter": "Zurück zum Filter"
     }
   },
   "bots": {
@@ -8673,9 +8707,6 @@
       "reachGoogleUnknown": "Dein Google-Konto, so weit du es bei der Anmeldung erlaubt hast",
       "trust": "Füge nur Personen hinzu, denen du an deiner Tastatur vertrauen würdest.",
       "adviceHeading": "Bevor du teilst",
-      "fixOnlyMe": "{{name}} nur für dich behalten",
-      "fixOnlyMeDetail": "Entfernt die Personen, die du hier hinzugefügt hast.",
-      "fixOnlyMeAction": "Nur mich behalten",
       "fixGoogle": "Google für {{name}} deaktivieren",
       "fixGoogleDetail": "Für alle, auch für dich, ab seiner nächsten Google-Anfrage.",
       "fixGoogleAction": "Deaktivieren",
@@ -8684,10 +8715,7 @@
       "fixAskDetail": "{{name}} fragt bei mehr Arbeitsschritten vorher nach. Wer den Bot gefragt hat, kann weiterhin genehmigen. Bereits offene Unterhaltungen behalten ihre Berechtigung.",
       "fixAskDetailCodex": "Codex arbeitet dann schreibgeschützt, bis eine Anfrage genehmigt wird. Wer den Bot gefragt hat, kann weiterhin genehmigen. Bereits offene Unterhaltungen behalten ihre Berechtigung.",
       "fixAskAction": "Wechseln",
-      "fixOnlyMeConfirm": "{{name}} nur für dich behalten?",
-      "fixOnlyMeConfirmDetail": "{{name}} kann von {{people}} nicht mehr gefragt werden. Wenn du wieder Zugriff gibst, wirst du zuerst gefragt.",
       "fixAskConfirm": "Neue Unterhaltungen im Modus „Genehmigung anfordern“ starten?",
-      "fixOnlyMeFailed": "Entfernen von {{names}} fehlgeschlagen. Versuche es erneut.",
       "fixAskDone": "Neue Unterhaltungen starten im Modus „Genehmigung anfordern“.",
       "undo": "Rückgängig",
       "separateBot": "Ein separater Bot für das Team bekommt eine eigene Berechtigung, einen eigenen Google-Schalter und eigene Werkzeuge. Er läuft weiterhin auf {{computer}} in deinem Namen.",
@@ -9684,14 +9712,12 @@
       "retry": "Erneut versuchen",
       "searching": "Suche läuft…",
       "cancel": "Abbrechen",
-      "selectedHeading": "Ausgewählt",
       "incomplete": "Nicht alle sind aufgeführt. Suche nach Namen, um jemanden zu finden.",
       "searchIn": "Personen in {{workspace}} suchen",
       "peopleIn": "Personen in {{workspace}}",
       "noOneNamed": "Niemand namens „{{query}}“ in {{workspace}}",
       "needsSlack": "Füge {{name}} zuerst zu Slack hinzu, um Personen aus deinem Workspace auszuwählen.",
       "noMatchDetail": "Mitglieder, Gäste und Personen aus anderen Organisationen im Slack von {{workspace}} können hinzugefügt werden. Alle anderen erhalten einen privaten Hinweis, dich zu fragen.",
-      "add": "Hinzufügen",
       "allAdded": "Sie können bereits fragen",
       "noneYet": "Derzeit niemand mehr hinzuzufügen",
       "needsUpdate": "Um Personen aus {{services}} hinzuzufügen"
@@ -9845,7 +9871,6 @@
         "updatePermissions": "Slack-Berechtigungen aktualisieren…"
       },
       "mentionLinePlain": "Erwähne @{{name}} in einem Kanal oder einer DM.",
-      "replies": "Antworten",
       "postAs": {
         "title": "Posten als",
         "changeOn": "Auf {{host}} ändern",
@@ -9855,7 +9880,8 @@
         "linePlain": "Wenn du aus Orca auf einen Slack-Thread antwortest, wird die Antwort als {{name}} gepostet.",
         "approve": "In Slack genehmigen",
         "waitingOn": "Für den Wechsel zu {{name}} muss {{installer}} in Slack zustimmen.",
-        "waiting": "Der Wechsel zu {{name}} muss in Slack genehmigt werden."
+        "waiting": "Der Wechsel zu {{name}} muss in Slack genehmigt werden.",
+        "replyAs": "Deine Antworten erscheinen als"
       },
       "token": {
         "open": "Konfigurations-Token abrufen",
@@ -9900,6 +9926,9 @@
         "check": "Erneut prüfen",
         "denied": "Slack hat das nicht erlaubt. Nur dein Slack-Admin kann das ändern.",
         "noAnswer": "Dein Slack-Admin hat noch nicht geantwortet."
+      },
+      "owner": {
+        "yours": "Dein Slack-Konto ist nicht verknüpft. Verknüpfe es auf deinem Computer."
       }
     },
     "cloudSignIn": {
@@ -10586,6 +10615,7 @@
     "antigravityMultipleSignInRequests": "Antigravity hat mehr als eine Google-Anmeldeanforderung gestartet.",
     "orcaAccountOrgPolicyInvalid": "Dieses Gerät hat eine ungültige Organisationsrichtlinie ({{error}}). Wende dich an deinen IT-Administrator.",
     "orcaAccountOrgNotApproved": "Dieses Gerät wird von deiner Organisation verwaltet. Melde dich mit einem Konto an, das zu einer genehmigten Organisation gehört.",
+    "folderInaccessible": "Auf den Ordner kann nicht zugegriffen werden: {{path}}. Prüfe die Berechtigungen und versuche es erneut.",
     "claudeLoginAlreadyUsed": "Du hast dich als {{login}} angemeldet, aber diese Anmeldung wird bereits von einem anderen Claude-Konto verwendet. Melde dich erneut als {{account}} an.",
     "claudeLoginMismatch": "Du hast dich als {{login}} angemeldet, nicht als {{account}}. Melde dich erneut als {{account}} an oder füge dieses Konto als neues Konto hinzu.",
     "claudeAccountAlreadyAdded": "Dieses Claude-Konto ist bereits hinzugefügt.",
@@ -10594,7 +10624,7 @@
     "codexLoginExited": "Die Codex-Anmeldung wurde mit Code {{code}} beendet.",
     "codexLoginExitedWithoutCode": "Die Codex-Anmeldung wurde mit unbekanntem Code beendet.",
     "codexLoginWithoutEmail": "Die Codex-Anmeldung wurde abgeschlossen, aber Orca konnte die E-Mail-Adresse des Kontos nicht ermitteln.",
-    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Anbieter {{provider}} festlegt. Verwende für diesen Anbieter weiterhin das systemstandardmäßige Konto oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
+    "codexCustomProviderPinned": "Orca kann kein Codex-OAuth-Konto hinzufügen, solange ~/.codex/config.toml den benutzerdefinierten Anbieter {{provider}} festlegt. Verwende für diesen Anbieter weiterhin die Codex-CLI-Anmeldung oder entferne model_provider (oder setze es auf \"openai\"), bevor du ein OAuth-Konto hinzufügst. Orca hat deine Konfiguration unverändert gelassen.",
     "codexSignInTimedOut": "Die Codex-Anmeldung hat zu lange gedauert. Bitte versuche es erneut.",
     "codexSignInClosedEarly": "Die Codex-Anmeldung wurde nicht abgeschlossen",
     "claudeCliNotFound": "Claude-Code-CLI nicht gefunden. Installiere Claude Code, stelle sicher, dass `claude` in deinem PATH liegt (starte Orca neu, falls du es gerade installiert hast), und versuche es erneut.",
@@ -10722,7 +10752,8 @@
     "emptyBody": "Starte einen Agenten, dann erscheint sein Thread hier.",
     "segments": {
       "workspaces": "Arbeitsbereiche"
-    }
+    },
+    "filteredTitle": "Keine Threads für diese Filter"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",
@@ -10774,5 +10805,22 @@
       "spam": "Kommentar von {{author}} als Spam markiert",
       "hidden": "Ausgeblendeter Kommentar von {{author}}"
     }
+  },
+  "runtime": {
+    "health": {
+      "connecting": "Verbindung wird hergestellt",
+      "disconnected": "Getrennt",
+      "error": "Aufmerksamkeit erforderlich",
+      "provisioning": "Wird bereitgestellt",
+      "resumeFailed": "Fortsetzen fehlgeschlagen",
+      "setupFailed": "Einrichtung fehlgeschlagen",
+      "suspended": "Angehalten",
+      "update": "Update erforderlich",
+      "waking": "Wird aufgeweckt"
+    }
+  },
+  "whatsNew": {
+    "title": "Neuigkeiten",
+    "page": "Seite {{number}} von {{count}}"
   }
 }

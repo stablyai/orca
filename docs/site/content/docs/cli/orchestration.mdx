@@ -24,7 +24,20 @@ Workers can start helper workers up to the **Nested worker depth** in Settings. 
 
 ## Output
 
-Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). `--full --json` prints the complete record Orca returned as pretty JSON; `--full` alone prints the longer text receipt. A failed or unconfirmed outcome exits non-zero and writes `error: <code>: <message>` to stderr.
+Every orchestration command prints a short view by default: the IDs and state the next command needs, with the next step last. `--json` prints the same fields as one line of JSON (`{"ok":true,"result":{...}}`). On commands that support full output, `--full --json` prints the complete record Orca returned as pretty JSON, still inside the `{"ok":...,"result":{...}}` envelope, and `--full` alone prints the longer text receipt; some commands, such as `approve` and `deny`, accept `--full` but still print their short view. Without `--full`, an outcome the command reports as failed or unconfirmed exits non-zero and writes one line, `error: <code>: <message>`, to stderr; `worker-start`, and `send` when it starts a follow-up task, report a worker that may still be starting as `warning: <code>: <message>` and exit 0. With `--full`, failure reporting varies by command and output mode: a failure can appear only in the stdout JSON with nothing on stderr, or only in the printed receipt, so read the receipt or error as well as the exit code. The next section covers the worker release and stop commands.
+
+### Unconfirmed worker release and stop
+
+`worker-release`, `worker-keep-open` (or its old name `worker-retain`) and `worker-stop` can return a receipt saying Orca could not confirm the outcome:
+
+- `worker-release`, `worker-keep-open`, `worker-retain`: `state` is `release_unknown` (code `release_unknown`).
+- `worker-stop`: `state` is `stop_unknown` (code `stop_unknown`), which takes precedence. Otherwise, an entry in `helpers` has `outcome` `unconfirmed`, or the receipt has a nonempty `helperStopError` (code `helper_stop_unknown`).
+
+For these receipts the command exits 1 in every output mode and writes one line, `error: <code>: <message>`, to stderr. `--json` prints `"ok": false` with the command's short-view fields in `result`. `--full --json` prints `"ok": false`, `id` and `_meta` at the top level, with the complete receipt under `result`.
+
+If one of these commands fails before Orca returns a receipt, for example a bad argument, a refused request, or a lost connection, it exits 1. With `--json` or `--full --json`, stdout has `"ok": false` with an `error` object in place of `result`. `--json` also writes the one-line `error:` diagnostic to stderr; `--full --json` writes nothing to stderr. Check for `result` or `error` to tell the two cases apart.
+
+If you validate `--full --json` output against Orca's runtime response envelope, where `ok: false` always comes with `error`, also accept `ok: false` with `result` for these commands.
 
 ## Core model
 
@@ -90,7 +103,7 @@ orca orchestration worker-show --dispatch <dispatchId>
 orca orchestration worker-read --dispatch <dispatchId> --limit 50
 orca orchestration worker-stop --dispatch <dispatchId>
 # After an accepted worker_done: reuse the same terminal for a follow-up Dispatch, or release it
-# (archives inspectable output, then closes only that coordinator-owned agent terminal):
+# (closes only that coordinator-owned agent terminal):
 orca orchestration worker-release --dispatch <dispatchId>
 # Keep a worker open after it finishes (or start it with worker-start --keep-open):
 orca orchestration worker-keep-open --dispatch <dispatchId>
@@ -104,13 +117,13 @@ When a worker stops at a permission prompt, the escalation names the prompt. Onl
 orca orchestration deny --dispatch <dispatchId> --prompt <approvalId> --reason "<what to do instead>"
 ```
 
-If the user turns on **Let coordinators approve worker permission prompts** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
+If the user turns on **Let coordinators approve worker permissions** in Orca's orchestration settings, the coordinator may also allow it with a reason. The user still sees Allow and Deny, and the first answer wins. The machine running the worker applies its own setting:
 
 ```bash
 orca orchestration approve --dispatch <dispatchId> --prompt <approvalId> --reason "<reason>"
 ```
 
-Do not leave completed worker terminals open just to re-read output — use `worker-read` after `worker-release`. Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
+Do not substitute a broad `terminal close` when release returns `release_pending` or `release_unknown`; follow the receipt's recovery action.
 
 ## Federated workers (optional)
 
@@ -150,7 +163,7 @@ orca orchestration dispatch --task <taskId> --to <workerHandle> --inject
 - Every group except `@worktree:<id>` means the live Dispatches of the sender's own Run, delivered to their Dispatch mailboxes (or child Run mailboxes for nested coordinators). A sender in no Run is refused; `--run` must match the audience and never grants membership.
 - Run groups exclude their owning coordinator. A worker raising a blocker sends to `run:<id>`. `@worktree:<id>` includes coordinators in that workspace.
 - Quote PowerShell group addresses: `--to "@all"`.
-- `send` wakes its recipient. For routine progress without a message or wake, an active worker can use `orca orchestration task-update --id <taskId> --note "..."` (up to 500 characters). The note appears in worker views; older runtimes may not support it.
+- For routine progress without a message or wake, an active worker can use `orca orchestration task-update --note "..."` (up to 500 characters). The note appears in worker views; older runtimes may not support it.
 
 ```bash
 orca orchestration send --to @all --subject "Heads up" --body "Pausing dispatches for a review."

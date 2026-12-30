@@ -15,7 +15,7 @@ const SHOWN = 3
 const knownTime = (at: number | null | undefined): number | null =>
   at !== undefined && at !== null && at > 0 ? at : null
 
-export type OtherWorkspaceRow = {
+type OtherWorkspaceRow = {
   worktreeId: string
   name: string
   /** Agents there waiting on you; the first one's ask is on the row and its tab is where a tap lands. */
@@ -54,6 +54,7 @@ export function otherWorkspaceRows(
     if (
       row.worktreeId === currentWorktreeId ||
       row.isArchived ||
+      row.idleCompanion ||
       row.hostId?.startsWith('runtime:')
     ) {
       continue

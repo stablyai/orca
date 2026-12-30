@@ -45,7 +45,7 @@ function nextWaitFormatChangeAt(by: number, now: number): number {
 }
 
 /** Earliest timestamp `> now` at which `formatTimeAgo(ts, now, t)` produces a different label. */
-export function nextTimeAgoChangeAt(ts: number, now: number): number {
+function nextTimeAgoChangeAt(ts: number, now: number): number {
   const delta = now - ts
   if (delta < MINUTE_MS) {
     return ts + MINUTE_MS
@@ -166,6 +166,7 @@ export function liveComputerRows(args: {
   ownWork: HomeBotOwnWork | undefined
   now: number
   t: Translate
+  intlLocale: string
 }): { rows: HomeBotRow[]; nextTimeChangeAt: number } {
   const { place, answer, own, groups, groupBots, homes, ownWork, now, t } = args
   const workersOf = own
@@ -190,7 +191,7 @@ export function liveComputerRows(args: {
           ? { own: { chats: ownWork.chats[bot.id], others: ownWork.othersWork?.[bot.id] } }
           : {})
       },
-      t
+      args
     )
     rows.push(row)
     nextTimeChangeAt = Math.min(

@@ -94,7 +94,8 @@ export class UsageLimitAccountHolds {
     host: AttributionHost,
     limited: Omit<HostUsageLimitCut, 'chain'> & SwitchReset,
     now = Date.now()
-  ): Promise<void> {
+  ): Promise<boolean | undefined> {
+    let childWorkActive = false
     const record = host.store.getRecord(id)
     const hit = usageLimitCutLaunch(
       record,
@@ -156,6 +157,7 @@ export class UsageLimitAccountHolds {
             ? home
             : movedTo
         if (movedTo && !savedMove?.renewed && (await this.cutAgentHasOpenWork(id, limited))) {
+          childWorkActive = true
           home = hit.home ?? home
           movedTo = null
           savedMove = null
@@ -197,11 +199,21 @@ export class UsageLimitAccountHolds {
       label: (account) => (record ? auto?.accountLabel?.(record.provider, account) : undefined)
     })
     this.relaunched.note(id, cut, relaunchedOn, hit.launchFence, now, limited.turnEndedAt)
+    return childWorkActive
   }
 
   attributionBinding = (id: string) => this.bindings.get(id)
   movesAccount = (id: string, cut: HostUsageLimitCut) =>
     this.isSwitchedMove(id, cut) && !this.movedSince.get(id)?.renewed
+  spentHost = (id: string, cut: HostUsageLimitCut, now: number) => {
+    const move = this.movedSince.get(id)
+    return (
+      !cut.signedOut &&
+      !cut.switchOnly &&
+      this.movesAccount(id, cut) &&
+      move?.targetHold?.(now) !== undefined
+    )
+  }
   moveBlocked = async (id: string, cut: HostUsageLimitCut) =>
     this.movesAccount(id, cut) && (await this.cutAgentHasOpenWork(id, cut))
   private cutAgentHasOpenWork = async (

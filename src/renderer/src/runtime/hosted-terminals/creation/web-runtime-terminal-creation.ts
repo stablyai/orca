@@ -13,8 +13,8 @@ import { webTerminalMirroredTabId } from '../placement/web-session-terminal-plac
 import { relayedWslHostUnavailable } from '../../hosts/platform/relayed-wsl-host-platform-fact'
 import { relistRelayedWslHostAfterRefusal } from '../../hosts/relayed-wsl-hosts/relayed-wsl-host-catalog'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { relayedWslHostOf } from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { relayedWslHostOf } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   startStoppedWslHostForUserAct,
   stoppedWslHostMessage,

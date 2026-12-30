@@ -23,12 +23,14 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '../../../../store/index'
 import { emitNativeChatMessageSent } from '@/lib/agent-session/telemetry/native-chat-telemetry'
 import {
+  backendChatDelivery,
   sendNativeChatMessage,
   sendNativeChatTypedCommand,
   submitNativeChatPrompt,
   type NativeChatSendHandle
 } from '../../session/terminal/send/native-chat-runtime-send'
 import { sendNativeChatMessageWithImageAttachments } from '../../session/terminal/send/native-chat-runtime-image-send'
+import { watchRuntimePtyAnswers } from '@/runtime/hosted-terminals/input/runtime-terminal-answer-watch'
 import { resolveNativeChatLaunchDraftSend } from '../../drafts/native-chat-launch-draft-send'
 import {
   nativeChatComposerTargetIsRemote,
@@ -51,6 +53,27 @@ export function nativeChatPtySendRoute(
   imageCount: number
 ): 'command' | 'message' {
   return classification !== 'chat' && imageCount === 0 ? 'command' : 'message'
+}
+
+/** Claude's sends already report their own answers, and a local write has none. */
+function watchUnobservedAnswers(agent: AgentType, ptyId: string): (() => Promise<boolean>) | null {
+  return agent !== 'claude' && nativeChatComposerTargetIsRemote(ptyId)
+    ? watchRuntimePtyAnswers(ptyId)
+    : null
+}
+
+function reportUnansweredSend(
+  handle: NativeChatSendHandle,
+  allAccepted: () => Promise<boolean>,
+  pendingId: string | undefined,
+  report: NativeChatOptimisticSendOutcome | undefined
+): void {
+  void handle.outcome?.then(async (outcome) => {
+    const accepted = await allAccepted()
+    if (pendingId && (outcome !== 'submitted' || !accepted)) {
+      report?.holdUnanswered(pendingId)
+    }
+  })
 }
 
 export function useNativeChatPtyComposerSend(args: {
@@ -131,11 +154,15 @@ export function useNativeChatPtyComposerSend(args: {
       let pendingId: string | undefined
       let pendingHandle: NativeChatSendHandle | null = null
       let writeRefused = false
+      const delivery = backendChatDelivery(target.ptyId, () =>
+        Boolean(pendingId && args.optimisticSendOutcome)
+      )
       // Observed writes report a refusal; a slash send has no pending row, so its outcome must.
       const sendOptions =
-        args.agent === 'claude' || classification !== 'chat'
+        args.agent === 'claude' || classification !== 'chat' || delivery
           ? {
               ...launchSendOptions,
+              ...delivery,
               onWriteRejected: () => {
                 writeRefused = true
                 // A retry can still be uncertain if only Enter failed. Let its outcome settle it once.
@@ -145,16 +172,20 @@ export function useNativeChatPtyComposerSend(args: {
               },
               onWriteUnconfirmed: () => {
                 if (pendingId) {
-                  args.optimisticSendOutcome?.holdUnconfirmed(pendingId)
+                  args.optimisticSendOutcome?.holdUnconfirmed(pendingId, Boolean(delivery))
                 }
               }
             }
           : launchSendOptions
+      const allAccepted =
+        !retry && classification === 'chat' && (imagePaths.length > 0 || text.trim().length > 0)
+          ? watchUnobservedAnswers(args.agent, target.ptyId)
+          : null
       // Why: slash-like text must not silently drop its attached images.
       if (route === 'command') {
         pendingHandle =
           args.agent === 'codex' && isSlashCommandDraft(text)
-            ? sendNativeChatTypedCommand(target.ptyId, text, launchSendOptions)
+            ? sendNativeChatTypedCommand(target.ptyId, text, sendOptions)
             : sendNativeChatMessage(target.ptyId, text, sendOptions)
       } else if (imagePaths.length > 0) {
         pendingHandle = sendNativeChatMessageWithImageAttachments(
@@ -180,13 +211,15 @@ export function useNativeChatPtyComposerSend(args: {
         pendingId = args.onOptimisticSend?.(text, imagePaths, retry !== undefined)
         if (pendingHandle) {
           args.trackPendingSend(pendingHandle, pendingId)
-          if (retry && pendingId) {
+          if (allAccepted) {
+            reportUnansweredSend(pendingHandle, allAccepted, pendingId, args.optimisticSendOutcome)
+          } else if (retry && pendingId) {
             const id = pendingId
             void pendingHandle.outcome?.then((outcome) => {
               if (outcome === 'not-submitted') {
                 args.optimisticSendOutcome?.reject(id)
               } else if (outcome === 'uncertain') {
-                args.optimisticSendOutcome?.holdUnconfirmed(id)
+                args.optimisticSendOutcome?.holdUnconfirmed(id, Boolean(delivery))
               }
             })
           }

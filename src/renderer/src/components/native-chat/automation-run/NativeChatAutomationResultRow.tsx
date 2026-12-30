@@ -7,12 +7,12 @@ import {
   AUTOMATION_RESULT_NOTE_COPY as COPY,
   sentPostLine,
   type AutomationResultNote
-} from '../../../../../shared/bots/automations/bot-automation-result-note'
+} from '#shared/bots/automations/bot-automation-result-note'
 import {
   automationResultMark,
   automationRowMark,
   type AutomationRowMark
-} from '../../../../../shared/automations/automation-chat-row'
+} from '#shared/automations/automation-chat-row'
 import { NativeChatMarkdown } from '../markdown/NativeChatMarkdown'
 import { NativeChatCodeBlock } from '../markdown/code/NativeChatCodeBlock'
 import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'

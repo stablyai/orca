@@ -1,4 +1,4 @@
-import { getTaskSourceCacheScope } from '../../../../../shared/work-items/task-source-context'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 import React, { useCallback, useEffect, useMemo, useState } from 'react'
 import {
   CircleDot,
@@ -17,7 +17,7 @@ import { getWorktreeAttachmentLabel } from '@/lib/workspace/display/worktree-att
 import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { PullRequestPageProps } from '../page-types'
 import { GitHubWorkItemTargetContext } from '@/lib/work-items/github/github-work-item-target-context'
 import { useGitHubWorkItemDetails } from '@/components/github-item-dialog/load-item-details/use-github-work-item-details'
@@ -138,17 +138,23 @@ function PullRequestPageItem({
     }
   }
 
+  // Why: the opened row can predate the details, or a list refresh can be newer; the row keeps the id.
+  const currentItem = useMemo(
+    () =>
+      displayWorkItem && !(Date.parse(workItem.updatedAt) > Date.parse(displayWorkItem.updatedAt))
+        ? { ...displayWorkItem, id: workItem.id }
+        : workItem,
+    [displayWorkItem, workItem]
+  )
+
   const handleUseWorkItem = useCallback((): void => {
-    if (!workItem) {
-      return
-    }
     const targetRepoId = effectiveRepoId
     onUse(
-      targetRepoId && targetRepoId !== workItem.repoId
-        ? { ...workItem, repoId: targetRepoId }
-        : workItem
+      targetRepoId && targetRepoId !== currentItem.repoId
+        ? { ...currentItem, repoId: targetRepoId }
+        : currentItem
     )
-  }, [effectiveRepoId, onUse, workItem])
+  }, [effectiveRepoId, onUse, currentItem])
 
   const handleOpenOrUsePR = useCallback((): void => {
     if (!workItem) {
@@ -261,7 +267,7 @@ function PullRequestPageItem({
     <div className="flex h-full min-h-0 flex-col">
       {statusRegion}
       <PullRequestPageHeader
-        workItem={workItem}
+        workItem={currentItem}
         displayWorkItem={displayWorkItem}
         backLabel={backLabel}
         onClose={onClose}

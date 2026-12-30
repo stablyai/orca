@@ -1,7 +1,4 @@
-import type {
-  TabGroup,
-  TabGroupLayoutNode
-} from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { TabGroup, TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 
 export class MountedTerminalWorktrees extends Set<string> {

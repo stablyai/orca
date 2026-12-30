@@ -7,7 +7,7 @@ import { readEditorRuntimeFileContent } from '@/runtime/files/reads/runtime-file
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import {
   editorModelSiblingTabs,
   setEditorDiskBaseline

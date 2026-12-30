@@ -3,9 +3,9 @@ import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-ter
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { stablePaneHasLivePty } from '@/lib/agent-session/resume/sleeping-agent-pane-ownership'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 import type { PaneSessionBase } from '../pane-session-field-groups'

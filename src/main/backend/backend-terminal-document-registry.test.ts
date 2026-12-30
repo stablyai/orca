@@ -1,3 +1,12 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
+import { paneKeyPtyId } from '../pty/pane/key-state'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { backendAgentStatusPublisher } from './backend-core-ipc-registration'
+import type { BackendServiceCleanup } from './service-composition'
+import { getPtyHostBindings } from '../runtime/terminal/pty/pty-host-bindings'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { afterEach, expect, it } from 'vitest'
@@ -32,6 +41,34 @@ function document(webContentsId: number, windowKey: string): BackendDocumentBind
 }
 
 afterEach(disposeActivePtyWindowHolders)
+
+it('admits a pending spawn once for its window and drops a cancelled spawn', async () => {
+  const host = createBackendTerminalIpcHost()
+  const session = createPtyIpcSession({})
+  wirePtyIpcSession(session)
+  host.desktopTerminal.onInstalled(session)
+  const spawned: string[] = []
+  getPtyHostBindings().ipc.handle('pty:spawn', (event, name: string) => {
+    spawned.push(name)
+    return session.ptyWindowHolders.resolveSlotForSender(event.sender)?.webContentsId
+  })
+  const spawn = (name: string, signal: AbortSignal) =>
+    host.invoke({ channel: 'pty:spawn', senderId: 2, args: [name] }, signal)
+  try {
+    const gone = new AbortController()
+    const cancelled = spawn('old', gone.signal)
+    gone.abort(new Error('reloaded'))
+    await expect(cancelled).rejects.toThrow('reloaded')
+    const pending = spawn('current', new AbortController().signal)
+    host.direct.onAdmit(document(1, 'main'), () => true)
+    await Promise.resolve()
+    host.direct.onAdmit(document(2, 'secondary'), () => true)
+    await expect(pending).resolves.toBe(2)
+    expect(spawned).toEqual(['current'])
+  } finally {
+    host.dispose()
+  }
+})
 
 it('releases only the reloading holder’s debt, preserves its PTYs and falls back on close', () => {
   const session = createPtyIpcSession({})
@@ -408,5 +445,66 @@ it('after a failed scan, only the restored project window can write to its survi
     ptyOwnership.delete('pty-replaced')
     ptyIncarnationById.delete('pty-second')
     ptyIncarnationById.delete('pty-replaced')
+  }
+})
+
+it('rings for a live approval but not when a replacement core restores it', async () => {
+  const userDataPath = mkdtempSync(join(tmpdir(), 'orca-approval-'))
+  const paneKey = makePaneKey('tab', '11111111-1111-4111-8111-111111111111')
+  paneKeyPtyId.set(paneKey, 'folder:demo@@pty')
+  const bells: string[] = []
+  try {
+    for (const restarted of [false, true]) {
+      const agentHookServer = new AgentHookServer()
+      const host = createBackendTerminalIpcHost()
+      const runtime = new OrcaRuntimeService(null, undefined, {
+        onTerminalSideEffects: (batch) => {
+          if (
+            host.desktopTerminal.sendTerminalSideEffects(batch) &&
+            batch.facts.some((fact) => fact.kind === 'bell')
+          ) {
+            bells.push(batch.ptyId)
+          }
+        }
+      })
+      const session = createPtyIpcSession({ runtime })
+      wirePtyIpcSession(session)
+      host.desktopTerminal.onInstalled(session)
+      host.getSettings = () => ({ terminalMainSideEffectAuthority: false })
+      host.direct.onAdmit(document(1, 'main'), () => restarted)
+      const cleanups: BackendServiceCleanup[] = []
+      try {
+        const publish = backendAgentStatusPublisher(() => {}, host)(agentHookServer, (cleanup) =>
+          cleanups.push(cleanup)
+        )
+        await agentHookServer.start({ userDataPath, env: 'production' })
+        publish(runtime)
+        if (restarted) {
+          expect(agentHookServer.getStatusSnapshot()).toMatchObject([
+            { state: 'blocked', restoredUnconfirmed: true }
+          ])
+          expect(bells).toEqual(['folder:demo@@pty'])
+        }
+        agentHookServer.ingestTerminalStatus({
+          paneKey,
+          payload: { agentType: 'droid', state: 'blocked', prompt: 'Review', toolName: 'Bash' }
+        })
+        if (!restarted) {
+          expect(bells).toEqual([])
+          host.direct.onAdmit(document(2, 'main'), () => true)
+          expect(agentHookServer.flushStatusPersistSync()).toBe(true)
+        }
+        expect(bells).toEqual(['folder:demo@@pty'])
+      } finally {
+        for (const cleanup of cleanups.toReversed()) {
+          await cleanup({ failed: false })
+        }
+        agentHookServer.stop()
+        host.dispose()
+      }
+    }
+  } finally {
+    paneKeyPtyId.delete(paneKey)
+    rmSync(userDataPath, { recursive: true, force: true })
   }
 })

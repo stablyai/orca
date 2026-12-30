@@ -12,12 +12,14 @@ import { recordLarkSentReply } from './lark-topic-history'
 import { abortedLarkAction, resolveBotLarkClient, type LarkActionHost } from './lark-action-context'
 import {
   formatLarkMessageRef,
+  isLarkGroupSettingsRefusal,
   larkActionUuid,
   mapLarkActionError,
   stripNothingSent,
   type ParsedLarkRef
 } from './lark-action-refs'
 import { larkConversationExternalId } from './lark-message-text'
+import { larkChatIsGroup } from './lark-chat-members'
 import { larkMentionText } from './lark-mentions'
 import { checkNotLarkWaking } from './lark-action-waking-guard'
 
@@ -89,7 +91,8 @@ export async function sendLarkToDestination(
   msgType: 'interactive' | 'file' | 'image',
   content: Record<string, unknown>,
   uuid: string | undefined,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  everyone?: boolean
 ): Promise<LarkMessageResult> {
   if (target.kind === 'chat' || target.kind === 'user') {
     return client.sendMessage({
@@ -115,7 +118,8 @@ export async function sendLarkToDestination(
     },
     host.bridge?.replyInThreadDisabled,
     target.appId,
-    target.chatId
+    target.chatId,
+    everyone ? isLarkGroupSettingsRefusal : undefined
   )
 }
 
@@ -180,6 +184,7 @@ export async function handleLarkPost(
       message: 'Pass message text to post. Nothing sent.'
     }
   }
+  const { everyone } = args
   let writeAttempted = false
   let fileAlreadySent = false
   try {
@@ -187,8 +192,30 @@ export async function handleLarkPost(
     if ('ok' in target) {
       return target
     }
-    const text = await larkMentionText(client, target, rawText)
+    if (everyone && (target.kind === 'user' || !(await larkChatIsGroup(client, target.chatId)))) {
+      return {
+        ok: false,
+        refusal: 'invalid_args',
+        message: '--everyone works only in a Feishu / Lark group. Nothing sent.'
+      }
+    }
+    const words = await larkMentionText(client, target, rawText)
+    const text = everyone
+      ? {
+          ...words,
+          markdown: `<at id=all></at>\n\n${words.markdown}`,
+          plain: `@All ${words.plain}`
+        }
+      : words
     const delivery = await prepareAnswerDelivery(text)
+    if (everyone && delivery.mode === 'file_upload') {
+      return {
+        ok: false,
+        refusal: 'too_large',
+        message:
+          'A post with --everyone has to fit in one Feishu / Lark message. Shorten it, or post the rest separately. Nothing sent.'
+      }
+    }
     const aborted = abortedLarkAction(context.signal)
     if (aborted) {
       return aborted
@@ -202,7 +229,8 @@ export async function handleLarkPost(
         'interactive',
         delivery.card,
         larkActionUuid(args.postId),
-        context.signal
+        context.signal,
+        everyone
       )
       recordLarkSentReply(sent.messageId, text.plain)
       await noteLarkPost(host, dest, target, sent, text.plain, context)
@@ -259,7 +287,7 @@ export async function handleLarkPost(
             refusal: 'request_aborted',
             message: 'Request cancelled. Nothing sent.'
           })
-        : mapLarkActionError(error, { verb: 'post', label, isWrite: writeAttempted })
+        : mapLarkActionError(error, { verb: 'post', label, isWrite: writeAttempted, everyone })
     if (!fileAlreadySent) {
       return mapped
     }

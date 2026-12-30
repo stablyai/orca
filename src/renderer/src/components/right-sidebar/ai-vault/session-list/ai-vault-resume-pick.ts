@@ -1,4 +1,4 @@
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultListRow } from './AiVaultVirtualRow'
 
 export type AiVaultPickPhase = 'initial' | 'host-answered'
