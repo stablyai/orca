@@ -309,7 +309,8 @@ export async function listWorktreeIncludePatternCandidates(
   repoPath: string,
   patterns: readonly string[],
   literalPaths: readonly string[] = [],
-  options: GitRuntimeOptions = {}
+  options: GitRuntimeOptions = {},
+  scopePatterns: readonly string[] = patterns
 ): Promise<string[]> {
   const excludeArgs = excludeArguments(patterns)
   const budget = remainingArgumentChars(excludeArgs)
@@ -321,7 +322,7 @@ export async function listWorktreeIncludePatternCandidates(
   if (ignored.length === 0) {
     return []
   }
-  const matchArgs = [...excludeArgs, ...searchScope(ignored, patterns, budget)]
+  const matchArgs = [...excludeArgs, ...searchScope(ignored, scopePatterns, budget)]
   const matches = await listUntracked(repoPath, ['--directory', ...matchArgs], options)
   // Before about Git 2.30, --directory misses matches inside ignored folders; this check's 2.36 floor covers that.
   if (!(await supportsGitHookRun(repoPath, options))) {

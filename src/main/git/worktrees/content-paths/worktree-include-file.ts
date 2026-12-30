@@ -208,6 +208,7 @@ async function resolvePatterns(
 async function listExcludedPaths(
   repoPath: string,
   patterns: readonly string[],
+  folderPatterns: readonly string[],
   options: GitRuntimeOptions
 ): Promise<string[] | null> {
   const negations = patterns
@@ -224,7 +225,13 @@ async function listExcludedPaths(
     return null
   }
   try {
-    return await listWorktreeIncludePatternCandidates(repoPath, negations, [], options)
+    return await listWorktreeIncludePatternCandidates(
+      repoPath,
+      negations,
+      [],
+      options,
+      folderPatterns
+    )
   } catch (error) {
     console.warn(
       `[worktree-include] Failed to list excluded ${WORKTREE_INCLUDE_FILE} paths:`,
@@ -253,7 +260,7 @@ export async function resolveWorktreeIncludePaths(
     )
     const listings: PatternListing[] = []
     if (folderPatterns.length > 0) {
-      const excludedPaths = await listExcludedPaths(repoPath, patterns, options)
+      const excludedPaths = await listExcludedPaths(repoPath, patterns, folderPatterns, options)
       if (excludedPaths !== null) {
         listings.push({
           patterns: folderPatterns,

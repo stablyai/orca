@@ -273,6 +273,19 @@ it('keeps files in an excluded subfolder out of a literal folder', async () => {
   expect(await resolveLines('secrets/', '!/secrets/d/')).toEqual(['secrets/top'])
 })
 
+it('keeps excluded files inside an ignored subfolder of a literal folder', async () => {
+  write('.gitignore', '.env*\ncache/\n')
+  write('apps/keep.txt')
+  git('add', '.gitignore', 'apps/keep.txt')
+  git('commit', '-qm', 'tracked app')
+  write('apps/.env')
+  write('apps/cache/.env')
+  write('apps/cache/.env.production')
+
+  expect(await resolveLines('apps/')).toEqual(['apps/.env', 'apps/cache'])
+  expect(await resolveLines('apps/', '!.env.production')).toEqual(['apps/.env', 'apps/cache/.env'])
+})
+
 it('fills the limit after excluding checkout ancestors and descendants at path boundaries', async () => {
   const checkout = join(repo, '.agent', 'one')
   git('worktree', 'add', '-q', checkout, '--detach')
