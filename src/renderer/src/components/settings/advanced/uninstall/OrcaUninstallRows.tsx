@@ -11,6 +11,7 @@ import type {
 import { isTuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { getAgentLabel } from '@/lib/agent-catalog/agent-catalog'
+import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
 import { cn } from '@/lib/class-names'
 import { i18n } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
@@ -155,7 +156,7 @@ function AgentSubRow({
       </span>
       <SubRowSlot
         kind={model.phase === 'idle' ? 'blank' : kind}
-        detail={entry.detail}
+        detail={entry.detail === null ? null : hostCopyCodedText(entry.detailCode, entry.detail, t)}
         action={
           model.phase === 'done' && entry.state === 'error' ? (
             <Button

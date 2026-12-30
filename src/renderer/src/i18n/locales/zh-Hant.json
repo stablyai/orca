@@ -37329,6 +37329,8 @@
     "claudeSignInTimedOut": "Claude 登入花費太久，未能完成。",
     "claudePastedCodeRejected": "Claude 不接受這個代碼。請重新開始登入。",
     "claudeLoginWithoutEmail": "Claude 登入已完成，但 Orca 無法取得帳戶的電子郵件地址。",
+    "kimiHookHandEdited": "無法安全更新手動編輯過的 Orca 掛鉤。請檢查 config.toml 中的 [[hooks]] 資料表。",
+    "kimiHookUnfinishedConfig": "無法驗證 Kimi 掛鉤。請先在 config.toml 中補齊尚未結束的字串或陣列，再試一次。",
     "gitAmInProgress": "請先完成或中止進行中的 git am，再提交。",
     "noMergeInProgress": "沒有進行中的合併。",
     "rebaseStateChanged": "檢查期間重定基底狀態已變更。",

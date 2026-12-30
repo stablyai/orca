@@ -129,12 +129,16 @@ function isPending(
 
 function registryOutcome(
   status: AgentHookInstallStatus | undefined
-): Pick<OrcaUninstallAgentEntry, 'state' | 'detail'> {
+): Pick<OrcaUninstallAgentEntry, 'state' | 'detail' | 'detailCode'> {
   if (!status) {
     return { state: 'removed', detail: null }
   }
   if (status.state === 'error' || status.managedHooksPresent) {
-    return { state: 'error', detail: status.detail ?? hooksStillPresentDetail() }
+    return {
+      state: 'error',
+      detail: status.detail ?? hooksStillPresentDetail(),
+      ...(status.detail && status.detailCode ? { detailCode: status.detailCode } : {})
+    }
   }
   return { state: 'removed', detail: null }
 }
@@ -149,9 +153,13 @@ async function runAgentHooks(
     return plan.agents
   }
   const update = (
-    outcome: (entry: OrcaUninstallAgentEntry) => Pick<OrcaUninstallAgentEntry, 'state' | 'detail'>
+    outcome: (
+      entry: OrcaUninstallAgentEntry
+    ) => Pick<OrcaUninstallAgentEntry, 'state' | 'detail' | 'detailCode'>
   ): OrcaUninstallAgentEntry[] =>
-    plan.agents.map((entry) => (pending.includes(entry) ? { ...entry, ...outcome(entry) } : entry))
+    plan.agents.map((entry) =>
+      pending.includes(entry) ? { ...entry, detailCode: undefined, ...outcome(entry) } : entry
+    )
   const otherBuild = plan.otherOrcaBuildName
   if (otherBuild) {
     return update(() => ({ state: 'kept-shared', detail: otherBuildUsesHooksDetail(otherBuild) }))

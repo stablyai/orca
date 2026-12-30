@@ -67,6 +67,10 @@ export function hostCopyCodedText(
   switch (code) {
     case 'gitLabJobTraceHeadOmitted':
       return t('hostCopy.gitLabJobTraceHeadOmitted', HOST_COPY.gitLabJobTraceHeadOmitted)
+    case 'kimiHookHandEdited':
+      return t('hostCopy.kimiHookHandEdited', HOST_COPY.kimiHookHandEdited)
+    case 'kimiHookUnfinishedConfig':
+      return t('hostCopy.kimiHookUnfinishedConfig', HOST_COPY.kimiHookUnfinishedConfig)
     case 'gitAmInProgress':
       return t('hostCopy.gitAmInProgress', HOST_COPY.gitAmInProgress)
     case 'noMergeInProgress':

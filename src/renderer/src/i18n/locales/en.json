@@ -37352,6 +37352,8 @@
     "claudeSignInTimedOut": "Claude sign-in took too long to finish.",
     "claudePastedCodeRejected": "Claude did not accept that code. Start the sign-in again.",
     "claudeLoginWithoutEmail": "Claude login completed, but Orca could not resolve the account email.",
+    "kimiHookHandEdited": "Could not safely update a hand-edited Orca hook. Check its [[hooks]] table in config.toml.",
+    "kimiHookUnfinishedConfig": "Could not verify Kimi hooks. Close the unfinished string or array in config.toml and try again.",
     "gitAmInProgress": "Finish or abort the git am in progress before committing.",
     "noMergeInProgress": "There is no merge in progress.",
     "rebaseStateChanged": "Rebase state changed while checking.",

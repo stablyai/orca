@@ -3567,6 +3567,8 @@
     "googleSignInPortUnavailable": "Orca couldn't open a local port for Google to return to.",
     "googleSignInRefused": "Google didn’t finish the sign-in. Start again in Orca.",
     "googleSignInSaveFailed": "Orca couldn’t save the Google account on this computer. Try again.",
+    "kimiHookHandEdited": "Could not safely update a hand-edited Orca hook. Check its [[hooks]] table in config.toml.",
+    "kimiHookUnfinishedConfig": "Could not verify Kimi hooks. Close the unfinished string or array in config.toml and try again.",
     "mcpServerRemoved": "Orca removed this server. Your next message restarts the chat without it.",
     "noMergeInProgress": "There is no merge in progress.",
     "orcaAccountCertificateFailed": "Orca couldn’t verify the sign-in server’s certificate ({{code}}). Check your network or proxy settings.",

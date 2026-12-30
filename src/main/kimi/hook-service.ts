@@ -6,6 +6,7 @@ import type {
   AgentHookInstallState,
   AgentHookInstallStatus
 } from '../../shared/agent-hook-listener/configuration/agent-hook-types'
+import { HOST_COPY } from '#shared/host-copy/host-copy'
 import { errorMessage } from '../../shared/errors/error-message'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
 import { createManagedCommandMatcher } from '../agent-hooks/installation/commands/managed-hook-command-matching'
@@ -127,18 +128,16 @@ function checkedKimiConfig(
   if (text !== null && hooks?.complete && !hooks.unsafe) {
     return { text, events: hooks.events }
   }
+  const detailCode =
+    text === null ? undefined : hooks?.unsafe ? 'kimiHookHandEdited' : 'kimiHookUnfinishedConfig'
   return {
     agent: 'kimi',
     state: 'error',
     configPath,
     managedHooksPresent: hooks?.present ?? false,
     ...(location === 'local' && !hooks?.unsafe ? { failureKind: hooks ? 'parse' : 'read' } : {}),
-    detail:
-      text === null
-        ? 'Could not read Kimi config.toml'
-        : hooks?.unsafe
-          ? 'Could not safely update a hand-edited Orca hook. Check its [[hooks]] table in config.toml.'
-          : 'Could not verify Kimi hooks. Close the unfinished string or array in config.toml and try again.'
+    detail: detailCode ? HOST_COPY[detailCode] : 'Could not read Kimi config.toml',
+    ...(detailCode ? { detailCode } : {})
   }
 }
 
