@@ -311,16 +311,6 @@
           "errorUnavailable": "Screenshot markup is not available on this page."
         }
       },
-      "browser": {
-        "pane": {
-          "BrowserToolbarMenu": {
-            "c5f0e4d3b2a1_one": "Imported {{value0}} cookie from {{value1}} ({{value2}}).",
-            "c5f0e4d3b2a1_other": "Imported {{value0}} cookies from {{value1}} ({{value2}}).",
-            "d6a1f5e4c3b2_one": "Imported {{value0}} cookie from {{value1}}.",
-            "d6a1f5e4c3b2_other": "Imported {{value0}} cookies from {{value1}}."
-          }
-        }
-      },
       "dashboard": {
         "DashboardAgentChildDisclosure": {
           "hideChildAgents_one": "Hide {{count}} child agent",
@@ -1600,6 +1590,9 @@
         "slackChannel_other": "{{count}} Slack channels",
         "slackWorkspace_one": "a Slack workspace",
         "slackWorkspace_other": "{{count}} Slack workspaces",
+        "teamsChannel": "{{count}} Microsoft Teams channels",
+        "teamsChannel_one": "a Microsoft Teams channel",
+        "teamsChannel_other": "{{count}} Microsoft Teams channels",
         "telegramBot_one": "a Telegram bot",
         "telegramBot_other": "{{count}} Telegram bots",
         "telegramGroup_one": "a Telegram group",
@@ -2494,6 +2487,7 @@
         "someMemberAccess": "Someone on Who can ask sent this when it ran.",
         "someoneWrote": "Someone wrote",
         "startError": "Error",
+        "teams": "Microsoft Teams",
         "telegram": "Telegram",
         "thenAt": "Runs once at {{time}}",
         "thenLine": "Then",
@@ -2549,6 +2543,10 @@
             "mentioned": "Mention",
             "message": "Message",
             "reaction": "Reaction"
+          },
+          "teams": {
+            "mentioned": "Mention",
+            "message": "Message"
           },
           "telegram": {
             "message": "Message"

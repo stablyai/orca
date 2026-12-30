@@ -255,6 +255,12 @@ export type WorktreeBranchDeleteOutcome =
   | 'not-found'
   | 'detached'
 
+export type WorktreeBranchRecovery = {
+  branchName: string
+  head: string
+  status: 'restored' | 'missing' | 'unconfirmed'
+}
+
 export type RemoveWorktreeResult = {
   /** The catalog this removal produced; additive, older hosts omit it. */
   catalogVersion?: WorktreeCatalogVersion
@@ -262,12 +268,15 @@ export type RemoveWorktreeResult = {
   branchDeleted?: boolean
   /** Why the local branch was deleted or kept. Additive, older hosts and unsettled removals omit it. */
   branchDeleteOutcome?: WorktreeBranchDeleteOutcome
+  /** The deleted tip after Git attempted to restore it. Never a force-delete target. */
+  branchRecovery?: WorktreeBranchRecovery
   preservedBranch?: PreservedWorktreeBranch
   /** Only hosts that enforce a runtime-qualified branch selector return this. */
   preservedBranchRuntimeId?: string
   /** The host saved no fork remote to prune on retry. Older hosts omit this. */
   preservedBranchRefOnly?: true
   nestedPreservedBranches?: (PreservedWorktreeBranch & { worktreeId: string })[]
+  nestedBranchRecoveries?: (WorktreeBranchRecovery & { worktreeId: string })[]
   /** Present only when an explicit waiver allowed removal despite an archive-hook failure (#19334). */
   archiveHookOverride?: ArchiveHookOverride
   /** Present when a configured archive script ran and succeeded before deletion. */
@@ -314,3 +323,8 @@ export function keptCheckoutCertainty(
 export type ForceDeleteWorktreeBranchResult = {
   deleted: true
 }
+
+/** Electron strips error data. A caller that understands recovery can request the refusal as a reply. */
+export type ForceDeleteWorktreeBranchReply =
+  | ForceDeleteWorktreeBranchResult
+  | { branchRecovery: WorktreeBranchRecovery['status']; message: string }

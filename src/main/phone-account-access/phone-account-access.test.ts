@@ -70,6 +70,7 @@ let wake: FakeWakeSockets
 let connectorCloud: FakeConnectorCloud
 let account: string | null
 let onMint: () => void
+let tellKey = async (): Promise<void> => {}
 let freshWakeToken: () => Promise<{ token: string; expiresAt: number }>
 let cloud: {
   online: boolean
@@ -193,6 +194,7 @@ function build(kind: 'desktop' | 'serve' = 'desktop'): PhoneAccountAccess {
       publicKey: server.getE2EEPublicKey() ?? ''
     }),
     onComputerReady: () => () => {},
+    keyTold: () => tellKey(),
     passes,
     teammates: new TeammatePhones({
       passes,
@@ -218,6 +220,7 @@ beforeEach(async () => {
   })
   await server.start()
   onMint = () => {}
+  tellKey = async () => {}
   server.setMobileRelayPairingProvider({
     createPairingRelay: async (relayDeviceId) => {
       onMint()
@@ -356,6 +359,15 @@ describe('when a computer calls Orca Cloud', () => {
     signIn()
     await settle()
     expect(cloud.requests).toHaveLength(before + 1)
+  })
+
+  it('never registers the key from before a pairing reset', async () => {
+    const newKey = b64(new Uint8Array(32).fill(7))
+    tellKey = async () => void vi.spyOn(server, 'getE2EEPublicKey').mockReturnValue(newKey)
+    signIn()
+    access.start()
+    await settle(1000)
+    expect(cloud.registered).toMatchObject([{ publicKey: newKey }])
   })
 })
 
