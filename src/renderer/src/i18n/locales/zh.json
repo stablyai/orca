@@ -3975,8 +3975,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "此执行主机不支持工作区端口。",
-        "managementUnsupported": "连接的运行时尚不支持工作区端口管理。"
+        "targetUnavailable": "此执行主机不支持工作区端口。"
       }
     },
     "hooks": {
@@ -7736,9 +7735,7 @@
           "confirmPermanent": "此操作无法撤销",
           "failed": "无法删除技能",
           "hostUnresolved": "仍在查找存储这些技能的计算机",
-          "hostUpdateRequired": "请更新所选机器上的 Orca 以删除技能",
           "nothingOne": "无法从这里删除该技能",
-          "hostUnavailable": "无法连接所选计算机，请刷新后重试",
           "nothing_other": "所选的 {{count}} 个技能均无法从此处删除",
           "nothing_one": "所选的 {{count}} 个技能无法从此处删除。"
         },
@@ -10962,12 +10959,6 @@
           "ed3e3f069d": "这会从 Orca 中移除已保存的服务器，不会更改新项目的默认主机",
           "d25f0688b1": "移除",
           "4b5c6d7e8f": "未报告任何功能",
-          "hostModelCapabilityUnknown": "主机模型支持：正在检查服务器功能",
-          "hostModelCapabilitySupported": "主机模型支持：就绪",
-          "hostModelCapabilityMissing": "主机模型支持：请更新服务器以使用 {{value0}}",
-          "hostModelCapabilityProjectSetup": "项目设置",
-          "hostModelCapabilityTaskSourceContext": "任务来源上下文",
-          "hostModelCapabilityWorkspaceRunContext": "工作区运行上下文",
           "serverConnected": "已连接",
           "serverChecking": "正在检查…",
           "serverDisconnected": "已断开连接",
@@ -17677,6 +17668,13 @@
             "createInProgress": "正在创建 PR...",
             "workspaceHostUnresolved": "无法解析工作区主机。请刷新工作区后重试",
             "branchDiscoveryFailed": "分支发现失败"
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "基础分支，{{value0}}",
+            "pushAndCreateDraft": "推送并创建草稿 {{value0}}",
+            "createDraft": "创建草稿 {{value0}}",
+            "generate": "生成标题和描述",
+            "stop": "停止生成标题和描述"
           }
         }
       },
@@ -21258,7 +21256,6 @@
         "selectedProjectCount_other": "已选择 {{count}} 个项目",
         "currentAccount": "当前账户",
         "statusCheckingCapabilities": "正在检查服务器能力",
-        "statusServerUpdateForTaskSources": "任务来源需要更新服务器",
         "statusProviderAuthNeeded": "需要提供商认证",
         "statusSourceToolUnavailable": "来源工具不可用",
         "statusProviderUnsupported": "此主机不支持该提供商",
@@ -22984,6 +22981,7 @@
       },
       "notices": {
         "contextCleared": "上下文已清除",
+        "hook": "钩子：{{reason}}",
         "compaction": "上下文已压缩",
         "configurationWarning": "{{agent}} 配置警告。查看详情",
         "deprecationNotice": "{{agent}}：弃用通知。查看详情",
@@ -26423,6 +26421,10 @@
         "close": "关闭",
         "closeAgent": "关闭 Agent"
       }
+    },
+    "paneHeader": {
+      "split": "拆分",
+      "buttons": "窗格标题栏按钮"
     }
   },
   "dashboardPopout": {
@@ -31569,8 +31571,7 @@
         "jobProjectNotFound": "找不到此作业的 GitLab 项目",
         "jobLogFailed": "加载作业日志失败：{{detail}}",
         "issueSearchUpdateRequired": "搜索议题需要更新版本的 Orca 服务器，请更新服务器后重试",
-        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试",
-        "readyForReviewUpdateRequired": "将合并请求标记为就绪需要更新版本的 Orca 服务器，请更新服务器后重试"
+        "mrInvolvementUpdateRequired": "按你的参与筛选合并请求需要更新版本的 Orca 服务器，请更新服务器后重试"
       }
     },
     "startPoint": {
@@ -35507,6 +35508,8 @@
       "answerTooOld": "{{app}} 在一天内未接受它。回答保存在 Orca 中。",
       "answerMayMiss": "{{app}} 中可能缺少 {{bot}} 的部分回答",
       "answerUnsure": "{{app}} 未确认收到这一部分：",
+      "chatClosed": "有人加入了该聊天，因此机器人不再在那里读取或发送消息。要一起继续，请创建一个包含机器人的新群组。",
+      "chatStopped": "{{bot}} 已在 {{app}} 的一个私聊中停止",
       "webhookNeedsLook": "{{bot}} 的 Webhook 需要查看",
       "webhookRefusals": "“{{automation}}”在过去 10 分钟内拒绝了 {{refused}} 次调用。如果这些调用不在预期内，请暂停它",
       "webhookHourlyCap": "“{{automation}}”已达到每小时 {{limit}} 次运行的上限，其余调用会排队等待。要停止它们，请暂停它",
@@ -35830,7 +35833,8 @@
       "loginLost": "保存的登录信息已不存在。请重新连接以继续。",
       "credentialsUnreadable": "无法读取 {{host}} 上保存的插件聊天应用登录信息。它们可能由另一个 Orca 副本保存。如果重新设置，此计算机上所有智能体的这些登录信息都需要重新输入。",
       "howToAsk": "直接私信 <code>{{handle}}</code>，或在群组中提及它。回复其消息即可继续对话。",
-      "says": "{{app}} 提示：{{text}}"
+      "says": "{{app}} 提示：{{text}}",
+      "codeExpired": "代码已过期。"
     },
     "lark": {
       "setup": {
@@ -36997,7 +37001,7 @@
     "usage": {
       "blockedUntilReset": "已阻止，{{window}} 限额将在 {{duration}} 后重置",
       "blockedUntilResetUnknown": "已阻止，直到 {{window}} 限额重置",
-      "limitReached": "已达到 {{limit}} 上限 · {{usage}}",
+      "limitReached": "{{limit}}：已达限额 · {{usage}}",
       "modelWeekly": "{{model}} 每周",
       "cursorModelsPool": "Cursor 模型"
     }

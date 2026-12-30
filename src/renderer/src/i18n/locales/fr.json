@@ -4825,8 +4825,7 @@
         }
       },
       "workspacePorts": {
-        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution.",
-        "managementUnsupported": "L’environnement d’exécution connecté ne prend pas encore en charge la gestion des ports d’espace de travail."
+        "targetUnavailable": "Les ports de l'espace de travail sont indisponibles pour cet hôte d'exécution."
       }
     },
     "hooks": {
@@ -8914,9 +8913,7 @@
           "confirmHost": "Sur {{host}}.",
           "confirmPermanent": "Action irréversible.",
           "failed": "Impossible de supprimer les skills",
-          "hostUnavailable": "Impossible de joindre la machine sélectionnée. Actualisez puis réessayez.",
           "hostUnresolved": "La machine qui héberge ces skills est encore en cours d'identification.",
-          "hostUpdateRequired": "Mettez à jour Orca sur la machine sélectionnée pour supprimer des skills.",
           "nothingOne": "Ce skill ne peut pas être supprimé depuis ici.",
           "placementSummaryParts": "Supprime {{parts}} dans {{roots}}.",
           "placementJoin": " et ",
@@ -12021,12 +12018,6 @@
           "ed3e3f069d": "Cela supprime le serveur enregistré d'Orca. L'hôte par défaut des nouveaux projets ne change pas.",
           "d25f0688b1": "Supprimer",
           "4b5c6d7e8f": "Aucune capacité signalée",
-          "hostModelCapabilityUnknown": "Prise en charge des modèles côté hôte : vérification des capacités du serveur",
-          "hostModelCapabilitySupported": "Prise en charge des modèles côté hôte : prête",
-          "hostModelCapabilityMissing": "Prise en charge des modèles côté hôte : mettre à jour le serveur pour {{value0}}",
-          "hostModelCapabilityProjectSetup": "configuration de projet",
-          "hostModelCapabilityTaskSourceContext": "contexte de source de tâche",
-          "hostModelCapabilityWorkspaceRunContext": "contexte d'exécution de l'espace de travail",
           "serverConnected": "Connecté",
           "serverChecking": "Vérification…",
           "serverDisconnected": "Déconnecté",
@@ -18743,6 +18734,13 @@
             "createInProgress": "Création de la PR en cours...",
             "workspaceHostUnresolved": "L'hôte de l'espace de travail n'a pas pu être résolu. Actualisez l'espace de travail et réessayez.",
             "branchDiscoveryFailed": "Échec de la détection des branches."
+          },
+          "PullRequestCreateForm": {
+            "baseBranch": "Branche de base, {{value0}}",
+            "pushAndCreateDraft": "Pusher & créer un brouillon de {{value0}}",
+            "createDraft": "Créer un brouillon de {{value0}}",
+            "generate": "Générer le titre et la description",
+            "stop": "Arrêter la génération du titre et de la description"
           }
         }
       },
@@ -22378,7 +22376,6 @@
         "selectedProjectCount_many": "{{count}} projets sélectionnés",
         "currentAccount": "Compte actuel",
         "statusCheckingCapabilities": "vérification des capacités du serveur",
-        "statusServerUpdateForTaskSources": "mise à jour du serveur requise pour les sources de tâches",
         "statusProviderAuthNeeded": "authentification du fournisseur requise",
         "statusSourceToolUnavailable": "outil source indisponible",
         "statusProviderUnsupported": "fournisseur non pris en charge sur cet hôte",
@@ -24132,6 +24129,7 @@
       },
       "notices": {
         "contextCleared": "Contexte effacé",
+        "hook": "Hook : {{reason}}",
         "compaction": "Contexte compacté",
         "configurationWarning": "{{agent}} : avertissement de configuration. Voir les détails.",
         "deprecationNotice": "{{agent}} : avis de dépréciation. Voir les détails.",
@@ -27650,6 +27648,10 @@
         "close": "Fermer",
         "closeAgent": "Fermer l'agent"
       }
+    },
+    "paneHeader": {
+      "split": "Scinder",
+      "buttons": "Boutons de l’en-tête"
     }
   },
   "dashboardPopout": {
@@ -32283,8 +32285,7 @@
         "jobProjectNotFound": "Impossible de trouver le projet GitLab de ce job.",
         "jobLogFailed": "Échec du chargement du journal du job : {{detail}}",
         "issueSearchUpdateRequired": "La recherche d’issues nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
-        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez.",
-        "readyForReviewUpdateRequired": "Marquer une merge request comme prête nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
+        "mrInvolvementUpdateRequired": "Le filtrage des merge requests qui vous concernent nécessite un serveur Orca plus récent. Mettez à jour le serveur et réessayez."
       }
     },
     "startPoint": {
@@ -35583,6 +35584,8 @@
       "answerTooOld": "{{app}} ne l’a pas acceptée en un jour. La réponse se trouve dans Orca.",
       "answerMayMiss": "Une partie de la réponse de {{bot}} manque peut-être dans {{app}}",
       "answerUnsure": "{{app}} n’a pas confirmé cette partie :",
+      "chatClosed": "Quelqu’un l’a rejointe, le bot n’y lit et n’y écrit donc plus. Pour continuer ensemble, créez un nouveau groupe avec le bot.",
+      "chatStopped": "{{bot}} s’est arrêté dans une discussion directe sur {{app}}",
       "webhookNeedsLook": "Le webhook de {{bot}} demande votre attention",
       "webhookRefusals": "« {{automation}} » a refusé {{refused}} appels au cours des 10 dernières minutes. Si vous ne les attendez pas, mettez-la en pause.",
       "webhookHourlyCap": "« {{automation}} » a atteint sa limite de {{limit}} exécutions par heure ; les autres appels attendent. Pour les arrêter, mettez-la en pause.",
@@ -36570,7 +36573,8 @@
       "loginLost": "Les identifiants enregistrés ont disparu. Reconnectez-vous pour continuer.",
       "credentialsUnreadable": "Impossible de lire les identifiants enregistrés des applications de chat des plugins sur {{host}}. Ils ont peut-être été enregistrés par une autre copie d’Orca. Si vous recommencez la configuration, il faudra tous les saisir à nouveau, pour chaque agent de cet ordinateur.",
       "howToAsk": "Envoyez un message privé à <code>{{handle}}</code> ou mentionnez-le dans un groupe. Répondez à ses messages pour continuer.",
-      "says": "{{app}} indique : {{text}}"
+      "says": "{{app}} indique : {{text}}",
+      "codeExpired": "Code expiré."
     },
     "lark": {
       "setup": {

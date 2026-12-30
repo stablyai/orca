@@ -6,7 +6,6 @@ import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/v
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
-import { SKILL_BUNDLE_INSTALL_CAPABILITY } from '../../../../../shared/skills/capabilities/skill-install-capability'
 import type { SkillCloudVersion } from '../../../../../shared/skills/sharing/skill-cloud-contract'
 import type {
   SkillBundleInstallPreview,
@@ -348,7 +347,6 @@ export function SkillBundleInstallFlow(props: {
             hostBlock={hostBlock}
             onLeave={props.onClose}
             workspaceChoices={workspaceChoices}
-            requiredCapability={SKILL_BUNDLE_INSTALL_CAPABILITY}
           />
         </SkillBundleInstallReview>
       )}
