@@ -49,7 +49,7 @@ export type HeldSimulatorInputSinks = {
   typeText: (text: string) => Promise<unknown>
 }
 
-export type SimulatorKeyPressOutcome = 'sent' | 'held' | 'unsupported'
+type SimulatorKeyPressOutcome = 'sent' | 'held' | 'unsupported'
 
 // Named keys (Enter, Dead, F1) are one capitalized word; anything else, combining marks
 // included, is the character the key typed.

@@ -15,7 +15,7 @@ import { rowOnBotHost, type AutomationListBotHost } from './automation-list-bot-
 export type AutomationListStatusFilter = 'all' | 'enabled' | 'paused'
 export type AutomationListLastRunFilter = 'all' | 'failed' | 'succeeded' | 'never'
 export type AutomationListSortField = 'name' | 'lastRun'
-export type AutomationListSortDirection = 'asc' | 'desc'
+type AutomationListSortDirection = 'asc' | 'desc'
 
 export type AutomationListSort = {
   field: AutomationListSortField
@@ -93,7 +93,7 @@ export function countAutomationListFilters(filter: AutomationListFilter): number
   )
 }
 
-export function defaultAutomationListSortDirection(
+function defaultAutomationListSortDirection(
   field: AutomationListSortField
 ): AutomationListSortDirection {
   return field === 'lastRun' ? 'desc' : 'asc'

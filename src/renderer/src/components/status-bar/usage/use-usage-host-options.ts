@@ -36,7 +36,7 @@ export type UsageMachineView = {
   hasOtherMachines: boolean
 }
 
-export type UsageMachineOption = {
+type UsageMachineOption = {
   hostId: ExecutionHostId
   label: string
   unreachable: boolean
