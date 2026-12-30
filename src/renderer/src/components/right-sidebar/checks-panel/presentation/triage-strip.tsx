@@ -324,7 +324,11 @@ function DisabledReason({
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <span className="inline-flex shrink-0 cursor-not-allowed" tabIndex={0}>
+        <span
+          className="inline-flex shrink-0 cursor-not-allowed rounded-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          aria-disabled
+          tabIndex={0}
+        >
           {children}
         </span>
       </TooltipTrigger>
