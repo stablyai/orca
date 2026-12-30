@@ -230,6 +230,7 @@ export class AcpToolBackgroundHandoff {
     if (!held && !latched) {
       return undefined
     }
+    const running = held?.state === 'running'
     const normalized = dialect.normalizeToolUpdate?.(raw) ?? raw
     const rawRunning = dialect.toolReceiptRunning?.(normalized)
     const rawRunningId = rawRunning ? rawRunning.taskId : false
@@ -247,11 +248,11 @@ export class AcpToolBackgroundHandoff {
       }
       if (runningId) {
         this.aliases.link(runningId, normalized.toolCallId)
-        if (held?.state === 'running' && !held.liveInTurn) {
+        if (running && !held.liveInTurn) {
           const { holdUntil: _expired, ...rest } = held
           this.active.set(normalized.toolCallId, { ...rest, liveInTurn: true })
         }
-      } else if (held?.state === 'running' && !held.liveInTurn) {
+      } else if (running && !held.liveInTurn) {
         held.holdUntil = at + UNVERIFIABLE_BACKGROUND_IDLE_HOLD_MS
       }
       if (held?.state === 'unverifiable') {
@@ -283,7 +284,7 @@ export class AcpToolBackgroundHandoff {
       return this.agentKills.take(terminated)
     })
     // agy finishes the task before it starts the turn that reports the result.
-    if (held?.state === 'running') {
+    if (running) {
       if (held.command) {
         this.awaitingCommandReport ||= !terminated
       } else if (held.name === 'schedule' && settled.state === 'done') {
@@ -291,7 +292,7 @@ export class AcpToolBackgroundHandoff {
       }
     }
     // An unverifiable task already left live child work; only in-turn running tasks still own a live row.
-    this.settleTask(normalized.toolCallId, settled, held?.state === 'running' && held.liveInTurn)
+    this.settleTask(normalized.toolCallId, settled, running && held.liveInTurn)
     return settled
   }
 
