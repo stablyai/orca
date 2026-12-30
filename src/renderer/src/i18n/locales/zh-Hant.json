@@ -29278,7 +29278,12 @@
     "detachedCommitsDescription": "未推送的提交位於此新分支上。",
     "detachedCommitsNotSavedTitle": "已刪除工作區，但未能儲存其提交",
     "detachedCommitsNotSavedDescription": "Orca 無法將未推送的提交保留在分支上。請使用以下指令復原：{{command}}",
-    "copyCommitId": "複製提交 ID"
+    "copyCommitId": "複製提交 ID",
+    "branchRestored": "Git 已復原「{{branch}}」分支的最新提交",
+    "branchReflogWarning": "較早的 reflog 記錄可能已不存在。",
+    "branchMissing": "本機分支「{{branch}}」已遺失",
+    "branchRecoveryUnconfirmed": "無法確認「{{branch}}」是否已復原",
+    "keepLastCommit": "若要保留該分支最後已知的提交，請從 {{head}} 建立新分支。"
   },
   "worktree": {
     "setupTrust": {
