@@ -6,7 +6,7 @@ export type SharedSnooze =
   | { endedAt: number; returnedAt?: number; early?: true; seen?: true }
 
 /** What a computer keeps of one thread. Turns and `last` are on the clock of the host that runs it. */
-export type SharedThread = ThreadIdentity & Pick<ThreadRecord, 'choice' | 'reopenedAt' | 'last'>
+type SharedThread = ThreadIdentity & Pick<ThreadRecord, 'choice' | 'reopenedAt' | 'last'>
 
 export type SyncedThread = SharedThread & { snooze?: SharedSnooze }
 

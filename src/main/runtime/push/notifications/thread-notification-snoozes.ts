@@ -54,10 +54,12 @@ function validRow(
 const MAX_EXPIRED_ROWS = 200
 
 /** What stays of a snooze whose time ran out. */
-function endedSnooze(row: ThreadNotificationSnooze): ThreadNotificationSnooze {
-  const { until, revision, setAt, agent, provider, seen } = row
+export function endedSnooze(
+  row: ThreadNotificationSnooze
+): Extract<ThreadNotificationSnooze, { cleared: true }> {
+  const { until, revision, setAt, agent, provider, seen, undone } = row
   const returnedAt = 'cleared' in row ? row.returnedAt : until
-  return { cleared: true, until, revision, setAt, agent, provider, returnedAt, seen }
+  return { cleared: true, until, revision, setAt, agent, provider, returnedAt, seen, undone }
 }
 
 /** Expired rows keep their revision, so a late write cannot restart a mute; the newest are enough. */

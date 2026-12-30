@@ -199,7 +199,9 @@ function endSnooze(
   if (saved) {
     const { agent, provider } = thread
     const end = { cleared: true as const, until: saved.until, agent, provider, ...back }
-    store.saveSnooze(thread, !!row, end, endedAt)
+    // It may have been snoozed again since: an older snooze must not take the place of that one.
+    const setAt = endedAt && Math.max(endedAt, saved.setAt ?? 0)
+    store.saveSnooze(thread, !!row, end, setAt)
   }
 }
 
@@ -236,6 +238,9 @@ function sharedSnooze(
       ? { until: row.until, setAt }
       : { endedAt: row.until, returnedAt: row.until, ...(row.seen ? { seen: true } : {}) }
   }
+  if (row.undone) {
+    return { endedAt: setAt, returnedAt: setAt, early: true, seen: true }
+  }
   const { returnedAt, seen } = row
   return {
     endedAt: setAt,
@@ -246,7 +251,7 @@ function sharedSnooze(
 }
 
 /** Everything the person chose, for a desktop to bring its own copies in line with. */
-export function threadsForDesktops(store: ThreadRecordStore, now: number): SyncedThread[] {
+function threadsForDesktops(store: ThreadRecordStore, now: number): SyncedThread[] {
   return Object.values(store.records()).map((record) => {
     const snooze = sharedSnooze(store, record, now)
     return { ...record, ...(snooze ? { snooze } : {}) }
