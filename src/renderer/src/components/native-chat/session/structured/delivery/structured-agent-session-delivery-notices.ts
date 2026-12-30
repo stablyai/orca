@@ -1,4 +1,5 @@
-import { agentSessionFailureDetailText } from '../../../../../../../shared/agent-session/failures/agent-session-failure-quoted-detail'
+import { agentSessionFailureDetails } from '../../../../../../../shared/agent-session/failures/agent-session-start-problem-words'
+import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import {
   readWholeAgentSessionFailureFact,
   type AgentSessionFailureFact
@@ -124,7 +125,7 @@ export function structuredAgentSessionDeliveryNotices(args: {
         fact &&
         classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed' &&
         !statedByRow
-          ? agentSessionFailureDetailText(fact)
+          ? agentSessionFailureDetails(fact, sayAgentSessionFailureTranslated)
           : undefined
       notices.set(id, {
         failureKind: statedByRow ? undefined : fact?.kind,
