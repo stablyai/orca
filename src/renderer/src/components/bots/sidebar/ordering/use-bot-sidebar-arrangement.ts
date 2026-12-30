@@ -76,8 +76,18 @@ export type BotHomeWorkersEntry = {
   asks: readonly (string | null)[]
 }
 
-// One object, so a memoized row with none keeps its props.
-const NONE_ELSEWHERE: BotWorkspaceLiveCounts = { permission: 0, working: 0 }
+// Equal counts are one object, so a memoized row keeps its props when another bot's count changes.
+const elsewhereCounts = new Map<string, BotWorkspaceLiveCounts>()
+function countElsewhere(statuses: readonly WorktreeStatus[]): BotWorkspaceLiveCounts {
+  const counts = countLiveBotWorkspaces(statuses)
+  const key = `${counts.permission}/${counts.working}`
+  const known = elsewhereCounts.get(key)
+  if (known) {
+    return known
+  }
+  elsewhereCounts.set(key, counts)
+  return counts
+}
 
 /** Each home's own status and its workers' (their root workspaces), in `homes` order; a bot's
  *  workers' statuses are its viewer's own work alone, a group's all of them. */
@@ -175,16 +185,14 @@ export function useBotHomeWorkers(homes: readonly BotHomeWorkerInput[]): BotHome
         }
       }
       const elsewhere = elsewhereByHome[index]!
-      workerStates.push(...elsewhere.map((worker) => worker.status))
+      const elsewhereStatuses = elsewhere.map((worker) => worker.status)
+      workerStates.push(...elsewhereStatuses)
       asks.push(...elsewhere.filter((w) => w.status === 'permission').map((w) => w.paneKey))
       return {
         own: ownStatus,
         workers,
         workerStatuses: workerStates,
-        elsewhere:
-          elsewhere.length && !bot?.paused
-            ? countLiveBotWorkspaces(elsewhere.map((worker) => worker.status))
-            : NONE_ELSEWHERE,
+        elsewhere: countElsewhere(bot?.paused ? [] : elsewhereStatuses),
         asks
       }
     })

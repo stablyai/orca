@@ -48,60 +48,85 @@ const dispatchOf = (entry: AgentStatusEntry | undefined) => {
     : undefined
 }
 
-function createLiveWorkersSelector() {
-  let previous = NO_WORKERS
-  return (state: Pick<AppState, (typeof liveWorkerFields)[number]>) => {
-    const statuses = state.agentStatusByPaneKey
-    const now = Date.now()
-    const workers: LiveWorker[] = []
-    for (const entry of statuses.values()) {
-      const { paneKey, worktreeId } = entry
-      const dispatch = dispatchOf(entry)
-      const waits = agentStatusWaits(entry)
-      const live = (waits || entry.state === 'working') && !entry.paneSleep
-      if (!dispatch || !worktreeId || !live || !isAgentStatusFresh(entry, now)) {
-        continue
-      }
-      const host = parseExecutionHostId(getAgentPaneExecutionHost(state, paneKey, entry))
-      const seen = new Set([paneKey])
-      const startedBy: LiveWorker['startedBy'] = []
-      let parent = dispatch.parentPaneKey
-      while (parent && !seen.has(parent)) {
-        seen.add(parent)
-        const above = statuses.get(parent)
-        const aboveDispatch = dispatchOf(above)
-        startedBy.push({
-          paneKey: parent,
-          dispatchId: aboveDispatch?.dispatchId,
-          worktreeId: above?.worktreeId,
-          // One with no row and no tab left ran on the worker's server.
-          hostId: parseExecutionHostId(
-            getAgentPaneExecutionHost(
-              state,
-              parent,
-              above,
-              undefined,
-              host?.kind === 'runtime' ? host.id : undefined
-            )
-          )?.id
-        })
-        parent = aboveDispatch?.parentPaneKey
-      }
-      const status = waits ? 'permission' : 'working'
-      workers.push({
-        paneKey,
-        worktreeId,
-        hostId: host?.id,
-        dispatchId: dispatch.dispatchId,
-        status,
-        startedBy
+type LiveWorkerState = Pick<AppState, (typeof liveWorkerFields)[number]>
+
+function readLiveWorkers(state: LiveWorkerState): readonly LiveWorker[] {
+  const statuses = state.agentStatusByPaneKey
+  const now = Date.now()
+  const workers: LiveWorker[] = []
+  for (const entry of statuses.values()) {
+    const { paneKey, worktreeId } = entry
+    const dispatch = dispatchOf(entry)
+    const waits = agentStatusWaits(entry)
+    const live = (waits || entry.state === 'working') && !entry.paneSleep
+    if (!dispatch || !worktreeId || !live || !isAgentStatusFresh(entry, now)) {
+      continue
+    }
+    const host = parseExecutionHostId(getAgentPaneExecutionHost(state, paneKey, entry))
+    const seen = new Set([paneKey])
+    const startedBy: LiveWorker['startedBy'] = []
+    let parent = dispatch.parentPaneKey
+    while (parent && !seen.has(parent)) {
+      seen.add(parent)
+      const above = statuses.get(parent)
+      const aboveDispatch = dispatchOf(above)
+      startedBy.push({
+        paneKey: parent,
+        dispatchId: aboveDispatch?.dispatchId,
+        worktreeId: above?.worktreeId,
+        // One with no row and no tab left ran on the worker's server.
+        hostId: parseExecutionHostId(
+          getAgentPaneExecutionHost(
+            state,
+            parent,
+            above,
+            undefined,
+            host?.kind === 'runtime' ? host.id : undefined
+          )
+        )?.id
       })
+      parent = aboveDispatch?.parentPaneKey
     }
+    const status = waits ? 'permission' : 'working'
+    workers.push({
+      paneKey,
+      worktreeId,
+      hostId: host?.id,
+      dispatchId: dispatch.dispatchId,
+      status,
+      startedBy
+    })
+  }
+  return workers
+}
+
+type LiveWorkersRead = {
+  state: WeakRef<LiveWorkerState>
+  workers: readonly LiveWorker[]
+  key: string
+}
+let latest: LiveWorkersRead | undefined
+
+// Every palette line reads the workers, so one pass over the agents serves them all.
+function sharedLiveWorkers(state: LiveWorkerState): LiveWorkersRead {
+  const seen = latest?.state.deref()
+  if (latest && seen && liveWorkerFields.every((field) => seen[field] === state[field])) {
+    return latest
+  }
+  const workers = readLiveWorkers(state)
+  latest = { state: new WeakRef(state), workers, key: JSON.stringify(workers) }
+  return latest
+}
+
+function createLiveWorkersSelector() {
+  let previous: LiveWorkersRead | undefined
+  return (state: LiveWorkerState) => {
+    const next = sharedLiveWorkers(state)
     // The same list until a worker in it changes, so a status tick re-renders no bot row.
-    if (JSON.stringify(workers) !== JSON.stringify(previous)) {
-      previous = workers
+    if (previous?.key !== next.key) {
+      previous = next
     }
-    return previous
+    return previous.workers
   }
 }
 
