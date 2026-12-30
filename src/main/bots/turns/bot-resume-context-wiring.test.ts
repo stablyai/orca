@@ -40,7 +40,9 @@ const HOME_ID = 'pip-home'
 const BOT_ID = 'bot-pip'
 const SOUL_V1 = '# Pip\n\nKeep status updates to three lines.\n'
 const SOUL_V2 = '# Pip\n\nInclude the deploy SHA in every update.\n'
-const MEMORY_V1 = '- 2026-11-01 canary runs on Tuesdays\n'
+const CANARY = '- 2026-11-01 canary runs on Tuesdays'
+const MEMORY_REST = '- 2026-10-02 the team meets at ten\n- 2026-10-01 docs live in the wiki\n'
+const MEMORY_V1 = `${CANARY}\n${MEMORY_REST}`
 const RECENT_DIGEST = {
   text: '[Orca: your other chats active in the last 48 h]\nchat-tango  "Release check"',
   key: 'digest-v1'
@@ -149,7 +151,8 @@ async function setupWiredBotChat(options?: {
       return turnContext.launchUpdate?.(...args) ?? Promise.resolve(null)
     },
     launchedInstructions: (id: string) => turnContext.launchedInstructions?.(id) ?? null,
-    compacted: (id: string) => turnContext.compacted?.(id),
+    compacted: (...args: Parameters<NonNullable<typeof turnContext.compacted>>) =>
+      turnContext.compacted?.(...args),
     providerDisconnected: (id: string) => turnContext.providerDisconnected?.(id),
     unrun: (id: string, messageId: string) => turnContext.unrun?.(id, messageId),
     compactionGeneration: (id: string) => turnContext.compactionGeneration?.(id) ?? 0,
@@ -310,6 +313,7 @@ async function setupWiredBotChat(options?: {
     restartOrca,
     writeSoul: (text: string) => writeFile(join(homeDir, 'SOUL.md'), text),
     writeMemory: (text: string) => writeFile(join(homeDir, 'MEMORY.md'), text),
+    forget: (fact: string) => memoryRecord.forget(BOT_ID, homeDir, fact, { kind: 'owner' }),
     settleTurnEnd: async (expectedCount: number) => {
       await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
       await memoryRecord.after(BOT_ID, async () => undefined)
@@ -351,7 +355,7 @@ function waitForContextReceipt() {
   )
 }
 
-it('keeps the digest across idle eviction, refreshes just the digest on restart and all files after compaction', async () => {
+it('keeps the digest across idle eviction and refreshes just the digest on restart and compaction', async () => {
   const chat = await setupWiredBotChat()
 
   // Turn 1 (fresh start): launch preamble carried SOUL.md and MEMORY.md; turn carries digest once.
@@ -374,14 +378,14 @@ it('keeps the digest across idle eviction, refreshes just the digest on restart 
   expect(afterEdit).not.toContain(RECENT_DIGEST.text)
   expect(await chat.sendAndComplete(textMsg('Next question'))).toBe('Next question')
 
-  // Compaction through the real event sink clears memory + persisted keys -> next turn re-sends.
+  // Compaction clears the persisted keys, but brings back the start text, which holds both files.
   await chat.emitCompaction()
   await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
   const afterCompact = await chat.sendAndComplete(textMsg('Post-compaction check'))
-  expect(afterCompact).toContain('Your SOUL.md was updated')
-  expect(afterCompact).toContain(SOUL_V2.trim())
-  expect(afterCompact).toContain('Your MEMORY.md changed')
+  expect(afterCompact).not.toContain('Your SOUL.md was updated')
+  expect(afterCompact).not.toContain('Your MEMORY.md changed')
   expect(afterCompact).toContain(RECENT_DIGEST.text)
+  await waitForContextReceipt()
   expect(await chat.sendAndComplete(textMsg('Steady state'))).toBe('Steady state')
 
   await chat.restartOrca()
@@ -418,7 +422,33 @@ it('does not let an in-flight turn taken receipt overwrite a compaction clear', 
   const next = await chat.sendAndComplete(textMsg('After racing compaction'))
   expect(next).toContain('Your name is Juno.')
   expect(next).toContain(SOUL_V2.trim())
-  expect(next).toContain('Your MEMORY.md changed')
+})
+
+// The start text a compaction brings back is older than the chat: without these lines the bot
+// follows facts that were changed or removed since.
+it('tells a compacted chat what changed since its start text, and since it was last told', async () => {
+  const chat = await setupWiredBotChat()
+  const second = '- 2026-11-02 Maya signs off releases'
+  const third = '- 2026-11-03 the staging port is 4100'
+  await chat.sendAndComplete(textMsg('Hello'))
+
+  await chat.writeMemory(`${second}\n${MEMORY_V1}`)
+  await chat.forget(CANARY)
+  expect(await chat.sendAndComplete(textMsg('Told once'))).toContain(second)
+  await chat.emitCompaction()
+  const again = await chat.sendAndComplete(textMsg('After compaction'))
+  expect(again).toContain(`Added:\n<<<\n${second}\n>>>`)
+  expect(again).toContain(`Removed:\n<<<\n${CANARY}\n>>>`)
+  expect(await chat.sendAndComplete(textMsg('Steady'))).toBe('Steady')
+
+  // The relaunched start text already has the third fact, but the summary was made without it.
+  await chat.emitCompaction()
+  await chat.idleEvict()
+  await chat.writeMemory(`${third}\n${second}\n${MEMORY_REST}`)
+  const relaunched = await chat.sendAndComplete(textMsg('After relaunch'))
+  expect(relaunched).toContain(third)
+  expect(relaunched).toContain(`Removed:\n<<<\n${CANARY}\n>>>`)
+  expect(relaunched).not.toContain('Its current text follows')
 })
 
 it('does not let a delayed turn end overwrite a newer SOUL.md key after compaction', async () => {

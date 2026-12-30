@@ -35,6 +35,7 @@ import {
   launchedBotTurnGiven,
   mergeBotTurnContextKeys,
   rewoundBotTurnFiles,
+  startTextBack,
   runningBotTurn
 } from './bot-turn-given'
 import { NO_BOT_CHAT_JOURNAL } from './bot-turn-rows'
@@ -190,7 +191,7 @@ export function createBotTurnContext(
     }
     const text = [rules, ...home.updates, skillsNow?.text, lists?.text, work, unanswered?.text]
     const said = text.filter(Boolean)
-    if (said.length === 0 && !unanswered) {
+    if (said.length === 0 && !unanswered && !keys.botContextKeys) {
       return withOrcaRules(sessionId, entry, held, null, id)
     }
     const plan: TurnPlan = {
@@ -272,11 +273,11 @@ export function createBotTurnContext(
         : null
     },
     providerDisconnected: (sessionId) => update(sessionId, { lists: unknownBotLists() }),
-    compacted: (sessionId, held) => {
+    compacted: (sessionId, held, live) => {
       compactions.set(sessionId, (compactions.get(sessionId) ?? 0) + 1)
       const entry = given.get(sessionId)
       if (entry) {
-        update(sessionId, clearedBotTurnFiles(entry))
+        update(sessionId, { ...clearedBotTurnFiles(entry), ...(live ? startTextBack(entry) : {}) })
       } else if (held) {
         heldAtRest.set(sessionId, held)
       }

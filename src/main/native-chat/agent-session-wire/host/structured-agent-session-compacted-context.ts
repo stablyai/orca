@@ -7,9 +7,10 @@ export async function noteStructuredAgentSessionCompacted(
     store?: Partial<Pick<AgentSessionRecordStore, 'getRecord' | 'updateRecord'>>
   },
   sessionId: string,
-  fence: number
+  fence: number,
+  live = false
 ): Promise<void> {
-  deps.turnContext?.compacted?.(sessionId, deps.store?.getRecord?.(sessionId)?.botContextKeys)
+  deps.turnContext?.compacted?.(sessionId, deps.store?.getRecord?.(sessionId)?.botContextKeys, live)
   try {
     await deps.store?.updateRecord?.(sessionId, { kind: 'context-compacted', fence })
   } catch (error) {

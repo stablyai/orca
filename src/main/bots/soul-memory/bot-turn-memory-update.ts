@@ -8,6 +8,7 @@ import {
   botMemoryChange,
   botMemoryOmittedNote,
   countBotMemoryLines,
+  mergeBotMemoryChanges,
   botMemoryFactKeys,
   botMemoryLineKey,
   isEmptyBotMemoryChange,
@@ -102,28 +103,43 @@ export function botSoulUpdateText(soul: string | null | undefined, personTurn: b
  *  loaded that it lacks and facts it knows that are gone from the file, then how many lines past the
  *  loaded ones it still lacks. The file as a session loads it instead when that is shorter, the
  *  copy is unknown, or any loaded line other than a fact changed; null when it has neither fact
- *  change, even if lines past the loaded ones changed. */
-export function botMemoryUpdateText(had: string | null, now: string | null): string | null {
+ *  change, even if lines past the loaded ones changed. `starts`: start texts a compaction may have
+ *  given back since, each told the change from too. */
+export function botMemoryUpdateText(
+  had: string | null,
+  now: string | null,
+  starts: readonly (string | null)[] = []
+): string | null {
   const current = now?.trim() ?? ''
   const { lines, omitted } = loadedBotMemoryLines(current)
   const loaded = lines.join('\n')
-  const facts = had !== null && (had === loaded || onlyBotMemoryFactsChanged(had, loaded))
+  const copies = had === null ? [] : [had, ...starts.map((start) => botMemoryKnown(null, start))]
+  const facts =
+    copies.length > 0 &&
+    copies.every((copy) => copy === loaded || onlyBotMemoryFactsChanged(copy, loaded))
   // A fact past the loaded lines is still in the file, so it is not told as removed.
   const told =
     facts &&
-    (loaded === current
-      ? botMemoryChange(had, loaded)
-      : {
-          added: botMemoryChange(had, loaded).added,
-          removed: botMemoryChange(had, current).removed
-        })
+    copies
+      .map((copy) =>
+        loaded === current
+          ? botMemoryChange(copy, loaded)
+          : {
+              added: botMemoryChange(copy, loaded).added,
+              removed: botMemoryChange(copy, current).removed
+            }
+      )
+      .reduce(mergeBotMemoryChanges)
   if (told && isEmptyBotMemoryChange(told)) {
     return null
   }
   if (!told || changedLines(told) > countBotMemoryLines(loaded)) {
     return `${COPY.memory}\n\n${quotedBotMemory(current)}`
   }
-  const unknown = omitted > 0 ? unknownBotMemoryLineCount(current, botMemoryKnown(had, current)) : 0
+  const unknown =
+    omitted > 0
+      ? unknownBotMemoryLineCount(current, botMemoryKnown(starts.length > 0 ? null : had, current))
+      : 0
   return [
     `${COPY.memoryChange}\n${changeBlock(told)}`,
     ...(unknown > 0 ? [botMemoryOmittedNote(unknown)] : [])
