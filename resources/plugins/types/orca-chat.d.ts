@@ -202,6 +202,18 @@ declare module 'orca/chat' {
     tags?: Tag[] // only what the app itself calls a tag, never one read out of the text
   }
 
+  // Earlier messages. Orca asks when the bot is named in a group, and goes on without after 2 seconds.
+
+  export interface Connection {
+    history?(
+      // before: a message id. Orca leaves out what is not of exactly this chat and thread; without a
+      // thread, what is in one.
+      from: { chat: string; thread?: string; before?: string },
+      limit: number,
+      signal: AbortSignal
+    ): Promise<Result<{ messages: Incoming[] }>> // the last ones, oldest first, also those of the bot
+  }
+
   // Orca does not call the parts below yet.
 
   // Buttons and forms.
@@ -272,16 +284,6 @@ declare module 'orca/chat' {
 
   export interface Incoming {
     forwarded?: Quote[]
-  }
-
-  // Earlier messages.
-
-  export interface Connection {
-    history?(
-      from: { chat: string; thread?: string; before?: string }, // before: a message id
-      limit: number,
-      signal: AbortSignal
-    ): Promise<Result<{ messages: Incoming[] }>> // oldest first
   }
 
   // A person edits or deletes a message.
