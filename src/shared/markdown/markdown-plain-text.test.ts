@@ -79,7 +79,9 @@ describe('markdownPlainText GitHub alerts', () => {
     ['> [!WARNING]\n> Do not merge yet.', 'Do not merge yet.'],
     ['Summary\r\n\r\n> [!note]  \r\n> Tests **pass**.\r\n\r\nDone', 'Summary Tests pass. Done'],
     ['```sh\nls\n```\n\n> [!TIP]\n> one\n\n> [!CAUTION]\n> two', 'ls one two'],
-    ['> [!NOTE]\n> body\n>\n> ---\n> after', 'body after']
+    ['> [!NOTE]\n> body\n>\n> ---\n> after', 'body after'],
+    ['> [!NOTE]\n> body\n>     ===', 'body'],
+    ['> [!NOTE]\n> body\n> # Heading\n> ---', 'body Heading']
   ])('drops the marker of an alert from %j', (markdown, expected) => {
     expect(markdownPlainText(markdown)).toBe(expected)
   })

@@ -1,4 +1,4 @@
-import { isGitHubCalloutMarker } from '../github/markdown/github-callouts'
+import { isGitHubCalloutMarker } from './github-callout-marker-line'
 import { createHtmlBlockTracker } from './markdown-html-block'
 import { INDENTED_CODE } from './markdown-code-span-scanner'
 import {

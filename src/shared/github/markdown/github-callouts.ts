@@ -18,31 +18,6 @@ export function readGitHubCalloutKind(value: unknown): GitHubCalloutKind | null 
   return GITHUB_CALLOUT_KINDS.find((kind) => kind === value) ?? null
 }
 
-const QUOTED_WORDS = /^ {0,3}>[^\p{L}\p{N}]*[\p{L}\p{N}]/u
-const QUOTED_TEXT = /^ {0,3}>[ \t]*\S/
-const QUOTED_UNDERLINE = /^ {0,3}>[ \t]*(?:=+|-+)[ \t]*$/
-
-/** Whether source line `index` is the marker of an alert: alone on the first line of an unindented
- *  quote that a blank line precedes. In a list item or later in a quote, GitHub shows the marker as
- *  text. The next line must hold a word: under `---` or `|---|` the marker is a heading or a table
- *  header, and an alert with no words would leave nothing to show. */
-export function isGitHubCalloutMarker(lines: readonly string[], index: number): boolean {
-  const kind = /^>(?:\t| {1,4})\[!([a-z]+)\][ \t]*$/i.exec(lines[index])?.[1].toLowerCase()
-  if (
-    readGitHubCalloutKind(kind) === null ||
-    !/^[ \t]*$/.test(lines[index - 1] ?? '') ||
-    !QUOTED_WORDS.test(lines[index + 1] ?? '')
-  ) {
-    return false
-  }
-  // A `---` or `===` line that ends the paragraph makes all of it a heading, marker included.
-  let end = index + 2
-  while (QUOTED_TEXT.test(lines[end] ?? '') && !QUOTED_UNDERLINE.test(lines[end])) {
-    end += 1
-  }
-  return !QUOTED_UNDERLINE.test(lines[end] ?? '')
-}
-
 /** Strips a callout marker from a blockquote and returns its kind, or null when it has none. */
 function takeGitHubCalloutMarker(node: Blockquote): GitHubCalloutKind | null {
   const markerIndex = node.children.findIndex(
