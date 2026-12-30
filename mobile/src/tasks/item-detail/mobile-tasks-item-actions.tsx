@@ -16,12 +16,11 @@ export function mobileTasksItemMenuActions(
     setLinearStatusPickerItem,
     setMergeMethodTaskItem,
     setPendingHostedStateChange,
-    shownDetail,
     t,
     taskUiReady
   } = model
-  // Their sheets need Tasks ready, and kept details may be old, so neither offers a change.
-  if (!actionItem || !taskUiReady || shownDetail?.current === false) {
+  // Their sheets need Tasks ready, so an item kept on screen offline offers none.
+  if (!actionItem || !taskUiReady) {
     return []
   }
   const actions: ActionSheetAction[] = []
@@ -95,7 +94,8 @@ export function mobileTasksItemMenuActions(
     actions.push({
       label: t('tasks.itemActions.changeStatus', 'Change status'),
       icon: GitBranch,
-      disabled: mutatingStatus,
+      // A sub-issue's team, and so its states, are known once it is read.
+      disabled: mutatingStatus || !actionItem.status,
       onPress: () => setLinearStatusPickerItem(actionItem)
     })
   }

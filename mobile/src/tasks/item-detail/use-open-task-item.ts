@@ -1,10 +1,12 @@
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type SetStateAction } from 'react'
+import { skipToken, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useLayoutEffect, useRef, useState, type SetStateAction } from 'react'
+import { hostQueryKey } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
+import { TASKS_TARGET } from '../screen-state/task-query-storage'
 import { sameGitHubTask, taskItemIdentity, taskItemResultKey } from './github-task-identity'
-import { groupDetailComments } from './mobile-tasks-item-comments'
 import { withHostedItemState, type HostedItemState } from './mobile-tasks-item-mapping'
 import { useTaskCommentDraft } from './task-draft-rows'
 
@@ -15,30 +17,59 @@ type ShownItem = {
   detailRequestItem: ActionableTaskItem | null
 }
 
-type LoadedDetail = {
-  item: string
-  payload: DetailPayload
-  readAt: number
-  /** False once a drop or a newer read retired it: still shown, but nothing acts on it. */
-  current: boolean
+const taskDetailKey = (hostId: string | undefined, item: ActionableTaskItem | null) =>
+  hostQueryKey(hostId ?? '', 'tasks.itemDetail', TASKS_TARGET, {
+    item: item && taskItemResultKey(item)
+  })
+// The item's page reads it, so a reconnect must not.
+const DETAIL_META = { streamBacked: true }
+
+/** An item's details as last read, so its page opens on them. */
+export function useTaskDetail(
+  hostId: string | undefined,
+  item: ActionableTaskItem | null
+): { detail: DetailPayload | null; readAt: number } {
+  const { data, dataUpdatedAt } = useQuery<DetailPayload>({
+    queryKey: taskDetailKey(hostId, item),
+    queryFn: skipToken,
+    meta: DETAIL_META
+  })
+  return { detail: data ?? null, readAt: dataUpdatedAt }
 }
 
 /** The one task open on the page: which item, its details and its comment draft. */
 export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | null) {
-  const [loadedDetail, setLoadedDetail] = useState<LoadedDetail | null>(null)
-  const [detailLoading, setDetailLoading] = useState(false)
+  const queryClient = useQueryClient()
+  const [detailLoading, setLoading] = useState(false)
+  const [detailRefreshing, setRefreshing] = useState(false)
   const [detailError, setDetailError] = useState('')
   const [detailRefreshSeq, setDetailRefreshSeq] = useState(0)
   // Set only by the user's explicit Refresh and consumed by the load it starts; other reloads read ordinarily.
   const detailRefreshRequested = useRef(false)
   const requestDetailRefresh = useCallback(() => {
     detailRefreshRequested.current = true
+    setRefreshing(true)
     setDetailRefreshSeq((current) => current + 1)
   }, [])
-  const loadedComments = loadedDetail?.payload.comments
-  const detailCommentGroups = useMemo(
-    () => groupDetailComments(loadedComments ?? []),
-    [loadedComments]
+  const setDetailLoading = useCallback((loading: boolean) => {
+    setLoading(loading)
+    if (!loading) {
+      setRefreshing(false)
+    }
+  }, [])
+  const setItemDetail = useCallback(
+    (
+      item: ActionableTaskItem,
+      update: (kept: DetailPayload | undefined) => DetailPayload | undefined,
+      /** Left out by a change made here, such as a sent comment, which reads nothing else again. */
+      readAt?: number
+    ) => {
+      const key = taskDetailKey(hostId, item)
+      queryClient.setQueryData<DetailPayload>(key, update, {
+        updatedAt: readAt ?? queryClient.getQueryState(key)?.dataUpdatedAt
+      })
+    },
+    [hostId, queryClient]
   )
   const [{ actionItem, detailRequestItem }, setShown] = useState<ShownItem>({
     actionItem: null,
@@ -81,21 +112,6 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
       owner.current.revision += 1
     }
   }, [client])
-  const setDetailPayload = useCallback((update: SetStateAction<DetailPayload | null>) => {
-    const open = owner.current.item
-    const item = open && taskItemResultKey(open)
-    const readAt = Date.now()
-    setLoadedDetail((last) => {
-      const payload =
-        typeof update === 'function' ? update(last?.current ? last.payload : null) : update
-      if (item && payload) {
-        // A comment just sent is added in place, which reads nothing else again.
-        const added = typeof update === 'function' && last?.current
-        return { item, payload, readAt: added ? last.readAt : readAt, current: true }
-      }
-      return last && last.item === item ? { ...last, current: false } : null
-    })
-  }, [])
   const publish = useCallback((update: ItemUpdate, kind: 'open' | 'hydrate') => {
     const current = owner.current
     const next = typeof update === 'function' ? update(current.item) : update
@@ -159,8 +175,7 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     }
   }, [])
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(actionItem)
-  const shownDetail =
-    actionItem && loadedDetail?.item === taskItemResultKey(actionItem) ? loadedDetail : null
+  const { detail: detailPayload } = useTaskDetail(hostId, actionItem)
   return {
     actionItem,
     detailRequestItem,
@@ -168,17 +183,16 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     hydrateActionItem,
     claimPublication,
     claimItemResult,
-    detailPayload: shownDetail?.current ? shownDetail.payload : null,
-    shownDetail,
-    setDetailPayload,
+    detailPayload,
+    setItemDetail,
     detailLoading,
+    detailRefreshing,
     setDetailLoading,
     detailError,
     setDetailError,
     detailRefreshSeq,
     detailRefreshRequested,
     requestDetailRefresh,
-    detailCommentGroups,
     itemCommentDraft,
     setItemCommentDraft
   }

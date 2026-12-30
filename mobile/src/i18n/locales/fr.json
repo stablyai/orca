@@ -6509,8 +6509,6 @@
       "copyLinkFailed": "Échec de la copie du lien",
       "copyTextFailed": "Échec de la copie du texte",
       "githubMergeConflicts": "GitHub signale des conflits de merge. Ouvrez dans GitHub pour continuer.",
-      "linearSubIssueNotFound": "Sous-issue introuvable",
-      "loadLinearSubIssueFailed": "Échec du chargement de la sous-issue Linear",
       "mergeFailed": "Échec du merge",
       "updateGitLabItemFailed": "Échec de la mise à jour de l'élément GitLab",
       "updateLinearIssueFailed": "Échec de la mise à jour de l'issue Linear",
