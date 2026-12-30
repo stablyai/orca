@@ -11,6 +11,7 @@ import {
 } from '../../../shared/agent-session/journal/automatic-switch-note'
 import { usageLimitModelFamily } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import { automaticSwitchCutIdentity } from '../../providers/accounts/automatic-account-switch'
+import { withCodexCandidateExclusions } from '../../providers/accounts/codex-switch-diagnostics'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -193,9 +194,14 @@ export function createAutomaticSwitchNoteWriter(
       for (const skip of result.reasons) {
         const { cut, reason, onwardFrom, hop, profiles } = skip
         if (canWriteReason(cut) && shouldExplainSkip(skip)) {
-          const text = onwardFrom
-            ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
-            : reasonText(reason, adapter, profiles, cut)
+          const text = withCodexCandidateExclusions(
+            onwardFrom
+              ? automaticAccountSwitchOnwardStoppedText(onwardFrom, label)
+              : reasonText(reason, adapter, profiles, cut),
+            result.codexCandidateExclusions,
+            translateAutomaticSwitchText,
+            Boolean(onwardFrom)
+          )
           const wrote = await write(cut.id, cut.cut, text, hop)
           if (onwardFrom || reason === 'stays-on-profile') {
             const key = noteKey(cut.id, cut.cut, hop)

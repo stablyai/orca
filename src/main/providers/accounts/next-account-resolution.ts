@@ -121,7 +121,7 @@ export type NextHostAccountResolution =
   | { candidate: AccountCandidate; renewed?: string[] }
   | {
       reason: AutomaticAccountSwitchSkipReason
-      /** Why each later account was passed over, for the log. */
+      /** Why each examined account was passed over. */
       skipped?: SkippedAccountCandidate[]
       /** Usage ids of the accounts among them without a current reading. */
       unread?: ReadonlySet<string>
@@ -179,7 +179,10 @@ export async function resolveNextHostAccount(input: {
   const unread = new Set<string>()
   const coolingDown: CoolingDownCandidate[] = []
   const names = settings.managedAccountDisplayNames
-  const flags: Record<Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck'>, boolean> &
+  const flags: Record<
+    Exclude<SkippedAccountCandidate['reason'], 'couldNotCheck' | 'otherRuntime' | 'sameAccount'>,
+    boolean
+  > &
     Partial<Record<SkippedAccountCandidate['reason'], boolean>> = {
     historyBlocked: false,
     coolingDown: false,
@@ -187,7 +190,7 @@ export async function resolveNextHostAccount(input: {
     paused: false
   }
   const skipped: SkippedAccountCandidate[] = []
-  const skip = (account: { id: string }, reason: SkippedAccountCandidate['reason']) => {
+  const skip = (account: { id: string }, reason: keyof typeof flags) => {
     skipped.push({ id: account.id, reason })
     flags[reason] = true
   }
@@ -247,6 +250,9 @@ export async function resolveNextHostAccount(input: {
     input.assertCurrent?.()
     const block = switchDestinationBlock(account, paused)
     if (block === 'other-runtime' || (provider === 'claude' && router === undefined)) {
+      if (provider === 'codex') {
+        skipped.push({ id: account.id, reason: 'otherRuntime' })
+      }
       continue
     }
     if (block === 'paused') {
@@ -271,6 +277,9 @@ export async function resolveNextHostAccount(input: {
     }
     const candidateKey = hostCooldownAccountKey(provider, account.id, login.covered)
     if (candidateKey === sourceKey) {
+      if (provider === 'codex') {
+        skipped.push({ id: account.id, reason: 'sameAccount' })
+      }
       continue
     }
     currentHome ??=
@@ -280,6 +289,9 @@ export async function resolveNextHostAccount(input: {
       currentHome === normalizeRuntimePathForComparison(login.home) ||
       currentHome === (await resolveHome(login.home))
     ) {
+      if (provider === 'codex') {
+        skipped.push({ id: account.id, reason: 'sameAccount' })
+      }
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)

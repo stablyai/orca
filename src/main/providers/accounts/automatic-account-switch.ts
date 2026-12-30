@@ -26,6 +26,7 @@ import {
 } from './account-recovery-history'
 import { recordManagedSourceCooldowns } from './automatic-switch-source-recording'
 import { claudeRecoveryLogin } from './next-account-sign-in'
+import { withCodexSwitchDiagnostics } from './codex-switch-diagnostics'
 import { standingRefusals } from './account-refusals'
 import { resolveNextHostAccount } from './next-account-resolution'
 import { logNoAccountOnce } from './next-account-skip-log'
@@ -196,8 +197,9 @@ export async function switchAccountAfterLimit(
     paused = readPausedAccountIds(settings, provider)
   }
   const otherReason = otherHostAccountsSkipReason(accounts, id, paused)
+  const reportFailure = withCodexSwitchDiagnostics(settings, deps.lane, reasonResult)
   if (otherReason) {
-    return reasonResult(otherReason)
+    return reportFailure(otherReason)
   }
   // A module-level Error retains the backend bundle's startup stack and bytecode.
   const superseded = new Error('Automatic account switch superseded')
@@ -269,7 +271,7 @@ export async function switchAccountAfterLimit(
       onward && id !== null ? automaticSwitchOutMarker(cutIdOf(entry), id) : cutIdOf(entry)
     )
     if ('reason' in next) {
-      const res = { ...reasonResult(next.reason), ...(reread && { reread }) }
+      const res = { ...reportFailure(next.reason, next.skipped ?? []), ...(reread && { reread }) }
       return next.cooldownRoom ? { ...res, cooldownRoom: next.cooldownRoom } : res
     }
     return await commitAtCut(trigger, async () => {

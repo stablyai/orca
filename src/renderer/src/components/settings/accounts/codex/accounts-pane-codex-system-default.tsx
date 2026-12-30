@@ -2,6 +2,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { selectCodexProviderAccount } from '@/runtime/provider-accounts/observations/runtime-provider-account-selection'
 import { AccountCard } from '../account-card'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
+import { AccountUsageDiagnosticDetails } from '../account-usage-diagnostic-details'
 import { getObservedAccountUsage } from '../../../../../../shared/agent-usage/rate-limits/account-usage-observations'
 import { getCodexSystemDefaultSubtitle, joinAccountDetails } from '../scope/accounts-pane-runtime'
 import {
@@ -39,14 +40,15 @@ export function renderCodexSystemDefaultButton(
     isRemoteAccountScope
   )
   const title = t('auto.components.settings.AccountsPane.f2a265f8c7', 'System default')
-  const reading =
-    systemCodexNeedsSignIn || systemCodexIdentity?.authKind === 'api-key'
-      ? null
-      : getObservedAccountUsage(model.codexAccountUsage, {
-          accountId: null,
-          runtime: accountRuntime.runtime,
-          wslDistro: accountRuntime.wslDistro ?? null
-        })
+  const usesApiKey = systemCodexIdentity?.authKind === 'api-key'
+  const observedReading = usesApiKey
+    ? null
+    : getObservedAccountUsage(model.codexAccountUsage, {
+        accountId: null,
+        runtime: accountRuntime.runtime,
+        wslDistro: accountRuntime.wslDistro ?? null
+      })
+  const reading = systemCodexNeedsSignIn ? null : observedReading
   // `pausedAccounts` is set only while automatic switching is on; WSL accounts never switch automatically.
   const automaticSwitchingOn = accountRuntime.runtime === 'host' && !!model.pausedAccounts
   return (
@@ -54,9 +56,15 @@ export function renderCodexSystemDefaultButton(
       title={title}
       label={joinAccountDetails(['Codex', title, systemCodexIdentity?.email, accountRuntime.label])}
       selecting={codexAction === 'select:system'}
-      info={reading && <AccountUsageDetails limits={reading} />}
+      info={
+        systemCodexNeedsSignIn ? (
+          <AccountUsageDiagnosticDetails limits={observedReading} />
+        ) : (
+          !usesApiKey && <AccountUsageDetails limits={reading} />
+        )
+      }
       usage={
-        !systemCodexNeedsSignIn && systemCodexIdentity?.authKind !== 'api-key' ? (
+        !systemCodexNeedsSignIn && !usesApiKey ? (
           <AccountUsageSummary limits={reading} />
         ) : undefined
       }

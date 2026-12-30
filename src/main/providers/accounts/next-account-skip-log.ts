@@ -12,7 +12,14 @@ import type { NextHostAccountResolution } from './next-account-resolution'
 
 export type SkippedAccountCandidate = {
   id: string
-  reason: 'paused' | 'notSignedIn' | 'coolingDown' | 'couldNotCheck' | 'historyBlocked'
+  reason:
+    | 'paused'
+    | 'notSignedIn'
+    | 'coolingDown'
+    | 'couldNotCheck'
+    | 'historyBlocked'
+    | 'otherRuntime'
+    | 'sameAccount'
 }
 
 export type CoolingDownCandidate = {

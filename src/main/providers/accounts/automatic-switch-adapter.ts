@@ -30,6 +30,7 @@ import {
 } from '../../../shared/settings/account-fallback-cooldowns'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { RuntimePtyWorktreeRecord } from '../../runtime/terminal/records/runtime-terminal-state-records'
+import type { CodexCandidateExclusion } from './codex-switch-diagnostics'
 
 export const MANAGED_ACCOUNT_LANES: Record<OrderedAccountProvider, ManagedAccountLane> = {
   claude: {
@@ -218,6 +219,7 @@ export type AutomaticAccountSwitchResult =
   | {
       reread?: AutomaticAccountSwitchAttemptProps['reread']
       reasons: readonly AutomaticAccountSwitchSkip[]
+      codexCandidateExclusions?: readonly CodexCandidateExclusion[]
       cooldownRoom?: AutomaticAccountSwitchCooldownRoom
       /** Not decided this attempt (agy was busy): the sweep tries them again. Never also in `reasons`. */
       deferred?: readonly AutomaticAccountSwitchCut[]
