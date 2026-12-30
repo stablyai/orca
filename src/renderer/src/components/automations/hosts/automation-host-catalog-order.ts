@@ -4,7 +4,7 @@ import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 /** Share deterministic picker/list ordering despite response order; precompute sort fields and build one Intl.Collator per rebuild. */
 
-export type AutomationHostCatalogOrderOptions = {
+type AutomationHostCatalogOrderOptions = {
   /** Injectable so tests can prove exactly one collator is built per rebuild. */
   createCollator?: () => Intl.Collator
 }

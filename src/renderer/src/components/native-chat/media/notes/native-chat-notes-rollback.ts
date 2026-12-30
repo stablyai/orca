@@ -17,7 +17,7 @@ export type NativeChatNotesAdded = { ids: readonly string[]; text: string }
 
 type DraftSnap = Pick<ReturnType<typeof readNativeChatComposerDraft>, 'text' | 'document'>
 
-export type OwnChip = {
+type OwnChip = {
   id: string
   before: DraftSnap
   replacedWhitespaceOnly: boolean

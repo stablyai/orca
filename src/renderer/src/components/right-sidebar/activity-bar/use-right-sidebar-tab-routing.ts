@@ -17,7 +17,7 @@ import { selectPendingCreationShown } from '@/lib/workspace/creation/worktree-cr
 // made while closed or in Settings (open a bot's Connectors) is still new when the panel mounts.
 let seenRouteRequestId = 0
 
-export type RightSidebarTabRouting = {
+type RightSidebarTabRouting = {
   effectiveTab: ActiveRightSidebarTab
   selectActivityTab: (tab: ActiveRightSidebarTab, fromKeyboard: boolean) => void
 }

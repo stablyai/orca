@@ -7,7 +7,7 @@ import type { WorkerDockAttempt, WorkerDockFailure } from './use-worker-dock-own
  *  `park` moves focus to the dock toggle and, given the attempt a pressed Retry continues, holds
  *  it for that attempt's next line; `claim` is true only for that attempt, and only if focus has stayed exactly
  *  there since; `release` ends the handoff, for an attempt that finished with no next line. */
-export type WorkerDockFailureFocusHandoff = {
+type WorkerDockFailureFocusHandoff = {
   park: (toggle: HTMLElement | null | undefined, attempt?: WorkerDockAttempt) => void
   claim: (attempt: WorkerDockAttempt | undefined) => boolean
   release: () => void
