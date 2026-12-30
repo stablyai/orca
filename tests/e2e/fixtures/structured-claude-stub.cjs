@@ -223,6 +223,61 @@ function startStreamLoadTurn() {
   streamLoadTimer = interval
 }
 
+// A prompt line `ask: <question>|<option>|<option>` asks that, then replies with the answer it was sent.
+function askQuestion([question, ...labels]) {
+  const toolUseId = `toolu_${randomUUID()}`
+  const options = labels.map((label) => ({ label, description: '' }))
+  const input = { questions: [{ question, header: 'Question', multiSelect: false, options }] }
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [{ type: 'tool_use', id: toolUseId, name: 'AskUserQuestion', input }]
+    }
+  })
+  write({
+    type: 'control_request',
+    request_id: randomUUID(),
+    request: {
+      subtype: 'can_use_tool',
+      tool_name: 'AskUserQuestion',
+      display_name: 'AskUserQuestion',
+      input,
+      permission_suggestions: [],
+      tool_use_id: toolUseId
+    }
+  })
+}
+
+function finishTurn(replyText) {
+  write({
+    type: 'assistant',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    parent_tool_use_id: null,
+    message: {
+      id: randomUUID(),
+      role: 'assistant',
+      model: 'claude-fake',
+      content: [{ type: 'text', text: replyText }]
+    }
+  })
+  write({
+    type: 'result',
+    subtype: 'success',
+    uuid: randomUUID(),
+    session_id: sessionId,
+    is_error: false,
+    terminal_reason: 'completed',
+    result: replyText
+  })
+}
+
 function startTurn(frame) {
   clearActiveTurnTimers()
   // What the agent was sent, beside the launch log, so a spec can read its exact input.
@@ -233,6 +288,11 @@ function startTurn(frame) {
   // The CLI's --replay-user-messages echo, which opens the turn.
   write({ ...frame, isReplay: true })
   runPromptCommands(promptText(frame.message))
+  const question = promptText(frame.message).match(/^ask: (.+)$/m)?.[1]
+  if (question) {
+    askQuestion(question.split('|'))
+    return
+  }
   const prompt = JSON.stringify(frame.message ?? '')
   if (prompt.includes('stream-load')) {
     startStreamLoadTurn()
@@ -275,27 +335,7 @@ function startTurn(frame) {
           uuid: randomUUID()
         })
       }
-      write({
-        type: 'assistant',
-        uuid: randomUUID(),
-        session_id: sessionId,
-        parent_tool_use_id: null,
-        message: {
-          id: randomUUID(),
-          role: 'assistant',
-          model: 'claude-fake',
-          content: [{ type: 'text', text: replyText }]
-        }
-      })
-      write({
-        type: 'result',
-        subtype: 'success',
-        uuid: randomUUID(),
-        session_id: sessionId,
-        is_error: false,
-        terminal_reason: 'completed',
-        result: replyText
-      })
+      finishTurn(replyText)
     },
     slow ? SLOW_TURN_MS : TURN_MS
   )
@@ -341,6 +381,11 @@ process.stdin.on('data', (chunk) => {
     if (frame?.type === 'user') {
       startTurn(frame)
       continue
+    }
+    const answers =
+      frame?.type === 'control_response' && frame.response?.response?.updatedInput?.answers
+    if (answers) {
+      finishTurn(`Answered: ${Object.values(answers).join(', ')}`)
     }
     if (frame?.type !== 'control_request') {
       continue
