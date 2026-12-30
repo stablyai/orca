@@ -235,11 +235,13 @@
       "systemMono": "系统等宽字体",
       "defaultFont": "默认",
       "resetFont": "重置字体设置",
-      "phoneSize": "手机尺寸",
+      "fontReset": "已重置字体设置",
+      "phoneSize": "从不",
       "offline": "离线",
       "fontAndSize": "字体和字号",
       "keyRow": "按键行",
-      "leaveAppFooter": "计时结束后恢复桌面尺寸。",
+      "leaveAppFooter": "终端何时恢复为电脑尺寸。选择“从不”则保持手机尺寸。",
+      "leaveAppSaveFailed": "{{name}} 的选择未保存。请重试。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -330,12 +332,13 @@
     "stream": {
       "updateApp": "请更新 Orca 应用，以便在这里串流浏览器标签页",
       "hostCannotStream": "此主机无法在这里串流浏览器标签页",
-      "checking": "正在检查桌面是否支持浏览器串流",
       "pageUnavailable": "浏览器页面暂不可用",
       "timedOut": "浏览器串流超时",
       "stopped": "串流已停止",
       "dialogTitle": "浏览器对话框",
-      "failed": "浏览器串流失败。"
+      "failed": "浏览器串流失败。",
+      "noPictureFrom": "没有收到 {{host}} 的画面。它的显示器可能已关闭。",
+      "noPicture": "没有收到电脑的画面。它的显示器可能已关闭。"
     },
     "loadFailure": {
       "retry": "重试",
@@ -1868,6 +1871,7 @@
   },
   "common": {
     "details": "详情",
+    "undo": "撤销",
     "loadError": {
       "title": "无法加载",
       "generic": "出了点问题，请重试",
@@ -2313,7 +2317,9 @@
       "delete": "删除",
       "deleteKey": "删除 {{label}}",
       "yourKeys": "你的按键",
-      "resetKeys": "重置按键"
+      "resetKeys": "重置按键",
+      "resetTitle": "重置按键行？",
+      "resetMessage": "工具栏、按键及其顺序将恢复默认。你自己的按键会保留。"
     },
     "useCodexResetCreditAction": {
       "confirmTitle": "使用一次速率限制重置额度？",
@@ -2336,7 +2342,8 @@
       "modelExtracting": "{{size}} · 解压中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推荐"
+      "recommended": "推荐",
+      "needsKey": "需要 OpenAI 密钥。请在电脑上的 Orca 中添加。"
     },
     "workspaceDetailPlaceholder": {
       "description": "从侧边栏选择一个工作区，即可在此处打开其终端",
@@ -3345,6 +3352,7 @@
     },
     "feed": {
       "nothingNeedsYou": "目前没有需要你处理的事项",
+      "nothingWasWaiting": "截至 {{time}}，没有等待你处理的事项",
       "moreInSessions": "“对话”中还有 {{count}} 个",
       "ask": {
         "plan": "计划等待你审阅",
@@ -4297,7 +4305,9 @@
       "titleOthers_one": "要关闭其他 {{count}} 个标签页吗？",
       "titleOthers_other": "要关闭其他 {{count}} 个标签页吗？",
       "confirm_one": "关闭 {{count}} 个标签页",
-      "confirm_other": "关闭 {{count}} 个标签页"
+      "confirm_other": "关闭 {{count}} 个标签页",
+      "stops_one": "{{count}} 个智能体尚未完成，关闭后会停止",
+      "stops_other": "{{count}} 个智能体尚未完成，关闭后会停止"
     },
     "commandDock": {
       "liveInputHint": "输入的文本会直接发送到当前终端",
@@ -5255,6 +5265,9 @@
     },
     "terminalSelection": {
       "selectAll": "全选"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "未发送，正在重新连接"
     }
   },
   "settings": {
@@ -5359,7 +5372,9 @@
       "spacingCompact": "紧凑",
       "spacingDefault": "默认",
       "spacingRelaxed": "宽松",
-      "reset": "重置文字设置"
+      "reset": "重置文字设置",
+      "resetDone": "已重置文字设置",
+      "sample": "测试失败是因为它读取回复**太早**。现在它会等待。\n\n- 42 个测试全部通过\n- 用 `pnpm test resume` 检查"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "无法加载通知投递设置。请重新打开此页面重试",
@@ -5415,16 +5430,13 @@
       "pseudoLanguage": "伪本地化（en-XA）"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "连接到桌面后即可管理语音设置",
       "deleteFailed": "删除失败",
       "autoMode": "自动",
       "downloadFailed": "下载失败",
       "holdMode": "按住",
       "loadFailed": "加载语音设置失败",
-      "loadFailedMessage": "加载语音设置失败",
       "noneSelected": "未选择",
       "selectModelFailed": "无法选择模型",
-      "loading": "正在加载语音设置…",
       "toggleModeHint": "轻按开始，再按一次停止",
       "holdModeHint": "按住时说话",
       "autoModeHint": "轻按开始和停止；在电脑上按住快捷键",
@@ -5451,7 +5463,9 @@
       "download": "下载到此手机",
       "downloadSize": "约 {{size}} MB",
       "phoneChecking": "正在检查…",
-      "footer": "选择“自动”时，会尽可能使用此手机"
+      "footer": "选择“自动”时，会尽可能使用此手机",
+      "saveFailed": "你的选择未保存。请重试。",
+      "downloadFailed": "语言未下载。请检查网络连接后重试。"
     },
     "bots": {
       "slackStatus": {
@@ -6089,7 +6103,7 @@
       "stageAll": "全部暂存",
       "mergedCleanly": "已无冲突合并",
       "unstageAll": "全部取消暂存",
-      "onThisBranch": "此分支上 {{count}}",
+      "onThisBranchHeading": "此分支上",
       "versusBase": "对比 {{base}}"
     },
     "diff": {
@@ -6127,7 +6141,6 @@
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
       "statesFailed": "无法加载状态，请重新打开后重试",
-      "linearIssue": "Linear 议题",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
@@ -6200,9 +6213,12 @@
       "copyTextFailed": "复制文本失败",
       "githubMergeConflicts": "GitHub 报告存在合并冲突。请在 GitHub 中打开并继续。",
       "mergeFailed": "合并失败",
-      "updateGitLabItemFailed": "更新 GitLab 条目失败",
       "updateLinearIssueFailed": "更新 Linear 议题失败",
-      "openWorkspace": "打开工作区"
+      "openWorkspace": "打开工作区",
+      "closed": "已关闭 {{item}}",
+      "reopened": "已重新打开 {{item}}",
+      "merged": "已合并 {{item}}",
+      "mergeScheduled": "{{item}} 将在就绪后合并"
     },
     "itemDetailContent": {
       "checks": "检查项",
@@ -6262,7 +6278,6 @@
       "linearCreatedDescription": "你创建的议题",
       "mergedState": "已合并",
       "myIssues": "我的议题",
-      "noGrouping": "没有分组",
       "openState": "开放",
       "priority": "优先级",
       "repository": "仓库",
@@ -6446,7 +6461,6 @@
       "workspace": "工作区"
     },
     "reviewerLinear": {
-      "issues": "议题",
       "unassigned": "未分配"
     },
     "screenChrome": {
@@ -6620,7 +6634,6 @@
       "noSupportedViews": "此项目没有受支持的视图。",
       "selectProjectFailed": "选择项目失败",
       "updateGitHubItemFailed": "更新 GitHub 条目失败",
-      "updateGitHubStatusFailed": "更新 GitHub 状态失败",
       "updateItemFailed": "更新条目失败",
       "updateStatusFailed": "更新状态失败"
     },
@@ -6631,23 +6644,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "紧急",
-      "closePullRequestTitle": "关闭拉取请求",
-      "closePrConfirm": "确定关闭 PR #{{number}}？",
-      "closePrLabel": "关闭 PR",
-      "reopenPullRequestTitle": "重新打开拉取请求",
-      "reopenPrConfirm": "确定重新打开 PR #{{number}}？",
-      "reopenPrLabel": "重新打开 PR",
-      "closeMergeRequestTitle": "关闭合并请求",
-      "closeMrConfirm": "确定关闭 MR #{{number}}？",
-      "closeMrLabel": "关闭 MR",
-      "reopenMergeRequestTitle": "重新打开合并请求",
-      "reopenMrConfirm": "确定重新打开 MR #{{number}}？",
-      "reopenMrLabel": "重新打开 MR",
-      "closeIssueTitle": "关闭议题",
-      "closeIssueConfirm": "确定关闭议题 #{{number}}？",
-      "reopenIssueTitle": "重新打开议题",
-      "reopenIssueConfirm": "确定重新打开议题 #{{number}}？",
-      "detailsNotLoaded": "详情尚未加载。"
+      "detailsNotLoaded": "详情尚未加载。",
+      "closeConfirm": "关闭 {{item}}？",
+      "reopenConfirm": "重新打开 {{item}}？"
     },
     "repositories": {
       "count_one": "{{count}} 个仓库",
@@ -6684,10 +6683,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。"
+      "gitlabHint": "在你的电脑上安装 glab 并在那里登录。",
+      "githubHint": "在你的电脑上安装 gh 并在那里登录。"
     },
     "tabs": {
       "forYou": "与你相关"
+    },
+    "setUpGitHub": {
+      "title": "在 {{computer}} 上设置 GitHub",
+      "steps": "在那台电脑上安装 GitHub CLI，然后运行 gh auth login。"
     }
   },
   "terminal": {
@@ -6959,7 +6963,6 @@
       "hostUnavailable": "此主机不支持自动化。请更新该主机上的 Orca 后重新连接",
       "hostUnreachable": "无法连接此主机。请重新连接并刷新以检查其当前状态",
       "actionFailed": "无法在主机上完成此操作。请刷新后重试",
-      "dispatched": "已调度",
       "skippedPrecheck": "已跳过 · 预检查",
       "skippedHostUnavailable": "已跳过 · 主机不可用",
       "skippedSignInNeeded": "已跳过 · 需要登录",
@@ -8458,7 +8461,7 @@
         "done": "完成",
         "changeStatus": "更改状态",
         "openChat": "打开 {{chat}}",
-        "cancelShort": "取消"
+        "cancelItem": "取消事项"
       },
       "stale": {
         "confirm_one": "要取消 {{count}} 个长期无活动的事项吗？",
