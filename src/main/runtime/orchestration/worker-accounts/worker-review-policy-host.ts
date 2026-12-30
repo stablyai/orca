@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 import {
   WorkerReviewPolicy,
   type WorkerReviewPolicyValue
@@ -35,7 +36,7 @@ export async function setWorkerReviewPolicyHere(
       { effectsApplied: false }
     )
   }
-  const before = row.review ? WorkerReviewPolicy.safeParse(parseJson(row.review)) : null
+  const before = row.review ? WorkerReviewPolicy.safeParse(parseJsonOrNull(row.review)) : null
   db.db
     .prepare(
       `UPDATE worker_dispatches SET start_options = json_set(start_options, '$.review', json(?))
@@ -49,12 +50,4 @@ export async function setWorkerReviewPolicyHere(
     }
   }
   return { state: params.review ? 'set' : 'cleared' }
-}
-
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
 }

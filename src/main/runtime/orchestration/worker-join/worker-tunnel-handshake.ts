@@ -1,6 +1,7 @@
 import nacl from 'tweetnacl'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { parseJsonOrNull } from '#shared/json/parse-json-or-null'
 
 /**
  * The worker tunnel's opening: the coordinator sends a fresh challenge; the worker answers with a
@@ -118,21 +119,13 @@ export function readChallenge(text: string): string | null {
   }
 }
 
-function parseJson(text: string): unknown {
-  try {
-    return JSON.parse(text)
-  } catch {
-    return null
-  }
-}
-
 function openBox(box: string, nonce: string, peerKey: Uint8Array, secretKey: Uint8Array): unknown {
   const nonceBytes = bytes(nonce)
   if (nonceBytes.length !== nacl.box.nonceLength || peerKey.length !== nacl.box.publicKeyLength) {
     return null
   }
   const opened = nacl.box.open(bytes(box), nonceBytes, peerKey, secretKey)
-  return opened ? parseJson(Buffer.from(opened).toString('utf-8')) : null
+  return opened ? parseJsonOrNull(Buffer.from(opened).toString('utf-8')) : null
 }
 
 /** The worker's hello and the one-time key the coordinator's reply is sealed to. */
@@ -161,7 +154,7 @@ export function openHello(
   challenge: string,
   text: string
 ): { payload: HelloPayloadValue; workerKey: Uint8Array } | null {
-  const sealed = Sealed.safeParse(parseJson(text))
+  const sealed = Sealed.safeParse(parseJsonOrNull(text))
   if (!sealed.success || sealed.data.t !== 'hello' || !sealed.data.key) {
     return null
   }
@@ -193,7 +186,7 @@ export function openReply(
   challenge: string,
   text: string
 ): ReplyPayloadValue | null {
-  const sealed = Sealed.safeParse(parseJson(text))
+  const sealed = Sealed.safeParse(parseJsonOrNull(text))
   if (!sealed.success || sealed.data.t !== 'reply') {
     return null
   }
