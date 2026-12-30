@@ -12,8 +12,8 @@ import { worktreeReadStateWrite, worktreeStatusWrite } from './workspace-row-men
 
 export type RowPatch = Partial<Pick<Worktree, 'isPinned' | 'unread' | 'workspaceStatus'>>
 
-/** A list drawn elsewhere shows `patch` at once; `settled` is the host's answer, which its next list carries. */
-export type OnRowPatched = (row: Worktree, patch: RowPatch, settled: boolean) => void
+/** A list drawn elsewhere shows `patch` at once; the call it returns takes the host's answer. */
+export type OnRowPatched = (row: Worktree, patch: RowPatch) => (answer: RowPatch) => void
 
 /** Optimistic row edits written at the row's owner. */
 export function useHostWorktreeRowWrites(args: {
@@ -72,7 +72,7 @@ export function useHostWorktreeRowWrites(args: {
       const before = writes.get(key)
       const id = (before?.id ?? 0) + 1
       patchRow(item, patch)
-      onRowPatched?.(item, patch, false)
+      const settle = onRowPatched?.(item, patch)
       const done = (before?.done ?? Promise.resolve())
         .then(() => send(rowClient))
         .catch(() => false)
@@ -97,7 +97,7 @@ export function useHostWorktreeRowWrites(args: {
               )
             }
           }
-          onRowPatched?.(item, entry.committed, true)
+          settle?.(entry.committed)
           // Settled with nothing queued behind it: the next write starts from the row as then listed.
           writes.delete(key)
         })

@@ -138,7 +138,7 @@ export function HostRowSheets(props: {
   bottomInset: number
   onOpenChange: (hostId: string, open: boolean) => void
   onRowTaken: (hostId: string, row: Worktree, taken: boolean | 'deleted') => void
-  onRowPatched: (hostId: string, ...patched: Parameters<OnRowPatched>) => void
+  onRowPatched: (hostId: string, ...patched: Parameters<OnRowPatched>) => ReturnType<OnRowPatched>
 }) {
   const { press, paused, onOpenChange, onRowTaken, onRowPatched } = props
   const { hostId } = press

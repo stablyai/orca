@@ -425,13 +425,17 @@ export function rowNeedsYou(row: AgentListRow): boolean {
   return row.place === 'open' && !row.stale && agentStatusGroup(row.dotState) === 'needs-you'
 }
 
-/** The row's group now, or for a kept copy when its computer was last read. */
-function lastReadGroup(row: AgentListRow, now: number): AgentStatusGroup {
+/** The row's group, for a kept copy as of `readAt`. */
+function lastReadGroup(row: AgentListRow, readAt: number): AgentStatusGroup {
   const { agent } = row.entry
   return agentStatusGroup(
-    row.stale ? (listedAgentVerdict(agent)?.status ?? agentDotState(agent, now)) : row.dotState
+    row.stale ? (listedAgentVerdict(agent)?.status ?? agentDotState(agent, readAt)) : row.dotState
   )
 }
+
+/** When its computer was last read: an old computer's agents fade by the clock, which says nothing once it is away. */
+const lastReadAt = ({ worktreeInfo, now }: AgentListInput, row: AgentListRow): number =>
+  worktreeInfo[row.hostId]?.countsProvenAt ?? now
 
 /** Working now, or when its computer was last read. */
 export function rowWorks(row: AgentListRow, now: number): boolean {
@@ -442,7 +446,9 @@ export function rowWorks(row: AgentListRow, now: number): boolean {
 export function selectWaitingAgents(input: AgentListInput): AgentListRow[] {
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
-    .filter((row) => row.place === 'open' && lastReadGroup(row, input.now) === 'needs-you')
+    .filter(
+      (row) => row.place === 'open' && lastReadGroup(row, lastReadAt(input, row)) === 'needs-you'
+    )
     .map(asTopLevel)
     .sort(byStatusThenRecent)
 }
@@ -458,7 +464,7 @@ export function selectActiveAgents(
   return input.hosts
     .flatMap((host) => everyRow(hostAgents(input, host.id).roots))
     .filter((row) => {
-      const group = lastReadGroup(row, input.now)
+      const group = lastReadGroup(row, lastReadAt(input, row))
       return (
         row.place === 'open' &&
         (group === 'needs-you' || group === 'working') &&

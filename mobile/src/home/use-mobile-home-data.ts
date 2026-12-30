@@ -295,7 +295,7 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     subscribed: homeFocused
   })
 
-  const lastAskingBots = useBotsLastAsks(bots.rows)
+  const lastAskingBots = useBotsLastAsks(bots.rows, hostStates)
   const askingBots = useMemo(
     () => lastAskingBots.filter((row) => !unreachableHosts.has(row.pairedHostId)),
     [lastAskingBots, unreachableHosts]

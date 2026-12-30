@@ -72,7 +72,17 @@ function withEdits(all: HomeRowEdits, hostId: string, edits: [string, RowEdit][]
   return edits.length > 0 ? { ...others, [hostId]: new Map(edits) } : others
 }
 
-/** A row its computer no longer lists needs no edit, nor does any row of an unpaired one. */
+function withEdit(
+  all: HomeRowEdits,
+  hostId: string,
+  key: string,
+  edit: RowEdit | null
+): HomeRowEdits {
+  const others = [...(all[hostId] ?? [])].filter(([other]) => other !== key)
+  return withEdits(all, hostId, edit ? [...others, [key, edit]] : others)
+}
+
+/** A row its computer no longer lists needs no edit once its write is answered, nor does any row of an unpaired one. */
 function stillEdited(
   all: HomeRowEdits,
   { sortedHosts, worktreeInfo }: MobileHomeData
@@ -90,8 +100,9 @@ function stillEdited(
       info?.wslWorkspaces?.map((list) => [list.hostId, list.writesSeen ?? 0])
     )
     const kept = [...edits].filter(
-      ([, { row, until }]) =>
-        listedOn.has(row) && (wslSeen.get(listedOn.get(row)) ?? info?.writesSeen ?? 0) < until
+      ([, { row, patch, until }]) =>
+        (paired && patch && until === Infinity) ||
+        (listedOn.has(row) && (wslSeen.get(listedOn.get(row)) ?? info?.writesSeen ?? 0) < until)
     )
     if (kept.length < edits.size) {
       left = withEdits(left, hostId, kept)
@@ -185,36 +196,25 @@ export function useHomeWorkspaceSheets(
         : { asked: now.asked, open: isOpen ? [...others, hostId] : others }
     })
   }, [])
-  const edit = useCallback(
-    (hostId: string, row: Worktree, written: string, next: Omit<RowEdit, 'row'> | null) => {
-      const identity = getWorktreeRowIdentity(row)
-      const key = `${identity}\n${written}`
-      setEdits((all) => {
-        const others = [...(all[hostId] ?? [])].filter(([other]) => other !== key)
-        return withEdits(
-          all,
-          hostId,
-          next ? [...others, [key, { row: identity, ...next }]] : others
-        )
-      })
-    },
-    []
-  )
-  const onRowTaken = useCallback(
-    (hostId: string, row: Worktree, isTaken: boolean | 'deleted') => {
-      const until = isTaken === 'deleted' ? acceptRowWrite() : Infinity
-      edit(hostId, row, 'delete', isTaken ? { patch: null, until } : null)
-    },
-    [edit]
-  )
-  const onRowPatched = useCallback(
-    (hostId: string, row: Worktree, patch: RowPatch, settled: boolean) =>
-      edit(hostId, row, Object.keys(patch).join(), {
-        patch,
-        until: settled ? acceptRowWrite() : Infinity
-      }),
-    [edit]
-  )
+  const onRowTaken = useCallback((hostId: string, row: Worktree, isTaken: boolean | 'deleted') => {
+    const identity = getWorktreeRowIdentity(row)
+    const until = isTaken === 'deleted' ? acceptRowWrite() : Infinity
+    const edit = isTaken ? { row: identity, patch: null, until } : null
+    setEdits((all) => withEdit(all, hostId, `${identity}\ndelete`, edit))
+  }, [])
+  const onRowPatched = useCallback((hostId: string, row: Worktree, patch: RowPatch) => {
+    const identity = getWorktreeRowIdentity(row)
+    const key = `${identity}\n${Object.keys(patch).join()}`
+    const started: RowEdit = { row: identity, patch, until: Infinity }
+    setEdits((all) => withEdit(all, hostId, key, started))
+    return (answer: RowPatch) => {
+      const settled: RowEdit = { row: identity, patch: answer, until: acceptRowWrite() }
+      // A later write to the same field has the last word.
+      setEdits((all) =>
+        all[hostId]?.get(key) === started ? withEdit(all, hostId, key, settled) : all
+      )
+    }
+  }, [])
   const paired = presses.filter(({ hostId }) => data.sortedHosts.some(({ id }) => id === hostId))
   const front = [asked?.hostId, ...open].find((id) => paired.some(({ hostId }) => hostId === id))
   const sheets: ReactElement[] = paired.map((press) => (

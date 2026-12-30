@@ -19,7 +19,10 @@ export function useWorkspaceReadAhead(
 ): void {
   const queryClient = useQueryClient()
   const ready = allClients
-    .filter(({ hostId }) => worktreeInfo[hostId]?.rows?.length)
+    .filter(({ hostId }) => {
+      const info = worktreeInfo[hostId]
+      return info?.rows?.length || info?.wslWorkspaces?.length
+    })
     .map(({ hostId }) => hostId)
     .join('\n')
   useEffect(() => {

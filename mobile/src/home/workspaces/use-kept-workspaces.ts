@@ -9,10 +9,10 @@ export function useKeptWorkspaces(worktreeInfo: InfoByComputer): InfoByComputer 
   const shown = useMemo(
     () =>
       Object.fromEntries(
-        Object.entries(worktreeInfo).map(([id, info]) => [
-          id,
-          info.rows ? info : (last.current[id] ?? info)
-        ])
+        Object.entries(worktreeInfo).map(([id, info]) => {
+          const kept = info.rows ? undefined : last.current[id]
+          return [id, kept ? { ...kept, catalogUnavailable: info.catalogUnavailable } : info]
+        })
       ),
     [worktreeInfo]
   )

@@ -109,18 +109,17 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
       feedLead={sharesWorkspace(agentRowWorkspaceKey(agent)) ? 'chat' : 'workspace'}
     />
   )
-  const { openAsk, openBotLine } = useOpenFeedAsk(props.handlers.onOpen)
-  const openAgentAsk = (ask: Extract<FeedAsk, { kind: 'agent' }>) => {
-    if (ask.row.offline) {
-      const desktop = hostById.get(ask.row.hostId)?.name ?? ''
+  const { openAsk, openBotLine } = useOpenFeedAsk((chat) => {
+    if (chat.offline) {
+      const desktop = hostById.get(chat.hostId)?.name ?? ''
       Alert.alert(
         t('agents.list.offlineTitle', '{{desktop}} is offline', { desktop }),
         t('agents.list.offlineMessage', 'Reconnect it to open this agent.')
       )
     } else {
-      openAsk(ask)
+      props.handlers.onOpen(chat)
     }
-  }
+  })
   const askRow = (line: FeedAskRow) => {
     const silentAt =
       silentSince[line.kind === 'agent' ? line.ask.row.hostId : line.bot.pairedHostId]
@@ -143,7 +142,7 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
           dimmed={silent}
           agent={agent}
           handlers={props.handlers}
-          onPress={() => openAgentAsk(line.ask)}
+          onPress={() => openAsk(line.ask)}
         />
       )
     }
@@ -177,7 +176,13 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
   const heldLines = useHeldListOrder(lines, feedAskRowKey, holdOrder, { merge: mergeFeedOrder })
   const shownLines = heldLines.slice(0, FEED_ASKS_SHOWN)
   const totalAsks = asks.length + (props.unfetchedAsks ?? 0)
-  const moreAsks = heldLines.length - shownLines.length + (props.unfetchedBots ?? 0)
+  const hiddenAsks = heldLines
+    .slice(FEED_ASKS_SHOWN)
+    .map((line) => (line.kind === 'agent' ? line.ask : line.first))
+  // Activity lists no computer that is away; Threads still lists its chats.
+  const moreAway = hiddenAsks.filter((ask) => awayAsks.includes(ask))
+  const moreAwayChats = moreAway.filter((ask) => ask.kind === 'agent').length
+  const moreAsks = hiddenAsks.length - moreAway.length + (props.unfetchedBots ?? 0)
   const showNeedsYou = shownLines.length > 0 || (totalAsks > 0 && !props.asksLoading)
   const lastAnsweredAt = Math.max(0, ...Object.values(silentSince))
   const moreWorking = heldWorking.length - FEED_WORKING_SHOWN
@@ -207,6 +212,14 @@ export const MobileHomeFeedAgents = memo(function MobileHomeFeedAgents(props: {
             <MoreRow
               label={t('home.feed.moreWaiting', '{{count}} more waiting', { count: moreAsks })}
               onPress={props.onSeeAllAsks}
+            />
+          ) : null}
+          {moreAwayChats > 0 ? (
+            <MoreRow
+              label={t('home.feed.moreInSessions', '{{count}} more in Threads', {
+                count: moreAwayChats
+              })}
+              onPress={props.onSeeAll}
             />
           ) : null}
         </>

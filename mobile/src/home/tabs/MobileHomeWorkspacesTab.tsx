@@ -76,13 +76,17 @@ export function MobileHomeWorkspacesTab(props: {
   )
   const { answering, silentSince } = data.answers
   const visible = workspaceView.value.visibleComputerIds
-  const listed = data.sortedHosts.filter(
-    ({ id }) => data.keptWorkspaces[id]?.rows?.length && (visible?.includes(id) ?? true)
-  )
+  const shown = data.sortedHosts.filter(({ id }) => visible?.includes(id) ?? true)
   // With some computer answering, each other one's rows say Offline themselves.
-  const seenAt = listed.some(({ id }) => answering.has(id))
+  const seenAt = shown.some(({ id }) => answering.has(id))
     ? 0
-    : Math.max(0, ...listed.map(({ id }) => silentSince[id] ?? 0))
+    : Math.max(
+        0,
+        ...shown.map(({ id }) => {
+          const kept = data.keptWorkspaces[id]
+          return kept?.rows?.length || kept?.wslWorkspaces?.length ? (silentSince[id] ?? 0) : 0
+        })
+      )
   const pullToRefresh = () => {
     setRefreshing(true)
     void data.refreshAgents().finally(() => setRefreshing(false))

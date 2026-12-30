@@ -324,7 +324,7 @@ function readOnArrival(
   if (!entry || entry.state !== 'connected' || row.hostId?.startsWith('runtime:')) {
     return
   }
-  onRowPatched(hostId, row, { unread: false }, false)
+  const settle = onRowPatched(hostId, row, { unread: false })
   void worktreeReadStateWrite
     .request(entry.client, { worktree: `id:${row.worktreeId}`, isUnread: false })
     .then((reply) => worktreeReadStateWrite.interpret(reply).accepted)
@@ -332,5 +332,5 @@ function readOnArrival(
       console.warn('[home] could not read the workspace on open', error)
       return false
     })
-    .then((accepted) => onRowPatched(hostId, row, { unread: !accepted }, true))
+    .then((accepted) => settle({ unread: !accepted }))
 }

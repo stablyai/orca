@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { CALM_STATUS_REVEAL_DELAY_MS } from '../../../src/shared/remote-runtime/connection-status/calm-status-reveal'
 import { liveHostAgents, type AgentListInput } from '../agents/agent-list-rows'
 
@@ -28,19 +28,24 @@ export function useHomeAnswers({ hosts, hostStates, worktreeInfo }: AgentListInp
     setCurrent(nextKey)
   }
   const unlisted = next.filter((id) => !listed(id)).join('\n')
+  const unlistedAt = useRef<ReadonlyMap<string, number>>(new Map())
   useEffect(() => {
-    if (!unlisted) {
-      return undefined
-    }
-    const timer = setTimeout(() => {
-      const late = new Set(idsIn(unlisted))
-      setCurrent((key) =>
-        idsIn(key)
-          .filter((id) => !late.has(id))
-          .join('\n')
+    const now = Date.now()
+    unlistedAt.current = new Map(
+      idsIn(unlisted).map((id) => [id, unlistedAt.current.get(id) ?? now])
+    )
+    const timers = [...unlistedAt.current].map(([late, at]) =>
+      setTimeout(
+        () =>
+          setCurrent((key) =>
+            idsIn(key)
+              .filter((id) => id !== late)
+              .join('\n')
+          ),
+        at + CALM_STATUS_REVEAL_DELAY_MS - now
       )
-    }, CALM_STATUS_REVEAL_DELAY_MS)
-    return () => clearTimeout(timer)
+    )
+    return () => timers.forEach(clearTimeout)
   }, [unlisted])
   const [endedAt, setEndedAt] = useState<Readonly<Record<string, number>>>({})
   // Before paint, so a row never dims without its time.
