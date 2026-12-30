@@ -50,8 +50,8 @@ async function hasPngSignature(blob: Blob): Promise<boolean> {
   return PNG_SIGNATURE.every((byte, index) => head[index] === byte)
 }
 
-async function encodeImagePng(
-  image: HTMLImageElement,
+export async function encodeImagePng(
+  image: CanvasImageSource,
   { height, width }: ClipboardImageDimensions
 ): Promise<Blob> {
   const canvas = document.createElement('canvas')
