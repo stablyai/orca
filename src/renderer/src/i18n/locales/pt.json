@@ -31815,8 +31815,10 @@
       "titleOne": "1 projeto em {{distro}} é aberto pelo Windows",
       "titleMany": "{{n}} projetos em {{distro}} são abertos pelo Windows",
       "why": "Uma atualização futura deixará de abrir projetos do WSL pelo Windows. Seus arquivos ficam onde estão.",
-      "switchOff": "Ative os hosts do WSL e depois mova-os para o host {{distro}}.",
-      "declined": "Mova-os para o host {{distro}} para continuar a usá-los no Orca.",
+      "turnOnThenMoveOne": "Ative os hosts do WSL e depois mova o projeto para o host {{distro}}.",
+      "turnOnThenMoveMany": "Ative os hosts do WSL e depois mova os projetos para o host {{distro}}.",
+      "moveOne": "Mova o projeto para o host {{distro}} para continuar a usá-lo no Orca.",
+      "moveMany": "Mova os projetos para o host {{distro}} para continuar a usá-los no Orca.",
       "copyCommand": "Copiar comando",
       "copied": "Comando copiado",
       "turnOn": "Ativar hosts do WSL",
@@ -38544,5 +38546,12 @@
     "menuItem": "Mover para Espaço de Trabalho…",
     "title": "Mover Aba para Espaço de Trabalho",
     "description": "Escolha um espaço de trabalho do mesmo host."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "Aprovadas: {{count}}",
+    "couldNotLoadChecks": "Não foi possível carregar as verificações",
+    "loadingChecks": "Carregando verificações",
+    "noChecksYet": "Nenhuma verificação ainda",
+    "openOnProvider": "Abrir no {{provider}}"
   }
 }

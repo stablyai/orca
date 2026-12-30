@@ -31115,8 +31115,10 @@
       "titleOne": "{{distro}} içindeki 1 proje Windows'tan açılıyor",
       "titleMany": "{{distro}} içindeki {{n}} proje Windows'tan açılıyor",
       "why": "Gelecekteki bir güncelleme, WSL projelerini Windows'tan açmayı bırakacak. Dosyalarınız olduğu yerde kalır.",
-      "switchOff": "WSL ana bilgisayarlarını açın, ardından bunları {{distro}} ana bilgisayarına taşıyın.",
-      "declined": "Orca'da kullanmaya devam etmek için bunları {{distro}} ana bilgisayarına taşıyın.",
+      "turnOnThenMoveOne": "WSL ana bilgisayarlarını açın, ardından projeyi {{distro}} ana bilgisayarına taşıyın.",
+      "turnOnThenMoveMany": "WSL ana bilgisayarlarını açın, ardından projeleri {{distro}} ana bilgisayarına taşıyın.",
+      "moveOne": "Orca'da kullanmaya devam etmek için projeyi {{distro}} ana bilgisayarına taşıyın.",
+      "moveMany": "Orca'da kullanmaya devam etmek için projeleri {{distro}} ana bilgisayarına taşıyın.",
       "copyCommand": "Komutu kopyala",
       "copied": "Komut kopyalandı",
       "turnOn": "WSL ana bilgisayarlarını aç",
@@ -37847,5 +37849,12 @@
     "menuItem": "Çalışma Alanına Taşı…",
     "title": "Sekmeyi Çalışma Alanına Taşı",
     "description": "Aynı ana makinedeki bir çalışma alanını seçin."
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} geçti",
+    "couldNotLoadChecks": "Kontroller yüklenemedi",
+    "loadingChecks": "Kontroller yükleniyor",
+    "noChecksYet": "Henüz kontrol yok",
+    "openOnProvider": "{{provider}} üzerinde aç"
   }
 }

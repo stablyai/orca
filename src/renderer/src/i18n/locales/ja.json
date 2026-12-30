@@ -31260,8 +31260,10 @@
       "titleOne": "{{distro}} の 1 件のプロジェクトを Windows から開いています",
       "titleMany": "{{distro}} の {{n}} 件のプロジェクトを Windows から開いています",
       "why": "今後のアップデートで、WSL プロジェクトを Windows から開く方法は使えなくなります。ファイルはそのまま残ります。",
-      "switchOff": "WSL ホストをオンにしてから、{{distro}} ホストに移動してください。",
-      "declined": "Orca で引き続き使うには、{{distro}} ホストに移動してください。",
+      "turnOnThenMoveOne": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "turnOnThenMoveMany": "WSL ホストをオンにしてから、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveOne": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
+      "moveMany": "Orca で引き続き使うには、プロジェクトを {{distro}} ホストに移動してください。",
       "copyCommand": "コマンドをコピー",
       "copied": "コマンドをコピーしました",
       "turnOn": "WSL ホストをオンにする",
@@ -37809,5 +37811,12 @@
     "menuItem": "ワークスペースへ移動…",
     "title": "タブをワークスペースへ移動",
     "description": "同じホスト上のワークスペースを選択してください。"
+  },
+  "pullRequestSidebar": {
+    "checksPassed": "{{count}} 件成功",
+    "couldNotLoadChecks": "チェックを読み込めませんでした",
+    "loadingChecks": "チェックを読み込み中",
+    "noChecksYet": "チェックはまだありません",
+    "openOnProvider": "{{provider}} で開く"
   }
 }
