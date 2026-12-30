@@ -9,7 +9,8 @@ import { errorMessage } from '#shared/errors/error-message'
 import type {
   ChatIncoming,
   ChatLogin,
-  ChatRefusal
+  ChatRefusal,
+  ChatSeen
 } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
 import {
@@ -65,14 +66,16 @@ export type ChatAppLineDeps = {
   plugin: (pluginKey: string, app: string) => RunningChatApp | null
   botExists: (botId: string) => boolean
   received: (record: ChatAppAccount, message: ChatIncoming) => Promise<void>
+  /** What Orca has of the account from before. */
+  seen: (record: ChatAppAccount) => Promise<ChatSeen | undefined>
   /** Everything kept for the account, except its login. */
   clearData: (record: ChatAppAccount) => Promise<void>
   /** The bot's record lists its accounts, and who may ask there, as the file does. */
   updateBot: (botId: string) => Promise<void>
   log: (pluginKey: string, line: string) => void
   onStatus: () => void
-  /** The connection that answers go out on; null once it is over. */
-  onLive: (record: ChatAppAccount, connection: PluginChatConnection | null) => void
+  /** The connection that answers go out on; null once it is over, and then it closes after this. */
+  onLive: (record: ChatAppAccount, connection: PluginChatConnection | null) => Promise<void>
 }
 
 /**
@@ -92,6 +95,8 @@ export class ChatAppLine {
   private failures = 0
   /** Connects in a row that took the whole plugin down. */
   private hangs = 0
+  /** The version of the plugin that was tried last. */
+  private version: string | undefined
   private turn = new AbortController()
 
   constructor(
@@ -143,7 +148,15 @@ export class ChatAppLine {
   }
 
   pluginsChanged(): void {
-    if (this.shown.state === 'plugin-stopped') {
+    const { state } = this.shown
+    const { pluginKey, app } = this.key
+    const version = state === 'waiting' ? this.deps.plugin(pluginKey, app)?.version : undefined
+    if (version && version !== this.version) {
+      // A repaired plugin need not sit out the pauses of the broken one.
+      this.hangs = 0
+      this.failures = 0
+      this.interrupt()
+    } else if (state === 'plugin-stopped') {
       this.interrupt()
     }
   }
@@ -202,32 +215,37 @@ export class ChatAppLine {
     signal.addEventListener('abort', () => finish(LOST), { once: true })
     this.show({ state: 'connecting' })
     this.using = login
-    const opening = plugin.chat
-      .connect({
-        app: record.app,
-        account: record.account,
-        login,
-        secretKeys: plugin.secretKeys(Object.keys(login)),
-        signal,
-        listener: {
-          received: (message) => this.deps.received(this.record ?? record, message),
-          refused: (refusal) => {
-            const count = (this.shown.refused?.count ?? 0) + 1
-            this.show({ ...this.shown, refused: { ...refusal, count } })
-          },
-          status: ({ state, text }) => {
-            if (state === 'ok') {
-              this.show({ ...this.shown, text })
-            } else {
-              finish({ state, text })
+    this.version = plugin.version
+    const opening = this.deps
+      .seen(record)
+      .then((seen) =>
+        plugin.chat.connect({
+          app: record.app,
+          account: record.account,
+          login,
+          seen,
+          secretKeys: plugin.secretKeys(Object.keys(login)),
+          signal,
+          listener: {
+            received: (message) => this.deps.received(this.record ?? record, message),
+            refused: (refusal) => {
+              const count = (this.shown.refused?.count ?? 0) + 1
+              this.show({ ...this.shown, refused: { ...refusal, count } })
+            },
+            status: ({ state, text }) => {
+              if (state === 'ok') {
+                this.show({ ...this.shown, text })
+              } else {
+                finish({ state, text })
+              }
+            },
+            ended: (reason) => {
+              this.log(reason)
+              finish(LOST)
             }
-          },
-          ended: (reason) => {
-            this.log(reason)
-            finish(LOST)
           }
-        }
-      })
+        })
+      )
       .catch((error: unknown) => {
         finish(this.connectFailed(plugin, attempt, error))
         return null
@@ -248,7 +266,7 @@ export class ChatAppLine {
       // What the plugin said while connecting still stands.
       this.show({ ...this.shown, state: 'connected' })
       connection.start()
-      this.deps.onLive(met, connection)
+      void this.deps.onLive(met, connection)
     }
     if (attempt && attempt !== this.attempt) {
       attempt.settle({ ok: true, account: record.account })
@@ -256,7 +274,7 @@ export class ChatAppLine {
     await over.promise
     if (this.live) {
       this.live = null
-      this.deps.onLive(met, null)
+      await this.deps.onLive(met, null)
     }
     const end = said.end ?? LOST
     if (end.state === 'disconnected') {
