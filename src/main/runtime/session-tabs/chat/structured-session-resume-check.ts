@@ -19,6 +19,7 @@ import {
   agentSessionRefusalError,
   isAgentSessionRefusalError
 } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { errorMessage } from '#shared/errors/error-message'
 import { namesCliConversation } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { isWslUncPath } from '#shared/file-access/wsl-paths'
@@ -104,17 +105,20 @@ export class StructuredSessionResumeCheck {
     if (!(await this.hasSavedTranscript(agent, providerSessionId))) {
       return
     }
-    // The same search create runs: a reported file it would not find must refuse here.
+    // The same search create runs: what it would refuse must refuse here, before the terminal closes.
     await this.findTranscript(worktreeSelector, agent, providerSessionId).catch(
       (error: unknown) => {
         if (
           isAgentSessionRefusalError(error) &&
-          error.refusal.details?.reason === 'transcriptNotFound'
+          error.refusal.details?.reason !== 'transcriptNotFound'
         ) {
-          throw agentSessionRefusalError('agent_session_identity_required', {
-            reason: 'transcriptUnreadable'
-          })
+          throw error
         }
+        throw agentSessionRefusalError(
+          'agent_session_identity_required',
+          { reason: 'transcriptUnreadable' },
+          errorMessage(error)
+        )
       }
     )
   }
