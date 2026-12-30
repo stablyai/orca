@@ -93,6 +93,7 @@ export function useUnstartedHomeUpdates(hostIds: readonly string[]): string[] {
 /** One computer's update for its row; undefined when there is nothing to show. */
 export function useHomeComputerUpdate(
   hostId: string,
+  online: boolean,
   sheetOpen: boolean,
   onOpen: () => void
 ): HomeComputerUpdate | undefined {
@@ -116,7 +117,8 @@ export function useHomeComputerUpdate(
       discardHostOrcaUpdate(hostId)
     }
   }, [passed, sheetOpen, hostId])
-  if (!hasHomeComputerUpdate(update)) {
+  // An offer can't start while its computer is out of reach, and the row has that to say.
+  if (!hasHomeComputerUpdate(update) || (!entry && !online)) {
     return undefined
   }
   const words = done

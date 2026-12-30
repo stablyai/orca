@@ -91,7 +91,9 @@ export function MobileHomeHostList(props: MobileHomeHostListProps) {
     (host: HomeComputer, name: string) => openOne({ id: host.id, name }),
     [openOne]
   )
-  const unstarted = useUnstartedHomeUpdates(props.hosts.map((host) => host.id))
+  const unstarted = useUnstartedHomeUpdates(
+    props.hosts.map((host) => host.id).filter((id) => props.hostStates[id] === 'connected')
+  )
   // The stored times are when a connection began; one that just ended was seen now.
   const lastSeen = (host: HomeComputer) =>
     Math.max(host.lastConnected, props.hostLastConnected[host.id] ?? 0, droppedAt[host.id] ?? 0)
@@ -252,7 +254,12 @@ const MobileHomeHostRow = memo(function MobileHomeHostRow(props: MobileHomeHostR
   const openActions = useCallback(() => onOpenActions(item), [item, onOpenActions])
   const name = useHostDisplay(item).title
   const openUpdate = useCallback(() => onOpenUpdate(item, name), [item, name, onOpenUpdate])
-  const update = useHomeComputerUpdate(item.id, props.updateSheetOpen, openUpdate)
+  const update = useHomeComputerUpdate(
+    item.id,
+    props.hostStates[item.id] === 'connected',
+    props.updateSheetOpen,
+    openUpdate
+  )
 
   const line = (press: () => void) => (
     <MobileHomeDesktopRow

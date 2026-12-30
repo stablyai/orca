@@ -7,12 +7,13 @@ import {
   restartHostOrcaUpdate,
   type HostOrcaRestartImpact
 } from './host-orca-update'
+import { isUpdateTargetConnected } from './host-orca-update-transport'
 import { createKeyedUpdateListeners } from './keyed-update-listeners'
 
 const QUIET_LOOK_MS = 15_000
 
 /** The list on screen when the wait was chosen: all that Restart now may stop without asking again. */
-type QuietWait = { accepted: HostOrcaRestartImpact | null }
+type QuietWait = { accepted: HostOrcaRestartImpact | null; restartNow: boolean }
 
 /** Updates whose restart waits until nothing it would stop is running. */
 const waiting = new Map<string, QuietWait>()
@@ -54,13 +55,16 @@ async function runHostOrcaUpdate(
   await restartIfQuiet(connections, key)
 }
 
-/** Opening an update's sheet starts it, or shows where it already is. */
+/** Opening an update's sheet starts it, or shows where it already is; out of reach, it only shows. */
 export function openHostOrcaUpdate(
   connections: RpcClientContextValue,
   key: string,
   name: string
 ): void {
   const { entry } = readHostOrcaUpdateState(key)
+  if (!isUpdateTargetConnected(connections, key)) {
+    return
+  }
   if (!entry) {
     void runHostOrcaUpdate(connections, key, name)
   } else if (entry.phase === 'downloaded' && !waiting.has(key)) {
@@ -77,7 +81,7 @@ async function restartHostOrcaUpdateWhenQuiet(
   if (waiting.has(key)) {
     return
   }
-  const wait: QuietWait = { accepted: readHostOrcaUpdateState(key).impact }
+  const wait: QuietWait = { accepted: readHostOrcaUpdateState(key).impact, restartNow: false }
   const stillWaiting = (): boolean => waiting.get(key) === wait
   waiting.set(key, wait)
   listeners.notify([key])
@@ -95,6 +99,10 @@ async function restartHostOrcaUpdateWhenQuiet(
     if (!stillWaiting()) {
       return
     }
+    if (wait.restartNow && isHostOrcaUpdateWaiting(key)) {
+      restartHostOrcaUpdateNow(connections, key)
+      return
+    }
   }
   stopWaiting(key)
 }
@@ -102,6 +110,11 @@ async function restartHostOrcaUpdateWhenQuiet(
 /** Restarts now, over what the sheet named; anything newer is named first. */
 function restartHostOrcaUpdateNow(connections: RpcClientContextValue, key: string): void {
   const wait = waiting.get(key)
+  if (wait && readHostOrcaUpdateState(key).busy) {
+    // The wait is trying a restart right now; if that is refused, this one follows.
+    wait.restartNow = true
+    return
+  }
   stopWaiting(key)
   void (wait
     ? restartHostOrcaUpdate(connections, key, wait.accepted)
