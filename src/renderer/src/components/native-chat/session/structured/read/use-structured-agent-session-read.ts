@@ -98,12 +98,14 @@ export function useStructuredAgentSessionRead(args: {
   return {
     state: snapshot.state,
     readCurrent: snapshot.current,
+    catchUpFailed: snapshot.catchUpFailed,
     loadingOlder: snapshot.loadingOlder,
     olderHistoryGeneration: snapshot.olderHistoryGeneration,
     initialHistoryAutoLoad: snapshot.initialHistoryAutoLoad,
     loadOlder: owner.loadOlder,
     retainHistory: owner.retainHistory,
     trimHistory: owner.trimHistory,
+    keepPageFrom: owner.keepPageFrom,
     providerSession: snapshot.providerSession
   }
 }

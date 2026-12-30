@@ -22,6 +22,11 @@ vi.mock('@/lib/workspace/activation/worktree-activation', () => ({
   activateAndRevealWorkspace: () => ({ primaryTabId: null })
 }))
 
+vi.mock('@/lib/pane-manager/pane-focus/focused-pane-rim-flash', () => ({
+  flashChatPaneRim: () => {},
+  flashFocusedPaneRim: () => {}
+}))
+
 const ENV = 'env-1'
 const WT = 'repo::/srv/app'
 const SHOWN = toWebTerminalSurfaceTabId('shown')
@@ -92,7 +97,7 @@ function drawnTabs(
 
 const shownTabId = () => useAppStore.getState().groupsByWorktree[WT]?.[0]?.activeTabId
 
-function request(tabId: string, leafId: string): void {
+function request(tabId: string, leafId: string | null): void {
   reveal({
     requestId: 'r1',
     worktreeId: WT,
@@ -151,6 +156,28 @@ it('shows a server terminal this window has yet to draw, and answers once it doe
   await vi.advanceTimersByTimeAsync(0)
 
   expect(shownTabId()).toBe(NEW)
+  expect(reply).toHaveBeenCalledWith({ requestId: 'r1', revealed: true })
+})
+
+it('answers for a server chat only once this window draws and selects it', async () => {
+  request('agent-session:chat', null)
+  await vi.advanceTimersByTimeAsync(3_000)
+  expect(reply).not.toHaveBeenCalled()
+
+  const chat: Tab = { ...tab('slot'), entityId: 'chat', contentType: 'agent-session' }
+  showFramePatch(
+    useAppStore,
+    {
+      unifiedTabsByWorktree: { [WT]: [tab(SHOWN), chat] },
+      groupsByWorktree: {
+        [WT]: [{ id: 'group', worktreeId: WT, activeTabId: SHOWN, tabOrder: [SHOWN, 'slot'] }]
+      }
+    },
+    [WT]
+  )
+  await vi.advanceTimersByTimeAsync(0)
+
+  expect(shownTabId()).toBe('slot')
   expect(reply).toHaveBeenCalledWith({ requestId: 'r1', revealed: true })
 })
 

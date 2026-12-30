@@ -14,10 +14,7 @@ import { useBrowserPageChromeFocus } from '../assemble-chrome/focus/use-browser-
 import { useBrowserAddressBarEditSession } from '../assemble-chrome/address-bar/use-browser-address-bar-edit-session'
 import { useElementGuestFocus } from '../assemble-chrome/focus/browser-page-guest-focus'
 import { consumeBrowserPageDeferredNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
-import {
-  isRemoteBrowserStreamBusy,
-  remoteBrowserStreamNotice
-} from './remote-browser-stream-status'
+import { isRemoteBrowserStreamBusy } from './stream/remote-browser-stream-status'
 import type {
   BrowserChromeShortcutScope,
   BrowserPageUrlSetter,
@@ -143,13 +140,10 @@ export function RemoteBrowserPagePane({
     BROWSER_GRAB_NAVIGATE_RUNTIME_CAPABILITY
   )
 
-  // Stopped streams cannot clear paneBusy with frames; staged pages remain busy until creation. Stream notices outrank consequent RPC failures.
+  // Stopped streams cannot clear paneBusy with frames; staged pages remain busy until creation.
   const busy =
     stagedPage ||
     (streamStatus.kind !== 'stopped' && (paneBusy || isRemoteBrowserStreamBusy(streamStatus)))
-  const streamNotice = remoteBrowserStreamNotice(streamStatus)
-  const remoteError =
-    paneNotice?.kind === 'direct' ? paneNotice.text : (streamNotice ?? paneNotice?.text ?? null)
 
   const remotePageTarget = {
     runtimeTarget,
@@ -395,7 +389,7 @@ export function RemoteBrowserPagePane({
         markupActive={markup.isActive && markup.baseImage !== null}
         onMarkupPortalContainerChange={setMarkupPortalContainer}
         browserTab={browserTab}
-        remoteError={remoteError}
+        paneNotice={paneNotice}
         streamStatus={streamStatus}
         certificateFailure={certificateFailure}
         remotePageHandle={remotePageHandle}

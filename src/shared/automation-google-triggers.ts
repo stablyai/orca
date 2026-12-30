@@ -18,7 +18,7 @@ export type AutomationGoogleTrigger =
       source: 'gmail'
       event: 'new_email'
       account?: string
-      /** Sender addresses or domains; matches only mail whose domain check (DMARC) passed. */
+      /** Sender addresses or domains; matches only mail whose sender's domain Gmail confirmed. */
       from?: string[]
       /** Addresses the mail went to (To or Cc). */
       to?: string[]

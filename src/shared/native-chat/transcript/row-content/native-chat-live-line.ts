@@ -20,6 +20,8 @@ export type NativeChatLiveLine = {
   reasoning: NativeChatLiveReasoning | null
   /** When its step began, where the line shows a clock. */
   startedAt?: number | null
+  /** When its turn ended, on a line that only fades out: its clock stands. */
+  endedAt?: number
 }
 
 export function nativeChatLiveLine(input: {

@@ -31,6 +31,7 @@ import {
 import { mobileMarkdownUnknownTags, splitTagLines, showTags } from './mobile-markdown-unknown-tags'
 import { mobileMarkdownGitHubStrikethrough } from './mobile-markdown-strikethrough'
 import { mobileMarkdownCodexFileCitations } from './mobile-markdown-codex-file-citations'
+import { mobileMarkdownBotLabels } from './mobile-markdown-mentions'
 import { mobileMarkdownWindowsPaths } from './mobile-markdown-windows-paths'
 import { withLastBlockClosed, type MarkdownRead } from './mobile-markdown-forming-tail'
 
@@ -40,6 +41,7 @@ const markdown = new MarkdownIt({ html: true, linkify: true })
   .disable('footnote_inline')
   .use(cjkFriendly)
   .use(mobileMarkdownMath)
+  .use(mobileMarkdownBotLabels)
   .use(mobileMarkdownWindowsPaths)
   .use(mobileMarkdownCodexFileCitations)
   .use(mobileMarkdownUnknownTags)
@@ -119,7 +121,11 @@ function phrasing(
       } else if (token.type === 'strong_open') {
         nodes.push({ type: 'strong', children: inner.nodes })
       } else if (token.type === 'em_open') {
-        nodes.push({ type: 'emphasis', children: inner.nodes })
+        nodes.push({
+          type: 'emphasis',
+          children: inner.nodes,
+          data: { starred: token.markup === '*' }
+        })
       } else if (token.type === 's_open') {
         nodes.push({ type: 'delete', children: inner.nodes })
       } else {

@@ -1,5 +1,4 @@
 import type { NativeChatMessageListProps } from './native-chat-message-list-props'
-import { nativeChatTranscriptOuterClass } from './appearance/native-chat-appearance-style'
 import { NativeChatNeedsYouIsland } from './bot-items/NativeChatNeedsYouIsland'
 import { NativeChatTranscriptViewport } from './NativeChatTranscriptViewport'
 import { useNativeChatToolRunScroll as useToolRunScroll } from './viewport/scroll/native-chat-transcript-scroll-context'
@@ -14,6 +13,7 @@ import { nativeChatShowsTurnDiffSummary } from '../../../../shared/native-chat/s
 import { useNativeChatTranscriptProjection } from './conversation/projection/use-native-chat-transcript-projection'
 import { useNativeChatQuestionReceipts } from './conversation/projection/use-native-chat-question-receipts'
 import { useNativeChatTaskListPredecessors } from './tools/use-native-chat-task-list-predecessors'
+import { NativeChatLoadedMessagesContext } from './tools/tasks/native-chat-launch-call-context'
 import { NativeChatDockedTaskList } from './tools/tasks/NativeChatDockedTaskList'
 import { useNativeChatTurnStatus } from './conversation/turns/use-native-chat-turn-status'
 import { NativeChatAwaitingInputRow } from './prompts/NativeChatAwaitingInputRow'
@@ -27,10 +27,15 @@ import {
   NativeChatWaitingTranscriptItems
 } from './viewport/virtualization/NativeChatTranscriptItems'
 import { useNativeChatTranscriptRowContext } from './conversation/slots/use-native-chat-transcript-row-context'
-import { splitNativeChatSlotsWaitingBehindLiveTurn } from './conversation/slots/native-chat-transcript-slot-selection'
+import {
+  nativeChatLiveBarHoldsLine,
+  splitNativeChatSlotsWaitingBehindLiveTurn
+} from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
+import { nativeChatCatchUp } from './viewport/history/native-chat-catch-up'
+import { useNativeChatKeptPage } from './viewport/history/use-native-chat-kept-page'
 import { useNativeChatHistoryRetention } from './viewport/history/use-native-chat-history-retention'
 import { useNativeChatSubagentScope } from './subagents/use-native-chat-subagent-scope'
 import {
@@ -45,12 +50,19 @@ import {
 import { useNativeChatTranscriptScroll } from './viewport/scroll/use-native-chat-transcript-scroll'
 import { useNativeChatOlderHistoryAutoload } from './viewport/history/use-native-chat-older-history-autoload'
 import { NativeChatOlderHistoryRow } from './viewport/history/NativeChatOlderHistoryRow'
+import { useNativeChatSelectionHoldsPlace } from './viewport/history/use-native-chat-selection-holds-place'
+import { useNativeChatEndStanding } from './viewport/history/use-native-chat-end-standing'
+import { NativeChatLatestLoadingLine } from './viewport/history/NativeChatLatestLoadingLine'
 import { useNativeChatMessageRail } from './viewport/rail/use-native-chat-message-rail'
 import { NativeChatMessageRail } from './viewport/rail/NativeChatMessageRail'
 import {
   useNativeChatNavigation,
   useNativeChatNavigationRequest
 } from './viewport/navigation/use-native-chat-transcript-navigation'
+import {
+  readerGestureDirection,
+  type ReaderGesture
+} from './viewport/scroll/native-chat-autoscroll'
 import { useNativeChatReaderScrollInput } from './viewport/scroll/native-chat-reader-scroll-input'
 import { useNativeChatMessageListHandle } from './messages/actions/use-native-chat-reveal-latest'
 
@@ -102,8 +114,10 @@ export function NativeChatMessageList({
   const contentRef = useRef<HTMLDivElement | null>(null)
   const transcriptKey = `${session.agent}:${session.sessionId ?? ''}:${subagentView?.agentId ?? ''}:${session.conversationKey ?? ''}`
   const { hasMore, loadingEarlier: paging, loadEarlier } = session
+  const catchUp = nativeChatCatchUp(session)
   const historyRetention = useNativeChatHistoryRetention({
     ...session,
+    catchUp,
     isVisible,
     root: contentRef,
     sourceKey: `${session.agent}:${session.sessionId}`
@@ -127,8 +141,10 @@ export function NativeChatMessageList({
   })
   const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
   useRereadWorkersOnNewRows(journalItems?.length ?? 0)
-  // Pending/failed reads cannot page; recovery remounts the sentinel to recheck its range.
-  const showOlderHistory = hasMore && session.readPhase === 'ready' && scope.pagesHistory
+  // Pending reads cannot page, and failed ones only by hand; recovery remounts the sentinel to recheck its range.
+  const showOlderHistory =
+    hasMore && (session.readPhase === 'ready' || catchUp === 'failed') && scope.pagesHistory
+  const endStanding = useNativeChatEndStanding(hasMore, scope, transcriptKey)
   // Ids never change with a reply's text, so the set holds while one streams.
   const saved = turnRows.structureMessages ?? messages
   const loadedMessageIds = useMemo(() => new Set(saved.map(({ id }) => id)), [saved])
@@ -185,6 +201,7 @@ export function NativeChatMessageList({
   const transcript = useNativeChatTranscriptSlots({
     agentName: session.agent,
     transcriptKey,
+    readCurrent: session.readCurrent,
     journalItems,
     hostClockOffsetMs: hostWork?.hostClockOffsetMs,
     timedRows,
@@ -208,7 +225,6 @@ export function NativeChatMessageList({
     forkOffer: useNativeChatSideChatForkOffer(latestTurnKey),
     line: { ...tail, stopping, activityText: turnActivity?.text, retry: turnActivity?.retry }
   })
-  const { barLine } = transcript
   useNativeChatSettledTurnFold(turnChange, transcript.quietTurnKeys)
   useNativeChatSideChatForkPointReport(transcript.forkPoint)
   // A message waiting behind the live turn draws after that turn's live activity, not inside it.
@@ -223,6 +239,8 @@ export function NativeChatMessageList({
       ),
     [transcript.slots, journalItems, stopping, journalSubmissions, latestTurn, hostWork]
   )
+  const barLine =
+    tail.waitingFor !== null && nativeChatLiveBarHoldsLine(slots) ? transcript.liveLine : null
   const navigationRequest = useNativeChatNavigationRequest(slots, transcriptKey, isVisible)
   const newRows = useNativeChatNewRowsMarker(
     slots,
@@ -247,6 +265,8 @@ export function NativeChatMessageList({
     contentRef,
     // While streaming, the resize observer follows measured growth before paint. Pinning each estimate can block on the compositor.
     itemCount: displayWorking && typeof ResizeObserver !== 'undefined' ? undefined : slots.length,
+    // Newest or older rows landing is one step, even while the agent works.
+    landing: `${session.readCurrent}:${saved[0]?.id}`,
     isWorking: displayWorking,
     showsTailRow: tail.tailRow !== null,
     isVisible,
@@ -265,18 +285,26 @@ export function NativeChatMessageList({
   })
   const { showJump, onScroll, scrollToBottom, readerAtEnd, scrollMessageToTop, readerLeavesEnd } =
     transcriptScroll
+  // A subagent's view and an older window are not the newest page of the chat.
+  useNativeChatKeptPage(
+    subagentId === null && !session.returnToLive ? session.keepPageFrom : undefined,
+    isVisible,
+    { slots, journalItems, committedRowSizes: transcriptWindow.committedRowSizes, readerAtEnd }
+  )
   const toolRunScroll = useToolRunScroll(scrollRef, isVisible, transcriptWindow, transcriptScroll)
   const olderHistory = useNativeChatOlderHistoryAutoload({
     scrollRef,
-    contentRef,
     historyKey: `${transcriptKey}:${session.olderHistoryGeneration}`,
     isVisible,
     hasMore: showOlderHistory,
     autoLoad: historyRetention.autoLoadHistory,
+    pausesFill: historyRetention.selecting,
+    catchUp: historyRetention.autoLoadCatchUp,
     onManualLoad: readerLeavesEnd,
     loadingEarlier: paging,
     loadEarlier
   })
+  useNativeChatSelectionHoldsPlace(historyRetention.selecting, catchUp, transcriptScroll.holdPlace)
   const rail = useNativeChatMessageRail({
     scrollRef,
     // The rail outlines the conversation's prompts; a subagent's view has none.
@@ -295,8 +323,10 @@ export function NativeChatMessageList({
     roster: subagentRoster,
     journalItems,
     subagentId,
+    subagentOpened: subagentView?.opened,
     transcriptKey,
     session,
+    catchUp,
     isVisible,
     loadEarlier: olderHistory.loadEarlier,
     offerManualPaging: olderHistory.offerManualPaging,
@@ -316,10 +346,17 @@ export function NativeChatMessageList({
       return true
     }
   })
-  const onReaderScroll = useCallback(() => {
-    navigation.beginNavigation()
-    transcriptScroll.recordReaderScroll()
-  }, [navigation, transcriptScroll])
+  const { askForOlder } = historyRetention
+  const onReaderScroll = useCallback(
+    (gesture?: ReaderGesture) => {
+      navigation.beginNavigation()
+      transcriptScroll.recordReaderScroll()
+      if (gesture && readerGestureDirection(gesture) !== 1) {
+        askForOlder()
+      }
+    },
+    [navigation, transcriptScroll, askForOlder]
+  )
   const readerInput = useNativeChatReaderScrollInput(scrollRef, {
     onReaderScroll,
     onTakeScroll: transcriptWindow.cancelAlign,
@@ -388,6 +425,14 @@ export function NativeChatMessageList({
                   pendingId={navigation.pendingRailId}
                   listEnabled={isVisible}
                 />
+                <NativeChatLatestLoadingLine
+                  key={transcriptKey}
+                  isVisible={isVisible}
+                  catchUp={catchUp}
+                  rowCount={slots.length}
+                  loadingEarlier={paging}
+                  reading={historyRetention.reading}
+                />
                 <NativeChatNewRowsAnnouncement marked={newRows.marker !== undefined} />
               </>
             }
@@ -395,9 +440,10 @@ export function NativeChatMessageList({
             {showOlderHistory && (
               <NativeChatOlderHistoryRow olderHistory={olderHistory} loadingEarlier={paging} />
             )}
-            <div className={nativeChatTranscriptOuterClass(scope.inSheet)}>
+            <div className={endStanding.outerClass}>
               <NativeChatTranscriptColumn
                 ref={measureContent}
+                className={endStanding.columnClass}
                 botFindUnfolded={transcript.botChat ? transcript.unfoldedForFind : undefined}
               >
                 {scope.lead}
@@ -439,5 +485,9 @@ export function NativeChatMessageList({
       </NativeChatPullRequestChangeContext.Provider>
     </NativeChatBotHomeScope>
   )
-  return <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+  return (
+    <NativeChatLoadedMessagesContext value={saved}>
+      <NativeChatLiveStepScope step={transcript.liveStep}>{list}</NativeChatLiveStepScope>
+    </NativeChatLoadedMessagesContext>
+  )
 }

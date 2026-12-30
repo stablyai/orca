@@ -11,7 +11,7 @@ import type { AgentStatusState, AgentType } from '../agent-status/contracts/agen
 import type { AgentSessionFailureFact } from '../agent-session/failures/agent-session-failure'
 import type { AgentTurnOutcome } from '../agent-status/lifecycle/agent-turn-outcome'
 import type { ExecutionHostId } from '../execution-host/execution-host'
-import type { NotificationSourceId } from './notification-source'
+import type { ThreadNotification } from './thread-snooze'
 
 export type NotificationSettings = {
   enabled: boolean
@@ -45,6 +45,9 @@ export type NotificationSettings = {
   /** macOS Dock unread-workspace count. Local only. */
   dockUnreadBadge: boolean
 }
+
+/** A client-configured notification source, not authority for executing work. */
+export type NotificationSourceId = ExecutionHostId
 
 /** The switches a host applies to its own phone pushes; sounds and per-source mutes stay with each client. */
 export type HostNotificationSettings = Pick<
@@ -125,6 +128,18 @@ export type NotificationDispatchRequest = {
   commandDurationMs?: number
   agentType?: AgentType
   agentState?: AgentStatusState
+  /** Turn evidence for snoozes when this window pushes the execution host's phones. */
+  thread?: Pick<
+    ThreadNotification,
+    | 'provider'
+    | 'sentAt'
+    | 'promptAt'
+    | 'promptId'
+    | 'promptInteractionId'
+    | 'requests'
+    | 'faultAt'
+    | 'dispatch'
+  >
   /** Hook time shared by the host and mirrors for this turn end or request for input. */
   agentAttentionAt?: number
   agentPrompt?: string
@@ -192,6 +207,7 @@ export type NotificationSoundDataResult =
       data: Uint8Array
       mimeType: string
       path: string
+      revision?: string
     }
   | {
       ok: false
@@ -199,7 +215,12 @@ export type NotificationSoundDataResult =
     }
 
 export type NotificationSoundPathResult =
-  | { ok: true; path: string }
+  | {
+      ok: true
+      path: string
+      /** Metadata fingerprint of the file; absent when it cannot be inspected. */
+      revision?: string
+    }
   | {
       ok: false
       reason: 'missing-path' | 'invalid-path' | 'unsupported-type' | 'focus-active'
