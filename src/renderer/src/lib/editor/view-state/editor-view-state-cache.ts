@@ -1,5 +1,5 @@
 import type { editor, ISelection } from 'monaco-editor'
-import type { PanZoomSize, PanZoomView } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize, PanZoomView } from '#shared/document-preview/pan-zoom-view'
 
 // Pinned views do not count against the unpinned entry limit.
 const CACHE_MAX_ENTRIES = 64

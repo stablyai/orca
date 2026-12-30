@@ -1,5 +1,5 @@
 import type { AppState } from '../../../types'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   readTerminalLeafAgentTypes,
   stageTerminalLeafAgentTypes
@@ -11,7 +11,7 @@ import type {
 } from '../contracts/agent-status-contract'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { WorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
-import type { WorktreeAttention } from '../../../../../../shared/sidebar-list/sorting/smart-attention'
+import type { WorktreeAttention } from '#shared/sidebar-list/sorting/smart-attention'
 import type { TabAgentPane } from '@/lib/agent-session/tab-identity/tab-agent-status-index'
 import {
   EMPTY_KEYS,
@@ -40,7 +40,7 @@ import { publishProjectionArrangement } from './agent-status-projection-publish-
 import { notifyProjectionListeners } from './agent-status-projection-notify'
 
 import { parseLegacyNumericPaneKey } from '#shared/workspace-layout/stable-pane-id'
-import { KeyedChangeJournal } from '../../../../../../shared/collections/keyed-change-journal'
+import { KeyedChangeJournal } from '#shared/collections/keyed-change-journal'
 
 const EMPTY_DASHBOARD_ROWS: DashboardAgentRow[] = []
 type PreparedAgentProjection = { changed: boolean; commit: () => void }

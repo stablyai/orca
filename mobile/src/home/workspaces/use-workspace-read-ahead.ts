@@ -8,12 +8,16 @@ import {
 import { hostProjectSectionsQuery } from '../../host-screen/catalog/use-host-project-sections'
 import { runAfterInteractions } from '../../platform/after-interactions'
 import { prefetchHostQuery } from '../../query/host-query'
-import type { MobileHomeData } from '../use-mobile-home-data'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 
 /** Reads each computer's projects once Home has its rows and is idle, so Workspaces opens complete. */
-export function useWorkspaceReadAhead(data: MobileHomeData): void {
+export function useWorkspaceReadAhead(
+  allClients: readonly { hostId: string; client: RpcClient }[],
+  worktreeInfo: Readonly<Record<string, HostWorktreeInfo>>,
+  homeFocused: boolean
+): void {
   const queryClient = useQueryClient()
-  const { allClients, homeFocused, worktreeInfo } = data
   const ready = allClients
     .filter(({ hostId }) => worktreeInfo[hostId]?.rows?.length)
     .map(({ hostId }) => hostId)

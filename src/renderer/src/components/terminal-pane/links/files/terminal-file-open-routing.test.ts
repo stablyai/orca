@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
+import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
 import { resolveHostWorkspaceFile } from '@/lib/files/open/terminal-host-workspace-file'
 import { resolveKnownWorktreeRootPathLink } from './terminal-worktree-path-link'

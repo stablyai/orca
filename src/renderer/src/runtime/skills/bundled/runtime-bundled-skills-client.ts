@@ -3,13 +3,13 @@ import type {
   BundledSkillPlan,
   BundledSkillPlanRequest,
   LocalBundledSkillPlanRequest
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import {
   BUNDLED_ORCA_SKILL_AUTO_UPDATE_CAPABILITY,
   BUNDLED_ORCA_SKILL_CAPABILITY,
   BUNDLED_ORCA_SKILL_RENAMES_CAPABILITY
-} from '../../../../../shared/skills/capabilities/skill-install-capability'
-import { bundledSkillNames } from '../../../../../shared/skills/bundled/bundled-skill-names'
+} from '#shared/skills/capabilities/skill-install-capability'
+import { bundledSkillNames } from '#shared/skills/bundled/bundled-skill-names'
 import type { BundledSkillTarget } from '@/lib/skills/runtime/bundled-skill-target'
 import { captureRuntimeTargetPairing } from '../../rpc/environment-revisions/runtime-target-pairing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'

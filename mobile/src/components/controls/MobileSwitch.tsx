@@ -14,7 +14,7 @@ import { triggerSelection } from '../../platform/haptics/haptics'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { BOTTOM_DRAWER_EASING } from '../bottom-drawer/bottom-drawer-constants'
 
-export type MobileSwitchProps = {
+type MobileSwitchProps = {
   value: boolean
   onValueChange: (value: boolean) => void
   accessibilityLabel: string

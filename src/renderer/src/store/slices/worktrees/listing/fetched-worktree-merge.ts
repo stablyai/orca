@@ -6,7 +6,7 @@ import {
   usesCachedWorktreeIdentity
 } from './worktree-catalog-absence'
 import type { AppState, AppStoreSet } from '../../../types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { routeListingBranchSwitchesThroughGitIdentity } from './worktree-listing-branch-switch'
 import {
   areDetectedWorktreeResultsEqual,
@@ -39,7 +39,7 @@ import { buildWorktreePurgeState } from '../teardown/purge/worktree-purge-state'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { preserveLocalSharedUnread } from '../../workspace-attention/shared-workspace-unread'
 import { flushPurgedWorkspaceEdits } from '../teardown/removed-workspace-unsaved-files'
-import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import {
   forgetAuthoritativelyRemovedWorktrees,
   forgetPersistedWorktreeMetaForRemovals,

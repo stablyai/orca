@@ -10,7 +10,7 @@ export const RELAY_STABLE_CONNECTION_MS = RELAY_BACKOFF_CEILING_MS
 // Known-offline desktop: each try lands in [ceiling/2, ceiling] as the ceiling doubles 10 -> 20 -> 40 -> 60 s,
 // so waits start at 5-10 s. A user action, app resume or network move restarts it; only a passive screen waits up to 60 s.
 const RELAY_HOST_OFFLINE_RETRY_BASE_MS = 10_000
-export const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 60_000
+const RELAY_HOST_OFFLINE_RETRY_CEILING_MS = 60_000
 // One jittered quick redial (attach timeout, 1001 close): late enough for the desktop to re-seat after a
 // relay restart, spread so phones do not arrive together after a cell-wide event.
 const RELAY_QUICK_REDIAL_MIN_MS = 1_000
