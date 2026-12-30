@@ -1,7 +1,11 @@
 // Codex exposes per-model Daybreak availability via model/list and rejects Daybreak turns on unsupported models (#83970).
 import { expect, it } from 'vitest'
 import { AgentModelCatalogStore } from '../../../native-chat/agent-model-catalog/agent-model-catalog-store'
-import { compileCodexMessageOptions } from '../../../../shared/agent-session/options/codex-message-compiler'
+import {
+  compileCodexMessageOptions,
+  structuredMessageSteeringOptionsDiffer
+} from '../../../../shared/agent-session/options/codex-message-compiler'
+import { savedEffectiveCyberAccessProgram } from '../../../../shared/agent-session/options/reconciliation/structured-agent-session-effective-cyber-access-program'
 import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { captureCodexMessageCompilerInputs } from '../catalog/codex-structured-service-tier'
 import { createCodexDispatchEchoes } from './codex-structured-dispatch-echo'
@@ -150,4 +154,31 @@ it('forces standard on unsupported models when config.toml enables daybreak glob
     })
   })
   expect(sLegacy[0]?.params?.cyberAccessProgram).toBeUndefined()
+})
+
+it('flags the first mid-turn cyberAccessProgram pick as a settings change and reconciles resting default models', async () => {
+  const { host, models } = await codexHost([DAYBREAK_MODEL, STANDARD_ONLY_MODEL], {
+    model: 'gpt-6-sol'
+  })
+  const steering = { kind: 'codex', compiler: captureCodexMessageCompilerInputs(host) } as const
+  expect(structuredMessageSteeringOptionsDiffer(steering, { model: 'gpt-6-sol' })).toBe(false)
+  expect(
+    structuredMessageSteeringOptionsDiffer(steering, {
+      model: 'gpt-6-sol',
+      cyberAccessProgram: 'daybreakBlue'
+    })
+  ).toBe(true)
+
+  expect(
+    savedEffectiveCyberAccessProgram(
+      { cyberAccessProgram: 'daybreakBlue', model: 'gpt-6.3-astra' },
+      models
+    )
+  ).toBe('standard')
+  expect(
+    savedEffectiveCyberAccessProgram(
+      { cyberAccessProgram: 'daybreakBlue', model: 'gpt-6-sol' },
+      models
+    )
+  ).toBe('daybreakBlue')
 })
