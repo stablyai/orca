@@ -238,10 +238,14 @@ export function restartNoteWriter(
     await session.journal.appendItem(
       {
         provider: 'orca',
-        clientMessageId: `${RESTART_CONTINUATION_ROW_PREFIX}${sessionId}:${continuationId ?? host.now()}`
+        clientMessageId: `${RESTART_CONTINUATION_ROW_PREFIX}${sessionId}:${host.now()}`
       },
       { kind: 'status', text, ...(tone ? { tone } : {}) },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      {
+        fence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+        ...(continuationId ? { atHandoverOf: continuationId } : {})
+      }
     )
   }
 }
@@ -320,10 +324,7 @@ async function noteContinuationNotContinued(
 }
 
 /** Omit errors that may contain private recovery payloads. */
-export function reportNoteFailed(
-  deps: { logger: StructuredAgentSessionLogger },
-  sessionId: string
-): void {
+function reportNoteFailed(deps: { logger: StructuredAgentSessionLogger }, sessionId: string): void {
   deps.logger.warn('writing a restart continuation note failed', {
     scope: 'restart-continuation-note',
     sessionId
