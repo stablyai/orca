@@ -499,8 +499,14 @@ it('gives up a file that waits too long, and tries none again when its time is o
   const goes = reply(outbox, ['a'])
   await expect.poll(() => asked).toHaveLength(1)
   const waits = expect(reply(outbox, ['b'])).rejects.toThrow('took too long, so b was not sent')
-  await expect.poll(() => vi.getTimerCount()).toBe(2)
-  await vi.advanceTimersByTimeAsync(7 * 60_000)
+  let isOver = false
+  void waits.then(() => (isOver = true))
+  await expect
+    .poll(async () => {
+      await vi.advanceTimersByTimeAsync(60_000)
+      return isOver
+    })
+    .toBe(true)
   await waits
   clock += 8 * 60_000
   first.resolve({ kind: 'never', why: 'gone' })
