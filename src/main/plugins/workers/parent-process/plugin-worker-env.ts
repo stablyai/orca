@@ -1,21 +1,15 @@
 import type { ChildProcess, Serializable, SpawnOptions } from 'node:child_process'
 import { isDesktopCoreOwnerBackend } from '#shared/backend/desktop-core-owner-switch'
-import {
-  decodeStructuredValue,
-  encodeStructuredValue
-} from '../../../../shared/runtime/structured-json-codec'
-import {
-  getAppEnvironment,
-  hasAppEnvironment
-} from '../../../../shared/app-lifecycle/app-environment'
+import { decodeStructuredValue, encodeStructuredValue } from '#shared/runtime/structured-json-codec'
+import { getAppEnvironment, hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   isBunAotExecutable,
   isBunCompiledExecutable
-} from '../../../../shared/runtime/bun-compiled-executable'
+} from '#shared/runtime/bun-compiled-executable'
 import {
   desktopAppResourcesPathEnv,
   resolveDesktopBunAotRuntimePath
-} from '../../../../shared/runtime/desktop-bun-aot-runtime'
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import {
   firstNonEmptyEnv,
   normalizeProxyUrl,
@@ -24,12 +18,12 @@ import {
   SYSTEM_PROXY_LOOPBACK_BYPASS,
   withDefaultHttpProxyScheme,
   withExplicitProxyPort
-} from '../../../../shared/network/network-proxy'
-import { deleteEnvKeys } from '../../../../shared/runtime/install-sibling-require'
-import { buildOrcaInternalChildArgs } from '../../../../shared/runtime/orcad-internal-child'
+} from '#shared/network/network-proxy'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { buildOrcaInternalChildArgs } from '#shared/runtime/orcad-internal-child'
 import { prependOrcaCliDirToChildPath } from '../../../cli/launchers/orca-cli-child-path'
 import { removeChromiumDisabledSessionBus } from '../../../pty/shell-startup/chromium-session-bus-env'
-import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '../../../../shared/plugins/workers/plugin-host-protocol'
+import { PLUGIN_HOST_STRUCTURED_IPC_ENV } from '#shared/plugins/workers/plugin-host-protocol'
 import {
   PLUGIN_WORKER_ENDS_GROUP,
   PLUGIN_WORKER_PARENT_WATCHDOG_ENV,

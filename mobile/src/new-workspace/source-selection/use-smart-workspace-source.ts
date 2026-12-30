@@ -28,7 +28,7 @@ import {
 const DEBOUNCE_MS = 200
 const RESULT_LIMIT = 36
 
-export type SmartCrossRepoPrompt = {
+type SmartCrossRepoPrompt = {
   link: {
     slug: { owner: string; repo: string; host?: string }
     number: number
@@ -37,7 +37,7 @@ export type SmartCrossRepoPrompt = {
   matchingRepo: PasteRepoCandidate
 }
 
-export type UseSmartWorkspaceSourceArgs = {
+type UseSmartWorkspaceSourceArgs = {
   client: RpcClient | null
   enabled: boolean
   mode: SmartNameMode

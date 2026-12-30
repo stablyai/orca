@@ -33,7 +33,7 @@ import {
   taskStreamStorage
 } from './task-query-storage'
 
-export type LinearStatusWorkspaceFields = {
+type LinearStatusWorkspaceFields = {
   selectedWorkspaceId?: string | null
   activeWorkspaceId?: string | null
   workspaces?: readonly { id: string }[]
@@ -51,6 +51,8 @@ export function resolveLinearStatusWorkspaceId(
 export type TaskHydration = {
   settings: RuntimeTaskSettings
   ui: { taskResumeState?: TaskResumeState; trustedOrcaHooks?: PersistedTrustedOrcaHooks } | null
+  /** Only when the computer says so; not stored, and older computers leave it out. */
+  ghMissing?: boolean
   glabInstalled: boolean
   linearConnected: boolean
   linearWorkspaceId?: string | null
@@ -81,6 +83,7 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
         ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the schema checks the `{ ui }` container and leaves both members `unknown`, because each is forwarded whole and re-read field by field with its own defaults downstream.
           ((ui.value as TaskHydration['ui'] | undefined) ?? null)
         : null,
+      ghMissing: preflight.accepted && preflight.value?.gh?.installed === false,
       glabInstalled: preflight.accepted && preflight.value?.glab?.installed === true,
       linearConnected,
       linearWorkspaceId
@@ -91,7 +94,7 @@ export const taskHydrationQuery = defineHostQuery<typeof NO_INPUT, TaskHydration
 })
 
 // Jira is advisory: its own read, so it never holds up the other providers.
-export const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
+const taskJiraStatusQuery = defineHostQuery<typeof NO_INPUT, MobileJiraConnection>({
   ...taskJiraStatusStorage,
   fetch: (client) =>
     jiraConnectionStatusProbe

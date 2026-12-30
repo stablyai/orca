@@ -24,7 +24,7 @@ export function useBotSettingsServerDetail(
 
 /** Asleep, with a Wake that can work: only while its machine is in contact, as the sidebar shows it.
  *  Otherwise the listing may be a stale one, and a Wake could not reach the machine anyway. */
-export function relayedWslHostAwaitsWake(
+function relayedWslHostAwaitsWake(
   computer: BotSettingsComputer,
   relayed: RelayedWslHostView | null,
   machineConnected: boolean
@@ -34,7 +34,7 @@ export function relayedWslHostAwaitsWake(
   )
 }
 
-export function botSettingsServerDetail(
+function botSettingsServerDetail(
   computer: BotSettingsComputer,
   t: Translate,
   relayed: RelayedWslHostView | null = relayedWslHostOf(computer.hostId),

@@ -114,7 +114,7 @@ export async function formatEditorText(
   const relativePath = formatterRelativePath(target.worktree.path, target.path)
   if (
     !isPathInsideOrEqual(target.worktree.path, target.path) ||
-    !config.include.some((glob) => matchesGlob(relativePath, glob))
+    !config.include.some((entry) => entry === relativePath || matchesGlob(relativePath, entry))
   ) {
     return { kind: 'skipped' }
   }

@@ -12,7 +12,7 @@ import type {
   CookieSourceSitesWorkerRequest,
   CookieSourceSitesWorkerResponse
 } from './browser-cookie-source-sites-protocol'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-cookie-source-sites')
 
@@ -50,7 +50,7 @@ port.on('message', (request: CookieSourceSitesWorkerRequest) => {
         result
       } satisfies CookieSourceSitesWorkerResponse)
     }
-    void scanFirefox().then(respond, (error: unknown) => {
+    void scanFirefox(request.directory).then(respond, (error: unknown) => {
       console.warn('[browser] Firefox discovery failed', error)
       respond(null)
     })

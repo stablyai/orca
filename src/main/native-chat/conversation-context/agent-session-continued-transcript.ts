@@ -128,9 +128,11 @@ export class ContinuedTranscriptMarkers {
     messages: readonly string[],
     whole: (index: number, trimEnd: boolean) => Promise<ContinuedText>
   ): AsyncGenerator<string> {
+    // One large tool result should not turn every short message into a separate file write.
+    let pending = ''
     for (const [position, message] of messages.entries()) {
       if (position > 0) {
-        yield '\n\n'
+        pending += '\n\n'
       }
       let end = 0
       for (const match of message.matchAll(this.pattern)) {
@@ -138,10 +140,18 @@ export class ContinuedTranscriptMarkers {
         end = match.index + match[0].length
         const trimEnd = end === message.length
         const text = await whole(Number(match[1]), trimEnd)
-        yield trimEnd && text.empty ? before.trimEnd() : before
+        yield pending + (trimEnd && text.empty ? before.trimEnd() : before)
+        pending = ''
         yield* text.chunks
       }
-      yield message.slice(end)
+      pending += message.slice(end)
+      if (pending.length >= 64 * 1024) {
+        yield pending
+        pending = ''
+      }
+    }
+    if (pending) {
+      yield pending
     }
   }
 }

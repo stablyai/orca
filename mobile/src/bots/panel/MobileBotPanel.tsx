@@ -2,8 +2,8 @@
 // on a host that serves items to phones. Tabs Items · Chats · Files, Items first; the gear pushes the bot's
 // settings, and an item, an access request or an automation opens as a page pushed over it, with Back
 // returning one page at a time. Its toast sits just above the bottom, or above an item page's comment box.
-import { useEffect, useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated, View } from 'react-native'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { Animated as ScrollAnimated, View, type HostInstance } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import {
@@ -50,6 +50,7 @@ import { MobileBotItemSelectionBar } from '../items/MobileBotItemRow'
 import { MobileBotItemsTab } from '../items/MobileBotItemsTab'
 import { MobileBotPanelHeader, type PanelTab } from './MobileBotPanelHeader'
 import { useBotItemMoves } from '../items/use-bot-item-moves'
+import { useNeedsYouAnswersOwner } from '../items/needs-you-held-answers'
 import { usePhoneBotItems } from '../items/use-phone-bot-items'
 import { usePhoneBotItemWalk } from '../items/use-phone-bot-item-walk'
 import { openBotItemWorker } from '../items/bot-item-worker-open'
@@ -104,14 +105,19 @@ export function MobileBotPanel(props: {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const insets = useSafeAreaInsets()
-  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom)
+  const panelRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(insets.bottom, panelRef)
   const { bot } = props.routeBot
   const [tab, setTab] = useState<PanelTab>('items')
   const scrollDivider = useNavBarScrollDivider()
   const direct = isDirectBotPanelOpen(props.open, props.docked)
+  // Opened alone on its list, Settings holds every page as the gear's does.
+  const settingsList = 'settings' in props.open && props.open.settings === undefined
   const listShown = props.shown && !direct
   const pager = useBotPanelPager(direct, props.onClose)
   const { message, action, showToast } = useTransientToast()
+  // Behind an item opened alone there is no list to own them.
+  useNeedsYouAnswersOwner(props.shown && direct, showToast)
   const automations = useBotPanelAutomations(props, pager, showToast)
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set())
@@ -160,7 +166,7 @@ export function MobileBotPanel(props: {
   const accessRequests = useBotAccessRequests({
     client: props.client,
     routeBot: props.routeBot,
-    visible: props.shown && (!direct || 'access' in props.open),
+    visible: props.shown && (!direct || 'access' in props.open || settingsList),
     showToast
   })
   const access = useBotAccessDecisionPage(
@@ -196,7 +202,7 @@ export function MobileBotPanel(props: {
     refresh: props.routeBot.refresh,
     online: props.online
   })
-  const moves = useBotItemMoves({ client: props.client, hostName: props.hostName, showToast })
+  const moves = useBotItemMoves({ ...props, showToast })
   // A write the host took ends the selection it came from.
   const clearOnWrite = (ok: boolean): boolean => {
     if (ok) {
@@ -283,6 +289,7 @@ export function MobileBotPanel(props: {
             connector: showSettings
           }}
           client={props.client}
+          panelShown={props.shown}
           listVisible={props.shown && pager.page === null}
           showToast={showToast}
         />
@@ -355,11 +362,12 @@ export function MobileBotPanel(props: {
   }
   const pageNode =
     page === 'settings' ? (
-      <SheetPageScroll style={styles.scroll}>
+      // Settings insets its own pages, which slide edge to edge.
+      <SheetPageScroll style={styles.scroll} inset={layout.groupInset}>
         <MobileBotSettingsTab
           key={settings.opens}
           initialPage={settings.at}
-          pageOnly={direct === true && 'settings' in props.open}
+          pageOnly={direct && 'settings' in props.open && !settingsList}
           onBack={{
             label: t('bots.panel.backTo', 'Back to {{name}}', { name: bot.name }),
             onPress: pager.close
@@ -400,14 +408,20 @@ export function MobileBotPanel(props: {
         onOpenWorker={openWorker}
         onOpenFile={fileOpener}
         onCommentBoxHeight={setBoxHeight}
+        roomBelow={insets.bottom}
       />
     ) : null
 
-  const detail = pageNode && <View style={[styles.inset, styles.screen]}>{pageNode}</View>
+  const detail = pageNode && (
+    <View style={[page === 'settings' ? styles.scroll : styles.inset, styles.screen]}>
+      {pageNode}
+    </View>
+  )
   // The page stays outside the sheets' host, which moves its children into a Modal while one shows.
   return (
     <>
       <View
+        ref={panelRef}
         style={[
           styles.root,
           styles.screen,

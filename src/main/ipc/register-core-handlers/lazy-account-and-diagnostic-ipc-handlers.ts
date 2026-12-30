@@ -1,3 +1,12 @@
+import {
+  COPILOT_ACCOUNT_CHANNELS,
+  CURSOR_ACCOUNT_CHANNELS,
+  DEEPSEEK_CREDENTIALS_CHANNELS,
+  GROK_ACCOUNT_CHANNELS,
+  MINIMAX_CREDENTIALS_CHANNELS,
+  OPENCODE_GO_CREDENTIALS_CHANNELS,
+  ZCODE_PLAN_CREDENTIALS_CHANNELS
+} from '#shared/backend/backend-accounts-ipc-channels'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { EndpointProfileSelectionStore } from '../../endpoint-profiles/endpoint-profile-commands'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
@@ -32,32 +41,6 @@ const COMPUTER_USE_PERMISSION_CHANNELS = [
   'computerUsePermissions:reset'
 ] as const
 
-const OPENCODE_GO_CREDENTIALS_CHANNELS = [
-  'opencodeGoCredentials:getStatus',
-  'opencodeGoCredentials:saveApiKey',
-  'opencodeGoCredentials:clearApiKey'
-] as const
-
-const MINIMAX_CREDENTIALS_CHANNELS = [
-  'minimaxCredentials:getStatus',
-  'minimaxCredentials:saveCookie',
-  'minimaxCredentials:clearCookie',
-  'minimaxCredentials:saveApiKey',
-  'minimaxCredentials:clearApiKey'
-] as const
-
-const ZCODE_PLAN_CREDENTIALS_CHANNELS = [
-  'zcodePlanCredentials:getStatus',
-  'zcodePlanCredentials:saveApiKey',
-  'zcodePlanCredentials:clearApiKey'
-] as const
-
-const DEEPSEEK_CREDENTIALS_CHANNELS = [
-  'deepseekCredentials:getStatus',
-  'deepseekCredentials:saveApiKey',
-  'deepseekCredentials:clearApiKey'
-] as const
-
 const ENDPOINT_PROFILES_CHANNELS = [
   'endpointProfiles:getState',
   'endpointProfiles:add',
@@ -66,12 +49,6 @@ const ENDPOINT_PROFILES_CHANNELS = [
   'endpointProfiles:select',
   'endpointProfiles:test'
 ] as const
-
-const GROK_ACCOUNT_CHANNELS = ['grokAccounts:getStatus'] as const
-
-const CURSOR_ACCOUNT_CHANNELS = ['cursorAccounts:getStatus'] as const
-
-const COPILOT_ACCOUNT_CHANNELS = ['copilotAccounts:getStatus'] as const
 
 export function registerLazyAccountAndDiagnosticIpcHandlers(
   rateLimits: RateLimitService,
