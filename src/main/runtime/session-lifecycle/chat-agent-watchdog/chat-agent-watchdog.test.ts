@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { ChatAgentWatchdog } from './chat-agent-watchdog'
 import { chatAgentClientRestartCheck } from './chat-agent-client-restart'
+import { PaneAgentClientRestarts } from '../projection/pane-agent-restart-for-client'
+import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import { REPLACED_TERMINAL_EXIT_MS } from './replaced-chat-terminal-shells'
 import type { ChatAgentWatchdogPane, ChatAgentWatchdogRecord } from './chat-agent-watchdog-types'
 
@@ -544,5 +546,63 @@ describe('ChatAgentWatchdog client restarts', () => {
     foreground = 'shell'
     watchdog.finishes.note('pty-1', 148, 1_000_000)
     expect((await chatAgentClientRestartCheck(watchdog, pane, 'session-1'))()).toBe('suspended')
+  })
+
+  it('refuses a client Start fresh when the agent comes back after the first read but before the stop', async () => {
+    let foreground: 'agent' | 'shell' = 'shell'
+    const pane: ChatAgentWatchdogPane = {
+      paneKey: 'tab-1:leaf-1',
+      ptyId: 'pty-1',
+      agent: 'claude',
+      sessionId: 'session-1'
+    }
+    const watchdog = new ChatAgentWatchdog({
+      listChatPanes: () => [pane],
+      readForeground: async () => foreground,
+      readOomKill: async () => false,
+      restart: async () => ({ ok: true }),
+      autoRestartEnabled: () => false,
+      save: () => {},
+      publish: () => {},
+      now: () => 1_000_000,
+      schedule: () => () => {}
+    })
+    watchdog.restore([
+      [
+        pane.paneKey,
+        {
+          seenPtyId: 'pty-1',
+          state: { phase: 'exited', agent: 'claude', sessionId: 'session-1', attempts: [] }
+        }
+      ]
+    ])
+    const pty = { ptyId: 'pty-1', connected: true, worktreeId: 'wt-1' } as RuntimePtyWorktreeRecord
+    let stopped = false
+    const restarts = new PaneAgentClientRestarts({
+      getLivePty: () => pty,
+      paneKeyOf: () => pane.paneKey,
+      statusRowsOf: () => [],
+      savedSessionOf: () => undefined,
+      refusalCheck: (_pty, sessionId) => chatAgentClientRestartCheck(watchdog, pane, sessionId),
+      restart: async (_ptyId, _session, stillCurrent = () => true, beforeStop = () => true) => {
+        // The user starts the agent again while the restart resolves its command and history.
+        foreground = 'agent'
+        if (!(await stillCurrent()) || !beforeStop(pty)) {
+          return { ok: false, reason: 'busy' }
+        }
+        stopped = true
+        return { ok: true, ptyId: 'pty-2' }
+      }
+    })
+
+    const result = await restarts.restartOnHost('handle-1', {
+      mode: 'fresh',
+      agent: 'claude',
+      sessionId: null,
+      transcriptPath: null
+    })
+
+    expect(result).toEqual({ ok: false, reason: 'failed' })
+    expect(stopped).toBe(false)
   })
 })

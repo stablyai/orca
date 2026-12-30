@@ -83,12 +83,18 @@ export class PaneAgentClientRestarts {
     }
     // The recipe saved with the selected session wins over the pane's, which may be another session's launch.
     const launchConfig = request.mode === 'resume' ? request.launchConfig : undefined
-    const refusal = await this.host.refusalCheck(pty, providerSession?.id ?? null)
+    const sessionId = providerSession?.id ?? null
+    let refusal = await this.host.refusalCheck(pty, sessionId)
     const stop: { refused: PaneAgentRestartRefusal | null } = { refused: null }
     const result = await this.host.restart(
       pty.ptyId,
       { agent, providerSession, keepLaunchModel: true, ...(launchConfig ? { launchConfig } : {}) },
-      undefined,
+      // Read again last before the stop: an agent started after the first read is recorded and refused.
+      async () => {
+        refusal = await this.host.refusalCheck(pty, sessionId)
+        stop.refused = refusal()
+        return !stop.refused
+      },
       () => {
         stop.refused = refusal()
         return !stop.refused
