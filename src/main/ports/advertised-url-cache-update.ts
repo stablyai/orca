@@ -19,7 +19,7 @@ import type {
 import { physicalWorkspaceOf } from '../../shared/workspace/identity/person-workspace-key'
 
 export type CachedAdvertisedUrl = AdvertisedUrl & {
-  baseline?: ListenerScanState & { host?: string }
+  baseline?: ListenerScanState
   allowStartupAbsence?: boolean
   snapshotListenerPid?: number
   reprintListenerPid?: number

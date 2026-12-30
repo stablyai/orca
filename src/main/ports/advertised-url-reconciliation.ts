@@ -1,11 +1,13 @@
 import {
   cacheKey,
   dedupeChangeEvents,
+  isUnspecifiedHost,
   mayBeWebsite,
   scanStateChanged,
   shouldReplace,
   worktreeIdFromCacheKey,
-  type ListenerScanState
+  type ListenerScanState,
+  type ObservedListeners
 } from './advertised-url-parsing'
 import {
   mayHavePrintedPendingReprint,
@@ -22,14 +24,11 @@ const MAX_ADVERTISED_URL_SCAN_SNAPSHOTS = 512
 
 export type AdvertisedUrlScanSnapshot = {
   source: 'local' | 'ssh'
-  listeners: Map<number, number | undefined>
+  listeners: ObservedListeners
 }
 
-export function listenerScanState(
-  listeners: ReadonlyMap<number, number | undefined>,
-  port: number
-): ListenerScanState {
-  return listeners.has(port) ? { kind: 'present', pid: listeners.get(port) } : { kind: 'absent' }
+export function listenerScanState(listeners: ObservedListeners, port: number): ListenerScanState {
+  return listeners.get(port) ?? { kind: 'absent' }
 }
 
 export function pruneOrphanedLocalSnapshots(
@@ -47,7 +46,7 @@ export function pruneOrphanedLocalSnapshots(
 export function updateAdvertisedUrlScanSnapshots(
   scanSnapshots: Map<string, AdvertisedUrlScanSnapshot>,
   source: AdvertisedUrlScanSnapshot['source'],
-  observations: ReadonlyMap<string, Map<number, number | undefined>>
+  observations: ReadonlyMap<string, ObservedListeners>
 ): void {
   for (const [worktreeId, observedByPort] of observations) {
     scanSnapshots.delete(worktreeId)
@@ -111,10 +110,11 @@ export function shouldEvictAdvertisedUrl(args: {
     (entry.validatedListenerPid !== undefined
       ? entry.validatedListenerPid !== pid
       : args.source === 'local' && entry.pendingReprintAt !== undefined)
+  const prior = entry.baseline?.kind === 'present' ? entry.baseline : undefined
   const differentPid =
     entry.validatedListenerPid === undefined &&
-    entry.baseline?.kind === 'present' &&
-    scanStateChanged(entry.baseline, args.current)
+    prior !== undefined &&
+    scanStateChanged(prior, args.current)
   if (!checkReprint && !differentPid && !entry.laterBanner) {
     entry.allowStartupAbsence = false
     return false
@@ -125,8 +125,8 @@ export function shouldEvictAdvertisedUrl(args: {
   if (checkReprint) {
     return !mayHavePrintedPendingReprint(entry, owner)
   }
-  // A different address on the same port can have an independent listener.
-  const changedPid = differentPid && (!entry.baseline?.host || entry.baseline.host === owner?.host)
+  // A lookup can see an independent bind address. A full scan with one new PID saw the old one go.
+  const changedPid = differentPid && !separateListenerAddress(prior?.host, args.listener?.host)
   if (
     entry.laterBanner &&
     owner?.terminalPtyId === entry.ptyId &&
@@ -152,6 +152,20 @@ export function shouldEvictAdvertisedUrl(args: {
   )
 }
 
+function separateListenerAddress(
+  previous: string | undefined,
+  current: string | undefined
+): boolean {
+  if (!previous || !current || previous === current) {
+    return false
+  }
+  // A wildcard can replace a specific bind on the same address family.
+  return (
+    previous.includes(':') !== current.includes(':') ||
+    (!isUnspecifiedHost(previous) && !isUnspecifiedHost(current))
+  )
+}
+
 function baselineAfterScan(
   entry: CachedAdvertisedUrl,
   current: ListenerScanState,
@@ -165,9 +179,12 @@ function baselineAfterScan(
     prior.pid !== undefined &&
     prior.host
   ) {
-    // A multi-address scan can still confirm a listener already observed at one address.
+    // Keep the previous PID until lookup can check the replacement's start time at this address.
     const atHost = listeners?.filter((row) => row.port === entry.port && row.host === prior.host)
-    if (atHost?.length === 1 && atHost[0].pid === prior.pid) {
+    if (
+      atHost?.length === 1 &&
+      (atHost[0].pid === prior.pid || atHost[0].terminalPtyId === entry.ptyId)
+    ) {
       return prior
     }
   }
@@ -177,7 +194,7 @@ function baselineAfterScan(
 /** Returns the evictions to announce. */
 export function evictAdvertisedUrlsAfterScan(args: {
   source: AdvertisedUrlScanSnapshot['source']
-  observations: ReadonlyMap<string, ReadonlyMap<number, number | undefined>>
+  observations: ReadonlyMap<string, ObservedListeners>
   listenersByWorktree?: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
   cache: AdvertisedUrlCache
 }): AdvertisedUrlChangeEvent[] {

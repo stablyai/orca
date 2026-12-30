@@ -456,6 +456,18 @@ describe('same-terminal dev-server restarts keep PTY-owned reprinted URLs (macOS
     expect((await scanRows(3000)).map(advertisedOrigin)).toEqual([null])
   })
 
+  it('rejects a stale URL when IPv4 changes hands while IPv6 keeps listening', () => {
+    const first = { port: 3000, host: '127.0.0.1', pid: 5001, terminalPtyId: 'pty-a' }
+    const other = { port: 3000, host: '::1', pid: 6001, terminalPtyId: 'pty-c' }
+    const next = { ...first, pid: 8001, terminalPtyId: 'pty-b', creationTimeMs: t0 + 30_000 }
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [first]]]))
+    watcher.ingest('pty-b', 'API_URL=https://api:3000\n', t0 + 20_000)
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [first, other]]]))
+    watcher.reconcileWorkspaces(new Map([[worktreeId, [next, other]]]))
+
+    expect(watcher.lookup(worktreeId, 3000, next.pid, next)).toBeUndefined()
+  })
+
   it('follows a new server whose banner arrived before the scan saw the new PID', async () => {
     setListener(3000, 5001, [{ pid: 5001, ppid: 4000, lstart: lstart(9) }])
     watcher.ingest('pty-a', 'Local: https://old.test:3000\n', t0 + 10_000)

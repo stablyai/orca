@@ -7,7 +7,8 @@ import {
   dedupeChangeEvents,
   extractUrlCandidates,
   observedListenersByPort,
-  worktreeIdFromCacheKey
+  worktreeIdFromCacheKey,
+  type ObservedListeners
 } from './advertised-url-parsing'
 import { WorkspacePortScanOrder } from './workspace-port-scan-order'
 import {
@@ -273,7 +274,7 @@ export class AdvertisedUrlWatcher {
 
   private reconcileObservedWorkspaces(
     source: AdvertisedUrlScanSnapshot['source'],
-    observations: ReadonlyMap<string, Map<number, number | undefined>>,
+    observations: ReadonlyMap<string, ObservedListeners>,
     listenersByWorktree?: ReadonlyMap<string, readonly AdvertisedUrlListenerObservation[]>
   ): void {
     const removedEvents = evictAdvertisedUrlsAfterScan({
