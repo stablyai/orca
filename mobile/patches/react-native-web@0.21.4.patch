@@ -52,10 +52,10 @@ index d3148da48808306b3e4d88f6b0a8e44cc6fe6b1d..f012f8ee2bacbf8607246aad95be5e67
  });
  var MemoedPressable = /*#__PURE__*/memo(/*#__PURE__*/forwardRef(Pressable));
 diff --git a/dist/modules/usePressEvents/PressResponder.js b/dist/modules/usePressEvents/PressResponder.js
-index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8b1b815af 100644
+index be76b2b81b0173e63b47e3c8687c044204283133..210be2152236c83c2abcfdf5deb02c73540bda5b 100644
 --- a/dist/modules/usePressEvents/PressResponder.js
 +++ b/dist/modules/usePressEvents/PressResponder.js
-@@ -72,6 +72,26 @@ var isValidKeyPress = event => {
+@@ -72,6 +72,38 @@ var isValidKeyPress = event => {
  };
  var DEFAULT_LONG_PRESS_DELAY_MS = 450; // 500 - 50
  var DEFAULT_PRESS_DELAY_MS = 50;
@@ -68,21 +68,33 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
 +// A finger that moves further than this is scrolling or dragging; before its press shows, less will do.
 +var PRESS_SLOP = 10;
 +var DELAYED_PRESS_SLOP = 3;
-+// A finger landing on a scroller that moved this recently is stopping it.
++// A finger landing on a scroller that it moved this recently is stopping it.
 +var SCROLL_SETTLE_MS = 100;
-+var lastScrolledAt = new WeakMap();
++var fingerScrolledAt = new WeakMap();
 +if (typeof document !== 'undefined') {
-+  document.addEventListener('scroll', event => {
-+    lastScrolledAt.set(event.target, performance.now());
-+  }, {
++  var isFingerMoving = false;
++  var listen = (type, listener) => document.addEventListener(type, listener, {
 +    capture: true,
 +    passive: true
++  });
++  listen('touchmove', () => {
++    isFingerMoving = true;
++  });
++  ['touchstart', 'touchend', 'touchcancel'].forEach(type => listen(type, () => {
++    isFingerMoving = false;
++  }));
++  // A finger's scroll and its glide count; text arriving in a chat scrolled up shifts the offset too.
++  listen('scroll', event => {
++    var now = performance.now();
++    if (isFingerMoving || now - fingerScrolledAt.get(event.target) < SCROLL_SETTLE_MS) {
++      fingerScrolledAt.set(event.target, now);
++    }
 +  });
 +}
  
  /**
   * =========================== PressResponder Tutorial ===========================
-@@ -155,6 +175,11 @@ export default class PressResponder {
+@@ -155,6 +187,11 @@ export default class PressResponder {
      this._longPressDispatched = false;
      this._pressDelayTimeout = null;
      this._pressOutDelayTimeout = null;
@@ -94,7 +106,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
      this._touchState = NOT_RESPONDER;
      this._responderElement = null;
      this.configure(config);
-@@ -170,6 +195,8 @@ export default class PressResponder {
+@@ -170,6 +207,8 @@ export default class PressResponder {
      this._cancelLongPressDelayTimeout();
      this._cancelPressDelayTimeout();
      this._cancelPressOutDelayTimeout();
@@ -103,7 +115,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
    }
  
    /**
-@@ -190,8 +217,18 @@ export default class PressResponder {
+@@ -190,8 +229,18 @@ export default class PressResponder {
        this._touchState = NOT_RESPONDER;
        this._isPointerTouch = event.nativeEvent.type === 'touchstart';
        this._receiveSignal(RESPONDER_GRANT, event);
@@ -123,7 +135,18 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
          this._pressDelayTimeout = setTimeout(() => {
            this._receiveSignal(DELAY, event);
          }, delayPressStart);
-@@ -264,9 +301,14 @@ export default class PressResponder {
+@@ -212,9 +261,8 @@ export default class PressResponder {
+       if (this._touchState !== NOT_RESPONDER && isValidKeyPress(event)) {
+         end(event);
+         document.removeEventListener('keyup', keyupHandler);
+-        var role = target.getAttribute('role');
+         var elementType = getElementType(target);
+-        var isNativeInteractiveElement = role === 'link' || elementType === 'a' || elementType === 'button' || elementType === 'input' || elementType === 'select' || elementType === 'textarea';
++        var isNativeInteractiveElement = elementType === 'a' || elementType === 'button' || elementType === 'input' || elementType === 'select' || elementType === 'textarea';
+         var isActiveElement = this._responderElement === target;
+         if (onPress != null && !isNativeInteractiveElement && isActiveElement) {
+           onPress(event);
+@@ -264,9 +312,16 @@ export default class PressResponder {
          if (this._touchActivatePosition != null) {
            var deltaX = this._touchActivatePosition.pageX - touch.pageX;
            var deltaY = this._touchActivatePosition.pageY - touch.pageY;
@@ -133,13 +156,15 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
              this._cancelLongPressDelayTimeout();
            }
 +          if (this._isPointerTouch && distance > (this._pressShownAt == null ? DELAYED_PRESS_SLOP : PRESS_SLOP)) {
++            // A press still waiting now starts with the lift or the long press, so a look drawn from `onPressStart` doesn't flash either.
++            cancelAnimationFrame(this._pressDelayFrame);
 +            this._isPressHidden = true;
 +            this._hidePress();
 +          }
          }
        },
        onResponderRelease: event => end(event),
-@@ -311,6 +353,13 @@ export default class PressResponder {
+@@ -311,6 +366,13 @@ export default class PressResponder {
            if (this._longPressDispatched || this._selectionTerminated) {
              event.preventDefault();
            } else if (onPress != null && event.altKey === false) {
@@ -153,7 +178,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
              onPress(event);
            }
          } else {
-@@ -374,6 +423,7 @@ export default class PressResponder {
+@@ -374,6 +436,7 @@ export default class PressResponder {
        }, 0);
        this._touchActivatePosition = null;
        this._cancelLongPressDelayTimeout();
@@ -161,7 +186,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
      }
      if (isPressStartSignal(prevState) && signal === LONG_PRESS_DETECTED) {
        var onLongPress = this._config.onLongPress;
-@@ -388,6 +438,7 @@ export default class PressResponder {
+@@ -388,6 +451,7 @@ export default class PressResponder {
      var isNextActive = isActiveSignal(nextState);
      if (!isPrevActive && isNextActive) {
        this._activate(event);
@@ -169,7 +194,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
      } else if (isPrevActive && !isNextActive) {
        this._deactivate(event);
      }
-@@ -409,32 +460,17 @@ export default class PressResponder {
+@@ -409,32 +473,17 @@ export default class PressResponder {
      this._cancelPressDelayTimeout();
    }
    _activate(event) {
@@ -204,7 +229,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
      }
      var delayPressEnd = normalizeDelay(this._config.delayPressEnd);
      if (delayPressEnd > 0) {
-@@ -445,6 +481,55 @@ export default class PressResponder {
+@@ -445,7 +494,59 @@ export default class PressResponder {
        end();
      }
    }
@@ -258,9 +283,13 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
 +    });
 +  }
    _handleLongPress(event) {
++    if (this._touchState === RESPONDER_INACTIVE_PRESS_START) {
++      this._receiveSignal(DELAY, event);
++    }
      if (this._touchState === RESPONDER_ACTIVE_PRESS_START || this._touchState === RESPONDER_ACTIVE_LONG_PRESS_START) {
        this._receiveSignal(LONG_PRESS_DETECTED, event);
-@@ -461,6 +546,10 @@ export default class PressResponder {
+     }
+@@ -461,6 +562,10 @@ export default class PressResponder {
        clearTimeout(this._pressDelayTimeout);
        this._pressDelayTimeout = null;
      }
@@ -271,7 +300,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
    }
    _cancelPressOutDelayTimeout() {
      if (this._pressOutDelayTimeout != null) {
-@@ -478,6 +567,25 @@ function normalizeDelay(delay, min, fallback) {
+@@ -478,6 +583,25 @@ function normalizeDelay(delay, min, fallback) {
    }
    return Math.max(min, delay !== null && delay !== void 0 ? delay : fallback);
  }
@@ -285,7 +314,7 @@ index be76b2b81b0173e63b47e3c8687c044204283133..3eed5303311d2bdb0d4ce25c4e747ca8
 +    if (overflowsX || overflowsY) {
 +      var style = getComputedStyle(element);
 +      if (overflowsX && isScroll(style.overflowX) || overflowsY && isScroll(style.overflowY)) {
-+        if (performance.now() - lastScrolledAt.get(element) < SCROLL_SETTLE_MS) {
++        if (performance.now() - fingerScrolledAt.get(element) < SCROLL_SETTLE_MS) {
 +          return 'moving';
 +        }
 +        state = 'still';

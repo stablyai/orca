@@ -18,7 +18,10 @@ import {
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../theme/themed-styles'
-import { keepHeldPressThroughLongPress } from '../../../platform/held-press-long-press'
+import {
+  heldPressDelay,
+  keepHeldPressThroughLongPress
+} from '../../../platform/held-press-long-press'
 import { dictationControlsCopy } from '../../../dictation/mobile-dictation-controls-copy'
 import { useMobileDictationCancelDrop } from '../../../dictation/use-mobile-dictation-cancel-drop'
 import {
@@ -240,6 +243,7 @@ function MobileTerminalDictationButton({
       disabled={micDisabled}
       hitSlop={COMPOSER_CONTROL_HIT_SLOP}
       onPress={dictationMode === 'toggle' ? onDictationToggle : undefined}
+      {...(dictationMode === 'hold' && heldPressDelay)}
       onPressIn={dictationMode === 'hold' ? onDictationPressIn : undefined}
       onPressOut={dictationMode === 'hold' ? release : undefined}
       onLongPress={

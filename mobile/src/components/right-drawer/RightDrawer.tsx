@@ -142,7 +142,7 @@ function MountedRightDrawer({
             style={StyleSheet.absoluteFill}
             onPress={onClose}
             accessibilityRole="button"
-            accessibilityLabel={t('components.mountedBottomDrawer.dismissDrawer', 'Dismiss drawer')}
+            accessibilityLabel={t('common.close', 'Close')}
           />
         </Animated.View>
 
