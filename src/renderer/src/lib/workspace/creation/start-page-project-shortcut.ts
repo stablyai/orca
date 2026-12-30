@@ -57,7 +57,7 @@ export function registerStartPageProjectPicker(
       pending.delete(page)
       // Clearing a contact mounts the project picker, which can then open search.
       if (surface === 'contact' && action === 'chat-then-search') {
-        if (handle('chat')) {
+        if (handle(action)) {
           pending.set(page, 'search')
         }
       } else {

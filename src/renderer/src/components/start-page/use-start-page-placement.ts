@@ -34,6 +34,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import type { StartPageQuickTab } from '@/lib/workspace/creation/start-page-composer-props'
 import type { Worktree } from '#shared/worktree/types'
+import { saveLastStartPageContact } from './last-start-page-contact'
 
 const NO_WORKSPACES: readonly Worktree[] = []
 const NO_PLACES: Readonly<Record<string, string | null>> = {}
@@ -260,6 +261,9 @@ export function useStartPagePlacement(args: StartPagePlacementArgs) {
     const place = workspace && hostId ? { id: workspace.id, hostId } : null
     if (starting || (projectless ? !projectlessHostId : !place)) {
       return
+    }
+    if (projectless && agent) {
+      saveLastStartPageContact(null)
     }
     await whileStarting(setStarting, () =>
       openThread(place, projectlessHostId, isCancelled, isInFront, onClose, {

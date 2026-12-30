@@ -112,11 +112,16 @@ export function useStartPageContactPicker({
   // A bot or group replaces the project picker, but New Chat still belongs to this draft.
   const hasContact = contact !== null
   const switchToChat = useLatestHandler((action: StartPageProjectShortcut) => {
-    if (action !== 'chat' || disabled || !noProject) {
+    if ((action !== 'chat' && action !== 'chat-then-search') || disabled || !noProject) {
       return false
     }
-    contacts.onPick(null)
-    noProject.onSelect()
+    if (action === 'chat') {
+      noProject.onNewChat()
+    } else {
+      // Only the project picker, which a contact replaces, can search.
+      contacts.onPick(null)
+      noProject.onSelect()
+    }
     focusOpenStartPage()
     return true
   })

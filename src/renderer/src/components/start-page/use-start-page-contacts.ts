@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type { ComposerSubmitOutcome } from '@/hooks/composer-state/workspace-target/composer-target-store'
 import {
@@ -28,6 +28,13 @@ import { sortBotsBySidebarOrder } from '#shared/bots/workspaces/bot-homes'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import {
+  readLastStartPageContact,
+  readStartPageContactStanding,
+  saveLastStartPageContact,
+  subscribeToStartPageContactStanding,
+  type StartPageContactStanding
+} from './last-start-page-contact'
 
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 const NONE: readonly never[] = []
@@ -43,6 +50,51 @@ function useBotList<T>(
     offered ? subscribe : subscribeToNothing,
     offered ? read : readNone
   )
+}
+
+/** How long an untouched page waits for a remembered bot's computer to answer. */
+const LAST_CONTACT_WAIT_MS = 3000
+
+type PickedContact = {
+  pick: StartPageContactPick
+  /** Brought back from the last chat, and not known to be reachable yet. */
+  unsettled?: true
+}
+
+function readLastContact(): PickedContact | null {
+  const pick = readLastStartPageContact()
+  return pick && readStartPageContactStanding(pick) !== 'away' ? { pick, unsettled: true } : null
+}
+
+const readNoStanding = (): null => null
+
+/** Lets go of a remembered contact that can't be reached, unless something was written to it. */
+function useLastContactSettling(
+  pick: StartPageContactPick | null,
+  hasTask: boolean,
+  ready: boolean,
+  settle: (keeps: boolean) => void
+): void {
+  const subscribe = useCallback(
+    (listener: () => void) =>
+      pick ? subscribeToStartPageContactStanding(pick, listener) : subscribeToNothing(),
+    [pick]
+  )
+  const standing = useAppViewExternalStore<StartPageContactStanding | null>(
+    subscribe,
+    pick ? () => readStartPageContactStanding(pick) : readNoStanding
+  )
+  useEffect(() => {
+    if (!pick) {
+      return
+    }
+    if (hasTask || standing !== 'waiting') {
+      settle(hasTask || standing === 'here')
+      return
+    }
+    const timer = setTimeout(() => settle(ready), LAST_CONTACT_WAIT_MS)
+    return () => clearTimeout(timer)
+  }, [pick, hasTask, ready, standing, settle])
 }
 
 const contactKey = ({ kind, ...ref }: StartPageContactPick): string => `${kind}:${botRefKey(ref)}`
@@ -88,12 +140,17 @@ async function startContactChat(
 export function useStartPageContacts({
   enabled,
   resumed,
+  opensChat,
+  hasTask,
   onClose,
   isCancelled,
   isInFront
 }: {
   enabled: boolean
   resumed: StartPageContactPick | undefined
+  /** A fresh New Chat, which goes back to the bot or group the last one was with. */
+  opensChat: boolean
+  hasTask: boolean
   onClose: (outcome: ComposerSubmitOutcome) => void
   isCancelled: () => boolean
   isInFront: (() => boolean) | undefined
@@ -135,11 +192,19 @@ export function useStartPageContacts({
       }
     })
   }, [bots, groups, liveHostIds])
-  const [stored, setPicked] = useState<StartPageContactPick | null>(resumed ?? null)
+  const [stored, setStored] = useState<PickedContact | null>(() =>
+    resumed ? { pick: resumed } : opensChat && offered ? readLastContact() : null
+  )
   const [starting, setStarting] = useState(false)
-  const picked = offered ? stored : null
+  const picked = offered && stored ? stored.pick : null
+  const waiting = picked !== null && stored?.unsettled === true
+  const settle = useCallback(
+    (keeps: boolean) => setStored((current) => (keeps && current ? { pick: current.pick } : null)),
+    []
+  )
   const pickedKey = picked && contactKey(picked)
   const contact = contacts.find(({ key }) => key === pickedKey) ?? null
+  useLastContactSettling(waiting ? picked : null, hasTask, contact?.ready === true, settle)
   const bot = contact && 'bot' in contact.source ? contact.source.bot : null
   const hostAgent = useHostStructuredAgent(bot ? botTarget(bot) : LOCAL, bot?.agent ?? '')
   const takesImages = bot !== null && structuredAgentAcceptsImages(hostAgent, bot.agent)
@@ -154,6 +219,7 @@ export function useStartPageContacts({
         return
       }
       setStarting(true)
+      saveLastStartPageContact(contact)
       return startContactChat(
         contact.source,
         text,
@@ -169,9 +235,14 @@ export function useStartPageContacts({
 
   const choose = useCallback(
     (next: StartPageContact | null): void =>
-      setPicked(next && { kind: next.kind, hostId: next.hostId, id: next.id, name: next.name }),
+      setStored(
+        next && {
+          pick: { kind: next.kind, hostId: next.hostId, id: next.id, name: next.name }
+        }
+      ),
     []
   )
+  const chooseForNewChat = (): void => setStored(hasTask || !offered ? null : readLastContact())
 
   return {
     offered,
@@ -179,6 +250,9 @@ export function useStartPageContacts({
     picked,
     pickedKey,
     choose,
+    chooseForNewChat,
+    name: contact?.name,
+    waiting,
     agent,
     takesImages,
     homeKey: home ? folderWorkspaceKey(home.folderWorkspaceId) : undefined,
