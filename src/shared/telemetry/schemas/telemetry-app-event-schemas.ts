@@ -108,6 +108,7 @@ export const appOpenedSchema = lazyZodSchema(() =>
       activity_bar_position: activityBarPositionSchema.optional(),
       agent_dashboard_enabled: z.boolean().optional(),
       bun_aot_runtime_enabled: z.boolean().optional(),
+      opencode_saved_accounts: z.enum(['0', '1', '2+', 'unreadable']).optional(),
       automatic_account_switching: z.boolean().optional(),
       signing_provider: signingProviderSchema.optional(),
       linux_package_type: linuxPackageTypeSchema.optional(),
@@ -118,7 +119,6 @@ export const appOpenedSchema = lazyZodSchema(() =>
       app_rail_enabled: z.boolean().optional(),
       activity_center_enabled: z.boolean().optional(),
       app_rail_auto_hide: z.boolean().optional(),
-      slack_question_cards_enabled: z.boolean().optional(),
       bot_workspace_cleanup_enabled: z.boolean().optional(),
       hook_profile: agentHookProfileSchema.optional(),
       hooks: agentHookStateSchema.optional(),
@@ -151,6 +151,23 @@ export const mainWindowLaunchFailedSchema = lazyZodSchema(() =>
 
 export const appEventSchemas = {
   app_opened: appOpenedSchema,
+  opencode_account_removed_continued: lazyZodSchema(() =>
+    z
+      .object({
+        result: z.enum([
+          'answered',
+          'no_account',
+          'sign_in_failed',
+          'start_failed',
+          'context_missing',
+          'turn_failed',
+          'cancelled',
+          'unconfirmed'
+        ]),
+        destination: z.enum(['saved', 'system']).optional()
+      })
+      .strict()
+  ),
   unified_sidebar_changed: lazyZodSchema(() =>
     z.object({ previous_mode: unifiedSidebarModeSchema, mode: unifiedSidebarModeSchema }).strict()
   ),
