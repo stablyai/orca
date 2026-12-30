@@ -7,6 +7,7 @@ import {
   resolveGitStatusLimit
 } from '../../../../shared/git/status/git-status-limit'
 import { gitChangeListArgs, parseGitChangeList } from '../../../../shared/git/diff/git-change-list'
+import { parseNumstat } from '#shared/git/status/git-uncommitted-line-stats'
 
 import {
   type GitRuntimeOptions,
@@ -71,15 +72,55 @@ export async function getSubmoduleStatus(
       }
     }
     const rangeIndex = new Map(rangeEntries.map((entry, index) => [entry.path, index]))
-    // A range row already compares against disk. The submodule's index is a separate comparison.
-    const entries = [...rangeEntries]
+    let entries = [...rangeEntries]
+    const locallyModified = new Set<string>()
     for (const entry of workingResult.entries) {
       const index = rangeIndex.get(entry.path)
+      if (
+        index !== undefined &&
+        rangeEntries[index].status === 'modified' &&
+        entry.status === 'modified' &&
+        entry.conflictStatus !== 'unresolved' &&
+        !entry.submodule
+      ) {
+        locallyModified.add(entry.path)
+      }
       if (entry.area === 'staged' || index === undefined) {
         entries.push(entry)
       } else if (entry.conflictStatus === 'unresolved') {
         const { oldPath } = rangeEntries[index]
         entries[index] = oldPath === undefined ? entry : { ...entry, oldPath }
+      }
+    }
+    if (locallyModified.size > 0) {
+      try {
+        // The committed delta can be undone by a local edit. Numstat omits identical files.
+        const { stdout } = await gitExecFileAsync(
+          [
+            '-c',
+            'diff.autoRefreshIndex=false',
+            'diff',
+            '--numstat',
+            '-z',
+            '--no-renames',
+            fromOid,
+            '--'
+          ],
+          gitOptionsForWorktree(submoduleWorktreePath, options)
+        )
+        const stats = parseNumstat(stdout)
+        entries = entries.flatMap((entry) => {
+          if (entry.area !== 'unstaged' || !locallyModified.has(entry.path)) {
+            return [entry]
+          }
+          const net = stats.get(entry.path)
+          return net ? [{ ...entry, ...net }] : []
+        })
+      } catch (error) {
+        if (options.signal?.aborted) {
+          throw error
+        }
+        rangeReadError = describeStatusReadError(error)
       }
     }
     return {

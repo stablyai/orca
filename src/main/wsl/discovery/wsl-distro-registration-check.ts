@@ -2,15 +2,15 @@
  * Whether the registry confirms a distro unregistered. Asked only after something already failed,
  * through reg.exe (never wsl.exe, so nothing boots); a burst of failed folder reads shares one read.
  */
-import { readWslDistroRegistrations, type WslDistroRegistration } from './wsl-distro-registry-id'
+import { readWslDistroRegistrations, type WslDistroRegistrations } from './wsl-distro-registry-id'
 import { forgetUnregisteredWslDistro } from './distro-catalog'
 
-export type ReadWslDistroRegistrations = () => Promise<WslDistroRegistration[] | null>
+export type ReadWslDistroRegistrations = () => Promise<WslDistroRegistrations | null>
 
 const SHARED_READ_TTL_MS = 15_000
 let shared: {
   at: number
-  registrations: Promise<WslDistroRegistration[] | null>
+  registrations: Promise<WslDistroRegistrations | null>
   /** Set once the read settled unreadable (null). */
   failed: boolean
 } | null = null
@@ -25,7 +25,7 @@ export function readWslDistroRegistrationsShared(
   read: ReadWslDistroRegistrations = readWslDistroRegistrations,
   maxAgeMs: number = SHARED_READ_TTL_MS,
   { retryFailed = false }: { retryFailed?: boolean } = {}
-): Promise<WslDistroRegistration[] | null> {
+): Promise<WslDistroRegistrations | null> {
   const age = shared ? now() - shared.at : Number.POSITIVE_INFINITY
   // A failed read lives SHARED_READ_TTL_MS for retryFailed callers: long enough that focus can't
   // spawn reg.exe each time with WSL missing, short enough that the cards don't wait a minute.

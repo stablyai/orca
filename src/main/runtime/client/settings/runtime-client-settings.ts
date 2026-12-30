@@ -16,6 +16,7 @@ import {
 } from '../../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
 import type { NativeChatSessionOptionSettingsMutation } from '../../../../shared/native-chat/input/native-chat-session-options'
 import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
+import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
 import { getSettingsFocusedExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { normalizeDefaultWorktreeHostId } from '../../../../shared/execution-host/default-worktree-host'
 import { getDefaultWorkspaceCleanupRules } from '../../../../shared/workspace-cleanup/workspace-cleanup-policy'
@@ -36,16 +37,18 @@ import {
   projectRuntimeClientSettingsDefaults,
   projectRuntimeClientSettingsUpdateReply,
   runtimeClientSettingsUpdateMovesWorktreeRoots,
-  type RuntimeClientSettings,
   type RuntimeClientSettingsUpdate,
-  type RuntimeHostDisplayLabelOverrides,
   type RuntimeSharingServicePresence
 } from './runtime-client-settings-shape'
+import type {
+  RuntimeClientSettings,
+  RuntimeHostDisplayLabelOverrides
+} from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { projectClientReadableSettings } from './client-readable-settings'
 import { projectSourceControlLaunchRecipes } from './runtime-client-source-control-ai-projection'
 import * as hookReconcile from './runtime-client-settings-hook-reconcile'
 import { projectHostOwnedSettings } from '../../../../shared/settings/host-owned-settings'
-import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-limit-telemetry'
+import { trackAutomaticAccountSwitchingSettingUpdate } from '../../../telemetry/automatic-account-switch-setting-telemetry'
 
 export class RuntimeClientSettingsController {
   private reconciliationGeneration = 0
@@ -58,16 +61,13 @@ export class RuntimeClientSettingsController {
     private readonly isHeadless: () => boolean = () => false
   ) {}
 
-  get(): RuntimeClientSettings {
+  get(): RuntimeClientSettings & { voice: { modelsDir?: never; microphoneDeviceId?: never } } {
     if (!this.store?.getSettings) {
       throw new Error('runtime_unavailable')
     }
     const settings = this.store.getSettings()
     // Older clients read permission from composed argument text, before a stored choice existed.
     const launchProfile = composeAgentLaunchProfile(settings, process.platform)
-    // Pulled out only to keep its place later in the reply.
-    const { nativeChatLinkBareGitHubReferences, ...clientReadableSettings } =
-      projectClientReadableSettings(settings)
     return {
       // Withheld without a service: clients treat absence as "ask the host", which names the real cause.
       ...projectHostOwnedSettings(settings, [
@@ -83,7 +83,7 @@ export class RuntimeClientSettingsController {
       agentCmdOverrides: settings.agentCmdOverrides ?? {},
       agentDefaultArgs: launchProfile.agentDefaultArgs,
       agentDefaultEnv: launchProfile.agentDefaultEnv,
-      ...clientReadableSettings,
+      ...projectClientReadableSettings(settings),
       ...(this.sharingServices?.artifacts() === false
         ? {}
         : {
@@ -101,9 +101,9 @@ export class RuntimeClientSettingsController {
       },
       nativeChatPermissionMode: publishedLegacyChatPermissionMode(settings),
       ...projectChatPreferences(settings),
-      nativeChatLinkBareGitHubReferences,
       hostNotifications: projectHostNotificationSettings(settings.notifications),
       trackerAccountHost: getSettingsFocusedExecutionHostId(settings),
+      newChatsStartIn: unifiedSidebarView(settings)?.newChatsStartIn ?? 'new',
       // Why projected: a paired client's AI buttons start these actions' agents, and must honour
       // the agent saved for each one as the desktop does. Absent on older hosts.
       sourceControlAi: projectSourceControlLaunchRecipes(settings),

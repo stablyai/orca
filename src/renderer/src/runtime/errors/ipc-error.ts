@@ -9,6 +9,7 @@ import {
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '../../../../shared/agent-launch/choices/opencode-model-refusals'
 import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
+import { wslBridgeOfflineRefusalText } from './wsl-bridge-offline-refusal-text'
 import { wslBridgeOfflineRefusal } from '../../../../shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 
 // Unanchored so caller-owned context around an Electron wrapper survives; strips bare class names from empty Error().
@@ -124,25 +125,12 @@ export function unwrapIpcErrorMessage(
       }
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
       const offline = wslBridgeOfflineRefusal(unwrapped)
-      if (offline?.driveProject) {
-        return t(
-          'wslMove.offline.driveProjectRefusal',
-          'This workspace is inside {{distro}}, which Orca no longer opens from Windows. Remove it from Orca (its files stay in {{distro}}), or open it from a WSL terminal.',
-          { distro: offline.distro }
-        )
-      }
-      if (offline?.drive) {
-        return t(
-          'wslMove.offline.driveRefusal',
-          'Windows-drive projects opened through {{distro}} are offline. Open them at their Windows drive path, or remove them from Orca.',
-          { distro: offline.distro }
-        )
-      }
       if (offline) {
-        return t(
-          'wslMove.offline.refusal',
-          'Projects in {{distro}} opened from Windows are offline. Move them to the {{distro}} host, or remove them from Orca. If {{distro}} uses WSL 1, convert it first: {{command}}',
-          { distro: offline.distro, command: wslSetVersion2Command(offline.distro) }
+        const { distro, drive, driveProject } = offline
+        return wslBridgeOfflineRefusalText(
+          driveProject ? 'driveProject' : drive ? 'drive' : 'project',
+          { distro, command: wslSetVersion2Command(distro) },
+          t
         )
       }
       return unwrapped || undefined

@@ -1,5 +1,4 @@
 import { useAppStore } from '@/store/index'
-import { isPtyDetachedFromWindow } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 import { recordRendererCrashBreadcrumb } from '@/diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { locateTerminalTab } from '@/store/terminals/ownership/terminal-tab-location'
@@ -395,30 +394,14 @@ export function notifyDroppedReconnectInput(droppedInputPtyIds: readonly string[
   if (droppedInputPtyIds.length === 0) {
     return
   }
-  const {
-    tabsByWorktree = {},
-    ptyIdsByTabId = {},
-    terminalLayoutsByTabId = {}
-  } = useAppStore.getState()
+  const { tabsByWorktree = {}, ptyIdsByTabId = {} } = useAppStore.getState()
   const dropped = new Set(droppedInputPtyIds)
   for (const tab of ownWorkspaceValues(tabsByWorktree).flat()) {
-    let lost = tab.ptyId ? dropped.delete(tab.ptyId) : false
-    for (const id of ptyIdsByTabId[tab.id] ?? []) {
-      lost = dropped.delete(id) || lost
-    }
-    const byLeaf = terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId
-    for (const id of byLeaf ? Object.values(byLeaf) : []) {
-      if (id) {
-        lost = dropped.delete(id) || lost
-      }
-    }
-    if (lost) {
+    if (
+      (tab.ptyId && dropped.has(tab.ptyId)) ||
+      ptyIdsByTabId[tab.id]?.some((id) => dropped.has(id))
+    ) {
       notifyTerminalInputNotSent(tab.id)
-    }
-  }
-  for (const id of dropped) {
-    if (isPtyDetachedFromWindow(id)) {
-      notifyTerminalInputNotSent(id)
     }
   }
 }
@@ -472,7 +455,8 @@ export function recoverMountedTerminalTabsAfterHostReconnect(): void {
         localIds.length > 0 && !interrupted ? 'input-undeliverable' : 'spawn-left-pane-unbound',
       trigger: 'backend-restarted',
       terminalRecoveryGeneration: captureTerminalPaneRecoveryGeneration(tabId),
-      terminalRecoveryInstanceId: instanceId
+      terminalRecoveryInstanceId: instanceId,
+      endpointReplaced: true
     })
   }
 }

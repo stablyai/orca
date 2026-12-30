@@ -15,8 +15,8 @@ import {
   snapshotRuntimeEnvironmentRegistrations
 } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import * as registry from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../../../shared/remote-runtime/protocol/protocol-version'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { createBotHostRead } from '../hosts/bot-host-read-store'
 import { NO_ACTIVITY, type BotActivityWithAuthority } from '../work/use-bot-activity'
 import {
@@ -156,7 +156,7 @@ function scenario(
       }
     }
   })
-  const read = createBotHostRead<BotActivityWithAuthority>(
+  const read = createBotHostRead(
     'bots.activity',
     (result: { activity: typeof NO_ACTIVITY }, authority) => ({
       activity: result.activity,

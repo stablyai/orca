@@ -1,6 +1,6 @@
 import { hostOs } from '../platform/host-os'
 
-export type ChatReadingSize = { body: number; leading: number; row: number; rowLeading: number }
+type ChatReadingSize = { body: number; leading: number; row: number; rowLeading: number }
 
 let size: ChatReadingSize | null = null
 

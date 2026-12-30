@@ -9,7 +9,7 @@ export type BotOfferReadEntry<V> = {
   kept?: boolean
 }
 
-export type BotOfferReadStore<K, V> = {
+type BotOfferReadStore<K, V> = {
   get: (key: K) => BotOfferReadEntry<V> | undefined
   set: (key: K, entry: BotOfferReadEntry<V>) => void
   delete: (key: K) => void

@@ -12,7 +12,7 @@ export const TERMINAL_CODEX_QUESTION_SKIP_METHODS = [
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: TerminalInferCodexQuestionSkip,
     handler: async (params, { runtime }): Promise<{ applied: boolean }> => {
-      const paneKey = runtime.getLiveTerminalPaneKey(params.terminal)
+      const paneKey = runtime.parts.records.getLiveTerminalPaneKey(params.terminal)
       if (!paneKey) {
         return { applied: false }
       }

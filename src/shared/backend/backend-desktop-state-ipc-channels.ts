@@ -12,6 +12,7 @@ export const BACKEND_SESSION_IPC_INVOKE_CHANNELS = [
   'session:set',
   'session:patch',
   'session:patch-entries',
+  'session:edit-browser-history',
   'session:flush',
   'session:list-host-ids',
   'session:list-pure-client-frozen',
@@ -68,8 +69,8 @@ export const BACKEND_DESKTOP_STATE_IPC_INVOKE_CHANNELS = [
 ] as const
 
 export const BACKEND_DESKTOP_STATE_HOST_SEND_CHANNELS = [
-  'agentHooks:changed',
   'session:pure-client-frozen-changed',
+  'agentHooks:changed',
   'settings:changed',
   'settings:file-status-changed',
   'ui:stateChanged'

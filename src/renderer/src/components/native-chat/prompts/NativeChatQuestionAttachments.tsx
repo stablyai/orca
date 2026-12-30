@@ -4,7 +4,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { basename } from '@/lib/path'
 import { cn } from '@/lib/class-names'
-import { isAgentInlineImagePath } from '../../../../../shared/native-chat/input/composer/agent-inline-image-types'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { NativeChatImageAttachmentPreview } from '../attachments/chips/NativeChatImageAttachmentPreview'
 
 export function NativeChatQuestionAttachButton({

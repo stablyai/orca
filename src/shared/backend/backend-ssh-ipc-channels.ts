@@ -29,7 +29,6 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   ...SSH_APPLICATION_REQUESTS,
   'ssh:browseDir',
   'ssh:submitCredential',
-  'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:list',
   'runtimeEnvironments:desktopCreatedChatIds',
   'runtimeEnvironments:addFromPairingCode',
@@ -40,6 +39,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'runtimeEnvironments:remove',
   'runtimeEnvironments:disconnect',
   'runtimeEnvironments:connect',
+  'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:listPortForwards',
   'runtimeEnvironments:addPortForward',
   'runtimeEnvironments:updatePortForward',
@@ -80,8 +80,8 @@ export const BACKEND_SSH_HOST_SEND_CHANNELS = [
   'ssh:credential-request',
   'ssh:credential-resolved',
   'runtimeEnvironments:catalogChanged',
+  'runtimeEnvironments:relayedWslHostListStale',
   'runtimeEnvironments:portForwardsChanged',
   'runtimeEnvironments:statusChanged',
-  'runtimeEnvironments:relayedWslHostListStale',
   'runtimeEnvironments:sharedControlDiagnostics'
 ] as const

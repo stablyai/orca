@@ -21,7 +21,7 @@ import {
   captureNativeChatGallery,
   type NativeChatGalleryEntry
 } from './native-chat-image-gallery-capture'
-import { joinSentences } from '../../../../../../../shared/text/sentence-joining'
+import { joinSentences } from '#shared/text/sentence-joining'
 import { NativeChatImageGalleryDialog } from './NativeChatImageGalleryDialog'
 
 const FENCE_ACCESS = chatImageAccess()

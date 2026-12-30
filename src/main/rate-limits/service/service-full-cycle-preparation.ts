@@ -8,6 +8,7 @@ import {
 } from './claude-usage-account'
 import {
   codexUsageProvenance,
+  keepStoppedCodexReading,
   missingWslCodexHomeReading,
   type CodexUsageAccount
 } from './codex-usage-account'
@@ -85,11 +86,14 @@ export class FullCyclePreparation {
     const { target: codexTarget, generation: codexGeneration } = codex
     const codexDisabledBeforeProbe = isBlocked('codex')
     const codexHome = codexDisabledBeforeProbe
-      ? { skip: true, homePath: null }
+      ? { skip: true, homePath: null, stoppedReason: undefined }
       : await codex.resolveHome(codexTarget)
     const codexGateAt = !codexDisabledBeforeProbe && codexHome.skip ? Date.now() : null
     if (signal.aborted) {
       return null
+    }
+    if (codexGeneration === codex.generation && !isBlocked('codex')) {
+      keepStoppedCodexReading(this.deps.readings, codexHome.stoppedReason)
     }
     const shouldSkipProbe = (p: 'opencode-go' | 'zcode'): boolean =>
       providerSignals[p].aborted || gate.isConfiguredOnlyPreSkipped(p, gate.getPolicy(p), force)
@@ -149,7 +153,9 @@ export class FullCyclePreparation {
       miniMaxDisabled: isBlocked('minimax'),
       grokDisabled,
       geminiDisabled: isBlocked('gemini'),
-      cursorDisabled: isBlocked('cursor'),
+      cursorDisabled:
+        isBlocked('cursor') ||
+        (!force && shouldSkipAutomatedFetch('cursor', readings.current.cursor)),
       zcodeSkipped,
       mistralVibeSkipped:
         isBlocked('mistral-vibe') ||

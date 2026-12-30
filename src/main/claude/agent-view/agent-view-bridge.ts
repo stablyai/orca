@@ -20,7 +20,7 @@ import {
   type ClaudeAgentViewObservation,
   type ClaudeAgentViewSnapshot,
   type ClaudeAgentViewResult
-} from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+} from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
 
 type ViewSession = RegisteredClaudeAgentView & { pending?: PendingView }
 

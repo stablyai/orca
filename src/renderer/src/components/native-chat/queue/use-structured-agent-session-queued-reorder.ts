@@ -3,9 +3,8 @@ import { useCallback, useEffect } from 'react'
 import { useNativeChatViewGuard } from '../pane/ownership/native-chat-view-memory'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { AgentSessionQueuedMessageMoveResult } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostKey } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-capability'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { QueuedEditTransport } from './editing/native-chat-queued-edit-session'
 import type { CaptureStructuredAgentSessionPresentation } from '../session/structured/writes/use-structured-agent-session-mutate'
 
@@ -92,7 +91,7 @@ export function useStructuredAgentSessionQueuedReorder(
       const isCurrent = capturePresentation()
       await runWithFinally(
         async () => {
-          const result = await transport.write<AgentSessionQueuedMessageMoveResult>(
+          const result = await transport.write(
             'agentSession.queuedMessageMove',
             'agentSession.queuedMessageMove',
             { messageId, ...anchor }

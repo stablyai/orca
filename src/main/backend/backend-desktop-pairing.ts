@@ -28,7 +28,7 @@ export function createDesktopPairing(
     onEnvironmentVerified,
     executionHostPushCoverage,
     bindDesktopPairing(runtime: OrcaRuntimeService, store: Store, rpc: OrcaRuntimeRpcServer): void {
-      providePairedDesktopComputerName(() => runtime.readMachineName())
+      providePairedDesktopComputerName(() => runtime.parts.host.readMachineName())
       setSavedServerDesktopRetirement({
         retireMobileDesktopRelayEnvironment,
         retireBrowserClientHost: host.retireBrowserClientHost,

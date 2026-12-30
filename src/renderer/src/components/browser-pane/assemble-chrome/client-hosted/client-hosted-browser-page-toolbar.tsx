@@ -1,3 +1,4 @@
+import { requestBrowserFocus } from '@/lib/browser/navigation/browser-focus'
 import type { RefObject } from 'react'
 import { useLocalBrowserPageSiteDisplaySource } from '../toolbar/browser-page-site-display-source'
 import { applyBrowserViewportPreset } from '../viewport/browser-viewport-preset-apply'
@@ -103,7 +104,9 @@ export function ClientHostedBrowserPageToolbar({
           goForward: () =>
             issueBrowserGuestNavigation(webviewRef.current, (webview) => webview.goForward()),
           reload: () => reload.runReloadTrigger('button'),
-          navigate: navigateToUrl
+          navigate: navigateToUrl,
+          webviewRef,
+          focusPage: () => requestBrowserFocus({ pageId: browserPageId, target: 'webview' })
         }}
         addressSlot={
           <BrowserAddressBar

@@ -1,7 +1,6 @@
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import { isRuntimeMethodNotFoundError } from '../listing/runtime-worktree-rpc-errors'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 
 // Scan coalescing cannot share caller-specific purge snapshots; deduplicate identical teardown requests instead (#10562).
 const missingWorktreeTeardownsInFlight = new Map<string, Promise<void>>()
@@ -47,9 +46,7 @@ export async function teardownMissingWorktreeTerminalsBestEffort(
         { timeoutMs: 30_000 }
       )
     } catch (error) {
-      if (!isRuntimeMethodNotFoundError(error)) {
-        console.warn(`Failed to stop terminals for missing worktrees in repo ${repoId}:`, error)
-      }
+      console.warn(`Failed to stop terminals for missing worktrees in repo ${repoId}:`, error)
     }
   })()
   missingWorktreeTeardownsInFlight.set(key, teardown)
