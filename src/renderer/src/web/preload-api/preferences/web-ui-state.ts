@@ -78,6 +78,7 @@ export function mergeHostWebUIState(
     manualRepoOrder: local.manualRepoOrder,
     workspaceHostOrder: local.workspaceHostOrder,
     sidebarOpen: local.sidebarOpen,
+    sourceControlReviewComposerCollapsed: local.sourceControlReviewComposerCollapsed,
     uiZoomLevel: local.uiZoomLevel,
     nativeChatFontSize: undefined,
     activityBarPosition: local.activityBarPosition,

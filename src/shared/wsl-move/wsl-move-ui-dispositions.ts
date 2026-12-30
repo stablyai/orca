@@ -95,6 +95,7 @@ export const UI_STATE_GLOBAL_FIELDS = [
   'rightSidebarTab',
   'rightSidebarExplorerView',
   'rightSidebarWidth',
+  'sourceControlReviewComposerCollapsed',
   'activityBarPosition',
   'activityBarOrder',
   'activityBarBotOrder',

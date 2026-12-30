@@ -123,6 +123,7 @@ export function createUiHydrationActions(set: AppStoreSet, _get: AppStoreGet): P
           rightSidebarOpen:
             typeof ui.rightSidebarOpen === 'boolean' ? ui.rightSidebarOpen : !isTabWindow(),
           ...normalizeRightSidebarRoute(ui.rightSidebarTab),
+          sourceControlReviewComposerCollapsed: ui.sourceControlReviewComposerCollapsed !== false,
           ...sanitizeActivityBarArrangement(ui, s),
           groupBy: (ui.groupBy as UISlice['groupBy'] | 'parent') === 'parent' ? 'repo' : ui.groupBy,
           sortBy,
