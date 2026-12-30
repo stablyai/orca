@@ -275,6 +275,7 @@ export function AutomationRunsDashboard({
 
         <AutomationRunsTable
           entries={visibleEntries}
+          filterKey={JSON.stringify([deferredQuery.trim(), status, hostKeys])}
           hasLoadedRuns={entries.length > 0}
           loading={loading}
           hasMore={hasMore}

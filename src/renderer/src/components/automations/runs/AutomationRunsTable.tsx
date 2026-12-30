@@ -28,6 +28,7 @@ const RUNS_VIEWPORT_INITIAL_RECT = { width: 1024, height: 600 }
 
 export function AutomationRunsTable({
   entries,
+  filterKey,
   hasLoadedRuns,
   loading,
   hasMore,
@@ -36,6 +37,7 @@ export function AutomationRunsTable({
   worktreeForRun
 }: {
   entries: readonly AutomationRunsDashboardEntry[]
+  filterKey: string
   hasLoadedRuns: boolean
   loading: boolean
   hasMore: boolean
@@ -106,6 +108,10 @@ export function AutomationRunsTable({
     scrollPaddingStart: scrollMargin,
     useFlushSync: false
   })
+  useLayoutEffect(() => {
+    // Why: a changed filter shows a different result set, newest first, so start at its top.
+    virtualizer.scrollToOffset(0)
+  }, [filterKey, virtualizer])
   useRevealAutomationRun(
     // Why: the same run id can appear under two hosts; the qualified key picks the right row.
     (runId, runKey) =>
