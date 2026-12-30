@@ -1,4 +1,4 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 
 export function singlePaneLayoutSnapshot(
   leafId: string,

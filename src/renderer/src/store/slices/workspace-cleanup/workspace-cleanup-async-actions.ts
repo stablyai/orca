@@ -1,5 +1,5 @@
 import type { AppState, AppStoreGet, AppStoreSet } from '../../types'
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import { applyWorkspaceCleanupGitEvidence } from '@/store/slices/workspace-cleanup/workspace-cleanup-git-evidence'
 import { hydrateWorkspaceCleanupScanFromCache } from './workspace-cleanup-cache-hydration'
 import { enrichWorkspaceCleanupCandidates } from './workspace-cleanup-candidate-enrichment'

@@ -6450,7 +6450,7 @@
             "1611a1324b": "Cerrar",
             "5d6e89891f": "Duplicar",
             "911542656f": "Fijar",
-            "c5aaee8c39": "Desfijar"
+            "c5aaee8c39": "Desanclar"
           },
           "EditorFileTab": {
             "3da7445c84": "Cambiar el nombre del archivo {{value0}}"
@@ -26048,7 +26048,7 @@
           "keptWithFolder": "Se conserva con la carpeta",
           "pinned": "Fijado",
           "short": "Fijar y conservar",
-          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desfijes.",
+          "description": "Los espacios de trabajo seleccionados se fijarán cuando confirmes. Los espacios de trabajo fijados quedan excluidos de la limpieza automática hasta que los desancles.",
           "named": "Fijar y conservar {{name}}"
         },
         "chatHistory": {
@@ -27621,6 +27621,7 @@
         "needJson": "Las cookies de {{browser}} requieren un archivo JSON.",
         "another": "Elegir otro archivo",
         "add": "Añadir un archivo exportado",
+        "cookiesExpired": "Estas cookies han caducado. Exporta un archivo nuevo y vuelve a intentarlo.",
         "expired": "Elige de nuevo el archivo exportado para continuar."
       },
       "historyShared": "Compartido por todos tus perfiles del navegador de Orca",
@@ -29173,7 +29174,7 @@
     "cancel": "Cancelar",
     "unassigned": "Sin asignar",
     "copy": "Copiar",
-    "delete": "Borrar",
+    "delete": "Eliminar",
     "close": "Cerrar",
     "save": "Guardar",
     "undo": "Deshacer",
@@ -31595,6 +31596,7 @@
       "counts": "Proyectos: {{projects}} · Espacios de trabajo: {{workspaces}} · Terminales: {{terminals}} · Chats: {{chats}}",
       "whatHappens": "Tus archivos se quedan donde están. Las terminales se reinician en la misma carpeta; se conservan su salida, el historial del shell y las conversaciones con agentes.",
       "whyHost": "El trabajo se ejecuta entonces dentro de Linux, junto a tus archivos, así que las terminales, Git y los cambios de archivos son más rápidos y fiables. Tus proyectos no cambian.",
+      "staysUsable": "Mientras tanto, puedes seguir usando estos proyectos desde Windows.",
       "projects": "Proyectos en {{distro}}",
       "folderBadge": "Carpeta",
       "notMoving": "No se mueve",

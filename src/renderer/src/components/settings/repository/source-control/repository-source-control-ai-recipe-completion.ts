@@ -1,12 +1,12 @@
-import { demoteActionArgumentChoices } from '../../../../../../shared/source-control/ai/recipes/source-control-action-argument-document'
-import { resolveSourceControlActionRecipe } from '../../../../../../shared/source-control/ai/source-control-ai-operation-policy'
+import { demoteActionArgumentChoices } from '#shared/source-control/ai/recipes/source-control-action-argument-document'
+import { resolveSourceControlActionRecipe } from '#shared/source-control/ai/source-control-ai-operation-policy'
 import {
   DEFAULT_SOURCE_CONTROL_ACTION_COMMAND_TEMPLATES,
   type SourceControlActionRecipe,
   type SourceControlActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { RepoSourceControlAiOverrides } from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { RepoSourceControlAiOverrides } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export type RepoActionRecipe = NonNullable<
   NonNullable<RepoSourceControlAiOverrides['actionOverrides']>[SourceControlActionId]

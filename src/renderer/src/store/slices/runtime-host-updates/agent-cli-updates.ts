@@ -10,7 +10,7 @@ import {
   AGENT_CLI_UPDATE_RUNTIME_CAPABILITY,
   type AgentCliUpdateAgent,
   type AgentCliUpdateRunResult
-} from '../../../../../shared/agent-launch/installation/agent-cli-update'
+} from '#shared/agent-launch/installation/agent-cli-update'
 import {
   AGENT_CLI_UPDATE_CHECK_TIMEOUT_MS,
   AGENT_CLI_UPDATE_RUN_TIMEOUT_MS,
@@ -19,10 +19,10 @@ import {
   callAgentCliUpdateRun,
   type AgentCliUpdateHost,
   type AgentCliUpdateRun
-} from '../../../../../shared/agent-launch/installation/agent-cli-update-runs'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { PrioritySemaphore } from '../../../../../shared/concurrency/priority-semaphore'
+} from '#shared/agent-launch/installation/agent-cli-update-runs'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import { getPairedWebClientEnvironmentId } from '@/app-shell/platform/paired-web-client-host'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { subscribeRuntimeRpc } from '@/runtime/rpc/subscriptions/runtime-rpc-subscribe'

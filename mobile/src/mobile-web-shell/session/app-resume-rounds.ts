@@ -36,7 +36,7 @@ function subscribe(): () => void {
 }
 
 // One numbered round per return, shared by every shell, so pages' answers are matched to the same ask.
-export function onAppResumeRound(hostId: string, listener: RoundListener): () => void {
+function onAppResumeRound(hostId: string, listener: RoundListener): () => void {
   listeners.set(listener, hostId)
   unsubscribe ??= subscribe()
   return () => {
