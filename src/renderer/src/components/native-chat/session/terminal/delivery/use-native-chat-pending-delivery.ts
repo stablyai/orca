@@ -222,24 +222,12 @@ export function useNativeChatPendingDelivery(args: {
       ),
     [save]
   )
-  // Rejecting first renumbers later identical sends, so only this one stops waiting for its row.
-  const remove = useCallback(
-    (id: string) =>
-      save((entries) =>
-        rejectNativeChatPendingSend(entries, id).filter((entry) => entry.id !== id)
-      ),
-    [save]
-  )
   // Stop cannot discard failed or uncertain writes: their bubbles may hold the only message copy.
   const clear = useCallback(
     () =>
       save((entries) =>
         entries.filter(
-          (entry) =>
-            entry.delivery ||
-            entry.recovery ||
-            entry.unanswered ||
-            entry.writeUnconfirmedAt !== undefined
+          (entry) => entry.delivery || entry.recovery || entry.writeUnconfirmedAt !== undefined
         )
       ),
     [save]
@@ -262,19 +250,21 @@ export function useNativeChatPendingDelivery(args: {
       ) {
         result.set(`pending:${entry.id}`, PENDING_DELIVERY_SENDING)
       }
-      if (entry.delivery !== 'rejected' && !entry.unanswered?.shown) {
+      if (entry.unanswered?.shown && !entry.delivery) {
+        // No buttons: its row may still arrive, and would then retire a later message with the same text.
+        result.set(`pending:${entry.id}`, {
+          text: t(
+            'components.native-chat.failureWords.unconfirmed',
+            "Couldn't confirm whether this was sent. It hasn't been resent."
+          )
+        })
+      }
+      if (entry.delivery !== 'rejected') {
         continue
       }
       result.set(`pending:${entry.id}`, {
-        text:
-          entry.delivery === 'rejected'
-            ? t('components.native-chat.messageNotSent', 'Message not sent')
-            : t(
-                'components.native-chat.failureWords.unconfirmed',
-                "Couldn't confirm whether this was sent. It hasn't been resent."
-              ),
-        // A resend adds its row before this one goes, which can push out another unsent message.
-        ...(composerRef && entry.delivery === 'rejected'
+        text: t('components.native-chat.messageNotSent', 'Message not sent'),
+        ...(composerRef
           ? {
               onSend: () => {
                 if (composerRef.current?.resend?.(entry.text, entry.imagePaths)) {
@@ -285,15 +275,15 @@ export function useNativeChatPendingDelivery(args: {
           : {}),
         onEdit: () => {
           if (returnToDraft(entry)) {
-            remove(entry.id)
+            cancel(entry.id, true)
           }
         },
-        onDismiss: () => remove(entry.id)
+        onDismiss: () => cancel(entry.id, true)
       })
     }
     return result
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() reads the UI language implicitly.
-  }, [pending, cancel, remove, returnToDraft, composerRef, languageRevision, t])
+  }, [pending, cancel, returnToDraft, composerRef, languageRevision, t])
   return {
     pending,
     record,

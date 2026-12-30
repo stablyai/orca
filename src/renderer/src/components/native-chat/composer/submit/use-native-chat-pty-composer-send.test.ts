@@ -11,6 +11,7 @@ import { useNativeChatSendLifecycle } from '../../session/terminal/send/use-nati
 import { useNativeChatPtyComposerSend } from './use-native-chat-pty-composer-send'
 
 const MESSAGE = 'fix the login bug'
+const UNCONFIRMED = "Couldn't confirm whether this was sent. It hasn't been resent."
 const PTY = toRemoteRuntimePtyId('terminal', 'server')
 const reply = (result: unknown) => ({ ok: true, result, _meta: { runtimeId: 'server' } })
 const cut = {
@@ -86,7 +87,7 @@ function openChat(paneKey: string, answer: (typed: string) => unknown) {
   const noticed = () =>
     result.current.delivery.pending.map(({ id, text }) => ({
       text,
-      recoverable: result.current.delivery.notices.get(`pending:${id}`)?.onEdit !== undefined
+      notice: result.current.delivery.notices.get(`pending:${id}`)?.text
     }))
   return { result, typed, wait, noticed }
 }
@@ -95,13 +96,13 @@ it('keeps every message a server never confirmed and never sends one twice', asy
   const chat = openChat('pane-cut', () => cut)
   act(() => void chat.result.current.send())
   await chat.wait(60_000)
-  expect(chat.noticed()).toEqual([{ text: MESSAGE, recoverable: true }])
+  expect(chat.noticed()).toEqual([{ text: MESSAGE, notice: UNCONFIRMED }])
   expect(chat.typed.filter((text) => text.includes(MESSAGE))).toHaveLength(1)
 
   act(() => void chat.result.current.send())
   await chat.wait(60_000)
   expect(chat.noticed()).toEqual([
-    { text: MESSAGE, recoverable: true },
-    { text: MESSAGE, recoverable: true }
+    { text: MESSAGE, notice: UNCONFIRMED },
+    { text: MESSAGE, notice: UNCONFIRMED }
   ])
 })

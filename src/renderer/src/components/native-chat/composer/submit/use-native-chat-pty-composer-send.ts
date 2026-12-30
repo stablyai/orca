@@ -67,7 +67,6 @@ function reportUnansweredSend(
   pendingId: string | undefined,
   report: NativeChatOptimisticSendOutcome | undefined
 ): void {
-  // The whole message has left by then, so its recovery actions cannot race it.
   void handle.outcome?.then(async (outcome) => {
     const accepted = await allAccepted()
     if (pendingId && (outcome !== 'submitted' || !accepted)) {
