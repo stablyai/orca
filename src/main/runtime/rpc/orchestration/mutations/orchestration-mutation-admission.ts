@@ -54,7 +54,7 @@ async function refuseUnsupportedFreshAgentSend(
     typeof params === 'object' && params !== null && 'id' in params && typeof params.id === 'string'
       ? params.id
       : ''
-  const resolved = await resolveAgentConversation(runtime, id)
+  const resolved = await resolveAgentConversation(runtime.parts.host, id)
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,

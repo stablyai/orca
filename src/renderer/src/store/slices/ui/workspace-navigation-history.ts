@@ -255,6 +255,41 @@ export function findPrevLiveNonTaskStackHistoryIndex(
   return null
 }
 
+export function taskHistoryDetail(
+  data: AppState['taskPageData']
+): WorktreeNavHistoryTaskDetailEntry | null {
+  return data.openGitHubWorkItem
+    ? ({
+        kind: 'task-detail',
+        source: 'github',
+        workItem: data.openGitHubWorkItem,
+        sourceContext: data.openGitHubSourceContext,
+        initialTab: data.openGitHubInitialTab
+      } as const)
+    : data.openGitLabWorkItem
+      ? ({
+          kind: 'task-detail',
+          source: 'gitlab',
+          workItem: data.openGitLabWorkItem,
+          sourceContext: data.openGitLabSourceContext
+        } as const)
+      : data.openLinearIssue
+        ? ({
+            kind: 'task-detail',
+            source: 'linear',
+            issue: data.openLinearIssue,
+            sourceContext: data.openLinearSourceContext
+          } as const)
+        : data.openJiraIssue
+          ? ({
+              kind: 'task-detail',
+              source: 'jira',
+              issue: data.openJiraIssue,
+              sourceContext: data.openJiraSourceContext
+            } as const)
+          : null
+}
+
 /** Escape reveals the opener, which may be ahead of the composer after Back. */
 export function historyIndexAfterLeavingStartPage(
   state: AppState,
@@ -270,7 +305,7 @@ export function historyIndexAfterLeavingStartPage(
       return entry === state.activeWorktreeId
     }
     if (view === 'tasks') {
-      return isTaskStackEntry(entry)
+      return isSameHistoryEntry(entry, taskHistoryDetail(state.taskPageData) ?? 'tasks')
     }
     return view === 'automations' ? isAutomationsHistoryEntry(entry) : entry === view
   }

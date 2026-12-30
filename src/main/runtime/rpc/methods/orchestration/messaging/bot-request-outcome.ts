@@ -57,7 +57,7 @@ export async function settleBotRequestFailure(
   runtime: OrcaRuntimeService,
   failure: StructuredAgentSessionRequestFailure
 ): Promise<void> {
-  const bot = botOfSession(runtime.bots, failure.sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, failure.sessionId)
   if (!bot) {
     return
   }
@@ -170,7 +170,7 @@ async function settleBotRequests(
   }
 ): Promise<void> {
   // Every chat's turn ends here; only a bot's can be on a request.
-  const bot = botOfSession(runtime.bots, sessionId)
+  const bot = botOfSession(runtime.parts.bots.records, sessionId)
   if (!bot) {
     return
   }
@@ -331,5 +331,5 @@ export async function dropUnreadBotRequests(
     console.warn('[bots] could not tell senders of dropped bot requests', error)
   }
   // A paused or deleted bot's chat no longer takes mail: a question it read waits on nothing now.
-  runtime.questionReconciler?.decideAll()
+  runtime.parts.bots.questionReconciler?.decideAll()
 }

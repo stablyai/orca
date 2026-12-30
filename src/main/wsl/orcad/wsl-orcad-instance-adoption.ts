@@ -39,7 +39,7 @@ import {
   wslGuestOrcadIncarnation,
   type WslGuestIdentity
 } from '../execution/wsl-guest-process-identity'
-import type { WslOrcadInstanceLockRead } from './wsl-orcad-connect-state-snapshot'
+import type { WslOrcadInstanceLockRead } from './connection/wsl-orcad-connect-state-snapshot'
 
 const LOCK_RECORD_MAX_BYTES = 64 * 1024
 const UNRECORDED_ORCAD_CODE = 'wsl_orcad_unrecorded_instance_unverifiable'

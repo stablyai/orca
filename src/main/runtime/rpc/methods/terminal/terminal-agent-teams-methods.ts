@@ -8,6 +8,7 @@ import {
   AgentTeamsPrepareLaunch,
   AgentTeamsTmuxCompat
 } from '#shared/rpc-contract/terminal/terminal-unary-params'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const TERMINAL_AGENT_TEAMS_METHODS = [
   defineLayoutWriteMethod({
@@ -15,7 +16,10 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentTeamsTmuxCompat,
-    handler: async (params, { runtime, signal }) => ({
+    handler: async (
+      params,
+      { runtime, signal }
+    ): Promise<RpcResultByMethod['agentTeams.tmuxCompat']> => ({
       tmux: await runtime.parts.crew.claudeTeamLeads.handleTmuxCompat(params, signal)
     })
   }),
@@ -24,7 +28,10 @@ export const TERMINAL_AGENT_TEAMS_METHODS = [
     ...notShared('workspace'),
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentTeamsPrepareLaunch,
-    handler: async ({ paneKey, env, argv, cwd, prepareAuth }, { runtime, caller }) => {
+    handler: async (
+      { paneKey, env, argv, cwd, prepareAuth },
+      { runtime, caller }
+    ): Promise<RpcResultByMethod['agentTeams.prepareLaunch']> => {
       // A launcher typed directly into a shell never passes through terminal.send.
       const admit = async (ptyId: string) => {
         const token = env?.ORCA_AGENT_LAUNCH_TOKEN

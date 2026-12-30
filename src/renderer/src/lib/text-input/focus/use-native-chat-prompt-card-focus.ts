@@ -2,9 +2,13 @@ import { useLayoutEffect, useRef, type RefObject } from 'react'
 import { NATIVE_CHAT_ROOT_SELECTOR } from '@/lib/text-input/paste/native-chat-paste-request'
 import { focusAtEnd } from '@/lib/text-input/focus/editable-target'
 import { shouldPreserveEditableFocus } from '@/lib/text-input/focus/editable-focus-preservation'
-import { replacesComposerMidDraft } from './native-chat-prompt-card-draft-handoff'
+import {
+  PROMPT_CARD_WANTS_FOCUS_SELECTOR,
+  continueInterruptedMessage,
+  endInterruptedMessage,
+  replacesComposerMidDraft
+} from './native-chat-prompt-card-draft-handoff'
 
-const PROMPT_CARD_WANTS_FOCUS_SELECTOR = '[data-native-chat-prompt-card-focus]'
 export const PROMPT_CARD_FOCUS_TARGET_SELECTOR =
   '[data-native-chat-prompt-card-focus-target]:not(:disabled)'
 
@@ -44,10 +48,12 @@ export function isInNativeChatPaneOf(card: HTMLElement | null, element: Element 
 }
 
 /** A held key's auto-repeat must not press the button focus landed on; only a fresh press activates one. */
-function ignoreHeldKeysOnButtons(card: HTMLElement): () => void {
+function guardPromptCardKeys(card: HTMLElement): () => void {
   // Space activates on keyup, so it counts only after a fresh keydown on that same button.
   let spacePressedOn: EventTarget | null = null
+  const onPointerDown = (): void => endInterruptedMessage(card)
   const onKeyDown = (event: KeyboardEvent): void => {
+    continueInterruptedMessage(card, event)
     if (!(event.target instanceof HTMLButtonElement)) {
       return
     }
@@ -67,9 +73,11 @@ function ignoreHeldKeysOnButtons(card: HTMLElement): () => void {
     }
     spacePressedOn = null
   }
+  card.addEventListener('pointerdown', onPointerDown)
   card.addEventListener('keydown', onKeyDown, true)
   card.addEventListener('keyup', onKeyUp, true)
   return () => {
+    card.removeEventListener('pointerdown', onPointerDown)
     card.removeEventListener('keydown', onKeyDown, true)
     card.removeEventListener('keyup', onKeyUp, true)
   }
@@ -85,7 +93,7 @@ export function useNativeChatPromptCardFocus(
   // Before the focus effect below, so the guard is in place when focus lands on a button.
   useLayoutEffect(() => {
     const card = cardRef.current
-    return card ? ignoreHeldKeysOnButtons(card) : undefined
+    return card ? guardPromptCardKeys(card) : undefined
   }, [cardRef])
   useLayoutEffect(() => {
     const stepChanged = previousStepRef.current !== step

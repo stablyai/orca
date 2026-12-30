@@ -216,6 +216,53 @@ it.each<[string, NodeJS.Platform | undefined, string[], string]>([
   expect(command).toBe(expected)
 })
 
+it.each<[string, string[], string]>([
+  [
+    'heading inside quotes',
+    ['claude "don\'t', '# Tests', 'skip"', '# note', 'ls'],
+    'claude "don\'t\n# Tests\nskip"; ls'
+  ],
+  [
+    'call that looks like a function header in an open string',
+    ['python3 -c "a=1', 'print()', '(b, c) = (1, 2)"', 'ls'],
+    'python3 -c "a=1\nprint()\n(b, c) = (1, 2)"; ls'
+  ],
+  ['array text in an open string', ['echo " a=(', 'b"', 'ls'], 'echo " a=(\nb"; ls'],
+  [
+    'JSON body in quotes',
+    ['curl localhost \\', "  -d '{", '    "name": "Ann",', '', '    "age": 3', "  }'", 'ls'],
+    'curl localhost   -d \'{\n    "name": "Ann",\n\n    "age": 3\n  }\'; ls'
+  ],
+  [
+    'quote inside a substitution inside quotes',
+    ["printf '%s' \"$(echo '\"')\"", 'echo "done"'],
+    'printf \'%s\' "$(echo \'"\')"; echo "done"'
+  ],
+  [
+    'apostrophes in quoted defaults',
+    ['echo "${x:-it\'s}"', 'echo "${y:-it\'s}"'],
+    'echo "${x:-it\'s}"; echo "${y:-it\'s}"'
+  ],
+  [
+    'default text of a variable',
+    ["printf '[%s]' \"${missing:-first", 'second}"', 'ls'],
+    'printf \'[%s]\' "${missing:-first\nsecond}"; ls'
+  ],
+  [
+    'escaped backslash before a closing quote',
+    ["printf '%s' 'first", "second' '\\\\'", 'ls'],
+    "printf '%s' 'first\nsecond' '\\\\'; ls"
+  ]
+])('keeps the line breaks of quoted text for a bracketed paste: %s', (_name, lines, expected) => {
+  const { command } = flattenTerminalQuickCommand(
+    { id: 'id', label: 'Label', command: lines.join('\r\n'), appendEnter: true },
+    'linux',
+    undefined,
+    true
+  )
+  expect(command).toBe(expected)
+})
+
 it.each<[string, AgentStartupShell | undefined, string[], string]>([
   [
     'PowerShell trailing comments and backslash before closing quote',
@@ -338,6 +385,45 @@ it.each<[string, AgentStartupShell | undefined, string[], string]>([
     shellFamily
   )
   expect(command).toBe(expected)
+})
+
+it('keeps the lines of a script with a here-document, and the text in it', () => {
+  const run = (keepLineBreaks: boolean, hostPlatform: NodeJS.Platform = 'darwin') =>
+    flattenTerminalQuickCommand(
+      {
+        id: 'id',
+        label: 'Label',
+        command: "cat > a.sh <<-'END'; cat <<B # two\n\t# it's kept\n\tEND\nb\nB\nsh a.sh # run it",
+        appendEnter: true
+      },
+      hostPlatform,
+      'posix',
+      keepLineBreaks
+    ).command
+  const script = "cat > a.sh <<-'END'; cat <<B \n\t# it's kept\n\tEND\nb\nB\nsh a.sh "
+  expect(run(true)).toBe(script)
+  expect(run(true, 'win32')).toBe(script)
+  // Without a bracketed paste, some shells would run the text line by line.
+  expect(run(false)).toBe("cat > a.sh <<-'END'; cat <<B; END; b; B; sh a.sh")
+})
+
+it.each([
+  ['a second one on a continued line', 'cat <<A \\\n  <<B\na\nA\n# text\nB'],
+  ['an escaped line break above its end word', 'cat <<A\na\\\nA\n# text\nA'],
+  ['an end word with quotes inside', "cat <<A'B'\nA\n# text\nAB"],
+  ['an empty end word', "cat <<''\n# text\n\nls"],
+  ['a subshell in a substitution', 'echo $( (cat <<A\n# text\nA\n) )']
+])('keeps `#` text in a here-document with %s', (_name, command) => {
+  const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin', undefined, true).command).toBe(command)
+})
+
+it('joins a script that has `<<` only in a comment or in arithmetic', () => {
+  const command = '# <<true\nread -r n\ntrue\necho $((1 << n))\nn'
+  const quickCommand = { id: 'id', label: 'Label', command, appendEnter: true }
+  expect(flattenTerminalQuickCommand(quickCommand, 'darwin', undefined, true).command).toBe(
+    'read -r n; true; echo $((1 << n)); n'
+  )
 })
 
 it('strips a trailing `#` comment only when the shell supports `#` comments', () => {

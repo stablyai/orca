@@ -1,4 +1,3 @@
-import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import {
   TERMINAL_LIMIT_RUNTIME_CAPABILITY,
   type TerminalLimitStatus,
@@ -11,16 +10,13 @@ export async function readTerminalLimit(
   route: HostRoute,
   signal: AbortSignal
 ): Promise<TerminalLimitStatus | null> {
-  const host = await callHostRoute<RpcResultByMethod['status.get']>(
-    route,
-    'status.get',
-    undefined,
-    { signal }
-  )
+  const host = await callHostRoute(route, 'status.get', undefined, { signal })
   if (!host.capabilities?.includes(TERMINAL_LIMIT_RUNTIME_CAPABILITY)) {
     return null
   }
-  return callHostRoute(route, 'terminalDaemon.limit', undefined, { signal })
+  return callHostRoute(route, 'terminalDaemon.limit', undefined, {
+    signal
+  })
 }
 
 export function saveTerminalLimit(
@@ -28,5 +24,7 @@ export function saveTerminalLimit(
   update: TerminalLimitUpdate,
   signal: AbortSignal
 ): Promise<TerminalLimitStatus | null> {
-  return callHostRoute(route, 'terminalDaemon.setLimit', update, { signal })
+  return callHostRoute(route, 'terminalDaemon.setLimit', update, {
+    signal
+  })
 }

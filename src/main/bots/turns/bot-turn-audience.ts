@@ -80,7 +80,7 @@ function quotedNames(people: readonly BotTurnTeammate[], agent: BotAgent | undef
 
 /** The teammate an asker is, by Orca account: in Orca, or through a Slack login linked to it (as
  *  `shareOwnsChat` reads them); null for the owner or anyone else. */
-function teammateOf(asker: BotRequestAsker): BotTurnTeammate | null {
+export function teammateOf(asker: BotRequestAsker): BotTurnTeammate | null {
   if (asker.kind !== 'person' || asker.role === 'owner') {
     return null
   }

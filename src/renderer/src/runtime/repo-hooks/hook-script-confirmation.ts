@@ -86,6 +86,8 @@ export type HookTrustApproval = {
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
+  /** `orca.yaml` is there but broken, so an approved run finds no shared script. */
+  unreadable?: true
 }
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }
@@ -311,5 +313,10 @@ export async function confirmScriptContent(
   }
   return decision === 'trust' && !versionOnly
     ? RUN_ANY
-    : approvedWithHashes(approvedOrcaHookContentHashes(postDecisionTrust, repoId, scriptKind))
+    : {
+        ...approvedWithHashes(approvedOrcaHookContentHashes(postDecisionTrust, repoId, scriptKind)),
+        ...(canUseRepoWideTrust(postDecisionTrust, trustRepos, repoId)
+          ? { repoWideTrusted: true as const }
+          : {})
+      }
 }

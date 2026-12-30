@@ -52,15 +52,15 @@ function resolveHostLabel(hostId: ExecutionHostId, state: ClaimDescriberState): 
   if (hostId === LOCAL_EXECUTION_HOST_ID) {
     return null
   }
+  const override = getHostDisplayLabelOverrides(state.settings).get(hostId)
+  if (override) {
+    return override
+  }
   const parsed = parseExecutionHostId(hostId)
   if (parsed?.kind === 'ssh') {
     return state.sshTargetLabels.get(parsed.targetId)?.trim() || parsed.targetId
   }
   if (parsed?.kind === 'runtime') {
-    const override = getHostDisplayLabelOverrides(state.settings).get(hostId)
-    if (override) {
-      return override
-    }
     const env = state.runtimeEnvironments.find((entry) => entry.id === parsed.environmentId)
     return env?.name?.trim() || parsed.environmentId
   }

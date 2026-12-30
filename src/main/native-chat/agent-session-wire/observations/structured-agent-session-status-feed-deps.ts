@@ -107,7 +107,7 @@ export type StatusPublication = {
 export function structuredAgentSessionNamingSnapshot(
   deps: StructuredAgentSessionStatusFeedDeps,
   sessionId?: string
-): AgentSessionStatusEvent {
+): Extract<AgentSessionStatusEvent, { type: 'snapshot' }> {
   const record = sessionId === undefined ? null : deps.getConversation(sessionId)
   const records =
     sessionId === undefined ? (deps.listConversations?.() ?? []) : record ? [record] : []
@@ -123,6 +123,24 @@ export function structuredAgentSessionNamingSnapshot(
     namingActiveSessionIds: deps.namingActiveSessionIds?.() ?? [],
     ...(conversationNames.length ? { conversationNames } : {})
   }
+}
+
+// Phones cancel a stream whose event exceeds 640 KiB; this many full-length names stay under it.
+const NAMES_PER_SNAPSHOT = 500
+
+/** Every chat's name, over as many snapshots as it takes: readers merge them. */
+export function structuredAgentSessionNamingSnapshots(
+  deps: StructuredAgentSessionStatusFeedDeps
+): AgentSessionStatusEvent[] {
+  const snapshot = structuredAgentSessionNamingSnapshot(deps)
+  const names = snapshot.conversationNames ?? []
+  if (names.length <= NAMES_PER_SNAPSHOT) {
+    return [snapshot]
+  }
+  return Array.from({ length: Math.ceil(names.length / NAMES_PER_SNAPSHOT) }, (_, index) => ({
+    ...snapshot,
+    conversationNames: names.slice(index * NAMES_PER_SNAPSHOT, (index + 1) * NAMES_PER_SNAPSHOT)
+  }))
 }
 
 /** Activity observers remain separate from descriptive provider reports. */

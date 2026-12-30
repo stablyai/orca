@@ -328,7 +328,12 @@ export class RuntimeClient {
     return (await loadOpenLocalOrca())(
       // openLocalOrca polls, so a hung app must not hold each read for the full status limit.
       () => getCliStatus(this.userDataPath, 1_000),
-      (options) => this.call<{ requested: boolean }>('desktop.openWindowInBackground', {}, options),
+      (options) =>
+        this.call<RpcResultByMethod['desktop.openWindowInBackground']>(
+          'desktop.openWindowInBackground',
+          {},
+          options
+        ),
       timeoutMs
     )
   }

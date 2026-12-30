@@ -6,10 +6,13 @@ import {
 
 export function probePtyRunningWork(
   ptyIds: readonly string[],
-  options: { timeoutMs: number }
+  options: { timeoutMs: number; leaveStoppedHost?: boolean }
 ): Promise<PtyRunningWorkProbe[]> {
   return probePtyRunningWorkWithInspection(ptyIds, options, (ptyId) =>
     // Close guards require host child-process evidence before acting.
-    inspectRuntimeTerminalProcess(ptyId, { scanChildProcesses: true })
+    inspectRuntimeTerminalProcess(ptyId, {
+      scanChildProcesses: true,
+      ...(options.leaveStoppedHost ? { leaveStoppedHost: true } : {})
+    })
   )
 }

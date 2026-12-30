@@ -71,12 +71,16 @@ export type RuntimeSkillCommandSurface = {
   ): ReturnType<SkillCloudService['resolveShare']>
   createSkillDownloadGrant(
     shareId: string,
-    options: SkillCloudOptions & { versionId?: string; installTarget?: 'local' | 'remote' }
+    options: SkillCloudOptions & {
+      versionId?: string
+      installTarget?: 'local' | 'remote'
+      signal?: AbortSignal
+    }
   ): Promise<SkillCloudOperation<SkillCloudDownloadGrant>>
   createSkillPackageVersionDownloadGrant(
     packageId: string,
     versionId: string,
-    options: SkillCloudOptions & { installTarget?: 'local' | 'remote' }
+    options: SkillCloudOptions & { installTarget?: 'local' | 'remote'; signal?: AbortSignal }
   ): Promise<SkillCloudOperation<SkillCloudDownloadGrant>>
   getSkillPackage(
     packageId: string,

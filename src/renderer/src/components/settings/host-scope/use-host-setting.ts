@@ -1,3 +1,4 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { toast } from 'sonner'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -14,8 +15,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
 import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
 import { errorMessage } from '../../../../../shared/errors/error-message'
-import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings, type HostSettings } from './host-settings-read'
-import type { HostNotificationSettings } from '../../../../../shared/notifications/notification-settings-types'
+import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from './host-settings-read'
 import {
   hostAcceptsSettingWrite,
   readHostOwnedSetting,
@@ -31,11 +31,6 @@ export type HostSetting<V> =
   | { state: 'error' }
   | { state: 'ready'; value: V }
 
-/** What settings.get/update answer with: this host's client-visible settings. */
-export type HostSettingsReply = Partial<GlobalSettings> & {
-  hostNotifications?: Partial<HostNotificationSettings>
-}
-
 /** Reads one value from a server's settings and writes updates back. `read` must be stable and
  *  returns undefined for an older host; settings.update is strict, so such a host would refuse the write. */
 export function useServerSettingValue<T>(args: {
@@ -46,7 +41,7 @@ export function useServerSettingValue<T>(args: {
 }): {
   setting: HostSetting<T>
   /** `shown` displays at once, so a second edit builds on it (list rows derive the next value). */
-  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<void>
+  update: (updates: Record<string, unknown>, shown?: T, onFailure?: () => void) => Promise<boolean>
   retry: () => void
 } {
   const { environmentId, connectionEpoch, read, updateFailedMessage } = args
@@ -168,7 +163,7 @@ export function useServerSettingValue<T>(args: {
     retry,
     update: async (updates, shown, onFailure) => {
       if (!environmentId || !ownerKey) {
-        return
+        return false
       }
       const written = ++generation.current
       if (shown !== undefined) {
@@ -179,7 +174,7 @@ export function useServerSettingValue<T>(args: {
         }))
       }
       try {
-        const result = await callRuntimeRpc<HostSettings>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           'settings.update',
           updates,
@@ -191,6 +186,7 @@ export function useServerSettingValue<T>(args: {
         if (written === generation.current) {
           settle(ownerKey, result.settings)
         }
+        return true
       } catch (error) {
         // Text rows write per keystroke; one toast per host.
         toast.error(updateFailedMessage, {
@@ -204,6 +200,7 @@ export function useServerSettingValue<T>(args: {
           owedReread.current = { ownerKey, written }
           setRereads((count) => count + 1)
         }
+        return false
       }
     }
   }
@@ -234,7 +231,7 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
   setting: HostSetting<HostOwnedSettings[K]>
   /** The host reports the value but would refuse a write (an older host). Rows that ignore this still show the value. */
   readOnly: boolean
-  update: (value: HostOwnedSettings[K]) => Promise<void>
+  update: (value: HostOwnedSettings[K]) => Promise<boolean>
 } {
   const { owner, settingKey, localSettings, updateLocalSettings, updateFailedMessage } = args
   const environmentId = owner.kind === 'environment' ? owner.environmentId : null
@@ -261,14 +258,16 @@ export function useHostSetting<K extends HostOwnedSettingKey>(args: {
       update: async (value) => {
         try {
           await updateLocalSettings({ [settingKey]: value })
+          return true
         } catch (error) {
           toast.error(updateFailedMessage, { description: errorMessage(error) })
+          return false
         }
       }
     }
   }
   if (gone) {
-    return { setting: { state: 'error' }, readOnly: false, update: async () => {} }
+    return { setting: { state: 'error' }, readOnly: false, update: async () => false }
   }
   const reported = remote.setting
   return {

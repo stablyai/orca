@@ -1,5 +1,5 @@
 import type { AgentSessionModelOption } from './agent-session-model-option'
-import { structuredModelEfforts } from './structured-agent-session-discovered-model'
+import { acceptedModelEfforts } from './structured-agent-session-discovered-model'
 
 /** Unknown metadata admits a scalar; an explicit empty menu admits none. */
 export function agentSessionEffortLevels(
@@ -7,5 +7,5 @@ export function agentSessionEffortLevels(
 ): ReadonlySet<string> | null {
   return !model || model.effortsKnown === false
     ? null
-    : new Set(structuredModelEfforts(model).map((choice) => choice.value))
+    : new Set(acceptedModelEfforts(model).map((choice) => choice.value))
 }

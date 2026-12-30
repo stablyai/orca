@@ -25,7 +25,7 @@ vi.mock('@/lib/files/os-open/reveal-in-file-manager', async (importOriginal) => 
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, revealInFileManager: vi.fn(async () => true) }
 })
-vi.mock('@/lib/bot-catalog-snapshot', () => ({ readHostBots: vi.fn(() => []) }))
+vi.mock('@/lib/bot-catalog-snapshot', () => ({ readHostBots: () => [], readBots: () => [] }))
 vi.mock('@/lib/files/open/terminal-host-workspace-file', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, resolveHostWorkspaceFile: vi.fn(async () => null) }

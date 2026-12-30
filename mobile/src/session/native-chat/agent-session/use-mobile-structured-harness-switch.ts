@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { recomputeOn } from '../../../hooks/recompute-on'
 import { chosenModelOptionPicks } from '../../../../../src/shared/native-chat/input/session-options/native-chat-session-option-defaults'
-import type { AgentSessionTargetSelectionResult } from '../../../../../src/shared/agent-session/agent-session-wire'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import {
   harnessSwitchModelLabel,
@@ -65,6 +64,7 @@ export function useMobileStructuredHarnessSwitch(
     | 'hostSupport'
     | 'hostAppVersion'
     | 'clientAppVersion'
+    | 'onSendError'
   > & {
     sessionKey: string
     activeAgent: string | null
@@ -174,7 +174,12 @@ export function useMobileStructuredHarnessSwitch(
             client: cur.args.client,
             agent,
             picks,
-            sessionId: sid
+            sessionId: sid,
+            onFailed: (message) => {
+              if (liveRef.current.args.sessionKey === scope) {
+                cur.args.onSendError(message)
+              }
+            }
           })
         }
       }
@@ -188,7 +193,7 @@ export function useMobileStructuredHarnessSwitch(
       const seq = ++seqRef.current
       setOptimistic({ scopeKey: scope, fromAgent: from, target: next ?? null, pending: true })
       const m = 'agentSession.setTargetSelection'
-      const res = await mutate<AgentSessionTargetSelectionResult>(
+      const res = await mutate(
         m,
         m,
         { targetSelection: next ? toWire(next) : null },
@@ -257,6 +262,7 @@ export function useMobileStructuredHarnessSwitch(
           agent: cur.agent,
           ...(o?.model && { model: o.model }),
           ...(o?.effort && { effort: o.effort }),
+          ...(o?.ultracode && { ultracode: o.ultracode }),
           ...(o?.fastMode && { fastMode: o.fastMode }),
           ...(o?.serviceTier && { serviceTier: o.serviceTier }),
           ...(targetModelLabel && { modelLabel: targetModelLabel }),

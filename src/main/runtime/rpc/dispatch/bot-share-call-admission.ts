@@ -15,6 +15,8 @@ export type BotShareRefusal =
   | 'session_not_found'
   | 'method_not_found'
   | 'path_not_found'
+  /** Theirs to see, and an Admin's to do: answered with the Admins' names. */
+  | 'member_refused'
 
 export async function refuseBotShareCall(
   runtime: OrcaRuntimeService,

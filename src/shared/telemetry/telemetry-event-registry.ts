@@ -41,6 +41,7 @@ import {
   daemonPtyCwdDenialCaptureSchema,
   daemonPtyCwdVerdictSchema,
   daemonStartFailedSchema,
+  macDaemonStartSchema,
   mainThreadHangDetectedSchema,
   profileStateAuthoritySelectedSchema,
   remoteOutboundBudgetCloseSchema,
@@ -134,9 +135,11 @@ import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
 import { wslUsageSnapshotSchema } from './schemas/telemetry-wsl-usage-event-schemas'
 import {
+  sidebarChoiceSnapshotSchema,
   worktreeCardsIntroActionSchema,
   worktreeCardStyleChangedSchema
 } from './schemas/telemetry-worktree-card-event-schemas'
+import { paneHeaderEventSchemas } from './schemas/telemetry-pane-header-event-schemas'
 import * as appRailSchemas from './schemas/telemetry-app-rail-event-schemas'
 import * as sshHostServer from './schemas/telemetry-ssh-host-server-event-schemas'
 import { remoteOutcomesEventSchemas } from './schemas/telemetry-remote-outcomes-event-schemas'
@@ -190,6 +193,7 @@ export const eventSchemas = {
   main_thread_hang_detected: mainThreadHangDetectedSchema,
   daemon_lifecycle: daemonLifecycleSchema,
   daemon_adopted: daemonAdoptedSchema,
+  mac_daemon_start: macDaemonStartSchema,
   daemon_async_io_health: daemonAsyncIoHealthSchema,
   daemon_pty_cwd_denied: daemonPtyCwdVerdictSchema,
   daemon_pty_cwd_readable: daemonPtyCwdVerdictSchema,
@@ -206,12 +210,14 @@ export const eventSchemas = {
   codex_shared_server_problem: codexSharedServerProblemSchema,
 
   settings_changed: settingsChangedSchema,
+  sidebar_choice_snapshot: sidebarChoiceSnapshotSchema,
   worktree_card_style_changed: worktreeCardStyleChangedSchema,
   worktree_cards_intro_action: worktreeCardsIntroActionSchema,
   app_rail_auto_hide_toggled: appRailSchemas.appRailAutoHideToggledSchema,
   app_rail_intro_action: appRailSchemas.appRailIntroActionSchema,
 
   ...nativeChatEventSchemas,
+  ...paneHeaderEventSchemas,
   bot_item_restore_outcome: botItemRestoreOutcomeSchema,
   mobile_session_opened: mobileSessionOpenedSchema,
 

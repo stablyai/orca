@@ -196,51 +196,55 @@ async function createRig() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: exercises sendBotItemMail against real item, orchestration, and journal SQLite stores.
     ({
       parts: {
+        bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          botItems: {
+            openedStore: () => items,
+            chatRootOf: (sessionId: string) => sessionId,
+            chatSource: (
+              target: { chatSessionId: string | null },
+              chatId: string,
+              root: (id: string) => string,
+              title: string | null
+            ) => {
+              if (target.chatSessionId && root(target.chatSessionId) === chatId) {
+                return { kind: 'home' as const, title: 'Home Chat' }
+              }
+              if (chatId === THREAD) {
+                return { kind: 'thread' as const, title: 'Support Thread' }
+              }
+              return { kind: 'chat' as const, title }
+            },
+            owningChat: ({
+              chatId,
+              source
+            }: {
+              chatId: string
+              source: { kind: 'home' | 'chat' | 'thread' | 'automation'; title: string | null }
+            }) => ({
+              id: chatId,
+              kind: source.kind,
+              title: chatTitles.get(chatId) ?? source.title
+            }),
+            views: async (records: { uid: string }[]) =>
+              records.map((record) => ({
+                uid: record.uid,
+                links: items
+                  .links(record.uid)
+                  .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
+              }))
+          },
+          records: {
+            list: () => [bot, otherBot],
+            workChoices: () => BOT_WORK_CHOICE_DEFAULTS,
+            shareRoles: { accessOf: () => 'member' }
+          }
+        },
         orchestration: { getOrchestrationDb: () => mail },
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         mail: {
-          notifyMessageArrived: (to: string, type: string) => {
-            wakes.push({ to, type })
-          }
+          notifyMessageArrived: (to: string, type: string) => void wakes.push({ to, type })
         }
-      },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      bots: { list: () => [bot, otherBot], workChoices: () => BOT_WORK_CHOICE_DEFAULTS },
-      botItems: {
-        openedStore: () => items,
-        chatRootOf: (sessionId: string) => sessionId,
-        chatSource: (
-          target: { chatSessionId: string | null },
-          chatId: string,
-          root: (id: string) => string,
-          title: string | null
-        ) => {
-          if (target.chatSessionId && root(target.chatSessionId) === chatId) {
-            return { kind: 'home' as const, title: 'Home Chat' }
-          }
-          if (chatId === THREAD) {
-            return { kind: 'thread' as const, title: 'Support Thread' }
-          }
-          return { kind: 'chat' as const, title }
-        },
-        owningChat: ({
-          chatId,
-          source
-        }: {
-          chatId: string
-          source: { kind: 'home' | 'chat' | 'thread' | 'automation'; title: string | null }
-        }) => ({
-          id: chatId,
-          kind: source.kind,
-          title: chatTitles.get(chatId) ?? source.title
-        }),
-        views: async (records: { uid: string }[]) =>
-          records.map((record) => ({
-            uid: record.uid,
-            links: items
-              .links(record.uid)
-              .map((link) => ({ kind: link.kind, ref: link.ref, pr: null }))
-          }))
       }
     }) as unknown as OrcaRuntimeService
 

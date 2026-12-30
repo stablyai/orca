@@ -120,8 +120,12 @@ function formatInstall(
     result.previousVersion && result.previousVersion !== result.version
       ? ` (was ${result.previousVersion})`
       : ''
+  const approval =
+    result.approvedDevCopy && result.approval === 'not-approved'
+      ? ''
+      : `: ${approvalText(result.approval)}`
   return [
-    `${verb} ${result.pluginKey} ${result.version}${from}: ${approvalText(result.approval)}.`,
+    `${verb} ${result.pluginKey} ${result.version}${from}${approval}.`,
     ...pluginInstallSourceLines(result.source),
     result.plugin ? formatPluginRow(result.plugin) : ''
   ]
@@ -132,7 +136,7 @@ function formatInstall(
 function formatUpdate(result: PluginCliUpdateOutcome): string {
   return result.status === 'updated'
     ? formatInstall(result, 'Updated')
-    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}`
+    : `${result.pluginKey} ${result.version} is ${result.status}: ${result.reason}${result.approval ? `\nApproval: ${approvalText(result.approval)}.` : ''}`
 }
 
 function formatFailedUpdates(failed: UpdateFailure[]): string[] {

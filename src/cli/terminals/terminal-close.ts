@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type {
   RuntimeTerminalClose,
   RuntimeWorktreeTerminalCloseResult
@@ -75,7 +76,7 @@ export const terminalCloseHandler: CommandHandler = async ({ flags, client, cwd,
       )
       return
     } catch (error) {
-      if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+      if (isMethodMissing(error, HOSTS_BEFORE.v1_4_197)) {
         throw new RuntimeClientError(
           'incompatible_runtime',
           'This Orca host does not support closing every terminal in a workspace yet. Update Orca on the host and try again.'

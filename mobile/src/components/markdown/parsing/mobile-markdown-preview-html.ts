@@ -6,6 +6,7 @@ import {
   stripMobileMarkdownMarkupTags
 } from './mobile-markdown-preview-tag-stripper'
 import { headingLine, withHeadingBreaks } from './mobile-markdown-image-token'
+import { decodeMarkdownEntity } from '../../../../../src/shared/text/html-entities'
 import { escapeRegex } from '../../../../../src/shared/text/regex-escaping'
 
 export const RAW_LT = '\uE000ORCA_MD_ENTITY_RAW_LT\uE000'
@@ -35,8 +36,18 @@ function restoreEscapedHtmlEntities(value: string, keepLt: boolean): string {
   )
 }
 
+// Leave ASCII markup and &nbsp; to the existing escaping and whitespace rules.
+function decodeNamedCharacters(value: string): string {
+  return value.replace(/&[a-z][a-z0-9]*;/gi, (entity) => {
+    const decoded = decodeMarkdownEntity(entity)
+    return decoded.charCodeAt(0) > 0xa0 ? decoded : entity
+  })
+}
+
 function decodeHtmlEntities(value: string, preserveEscapedEntities = false): string {
-  const next = preserveEscapedEntities ? protectEscapedHtmlEntities(value) : value
+  const next = preserveEscapedEntities
+    ? protectEscapedHtmlEntities(value)
+    : decodeNamedCharacters(value)
 
   return next
     .replace(/&nbsp;/gi, ' ')
@@ -241,7 +252,8 @@ function normalizeInlineHtml(value: string, marked: boolean): string {
     return text ? `*${text}*` : ''
   })
   next = replaceMobileMarkdownPairedMarkupTags(next, ['code', 'kbd'], (_name, inner) => {
-    const text = stripTags(inner)
+    // Markdown never decodes code, so decode here, before &amp;eacute; becomes a literal &eacute;.
+    const text = stripTags(decodeNamedCharacters(inner))
     return text ? `\`${text}\`` : ''
   })
   return next

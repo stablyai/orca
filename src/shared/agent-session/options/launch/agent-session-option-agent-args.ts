@@ -168,6 +168,12 @@ const AGENT_REQUIRED_VALUE_OPTIONS: Partial<Record<AgentType, readonly string[]>
   ]
 }
 
+const AGENT_REQUIRED_VALUE_OPTIONS_MAP = new Map<string, readonly string[]>(
+  Object.entries(AGENT_REQUIRED_VALUE_OPTIONS).filter(
+    (entry): entry is [string, readonly string[]] => Array.isArray(entry[1])
+  )
+)
+
 export function agentArgTerminatorIndex(
   agent: AgentType,
   tokens: readonly string[],
@@ -222,11 +228,5 @@ export function removeAgentArgOption(
 
 /** Shared required-operand facts for terminal parsing, including CLI-sharing teams. */
 export function agentRequiredValueOptions(agent: string): readonly string[] {
-  const value: unknown = Object.getOwnPropertyDescriptor(
-    AGENT_REQUIRED_VALUE_OPTIONS,
-    optionCatalogAgent(agent)
-  )?.value
-  return Array.isArray(value) && value.every((item): item is string => typeof item === 'string')
-    ? value
-    : []
+  return AGENT_REQUIRED_VALUE_OPTIONS_MAP.get(optionCatalogAgent(agent)) ?? []
 }
