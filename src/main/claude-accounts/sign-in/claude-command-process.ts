@@ -25,7 +25,6 @@ import {
 import { resolveWslExecutablePath } from '../../wsl/execution/wsl-executable-path'
 import { terminateClaudeProcess } from './claude-login-process-termination'
 import { stripInheritedAgentSessionEnv } from '#shared/agent-launch/startup/parent-agent-session-env'
-import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { HostCopyError } from '#shared/host-copy/host-copy-error'
 import {
   captureClaudeLoginBaseline,
@@ -112,8 +111,7 @@ export async function runClaudeCommandProcess(
       configDir,
       interactiveLogin,
       hostClaudeCommand,
-      options?.browser,
-      options?.networkProxySettings,
+      options,
       chatBase,
       networkKeys
     )
@@ -312,11 +310,11 @@ function resolveClaudeInvocation(
   configDir: ClaudeCommandConfig,
   interactiveLogin: WindowsHostInteractiveLoginSpawn | null,
   hostClaudeCommand: string,
-  browser: string | undefined,
-  networkProxySettings: NetworkProxySettings | undefined,
+  options: ClaudeCommandOptions | undefined,
   chatBase: Record<string, string> | null,
   networkKeys: string[]
 ): ClaudeSpawnConfig {
+  const { browser, networkProxySettings } = options ?? {}
   const inheritedEnv = chatBase
     ? withSignInNetwork(process.env, chatBase, process.platform, networkKeys)
     : { ...process.env }

@@ -38,6 +38,7 @@ import { noteLaunchReleasesRecorded } from '../../managed-agent-cli/managed-agen
 import { signInReason } from '../../telemetry/sign-in-failure'
 import { runClaudeCommandProcess } from './claude-command-process'
 
+const host = await vi.importActual<typeof ProcessHost>('@orca/process-host')
 const platform = Object.getOwnPropertyDescriptor(process, 'platform')!
 const roots: string[] = []
 
@@ -291,7 +292,6 @@ describe('Claude host sign-in network', () => {
           }
         )
         resolveClaudeCommand.mockReturnValue(missing)
-        const host = await vi.importActual<typeof ProcessHost>('@orca/process-host')
         spawnProcess.mockImplementationOnce(host.spawnProcess)
         const result = await runClaudeCommandProcess(['auth', 'login'], folder, 60000, {
           resolveBaseEnvironment: vi
