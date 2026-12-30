@@ -17,7 +17,15 @@ import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '@/store'
-import { useAppStoreFields, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import {
+  selectWorktreeWorkingTitleCount,
+  worktreeActivityFields
+} from '@/components/sidebar/workspace-card/activity/use-worktree-activity-status'
+import {
+  useAppStoreFields,
+  useAppStoreFieldsWhen,
+  useAppStoreKeyWhen
+} from '@/store/use-app-store-keys'
 import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
 import type { Bot } from '../../../../../../shared/bot-types'
 import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
@@ -177,7 +185,13 @@ export function useBotRowLine(
   )
   const rows = useMemo(() => buildWorktreeAgentRows({ tabs: [], entries, now }), [entries, now])
   // Its home's own status also reads terminal pane titles, which `rows` (built without tabs) misses.
-  const { status: homeStatus, titleStatus } = useBotHomeStatus(bot, homeWorkspaceId, now, {
+  const workingTitleCount = useAppStoreFieldsWhen(
+    Boolean(currentWork && !pairedServerAsk),
+    worktreeActivityFields,
+    (state) => selectWorktreeWorkingTitleCount(state, homeWorkspaceId),
+    0
+  )
+  const homeStatus = useBotHomeStatus(bot, homeWorkspaceId, now, {
     skipHostReads
   })
   // The panel, tab badge or toggle's count when one is mounted for the bot; else the rows' own asks
@@ -245,13 +259,7 @@ export function useBotRowLine(
   const preview = selectBotRowLine(input, t)
   const line =
     currentWork && !pairedServerAsk
-      ? currentBotWorkLine(
-          input,
-          workerTitles,
-          titleStatus === 'working' || titleStatus === 'monitoring',
-          preview,
-          t
-        )
+      ? currentBotWorkLine(input, workerTitles, workingTitleCount, preview, t)
       : preview
   // What the line says where a badge already counts who needs the owner.
   const quietLine =

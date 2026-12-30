@@ -65,7 +65,7 @@ export function workerWorkTitles(
 export function currentBotWorkLine(
   input: BotRowLineInput,
   workerTitles: readonly string[],
-  homeWorking: boolean,
+  workingTitleCount: number,
   preview: BotRowLine | null,
   t: Translate
 ): BotRowLine {
@@ -73,8 +73,8 @@ export function currentBotWorkLine(
     (row) => row.rowSource !== 'subagent' && row.state === 'working'
   )
   const active = newestBotActivity(running, (row) => row.entry.updatedAt)
-  // Home can be working from terminal title evidence alone, with no explicit agent row.
-  const count = (running.length || Number(homeWorking)) + workerTitles.length
+  // The workspace title filter already excludes panes with a fresh agent row.
+  const count = running.length + workingTitleCount + workerTitles.length
   if (!count) {
     if (preview?.kind === 'reading') {
       return preview

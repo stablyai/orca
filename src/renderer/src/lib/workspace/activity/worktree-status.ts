@@ -278,6 +278,18 @@ type ResolveWorktreeStatusArgs = {
   hasLiveDone: boolean
 }
 
+/** Count live tabs with working titles even when a permission prompt wins the status dot. */
+export function countWorkingTerminalTitles(args: ResolveWorktreeStatusArgs): number {
+  const titles = args.runtimePaneTitlesByTabId ?? {}
+  let count = 0
+  for (const tab of args.tabs) {
+    if (tabHasLivePty(args.ptyIdsByTabId, tab.id) && tabHasStatus(tab, titles, 'working', args)) {
+      count++
+    }
+  }
+  return count
+}
+
 export function resolveWorktreeStatusParts(args: ResolveWorktreeStatusArgs): {
   /** What the terminal titles alone say, before explicit agent rows rank over it. */
   heuristic: WorktreeStatus

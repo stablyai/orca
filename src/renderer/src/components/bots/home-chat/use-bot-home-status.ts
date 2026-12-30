@@ -31,7 +31,7 @@ export function useBotHomeStatus(
   homeWorkspaceId: string,
   now: number,
   options?: { readonly skipHostReads?: boolean }
-): { status: WorktreeStatus; titleStatus: WorktreeStatus } {
+): WorktreeStatus {
   const ownershipSnapshot = useWindowOwnershipSnapshot()
   const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownershipSnapshot)
   const scope = useBotOthersWorkScope(options?.skipHostReads || !ownedHere ? null : bot)
@@ -44,8 +44,7 @@ export function useBotHomeStatus(
     selectWorktreeTitleActivityStatus(state, homeWorkspaceId)
   )
   // Ranked for bot rows over terminal titles, from the reader's rows alone.
-  const homeStatus = ownedHere
+  return ownedHere
     ? (readersWorktreeStatus(localEntries, scope, titleStatus, now) ?? status)
     : rankBotFeedHomeStatus(localEntries, feedEntries, scope, status, titleStatus)
-  return { status: homeStatus, titleStatus }
 }
