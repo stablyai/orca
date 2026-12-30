@@ -460,3 +460,22 @@ Memory run 52741992292: 8 of its 24 sessions, 7 of them on Linux, stopped becaus
 rounds. The complete ones stay.
 
 Mac trial, one machine, 20 sessions, on the same commits: tests the measurement and the judge for the two memory states; too few pairs to decide anything.
+
+Counted run on Linux and Windows, plan in counted.json (4 Linux and 8 Windows jobs, at most 6 at once). Written while the Mac trial and the second memory run were still going; it starts only after both and after
+the lead's word. The Mac's plan and the two limits still missing below are added before it starts. Only its own sessions count. Fix and main of a round run on the same machine, in alternating order.
+
+| case                                           | Linux                           | Windows                         |
+| ---------------------------------------------- | ------------------------------- | ------------------------------- |
+| 20 terminals, output that fits                 | 12 pairs                        | 65 pairs                        |
+| 20 terminals, with loss                        | 12 pairs                        | 12 pairs                        |
+| 1 terminal, with loss                          | 12 pairs                        | 15 pairs                        |
+| before the update only, 20 terminals with loss | 36 rounds of main, copy and fix | 36 rounds of main, copy and fix |
+| memory of the open app                         | 8 pairs                         | 8 pairs                         |
+
+- Memory before the update on Windows, 20 terminals with loss, is compared by state too, split at 150 MiB, on the same terms as Linux. Reason: in trial 52738515849 the 18 sessions held 98 to 104 or 192 to 220 MiB, in
+  every build. None of them counts. On Linux the two states are now 175 to 177 and 262 to 287 MiB; the split stays 200.
+- Output that fits: 300 ms, counted from the start of the app, as before. The time from the first terminal asked for to the last fed is printed as information only. If 65 pairs end undecided, that is the result.
+- Memory of the open app, 20 terminals: the fix with loss against main without loss, which restore the same rows. Two values, each by the 95% interval: settled, and after a forced collection. Limits: SET BEFORE THE
+  RUN from run 52759699126. The peak and how long it lasts are recorded.
+- Recorded, no limit: slowest key and longest block of the app's and the window's thread, the fix with loss next to main without loss. A single key over 500 ms with the fix and none with main is looked into before
+  anything merges.

@@ -89,7 +89,8 @@ export const judged = (r) => {
     history,
     rest: r.drawnMs - history,
     drawnMs: r.drawnMs,
-    allMs: fed.size >= r.size ? Math.max(...fed.values()) : null
+    allMs: fed.size >= r.size ? Math.max(...fed.values()) : null,
+    restoring: Math.max(...fed.values()) - p['first terminal asked at']
   }
 }
 /** The four numbers of all pairs as fix minus main; returns [verdict, explanation]. */
@@ -115,7 +116,7 @@ export const judgeReopening = (pairs, limit) => {
   ]
 }
 /** Between the two states of each system with 20 terminals, in MiB. */
-const ABOVE = { darwin: 165, linux: 200 }
+const ABOVE = { darwin: 165, linux: 200, win32: 150 }
 /** Chance that the fix has at least `a` of its `n` in the higher state if it is no likelier there than main (b of m). */
 export const chance = (a, n, b, m) => {
   const choose = (x, y) =>
@@ -128,7 +129,7 @@ export const chance = (a, n, b, m) => {
   }
   return p
 }
-/** Memory before the update on the Mac and on Linux, 20 terminals: compared within each of its two states, and how often each occurs. */
+/** Memory before the update, 20 terminals: compared within each of its two states, and how often each occurs. */
 export const judgeStates = (fix, main, limit, above = ABOVE.darwin) => {
   const [fh, mh] = [fix, main].map((l) => l.filter((v) => v > above)),
     [fl, ml] = [fix, main].map((l) => l.filter((v) => v <= above))
@@ -198,7 +199,9 @@ const felt = (r) => {
     'line shown after, median': lines.length ? med(lines) : Number.NaN,
     'line shown after, at most': max(lines),
     keys: keys.length,
-    'keys lost': r.keysLost
+    'keys lost': r.keysLost,
+    // In the whole 5 s of typing.
+    'keys over 500': (r.keys ?? []).filter(([, v]) => v > 500).length
   }
 }
 /** What came back, and how long that took per MiB from the first terminal asked for to the last fed. */
@@ -332,6 +335,10 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
           console.log(`${other} - main, ${k}: median ${med(d)} (${d.join(' ')})`)
         }
         const [verdict, why] = judgeReopening(pairs, LIMIT.drawnMs[size])
+        const restoring = pairs.map(([a, b]) => a.restoring - b.restoring)
+        console.log(
+          `INFORMATION ${other} - main, from the first terminal asked for to the last fed: median ${med(restoring)}, interval ${interval(restoring)?.join(' to ')}`
+        )
         if (fit) {
           const i = interval(pairs.map(([a, b]) => a.allMs - b.allMs))
           const verdict = !i
@@ -348,7 +355,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
         console.log(`REOPENING ${other}, limit ${LIMIT.drawnMs[size]}: ${verdict}, ${why}`)
       }
     }
-    const byState = !fit && size === 20 && /^(darwin|linux)/.test(os)
+    const byState = !fit && size === 20 && /^(darwin|linux|win32)/.test(os)
     if (byState) {
       const mac = os.startsWith('darwin'),
         before = (sides) =>
@@ -356,7 +363,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
             ? sides.flatMap((side) => whole(side, plain))
             : short.filter((r) => r.os === os && r.done && sides.includes(r.side))
           ).map((r) => r.closedBefore)
-      // On Linux main and its copy, the same build, are the baseline together: the low state is rare there.
+      // On Linux and Windows main and its copy, the same build, are the baseline together.
       for (const [other, base] of mac
         ? [
             ['fix', ['main']],
@@ -364,7 +371,7 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
           ]
         : [['fix', ['main', 'copy']]]) {
         console.log(
-          `MEMORY before the update, by state, ${other}: ${judgeStates(before([other]), before(base), LIMIT.closedBefore[size], ABOVE[mac ? 'darwin' : 'linux']).join(', ')}`
+          `MEMORY before the update, by state, ${other}: ${judgeStates(before([other]), before(base), LIMIT.closedBefore[size], ABOVE[os.split('-')[0]]).join(', ')}`
         )
       }
     }
@@ -400,11 +407,48 @@ for (const os of [...new Set(all.map((r) => r.os))].sort()) {
     }
   }
 }
+/** Limits in MiB for the service of the fix with loss against main without: both hold the same rows. Set in RULE.md. */
+const OPEN = { settled: null, held: null }
+const opened = process.argv.slice(trial ? 3 : 2).flatMap((d) =>
+  fs
+    .readdirSync(d, { recursive: true })
+    .filter((f) => /mem-\d+-(main|fix)-(takeover|none)-(loss|fit)\.json$/.test(f))
+    .map((f) => JSON.parse(fs.readFileSync(join(d, f), 'utf8')))
+)
+for (const os of [...new Set(opened.map((r) => r.os))].sort()) {
+  console.log(`\n== ${os}, memory of the open app, 20 terminals`)
+  const of = (key) =>
+    opened
+      .filter((r) => r.os === os && r.done && `${r.side} ${r.how} ${r.kind}` === key)
+      .map((r) => ({ round: r.round, settled: r.settled, held: r.openLook.after, r }))
+  for (const key of new Set(opened.map((r) => `${r.side} ${r.how} ${r.kind}`))) {
+    const l = of(key)
+    if (l.length) {
+      console.log(
+        `${key}: ${l.length} sessions, settled ${med(l.map((x) => x.settled))}, after a collection ${med(l.map((x) => x.held))}, kept output at most ${Math.max(...l.map((x) => x.r.openLook.heldMiB))} MiB, peak ${med(l.map((x) => x.r.peak.mib))} [${Math.max(...l.map((x) => x.r.peak.mib))}], back after ${med(l.map((x) => x.r.peak.until ?? 0))} s [${Math.max(...l.map((x) => x.r.peak.until ?? 0))}]`
+      )
+    }
+  }
+  const main = of('main takeover fit')
+  for (const k of ['settled', 'held']) {
+    const d = of('fix takeover loss').flatMap((x) => {
+      const y = main.find((m) => m.round === x.round)
+      return y ? [x[k] - y[k]] : []
+    })
+    const i = interval(d)
+    console.log(
+      `OPEN APP ${k}, fix with loss - main without, limit ${OPEN[k] ?? 'not set'}: ${!i || OPEN[k] === null ? 'UNDECIDED' : i[1] <= OPEN[k] ? 'PASS' : i[0] > OPEN[k] ? 'FAIL' : 'UNDECIDED'}, ${i ? i.map((v) => v.toFixed(1)).join(' to ') : `${d.length} pairs`}`
+    )
+  }
+}
 if (trial) {
   // Only whether every value was measured; not whether the fix works.
-  const broken = [...all.filter((r) => lacks(r).length), ...short.filter((r) => !r.done)]
+  const broken = [
+    ...all.filter((r) => lacks(r).length),
+    ...[...short, ...opened].filter((r) => !r.done)
+  ]
   console.log(
-    `trial: ${read.length} sessions, ${broken.length} unusable ${broken.map((r) => r.id)}`
+    `trial: ${read.length + opened.length} sessions, ${broken.length} unusable ${broken.map((r) => r.id)}`
   )
-  process.exit(read.length === trial && !broken.length ? 0 : 1)
+  process.exit(read.length + opened.length === trial && !broken.length ? 0 : 1)
 }
