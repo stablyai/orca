@@ -29,7 +29,7 @@ export async function routeTerminalAgy(options: Options, env: NodeJS.ProcessEnv,
   const parsed = tokenizeStartupCommand(command.slice(start, end), 'posix')
   const known = agent === 'antigravity'
   if (!parsed.ok) {
-    return
+    return known ? 'unrouted' : undefined
   }
   const { tokens, spans } = parsed
   const prefix = tokenizeStartupCommand(command.slice(0, start), 'posix')
@@ -54,7 +54,7 @@ export async function routeTerminalAgy(options: Options, env: NodeJS.ProcessEnv,
     found = 1
   }
   if (found < 0) {
-    return
+    return known ? 'unrouted' : undefined
   }
   const index = first + found
   const args = tokens.slice(index + 1)
@@ -75,7 +75,7 @@ export async function routeTerminalAgy(options: Options, env: NodeJS.ProcessEnv,
     return token
   })
   if (spans.slice(first, index + 1).some((span) => span.divergesFromShell)) {
-    return
+    return known ? 'unrouted' : undefined
   }
   const profile = await terminalProfile(env)
   if (!profile) {
@@ -84,7 +84,7 @@ export async function routeTerminalAgy(options: Options, env: NodeJS.ProcessEnv,
   if (
     !(await checkAgyTerminalVersion(invocation[0], invocation.slice(1), args, env, options.cwd))
   ) {
-    return
+    return known ? 'unrouted' : undefined
   }
   const folder = quoteStartupArg(profile.appData, 'posix')
   const gemini = quoteStartupArg(join(homedir(), '.gemini'), 'posix')
