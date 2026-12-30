@@ -14,8 +14,8 @@ import type { ProjectHostSetupExistingFolderArgs } from '../../../shared/project
 import type { Repo } from '../../../shared/repository/repo-types'
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import { assertWslMoveHostSetupWritable } from '../../persistence/moving-wsl-projects/quiescence/wsl-move-scope-guard'
-import { noteProjectRowLinked } from './project-add-claims'
 import { readCurrentGitRemoteIdentity } from './repo-git-remote-identity'
+import { noteProjectRowLinked } from '../../persistence/tracking-repos/project-add-claims'
 
 export type RepositoryMetadataOwner = {
   enqueueRepositoryMetadata: (repos: readonly Repo[]) => void

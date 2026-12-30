@@ -21,7 +21,7 @@ import {
   keepProjectRow,
   releaseProjectRow,
   runProjectAdd
-} from '../../workspaces/catalog/project-add-claims'
+} from '../../persistence/tracking-repos/project-add-claims'
 import { readCurrentGitRemoteIdentity } from '../../workspaces/catalog/repo-git-remote-identity'
 import {
   getRepoExecutionHostId,

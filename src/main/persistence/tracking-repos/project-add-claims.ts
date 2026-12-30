@@ -84,6 +84,10 @@ function restoreRemovedRow(
 
 /** Answer "here is your project" with the returned row: no failing setup removes it afterwards. */
 export function keepProjectRow(store: Pick<RowStore, 'getRepos' | 'addRepo'>, repo: Repo): Repo {
+  // Without a running setup nothing can remove the row.
+  if (running.size === 0) {
+    return repo
+  }
   const { row } = restoreRemovedRow(store, repo)
   claimsOf(row).kept = true
   return row

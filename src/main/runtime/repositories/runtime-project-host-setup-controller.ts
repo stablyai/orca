@@ -28,7 +28,7 @@ import {
   releaseProjectRow,
   runProjectAdd,
   type ProjectAdd
-} from '../../workspaces/catalog/project-add-claims'
+} from '../../persistence/tracking-repos/project-add-claims'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
 import { SshHostNotServedError } from '../../providers/ssh-host-not-served-error'
 import { runWorktreeChangeInvalidators } from '../../workspaces/catalog/worktree-change-invalidators'
