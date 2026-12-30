@@ -26,7 +26,7 @@ it.each([
   })
   const { id } = operations.createProjectGroup({ name: 'g', createdFrom: 'manual' })
   const save = (change: object) => {
-    operations.updateProjectGroup(id, { hookSettings: saved })
+    operations.updateProjectGroup(id, { hookSettings: structuredClone(saved) })
     const { groupId, updates } = schema.parse({ groupId: id, updates: change })
     return operations.updateProjectGroup(groupId, updates)?.hookSettings
   }
