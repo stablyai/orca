@@ -207,15 +207,12 @@ export function useAgentListRowActions(
         : [])
     ]
   }
-  const named =
-    held?.asThread && target?.thread
-      ? { title: target.entry.workspaceName, message: title }
-      : { title, message: target?.entry.workspaceName }
   const sheet = (
     <>
       <ActionSheetModal
         visible={held !== null}
-        {...named}
+        title={title}
+        message={target?.entry.workspaceName}
         actions={target ? actions(target) : []}
         onClose={() => setHeld(null)}
       />

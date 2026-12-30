@@ -33,9 +33,16 @@ import {
 import { agentWorkersDisclosureKey } from './agent-list-window'
 import { areStructurallyEqual } from '../worktree/catalog/structural-equality'
 import type { AgentListSection } from './agent-list-model'
-import { agentRowShownAt, agentStatusGroup, type AgentListRow } from './agent-list-rows'
+import {
+  agentRowPlaceAt,
+  agentRowShownAt,
+  agentStatusGroup,
+  type AgentListRow
+} from './agent-list-rows'
 import { ThreadPlaceGlyph } from './threads/ThreadPlaceGlyph'
+import { ThreadRowContent, type ThreadRowPlace } from './threads/ThreadRowContent'
 import { spokenThreadMark, threadMark } from './threads/thread-mark'
+import { threadRowLines } from './threads/thread-row-lines'
 import { threadSwipeActions } from './threads/thread-row-actions'
 import {
   MobileAgentSimpleRowContent,
@@ -133,6 +140,8 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   simple?: boolean
   /** On Feed a Simple row says which project it works in, led by this name. */
   feedLead?: FeedRowLead
+  /** A top-level row on Threads, drawn as desktop's. */
+  threadPlace?: ThreadRowPlace
 }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -151,20 +160,28 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
     group === 'failed' ? agentStateLabel(row.dotState, t) : needsYou && !preview ? needsYouWord : ''
   const slot = props.simple && props.feedLead === undefined ? agentRowSlot(row) : undefined
   const slotWord = slot ? agentRowSlotWord(slot, t, colors) : null
-  const mark = threadMark(row, slot)
+  const { threadPlace } = props
+  const placeMark = threadMark(row, slot)
+  // A last-seen row draws no state of its own.
+  const mark = threadPlace && row.stale && placeMark === 'woke' ? null : placeMark
   const spokenState =
-    row.dotState === 'monitoring' || slot === 'working'
+    row.dotState === 'monitoring' ||
+    slot === 'working' ||
+    (threadPlace && row.place === 'open' && row.dotState === 'unverifiable')
       ? agentStateLabel(row.dotState, t)
       : needsYou
         ? needsYouWord
         : (slotWord?.text ?? stateWord)
   const place = [
+    threadPlace && !threadPlace.headed ? (row.entry.bot?.name ?? threadPlace.project.name) : null,
     props.footer === 'agent' ? formatAgentTypeLabel(agent.agentType) : row.entry.workspaceName,
     row.entry.executionHost?.label,
     props.nameDesktop ? desktop : null
   ]
-    .filter(Boolean)
+    // A bot's workspace, and a folder's own, go by the name already said.
+    .filter((name, at, names) => name && names.indexOf(name) === at)
     .join(' · ')
+  const spokenTitle = threadPlace ? threadRowLines(row, props.footer, null).title : title
   const workerCount = row.workers.length
   const workersLabel =
     workerCount === 1
@@ -205,7 +222,19 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
   return (
     <RowSwipe row={row} handlers={props.handlers} threads={slot !== undefined}>
       {(guardPress, dragged) => {
-        const rowContent = (
+        const threadContent = threadPlace && slot && (
+          <ThreadRowContent
+            row={row}
+            slot={slot}
+            place={threadPlace}
+            footer={props.footer}
+            computer={computer}
+            workersOpen={props.workersOpen}
+            onToggleWorkers={guardPress(() => props.onToggleWorkers(workersKey(row)))}
+            visibilityKey={props.visibilityKey}
+          />
+        )
+        const rowContent = threadContent || (
           <>
             <View
               style={[
@@ -322,12 +351,18 @@ export const MobileAgentListRow = memo(function MobileAgentListRow(props: {
           <AgentAgedPressable
             accessibilityRole="button"
             at={
-              slot === 'working' || slot === 'until' ? 0 : slot ? agentRowShownAt(row) : row.timeAt
+              slot === 'until' || (slot === 'working' && !threadPlace)
+                ? 0
+                : slot === 'working'
+                  ? agentRowPlaceAt(row)
+                  : slot
+                    ? agentRowShownAt(row)
+                    : row.timeAt
             }
             snoozedUntil={mark === 'snoozed' ? row.thread?.until : undefined}
             spokenLabel={(age, until) =>
               [
-                row.forked ? mobileForkAccessibleName(title, t) : title,
+                row.forked ? mobileForkAccessibleName(title, t) : spokenTitle,
                 unread ? t('agents.list.unread', 'Unread') : null,
                 slot && row.depth === 0 && row.entry.pullRequest
                   ? spokenPullRequest(row.entry.pullRequest, t)

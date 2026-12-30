@@ -18,6 +18,7 @@ import {
   GROUPS_PER_PAGE
 } from '../../agents/agent-list-window'
 import type { AgentListRow } from '../../agents/agent-list-rows'
+import { useActivityProjects } from '../../activity/use-activity-projects'
 import type { AgentListRowHandlers } from '../../agents/MobileAgentListRows'
 import {
   MobileAgentSectionList,
@@ -142,6 +143,7 @@ export function MobileHomeAgentsTab(props: {
   )
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
+  const projectOf = useActivityProjects(listed, data.allClients, showsThreads && data.homeFocused)
   // Reading a thread that woke ends its mark, though nothing in it is unread.
   const unreadRows = useMemo(
     () =>
@@ -226,6 +228,11 @@ export function MobileHomeAgentsTab(props: {
           ...current,
           shown: { ...current.shown, [key]: shown + AGENT_LIST_PAGE }
         })),
+      onShowFewer: (key) =>
+        setPaging((current) => {
+          const { [key]: _shown, ...shown } = current.shown
+          return { ...current, shown }
+        }),
       onShowMoreWorkers: (key) =>
         setPaging((current) => ({
           ...current,
@@ -395,6 +402,7 @@ export function MobileHomeAgentsTab(props: {
           hosts={hosts}
           nameDesktop={list.nameDesktop}
           handlers={props.handlers}
+          projectOf={projectOf}
           actions={sectionActions}
           onClearDone={clearDone}
           tabTitle={tabTitle}
