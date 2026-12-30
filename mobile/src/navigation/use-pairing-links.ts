@@ -1,5 +1,5 @@
 import { useEffect } from 'react'
-import { useNavigationContainerRef, useRouter } from 'expo-router'
+import { useRouter } from 'expo-router'
 import * as Linking from 'expo-linking'
 import { parseConnectorLinkUrl } from '../../../src/shared/connectors/connector-return-link-url'
 import { phoneAccount } from '../account/phone-account'
@@ -12,7 +12,6 @@ import { forwardConnectorReturnToShell } from '../mobile-web-shell/session/shell
 
 export function usePairingLinks(): void {
   const router = useRouter()
-  const container = useNavigationContainerRef()
   useEffect(() => {
     let disposed = false
     function takeSignInReturn(url: string) {
@@ -28,7 +27,7 @@ export function usePairingLinks(): void {
       }
       const code = extractPairingCodeFromUrl(url)
       if (code) {
-        // Replace, so a sheet open on the screen closes with it and pairing again never stacks the same computer twice.
+        // Replace the camera's unmatched pair route so Back cannot reveal the router error.
         router.replace({ pathname: '/pair-confirm', params: { code } })
         return
       }
@@ -42,13 +41,8 @@ export function usePairingLinks(): void {
       }
       const botLink = parseBotLinkTarget(url)
       if (botLink) {
-        // Back returns to the computer's page the link was tapped on. The app's own screens close first: a sheet
-        // open on one is a native modal that would cover the bot.
-        const currentRoute = (): { name: string } | undefined => container.getCurrentRoute()
-        const over = container.isReady() ? currentRoute()?.name : undefined
-        if (!/^\[hostId\]\/(?!edit$)/.test(over ?? '')) {
-          router.dismissTo('/')
-        }
+        // Return to Home; the bot opens from there once a host claims it.
+        router.dismissTo('/')
         publishBotLink(botLink)
       }
     }
@@ -73,5 +67,5 @@ export function usePairingLinks(): void {
       disposed = true
       sub.remove()
     }
-  }, [container, router])
+  }, [router])
 }
