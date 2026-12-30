@@ -127,9 +127,11 @@ function useStoredOpeningChat(hostId: string, worktreeId: string) {
 /** The empty body while tabs are on their way: a chat's canvas and composer where a chat will open. */
 export function MobileSessionOpeningBody({
   title,
+  onRetry,
   connecting = false
 }: {
   title: string
+  onRetry?: () => void
   /** The computer is still being reached, which the title says for a chat too. */
   connecting?: boolean
 }) {
@@ -139,6 +141,7 @@ export function MobileSessionOpeningBody({
     <>
       <MobileStateView
         loading
+        onRetry={onRetry}
         title={
           opensOnChat && !connecting
             ? t('session.nativeChatView.loading', 'Loading conversation…')
