@@ -2249,6 +2249,7 @@
     "installedBundleReplaced.title",
     "jira.filters.tooLong",
     "jira.savedFilters.find",
+    "jira.savedFilters.loading",
     "jira.savedFilters.noMatch",
     "jira.savedFilters.retry",
     "localBuild.cancelButton",
