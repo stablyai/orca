@@ -65,6 +65,15 @@ export class WslDistroConfirmedStoppedError extends WslDistroNotRunningError {
   }
 }
 
+/** The distro stopped while something else the user asked for ran in it, such as a Remove. */
+export class WslDistroStoppedMeanwhileError extends WslDistroConfirmedStoppedError {
+  constructor(distro: string) {
+    super(distro)
+    this.message = `${distro} stopped before Orca was done. Orca starts it again only when you ask it to.`
+    this.name = 'WslDistroStoppedMeanwhileError'
+  }
+}
+
 /** The distro stopped while a set-up the user clicked ran in it; only another click starts it again. */
 export class WslDistroStoppedInSetUpError extends WslDistroConfirmedStoppedError {
   constructor(distro: string) {
