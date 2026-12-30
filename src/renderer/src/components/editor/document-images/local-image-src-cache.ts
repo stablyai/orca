@@ -21,8 +21,10 @@ import {
   hasLocalImageCacheKeyListeners,
   listLocalImageCacheKeysWithListeners,
   notifyLocalImageCacheKeyListeners as notifyKeyListeners,
+  noteLocalImageReadContact,
   notifyLocalImageCacheKeysListeners as notifyKeysListeners,
-  requestLocalImageRetry
+  requestLocalImageRetry,
+  wasLocalImageReadOnThisContact
 } from './local-image-cache-key-listeners'
 import { evictForLocalImageAdmission } from './local-image-cache-eviction'
 import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
@@ -166,6 +168,7 @@ export function getCurrentLocalImageUrl(key: string): string | undefined {
 
 /** Changes from here on need another read. */
 export function beginLocalImageRead(key: string): void {
+  noteLocalImageReadContact(key)
   changedImageKeys.delete(key)
   retryOnFailure.delete(key)
 }
@@ -288,11 +291,6 @@ function rereadChangedImages(keys: Set<string>, recoveredHost?: string): void {
       if (parts[0] !== recoveredHost || access !== 'chat-image' || blobUrlCache.has(key)) {
         continue
       }
-      const watched = parts[8] && createNormalizedPathInsideOrEqualMatcher(parts[8])
-      const path = normalizeRuntimePathForComparison(localImageCacheKeyPath(key))
-      if (watched && watched(path) && !isImmutableLocalImageCacheKey(key)) {
-        continue
-      }
       if (inFlightBlobUrlLoads.has(key)) {
         retryOnFailure.add(key)
         continue
@@ -323,7 +321,9 @@ function invalidateLocalImagesAt(
       (key) =>
         isLocalImageCacheKeyOnChangedHost(key, change) &&
         localImageCacheKeyMatchesPath(key, matchesPath) &&
-        !isImmutableLocalImageCacheKey(key)
+        !isImmutableLocalImageCacheKey(key) &&
+        // The reconnect itself already had this one read.
+        !(change.payload.hostReturned && wasLocalImageReadOnThisContact(key))
     )
   )
   if (staleKeys.size > 0) {

@@ -235,13 +235,14 @@ export function useEditorExternalWatch(): void {
     // Why: acquire before release so a root shared by an added and a removed target is never dropped in between.
     for (const target of added) {
       // Overflow-resync missed changes through the normal pipeline, scoped to this target.
-      const resync = (): void => {
+      const resync = (hostReturned = false): void => {
         fsChangedHandlerRef.current?.(
           markWorktreeCatchUpPayload({
             worktreePath: target.worktreePath,
             events: [{ kind: 'overflow', absolutePath: target.worktreePath }],
             connectionId: target.connectionId,
-            resync: true
+            resync: true,
+            ...(hostReturned ? { hostReturned: true } : {})
           }),
           target.runtimeEnvironmentId,
           target
@@ -262,7 +263,7 @@ export function useEditorExternalWatch(): void {
       )
       // After reacquiring trimmed background watches, catch up on changes made while unwatched.
       if (previousUnwatchedKeys.has(getEditorExternalWatchTargetKey(target))) {
-        void installed.then(resync)
+        void installed.then(() => resync())
       }
     }
     for (const target of removed) {
@@ -339,7 +340,7 @@ function subscribeRuntimeTarget(
   target: EditorExternalWatchTarget,
   remoteWatchUnsubs: Map<string, () => void>,
   fsChangedHandlerRef: { current: FsChangedHandler | null },
-  onCatchUp: () => void
+  onCatchUp: (hostReturned: boolean) => void
 ): void {
   const runtimeEnvironmentId = target.runtimeEnvironmentId
   if (!runtimeEnvironmentId) {
