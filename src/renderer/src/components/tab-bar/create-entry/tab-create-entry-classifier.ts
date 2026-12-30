@@ -260,10 +260,9 @@ export function getTabEntryOptions(
     ? { pathQuery: trimmed }
     : preferListedQuickOpenTarget(trimmed, parseQuickOpenQueryTarget(trimmed), fileList.files)
   const namesLine = target.line !== undefined
-  const existingFiles =
-    target.pathQuery === trimmed
-      ? filesAsTyped
-      : findFiles(target.pathQuery).map((file) => ({ ...file, ...locationOf(target) }))
+  const existingFiles = namesLine
+    ? findFiles(target.pathQuery).map((file) => ({ ...file, location: target }))
+    : filesAsTyped
   const exactExistingFiles = existingFiles.filter(isExactFileMatch)
 
   if (domainReadiness === 'failed') {
@@ -279,7 +278,9 @@ export function getTabEntryOptions(
     return exactExistingFiles.length ? [...matches, failure] : [failure, ...matches]
   }
 
-  if (exactExistingFiles.length > 0) {
+  // `localhost:3000` is an address even beside a file named `localhost`.
+  const addressFirst = namesLine && (hostUrl?.kind === 'host-url' || domainReadiness === 'loading')
+  if (exactExistingFiles.length > 0 && !addressFirst) {
     const options: TabEntryActionClassification[] = [...exactExistingFiles]
     if (hostUrl?.kind === 'host-url') {
       options.push(hostUrl)
@@ -310,16 +311,8 @@ export function getTabEntryOptions(
     const localCreateFile = isLocalDomainFilePathCandidate(trimmed) ? createFile : []
     return toOptions([hostUrl, ...localCreateFile, ...existingFiles], actionLimit)
   }
-  if (pathError || !newFile) {
-    // Incomplete paths such as src/ still match files; preserve those rows through validation errors.
-    return existingFiles.length > 0
-      ? toOptions(existingFiles, actionLimit)
-      : [invalidPathOption(pathError)]
-  }
-  if (isLikelyNewFileIntent(target.pathQuery)) {
-    if (!namesLine) {
-      return toOptions([...createFile, search, ...existingFiles], actionLimit)
-    }
+  if (namesLine && existingFiles.length > 0) {
+    // `max(1,2)` may be a call, so only a file that the text really names comes before the search.
     const namedFiles = existingFiles.filter((file) => isFileNamedBy(target.pathQuery, file))
     const otherFiles = existingFiles.filter((file) => !namedFiles.includes(file))
     return toOptions(
@@ -327,12 +320,21 @@ export function getTabEntryOptions(
       actionLimit
     )
   }
+  if (pathError || !newFile) {
+    // Incomplete paths such as src/ still match files; preserve those rows through validation errors.
+    return existingFiles.length > 0
+      ? toOptions(existingFiles, actionLimit)
+      : [invalidPathOption(pathError)]
+  }
+  if (isLikelyNewFileIntent(trimmed)) {
+    return toOptions([...createFile, search, ...existingFiles], actionLimit)
+  }
   // Treat extensionless phrases as search so accidental creation cannot leave an empty file that permanently outranks it.
   if (/\s/.test(trimmed)) {
     return toOptions([search, ...existingFiles], actionLimit)
   }
   // Short Latin tokens match too many filenames to imply file intent; CJK words can be short.
-  if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(target.pathQuery.normalize('NFC'))) {
+  if (/^[\p{Script=Latin}\p{Nd}]{1,2}$/u.test(trimmed.normalize('NFC'))) {
     return toOptions([search, ...existingFiles, ...createFile], actionLimit)
   }
   const literalFiles = existingFiles.filter((file) => file.matchKind === 'literal-basename')

@@ -172,7 +172,15 @@ describe('tab create entry file locations', () => {
     await ensureListedDomainParserLoaded()
     const files = {
       ...EMPTY_FILES,
-      files: ['src/cart.ts', 'packages/web/src/app.ts', 'docs/plan:12.md', 'log/cart.ts:12']
+      files: [
+        'src/cart.ts',
+        'packages/web/src/app.ts',
+        'docs/plan:12.md',
+        'log/cart.ts:12',
+        'conf/localhost',
+        'conf/example.com',
+        'src/max.ts'
+      ]
     }
     const optionsFor = (query: string) =>
       getTabEntryOptions(query, files, 4, { allowAbsolutePaths: true }).map(
@@ -192,7 +200,13 @@ describe('tab create entry file locations', () => {
     ])
     expect(optionsFor('src/missing.ts:12').map(({ kind }) => kind)).toEqual(['search'])
     // `src/cart.ts` only resembles this name.
-    expect(optionsFor('src/car.ts:12')[0]).toMatchObject({ kind: 'search' })
+    for (const query of ['src/car.ts:12', './src/car.ts:12', 'max(1,2)']) {
+      expect(optionsFor(query)[0]).toMatchObject({ kind: 'search' })
+    }
+    expect(optionsFor('./src/cart.ts:12')[0]).toMatchObject({
+      relativePath: 'src/cart.ts',
+      location: { line: 12 }
+    })
     for (const [query, relativePath] of [
       ['docs/plan:12.md', 'docs/plan:12.md'],
       ['cart.ts:12', 'log/cart.ts:12']
@@ -201,8 +215,13 @@ describe('tab create entry file locations', () => {
       expect(first).toMatchObject({ kind: 'existing-file', relativePath })
       expect(first).not.toHaveProperty('location')
     }
-    expect(optionsFor('localhost:3000')).toEqual([
-      { kind: 'host-url', url: 'http://localhost:3000/' }
+    expect(optionsFor('localhost:3000')).toMatchObject([
+      { kind: 'host-url', url: 'http://localhost:3000/' },
+      { relativePath: 'conf/localhost' }
     ])
+    expect(optionsFor('example.com:8080')[0]).toEqual({
+      kind: 'host-url',
+      url: 'https://example.com:8080/'
+    })
   })
 })
