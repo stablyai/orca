@@ -2,8 +2,14 @@
 // more), the close note, Status (what it waits on under it) and Snoozed while it is, Chat, Done means,
 // Links, Activity, and the comment box docked at the bottom. The agent's question docks chat's answer
 // card in the box's place. Up and down under the box step through the list it opened from, "4 of 6".
-import { useCallback, useMemo, useRef } from 'react'
-import { ScrollView, Text, View, type TextInputInstance } from 'react-native'
+import { useCallback, useEffect, useMemo, useRef } from 'react'
+import {
+  ScrollView,
+  Text,
+  View,
+  type LayoutChangeEvent,
+  type TextInputInstance
+} from 'react-native'
 import { House, MessageSquare } from 'lucide-react-native'
 import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
 import type { Bot } from '../../../../src/shared/bot-types'
@@ -23,6 +29,7 @@ import type { BotChatTreeWorker } from '../../../../src/shared/bots/chat-tree/bo
 import { ListGroup, SectionHeader } from '../../components/list/ListGroup'
 import { ListRow } from '../../components/list/ListRow'
 import { MobileEdgeFade } from '../../components/list/MobileEdgeFade'
+import { KeptFold, MovingRows, useDockRoom } from '../../components/list/moving-rows'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
@@ -58,7 +65,7 @@ import { usePhoneBotItemView } from './use-phone-bot-item-view'
 import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 import { MobileBotItemPageHeader } from './MobileBotItemPageHeader'
 import { MobileBotItemPageMissing } from './MobileBotItemPageMissing'
-import { MobileBotItemStepRow } from './MobileBotItemStepRow'
+import { ITEM_STEP_ROW_HEIGHT, MobileBotItemStepRow } from './MobileBotItemStepRow'
 import { useBotItemPageTitleScroll } from './use-bot-item-page-title-scroll'
 import { MobileBotItemDescription } from './MobileBotItemDescription'
 import { usePhoneBotItemPendingComments } from './use-phone-bot-item-pending-comments'
@@ -68,6 +75,9 @@ import { useBotItemQuestionSteps } from './use-phone-bot-item-question-steps'
 import { MobileNativeChatComposerMenuHost } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenuHost'
 import { mobileBotItemPageStyles } from './MobileBotItemPage.styles'
 import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
+
+// The panel draws again for each height the dock reports, so it hears only the one it settles at.
+const DOCK_SETTLED_MS = 60
 
 export function MobileBotItemPage({
   client,
@@ -151,7 +161,11 @@ export function MobileBotItemPage({
       answered.mark(questionId)
     }
     pending.send(text, paths, lastEventId || null, questionId, ...rest)
-    jump.jumpToTail()
+    if (askShown) {
+      jump.landAtTail()
+    } else {
+      jump.jumpToTail()
+    }
   }
   // `waitingLine`: the question the comment box names, until a reply is on its way.
   // Its words and photos, as the comment box keeps them: a draft's start takes the line named then.
@@ -203,14 +217,29 @@ export function MobileBotItemPage({
     onOpenWorker,
     onOpenFile: openLinkFile
   })
+  // Your answer is on its way: the page moves on with it, before the host's read says so.
+  const shownItem =
+    item?.status === 'needs_you' && replying ? { ...item, status: 'working' as const } : item
+  const dockSettles = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  useEffect(() => () => clearTimeout(dockSettles.current), [])
+  const onDockLayout = ({ nativeEvent }: LayoutChangeEvent) => {
+    clearTimeout(dockSettles.current)
+    dockSettles.current = setTimeout(
+      () => onCommentBoxHeight(nativeEvent.layout.height),
+      DOCK_SETTLED_MS
+    )
+  }
   const titleScroll = useBotItemPageTitleScroll(jump)
   // The row under the box hides while the keyboard is up; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
   const stepRow =
     stepper && !keyboardUp ? <MobileBotItemStepRow stepper={stepper} online={online} /> : null
+  const stepRowHeight = stepRow ? ITEM_STEP_ROW_HEIGHT : 0
+  // As the dock's own cap leaves the card.
+  const { room, probe } = useDockRoom(0.6, stepRowHeight)
   const back = (
     <MobileBotItemPageHeader
-      item={item}
+      item={shownItem}
       stepper={stepRow ? null : stepper}
       titleScrolledAway={titleScroll.away}
       direct={direct}
@@ -218,7 +247,7 @@ export function MobileBotItemPage({
       onTitlePress={item ? titleScroll.scrollToTop : undefined}
     />
   )
-  if (!item) {
+  if (!item || !shownItem) {
     return (
       <View style={styles.page}>
         {back}
@@ -295,8 +324,11 @@ export function MobileBotItemPage({
                     : {})}
                   accessory={
                     <View style={styles.value}>
-                      <MobileBotItemStatusIcon status={item.status} live={isBotItemLive(item)} />
-                      <Text style={styles.valueText}>{botItemStatusName(item.status, t)}</Text>
+                      <MobileBotItemStatusIcon
+                        status={shownItem.status}
+                        live={isBotItemLive(shownItem)}
+                      />
+                      <Text style={styles.valueText}>{botItemStatusName(shownItem.status, t)}</Text>
                     </View>
                   }
                   picker
@@ -370,14 +402,22 @@ export function MobileBotItemPage({
               onJumpToTail={jump.jumpToTail}
             />
           </View>
-          <View
-            style={askShown ? styles.askDock : undefined}
-            onLayout={(event) => onCommentBoxHeight(event.nativeEvent.layout.height)}
-          >
-            <View style={askShown ? styles.askSlot : styles.hidden}>{ask.card}</View>
-            <MobileBotItemAskStrip prompt={ask.strip} />
-            {/* Kept mounted under the card, so its draft and photos stay put. */}
-            <View style={askShown ? styles.hidden : undefined}>
+          {probe}
+          <View style={askShown ? styles.askDock : undefined} onLayout={onDockLayout}>
+            <View style={styles.askSlot}>
+              <KeptFold
+                open={askShown}
+                room={room}
+                // A toast over it lifts with it, not once it is there.
+                onOpens={(height) => onCommentBoxHeight(height + stepRowHeight)}
+              >
+                {ask.card}
+              </KeptFold>
+            </View>
+            <MovingRows taps>
+              {ask.strip ? <MobileBotItemAskStrip key="strip" prompt={ask.strip} /> : null}
+            </MovingRows>
+            <KeptFold open={!askShown}>
               <MobileBotItemCommentBox
                 hidden={askShown}
                 {...{
@@ -398,7 +438,7 @@ export function MobileBotItemPage({
                 fieldRef={commentField}
                 onSend={fromBox}
               />
-            </View>
+            </KeptFold>
             {stepRow}
           </View>
         </MobileNativeChatComposerMenuHost>

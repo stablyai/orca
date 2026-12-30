@@ -46,6 +46,19 @@ export function splitBotItemActivityBeforeLiveAsk(
   return { earlier: entries.slice(0, cut), recent: entries.slice(cut) }
 }
 
+/** What a reply on its way quotes, as the host's copy of it will, so that one takes its place unmoved. */
+export function botItemPendingReplyQuote(
+  entries: readonly BotItemActivityEntry[],
+  askId: string | undefined
+): { eventId: string; text: string } | undefined {
+  const ask = entries.find((entry) => entry.key === askId)
+  const [only, ...more] =
+    ask?.kind === 'comment' ? botItemQuestionShape(ask.event.data).decisions : []
+  return ask && only && more.length === 0
+    ? { eventId: ask.key, text: botItemQuestionLine(only.question) }
+    : undefined
+}
+
 /** One-line fold summary for a resolved ask comment, or null when the comment should stay expanded. */
 export function botItemFoldedAskSummary(
   entry: Extract<BotItemActivityEntry, { kind: 'comment' }>,
