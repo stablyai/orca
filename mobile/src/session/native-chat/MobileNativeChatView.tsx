@@ -392,7 +392,7 @@ export function MobileNativeChatView({
         readOnly={member}
         dimmed={agentInstall !== null}
       >
-        <MobileNativeChatInstallStrip install={agentInstall} emptyChat={emptyState !== null} />
+        <MobileNativeChatInstallStrip install={agentInstall} emptyChat={data.length === 0} />
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
