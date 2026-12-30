@@ -13,7 +13,7 @@ import {
   claudeAccountNeedsSignIn,
   claudeAccountReading,
   reauthenticateClaudeAccount
-} from './claude-sign-in-again'
+} from './ClaudeSignInAgain'
 import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'

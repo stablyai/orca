@@ -16,7 +16,7 @@ import { managedProviderSummary } from '../managed-provider-summary'
 import { renderClaudeAccountRow } from './accounts-pane-claude-account-row'
 import { AccountCard } from '../account-card'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
-import { SignInStepsButton } from '../account-problem'
+import { SignInStepsButton } from '../AccountProblem'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -26,7 +26,7 @@ import {
   ClaudeSignInAgain,
   claudeAccountNeedsSignIn,
   claudeSystemDefaultProblem
-} from './claude-sign-in-again'
+} from './ClaudeSignInAgain'
 import { AccountUsageDetails, AccountUsageSummary } from '../account-card-usage'
 import { AddCliLoginButton, cliLoginIsSaved, NoCliLoginButton } from '../add-cli-login'
 import { getClaudeAccountRuntimeLabel, joinAccountDetails } from '../scope/accounts-pane-runtime'

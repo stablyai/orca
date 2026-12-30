@@ -6,7 +6,7 @@ import {
   providerAccountIsActiveInView
 } from '../../provider-accounts/provider-account-visibility'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
-import { claudeAccountReading } from './claude/claude-sign-in-again'
+import { claudeAccountReading } from './claude/ClaudeSignInAgain'
 import type { AccountsPaneSectionModel } from './accounts-pane-types'
 
 export function managedProviderSummary(

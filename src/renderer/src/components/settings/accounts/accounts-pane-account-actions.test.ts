@@ -22,7 +22,7 @@ import {
   createRetryTarget
 } from './accounts-pane-account-actions'
 import { useRequestedRead } from './claude/accounts-pane-claude-section'
-import { claudeAccountNeedsSignIn } from './claude/claude-sign-in-again'
+import { claudeAccountNeedsSignIn } from './claude/ClaudeSignInAgain'
 import { cliLoginHint } from './cli-login-hint'
 import { readingShowsLogin } from './account-provider'
 import {

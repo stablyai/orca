@@ -2,11 +2,7 @@ import { AlertTriangle } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { OpenAIIcon } from '../../../status-bar/accounts/provider-icons'
-import {
-  CodexSignInAgain,
-  codexAccountProblem,
-  readCodexAccountSignIn
-} from './codex-sign-in-again'
+import { CodexSignInAgain, codexAccountProblem, readCodexAccountSignIn } from './CodexSignInAgain'
 import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import {
   codexSystemDefaultHint,
