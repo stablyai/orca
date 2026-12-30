@@ -1,4 +1,4 @@
-import { useCallback, useLayoutEffect, useMemo, useState, type RefObject } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { ActivityIndicator, FlatList, Text, View } from 'react-native'
 import { RefreshControl } from '../../components/list/RefreshControl'
 import { MobileStateButton } from '../../components/feedback/MobileStateView'
@@ -13,19 +13,14 @@ import { renderMobileTasksListState } from './mobile-tasks-list-state'
 import { TaskListRow } from './TaskListRow'
 import { useListTouched } from './use-list-touched'
 import { useSteadyEntries } from './use-steady-entries'
+import { useTaskListPlace, type TaskListPlaces, type TaskListRef } from './use-task-list-place'
 
-// Within a row's height of the top, new rows above are in sight.
-const AT_TOP = 40
-// About a screen of rows.
-const FIRST_ROWS = 10
 const entryKey = (entry: TaskListEntry) => entry.key
 
-/** How far down a tab's list was left, and how many rows reach that far. */
-type TaskListPlace = { listId: string; y: number; rows: number }
 type TasksListProps = {
   model: ConnectionPresentationModel
   bottomBarHeight: number
-  list: RefObject<FlatList<TaskListEntry> | null>
+  list: TaskListRef
 }
 
 function listHeading(model: ConnectionPresentationModel): string {
@@ -60,7 +55,7 @@ function Heading({ title, count, first }: { title: string; count?: number; first
 /** A tab's tasks from every source: For you in its sections, Issues and Pull requests as one list. */
 export function MobileTasksList(props: TasksListProps) {
   const { model, bottomBarHeight } = props
-  const [places] = useState(() => new Map<string, TaskListPlace>())
+  const [places] = useState<TaskListPlaces>(() => new Map())
   const listState = renderMobileTasksListState(
     model,
     model.displayedEntries.length,
@@ -91,7 +86,7 @@ function TaskRows({
   list,
   listId,
   places
-}: TasksListProps & { listId: string; places: Map<string, TaskListPlace> }) {
+}: TasksListProps & { listId: string; places: TaskListPlaces }) {
   const styles = useThemedStyles(stylesSheet)
   const {
     colorScheme,
@@ -123,21 +118,22 @@ function TaskRows({
     tasksView,
     workspaceFor
   } = model
-  // Back on a tab, its list opens where it was left.
-  const [left] = useState(() => {
-    const place = places.get(tasksView)
-    return place?.listId === listId ? place : { listId, y: 0, rows: 0 }
-  })
-  const [restoring, setRestoring] = useState(left.y > 0)
   const [rows] = useState<ListRows>(() => new Map())
-  const [scrolled, setScrolled] = useState(left.y > AT_TOP)
+  const place = useTaskListPlace({
+    places,
+    tab: tasksView,
+    listId,
+    list,
+    entries: model.displayedEntries,
+    filling: githubListPending
+  })
   const { touched, touchProps, keepTouched } = useListTouched()
   const admitRepoSortPages = listsGitHub && tasksView !== 'for-you' && taskSort === 'repository'
   const admitForYouPages = tasksView === 'for-you'
   // Keep steady-anchor tracking on the watermarked list so kept older rows at the tail never block new pages.
   const steadyBaseEntries = useSteadyEntries(
     model.steadyBaseEntries,
-    { scrolled: scrolled && !restoring, touched: touched && !restoring },
+    { scrolled: place.scrolled, touched },
     admitRepoSortPages
       ? {
           admitGitHubPage: githubPaginationLoading && !refreshing && !loading,
@@ -161,16 +157,6 @@ function TaskRows({
       ...model.keptOtherEntries.filter((entry) => !steady.has(entry.key))
     ]
   }, [model.keptOtherEntries, steadyBaseEntries])
-  // Before each frame until GitHub's kept rows are in: the other sources' rows alone can be too short.
-  useLayoutEffect(() => {
-    if (restoring) {
-      list.current?.scrollToOffset({ offset: left.y, animated: false })
-      setRestoring(githubListPending)
-      // A list that got shorter can end up at its top, with no scroll to say so.
-      const reached = list.current?.getScrollResponder()?.getNativeScrollRef()?.scrollTop
-      setScrolled((reached ?? left.y) > AT_TOP)
-    }
-  }, [displayedEntries, githubListPending, left, list, restoring])
   const openItem = useCallback(
     (item: TaskItem) => {
       if (item.provider === 'gitlabTodo') {
@@ -232,26 +218,16 @@ function TaskRows({
       style={styles.list}
       {...touchProps}
       onTouchStart={() => {
-        setRestoring(false)
+        place.stopRestoring()
         touchProps.onTouchStart()
       }}
     >
       <FlatList
         ref={list}
-        initialNumToRender={Math.max(FIRST_ROWS, left.rows)}
-        onScroll={({ nativeEvent: { contentOffset, contentSize, layoutMeasurement } }) => {
-          if (restoring) {
-            return
-          }
+        initialNumToRender={place.initialNumToRender}
+        onScroll={(event) => {
           keepTouched()
-          setScrolled(contentOffset.y > AT_TOP)
-          const reach =
-            (contentOffset.y + layoutMeasurement.height) / Math.max(1, contentSize.height)
-          places.set(tasksView, {
-            listId,
-            y: contentOffset.y,
-            rows: Math.ceil(Math.min(1, reach) * displayedEntries.length) + FIRST_ROWS
-          })
+          place.onScroll(event)
         }}
         scrollEventThrottle={100}
         data={displayedEntries}
@@ -298,7 +274,7 @@ function TaskRows({
         }
         renderItem={renderEntry}
       />
-      <ListMoves rows={rows} data={displayedEntries} still={restoring} />
+      <ListMoves rows={rows} data={displayedEntries} still={place.restoring} />
     </View>
   )
 }
