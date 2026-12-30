@@ -1,6 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { codexDestinationAccountKey } from '@/components/status-bar/accounts/codex-restart-status-summary'
+import { isForeignMachineCodexPtyId } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
 import { useAppStore } from '@/store/index'
 import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { getNotificationWorkspaceLabels } from '@/attention/notification-workspace-labels'
@@ -8,9 +9,12 @@ import { isCodexForegroundProcess } from '@/lib/agent-session/accounts/codex/cod
 import { collectScopedCodexPanes } from '@/lib/agent-session/accounts/codex/codex-pane-scan'
 import { inspectRuntimeTerminalProcess } from '@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspection'
 import { resolveWorktreeExecutionHostPlatform } from '@/runtime/hosts/platform/execution-host-facts'
+import type { AppState } from '@/store/types'
 import type { CodexRestartConsent } from '@/store/terminals/terminal-contracts'
+import { getCommandTokenPathBasename } from '#shared/shell/command-resolution/command-token-scanner'
 import { isShellProcess } from '#shared/agent-status/process/shell-process-detection'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
 
@@ -25,21 +29,37 @@ const clearedAtByPtyId = new Map<string, number>()
 /** Another program, only when the host read the foreground group's command lines and none is Codex. */
 export function otherProgramInFront(
   { foregroundProcess, foregroundProcessEvidence: evidence }: TerminalProcessInspection,
-  platform: NodeJS.Platform | null
+  platform: NodeJS.Platform | null,
+  startedShell?: string | null
 ): OtherProgram | null {
   if (evidence?.verdict !== 'live' || isCodexForegroundProcess(foregroundProcess)) {
     return null
   }
-  if (foregroundProcess && !isShellProcess(foregroundProcess)) {
+  const { fence } = evidence
+  // The terminal's own shell is in front, whatever it is called.
+  if (fence.platform === 'posix' && fence.foregroundPgid === fence.shellPid) {
+    return null
+  }
+  // macOS starts terminals under `login`, so there only the name tells the shell from its job.
+  const isShell =
+    !foregroundProcess ||
+    isShellProcess(foregroundProcess) ||
+    (platform !== 'linux' &&
+      getCommandTokenPathBasename(startedShell ?? '') === foregroundProcess.replace(/^-/, ''))
+  if (!isShell) {
     return { program: foregroundProcess }
   }
-  // macOS starts terminals under `login`, so there a bare prompt looks like a shell's job.
-  const { fence } = evidence
-  return platform === 'linux' &&
-    fence.platform === 'posix' &&
-    fence.foregroundPgid !== fence.shellPid
-    ? { program: null }
-    : null
+  return platform === 'linux' && fence.platform === 'posix' ? { program: null } : null
+}
+
+/** The shell Orca started, where this computer owns the terminal; other hosts do not say. */
+function startedShellOf(state: AppState, tab: TerminalTab, ptyId: string): string | null {
+  return isForeignMachineCodexPtyId(ptyId)
+    ? null
+    : tab.shellOverride ||
+        state.settings?.terminalDefaultShell?.trim() ||
+        window.api?.platform?.get?.().shell ||
+        null
 }
 
 /** The terminals whose notice stays unanswered and names the same account until `stop`. */
@@ -70,7 +90,8 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
   const held: (OtherProgram & { worktreeId: string })[] = []
   const heldPtyIds = new Set<string>()
   await Promise.all(
-    collectScopedCodexPanes(state, new Set(ptyIds)).map(async ({ ptyId, tab: { worktreeId } }) => {
+    collectScopedCodexPanes(state, new Set(ptyIds)).map(async ({ ptyId, tab }) => {
+      const { worktreeId } = tab
       const host = resolveWorktreeExecutionHostPlatform(
         state,
         state.runtimeStatusByEnvironmentId,
@@ -84,7 +105,7 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
           ? null
           : await withTimeout(
               inspectRuntimeTerminalProcess(ptyId).then((read) =>
-                otherProgramInFront(read, platform)
+                otherProgramInFront(read, platform, startedShellOf(state, tab, ptyId))
               ),
               ANSWER_TIMEOUT_MS,
               null
@@ -100,7 +121,14 @@ export async function pickRestartableCodexPanes(ptyIds: readonly string[]): Prom
   }
   // Kept, replaced, closed, switched or already restarting meanwhile: the click no longer applies.
   const free = ptyIds.filter((ptyId) => !heldPtyIds.has(ptyId) && click.valid.has(ptyId))
-  free.forEach((ptyId) => clearedAtByPtyId.set(ptyId, Date.now()))
+  const now = Date.now()
+  // Expired and missing mean the same; restarts of unopened terminals never read their entry.
+  for (const [ptyId, clearedAt] of clearedAtByPtyId) {
+    if (now - clearedAt > CLEARANCE_MS) {
+      clearedAtByPtyId.delete(ptyId)
+    }
+  }
+  free.forEach((ptyId) => clearedAtByPtyId.set(ptyId, now))
   return free
 }
 

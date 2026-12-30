@@ -9,6 +9,7 @@ import {
   type ProxyUrlFailureCode
 } from '../../../../../../shared/network/network-proxy'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { cn } from '@/lib/class-names'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { Button } from '../../../ui/button'
@@ -227,16 +228,15 @@ export function AdvancedNetworkSettingsSection({
     }
   }
 
-  useSaveBeforeWindowClose(httpProxyUrlDraft, async () => {
-    if (httpProxyUrlDraft !== (settings.httpProxyUrl ?? '')) {
-      await commitHttpProxyUrl()
-    }
-  })
-  useSaveBeforeWindowClose(httpProxyBypassRulesDraft, async () => {
-    if (httpProxyBypassRulesDraft !== (settings.httpProxyBypassRules ?? '')) {
-      await commitHttpProxyBypassRules()
-    }
-  })
+  const saveUrl = httpProxyUrlDraft === (settings.httpProxyUrl ?? '') ? null : commitHttpProxyUrl
+  useSaveOnClose(saveUrl)
+  useSaveBeforeWindowClose(httpProxyUrlDraft, async () => saveUrl?.())
+  const saveBypassRules =
+    httpProxyBypassRulesDraft === (settings.httpProxyBypassRules ?? '')
+      ? null
+      : commitHttpProxyBypassRules
+  useSaveOnClose(saveBypassRules)
+  useSaveBeforeWindowClose(httpProxyBypassRulesDraft, async () => saveBypassRules?.())
 
   return (
     <SearchableSetting

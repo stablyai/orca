@@ -195,6 +195,11 @@ export async function handleDesktopHostAction(
   if (parsed.op === 'shownVisibleWindow') {
     return Boolean(await hasShownVisibleWindow())
   }
+  if (parsed.op === 'resetMacFolderAccess') {
+    const { resetAndPromptMacFolderAccess } =
+      await import('../../daemon/permissions/daemon-folder-access-reset')
+    return resetAndPromptMacFolderAccess(parsed.cwdClass, parsed.canonicalPath, signal)
+  }
   if (parsed.op === 'trash') {
     try {
       await shell.trashItem(parsed.path)
@@ -209,6 +214,12 @@ export async function handleDesktopHostAction(
   }
   if (parsed.op === 'jiraGrant') {
     onJiraGrants?.(parsed.grants)
+    return null
+  }
+  if (parsed.op === 'notificationEvent') {
+    const { receiveNotificationEvent } =
+      await import('../notifications/backend-notification-bridge')
+    receiveNotificationEvent(parsed.event)
     return null
   }
   if (parsed.op === 'settingsSnapshot') {

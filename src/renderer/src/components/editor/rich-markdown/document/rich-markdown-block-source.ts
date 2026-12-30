@@ -4,6 +4,7 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays, type ChangeObject } from 'diff'
+import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
 import { joinsParagraphs, misplacesText } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -48,6 +49,7 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
       (deadline ??= performance.now() + MERGE_DIFF_TIME_LIMIT_MS) - performance.now()
     const unsplit = parse(editor, context, toLf(originalSource))
     const original = splitSoftBreakParagraphs(unsplit)
+    keepLoadedCodeEmphasis(original)
     const baseCanonical = context.serialize(original)
     if (edited === baseCanonical) {
       return originalSource

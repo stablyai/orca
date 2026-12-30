@@ -1,3 +1,4 @@
+import { comparableCodexLane } from '#shared/agent-accounts/codex/codex-selection-lane'
 import { awaitsCodexRestartAnswer } from '@/components/terminal-pane/account-restart/codex-restart-notice-state'
 import { canRestartCodexPane } from '@/components/terminal-pane/account-restart/codex-restart-availability'
 import { isLocalCodexSelectionLaneKey } from '@/lib/agent-session/accounts/codex-pane-selection-lane'
@@ -50,7 +51,7 @@ export function resolveCodexBulkRuntimeLaneKey(
   ptyId: string,
   noticeLaneKey?: string
 ): string | null {
-  const laneKey = noticeLaneKey?.trim()
+  const laneKey = comparableCodexLane(noticeLaneKey?.trim() ?? '')
   if (!laneKey) {
     return null
   }

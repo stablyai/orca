@@ -22,11 +22,8 @@ import type { WorktreeJumpPaletteController } from './use-worktree-jump-palette-
 import { PaletteList, WorktreeJumpPaletteEntry } from './rows/worktree-jump-palette-entry'
 import { WorktreeJumpPaletteLoadingSkeleton } from './rows/worktree-jump-palette-loading-skeleton'
 import { usePaletteKeyboardSelectionReveal } from './selection/use-palette-keyboard-selection-reveal'
-import {
-  FooterKey,
-  PaletteRetryButton,
-  PaletteState
-} from './rows/worktree-jump-palette-row-content'
+import { FooterKeyHint } from '@/components/ui/footer-key-hint'
+import { PaletteRetryButton, PaletteState } from './rows/worktree-jump-palette-row-content'
 import {
   getWorktreeJumpPaletteEmptyState,
   getWorktreeJumpPaletteResultCount
@@ -310,37 +307,39 @@ export function WorktreeJumpPaletteSurface({
             </span>
           ) : null}
           <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-            <FooterKey compact>
+            <FooterKeyHint compact>
               {t('auto.components.WorktreeJumpPalette.f65d992a11', 'Enter')}
-            </FooterKey>
+            </FooterKeyHint>
             <span>{t('auto.components.WorktreeJumpPalette.45def60329', 'Open')}</span>
           </span>
           <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-            <FooterKey compact>
+            <FooterKeyHint compact>
               {t('auto.components.WorktreeJumpPalette.66b5a67bee', 'Esc')}
-            </FooterKey>
+            </FooterKeyHint>
             <span>{t('auto.components.WorktreeJumpPalette.75499e01d9', 'Close')}</span>
           </span>
           <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-            <FooterKey compact>↑↓</FooterKey>
+            <FooterKeyHint compact>↑↓</FooterKeyHint>
             <span>{t('auto.components.WorktreeJumpPalette.ac037cfac2', 'Move')}</span>
           </span>
           {scoped ? (
             <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-              <FooterKey compact>⌫</FooterKey>
+              <FooterKeyHint compact>⌫</FooterKeyHint>
               <span>{t('bots.palette.showEverything', 'Show everything')}</span>
             </span>
           ) : (
             <>
               {hasPaletteFilterChoices(controller.filterModel) ? (
                 <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-                  <FooterKey compact>{t('worktreeJumpPalette.filter.tabKey', 'Tab')}</FooterKey>
+                  <FooterKeyHint compact>
+                    {t('worktreeJumpPalette.filter.tabKey', 'Tab')}
+                  </FooterKeyHint>
                   <span>{t('worktreeJumpPalette.filter.label', 'Filter')}</span>
                 </span>
               ) : null}
               {botsEnabled ? (
                 <span className="inline-flex items-center gap-[3px] whitespace-nowrap">
-                  <FooterKey compact>@</FooterKey>
+                  <FooterKeyHint compact>@</FooterKeyHint>
                   <span>{t('bots.palette.footerBots', 'Bots')}</span>
                 </span>
               ) : null}
