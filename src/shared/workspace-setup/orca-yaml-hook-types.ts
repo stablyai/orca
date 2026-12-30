@@ -14,6 +14,8 @@ export type OrcaProjectCommand = {
 }
 
 export type OrcaHooks = {
+  icon?: string // A lucide: name or a repository-relative image path
+  badgeColor?: string
   scripts: {
     setup?: string // Runs after worktree is created
     initialize?: string // Runs on fresh checkout / cloud snapshot build

@@ -5,6 +5,7 @@ import { faviconUrlFromWebsite, type RepoIcon } from '#shared/repository/appeara
 import { resolveFilesystemRouteForHost } from '../providers/execution-host-provider-dispatch'
 import { detectGitRemoteIdentity } from '../workspaces/catalog/repo-git-remote-identity'
 import { detectRepoFileIcon, readLocalIconFile } from './repo-icon-file-detection'
+import { readDeclaredRepoAppearance } from './repo-appearance-declaration'
 
 const WEBSITE_HOSTS_TO_SKIP = new Set([
   'github.com',
@@ -78,8 +79,17 @@ export async function detectRepoLocalMetadata({
     kind === 'git'
       ? await detectGitRemoteIdentity(repoPath, executionHostId, { hostGit: true })
       : null
-  const repoIcon = await detectRepoLocalIcon(repoPath, executionHostId)
+  const appearance = await (async () => {
+    try {
+      const route = resolveFilesystemRouteForHost(executionHostId)
+      return route.kind === 'local' ? await readDeclaredRepoAppearance(repoPath) : {}
+    } catch {
+      return {}
+    }
+  })()
+  const repoIcon = appearance.repoIcon ?? (await detectRepoLocalIcon(repoPath, executionHostId))
   return {
+    ...appearance,
     ...(repoIcon ? { repoIcon } : {}),
     ...(gitRemoteIdentity ? { gitRemoteIdentity } : {})
   }
