@@ -172,13 +172,11 @@ export function MobileTasksItemDetailContent({
     detailLoading,
     detailPayload,
     itemCommentDraft,
-    linearCommentDraft,
     mutatingStatus,
     renderCommentComposer,
     renderDetailCommentGroup,
     requestDetailRefresh,
-    setItemCommentDraft,
-    setLinearCommentDraft
+    setItemCommentDraft
   } = model
   if (!actionItem) {
     return null
@@ -277,8 +275,8 @@ export function MobileTasksItemDetailContent({
           : null}
         {detailPayload.provider === 'linear' && actionItem.provider === 'linear'
           ? renderCommentComposer({
-              value: linearCommentDraft,
-              onChangeText: setLinearCommentDraft,
+              value: itemCommentDraft,
+              onChangeText: setItemCommentDraft,
               disabled: mutatingStatus,
               onSubmit: () => void addLinearComment(actionItem)
             })
