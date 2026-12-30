@@ -89,9 +89,9 @@ function addCwdScopeVariant(
   }
 }
 
-// Keep legacy trimmed comparisons as well as the literal path; never weaken an existing refusal.
+// Win32 drops trailing spaces from a start folder, so both spellings can name one there; POSIX keeps them apart.
 function cwdPathVariants(rawPath: string): readonly string[] {
-  const trimmed = rawPath.trim()
+  const trimmed = process.platform === 'win32' ? rawPath.trim() : rawPath
   return rawPath === trimmed ? [rawPath] : [rawPath, trimmed]
 }
 
@@ -116,9 +116,7 @@ export async function cwdScopeKeys(
         (await realpath(variant).catch(() => null)) ??
         (canonical !== variant ? await realpath(canonical).catch(() => null) : null)
       if (resolved) {
-        for (const resolvedVariant of cwdPathVariants(resolved)) {
-          addCwdScopeVariant(provider, canonicalizePathInput(resolvedVariant), keys)
-        }
+        addCwdScopeVariant(provider, canonicalizePathInput(resolved), keys)
       }
     }
   }
