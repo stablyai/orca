@@ -1,4 +1,3 @@
-import { toast } from 'sonner'
 import { resolveMrBaseErrorMessage } from '@/lib/workspace/creation/work-item/launch-work-item-direct-messages'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { GitLabMrStartPoint } from '../../../../../shared/worktree/types'
@@ -17,8 +16,7 @@ export async function resolveGitLabMrSubmit(
   linkedWorkItem: LinkedWorkItemSummary,
   repo: Repo,
   selection: SmartSourceSelection | null,
-  baseBranch: string | undefined,
-  isSubmissionCancelled: () => boolean
+  baseBranch: string | undefined
 ): Promise<PendingSmartGitHubSubmitResolution> {
   const picked =
     selection?.kind === 'gitlab-mr' &&
@@ -26,21 +24,23 @@ export async function resolveGitLabMrSubmit(
     selection.item.number === linkedWorkItem.number
       ? selection
       : null
-  const pending = picked?.pending
+  if (picked && !baseBranch) {
+    picked.failureReportedBySubmit = true
+  }
   let startPoint: GitLabMrStartPoint
   try {
-    startPoint = await (pending ??
+    startPoint = await (picked?.pending ??
       resolveGitLabMrStartPointForRepo({
         repoId: repo.id,
         target: ipcOrRuntimeTargetForHostId(getRepoExecutionHostId(repo)),
         mr: picked?.item ?? { number: linkedWorkItem.number }
       }))
   } catch (error) {
-    // An offline or deleted MR branch must not block Create; it keeps the composer's base. Say so only
-    // when that is the project default, which would pass for the MR's code. The picker reports its own lookup.
-    if (!pending && !baseBranch && !isSubmissionCancelled()) {
-      toast.error(resolveMrBaseErrorMessage(error))
+    // Without a chosen base, Create would pass the project default off as the MR's code.
+    if (!baseBranch) {
+      throw new Error(resolveMrBaseErrorMessage(error))
     }
+    console.warn(`Failed to resolve start point for MR !${linkedWorkItem.number}:`, error)
     return { kind: 'none' }
   }
   const { seedName, displayName } = getLinkedWorkItemWorkspaceName(linkedWorkItem)

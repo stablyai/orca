@@ -172,7 +172,6 @@ export function useComposerGroups(options: ComposerStateInput): ComposerGroups {
     asyncComposerState
   })
   const githubSubmitResolution = useGitHubSubmitResolution({
-    composerTargetStore,
     runtimeTargetSelection,
     sourceContextState,
     workspaceIdentityState,
