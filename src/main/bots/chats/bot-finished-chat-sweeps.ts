@@ -28,6 +28,7 @@ import {
   taskChatInUse,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
+import { settleReadHandoffsFrom } from '../../runtime/rpc/methods/orchestration/messaging/bot-handoff-settle'
 import { isHeldInChatTab } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
 import { createDeletedBotOrphanSweeper } from './bot-finished-chat-eligibility'
 
@@ -197,6 +198,9 @@ export async function closeFinishedBotChatsOnStart(
     const chat = bot
       ? closeableBotChat(runtime, host, bot, reader, sessionId, why, teammateTabs)
       : null
+    if (chat) {
+      await settleReadHandoffsFrom(runtime, chat.sessionId)
+    }
     if (
       bot
         ? !chat ||

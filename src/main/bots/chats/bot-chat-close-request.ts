@@ -30,6 +30,7 @@ import { isThreadLinkedChat, sideChatOwesNothingSync } from './bot-finished-chat
 import { hasQueuedRecoverableSubmission } from './bot-finished-chat-eligibility'
 import { sideChatBoundAutomations } from '../runs/bot-side-chat-handover'
 import { savedSessionId } from '../../runtime/agent-session/lifecycle/saved-structured-agent-session-restoration'
+import { settleReadHandoffsFrom } from '../../runtime/rpc/methods/orchestration/messaging/bot-handoff-settle'
 import { chatPersonOf } from '../team-share/chat-tab-person'
 
 const WORKING = 'It is working, has a message waiting, or waits for an answer.'
@@ -134,6 +135,7 @@ export async function closeBotChatOnRequest(
   if (place(sessionId) === 'closed') {
     return { chatId, title, status: 'already-closed' }
   }
+  await settleReadHandoffsFrom(runtime, sessionId)
   const reason = keptOpenBecause()
   if (reason) {
     return refused(reason)

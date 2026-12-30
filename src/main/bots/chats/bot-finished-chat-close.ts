@@ -38,6 +38,7 @@ import {
   hasQueuedRecoverableSubmission,
   isProtectedBackgroundRun
 } from './bot-finished-chat-eligibility'
+import { settleReadHandoffsFrom } from '../../runtime/rpc/methods/orchestration/messaging/bot-handoff-settle'
 import { sideChatOwesNoRunsOrAutomations } from '../runs/bot-side-chat-handover'
 
 export type FinishedBotChatCloseReason = 'task' | 'quiet'
@@ -202,11 +203,11 @@ export async function closeFinishedBotChat(
     return false
   }
   const chat = closeableBotChat(runtime, host, bot, store, chatId, why, teammateTabs)
-  if (
-    !chat ||
-    (why === 'quiet' && hostNow(host) - chat.lastActivityAt < QUIET_BOT_CHAT_CLOSE_MS) ||
-    !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds)
-  ) {
+  if (!chat || (why === 'quiet' && hostNow(host) - chat.lastActivityAt < QUIET_BOT_CHAT_CLOSE_MS)) {
+    return false
+  }
+  await settleReadHandoffsFrom(runtime, chat.sessionId)
+  if (!sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds)) {
     return false
   }
   return closeIdleFinishedChat(runtime, host, bot, store, chat, why)

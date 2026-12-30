@@ -79,12 +79,12 @@
 1 src/main/backend/runtime-metadata-cleanup.ts # one-shot: clears this runtime's metadata file at the end of shutdown (the desktop does the same on quit)
 1 src/main/bots/access/bot-access-request-watch.ts
 2 src/main/bots/chat-tree/bot-chat-tree-host.ts
-1 src/main/bots/chats/bot-chat-close-request.ts
+2 src/main/bots/chats/bot-chat-close-request.ts # indexed reads of one chat's open handoffs, in the orchestration DB the caller already reads synchronously, before a bot chat closes or as its turn ends
 4 src/main/bots/chats/bot-chat-replacement.ts
 2 src/main/bots/chats/bot-chat-search-host.ts
 2 src/main/bots/chats/bot-chat-session.ts
-4 src/main/bots/chats/bot-finished-chat-close.ts
-4 src/main/bots/chats/bot-finished-chat-sweeps.ts
+5 src/main/bots/chats/bot-finished-chat-close.ts # indexed reads of one chat's open handoffs, in the orchestration DB the caller already reads synchronously, before a bot chat closes or as its turn ends
+5 src/main/bots/chats/bot-finished-chat-sweeps.ts # indexed reads of one chat's open handoffs, in the orchestration DB the caller already reads synchronously, before a bot chat closes or as its turn ends
 1 src/main/bots/chats/bot-launch-sync.ts
 1 src/main/bots/chats/bot-mail-chat.ts
 1 src/main/bots/chats/bot-own-chat-panes.ts
@@ -97,7 +97,7 @@
 5 src/main/bots/items/bot-items-linked-worker-states.ts # single-row WITHOUT ROWID revision read replacing PRAGMA data_version to skip unrelated external commits
 1 src/main/bots/look-around/bot-look-around-store.ts
 11 src/main/bots/requests/bot-replaced-home-requests.ts
-2 src/main/bots/runs/bot-side-chat-active-runs.ts
+3 src/main/bots/runs/bot-side-chat-active-runs.ts # indexed reads of one chat's open handoffs, in the orchestration DB the caller already reads synchronously, before a bot chat closes or as its turn ends
 13 src/main/bots/runs/bot-side-chat-handover.ts
 1 src/main/bots/shared-with-me/shared-bot-host-store.ts # per pairing or held-message change writeSecureFileAsync keeps only its renameSync, as bot-share-device-store does
 1 src/main/bots/sharing/bot-package-apply.ts
@@ -1339,11 +1339,12 @@
 5 src/main/runtime/rpc/methods/orchestration/gates/gates.ts
 2 src/main/runtime/rpc/methods/orchestration/messaging/agent-question-notices.ts
 4 src/main/runtime/rpc/methods/orchestration/messaging/ask-methods.ts
-1 src/main/runtime/rpc/methods/orchestration/messaging/bot-handoff-end.ts
+2 src/main/runtime/rpc/methods/orchestration/messaging/bot-handoff-end.ts # indexed reads of one chat's open handoffs, in the orchestration DB the caller already reads synchronously, before a bot chat closes or as its turn ends
+7 src/main/runtime/rpc/methods/orchestration/messaging/bot-handoff-settle.ts # indexed reads of one chat's open handoffs, in the orchestration DB the caller already reads synchronously, before a bot chat closes or as its turn ends
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-question-notices.ts
 3 src/main/runtime/rpc/methods/orchestration/messaging/bot-recipient.ts
 3 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-answer.ts
-11 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-outcome.ts # one savepoint per dropped question, around orchestration DB writes that were already synchronous, so the read and its take commit together
+13 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-outcome.ts # one savepoint per dropped question, around orchestration DB writes that were already synchronous, so the read and its take commit together
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-send.ts
 4 src/main/runtime/rpc/methods/orchestration/messaging/bot-request-sender-notice.ts # one savepoint around orchestration DB writes that were already synchronous, so an answer or notice and its mail commit together
 1 src/main/runtime/rpc/methods/orchestration/messaging/bot-status-note.ts

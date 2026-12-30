@@ -30,6 +30,7 @@ import { chatHandles, sessionMailboxes } from './bot-status-waiting-ask'
 import { hasDeliverableFollowUpMail } from '../../../../orchestration/mailbox/questions/question-reconcile'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { botChatWorking, closeEndedHandoffs } from './bot-handoff-end'
+import { settleReadHandoffsFrom, settleReadHandoffsTo } from './bot-handoff-settle'
 
 export {
   botAnswerOf,
@@ -193,6 +194,8 @@ async function settleBotRequests(
       turnMailIds,
       inheritsRuns
     })
+    await settleReadHandoffsFrom(runtime, sessionId)
+    await settleReadHandoffsTo(db, bot.id, { sessionId, turnId, reads, requestIds, turnMailIds })
   }
   // Questions are decided by the question reconciler (mailbox/questions), from who took them.
   const open = requestIds.flatMap((id) => {

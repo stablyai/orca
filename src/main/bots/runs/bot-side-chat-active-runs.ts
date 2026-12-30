@@ -99,15 +99,11 @@ const OPEN_QUESTION_SQL = `SELECT br.message_id AS id, br.to_bot_id AS toBotId, 
   WHERE obr.from_handle ${J}
   ORDER BY m.sequence`
 
-/** Open peer questions/handoffs sent from the chat's own address; Run-sent ones follow the Run. */
-export function readSideChatOpenQuestions(
-  db: OrchestrationDb | null,
-  fromIds: readonly OrcaSessionId[]
+/** Open questions and handoffs sent from these addresses, oldest first. */
+export function readOpenRequestsFrom(
+  db: OrchestrationDb,
+  handles: readonly string[]
 ): SideChatOpenQuestion[] {
-  if (!db) {
-    return []
-  }
-  const handles = fromIds.map((id) => formatOrcaSessionAddress(id))
   return db.db
     .prepare(OPEN_QUESTION_SQL)
     .all(JSON.stringify(handles))
@@ -122,6 +118,13 @@ export function readSideChatOpenQuestions(
       return [{ id, to, subject: clipTitle(strCol(row, 'subject')) }]
     })
 }
+
+/** Open peer questions/handoffs sent from the chat's own address; Run-sent ones follow the Run. */
+export const readSideChatOpenQuestions = (
+  db: OrchestrationDb | null,
+  fromIds: readonly OrcaSessionId[]
+): SideChatOpenQuestion[] =>
+  db ? readOpenRequestsFrom(db, fromIds.map(formatOrcaSessionAddress)) : []
 
 const fmtQuestion = (q: SideChatOpenQuestion) =>
   q.subject ? `to ${q.to} "${q.subject}"` : `to ${q.to}`

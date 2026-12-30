@@ -9,6 +9,7 @@ import {
   formatOrcaSessionAddress,
   type OrcaSessionId
 } from '../../../shared/agent-session/identity/orca-session-address'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import {
@@ -20,6 +21,7 @@ import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import type { RpcContext } from '../../runtime/rpc/core'
+import { settleBotRequestTurn } from '../../runtime/rpc/methods/orchestration/messaging/bot-request-outcome'
 import { BOT_CHATS_CLOSE_METHOD } from '../../runtime/rpc/methods/bots/chats/chats-close'
 import { BotItemWriteRevisions } from '../items/bot-item-write-revisions'
 import { BotItemsStore } from '../items/bot-items-store'
@@ -41,6 +43,7 @@ import {
 
 const OTHER_HOME = testChatId(50)
 const MATE_CHAT = testChatId(51)
+const SENDER = testChatId(52)
 const MATE: BotRequestAsker = {
   kind: 'person',
   source: 'orca',
@@ -177,8 +180,82 @@ describe('orca bot chats close', () => {
       tabPeople,
       beforeTabGoes,
       close,
-      place
+      place,
+      runtime
     }
+  }
+
+  /** SENDER hands jobs to TASK_CHAT, which reads them; its turns and workers are set by hand. */
+  async function handingOver() {
+    const rigged = await setup()
+    const { r, d } = rigged
+    expect(await attachChat(r.host, SENDER, 'thread-sender')).toMatchObject({ ok: true })
+    await r.host.tabs.setSessionTabVisibility(SENDER, true)
+    const handoff = (id: string, from: OrcaSessionId, to: OrcaSessionId, answers?: string) => {
+      d.botRequests.admitBotRequest({
+        rootKey: id,
+        fromBotId: 'bot-2100',
+        toBotId: 'bot-2100',
+        purpose: 'handoff',
+        depth: 1,
+        record: JSON.stringify({
+          fromBotId: 'bot-2100',
+          fromBotName: 'Finish Bot',
+          toBotId: 'bot-2100',
+          toBotName: 'Finish Bot',
+          purpose: 'handoff',
+          depth: 1,
+          askers: [],
+          request: null,
+          conversation: null,
+          ...(answers ? { answersRequest: answers } : {})
+        }),
+        message: {
+          id,
+          from: formatOrcaSessionAddress(from),
+          to: formatOrcaSessionAddress(to),
+          subject: id,
+          type: 'handoff'
+        }
+      })
+      d.inbox.markAsReadAndDelivered([id], { kind: 'session', sessionId: to })
+      return id
+    }
+    const startWorker = () => {
+      const { id: runId } = d.runs.createRun({
+        objective: 'other work',
+        coordinatorHandle: null,
+        coordinatorPaneKey: null,
+        coordinatorOrcaSessionId: TASK_CHAT
+      })
+      const { dispatch } = d.workerStarts.createStartingWorkerDispatch({
+        creator: { kind: 'session', orcaSessionId: TASK_CHAT },
+        maxDepth: Number.MAX_SAFE_INTEGER,
+        taskId: d.tasks.createTask({ runId, spec: 'other work' }).id,
+        startOptions: {}
+      })
+      return () =>
+        d.db
+          .prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE id = ?")
+          .run(dispatch.id)
+    }
+    const turn = (turnId: string, state: 'running' | 'completed') =>
+      r
+        .journal()
+        .appendItem(
+          { provider: 'codex', threadId: 'thread', turnId, ordinal: 0 },
+          state === 'running'
+            ? { kind: 'turn', turnId, state }
+            : { kind: 'turn', turnId, state, outcome: 'success' },
+          {
+            fence: r.store.requireWritableRecord(TASK_CHAT).lease.runtimeFence,
+            turnScope: AGENT_JOURNAL_THREAD_SCOPE
+          }
+        )
+    const outcome = (id: string) => d.botRequestOutcomes.getBotRequestOutcome(id)
+    const mailTo = (id: OrcaSessionId) =>
+      d.inbox.getAllMessagesForHandle(formatOrcaSessionAddress(id)).map(({ subject }) => subject)
+    return { ...rigged, handoff, startWorker, turn, outcome, mailTo }
   }
 
   it('leaves every chat that is still needed open, and says why', async () => {
@@ -225,6 +302,57 @@ describe('orca bot chats close', () => {
       'already-closed'
     ])
     expect(place(TASK_CHAT)).toBe('closed')
+  })
+
+  it('closes a chat whose handoff was read and never answered, once nobody works on it or waits', async () => {
+    const { r, d, close, handoff, startWorker, turn, outcome, mailTo } = await handingOver()
+    const kept = ['It has running workers, unread mail or an unanswered request.']
+    const asked = handoff('asked', HOME, SENDER)
+    const passedOn = handoff('passed-on', SENDER, TASK_CHAT, asked)
+    const finishWorker = startWorker()
+    await turn('turn-1', 'running')
+    expect(await close([SENDER])).toEqual(kept)
+    await turn('turn-1', 'completed')
+    finishWorker()
+    // Whoever asked first still waits.
+    expect(await close([SENDER])).toEqual(kept)
+
+    d.botRequestOutcomes.recordBotAnswer(asked)
+    const finishAnother = startWorker()
+    expect(await close([SENDER])).toEqual(kept)
+    finishAnother()
+    await turn('turn-2', 'running')
+    expect(await close([SENDER])).toEqual(kept)
+    expect(outcome(passedOn)).toBeNull()
+
+    await turn('turn-2', 'completed')
+    await eventually(() => expect(r.host.readStatusSummary(TASK_CHAT)?.status).toBe('idle'))
+    expect(await close([SENDER])).toEqual(['closed'])
+    expect(mailTo(SENDER)).toEqual(['asked'])
+    // A late answer still counts.
+    expect(d.botRequestOutcomes.recordBotAnswer(passedOn)).toEqual({ posted: false })
+  })
+
+  it('ends a handoff an earlier turn left open, never one a newer turn works on', async () => {
+    const { runtime, handoff, startWorker, turn, outcome, mailTo } = await handingOver()
+    const ended = { outcome: 'success' } as const
+    const left = handoff('left', SENDER, TASK_CHAT)
+    const finishWorker = startWorker()
+    await turn('turn-1', 'completed')
+    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-1', ended)
+    expect(outcome(left)).toBeNull()
+
+    finishWorker()
+    await turn('turn-2', 'completed')
+    const next = handoff('next', SENDER, TASK_CHAT)
+    await turn('turn-3', 'running')
+    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-2', ended)
+    expect([left, next].map(outcome)).toEqual([null, null])
+
+    await turn('turn-3', 'completed')
+    await settleBotRequestTurn(runtime, TASK_CHAT, 'turn-3', ended)
+    expect(outcome(left)).toBe('unanswered')
+    expect(mailTo(SENDER)).toEqual([])
   })
 
   it('only closes the tab of a chat that answers another app, which still takes mail', async () => {
