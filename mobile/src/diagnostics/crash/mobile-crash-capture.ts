@@ -13,6 +13,7 @@ import {
 import { normalizeCrashStack } from './crash-stack-frames'
 import {
   formatMobileCrashReportText,
+  metricKitDetails,
   type MobileCrashEnvironment,
   type MobileCrashReportInput,
   type MobileCrashReport
@@ -97,7 +98,7 @@ export const mobileCrashStore = createMobileCrashStore({
 })
 
 /** What a thrown value says about itself; getters on it may throw. */
-export function crashErrorDetails(error: unknown): Record<string, unknown> {
+function crashErrorDetails(error: unknown): Record<string, unknown> {
   try {
     if (error instanceof Error) {
       return {
@@ -262,7 +263,8 @@ export function importNativeCrashes(): void {
             error_name: text(entry.name) ?? 'unknown',
             error_message: nativeCrashMessage(entry),
             native_stack: text(entry.stack),
-            thread: text(entry.thread)
+            thread: text(entry.thread),
+            ...(Platform.OS === 'ios' ? metricKitDetails(entry) : {})
           }
         })
       }

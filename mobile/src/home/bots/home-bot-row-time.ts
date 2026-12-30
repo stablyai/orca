@@ -45,7 +45,7 @@ function nextWaitFormatChangeAt(by: number, now: number): number {
 }
 
 /** Earliest timestamp `> now` at which `formatTimeAgo(ts, now, t)` produces a different label. */
-export function nextTimeAgoChangeAt(ts: number, now: number): number {
+function nextTimeAgoChangeAt(ts: number, now: number): number {
   const delta = now - ts
   if (delta < MINUTE_MS) {
     return ts + MINUTE_MS

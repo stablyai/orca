@@ -102,7 +102,7 @@ export type AgentChildWorkTurnStartedEvidence = {
 }
 
 /** Session loss settles live children with unknown outcome; retain settled records until the next user turn or parent removal. */
-export type AgentChildWorkSessionEndedEvidence = { type: 'session-ended'; observedAt: number }
+type AgentChildWorkSessionEndedEvidence = { type: 'session-ended'; observedAt: number }
 
 /** Remove work with no ending to report, such as exited commands; it must own no other record. */
 export type AgentChildWorkRemovedEvidence = {
