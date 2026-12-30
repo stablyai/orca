@@ -241,14 +241,17 @@ function outcomeRecord(
         record,
         { kind: 'waiting-for-host', migrationId: outcome.migrationId },
         now,
-        record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}
+        {
+          ...(record.oneMoreTryUsed ? { oneMoreTryUsed: 'cut-off' } : {}),
+          ...(record.userAsked ? {} : { lostMove: outcome.migrationId })
+        }
       )
     case 'done':
       return withWslMoveOrchestratorState(
         record,
         { kind: 'done', migrationId: outcome.migrationId },
         now,
-        { attempts: 0, oneMoreTryUsed: undefined, appVersion }
+        { attempts: 0, oneMoreTryUsed: undefined, lostMove: undefined, appVersion }
       )
   }
 }

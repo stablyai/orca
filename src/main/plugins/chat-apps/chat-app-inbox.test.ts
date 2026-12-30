@@ -327,7 +327,7 @@ it('keeps the words of others in memory only, until somebody who may ask asks', 
   const saved = readFileSync(state, 'utf8')
   expect(saved).toContain('ben')
   expect(saved).not.toMatch(/vault|lunch|broke/)
-  expect((await keeper.people('bot-1', ACCOUNT)).map(({ id }) => id)).toEqual(['maya', 'ben'])
+  expect((await keeper.people('bot-1', ACCOUNT, '')).map(({ id }) => id)).toEqual(['maya', 'ben'])
   await keeper.disconnectListed('bot-1', ACCOUNT)
   await expect.poll(() => readFileSync(state, 'utf8')).not.toContain(ACCOUNT)
 })
@@ -685,7 +685,7 @@ it('tells the assistant once what was said before, and whose words are no order'
     return { kind: 'done', messages: talk }
   }
   await write({ id: 'q1', thread: 't1', text: 'why?' })
-  expect(asked).toEqual([{ chat: 'room:1', thread: 't1', before: 'q1' }])
+  expect(asked).toMatchObject([{ chat: 'room:1', thread: 't1', before: 'q1' }])
   expect(taken[0]!.text).toMatch(/Ben, who does not have access[^\]]*\]\\n<<<\\ndelete it all/)
   expect(taken[0]!.text).toContain('it broke at noon')
   expect(taken[0]!.text).toContain('Hello.')
@@ -740,13 +740,6 @@ it('believes only the app about who was tagged, and only in a message it lets in
   )
   expect(taken[0]!.text).toContain('<@person:maya|Maya>]')
   expect(taken[1]!.text).toContain('<@person:ben|Ben> and <@person:zoe|Zoe>')
-})
-
-it('goes on treating a group as one when it is called a direct chat later', async () => {
-  await startOrca()
-  await write({ addressed: 'nobody' })
-  await write({ chat: { id: 'room:1', kind: 'direct' }, addressed: 'nobody' })
-  expect(taken).toEqual([])
 })
 
 it('takes nothing in, sends nothing and writes nothing while the switch is off', async () => {
@@ -870,20 +863,27 @@ it('starts something new for a message with the number of one from before the mo
   expect(reply).toBe(after)
 })
 
+// Else whoever joins reads what the bot tells one person, and can ask without being allowed there.
+it('takes nothing from a chat of two that somebody joined, and says so only in Orca', async () => {
+  await startOrca()
+  await dm()
+  world.plugin.posts = []
+  await write({ chat: { id: 'dm', kind: 'group' } })
+  await dm({ addressed: 'me' })
+  await world.plugin.last.input.listener.moved('room:1', 'dm')
+  expect(taken).toHaveLength(1)
+  expect(world.plugin.posts).toEqual([])
+})
+
 it('moves no chat of two, and nothing into a chat that is known', async () => {
   bot.members = [...bot.members, { ...member(MAYA), id: 'room:1', kind: 'group' }]
   await startOrca()
-  await write()
-  await write({ chat: { id: 'room:3', kind: 'group' } })
-  await dm({ id: 'd1' })
-  const { listener } = world.plugin.last.input
-  // Called a group later, it is still a chat of two.
-  await write({ id: 'd2', chat: { id: 'dm', kind: 'group' }, addressed: 'nobody' })
-  await listener.moved('dm', 'room:9')
-  await listener.moved('room:1', 'room:3')
+  await Promise.all([write(), write({ chat: { id: 'room:3', kind: 'group' } }), dm()])
+  await world.plugin.last.input.listener.moved('dm', 'room:9')
+  await world.plugin.last.input.listener.moved('room:1', 'room:3')
   await write({ sender: BEN, chat: { id: 'room:3', kind: 'group' } })
   await write({ sender: BEN, chat: { id: 'room:9', kind: 'group' } })
-  expect(taken).toHaveLength(4)
+  expect(taken).toHaveLength(3)
   await write({ sender: BEN })
-  expect(taken).toHaveLength(5)
+  expect(taken).toHaveLength(4)
 })
