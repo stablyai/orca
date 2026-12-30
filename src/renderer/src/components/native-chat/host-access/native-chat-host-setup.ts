@@ -7,9 +7,7 @@ import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   useAppStoreWithHostStatuses,
-  useAppStoreWithHostStatusesWhen,
-  useRuntimeHostStatusSelector,
-  useRuntimeStatusesViewSelector
+  useRuntimeHostStatusSelector
 } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
@@ -173,7 +171,7 @@ function useNativeChatSignIn(
     if (!platform) {
       return null
     }
-    return (
+    const hostShell =
       resolveHostAgentStartupShell({
         platform,
         isRemote: input.target.kind !== 'local',
@@ -184,7 +182,13 @@ function useNativeChatSignIn(
         gitBashAvailable:
           input.target.kind === 'local' ? readLocalGitBashAvailability() : status?.gitBashAvailable
       }) ?? (platform === 'win32' ? null : 'posix')
-    )
+    // The host's shell setting can name a Windows shell while the workspace's terminals run in WSL.
+    return hostShell !== 'posix' &&
+      !isTuiAgent(input.agent) &&
+      input.worktreeId !== null &&
+      nativeChatSignInRunsInWsl(s, statuses, input.target, input.worktreeId)
+      ? 'posix'
+      : hostShell
   })
   // agy signs in from Orca, so its terminal command (`system`) never runs from here.
   const antigravity = useNativeChatAgySignIn(
@@ -241,18 +245,7 @@ function useNativeChatSignIn(
       : remoteCustomLogin?.key === remoteLoginKey
         ? remoteCustomLogin.tokens
         : null
-  // The host's shell setting can name a Windows shell while the workspace's terminals run in WSL.
-  const customLoginRunsInWsl = useAppStoreWithHostStatusesWhen(
-    customLoginTokens !== null && shell !== 'posix',
-    (s, statuses) =>
-      input.worktreeId !== null &&
-      nativeChatSignInRunsInWsl(s, statuses, input.target, input.worktreeId),
-    false
-  )
-  const customLoginCommand = customAgentSignInCommand(
-    customLoginTokens,
-    customLoginRunsInWsl ? 'posix' : shell
-  )
+  const customLoginCommand = customAgentSignInCommand(customLoginTokens, shell)
   const customLoginDisplayCommand = customLoginTokens
     ? formatCustomAcpArgsText(customLoginTokens)
     : null
@@ -288,7 +281,7 @@ function useNativeChatInstall(
   const environmentId = input.target.kind === 'environment' ? input.target.environmentId : null
   const command = agentSessionInstallCommand(
     input.agent,
-    useRuntimeStatusesViewSelector((statuses) =>
+    useAppStoreWithHostStatuses((_s, statuses) =>
       environmentId ? runtimeHostPlatform(statuses, environmentId) : getRendererAppPlatform()
     )
   )
