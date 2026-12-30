@@ -155,17 +155,21 @@ export function useMobileTasksWorkspaceCreateProjection(
       })),
     [repoHostLabels, workspaceRepos, styles]
   )
-  const openWorkspaceCreate = useCallback((item: ActionableTaskItem, repoIdOverride?: string) => {
-    const suggestedName = taskWorkspaceSuggestedName(item)
-    updateForm({
-      ...CLOSED_WORKSPACE_FORM,
-      target: { item, ...(repoIdOverride ? { repoIdOverride } : {}) },
-      name: suggestedName,
-      lastAutoName: suggestedName
-    })
-    setOrcaYamlTrustPrompt(null)
-    setError('')
-  }, [])
+  const { jiraIssueKeyCasing } = runtimeTaskSettings
+  const openWorkspaceCreate = useCallback(
+    (item: ActionableTaskItem, repoIdOverride?: string) => {
+      const suggestedName = taskWorkspaceSuggestedName(item, jiraIssueKeyCasing)
+      updateForm({
+        ...CLOSED_WORKSPACE_FORM,
+        target: { item, ...(repoIdOverride ? { repoIdOverride } : {}) },
+        name: suggestedName,
+        lastAutoName: suggestedName
+      })
+      setOrcaYamlTrustPrompt(null)
+      setError('')
+    },
+    [jiraIssueKeyCasing]
+  )
   const startWorkspaceFor = useCallback(
     (item: ActionableTaskItem): void => {
       // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
