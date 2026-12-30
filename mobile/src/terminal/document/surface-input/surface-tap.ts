@@ -9,7 +9,7 @@ import {
 import { oscLinkAtViewportPoint } from './osc-link-tap'
 import { viewportToCell } from '../viewport/viewport-cell'
 import type { ParsedFileLinkLocation } from '../../../../../src/shared/file-links/file-link-location'
-import { isWrittenAsFolder } from '../../../../../src/shared/terminal/links/terminal-file-link-line-suffix'
+import { isWrittenAsFolder } from '#shared/terminal/links/terminal-file-link-line-suffix'
 import {
   findTerminalFileLinksAtBufferPosition,
   findTerminalHttpLinkAtBufferPosition
