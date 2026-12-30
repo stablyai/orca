@@ -10,6 +10,7 @@ import {
 } from '../../../src/shared/bot-tools'
 import { botToolSignInUnreadable } from '../../../src/shared/bot-tool-sign-in'
 import { mcpMoveRemovesFrom } from '../../../src/shared/mcp-servers/mcp-servers'
+import { MobileSwitch } from '../components/controls/MobileSwitch'
 import { LIST_LEADING_INSET, ListRow } from '../components/list/ListGroup'
 import { PullDownMenu } from '../components/nav-bar/PullDownMenu'
 import { intlLocaleFor } from '../i18n/ui-intl-locale'
@@ -35,6 +36,9 @@ export function MobileMcpServerList(props: {
   problems: Readonly<Record<string, BotToolProblem>>
   agents: readonly string[] | null
   workspaceNames: ReadonlyMap<string, string> | null
+  useInAllBots?: boolean
+  useInAllBotsBusy?: boolean
+  onSetUseInAllBots?: (enabled: boolean) => void
   online: boolean
   onOpen: (server: PhoneMcpServer) => void
   onAdd: () => void
@@ -94,6 +98,26 @@ export function MobileMcpServerList(props: {
               onCopy={() => props.onCopy(entry)}
             />
           ))}
+        </SettingsSection>
+      ) : null}
+      {props.useInAllBots !== undefined && props.onSetUseInAllBots ? (
+        <SettingsSection
+          footer={t(
+            'mcpServers.useInAllBotsDescription',
+            'Turn on Your MCP servers for every bot on this host by default, including new bots. You can still override this per bot.'
+          )}
+        >
+          <ListRow
+            title={t('mcpServers.useInAllBots', 'Use in all bots')}
+            accessory={
+              <MobileSwitch
+                value={props.useInAllBots}
+                disabled={!props.online || props.useInAllBotsBusy === true}
+                accessibilityLabel={t('mcpServers.useInAllBots', 'Use in all bots')}
+                onValueChange={props.onSetUseInAllBots}
+              />
+            }
+          />
         </SettingsSection>
       ) : null}
     </>

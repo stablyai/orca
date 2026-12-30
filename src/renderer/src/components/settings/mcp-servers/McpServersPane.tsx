@@ -41,6 +41,7 @@ import { McpAddServerRow, McpDiscoveredRow, McpServerListRow } from './McpServer
 import { McpServerSignInDialog, type McpSignInServer } from './McpServerSignInDialog'
 import { McpServersAddDialog } from './McpServersAddDialog'
 import { McpEmptyHost } from './McpEmptyHost'
+import { McpUseInAllBotsGroup } from './McpUseInAllBotsGroup'
 import { showMcpServerChangeToast } from './mcp-server-change-toast'
 import { useMountedRef } from '@/hooks/useMountedRef'
 
@@ -70,8 +71,16 @@ export function McpServersPane({
   const confirm = useConfirmationDialog()
   const target = useStableMcpTarget(given)
   const mountedRef = useMountedRef()
-  const { list, discovered, problems, error, refreshing, checkingProblems, refresh } =
-    useMcpServers(target, true)
+  const {
+    list,
+    discovered,
+    problems,
+    error,
+    refreshing,
+    checkingProblems,
+    refresh,
+    applyUseInAllBots
+  } = useMcpServers(target, true)
   const agents = useMcpServerAgents(target)
   const { workspaces } = useMcpHostWorkspaces(target, list?.projectBoundBotHomeKeys)
   const [adding, setAdding] = useState(false)
@@ -395,6 +404,14 @@ export function McpServersPane({
           {firstRun ? null : foundGroup}
         </>
       )}
+      {list.useInAllBots !== undefined ? (
+        <McpUseInAllBotsGroup
+          target={target}
+          hostName={hostName}
+          enabled={list.useInAllBots}
+          onSaved={applyUseInAllBots}
+        />
+      ) : null}
       <McpServersAddDialog
         target={target}
         servers={list.servers}

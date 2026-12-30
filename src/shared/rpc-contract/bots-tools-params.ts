@@ -38,9 +38,9 @@ export const BotToolUpdate = lazyZodSchema(() =>
 
 export const BotToolTarget = lazyZodSchema(() => z.object({ ...Target, name: ToolName }))
 
-// Whether the bot's sessions also take its host's MCP server list.
+// Whether the bot's sessions also take its host's MCP server list; null clears its override to follow the host default.
 export const BotToolsSetHostMcpServers = lazyZodSchema(() =>
-  z.strictObject({ ...Target, enabled: z.boolean() })
+  z.strictObject({ ...Target, enabled: z.boolean().nullable() })
 )
 
 // The address a sign-in's browser ended on, for a host the browser couldn't reach.

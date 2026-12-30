@@ -70,12 +70,15 @@ export class ToolRelayFronts {
     /** The grants a daemon start holds for the agents it keeps, from each serve's reply. */
     private readonly adopt: (
       client: DaemonClient,
-      kept: readonly ToolRelayFrontKeptRelay[]
+      kept: readonly ToolRelayFrontKeptRelay[],
+      hostMcpDefault: boolean
     ) => void,
     /** A kept agent's relay ended on that start, so its grants went there. */
     private readonly keptEnded: (client: DaemonClient, relayId: string) => void,
     /** A watched client disconnected: one the route dropped (a replaced service) may be gone. */
-    private readonly disconnected: () => void = () => {}
+    private readonly disconnected: () => void = () => {},
+    /** Reads the host-wide "Use in all bots" MCP default alongside each serve request. */
+    private readonly readHostMcpDefault: () => Promise<boolean> = () => Promise.resolve(false)
   ) {}
 
   /**
@@ -239,15 +242,20 @@ export class ToolRelayFronts {
         undefined,
         FRONT_REQUEST_TIMEOUT_MS
       )
-      .then(({ port, kept }) => {
+      .then(async ({ port, kept }) => {
         // A reply after close or the client's retirement restores nothing.
+        if (this.closed || this.watched.get(client) !== watched) {
+          return
+        }
+        // Read the host-wide MCP default after the daemon replies so mid-flight toggles are observed.
+        const hostMcpDefault = await this.readHostMcpDefault().catch(() => false)
         if (this.closed || this.watched.get(client) !== watched) {
           return
         }
         watched.port = Number.isSafeInteger(port) ? port : null
         // Before any held connection is answered, so a kept agent's token is already known.
         const live = (Array.isArray(kept) ? kept : []).filter((relay) => !ended.has(relay.relayId))
-        this.adopt(client, live)
+        this.adopt(client, live, hostMcpDefault)
       })
       .finally(() => {
         if (watched.served === served) {

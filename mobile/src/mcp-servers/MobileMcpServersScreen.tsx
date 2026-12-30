@@ -72,6 +72,7 @@ export function MobileMcpServersScreen() {
     list: data.list,
     applyServer: data.applyServer,
     applyAgentFiles: data.applyAgentFiles,
+    applyUseInAllBots: data.applyUseInAllBots,
     showToast: showActionToast,
     t
   })
@@ -191,6 +192,9 @@ export function MobileMcpServersScreen() {
           problems={data.problems}
           agents={data.agents}
           workspaceNames={workspaceNames}
+          useInAllBots={data.list?.useInAllBots}
+          useInAllBotsBusy={actions.useInAllBotsBusy}
+          onSetUseInAllBots={actions.setUseInAllBots}
           online={online}
           onOpen={open}
           onAdd={() => setAdding(true)}

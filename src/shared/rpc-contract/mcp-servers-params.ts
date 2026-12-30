@@ -149,6 +149,11 @@ export const McpServerSetSharedProcess = lazyZodSchema(() =>
   z.object({ id: ServerId, enabled: z.boolean() })
 )
 
+// Whether bots on this host without their own setting take the host's MCP server list by default.
+export const McpServerSetUseInAllBots = lazyZodSchema(() =>
+  z.strictObject({ enabled: z.boolean() })
+)
+
 // Sessions still on an older list: how many, and how many Orca can restart in place.
 export const McpServerSessions = lazyZodSchema(() => z.object({}))
 

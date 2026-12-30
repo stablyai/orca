@@ -3,6 +3,7 @@
 import * as z from 'zod'
 import type { BotToolSignInStatus } from './bot-tool-sign-in'
 import type { BotAgent } from './bot-types'
+import type { BotHostMcpSource } from './mcp-servers/bot-host-mcp-setting'
 import type { ToolInputHostCopyCode } from './host-copy/tool-input-host-copy'
 import { englishTranslate, type CopyTranslate } from './i18n/english-translate'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
@@ -231,6 +232,8 @@ export type BotTools = {
   inherited: BotInheritedTool[]
   /** Whether its sessions also take the host's MCP server list; absent from an older host. */
   hostMcpServers?: boolean
+  /** Where `hostMcpServers` comes from: the bot's own setting, the host's default, or off by default. */
+  hostMcpServersSource?: BotHostMcpSource
   /** The workspace key this host uses to scope host MCP servers for this bot; absent from older hosts. */
   hostMcpWorkspaceKey?: string
 }

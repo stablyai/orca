@@ -4,6 +4,7 @@
 // check Connectors ran, as the desktop counts a check it already ran.
 import { useCallback, useEffect, useRef, useState } from 'react'
 import type { BotToolProblem } from '../../../../src/shared/bot-tools'
+import type { BotHostMcpSource } from '../../../../src/shared/mcp-servers/bot-host-mcp-setting'
 import { isBotAppTool } from '../../../../src/shared/bots/connectors/bot-connector-entries'
 import { errorMessage } from '../../../../src/shared/errors/error-message'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -27,6 +28,8 @@ export type PhoneBotTools = {
   inherited: { name: string; plugin?: true }[]
   /** Whether its sessions also take the host's MCP servers; absent from a host without MCP servers. */
   hostMcpServers?: boolean
+  /** Where `hostMcpServers` comes from: the bot's own setting, the host default, or off by default. */
+  hostMcpServersSource?: BotHostMcpSource
   /** The workspace key this host uses to scope host MCP servers for this bot. */
   hostMcpWorkspaceKey?: string
 }
@@ -188,6 +191,9 @@ export function useBotToolsPage(
             own: read.own ?? [],
             inherited: read.inherited ?? [],
             ...(read.hostMcpServers === undefined ? {} : { hostMcpServers: read.hostMcpServers }),
+            ...(read.hostMcpServersSource === undefined
+              ? {}
+              : { hostMcpServersSource: read.hostMcpServersSource }),
             ...(read.hostMcpWorkspaceKey === undefined
               ? {}
               : { hostMcpWorkspaceKey: read.hostMcpWorkspaceKey })

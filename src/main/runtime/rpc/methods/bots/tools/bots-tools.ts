@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { BotOwnTool, BotToolServer } from '#shared/bot-tools'
 import type { Bot, BotAgent } from '#shared/bot-types'
+import { resolveBotHostMcpSetting } from '#shared/mcp-servers/bot-host-mcp-setting'
 import {
   BotToolAdd,
   BotToolUpdate,
@@ -45,6 +46,7 @@ import {
   cancelHostListHealthChecks,
   joinHostListHealthCheck
 } from '../../../../../mcp-servers/mcp-host-list-health-checks'
+import { readMcpUseInAllBots } from '../../../../../mcp-servers/mcp-host-list-file-reads'
 import { parseBotToolPaste } from '#shared/bot-tool-paste'
 import { readBotToolDetails, resolveBotToolInput } from '../../../../../bots/tools/bot-tool-details'
 import { claudeConfigDirEnvPatch } from '../../../../../claude/structured/launch/claude-config-dir-pin'
@@ -63,15 +65,23 @@ const botToolSignInFolder = (botId: string): string =>
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
+  // Capture generation before reading live bot/host state so a revocation during awaits keeps this home stale.
+  const hostRevocationGeneration = botToolRelay.hostRevocationGeneration(bot.id)
   const bots = rt.parts.bots.records.list()
   const current = bots.find((entry) => entry.id === bot.id)
+  const hostDefault =
+    current !== undefined && current.hostMcpServers === undefined
+      ? await readMcpUseInAllBots()
+      : false
   return toolsHomeFor(rt, agent, {
     botId: bot.id,
     folder: botHomeFolder(bot),
     signInFolder: botToolSignInFolder(bot.id),
     // Sample live opt-in alongside hostRevocationGeneration so a stale Bot snapshot can't restore a revoked grant.
-    hostMcpServers: current?.hostMcpServers === true,
-    hostRevocationGeneration: botToolRelay.hostRevocationGeneration(bot.id),
+    hostMcpServers:
+      current !== undefined &&
+      resolveBotHostMcpSetting(current.hostMcpServers, hostDefault).enabled,
+    hostRevocationGeneration,
     otherBotFolders: bots
       .filter((other) => other.id !== bot.id && other.agent === agent)
       .map((other) => botHomeFolder(other))
@@ -159,12 +169,17 @@ export const BOT_TOOLS_METHODS = [
     params: BotToolsList,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
-      const listed = await listBotTools(await botToolsHome(context.runtime, bot))
+      const [listed, hostDefault] = await Promise.all([
+        listBotTools(await botToolsHome(context.runtime, bot)),
+        readMcpUseInAllBots()
+      ])
+      const hostMcp = resolveBotHostMcpSetting(bot.hostMcpServers, hostDefault)
       const shareScope = botShareScopedView(context)
       const key = shareScope ? null : resolveBotMcpWorkspaceKey(bot, context.runtime)
       return {
         ...(shareScope?.['bots.tools.list'](listed) ?? listed),
-        hostMcpServers: bot.hostMcpServers === true,
+        hostMcpServers: hostMcp.enabled,
+        hostMcpServersSource: hostMcp.source,
         ...(key ? { hostMcpWorkspaceKey: key } : {})
       }
     }

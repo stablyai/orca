@@ -159,7 +159,8 @@ export class RelayGrants {
    */
   adopt(owner: string, token: string, folders: RelayFolders): void {
     const safeFolders =
-      owner !== MCP_HOST_LIST_RELAY_OWNER && !VERIFIED_HOST_FOLDERS.has(folders)
+      owner !== MCP_HOST_LIST_RELAY_OWNER &&
+      (!VERIFIED_HOST_FOLDERS.has(folders) || this.isHostRevoked(owner))
         ? folders.bot
           ? { bot: folders.bot }
           : {}
