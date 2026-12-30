@@ -1,21 +1,21 @@
 import { getRendererAppPlatform } from '@/app-shell/platform/renderer-app-platform'
 import { selectExecutionHostDisplayLabel } from '@/runtime/hosts/display/execution-host-display-label'
 import { selectRuntimeAwareSshTargetLabel } from '@/store/slices/ssh/runtime-environment-ssh-selectors'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { wslHostEnvironmentLabel } from '../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { wslHostEnvironmentLabel } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { AppState } from '@/store/types'
 import {
   projectGroupHookOwner,
   projectGroupHookTrustKey,
   type WorkspaceHookOwner
-} from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import {
   getRepoExecutionHostId,
   getRepoSshConnectionId,
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 
 export function findHookRepo(
   state: Pick<AppState, 'repos' | 'projectGroups'>,
