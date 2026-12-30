@@ -39,7 +39,10 @@ export type BotActivityHost = {
   bots: () => readonly Bot[]
   externalConversations: (folderWorkspaceId: string) => readonly ExternalConversationLink[]
   /** The workspace's chat tabs. */
-  chatTabs: (workspaceId: string) => Promise<readonly { sessionId: string; title: string }[]>
+  chatTabs: (
+    workspaceId: string,
+    groupId?: string
+  ) => Promise<readonly { sessionId: string; title: string }[]>
   statusRows: () => readonly AgentStatusIpcPayload[]
   /** Each pane's Dispatch, which hook status rows never carry. */
   orchestrationByPaneKey?: () =>
@@ -256,7 +259,8 @@ export function runtimeBotActivityHost(runtime: OrcaRuntimeService): BotActivity
     externalConversations: (folderWorkspaceId) =>
       runtime.listFolderWorkspaces().find((folder) => folder.id === folderWorkspaceId)
         ?.externalConversations ?? [],
-    chatTabs: async (workspaceId) => runtime.parts.chats.listChatSessionTabs(workspaceId),
+    chatTabs: async (workspaceId, groupId) =>
+      runtime.parts.chats.listChatSessionTabs(workspaceId, groupId),
     statusRows: () => runtime.parts.host.getAgentStatusSnapshotFn?.() ?? [],
     orchestrationByPaneKey: () => runtime.parts.bots.agentOrchestrationByPaneKey(),
     pairedHandedAgents: (bot) => readPairedHandedAgents(runtime, bot),

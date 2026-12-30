@@ -197,6 +197,7 @@ export class TelegramPollerManager {
           const fresh = updates.filter((u) => !handled.has(u.update_id))
           const { ready, open, waits } = foldTelegramAlbums(fresh, albumWaits)
           albumWaits = waits
+          let acknowledged = 0
           for (const update of ready) {
             if (entry.controller.signal.aborted) {
               break
@@ -223,13 +224,19 @@ export class TelegramPollerManager {
             const ids = open.get(update.update_id) ?? [update.update_id]
             ids.forEach((id) => handled.add(id))
             open.delete(update.update_id)
-            // Telegram forgets everything below the offset, so it stays at an album still open.
-            await this.stateStore.setOffset(
-              entry.target.telegramBotId,
-              Math.min(update.update_id + 1, ...[...open.values()].flat())
-            )
+            // A folded album can have a higher ID than a waiting follow-up. Confirm only the handled prefix.
+            const before = acknowledged
+            while (acknowledged < updates.length && handled.has(updates[acknowledged]!.update_id)) {
+              acknowledged += 1
+            }
+            if (acknowledged > before) {
+              await this.stateStore.setOffset(
+                entry.target.telegramBotId,
+                updates[acknowledged - 1]!.update_id + 1
+              )
+            }
           }
-          if (open.size === 0) {
+          if (open.size === 0 && !retry) {
             handled.clear()
           }
           if (retry || open.size > 0) {
