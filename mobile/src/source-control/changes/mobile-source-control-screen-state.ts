@@ -52,8 +52,6 @@ export type MobileGitStatusEntryView = MobileGitStatusEntry & {
   conflictResolutions: ConflictResolution[]
   discardActionId: string
   resolveActionId: string
-  stageActionId: string
-  unstageActionId: string
 }
 
 // File openers must use the same row canOpen rule as the list.
@@ -68,9 +66,7 @@ export function buildMobileGitStatusEntryViews(
     canUnstage: isMobileGitUnstageableEntry(entry),
     conflictResolutions: getMobileConflictResolutions(entry),
     discardActionId: `discard:${entry.path}`,
-    resolveActionId: `resolve:${entry.path}`,
-    stageActionId: `stage:${entry.path}`,
-    unstageActionId: `unstage:${entry.path}`
+    resolveActionId: `resolve:${entry.path}`
   }))
 }
 

@@ -15,6 +15,9 @@ import type { RuntimeGitLocalBranches } from '../../../../src/shared/worktree/ca
 import type { GitPushTarget } from '../../../../src/shared/worktree/types'
 import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../git/git-status-reply-schema'
 import type { LoadStatusOptions } from '../changes/mobile-source-control-screen-state'
+import type { StageableFile, StagingSide } from '../changes/staging-moves'
+import type { StagingQueueHandle } from '../changes/use-staging-queue'
+import { isMobileGitUnstageableEntry } from '../changes/mobile-git-status'
 import type {
   MobileCommitFailureRecovery,
   RecordMobileCommitFailure
@@ -31,8 +34,7 @@ type Params = {
   commitMessage: string
   stagedEntries: MobileCommitFailureRecovery['stagedEntries']
   generatingMessage: boolean
-  stageablePaths: string[]
-  unstageablePaths: string[]
+  staging: StagingQueueHandle
   router: RouteHandoff
   sendGitRequest: SendMobileGitRequest
   sendCommitRequest: (message: string) => Promise<{ recovered: boolean }>
@@ -42,6 +44,8 @@ type Params = {
   busyActionRef: MutableRefObject<string | null>
   setBusyAction: (next: string | null) => void
   setActionError: (next: string | null) => void
+  /** The last action's error, without the refused files' own. */
+  setWorkflowError: (next: string | null) => void
   setCommitMessage: Dispatch<SetStateAction<string>>
   setGeneratingMessage: (next: boolean) => void
   setShowActionSheet: (next: boolean) => void
@@ -63,8 +67,7 @@ export function useMobileSourceControlRunners(params: Params) {
     commitMessage,
     stagedEntries,
     generatingMessage,
-    stageablePaths,
-    unstageablePaths,
+    staging,
     router,
     sendGitRequest,
     sendCommitRequest,
@@ -74,6 +77,7 @@ export function useMobileSourceControlRunners(params: Params) {
     busyActionRef,
     setBusyAction,
     setActionError,
+    setWorkflowError,
     setCommitMessage,
     setGeneratingMessage,
     setShowActionSheet,
@@ -85,6 +89,7 @@ export function useMobileSourceControlRunners(params: Params) {
     onCreatePr
   } = params
 
+  const { move: moveInQueue, settled: stagingSettled } = staging
   const runGitWorkflow = useCallback(
     async (
       actionId: string,
@@ -100,6 +105,10 @@ export function useMobileSourceControlRunners(params: Params) {
       recordCommitFailure(null)
       triggerSelection()
       try {
+        // A commit takes the files just tapped; one Git refused stops it, with its own error showing.
+        if (!(await stagingSettled())) {
+          return false
+        }
         await runner()
         // The commit landed, so its message must not come back, even when the screen has left.
         const committed = options?.clearCommitMessage
@@ -142,7 +151,8 @@ export function useMobileSourceControlRunners(params: Params) {
       recordCommitFailure,
       setActionError,
       setBusyAction,
-      setCommitMessage
+      setCommitMessage,
+      stagingSettled
     ]
   )
 
@@ -177,19 +187,25 @@ export function useMobileSourceControlRunners(params: Params) {
     [runGitSyncSteps, runGitWorkflow]
   )
 
-  const stageAll = useMobileStageAllRunner({
-    status,
-    stageablePaths,
-    runGitWorkflow,
-    sendGitRequest
-  })
+  const branch = status?.branch
+  const moveFiles = useCallback(
+    (files: readonly StageableFile[], to: StagingSide) => {
+      if (busyActionRef.current) {
+        return
+      }
+      setWorkflowError(null)
+      recordCommitFailure(null)
+      moveInQueue(files, to, branch)
+    },
+    [branch, busyActionRef, moveInQueue, recordCommitFailure, setWorkflowError]
+  )
 
-  const unstageAll = useCallback(async () => {
-    if (unstageablePaths.length === 0) {
-      return
-    }
-    await runGitAction('unstage-all', 'git.bulkUnstage', { filePaths: unstageablePaths })
-  }, [runGitAction, unstageablePaths])
+  const stageAll = useMobileStageAllRunner({ status, moveFiles, runGitWorkflow, sendGitRequest })
+
+  const unstageAll = useCallback(
+    () => moveFiles(status?.entries.filter(isMobileGitUnstageableEntry) ?? [], 'unstaged'),
+    [moveFiles, status?.entries]
+  )
 
   const { generateCommitMessage, cancelGenerateCommitMessage } = useMobileCommitMessageGeneration({
     client,
@@ -197,6 +213,7 @@ export function useMobileSourceControlRunners(params: Params) {
     generatingMessage,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setGeneratingMessage,
     setCommitMessage,
     setActionError
@@ -213,6 +230,7 @@ export function useMobileSourceControlRunners(params: Params) {
     loadStatus,
     mountedRef,
     busyActionRef,
+    stagingSettled,
     setBusyAction,
     setActionError,
     setCommitMessage,
@@ -303,6 +321,7 @@ export function useMobileSourceControlRunners(params: Params) {
 
   return {
     runGitAction,
+    moveFiles,
     stageAll,
     unstageAll,
     commit,

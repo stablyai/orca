@@ -3,6 +3,7 @@ import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
+import type { StagingQueueHandle } from '../../changes/use-staging-queue'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
@@ -37,6 +38,7 @@ type InteractionInput = {
   moveSelection: (direction: 'next' | 'previous') => void
   remoteViewed: (item: MobileDiffReviewQueueItem, viewed: boolean) => Promise<boolean> | null
   noteDraft: MobileDiffReviewNoteDraft
+  staging: StagingQueueHandle
   setActionError: Dispatch<SetStateAction<string | null>>
   setBusyAction: Dispatch<SetStateAction<string | null>>
   sheets: ReviewSheetIntents
@@ -66,6 +68,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     moveSelection,
     remoteViewed,
     noteDraft,
+    staging,
     setActionError,
     setBusyAction,
     sheets,
@@ -74,7 +77,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     onReconnect
   } = input
 
-  // Bumped by every file the reader picks, so a slow save or stage never overrides a newer pick.
+  // Bumped by every file the reader picks, so a slow save never overrides a newer pick.
   const navigationRef = useRef(0)
   // Open in session waits for the desktop's tab; leaving first must not replace the route the user went to.
   const mountedRef = useRef(true)
@@ -125,10 +128,12 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     saveReviewNotes
   })
 
-  const { runGitMutation } = useMobileDiffReviewGitActions({
+  const { discardFile, moveItem } = useMobileDiffReviewGitActions({
     client,
     connState,
     worktreeId,
+    staging,
+    branch: screenState.kind === 'ready' ? screenState.status.branch : undefined,
     setActionError,
     setBusyAction,
     loadReviewData
@@ -231,7 +236,8 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
       forceReconnect: onReconnect,
       reload: () => void loadReviewData()
     }),
-    runGitMutation,
+    discardFile,
+    unstageItem: (item: MobileDiffReviewQueueItem) => moveItem(item, 'unstaged'),
     saveComposer,
     sendPromptToTerminal,
     loadTerminals,
@@ -250,15 +256,15 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
       return { ok: true }
     },
     // Staging drops the file from the uncommitted queue; land on the file after it, wrapping from the last.
-    stageAndOpenNext: async () => {
+    stageAndOpenNext: () => {
       if (!currentItem?.canStage) {
         return
       }
       const nextItem =
         filteredQueue.length > 1 ? filteredQueue[(currentIndex + 1) % filteredQueue.length] : null
-      const navigation = navigationRef.current
-      const staged = await runGitMutation('git.stage', currentItem)
-      if (staged && nextItem && navigation === navigationRef.current) {
+      navigationRef.current += 1
+      moveItem(currentItem, 'staged')
+      if (nextItem) {
         selectKey(nextItem.key)
       }
     },

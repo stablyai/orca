@@ -39,12 +39,11 @@ export function MobileDiffReviewFooter({
   const insets = useSafeAreaInsets()
   // A conflicted or submodule-only change can't be staged here, so it just moves on.
   const stages = item.scope === 'unstaged' && item.canStage
-  const busy = busyAction !== null
   const primary = stages
     ? {
         icon: Plus,
         label: t('components.diffReviewFooter.stageNext', 'Stage · next file'),
-        disabled: busy,
+        disabled: busyAction !== null,
         onPress: onStageAndOpenNext
       }
     : item.isReviewed || !canMarkMobileDiffReviewItemViewed(item)
@@ -111,9 +110,7 @@ export function MobileDiffReviewFooter({
           <SheetPrimaryButton
             label={primary.label}
             icon={primary.icon}
-            // Staging spins in place; any other busy action only holds the button still.
-            busy={busy && stages}
-            disabled={primary.disabled && !(busy && stages)}
+            disabled={primary.disabled}
             onPress={primary.onPress}
           />
         </View>

@@ -72,6 +72,36 @@ export const gitBulkStageRun = bindDeferredRpcOperation(
   })
 )
 
+export const gitStageRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.stage-file',
+    method: 'git.stage',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('stage-accepted', unreadPayload)
+  })
+)
+
+export const gitUnstageRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.unstage-file',
+    method: 'git.unstage',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('unstage-accepted', unreadPayload)
+  })
+)
+
+export const gitBulkUnstageRun = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'git.bulk-unstage',
+    method: 'git.bulkUnstage',
+    acceptance: 'require-result-or-throw-message',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('unstage-accepted', unreadPayload)
+  })
+)
+
 function generateFailedMessage(): string {
   return translate(
     'sourceControl.commitMessageAi.generateFailed',

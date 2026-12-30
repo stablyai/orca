@@ -67,8 +67,6 @@ export type SendSheetState =
   | { kind: 'ready'; terminals: MobileReviewTerminalTab[] }
   | { kind: 'error'; message: string; terminals: MobileReviewTerminalTab[] }
 
-export type GitMutationMethod = 'git.stage' | 'git.unstage' | 'git.discard'
-
 export function firstReviewParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')
 }

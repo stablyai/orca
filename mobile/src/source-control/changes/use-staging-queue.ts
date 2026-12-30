@@ -1,0 +1,59 @@
+import { useCallback, useMemo, useSyncExternalStore } from 'react'
+import { hashKey, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
+import { triggerSelection } from '../../platform/haptics/haptics'
+import type { HostQueryTarget } from '../../query/host-query-key'
+import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import { StagingQueue, stagingFailureText } from './staging-queue'
+import { stagingMove, type StageableFile, type StagingSide } from './staging-moves'
+
+const queues = new WeakMap<QueryClient, Map<string, StagingQueue>>()
+
+// Changes and Review share one queue per workspace, so each shows what the other staged.
+function stagingQueueFor(
+  queryClient: QueryClient,
+  hostId: string,
+  target: HostQueryTarget
+): StagingQueue {
+  const known = queues.get(queryClient) ?? new Map<string, StagingQueue>()
+  queues.set(queryClient, known)
+  const key = hashKey([hostId, target])
+  const queue = known.get(key) ?? new StagingQueue(queryClient, hostId, target)
+  known.set(key, queue)
+  return queue
+}
+
+export function useStagingQueue(hostId: string, client: RpcClient | null, worktreeId: string) {
+  const t = useMobileTranslation()
+  const queryClient = useQueryClient()
+  const exec = useWorkspaceExecutionHost() ?? 'local'
+  const queue = useMemo(
+    () => stagingQueueFor(queryClient, hostId, { exec, worktree: worktreeId }),
+    [exec, hostId, queryClient, worktreeId]
+  )
+  const { moves, failure } = useSyncExternalStore(queue.subscribe, queue.read, queue.read)
+  const move = useCallback(
+    (files: readonly StageableFile[], to: StagingSide, branch: string | undefined) => {
+      if (files.length === 0) {
+        return
+      }
+      triggerSelection()
+      queue.add(
+        client,
+        files.map((file) => stagingMove(file, to, branch))
+      )
+    },
+    [client, queue]
+  )
+  return {
+    moves,
+    failure,
+    failureText: useMemo(() => (failure ? stagingFailureText(failure, t) : null), [failure, t]),
+    move,
+    settled: queue.settled,
+    clearFailure: queue.clearFailure
+  }
+}
+
+export type StagingQueueHandle = ReturnType<typeof useStagingQueue>

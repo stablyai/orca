@@ -349,5 +349,18 @@ export function useMobileDiffReviewSnapshot(input: SnapshotInput) {
     await rebuilt
   }, [client, connState, hostId, queryClient, retryFailedDiff, statusKey, target, worktreeReview])
 
-  return { screenState, setScreenState, statusRevision, target, loadReviewData }
+  // The rebuild follows a read by a round trip for the notes; the rows need not wait for it.
+  const shownState = useMemo((): ReviewScreenState => {
+    if (!worktreeReview || screenState.kind !== 'ready' || statusRead?.kind !== 'ready') {
+      return screenState
+    }
+    const { status } = statusRead
+    return status !== screenState.status &&
+      status.head === screenState.status.head &&
+      status.branch === screenState.status.branch
+      ? { ...screenState, status }
+      : screenState
+  }, [screenState, statusRead, worktreeReview])
+
+  return { screenState: shownState, setScreenState, statusRevision, target, loadReviewData }
 }

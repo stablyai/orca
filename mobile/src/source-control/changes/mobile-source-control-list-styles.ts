@@ -116,6 +116,12 @@ export const listStylesSheet = themedStyleSheet((colors) => ({
     alignItems: 'center',
     justifyContent: 'center'
   },
+  // The row's whole height: quick taps land while rows slide, and a near miss would open the diff.
+  moveTarget: {
+    alignSelf: 'stretch',
+    justifyContent: 'center',
+    marginVertical: -2
+  },
   conflictActions: {
     flexDirection: 'row',
     flexWrap: 'wrap',

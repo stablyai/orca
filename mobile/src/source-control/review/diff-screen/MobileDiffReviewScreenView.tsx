@@ -224,7 +224,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
                 }
                 onClearSelection={() => controller.selectLines(null)}
                 onMarkViewed={() => void controller.markReviewed()}
-                onStageAndOpenNext={() => void controller.stageAndOpenNext()}
+                onStageAndOpenNext={controller.stageAndOpenNext}
                 onMoveFile={controller.moveFile}
               />
             ) : null}
