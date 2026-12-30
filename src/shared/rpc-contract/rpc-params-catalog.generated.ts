@@ -1717,6 +1717,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'bots.slack.forgetGrant': BotSlackTeam,
   'bots.slack.handOff': BotSlackSetUp,
   'bots.slack.members': BotSlackMembers,
+  'bots.slack.ownerSignInOffered': null,
   'bots.slack.remove': BotSlackBot,
   'bots.slack.saveGrant': BotSlackGrant,
   'bots.slack.setPostAs': BotSlackPostAs,
