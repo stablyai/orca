@@ -341,10 +341,9 @@ export const NativeChatComposerPane = forwardRef<ComposerHandle, C.NativeChatCom
       onStop,
       resolveTarget
     })
-    const canStop =
-      isWorking && !isStopping && !inputOwnedByCard && hasPty && !!onStop && escapeStops
+    const canStop = isWorking && !isStopping && !inputOwnedByCard && hasPty && !!onStop
     const { escapeStopArmed, pressEscape } = useNativeChatEscapeStop({
-      canStop,
+      canStop: canStop && escapeStops,
       turnKey: JSON.stringify([draftScopeKey, turnId]),
       interrupt
     })

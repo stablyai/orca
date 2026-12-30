@@ -100,7 +100,7 @@ export type NativeChatComposerProps = {
   afterStop?: NativeChatAfterStopSend
   /** Interrupt the hosted agent, usually by sending ESC into the PTY. */
   onStop?: () => void
-  /** False while Escape must not stop the turn, e.g. a new bot's first turn: only the Stop button does. */
+  /** Protect a new bot's first turn from Escape. The Stop button and a configured shortcut still work. */
   escapeStops?: boolean
   /** The running turn, where the host names it: Escape's first press only counts for this one. */
   turnId?: string | null
