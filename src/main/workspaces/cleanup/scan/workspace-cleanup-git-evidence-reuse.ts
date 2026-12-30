@@ -11,7 +11,7 @@ import type { Worktree } from '#shared/worktree/types'
 import { isWorkspaceCleanupHeadLanded } from '#shared/workspace-cleanup/workspace-cleanup'
 import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
 import {
-  readWorkspaceCleanupRemoteRefs,
+  WorkspaceCleanupRemoteRefsCache,
   type WorkspaceCleanupRemoteRefs
 } from './workspace-cleanup-remote-refs'
 import {
@@ -75,6 +75,7 @@ export class WorkspaceCleanupGitEvidenceReuse {
   private entries = new Map<string, Entry>()
   private servedAt = new Map<string, number>()
   private backlog = 0
+  private readonly remoteRefs = new WorkspaceCleanupRemoteRefsCache()
 
   /** The last committed pass ran out of budget with rows still unread or expired. */
   hasBacklog(): boolean {
@@ -122,7 +123,9 @@ export class WorkspaceCleanupGitEvidenceReuse {
           next,
           budget,
           backlog,
-          now: options.now
+          now: options.now,
+          remoteRefsCache: this.remoteRefs,
+          reuseRemoteRefs: options.reuse
         }),
       commit: (keptWorktreeIds) => {
         this.servedAt = budget.servedAt()
@@ -144,8 +147,22 @@ function repoEvidenceReuse(args: {
   budget: WorkspaceCleanupEvidenceReadBudget
   backlog: { count: number }
   now: number
+  remoteRefsCache: WorkspaceCleanupRemoteRefsCache
+  reuseRemoteRefs: boolean
 }): WorkspaceCleanupRepoEvidenceReuse {
-  const { repo, prCache, repoRefs, signal, prior, next, budget, backlog, now } = args
+  const {
+    repo,
+    prCache,
+    repoRefs,
+    signal,
+    prior,
+    next,
+    budget,
+    backlog,
+    now,
+    remoteRefsCache,
+    reuseRemoteRefs
+  } = args
   let remoteRefs: Promise<WorkspaceCleanupRemoteRefs | null> | undefined
   const readKeys = async (
     worktree: Worktree,
@@ -158,7 +175,10 @@ function repoEvidenceReuse(args: {
     }
     const [indexMtime, remotes] = await Promise.all([
       readWorktreeIndexMtime(worktree.path),
-      (remoteRefs ??= readWorkspaceCleanupRemoteRefs(repo.path, signal))
+      (remoteRefs ??= remoteRefsCache.read(repo.path, signal, {
+        now,
+        reuse: reuseRemoteRefs
+      }))
     ])
     if (indexMtime === null || remotes === null) {
       return null

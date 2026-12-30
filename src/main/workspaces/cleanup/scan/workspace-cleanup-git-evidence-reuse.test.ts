@@ -12,6 +12,11 @@ import type {
 } from './workspace-cleanup-git-evidence'
 import { WorkspaceCleanupGitEvidenceReuse } from './workspace-cleanup-git-evidence-reuse'
 import { createWorkspaceCleanupRepoRefs } from './workspace-cleanup-merge-evidence'
+import {
+  WORKSPACE_CLEANUP_REMOTE_REFS_REUSE_MS,
+  WorkspaceCleanupRemoteRefsCache,
+  type WorkspaceCleanupRemoteRefs
+} from './workspace-cleanup-remote-refs'
 
 const NOW = 1_800_000_000_000
 const tempDirs: string[] = []
@@ -174,4 +179,111 @@ it('reuses only a kept, unchanged, fresh row, and re-reads only ref evidence aft
   moveBase('later.txt')
   await runPass()
   expect(reads()).toEqual([8, 10])
+})
+
+function refsListing(hash: string): WorkspaceCleanupRemoteRefs {
+  return { hash, oidsByBranch: new Map([['main', [hash]]]) }
+}
+
+it('reuses remote refs within the freshness window and coalesces concurrent readers', async () => {
+  const first = Promise.withResolvers<WorkspaceCleanupRemoteRefs | null>()
+  const other = refsListing('other')
+  let next = (): Promise<WorkspaceCleanupRemoteRefs | null> => first.promise
+  const load = vi.fn(() => next())
+  const cache = new WorkspaceCleanupRemoteRefsCache(load)
+  const one = cache.read('C:\\Repo', undefined, { now: NOW, reuse: true })
+  const two = cache.read('c:/repo', undefined, { now: NOW, reuse: true })
+  expect(load).toHaveBeenCalledTimes(1)
+
+  const listing = refsListing('first')
+  first.resolve(listing)
+  await expect(one).resolves.toBe(listing)
+  await expect(two).resolves.toBe(listing)
+  await expect(cache.read('c:/repo', undefined, { now: NOW + 1_000, reuse: true })).resolves.toBe(
+    listing
+  )
+  expect(load).toHaveBeenCalledTimes(1)
+
+  // User-asked runs read fresh and do not replace the scheduled pass's cached listing.
+  next = async () => other
+  await expect(cache.read('c:/repo', undefined, { now: NOW + 2_000, reuse: false })).resolves.toBe(
+    other
+  )
+  expect(load).toHaveBeenCalledTimes(2)
+  await expect(cache.read('c:/repo', undefined, { now: NOW + 3_000, reuse: true })).resolves.toBe(
+    listing
+  )
+  expect(load).toHaveBeenCalledTimes(2)
+
+  // A clock set back or the freshness window passing reads Git again.
+  next = async () => other
+  await expect(cache.read('c:/repo', undefined, { now: NOW - 1_000, reuse: true })).resolves.toBe(
+    other
+  )
+  expect(load).toHaveBeenCalledTimes(3)
+  await expect(
+    cache.read('c:/repo', undefined, {
+      now: NOW - 1_000 + WORKSPACE_CLEANUP_REMOTE_REFS_REUSE_MS,
+      reuse: true
+    })
+  ).resolves.toBe(other)
+  expect(load).toHaveBeenCalledTimes(4)
+})
+
+it('keeps the last good remote refs listing during failures and backs off before retrying', async () => {
+  const good = refsListing('good')
+  const recovered = refsListing('recovered')
+  let next = async (): Promise<WorkspaceCleanupRemoteRefs | null> => good
+  const load = vi.fn(() => next())
+  const cache = new WorkspaceCleanupRemoteRefsCache(load)
+  await expect(cache.read('/repo', undefined, { now: NOW, reuse: true })).resolves.toBe(good)
+
+  next = async () => null
+  await expect(
+    cache.read('/repo', undefined, {
+      now: NOW + WORKSPACE_CLEANUP_REMOTE_REFS_REUSE_MS,
+      reuse: true
+    })
+  ).resolves.toBe(good)
+  await expect(
+    cache.read('/repo', undefined, {
+      now: NOW + WORKSPACE_CLEANUP_REMOTE_REFS_REUSE_MS + 1,
+      reuse: true
+    })
+  ).resolves.toBe(good)
+  expect(load).toHaveBeenCalledTimes(2)
+
+  next = async () => recovered
+  await expect(
+    cache.read('/repo', undefined, {
+      now: NOW + 2 * WORKSPACE_CLEANUP_REMOTE_REFS_REUSE_MS,
+      reuse: true
+    })
+  ).resolves.toBe(recovered)
+  expect(load).toHaveBeenCalledTimes(3)
+
+  // An uncached repo also backs off after a failure instead of retrying every pass.
+  next = async () => null
+  const uncached = new WorkspaceCleanupRemoteRefsCache(load)
+  await expect(uncached.read('/broken', undefined, { now: NOW, reuse: true })).resolves.toBeNull()
+  await expect(
+    uncached.read('/broken', undefined, { now: NOW + 1, reuse: true })
+  ).resolves.toBeNull()
+  expect(load).toHaveBeenCalledTimes(4)
+})
+
+it('bounds the remote refs cache and evicts the least recently used repo', async () => {
+  const load = vi.fn(async (repoPath: string) => refsListing(repoPath))
+  const cache = new WorkspaceCleanupRemoteRefsCache(load)
+  for (let index = 0; index < 64; index += 1) {
+    await cache.read(`/repo-${index}`, undefined, { now: NOW, reuse: true })
+  }
+  expect(load).toHaveBeenCalledTimes(64)
+  await cache.read('/repo-0', undefined, { now: NOW, reuse: true })
+  await cache.read('/repo-64', undefined, { now: NOW, reuse: true })
+  expect(load).toHaveBeenCalledTimes(65)
+  await cache.read('/repo-0', undefined, { now: NOW, reuse: true })
+  expect(load).toHaveBeenCalledTimes(65)
+  await cache.read('/repo-1', undefined, { now: NOW, reuse: true })
+  expect(load).toHaveBeenCalledTimes(66)
 })
