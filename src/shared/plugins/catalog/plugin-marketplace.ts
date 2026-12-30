@@ -242,50 +242,76 @@ export function shouldYieldCatalogSlice(
   )
 }
 
+const MAX_ASYNC_MARKETPLACE_ISSUES = PLUGIN_MARKETPLACE_ENTRY_LIMIT
+
 async function parseMarketplaceWithEntriesAsync<TEntry extends { id: string }>(
   raw: unknown,
   entrySchema: z.ZodType<TEntry>,
   options?: AsyncCatalogParseOptions
 ): Promise<AsyncCatalogParseResult<{ name: string; owner: string; plugins: TEntry[] }>> {
-  const header = marketplaceHeaderSchema.safeParse(raw)
-  if (!header.success) {
-    return { success: false, error: new z.ZodError(header.error.issues) }
+  if (
+    typeof raw !== 'object' ||
+    raw === null ||
+    Array.isArray(raw) ||
+    !('plugins' in raw) ||
+    !Array.isArray(raw.plugins) ||
+    raw.plugins.length > PLUGIN_MARKETPLACE_ENTRY_LIMIT
+  ) {
+    const header = marketplaceHeaderSchema.safeParse(raw)
+    return { success: false, error: new z.ZodError(header.success ? [] : header.error.issues) }
   }
+  const rawPlugins = raw.plugins
+  const header = marketplaceHeaderSchema.safeParse({ ...raw, plugins: [] })
   const plugins: TEntry[] = []
   const seenIds = new Set<string>()
+  const entryIssues: z.core.$ZodIssue[] = []
+  const duplicateIssues: z.core.$ZodIssue[] = []
   let sliceStart = performance.now()
-  for (let index = 0; index < header.data.plugins.length; index++) {
-    const entry = entrySchema.safeParse(header.data.plugins[index])
+  for (let index = 0; index < rawPlugins.length; index++) {
+    const entry = entrySchema.safeParse(rawPlugins[index])
     if (!entry.success) {
-      return {
-        success: false,
-        error: new z.ZodError(
-          entry.error.issues.map((issue) => ({ ...issue, path: ['plugins', index, ...issue.path] }))
-        )
+      for (const issue of entry.error.issues) {
+        if (entryIssues.length < MAX_ASYNC_MARKETPLACE_ISSUES) {
+          entryIssues.push({ ...issue, path: ['plugins', index, ...issue.path] })
+        }
+      }
+      if (entryIssues.length >= MAX_ASYNC_MARKETPLACE_ISSUES) {
+        break
+      }
+    } else if (seenIds.has(entry.data.id)) {
+      if (duplicateIssues.length < MAX_ASYNC_MARKETPLACE_ISSUES) {
+        duplicateIssues.push({
+          code: 'custom',
+          path: ['plugins', index, 'id'],
+          message: `duplicate plugin id: ${entry.data.id}`
+        })
+      }
+    } else {
+      seenIds.add(entry.data.id)
+      if (header.success && entryIssues.length === 0 && duplicateIssues.length === 0) {
+        plugins.push(entry.data)
       }
     }
-    if (seenIds.has(entry.data.id)) {
-      return {
-        success: false,
-        error: new z.ZodError([
-          {
-            code: 'custom',
-            path: ['plugins', index, 'id'],
-            message: `duplicate plugin id: ${entry.data.id}`
-          }
-        ])
-      }
-    }
-    seenIds.add(entry.data.id)
-    plugins.push(entry.data)
-    if (
-      shouldYieldCatalogSlice(index, header.data.plugins.length, sliceStart, options?.sliceBudgetMs)
-    ) {
+    if (shouldYieldCatalogSlice(index, rawPlugins.length, sliceStart, options?.sliceBudgetMs)) {
       await yieldToEventLoop()
       sliceStart = performance.now()
     }
   }
-  return { success: true, data: { name: header.data.name, owner: header.data.owner, plugins } }
+  if (header.success && entryIssues.length === 0 && duplicateIssues.length === 0) {
+    return { success: true, data: { name: header.data.name, owner: header.data.owner, plugins } }
+  }
+  const headerIssues = header.success ? [] : header.error.issues
+  const headerFieldIssues = headerIssues.filter((issue) => issue.path.length > 0)
+  const headerRootIssues = headerIssues.filter((issue) => issue.path.length === 0)
+  return {
+    success: false,
+    error: new z.ZodError([
+      ...headerFieldIssues,
+      ...entryIssues,
+      ...headerRootIssues,
+      ...(entryIssues.length === 0 ? duplicateIssues : [])
+    ])
+  }
 }
 
 export function parsePluginMarketplaceAsync(

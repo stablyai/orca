@@ -17,7 +17,10 @@ import {
   pluginMarketplaceSchema,
   type PluginMarketplaceEntry
 } from '#shared/plugins/catalog/plugin-marketplace'
-import { formatPluginSchemaIssues } from '#shared/plugins/manifest/plugin-schema-issues'
+import {
+  formatPluginSchemaIssues,
+  PLUGIN_SCHEMA_ISSUE_LIMIT
+} from '#shared/plugins/manifest/plugin-schema-issues'
 import { parsePluginGitSingleRefCommit } from '../installation/plugin-git-ref-resolution'
 import { createCatalogBufferMemo } from './plugin-catalog-image-extraction'
 import { fillMonorepoReleaseImages } from './plugin-catalog-monorepo-images'
@@ -213,19 +216,62 @@ describe('async plugin catalog and marketplace parsers', () => {
       { name: '', owner: 'acme', plugins: [] },
       { name: 'V1', owner: 'acme', plugins: 'not-an-array' },
       { ...validV1, extraRootKey: true },
+      // Root unknown key + bad entry must keep both entry and root issues.
+      {
+        name: 'V1',
+        owner: 'acme',
+        extraRootKey: true,
+        plugins: [sampleV1Entry(0, { id: 'INVALID' })]
+      },
+      {
+        name: '',
+        owner: 'acme',
+        extraRootKey: true,
+        plugins: [sampleV1Entry(0, { id: 'INVALID' })]
+      },
       { name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0, { extraEntryKey: true })] },
       { name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0), sampleV1Entry(0)] },
+      // Duplicate IDs + null/invalid-type entry must suppress duplicate issues like sync Zod.
+      { name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0), sampleV1Entry(0), null] },
+      {
+        name: 'V1',
+        owner: 'acme',
+        plugins: [sampleV1Entry(0), sampleV1Entry(0), sampleV1Entry(2, { id: 123 })]
+      },
       {
         name: 'V1',
         owner: 'acme',
         plugins: [sampleV1Entry(0, { source: { kind: 'git', url: 'file:///bad', ref: 'main' } })]
       },
+      // Entry limit overflow (with and without root unknown key / bad entry).
       {
         name: 'V1',
         owner: 'acme',
         plugins: Array.from({ length: PLUGIN_MARKETPLACE_ENTRY_LIMIT + 1 }, (_, i) =>
           sampleV1Entry(i)
         )
+      },
+      {
+        name: 'V1',
+        owner: 'acme',
+        extraRootKey: true,
+        plugins: [
+          sampleV1Entry(0, { id: 'INVALID' }),
+          ...Array.from({ length: PLUGIN_MARKETPLACE_ENTRY_LIMIT }, (_, i) => sampleV1Entry(i + 1))
+        ]
+      },
+      // Issue overflow count `(N more)` must match sync Zod verbatim.
+      {
+        name: 'Broken',
+        owner: 'acme',
+        plugins: Array.from({ length: PLUGIN_SCHEMA_ISSUE_LIMIT + 4 }, (_, i) =>
+          sampleV1Entry(i, { id: `INVALID-${i}` })
+        )
+      },
+      {
+        name: 'Dups',
+        owner: 'acme',
+        plugins: Array.from({ length: PLUGIN_SCHEMA_ISSUE_LIMIT + 3 }, () => sampleV1Entry(0))
       }
     ]
 
@@ -249,31 +295,32 @@ describe('async plugin catalog and marketplace parsers', () => {
       }
     }
 
-    // Header errors fail fast without scanning or replaying entries.
-    let headerFailEntryReads = 0
-    const trackedHeaderFail = {
+    // Entry-limit overflow fails fast without reading entries.
+    let overflowEntryReads = 0
+    const trackedOverflow = {
       name: 'V1',
       owner: 'acme',
       extraRootKey: true,
       plugins: [
         new Proxy(sampleV1Entry(0, { id: 'INVALID' }), {
           get(target, prop, receiver) {
-            headerFailEntryReads += 1
+            overflowEntryReads += 1
             return Reflect.get(target, prop, receiver)
           }
-        })
+        }),
+        ...Array.from({ length: PLUGIN_MARKETPLACE_ENTRY_LIMIT }, (_, i) => sampleV1Entry(i + 1))
       ]
     }
-    const headerFailResult = await parsePluginMarketplaceAsync(trackedHeaderFail)
-    expect(headerFailResult.success).toBe(false)
-    expect(headerFailEntryReads).toBe(0)
-    if (!headerFailResult.success) {
-      expect(formatPluginSchemaIssues(headerFailResult.error.issues, trackedHeaderFail)).toBe(
-        '(root): unknown key "extraRootKey"'
+    const overflowResult = await parsePluginMarketplaceAsync(trackedOverflow)
+    expect(overflowResult.success).toBe(false)
+    expect(overflowEntryReads).toBe(0)
+    if (!overflowResult.success) {
+      expect(formatPluginSchemaIssues(overflowResult.error.issues, trackedOverflow)).toBe(
+        `plugins: must be at most ${PLUGIN_MARKETPLACE_ENTRY_LIMIT} items; (root): unknown key "extraRootKey"`
       )
     }
 
-    // Late entry failures and duplicate IDs return directly without replaying earlier entries.
+    // Mixed header/entry errors, late entry failures, and duplicate IDs scan once without replaying earlier entries.
     let firstEntryIdReads = 0
     const trackedFirstEntry = new Proxy(sampleV1Entry(0), {
       get(target, prop, receiver) {
@@ -283,6 +330,22 @@ describe('async plugin catalog and marketplace parsers', () => {
         return Reflect.get(target, prop, receiver)
       }
     })
+    const mixedHeaderAndEntry = {
+      name: 'V1',
+      owner: 'acme',
+      extraRootKey: true,
+      plugins: [trackedFirstEntry, sampleV1Entry(1, { id: 'INVALID' })]
+    }
+    const mixedResult = await parsePluginMarketplaceAsync(mixedHeaderAndEntry)
+    expect(mixedResult.success).toBe(false)
+    expect(firstEntryIdReads).toBe(1)
+    if (!mixedResult.success) {
+      expect(formatPluginSchemaIssues(mixedResult.error.issues, mixedHeaderAndEntry)).toBe(
+        'plugins[1].id: invalid qualified plugin key; (root): unknown key "extraRootKey"'
+      )
+    }
+
+    firstEntryIdReads = 0
     const lateDup = await parsePluginMarketplaceAsync({
       name: 'V1',
       owner: 'acme',
@@ -313,7 +376,10 @@ describe('async plugin catalog and marketplace parsers', () => {
     }
 
     // v1 index file supports BOM and matches sync error formatting.
-    const badV1Bytes = Buffer.from(`\uFEFF${JSON.stringify(parityErrorCases[4])}`, 'utf8')
+    const badV1Bytes = Buffer.from(
+      `\uFEFF${JSON.stringify({ name: 'V1', owner: 'acme', plugins: [sampleV1Entry(0, { extraEntryKey: true })] })}`,
+      'utf8'
+    )
     let syncV1Msg = ''
     try {
       parsePluginMarketplaceIndex(PLUGIN_MARKETPLACE_FILENAME, badV1Bytes)
