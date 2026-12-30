@@ -190,8 +190,13 @@ export function MobilePrTabBody({
         style={styles.scroll}
         contentContainerStyle={[styles.content, !footer && { paddingBottom: bottomInset }]}
         showsVerticalScrollIndicator={false}
-        onScroll={(event) => tab.keepPlace({ scrollY: event.nativeEvent.contentOffset.y })}
-        scrollEventThrottle={100}
+        onScroll={({ nativeEvent }) => {
+          // The page reports a last scroll after a tab switch removed the list, which then measures 0.
+          if (nativeEvent.layoutMeasurement.height > 0) {
+            tab.keepPlace({ scrollY: nativeEvent.contentOffset.y })
+          }
+        }}
+        scrollEventThrottle={16}
       >
         {refreshFailed}
         <PrTabSections tab={tab} data={state.data} onOpenFiles={onOpenFiles} />
