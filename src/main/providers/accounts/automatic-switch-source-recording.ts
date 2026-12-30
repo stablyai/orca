@@ -13,7 +13,6 @@ import {
 } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import {
-  cutCooldownResetAt,
   nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot,
@@ -23,7 +22,7 @@ import {
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { sameAccountHome } from '../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-relaunch'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
-import { agyCooldownKey, type AgyQuotaGroup } from '../../antigravity/accounts/agy-quota-group'
+import type { AgyQuotaGroup } from '../../antigravity/accounts/agy-quota-group'
 import {
   applyManagedCooldownUpdates,
   createProviderRecoveryCheck,
@@ -183,6 +182,15 @@ export async function recordManagedSourceCooldowns<T extends RecS>(
   return deps.settings()
 }
 
+export const agyQuotaCut = (trigger: AutomaticAccountSwitchCut) =>
+  trigger.onward
+    ? trigger.onward.cause === 'quota'
+      ? { resetsAt: trigger.onward.resetsAt, turnEndedAt: trigger.onward.signedOutAt }
+      : null
+    : trigger.cut.switchOnly
+      ? null
+      : trigger.cut
+
 /** Records valid Antigravity source cooldowns idempotently after vault snapshot and host home checks. */
 export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSettings>(
   cuts: readonly {
@@ -200,39 +208,33 @@ export function recordAgySourceCooldowns<T extends AutomaticAccountSwitchSetting
     saveState: (patch: AccountSwitchStatePatch) => void
   }
 ): T {
-  const existing = deps.settings().accountCooldowns?.antigravity
-  const updates: Record<string, number> = {}
+  const upd = codec.emptyCooldownUpdates()
   for (const { trigger, source, group } of cuts) {
+    const quotaCut = agyQuotaCut(trigger)
     if (
-      trigger.onward ||
-      trigger.cut.switchOnly ||
+      !quotaCut ||
       !isProvenChargeCut(trigger) ||
       trigger.cut.chain !== 0 ||
       trigger.cut.turnEndedAt <= after ||
       trigger.cut.turnEndedAt > now ||
+      quotaCut.turnEndedAt > now ||
       !accountIds.has(source) ||
       !sameAccountHome(trigger.home, hostHome) ||
       !isCurrent(trigger)
     ) {
       continue
     }
-    const key = agyCooldownKey(source, group)
-    const until = cutCooldownResetAt(trigger.cut, now)
-    if (Number.isFinite(until) && until > Math.max(now, existing?.[key] ?? 0, updates[key] ?? 0)) {
-      updates[key] = until
+    const payer = codec.hostCooldownPayer('antigravity', source)
+    if (payer) {
+      codec.mergeCooldownUpdates(
+        upd,
+        codec.cooldownUpdatesFromCut('antigravity', payer, quotaCut, now, `a.${group}`)
+      )
     }
   }
-  if (Object.keys(updates).length > 0) {
-    const { accountCooldowns } = nextAutomaticAccountSwitchState(
-      deps.settings(),
-      'antigravity',
-      undefined,
-      0,
-      [],
-      now,
-      updates
-    )
-    deps.saveState({ accountCooldowns })
+  const patch = applyManagedCooldownUpdates(deps.settings(), 'antigravity', upd, now)
+  if (patch) {
+    deps.saveState(patch)
   }
   return deps.settings()
 }
@@ -281,7 +283,7 @@ export function pruneRemovedAgyCooldownsOnStore(
 
 export function nextManagedSwitchState(
   before: AccountSwitchSettings,
-  p: OrderedAccountProvider,
+  p: AutomaticAccountSwitchProvider,
   cd: codec.CooldownUpdates,
   handledIds: readonly string[],
   at: number,
