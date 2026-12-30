@@ -23,7 +23,6 @@ import { releaseAckPendingHoldbackIfDrained } from './terminal-multiplex-ack-win
 import {
   continueBehindAnswer,
   continueBehindImage,
-  requestedImageEscapeTail,
   isBehindSentOutput,
   MAX_IMAGE_RETRIES
 } from './terminal-multiplex-recovery-image'
@@ -276,7 +275,7 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         terminalOwner: serialized?.terminalOwner,
         lastTitle: serialized?.lastTitle,
         oscLinks: serialized?.oscLinks,
-        pendingEscapeTailAnsi: requestedImageEscapeTail(stream, serialized),
+        pendingEscapeTailAnsi: serialized?.pendingEscapeTailAnsi,
         truncated: false,
         truncatedByByteBudget: serialized?.truncatedByByteBudget,
         scrollbackRows: serialized?.scrollbackRows,

@@ -213,21 +213,6 @@ function takeEscapeBefore(
   return { ...standInOutputFrame(LEAVE_SEQUENCE + escape), replayedEscapeTail: true }
 }
 
-/** The escape that a requested image ends in, with the string before it: the image tells only the last ESC. */
-export function requestedImageEscapeTail(
-  stream: TerminalMultiplexStream,
-  image: { seq?: number; pendingEscapeTailAnsi?: string } | null | undefined
-): string | undefined {
-  const { seq, pendingEscapeTailAnsi: tail } = image ?? {}
-  const { unreadOutput } = stream
-  if (tail !== '\x1b' || seq === undefined || !unreadOutput) {
-    return tail
-  }
-  const scan = unreadOutput.output.readFor(unreadOutput.reader)
-  scan.readTo(seq)
-  return scan.openEscape.endsWith(tail) ? scan.openEscape : tail
-}
-
 /** Overflow drops output that an image will show, but not what no image shows. */
 export function keepStandIns(
   stream: TerminalMultiplexStream,
