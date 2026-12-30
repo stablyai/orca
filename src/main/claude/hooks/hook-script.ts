@@ -113,7 +113,8 @@ export function getManagedScript(
     ...(source === 'claude'
       ? buildHookProcessCapture({
           reuseOnToolEvents: decides,
-          agentExecutableGlob: 'claude|*/claude|claude-darwin-*|*/claude-darwin-*'
+          agentExecutableGlob:
+            'claude|*/claude|claude-darwin-*|*/claude-darwin-*|*/claude/versions/[0-9]*'
         })
       : []),
     // Surviving PTYs need fresh endpoint coordinates; suppress errors and survive outer set -e.

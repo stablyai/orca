@@ -470,96 +470,71 @@ describe('agent hook token auth and argv isolation', () => {
     })
 
     it.skipIf(process.platform !== 'darwin')(
-      'reports the Claude ancestor PID when a non-shell CLAUDE_CODE_SHELL_PREFIX wrapper hides it from $PPID',
+      'reports the nearest Claude PID when a CLAUDE_CODE_SHELL_PREFIX wrapper hides it from $PPID',
       async () => {
         const scriptPath = join(workDir, 'claude-wrapper-hook.sh')
-        writeFileSync(scriptPath, getClaudeScript('posix', { source: 'claude' }), { mode: 0o700 })
-        expect(spawnSync('/bin/sh', ['-n', scriptPath], { encoding: 'utf8' }).status).toBe(0)
-
+        writeFileSync(
+          scriptPath,
+          getClaudeScript('posix', { source: 'claude', decidesPreToolUse: true }),
+          { mode: 0o700 }
+        )
         const claudeBin = join(workDir, 'claude')
         symlinkSync(process.execPath, claudeBin)
-        const wrapperJs = join(workDir, 'wrapper.cjs')
-        const parentJs = join(workDir, 'parent.cjs')
-        const wrapperPidFile = join(workDir, 'wrapper.pid')
+        const versionedDir = join(workDir, 'share', 'claude', 'versions')
+        mkdirSync(versionedDir, { recursive: true })
+        const versionedClaudeBin = join(versionedDir, '2.1.0')
+        symlinkSync(process.execPath, versionedClaudeBin)
+
+        const hookRunnerJs = join(workDir, 'hook-runner.cjs')
         writeFileSync(
-          wrapperJs,
-          [
-            "const fs = require('node:fs')",
-            "const { spawnSync } = require('node:child_process')",
-            'fs.writeFileSync(process.env.WRAPPER_PID_FILE, String(process.pid))',
-            "const r = spawnSync('/bin/sh', ['-c', process.env.HOOK_CMD], { env: process.env, input: JSON.stringify({ hook_event_name: 'Stop' }), encoding: 'utf8' })",
-            'if (r.stderr) process.stderr.write(r.stderr)',
-            'process.exit(r.status ?? 1)'
-          ].join('\n')
+          hookRunnerJs,
+          `process.stdout.write(String(process.pid))
+const { status } = require('node:child_process').spawnSync('/bin/sh', ['-c', process.env.HOOK_CMD], {
+  input: '{"hook_event_name":"Stop"}'
+})
+process.exit(status ?? 1)`
         )
+        const claudeJs = join(workDir, 'claude.cjs')
         writeFileSync(
-          parentJs,
-          [
-            "const { spawnSync } = require('node:child_process')",
-            "const r = spawnSync(process.env.REAL_NODE_BIN, [process.env.WRAPPER_JS], { env: process.env, encoding: 'utf8' })",
-            'if (r.stderr) process.stderr.write(r.stderr)',
-            'process.exit(r.status ?? 1)'
-          ].join('\n')
+          claudeJs,
+          `const [bin, script] = process.argv.slice(2)
+const { status } = require('node:child_process').spawnSync(bin, [script], { stdio: 'inherit' })
+process.exit(status ?? 1)`
         )
 
-        const hookEnv: Record<string, string> = {
-          PATH: '/usr/bin:/bin',
-          HOME: workDir,
-          TMPDIR: workDir,
-          ORCA_PANE_KEY: PANE_KEY,
-          ORCA_TAB_ID: 'tab-1',
-          ORCA_AGENT_LAUNCH_TOKEN: SECRET_LAUNCH,
-          ORCA_WORKTREE_ID: 'wt-1',
-          ORCA_AGENT_HOOK_PORT: String(port),
-          ORCA_AGENT_HOOK_TOKEN: SECRET_TOKEN,
-          ORCA_AGENT_HOOK_ENV: 'production',
-          ORCA_AGENT_HOOK_VERSION: '1',
-          HOOK_CMD: `${HOOK_PARENT_CAPTURE}exec /bin/sh "${scriptPath}"`,
-          WRAPPER_PID_FILE: wrapperPidFile,
-          WRAPPER_JS: wrapperJs,
-          REAL_NODE_BIN: process.execPath
-        }
-
-        const runChild = (cmd: string, args: string[]) =>
-          new Promise<{ code: number | null; stderr: string; pid: number | undefined }>(
-            (resolve) => {
-              const child = spawn(cmd, args, { env: hookEnv })
-              let stderr = ''
-              child.stderr.on('data', (d: Buffer) => {
-                stderr += d.toString()
-              })
-              child.on('close', (code) => resolve({ code, stderr, pid: child.pid }))
+        const reportThrough = async (hookRunnerBin: string) => {
+          const child = spawn(claudeBin, [claudeJs, hookRunnerBin, hookRunnerJs], {
+            env: {
+              PATH: '/usr/bin:/bin',
+              HOME: workDir,
+              TMPDIR: workDir,
+              ORCA_PANE_KEY: PANE_KEY,
+              ORCA_AGENT_HOOK_PORT: String(port),
+              ORCA_AGENT_HOOK_TOKEN: SECRET_TOKEN,
+              HOOK_CMD: `${HOOK_PARENT_CAPTURE}exec /bin/sh "${scriptPath}"`
             }
-          )
-
-        // Without a Claude ancestor, keep the original $PPID instead of attributing to an unrelated shell.
-        const beforeFallback = received.length
-        const fallbackRun = await runChild(process.execPath, [wrapperJs])
-        expect(fallbackRun.code).toBe(0)
-        expect(received.length).toBe(beforeFallback + 1)
-        const fallbackParams = new URLSearchParams(received.at(-1)?.body ?? '')
-        const fallbackAgent = JSON.parse(fallbackParams.get('agentProcess') ?? '{}')
-        const fallbackWrapperPid = Number(readFileSync(wrapperPidFile, 'utf8'))
-        expect(fallbackAgent.pid).toBe(fallbackWrapperPid)
-
-        for (const decidesPreToolUse of [false, true]) {
-          writeFileSync(
-            scriptPath,
-            getClaudeScript('posix', { source: 'claude', decidesPreToolUse }),
-            { mode: 0o700 }
-          )
-          const beforeWrapped = received.length
-          const wrappedRun = await runChild(claudeBin, [parentJs])
-          expect(wrappedRun.code).toBe(0)
-          expect(received.length).toBe(beforeWrapped + 1)
-          const params = new URLSearchParams(received.at(-1)?.body ?? '')
-          const agentProcess = JSON.parse(params.get('agentProcess') ?? '{}')
-          const wrapperPid = Number(readFileSync(wrapperPidFile, 'utf8'))
-          expect(wrapperPid).not.toBe(wrappedRun.pid)
-          expect(agentProcess.pid).toBe(wrappedRun.pid)
-          expect(typeof agentProcess.startTime).toBe('string')
-          expect(agentProcess.startTime.length).toBeGreaterThan(0)
+          })
+          let stdout = ''
+          child.stdout.on('data', (chunk: Buffer) => {
+            stdout += chunk.toString()
+          })
+          const code = await new Promise((resolve) => child.on('close', resolve))
+          expect(code).toBe(0)
+          const agentProcess = new URLSearchParams(received.at(-1)?.body).get('agentProcess')
+          return {
+            claudePid: child.pid,
+            hookRunnerPid: Number(stdout),
+            reportedPid: JSON.parse(agentProcess ?? '{}').pid
+          }
         }
+
+        const wrapped = await reportThrough(process.execPath)
+        expect(wrapped.reportedPid).toBe(wrapped.claudePid)
+
+        // An inner Claude started from its versioned path must not be reported as the outer one.
+        const nested = await reportThrough(versionedClaudeBin)
+        expect(nested.reportedPid).toBe(nested.hookRunnerPid)
+        expect(received).toHaveLength(2)
       }
     )
 

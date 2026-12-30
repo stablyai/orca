@@ -28,7 +28,8 @@ function buildDarwinPsCapture(agentExecutableGlob?: string): string[] {
   return [
     ...DARWIN_PS_STEP_UP,
     // CLAUDE_CODE_SHELL_PREFIX wrappers can sit between $PPID and the agent and hide their args from the shell step-up.
-    '    case "$orca_agent_pid" in ""|*[!0-9]*) ;; *)',
+    // The step-up already read argv[0], so an unwrapped agent needs no extra ps.
+    `    case "\${orca_agent_cmdline%% *}" in ${agentExecutableGlob}) ;; *)`,
     '      orca_agent_walk_pid=$orca_agent_pid orca_agent_walk_steps=0 orca_agent_matched_pid=',
     '      while [ "$orca_agent_walk_steps" -lt 8 ]; do',
     '        case "$orca_agent_walk_pid" in ""|0|1|*[!0-9]*) break ;; esac',
