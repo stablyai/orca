@@ -321,3 +321,21 @@ it.each(['thread', 'workspace'])(
     expect(readNativeChatComposerDraft(scope).document).toEqual(replacement)
   }
 )
+
+it('passes launch repoId and hostId to the start page task box when no worktree is selected', () => {
+  useAppStore.setState({ worktreesByRepo: {} })
+  const id = writeDraft('')
+  const form = openForm(id)
+  expect(form.card().startPage?.task).toMatchObject({
+    worktreeId: undefined,
+    repoId: REPO,
+    hostId: 'local'
+  })
+
+  act(() => form.card().startPage?.noProject?.onSelect())
+  expect(form.card().startPage?.task).toMatchObject({
+    worktreeId: undefined,
+    repoId: undefined,
+    hostId: 'local'
+  })
+})

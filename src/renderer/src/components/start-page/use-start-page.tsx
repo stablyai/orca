@@ -388,6 +388,7 @@ export function useStartPage(args: StartPageArgs) {
           box,
           hasTask,
           worktreeId: contacts.picked ? contacts.homeKey : sourceWorktreeId,
+          repoId: contacts.picked ? undefined : placement.sourceRepoId,
           hostId: contacts.picked
             ? contacts.picked.hostId
             : noProject.active

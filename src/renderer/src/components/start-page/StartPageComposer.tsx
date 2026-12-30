@@ -391,6 +391,7 @@ export function StartPageComposer({
             agent: taskAgent,
             contactName: contact?.name,
             worktreeId: task.worktreeId,
+            repoId: task.repoId,
             hostId: task.hostId,
             holdsFiles: task.holdsFiles,
             handle: task.box,

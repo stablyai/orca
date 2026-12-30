@@ -14,6 +14,7 @@ export function StartPageTaskBox({
   agent,
   contactName,
   worktreeId,
+  repoId,
   hostId,
   holdsFiles,
   handle,
@@ -54,6 +55,7 @@ export function StartPageTaskBox({
       scopeKey={draftScopeKey}
       agent={agent}
       worktreeId={worktreeId}
+      repoId={repoId}
       hostId={hostId}
       holdsFiles={holdsFiles}
       placeholder={
