@@ -35,7 +35,9 @@ function resolve(name: 'resolveBrowserWorkspace' | 'resolveWorkspaceSelector', s
   if (workspace?.selector !== selector) {
     browserHostUnavailable()
   }
-  return workspace.lookup === name ? Promise.resolve(workspace.value) : ask(name, selector)
+  return workspace.lookup === name && workspace.value
+    ? Promise.resolve(workspace.value)
+    : ask(name, selector)
 }
 
 function availableWindowId() {

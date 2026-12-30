@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import {
   BACKEND_BROWSER_ANSWER,
@@ -79,15 +80,14 @@ export function backendBrowserCommands(
         ? BACKEND_BROWSER_ANSWER
         : BACKEND_BROWSER_COMMAND
     const request: BrowserCommandRequest = { command, args, caller: currentRpcCallRecord() }
+    const lifetime = signal ? AbortSignal.any([shutdown, signal]) : shutdown
     if (host) {
-      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages)
+      throwIfSignalAborted(lifetime)
+      request.snapshot = await readBrowserHostSnapshot(host, command, args[0], livePages, lifetime)
+      throwIfSignalAborted(lifetime)
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Only main's private control handler answers this method.
-    const reply = (await control.call(
-      method,
-      request,
-      signal ? AbortSignal.any([shutdown, signal]) : shutdown
-    )) as BrowserCommandReply
+    const reply = (await control.call(method, request, lifetime)) as BrowserCommandReply
     if (!reply.ok) {
       throw new BrowserError(reply.code, reply.message, reply.data)
     }

@@ -8,6 +8,7 @@ import {
   type BackendChannelLimits
 } from './backend-port-rpc-limits'
 
+export const BACKEND_BROWSER_ROWS = 'runtime-browser-rows'
 export const BACKEND_PROFILE_OWNER = 'runtime-profile-owner'
 export const BACKEND_DOCUMENT_OPEN = 'runtime-cleanup.open'
 export const BACKEND_PORT_REQUEST = 'backend:connect'
@@ -137,6 +138,7 @@ export function backendBootstrapRequirements(role: BackendSupervisorRole): {
 export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
+    [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
     'runtime-call': 256,
     'runtime-subscribe': 256,
