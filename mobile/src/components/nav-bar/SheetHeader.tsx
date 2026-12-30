@@ -2,7 +2,7 @@ import { Fragment, isValidElement, type ReactNode } from 'react'
 import { ActivityIndicator, Pressable, Text, View } from 'react-native'
 import { ChevronLeft, X } from 'lucide-react-native'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
+import { feedback, pressedStyle, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NAV_BAR_BUTTON_SIZE, NavBarButton, NavBarButtonOnSheetContext } from './NavBarButton'
@@ -120,7 +120,7 @@ export function SheetHeader({
             // Without onTitlePress it is disabled and takes no touches, as a View. With it, screen readers hear
             // one header (title and subtitle) that a double tap activates.
             <Pressable
-              style={center}
+              style={({ pressed }) => [center, pressed && pressedStyle]}
               onPress={onTitlePress}
               disabled={!onTitlePress}
               accessible={!!onTitlePress}

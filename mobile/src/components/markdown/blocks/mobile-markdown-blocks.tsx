@@ -232,6 +232,7 @@ function renderBlock(
         return (
           <Pressable
             key={key}
+            accessibilityRole="link"
             style={({ pressed }) => [styles.imageFrame, pressed && pressedStyle]}
             onPress={() => openMarkdownHref(only.url, ctx)}
             onLongPress={ctx.rowLongPress}

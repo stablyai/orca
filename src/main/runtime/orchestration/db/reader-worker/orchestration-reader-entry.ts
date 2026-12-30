@@ -39,7 +39,7 @@ import type {
   OrchestrationReaderRequest,
   OrchestrationReaderResponse
 } from './orchestration-reader-protocol'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 installWorkerSendLedger('orca-orchestration-reader')
 

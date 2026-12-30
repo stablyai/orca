@@ -1,8 +1,8 @@
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import {
   AGENT_MAIL_QUOTING_RULE,
   ORCHESTRATION_STATUS_RULE
-} from '../../shared/orchestration/mailbox/agent-status-rule'
+} from '#shared/orchestration/mailbox/agent-status-rule'
 import type { CommandSpec } from '../discovery/command-spec'
 import { ORCHESTRATION_SEND_FLAGS } from './orchestration-send-flags'
 

@@ -1,25 +1,22 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
-import { isSafePluginGitRef } from '../../../shared/plugins/installation/plugin-git-install-input'
-import { PLUGIN_COMMIT_PATTERN } from '../../../shared/plugins/installation/plugin-install-lockfile'
-import { parsePluginGitUrl } from '../../../shared/plugins/installation/plugin-git-url'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
+import { isSafePluginGitRef } from '#shared/plugins/installation/plugin-git-install-input'
+import { PLUGIN_COMMIT_PATTERN } from '#shared/plugins/installation/plugin-install-lockfile'
+import { parsePluginGitUrl } from '#shared/plugins/installation/plugin-git-url'
 import {
   pluginGitConfigArgs,
   pluginGitListRefsArgs,
   pluginGitRemoteHeadArgs,
   pluginGitResolveRefArgs
-} from '../../../shared/plugins/installation/plugin-git-arguments'
+} from '#shared/plugins/installation/plugin-git-arguments'
 import type {
   PluginGitResolution,
   PluginGitSourceResolution
-} from '../../../shared/plugins/installation/plugin-git-resolution'
-import { GitCommandTimeoutError } from '../../../shared/git/commands/git-command-timeout'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/installation/plugin-git-resolution'
+import { GitCommandTimeoutError } from '#shared/git/commands/git-command-timeout'
+import { errorMessage } from '#shared/errors/error-message'
 import { runPluginGit } from './plugin-git-repository'
 import { PLUGIN_GIT_LS_REMOTE_TEMP_PREFIX } from './plugin-git-temp-sweep'
 

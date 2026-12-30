@@ -2,7 +2,7 @@ import { isUtf8 } from 'node:buffer'
 import {
   diskBaselineSignatureLength,
   utf8ByteSizeCanDecodeToLength
-} from '../../../shared/file-write/disk-baseline-signature'
+} from '#shared/file-write/disk-baseline-signature'
 import {
   compareDiskWritePrecondition,
   FILE_WRITE_OK,
@@ -10,10 +10,10 @@ import {
   type FileWriteDiskComparison,
   type FileWriteDiskPrecondition,
   type FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import { readlink, realpath, stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join, normalize, resolve } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { serializedParentDirectoryKey } from '../destination-serialized-local-rename'
 import { ensureDirectory } from '../ensure-directory'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -30,7 +30,7 @@ import {
   openLocalRegularFile,
   readLocalFileBounded
 } from './local-regular-file-read'
-import { isBinaryBuffer } from '../../../shared/file-preview/binary-buffer'
+import { isBinaryBuffer } from '#shared/file-preview/binary-buffer'
 import { diskSignatureOfUtf8 } from './utf8-disk-signature'
 import { diskSignatureOfUtf16Text } from './utf16-disk-signature'
 

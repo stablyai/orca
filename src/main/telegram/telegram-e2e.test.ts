@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type * as z from 'zod'
-import { BotSchema, type Bot } from '../../shared/bot-types'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
@@ -448,7 +448,7 @@ describe('Telegram connector offline E2E', () => {
     say(12, created)
     say(11, { text: '!stop' })
     say(11, { text: '@scout_a8f29c10fe_bot plan the\ngarden  party' })
-    say(12, { text: '🎉 1️⃣' })
+    say(12, { text: '🎉 1️⃣ ℹ️' })
     say(12, { text: `Book ${'a table '.repeat(12)}` })
     say(11, { text: 'and the cake' })
     // The person's own names: from the start, before any words, and waiting behind the first words.

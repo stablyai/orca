@@ -1,12 +1,12 @@
 import { homedir } from 'node:os'
 import { posix as pathPosix } from 'node:path'
-import type { Repo } from '../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   POSIX_SKILL_PATH_SEMANTICS,
   nativeSkillPathSemantics,
   type SkillPathSemantics
-} from '../../../shared/skills/paths/skill-path-containment'
-import { toWindowsWslPath } from '../../../shared/file-access/wsl-paths'
+} from '#shared/skills/paths/skill-path-containment'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { discoverAntigravityPluginSkillSources } from '../discovery/antigravity-plugin-skill-sources'
 import {
   discoverClaudePluginSkillSources,

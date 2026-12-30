@@ -3,7 +3,7 @@ import { LocalConnectorAdmission } from '../local-connectors/admission'
 import { isTooOldToAnswer } from '../local-connectors/message-age'
 import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
-import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
 import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
@@ -342,7 +342,8 @@ export class TelegramRouter {
   private takeTopicName(topic: string, { message, botRef }: TelegramRoutedMessage, text: string) {
     const name = clipAtWord(stripMention(text, botRef.botUsername), MAX_TOPIC_NAME)
     // Only a file, an emoji or a bare command says nothing: the next message names the topic.
-    const hasWords = /\p{L}|\p{N}(?!\uFE0F?\u20E3)/u.test(name) && !/^[/!]\S*$/.test(name)
+    const plain = name.replace(/\p{Emoji}\uFE0F\u20E3?/gu, '')
+    const hasWords = /[\p{L}\p{N}]/u.test(plain) && !/^[/!]\S*$/.test(name)
     return hasWords && !message.forward_origin && this.unnamedTopics.delete(topic)
       ? name
       : undefined
