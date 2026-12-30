@@ -278,6 +278,37 @@ declare module 'orca/chat' {
     | { what: 'joined'; chat: Place; by?: Person } // by: who brought the bot in
     | { what: 'left'; chat: Place }
 
+  // Sign in with a QR code, a link or a code. The fields of the entry come first, if it has any.
+  // `show` replaces what was shown, `ask` waits for the person: without fields only for "Continue".
+  // Both may stand there at once; what comes first counts, and an open `ask` ends with `signIn`.
+  // A new `ask` ends the one before with an error. After 15 minutes, or when the window closes,
+  // `signal` fires and nothing is saved; Orca saves the login once it has connected with it. What it
+  // throws is shown. Everything in the login is secret, except a field of the entry that is not:
+  // never show or log it. At most 16 values of 8,192 characters.
+
+  export interface ChatApp {
+    signIn?(input: {
+      name: string // of the bot in Orca, for an app that makes a new one here
+      fields: Login // what was typed into the fields of the entry
+      before?: Login // the old login, when signing in again; it must be the same bot
+      show(step: SignInStep): Promise<void> // fails if Orca cannot show it
+      ask(question: { fields?: Field[] }): Promise<{ values: Login }>
+      signal: AbortSignal
+    }): Promise<{
+      login: Login // what `connect` gets
+      // Who signed in, with the id they have as a sender, never the bot; else a code asks for it.
+      // Orca believes the plugin here, and takes it only for an account without an owner.
+      owner?: Omit<Person, 'bot'>
+    }>
+  }
+  export interface SignInStep {
+    qr?: string // the content, at most 1,000 characters; Orca draws it
+    link?: string // a web address
+    code?: string // to type in on the phone
+    text?: string
+    until?: number // when it runs out, in milliseconds since 1970; then Orca hides it, so show a new one
+  }
+
   // Orca does not call the parts below yet.
 
   // Forms: several questions at once.
@@ -355,25 +386,6 @@ declare module 'orca/chat' {
   export interface Person {
     handle?: string
   } // such as @maya, to tell two Mayas apart
-
-  // Sign in with a QR code, a link or a code.
-
-  export interface ChatApp {
-    signIn?(input: {
-      fields: Login // what was typed into the fields of the entry
-      before?: Login // the old login, when signing in again
-      show(step: SignInStep): void
-      ask(fields: Field[]): Promise<Login>
-      signal: AbortSignal
-    }): Promise<{ login: Login; owner?: Person }>
-  }
-  export interface SignInStep {
-    qr?: string // the content; Orca draws it
-    link?: string
-    code?: string // to type in on the phone
-    text?: string
-    until?: number // when it runs out
-  }
 
   // A login that renews itself.
 
