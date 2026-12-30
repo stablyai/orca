@@ -89,6 +89,28 @@ function findSpacedFileDestinationClose(text: string, destStart: number): number
   return undefined
 }
 
+function windowsRouteClose(
+  text: string,
+  destStart: number,
+  close: number,
+  inProse: boolean
+): number {
+  // A sentence's closing parenthesis can hide a route folder's earlier `\)`.
+  const folderEnd = findSpacedFileDestinationClose(text, destStart)
+  if (folderEnd !== undefined && folderEnd < close) {
+    // Keep CommonMark's full filename for an unspaced escape such as `a\)b.tsx`.
+    const tail = text.slice(folderEnd + 1, close)
+    if (
+      !/^[\p{L}\p{M}\p{N}_.\\/-]+(?:[:#][\w-]+)*$/u.test(tail) ||
+      !/[\p{L}\p{N}]/u.test(tail) ||
+      (inProse && !/[\\/]/.test(tail))
+    ) {
+      return folderEnd
+    }
+  }
+  return close
+}
+
 function hasUnescapedBangBefore(text: string, index: number, minStart: number): boolean {
   const bang = index - 1
   if (bang < minStart || text.charCodeAt(bang) !== 33) {
@@ -183,20 +205,12 @@ export function replaceInlineLinks(
         close = findSpacedFileDestinationClose(text, destStart)
         isSpaced = close !== undefined
       } else if (routeFolders && WINDOWS_DRIVE_PREFIX.test(text.slice(destStart, destStart + 3))) {
-        // A sentence's closing parenthesis can hide a route folder's earlier `\)`.
-        const folderEnd = findSpacedFileDestinationClose(text, destStart)
-        if (folderEnd !== undefined && folderEnd < close) {
-          // Keep CommonMark's full filename for an unspaced escape such as `a\)b.tsx`.
-          const tail = text.slice(folderEnd + 1, close)
-          const inProse = unmatchedOpen !== undefined && unmatchedOpen < match.index
-          if (
-            !/^[\p{L}\p{M}\p{N}_.\\/-]+(?:[:#][\w-]+)*$/u.test(tail) ||
-            !/[\p{L}\p{N}]/u.test(tail) ||
-            (inProse && !/[\\/]/.test(tail))
-          ) {
-            close = folderEnd
-          }
-        }
+        close = windowsRouteClose(
+          text,
+          destStart,
+          close,
+          unmatchedOpen !== undefined && unmatchedOpen < match.index
+        )
       }
     }
     if (close === undefined || close === destStart) {
