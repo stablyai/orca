@@ -17,6 +17,11 @@ import {
 } from '../../host-catalog/host-list-load-sharing'
 import { recomputeOn } from '../../hooks/recompute-on'
 import { loadHostCatalog } from '../../host-catalog/host-store'
+import {
+  MAX_SENT_CARDS,
+  useSentWorkspaces,
+  type SentWorkspace
+} from '../../new-workspace/sent/sent-workspaces'
 import { useRpcClientContext } from '../../transport/connection/client-context'
 import { pairedPeerFingerprint } from '../../transport/encryption/paired-peer-fingerprint'
 import { useAppSettingsFacts } from './use-app-settings-facts'
@@ -45,6 +50,30 @@ function appComputer(entry: HostCatalogEntry, removable: boolean): BridgeAppComp
 }
 
 const canRemoveNow = (entry: HostCatalogEntry) => canRemove(entry, phoneComputers.getState())
+
+const clip = (text: string) => text.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS)
+const clipped = (text: string | undefined) => (text === undefined ? undefined : clip(text))
+
+/** A text over the page's limit would drop the whole card. */
+function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
+  const { state, task } = sent
+  return {
+    ...sent,
+    project: clip(sent.project),
+    computer: clipped(sent.computer),
+    task: clipped(task?.trim().split('\n')[0]),
+    state:
+      state.kind === 'failed'
+        ? { ...state, message: clip(state.message) }
+        : state.kind === 'ready'
+          ? {
+              ...state,
+              name: clip(state.name),
+              warning: clipped(state.warning)
+            }
+          : state
+  }
+}
 
 /** What an app page draws from the app, and how to read the paired list again. */
 export function useAppPageFacts(
@@ -99,6 +128,7 @@ export function useAppPageFacts(
   useEffect(() => connections.subscribeAllHosts(connectionsMoved), [connections])
 
   const settings = useAppSettingsFacts()
+  const sent = useSentWorkspaces()
   const version = isRetiredGithubAndroidApp ? undefined : update?.version
   const facts = useMemo(
     (): BridgeAppFacts =>
@@ -114,9 +144,21 @@ export function useAppPageFacts(
         ...(version === undefined ? {} : { update: { version } }),
         ...(launchTap === null ? {} : { launchTap }),
         returns,
-        settings
+        settings,
+        sentWorkspaces: sent.slice(-MAX_SENT_CARDS).map(appSentWorkspace)
       })),
-    [account, catalog, connections, connectionsTick, focused, launchTap, returns, settings, version]
+    [
+      account,
+      catalog,
+      connections,
+      connectionsTick,
+      focused,
+      launchTap,
+      returns,
+      sent,
+      settings,
+      version
+    ]
   )
   return { facts, rereadComputers: reread }
 }

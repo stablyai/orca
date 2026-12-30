@@ -4,6 +4,7 @@ import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent
 import {
   actsForOwner,
   distinctAskers,
+  whoAsked,
   OWNER_ACTS_FOR,
   type BotRequestAsker
 } from '#shared/bots/access/bot-acts-for'
@@ -17,11 +18,23 @@ import {
 /** The turn's askers, and someone Orca can't name when a paired device it can't place as the owner or
  *  a teammate typed in the turn, so the receiving bot never reads the request as the owner's. */
 export function requestAskersOf(
-  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed'>
+  turn: Pick<BotActingTurn, 'askers' | 'typedByUnnamed' | 'goesOn' | 'reportFor'>
 ): BotRequestAsker[] {
-  return turn.typedByUnnamed === true
-    ? distinctAskers([...turn.askers, { kind: 'unknown' }])
-    : turn.askers
+  const { goesOn } = turn
+  const { reportFor } = goesOn ?? turn
+  if (reportFor) {
+    return reportFor
+  }
+  const askers = goesOn ? distinctAskers([...turn.askers, ...requestAskersOf(goesOn)]) : turn.askers
+  return turn.typedByUnnamed === true ? distinctAskers([...askers, { kind: 'unknown' }]) : askers
+}
+
+/** Who asked a request the turn sends: the turn Orca's continue goes on with, when it does. */
+export const requestAskedBy = (
+  turn: Pick<BotActingTurn, 'askedBy' | 'goesOn' | 'reportFor'>
+): BotRequestAsker[] => {
+  const { reportFor, askedBy } = turn.goesOn ?? turn
+  return reportFor ?? askedBy
 }
 
 /** Whom a turn the owner typed acts for: its conversation's people, less a stale someone Orca couldn't
@@ -38,16 +51,26 @@ export function ownerTypedActsFor(
 
 /** The turn, also acting for whom a paired computer's sending turn acted for. They join its own
  *  askers, never replace them, and a mixed list is held to its least trusted: never wider. */
-export function withCarriedAskers<T extends Pick<BotActingTurn, 'askers' | 'askedBy'>>(
+export function withCarriedAskers<T extends Pick<BotActingTurn, 'askers' | 'askedBy' | 'isFor'>>(
   turn: T,
-  carried: readonly BotRequestAsker[] = []
+  carried: readonly BotRequestAsker[] = [],
+  /** Whom that computer says the turn is for; an older one only sends `carried`. */
+  isFor: readonly BotRequestAsker[] = []
 ): T {
-  return carried.length === 0
+  return carried.length + isFor.length === 0
     ? turn
     : {
         ...turn,
         askers: distinctAskers([...turn.askers, ...carried]),
-        askedBy: distinctAskers([...turn.askedBy, ...carried])
+        askedBy: distinctAskers([...turn.askedBy, ...carried]),
+        isFor: {
+          ...turn.isFor,
+          people: distinctAskers([
+            ...(turn.isFor?.people ?? turn.askers),
+            ...(isFor.length > 0 ? isFor : carried)
+          ]),
+          asked: [...(turn.isFor?.asked ?? []), ...whoAsked(isFor)]
+        }
       }
 }
 

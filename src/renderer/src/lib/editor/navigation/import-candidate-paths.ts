@@ -19,6 +19,9 @@ const ECMASCRIPT_SUFFIXES = [
   '/index.d.ts',
   ''
 ] as const
+const ECMASCRIPT_INDEX_SUFFIXES = ECMASCRIPT_SUFFIXES.filter((suffix) => suffix.startsWith('/'))
+// `.`, `..`, `./foo/` and `./foo/..` name a folder, never a sibling file such as `foo.ts`.
+const DIRECTORY_SPECIFIER = /(?:^|[\\/])\.{0,2}$/
 
 const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]> = {
   ecmascript: ECMASCRIPT_SUFFIXES,
@@ -180,6 +183,13 @@ export function buildRelativeImportCandidates(
   const normalizedCurrent = currentRelativePath.replace(/\\/g, '/').replace(/^\/+/, '')
   const currentDirParts = normalizedCurrent.split('/').slice(0, -1)
 
+  if (family === 'ecmascript' && DIRECTORY_SPECIFIER.test(specifier)) {
+    const directory = resolvePosixRelativeSpecifier(currentDirParts, specifier, { allowRoot: true })
+    return directory === null
+      ? []
+      : ECMASCRIPT_INDEX_SUFFIXES.map((suffix) => `${directory}${suffix}`.replace(/^\//, ''))
+  }
+
   const resolvedBase =
     family === 'python'
       ? resolvePythonRelativeSpecifier(currentDirParts, specifier)
@@ -210,9 +220,13 @@ export function buildRelativeImportCandidates(
   return result
 }
 
-function resolvePosixRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
+function resolvePosixRelativeSpecifier(
+  baseDirParts: string[],
+  specifier: string,
+  options?: { allowRoot?: boolean }
+): string | null {
   const combined = [...baseDirParts, ...specifier.replace(/\\/g, '/').split('/')].join('/')
-  return normalizePosixUnderRoot(combined)
+  return normalizePosixUnderRoot(combined, options)
 }
 
 function resolvePythonRelativeSpecifier(baseDirParts: string[], specifier: string): string | null {
