@@ -150,7 +150,7 @@ function installBotRuntime(
   return {
     parts: {
       bots: {
-        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
         getConnectorCloud: () => cloud,
         getExternalConversationSeam: () => ({
           replyTarget: () => ({

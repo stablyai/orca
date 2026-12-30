@@ -38,7 +38,7 @@ it('does not repeat a request for Microsoft Teams once it is switched off, and a
   })
   const cloud = { call, cloudFeatures: () => features, status: () => 'ready', isIdle: () => false }
   const bots = {
-    lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+    lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
     getConnectorCloud: () => cloud,
     getExternalConversationSeam: () => null,
     records: { enabled: () => true }

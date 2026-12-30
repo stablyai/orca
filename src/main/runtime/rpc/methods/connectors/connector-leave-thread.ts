@@ -63,7 +63,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
         "This isn't a bot's chat: only a bot can leave a thread it follows."
       )
     }
-    if (runtime.parts.bots.lookAround.botOfTidyUp(sessionId)) {
+    if (runtime.parts.bots.lookAround.botOfReplyOnly(sessionId)) {
       throw new ConnectorActError('look_around_reads_only', REPLY_ONLY_REFUSAL)
     }
     if (runtime.parts.bots.lookAround.botOfLook(sessionId)) {

@@ -36,7 +36,7 @@ function makeContext(options?: { features?: string[] | null; cloudStatus?: strin
       parts: {
         bots: {
           lookAround: {
-            botOfTidyUp: () => (tidyUp ? 'bot-1' : null),
+            botOfReplyOnly: () => (tidyUp ? 'bot-1' : null),
             botOfLook: () => (lookAround ? 'bot-1' : null)
           },
           getConnectorCloud: () => cloud,
@@ -85,7 +85,7 @@ describe('connector.act scoped routing', () => {
               ...parts.bots,
               lookAround: {
                 botOfLook: (id: string) => (id === LOOK_SESSION ? 'bot-1' : null),
-                botOfTidyUp: (id: string) => (id === TIDY_SESSION ? 'bot-1' : null)
+                botOfReplyOnly: (id: string) => (id === TIDY_SESSION ? 'bot-1' : null)
               }
             }
           }

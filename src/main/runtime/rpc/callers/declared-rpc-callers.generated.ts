@@ -406,6 +406,7 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.groups.stop': CALLERS_1,
   'bots.groups.turnRows': CALLERS_1,
   'bots.groups.update': CALLERS_1,
+  'bots.homeRotation.set': CALLERS_1,
   'bots.imessage.setup': CALLERS_12,
   'bots.import.done': CALLERS_0,
   'bots.import.plan': CALLERS_0,

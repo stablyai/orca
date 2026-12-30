@@ -10,7 +10,7 @@ const runtime = {
     bots: {
       lookAround: {
         botOfLook: (id: string) => (id === LOOK ? 'bot-1' : null),
-        botOfTidyUp: (id: string) => (id === TIDY ? 'bot-1' : null)
+        botOfReplyOnly: (id: string) => (id === TIDY ? 'bot-1' : null)
       }
     }
   }
@@ -39,7 +39,7 @@ describe('assertLookAroundMayCall', () => {
 
   it('refuses a tidy-up run every call', () => {
     expect(() => call('connector.postOwner', TIDY, { callerSessionId: CHAT })).toThrow(
-      'A tidy-up only replies: everything it needs is in its prompt.'
+      'This background run only replies: everything it needs is in its prompt.'
     )
   })
 

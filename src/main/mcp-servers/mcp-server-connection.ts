@@ -44,7 +44,7 @@ type CallerRuntime = {
   parts: {
     bots: {
       records: Pick<BotController, 'enabled' | 'list'>
-      lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfTidyUp'>
+      lookAround: Pick<BotLookAroundStore, 'botOfLook' | 'botOfReplyOnly'>
     }
     catalog: Pick<WorkspaceLookupsPart, 'listRepos'>
   }
@@ -68,7 +68,7 @@ function callerTarget(
   if (
     session &&
     (runtime.parts.bots.lookAround.botOfLook(session) !== null ||
-      runtime.parts.bots.lookAround.botOfTidyUp(session) !== null)
+      runtime.parts.bots.lookAround.botOfReplyOnly(session) !== null)
   ) {
     throw notForCaller('A read-only session gets no MCP servers.')
   }

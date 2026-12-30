@@ -219,6 +219,7 @@ export type BotRpcResults = {
     counts: Partial<Record<BotItemStatus, number>>
     nextCursor?: string
   }
+  'bots.homeRotation.set': { bot: Bot }
   'bots.items.owner.comment': { eventId: string | null }
   'bots.items.owner.list': BotItemsListRead
   'bots.items.owner.mark': {

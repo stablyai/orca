@@ -191,7 +191,7 @@ function context(callerSessionId?: string) {
     runtime: {
       parts: {
         bots: {
-          lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+          lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
           getConnectorCloud: () => ({
             cloudFeatures: () => new Set(['actions']),
             status: () => 'ready'

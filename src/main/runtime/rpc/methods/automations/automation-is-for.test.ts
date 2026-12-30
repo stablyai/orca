@@ -50,7 +50,7 @@ it.each([
     parts: {
       bots: {
         records: { list: () => [], get: () => null, enabled: () => true },
-        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+        lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
         inAutomationLane: (_id: string, operation: () => Promise<unknown>) => operation()
       },
       browser: noClientBrowserPages,

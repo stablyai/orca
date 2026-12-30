@@ -53,7 +53,7 @@ async function fixture(hello: () => string[] = () => ['actions', 'post.card']) {
   const runtime = {
     parts: {
       bots: {
-        lookAround: { botOfTidyUp: () => null, botOfLook: () => null },
+        lookAround: { botOfReplyOnly: () => null, botOfLook: () => null },
         getExternalConversationSeam: () => undefined,
         getConnectorCloud: () => ({
           status: () => 'ok',

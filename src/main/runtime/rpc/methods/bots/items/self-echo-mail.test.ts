@@ -197,7 +197,7 @@ async function createRig() {
     ({
       parts: {
         bots: {
-          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
           botItems: {
             openedStore: () => items,
             chatRootOf: (sessionId: string) => sessionId,

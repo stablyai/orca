@@ -142,7 +142,7 @@ it('claims an item answer for the chat it actually mails and replays the same an
     runtime: {
       parts: {
         bots: {
-          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
           botItems: {
             store: () => items,
             openedStore: () => items,

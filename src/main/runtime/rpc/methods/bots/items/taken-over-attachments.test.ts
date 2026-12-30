@@ -134,7 +134,10 @@ beforeEach(async () => {
     parts: {
       commands: { automations: { list: () => [] } },
       bots: {
-        lookAround: { botOfLook: (id: string) => looks.get(id) ?? null, botOfTidyUp: () => null },
+        lookAround: {
+          botOfLook: (id: string) => looks.get(id) ?? null,
+          botOfReplyOnly: () => null
+        },
         botItems: {
           store: () => memoryBotItemsRemote(items),
           showView: async (item: BotItemRecord, after: number, limit: number) => {

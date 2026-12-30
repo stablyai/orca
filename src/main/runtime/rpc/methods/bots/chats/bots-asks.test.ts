@@ -107,7 +107,7 @@ describe('bots.asks', () => {
       runtime: {
         parts: {
           bots: {
-            lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+            lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
             records: { assertEnabled: () => {}, enabled: () => true, list: () => bots }
           },
           chatHost: { ensureStructuredAgentSessionHost: async () => {} }

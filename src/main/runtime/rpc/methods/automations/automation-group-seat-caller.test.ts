@@ -135,7 +135,7 @@ describe('group room seat automation caller authorization', () => {
     setStructuredAgentSessionHost(host)
     const orchestration = { getOrchestrationDb: () => db, getExistingOrchestrationDb: () => db }
     const hostPart = { getRuntimeId: () => 'test-runtime' }
-    const lookAround = { botOfLook: () => null, botOfTidyUp: () => null }
+    const lookAround = { botOfLook: () => null, botOfReplyOnly: () => null }
     const bots = {
       lookAround,
       records: {

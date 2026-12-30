@@ -206,7 +206,7 @@ function runtime(options?: { botList?: () => ReturnType<typeof makeTestBot>[] })
       bots: {
         lookAround: {
           botOfLook: (id: string) => (id === lookAroundSession ? bot.id : null),
-          botOfTidyUp: () => null
+          botOfReplyOnly: () => null
         },
         records: { list: options?.botList ?? (() => [bot]), setHome: async () => bot }
       },

@@ -1,3 +1,4 @@
+import { BotHomeRotationSection } from '../../settings/bots/BotHomeRotationSection'
 // One drill-in of the settings view: each mounts the section component that owns it.
 import { useTranslate } from '@/i18n/use-translate'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -60,6 +61,8 @@ export function BotSettingsSubpage({
       return <BotLookAroundSection bot={bot} update={update} />
     case 'tidy-up':
       return <BotTidyUpSection bot={bot} update={update} />
+    case 'home-rotation':
+      return <BotHomeRotationSection key={`${bot.hostId}:${bot.id}`} bot={bot} />
     case 'soul':
       return home ? <SoulPage bot={bot} home={home} /> : <NoHome bot={bot} />
     case 'memory':

@@ -103,7 +103,7 @@ describe('orca bot chats close', () => {
     const runtime = asRuntime({
       parts: {
         bots: {
-          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
           getExternalConversationSeam: () => ({
             linkForSession: (id: string) => (linked.has(id) ? { sessionId: id } : undefined)
           }),

@@ -122,7 +122,7 @@ export function itemsWriter(
   const record = store?.getRecord(sessionId) ?? null
   const background =
     runtime.parts.bots.lookAround.botOfLook(sessionId) !== null ||
-    runtime.parts.bots.lookAround.botOfTidyUp(sessionId) !== null ||
+    runtime.parts.bots.lookAround.botOfReplyOnly(sessionId) !== null ||
     (record !== null && isBotBackgroundRun(runtime.parts.bots.lookAround, record))
   if (background) {
     throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)

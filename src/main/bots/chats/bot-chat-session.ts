@@ -57,6 +57,8 @@ export type BotChatHost = StructuredAgentTurnHost &
   ChatStatusLineHost
 
 export type BotChatDependencies = BotHomeHandover & {
+  replacementVisibility?: 'preserve'
+  replacementSource?: () => string
   bots: Pick<BotController, 'list' | 'setHome'>
   /** Installs the native-chat host on first use. */
   host: () => Promise<BotChatHost>
@@ -164,6 +166,22 @@ export function botChatSessions(deps: BotChatDependencies) {
       return saved !== null
     })
 
+  const resetWhen = (
+    botId: string,
+    expected: string,
+    ready: (host: BotChatHost, bot: Bot) => Promise<boolean>
+  ): Promise<string | null> =>
+    underLock(homeLockKey(botId, 'owner'), botId, (host, bot) =>
+      runKeyedSerializedOperation(
+        queues,
+        sessionLockKey(botId, botHomeRootOf(host)(expected)),
+        async () =>
+          bot.chatSessionId === expected && (await ready(host, bot))
+            ? replace(host, bot, 'owner')
+            : null
+      )
+    )
+
   /** Holds `key` through admission only: the agent's start and the dispatch settle after it, so
    *  opening the Home, or the next send, never waits on a starting agent. */
   const deliverUnderLock = (
@@ -238,6 +256,7 @@ export function botChatSessions(deps: BotChatDependencies) {
   return {
     ensure,
     reset,
+    resetWhen,
     adoptContinuedHome,
     withChat,
     sendToChat: send,
@@ -327,7 +346,10 @@ export async function startBotSession(
   return sessionId
 }
 
-export function runtimeBotChats(runtime: OrcaRuntimeService) {
+export function runtimeBotChats(
+  runtime: OrcaRuntimeService,
+  overrides: Partial<BotChatDependencies> = {}
+) {
   return botChatSessions({
     bots: runtime.parts.bots.records,
     host: () => requireStructuredHost(runtime),
@@ -358,9 +380,16 @@ export function runtimeBotChats(runtime: OrcaRuntimeService) {
     closeChat: (sessionId) => closeReplacedBotChat(runtime, sessionId),
     holdQuestions: (sessionId) => runtime.parts.bots.holdQuestionSession(sessionId),
     handOverRuns: (bot, of, replaced, next) =>
-      handOverReplacedBotChatRuns(runtime, bot, replaced, next, of),
+      handOverReplacedBotChatRuns(
+        runtime,
+        bot,
+        overrides.replacementSource?.() ?? replaced,
+        next,
+        of
+      ),
     dropUnreadMail: (bot, replaced) => dropReplacedChatMail(runtime, bot.id, replaced),
     isThreadLinked: (sessionId) => isBotSessionThreadLinked(runtime, sessionId),
-    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId)
+    homeOfChat: (bot, sessionId) => botHomeOfChat(runtime, bot, sessionId),
+    ...overrides
   })
 }

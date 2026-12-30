@@ -98,7 +98,7 @@ function askFrom(asker: string, tabs: readonly string[]) {
       },
       bots: {
         botItems,
-        lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+        lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
         records: { assertEnabled: () => {}, list: () => [BOT] }
       },
       orchestration: {

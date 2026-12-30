@@ -93,7 +93,7 @@ describe('the MCP servers a chat launches with', () => {
     const runtime = {
       parts: {
         bots: {
-          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          lookAround: { botOfLook: () => null, botOfReplyOnly: () => null },
           records: { enabled: () => true, list: () => [botA, botB] }
         },
         catalog: { listRepos: () => [] }
