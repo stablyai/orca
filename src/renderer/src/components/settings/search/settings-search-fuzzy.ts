@@ -1,5 +1,5 @@
 export const SETTINGS_SEARCH_ALL_WORDS_MAX_TOKENS = 8
-export const SETTINGS_SEARCH_TYPO_MIN_LENGTH = 4
+const SETTINGS_SEARCH_TYPO_MIN_LENGTH = 4
 
 const SETTINGS_SEARCH_WORD_RE = /[\p{L}\p{M}\p{N}]+/gu
 // Han/Kana/Hangul have no word spaces; scx keeps the shared Kana long-vowel mark (ー) in its word.
@@ -13,7 +13,7 @@ const UNSEGMENTED_SCRIPT_RUN_RE = new RegExp(
   'gu'
 )
 
-export type SettingsSearchTypoScript = 'latin' | 'cyrillic' | null
+type SettingsSearchTypoScript = 'latin' | 'cyrillic' | null
 
 export type SettingsSearchQueryToken = {
   text: string
@@ -91,7 +91,7 @@ export function isWithinOneSettingsSearchEdit(
   return a.length > b.length ? a.slice(i + 1) === b.slice(i) : a.slice(i) === b.slice(i + 1)
 }
 
-export type SettingsSearchWordSpan = { text: string; start: number; end: number }
+type SettingsSearchWordSpan = { text: string; start: number; end: number }
 
 export function splitSettingsSearchWordSpans(folded: string): SettingsSearchWordSpan[] {
   const spans: SettingsSearchWordSpan[] = []

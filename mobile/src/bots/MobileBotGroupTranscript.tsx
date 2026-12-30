@@ -15,7 +15,7 @@ import {
   useMobileNativeChatPinchGesture
 } from '../session/native-chat/transcript/viewport/mobile-native-chat-pinch-zoom'
 import { scaledType } from '../session/native-chat/transcript/messages/mobile-native-chat-message-styles'
-import { typography } from '../theme/mobile-theme'
+import { pressedStyle, typography } from '../theme/mobile-theme'
 import {
   distanceFromTail,
   useMobileNativeChatTailFollow
@@ -186,7 +186,11 @@ export function MobileBotGroupTranscript({
             scrollEventThrottle={32}
           >
             {data?.hasEarlier && onLoadEarlier ? (
-              <Pressable accessibilityRole="button" onPress={() => void onLoadEarlier()}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => void onLoadEarlier()}
+                style={({ pressed }) => pressed && pressedStyle}
+              >
                 <Text style={[styles.notice, scaledType(typography.metaSize, fontScale, 4)]}>
                   {t('bots.groups.loadEarlierMessages', 'Load earlier messages')}
                 </Text>

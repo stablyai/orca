@@ -1,4 +1,4 @@
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { randomUUID } from 'node:crypto'
 import { once } from 'node:events'
 import { homedir } from 'node:os'
@@ -11,7 +11,7 @@ import {
   type OrcaUninstallFinishAction,
   type OrcaUninstallPlan,
   type OrcaUninstallRunStepArgs
-} from '../../shared/uninstall/orca-uninstall-types'
+} from '#shared/uninstall/orca-uninstall-types'
 import { disableHooksForUninstall } from '../agent-hooks/installation/agent-hook-uninstall'
 import type { Store } from '../persistence/loading-store/store'
 import { isHostUninstallFenced } from '../host/host-shutdown-state'

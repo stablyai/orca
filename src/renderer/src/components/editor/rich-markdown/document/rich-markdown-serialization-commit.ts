@@ -6,7 +6,7 @@ import {
   restoreMarkdownSourceEol
 } from './rich-markdown-source-reconcile'
 
-export type RichMarkdownReconcileRefs = {
+type RichMarkdownReconcileRefs = {
   /** Source-style baseline, advanced by each serialization commit. */
   originalSourceRef: MutableRefObject<string>
   /** Canonical serialization of `originalSourceRef` (getMarkdown of the unedited doc). */
@@ -15,7 +15,7 @@ export type RichMarkdownReconcileRefs = {
   lastCommittedMarkdownRef: MutableRefObject<string>
 }
 
-export type RichMarkdownSerializationCommit = {
+type RichMarkdownSerializationCommit = {
   /** Bytes to persist to disk (reconciled, or last committed on a torn-down editor). */
   markdown: string
   /** False when the editor was torn down before serializing (refs left untouched). */

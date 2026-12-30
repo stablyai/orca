@@ -3,7 +3,7 @@ import type { DaemonSessionOwnerResolution } from '../providers/routing/daemon-s
 import type {
   PtyFencedTerminationRequest,
   PtyFencedTerminationOutcome
-} from '../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+} from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
 import type { TerminalHost } from '../terminal-host/terminal-host'
 import {
   beginTerminalHostFencedTermination,
