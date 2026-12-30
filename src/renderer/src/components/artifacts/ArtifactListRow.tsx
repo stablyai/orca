@@ -10,8 +10,8 @@ import {
   Trash2
 } from 'lucide-react'
 import type { LucideIcon } from 'lucide-react'
-import type { ArtifactListItem } from '../../../../shared/artifacts/artifacts'
-import { formatBytesOneDecimal } from '../../../../shared/text/format-bytes'
+import type { ArtifactListItem } from '#shared/artifacts/artifacts'
+import { formatBytesOneDecimal } from '#shared/text/format-bytes'
 import { Button } from '@/components/ui/button'
 import { Checkbox } from '@/components/ui/checkbox'
 import {

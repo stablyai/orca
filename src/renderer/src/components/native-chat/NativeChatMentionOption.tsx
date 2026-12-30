@@ -1,12 +1,12 @@
 import { translate } from '@/i18n/i18n'
 import { FilenameFirstPath } from '@/components/file-actions/file-path-cursor-tooltip'
 import { FileTypeIcon, FolderIcon } from '@/components/icons/FileTypeIcon'
-import { isFolderPath } from '../../../../shared/quick-open/quick-open-folder-paths'
+import { isFolderPath } from '#shared/quick-open/quick-open-folder-paths'
 import { cn } from '@/lib/class-names'
 import type {
   NativeChatMentionHit,
   NativeChatRoomMemberMatch
-} from '../../../../shared/native-chat/input/native-chat-room-mentions'
+} from '#shared/native-chat/input/native-chat-room-mentions'
 import {
   nativeChatMentionValue,
   type NativeChatRoomMention

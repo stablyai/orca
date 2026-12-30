@@ -6,11 +6,11 @@ import {
   type OrcaUninstallPlan,
   type OrcaUninstallRunStepArgs,
   type OrcaUninstallStep
-} from '../../../../../../shared/uninstall/orca-uninstall-types'
+} from '#shared/uninstall/orca-uninstall-types'
 import {
   getOrcaUninstallStepStates,
   markOrcaUninstallStepFailed
-} from '../../../../../../shared/uninstall/orca-uninstall-steps'
+} from '#shared/uninstall/orca-uninstall-steps'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { translate } from '@/i18n/i18n'
 import { mergeOrcaUninstallStepResult } from './orca-uninstall-plan-state'

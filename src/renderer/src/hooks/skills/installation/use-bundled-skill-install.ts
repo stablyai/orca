@@ -16,11 +16,11 @@ import {
   bundledSkillInstallAction,
   summarizeBundledSkillOutcomes,
   type BundledSkillResultSummary
-} from '../../../../../shared/skills/bundled/bundled-skill-summary'
+} from '#shared/skills/bundled/bundled-skill-summary'
 import type {
   BundledSkillInstallResult,
   BundledSkillPlanRequest
-} from '../../../../../shared/skills/bundled/bundled-skill-plan'
+} from '#shared/skills/bundled/bundled-skill-plan'
 import {
   bundledSkillTargetKey,
   type BundledSkillTarget
