@@ -45,7 +45,8 @@ type Change = {
 
 /** Only a change someone can still undo; a restart forgets them all. */
 const MAX_CHANGES = 50
-const CLOSE_TIMEOUT_MS = 15_000
+/** Past the 20 s a window gets to close a tab, so a close that is told to have failed is over. */
+const CLOSE_TIMEOUT_MS = 25_000
 
 const refuse = (reason: ThreadChangeRefusal): never => {
   throw new Error(reason)
@@ -117,6 +118,7 @@ export class ThreadChanges {
       this.deps.keepLook(thread.pane)
     }
     let closed = false
+    let after: SavedState | undefined
     switch (request.action) {
       case 'done':
         if (before.choice?.state === 'done' && !before.settled) {
@@ -124,11 +126,8 @@ export class ThreadChanges {
         }
         this.choose(thread, { state: 'done', turn })
         this.endSnooze(thread, row, false)
-        closed = await this.closeDone(
-          request.id,
-          { thread, before, after: this.saved(thread, row) },
-          row
-        )
+        after = this.saved(thread, row)
+        closed = await this.closeDone(request.id, { thread, before, after }, row)
         break
       case 'delete':
         if (hasTab && (await this.close(thread, () => true, false)) !== 'closed') {
@@ -163,7 +162,8 @@ export class ThreadChanges {
         }
         break
     }
-    const change = this.remember({ thread, before, after: this.saved(thread, row) })
+    // Undo refuses if a turn began while the tab was closing.
+    const change = this.remember({ thread, before, after: after ?? this.saved(thread, row) })
     return { change, ...(closed ? { closed: true } : {}) }
   }
 

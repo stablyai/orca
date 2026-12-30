@@ -99,6 +99,18 @@ describe('thread changes', () => {
     )
   })
 
+  it('refuses to undo Done over a turn that began while its tab was closing', async () => {
+    close = async () => {
+      row = { ...row, turnStartedAt: NOW + 1 }
+      changes.noteTurn(thread, NOW + 1)
+      return 'skipped'
+    }
+    const { change } = await changes.change({ id, action: 'done' })
+    await expect(changes.change({ id, action: 'undo', expect: change })).rejects.toThrow(
+      'thread_changed'
+    )
+  })
+
   it('undoes a snooze on a thread that was done some turns ago', async () => {
     await changes.change({ id, action: 'done' })
     changes.noteTurn(thread, NOW + 500)
