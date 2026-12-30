@@ -1,34 +1,15 @@
-import type { RuntimeTerminalRead } from '../../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { OrchestrationWorkerReadResult } from '../../../shared/orchestration/workers/orchestration-worker-output'
+import type {
+  LegacyWorkerReadResult,
+  WorkerReleaseResult
+} from '#shared/orchestration/workers/orchestration-worker-view-results'
+import type { WorkerStartReceipt } from '#shared/orchestration/workers/orchestration-worker-start-result'
 import { formatWorkerTranscriptMessage } from '../../../shared/native-chat/transcript/worker-transcript-text'
 import { stripAnsiEscapeSequences } from '../../../shared/terminal/protocol/escape/ansi-escape-sequences'
 import { toSafeDisplayLine } from '../../../shared/text/display-text-safety'
 
-export type LegacyWorkerReadResult = {
-  dispatchId: string
-  terminal: RuntimeTerminalRead
-}
-
-export type WorkerStartReceipt = {
-  mode?: { detail: string }
-  run?: { id: string; objective: string; created: boolean }
-  taskId: string
-  dispatchId: string
-  state: string
-  failedStage?: string
-  lastError?: string
-  warning?: string
-  effects?: unknown[]
-  residualResources?: unknown[]
-  nextCommands?: string[]
-  /** `--item`: the item the worker was linked to. */
-  linkedItem?: LinkedItem
-}
-
-type LinkedItem = { number: number; title: string; chatTitle: string | null }
-
 /** Printed on every link so a wrong `--item` number is seen at once. */
-export function formatLinkedItem(item: LinkedItem): string {
+export function formatLinkedItem(item: NonNullable<WorkerStartReceipt['linkedItem']>): string {
   const chat = item.chatTitle ? ` (owned by chat ${JSON.stringify(item.chatTitle)})` : ''
   return `Linked to item ${item.number} ${JSON.stringify(item.title)}${chat}`
 }
@@ -154,17 +135,7 @@ function formatWorkerReadDetails(value: OrchestrationWorkerReadResult): string {
   return lines.join('\n')
 }
 
-export type WorkerReleaseReceipt = {
-  dispatchId: string
-  state: string
-  reason?: string
-  processAction: string
-  archive: { source: string | null; status: string | null } | null
-  recovery?: string
-  lastError?: string
-}
-
-export function formatWorkerRelease(value: WorkerReleaseReceipt): string {
+export function formatWorkerRelease(value: WorkerReleaseResult): string {
   const head = `Worker ${value.dispatchId} terminal [${value.state}]`
   const lines = [
     `${head}${value.reason ? ` reason=${value.reason}` : ''} process=${value.processAction}`

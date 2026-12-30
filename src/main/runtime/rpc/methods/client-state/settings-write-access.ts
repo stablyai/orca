@@ -1,3 +1,5 @@
+import { BOT_WORK_DEFAULTS_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from '../bots/access/owner-turn'
 import { InvalidArgumentError, type RpcContext } from '../../core'
 import { isPersonCaller } from '../orchestration/access/worker-approval-access'
 import { assertTeamAllowsBots } from '../../../../bots/access/bot-team-policy'
@@ -11,7 +13,7 @@ export const isPairedDesktopPerson = (ctx: RpcContext): boolean =>
   ctx.caller?.kind === 'paired-device' &&
   isPersonCaller(ctx)
 
-export function assertSettingsWriteAllowed(
+export async function assertSettingsWriteAllowed(
   params: RuntimeClientSettingsUpdate,
   context: RpcContext
 ) {
@@ -40,6 +42,12 @@ export function assertSettingsWriteAllowed(
   // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
   if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
     throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
+  }
+  if (params.botWorkIntro !== undefined && isAgentRpcCaller(caller)) {
+    throw new InvalidArgumentError('Orca keeps what it told your owner itself.')
+  }
+  if (params.botCodeWork !== undefined || params.botQuestions !== undefined) {
+    await ownersRequestOnly(context, BOT_WORK_DEFAULTS_REFUSAL)
   }
   if (params.botsEnabled !== undefined) {
     assertTeamAllowsBots()

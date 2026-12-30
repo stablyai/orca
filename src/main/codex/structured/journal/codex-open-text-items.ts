@@ -120,6 +120,11 @@ export class CodexOpenTextItems {
     }
   }
 
+  /** Whether a row with the item's words was saved while it ran. */
+  isPersisted(threadId: string, itemId: string): boolean {
+    return this.threads.get(threadId)?.items.get(itemId)?.persisted === true
+  }
+
   delete(threadId: string, itemId: string): void {
     const thread = this.threads.get(threadId)
     const entry = thread?.items.get(itemId)
@@ -164,7 +169,7 @@ export class CodexOpenTextItems {
     const record = readCodexItemStreamRecord(params)
     const itemId = itemType ? readCodexItemStreamString(record, 'itemId') : null
     if (!itemType || !itemId || this.threads.get(threadId)?.items.get(itemId)?.hasText) {
-      return this.store.streams.handle(threadId, method, params)
+      return this.store.streams.handle(threadId, method, params, event.observedAt ?? Date.now())
     }
     if (readCodexItemStreamString(record, 'delta') === null) {
       return { handled: true, admission: CODEX_JOURNAL_ADMITTED }
@@ -173,7 +178,12 @@ export class CodexOpenTextItems {
     if (!admission.accepted) {
       return { handled: true, admission }
     }
-    const result = this.store.streams.handle(threadId, method, params)
+    const result = this.store.streams.handle(
+      threadId,
+      method,
+      params,
+      event.observedAt ?? Date.now()
+    )
     const entry = this.threads.get(threadId)?.items.get(itemId)
     if (entry) {
       entry.hasText = true

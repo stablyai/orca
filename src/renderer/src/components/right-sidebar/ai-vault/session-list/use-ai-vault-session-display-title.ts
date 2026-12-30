@@ -30,7 +30,7 @@ export function useAiVaultSessionDisplayTitle(
       : undefined
   })
   const terminalTabTitle = useAppStore((state) =>
-    // Why: the pane matcher is host-blind, and unknown worktrees must not default to local.
+    // Why: the pane matcher keeps panes whose host is unknown; those must not name the row.
     !owner &&
     originalPane &&
     getKnownExecutionHostIdForWorktree(state, originalPane.worktreeId) === session.executionHostId

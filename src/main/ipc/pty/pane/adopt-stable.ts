@@ -286,7 +286,13 @@ export function consumeExitedPaneOperation(
     ) {
       throw new Error('terminal_pane_owner_changed')
     }
-    if (!runtime?.terminalSplitSources?.hasPaneView(args.worktreeId, args.tabId, args.leafId)) {
+    if (
+      !runtime?.parts.tabs.terminalSplitSources.hasPaneView(
+        args.worktreeId,
+        args.tabId,
+        args.leafId
+      )
+    ) {
       assertPaneStillExists(store, args.worktreeId, args.tabId, args.leafId, args.connectionId)
     }
   }
