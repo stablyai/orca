@@ -200,15 +200,20 @@ it('reads the child index separately from a staged parent gitlink for the same p
   await writeFile(join(child, 'range.txt'), 'working copy\n')
 
   const path = 'vendor/range.txt'
-  const [recorded, staged, working] = await Promise.all([
+  const [recorded, staged, againstHead, working] = await Promise.all([
     getDiff(parent, path, true),
     getDiff(parent, path, true, false, { stagedInSubmodule: true }),
+    getDiff(parent, path, false, true, { stagedInSubmodule: true }),
     getDiff(parent, path, false)
   ])
   expect(recorded).toMatchObject({ originalContent: 'range A\n', modifiedContent: 'range B\n' })
   expect(staged).toMatchObject({
     originalContent: 'range B\n',
     modifiedContent: 'staged in child\n'
+  })
+  expect(againstHead).toMatchObject({
+    originalContent: 'range B\n',
+    modifiedContent: 'working copy\n'
   })
   expect(working).toMatchObject({
     originalContent: 'staged in child\n',
