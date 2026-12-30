@@ -8,7 +8,8 @@ export function botGroupPostReach(
   text: string,
   images: number,
   group: Parameters<typeof botGroupAudience>[1],
-  bots: Parameters<typeof botGroupAudience>[2]
+  bots: Parameters<typeof botGroupAudience>[2],
+  expectedCompactBotIds?: readonly string[]
 ): {
   audience: string[]
   command?: NonNullable<ReturnType<typeof botGroupCompactCommand>>['command']
@@ -21,6 +22,16 @@ export function botGroupPostReach(
     group,
     bots
   )
+  // A name can move to another bot without changing the group revision.
+  if (
+    expectedCompactBotIds &&
+    (!compact ||
+      compact.command.instructions ||
+      audience.length !== expectedCompactBotIds.length ||
+      audience.some((id) => !expectedCompactBotIds.includes(id)))
+  ) {
+    throw new BotFailureError('groupChangedBeforeSend')
+  }
   if (compact && audience.length === 0) {
     throw new BotFailureError('groupReplierNotMember')
   }

@@ -84,6 +84,10 @@ export const BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY = 'bots.group-compact.v1' as 
 export const BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY =
   'bots.group-mention-punctuation.v1' as const
 
+// The compact menu needs a host that checks expectedCompactBotIds before delivery.
+export const BOTS_GROUP_COMPACT_TARGETS_RUNTIME_CAPABILITY =
+  'bots.group-compact-targets.v1' as const
+
 // Host keeps each bot's Home pinned first in what it serves and refuses clients' side-chat pins; an older
 // host leaves pins to each client, so a client shows the Home rule only where this is advertised.
 export const BOTS_HOME_PIN_RUNTIME_CAPABILITY = 'bots.home-pin.v1' as const
@@ -210,6 +214,7 @@ export const BOT_RUNTIME_CAPABILITIES = [
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_GROUP_COMPACT_RUNTIME_CAPABILITY,
   BOTS_GROUP_MENTION_PUNCTUATION_RUNTIME_CAPABILITY,
+  BOTS_GROUP_COMPACT_TARGETS_RUNTIME_CAPABILITY,
   BOTS_MOBILE_RUNTIME_CAPABILITY,
   BOTS_SLACK_ICON_RUNTIME_CAPABILITY,
   BOTS_CREATE_RUNTIME_CAPABILITY,

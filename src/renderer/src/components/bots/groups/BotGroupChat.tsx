@@ -41,6 +41,7 @@ import { useNativeChatSurface } from '../../native-chat/use-native-chat-surface'
 import { useBotGroupMembers } from './use-bot-group-members'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
 import { botGroupMemberBots } from '#shared/bots/groups/bot-group-roster'
+import { BotGroupCompactMenu, canCompactGroup } from './BotGroupCompactMenu'
 import { NativeChatSurface, NativeChatSurfaceFindBar } from '../../native-chat/NativeChatSurface'
 import { useBotGroupLinkContextFor, type BotGroupRoomLinks } from './use-bot-group-room-links'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'
@@ -266,6 +267,7 @@ export function BotGroupChat({
     jumpToLatest()
     setLatestAsked(null)
   }, [jumpToLatest])
+  const headerActions: React.ReactNode[] = []
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -273,7 +275,7 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
+  const { transport, post, canTargetCompact, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
       threadId,
@@ -285,6 +287,18 @@ export function BotGroupChat({
       onSubmitted: jumpToLatest
     })
   const pendingRow = pendingPost && !ownerRows.has(pendingPost.id) ? pendingPost : null
+  if (group && canTargetCompact && canCompactGroup(group, transport.conversationCommands)) {
+    headerActions.push(
+      <BotGroupCompactMenu
+        key="compact"
+        group={group}
+        bots={localBots}
+        sessions={sessions}
+        post={(text, ids) => post(text, [], ids)}
+        disabled={!data || Boolean(transport.sendBlockedReason)}
+      />
+    )
+  }
   return (
     <NativeChatPaneFileDropSurface className="relative flex h-full min-h-0 min-w-0 w-full">
       <NativeChatSurface surface={surface} working={working} data-bot-group={group?.id}>
@@ -301,7 +315,9 @@ export function BotGroupChat({
             ))
           : null}
         {group && roomName && !surface.find.isOpen && (messages.length > 0 || pendingRow) ? (
-          <BotGroupChatHeader members={headerMembers} title={roomName} />
+          <BotGroupChatHeader members={headerMembers} title={roomName}>
+            {headerActions.length ? headerActions : null}
+          </BotGroupChatHeader>
         ) : null}
         <NativeChatDockTranscript>
           <NativeChatMentionNamesContext.Provider value={mentionNames}>

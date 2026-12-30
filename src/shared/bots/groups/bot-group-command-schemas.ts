@@ -66,6 +66,7 @@ export const BotGroupSend = lazyZodSchema(() =>
   Revision.extend({
     threadId: Room.shape.threadId,
     messageId: z.string().uuid(),
+    expectedCompactBotIds: z.array(z.string().min(1)).min(1).max(32).optional(),
     followUps: z.enum(['steer', 'queue']).optional(),
     text: z.string().trim().max(100_000),
     images: z
