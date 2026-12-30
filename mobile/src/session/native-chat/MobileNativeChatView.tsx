@@ -387,12 +387,12 @@ export function MobileNativeChatView({
         {...{ permission, onRespondPermission, question, onAnswerQuestion, onCollapsePrompt }}
         {...{ questionAttachTo, onAnswerInTerminal, notice, collapsedPrompt: collapsed }}
       />
+      <MobileNativeChatInstallStrip install={agentInstall} emptyChat={data.length === 0} />
       <MobileNativeChatComposerSlot
         hidden={promptOwnsInput || offlineQueue.composerHidden}
         readOnly={member}
         dimmed={agentInstall !== null}
       >
-        <MobileNativeChatInstallStrip install={agentInstall} emptyChat={data.length === 0} />
         {questionAnswer.strip}
         <MobileNativeChatDraftComposer
           draftScopeKey={composerScopeKey}
