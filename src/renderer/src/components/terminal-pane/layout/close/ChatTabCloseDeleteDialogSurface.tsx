@@ -1,4 +1,4 @@
-import { useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -36,6 +36,7 @@ export default function ChatTabCloseDeleteDialogSurface(): React.JSX.Element {
   const [previousRequestId, setPreviousRequestId] = useState<number | null>(
     request?.requestId ?? null
   )
+  const closeButtonRef = useRef<HTMLButtonElement>(null)
 
   if ((request?.requestId ?? null) !== previousRequestId) {
     setPreviousRequestId(request?.requestId ?? null)
@@ -43,6 +44,14 @@ export default function ChatTabCloseDeleteDialogSurface(): React.JSX.Element {
       setDontAskAgain(false)
     }
   }
+
+  const open = request !== null && pinnedRequest === null && runningRequest === null
+
+  useEffect(() => {
+    if (open) {
+      closeButtonRef.current?.focus()
+    }
+  }, [open, request?.requestId])
 
   const tabLabel = request?.tabLabel.trim()
 
@@ -62,7 +71,7 @@ export default function ChatTabCloseDeleteDialogSurface(): React.JSX.Element {
 
   return (
     <Dialog
-      open={request !== null && pinnedRequest === null && runningRequest === null}
+      open={open}
       onOpenChange={(isOpen) => {
         if (!isOpen) {
           dismiss()
@@ -106,7 +115,14 @@ export default function ChatTabCloseDeleteDialogSurface(): React.JSX.Element {
           <Button type="button" variant="destructive" size="sm" onClick={handleCloseAndDelete}>
             {t('chats.closeDelete.closeAndDelete', 'Close & Delete')}
           </Button>
-          <Button type="button" variant="default" size="sm" autoFocus onClick={handleCloseOnly}>
+          <Button
+            ref={closeButtonRef}
+            type="button"
+            variant="default"
+            size="sm"
+            autoFocus
+            onClick={handleCloseOnly}
+          >
             {t('auto.components.terminal.pane.PinnedTabCloseDialog.c337c9d75c', 'Close')}
           </Button>
         </DialogFooter>

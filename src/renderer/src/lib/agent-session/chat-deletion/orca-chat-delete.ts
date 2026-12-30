@@ -56,10 +56,25 @@ export function useOrcaChatDeleteHostReason(hostId: ExecutionHostId): string | n
   return lacksDelete ? hostUpdateReason(label) : null
 }
 
+/** Captures the runtime pairing revision when a close-and-delete prompt opens.
+ *  Returns `undefined` for local hosts, a revision number for paired runtime hosts, or `null` when unpaired. */
+export function captureOrcaChatDeletePairingRevision(
+  hostId: ExecutionHostId
+): number | null | undefined {
+  const environmentId = runtimeEnvironmentOf(hostId)
+  if (!environmentId) {
+    return undefined
+  }
+  return (
+    resolveContinuedRuntimeEnvironmentRevision(pairingEnvironmentId(environmentId), undefined) ??
+    null
+  )
+}
+
 /** Deletes a chat directly on its owning host without prompting. True once deleted or already gone. */
 export async function deleteOrcaChatOnHost(
   target: OrcaChatDeleteTarget,
-  options?: { expectedPairingRevision?: number }
+  options?: { expectedPairingRevision?: number; capturedPairingRevision?: number | null }
 ): Promise<boolean> {
   const state = useAppStore.getState()
   const environmentId = runtimeEnvironmentOf(target.hostId)
@@ -68,12 +83,16 @@ export async function deleteOrcaChatOnHost(
   if (!callTarget) {
     return false
   }
+  if (environmentId && options?.capturedPairingRevision === null) {
+    toast.error(translate('chats.delete.failed', "Couldn't delete the chat"))
+    return false
+  }
   const pairingRevision =
     options?.expectedPairingRevision ??
     (environmentId
       ? resolveContinuedRuntimeEnvironmentRevision(
           pairingEnvironmentId(environmentId),
-          target.pairingRevision
+          options?.capturedPairingRevision ?? target.pairingRevision
         )
       : undefined)
   if (environmentId && pairingRevision === undefined) {
