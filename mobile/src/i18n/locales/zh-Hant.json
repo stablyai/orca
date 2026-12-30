@@ -1896,7 +1896,11 @@
     "loadError": {
       "title": "無法載入",
       "generic": "出了點問題。請重試。",
-      "unreachable": "無法連線至電腦。請重試。"
+      "unreachable": "無法連線至你的電腦。請重試。",
+      "denied": "你的電腦未授予 Orca 此權限。",
+      "exists": "已有同名項目。",
+      "missing": "此內容已不在你的電腦上。",
+      "diskFull": "你的電腦磁碟已滿。"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
@@ -1910,7 +1914,8 @@
     "loading": "載入中…",
     "listSeparator": "、",
     "listAnd": "{{head}}和{{last}}",
-    "listOr": "{{head}}或{{last}}"
+    "listOr": "{{head}}或{{last}}",
+    "slowWait": "所需時間比平常更長"
   },
   "components": {
     "accountsSnapshot": {
@@ -2342,7 +2347,8 @@
       "modelExtracting": "{{size}} · 解壓縮中…",
       "modelProgress": "{{size}} · {{progress}}%",
       "modelSize": "{{size}} MB",
-      "recommended": "推薦"
+      "recommended": "推薦",
+      "needsKey": "需要 OpenAI 金鑰。請在電腦上的 Orca 中新增。"
     },
     "workspaceDetailPlaceholder": {
       "description": "從側邊欄選擇工作區，即可在這裡開啟其終端機。",
@@ -5108,7 +5114,6 @@
     "contentState": {
       "connectingTo": "正在連線至 {{host}}…",
       "connecting": "正在連線…",
-      "tabsStalled": "載入分頁的時間比預期久",
       "tabsAsOf": "分頁狀態截至 {{time}}"
     },
     "presentation": {
@@ -5429,16 +5434,13 @@
       "pseudoLanguage": "偽語系（en-XA）"
     },
     "voiceSettingsScreen": {
-      "connectDesktop": "連線至電腦以管理語音設定。",
       "deleteFailed": "刪除失敗",
       "autoMode": "自動",
       "downloadFailed": "下載失敗",
       "holdMode": "按住",
       "loadFailed": "無法載入語音設定",
-      "loadFailedMessage": "無法載入語音設定。",
       "noneSelected": "尚未選擇",
       "selectModelFailed": "無法選擇模型",
-      "loading": "正在載入語音設定…",
       "toggleModeHint": "點一下開始，再點一下停止",
       "holdModeHint": "按住時說話",
       "autoModeHint": "點一下開始，再點一下停止；在電腦上則按住快速鍵",
@@ -5465,7 +5467,9 @@
       "download": "下載到此手機",
       "downloadSize": "約 {{size}} MB",
       "phoneChecking": "正在檢查…",
-      "footer": "「自動」會在可行時使用此手機。"
+      "footer": "「自動」會在可行時使用此手機。",
+      "saveFailed": "你的選擇未儲存，請再試一次。",
+      "downloadFailed": "語言未下載。請檢查連線後再試一次。"
     },
     "bots": {
       "memoryAlreadySaved": "這條已經在記憶裡了",
@@ -6358,7 +6362,6 @@
       "linearCreatedDescription": "由你建立的議題",
       "mergedState": "已合併",
       "myIssues": "我的議題",
-      "noGrouping": "沒有分組",
       "openState": "開放",
       "priority": "優先等級",
       "repository": "存放庫",
@@ -6444,7 +6447,6 @@
       "workspace": "工作區"
     },
     "reviewerLinear": {
-      "issues": "議題",
       "unassigned": "未指派"
     },
     "screenChrome": {
@@ -6628,23 +6630,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "緊急",
-      "closePullRequestTitle": "關閉 PR",
-      "closePrConfirm": "要關閉 PR #{{number}} 嗎？",
-      "closePrLabel": "關閉 PR",
-      "reopenPullRequestTitle": "重新開啟 PR",
-      "reopenPrConfirm": "要重新開啟 PR #{{number}} 嗎？",
-      "reopenPrLabel": "重新開啟 PR",
-      "closeMergeRequestTitle": "關閉合併請求",
-      "closeMrConfirm": "要關閉合併請求 #{{number}} 嗎？",
-      "closeMrLabel": "關閉合併請求",
-      "reopenMergeRequestTitle": "重新開啟合併請求",
-      "reopenMrConfirm": "要重新開啟合併請求 #{{number}} 嗎？",
-      "reopenMrLabel": "重新開啟合併請求",
-      "closeIssueTitle": "關閉議題",
-      "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
-      "reopenIssueTitle": "重新開啟議題",
-      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？",
-      "detailsNotLoaded": "詳細資訊尚未載入。"
+      "detailsNotLoaded": "詳細資訊尚未載入。",
+      "closeConfirm": "關閉 {{item}}？",
+      "reopenConfirm": "重新開啟 {{item}}？"
     },
     "repositories": {
       "count_one": "{{count}} 個存放庫",
@@ -6681,10 +6669,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "在你的電腦上安裝 glab 並在那裡登入。"
+      "gitlabHint": "在你的電腦上安裝 glab 並在那裡登入。",
+      "githubHint": "在你的電腦上安裝 gh 並在那裡登入。"
     },
     "tabs": {
       "forYou": "與你相關"
+    },
+    "setUpGitHub": {
+      "title": "在 {{computer}} 上設定 GitHub",
+      "steps": "在那台電腦上安裝 GitHub CLI，然後執行 gh auth login。"
     }
   },
   "terminal": {
@@ -6957,7 +6950,6 @@
       "hostUnavailable": "此主機無法使用自動化。請更新該主機上的 Orca 後重新連線。",
       "hostUnreachable": "無法連線至此主機。請重新連線並重新整理以檢查其目前狀態。",
       "actionFailed": "無法在主機上完成此操作。請重新整理後再試。",
-      "dispatched": "已派送",
       "skippedPrecheck": "已略過 · 預先檢查",
       "skippedHostUnavailable": "已略過 · 主機無法使用",
       "skippedSignInNeeded": "已略過 · 需要登入",
@@ -8549,7 +8541,7 @@
         "done": "完成",
         "changeStatus": "更改狀態",
         "openChat": "開啟 {{chat}}",
-        "cancelShort": "取消"
+        "cancelItem": "取消項目"
       },
       "stale": {
         "confirm_other": "要取消 {{count}} 個已停滯的項目嗎？",

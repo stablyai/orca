@@ -81,7 +81,7 @@ export async function resolveDirectMrStartPoint(
   })
 }
 
-export type DirectLaunchOwnerRow = {
+type DirectLaunchOwnerRow = {
   repo: Repo
   executionHostId: ExecutionHostId
   target: RuntimeClientTarget

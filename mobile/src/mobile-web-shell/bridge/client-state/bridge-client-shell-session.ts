@@ -220,6 +220,7 @@ export function createBridgeClientShellSession(args: {
               route: message.route ?? null,
               safeAreaInsets,
               keyboardInset,
+              keyboardMotionMs: message.keyboardMotionMs,
               pageGeometry,
               foldDivision,
               terminalKeyRail,

@@ -132,7 +132,8 @@ export function MobileBotGroupItems({
   const [sheet, setSheet] = useState<BotItemSheet | null>(null)
   const [boxHeight, setBoxHeight] = useState(0)
   const now = useNow(60_000, visible)
-  const moves = useBotItemMoves({ client, hostName, showToast })
+  const hostKey = hostBotsKey(hostId, executionHost)
+  const moves = useBotItemMoves({ client, hostKey, hostName, showToast })
   // Through the rows as shown: a member's Closed pages aren't read past what the list has.
   const walk = usePhoneBotItemWalk({
     items: { loadMoreClosed: null, closedEnded: true },
@@ -150,7 +151,7 @@ export function MobileBotGroupItems({
     visible: visible && reading,
     online,
     client,
-    hostKey: hostBotsKey(hostId, executionHost),
+    hostKey,
     executionHost,
     groupId,
     bots,
@@ -168,8 +169,10 @@ export function MobileBotGroupItems({
       visible ? members.map((bot) => ({ id: bot.id, avatar: mobileBotAvatarSource(bot) })) : [],
     [visible, members]
   )
-  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
-  const needsYouShown = needsYou.length + asks.length
+  // With the answered ones whose line still shows.
+  const needsYou = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey, undefined, true)
+  const waitingItems = useNeedsYouUnanswered(groups.needs_you, needsYouItemKey)
+  const needsYouShown = waitingItems.length + read.waitingAsks.length
 
   const page = pager.page
   const shownItem = page?.startsWith('item:') ? walk.shown(page.slice('item:'.length)) : null
@@ -396,7 +399,7 @@ export function MobileBotGroupItems({
         key={shownItem.uid}
         {...shownItem}
         client={client}
-        hostKey={hostBotsKey(hostId, executionHost)}
+        hostKey={hostKey}
         hostId={hostId}
         executionHost={executionHost}
         bot={itemBot}

@@ -22,7 +22,7 @@ import {
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 /** Empty selectors mean the execution host cannot change. */
-export type AutomationDestinationTarget = { repo?: string; workspace?: string }
+type AutomationDestinationTarget = { repo?: string; workspace?: string }
 
 export type AutomationCreateParams = Omit<
   AutomationCreateInput,

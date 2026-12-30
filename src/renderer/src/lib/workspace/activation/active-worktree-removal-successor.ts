@@ -74,7 +74,7 @@ function isHostedOnRuntimeOwnedSshTarget(
 }
 
 // Like closing a tab: the most recently visited other workspace of the project, else its main one.
-export function pickActiveWorktreeSuccessor(
+function pickActiveWorktreeSuccessor(
   state: AppState,
   removed: RemovedActiveRow,
   sleepingSweepRetainedIds: ReadonlySet<string>

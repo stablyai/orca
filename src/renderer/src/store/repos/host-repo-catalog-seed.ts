@@ -14,7 +14,7 @@ import {
 } from './saved-host-catalog-rows'
 
 /** Adds saved rows the store lacks; the host's next live list replaces them like any other row. */
-export function withHostCatalogSnapshotRepos(
+function withHostCatalogSnapshotRepos(
   repos: readonly Repo[],
   snapshots: Readonly<Record<string, HostRepoCatalogSeed>>,
   removedEnvironmentIds: ReadonlySet<string>,
