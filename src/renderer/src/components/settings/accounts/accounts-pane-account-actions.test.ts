@@ -8,9 +8,9 @@ import {
   CODEX_LOGIN_CANCELLED_MESSAGE,
   CODEX_SIGN_IN_CLOSED_EARLY_MESSAGE
 } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
-import { getClaudeCliLoginState } from '../../../../../shared/agent-accounts/claude/claude-system-default-auth-warning'
+import { getClaudeCliLoginState } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE } from '../../../../../shared/agent-accounts/claude/claude-sign-in-link'
-import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   ClaudeRateLimitAccountsState,
   CodexRateLimitAccountsState

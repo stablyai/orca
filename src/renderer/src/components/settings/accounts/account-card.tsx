@@ -35,6 +35,17 @@ export function AccountCardPlaceholder({ children }: { children: ReactNode }): R
   )
 }
 
+function accountActionClasses(offer: ReactNode, action: ReactNode, shortAction: boolean): string {
+  return cn(
+    'flex shrink-0 items-center gap-2 empty:hidden @max-[580px]:row-start-1',
+    offer ? '@max-[580px]:col-start-3 @max-[580px]:justify-self-end' : '@max-[580px]:col-start-2',
+    // In the narrowest rows the button goes under the name, in view, before the name is cut away.
+    action && !shortAction
+      ? '@max-[400px]:col-span-full @max-[400px]:flex-wrap @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
+      : '@max-[320px]:col-span-full @max-[320px]:col-start-1 @max-[320px]:row-start-auto'
+  )
+}
+
 export function AccountCard({
   accountId,
   title,
@@ -162,7 +173,13 @@ export function AccountCard({
         className={cn(
           'flex min-h-7.5 min-w-0 items-center gap-x-3 @max-[580px]:grid @max-[580px]:gap-y-1',
           offer
-            ? '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(max-content,1fr)_auto] @max-[580px]:gap-x-2'
+            ? cn(
+                '@max-[580px]:gap-x-2',
+                // Only Switch may take room from the email; without it that column would hold some for nothing.
+                showSwitch
+                  ? '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(max-content,1fr)_auto]'
+                  : '@max-[580px]:grid-cols-[minmax(0,max-content)_auto_minmax(0,1fr)_auto]'
+              )
             : '@max-[580px]:grid-cols-[minmax(0,1fr)_auto_auto]'
         )}
       >
@@ -248,18 +265,7 @@ export function AccountCard({
             {offer}
           </div>
         )}
-        <div
-          className={cn(
-            'flex shrink-0 items-center gap-2 empty:hidden @max-[580px]:row-start-1',
-            offer
-              ? '@max-[580px]:col-start-3 @max-[580px]:justify-self-end'
-              : '@max-[580px]:col-start-2',
-            // In the narrowest rows the button goes under the name, in view, before the name is cut away.
-            action && !shortAction
-              ? '@max-[400px]:col-span-full @max-[400px]:flex-wrap @max-[400px]:col-start-1 @max-[400px]:row-start-auto'
-              : '@max-[320px]:col-span-full @max-[320px]:col-start-1 @max-[320px]:row-start-auto'
-          )}
-        >
+        <div className={accountActionClasses(offer, action, shortAction)}>
           {showSwitch ? (
             <span
               className={cn(

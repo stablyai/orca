@@ -76,6 +76,61 @@ export function useRequestedRead(needed: boolean, read: () => Promise<void>): bo
   return needed && !over
 }
 
+function useClaudeCliLogin(
+  model: AccountsPaneSectionModel,
+  summary: ReturnType<typeof managedProviderSummary>
+) {
+  const {
+    accountRuntime,
+    claudeAccounts,
+    settings,
+    accountVisibilityOptions,
+    isRemoteAccountScope
+  } = model
+  // System default belongs to the host home, never a WSL distro.
+  const systemDefaultEmail =
+    accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
+  const systemLogin = {
+    runtime: accountRuntime.runtime,
+    systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
+    reading: summary.systemUsage
+  }
+  const signedOut = claudeCliLoginIsSignedOut(systemLogin)
+  const usageHidden = useAppStoreKey(
+    'rateLimits',
+    ({ claude }) => claude?.status === 'unavailable' && claude.updatedAt === 0
+  )
+  const usageOff = usageHidden || settings.claudeOAuthUsageEnabled === false
+  // Local macOS and Linux owners report no platform.
+  const ownerPlatform =
+    accountVisibilityOptions.ownerPlatform ??
+    (isRemoteAccountScope ? null : getRendererAppPlatform())
+  const loginState = getClaudeCliLoginState({
+    ...systemLogin,
+    email: systemDefaultEmail,
+    hostReading: summary.systemActive ? model.serverClaudeReading : null,
+    needsRead: ownerPlatform === 'darwin' && (isRemoteAccountScope || !usageOff)
+  })
+  const rowUnread = summary.loaded && !summary.systemActive && loginState === 'unread'
+  // This page can ask only this computer to read a login that isn't in use.
+  const rowWaits = useRequestedRead(rowUnread && !isRemoteAccountScope, readUnusedClaudeLogins)
+  const noLogin = loginState === 'missing'
+  const systemInUse = summary.systemActive && !noLogin && loginState !== 'unread'
+  const systemDefaultAuthWarning =
+    summary.systemActive && (loginState === 'missing' || loginState === 'expired')
+      ? loginState
+      : null
+  return {
+    systemDefaultEmail,
+    signedOut,
+    loginState,
+    rowWaits,
+    noLogin,
+    systemInUse,
+    systemDefaultAuthWarning
+  }
+}
+
 function ClaudeAccounts({
   model,
   t,
@@ -131,39 +186,15 @@ function ClaudeAccounts({
   )
   // The shown lane itself is a remote WSL lane, which the host cannot reset at all.
   const shownLaneBlocked = isRemoteAccountScope && accountRuntime.runtime === 'wsl'
-  // System default belongs to the host home, never a WSL distro.
-  const systemDefaultEmail =
-    accountRuntime.runtime === 'host' ? claudeAccounts.systemDefaultEmail : undefined
-  const systemLogin = {
-    runtime: accountRuntime.runtime,
-    systemDefaultNeedsSignIn: claudeAccounts.systemDefaultNeedsSignIn,
-    reading: summary.systemUsage
-  }
-  const signedOut = claudeCliLoginIsSignedOut(systemLogin)
-  const usageHidden = useAppStoreKey(
-    'rateLimits',
-    ({ claude }) => claude?.status === 'unavailable' && claude.updatedAt === 0
-  )
-  const usageOff = usageHidden || settings.claudeOAuthUsageEnabled === false
-  // Local macOS and Linux owners report no platform.
-  const ownerPlatform =
-    accountVisibilityOptions.ownerPlatform ??
-    (isRemoteAccountScope ? null : getRendererAppPlatform())
-  const loginState = getClaudeCliLoginState({
-    ...systemLogin,
-    email: systemDefaultEmail,
-    hostReading: summary.systemActive ? model.serverClaudeReading : null,
-    needsRead: ownerPlatform === 'darwin' && (isRemoteAccountScope || !usageOff)
-  })
-  const rowUnread = summary.loaded && !summary.systemActive && loginState === 'unread'
-  // This page can ask only this computer to read a login that isn't in use.
-  const rowWaits = useRequestedRead(rowUnread && !isRemoteAccountScope, readUnusedClaudeLogins)
-  const noLogin = loginState === 'missing'
-  const systemInUse = summary.systemActive && !noLogin && loginState !== 'unread'
-  const systemDefaultAuthWarning =
-    summary.systemActive && (loginState === 'missing' || loginState === 'expired')
-      ? loginState
-      : null
+  const {
+    systemDefaultEmail,
+    signedOut,
+    loginState,
+    rowWaits,
+    noLogin,
+    systemInUse,
+    systemDefaultAuthWarning
+  } = useClaudeCliLogin(model, summary)
   const systemProblem = claudeSystemDefaultProblem(
     skipsWslLanes || shownLaneBlocked ? null : systemDefaultAuthWarning,
     accountRuntimeSentenceLabel,

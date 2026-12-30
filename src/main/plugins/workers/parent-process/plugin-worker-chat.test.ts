@@ -152,7 +152,7 @@ describe('orca.chat between Orca and a plugin', () => {
       () => Promise.reject(new Error('refused https://chat.example.com/xoxo-secret/send')),
       () => new Promise(() => undefined)
     ]
-    const { connect, lines } = await start(() => ({
+    const { connect, events, lines } = await start(() => ({
       ...ME,
       send: () => answers.shift()!(),
       close: () => undefined
@@ -174,6 +174,9 @@ describe('orca.chat between Orca and a plugin', () => {
     const hanging = connection.send(POST)
     await vi.advanceTimersByTimeAsync(30_000)
     expect(await hanging).toEqual({ kind: 'unknown' })
+    // A stuck plugin would lose every other post the same way.
+    expect(events).toEqual(['ended: a post got no answer'])
+    expect(await connection.send(POST)).toEqual({ kind: 'later' })
   })
 
   // Getting past a message that was not saved would lose it: the app is told only the last one.
@@ -322,6 +325,8 @@ describe('orca.chat between Orca and a plugin', () => {
   it.each([
     ['hidden', 'token hidden failed', 'token [hidden] failed'],
     ['  ', 'connection refused', 'connection refused'],
+    // It must not look like more than one line, or read backwards.
+    ['hidden', 'No\u202e\nhidden Orca', 'No [hidden] Orca'],
     [
       'de',
       'denied',
@@ -477,6 +482,37 @@ describe('orca.chat between Orca and a plugin', () => {
     expect(steps).toEqual(['refused', 'refused', 'closed', 'closed', 'deactivated'])
     expect(events).toEqual(['ended: the plugin was stopped', 'ended: the plugin was stopped'])
     expect(await first.send(POST)).toEqual({ kind: 'later' })
+  })
+
+  // A post cut off by an update may or may not be in the chat, and nobody can tell.
+  it('lets a post finish before an update, starts no other, and still takes messages', async () => {
+    const posted = Promise.withResolvers<unknown>()
+    const send = vi.fn(() => posted.promise)
+    let plugin: PluginChat | undefined
+    const { connect, handle, events } = await start(({ chat }) => {
+      plugin = chat
+      return { ...ME, send, close: () => undefined }
+    })
+    const connection = await connect()
+    connection.start()
+    const first = connection.send(POST)
+    await settle()
+    let settled = false
+    const holding = handle.chat!.holdPosts().finally(() => (settled = true))
+    expect(await connection.send({ ...POST, id: '8d20' })).toEqual({ kind: 'later', afterMs: 0 })
+    await plugin!.received(message('m1'))
+    expect({ settled, events, posts: send.mock.calls.length }).toEqual({
+      settled: false,
+      events: ['m1'],
+      posts: 1
+    })
+
+    posted.resolve({ kind: 'done', id: 'p1' })
+    const resume = await holding
+    expect(await first).toEqual({ kind: 'done', id: 'p1' })
+    // An update that could not be installed must not silence the old version.
+    resume()
+    expect(await connection.send({ ...POST, id: '8d20' })).toEqual({ kind: 'done', id: 'p1' })
   })
 
   it('gives a plugin that holds no connection neither orca.chat nor its calls', async () => {

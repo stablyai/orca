@@ -102,6 +102,7 @@ export function NativeChatComposerField({
   hasDraft = false,
   alternateSend,
   isStopping = false,
+  escapeStopArmed = false,
   afterStop,
   attachDisabled,
   dictationDisabled,
@@ -437,6 +438,7 @@ export function NativeChatComposerField({
                   hasDraft={hasDraft}
                   alternateSend={alternateSend}
                   isStopping={isStopping}
+                  escapeStopArmed={escapeStopArmed}
                   isDictating={isDictating}
                   isDictationHoldMode={isDictationHoldMode}
                   onAttach={attach}
