@@ -9,7 +9,6 @@ import {
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import fs from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
-import { isOrcaClaudeChat } from '../../../shared/agent-launch/startup/claude-chat-entrypoint'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import * as files from '../../filesystem/local-file-io/local-regular-file-read'
 import type { ProviderChild } from '../../provider-process/provider-child'
@@ -22,7 +21,7 @@ const STARTING_MS = 10_000
 
 export function bindClaudeRefreshWait(child: ProviderChild, spec: ProviderSpawnSpec): void {
   const oneShot = spec.lifetime === 'one-shot' && basename(spec.command) === 'claude'
-  if (!(isOrcaClaudeChat(spec.env) || (spec.supervised && oneShot))) {
+  if (!(spec.waitForClaudeRefresh || (spec.supervised && oneShot))) {
     return
   }
   const startingUntil = performance.now() + STARTING_MS

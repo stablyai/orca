@@ -1,5 +1,5 @@
-import { withOrcaClaudeChatEntrypoint } from '../../shared/agent-launch/startup/claude-chat-entrypoint'
-import { loadClaudeAgentSdk } from './claude-agent-sdk-loader'
+import { normalizeClaudeEntrypointEnv } from '#shared/agent-launch/startup/claude-chat-entrypoint'
+import { loadClaudeAgentSdk, queryClaudeAgentSdk } from './claude-agent-sdk-loader'
 import { claudeStartupAnswerObservation } from './child-process/claude-startup-answer-observation'
 import type { ProviderProcessSpawner } from '../provider-process/provider-process-spawn'
 import type * as ClaudeAgentSdk from '@anthropic-ai/claude-agent-sdk'
@@ -112,12 +112,12 @@ export async function openClaudeStreamJsonConnection(
   )
   await launch.beforeSpawn?.(launch.cwd, env)
   const inbox = createClaudeUserMessageQueue()
-  const session = (queryImpl ?? query)({
+  const session = queryClaudeAgentSdk(queryImpl ?? query, {
     prompt: inbox.messages,
     options: {
       ...launch.options,
       cwd: launch.cwd,
-      env: withOrcaClaudeChatEntrypoint(env, process.platform),
+      env: normalizeClaudeEntrypointEnv(env, process.platform),
       pathToClaudeCodeExecutable: launch.pathToClaudeCodeExecutable,
       spawnClaudeCodeProcess: spawner.spawn,
       ...spawner.agentEndedCanUseTool(handlers.canUseTool),

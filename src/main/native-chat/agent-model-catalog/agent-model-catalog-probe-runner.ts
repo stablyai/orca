@@ -63,6 +63,7 @@ export type AgentModelCatalogRunnerOptions = {
   spawnImpl?: ProviderProcessSpawner
   platform?: NodeJS.Platform
   inheritedEnv?: NodeJS.ProcessEnv
+  waitForClaudeRefresh?: boolean
   /** Finish required replies even when an optional control request never completes. */
   partialOutput?: { ready: (stdout: string) => boolean; timeoutMs: number }
   onOutput?: (chunk: string) => void
@@ -106,7 +107,8 @@ async function runAgentModelCatalogListingOnce(
     policy: probeClosePolicy,
     ...(spawnImpl ? { spawnImpl } : {}),
     ...(options.platform ? { platform: options.platform } : {}),
-    ...(options.inheritedEnv ? { inheritedEnv: options.inheritedEnv } : {})
+    ...(options.inheritedEnv ? { inheritedEnv: options.inheritedEnv } : {}),
+    ...(options.waitForClaudeRefresh ? { waitForClaudeRefresh: true } : {})
   })
   const progressDecoder = options.onOutput ? new StringDecoder('utf8') : undefined
   const { child } = managed

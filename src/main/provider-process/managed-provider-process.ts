@@ -77,6 +77,8 @@ type ManagedProviderProcessOptions = {
   acceptClose?: (result: ProviderProcessCloseResult) => boolean
   /** Defaults to `session`; a one-shot's stdin end completes its request instead of stopping it. */
   lifetime?: ProviderSupervisorLifetime
+  /** Wait for Claude's `.oauth_refresh.lock` to clear before stopping this process. */
+  waitForClaudeRefresh?: boolean
   onOutput?: () => void
   /** Each stderr line, `cut` past `stderrLineMaxChars`; true withholds it from the tail. */
   onStderrLine?: (line: string, cut: boolean) => boolean
@@ -138,7 +140,8 @@ export function spawnManagedProviderProcess(
         ? 'stdin-end-and-sigterm'
         : 'stdin-end',
       ...(options.lifetime ? { lifetime: options.lifetime } : {}),
-      ...(options.ownerExecutable ? { ownerExecutable: options.ownerExecutable } : {})
+      ...(options.ownerExecutable ? { ownerExecutable: options.ownerExecutable } : {}),
+      ...(options.waitForClaudeRefresh ? { waitForClaudeRefresh: true } : {})
     }
   )
   const policy = closePolicy(spec.supervised)
