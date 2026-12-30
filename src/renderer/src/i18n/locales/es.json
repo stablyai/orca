@@ -28271,7 +28271,6 @@
       "adcTitle": "Credenciales de gcloud",
       "environment": "Entorno",
       "googleLogin": "Inicio de sesión de Google",
-      "expired": "Caducado",
       "expiredUnused": "Caducó el {{date}} · no guardado",
       "expiredOn": "Caducó el {{date}}",
       "signInAgain": "Volver a iniciar sesión",
@@ -28524,7 +28523,10 @@
     "automaticSwitch": {
       "saveFailed": "No se pudo guardar el cambio automático de cuentas",
       "title": "Cambiar de cuenta automáticamente",
-      "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca."
+      "codexSystemDefaultNote": "El cambio automático solo pasa a cuentas guardadas en Orca.",
+      "offForOne": "Desactivado para {{value0}}",
+      "offForTwo": "Desactivado para {{value0}} y {{value1}}",
+      "offForMany": "Desactivado para {{value0}} proveedores"
     },
     "pause": {
       "badge": "En pausa",
