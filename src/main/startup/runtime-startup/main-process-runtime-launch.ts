@@ -1,5 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
-import { findBundledWebClientRoot } from '../../../shared/web-client/bundled-web-client-root'
+import { desktopRuntimeRpcOptions } from '../../runtime/rpc/server/desktop-runtime-rpc-options'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getCanonicalUserDataPath,
@@ -55,15 +55,6 @@ function installRuntimeRpc(
 ): OrcaRuntimeRpcServer {
   // Migrate pairing credentials from late-resolved userData before switching to the canonical path.
   migrateMobilePairingDataToCanonicalUserDataPath(app.getPath('userData'))
-  // Use OS-assigned ports for concurrent E2E Electron instances to avoid EADDRINUSE.
-  const isE2E = Boolean(process.env.ORCA_E2E_USER_DATA_DIR)
-  const requestedE2EWsPort = process.env.ORCA_E2E_RUNTIME_WS_PORT
-  const e2eWsPort = requestedE2EWsPort === undefined ? 0 : Number(requestedE2EWsPort)
-  if (isE2E && (!Number.isInteger(e2eWsPort) || e2eWsPort < 0 || e2eWsPort > 65_535)) {
-    throw new Error(`Invalid ORCA_E2E_RUNTIME_WS_PORT value: ${requestedE2EWsPort}`)
-  }
-  // STA-1511: separate dev port from packaged Orca so pairing/repro URLs do not fall back unpredictably.
-  const devWsPort = !app.isPackaged && !isE2E ? 6769 : undefined
   const pinnedBindHost = resolveServePinnedBindHost({
     orcadSidecar: isOrcadSidecarLaunch(),
     serveOptions
@@ -73,9 +64,7 @@ function installRuntimeRpc(
     runtime,
     // Pairing must use pre-setName canonical userData or restarts can lose devices.
     userDataPath: getCanonicalUserDataPath(),
-    enableWebSocket: true,
-    // STA-2370: desktop stays loopback until pairing; serve explicitly opts into remote access and E2E needs harness-wide bind.
-    exposeNetworkByDefault: Boolean(serveOptions) || isE2E,
+    ...desktopRuntimeRpcOptions(app.isPackaged, app.getAppPath(), process.env),
     onRemoteRuntimeClientReady: installRemoteHooks && {
       notify: installRemoteHooks,
       // A default serve link is also used by local browsers. A configured address can front a tunnel.
@@ -84,6 +73,7 @@ function installRuntimeRpc(
     ...(pinnedBindHost !== undefined ? { pinnedBindHost } : {}),
     ...(serveOptions
       ? {
+          exposeNetworkByDefault: true,
           serveNetworkSources: {
             allowPublic: serveOptions.allowPublic,
             refusePublic: serveOptions.refusePublic,
@@ -91,8 +81,6 @@ function installRuntimeRpc(
           }
         }
       : {}),
-    ...(isE2E ? { wsPort: e2eWsPort } : {}),
-    ...(devWsPort !== undefined ? { wsPort: devWsPort } : {}),
     ...(serveOptions?.wsPort !== undefined
       ? {
           wsPort: serveOptions.wsPort,
@@ -100,8 +88,7 @@ function installRuntimeRpc(
           preferPinnedWsPort: true,
           requirePinnedWsPort: true
         }
-      : {}),
-    webClientRoot: findBundledWebClientRoot(app.getAppPath())
+      : {})
   })
   state.core.runtimeRpc = runtimeRpc
   runtime.parts.tabs.setAgentSenderPeerKey(() => runtimeRpc.getE2EEPublicKey())

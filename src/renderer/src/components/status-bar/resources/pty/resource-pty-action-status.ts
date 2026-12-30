@@ -1,4 +1,4 @@
-import type { PtyFencedTerminationOutcome } from '../../../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
+import type { PtyFencedTerminationOutcome } from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
 
 export type ResourcePtyEndError =
   | Extract<PtyFencedTerminationOutcome, { outcome: 'refused' }>['reason']

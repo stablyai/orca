@@ -1,3 +1,5 @@
+import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
+import { installBackendHttpClient } from './backend-desktop-sync'
 import { dispatchDesktopRuntime } from './backend-desktop-runtime-dispatch'
 import { BackendDocumentDelivery } from './backend-document-delivery'
 import { publishBackendSshHolds, restoreBackendSshHolds } from './backend-ssh-holds'
@@ -44,6 +46,7 @@ import {
 } from '../../shared/backend/backend-control-lane'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import { setTeammateViewHost } from '../runtime/environments/teammate-view/teammate-view-channel'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
 import { invokeHostUsageAnalytics } from '../usage/host-usage-analytics'
@@ -88,6 +91,7 @@ export type DesktopBackendRuntimeHost = {
 export async function startDesktopBackendRuntimeHost(args: {
   incarnation: string
   config: BackendBootstrap
+  desktopRequest?: ElectronRequestFactory
   control: BackendPortRpc
   registerWorkerReceiver: (receive: ReturnType<typeof installBackendHeavyWorkerHost>) => void
   abortSignal: AbortSignal
@@ -197,7 +201,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       hasSavedTabWindows: config.windowRestore?.records.some((record) => record.kind === 'tab'),
       desktopTerminal: terminalIpcHost.desktopTerminal,
-      options: { bind: '127.0.0.1', port: 0, noPairing: true },
+      options: { noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
       ...(config.agentHookEndpointNamespace
         ? { agentHookEndpointNamespace: config.agentHookEndpointNamespace }
@@ -228,26 +232,13 @@ export async function startDesktopBackendRuntimeHost(args: {
       },
       prepareFirstRunEducation: async (store, profileStateAuthority) => {
         backendBrowser.bindStore(store)
+        // Publishes the saved proxy before telemetry or hooks can emit; main waits for this per backend run.
+        registerCleanup(installBackendHttpClient(store, callHost, args.desktopRequest, abortSignal))
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
         await prepareBackendFirstRunEducation(store, config)
-        // Push saved proxy settings before telemetry or hooks can emit; main waits for this per backend run.
-        const pushProxySettings = (settings: ReturnType<Store['getSettings']>): void => {
-          void notifyHost({
-            op: 'proxySettings',
-            httpProxyUrl: settings.httpProxyUrl,
-            httpProxyBypassRules: settings.httpProxyBypassRules
-          })
-        }
-        pushProxySettings(store.getSettings())
-        const unsubscribeProxySettings = store.onSettingsChanged?.((updates, next) => {
-          if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
-            pushProxySettings(next)
-          }
-        })
-        registerCleanup(() => unsubscribeProxySettings?.())
         backendTelemetry = installBackendTelemetry({
           config,
           store,
@@ -311,6 +302,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   const upkeep = createDesktopCoreUpkeep({ runtime, store, userDataPath: config.paths.userData })
   registerCleanup(() => upkeep.dispose())
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  setTeammateViewHost({ runtime, dispatcher })
+  registerCleanup(() => setTeammateViewHost(null))
   const terminalDirect = previews.withPty(terminalIpcHost.direct)
   registerCleanup(() => documentLifecycle.dispose())
 

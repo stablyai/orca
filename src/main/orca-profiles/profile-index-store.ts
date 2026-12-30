@@ -46,7 +46,7 @@ export type ActiveOrcaProfileState = {
   profileDirectory: string
 }
 
-function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
+export function readProfileIndexFile(indexPath: string): OrcaProfileIndex | null {
   try {
     const index = normalizeProfileIndex(JSON.parse(readFileSync(indexPath, 'utf-8')))
     return index
