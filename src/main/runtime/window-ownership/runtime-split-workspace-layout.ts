@@ -5,10 +5,7 @@ import {
   isExecutionHostPartition,
   type WorkspaceSessionPartitionId
 } from '../../../shared/workspace-session/teammate-homes-session-partition'
-import {
-  workspaceIdentityOf,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+import type { WorkspaceIdentity } from '../../../shared/window-ownership/window-claims'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
@@ -57,7 +54,8 @@ export type SplitWorkspaceLayoutDeps = {
 
 /**
  * The tabs of a workspace whose id another host has too. Windows draw one host's saved tabs for both,
- * so this host's unsaved text is in its own partition, or in a file of its own among the drawn tabs.
+ * so this host's unsaved text is in its own partition or among the drawn tabs. A drawn file saved
+ * without a host may belong to either, so it counts for this host too.
  */
 function sharedIdTabOverview(
   deps: SplitWorkspaceLayoutDeps,
@@ -74,15 +72,11 @@ function sharedIdTabOverview(
   if (!own?.layout.workspaces[key]) {
     return null
   }
-  const drawn = buildWorkspaceTabOverview(
-    workspaceIdentityOf(drawnHostId, key),
-    deps.readPartition(drawnHostId),
-    options
-  )
+  const drawn = buildWorkspaceTabOverview(ws, deps.readPartition(drawnHostId), options)
   return [
     // No window draws these, so no window reports them: their saved drafts decide.
     ...buildWorkspaceTabOverview(ws, own),
-    ...drawn.filter((tab) => tab.fileHostId === hostId).map((tab) => ({ ...tab, hostId }))
+    ...drawn.filter((tab) => !tab.fileHostId || tab.fileHostId === hostId)
   ]
 }
 

@@ -24,6 +24,7 @@ import {
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import {
   toRuntimeExecutionHostId,
+  toSshExecutionHostId,
   type ExecutionHostId
 } from '#shared/execution-host/execution-host'
 import { splitWorkspaceLayoutPort } from './runtime-split-workspace-layout'
@@ -344,9 +345,13 @@ describe('tab windows', () => {
   // Why: windows draw one host's tabs for a shared id, so the other host's unsaved text must come from its own partition.
   it('finds the unsaved files of the named host when two hosts share a workspace id', async () => {
     const SERVER = toRuntimeExecutionHostId('server-1')
+    const SSH = toSshExecutionHostId('build')
     const partition = (
       hostId: ExecutionHostId,
-      files: Pick<PersistedOpenFile, 'relativePath' | 'runtimeEnvironmentId'>[]
+      files: Pick<
+        PersistedOpenFile,
+        'relativePath' | 'runtimeEnvironmentId' | 'dirtyDraftContent'
+      >[]
     ) => {
       const session = addWorkspace(
         emptySession(),
@@ -361,11 +366,11 @@ describe('tab windows', () => {
       )
       session.openFilesByWorktree = {
         [WS]: files.map((file) => ({
+          dirtyDraftContent: 'unsaved',
           ...file,
           filePath: `/${file.relativePath}`,
           worktreeId: WS,
-          language: 'plaintext',
-          dirtyDraftContent: 'unsaved'
+          language: 'plaintext'
         }))
       }
       return loadWorkspaceLayoutWithoutReport(hostId, session, {
@@ -377,14 +382,15 @@ describe('tab windows', () => {
       [
         HOST,
         partition(HOST, [
-          { relativePath: 'local.txt' },
+          { relativePath: 'unmarked.txt' },
           {
             relativePath: 'server-drawn.txt',
             runtimeEnvironmentId: 'server-1'
           }
         ])
       ],
-      [SERVER, partition(SERVER, [{ relativePath: 'server-kept.txt' }])]
+      [SERVER, partition(SERVER, [{ relativePath: 'server-kept.txt' }])],
+      [SSH, partition(SSH, [{ relativePath: 'ssh-kept.txt', dirtyDraftContent: undefined }])]
     ])
     const { readWorkspaceTabOverview } = splitWorkspaceLayoutPort({
       ownership: harness().service,
@@ -395,22 +401,33 @@ describe('tab windows', () => {
     })
     const h = harness({
       readWorkspaceTabOverview,
-      extraRows: [wt(WS, REPO, { hostId: SERVER })]
+      extraRows: [wt(WS, REPO, { hostId: SERVER }), wt(WS, REPO, { hostId: SSH })]
     })
-    const claimed = await h.service.claim(
-      { kind: 'workspace', hostId: SERVER, workspaceKey: WS },
-      'new-window',
-      { cause: 'user' }
-    )
-    expect(claimed.ok).toBe(true)
+    const unsavedFilesOf = async (hostId: ExecutionHostId) => {
+      const claimed = await h.service.claim(
+        { kind: 'workspace', hostId, workspaceKey: WS },
+        'new-window',
+        { cause: 'user' }
+      )
+      expect(claimed.ok).toBe(true)
+      return h.service.groups
+        .listOtherWindowTabs(MAIN_WINDOW_KEY, [{ hostId, workspaceKey: WS }])
+        .map((tab) => ({
+          hostId: tab.hostId,
+          secondaryText: tab.secondaryText,
+          isDirty: tab.isDirty
+        }))
+    }
 
-    expect(
-      h.service.groups
-        .listOtherWindowTabs(MAIN_WINDOW_KEY, [{ hostId: SERVER, workspaceKey: WS }])
-        .map(({ hostId, secondaryText, isDirty }) => ({ hostId, secondaryText, isDirty }))
-    ).toEqual([
+    expect(await unsavedFilesOf(SERVER)).toEqual([
       { hostId: SERVER, secondaryText: 'server-kept.txt', isDirty: true },
+      { hostId: SERVER, secondaryText: 'unmarked.txt', isDirty: true },
       { hostId: SERVER, secondaryText: 'server-drawn.txt', isDirty: true }
+    ])
+    // A file in an SSH workspace is saved without its host.
+    expect(await unsavedFilesOf(SSH)).toEqual([
+      { hostId: SSH, secondaryText: 'ssh-kept.txt', isDirty: false },
+      { hostId: SSH, secondaryText: 'unmarked.txt', isDirty: true }
     ])
   })
 
