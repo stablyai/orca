@@ -223,7 +223,7 @@ export function filterWorkspaceSpaceRows(
     if (!composedQuery.lower) {
       return true
     }
-    const branch = row.isMainWorktree || !row.branch ? resolveBranch?.(row) : undefined
+    const branch = resolveBranch?.(row)
     return includesComposedSearchText(getWorkspaceSpaceSearchText(row, branch), composedQuery)
   })
 }

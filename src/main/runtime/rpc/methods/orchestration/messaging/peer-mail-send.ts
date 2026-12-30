@@ -84,7 +84,7 @@ export async function sendPeerMail(args: {
   const toBot =
     parseBotAddress(to) !== null || params.chat !== undefined || params.item !== undefined
   const server = await requirePeerMailServer(runtime, params.on, toBot, type)
-  const { askers, recordAsk } = await peerMailSendingAskers(
+  const { sendingFor, recordAsk } = await peerMailSendingAskers(
     runtime,
     args.orchestrationCaller,
     caller,
@@ -145,7 +145,7 @@ export async function sendPeerMail(args: {
       item: params.item,
       attachments,
       sender: peerMailSender(runtime, caller.address),
-      ...(askers ? { askers } : {})
+      ...sendingFor
     })
     warnings.push(...held)
   } catch (error) {

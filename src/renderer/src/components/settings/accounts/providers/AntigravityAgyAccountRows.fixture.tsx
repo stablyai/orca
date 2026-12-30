@@ -75,7 +75,7 @@ function rows(
             editingId: null,
             pendingIds: new Set(),
             start: () => {},
-            save: () => {},
+            save: async () => {},
             cancel: () => {}
           }}
           {...(options.signIn ? { signIn: options.signIn } : {})}

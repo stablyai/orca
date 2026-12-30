@@ -22,6 +22,8 @@ export type { AntigravityLaunchRestore } from './native-account-launch-restore'
 export type AntigravityCredentialBackend = commit.AntigravityCredentialBackend
 
 export class AntigravityAccountService {
+  // The same runtime can be read by List, live usage and a background target probe.
+  readonly savedAccounts = { loaded: false }
   private mutation: Promise<unknown> = Promise.resolve()
   private pending = 0
   // Queued or running operations that may wait on a keychain dialog.
@@ -116,6 +118,7 @@ export class AntigravityAccountService {
   }
 
   private usageReadDeps = (): AntigravityUsageReadDeps => ({
+    savedAccounts: this.savedAccounts,
     store: this.store,
     withVaultWrite: this.withVaultWrite,
     backend: this.backend,
@@ -299,12 +302,15 @@ export class AntigravityAccountService {
       }
       this.usageReadDeps().parseCredential(selected.credentials)
     }
+    const pending = vault.pendingManualSelection
+    const holder = pending && current ? this.resolveLogin(vault.accounts, current) : null
     await this.logins.syncReconciled(
       vault,
       Boolean(current && this.updateSnapshot(vault, current)),
       verified,
-      selectedId === undefined,
-      rewritesBefore
+      selectedId === undefined || Boolean(pending),
+      rewritesBefore,
+      holder?.status === 'match' && holder.account.id === pending ? pending : null
     )
     return { vault, current, fingerprint: verified ? native.fingerprint : null }
   }
@@ -323,13 +329,15 @@ export class AntigravityAccountService {
   private summary = (
     vault: AntigravityAccountVault,
     login: loginView.AntigravityLoginView | 'unread' | null
-  ) =>
-    stateHelpers.antigravityAccountState(
+  ) => {
+    this.savedAccounts.loaded = vault.accounts.length > 0
+    return stateHelpers.antigravityAccountState(
       orderedAntigravityVault(vault, this.accountSwitchingEnabled()),
       login,
       launch.restoresAtLaunch(this.launchRestore, vault, login),
       this.now()
     )
+  }
 
   private readonly serialize = <T>(operation: () => Promise<T>, mayPrompt = true): Promise<T> => {
     const prompts = Number(mayPrompt)
