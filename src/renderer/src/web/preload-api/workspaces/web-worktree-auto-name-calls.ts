@@ -1,10 +1,7 @@
 import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   AUTO_NAME_RETRY_TIMEOUT_MS,
-  AUTO_NAME_RPC_METHODS,
-  type BranchAutoRenameDismissResult,
-  type BranchAutoRenameRetryAvailability,
-  type BranchAutoRenameRetryResult
+  AUTO_NAME_RPC_METHODS
 } from '../../../../../shared/worktree/branch-auto-rename-attempt'
 import { callRuntimeResult } from '../../runtime/client/web-runtime-calls'
 
@@ -19,23 +16,19 @@ export const webWorktreeAutoNameCalls: Pick<
   | 'waitBranchAutoRenameAttempt'
 > = {
   getBranchAutoRenameRetryAvailability: ({ worktreeId }) =>
-    callRuntimeResult<BranchAutoRenameRetryAvailability>(AUTO_NAME_RPC_METHODS.availability, {
+    callRuntimeResult(AUTO_NAME_RPC_METHODS.availability, {
       worktreeId
     }).catch(() => ({ available: false, runningAttemptId: null })),
   retryBranchAutoRename: ({ worktreeId }) =>
-    callRuntimeResult<BranchAutoRenameRetryResult>(
-      AUTO_NAME_RPC_METHODS.retry,
-      { worktreeId },
-      AUTO_NAME_RETRY_TIMEOUT_MS
-    ),
+    callRuntimeResult(AUTO_NAME_RPC_METHODS.retry, { worktreeId }, AUTO_NAME_RETRY_TIMEOUT_MS),
   waitBranchAutoRenameAttempt: ({ worktreeId, attemptId }) =>
-    callRuntimeResult<BranchAutoRenameRetryResult | null>(
+    callRuntimeResult(
       AUTO_NAME_RPC_METHODS.wait,
       { worktreeId, attemptId },
       AUTO_NAME_RETRY_TIMEOUT_MS
     ),
   dismissBranchAutoRename: ({ worktreeId }) =>
-    callRuntimeResult<BranchAutoRenameDismissResult>(AUTO_NAME_RPC_METHODS.dismiss, {
+    callRuntimeResult(AUTO_NAME_RPC_METHODS.dismiss, {
       worktreeId
     })
 }

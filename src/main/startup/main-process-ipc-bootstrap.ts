@@ -109,6 +109,10 @@ export function registerMainProcessIpcHandlers(): void {
     if (accessRequest) {
       return { kind: 'access-request', ...accessRequest }
     }
+    const teamsItsMe = state.deepLinks.consumeTeamsItsMe()
+    if (teamsItsMe) {
+      return { kind: 'teams-its-me', ...teamsItsMe }
+    }
     const botShareId = state.deepLinks.consumeBotShare()
     if (botShareId) {
       return { kind: 'bot-share', shareId: botShareId }
@@ -133,8 +137,8 @@ export function registerMainProcessIpcHandlers(): void {
   ipcMain.handle('ui:consumePendingQuitAndStopAllSessions', (event) =>
     consumeQuitAndStopAllSessionsRequest(event.sender.id)
   )
-  ipcMain.handle('ui:quitAfterStoppingAllSessions', (event) =>
-    quitAfterRendererStoppedAllSessions(event.sender.id)
+  ipcMain.handle('ui:quitAfterStoppingAllSessions', (event, backendIncarnation?: string) =>
+    quitAfterRendererStoppedAllSessions(event.sender.id, backendIncarnation)
   )
   ipcMain.handle('ui:consumePendingPluginInstallLink', () => state.pluginInstallLinks.consume())
   // Pull delivers cold-start Open With and proves the listener is ready for later pushes.

@@ -60,5 +60,16 @@ export const BROWSER_COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, str
     x: '--x <n>                Optional viewport CSS pixel x coordinate (requires --y)',
     y: '--y <n>                Optional viewport CSS pixel y coordinate (requires --x)',
     button: '--button <btn>         Mouse button: left (default), right, middle, back, or forward'
+  },
+  'browser tab switch': {
+    focus:
+      '--focus                Show the switched browser tab in its worktree without switching worktrees'
+  },
+  'browser tab create': {
+    focus:
+      '--focus                Show the new browser tab in its worktree without switching worktrees'
+  },
+  'browser tab close': {
+    index: '--index <n>            Tab index to close'
   }
 }

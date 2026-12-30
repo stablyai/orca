@@ -292,7 +292,6 @@ export function spawnBackendChild(args: {
   child.once('exit', (code) => finalizeExit(code))
   const bootstrapFailed = (): void => {
     if (!settled && args.isCurrent(child)) {
-      port2.close()
       failed(new Error(msg.startFailed))
       killAndWatch()
     }
@@ -306,6 +305,7 @@ export function spawnBackendChild(args: {
     port2,
     () => args.isCurrent(child),
     args.role,
+    args.options?.readWindowRestore,
     bootstrapFailed,
     args.windowRestoresTerminals
   )

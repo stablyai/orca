@@ -75,7 +75,11 @@ export function notifyTerminalSurfaceTap(
   if (cell && term) {
     // Desktop's link detectors take 1-based cells and rebuild rows that wrap.
     const position = { x: cell.col + 1, y: cell.row + 1 }
-    const buffer = term.buffer.active
+    // xterm's circular buffer can return the first row when a detector reads past the last.
+    const active = term.buffer.active
+    const buffer = {
+      getLine: (row: number) => (row >= 0 && row < active.length ? active.getLine(row) : undefined)
+    }
     const url = findTerminalHttpLinkAtBufferPosition(buffer, position, term.cols)
     if (url) {
       notify(scope, { type: 'open-url', url })

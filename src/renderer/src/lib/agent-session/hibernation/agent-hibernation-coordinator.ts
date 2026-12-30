@@ -54,7 +54,7 @@ type AgentHibernationCoordinatorState = {
   confirmationState: AgentHibernationConfirmationState
   tickInFlight: boolean
   shuttingDownCandidateIds: Set<string>
-  /** Candidates main refused while their mail waits, asked again after a doubling delay. */
+  /** Candidates main refused, asked again after a doubling delay. */
   refusedCandidates: Map<string, { retryAt: number; delayMs: number }>
   now: () => number
 }
@@ -243,8 +243,9 @@ async function hibernatePaneIfStillEligible(
     )
     coordinator.refusedCandidates.delete(id)
   } catch (err) {
-    // Main refuses while orchestration mail or a Dispatch is in flight; ask again later, less often.
-    if (String(err).includes('orchestration_busy')) {
+    // Main refuses while orchestration mail or a Dispatch is in flight, or the disk refuses the last save;
+    // ask again later, less often.
+    if (/orchestration_busy|terminal_history_not_written/.test(String(err))) {
       const delayMs = Math.min(
         (refused?.delayMs ?? AGENT_HIBERNATION_TICK_MS) * 2,
         MAX_REFUSED_RETRY_MS

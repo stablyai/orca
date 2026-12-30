@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { ORCAD_LOCK_FILE_NAME } from './orcad-instance-lock'
 import { readOrcadInstanceLockRecord } from './orcad-instance-lock-record'
 import type { OrcadLockRecord } from './orcad-instance-lock-record'
+import { endedContainerLockNonce } from './orcad-lock-holder-socket'
 import {
   reclaimStaleOrcadInstanceLock,
   type OrcadStaleLockReclaimHooks
@@ -204,7 +205,10 @@ describe.skipIf(process.platform === 'win32')('reclaimStaleOrcadInstanceLock (#3
 
 // One kernel answers for its sockets across PID namespaces, so a replaced container's lock is judgeable.
 describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced container', () => {
+  const acquiredAt = '2026-01-01T00:00:00.000Z'
   const replacement = (hostname = 'box'): OrcadStaleLockReclaimHooks => ({
+    // Killed seconds after its start: a dead socket needs no waiting time.
+    now: () => Date.parse(acquiredAt) + 20_000,
     hostname: () => hostname,
     bootId: () => 'boot-1',
     linuxPidNs: () => '[222]',
@@ -220,7 +224,7 @@ describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced contai
 
   function containerRoot({ startedAfterLockMs = 1_000 } = {}): string {
     const root = makeRoot()
-    const holder = holderRecord({ linuxPidNs: '[111]' })
+    const holder = holderRecord({ linuxPidNs: '[111]', acquiredAt })
     writeLock(root, holder)
     writeFileSync(
       join(root, 'orca-runtime.json'),
@@ -255,6 +259,16 @@ describe.skipIf(process.platform !== 'linux')('reclaim tool on a replaced contai
       expect(existsSync(join(root, ORCAD_LOCK_FILE_NAME))).toBe(false)
     }
   )
+
+  it('lets a normal start take the lock only once the holder socket is dead', async () => {
+    const restarted = async () => ({ bootId: 'boot-1', linuxPidNs: '[222]' })
+    const root = containerRoot()
+    expect(await endedContainerLockNonce(root, restarted)).toBeNull()
+    leaveSocketOfKilledProcess(root)
+    expect(await endedContainerLockNonce(root, restarted)).toBe('stale-holder')
+    const otherKernel = async () => ({ bootId: 'boot-2', linuxPidNs: '[222]' })
+    expect(await endedContainerLockNonce(root, otherKernel)).toBeNull()
+  })
 
   it.each([
     [
