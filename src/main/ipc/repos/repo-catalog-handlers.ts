@@ -43,6 +43,7 @@ import type { WorkspaceLayouts } from '../../runtime/workspace-layout/workspace-
 import { notifyWatchedWorktreeCatalogChanged } from '../../workspaces/catalog/watched-worktree-catalog-notification'
 import { reposReadByOtherGit } from '../../workspaces/execution-host/project-runtime-change'
 import { trackProjectMembersUpdate } from '../../telemetry/multi-repo-project-telemetry'
+import { assertWorktreeRemovalProjectStillOrphaned } from '../../workspaces/removal/worktree-removal-repo-owner'
 import { flushRepoRemovalAndNotify } from './repo-removal-persistence'
 
 let stopRefreshingOnFocus: (() => void) | null = null
@@ -171,7 +172,15 @@ export function registerRepoCatalogHandlers(
   // Removal is host-scoped because repo IDs can collide.
   ipc.handle(
     'repos:removeForHost',
-    async (_event, args: { repoId: string; hostId: string; hostScoped?: boolean }) => {
+    async (
+      _event,
+      args: {
+        repoId: string
+        hostId: string
+        hostScoped?: boolean
+        requireOrphanedProject?: boolean
+      }
+    ) => {
       const hostId = normalizeExecutionHostId(args.hostId)
       if (!hostId) {
         throw new Error(`Invalid host ID: ${args.hostId}`)
@@ -183,6 +192,9 @@ export function registerRepoCatalogHandlers(
         .getRepos()
         .find((repo) => repo.id === args.repoId && getRepoExecutionHostId(repo) === hostId)
       const host = parseExecutionHostId(hostId)
+      if (args.requireOrphanedProject === true && host?.kind !== 'runtime') {
+        assertWorktreeRemovalProjectStillOrphaned(store, args.repoId, hostId)
+      }
       // Runtime sweeps stop local/SSH sessions absent from renderer listings; paired-server rows are residue.
       if (row && host?.kind !== 'runtime') {
         await runtime.removeProject(row, 'window', undefined, {

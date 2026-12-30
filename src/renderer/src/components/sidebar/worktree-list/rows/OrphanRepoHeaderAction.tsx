@@ -1,4 +1,4 @@
-import React, { useState } from 'react'
+import React, { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Ellipsis, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
@@ -23,6 +23,7 @@ import { DialogCancel } from '@/components/ui/dialog-parts'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { GroupHeaderRow, WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import { useTranslate } from '@/i18n/use-translate'
+import { returnFocusFromBody } from '@/components/languages/focus-return'
 import {
   handleRepoHeaderActionPointerDown,
   stopRepoHeaderKeyboardToggle,
@@ -66,6 +67,7 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
   const [open, setOpen] = useState(false)
   const [confirmOpen, setConfirmOpen] = useState(false)
   const [busy, setBusy] = useState(false)
+  const actionButtonRef = useRef<HTMLButtonElement>(null)
   const handleRemove = (): Promise<void> =>
     runOrphanProjectRemoval(onRemoveOrphanProject, repoId, hostId, setBusy, () =>
       setConfirmOpen(false)
@@ -77,6 +79,7 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
           <TooltipTrigger asChild>
             <DropdownMenuTrigger asChild>
               <Button
+                ref={actionButtonRef}
                 type="button"
                 variant="ghost-muted"
                 size="icon-xs"
@@ -132,6 +135,7 @@ export const OrphanRepoHeaderActionsMenu = React.memo(function OrphanRepoHeaderA
           surface="security"
           busy={busy}
           initialFocus="cancel"
+          onCloseAutoFocus={() => returnFocusFromBody(actionButtonRef.current)}
           onClick={stopRepoHeaderMenuEvent}
           onKeyDown={stopRepoHeaderMenuEvent}
         >

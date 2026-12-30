@@ -154,6 +154,7 @@ export type WorktreeApi = {
     hostId?: ExecutionHostId
     snapshotPruneBatchId?: string
     requirePhysicalStop?: boolean
+    requireOrphanedProject?: boolean
   }) => Promise<RemoveWorktreeResult>
   forceDeletePreservedBranch: (
     args: {

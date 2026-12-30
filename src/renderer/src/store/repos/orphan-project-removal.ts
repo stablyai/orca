@@ -1,8 +1,9 @@
 import type { AppStoreGet, AppStoreSet } from '../types'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DetectedWorktree, DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
 import { beginOrphanProjectRemoval } from '../slices/worktrees/listing/orphan-project-removal-fence'
 import { runEnclosingWorktreeRemoval } from '@/store/workspaces/selection/active-worktree-deselection-intent'
+import { assertProjectOrphanedOnServer } from './orphan-project-server-check'
 import { worktreeBelongsToHost } from './repo-host-identity'
 import {
   selectDetectedWorktreesByRepo,
@@ -29,6 +30,8 @@ async function forgetOrphanProject(
   repoId: string,
   hostId: ExecutionHostId
 ): Promise<void> {
+  const wasFiltered = get().filterRepoIds.includes(repoId)
+  const host = parseExecutionHostId(hostId)
   const handledIds = new Set<string>()
   const worktreesToRestore = new Map<string, Worktree>()
   const detectedToRestore = new Map<string, DetectedWorktree>()
@@ -39,17 +42,26 @@ async function forgetOrphanProject(
       const state = get()
       const detected = selectDetectedWorktreesByRepo(state)[repoId]
       detectedSnapshot ??= detected
-      const pendingIds = [
-        ...new Set(
-          [...(selectWorktreesByRepo(state)[repoId] ?? []), ...(detected?.worktrees ?? [])]
-            .filter((worktree) => worktreeBelongsToHost(worktree, hostId))
-            .map((worktree) => worktree.id)
-            .filter((id) => !handledIds.has(id))
-        )
-      ]
-      if (pendingIds.length === 0) {
+      const pending = [
+        ...(selectWorktreesByRepo(state)[repoId] ?? []),
+        ...(detected?.worktrees ?? [])
+      ].filter(
+        (worktree) => worktreeBelongsToHost(worktree, hostId) && !handledIds.has(worktree.id)
+      )
+      if (pending.length === 0) {
         return
       }
+      // Why: main vouches only for its own rows; a paired server owns its rows, even `ssh:` ones it proxies.
+      const serverIds = new Set(
+        pending.flatMap((worktree) => worktree.runtimeOwnerEnvironmentId?.trim() || [])
+      )
+      if (host?.kind === 'runtime') {
+        serverIds.add(host.environmentId)
+      }
+      for (const serverId of serverIds) {
+        await assertProjectOrphanedOnServer(serverId, repoId)
+      }
+      const pendingIds = new Set(pending.map((worktree) => worktree.id))
       for (const worktreeId of pendingIds) {
         handledIds.add(worktreeId)
         for (const worktree of selectWorktreesByRepo(state)[repoId] ?? []) {
@@ -66,7 +78,7 @@ async function forgetOrphanProject(
         const result = await get().removeWorktree(
           { id: worktreeId, executionHostId: hostId },
           false,
-          { mode: 'forget-local', requirePhysicalStop: true }
+          { mode: 'forget-local', requirePhysicalStop: true, requireOrphanedProject: true }
         )
         if (!result.ok) {
           throw new Error(result.error)
@@ -76,7 +88,12 @@ async function forgetOrphanProject(
   }
   await forgetHostWorktrees()
   try {
-    await window.api.repos.removeForHost({ repoId, hostId, hostScoped: true })
+    await window.api.repos.removeForHost({
+      repoId,
+      hostId,
+      hostScoped: true,
+      requireOrphanedProject: true
+    })
   } catch (error) {
     set((s) => {
       const currentWorktrees = selectWorktreesByRepo(s)[repoId] ?? []
@@ -110,9 +127,11 @@ async function forgetOrphanProject(
             ? { [repoId]: { ...currentDetected, worktrees: restoredDetected } }
             : {})
         },
-        filterRepoIds: s.filterRepoIds.includes(repoId)
-          ? s.filterRepoIds
-          : [...s.filterRepoIds, repoId]
+        // Why: an empty filter shows every project, so adding this one would hide the rest.
+        filterRepoIds:
+          wasFiltered && !s.filterRepoIds.includes(repoId)
+            ? [...s.filterRepoIds, repoId]
+            : s.filterRepoIds
       }
     })
     throw error

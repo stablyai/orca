@@ -59,7 +59,12 @@ export type RepositoryApi = {
     kind?: 'git' | 'folder'
     displayName?: string
   }) => Promise<{ repo: Repo; alreadyExisted?: boolean } | { error: string }>
-  removeForHost: (args: { repoId: string; hostId: string; hostScoped?: boolean }) => Promise<void>
+  removeForHost: (args: {
+    repoId: string
+    hostId: string
+    hostScoped?: boolean
+    requireOrphanedProject?: boolean
+  }) => Promise<void>
   reorder: (args: { orderedIds: string[] }) => Promise<{ status: 'applied' | 'rejected' }>
   reorderForHost: (args: {
     orderedIds: string[]

@@ -4,7 +4,10 @@ import type {
   ForceDeleteWorktreeBranchReply
 } from '#shared/worktree/create-types'
 import { parseWorktreeId } from '../../../workspaces/paths/worktree-logic'
-import { resolveWorktreeRemovalRepoOwner } from '../../../workspaces/removal/worktree-removal-repo-owner'
+import {
+  assertWorktreeRemovalProjectStillOrphaned,
+  resolveWorktreeRemovalRepoOwner
+} from '../../../workspaces/removal/worktree-removal-repo-owner'
 import {
   getRepoExecutionHostId,
   parseExecutionHostId,
@@ -69,10 +72,21 @@ export function registerWorktreeForgetHandlers(
       _event,
       request: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'> & {
         requirePhysicalStop?: boolean
+        requireOrphanedProject?: boolean
       }
     ): Promise<RemoveWorktreeResult> => {
       const args = await settleTerminalServiceForRemoval(context, request)
       const { repoId } = parseWorktreeId(args.worktreeId)
+      // A paired server's rows here are residue; the caller asks that server instead.
+      const assertStillOrphaned = (): void => {
+        if (
+          args.requireOrphanedProject === true &&
+          parseExecutionHostId(args.hostId)?.kind !== 'runtime'
+        ) {
+          assertWorktreeRemovalProjectStillOrphaned(store, repoId, args.hostId)
+        }
+      }
+      assertStillOrphaned()
       const repoOwner = resolveWorktreeRemovalRepoOwner(store, repoId, args.hostId)
       if (!args.hostId && repoOwner.kind === 'ambiguous') {
         throw new Error(
@@ -148,6 +162,8 @@ export function registerWorktreeForgetHandlers(
           console.warn(`[worktree-teardown] forget-local failed for ${args.worktreeId}:`, err)
         })
 
+        // The project may have been registered again while terminals stopped.
+        assertStillOrphaned()
         runtime.parts.workspaces.clearOptimisticReconcileToken(args.worktreeId)
         const forgottenMembers = repo
           ? readWorktreeMetaForRepo(store, args.worktreeId, repo)?.taskFolderMembers

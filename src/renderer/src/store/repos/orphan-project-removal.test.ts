@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, test, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import { buildProjectSections } from '#shared/sidebar-list/sections/project-section-grouping'
 import { removeOrphanProjectState } from './orphan-project-removal'
 
-type Row = { id: string; repoId: string; lastActivityAt?: number }
+type Row = {
+  id: string
+  repoId: string
+  lastActivityAt?: number
+  hostId?: string
+  runtimeOwnerEnvironmentId?: string
+}
 type FakeState = {
   worktreesByRepo: Record<string, Row[]>
   detectedWorktreesByRepo: Record<string, never>
@@ -94,4 +101,58 @@ describe('removeOrphanProjectState', () => {
     expect(sections).toHaveLength(1)
     expect(sections[0][1].repoIds).toEqual(new Set(['orphan']))
   })
+
+  test('restores the project filter after a failed removal only if it was set at the start', async () => {
+    const failedRemovalFilter = async (before: string[]): Promise<string[]> => {
+      const store = makeStore(['a'], {})
+      store.state.filterRepoIds = before
+      const removeForHost = async () => {
+        // A catalog refresh during removal drops ids it has no project for.
+        store.state.filterRepoIds = store.state.filterRepoIds.filter((id) => id !== 'orphan')
+        throw new Error('write failed')
+      }
+      vi.stubGlobal('window', { api: { repos: { removeForHost } } })
+      await expect(
+        removeOrphanProjectState(store.set, store.get, 'orphan', LOCAL_EXECUTION_HOST_ID)
+      ).rejects.toThrow('write failed')
+      return store.state.filterRepoIds
+    }
+
+    expect(await failedRemovalFilter([])).toEqual([])
+    expect(await failedRemovalFilter(['other'])).toEqual(['other'])
+    expect(await failedRemovalFilter(['other', 'orphan'])).toEqual(['other', 'orphan'])
+  })
+
+  const registered = { ok: true, result: { repo: { id: 'orphan' } } }
+  const refusal = (code: string) => ({ ok: false, error: { code, message: code } })
+  test.each([
+    ['still registers it', 'runtime:env-1', undefined, registered, false],
+    ['registers it over its own SSH host', 'ssh:box', 'env-1', registered, false],
+    ['is too old to answer', 'runtime:env-1', undefined, refusal('method_not_found'), false],
+    ['cannot be reached', 'runtime:env-1', undefined, refusal('remote_runtime_unavailable'), false],
+    ['no longer has it', 'runtime:env-1', undefined, refusal('repo_not_found'), true]
+  ] as const)(
+    'forgets a project only when its server confirms it is gone: %s',
+    async (_name, hostId, runtimeOwnerEnvironmentId, reply, removed) => {
+      const store = makeStore([], {})
+      const row = { id: 'a', repoId: 'orphan', hostId, runtimeOwnerEnvironmentId }
+      store.state.worktreesByRepo = { orphan: [row] }
+      const call = async ({ method }: { method: string }) =>
+        method === 'status.get'
+          ? createCompatibleRuntimeStatusResponse()
+          : { id: method, _meta: { runtimeId: 'runtime-1' }, ...reply }
+      vi.stubGlobal('window', {
+        api: { repos: { removeForHost: async () => {} }, runtimeEnvironments: { call } }
+      })
+
+      const outcome = await removeOrphanProjectState(store.set, store.get, 'orphan', hostId).then(
+        () => 'removed',
+        () => 'refused'
+      )
+
+      expect(outcome).toBe(removed ? 'removed' : 'refused')
+      expect(store.forgotten).toEqual(removed ? ['a'] : [])
+      expect(store.state.worktreesByRepo).toEqual(removed ? {} : { orphan: [row] })
+    }
+  )
 })

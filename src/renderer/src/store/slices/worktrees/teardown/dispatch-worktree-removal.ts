@@ -213,7 +213,8 @@ async function requestWorktreeRemoval(
       worktreeId,
       hostId,
       ...snapshotPruneBatch,
-      ...(options?.requirePhysicalStop === true ? { requirePhysicalStop: true } : {})
+      ...(options?.requirePhysicalStop === true ? { requirePhysicalStop: true } : {}),
+      ...(options?.requireOrphanedProject === true ? { requireOrphanedProject: true } : {})
     })
   }
   const beforeSend = () => {
