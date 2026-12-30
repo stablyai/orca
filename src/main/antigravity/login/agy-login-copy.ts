@@ -216,7 +216,7 @@ export async function copyAgyLoginIntoAppDataDir(
       } else if (settlement === 'settled') {
         source = await readTarget()
       } else {
-        return onFailure()
+        return await onFailure()
       }
       if (source === null && (await hasCrossProcessAntigravityCredentialSwitch(target))) {
         return 'pending'
@@ -224,7 +224,7 @@ export async function copyAgyLoginIntoAppDataDir(
     }
     const login = wholeLogin(source)
     if (login === 'unreadable') {
-      return onFailure()
+      return await onFailure()
     }
     if (!login) {
       staleCopyNeedsReplacement ||= Boolean(entry)
