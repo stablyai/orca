@@ -16,6 +16,7 @@ export function maybeAutoRenameWorkspaceOnFirstStructuredTurn(
       paneKey: '',
       tabId: undefined,
       worktreeId: summary.workspaceId,
+      launchDirectory: summary.launchDirectory,
       state: 'working',
       prompt: summary.latestPrompt,
       assistantMessage: undefined,
